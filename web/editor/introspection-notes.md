@@ -238,6 +238,67 @@ value rule. BIP 345 accumulates each input's contribution per output,
 which lets it batch inputs without counting the same value twice.
 [BIP 345 value accounting](https://bitcoin.org/bip/345/#deferred-check-evaluation)
 
+### Sizing indexed transaction reads
+
+`TXGET dst field [index]` would copy a field from the validator's
+transaction or spent outputs into a register. This estimate assumes a
+two-byte opcode header with the destination, a one-byte field selector,
+and a one-byte scalar operand for indexed fields. That makes a global
+read three program bytes and an indexed read four.
+
+| Scope | Example selectors | Returned bytes |
+| --- | --- | --- |
+| Transaction | `VERSION`, `LOCKTIME`, `INPUT_COUNT`, `OUTPUT_COUNT` | Four-byte little-endian wire values or counts |
+| Current input | `INPUT_INDEX`, `HAS_ANNEX` | Four-byte little-endian index or one byte `00`/`01` |
+| Indexed input | `INPUT_PREVOUT`, `INPUT_SEQUENCE`, `INPUT_AMOUNT`, `INPUT_SCRIPT` | Wire outpoint, four-byte sequence, eight-byte amount, or raw spent scriptPubKey |
+| Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |
+
+Indexed reads take a nonnegative Script number and fail if it is out of
+bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
+script read returns the script bytes without a length prefix and fails
+if they exceed the VM's 520-byte limit. `INPUT_AMOUNT` and `INPUT_SCRIPT`
+read the previous output selected by that input. [RegScript value limits](../../register-script.md#entry-and-exit) ·
+[BIP 341 spent-output fields](https://bitcoin.org/bip/341/#common-signature-message)
+
+The trigger and recovery estimates preserve the current version, locktime,
+single input, single output, sequence and annex rules. The input-count
+check makes the current input index zero. Both leaves use these guards:
+
+```text
+TXGET r0 VERSION
+VERIFY_EQUAL r0 0x02000000
+TXGET r0 LOCKTIME
+VERIFY_EQUAL r0 z4
+TXGET r0 INPUT_COUNT
+VERIFY_EQUAL r0 0x01000000
+TXGET r0 OUTPUT_COUNT
+VERIFY_EQUAL r0 0x01000000
+TXGET r0 INPUT_SEQUENCE b0
+VERIFY_EQUAL r0 0xfdffffff
+TXGET r0 HAS_ANNEX
+VERIFY_EQUAL r0 b0
+```
+
+After those 51 bytes, the four-byte `INPUT_AMOUNT` read supplies the
+same value to the existing fee arithmetic. The trigger builds its CTV
+withdrawal leaf and uses `GETP2MRPATH` and `TAPBRANCH` to compute the
+pending root. It prefixes that root with `5220` to make the expected
+scriptPubKey. Recovery uses its fixed cold scriptPubKey. Each compares
+the actual script and amount of output zero directly. With several
+inputs, a value-preservation policy would need to assign distinct
+outputs or account for the sum allocated to a shared output, as
+`OP_VAULT` does. [BIP 345 value accounting](https://bitcoin.org/bip/345/#deferred-check-evaluation)
+
+The trigger still reads the 32-byte payout key and 64-byte hot-key
+signature. `SIGHASH DEFAULT` supplies the message for that signature
+check. Its 290-byte program and 135 other witness bytes total 425 bytes.
+Recovery's 129-byte program reads all transaction data from the host,
+so its empty stream, control block and framing cost 37 bytes. Together
+they total 166 bytes. The CTV withdrawal stays at 77 bytes for a
+502-byte trigger-and-withdraw path. These figures assume the proposed
+encodings. The field and payout checks were replayed with modeled getter
+values in the current VM.
+
 ## Script size and cost
 
 **RegScript fixtures.** The total adds the revealed program to the other
@@ -254,10 +315,12 @@ the draft VM budget. Transaction weight measures block space and fees.
 | Vault trigger | 529 + 246 = 775 | 1,153 / 289 | 56 | 243 |
 | Trigger constructing CTV withdrawal | 457 + 246 = 703 | 1,081 / 271 | 67 | 258 |
 | Trigger constructing APOAS withdrawal | 485 + 246 = 731 | 1,109 / 278 | 66 | 257 |
+| CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
 | Delayed withdrawal | 181 + 148 = 329 | 707 / 177 | 25 | 105 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Vault recovery | 178 + 148 = 326 | 704 / 176 | 24 | 104 |
+| Vault recovery with indexed transaction reads (sketch) | 129 + 37 = 166 | 544 / 136 | — | — |
 | Counter with P2MR state leaf | 490 + 116 = 606 | 984 / 246 | 83 | 243 |
 | Counter with `OP_RETURN` caboose | 213 + 149 = 362 | 788 / 197 | 35 | 150 |
 

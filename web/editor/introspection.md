@@ -102,6 +102,34 @@ path read and fold, saving **4 more bytes** at depth one. It also handles
 deeper trees by folding the remaining path in the validator.
 [Encoding and scope assumptions](introspection-notes.md#sizing-the-p2mr-path-operations)
 
+## Reading transaction fields by index
+
+A `TXGET dst field [index]` family could expose the transaction's version,
+locktime and counts, plus individual input and output fields. The vault
+could read the spent amount, subtract its fee, and compare the result
+and the new P2MR script with output zero.
+
+```text
+TXGET r1 INPUT_AMOUNT b0
+# Compute the expected amount in r6 and the expected scriptPubKey in r7.
+TXGET r8 OUTPUT_SCRIPT b0
+VERIFY_EQUAL r8 r7
+TXGET r8 OUTPUT_AMOUNT b0
+VERIFY_EQUAL r8 r6
+```
+
+| CTV vault sketch | Trigger program + other witness | Recovery program + other witness | Trigger + withdrawal total |
+| --- | ---: | ---: | ---: |
+| Path reuse with digest reconstruction | 330 + 246 = 576 | 178 + 148 = 326 | 653 |
+| Path reuse with `TXGET` | 290 + 135 = **425** | 129 + 37 = **166** | **502** |
+
+Direct reads save **151 bytes** on the trigger, including the 111 bytes
+of witness data it previously needed for digest reconstruction. The
+trigger still signs `SIGHASH DEFAULT`. Both paths retain the one-input
+rule so two inputs cannot count the same payout. The same getters could
+also give the caboose its parent outpoint or the counter its spent
+scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#sizing-indexed-transaction-reads)
+
 ## Two ways to carry state
 
 - **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 606 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
@@ -109,9 +137,8 @@ deeper trees by folding the remaining path in the validator.
 
 ## The remaining cost is the trigger
 
-The root-only replacement puts the RegScript trigger at **572 bytes**
-against **211** for `OP_VAULT`. The trigger still carries 111 bytes of
-transaction data for reconstructing `SIGHASH DEFAULT` to check the
-pending output. A direct check of its script and value could remove that
-reconstruction. `OP_VAULT` handles the tree update and value checks in
-the validator. [BIP 345](https://bitcoin.org/bip/345/#op_vault-evaluation)
+With direct field reads, the RegScript trigger and withdrawal total
+**502 bytes**, compared with **316** for the published Tapscript pair.
+The RegScript trigger still constructs the withdrawal template on chain.
+`OP_VAULT` takes the template hash from the witness and combines the tree
+update and value checks in one opcode. [BIP 345](https://bitcoin.org/bip/345/#op_vault-evaluation)
