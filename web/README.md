@@ -1,9 +1,9 @@
 # Proposal website and WebAssembly playground
 
-The site includes an interactive P2MR proof diagram, a guide to all eleven
-draft BIPs, a browser editor for Register Script, a guide to transaction
-introspection, and a Proving Safety tab with a signed key-hash safety theorem
-and an editable hashlock example.
+The site includes an interactive Register Script hashlock trace, a guide
+to all eleven draft BIPs, a browser editor, a guide to transaction
+introspection, and a Proving Safety tab with a signed key-hash safety
+theorem and an editable hashlock example.
 The build renders the specifications from the suite's Markdown and exports
 the signed examples from its reference vectors. All site assets use relative
 URLs, including the worker and the WebAssembly module.

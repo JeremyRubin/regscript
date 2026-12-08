@@ -8,7 +8,7 @@
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="site-shell.mjs"></script>
-  <script type="module" src="tree.mjs"></script>
+  <script type="module" src="execution-trace.mjs"></script>
 </head>
 <body>
   <rs-header active="overview"></rs-header>
@@ -20,14 +20,43 @@
         <p class="lead">Eleven draft Bitcoin Improvement Proposals explore how a small register machine can verify post-quantum signatures and express the conditions for spending a coin.</p>
         <div class="actions"><a class="button primary" href="playground.html"><span class="terminal-icon" aria-hidden="true">›_</span>Open playground</a><a class="button" href="guide/index.html">Read the drafts</a></div>
       </div>
-      <figure class="tree-panel" aria-labelledby="tree-title">
-        <div class="figure-head"><span id="tree-title">Merkle commitment</span><span class="figure-tag">P2MR</span></div>
-        <div class="tree-plot">
-          <canvas aria-hidden="true"></canvas>
-          <span class="root-label">Output root</span>
-          <div class="tree-leaves" role="group" aria-label="Choose a leaf to see its Merkle proof"></div>
+      <figure class="trace-panel" aria-labelledby="trace-title">
+        <div class="trace-head">
+          <span id="trace-title">SHA-256 hashlock</span>
+          <span id="trace-state">0 / 3 steps</span>
         </div>
-        <figcaption><div class="tree-legend"><span class="legend-leaf">Selected path</span><span class="legend-proof">Sibling hash</span></div><span id="tree-caption" aria-live="polite">Select a leaf to trace its proof.</span></figcaption>
+        <div class="trace-body">
+          <div class="trace-stream">
+            <div class="trace-label"><span>Witness stream</span><span id="trace-cursor">0 / 7 bytes read</span></div>
+            <ol class="trace-bytes" aria-label="Witness bytes in hexadecimal">
+              <li>62</li><li>69</li><li>74</li><li>63</li><li>6f</li><li>69</li><li>6e</li>
+            </ol>
+          </div>
+          <div class="trace-machine">
+            <div>
+              <div class="trace-label">Program</div>
+              <ol class="trace-program" aria-label="Instructions">
+                <li aria-current="step"><code><b>READ</b> r0 7</code></li>
+                <li><code><b>HASH</b> r1 32 r0</code></li>
+                <li><code><b>VERIFY_EQUAL</b> r1 <span class="trace-literal">0x6b88c087…</span></code></li>
+              </ol>
+            </div>
+            <div>
+              <div class="trace-label">Registers</div>
+              <dl class="trace-registers">
+                <div><dt><code>r0</code></dt><dd><code>empty</code></dd></div>
+                <div><dt><code>r1</code></dt><dd><code>empty</code></dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          <p id="trace-caption" role="status">Step through a RegScript program that checks a seven-byte preimage.</p>
+          <div class="trace-actions">
+            <button id="trace-step" type="button" hidden><span>Step</span> <span aria-hidden="true">→</span></button>
+            <a href="playground.html?example=hashlock">Open in playground</a>
+          </div>
+        </figcaption>
       </figure>
     </section>
     <section class="spend-section" aria-labelledby="spend-title">
