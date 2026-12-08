@@ -1,6 +1,7 @@
 #include "../internal.h"
 
 static RsSpan captured;
+static const RsSpan *resolved_parts;
 static uint16_t offsets[65];
 static unsigned count, selected;
 static bool collected;
@@ -18,9 +19,9 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *n)
             __CPROVER_assume(parts[i].len == (size_t)offsets[i + 1] - offsets[i]);
         }
     }
+    resolved_parts = parts;
     if (selected < count) captured = parts[selected];
     r->pos = r->bytes.len;
     *n = count;
     return true;
 }
-

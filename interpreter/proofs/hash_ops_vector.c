@@ -23,7 +23,7 @@ static uint8_t output[32];
 static bool digest(void *user, RsHash algorithm, const RsSpan *parts, size_t n, uint8_t *out)
 {
     (void)user;
-    assert(calls == 0 && algorithm == RS_SHA256 && n == count);
+    assert(calls == 0 && algorithm == RS_SHA256 && n == count && parts == resolved_parts);
     if (selected < count) {
         assert(parts[selected].data == captured.data);
         assert(parts[selected].len == captured.len);
