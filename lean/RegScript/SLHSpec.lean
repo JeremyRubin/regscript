@@ -28,4 +28,101 @@ def pathFrom (pre : Bytes) (level index : Nat) (node : Bytes) : List Bytes → B
     let parent := hash16 (pre ++ bigEndian (level + 1) 4 ++ bigEndian (index / 2) 4 ++ children)
     pathFrom pre (level + 1) (index / 2) parent rest
 
+def bitcoinContext : Bytes := "Bitcoin/P2MR/SLH-DSA-SHA2-128s".toUTF8.data.toList
+
+def seedPad (pk : Bytes) : Bytes := pk.take 16 ++ List.replicate 48 0
+
+def pureHeader (context pk : Bytes) : Bytes := pk ++ [0, context.length.toUInt8] ++ context
+
+def opening (pk : Bytes) : Bytes := seedPad pk ++ pureHeader bitcoinContext pk
+
+def commitment (pk : Bytes) : Bytes := Hash.sha256 (opening pk)
+
+/-- The 30-byte H_msg output fits in the first block of MGF1. The counter
+zero is the final four bytes of its input. -/
+def messageDigest (seed header randomness message : Bytes) : Bytes :=
+  let inner := Hash.sha256 (randomness ++ header ++ message)
+  (Hash.sha256 (randomness ++ seed ++ inner ++ [0,0,0,0])).take 30
+
+def bits (data : Bytes) (start width : Nat) : Nat :=
+  (unsigned data >>> (data.length * 8 - (start + width))) % (2 ^ width)
+
+/-- SHA2 compressed address up to the keypair field. The last eight address
+bytes are supplied by the operation (chain/step or height/index). -/
+def addressPrefix (pad : Bytes) (layer tree kind keypair : Nat) : Bytes :=
+  pad ++ [layer.toUInt8] ++ bigEndian tree 8 ++ [kind.toUInt8] ++ bigEndian keypair 4
+
+/-- Read one 16-byte signature element at position i. All calls in the
+public verifier are within the checked 491-element signature. -/
+def element (sig : Bytes) (i : Nat) : Bytes := (sig.drop (16 * i)).take 16
+
+def authPath (sig : Bytes) (start height : Nat) : List Bytes :=
+  (List.range height).map (fun i => element sig (start + i))
+
+/-- Algorithm 17: recover fourteen roots of height 12 and compress them
+under the FORS_ROOTS domain. Signature element zero is the randomizer. -/
+def forsRoot (pad digest sig : Bytes) (tree leaf : Nat) : Bytes :=
+  let pre := addressPrefix pad 0 tree 3 leaf
+  let roots := (List.range 14).flatMap fun i =>
+    let index := i * 2 ^ 12 + bits digest (12 * i) 12
+    let first := 1 + i * 13
+    let node := hash16 (pre ++ bigEndian 0 4 ++ bigEndian index 4 ++ element sig first)
+    pathFrom pre 0 index node (authPath sig (first + 1) 12)
+  hash16 (addressPrefix pad 0 tree 4 leaf ++ List.replicate 8 0 ++ roots)
+
+/-- Algorithm 8: 32 message nibbles followed by the three hexadecimal
+digits of their checksum, most significant digit first. -/
+def wotsDigits (node : Bytes) : List Nat :=
+  let digits := (List.range 32).map (fun i => bits node (4 * i) 4)
+  let checksum := (digits.map (fun d => 15 - d)).sum
+  digits ++ [checksum / 256, checksum / 16 % 16, checksum % 16]
+
+def wotsPk (pad node sig : Bytes) (layer tree leaf first : Nat) : Bytes :=
+  let pre := addressPrefix pad layer tree 0 leaf
+  let endpoints := (wotsDigits node).zipIdx.flatMap fun (digit, chain) =>
+    chainFrom (pre ++ bigEndian chain 4) digit (15 - digit) (element sig (first + chain))
+  hash16 (addressPrefix pad layer tree 1 leaf ++ List.replicate 8 0 ++ endpoints)
+
+/-- Algorithm 11: reconstruct one XMSS root from its WOTS+ key and nine
+authentication nodes. Tree hashes clear the keypair field of the address. -/
+def xmssRoot (pad node sig : Bytes) (layer tree leaf : Nat) : Bytes :=
+  let first := 1 + 14 * 13 + layer * 44
+  let wots := wotsPk pad node sig layer tree leaf first
+  pathFrom (addressPrefix pad layer tree 2 0) 0 leaf wots (authPath sig (first + 35) 9)
+
+/-- Algorithm 13: the low nine bits of this layer's tree address locate
+the next XMSS leaf. The other bits identify its tree. -/
+def hypertreeRoot (pad node sig : Bytes) (tree leaf : Nat) : Bytes := Id.run do
+  let mut current := node
+  let mut addr := tree
+  let mut index := leaf
+  for layer in [:7] do
+    current := xmssRoot pad current sig layer addr index
+    index := addr % 512
+    addr := addr / 512
+  return current
+
+/-- Algorithm 20 for SHA2-128s. The digest is split into 168 FORS bits,
+the low 54 bits of a seven-byte tree and the low 9 bits of a two-byte leaf. -/
+def computedRoot (pad header msg sig : Bytes) : Bytes :=
+  let digest := messageDigest (pad.take 16) header (element sig 0) msg
+  let tree := bits digest 170 54
+  let leaf := bits digest 231 9
+  hypertreeRoot pad (forsRoot pad digest sig tree leaf) sig tree leaf
+
+/-- External Pure interface of FIPS 205 with an explicit application context. -/
+def verifyPure (context pk msg sig : Bytes) : Bool :=
+  context.length ≤ 255 && pk.length == 32 && sig.length == 7856 &&
+    computedRoot (seedPad pk) (pureHeader context pk) msg sig == pk.drop 16
+
+/-- Bitcoin profile: Pure verification of a 32-byte transaction digest. -/
+def verify (pk msg sig : Bytes) : Bool :=
+  msg.length == 32 && verifyPure bitcoinContext pk msg sig
+
+theorem verify_iff (pk msg sig : Bytes) :
+    verify pk msg sig = true ↔ msg.length = 32 ∧ pk.length = 32 ∧ sig.length = 7856 ∧
+      computedRoot (seedPad pk) (pureHeader bitcoinContext pk) msg sig = pk.drop 16 := by
+  have hctx : bitcoinContext.length ≤ 255 := by decide
+  simp [verify, verifyPure, hctx, and_assoc]
+
 end RegScript.SLH128s
