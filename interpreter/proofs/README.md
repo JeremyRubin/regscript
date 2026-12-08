@@ -152,6 +152,52 @@ bound of 12 covers every reachable iteration for this program.
 sh interpreter/proofs/check_ordinals.sh
 ```
 
+## Arbitrary sequences of named READ instructions
+
+For a program consisting of any number of two-byte READs to registers
+0 through 14, an authenticated positive-depth input within the witness
+limit accepts exactly when every count is positive and their sum is the
+stream length. The byte values and register choices are arbitrary. Each
+READ costs one unit. The empty program requires an empty stream and costs
+zero. The full witness always supplies the dispatch budget for this family.
+[Public spending theorem](../../lean/RegScript/ReadSequence.lean)
+
+The induction follows the production `walk` loop in both passes.
+
+1. `start_walk` installs the original program at cursor zero with zero
+   control frames. The wrapper proof checks the initial machine and its
+   witness-funded budget. It also checks that the execution pass starts
+   after a complete scan, with empty named registers.
+2. At any cursor with a complete READ, preflight returns `WALK_MORE` and
+   advances by two bytes with the machine unchanged. Execution checks the
+   same exported `VM.readFits` guard used in the Lean induction. Success
+   advances the program by two, consumes the count from the witness, writes
+   those bytes to the named register, and adds one to spent work and
+   dispatches. A watched byte proves preservation of the other machine and
+   workspace fields and the immutable inputs. A truncated instruction
+   rejects. Zero counts, a short stream or exhausted work reject during
+   execution.
+3. At the end of the program, `walk_step` returns `COMPLETE` with the
+   machine unchanged. The wrapper then requires an empty unread stream
+   and empty stacks and publishes the receipt on successful finalization.
+
+CBMC checks the actual `start_walk`, `walk_step`, READ implementation,
+and in-memory workspace with zero preallocated stack slots, separately
+allocated program and witness buffers, and successful allocations. Calls
+into unrelated opcode families carry assertions that
+must be proved unreachable. Each step covers every valid program and
+witness cursor within the physical witness bound. Lean's
+`ReadSequence.remaining_eq_leaf` composes the scalar transition over
+arbitrary finite lists and proves equality with execution of the raw bytes.
+The cross-language induction uses the C driver's repetition of `walk_step`
+on `WALK_MORE` and the state-preservation checks above. The C translation
+and solver are part of this argument's trusted base.
+[Source step check](read_walk.c) · [Wrapper check](verify_wrapper.c)
+
+```sh
+sh interpreter/proofs/check_read_walk.sh
+```
+
 ## Decoded READ
 
 ### Named registers
