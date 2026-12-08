@@ -72,4 +72,42 @@ theorem pathLevels_stream_length {ctx : Context} {pre node root : Bytes}
     have h₂ := ih run
     rw [h₁, h₂, Nat.succ_mul, Nat.add_assoc]
 
+theorem path_stream_length {ctx : Context} {iter : Option Nat} {dst : Nat}
+    {pre index mode packed node : UInt8} {st final : Machine}
+    (run : path ctx iter dst pre index mode packed node st = some final) :
+    st.stream.length = final.stream.length +
+      (mode.toNat % 128 + (if node == 0xff then 1 else 0)) * (packed.toNat % 32 + 1) := by
+  by_cases hs : (node == 0xff) = true <;> by_cases hh : mode.toNat ≥ 128 <;>
+    simp only [path, bind, Option.bind_eq_some_iff, pure, hs, hh, ↓reduceIte, Option.bind_some, Bool.false_eq_true] at run
+  all_goals obtain ⟨_, _, _, _, _, _, paid, debit, rest⟩ := run
+  · obtain ⟨⟨_, afterRead⟩, read, _, _, ⟨_, last⟩, levels, write⟩ := rest
+    rw [if_pos hs, Nat.add_mul, Nat.one_mul, Machine.write_stream write,
+      ← Machine.debit_stream debit, Machine.read_stream_length read,
+      pathLevels_stream_length levels, Nat.add_assoc]
+  · obtain ⟨⟨_, afterRead⟩, read, ⟨_, last⟩, levels, write⟩ := rest
+    rw [if_pos hs, Nat.add_mul, Nat.one_mul, Machine.write_stream write,
+      ← Machine.debit_stream debit, Machine.read_stream_length read,
+      pathLevels_stream_length levels, Nat.add_assoc]
+  · obtain ⟨_, _, _, _, _, _, ⟨_, last⟩, levels, write⟩ := rest
+    rw [if_neg hs, Nat.add_zero, Machine.write_stream write, ← Machine.debit_stream debit,
+      pathLevels_stream_length levels]
+  · obtain ⟨_, _, _, _, ⟨_, last⟩, levels, write⟩ := rest
+    rw [if_neg hs, Nat.add_zero, Machine.write_stream write, ← Machine.debit_stream debit,
+      pathLevels_stream_length levels]
+
+theorem segments_stream {st paid : Machine} {iter : Option Nat} {count : UInt8}
+    {selectors : Bytes} {parts : List Bytes} (run : segments st iter count selectors = some (parts, paid)) :
+    paid.stream = st.stream := by
+  simp only [segments, bind, Option.bind_eq_some_iff, pure, Option.some.injEq, Prod.mk.injEq] at run
+  obtain ⟨_, _, ready, hready, _, _, final, hfinal, _, rfl⟩ := run
+  exact (Machine.debit_stream hfinal).trans (Machine.debit_stream hready)
+
+theorem chain_stream_length {ctx : Context} {iter : Option Nat} {dst : Nat}
+    {state start stop packed count : UInt8} {selectors : Bytes} {st final : Machine}
+    (run : chain ctx iter dst state start stop packed count selectors st = some final) :
+    st.stream.length = final.stream.length := by
+  simp only [chain, bind, Option.bind_eq_some_iff] at run
+  obtain ⟨_, _, _, _, _, _, ⟨_, grouped⟩, groups, _, _, paid, debit, _, _, write⟩ := run
+  rw [Machine.write_stream write, Machine.debit_stream debit, segments_stream groups]
+
 end RegScript.VM
