@@ -4,7 +4,7 @@ import RegScript.PolicyNumber
 namespace RegScript.VM
 open PolicyNumber
 
-private def boolValue (v : Bool) : Bytes := if v then [1] else []
+def boolValue (v : Bool) : Bytes := if v then [1] else []
 
 /-- Align bit vectors at byte zero and extend the shorter one with zeroes. -/
 private def paddedZip (f : UInt8 → UInt8 → UInt8) : Bytes → Bytes → Bytes
@@ -37,7 +37,7 @@ private def validDomain (w : Nat) (fields : Bytes) : Bool := Id.run do
   return fields.head? != some 0 && p ≥ 5 && p % 2 == 1 && n ≥ 2 &&
     a < p && b < p && x < p && y < p && y^2 % p == (x^3 + a*x + b) % p
 
-private def loadDomain (st : Machine) (bytes : Bytes) : Option Machine := do
+def loadDomain (st : Machine) (bytes : Bytes) : Option Machine := do
   let w :: fields := bytes | none
   let width := w.toNat
   if width = 0 then
@@ -49,11 +49,11 @@ private def loadDomain (st : Machine) (bytes : Bytes) : Option Machine := do
     guard (validDomain width fields)
     return { st with curve := .explicit width fields }
 
-private def schnorrParams : Domain → Nat × Nat
+def schnorrParams : Domain → Nat × Nat
   | .named id => if id.val = 0 then (32,50) else (66,768)
   | .explicit w _ => (w,(10 * w + 4) * (units w)^2)
 
-private def hashValue (ctx : Context) (op : UInt8) (v : Bytes) : Option Bytes := do
+def hashValue (ctx : Context) (op : UInt8) (v : Bytes) : Option Bytes := do
   let hash := fun (f : Bytes → Bytes) (width : Nat) (input : Bytes) => do
     let result := f input
     guard (result.length == width)
