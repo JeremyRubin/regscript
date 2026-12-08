@@ -74,4 +74,33 @@ theorem checkInput_eq_leaf (tx : Tx) (idx : UInt32) (input : Input)
       (571 + witnessSize (leafWitness program stream siblings payload)) <;> rfl
   · simp [checkInput, validate, prepare, hi, hw, guard, failure, Alternative.failure]
 
+/-- A successful positive-depth spend actually ran the submitted program,
+with the concrete leaf, annex and transaction data installed by the host. -/
+theorem eval_of_checkInput {tx : Tx} {idx : UInt32} {program stream siblings : Bytes}
+    {payload : Option Bytes} (positive : siblings ≠ [])
+    (accepted : (checkInput tx idx (leafWitness program stream siblings payload)).isSome) :
+    ∃ input, tx.inputs[idx.toNat]? = some input ∧
+      (VM.evalLeaf (leafContext tx input idx program payload) program stream
+        (571 + witnessSize (leafWitness program stream siblings payload))).isSome := by
+  cases hi : tx.inputs[idx.toNat]? with
+  | none => simp [checkInput, validate, prepare, hi] at accepted
+  | some input =>
+    refine ⟨input, rfl, ?_⟩
+    by_cases hw : witnessSize (leafWitness program stream siblings payload) ≤ 4000000
+    · by_cases hd : siblings.length % 32 = 0 ∧ siblings.length ≤ 4096
+      · by_cases hc : input.spent.script = [0x52,0x20] ++
+          merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 program)
+        · rw [checkInput_eq_leaf tx idx input program stream siblings payload hi
+            ⟨positive, hd⟩ hc, if_pos hw] at accepted
+          simpa using accepted
+        · change input.spent.script ≠ 0x52 :: 0x20 ::
+            merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 program) at hc
+          cases payload <;> simp [leafWitness] at hw <;>
+            simp [checkInput, validate, prepare, leafWitness, crypto, hi, hc, hd.1, hd.2,
+              guard, failure, Alternative.failure, hw] at accepted
+      · cases payload <;> simp [leafWitness] at hw <;>
+          simp [checkInput, validate, prepare, leafWitness, hi, hd, guard, failure,
+            Alternative.failure, hw] at accepted
+    · simp [checkInput, validate, prepare, hi, hw, guard, failure, Alternative.failure] at accepted
+
 end RegScript.Host
