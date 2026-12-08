@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Walk through a Lean proof for a Register Script hashlock with a symbolic commitment, then try its witnesses in the browser interpreter.">
+  <meta name="description" content="See which Miniscript wallet properties a signed Register Script satisfies, run the signed spend, and compare it with an unsigned hashlock.">
   <title>Proving Safety · Register Script</title>
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
@@ -18,22 +18,41 @@
       <div>
         <p class="eyebrow">Lean 4 walkthrough</p>
         <h1>Proving Safety</h1>
-        <p class="lead">Leave the hash blank when you write the proof. Lean can check exactly which witnesses a Register Script accepts, once for every value you can put in that field.</p>
+        <p class="lead">The signed key-hash template satisfies a reusable set of Miniscript-style wallet guarantees. One Lean proof covers every 20-byte public-key hash you can put in the script.</p>
+        <div class="proof-actions"><a class="button primary" href="#certificate">Read the safety theorem</a><a href="playground.html?example=signed-key-hash">Run the signed spend</a></div>
       </div>
       <aside class="theorem-card" aria-labelledby="claim">
-        <h2 id="claim">The leaf accepts if and only if</h2>
+        <h2 id="claim">What a successful witness reveals</h2>
         <ul>
-          <li>the witness stream is exactly <strong>32 bytes</strong>,</li>
-          <li>its SHA-256 digest starts with the <strong>four committed bytes</strong>, and</li>
-          <li>the leaf has <strong>at least 8 work units</strong> available.</li>
+          <li>A <strong>32-byte public key</strong> whose HASH160 equals the commitment.</li>
+          <li>A <strong>64-byte Schnorr signature</strong> on this input’s default transaction signature digest.</li>
+          <li>Those <strong>96 stream bytes</strong> spend the leaf in exactly <strong>91 work units</strong>.</li>
         </ul>
       </aside>
     </header>
 
+    <section class="proof-section" id="certificate" aria-labelledby="certificate-title">
+      <h2 id="certificate-title">One contract for five wallet questions</h2>
+      <p><code>Proof.StandardMiniscriptSafety</code> takes the encoded script, its spending policy, the wallet’s available witnesses, an observer’s capabilities, and resource bounds. A new template can satisfy the same contract by proving each field about its own bytes.</p>
+      <dl class="guarantees">
+        <div><dt>Does the leaf implement the policy?<code>implements</code></dt><dd>Every accepted stream contains the matching key and a valid signature. Conversely, concatenate a matching 32-byte key and its valid 64-byte signature and the funded leaf accepts. These are the two directions of policy correctness.</dd></div>
+        <div><dt>Does every spend require a signature?<code>signed · Miniscript s</code></dt><dd>Refuse the transaction signatures supplied in the witness and the leaf rejects every stream, even if unrelated signature checks can still succeed. This template checks secp256k1 against the default signature digest for the selected input and leaf.</dd></div>
+        <div><dt>Can an observer change a satisfaction?<code>nonMalleable · Miniscript m analogue</code></dt><dd>When the wallet can satisfy the policy, it can present a witness the observer cannot replace with a different accepted stream. Fix the transaction, leaf, path and annex. After seeing the witness, the observer can replay it, cannot supply another key with the same HASH160, and cannot supply a different valid signature for that key and digest.</dd></div>
+        <div><dt>Can timelocks conflict on a path?<code>compatibleLocks · Miniscript k</code></dt><dd>The proof follows the scanned instructions and checks absolute and relative locks separately. Alternative branches may use different units. A path requiring both height and time for the same field fails this check. The signed key-hash template uses no timelocks.</dd></div>
+        <div><dt>What resources does a spend need?<code>resources</code></dt><dd>Every successful execution exits normally with a 96-byte stream and exactly 91 units spent. The normal exit consumes the stream and leaves both stacks empty. The P2MR control path, program and optional annex add to the serialized witness size.</dd></div>
+      </dl>
+      <p>The field names describe RegScript counterparts of Miniscript’s wallet properties. BIP 379 also covers Bitcoin Script fragment typing, dissatisfaction, witness selection and relay limits. Those have their own definitions for P2WSH and Tapscript. <a href="https://bips.dev/379/">BIP 379</a> · <a href="https://bitcoin.sipa.be/miniscript/">Miniscript reference</a></p>
+      <h3 class="proof-subtitle">Apply it to a symbolic key hash</h3>
+      <p><code>h</code> stands for any 20-byte commitment. <code>funded</code> supplies the work allowance and <code>access</code> states what an observer can do after disclosure. The authenticated-input theorem obtains the actual digest and budget from the P2MR spend.</p>
+      <pre class="lean-source"><code id="signed-proof"><!-- checked-signed-example --></code></pre>
+      <div class="proof-actions"><a class="button" href="SignedSafetyDemo.lean" download>Download the signed proof example</a><a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/MiniscriptSafety.lean">Read the contract</a><a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/HostSafety.lean">Authenticated-input theorem</a></div>
+      <p>Try the signed fixture in the playground. Run it once, then change the last signature byte and run it again. The key still matches its hash, but signature verification now returns false and <code>VERIFY</code> rejects. The fixture uses a public test key; the observer assumption above concerns a wallet whose signing key stays private. <a href="playground.html?example=signed-key-hash">Open the signed example</a></p>
+    </section>
+
     <div class="safety-lab">
       <section aria-labelledby="program-title">
-        <h2 id="program-title">Follow the three instructions</h2>
-        <p>For this run, take 32 zero bytes as the witness. SHA-256 starts with <code>66687aad</code> on that input, so use those four bytes as the commitment.</p>
+        <h2 id="program-title">Why the hashlock earns a smaller guarantee</h2>
+        <p>A bare hashlock proves policy correctness. A preimage alone can open it, so it fails the certificate’s signature requirement. Follow these three instructions using 32 zero bytes. Their SHA-256 starts with <code>66687aad</code>.</p>
         <figure class="asm">
           <pre><code>READ r0 32
 HASH r0 4 r0
@@ -78,16 +97,17 @@ VERIFY_EQUAL r0 0x66687aad</code></pre>
     </section>
 
     <section class="proof-section" aria-labelledby="lean-title">
-      <h2 id="lean-title">Check the proof in Lean</h2>
-      <p><code>Vector UInt8 4</code> gives the commitment a width and leaves its value free. <code>Proof.Implements</code> quantifies over every witness <code>w</code>. The last line specializes the general hashlock theorem to a 32-byte read and simplifies its work formula to eight.</p>
+      <h2 id="lean-title">Check the hashlock counterexample in Lean</h2>
+      <p>The first proof shows that <code>Proof.Implements</code> holds for every four-byte commitment. The second starts with any 32-byte witness and commits to its digest prefix. It still succeeds when all signature checks return false, which contradicts <code>RequiresSignature</code>.</p>
       <pre class="lean-source"><code id="lean-proof"><!-- checked-lean-example --></code></pre>
       <div class="proof-actions"><a class="button" href="SafetyDemo.lean" download>Download the Lean example</a><a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/Hashlock.lean">Read the underlying proof</a></div>
       <p>With Lean’s <code>elan</code> toolchain manager installed, run these commands to build the library and check the example locally.</p>
       <pre class="commands"><code>git clone https://github.com/JeremyRubin/regscript.git
 cd regscript/lean
 lake build
+lake env lean RegScript/SignedSafetyDemo.lean
 lake env lean RegScript/SafetyDemo.lean</code></pre>
-      <p>For a public-key hash template, the signed-input proof quantifies over every 20-byte HASH160 commitment. It also checks the authenticated P2MR path and the signature on the transaction digest. For your own program, state the acceptance condition against its bytes and apply the same verification rules. <a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/HostSigned.lean">Signed-input proof</a> · <a href="https://github.com/JeremyRubin/regscript/tree/main/lean">Lean proof guide</a></p>
+      <p>For your own program, state the acceptance condition against its bytes and apply the same verification rules. <a href="https://github.com/JeremyRubin/regscript/tree/main/lean">Lean proof guide</a></p>
     </section>
   </main>
   <rs-footer></rs-footer>

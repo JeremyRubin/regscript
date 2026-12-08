@@ -15,7 +15,7 @@ BUILD = SUITE / "build"
 
 def pin_runtime_assets(site):
     """Keep each demo, its proof source and runtime on the same cache generation."""
-    assets = sorted((site / "SafetyDemo.lean", *site.glob("*.mjs"), *site.glob("*.css"),
+    assets = sorted((*site.glob("*.lean"), *site.glob("*.mjs"), *site.glob("*.css"),
                      *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir()))
     digest = sha256()
     for asset in assets:
@@ -48,14 +48,18 @@ def main():
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WEB / name, target)
-        source = site / "SafetyDemo.lean"
-        shutil.copyfile(SUITE / "lean/RegScript/SafetyDemo.lean", source)
         proof_page = site / "proving-safety.html"
         template = proof_page.read_text()
-        marker = "<!-- checked-lean-example -->"
-        if template.count(marker) != 1:
-            raise ValueError(f"{proof_page.name} must include one {marker}")
-        proof_page.write_text(template.replace(marker, escape(source.read_text().removesuffix("\n"))))
+        for name, marker in (
+            ("SafetyDemo.lean", "<!-- checked-lean-example -->"),
+            ("SignedSafetyDemo.lean", "<!-- checked-signed-example -->"),
+        ):
+            if template.count(marker) != 1:
+                raise ValueError(f"{proof_page.name} must include one {marker}")
+            source = site / name
+            shutil.copyfile(SUITE / "lean/RegScript" / name, source)
+            template = template.replace(marker, escape(source.read_text().removesuffix("\n")))
+        proof_page.write_text(template)
 
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)

@@ -40,6 +40,13 @@
 #demo-result[data-state="accepted"] { border-color: var(--green); background: var(--mint); }
 #demo-result[data-state="rejected"], #demo-result[data-state="invalid"], #demo-result[data-state="error"] { border-color: #9a5629; background: #faf1e6; }
 .proof-section > p, .proof-steps { max-width: 78ch; }
+.safety-intro .proof-actions { margin-bottom: 0; }
+.guarantees { margin: 1.5rem 0; border-top: 1px solid var(--line); }
+.guarantees > div { display: grid; grid-template-columns: minmax(12rem, .65fr) minmax(0, 1.35fr); gap: 1.4rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.guarantees dt { font-weight: 650; }
+.guarantees dt code { display: block; margin-top: .25rem; color: var(--green); font-size: .79rem; font-weight: 500; }
+.guarantees dd { max-width: 69ch; color: var(--text); }
+.proof-subtitle { margin: 2rem 0 .65rem; }
 .proof-steps { margin: 1.5rem 0; padding-left: 1.5rem; }
 .proof-steps li { padding-left: .35rem; }
 .proof-steps li + li { margin-top: 1.2rem; }
@@ -49,4 +56,8 @@
 .proof-actions { gap: 1rem; margin: 1rem 0 1.6rem; }
 @media (max-width: 800px) {
   .safety-intro, .safety-lab { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .guarantees > div { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  .proof-section p code { overflow-wrap: anywhere; }
 }
