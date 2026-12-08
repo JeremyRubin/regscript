@@ -59,15 +59,21 @@ def element (sig : Bytes) (i : Nat) : Bytes := (sig.drop (16 * i)).take 16
 def authPath (sig : Bytes) (start height : Nat) : List Bytes :=
   (List.range height).map (fun i => element sig (start + i))
 
+def forsIndex (digest : Bytes) (i : Nat) : Nat := i * 2 ^ 12 + bits digest (12 * i) 12
+
+def forsTree (pre : Bytes) (index : Nat) (secret : Bytes) (siblings : List Bytes) : Bytes :=
+  let node := hash16 (pre ++ bigEndian 0 4 ++ bigEndian index 4 ++ secret)
+  pathFrom pre 0 index node siblings
+
+def signatureForsTree (pre digest sig : Bytes) (i : Nat) : Bytes :=
+  let first := 1 + i * 13
+  forsTree pre (forsIndex digest i) (element sig first) (authPath sig (first + 1) 12)
+
 /-- Algorithm 17: recover fourteen roots of height 12 and compress them
 under the FORS_ROOTS domain. Signature element zero is the randomizer. -/
 def forsRoot (pad digest sig : Bytes) (tree leaf : Nat) : Bytes :=
   let pre := addressPrefix pad 0 tree 3 leaf
-  let roots := (List.range 14).flatMap fun i =>
-    let index := i * 2 ^ 12 + bits digest (12 * i) 12
-    let first := 1 + i * 13
-    let node := hash16 (pre ++ bigEndian 0 4 ++ bigEndian index 4 ++ element sig first)
-    pathFrom pre 0 index node (authPath sig (first + 1) 12)
+  let roots := (List.range 14).flatMap (signatureForsTree pre digest sig)
   hash16 (addressPrefix pad 0 tree 4 leaf ++ List.replicate 8 0 ++ roots)
 
 /-- Algorithm 8: 32 message nibbles followed by the three hexadecimal
