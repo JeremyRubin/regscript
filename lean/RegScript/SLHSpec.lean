@@ -71,10 +71,13 @@ def signatureForsTree (pre digest sig : Bytes) (i : Nat) : Bytes :=
 
 /-- Algorithm 17: recover fourteen roots of height 12 and compress them
 under the FORS_ROOTS domain. Signature element zero is the randomizer. -/
-def forsRoot (pad digest sig : Bytes) (tree leaf : Nat) : Bytes :=
+def forsRootInput (pad digest sig : Bytes) (tree leaf : Nat) : Bytes :=
   let pre := addressPrefix pad 0 tree 3 leaf
   let roots := (List.range 14).flatMap (signatureForsTree pre digest sig)
-  hash16 (addressPrefix pad 0 tree 4 leaf ++ List.replicate 8 0 ++ roots)
+  addressPrefix pad 0 tree 4 leaf ++ List.replicate 8 0 ++ roots
+
+def forsRoot (pad digest sig : Bytes) (tree leaf : Nat) : Bytes :=
+  hash16 (forsRootInput pad digest sig tree leaf)
 
 /-- Algorithm 8: 32 message nibbles followed by the three hexadecimal
 digits of their checksum, most significant digit first. -/
@@ -83,11 +86,17 @@ def wotsDigits (node : Bytes) : List Nat :=
   let checksum := (digits.map (fun d => 15 - d)).sum
   digits ++ [checksum / 256, checksum / 16 % 16, checksum % 16]
 
-def wotsPk (pad node sig : Bytes) (layer tree leaf first : Nat) : Bytes :=
+def wotsEndpoint (pre sig : Bytes) (first chain digit : Nat) : Bytes :=
+  chainFrom (pre ++ bigEndian chain 4) digit (15 - digit) (element sig (first + chain))
+
+def wotsPkInput (pad node sig : Bytes) (layer tree leaf first : Nat) : Bytes :=
   let pre := addressPrefix pad layer tree 0 leaf
-  let endpoints := (wotsDigits node).zipIdx.flatMap fun (digit, chain) =>
-    chainFrom (pre ++ bigEndian chain 4) digit (15 - digit) (element sig (first + chain))
-  hash16 (addressPrefix pad layer tree 1 leaf ++ List.replicate 8 0 ++ endpoints)
+  let digits := wotsDigits node
+  let endpoints := (List.range 35).flatMap (fun i => wotsEndpoint pre sig first i (digits[i]!))
+  addressPrefix pad layer tree 1 leaf ++ List.replicate 8 0 ++ endpoints
+
+def wotsPk (pad node sig : Bytes) (layer tree leaf first : Nat) : Bytes :=
+  hash16 (wotsPkInput pad node sig layer tree leaf first)
 
 /-- Algorithm 11: reconstruct one XMSS root from its WOTS+ key and nine
 authentication nodes. Tree hashes clear the keypair field of the address. -/
@@ -98,15 +107,14 @@ def xmssRoot (pad node sig : Bytes) (layer tree leaf : Nat) : Bytes :=
 
 /-- Algorithm 13: the low nine bits of this layer's tree address locate
 the next XMSS leaf. The other bits identify its tree. -/
-def hypertreeRoot (pad node sig : Bytes) (tree leaf : Nat) : Bytes := Id.run do
-  let mut current := node
-  let mut addr := tree
-  let mut index := leaf
-  for layer in [:7] do
-    current := xmssRoot pad current sig layer addr index
-    index := addr % 512
-    addr := addr / 512
-  return current
+def hypertreeLayers (pad sig : Bytes) (layer count : Nat) (node : Bytes) (tree leaf : Nat) : Bytes :=
+  match count with
+  | 0 => node
+  | n+1 => hypertreeLayers pad sig (layer+1) n (xmssRoot pad node sig layer tree leaf)
+      (tree / 512) (tree % 512)
+
+def hypertreeRoot (pad node sig : Bytes) (tree leaf : Nat) : Bytes :=
+  hypertreeLayers pad sig 0 7 node tree leaf
 
 /-- Algorithm 20 for SHA2-128s. The digest is split into 168 FORS bits,
 the low 54 bits of a seven-byte tree and the low 9 bits of a two-byte leaf. -/
