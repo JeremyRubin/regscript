@@ -34,6 +34,24 @@ structure StandardMiniscriptSafety (ctx : Context) (wire : Bytes) (funds : Bytes
   nonMalleable : (∃ w, honest w ∧ policy w) → ∃ w, honest w ∧
     Wallet.NonMalleable (Wallet.Satisfies ctx wire funds) (availableAfter w) w
 
+/-- A wallet reasoning about its declared policy can extract the existence
+of a valid witness signature without unfolding the certified bytecode. -/
+theorem StandardMiniscriptSafety.policy_has_signature
+    {ctx wire funds policy honest availableAfter maxWitness maxWork}
+    (safe : StandardMiniscriptSafety ctx wire funds policy honest availableAfter maxWitness maxWork)
+    {w : Bytes} (authorized : policy w) :
+    ∃ domain key sig msg, WitnessTxCheck ctx w sig msg ∧ ctx.schnorr domain key sig msg = true := by
+  apply Classical.byContradiction
+  intro absent
+  have reject := safe.signed w ctx.schnorr (by
+    intro d key sig msg fromWitness
+    cases valid : ctx.schnorr d key sig msg with
+    | false => rfl
+    | true => exact False.elim (absent ⟨d, key, sig, msg, fromWitness, valid⟩))
+  change evalLeaf ctx wire w (funds w) = none at reject
+  have accepted := (safe.implements w).mpr authorized
+  simp [reject] at accepted
+
 /-- Pin the algorithms used by the key-hash leaf. Its caller supplies the
 transaction signature digest, including the selected leaf and annex. -/
 def keyHashContext (ctx : Context) : Context :=

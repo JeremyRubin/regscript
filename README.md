@@ -22,7 +22,8 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 
 The Lean 4 library validates register inputs and checks spending-policy
 proofs for arbitrary program bytes. Its signed key-hash example proves
-authorization and exact work for every 20-byte commitment.
+the reusable Miniscript-style safety contract for every 20-byte commitment.
+[Walk through the safety proof](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
 [Build the model and prove a script property](lean/README.md)
 
 ## Standard FIPS-205 spend

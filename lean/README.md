@@ -6,6 +6,48 @@ prove that the general validator accepts exactly the spends described by the
 condition. A literal inside a template can stay a variable throughout the
 proof.
 
+## A reusable Miniscript-style safety theorem
+
+Use `Proof.StandardMiniscriptSafety` as the goal for a wallet policy. The
+predicate takes raw program bytes, a context, a witness-dependent work
+allowance, the spending policy, witness availability before and after
+disclosure, and bounds on stream length and work. Each field has a
+corresponding wallet question.
+
+| Field | Guarantee |
+| --- | --- |
+| `implements` | A witness satisfies the policy if and only if the funded leaf accepts it. |
+| `signed` | Refusing all witness-supplied transaction signatures makes the script fail even if the verifier permits unrelated signatures. |
+| `nonMalleable` | If the wallet can meet the policy, it can choose an honest, accepted witness for which the observer can supply only that same satisfaction. |
+| `compatibleLocks` | Each structural path uses compatible units for absolute locks and for relative locks. Separate loop iterations may take different arms. |
+| `resources` | All successes exit normally within the declared bounds on stream bytes and work. |
+
+The signed key-hash template proves all five fields for **every 20-byte
+HASH160**. Given a matching 32-byte key and a valid 64-byte signature on
+the default transaction digest, the wallet concatenates them. The resulting
+spend uses exactly 91 units. The malleability argument fixes the transaction,
+leaf, control path and annex, and makes two cryptographic assumptions about
+the observer after disclosure. The observer cannot supply another key with
+that HASH160 or another valid signature for the revealed key and digest.
+The authenticated-input theorem uses the real signature digest and funded
+budget and checks the complete serialized witness against the physical
+limit. [Leaf certificate](RegScript/MiniscriptSafety.lean) ·
+[Authenticated-input certificate](RegScript/HostSafety.lean) ·
+[Checked example](RegScript/SignedSafetyDemo.lean)
+
+To use the result for another wallet operation, let `safe` be the proof of
+the contract and `hw` a proof that a stream meets the policy. Then
+`safe.policy_has_signature hw` gives the existence of a signature in that
+stream which verifies for a transaction digest. The corollary applies to
+any certified program without unfolding its bytecode.
+
+These are RegScript counterparts of policy soundness and completeness,
+Miniscript’s signature requirement (`s`), non-malleable satisfaction
+(`m`), compatible timelocks (`k`) and spending bounds. Bitcoin Script
+fragment typing, dissatisfactions and Bitcoin relay limits are separate
+properties specified for P2WSH and Tapscript. [BIP 379](https://bips.dev/379/) ·
+[Miniscript reference](https://bitcoin.sipa.be/miniscript/)
+
 ## Build and try a symbolic proof
 
 Run `lake build` in this directory with the pinned Lean toolchain. The library
