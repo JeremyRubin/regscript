@@ -5,3 +5,7 @@ defaultTargets = ["RegScript", "RegScript.Tests"]
 
 [[lean_lib]]
 name = "RegScript"
+
+[[lean_exe]]
+name = "regscript_bench"
+root = "Benchmark"
