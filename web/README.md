@@ -1,8 +1,9 @@
 # Proposal website and WebAssembly playground
 
 The site includes an interactive P2MR proof diagram, a guide to all eleven
-draft BIPs, and a browser editor for Register Script. The build renders the
-specifications from the suite's Markdown and exports the signed examples
+draft BIPs, a browser editor for Register Script, and a Proving Safety tab
+with a checked Lean example and an editable hashlock witness. The build renders
+the specifications from the suite's Markdown and exports the signed examples
 from its reference vectors. All site assets use relative URLs, including
 the worker and the WebAssembly module.
 
@@ -28,7 +29,9 @@ generated contents of `build/pages/`.
 
 ## GitHub Pages deployment
 
-The `Proposal site` workflow builds and tests the site on pushes.
+The `Proposal site` workflow checks the Lean proofs and builds and tests
+the site on pushes. The proof on the safety page and its downloadable
+source both come from [SafetyDemo.lean](../lean/RegScript/SafetyDemo.lean).
 A successful run on the default branch deploys its artifact to GitHub
 Pages. The site uses **GitHub Actions** as its publishing source.
 [Live site](https://jeremyrubin.github.io/regscript/) ·
