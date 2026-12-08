@@ -153,6 +153,24 @@ bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
     return true;
 }
 
+static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_t *used)
+{
+    if (selector >= 0x80 && selector <= 0xbf) {
+        unsigned k = selector - 0x80 + 1;
+        if (k > m->main_count || *used + k > 64) return false;
+        m->main_count -= (uint16_t)k;
+        for (unsigned j = 0; j < k; ++j) {
+            uint16_t id = m->w->order[m->main_count + j];
+            if (!read_cell(m, RS_REGISTERS + id, &parts[(*used)++])) return false;
+            release_cell(m, id);
+        }
+    } else {
+        if (*used == 64 || !rs_source(m, selector, &parts[*used])) return false;
+        ++*used;
+    }
+    return true;
+}
+
 bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
 {
     uint8_t n;
@@ -160,20 +178,7 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
     size_t used = 0;
     for (unsigned i = 0; i < n; ++i) {
         uint8_t selector;
-        if (!rs_byte(r, &selector)) return false;
-        if (selector >= 0x80 && selector <= 0xbf) {
-            unsigned k = selector - 0x80 + 1;
-            if (k > m->main_count || used + k > 64) return false;
-            m->main_count -= (uint16_t)k;
-            for (unsigned j = 0; j < k; ++j) {
-                uint16_t id = m->w->order[m->main_count + j];
-                if (!read_cell(m, RS_REGISTERS + id, &parts[used++])) return false;
-                release_cell(m, id);
-            }
-        } else {
-            if (used == 64 || !rs_source(m, selector, &parts[used])) return false;
-            ++used;
-        }
+        if (!rs_byte(r, &selector) || !append_segment(m, selector, parts, &used)) return false;
     }
     *count = used;
     return debit(m, units(used, 8));
