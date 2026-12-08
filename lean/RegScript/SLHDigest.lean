@@ -11,16 +11,6 @@ def digestCode (k : Bytes) : List Instr := (prelude k).take 10
 def digestTail (k : Bytes) : List Instr :=
   (prelude k).drop 10 ++ [.loop 14 16 forsBody, forsCompress, .loop 7 77 layerBody, compareRoot]
 
-private theorem exec_append (ctx : Context) (frame : ExecFrame) (a b : List Instr) (s : Machine) :
-    execCode ctx frame (a ++ b) s = (execCode ctx frame a s).bind (execCode ctx frame b) := by
-  induction a generalizing s with
-  | nil => rfl
-  | cons i rest tail_ih =>
-    simp only [List.cons_append, execCode, Option.bind_assoc]
-    congr 1
-    funext st
-    apply tail_ih
-
 set_option maxHeartbeats 1200000 in
 private theorem digest_prefix (ctx : Context) (frame : ExecFrame) (k w : Bytes)
     (hk : k.length = 32) (hw : w.length = 7984) (funds : Nat) (out : Machine)
@@ -82,7 +72,7 @@ theorem accepted_messageDigest (ctx : Context) (k w : Bytes) (hk : k.length = 32
   let ctx' := {ctx with sha256 := Hash.sha256}
   let frame := ExecFrame.start (program k) (code k)
   change ((execCode ctx' frame (code k) {stream := w, work := funds}).bind finish).isSome at accepted
-  rw [splitCode, exec_append] at accepted
+  rw [splitCode, execCode_append] at accepted
   cases he : execCode ctx' frame (digestCode k) {stream := w, work := funds} with
   | none => simp [he] at accepted
   | some mid =>
