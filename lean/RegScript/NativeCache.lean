@@ -111,6 +111,20 @@ theorem fetch_agrees {c : DigestCache} {ctx : Context} (ok : c.Agrees ctx)
         · simp [val, guard, size, failure] at got
   · contradiction
 
+/-- Filling or reading a digest slot preserves the signing site. -/
+theorem fetch_site {c : DigestCache} {ctx : Context} {flag : UInt8} {bytes : Bytes}
+    {next : DigestCache} (got : c.fetch ctx flag = some (bytes, next)) : next.site = c.site := by
+  simp only [fetch] at got
+  split at got
+  · split at got
+    · cases got; rfl
+    · cases host : ctx.sighash c.site.toNat flag with
+      | none => simp [host] at got
+      | some v =>
+        by_cases width : v.length = 32 <;> simp [host, width, guard, failure] at got
+        exact got.2 ▸ rfl
+  · contradiction
+
 /-- Run the SIGHASH opcode body with its native cache. The dispatcher has
 already charged for the instruction. -/
 def sighash (c : DigestCache) (ctx : Context) (st : Machine) (header flag : UInt8) :
