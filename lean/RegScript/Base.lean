@@ -4,7 +4,7 @@ namespace RegScript.VM
 
 def blocks (size : Nat) : Nat := (size + 72) / 64
 
-private def field (value : Nat) (sourceBits offset width : Nat) : Nat :=
+def field (value : Nat) (sourceBits offset width : Nat) : Nat :=
   (value >>> (sourceBits - (offset + width))) % (2 ^ width)
 
 /-- The result stack has its newest value first. Each group contributes its
