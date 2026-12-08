@@ -156,4 +156,20 @@ theorem siteLayout_fits_uint64 (wire : Bytes) (code : List Instr)
   exact ⟨Nat.lt_of_le_of_lt h.1 (Nat.lt_of_le_of_lt cap fits),
     fun i hi => Nat.lt_trans (h.2 i hi) (Nat.lt_of_le_of_lt cap fits)⟩
 
+/-- Close a measured REPEAT body or add the copies before the selected
+ordinal. The multiplication is shared by the two native layout counters. -/
+@[export regscript_add_layout_copies]
+def addLayoutCopies (start body : UInt64) (copies : UInt8) : UInt64 :=
+  start + body * copies.toUInt64
+
+theorem addLayoutCopies_exact (start body : UInt64) (copies : UInt8)
+    (whole : start.toNat ≤ 4000000 * 256^4) (nested : body.toNat ≤ 4000000 * 256^3) :
+    (addLayoutCopies start body copies).toNat = start.toNat + body.toNat * copies.toNat := by
+  have count : copies.toNat ≤ 255 := by have := copies.toNat_lt; omega
+  have bound := Nat.mul_le_mul nested count
+  have product : body.toNat * copies.toNat < 2^64 := by omega
+  have sum : start.toNat + body.toNat * copies.toNat < 2^64 := by omega
+  simp [addLayoutCopies, UInt64.toNat_add, UInt64.toNat_mul,
+    Nat.mod_eq_of_lt product, Nat.mod_eq_of_lt sum]
+
 end RegScript.Native
