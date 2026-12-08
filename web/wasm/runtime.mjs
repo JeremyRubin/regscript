@@ -27,7 +27,7 @@ function compactWidth(n) {
   return n < 253 ? 1 : n <= 0xffff ? 3 : 5;
 }
 
-function checkOutput(output) {
+function outputSize(output) {
   if (output.length < 9) throw new Error("Missing serialized transaction output.");
   const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
   const marker = output[8];
@@ -35,9 +35,10 @@ function checkOutput(output) {
   if (marker === 253 && output.length >= 11) size = view.getUint16(9, true);
   else if (marker === 254 && output.length >= 13) size = view.getUint32(9, true);
   else if (marker >= 253) throw new Error("Invalid output script length.");
-  if ((marker === 253 && size < 253) || (marker === 254 && size <= 0xffff) ||
-      output.length !== 8 + compactWidth(size) + size)
-    throw new Error("Output must contain one canonically serialized TxOut.");
+  const length = 8 + compactWidth(size) + size;
+  if ((marker === 253 && size < 253) || (marker === 254 && size <= 0xffff) || length > output.length)
+    throw new Error("Outputs must be canonically serialized TxOuts.");
+  return length;
 }
 
 const reasons = [
@@ -130,10 +131,12 @@ export async function createRunner({wasmBytes} = {}) {
     const annex = fromHex(tx.annexHex ?? "", "Annex");
     const outpoint = fromHex(tx.outpointHex, "Outpoint");
     const spentScript = fromHex(tx.spentScriptHex, "Spent scriptPubKey");
-    const output = fromHex(tx.outputHex, "Output");
-    checkOutput(output);
-
-    const fields = [stream, program, control, annex, outpoint, amount, spentScript, output];
+    const outputs = fromHex(tx.outputHex, "Outputs");
+    const firstSize = outputSize(outputs);
+    for (let offset = firstSize; offset < outputs.length;)
+      offset += outputSize(outputs.subarray(offset));
+    const fields = [stream, program, control, annex, outpoint, amount, spentScript,
+                    outputs.subarray(0, firstSize), outputs.subarray(firstSize)];
     if (fields.reduce((sum, bytes) => sum + bytes.length, 0) > 4_100_000)
       throw new Error("Input exceeds the 4,100,000-byte playground buffer.");
     const lengths = new DataView(vm.memory.buffer, vm.play_lengths(), 4 * fields.length);

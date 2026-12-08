@@ -94,6 +94,30 @@ const little32 = n => {
   return bytes;
 };
 const hash = data => createHash("sha256").update(data).digest();
+const tagged = (tag, ...parts) => {
+  const prefix = hash(tag);
+  return hash(Buffer.concat([prefix, prefix, ...parts]));
+};
+
+// At input index zero, SINGLE still hashes output zero when a caboose is appended.
+const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE");
+const leaf = tagged("TapLeaf", Uint8Array.of(0xe8, scopes.length), scopes);
+const sibling = Buffer.alloc(32);
+const scopesContext = {...delayed.context, controlHex: "e9" + sibling.toString("hex"),
+  spentScriptHex: "5220" + tagged("TapBranch", sibling, leaf).toString("hex")};
+const scopesInput = {program: scopes, stream: hex(""), context: scopesContext};
+const oneOutput = runner.debug(scopesInput, "end");
+const twoOutputs = runner.debug({...scopesInput, context: {
+  ...scopesContext, outputHex: scopesContext.outputHex + "0000000000000000016a",
+}}, "end");
+assert.equal(oneOutput.state, "accepted");
+assert.equal(twoOutputs.state, "accepted");
+assert.notEqual(oneOutput.registers[0], twoOutputs.registers[0]);
+assert.equal(oneOutput.registers[1], twoOutputs.registers[1]);
+assert.throws(() => runner.run({...scopesInput, context: {
+  ...scopesContext, outputHex: scopesContext.outputHex + "0000000000000000026a",
+}}), /canonically serialized TxOuts/);
+
 const tx = timeout.context;
 const stripped = Buffer.concat([
   little32(tx.version), Buffer.from([1]), hex(tx.outpointHex), Buffer.from([0]), little32(tx.sequence),
