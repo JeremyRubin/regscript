@@ -12,7 +12,7 @@ def paddedZip (f : UInt8 → UInt8 → UInt8) : Bytes → Bytes → Bytes
   | as, [] => as.map (f · 0)
   | a :: as, b :: bs => f a b :: paddedZip f as bs
 
-private def timelock (ctx : Context) (op : UInt8) (v : Bytes) : Option Unit := do
+def timelock (ctx : Context) (op : UInt8) (v : Bytes) : Option Unit := do
   let n ← timelockAmount v
   let l := ctx.lockTime.toNat
   let s := ctx.sequence.toNat
