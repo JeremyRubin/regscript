@@ -58,6 +58,25 @@ theorem pathCost_correct (parent : UInt16) (size depth : UInt8) (leaf : Bool)
   cases leaf <;>
     simp (disch := omega) [pathCost, units, blocks, UInt32.toNat_sub_of_le _ _ ub, Nat.mod_eq_of_lt] <;> omega
 
+/-- Count the digest blocks recorded in PATH telemetry. -/
+@[export regscript_path_blocks]
+def pathBlocks (parent : UInt16) (size depth : UInt8) (leaf : Bool) : UInt32 :=
+  depth.toUInt32 * ((parent.toUInt32 + 72) / 64) +
+    (if leaf then (parent.toUInt32 - size.toUInt32 + 72) / 64 else 0)
+
+theorem pathBlocks_correct (parent : UInt16) (size depth : UInt8) (leaf : Bool)
+    (sized : size.toNat ≤ parent.toNat) :
+    (pathBlocks parent size depth leaf).toNat =
+      depth.toNat * blocks parent.toNat + (if leaf then blocks (parent.toNat - size.toNat) else 0) := by
+  have p := parent.toNat_lt
+  have d := depth.toNat_lt
+  have b : blocks parent.toNat ≤ 1026 := by unfold blocks; omega
+  have lim := Nat.mul_le_mul (Nat.le_of_lt d) b
+  have ub : size.toUInt32 ≤ parent.toUInt32 := UInt32.le_iff_toNat_le.mpr (by simpa using sized)
+  simp only [blocks] at b lim
+  cases leaf <;>
+    simp (disch := omega) [pathBlocks, blocks, UInt32.toNat_sub_of_le _ _ ub, Nat.mod_eq_of_lt] <;> omega
+
 /-- At the byte-vector boundary, successful segment collection fixes the
 data passed to SHA-256 and the exact post-collection charge. -/
 theorem vector_after_segments (ctx : Context) (iter : Option Nat) (header n cnt : UInt8)

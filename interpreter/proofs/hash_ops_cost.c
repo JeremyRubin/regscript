@@ -9,6 +9,8 @@ extern uint32_t regscript_chain_cost(uint16_t pre, uint8_t parts, uint8_t width,
                                    uint8_t size, uint8_t rounds);
 extern uint32_t regscript_path_cost(uint16_t parent, uint8_t size, uint8_t depth, uint8_t leaf);
 
+extern uint32_t regscript_path_blocks(uint16_t parent, uint8_t size, uint8_t depth, uint8_t leaf);
+
 int main(void)
 {
     uint16_t bytes = nondet_u16();
@@ -17,7 +19,10 @@ int main(void)
     assert(chain_work(bytes, parts, width, size, rounds) ==
            regscript_chain_cost(bytes, parts, width, size, rounds));
     bool leaf = nondet_bool();
-    if (bytes >= size)
-        assert(path_work(path_blocks(bytes, size, rounds, leaf), rounds, leaf) ==
-               regscript_path_cost(bytes, size, rounds, leaf));
+    if (bytes >= size) {
+        uint32_t expected = regscript_path_cost(bytes, size, rounds, leaf);
+        size_t logical = path_blocks(bytes, size, rounds, leaf);
+        assert(path_work(logical, rounds, leaf) == expected);
+        assert(logical == regscript_path_blocks(bytes, size, rounds, leaf));
+    }
 }
