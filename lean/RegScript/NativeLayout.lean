@@ -1,3 +1,4 @@
+import RegScript.NativeLayoutBounds
 import RegScript.NativeScan
 import RegScript.ScanPrefix
 import RegScript.SignatureSite
@@ -7,31 +8,33 @@ open Wire VM
 
 /-- The two accumulators in the native layout walk. `selected` is a plain
 counter: the C caller asks for the offset of the running SIGSITE. -/
-structure Counters where
-  next : Nat
-  selected : Nat
+structure Counters (α : Type := Nat) where
+  next : α
+  selected : α
   deriving DecidableEq, Repr
 
-def header (target pc : Nat) (isLoop : Bool) (c : Counters) : Counters :=
+def header [Add α] [OfNat α 1] (target pc : Nat) (isLoop : Bool) (c : Counters α) : Counters α :=
   ⟨if isLoop then c.next else c.next + 1, if pc = target then c.next else c.selected⟩
 
-def closeRepeat (target lo hi base copies ordinal : Nat) (after : Counters) : Counters :=
+def closeRepeat [Add α] [Sub α] [Mul α] [NatCast α] (target lo hi : Nat) (base : α)
+    (copies ordinal : Nat) (after : Counters α) : Counters α :=
   let body := after.next - base
-  ⟨base + body * copies,
-    if lo ≤ target ∧ target < hi then after.selected + body * ordinal else after.selected⟩
+  ⟨base + body * Nat.cast copies,
+    if lo ≤ target ∧ target < hi then after.selected + body * Nat.cast ordinal else after.selected⟩
 
 /-- Saved layout fields of each enclosing physical REPEAT, innermost first. -/
-structure Repeat where
+structure Repeat (α : Type := Nat) where
   length : Nat
-  base : Nat
+  base : α
   copies : Nat
 
-structure Log where
-  counts : Counters
-  repeats : List Repeat
+structure Log (α : Type := Nat) where
+  counts : Counters α
+  repeats : List (Repeat α)
 
 /-- The native layout writes accompanying one continuing preflight step. -/
-def observe (wire : Bytes) (target : Nat) (ord : Nat → Nat) (s : Scan.State) (log : Log) : Log :=
+def observe [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) (target : Nat)
+    (ord : Nat → Nat) (s : Scan.State) (log : Log α) : Log α :=
   if s.pc = s.limit then
     match s.frames, log.repeats with
     | f :: outer, r :: rs =>
@@ -49,7 +52,8 @@ def observe (wire : Bytes) (target : Nat) (ord : Nat → Nat) (s : Scan.State) (
         ⟨header target s.pc true log.counts, ⟨body.length, log.counts.next, count.toNat⟩ :: log.repeats⟩
       | _ => {log with counts := header target s.pc false log.counts}
 
-def run (wire : Bytes) (target : Nat) (ord : Nat → Nat) : Nat → Scan.State → Log → Option Counters
+def run [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) (target : Nat)
+    (ord : Nat → Nat) : Nat → Scan.State → Log α → Option (Counters α)
   | 0, _, _ => none
   | fuel+1, s, log =>
     match Scan.step wire s with
@@ -57,17 +61,71 @@ def run (wire : Bytes) (target : Nat) (ord : Nat → Nat) : Nat → Scan.State �
     | .inl _ => none
     | .inr next => run wire target ord fuel next (observe wire target ord s log)
 
+local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
+
+@[simp] private theorem castNat (n : Nat) : (Nat.cast n : Nat) = n := rfl
+@[simp] private theorem castWord (n : Nat) : (Nat.cast n : UInt64) = UInt64.ofNat n := rfl
+
+private def wordCounts (c : Counters) : Counters UInt64 :=
+  ⟨UInt64.ofNat c.next, UInt64.ofNat c.selected⟩
+
+private def wordRepeat (r : Repeat) : Repeat UInt64 := ⟨r.length, UInt64.ofNat r.base, r.copies⟩
+
+private def words (log : Log) : Log UInt64 := ⟨wordCounts log.counts, log.repeats.map wordRepeat⟩
+
+private theorem wordHeader (t pc : Nat) (loop : Bool) (c : Counters) :
+    header t pc loop (wordCounts c) = wordCounts (header t pc loop c) := by
+  cases loop <;> by_cases h : pc = t <;> simp [header,wordCounts,h]
+
+private theorem wordClose (t lo hi base copies j : Nat) (after : Counters) (le : base ≤ after.next) :
+    closeRepeat t lo hi (UInt64.ofNat base) copies j (wordCounts after) =
+      wordCounts (closeRepeat t lo hi base copies j after) := by
+  by_cases inside : lo ≤ t ∧ t < hi <;>
+    simp [closeRepeat,wordCounts,inside,UInt64.ofNat_sub le]
+
+/-- The current count includes every fully scanned instruction since entry
+when a REPEAT closes. This is all modular subtraction needs. -/
+private def PopOK (s : Scan.State) (log : Log) : Prop :=
+  match s.frames, log.repeats with
+  | f :: _, r :: _ => s.pc = s.limit → f.loop = true → r.base ≤ log.counts.next
+  | _, _ => True
+
+private theorem observe_words (w : Bytes) (t : Nat) (ord : Nat → Nat) (s : Scan.State) (l : Log)
+    (ok : PopOK s l) : observe w t ord s (words l) = words (observe w t ord s l) := by
+  rcases s with ⟨pc,hi,fs⟩
+  rcases l with ⟨c,rs⟩
+  by_cases endPC : pc = hi
+  · subst hi
+    cases fs with
+    | nil => simp [observe]
+    | cons f fs =>
+      cases rs with
+      | nil => simp [observe,words]
+      | cons r rs =>
+        cases tag : f.loop
+        · simp [observe,words,tag]
+        · have le := ok rfl tag
+          simp [observe,words,tag,wordRepeat,wordClose _ _ _ _ _ _ _ le]
+  · simp only [observe,endPC,↓reduceIte]
+    cases rangeBytes w pc hi with
+    | nil => rfl
+    | cons h tail =>
+      cases hf : CHeader.fromAction h tail with
+      | none => simp [words,wordHeader,hf]
+      | some frame => cases frame <;> simp [words,wordHeader,wordRepeat,hf] <;> rfl
+
 private inductive Path (wire : Bytes) (t : Nat) (ord : Nat → Nat) :
     Scan.State → Log → Scan.State → Log → Prop
   | refl (s l) : Path wire t ord s l s l
   | cons {s l mid last after} (h : Scan.step wire s = .inr mid)
+      (ok : PopOK s l)
       (rest : Path wire t ord mid (observe wire t ord s l) last after) :
       Path wire t ord s l last after
 
 private theorem Path.trans (p : Path w t ord s l mid m) (q : Path w t ord mid m z a) :
     Path w t ord s l z a := by induction p with
   | refl => exact q
-  | cons h p ih => exact .cons h (ih q)
+  | cons h ok p ih => exact .cons h ok (ih q)
 
 private theorem Path.finish (p : Path w t ord s l z a) (done : Scan.step w z = .inl .complete)
     (fuel : Nat) (enough : Scan.run w fuel s = some .complete) :
@@ -77,12 +135,28 @@ private theorem Path.finish (p : Path w t ord s l z a) (done : Scan.step w z = .
     cases fuel with
     | zero => contradiction
     | succ n => simp [run, done]
-  | cons h p ih =>
+  | cons h ok p ih =>
     cases fuel with
     | zero => contradiction
     | succ n =>
       rw [Scan.run, h] at enough
       rw [run, h]
+      exact ih done n enough
+
+private theorem Path.finish_word (p : Path w t ord s l z a) (done : Scan.step w z = .inl .complete)
+    (fuel : Nat) (enough : Scan.run w fuel s = some .complete) :
+    run w t ord fuel s (words l) = some (wordCounts a.counts) := by
+  induction p generalizing fuel with
+  | refl =>
+    cases fuel with
+    | zero => contradiction
+    | succ n => simp [run,done,words]
+  | cons h ok p ih =>
+    cases fuel with
+    | zero => contradiction
+    | succ n =>
+      rw [Scan.run, h] at enough
+      rw [run, h, observe_words _ _ _ _ _ ok]
       exact ih done n enough
 
 /-- A completed interval contributes precisely its expanded width. It
@@ -195,6 +269,9 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
       subst hi; exact ⟨_, .refl .., empty ..⟩
     | cons h tail =>
       have ne : pc ≠ hi := by simp at width; omega
+      have ahead : ∀ (log : Log), PopOK ⟨pc,hi,fs⟩ log := by
+        rintro ⟨counts,repeats⟩
+        cases fs <;> cases repeats <;> simp [PopOK,ne]
       rw [scanRange] at parsed
       cases fr : frame h tail with
       | none => simp [fr] at parsed
@@ -213,7 +290,7 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
           have bound' : start ≤ hi := by simpa [start, Nat.add_assoc, Nat.add_comm 1] using bound
           obtain ⟨after, path, mark⟩ := ih start hi fs rest suffix decoded bound' bounded slice active slots
             (header t pc false c) rs
-          refine ⟨after, .cons (mid := ⟨start,hi,fs⟩) ?_ ?_, append (by dsimp [start]; omega) bound'
+          refine ⟨after, .cons (mid := ⟨start,hi,fs⟩) ?_ (ahead _) ?_, append (by dsimp [start]; omega) bound'
             (ordinary t pc start c (by dsimp [start]; omega)) mark⟩
           · simp [Scan.step, ne, view, CHeader.fromAction_eq, fr, start]
           · simpa [observe, ne, view, CHeader.fromAction_eq, fr] using path
@@ -251,17 +328,17 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
               obtain ⟨cz, pz, tz⟩ := ih stop hi fs rest suffix decoded rh bounded suffixRange active slots cn rs
               have switched : Path wire t ord ⟨split,split,pushed⟩ ⟨cy,rs⟩ ⟨stop,stop,pushed⟩ ⟨cn,rs⟩ := by
                 by_cases nonempty : split < stop
-                · refine .cons (mid := ⟨split,stop,pushed⟩) ?_ ?_
+                · refine .cons (mid := ⟨split,stop,pushed⟩) ?_ (by cases rs <;> simp [PopOK,pushed]) ?_
                   · simp [Scan.step,pushed,nonempty]
                   · cases rs <;> simpa [observe,pushed] using pn
                 · have same : split = stop := by dsimp [stop] at *; omega
                   simpa only [same] using pn
               have popped : Path wire t ord ⟨stop,stop,pushed⟩ ⟨cn,rs⟩ ⟨hi,hi,fs⟩ ⟨cz,rs⟩ := by
-                refine .cons (mid := ⟨stop,hi,fs⟩) ?_ ?_
+                refine .cons (mid := ⟨stop,hi,fs⟩) ?_ (by cases rs <;> simp [PopOK,pushed]) ?_
                 · simp [Scan.step,pushed]
                 · cases rs <;> simpa [observe,pushed] using pz
               have starts : pc < start := by dsimp [start]; omega
-              refine ⟨cz, .cons (mid := ⟨start,split,pushed⟩) ?_ ?_,
+              refine ⟨cz, .cons (mid := ⟨start,split,pushed⟩) ?_ (ahead _) ?_,
                 append (a := pc) (b := stop) (by dsimp [stop, split, start]; omega) rh
                   (append (a := pc) (b := start) (z := stop) (by omega) (by dsimp [stop,split]; omega) (branchHead t pc start c starts)
                     (append (a := start) (b := split) (z := stop) (by dsimp [split]; omega) (by dsimp [stop]; omega) ty tn)) tz⟩
@@ -291,10 +368,12 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
             let closed := closeRepeat t start stop c.next count.toNat (ord (Scan.loops fs)) cb
             obtain ⟨cr, pr, tr⟩ := ih stop hi fs rest suffix decoded bh bounded afterBody active slots closed rs
             have popped : Path wire t ord ⟨stop,stop,pushed⟩ ⟨cb,saved⟩ ⟨hi,hi,fs⟩ ⟨cr,rs⟩ := by
-              refine .cons (mid := ⟨stop,hi,fs⟩) ?_ ?_
+              refine .cons (mid := ⟨stop,hi,fs⟩) ?_ ?_ ?_
               · simp [Scan.step,pushed]
+              · have width := tb.width
+                simp [PopOK,pushed,saved,header] at width ⊢; omega
               · simpa [observe,pushed,saved,closed,stop] using pr
-            refine ⟨cr, .cons (mid := ⟨start,stop,pushed⟩) ?_ ?_,
+            refine ⟨cr, .cons (mid := ⟨start,stop,pushed⟩) ?_ (ahead _) ?_,
               append (by dsimp [stop,start]; omega) bh
                 (repeatBody t pc start stop count.toNat (ord (Scan.loops fs)) active.head? c cb _
                   (by dsimp [start]; omega) (by dsimp [stop]; omega) slots.head tb) tr⟩
@@ -308,7 +387,7 @@ contain arbitrary values. -/
 theorem run_program (wire : Bytes) (code : List Instr) (parsed : scan wire = .program code)
     (target : Nat) (active : List Nat) (ordinal : Nat → Nat)
     (slots : ∀ i v, active.reverse[i]? = some v → ordinal i = v) :
-    ∃ after, run wire target ordinal (74*wire.length+2) (Scan.initial wire) ⟨⟨0,0⟩,[]⟩ = some after ∧
+    ∃ (after : Counters), run wire target ordinal (74*wire.length+2) (Scan.initial wire) ⟨⟨0,0⟩,[]⟩ = some after ∧
       after.next = (codeLayout target active.reverse code).width ∧
       ∀ idx, (ExecFrame.mk code wire.length active).siteAt target = some idx → after.selected = idx := by
   obtain ⟨after,path,tracked⟩ := range_path wire target ordinal wire.length 0 wire.length [] wire code
@@ -318,5 +397,54 @@ theorem run_program (wire : Bytes) (code : List Instr) (parsed : scan wire = .pr
   · simpa [Scan.classify,Scan.initial,parsed,PreflightResult.ofScan] using Scan.classify_eq wire
   · intro idx h
     simpa using (tracked.found idx h).2.2
+
+/-- The same physical transitions with the uint64 accumulators and repeat
+bases used by C. Counts and ordinals originate in byte fields. -/
+def runWord (wire : Bytes) (target : Nat) (ord : Nat → UInt8) : Option (Counters UInt64) :=
+  run wire target (fun i => (ord i).toNat) (74*wire.length+2) (Scan.initial wire) ⟨⟨0,0⟩,[]⟩
+
+/-- Word arithmetic gives the logical layout modulo 2^64 even if an
+intermediate product wraps. The range proof supplies the natural-number
+subtraction premise at each repeat close. -/
+theorem runWord_program (wire : Bytes) (code : List Instr) (parsed : scan wire = .program code)
+    (target : Nat) (active : List UInt8) (ord : Nat → UInt8)
+    (slots : ∀ i v, active.reverse[i]? = some v → ord i = v) :
+    ∃ after, runWord wire target ord = some after ∧
+      after.next = UInt64.ofNat (codeLayout target (active.reverse.map UInt8.toNat) code).width ∧
+      ∀ idx, (ExecFrame.mk code wire.length (active.map UInt8.toNat)).siteAt target = some idx →
+        after.selected = UInt64.ofNat idx := by
+  have valid : Slots (fun i => (ord i).toNat) 0 (active.reverse.map UInt8.toNat) := by
+    intro i v h
+    rw [List.getElem?_map] at h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp [slots _ _ hb]
+  obtain ⟨after,path,tracked⟩ := range_path wire target (fun i => (ord i).toNat)
+    wire.length 0 wire.length [] wire code parsed (Nat.zero_le _) (Nat.le_refl _) (by simp [rangeBytes])
+    (active.reverse.map UInt8.toNat) valid ⟨0,0⟩ []
+  refine ⟨wordCounts after,path.finish_word (by simp [Scan.step]) _ ?_, ?_, ?_⟩
+  · simpa [Scan.classify,Scan.initial,parsed,PreflightResult.ofScan] using Scan.classify_eq wire
+  · simp [wordCounts,tracked.width]
+  · intro idx h
+    have hit : (codeLayout target (active.reverse.map UInt8.toNat) code).index = some idx := by
+      simpa [ExecFrame.siteAt,List.map_reverse] using h
+    simp [wordCounts,(tracked.found idx hit).2.2]
+
+/-- On the public native byte limit the final machine words represent the
+full expanded width and full selected index, before the uint32 site gate. -/
+theorem runWord_exact (wire : Bytes) (code : List Instr) (parsed : scan wire = .program code)
+    (size : wire.length ≤ 4000000) (target : Nat) (active : List UInt8) (ord : Nat → UInt8)
+    (slots : ∀ i v, active.reverse[i]? = some v → ord i = v) :
+    ∃ after, runWord wire target ord = some after ∧
+      after.next.toNat = (codeLayout target (active.reverse.map UInt8.toNat) code).width ∧
+      ∀ idx, (ExecFrame.mk code wire.length (active.map UInt8.toNat)).siteAt target = some idx →
+        after.selected.toNat = idx := by
+  obtain ⟨after,res,width,selected⟩ := runWord_program wire code parsed target active ord slots
+  obtain ⟨widthFits,indexFits⟩ := siteLayout_fits_uint64 wire code parsed size target active.reverse
+  refine ⟨after,res,?_,?_⟩
+  · rw [width,UInt64.toNat_ofNat',Nat.mod_eq_of_lt widthFits]
+  · intro idx h
+    have hit : (codeLayout target (active.reverse.map UInt8.toNat) code).index = some idx := by
+      simpa [ExecFrame.siteAt,List.map_reverse] using h
+    rw [selected _ h,UInt64.toNat_ofNat',Nat.mod_eq_of_lt (indexFits _ hit)]
 
 end RegScript.Native.Layout
