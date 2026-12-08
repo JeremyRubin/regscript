@@ -135,6 +135,24 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 - **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 606 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
 - **State in a caboose.** RegScript reads the old counter through the parent TXID and writes the new counter to `OP_RETURN`. The example is 197 vB. The published 309 vB `OP_CAT` example uses a P2WSH state output and a Schnorr check to bind the transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 
+## What OP_VAULT charges for the extra work
+
+BIP 345 gives `OP_VAULT` a flat charge of **60 sigops-budget units**.
+A nonempty Schnorr signature check costs **50**. At the maximum
+Taproot depth, replacing the leaf walks **4,096 bytes of sibling
+hashes** through 128 `TapBranch` hashes, then checks a new Taproot
+tweak. That walk runs after the original path has already been
+authenticated. BIP 345 cites a worst-case measurement of roughly two
+Schnorr verifications and discounts the charge based on potential
+midstate caching. [BIP 345 rationale](https://bitcoin.org/bip/345/#rationale) ·
+[BIP 342 resource limits](https://bitcoin.org/bip/342/#resource-limits)
+
+A deeper path already adds witness weight and increases the input's
+sigops budget. The flat charge still prices each replacement the same
+at every depth. A fixed charge for the output-key check plus a charge
+per level would track the work more closely, even when the tag midstate
+is cached. [Hashing and budget breakdown](introspection-notes.md#pricing-the-op_vault-tree-update)
+
 ## The remaining cost is the trigger
 
 With direct field reads, the RegScript trigger and withdrawal total

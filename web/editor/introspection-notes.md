@@ -356,6 +356,44 @@ The RegScript fixture moves the full amount less a fixed fee.
 [BIP 345](https://bitcoin.org/bip/345/) ·
 [Published OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9)
 
+### Pricing the OP_VAULT tree update
+
+Taproot authentication already folds the control block into the root of
+the coin being spent. `OP_VAULT` starts with the replacement leaf hash
+and folds the same siblings again to check the new output. A different
+replacement leaf generally gives different intermediate nodes along the
+path. The validator also checks the new Taproot tweak.
+[BIP 341 script validation](https://bitcoin.org/bip/341/#script-validation-rules) ·
+[BIP 345 trigger evaluation](https://bitcoin.org/bip/345/#op_vault-evaluation)
+
+| Taproot path depth | 1 | 128 |
+| --- | ---: | ---: |
+| Sibling bytes in the control block | 32 | 4,096 |
+| Extra `TapBranch` hashes for the replacement | 1 | 128 |
+| Extra SHA256 compression blocks with a cached tag midstate | 2 | 256 |
+| BIP 345 charge per `OP_VAULT` evaluation | 60 | 60 |
+
+The compression block count covers the branch fold. Each `TapBranch`
+hash appends two 32-byte child hashes to a tagged SHA256 midstate.
+Those 64 bytes fill one block and padding fills another. The count
+excludes hashing the replacement leaf and checking the output key.
+[BIP 341 tagged hashes](https://bitcoin.org/bip/341/#specification)
+
+BIP 342 gives an input 50 budget units plus one for each serialized
+witness byte, including the control block. A deeper path therefore
+pays more block weight and funds a larger budget. Each `OP_VAULT`
+evaluation still spends 60 units, regardless of the work added by
+recomputing the path. BIP 345 cites a worst-case cost of about two
+Schnorr verifications, which would debit 100 units under BIP 342, and
+settles on 60 based on potential midstate caching. That makes a case
+for charging the fold by depth or calibrating a flat charge against
+the optimized worst case. RegScript's hash prices account for SHA256
+blocks separately from signature checks, so its work units use a
+different scale from the Tapscript sigops budget.
+[BIP 342 resource limits](https://bitcoin.org/bip/342/#resource-limits) ·
+[BIP 345 rationale](https://bitcoin.org/bip/345/#rationale) ·
+[RegScript work accounting](../../register-script.md#work-accounting)
+
 ### Compact CCV counter
 
 A BIP 443 counter can put one leaf under the special NUMS key and use
