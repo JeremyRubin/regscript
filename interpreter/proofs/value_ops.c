@@ -1,13 +1,11 @@
-#include "../internal.h"
+#include "value_ops_state.h"
 
 #include <assert.h>
 #include <stddef.h>
 
 extern uint8_t regscript_digits_shape(uint16_t bytes, uint8_t start, uint8_t width, uint8_t count);
-extern uint16_t regscript_window_field(uint8_t a, uint8_t b, uint8_t shift, uint8_t width);
 extern size_t nondet_size(void);
 extern uint8_t nondet_byte(void);
-extern uint32_t nondet_work(void);
 extern bool nondet_bool(void);
 
 /* Observe the decoded handler at its source lookup and destination write
@@ -20,6 +18,8 @@ static uint8_t watch;
 static size_t output_len;
 static uint8_t output_byte, reference_byte;
 static uint32_t sums[65];
+static size_t watched_bit;
+static unsigned watched_width;
 
 static bool resolve(Machine *m, uint8_t sel, RsSpan *out)
 {
@@ -50,11 +50,13 @@ static bool observe_write(Machine *m, unsigned dst, RsSpan value)
 #define rs_write_value observe_write
 #include "../values.c"
 
-static uint8_t expected_field(size_t bit, uint8_t width)
+/* The concrete field helper is checked independently over all valid
+   windows in value_ops_field.c. Its watched result may be any byte. */
+uint8_t digit_field(RsSpan data, size_t bit, unsigned width)
 {
-    size_t i = bit / 8;
-    uint8_t next = i + 1 < input.len ? input.data[i + 1] : 0;
-    return (uint8_t)regscript_window_field(input.data[i], next, (uint8_t)(16 - (bit % 8 + width)), width);
+    assert(data.data == input.data && data.len == input.len);
+    assert(width > 0 && width <= 8 && bit + width <= 8 * input.len);
+    return bit == watched_bit && width == watched_width ? reference_byte : nondet_byte();
 }
 
 int main(void)
@@ -72,8 +74,9 @@ int main(void)
     source_ok = nondet_bool();
     write_ok = nondet_bool();
     watch = nondet_byte();
-    uint32_t work = nondet_work();
-    Machine m = {.result.remaining = work};
+    Machine m = nondet_machine();
+    ValueState state = observe_state(&m);
+    uint32_t work = state.work;
 
     size_t consumed, cost, size;
     uint8_t byte = 0;
@@ -84,8 +87,11 @@ int main(void)
         cost = count;
         size = count;
         fits = regscript_digits_shape((uint16_t)len, start, width, count);
-        if (fits && watch < count)
-            byte = expected_field(start + watch * width, width);
+        if (fits && watch < count) {
+            watched_bit = start + watch * width;
+            watched_width = width;
+            byte = nondet_byte();
+        }
     } else {
         assert(VALUE_OP == OP_SUM_ABS);
         consumed = 3;
@@ -116,7 +122,7 @@ int main(void)
     assert(ok == (ready && write_ok));
     if (ok) {
         assert(r.pos == consumed);
-        assert(m.result.remaining == work - cost && m.result.spent == cost);
+        check_state(&m, state, cost);
         assert(output_len == size);
         if (watch < size) assert(output_byte == byte);
     }
