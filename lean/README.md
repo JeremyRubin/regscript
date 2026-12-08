@@ -185,3 +185,74 @@ Incrementing the spending transaction’s locktime changes its real digest
 and causes both the independent SLH verifier and the host to reject its
 existing signature. The Pages build also checks signing at two loop
 indices and saving and restoring a signature site.
+
+## Compile the VM to C and measure verification
+
+The benchmark builds `VM.evalLeaf` through Lean's C backend and links it
+with the Lean runtime. The executable calls the same scanner, evaluator,
+SHA functions and Schnorr verifier used in the model. Lake writes one C
+file per module. Run these commands at the repository root.
+
+```sh
+(cd lean && lake build regscript_bench)
+ls lean/.lake/build/ir/RegScript/Execute.c
+ls lean/.lake/build/bin/regscript_bench
+python3 -B lean/bench_vm.py
+```
+
+The Python command builds both native binaries and checks their results
+against the Python reference receipts. The handwritten C target requires
+`make`, a C compiler, and `pkg-config` entries for `libcrypto` and
+`libsecp256k1`. The C files produced by Lake and the binaries live in
+ignored build directories. [Lean's compilation model](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/)
+
+Each timing covers one scan and one execution of the same program and
+witness. Both implementations receive the same precomputed default
+transaction digest. File I/O, process startup, P2MR authentication and
+transaction hashing are outside the timer. C uses its public `rs_verify`
+entry point, including witness framing and budget calculation, with a
+reused in-memory workspace. Lean computes the same initial budget before
+timing `VM.evalLeaf`. Each process warms up once and checks acceptance
+and remaining work on every iteration. Before timing, both drivers must
+also reject the SLH signature with its last authentication byte changed.
+
+The runner calibrates iterations independently for each implementation
+and alternates which implementation runs first in each paired batch.
+
+### Apple M4 results
+
+Median time per leaf verification on an Apple M4 MacBook Air running
+macOS 15.7.3. Both VMs were compiled with Clang 22.1.4 at `-O3`. The
+reference C build used OpenSSL 3.6.2 and libsecp256k1 0.6.0. Each median
+covers nine batches with a 300 ms calibration target.
+
+| Workload | Dispatches | Work | Lean-generated C | Handwritten C | Time ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nested ordinal reads and comparisons | 273 | 418 | 71.74 µs | 4.82 µs | 14.9× |
+| SHA-256 hashlock | 3 | 8 | 6.12 µs | 0.151 µs | 40.6× |
+| Signed Schnorr key hash | 8 | 91 | 4.405 ms | 29.51 µs | 149× |
+| Unpadded SLH-DSA-SHA2-128s | 871 | 5,880 | 39.84 ms | 197.88 µs | 201× |
+
+The nested loops perform 128 reads and ordinal comparisons without a
+hash or signature check. For SLH, both implementations accept the
+7,984-byte stream with 2,913 work units remaining. Lean executes its
+pure SHA-256 over lists of bytes. The C interpreter hashes spans with
+OpenSSL and reuses prepared SHA-256 prefix state across WOTS+ chain
+rounds. In a separate three-second macOS `sample` profile, 517 of 1,289
+samples inside the Lean evaluator included its SHA-256 function. List
+length and list reversal were the two most frequent top-of-stack functions
+on the evaluator thread (224 and 167 samples). Those counts can overlap
+the SHA-256 samples.
+
+The default command uses the system C toolchain and the interpreter's
+usual flags. To reproduce the matched compiler settings on macOS, use
+a separate C build directory.
+
+```sh
+lean_prefix=$(cd lean && lean --print-prefix)
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+CC="$lean_prefix/bin/clang" \
+CFLAGS="-O3 -DNDEBUG -isystem $lean_prefix/include/clang -isysroot $sdk" \
+BUILD=../build/benchmark-clang22 \
+python3 -B lean/bench_vm.py --samples 9 --target-ms 300
+```
