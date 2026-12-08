@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
@@ -23,9 +23,11 @@ bool rs_byte(Reader *r, uint8_t *out)
     return true;
 }
 
+static MachineFrame frame;
+
 bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 {
-    (void)m;
+    assert(m == frame.machine);
     uint8_t selector;
     assert(sources < 2);
     bool available = rs_byte(r, &selector);
@@ -51,7 +53,7 @@ uint64_t checked_high(uint64_t a, uint64_t b)
 
 bool write_word(Machine *m, unsigned dst, uint64_t word)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(writes <= (CHECK_OP == P_MUL));
     bool high = CHECK_OP == P_MUL && !writes;
     assert(dst == (high ? header[0] : destination));
@@ -81,11 +83,13 @@ int main(void)
     __CPROVER_assume((uint64_t)work + spent <= UINT32_MAX);
     bool header_ok = !mul || (r.bytes.len && header[0] <= 15 && work >= 1);
     bool ready = header_ok && source_ok[0] && source_ok[1] && decode_ok[0] && decode_ok[1];
+    frame = observe_machine(&m);
     bool ok = rs_policy_op(&m, &r, CHECK_OP, destination);
     assert(sources == (header_ok ? 1u + source_ok[0] : 0u));
     assert(writes == (ready ? 1u + (mul && write_ok[0]) : 0u));
     assert(ok == (ready && write_ok[0] && (!mul || write_ok[1])));
     if (ok) {
+        check_machine(frame);
         assert(r.pos == r.bytes.len);
         assert(m.result.remaining == work - mul && m.result.spent == spent + mul);
     }

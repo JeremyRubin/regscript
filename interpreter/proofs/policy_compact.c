@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
@@ -22,9 +22,11 @@ static uint32_t size;
 static unsigned destination;
 static bool write_ok, wrote;
 
+static MachineFrame frame;
+
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!wrote && dst == destination && value.len == size && value.data == expected_data);
     wrote = true;
     return write_ok;
@@ -63,10 +65,12 @@ int main(void)
     uint32_t remaining = m.result.remaining, spent = m.result.spent;
     __CPROVER_assume((uint64_t)remaining + spent <= UINT32_MAX);
     size_t charge = (size + 7) / 8;
+    frame = observe_machine(&m);
     bool ok = rs_policy_op(&m, &r, CHECK_OP, destination);
     assert(wrote == (fits && charge <= remaining));
     assert(ok == (wrote && write_ok));
     if (ok) {
+        if (CHECK_OP != P_ARG || !FRAME_FIELD(frame, stream.pos)) check_machine(frame);
         assert((CHECK_OP == P_ARG ? m.stream.pos : r.pos) == pos + width + size);
         assert(m.result.remaining == remaining - charge && m.result.spent == spent + charge);
     }
