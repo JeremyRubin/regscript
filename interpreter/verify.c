@@ -124,6 +124,54 @@ static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offse
     return true;
 }
 
+/* The caller has decoded both header bytes and bounded the body by r. */
+static bool enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
+                         uint8_t count, uint8_t length, bool scan)
+{
+    if (!scan && (count < 2 || !length || !debit(m, units(length, 8)))) return false;
+    uint32_t end = (uint32_t)(r->pos + length);
+    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end,
+                 .outer_ordinal = m->ordinal, .repeat_len = length,
+                 .visits_left = scan ? 1 : count};
+    if (!scan) {
+        *ordinal = 0;
+        m->in_loop = true;
+        m->ordinal = 0;
+    }
+    r->bytes.len = end;
+    return true;
+}
+
+/* A scan starts in the true arm and visits the false arm at its boundary. */
+static bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector,
+                         uint64_t yes_size, uint64_t no_size, bool scan)
+{
+    if (yes_size > r->bytes.len - r->pos) return false;
+    uint32_t split = (uint32_t)(r->pos + yes_size);
+    if (no_size > r->bytes.len - split) return false;
+    uint32_t resume = (uint32_t)(split + no_size);
+    bool enter_true = true;
+    if (!scan) {
+        RsSpan condition;
+        if (!rs_source(m, selector, &condition)) return false;
+        if (!condition.len) enter_true = false;
+        else if (condition.len != 1 || condition.data[0] != 1) return false;
+    }
+    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = resume};
+    if (!enter_true) r->pos = split;
+    r->bytes.len = enter_true ? split : resume;
+    return true;
+}
+
+/* A nonzero visit count belongs to the active REPEAT frame. */
+static bool next_repeat(Frame *f, uint8_t *ordinal, Machine *m, Reader *r)
+{
+    if (!--f->visits_left) return false;
+    m->ordinal = ++*ordinal;
+    r->pos = f->resume - f->repeat_len;
+    return true;
+}
+
 static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
 {
     Frame frames[MAX_IF + MAX_REPEAT];
@@ -140,11 +188,7 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
             }
             Frame *f = &frames[depth - 1];
             if (f->visits_left) {
-                if (--f->visits_left) {
-                    m->ordinal = ++ordinals[loops - 1];
-                    r.pos = f->resume - f->repeat_len;
-                    continue;
-                }
+                if (next_repeat(f, &ordinals[loops - 1], m, &r)) continue;
                 --loops;
                 if (layout) {
                     uint64_t start = layout->repeat_start[loops];
@@ -189,23 +233,14 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
             uint8_t count, length;
             if (loops >= MAX_REPEAT || !rs_byte(&r, &count) || !rs_byte(&r, &length) ||
                 length > r.bytes.len - r.pos) return INVALID;
-            if (!scan && (count < 2 || !length || !debit(m, units(length, 8))))
+            if (!enter_repeat(m, &r, &frames[depth], &ordinals[loops], count, length, scan))
                 return INVALID;
-            uint32_t end = (uint32_t)(r.pos + length);
-            frames[depth++] = (Frame){
-                .parent_end = (uint32_t)r.bytes.len, .resume = end,
-                .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : count
-            };
             if (layout) {
                 layout->repeat_start[loops] = layout->next;
                 layout->count[loops] = count;
-            } else if (!scan) {
-                ordinals[loops] = 0;
-                m->in_loop = true;
-                m->ordinal = 0;
             }
+            ++depth;
             ++loops;
-            r.bytes.len = end;
         } else if (op == OP_POLICY) {
             uint8_t kind;
             if (!rs_byte(&r, &kind)) return INVALID;
@@ -215,21 +250,9 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
                 uint64_t yes_size, no_size;
                 if (depth - loops >= MAX_IF || !rs_byte(&r, &selector) ||
                     !rs_compact(&r, &yes_size) || !rs_compact(&r, &no_size)) return INVALID;
-                if (yes_size > r.bytes.len - r.pos) return INVALID;
-                uint32_t split = (uint32_t)(r.pos + yes_size);
-                if (no_size > r.bytes.len - split) return INVALID;
-                uint32_t resume = (uint32_t)(split + no_size);
-
-                bool enter_true = true;
-                if (!scan) {
-                    RsSpan condition;
-                    if (!rs_source(m, selector, &condition)) return INVALID;
-                    if (!condition.len) enter_true = false;
-                    else if (condition.len != 1 || condition.data[0] != 1) return INVALID;
-                }
-                frames[depth++] = (Frame){.parent_end = (uint32_t)r.bytes.len, .resume = resume};
-                if (!enter_true) r.pos = split;
-                r.bytes.len = enter_true ? split : resume;
+                if (!enter_branch(m, &r, &frames[depth], selector, yes_size, no_size, scan))
+                    return INVALID;
+                ++depth;
             } else if (scan) {
                 Outcome status = scan_policy(&r, kind);
                 if (status != COMPLETE) return status;
