@@ -14,30 +14,11 @@ extern bool nondet_bool(void);
 extern Machine nondet_machine(void);
 extern uint32_t regscript_vector_cost(uint16_t, uint8_t);
 
-static RsSpan captured;
-static uint16_t offsets[65];
-static unsigned count, selected, watched, dst, width, calls, writes;
-static bool collected, digest_ok, write_ok;
-static uint32_t collection_cost;
-static uint8_t output[32];
+#include "hash_segments_contract.h"
 
-/* The proof starts with a decoded instruction. The independent segment
- * contract supplies the ordered spans and the work used to obtain them. */
-bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *n)
-{
-    if (!collected || !debit(m, collection_cost)) return false;
-    __CPROVER_havoc_slice(parts, sizeof(RsSpan) * 64);
-    for (unsigned i = 0; i < 64; ++i) {
-        if (i < count) {
-            __CPROVER_assume(offsets[i] <= offsets[i + 1] && parts[i].len <= RS_VALUE_BYTES);
-            __CPROVER_assume(parts[i].len == (size_t)offsets[i + 1] - offsets[i]);
-        }
-    }
-    if (selected < count) captured = parts[selected];
-    r->pos = r->bytes.len;
-    *n = count;
-    return true;
-}
+static unsigned watched, dst, width, calls, writes;
+static bool digest_ok, write_ok;
+static uint8_t output[32];
 
 static bool digest(void *user, RsHash algorithm, const RsSpan *parts, size_t n, uint8_t *out)
 {
