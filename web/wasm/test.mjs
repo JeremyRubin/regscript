@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
+import {verifyDelegation, mutations} from "../delegation.mjs";
+import {assemble, disassemble} from "../editor/assembly.mjs";
 import {createRunner} from "./runtime.mjs";
 
 const directory = process.argv[2];
@@ -12,10 +14,14 @@ const {instance: abi} = await WebAssembly.instantiate(wasmBytes, {
 assert.equal(abi.exports.play_run.length, 4, "existing browser callers use the four-argument verifier");
 const runner = await createRunner({wasmBytes});
 const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
+const readFixture = async name => JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
+const examples = await readFixture("examples");
 
-for (const name of ["fips", "ring", "wct", "p521", "secp256k1"]) {
-  const fixture = JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
+const signed = examples.filter(example => example.kind === "signed");
+for (const {id: name} of signed) {
+  const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
+  assert.deepEqual(assemble(disassemble(program)), program, name + " assembly round-trip");
   const stream = hex(fixture.streamHex);
   const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
   const result = execute();
@@ -44,6 +50,29 @@ for (const name of ["fips", "ring", "wct", "p521", "secp256k1"]) {
   stream[stream.length - 1] ^= 1;
   assert.equal(execute().ok, false, name + " corrupt signature");
 }
+
+const scan = examples.filter(example => example.kind === "scan");
+for (const {id} of scan) {
+  const {programHex, streamHex, expectedState} = await readFixture(id);
+  const program = hex(programHex);
+  let source;
+  try { source = disassemble(program); }
+  catch { source = "RAW 0x" + programHex; }
+  assert.deepEqual(assemble(source), program, id + " assembly round-trip");
+  const input = {program, stream:hex(streamHex)};
+  const result = runner.run(input);
+  const state = !result.ok ? "rejected" : result.successMarker ? "reserved" : "accepted";
+  assert.equal(state, expectedState, id);
+  assert.equal(runner.debug(input, "end").state, expectedState, id + " debugger");
+}
+
+const delegation = await readFixture("delegation");
+const authorized = verifyDelegation(delegation, "signed");
+assert.equal(authorized.ok, true, authorized.reason);
+assert.deepEqual(authorized.steps.map(({i, pending}) => [i, pending]), [[1, 1], [0, 0]]);
+for (const id of mutations.keys()) assert.equal(verifyDelegation(delegation, id).ok, false, id);
+for (const [i, sample] of delegation.scopeCases.entries())
+  assert.equal(verifyDelegation(delegation, i).ok, sample.valid, sample.notation);
 
 function local(program, stream = "") {
   return runner.run({program: hex(program), stream: hex(stream)});
@@ -97,7 +126,8 @@ for (const [flag, digest] of sighashes) {
   const code = Uint8Array.of(0xb0, 0x1b, 0xd0, flag, 0x01, 0x20, 0xc0, 0x01);
   assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
-console.log("WASM verified all five signed fixtures and matched all native counters.");
+console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);
+console.log(`Delegation verified the signed transaction, ${mutations.size} mutations and ${delegation.scopeCases.length} scope cases.`);
 
 // Each step is a boundary in actual execution. Repeated loop body visits
 // have the same byte offset but distinct ordinals, stream positions and data.

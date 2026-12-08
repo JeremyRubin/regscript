@@ -36,8 +36,14 @@ Pages. The site uses **GitHub Actions** as its publishing source.
 
 ## Using the editor
 
-Select a signed example to disassemble its exact program and replay the
-witness. **Assembly** is editable. **Bytecode** shows the exact hex that
+Choose an example to see the program and replay its witness. Each
+rendered draft links to its examples. The structural scan examples use
+the exact bytes from the Register Script BIP, including malformed
+encodings. The delegation example checks the signed two-input
+transaction and shows each step of the authorization scan. It also
+replays the draft's witness mutations and scope cases.
+
+**Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the
 program reads. **Run script** or Ctrl/Command+Enter executes it in a
 local worker. The results show acceptance, instruction dispatches, hash
@@ -64,13 +70,12 @@ against the fixture's spent output. Altering the program usually fails
 that commitment check. **Local test output** builds a one-input,
 one-output transaction that commits to the edited program. Its new
 signature digest can require a new signature. The SHA-256 hashlock gives
-a short policy to modify without signing. The browser host supports the
-registered secp256k1 and P-521 Schnorr checks. Programs calling explicit
-curve-domain validation receive a host-unavailable result. The public-key
-verification and legacy hash callbacks use a bundled, version-locked
-Noble library. The playground handles one
-Register Script input at a time. The separate delegation draft describes
-transaction-wide authorization between inputs.
+a short policy to modify without signing. The curve examples show the
+registered secp256k1 and P-521 paths and the generic tariff when loading
+explicit parameters. Finney-384 uses an explicit descriptor with no
+registered ID. The adapter bundles a pinned Noble library for hashes and
+registered curve arithmetic and implements the draft's Jacobian trace
+for explicit domains.
 [Assembly syntax](editor/reference.md) · [C interpreter](../interpreter/README.md)
 
 ## Reproduce the checks
@@ -82,10 +87,13 @@ node --test web/editor/*.test.mjs
 node web/wasm/test.mjs build/pages/wasm
 ```
 
-The fixture generator checks the serialized witnesses, input digests and
-work against the signed vectors. The Wasm tests then compare the browser
-interpreter's counters with the Python reference, change signatures and
-commitments to check rejection, and exercise all seven sighash modes.
+The fixture generator checks serialized witnesses, input digests and
+work against the signed vectors. The seven policy witnesses come from
+the draft's signed policy tests, which generate fresh keys on each run.
+The Wasm tests compare the browser interpreter's counters with the
+Python reference and check the published scan outcomes. They also
+change signatures and commitments to check rejection and exercise all
+seven sighash modes.
 
 The public-key and legacy hash adapter is checked in as
 `web/wasm/crypto.mjs` with its upstream license. To reproduce that

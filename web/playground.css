@@ -4,7 +4,13 @@
 .preset-bar { display: flex; gap: .8rem; align-items: center; margin: 1.8rem 0 1rem; }
 .preset-bar label { font-weight: 650; font-size: .94rem; }
 select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); background-color: white; border-radius: .45rem; font-size: .93rem; padding: .5rem 2.1rem .5rem .7rem; background-image: linear-gradient(45deg, transparent 50%, #537260 50%), linear-gradient(135deg, #537260 50%, transparent 50%); background-position: calc(100% - 16px) 51%,calc(100% - 11px) 51%; background-size: 5px 5px; background-repeat: no-repeat; }
-#example-description { color: var(--muted); font-size: .91rem; }
+.preset-details { min-width: 0; color: var(--muted); font-size: .91rem; }
+.preset-details a { display: inline-block; margin-left: .5rem; white-space: nowrap; }
+#delegation-panel { overflow-wrap: anywhere; }
+#delegation-panel select { max-width: 100%; }
+#delegation-panel details { margin-top: .7rem; }
+#delegation-panel [data-state="accepted"] { color: var(--green); }
+#delegation-panel [data-state="rejected"] { color: #993d39; }
 .desk { display: grid; grid-template-columns: minmax(0,2.08fr) minmax(265px,1fr); align-items: start; gap: 1.1rem; }
 .editor-card,.result-card,.context-card,.fold { border: 1px solid var(--line); border-radius: .75rem; background: white; }
 .editor-card { min-width: 0; overflow: hidden; }

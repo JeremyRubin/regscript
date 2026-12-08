@@ -1,93 +1,128 @@
-"""Export public replay data from the signed suite vectors for GitHub Pages."""
+"""Build the playground catalog and replay its published transaction witnesses."""
 
 import argparse
-from hashlib import sha256
 import json
 from pathlib import Path
-import sys
 
-DEMO = Path(__file__).resolve().parents[2] / "demo"
-sys.path.insert(0, str(DEMO))
-
-from fips205_spend import make_p2mr_transaction
-from register_fips205 import initial_stack, stack_program
-from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, execute_register, policy_const, policy_op
-from script_vm import serialize_witness
+import policy_samples
+import scan_samples
+import signature_samples
+import wct_samples
+from delegation_fixture import export as delegation_vector
 
 
-def context_for(tx):
-    ctx = tx.context
-    return {
-        "version": ctx.version, "lockTime": ctx.lock_time,
-        "sequence": int.from_bytes(ctx.input_sequence, "little"),
-        "outpointHex": ctx.input_outpoint.hex(), "inputAmount": str(ctx.input_amount),
-        "spentScriptHex": ctx.input_scriptpubkey.hex(), "outputHex": tx.serialized_output.hex(),
-        "controlHex": tx.control_block.hex(), "annexHex": (ctx.annex or b"").hex(),
-    }
+# Each entry links the spend to the draft that defines it. Order is the
+# reading order in the example picker and in each rendered draft.
+GROUPS = [
+    ("SLH-DSA and certified directories", [
+        ("slh-dsa-sha2-128s-script", [
+            ("fips", "SLH-DSA-SHA2-128s", "Standard 7,856-byte signature with an unpadded witness."),
+            ("fips-funded", "SLH-DSA-SHA2-128s with annex", "The original signed spend uses the key in the draft’s bytecode listing."),
+        ]),
+        ("compact-slh-signatures", [
+            ("compact-slh", "Certified SLH-DSA directory", "Check an enrolled directory entry and its shortened signature using the original signed annex."),
+        ]),
+    ]),
+    ("One-time and two-path policies", [
+        ("one-time-wots", [
+            ("wots", "One-time Winternitz", "Verify a 432-byte signature with 26 radix-32 chains."),
+        ]),
+        ("p2mr-hybrid-signatures", [
+            ("hybrid-wots", "Hybrid · one-time path", "Spend the hybrid output through its one-time Winternitz leaf."),
+            ("hybrid-fips", "Hybrid · SLH-DSA recovery", "Spend the same output through its stateless FIPS 205 recovery leaf."),
+        ]),
+        ("shrincs-signatures", [
+            ("shrincs-stateful", "SHRINCS · BXMSS-8", "Spend through one of the 256 stateful leaf indices."),
+            ("shrincs-stateless", "SHRINCS · stateless fallback", "Spend the same SHRINCS output through its fallback leaf."),
+        ]),
+    ]),
+    ("Code trees and layered rings", [
+        ("yukon-register-signatures", [
+            ("wct", "Compact WCT · radix 128", "Verify the compact 2,424-byte code-tree signature."),
+            ("wct-radix64", "Compact WCT · radix 64", "Verify the radix-64 profile’s 2,520-byte signature."),
+            ("wct5", "WCT5", "Verify five Winternitz code trees and their hypertree."),
+            ("yukon-fors", "Yukon-inspired FORS", "Authenticate the FORS opening with the fixed-sum hypertree."),
+            ("yukon-graph", "Yukon-inspired guarded graph", "Replay the original signed graph opening with its 3,897-byte annex."),
+        ]),
+        ("fast-wct-signatures", [
+            ("wct-fast", "Grouped WCT · three layers", "Verify the 3,468-byte grouped code-tree signature."),
+            ("wct-cold", "Cold-signing WCT · five layers", "Verify the radix-32 profile designed to reduce cold signing work."),
+        ]),
+        ("layered-ring-signatures", [
+            ("ring", "Layered RING", "Check a 44-layer ring opening and two Winternitz trees."),
+        ]),
+    ]),
+    ("Timelocks, cosigners and recovery", [
+        ("register-script", [
+            ("fips-abs-height", "SLH-DSA · minimum block height", "Require an absolute height of at least 1 before checking SLH-DSA."),
+            ("fips-abs-time", "SLH-DSA · minimum timestamp", "Require an absolute time of at least 1,700,000,000 before checking SLH-DSA."),
+            ("wots-2-of-3", "Winternitz and two of three cosigners", "Require the height lock, a WOTS signature and exactly two valid Schnorr cosignatures."),
+            ("wots-rel-blocks", "Block-delay policy · one-time path", "Use the immediate WOTS branch of the block-delayed recovery policy."),
+            ("recovery-rel-blocks", "Block-delay policy · recovery", "Use the two-block delay, hash preimage and Schnorr signature."),
+            ("wots-rel-time512", "Time-delay policy · one-time path", "Use the immediate WOTS branch of the time-delayed recovery policy."),
+            ("recovery-rel-time512", "Time-delay policy · recovery", "Use the 1,024-second delay, hash preimage and Schnorr signature."),
+        ]),
+    ]),
+    ("Schnorr curve selection", [
+        ("register-curves", [
+            ("p521", "P-521 · default", "Verify a Schnorr signature with the curve register at its initial value."),
+            ("p521-named", "P-521 · registered ID", "Select P-521 by ID before verifying its signature."),
+            ("secp256k1", "secp256k1 · registered ID", "Select secp256k1 by ID for BIP 340 verification."),
+            ("p521-explicit", "P-521 · explicit parameters", "Load the full P-521 descriptor and pay the generic curve tariff."),
+            ("secp256k1-explicit", "secp256k1 · explicit parameters", "Verify the explicit-domain spend using its descriptor and challenge rules."),
+            ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
+        ]),
+    ]),
+    ("Delegation", [
+        ("scoped-authorization-delegation", [
+            ("delegation", "Sibling delegation across two inputs", "Replay the tapscript source and sibling delegation against both spent outputs."),
+        ]),
+    ]),
+    ("Winternitz parameter study", [
+        ("compact-wots-study", [
+            ("wots-04", "32 chains · radix 16 · sum 240", "One-time parameter study, profile 0x04."),
+            ("wots-05", "26 chains · radix 32 · sum 500", "One-time parameter study, profile 0x05."),
+            ("wots-08", "16 chains · radix 256 · sum 2,040", "One-time parameter study, profile 0x08."),
+            ("wots-0c", "32 chains · radix 16 · sum 335", "One-time parameter study, profile 0x0c."),
+            ("wots-0e", "22 chains · radix 64 · sum 1,141", "One-time parameter study, profile 0x0e."),
+            ("wots-27", "27 chains · omit zero digits", "A radix-16 opening with digit sum 276."),
+            ("wots-28", "28 chains · omit zero digits", "A radix-16 opening with digit sum 288."),
+            ("wots-29", "29 chains · omit zero digits", "A radix-16 opening with digit sum 295."),
+        ]),
+    ]),
+]
 
 
-def vector(name):
-    return json.loads((DEMO / "vectors" / (name + ".json")).read_text())
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def export(name):
-    annex = None
-    if name == "fips":
-        sample = vector("fips205_scalar_199_spend")["unpadded"]
-        public_key = bytes.fromhex(sample["public_key_hex"])
-        program = stack_program(public_key)
-        stream = b"".join(initial_stack(bytes.fromhex(sample["signature_hex"]), public_key))
-        tx = make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION)
-        expected_work = sample["work"]
-    elif name in ("p521", "secp256k1"):
-        receipts = json.loads((DEMO / "curves/named_receipts.json").read_text())
-        record = receipts["default-p521" if name == "p521" else "named-secp256k1"]
-        public = bytes.fromhex(record["public_key"])
-        stream = bytes.fromhex(record["signature"])
-        # Fixed-key template in register-curves.md. The default P-521 spend
-        # omits LOADCURVE. Validate all assembled bytes against the receipt.
-        load = b"" if name == "p521" else policy_op(PolicyOp.LOADCURVE, 0) + bytes((0, 0))
-        program = (load + policy_const(0, public) + bytes((Op.READ << 4 | 1, len(stream)))
-                   + bytes((Op.SIGHASH << 4 | 2, 0))
-                   + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-                   + policy_op(PolicyOp.VERIFY, 0, 3))
-        assert sha256(program).hexdigest() == record["program_sha256"]
-        tx = make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION, output_scriptpubkey=None)
-        sample = {"witness_sha256": record["witness_sha256"], "sighash_hex": record["sighash"]}
-        expected_work = record["work"]
-    else:
-        sample = vector({"ring": "layered_ring_spend", "wct": "wct_compact_radix128_spend"}[name])
-        program = bytes.fromhex(sample["program_hex"])
-        stream = bytes.fromhex(sample["signature_hex"])
-        control = bytes.fromhex(sample["control_block_hex"])
-        annex = bytes.fromhex(sample.get("annex_hex", "")) or None
-        tx = make_p2mr_transaction(program, annex, leaf_version=STACK_LEAF_VERSION,
-                                   sibling_hash=control[1:], output_scriptpubkey=None)
-        assert tx.context.input_scriptpubkey.hex() == sample["script_pubkey_hex"]
-        expected_work = sample["measurements"]["consumed_work"]
-    items = [stream, program, tx.control_block] + ([annex] if annex else [])
-    witness = serialize_witness(items)
-    assert sha256(witness).hexdigest() == sample["witness_sha256"]
-    if "signed_transaction_hex" in sample:
-        assert tx.serialize(witness).hex() == sample["signed_transaction_hex"]
-    assert tx.context.digest(program, 0xffffffff).hex() == sample["sighash_hex"]
-    result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context, annex=annex)
-    assert result.budget_spent == expected_work
-    return {
-        "programHex": program.hex(), "streamHex": stream.hex(), "context": context_for(tx),
-        "expected": {
-            "spent": result.budget_spent, "remaining": result.budget_remaining,
-            "dispatches": result.decoded_positions, "hashCalls": result.hash_calls,
-            "hashBlocks": result.hash_compression_blocks, "witnessBytes": len(witness),
-            "sighashHex": sample["sighash_hex"],
-        },
-    }
+def build(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    fixtures = {}
+    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples):
+        for key, data in generate():
+            assert key not in fixtures, key
+            fixtures[key] = data
+    fixtures["delegation"] = delegation_vector()
+    entries = [dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
+                    label="SHA-256 hashlock", description="An editable seven-byte preimage spending condition.")]
+    for group, documents in GROUPS:
+        for doc, examples in documents:
+            for key, label, description in examples:
+                write_json(directory / (key + ".json"), fixtures.pop(key))
+                kind = "transaction" if key == "delegation" else "signed"
+                entries.append(dict(id=key, group=group, doc=doc, label=label, description=description, kind=kind))
+    assert not fixtures, f"Missing catalog entries for {list(fixtures)}"
+    for key, data in scan_samples.samples():
+        entries.append(dict(id=key, group="Structural scan vectors", doc="register-script", kind="scan",
+                            label=data["label"], description=data["description"]))
+        write_json(directory / (key + ".json"), data)
+    assert len({row["id"] for row in entries}) == len(entries)
+    write_json(directory / "examples.json", entries)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    directory = parser.parse_args().output
-    directory.mkdir(parents=True, exist_ok=True)
-    for profile in ("fips", "ring", "wct", "p521", "secp256k1"):
-        (directory / (profile + ".json")).write_text(json.dumps(export(profile), indent=2) + "\n")
+    build(parser.parse_args().output)

@@ -2,6 +2,7 @@
 
 require 'cgi'
 require 'fileutils'
+require 'json'
 require 'pathname'
 require 'set'
 require 'kramdown'
@@ -15,6 +16,7 @@ class DraftGuide
     @site = site.expand_path
     @text = @site.join('guide/text')
     @published = Set.new
+    @examples = JSON.parse(@site.join('wasm/examples.json').read).group_by { |example| example.fetch('doc') }
   end
 
   def build
@@ -114,7 +116,16 @@ class DraftGuide
     end
     toc = %(<details class="draft-toc"><summary>Sections in this document</summary><ul>#{items.join}</ul></details>) unless items.empty?
     raw = %(<a href="#{CGI.escapeHTML(path.basename.to_s)}" download>Download Markdown</a>)
-    write_page(destination.sub_ext('.html'), title, "#{toc}#{doc.to_html}", raw)
+    examples = @examples[path.relative_path_from(@source).sub_ext('').to_s]
+    example_links = if examples
+      playground = @site.join('playground.html').relative_path_from(destination.dirname)
+      links = examples.map do |example|
+        url = "#{playground}?example=#{CGI.escape(example.fetch('id'))}"
+        %(<li><a href="#{url}">#{CGI.escapeHTML(example.fetch('label'))}</a></li>)
+      end
+      %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
+    end
+    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw)
   end
 
   def write_page(destination, title, content, source_link = '')

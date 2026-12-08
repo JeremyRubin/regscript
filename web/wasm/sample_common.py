@@ -1,0 +1,59 @@
+"""Export public replay data from the signed suite vectors for GitHub Pages."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+DEMO = Path(__file__).resolve().parents[2] / "demo"
+sys.path.insert(0, str(DEMO))
+
+from register_vm import execute_register
+from script_vm import serialize_witness
+
+
+def context_for(tx):
+    ctx = tx.context
+    return {
+        "version": ctx.version, "lockTime": ctx.lock_time,
+        "sequence": int.from_bytes(ctx.input_sequence, "little"),
+        "outpointHex": ctx.input_outpoint.hex(), "inputAmount": str(ctx.input_amount),
+        "spentScriptHex": ctx.input_scriptpubkey.hex(), "outputHex": tx.serialized_output.hex(),
+        "controlHex": tx.control_block.hex(), "annexHex": (ctx.annex or b"").hex(),
+    }
+
+
+def vector(name):
+    return json.loads((DEMO / "vectors" / (name + ".json")).read_text())
+
+
+def recorded_annex(record):
+    if "annex_hex" in record:
+        return bytes.fromhex(record["annex_hex"]) or None
+    size = record.get("annex_bytes", 0)
+    return b"\x50" + bytes(size - 1) if size else None
+
+
+def signed_sample(sample, program, stream, tx, expected_work):
+    annex = tx.context.annex
+    items = [stream, program, tx.control_block] + ([annex] if annex else [])
+    witness = serialize_witness(items)
+    if "witness_sha256" in sample:
+        assert sha256(witness).hexdigest() == sample["witness_sha256"]
+    if "signed_transaction_hex" in sample:
+        assert tx.serialize(witness).hex() == sample["signed_transaction_hex"]
+    sighash = tx.context.digest(program, 0xffffffff).hex()
+    if "sighash_hex" in sample:
+        assert sighash == sample["sighash_hex"]
+    result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context, annex=annex)
+    if expected_work is not None:
+        assert result.budget_spent == expected_work
+    return {
+        "programHex": program.hex(), "streamHex": stream.hex(), "context": context_for(tx),
+        "expected": {
+            "spent": result.budget_spent, "remaining": result.budget_remaining,
+            "dispatches": result.decoded_positions, "hashCalls": result.hash_calls,
+            "hashBlocks": result.hash_compression_blocks, "witnessBytes": len(witness),
+            "sighashHex": sighash,
+        },
+    }

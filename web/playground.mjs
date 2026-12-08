@@ -5,14 +5,8 @@ import {createDebugger} from "./debugger.mjs";
 const el = id => document.getElementById(id);
 const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
 const runButton = el("run"), info = el("diagnostic");
-const presets = {
-  fips: ["Standard FIPS 205 signature, unpadded witness.", "128 metadata bytes precede the standard 7,856-byte signature."],
-  wct: ["Signed radix-128 Winternitz code tree.", "Compact WCT: the witness stream contains the 2,424-byte signature."],
-  ring: ["Signed 44-layer ring and two Winternitz trees.", "RING: the witness stream contains the 2,526-byte signature."],
-  p521: ["Registered P-521 Schnorr signature.", "The default curve register selects P-521."],
-  secp256k1: ["Registered secp256k1 Schnorr signature.", "LOADCURVE selects the registered secp256k1 domain."],
-  hashlock: ["An editable preimage spending condition.", ""],
-};
+const presets = new Map();
+const scriptPanel = el("script-panel"), delegationPanel = el("delegation-panel");
 const pretty = new Intl.NumberFormat("en-US");
 const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witness"];
 const drafts = new Map();
@@ -158,8 +152,7 @@ function run() {
     if (data.error) { resultView("error", "Interpreter error", data.error); return; }
     const r = data.result;
     if (!r.ok) {
-      const unsupported = r.reason.includes("unavailable");
-      resultView(unsupported ? "error" : "rejected", unsupported ? "Host unavailable" : "Rejected", r.reason, r);
+      resultView("rejected", "Rejected", r.reason, r);
     } else if (r.successMarker) {
       resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
     } else resultView("accepted", "Accepted", context.value === "fixed"
@@ -205,17 +198,38 @@ async function loadExample(id) {
   clearTimeout(pendingEdit); cancel(); inspector.close(); completion.close();
   el("debug-start").disabled = el("complete").disabled = runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
   info.hidden = true;
-  el("example-description").textContent = presets[id][0];
+  const preset = presets.get(id);
+  scriptPanel.hidden = false;
+  delegationPanel.hidden = true;
+  el("example-description").textContent = preset.description;
+  const draftLink = el("example-draft");
+  draftLink.href = `guide/text/${preset.doc}.html`;
+  draftLink.textContent = preset.kind === "local" ? "Assembly reference" : "Read the draft";
+  draftLink.hidden = false;
   resultView("loading", "Loading…", "Reading the example.");
   try {
     let data;
-    if (id === "hashlock") {
+    if (preset.kind === "local") {
       data = {streamHex:"626974636f696e", assembly:"# Hash the seven-byte preimage from the stream.\nREAD r0 7\nHASH r1 32 r0\nVERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b"};
     } else {
-      const response = await fetch(new URL(`./wasm/${id}.json`, import.meta.url));
-      if (!response.ok) throw new Error(`Example download failed (HTTP ${response.status}).`);
-      data = await response.json();
-      data.assembly = "# " + presets[id][1] + "\n" + disassemble(parseStream(data.programHex));
+      data = await loadJSON(`${id}.json`);
+      if (preset.kind === "transaction") {
+        const {showDelegation} = await import("./delegation.mjs");
+        if (request !== loading) return;
+        await showDelegation(delegationPanel, data);
+        if (request !== loading) return;
+        scriptPanel.hidden = true;
+        delegationPanel.hidden = false;
+        return;
+      }
+      const bytes = parseStream(data.programHex);
+      let assembly;
+      try { assembly = disassemble(bytes); }
+      catch (error) {
+        if (preset.kind !== "scan") throw error;
+        assembly = `RAW 0x${data.programHex}`;
+      }
+      data.assembly = `# ${preset.label}\n${assembly}`;
     }
     if (request !== loading) return;
     fixture = data;
@@ -271,7 +285,34 @@ example.onchange = () => {
   const url = new URL(location.href); url.searchParams.set("example", example.value);
   history.replaceState(null, "", url); loadExample(example.value);
 };
-const wanted = new URL(location.href).searchParams.get("example");
-loadExample(Object.hasOwn(presets, wanted) ? wanted : "fips");
+async function loadJSON(name) {
+  const response = await fetch(new URL(`./wasm/${name}`, import.meta.url));
+  if (!response.ok) throw new Error(`Example download failed (HTTP ${response.status}).`);
+  return response.json();
+}
+
+async function loadCatalog() {
+  try {
+    const choices = await loadJSON("examples.json");
+    const groups = new Map();
+    for (const item of choices) {
+      presets.set(item.id, item);
+      if (!groups.has(item.group)) {
+        const group = document.createElement("optgroup");
+        group.label = item.group;
+        groups.set(item.group, group);
+      }
+      groups.get(item.group).append(new Option(item.label, item.id));
+    }
+    example.replaceChildren(...groups.values());
+    example.disabled = false;
+    const wanted = new URL(location.href).searchParams.get("example");
+    await loadExample(presets.has(wanted) ? wanted : "fips");
+  } catch (error) {
+    resultView("error", "Could not load examples", error.message);
+  }
+}
+
+loadCatalog();
 
 new ResizeObserver(() => { if (debugLine !== null) positionLine(true); }).observe(source);

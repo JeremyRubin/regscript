@@ -18,16 +18,14 @@
     <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Edit a program, inspect its witness and run the C verifier in WebAssembly.</p></header>
     <div class="preset-bar">
       <label for="example">Example</label>
-      <select id="example">
-        <option value="fips">SLH-DSA-SHA2-128s</option>
-        <option value="wct">Compact Winternitz code trees</option>
-        <option value="ring">Layered RING</option>
-        <option value="p521">P-521 Schnorr</option>
-        <option value="secp256k1">secp256k1 Schnorr</option>
-        <option value="hashlock">SHA-256 hashlock</option>
-      </select>
-      <span id="example-description"></span>
+      <select id="example" disabled><option>Loading examples…</option></select>
+      <div class="preset-details">
+        <span id="example-description" role="status"></span>
+        <a id="example-draft" hidden>Read the draft</a>
+      </div>
     </div>
+    <section id="delegation-panel" class="context-card" aria-label="Delegation example" hidden></section>
+    <div id="script-panel">
     <div class="desk">
       <section class="editor-card" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
@@ -104,6 +102,7 @@
         <p><a href="guide/text/web/editor/reference.html">Assembly reference</a> · <a href="guide/text/register-script.html">Instruction specification</a></p>
       </details>
     </section>
+    </div>
     <noscript>Enable JavaScript to load the editor and WebAssembly interpreter.</noscript>
   </main>
   <rs-footer></rs-footer>

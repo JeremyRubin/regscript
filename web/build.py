@@ -40,16 +40,16 @@ def main():
         for name in (
             "icon.png", "index.html", "playground.html", "style.css", "playground.css",
             "site-shell.mjs", "tree.mjs", "playground.mjs", "play-worker.mjs",
-            "debugger.mjs", "completion.css", "editor/completion.mjs",
+            "debugger.mjs", "completion.css", "editor/completion.mjs", "delegation.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WEB / name, target)
 
-        subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)
+        subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
         pin_playground_assets(site)
         (site / ".nojekyll").touch()
         # Only replace the previous generated site after all build steps pass.
