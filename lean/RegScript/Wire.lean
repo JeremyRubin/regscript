@@ -27,7 +27,7 @@ theorem span_append (field rest : Bytes) (n : Nat) (h : field.length = n) :
   subst n
   simp [span]
 
-private def compactWidth (value : Nat) : Nat :=
+def compactWidth (value : Nat) : Nat :=
   if value < 253 then 1 else if value < 65536 then 3
   else if value < 4294967296 then 5 else 9
 
