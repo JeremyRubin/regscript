@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
@@ -17,9 +17,11 @@ static size_t left_len, right_len, output_len, watched, destination;
 static uint8_t expected_byte;
 static bool left_ok, right_ok, write_ok, wrote;
 
+static MachineFrame frame;
+
 bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(r->pos < r->bytes.len && r->pos < 2);
     size_t at = r->pos++;
     assert(r->bytes.data[at] == selectors[at]);
@@ -33,7 +35,7 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!wrote && dst == destination && value.len == output_len);
     wrote = true;
     if (watched < value.len) assert(value.data[watched] == expected_byte);
@@ -68,10 +70,12 @@ int main(void)
     uint32_t remaining = m.result.remaining, spent = m.result.spent;
     __CPROVER_assume((uint64_t)remaining + spent <= UINT32_MAX);
     size_t charge = (left_len + right_len + 7) / 8;
+    frame = observe_machine(&m);
     bool ok = rs_policy_op(&m, &r, CHECK_OP, (unsigned)destination);
     assert(wrote == (left_ok && right_ok && charge <= remaining));
     assert(ok == (wrote && write_ok));
     if (ok) {
+        check_machine(frame);
         assert(r.pos == r.bytes.len);
         assert(m.result.remaining == remaining - charge && m.result.spent == spent + charge);
     }
