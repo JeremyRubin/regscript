@@ -61,7 +61,8 @@ int main(void)
         uint8_t saved = m.ordinal, saved_ord = ord;
         __CPROVER_assume(len <= end - pos);
         uint16_t charge = regscript_repeat_charge(count, len);
-        bool ok = enter_repeat(&m, &r, &f, &ord, count, len, scan);
+        bool ok = scan || charge_repeat(&m, count, len);
+        if (ok) enter_repeat(&m, &r, &f, &ord, count, len, scan);
         assert(ok == (scan || (charge != UINT16_MAX && charge <= balance)));
         if (!ok || scan || (!FRAME_FIELD(frame, in_loop) && !FRAME_FIELD(frame, ordinal)))
             check_machine(frame);

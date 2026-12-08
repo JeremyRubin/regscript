@@ -124,11 +124,15 @@ static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offse
     return true;
 }
 
-/* The caller has decoded both header bytes and bounded the body by r. */
-static bool enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
+static bool charge_repeat(Machine *m, uint8_t count, uint8_t length)
+{
+    return count >= 2 && length && debit(m, units(length, 8));
+}
+
+/* The caller has bounded the body and charged an executing REPEAT. */
+static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
                          uint8_t count, uint8_t length, bool scan)
 {
-    if (!scan && (count < 2 || !length || !debit(m, units(length, 8)))) return false;
     uint32_t end = (uint32_t)(r->pos + length);
     *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end,
                  .outer_ordinal = m->ordinal, .repeat_len = length,
@@ -139,7 +143,6 @@ static bool enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
         m->ordinal = 0;
     }
     r->bytes.len = end;
-    return true;
 }
 
 /* A scan starts in the true arm and visits the false arm at its boundary. */
@@ -233,8 +236,8 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
             uint8_t count, length;
             if (loops >= MAX_REPEAT || !rs_byte(&r, &count) || !rs_byte(&r, &length) ||
                 length > r.bytes.len - r.pos) return INVALID;
-            if (!enter_repeat(m, &r, &frames[depth], &ordinals[loops], count, length, scan))
-                return INVALID;
+            if (!scan && !charge_repeat(m, count, length)) return INVALID;
+            enter_repeat(m, &r, &frames[depth], &ordinals[loops], count, length, scan);
             if (layout) {
                 layout->repeat_start[loops] = layout->next;
                 layout->count[loops] = count;
