@@ -53,6 +53,7 @@ def main():
         for name, marker in (
             ("SafetyDemo.lean", "<!-- checked-lean-example -->"),
             ("SignedSafetyDemo.lean", "<!-- checked-signed-example -->"),
+            ("SLHSafetyDemo.lean", "<!-- checked-slh-example -->"),
         ):
             if template.count(marker) != 1:
                 raise ValueError(f"{proof_page.name} must include one {marker}")

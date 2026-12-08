@@ -9,7 +9,7 @@ proof.
 ## A reusable Miniscript-style safety theorem
 
 Use `Proof.StandardMiniscriptSafety` as the goal for a wallet policy. The
-predicate takes raw program bytes, a context, a witness-dependent work
+predicate takes a signature rule, raw program bytes, a context, a witness-dependent work
 allowance, the spending policy, witness availability before and after
 disclosure, and bounds on stream length and work. Each field has a
 corresponding wallet question.
@@ -17,7 +17,7 @@ corresponding wallet question.
 | Field | Guarantee |
 | --- | --- |
 | `implements` | A witness satisfies the policy if and only if the funded leaf accepts it. |
-| `signed` | Refusing all witness-supplied transaction signatures makes the script fail even if the verifier permits unrelated signatures. |
+| `signed` | For Schnorr, refusing all witness-supplied transaction signatures makes the script fail. For SLH-DSA, acceptance entails verification of a witness signature by the independent SHA2-128s verifier. |
 | `nonMalleable` | If the wallet can meet the policy, it can choose an honest, accepted witness for which the observer can supply only that same satisfaction. |
 | `compatibleLocks` | Each structural path uses compatible units for absolute locks and for relative locks. Separate loop iterations may take different arms. |
 | `resources` | All successes exit normally within the declared bounds on stream bytes and work. |
@@ -47,6 +47,43 @@ Miniscript’s signature requirement (`s`), non-malleable satisfaction
 fragment typing, dissatisfactions and Bitcoin relay limits are separate
 properties specified for P2WSH and Tapscript. [BIP 379](https://bips.dev/379/) ·
 [Miniscript reference](https://bitcoin.sipa.be/miniscript/)
+
+## Does the SLH-DSA signature bind the transaction digest?
+
+`Host.slhInput_unique_message` follows every accepted positive-depth spend
+of the 199-byte verifier, for every 32-byte key commitment. It recovers the
+actual input's default TapSighash at the initial site and the intermediate
+VM state that hashes that message with the signature randomizer and the
+committed Pure header. With SHA-256, stream and budget held fixed, only
+that one SIGHASH result can affect the leaf's execution.
+[Host dataflow](RegScript/SLHTransaction.lean) ·
+[Context independence](RegScript/SLHSighashOnly.lean)
+
+`SLH.accepted_computedRoot` follows those bytes through all fourteen FORS
+trees, the 35 WOTS+ elements in each of seven XMSS layers, and the final
+comparison with the public root. `SLH.requiresSignature` derives the
+`signed` field of the wallet contract for any 32-byte public key under
+the explicit hypothesis that its commitment has no second 128-byte opening. The underlying
+`SLH.accepted_verifies` theorem either proves independent verification or
+exhibits two distinct openings with the same SHA-256 hash. A wallet can
+use that unconditional disjunction to reason about the computational
+cost of finding a second opening.
+[VM root proof](RegScript/SLHVerified.lean) ·
+[Signature rule](RegScript/SLHAuthorization.lean)
+
+`Host.slhSignature_binding` compares two accepted inputs using the same
+public key and the same 7,856 signature bytes. The transactions, input
+indices, paths, annexes and witness openings may differ. Either the actual
+32-byte messages agree or the proof yields a concrete exceptional event in
+the two runs. This may be a key-opening collision, an inner or truncated
+outer message-hash collision, two different 30-byte challenges agreeing
+on all 231 selected bits, a truncated hash collision in FORS or the
+hypertree, or a WOTS+ chain returning to its starting signature block.
+With identical streams, `Host.slhStream_binding` also covers arbitrary
+committed headers and needs no key-opening exception.
+[Two-spend proof](RegScript/SLHSpends.lean) ·
+[Two-message reduction](RegScript/SLHBinding.lean) ·
+[Checked example](RegScript/SLHSafetyDemo.lean)
 
 ## Build and try a symbolic proof
 
@@ -135,6 +172,7 @@ protocol claim that uses them.
 ```sh
 lake build
 python3 check_curve_receipts.py
+python3 check_slh.py
 python3 check_spends.py
 ```
 
@@ -142,5 +180,8 @@ The default build checks the proofs, scanner boundaries, opcode results,
 hash vectors, signature hash modes, and transaction acceptance tests. The
 Python commands use this repository's published fixtures to replay signed
 programs in Lean and compare their results and work with the reference.
-The Pages build replays the signed spends, including signing at two loop
+The SLH checks cover the NIST ACVP fixtures and two Bitcoin spends.
+Incrementing the spending transaction’s locktime changes its real digest
+and causes both the independent SLH verifier and the host to reject its
+existing signature. The Pages build also checks signing at two loop
 indices and saving and restoring a signature site.
