@@ -175,96 +175,114 @@ static bool next_repeat(Frame *f, uint8_t *ordinal, Machine *m, Reader *r)
     return true;
 }
 
-static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
-{
+typedef struct {
+    Reader reader;
     Frame frames[MAX_IF + MAX_REPEAT];
     uint8_t ordinals[MAX_REPEAT];
-    unsigned depth = 0, loops = 0;
-    Reader r = {program, 0};
+    unsigned depth, loops;
+} WalkState;
+
+/* The active range has a header. COMPLETE resumes the walk at the updated
+ * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
+static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+{
+    Reader *r = &s->reader;
+    uint8_t header = r->bytes.data[r->pos++];
+    unsigned op = header >> 4, dst = header & 15;
+    if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
+        return SUCCESS_MARKER;
+
+    uint32_t position = (uint32_t)(r->pos - 1);
+    if (layout) {
+        if (position == layout->offset) layout->result = layout->next;
+        if (op != OP_REPEAT) ++layout->next;
+    }
+    if (!scan) {
+        if (!debit(m, 1)) return INVALID;
+        ++m->result.dispatches;
+    }
+    if (op == OP_REPEAT) {
+        uint8_t count, length;
+        if (s->loops >= MAX_REPEAT || !rs_byte(r, &count) || !rs_byte(r, &length) ||
+            length > r->bytes.len - r->pos) return INVALID;
+        if (!scan && !charge_repeat(m, count, length)) return INVALID;
+        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], count, length, scan);
+        if (layout) {
+            layout->repeat_start[s->loops] = layout->next;
+            layout->count[s->loops] = count;
+        }
+        ++s->depth;
+        ++s->loops;
+    } else if (op == OP_POLICY) {
+        uint8_t kind;
+        if (!rs_byte(r, &kind)) return INVALID;
+        if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
+        if (kind == P_IF) {
+            uint8_t selector;
+            uint64_t yes_size, no_size;
+            if (s->depth - s->loops >= MAX_IF || !rs_byte(r, &selector) ||
+                !rs_compact(r, &yes_size) || !rs_compact(r, &no_size)) return INVALID;
+            if (!enter_branch(m, r, &s->frames[s->depth], selector, yes_size, no_size, scan))
+                return INVALID;
+            ++s->depth;
+        } else if (scan) {
+            Outcome status = scan_policy(r, kind);
+            if (status != COMPLETE) return status;
+        } else if (kind == P_SIGSITE) {
+            if (!signature_site(m, r, program, position, s->ordinals)) return INVALID;
+        } else if (!rs_policy_op(m, r, kind, dst)) return INVALID;
+    } else if (scan) {
+        if (scan_base(r, op) != COMPLETE) return INVALID;
+    } else if (!rs_base_op(m, r, op, dst)) return INVALID;
+    return COMPLETE;
+}
+
+static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
+{
+    WalkState state;
+    WalkState *s = &state;
+    Reader *r = &s->reader;
+    *r = (Reader){program, 0};
+    s->depth = s->loops = 0;
     for (;;) {
-        if (r.pos == r.bytes.len) {
-            if (!depth) {
+        if (r->pos == r->bytes.len) {
+            if (!s->depth) {
 #ifdef RS_STEP_DEBUG
                 if (!scan) rs_debug_exit(m);
 #endif
                 return COMPLETE;
             }
-            Frame *f = &frames[depth - 1];
+            Frame *f = &s->frames[s->depth - 1];
             if (f->visits_left) {
-                if (next_repeat(f, &ordinals[loops - 1], m, &r)) continue;
-                --loops;
+                if (next_repeat(f, &s->ordinals[s->loops - 1], m, r)) continue;
+                --s->loops;
                 if (layout) {
-                    uint64_t start = layout->repeat_start[loops];
+                    uint64_t start = layout->repeat_start[s->loops];
                     uint64_t body = layout->next - start;
                     /* The single scan measures the first copy. Add the
                      * preceding copies for each loop containing the target. */
                     if (layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume)
-                        layout->result += body * layout->ordinals[loops];
-                    layout->next = start + body * layout->count[loops];
+                        layout->result += body * layout->ordinals[s->loops];
+                    layout->next = start + body * layout->count[s->loops];
                 } else if (!scan) {
-                    m->in_loop = loops != 0;
+                    m->in_loop = s->loops != 0;
                     m->ordinal = f->outer_ordinal;
                 }
-            } else if (scan && r.pos < f->resume) {
+            } else if (scan && r->pos < f->resume) {
                 /* At the true arm's end, scan the adjacent false arm. */
-                r.bytes.len = f->resume;
+                r->bytes.len = f->resume;
                 continue;
             }
-            r.pos = f->resume;
-            r.bytes.len = f->parent_end;
-            --depth;
+            r->pos = f->resume;
+            r->bytes.len = f->parent_end;
+            --s->depth;
             continue;
         }
 #ifdef RS_STEP_DEBUG
-        if (!layout && rs_debug_before(m, scan, (uint32_t)r.pos)) return INVALID;
+        if (!layout && rs_debug_before(m, scan, (uint32_t)r->pos)) return INVALID;
 #endif
-        uint8_t header = r.bytes.data[r.pos++];
-        unsigned op = header >> 4, dst = header & 15;
-        if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
-            return SUCCESS_MARKER;
-
-        uint32_t position = (uint32_t)(r.pos - 1);
-        if (layout) {
-            if (position == layout->offset) layout->result = layout->next;
-            if (op != OP_REPEAT) ++layout->next;
-        }
-        if (!scan) {
-            if (!debit(m, 1)) return INVALID;
-            ++m->result.dispatches;
-        }
-        if (op == OP_REPEAT) {
-            uint8_t count, length;
-            if (loops >= MAX_REPEAT || !rs_byte(&r, &count) || !rs_byte(&r, &length) ||
-                length > r.bytes.len - r.pos) return INVALID;
-            if (!scan && !charge_repeat(m, count, length)) return INVALID;
-            enter_repeat(m, &r, &frames[depth], &ordinals[loops], count, length, scan);
-            if (layout) {
-                layout->repeat_start[loops] = layout->next;
-                layout->count[loops] = count;
-            }
-            ++depth;
-            ++loops;
-        } else if (op == OP_POLICY) {
-            uint8_t kind;
-            if (!rs_byte(&r, &kind)) return INVALID;
-            if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
-            if (kind == P_IF) {
-                uint8_t selector;
-                uint64_t yes_size, no_size;
-                if (depth - loops >= MAX_IF || !rs_byte(&r, &selector) ||
-                    !rs_compact(&r, &yes_size) || !rs_compact(&r, &no_size)) return INVALID;
-                if (!enter_branch(m, &r, &frames[depth], selector, yes_size, no_size, scan))
-                    return INVALID;
-                ++depth;
-            } else if (scan) {
-                Outcome status = scan_policy(&r, kind);
-                if (status != COMPLETE) return status;
-            } else if (kind == P_SIGSITE) {
-                if (!signature_site(m, &r, program, position, ordinals)) return INVALID;
-            } else if (!rs_policy_op(m, &r, kind, dst)) return INVALID;
-        } else if (scan) {
-            if (scan_base(&r, op) != COMPLETE) return INVALID;
-        } else if (!rs_base_op(m, &r, op, dst)) return INVALID;
+        Outcome outcome = walk_header(m, program, scan, layout, s);
+        if (outcome != COMPLETE) return outcome;
     }
 }
 
