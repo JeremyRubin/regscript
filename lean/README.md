@@ -170,10 +170,12 @@ fails with the machine unchanged. A second check runs the public C
 0 through 4,000,000 and all byte values. With the fixed authenticated
 control block and an allocated memory workspace, both VMs accept
 exactly `00 01`, spend eight units and leave 609.
-For decoded READ instructions, symbolic checks compare the production
-C handler with the Lean rule on arbitrary count bytes and witness
-cursors. The proof notes give the state fields covered for each
-destination.
+The opcode suite compares full logical states across all 51 assigned
+operations and checks symbolic families of decoded C handlers against
+Lean. It includes shared operand and destination routines, arithmetic,
+hash and signature callbacks, timelocks, and control frames. The proof
+notes give each family's input domain and outstanding composition
+obligations.
 [C proof sources and reproduction commands](../interpreter/proofs/README.md)
 
 Hash and signature verification are concrete functions in

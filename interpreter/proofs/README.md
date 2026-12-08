@@ -1,5 +1,77 @@
 # Comparing the C interpreter with the Lean VM
 
+## Opcode coverage
+
+Run the cross-interpreter examples and all symbolic checks from the repository
+root. The suite uses the pinned Lean toolchain, Python 3, a C11 compiler,
+CBMC (including `goto-cc` and `goto-instrument`), and Z3.
+
+```sh
+sh interpreter/proofs/run_all.sh
+```
+
+For a fast check, run `python3 interpreter/proofs/check_opcodes.py`. It checks
+both C opcode enums against the fixture encodings and the symbolic-job roster. At
+present 54 programs exercise all 51 defined operations, both IF arms and
+all three SIGSITE forms. Each starts with populated registers, both stacks
+and an unread witness. For each program the checker runs Lean and C at
+every insufficient budget, the exact cost, the cost plus 31 and the
+maximum 32-bit balance. It compares rejection or the resulting registers,
+stacks, unread witness, site, curve and work. These are concrete executions.
+
+The symbolic jobs below quantify over inputs. Most start at a decoded
+handler and give it contracts for its shared routines. For example, a
+digest check can allow every possible callback result and observe its input
+bytes, and a cell writer can check every byte destined for the same output
+register. A watched index is arbitrary. Proving equality at that index
+covers the entire logical value.
+
+| Operations | Symbolic comparison |
+| --- | --- |
+| READ | All counts, cursors, work balances and destinations, including stack allocation and the preserved parts of a resident machine. [READ checks](check_read.sh) |
+| SLICE, JOIN_BITS, DIGITS, SUM_ABS, JOIN, VERIFY_EQUAL | Field selection and serialization, segment order, absolute-difference sums, literal and selector equality. The per-handler checks use resolved operands and a destination contract. [Value checks](check_value_ops.sh) |
+| HASH, CHAIN, PATH | Prices, ordered hash parts, round addresses, branch ordering, digest truncation and callback results. The fallback CHAIN implementation has an inductive loop proof. The accelerated host chain has a callback contract. [Charges](check_hash_rounds.sh) · [HASH](check_hash_vector.sh) · [CHAIN dispatch](check_chain_dispatch.sh) · [CHAIN rounds](check_hash_chain.sh) · [PATH](check_hash_path.sh) |
+| SIGHASH, RIPEMD160, SHA1, HASH256, HASH160 | Callback arguments, selected digest or composition, costs and writes. SIGHASH assumes cached entries correspond to their site and flags. [Digest and cache checks](check_hash_ops.sh) |
+| LOADCURVE, BIP340SCHNORR | Named and explicit domains, descriptor shape, costs, signature/message lengths, and the exact host operation and result. Lean’s total signature callback returns a validity bit. C also has a host-error exit. Agreement requires the host to complete each modeled call. [Curve checks](check_curve_ops.sh) |
+| CONST, ARG | Canonical CompactSize, truncation, payload, cursor, 520-byte cap, work and destination. [Compact value checks](check_policy_compact.sh) |
+| EQUAL, TRUTH, NOT, BOOLAND, BOOLOR, VERIFY, MOVE, SIZE, DEPTH | Operand bytes, truth including negative zero, output or rejection, and charges. Equality uses the C library comparison contract. [Scalar checks](check_policy_scalar.sh) |
+| XOR, AND, OR, INVERT, BYTEREV | Every byte up to the maximum cell size, zero padding, length, charge and write. Inductive invariants and termination measures check the actual C loops. [Byte checks](check_policy_bytes.sh) |
+| ADD, SUB, NUMEQUAL, LT, MUL | Signed-number decoding, both halves of the 64-bit product, both ordered MUL writes, and signed-magnitude serialization. [Arithmetic](check_policy_arithmetic.sh) · [Decoder](check_policy_word.sh) · [Encoder](check_policy_encode.sh) |
+| PEEK, TAKE, TOALT, FROMALT | Stack index, charges, live order, allocation and alternate-stack transfer on a resident workspace. TAKE uses the standard memmove contract. [Stack checks](check_policy_stack.sh) |
+| ABS_HEIGHT, ABS_TIME, REL_BLOCKS, REL_TIME512 | Raw operands, selectors, dispatch, and all transaction versions, sequence numbers and locktimes. Both sides reject nonminimal, negative and overlong amounts. [Timelock checks](check_timelock.sh) |
+| RES1, RES2 | Both decoded instructions with arbitrary argument bytes and balances. [Reserved-op checks](check_policy_reserved.sh) |
+| IF, REPEAT | Branch selection, enclosing and selected byte ranges, charges, frame setup and next ordinal. The Lean control-flow theorem composes the decoded control rules over arbitrary bodies. [Frame checks](check_control.sh) · [Control theorem](../../lean/RegScript/ControlRefinement.lean) |
+| SIGSITE | All ordinary selectors and site byte widths, cache invalidation, HERE and SAVE with an explicit layout contract. A second check runs the actual layout walk across two nested loops and both branch arms with symbolic counts and active ordinals. [Site checks](check_sigsite.sh) · [Layout interface](check_sigsite_layout.sh) |
+
+Shared checks cover every selector encoding, resident destination writes
+including overlapping source slices, and the debit routine. The segment checks cover selector expansion, stack release order and both
+work charges. Framing checks cover base widths, all 256 policy kind bytes
+and CompactSize. A separate check runs the complete C scanner against a
+kernel-checked Lean classification for every wire up to two bytes. The span
+proof relates a C reader at any valid physical witness cursor to the unread
+Lean list. PATH uses the maximum reachable prefix of that list (4,096 bytes)
+when checking its digest loop.
+[Operands](check_operand.sh) · [Writes](check_write.sh) · [Cursors and spans](check_span.sh) · [Base framing](check_scan_base.sh) · [Policy framing](check_policy_frame.sh) · [Short programs](check_short_wire.sh) · [Segment collection](check_segment_walk.sh) · [Stack groups](check_segment_group.sh)
+
+### Whole-VM claim
+
+To instantiate `Refinement.evalLeaf_eq` for the handwritten interpreter,
+one state relation must connect these checks across successive instructions.
+That includes live and free cells, the witness cursor, active control frames,
+the sighash cache and the work counters. The raw scanner and iterative walker
+must realize the structured Lean execution on arbitrary programs, including
+malformed encodings, early success markers and nested signature sites. The
+end-to-end ordinal check below discharges those requirements for one leaf.
+[Composition theorem](../../lean/RegScript/Refinement.lean)
+
+The C checks use CBMC's 64-bit model, its solver and library semantics, and
+Lean's code generator for the exported scalar functions. Resident-memory
+proofs assume successful allocations. The telemetry checks assume enough
+counter headroom for the reported operation. On rejection the public C
+verifier discards the transient working machine. A concrete cryptographic
+backend must implement the host contracts to carry the results through that
+backend.
+
 ## Work-budget debit
 
 `VM.debitRemaining_correct` proves that a scalar oracle returns the same
