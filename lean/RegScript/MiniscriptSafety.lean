@@ -1,6 +1,7 @@
 import RegScript.Timelocks
 import RegScript.Wallet
 import RegScript.Concrete
+import RegScript.SLHSpec
 
 namespace RegScript.Proof
 open VM
@@ -14,19 +15,40 @@ def WitnessTxCheck (ctx : Context) (stream sig msg : Bytes) : Prop :=
 
 /-- Even a verifier that allows unrelated signatures cannot open the leaf
 if it refuses every transaction signature supplied in the witness. -/
-def RequiresSignature (ctx : Context) (wire : Bytes) (funds : Bytes → Nat) : Prop :=
+def RequiresSchnorrCheck (ctx : Context) (wire : Bytes) (funds : Bytes → Nat) : Prop :=
   ∀ stream (verify : Domain → Bytes → Bytes → Bytes → Bool),
     (∀ d key sig msg, WitnessTxCheck ctx stream sig msg → verify d key sig msg = false) →
     evalLeaf {ctx with schnorr := verify} wire stream (funds stream) = none
 
+/-- Signature rules use the concrete SLH verifier or the VM's Schnorr
+verifier. A template chooses its rule when it states its wallet contract. -/
+inductive SignatureRule where
+  | schnorr
+  | slh128s (publicKey : Vector UInt8 32)
+
+def SignatureRule.Evidence (rule : SignatureRule) (ctx : Context) (w : Bytes) : Prop :=
+  match rule with
+  | .schnorr => ∃ domain key sig msg,
+    WitnessTxCheck ctx w sig msg ∧ ctx.schnorr domain key sig msg = true
+  | .slh128s pk => ∃ sig msg, WitnessTxCheck ctx w sig msg ∧
+    SLH128s.verify pk.toArray.toList msg sig = true
+
+/-- Native checks can be intercepted at the verifier callback. For the
+in-script construction, acceptance must imply independent FIPS verification. -/
+def RequiresSignature (rule : SignatureRule) (ctx : Context) (wire : Bytes)
+    (funds : Bytes → Nat) : Prop :=
+  match rule with
+  | .schnorr => RequiresSchnorrCheck ctx wire funds
+  | .slh128s _ => ∀ w, Wallet.Satisfies ctx wire funds w → rule.Evidence ctx w
+
 /-- A RegScript leaf's semantic counterparts of the Miniscript wallet checks.
 The honest wallet's available streams and the observer's capabilities after
 disclosure are parameters. Witness size measures the VM stream in bytes. -/
-structure StandardMiniscriptSafety (ctx : Context) (wire : Bytes) (funds : Bytes → Nat)
+structure StandardMiniscriptSafety (rule : SignatureRule) (ctx : Context) (wire : Bytes) (funds : Bytes → Nat)
     (policy honest : Bytes → Prop) (availableAfter : Bytes → Bytes → Prop)
     (maxWitness maxWork : Nat) : Prop where
   implements : Implements ctx wire funds policy
-  signed : RequiresSignature ctx wire funds
+  signed : RequiresSignature rule ctx wire funds
   resources : ∀ w result, evalLeaf ctx wire w (funds w) = some result →
     ∃ rem, result = .normal rem ∧ w.length ≤ maxWitness ∧
       rem ≤ funds w ∧ funds w - rem ≤ maxWork
@@ -34,23 +56,29 @@ structure StandardMiniscriptSafety (ctx : Context) (wire : Bytes) (funds : Bytes
   nonMalleable : (∃ w, honest w ∧ policy w) → ∃ w, honest w ∧
     Wallet.NonMalleable (Wallet.Satisfies ctx wire funds) (availableAfter w) w
 
-/-- A wallet reasoning about its declared policy can extract the existence
-of a valid witness signature without unfolding the certified bytecode. -/
+/-- Acceptance entails an actual witness signature on a transaction digest
+under the selected rule. -/
+theorem RequiresSignature.evidence {rule ctx wire funds} (signed : RequiresSignature rule ctx wire funds)
+    {w} (accepted : Wallet.Satisfies ctx wire funds w) : rule.Evidence ctx w := by
+  cases rule with
+  | slh128s pk => exact signed w accepted
+  | schnorr =>
+    apply Classical.byContradiction
+    intro absent
+    have reject := signed w ctx.schnorr (by
+      intro d key sig msg fromWitness
+      cases valid : ctx.schnorr d key sig msg with
+      | false => rfl
+      | true => exact False.elim (absent ⟨d, key, sig, msg, fromWitness, valid⟩))
+    change evalLeaf ctx wire w (funds w) = none at reject
+    simp [Wallet.Satisfies, reject] at accepted
+
+/-- Wallets can reason about their declared policy without unfolding the bytecode. -/
 theorem StandardMiniscriptSafety.policy_has_signature
-    {ctx wire funds policy honest availableAfter maxWitness maxWork}
-    (safe : StandardMiniscriptSafety ctx wire funds policy honest availableAfter maxWitness maxWork)
-    {w : Bytes} (authorized : policy w) :
-    ∃ domain key sig msg, WitnessTxCheck ctx w sig msg ∧ ctx.schnorr domain key sig msg = true := by
-  apply Classical.byContradiction
-  intro absent
-  have reject := safe.signed w ctx.schnorr (by
-    intro d key sig msg fromWitness
-    cases valid : ctx.schnorr d key sig msg with
-    | false => rfl
-    | true => exact False.elim (absent ⟨d, key, sig, msg, fromWitness, valid⟩))
-  change evalLeaf ctx wire w (funds w) = none at reject
-  have accepted := (safe.implements w).mpr authorized
-  simp [reject] at accepted
+    {rule ctx wire funds policy honest availableAfter maxWitness maxWork}
+    (safe : StandardMiniscriptSafety rule ctx wire funds policy honest availableAfter maxWitness maxWork)
+    {w : Bytes} (authorized : policy w) : rule.Evidence ctx w :=
+  safe.signed.evidence ((safe.implements w).mpr authorized)
 
 /-- Pin the algorithms used by the key-hash leaf. Its caller supplies the
 transaction signature digest, including the selected leaf and annex. -/
@@ -119,7 +147,7 @@ theorem keyHash_implements (ctx : Context) (digest : Bytes) (hd : digest.length 
 
 private theorem keyHash_signed (ctx : Context) (digest : Bytes) (hd : digest.length = 20)
     (funds : Bytes → Nat) :
-    RequiresSignature (keyHashContext ctx) (encodeKeyHashSignature digest) funds := by
+    RequiresSignature .schnorr (keyHashContext ctx) (encodeKeyHashSignature digest) funds := by
   intro w verify refuses
   let altered := {keyHashContext ctx with schnorr := verify}
   change evalLeaf altered _ _ _ = none
@@ -146,7 +174,7 @@ theorem keyHash_standardMiniscriptSafety (ctx : Context) (digest : Vector UInt8 
     (funds : Bytes → Nat) (honest : Bytes → Prop) (availableAfter : Bytes → Bytes → Prop)
     (funded : ∀ w, 91 ≤ funds w)
     (access : KeyHashAvailability ctx digest.toArray.toList honest availableAfter) :
-    StandardMiniscriptSafety (keyHashContext ctx) (encodeKeyHashSignature digest.toArray.toList)
+    StandardMiniscriptSafety .schnorr (keyHashContext ctx) (encodeKeyHashSignature digest.toArray.toList)
       funds (keyHashPolicy ctx digest.toArray.toList) honest availableAfter 96 91 := by
   let d := digest.toArray.toList
   have hd : d.length = 20 := by simp [d]

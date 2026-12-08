@@ -10,7 +10,7 @@ example (ctx : VM.Context) (h : Vector UInt8 4) (funds : Bytes → Nat) :
   simpa [VM.blocks] using VM.hashlock32_implements ctx 32 h funds
 
 example (ctx : VM.Context) (w : Vector UInt8 32) :
-    ¬ Proof.RequiresSignature {ctx with sha256 := Hash.sha256}
+    ¬ Proof.RequiresSignature .schnorr {ctx with sha256 := Hash.sha256}
       (VM.hashlock 32 4 ((Hash.sha256 w.toArray.toList).take 4)) (fun _ => 8) := by
   intro required
   let stream := w.toArray.toList

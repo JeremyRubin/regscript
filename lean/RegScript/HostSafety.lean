@@ -20,7 +20,7 @@ theorem signedInput_standardMiniscriptSafety (tx : Tx) (idx : UInt32) (input : I
     let witness := fun w => signedWitness digest w siblings payload
     let funds := fun w => 571 + witnessSize (witness w)
     KeyHashAvailability ctx digest honest availableAfter →
-      StandardMiniscriptSafety ctx program funds (keyHashPolicy ctx digest)
+      StandardMiniscriptSafety .schnorr ctx program funds (keyHashPolicy ctx digest)
         honest availableAfter 96 91 ∧
       ∀ w, checkInput tx idx (witness w) =
         if witnessSize (witness w) ≤ 4000000 then
