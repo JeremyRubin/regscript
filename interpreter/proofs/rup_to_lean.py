@@ -123,11 +123,11 @@ def emit(clauses, original_count, steps, empty, out):
     width = 64
     blocks = (len(used) + width - 1) // width
     print("namespace NativeVC", file=out)
-    print("def otherClauses : String := \"", end="", file=out)
+    print('def otherClauses : String := r#"', file=out)
     for i in range(1, original_count + 1):
         if i not in positions:
-            print(*clauses[i], 0, end="\\n", file=out)
-    print("\"", file=out)
+            print(*clauses[i], 0, file=out)
+    print('"#', file=out)
     print("""def holds (p : Nat → Prop) (cnf : String) : Prop :=
   ∀ row ∈ cnf.splitOn "\\n", row ≠ "" →
     ∃ token ∈ row.splitOn " ", ∃ n : Int, token.toInt? = some n ∧
