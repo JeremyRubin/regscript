@@ -47,7 +47,8 @@ const descriptions = {
   "TIMELOCK ABS_TIME": "Require an absolute transaction lock measured in Unix time.",
   "TIMELOCK REL_BLOCKS": "Require a relative sequence lock measured in blocks.",
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
-  SIGSITE: "Set the signature site to this instruction’s byte offset.",
+  SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index.",
+  INSTRUCTION_INDEX: "Write this instruction’s zero-based index after unrolling repeats and counting both IF arms.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run the enclosed instructions a fixed number of times. The loop index i starts at zero.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
@@ -70,7 +71,7 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
-  pathMode:"mode:depth", count:"count", lockMode:"mode", curveField:"hex"};
+  pathMode:"mode:depth", count:"count", lockMode:"mode", curveField:"hex", site:"site"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -112,6 +113,7 @@ function argumentOptions(field, insideLoop, prefix, room) {
     case "register": return registers;
     case "dest": case "destination": return [...registers, "stack"];
     case "src": case "rhs": return scalar;
+    case "site": return ["here", ...scalar];
     case "vector": return room > 0 ? [...scalar, ...(prefix.toLowerCase().startsWith("pop:")
       ? Array.from({length:room}, (_, i) => `pop:${i+1}`) : ["pop:1"])] : [];
     case "node": return [...scalar, "witness"];

@@ -134,7 +134,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, or `2a–ff` | 217 operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `10`, `21–22`, or `2b–ff` | 216 operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of effect-only operations |
 
 On reading a complete marker, stop scanning immediately. The remaining
@@ -342,7 +342,8 @@ the parent address usable in an enclosing tree.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `d?` | `SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
-| `b0 1b` | `SIGSITE` | Set the signature site to the absolute zero-based byte offset of this instruction's first byte in the program. |
+| `b0 1b` | `SIGSITE site` | Set the signature site from a scalar source of up to four bytes, interpreted as an unsigned big-endian integer. Operand `ff` selects the current instruction's index instead. |
+| `b? 2a` | `INSTRUCTION_INDEX` | Return the current instruction's index as four big-endian bytes, as defined below. |
 | `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
 | `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
@@ -367,6 +368,39 @@ A SINGLE type without a corresponding output fails. The initial site is
 after its enclosing loop or branch exits. Validators may cache digests
 by input, site and hash type. Charging is independent of cache hits.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
+
+Number instructions in wire order starting at zero. Replace each
+`REPEAT` with its encoded number of copies of the body, recursively.
+The `REPEAT` header occupies no index. Each `IF` occupies one index,
+followed by its true arm and then its false arm. Both arms occupy
+indices regardless of execution. Operand bytes and literals occupy no
+indices. A scan can count each loop body once and multiply by the
+repetition count. To locate an instruction in a loop, add the expanded
+body count times the current ordinal for each enclosing loop.
+The physical program limit and four nested loops bound the expanded
+instruction count below $4{,}000{,}000 \\cdot 255^4 < 2^{54}$.
+
+`INSTRUCTION_INDEX` and `SIGSITE` with operand `ff` fail if the
+current instruction's index is at least `0xffffffff`. A scalar
+`SIGSITE` source may explicitly select any uint32 value. The empty
+string selects zero, and four `ff` bytes restore the initial site.
+Each visit to `SIGSITE here` (assembly for operand `ff`) selects
+the index of that `SIGSITE` without writing a register.
+
+The signed example below checks two signatures from the same key. The
+witness stream carries 64 bytes for site 2, then 64 bytes for site 7.
+
+```text
+LOADCURVE secp256k1
+CONST r0 <x-only key>
+REPEAT 2
+    SIGSITE here
+    READ r2 64
+    SIGHASH r3 DEFAULT
+    BIP340SCHNORR r4 r0 r2 r3
+    VERIFY r4
+END
+```
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -459,6 +493,7 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
+| `INSTRUCTION_INDEX`, `SIGSITE here` | `U(encoded program bytes)` |
 | `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
 | `TAKE` | `U(value bytes) + i` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
@@ -468,7 +503,7 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 50 for ID 0, 768 for ID 1 or the initial selection, and `(10w + 4) × U(w)²` for explicit parameters. |
-| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, `SIGSITE` | Zero |
+| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
 For **CHAIN**, charge the following in addition to its vector and
 dispatch charges. Let `p` be the number of expanded prefix segments,
@@ -569,6 +604,9 @@ unselected branch. Wallets using such draft programs must rebuild the
 program and output commitment before funding. A network already enforcing
 the old check would need a new leaf version to introduce these semantics
 by soft fork.
+
+Programs assembled for the earlier operandless `SIGSITE` format must
+be reassembled and signed for the new program commitment.
 
 ## Reference Implementation and Test Vectors
 

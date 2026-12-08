@@ -42,6 +42,7 @@ class PolicyOp(IntEnum):
     OR = 0x27
     INVERT = 0x28
     BYTEREV = 0x29
+    INSTRUCTION_INDEX = 0x2a
 
 
 class TimelockMode(IntEnum):

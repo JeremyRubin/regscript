@@ -153,7 +153,7 @@ static bool timelock(const RsVerifier *v, unsigned mode, RsSpan param)
     }
 }
 
-bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst, uint32_t position)
+bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
 {
     RsSpan a, b;
     uint64_t n;
@@ -198,7 +198,10 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst, uint32_t p
     case P_FROMALT:
         return rs_alt_pop(m, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
     case P_SIGSITE:
-        rs_select_site(m, position);
+        if (!rs_operand(m, r, &a) || a.len > 4) return false;
+        n = 0;
+        for (size_t i = 0; i < a.len; ++i) n = (n << 8) | a.data[i];
+        rs_select_site(m, (uint32_t)n);
         return true;
     case P_ABS_HEIGHT: case P_ABS_TIME: case P_REL_BLOCKS: case P_REL_TIME512:
         return rs_operand(m, r, &a) && timelock(m->v, kind, a);

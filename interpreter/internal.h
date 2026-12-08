@@ -77,5 +77,5 @@ void rs_select_site(Machine *m, uint32_t position);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst);
-bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst, uint32_t position);
+bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst);
 #endif

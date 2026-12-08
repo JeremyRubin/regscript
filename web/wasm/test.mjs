@@ -49,6 +49,11 @@ for (const {id: name} of signed) {
     invalidScalar.fill(0xff, invalidScalar.length / 2);
     assert.equal(execute({stream: invalidScalar}).ok, false, name + " scalar range");
   }
+  if (name === "signature-sites") {
+    const reused = stream.slice();
+    reused.copyWithin(64, 0, 64);
+    assert.equal(execute({stream: reused}).ok, false, "the first site cannot authorize the second");
+  }
   stream[stream.length - 1] ^= 1;
   assert.equal(execute().ok, false, name + " corrupt signature");
 }
@@ -165,18 +170,18 @@ assert.equal(local("b02301110202000613" + ringCheck, "0001" + zeroMessage).ok, f
              "p = 1 mod 4 is accepted by LOADCURVE but fails the Schnorr lift");
 
 // Independent Python SighashContext.digest answers for this program. SIGSITE
-// selects byte offset zero. READ checks the digest against the witness stream.
+// sets site zero. READ checks the digest against the witness stream.
 const sighashes = [
-  [0, "cb550bb1bfc7c625c7c98566d3dcf141f995093de9a383730bff0e95b02dca28"],
-  [1, "a757c09387c93285dbd9d7dd05d9270c24aaf1980187cd27644111a63b767cbf"],
-  [2, "78ec5bd750994780911825836b51bf6e24e87fa521d9d24f5fd0298c99ee7edf"],
-  [3, "37cc626609f545b2218319848435d78471164fa284fd76045030ca56defb2ce9"],
-  [0x81, "ffc6286f0f5a1ef32d1d776ef1b0d51fb6372763f003ffc96e01c43b29f89def"],
-  [0x82, "506a3fb9213742de17f929ab14a27e75bdad60564014e0e7be0f89e58e12af09"],
-  [0x83, "75d876ca4dd476cb99105c150ded2f1aa511c866eda264afbeaaef24ea53ec91"],
+  [0, "f4d57d5404866bb2e5b4304aca2c9881c189ffa2c476fa144b536499723ce4af"],
+  [1, "d6714fc9df6d47b60abc2b1b9ad6a96eb7d503c25a5ce4ca5ae0b4e352a477d6"],
+  [2, "77a78c42d331f27a0c325c272be2f573abeb1e867ebeb3cc97c2ef2313238a95"],
+  [3, "6a4803ad8cb78509b157b3f26dc2b634a1a0c1bb275bd3198b78f5355fc20faf"],
+  [0x81, "2bc1b408be0bfcfd76d607cb5bc8b127d954fa8816419f065101a4a2b7986eb2"],
+  [0x82, "c0e5ab93bbabc4e6e8956ffe0f7dc633dd0292be477aff2261229b9ccbb256bf"],
+  [0x83, "7c1d84a8ff190b883f0af4f23bab45d385d402d5675abef7486cad6c2a965945"],
 ];
 for (const [flag, digest] of sighashes) {
-  const code = Uint8Array.of(0xb0, 0x1b, 0xd0, flag, 0x01, 0x20, 0xc0, 0x01);
+  const code = Uint8Array.of(0xb0, 0x1b, 0x10, 0xd0, flag, 0x01, 0x20, 0xc0, 0x01);
   assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
 console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);

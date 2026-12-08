@@ -55,6 +55,7 @@ GROUPS = [
     ]),
     ("Timelocks, cosigners and recovery", [
         ("register-script", [
+            ("signature-sites", "Repeat · two signature sites", "One key signs twice. SIGSITE here gives each loop iteration its own digest."),
             ("fips-abs-height", "SLH-DSA · minimum block height", "Require an absolute height of at least 1 before checking SLH-DSA."),
             ("fips-abs-time", "SLH-DSA · minimum timestamp", "Require an absolute time of at least 1,700,000,000 before checking SLH-DSA."),
             ("wots-2-of-3", "Winternitz and two of three cosigners", "Require the height lock, a WOTS signature and exactly two valid Schnorr cosignatures."),

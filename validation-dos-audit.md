@@ -335,9 +335,9 @@ the signature verifier. `ARG` reads a canonical CompactSize length and
 up to 520 argument bytes, with a debit of `ceil(argument_bytes/8)`
 in addition to dispatch. Each read advances the cursor.
 
-The structural scan visits both arms of a conditional in wire order and
+The entry scan visits both arms of a conditional in wire order and
 each encoded loop body once. A literal can be skipped by length. The
-scan adds at most one linear pass over the physical program bytes per
+entry scan adds at most one linear pass over the physical program bytes per
 input, separate from the dispatch count. A streaming implementation
 needs at most 32 conditional levels and four loop levels of nested
 state. After the scan, only the selected arm executes and can consume
@@ -448,9 +448,14 @@ The model receives the aggregates already computed. Each register sighash
 request pays 25 units plus one dispatch, giving the 465,357-request cap.
 The register VM can cache up to seven final digests for the current
 signature site. The default site is `0xffffffff`. Executing `SIGSITE`
-selects its static byte offset. Changing sites clears the final-digest
+sets the site from an unsigned scalar or the current instruction index.
+Changing sites clears the final-digest
 cache, so memory stays bounded and revisiting a site can require a new
 hash. A cache hit still incurs the full `SIGHASH` debit.
+`INSTRUCTION_INDEX` and `SIGSITE here` can count the conceptual
+`REPEAT` expansion with one more scan of the encoded program and the
+same bounded control depth. Each invocation funds that scan at one
+work unit per eight program bytes rounded up.
 `BIP340SCHNORR` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.
