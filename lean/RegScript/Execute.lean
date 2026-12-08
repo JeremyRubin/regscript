@@ -36,6 +36,17 @@ mutual
     | i :: rest => (execInstr ctx frame i st).bind (execCode ctx frame rest)
 end
 
+theorem execCode_append (ctx : Context) (frame : ExecFrame) (left right : List Instr) (s : Machine) :
+    execCode ctx frame (left ++ right) s =
+      (execCode ctx frame left s).bind (execCode ctx frame right) := by
+  induction left generalizing s with
+  | nil => rfl
+  | cons i rest ih =>
+    simp only [List.cons_append, execCode, Option.bind_assoc]
+    congr 1
+    funext mid
+    exact ih mid
+
 inductive Result where
   | marker
   | normal (workLeft : Nat)
