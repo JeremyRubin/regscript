@@ -172,20 +172,53 @@ control block and an allocated memory workspace, both VMs accept
 exactly `00 01`, spend eight units and leave 609.
 [C proof sources and reproduction commands](../interpreter/proofs/README.md)
 
-Equivalence for arbitrary leaf programs is still open. A compositional
-proof would relate the C cursor, registers, stacks, signature site and
-remaining work to the Lean machine state. It would establish scanner
-agreement on malformed input and success markers, prove each opcode
-preserves the state relation, then compose those steps across branches
-and repeats. The theorem at the leaf boundary would assume matching
-authentication and cryptographic callbacks and successful workspace
-operations. An end-to-end transaction theorem would also need to cover
-those host operations.
-
 Hash and signature verification are concrete functions in
-`Host.checkInput`. Computational security
-assumptions such as resistance to finding second preimages belong in the
-protocol claim that uses them.
+`Host.checkInput`. Computational security assumptions such as resistance
+to finding second preimages belong in the protocol claim that uses them.
+
+### From one opcode to the whole VM
+
+`Refinement.evalLeaf_eq` proves equality of two leaf evaluators as
+functions of the transaction context, program bytes, witness and budget.
+Its instruction hypothesis quantifies over each decoded instruction in
+its execution frame and each pair of related states. Both steps must
+reject together or return related successor states. For example, the
+unread portion of a C byte span can represent a Lean list. A successful
+read must leave the same suffix for the next instruction.
+
+The theorem also requires agreement on scanning, initialization and the
+final result. Without the last requirement, two VMs with identical opcode
+handlers could disagree on an empty program with one unused witness byte.
+Wire-level equality covers malformed input, early success markers and
+the work left on normal success. `evalLeaf_eq_of_input` gives the same
+conclusion on a single input with a representable budget.
+[Leaf equivalence](RegScript/Refinement.lean)
+
+`Refinement.instrAgrees_of_controlLaws` reduces the instruction
+hypothesis to ordinary opcode steps, work debits, condition reads and
+the candidate's rules for selecting branches and executing repeats.
+Induction then covers arbitrarily nested decoded programs with the
+correct ordinal on each iteration. Given proofs of these obligations,
+the leaf equality follows in one Lean expression.
+
+```lean
+exact RegScript.Refinement.evalLeaf_eq vm R scan initial
+  (RegScript.Refinement.instrAgrees_of_controlLaws R vm.step laws) finish
+```
+
+As an unconditional example,
+`Bounds.erase_countInstr` and `Bounds.erase_countLeaf` show that the
+dispatch-counting Lean evaluator gives the VM result for every
+instruction and every wire program after erasing the counter.
+[Control-flow proof](RegScript/ControlRefinement.lean) · [Counted evaluator](RegScript/Bounds.lean)
+
+Applying the theorem to the complete handwritten C verifier still
+requires proving that its bytecode walker realizes this decoded
+execution, that all handlers preserve the state relation, and that
+the host supplies the specified authentication, workspace and
+cryptographic behavior. Properties about intermediate events, such
+as the digest delivered to a verifier, also require the relation to
+preserve the relevant observation.
 
 ## Reproduce the checks
 
