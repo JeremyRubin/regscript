@@ -1,3 +1,4 @@
+import RegScript.Preflight
 import RegScript.SignatureSite
 
 namespace RegScript.Walker
@@ -34,7 +35,7 @@ private def layoutRange (target : Nat) (ords : List Nat) (fuel pc ifDepth loopDe
   | [], _ => some acc
   | _ :: _, 0 => none
   | header :: tail, fuel + 1 =>
-    match Wire.frame header tail with
+    match decodeFrame header tail with
     | none | some .success => none
     | some (.op args rest) =>
       let found : SiteLayout := ⟨1, if pc = target then some 0 else none⟩
@@ -73,7 +74,7 @@ private theorem layoutRange_correct (fuel pc idepth ldepth target : Nat) (ords :
     cases wire with
     | nil => rfl
     | cons header tail =>
-      simp only [layoutRange, scanRange]
+      simp only [layoutRange, decodeFrame_eq, scanRange]
       cases e : Wire.frame header tail with
       | none => rfl
       | some fr =>
