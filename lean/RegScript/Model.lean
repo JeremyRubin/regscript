@@ -51,7 +51,7 @@ structure Primitives where
 
 inductive Instruction where
   | read (dst : Register) (count : Nat)
-  | sha256 (dst input : Register)
+  | sha256 (dst input : Register) (outLength : Nat)
   | hash160 (dst input : Register)
   | loadCurve (curve : Curve)
   | sighash (dst : Register)
@@ -72,10 +72,11 @@ mutual
         else some { st with
           registers := fun r => if r = dst then st.stream.take count else st.registers r
           stream := st.stream.drop count }
-    | .sha256 dst input =>
-        if (st.registers input).length > 1024 then none
+    | .sha256 dst input outLength =>
+        if outLength == 0 || outLength > 32 ||
+            (st.registers input).length > 1024 then none
         else some { st with registers :=
-          (fun r => if r = dst then (primitives.sha256 (st.registers input)).take 32
+          (fun r => if r = dst then (primitives.sha256 (st.registers input)).take outLength
             else st.registers r) }
     | .hash160 dst input =>
         if (st.registers input).length > 520 then none
@@ -214,27 +215,31 @@ theorem literalTemplate_sound (primitives : Primitives) (dst : Register)
 hash. The cryptographic meaning of `sha256` belongs to its refinement. -/
 def hashlockTemplate (input output : Register) (count : Nat)
     (digest : Bytes) : List Instruction :=
-  [.read input count, .sha256 output input, .verifyLiteral output digest]
+  [.read input count, .sha256 output input digest.length,
+    .verifyLiteral output digest]
 
 theorem hashlockTemplate_sound (primitives : Primitives)
     (input output : Register) (count : Nat) (digest : Bytes)
     (initial final : State)
     (hrun : runProgram primitives
       (hashlockTemplate input output count digest) initial = some final) :
-    (primitives.sha256 (initial.stream.take count)).take 32 = digest := by
+    (primitives.sha256 (initial.stream.take count)).take digest.length = digest := by
   unfold hashlockTemplate at hrun
   simp only [runProgram, Instruction.run] at hrun
   by_cases hread : count == 0 || count > 255 || count > initial.stream.length
   · simp [hread] at hrun
   · simp only [hread, Bool.false_eq_true, ↓reduceIte] at hrun
-    by_cases hhash : (initial.stream.take count).length > 1024
-    · have hbad : 1024 < min count initial.stream.length := by
-        simpa only [List.length_take] using hhash
+    by_cases hhash : digest.length == 0 || digest.length > 32 ||
+        (initial.stream.take count).length > 1024
+    · have hbad : (digest = [] ∨ 32 < digest.length) ∨
+          1024 < min count initial.stream.length := by
+        simpa [List.length_take] using hhash
       simp [hbad] at hrun
-    · have hgood : ¬ 1024 < min count initial.stream.length := by
-        simpa only [List.length_take] using hhash
+    · have hgood : ¬ ((digest = [] ∨ 32 < digest.length) ∨
+          1024 < min count initial.stream.length) := by
+        simpa [List.length_take] using hhash
       simp [hgood] at hrun
-      by_cases hcheck : (primitives.sha256 (initial.stream.take count)).take 32 = digest
+      by_cases hcheck : (primitives.sha256 (initial.stream.take count)).take digest.length = digest
       · exact hcheck
       · simp [hcheck] at hrun
 
@@ -255,16 +260,18 @@ theorem hashlockTemplate_final_stream (primitives : Primitives)
         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h
         omega
       omega
-    simp [hshort] at hrun
-    rcases hrun with ⟨_, hstate⟩
-    exact congrArg State.stream hstate.symm
+    by_cases hwidth : digest = [] ∨ 32 < digest.length
+    · simp [hwidth] at hrun
+    · simp [hwidth, hshort] at hrun
+      rcases hrun with ⟨_, hstate⟩
+      exact congrArg State.stream hstate.symm
 
 theorem hashlockTemplate_accepts (primitives : Primitives)
     (input output : Register) (count : Nat) (digest : Bytes)
     (initial : State)
     (haccept : Accepts primitives
       (hashlockTemplate input output count digest) initial) :
-    (primitives.sha256 initial.stream).take 32 = digest := by
+    (primitives.sha256 initial.stream).take digest.length = digest := by
   obtain ⟨final, hrun, hstream, _, _⟩ := haccept
   have hhash := hashlockTemplate_sound primitives input output count digest initial final hrun
   have hdrop := hashlockTemplate_final_stream primitives input output count digest
@@ -273,6 +280,16 @@ theorem hashlockTemplate_accepts (primitives : Primitives)
     have htail : initial.stream.drop count = [] := hdrop.symm.trans hstream
     simpa [htail] using (List.take_append_drop count initial.stream)
   simpa [hfull] using hhash
+
+/-- The same theorem specializes to every four-byte (32-bit) hash value. -/
+theorem hashlock32bit_sound (primitives : Primitives)
+    (input output : Register) (count : Nat) (digest : Bytes)
+    (hlen : digest.length = 4) (initial : State)
+    (haccept : Accepts primitives
+      (hashlockTemplate input output count digest) initial) :
+    (primitives.sha256 initial.stream).take 4 = digest := by
+  simpa [hlen] using
+    (hashlockTemplate_accepts primitives input output count digest initial haccept)
 
 /-- A key-hash template leaves the committed HASH160 value symbolic. The
 input is supplied by the witness, not fixed when this theorem is checked. -/

@@ -8,9 +8,11 @@ shared-state conditional branch at the decoded-instruction level. The
 property without requiring a template constructor. `literalTemplate_sound`
 is an example of a generated program with a checked witness prefix.
 `hashlockTemplate_accepts` proves that every successful spend has a
-witness whose SHA-256 digest matches the template parameter. Its proof
+witness whose truncated SHA-256 digest matches the template parameter. The
+truncation width is the parameter's byte length, from 1 to 32. Its proof
 quantifies over all digest values and all hash implementations; no concrete
-hash is baked into the theorem.
+hash is baked into the theorem. `hashlock32bit_sound` explicitly states the
+four-byte case.
 `ensures_ifExact` composes independently proved properties of both arms of
 an arbitrary conditional script. `ifExact_rejects_nonboolean` rules out
 condition encodings that RegScript does not allow.
