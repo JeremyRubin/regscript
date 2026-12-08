@@ -118,4 +118,100 @@ theorem operandByte_correct (st : Machine) (sel ordinal : UInt8) (inLoop : Bool)
   subst i
   simp [byteSpec, ord]
 
+/-- Reconstruct an entire retained operand from the two scalar functions
+exported to the native verifier checks. -/
+def operandValue (st : Machine) (inLoop : Bool) (ordinal sel : UInt8) : Option Bytes :=
+  let cell := registerBytes st sel
+  let n := operandSize sel inLoop (UInt16.ofNat cell.length)
+  if n = 65535 then none else
+    some ((List.range n.toNat).map fun i => operandByte sel ordinal (cell[i]?.getD 0))
+
+theorem operandValue_eq (st : Machine) (inLoop : Bool) (ordinal sel : UInt8)
+    (bounded : ∀ r, (st.registers r).length ≤ 520) :
+    operandValue st inLoop ordinal sel = st.source (if inLoop then some ordinal.toNat else none) sel := by
+  have cap : (registerBytes st sel).length ≤ 520 := by
+    unfold registerBytes
+    split
+    · apply bounded
+    · decide
+  let width := UInt16.ofNat (registerBytes st sel).length
+  have rep : width.toNat = (registerBytes st sel).length := by
+    exact UInt16.toNat_ofNat_of_lt' (by change _ < 65536; omega)
+  have physical : width ≤ 520 := UInt16.le_iff_toNat_le.mpr (by rw [rep]; exact cap)
+  have size := operandSize_correct st sel ordinal inLoop width rep.symm physical
+  dsimp only at size
+  unfold operandValue
+  change (if operandSize sel inLoop width = 65535 then _ else _) = _
+  cases read : st.source (if inLoop then some ordinal.toNat else none) sel with
+  | none =>
+    rw [read] at size
+    split at size
+    · simp_all
+    · contradiction
+  | some bytes =>
+    rw [read] at size
+    split at size
+    · contradiction
+    · rename_i good
+      rw [if_neg good]
+      have len := Option.some.inj size
+      apply congrArg some
+      apply List.ext_getElem
+      · simpa using len.symm
+      · intro i _ hi
+        simpa using (operandByte_correct st sel ordinal inLoop bytes i read hi).symm
+
+structure OperandReads where
+  consumed : Nat
+  values : List Bytes
+  complete : Bool
+
+/-- A missing selector consumes no byte. A present invalid selector consumes
+one. Earlier successful views remain part of the prefix on either failure. -/
+def readOperands (source : UInt8 → Option Bytes) : Nat → Bytes → OperandReads
+  | 0, _ => ⟨0, [], true⟩
+  | _ + 1, [] => ⟨0, [], false⟩
+  | n + 1, s :: rest =>
+    match source s with
+    | none => ⟨1, [], false⟩
+    | some v =>
+      let next := readOperands source n rest
+      ⟨next.consumed + 1, v :: next.values, next.complete⟩
+
+/-- One immutable machine supplies every value, even when a later lookup
+fails. The caller may request any number of consecutive physical selectors. -/
+theorem readOperands_eq (st : Machine) (inLoop : Bool) (ordinal : UInt8) (bytes : Bytes)
+    (pos want : Nat) (bounded : ∀ r, (st.registers r).length ≤ 520) :
+    readOperands (operandValue st inLoop ordinal) want (bytes.drop pos) =
+      readOperands (st.source (if inLoop then some ordinal.toNat else none)) want (bytes.drop pos) := by
+  rw [funext (fun sel => operandValue_eq st inLoop ordinal sel bounded)]
+
+theorem readOperands_complete (source : UInt8 → Option Bytes) (want : Nat) (wire : Bytes) :
+    let got := readOperands source want wire
+    (if got.complete then some got.values else none) =
+      if want ≤ wire.length then (wire.take want).mapM source else none := by
+  induction want generalizing wire with
+  | zero => simp [readOperands]
+  | succ want ih =>
+    cases wire with
+    | nil => simp [readOperands]
+    | cons sel rest =>
+      have tail := ih rest
+      cases head : source sel <;> by_cases fits : want ≤ rest.length <;>
+        cases done : (readOperands source want rest).complete <;>
+        simp [readOperands, head, fits, done, List.mapM_cons] at tail ⊢ <;>
+        first | rw [← tail]; rfl | contradiction | omega
+
+theorem readOperands_cursor (source : UInt8 → Option Bytes) (want : Nat) (wire : Bytes) :
+    let got := readOperands source want wire
+    got.consumed = got.values.length +
+      (if got.values.length < want ∧ got.values.length < wire.length then 1 else 0) := by
+  induction want generalizing wire with
+  | zero => simp [readOperands]
+  | succ want ih =>
+    cases wire with
+    | nil => simp [readOperands]
+    | cons sel rest =>
+      cases head : source sel <;> simp [readOperands, head, ih, Nat.add_right_comm]
+
 end RegScript.VM
