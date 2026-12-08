@@ -38,8 +38,8 @@ inductive Instruction where
   | sha256 (dst input : Register)
   | verifyEqual (lhs : Register) (rhs : Source)
   | verifyLiteral (lhs : Register) (rhs : Bytes)
-  | branchEqual (lhs : Register) (rhs : Source)
-      (onEqual onUnequal : List Instruction)
+  | ifExact (condition : Source)
+      (onTrue onFalse : List Instruction)
 deriving Repr
 
 mutual
@@ -60,9 +60,11 @@ mutual
         if st.registers lhs == rhs.value st then some st else none
     | .verifyLiteral lhs rhs =>
         if st.registers lhs == rhs then some st else none
-    | .branchEqual lhs rhs yes no =>
-        if st.registers lhs == rhs.value st then runProgram primitives yes st
-        else runProgram primitives no st
+    | .ifExact condition yes no =>
+        let value := condition.value st
+        if value == [1] then runProgram primitives yes st
+        else if value == [] then runProgram primitives no st
+        else none
 
   def runProgram (primitives : Primitives) (p : List Instruction)
       (st : State) : Option State :=
@@ -113,6 +115,33 @@ theorem ensures_seq {primitives : Primitives} {a b : List Instruction}
   | some intermediate =>
       have hm := ha initial intermediate hpre hmid
       exact hb initial intermediate final hpre hm (by simpa [hmid] using hrun)
+
+theorem ifExact_rejects_nonboolean (primitives : Primitives)
+    (condition : Source) (yes no suffix : List Instruction)
+    (initial : State)
+    (htrue : condition.value initial ≠ [1])
+    (hfalse : condition.value initial ≠ []) :
+    runProgram primitives (.ifExact condition yes no :: suffix) initial = none := by
+  simp [runProgram, Instruction.run, htrue, hfalse]
+
+/-- Both arms can be analyzed independently for an arbitrary `IF` body. -/
+theorem ensures_ifExact (primitives : Primitives)
+    (condition : Source) (yes no : List Instruction)
+    (pre : State → Prop) (post : State → State → Prop)
+    (hy : Ensures primitives yes
+      (fun st => pre st ∧ condition.value st = [1]) post)
+    (hn : Ensures primitives no
+      (fun st => pre st ∧ condition.value st = []) post) :
+    Ensures primitives [.ifExact condition yes no] pre post := by
+  intro initial final hpre hrun
+  simp only [runProgram, Instruction.run] at hrun
+  by_cases htrue : condition.value initial = [1]
+  · simp [htrue] at hrun
+    exact hy initial final ⟨hpre, htrue⟩ hrun
+  · by_cases hfalse : condition.value initial = []
+    · simp [hfalse] at hrun
+      exact hn initial final ⟨hpre, hfalse⟩ hrun
+    · simp [htrue, hfalse] at hrun
 
 theorem verify_literal_prefix (primitives : Primitives) (dst : Register)
     (expected : Bytes)

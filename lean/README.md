@@ -11,13 +11,17 @@ is an example of a generated program with a checked witness prefix.
 witness whose SHA-256 digest matches the template parameter. Its proof
 quantifies over all digest values and all hash implementations; no concrete
 hash is baked into the theorem.
+`ensures_ifExact` composes independently proved properties of both arms of
+an arbitrary conditional script. `ifExact_rejects_nonboolean` rules out
+condition encodings that RegScript does not allow.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
 The model is not yet a consensus model. In particular, it does not decode
 wire bytes, authenticate P2MR commitments, scan for `SUCCESS`, account for
 work, or implement the other RegScript instructions. The branch instruction
-is an AST-level convenience rather than the proposal's exact `IF` encoding.
+uses the proposal's exact condition values but does not yet model nested
+body byte lengths or scan depth limits.
 The modeled SHA-256 operation currently hashes one register, while the
 proposal's `HASH` accepts vectors and a truncation width. Cryptographic
 primitives are explicit parameters and have not been refined to concrete
