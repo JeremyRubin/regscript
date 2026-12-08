@@ -39,7 +39,7 @@ theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work
     verifyEnvelope auth e.items =
       let remaining := prefixRemaining work (auth e).isSome e.program.isEmpty e.stream.isEmpty
       ⟨remaining != 0, 0, remaining.toNat⟩ := by
-  simp only [verifyEnvelope, envelope_items, Walker.evalLeaf_eq]
+  simp only [verifyEnvelope, envelope_items, Execute.evalLeaf_eq]
   by_cases cap : Host.witnessSize e.items ≤ 4000000
   · rw [if_pos cap] at funding
     have nonzero : work ≠ 0 := by intro h; subst work; simp at funding; omega

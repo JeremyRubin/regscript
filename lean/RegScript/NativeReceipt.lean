@@ -1,5 +1,5 @@
 import RegScript.HostLeaf
-import RegScript.WalkerEquivalence
+import RegScript.NativeExecuteCorrect
 
 namespace RegScript.Native
 open Host
@@ -64,7 +64,7 @@ def verifyEnvelope (authenticate : Envelope → Option VM.Context) (witness : Li
     let e ← envelope witness
     guard (e.siblings ≠ [] ∧ e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
     let ctx ← authenticate e
-    Walker.evalLeaf ctx e.program e.stream (571 + size))
+    Execute.evalLeaf ctx e.program e.stream (571 + size))
 
 /-- The concrete host callback checks the commitment and installs the leaf
 and annex into the signature-hash context. -/
@@ -92,7 +92,7 @@ theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
         0x52 :: 0x20 :: merkleRoot Hash.sha256 path (leafHash Hash.sha256 p)
     all_goals cases payload <;>
       simp [authenticate, Host.checkInput, validate, prepare, hi, guard, Envelope.items,
-        leafWitness, root, crypto, matched, Walker.evalLeaf_eq, leafContext]
+        leafWitness, root, crypto, matched, Execute.evalLeaf_eq, leafContext]
     case' pos.none | neg.none =>
       by_cases funded : witnessSize [s, p, 0xe9 :: path] ≤ 4000000
     case' pos.some ann | neg.some ann =>
