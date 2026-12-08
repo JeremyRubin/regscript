@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "path": [{
+      "loop_id": "0",
+      "symbol_map": "h,path::1::4::h; d,path::1::depth; index,path::1::index; expected,expected_index; next,next_height; fail,fail_at; l,leaf; n,path::1::node; s,size; c,path::1::current; original,node; ans,answers; b,watched; lane,lane; w,width; heights,path::1::height_bytes; addr,path::1::address; out,path::1::out; parts,path::1::parts",
+      "invariants": "1 <= h && h <= d+1 && next == h && (fail == 0 || h <= fail) && index == expected && n.len == s && (h == 1 && l == 0 ? n.data == original : (n.data == c && c[b] == ans[(int)h-1] && n.data[b] == ans[(int)h-1])) && (lane+1 == w || heights[lane] == 0)",
+      "assigns": "h, next, index, expected, n, c, addr, out, heights[w-1], parts[3], parts[4]",
+      "decreases": "d + 1 - h"
+    }]
+  }]
+}

@@ -153,4 +153,39 @@ theorem chain_trace (ctx : Context) (pre : Bytes) (width size rounds first fail 
       have same : first + 1 ≤ fail ↔ first ≤ fail := by omega
       simpa [finish, same] using later
 
+/-- PATH visits siblings in stream order and chooses child order from the
+current low index bit. The next level uses the quotient by two. -/
+theorem path_trace (ctx : Context) (pre : Bytes) (width size depth level fail : Nat)
+    (node sibling : Nat → Bytes) (machine : Nat → Machine) (index : Nat → Nat)
+    (read : ∀ h, level ≤ h → h < level + depth →
+      (machine h).read size = some (sibling h, machine (h+1)))
+    (advance : ∀ h, level ≤ h → h < level + depth → index (h+1) = index h / 2)
+    (reply : ∀ h, level ≤ h → h < level + depth →
+      hashN ctx size (pre ++ bigEndian (h+1) width ++ bigEndian (index (h+1)) width ++
+        (if index h % 2 == 0 then node h ++ sibling h else sibling h ++ node h)) =
+          if h + 1 = fail then none else some (node (h+1))) :
+    pathLevels ctx pre width size level (index level) depth (node level) (machine level) =
+      if level < fail ∧ fail ≤ level + depth then none
+      else some (node (level + depth), machine (level + depth)) := by
+  induction depth generalizing level with
+  | zero => simp [pathLevels]
+  | succ n ih =>
+    have within : level < level + (n + 1) := by omega
+    have next := advance level (by omega) within
+    have response := reply level (by omega) within
+    rw [pathLevels, read level (by omega) within]
+    change (hashN ctx size (pre ++ bigEndian (level+1) width ++ bigEndian (index level / 2) width ++
+        (if index level % 2 == 0 then node level ++ sibling level else sibling level ++ node level)) >>=
+      fun parent => pathLevels ctx pre width size (level + 1) (index level / 2) n parent
+        (machine (level + 1))) = _
+    rw [← next, response]
+    by_cases bad : level + 1 = fail
+    · simp [bad, show level < fail by omega, show fail ≤ level + (n+1) by omega]
+    · have later := ih (level + 1) (fun h lo hi => read h (by omega) (by omega))
+        (fun h lo hi => advance h (by omega) (by omega))
+        (fun h lo hi => reply h (by omega) (by omega))
+      have finish : level + 1 + n = level + (n + 1) := by omega
+      have same : level + 1 < fail ↔ level < fail := by omega
+      simpa [bad, finish, same] using later
+
 end RegScript.VM.CCrypto
