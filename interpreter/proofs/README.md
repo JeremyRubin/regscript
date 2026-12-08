@@ -35,3 +35,39 @@ scalar operations. The link from the Lean theorem to the generated C trusts
 Lean's code generator. The C result depends on CBMC's semantics and solver.
 Opcode cost formulas, scanner behavior and C compiler correctness are
 separate proof obligations.
+
+## A complete leaf through `rs_verify`
+
+The seven-byte ordinals script reads one byte on each of two loop
+iterations and compares it with the current ordinal. For every byte
+stream and VM context, Lean proves that the leaf accepts exactly
+`00 01`. With this witness envelope it spends 8 work units and has 609
+left. The proof also rules out success-marker exits.
+[Lean theorem](../../lean/RegScript/COrdinals.lean)
+
+The checker emits the program, control block, accepted stream and work
+constants directly from the Lean definitions. CBMC compares the public
+C verifier with that result for every length from 0 to 4,000,000 and
+every possible byte of an allocation exactly that long. This covers
+all physically admissible stream lengths and the upper boundary where
+the complete witness exceeds the size limit. It also checks that failed
+executions return zero counters and the workspace reports no error.
+[Fixture generator](Ordinals.lean) · [C harness](ordinals.c)
+
+The envelope contains exactly three items with a fixed depth-one
+control block and no annex. Its authentication callback succeeds.
+The in-memory workspace starts with zero preallocated stack slots.
+Heap allocations succeed. This leaf uses no transaction or crypto
+callbacks. The comparison covers this interpreter path in CBMC's
+64-bit C model. Lean's header emitter, CBMC and Z3 are trusted.
+
+Run the check from the repository root with the pinned Lean toolchain,
+a C11 compiler, CBMC and Z3 (tested with CBMC 6.8.0 and Z3 4.15.4).
+The native build first checks an accepting witness and a wrong
+two-byte witness. CBMC then checks the symbolic input, memory bounds
+and unsigned overflow. Unwinding assertions verify that the loop
+bound of 12 covers every reachable iteration for this program.
+
+```sh
+sh interpreter/proofs/check_ordinals.sh
+```
