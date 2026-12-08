@@ -17,24 +17,24 @@ abbrev ExecFrame.enter (frame : ExecFrame) (ordinal : Nat) : ExecFrame :=
   { frame with ordinals := ordinal :: frame.ordinals }
 
 /-- Expanded width and, if present, the selected instruction's relative index. -/
-private structure Layout where
+structure SiteLayout where
   width : Nat
   index : Option Nat
 
-private def Layout.append (a b : Layout) : Layout :=
+def SiteLayout.append (a b : SiteLayout) : SiteLayout :=
   ⟨a.width + b.width, a.index.orElse (fun _ => b.index.map (a.width + ·))⟩
 
 mutual
-  private def codeLayout (target : Nat) (ordinals : List Nat) (code : List Instr) : Layout :=
+  def codeLayout (target : Nat) (ordinals : List Nat) (code : List Instr) : SiteLayout :=
     match code with
     | [] => ⟨0, none⟩
     | i :: rest => (instrLayout target ordinals i).append (codeLayout target ordinals rest)
 
-  private def instrLayout (target : Nat) (ordinals : List Nat) (i : Instr) : Layout :=
+  def instrLayout (target : Nat) (ordinals : List Nat) (i : Instr) : SiteLayout :=
     match i with
     | .op offset _ _ => ⟨1, if offset = target then some 0 else none⟩
     | .branch _ yes no =>
-      (Layout.mk 1 none).append ((codeLayout target ordinals yes).append (codeLayout target ordinals no))
+      (SiteLayout.mk 1 none).append ((codeLayout target ordinals yes).append (codeLayout target ordinals no))
     | .loop count _ body =>
       let inner := codeLayout target ordinals.tail body
       ⟨count.toNat * inner.width, do
