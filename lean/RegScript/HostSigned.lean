@@ -25,7 +25,8 @@ private theorem rootLength (siblings program : Bytes) :
     apply ih
     simp [tagged]
 
-private def signedContext (tx : Tx) (input : Input) (idx : UInt32) (program : Bytes)
+/-- The concrete leaf environment binds SIGHASH to this transaction, leaf and annex. -/
+def signedContext (tx : Tx) (input : Input) (idx : UInt32) (program : Bytes)
     (payload : Option Bytes) : VM.Context := {
   sha256 := Hash.sha256, sha1 := Hash.sha1, ripemd160 := Hash.ripemd160
   schnorr := VM.Schnorr.verify Hash.sha256
@@ -50,6 +51,31 @@ private theorem prepareSigned (tx : Tx) (idx : UInt32) (input : Input)
     simp [signedWitness, prepare, hi, crypto, signedContext, hc, hmultiple, hdepth,
       rootLength, hz, guard, hw]
 
+/-- Fix an authenticated positive-depth path. The host runs the signed leaf
+with its witness-funded budget and rejects oversized envelopes before execution. -/
+theorem checkSignedInput_eq_leaf (tx : Tx) (idx : UInt32) (input : Input)
+    (digest stream siblings : Bytes) (payload : Option Bytes)
+    (hi : tx.inputs[idx.toNat]? = some input)
+    (hd : siblings ≠ [] ∧ siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
+    (hc : input.spent.script = [0x52,0x20] ++
+      merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 (encodeKeyHashSignature digest))) :
+    let witness := signedWitness digest stream siblings payload
+    let program := encodeKeyHashSignature digest
+    checkInput tx idx witness =
+      if witnessSize witness ≤ 4000000 then
+        (VM.evalLeaf (signedContext tx input idx program payload) program stream
+          (571 + witnessSize witness)).map Result.register
+      else none := by
+  dsimp only
+  by_cases hw : witnessSize (signedWitness digest stream siblings payload) ≤ 4000000
+  · rw [if_pos hw, checkInput, validate,
+      prepareSigned tx idx input digest stream siblings payload hi hd hc hw]
+    simp only [bind, Option.bind, pure]
+    cases VM.evalLeaf (signedContext tx input idx (encodeKeyHashSignature digest) payload)
+      (encodeKeyHashSignature digest) stream
+      (571 + witnessSize (signedWitness digest stream siblings payload)) <;> rfl
+  · simp [checkInput, validate, prepare, hi, hw, guard, failure, Alternative.failure]
+
 /-- For every committed public key hash and every witness stream on an
 authenticated positive-depth path, characterize normal acceptance by the
 concrete HASH160, transaction signature hash, BIP340 check, and exact debit. -/
@@ -67,9 +93,7 @@ theorem signedInput_iff (tx : Tx) (idx : UInt32) (input : Input)
       ∃ msg, sighash Hash.sha256 tx idx (leafHash Hash.sha256 (encodeKeyHashSignature digest))
         (payload.map (fun data => 0x50 :: data)) 0xffffffff 0 = some msg ∧
         VM.Schnorr.verify Hash.sha256 (.named 0) (stream.take 32) (stream.drop 32) msg = true := by
-  unfold checkInput validate
-  rw [prepareSigned tx idx input digest stream siblings payload hi hd hc hw]
-  simp only [bind, Option.bind, pure]
+  rw [checkSignedInput_eq_leaf tx idx input digest stream siblings payload hi hd hc, if_pos hw]
   generalize heval : VM.evalLeaf _ _ _ _ = res
   have hf := VM.signed_iff (signedContext tx input idx (encodeKeyHashSignature digest) payload)
     digest stream hlen (571 + witnessSize (signedWitness digest stream siblings payload)) remaining
@@ -100,18 +124,18 @@ theorem signedInput_accepts_iff (tx : Tx) (idx : UInt32) (input : Input)
   let normal := signedInput_iff tx idx input digest stream siblings payload
   have normalOnly : (checkInput tx idx w).isSome ↔
       ∃ rem, checkInput tx idx w = some (.register (.normal rem)) := by
-    unfold w checkInput validate
-    rw [prepareSigned tx idx input digest stream siblings payload hi hd hc hw]
+    unfold w
+    rw [checkSignedInput_eq_leaf tx idx input digest stream siblings payload hi hd hc, if_pos hw]
     have hn := VM.signed_ne_marker
       (signedContext tx input idx (encodeKeyHashSignature digest) payload)
       digest stream hlen (571 + witnessSize w)
     cases h : VM.evalLeaf (signedContext tx input idx (encodeKeyHashSignature digest) payload)
         (encodeKeyHashSignature digest) stream (571 + witnessSize w) with
-    | none => simp [w] at h; simp [h]
+    | none => simp
     | some r =>
       cases r with
       | marker => exact False.elim (hn h)
-      | normal rem => simp [w] at h; simp [h]
+      | normal rem => simp
   rw [normalOnly]
   constructor
   · rintro ⟨rem, h⟩
