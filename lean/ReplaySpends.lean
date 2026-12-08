@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import RegScript.Concrete
+import RegScript.Encoding
 
 /-! Read the one-input, one-output transactions emitted by check_spends.py. -/
 open Lean RegScript RegScript.Host
@@ -34,6 +35,12 @@ private def check (r : Receipt) : IO Unit := do
     let tx := Host.Tx.mk r.version r.lockTime [input] [⟨r.outputAmount, r.outputScript⟩]
     unless witnessSize r.witness == r.witnessBytes do
       throw <| IO.userError s!"{r.name}: serialized witness size differs"
+    if r.name == "signed-key-hash" then
+      let stream :: program :: _ := r.witness
+        | throw <| IO.userError s!"{r.name}: missing stream or program"
+      let digest := Hash.ripemd160 (Hash.sha256 (stream.take 32))
+      unless program == encodeKeyHashSignature digest do
+        throw <| IO.userError s!"{r.name}: program differs from the certified template"
     let actual := checkInput tx 0 r.witness
     unless actual == some (.register (.normal r.remaining)) do
       throw <| IO.userError s!"{r.name}: expected {r.remaining} remaining work, got {repr actual}"
