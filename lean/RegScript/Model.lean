@@ -352,4 +352,18 @@ theorem keyHashSignatureTemplate_sound (primitives : Primitives)
     · simp [hhash, hschnorr, Source.value, scriptTruthy] at hrun
   · simp [hhash] at hrun
 
+theorem keyHashSignatureTemplate_complete (primitives : Primitives)
+    (keyHash key signature message : Bytes)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (hhash : (primitives.hash160 key).take 20 = keyHash)
+    (hschnorr : primitives.schnorrVerify key signature message = true) :
+    Accepts primitives (keyHashSignatureTemplate keyHash)
+      { stream := key ++ signature, transactionDigest := message } := by
+  have hsigdropped : signature.drop 64 = [] := by simp [hsig]
+  have hsigtake : signature.take 64 = signature := by
+    simpa [hsigdropped] using (List.take_append_drop 64 signature)
+  simp [Accepts, keyHashSignatureTemplate, runProgram, Instruction.run,
+    hkey, hsig, hsigtake, hsigdropped, hhash, hschnorr,
+    Source.value, scriptTruthy]
+
 end RegScript

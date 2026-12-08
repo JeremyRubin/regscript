@@ -25,6 +25,8 @@ that encoding with a matching 32-byte key and rejects a changed key.
 public key hash, key, signature, and transaction digest, success implies
 both a matching HASH160 and a true Schnorr verification result. The
 cryptographic verifier and transaction digest remain abstract inputs.
+`keyHashSignatureTemplate_complete` proves the matching key and signature
+do satisfy the template in the modeled VM, with no leftover witness data.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
