@@ -18,6 +18,9 @@ condition encodings that RegScript does not allow.
 chosen HASH160 value, every accepted witness has that hash. The statement
 also holds when callers restrict the parameter to 20 bytes; the model
 has not yet proved the concrete HASH160 implementation returns 20 bytes.
+`Encoding.lean` proves an exact fixed-register wire template is recognized
+only in its intended 20-byte-digest shape. The reference Python VM accepts
+that encoding with a matching 32-byte key and rejects a changed key.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
@@ -30,9 +33,10 @@ The modeled SHA-256 operation currently hashes one register, while the
 proposal's `HASH` accepts vectors and a truncation width. Cryptographic
 primitives are explicit parameters and have not been refined to concrete
 SHA-256 or HASH160 implementations.
-No security conclusion about a serialized script follows until its decoder
-and remaining execution rules are connected to this model and tested against
-the reference interpreter.
+The fixed-template parser is not a general scanner or a refinement proof
+from serialized VM execution to the Lean model. No consensus-wide security
+conclusion about serialized scripts follows until those rules are connected
+to this model and tested against the reference interpreter.
 
 The next useful step is a byte decoder with a proved framing correspondence
 to the reference vectors. After that, add instruction families and state
