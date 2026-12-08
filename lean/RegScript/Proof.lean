@@ -30,50 +30,50 @@ private theorem observe_fold (failure : Prop) (post : Machine → Prop)
 
 mutual
   /-- Calculate obligations from the end of a sequence towards its beginning. -/
-  def codeVC (ctx : Context) (iter : Option Nat) (failure : Prop)
+  def codeVC (ctx : Context) (frame : ExecFrame) (failure : Prop)
       (code : List Instr) (post : Machine → Prop) : Machine → Prop :=
     match code with
     | [] => post
-    | i :: rest => instrVC ctx iter failure i (codeVC ctx iter failure rest post)
+    | i :: rest => instrVC ctx frame failure i (codeVC ctx frame failure rest post)
 
   termination_by sizeOf code
 
-  def instrVC (ctx : Context) (iter : Option Nat) (failure : Prop)
+  def instrVC (ctx : Context) (frame : ExecFrame) (failure : Prop)
       (i : Instr) (post : Machine → Prop) (st : Machine) : Prop :=
     observe failure (fun paid =>
       match i with
       | .op offset header args =>
         observe failure post (if header.toNat / 16 = 11 then
-          policy ctx iter offset (header.toNat % 16) args paid else base ctx iter header args paid)
+          policy ctx frame offset (header.toNat % 16) args paid else base ctx frame.ordinals.head? header args paid)
       | .branch sel yes no =>
         observe failure (fun v =>
           match v with
-          | [1] => codeVC ctx iter failure yes post paid
-          | [] => codeVC ctx iter failure no post paid
-          | _ => failure) (paid.source iter sel)
+          | [1] => codeVC ctx frame failure yes post paid
+          | [] => codeVC ctx frame failure no post paid
+          | _ => failure) (paid.source frame.ordinals.head? sel)
       | .loop count len body =>
         if count.toNat ≥ 2 && len > 0 then
           observe failure ((List.range count.toNat).foldr
-            (fun j cont => codeVC ctx (some j) failure body cont) post) (paid.debit (units len))
+            (fun j cont => codeVC ctx (frame.enter j) failure body cont) post) (paid.debit (units len))
         else failure) (st.debit 1)
   termination_by sizeOf i
 end
 
 mutual
-  theorem codeVC_correct (ctx : Context) (iter : Option Nat) (f : Prop)
+  theorem codeVC_correct (ctx : Context) (frame : ExecFrame) (f : Prop)
       (code : List Instr) (q : Machine → Prop) (s : Machine) :
-      codeVC ctx iter f code q s = observe f q (execCode ctx iter code s) := by
+      codeVC ctx frame f code q s = observe f q (execCode ctx frame code s) := by
     cases code with
     | nil => rw [codeVC]; rfl
     | cons i rest =>
       rw [codeVC, execCode, observe_bind, instrVC_correct]
       congr 1
       funext t
-      exact codeVC_correct ctx iter f rest q t
+      exact codeVC_correct ctx frame f rest q t
 
-  theorem instrVC_correct (ctx : Context) (iter : Option Nat) (f : Prop)
+  theorem instrVC_correct (ctx : Context) (frame : ExecFrame) (f : Prop)
       (i : Instr) (q : Machine → Prop) (s : Machine) :
-      instrVC ctx iter f i q s = observe f q (execInstr ctx iter i s) := by
+      instrVC ctx frame f i q s = observe f q (execInstr ctx frame i s) := by
     simp only [instrVC, execInstr]
     cases hd : s.debit 1 with
     | none => rfl
@@ -82,18 +82,18 @@ mutual
       | op => rfl
       | branch sel yes no =>
         simp only [observe, bind, Option.bind]
-        cases hv : paid.source iter sel with
+        cases hv : paid.source frame.ordinals.head? sel with
         | none => rfl
         | some val =>
           cases val with
-          | nil => exact codeVC_correct ctx iter f no q paid
+          | nil => exact codeVC_correct ctx frame f no q paid
           | cons b bs =>
             cases bs with
             | cons => simp
             | nil =>
               by_cases hb : b = 1
               · subst b
-                exact codeVC_correct ctx iter f yes q paid
+                exact codeVC_correct ctx frame f yes q paid
               · simp [hb]
       | loop count len body =>
         simp only [observe, bind, Option.bind]
@@ -104,10 +104,10 @@ mutual
             simp only [ok, if_true, guard, pure, repeatBody]
             change _ = observe f q (List.foldlM _ next (List.range count.toNat))
             rw [observe_fold]
-            have he : (fun j cont => codeVC ctx (some j) f body cont) =
-                (fun j cont s => observe f cont (execCode ctx (some j) body s)) := by
+            have he : (fun j cont => codeVC ctx (frame.enter j) f body cont) =
+                (fun j cont s => observe f cont (execCode ctx (frame.enter j) body s)) := by
               funext j cont t
-              exact codeVC_correct ctx (some j) f body cont t
+              exact codeVC_correct ctx (frame.enter j) f body cont t
             rw [he]
         · simp [ok, guard]; rfl
 end
@@ -117,7 +117,7 @@ def leafVC (ctx : Context) (wire stream : Bytes) (budget : Nat)
   match Wire.scan wire with
   | .malformed => claim none
   | .success => claim (some .marker)
-  | .program code => codeVC ctx none (claim none) code (fun s => claim (finish s))
+  | .program code => codeVC ctx (ExecFrame.start wire code) (claim none) code (fun s => claim (finish s))
       { stream, work := budget }
 
 /-- The verification conditions are both necessary and sufficient in the VM semantics. -/
@@ -130,13 +130,13 @@ theorem leafVC_iff (ctx : Context) (wire stream : Bytes) (budget : Nat)
   | program code =>
     dsimp only
     rw [codeVC_correct]
-    cases execCode ctx none code { stream, work := budget } <;> rfl
+    cases execCode ctx (ExecFrame.start wire code) code { stream, work := budget } <;> rfl
 
 /-- Compose proofs by supplying the postcondition of the suffix at the boundary. -/
-theorem codeVC_append (ctx : Context) (iter : Option Nat) (f : Prop)
+theorem codeVC_append (ctx : Context) (frame : ExecFrame) (f : Prop)
     (left right : List Instr) (q : Machine → Prop) :
-    codeVC ctx iter f (left ++ right) q =
-      codeVC ctx iter f left (codeVC ctx iter f right q) := by
+    codeVC ctx frame f (left ++ right) q =
+      codeVC ctx frame f left (codeVC ctx frame f right q) := by
   induction left with
   | nil => simp [codeVC]
   | cons i rest ih => simp only [List.cons_append, codeVC, ih]
@@ -144,19 +144,19 @@ theorem codeVC_append (ctx : Context) (iter : Option Nat) (f : Prop)
 /-- Prove the effect of a loop body once for a symbolic ordinal. The
 invariant may track stream position, stack shape or work after each iteration.
 The choice of `f` governs whether failure satisfies the claim. -/
-theorem repeat_invariant (ctx : Context) (body : List Instr) (f : Prop)
+theorem repeat_invariant (ctx : Context) (frame : ExecFrame) (body : List Instr) (f : Prop)
     (invariant : Nat → Machine → Prop) (n : Nat) (s : Machine)
     (init : invariant 0 s)
     (step : ∀ j, j < n → ∀ t, invariant j t →
-      codeVC ctx (some j) f body (invariant (j+1)) t) :
-    observe f (invariant n) (repeatBody (fun j => execCode ctx (some j) body) n s) := by
+      codeVC ctx (frame.enter j) f body (invariant (j+1)) t) :
+    observe f (invariant n) (repeatBody (fun j => execCode ctx (frame.enter j) body) n s) := by
   induction n with
   | zero => exact init
   | succ n ih =>
     have h := ih (fun j hj => step j (by omega))
     unfold repeatBody at *
     rw [List.range_succ, List.foldlM_append]
-    cases he : (List.range n).foldlM (fun t j => execCode ctx (some j) body t) s with
+    cases he : (List.range n).foldlM (fun t j => execCode ctx (frame.enter j) body t) s with
     | none => simpa [he, observe] using h
     | some t =>
       have inv : invariant n t := by simpa [he, observe] using h

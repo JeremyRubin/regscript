@@ -26,10 +26,7 @@ private theorem scan_hashlock (count width : UInt8) (digest : Bytes) (hlen : dig
 theorem hashlock_ne_marker (ctx : Context) (count width : UInt8) (digest stream : Bytes)
     (hlen : digest.length = width.toNat) (budget : Nat) :
     evalLeaf ctx (hashlock count width digest) stream budget ≠ some .marker := by
-  rw [evalLeaf, scan_hashlock count width digest hlen]
-  cases h : execCode ctx none (hashlockCode count width digest) { stream, work := budget } with
-  | none => simp [h]
-  | some st => simp [h,finish]
+  exact evalLeaf_ne_marker_of_program ctx stream budget (scan_hashlock count width digest hlen)
 
 open Proof
 

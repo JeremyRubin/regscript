@@ -1,4 +1,4 @@
-import RegScript.Common
+import RegScript.SignatureSite
 import RegScript.PolicyNumber
 
 namespace RegScript.VM
@@ -24,10 +24,8 @@ private def timelock (ctx : Context) (op : UInt8) (v : Bytes) : Option Unit := d
     guard (s.testBit 22 == (op == 0x1d) && n ≤ s % 65536)
   | _ => none
 
-private def fieldNat (v : Bytes) : Nat := v.foldl (fun n b => n * 256 + b.toNat) 0
-
 private def validDomain (w : Nat) (fields : Bytes) : Bool := Id.run do
-  let get := fun i => fieldNat ((fields.drop (i * w)).take w)
+  let get := fun i => unsigned ((fields.drop (i * w)).take w)
   let p := get 0
   let a := get 1
   let b := get 2
@@ -65,11 +63,17 @@ def hashValue (ctx : Context) (op : UInt8) (v : Bytes) : Option Bytes := do
   | 0x0f => hash ctx.ripemd160 20 (← hash ctx.sha256 32 v)
   | _ => none
 
+private def selectHere (frame : ExecFrame) (offset : Nat) (st : Machine) : Option Machine := do
+  let paid ← st.debit (units frame.byteLength)
+  let index ← frame.siteAt offset
+  guard (index < 0xffffffff)
+  return { paid with site := index }
+
 /-- The scanner frames operands and handles upgrade markers before execution.
 The caller debits the common dispatch charge before calling this function. -/
-def policy (ctx : Context) (iteration : Option Nat) (offset dst : Nat)
+def policy (ctx : Context) (frame : ExecFrame) (offset dst : Nat)
     (args : Bytes) (st : Machine) : Option Machine := do
-  let get := st.source iteration
+  let get := st.source frame.ordinals.head?
   let write := st.write dst
   let priced := fun (v : Bytes) => do (← st.debit (units v.length)).write dst v
   match args with
@@ -87,6 +91,18 @@ def policy (ctx : Context) (iteration : Option Nat) (offset dst : Nat)
     let y ← get b
     (← st.debit (units (max x.length y.length))).write dst (boolValue (x == y))
   | 0x23 :: desc => if dst = 0 then loadDomain st desc else none
+  | [0x1b,0xfe,reg] =>
+    guard (dst == 0 && reg.toNat < 15)
+    let selected ← selectHere frame offset st
+    selected.write reg.toNat (bigEndian selected.site 4)
+  | [0x1b,0xff] =>
+    guard (dst == 0)
+    selectHere frame offset st
+  | [0x1b,sel] =>
+    guard (dst == 0)
+    let value ← get sel
+    guard (value.length ≤ 4)
+    return { st with site := unsigned value }
   | [op,a,b] =>
     let x ← get a
     let y ← get b
@@ -129,7 +145,6 @@ def policy (ctx : Context) (iteration : Option Nat) (offset dst : Nat)
     let v :: rest := st.alt | none
     let paid ← st.debit (units v.length)
     ({ paid with alt := rest }).write dst v
-  | [0x1b] => if dst = 0 then some { st with site := offset } else none
   | [0x1e,_] | [0x1f,_] => if dst = 0 then some st else none
   | [op,a] =>
     let v ← get a

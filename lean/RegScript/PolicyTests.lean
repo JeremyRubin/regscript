@@ -15,7 +15,7 @@ private def context : Context :=
   ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 2⟩
 
 private def locked (op : UInt8) (n : Nat) (l s : UInt32) (version : Int := 2) : Bool :=
-  (policy {context with lockTime := l, sequence := s, version} none 0 0
+  (policy {context with lockTime := l, sequence := s, version} ⟨[],0,[]⟩ 0 0
     [op,0] {registers := fun _ => encode (Int.ofNat n)}).isSome
 
 #guard locked 0x11 499999999 499999999 0 && !(locked 0x11 0 500000000 0)
@@ -27,7 +27,7 @@ private def locked (op : UInt8) (n : Nat) (l s : UInt32) (version : Int := 2) : 
 #guard !(locked 0x12 0 0 0 1) && locked 0x12 0 0 0 (-1)
 
 -- Writing both halves to the result stack leaves the low word on top.
-#guard ((policy context none 0 15 [0x20,15,0,0]
+#guard ((policy context ⟨[],0,[]⟩ 0 15 [0x20,15,0,0]
   {registers := fun _ => [0x81], work := 1}).map Machine.stack) == some [[1],[0x82]]
 
 end RegScript.VM

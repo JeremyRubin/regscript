@@ -12,28 +12,28 @@ def repeatBody (body : Nat → Machine → Option Machine) (count : Nat) (st : M
   (List.range count).foldlM (fun s i => body i s) st
 
 mutual
-  def execInstr (ctx : Context) (iter : Option Nat) (instr : Instr) (st : Machine) :
+  def execInstr (ctx : Context) (frame : ExecFrame) (instr : Instr) (st : Machine) :
       Option Machine := do
     let paid ← st.debit 1
     match instr with
     | .op offset header args =>
-      if header.toNat / 16 = 11 then policy ctx iter offset (header.toNat % 16) args paid
-      else base ctx iter header args paid
+      if header.toNat / 16 = 11 then policy ctx frame offset (header.toNat % 16) args paid
+      else base ctx frame.ordinals.head? header args paid
     | .branch sel yes no =>
-      match ← paid.source iter sel with
-      | [1] => execCode ctx iter yes paid
-      | [] => execCode ctx iter no paid
+      match ← paid.source frame.ordinals.head? sel with
+      | [1] => execCode ctx frame yes paid
+      | [] => execCode ctx frame no paid
       | _ => none
     | .loop count length body =>
       guard (count.toNat ≥ 2 && length > 0)
       let paid ← paid.debit (units length)
-      repeatBody (fun i => execCode ctx (some i) body) count.toNat paid
+      repeatBody (fun i => execCode ctx (frame.enter i) body) count.toNat paid
 
-  def execCode (ctx : Context) (iter : Option Nat) (code : List Instr) (st : Machine) :
+  def execCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (st : Machine) :
       Option Machine :=
     match code with
     | [] => some st
-    | i :: rest => (execInstr ctx iter i st).bind (execCode ctx iter rest)
+    | i :: rest => (execInstr ctx frame i st).bind (execCode ctx frame rest)
 end
 
 inductive Result where
@@ -49,7 +49,16 @@ def evalLeaf (ctx : Context) (program stream : Bytes) (budget : Nat) : Option Re
   match Wire.scan program with
   | .malformed => none
   | .success => some .marker
-  | .program code => (execCode ctx none code { stream, work := budget }).bind finish
+  | .program code => (execCode ctx (ExecFrame.start program code) code { stream, work := budget }).bind finish
+
+/-- An ordinary decoded program can only fail or exit normally. -/
+theorem evalLeaf_ne_marker_of_program {program : Bytes} {code : List Instr}
+    (ctx : Context) (stream : Bytes) (budget : Nat) (h : Wire.scan program = .program code) :
+    evalLeaf ctx program stream budget ≠ some .marker := by
+  rw [evalLeaf, h]
+  cases run : execCode ctx (.start program code) code { stream, work := budget } with
+  | none => simp [run]
+  | some st => simp [run, finish]
 
 end RegScript.VM
 

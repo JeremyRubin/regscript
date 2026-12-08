@@ -32,29 +32,29 @@ private def iterations (step : Nat → Machine → Counted) (indices : List Nat)
 mutual
   /-- Instrumented semantics. Each visited instruction contributes one
   dispatch; the opcode and its memory and budget effects are unchanged. -/
-  def countCode (ctx : Context) (iter : Option Nat) (code : List Instr) (st : Machine) :
+  def countCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (st : Machine) :
       Option (Machine × Nat) :=
     match code with
     | [] => some (st, 0)
-    | i :: rest => followedBy (countInstr ctx iter i st) (countCode ctx iter rest)
+    | i :: rest => followedBy (countInstr ctx frame i st) (countCode ctx frame rest)
 
-  def countInstr (ctx : Context) (iter : Option Nat) (i : Instr) (st : Machine) :
+  def countInstr (ctx : Context) (frame : ExecFrame) (i : Instr) (st : Machine) :
       Option (Machine × Nat) := do
     match i with
-    | .op .. => return (← execInstr ctx iter i st, 1)
+    | .op .. => return (← execInstr ctx frame i st, 1)
     | .branch cond yes no =>
       let paid ← st.debit 1
-      let body ← paid.source iter cond
+      let body ← paid.source frame.ordinals.head? cond
       let (final, n) ← match body with
-        | [1] => countCode ctx iter yes paid
-        | [] => countCode ctx iter no paid
+        | [1] => countCode ctx frame yes paid
+        | [] => countCode ctx frame no paid
         | _ => none
       return (final, 1 + n)
     | .loop cnt len body =>
       let paid ← st.debit 1
       guard (cnt.toNat ≥ 2 && len > 0)
       let ready ← paid.debit (units len)
-      let (final, n) ← iterations (fun i => countCode ctx (some i) body)
+      let (final, n) ← iterations (fun i => countCode ctx (frame.enter i) body)
         (List.range cnt.toNat) ready
       return (final, 1 + n)
 end
@@ -98,38 +98,38 @@ private theorem agrees_loop (step : Nat → Machine → Option Machine)
     exact agrees_seq (h i s) ih
 
 mutual
-  private theorem agreeCode (ctx : Context) (it : Option Nat) (code : List Instr) (s : Machine) :
-      Agrees (codeBound code) (execCode ctx it code s) (countCode ctx it code s) := by
+  private theorem agreeCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (s : Machine) :
+      Agrees (codeBound code) (execCode ctx frame code s) (countCode ctx frame code s) := by
     cases code with
     | nil => simp [Agrees, execCode, countCode, codeBound]
     | cons i rest =>
       simp only [execCode, countCode, codeBound]
-      exact agrees_seq (agreeInstr ctx it i s) (agreeCode ctx it rest)
+      exact agrees_seq (agreeInstr ctx frame i s) (agreeCode ctx frame rest)
 
-  private theorem agreeInstr (ctx : Context) (it : Option Nat) (i : Instr) (s : Machine) :
-      Agrees (instrBound i) (execInstr ctx it i s) (countInstr ctx it i s) := by
+  private theorem agreeInstr (ctx : Context) (frame : ExecFrame) (i : Instr) (s : Machine) :
+      Agrees (instrBound i) (execInstr ctx frame i s) (countInstr ctx frame i s) := by
     cases i with
     | op pos header args =>
       simp only [countInstr, instrBound]
-      cases execInstr ctx it (.op pos header args) s <;> simp [Agrees]
+      cases execInstr ctx frame (.op pos header args) s <;> simp [Agrees]
     | branch sel yes no =>
       simp only [execInstr, countInstr, instrBound]
       cases h : s.debit 1 with
       | none => simp [Agrees]
       | some paid =>
         simp only [bind, Option.bind]
-        cases v : paid.source it sel with
+        cases v : paid.source frame.ordinals.head? sel with
         | none => simp [Agrees]
         | some bs =>
           cases bs with
-          | nil => exact agrees_charge (agreeCode ctx it no paid) (Nat.le_max_right ..)
+          | nil => exact agrees_charge (agreeCode ctx frame no paid) (Nat.le_max_right ..)
           | cons b more =>
             cases more with
             | cons => simp [Agrees]
             | nil =>
               by_cases hb : b = 1
               · subst b
-                exact agrees_charge (agreeCode ctx it yes paid) (Nat.le_max_left ..)
+                exact agrees_charge (agreeCode ctx frame yes paid) (Nat.le_max_left ..)
               · simp [hb, Agrees]
     | loop cnt len body =>
       simp only [execInstr, countInstr, instrBound]
@@ -143,22 +143,22 @@ mutual
             simp only [bind, Option.bind, ok, guard, pure, if_true, hpaid, repeatBody]
             apply agrees_charge _ (Nat.le_refl _)
             simpa only [List.length_range] using
-              agrees_loop _ _ (codeBound body) (fun i => agreeCode ctx (some i) body)
+              agrees_loop _ _ (codeBound body) (fun i => agreeCode ctx (frame.enter i) body)
                 (List.range cnt.toNat) ready
         · simp [ok, guard, failure, Alternative.failure, Agrees]
 end
 
 /-- Counting preserves both failure and the complete final machine state. -/
-theorem erase_countCode (ctx : Context) (it : Option Nat) (code : List Instr) (s : Machine) :
-    (countCode ctx it code s).map Prod.fst = execCode ctx it code s := by
-  have h := agreeCode ctx it code s
-  cases he : execCode ctx it code s <;> cases hc : countCode ctx it code s <;> simp_all [Agrees]
+theorem erase_countCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (s : Machine) :
+    (countCode ctx frame code s).map Prod.fst = execCode ctx frame code s := by
+  have h := agreeCode ctx frame code s
+  cases he : execCode ctx frame code s <;> cases hc : countCode ctx frame code s <;> simp_all [Agrees]
 
 /-- Every successful execution stays within the statically computed bound. -/
-theorem dispatches_le (ctx : Context) (it : Option Nat) (code : List Instr) (s final : Machine)
-    (n : Nat) (h : countCode ctx it code s = some (final,n)) : n ≤ codeBound code := by
-  have hm := agreeCode ctx it code s
-  cases he : execCode ctx it code s <;> simp_all [Agrees]
+theorem dispatches_le (ctx : Context) (frame : ExecFrame) (code : List Instr) (s final : Machine)
+    (n : Nat) (h : countCode ctx frame code s = some (final,n)) : n ≤ codeBound code := by
+  have hm := agreeCode ctx frame code s
+  cases he : execCode ctx frame code s <;> simp_all [Agrees]
 
 /-- The structural scan alone suffices to compute this upper bound.
 A successful marker dispatches zero instructions. -/
@@ -174,7 +174,7 @@ def countLeaf (ctx : Context) (wire stream : Bytes) (budget : Nat) :
   | .malformed => none
   | .success => return (.marker, 0)
   | .program code =>
-    let (st, n) ← countCode ctx none code { stream, work := budget }
+    let (st, n) ← countCode ctx (ExecFrame.start wire code) code { stream, work := budget }
     return (← finish st, n)
 
 /-- Every accepted stream for any wire program has a measured dispatch count
@@ -189,20 +189,20 @@ theorem accepted_dispatches {ctx : Context} {wire stream : Bytes} {budget : Nat}
   | success => simp [hs] at hr; subst r; exact ⟨0, 0, rfl, rfl, Nat.le_refl _⟩
   | program code =>
     let initial : Machine := { stream, work := budget }
-    have he := erase_countCode ctx none code initial
-    cases hc : countCode ctx none code initial with
+    have he := erase_countCode ctx (ExecFrame.start wire code) code initial
+    cases hc : countCode ctx (ExecFrame.start wire code) code initial with
     | none =>
       simp [hc] at he
       simp [hs, ← he, initial] at hr
     | some counted =>
       obtain ⟨st,n⟩ := counted
-      have hn := dispatches_le ctx none code initial st n hc
+      have hn := dispatches_le ctx (ExecFrame.start wire code) code initial st n hc
       simp [hc] at he
       have hf : finish st = some r := by
         simpa [hs, ← he, initial] using hr
       refine ⟨codeBound code, n, rfl, ?_, hn⟩
       simpa [initial] using (show (do
-        let (final, visits) ← countCode ctx none code initial
+        let (final, visits) ← countCode ctx (ExecFrame.start wire code) code initial
         return (← finish final, visits)) = some (r,n) by simp [hc, hf])
 
 end RegScript.Bounds

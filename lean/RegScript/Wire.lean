@@ -71,7 +71,8 @@ def policyFrame (header : UInt8) (wire : Bytes) : Option Frame := do
       let (id, _) ← VM.readCompact descriptor
       if id > 1 then return .success
       fixed (2 + compactWidth id) wire
-  | 0x01 | 0x16 | 0x1a | 0x1b => fixed 1 wire
+  | 0x1b => fixed (if args.head? == some 0xfe then 3 else 2) wire
+  | 0x01 | 0x16 | 0x1a => fixed 1 wire
   | 0x02 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09
   | 0x25 | 0x26 | 0x27 => fixed 3 wire
   | 0x20 | 0x24 => fixed 4 wire

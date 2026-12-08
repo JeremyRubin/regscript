@@ -49,9 +49,6 @@ theorem signed_iff (ctx : Context) (digest stream : Bytes) (hlen : digest.length
 theorem signed_ne_marker (ctx : Context) (digest stream : Bytes)
     (hlen : digest.length = 20) (budget : Nat) :
     evalLeaf ctx (encodeKeyHashSignature digest) stream budget ≠ some .marker := by
-  rw [evalLeaf, Wire.scan_signedCode digest hlen]
-  cases h : execCode ctx none (Wire.signedCode digest) { stream, work := budget } with
-  | none => simp [h]
-  | some st => simp [h, finish]
+  exact evalLeaf_ne_marker_of_program ctx stream budget (Wire.scan_signedCode digest hlen)
 
 end RegScript.VM
