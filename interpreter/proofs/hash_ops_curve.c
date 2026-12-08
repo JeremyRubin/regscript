@@ -1,8 +1,7 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
-#include <stddef.h>
 
 #define rs_operand unused_concrete_operand
 #define rs_write_value unused_concrete_write
@@ -21,11 +20,12 @@ static uint8_t encoded[2 + 6 * 255], selectors[3], values[3][520], dest;
 static RsSpan operands[3];
 static bool readable[3], writable, valid, operational;
 static unsigned reads, writes, calls, width;
-static Machine *machine;
+static MachineFrame frame;
 
 bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 {
-    assert(m == machine && reads < 3);
+    assert(m == frame.machine && reads < 3);
+    check_machine(frame);
     uint8_t sel;
     bool ok = rs_byte(r, &sel);
     assert(ok && sel == selectors[reads]);
@@ -35,7 +35,8 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    assert(m == machine && dst == dest && writes == 0);
+    assert(m == frame.machine && dst == dest && writes == 0);
+    check_machine(frame);
     assert(value.len == (unsigned)valid);
     if (valid) assert(value.data[0] == 1);
     ++writes;
@@ -46,7 +47,8 @@ static bool schnorr(void *user, const RsCurve *domain, RsSpan pk, RsSpan sig,
                     RsSpan msg, bool *result)
 {
     (void)user;
-    assert(calls == 0 && domain == &machine->curve);
+    check_machine(frame);
+    assert(calls == 0 && domain == &frame.machine->curve);
     assert(pk.data == operands[0].data && pk.len == operands[0].len);
     assert(sig.data == operands[1].data && sig.len == operands[1].len);
     assert(msg.data == operands[2].data && msg.len == operands[2].len);
@@ -58,6 +60,7 @@ static bool schnorr(void *user, const RsCurve *domain, RsSpan pk, RsSpan sig,
 static bool validate(void *user, RsSpan descriptor)
 {
     (void)user;
+    check_machine(frame);
     assert(calls == 0 && descriptor.data == encoded && descriptor.len == 1 + 6 * width);
     ++calls;
     return valid;
@@ -66,14 +69,11 @@ static bool validate(void *user, RsSpan descriptor)
 int main(void)
 {
     Machine m = nondet_machine();
-    machine = &m;
     const RsVerifier v = {.domain = validate, .schnorr = schnorr};
     m.v = &v;
     uint32_t work = m.result.remaining, spent = m.result.spent;
     __CPROVER_assume((uint64_t)work + spent <= UINT32_MAX);
     valid = nondet_bool();
-    size_t watched = nondet_uint();
-    __CPROVER_assume(watched < sizeof(m));
 
 #ifdef CHECK_LOADCURVE
     __CPROVER_havoc_object(&encoded);
@@ -81,7 +81,7 @@ int main(void)
     encoded[0] = (uint8_t)width;
     encoded[1] = nondet_byte();
     if (!width) __CPROVER_assume(encoded[1] <= 1);
-    uint8_t before = ((uint8_t *)&m)[watched];
+    frame = observe_machine(&m);
     Reader args = {{encoded, width ? 1 + 6 * width : 2}, 0};
     uint32_t extra = width ? regscript_curve_load_cost((uint8_t)width) : 0;
     bool shape = width <= 66 && (!width || encoded[1] != 0);
@@ -97,10 +97,9 @@ int main(void)
             assert(m.curve.descriptor.data == encoded && m.curve.descriptor.len == args.pos);
         } else {
             assert(m.curve.id == encoded[1] && m.curve.width == (encoded[1] ? 66u : 32u));
+            assert(!m.curve.descriptor.data && m.curve.descriptor.len == 0);
         }
-        if ((watched < offsetof(Machine, result) || watched >= offsetof(Machine, result) + sizeof(m.result)) &&
-            (watched < offsetof(Machine, curve) || watched >= offsetof(Machine, curve) + sizeof(m.curve)))
-            assert(((uint8_t *)&m)[watched] == before);
+        if (!FRAME_FIELD(frame, curve)) check_machine(frame);
     }
 #else
     __CPROVER_havoc_object(&values);
@@ -110,7 +109,7 @@ int main(void)
     __CPROVER_assume(width >= 1 && width <= 66);
     m.curve.id = tag == 255 ? -1 : tag;
     m.curve.width = width;
-    uint8_t before = ((uint8_t *)&m)[watched];
+    frame = observe_machine(&m);
     operational = nondet_bool();
     writable = nondet_bool();
     dest = nondet_byte();
@@ -131,8 +130,7 @@ int main(void)
     assert(calls == (unsigned)ready && writes == (unsigned)(ready && operational));
     if (ok) {
         assert(args.pos == 3 && m.result.remaining == work - extra - 1 && m.result.spent == spent + extra + 1);
-        if (watched < offsetof(Machine, result) || watched >= offsetof(Machine, result) + sizeof(m.result))
-            assert(((uint8_t *)&m)[watched] == before);
+        check_machine(frame);
     }
 #endif
 }
