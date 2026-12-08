@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {assemble, instructionNames} from "./assembly.mjs";
+import {completionAt, insertionKey, instructionHelp} from "./completion.mjs";
+
+function context(line) {
+  const pos = line.indexOf("¦");
+  assert.ok(pos >= 0);
+  return completionAt(line.replace("¦", ""), pos);
+}
+const words = model => model.options.map(x => x.word);
+
+test("instruction names and help agree with the assembler", () => {
+  for (const instruction of instructionNames) assert.ok(instructionHelp(instruction), instruction);
+  const model = context("  ha¦x r2");
+  assert.deepEqual(words(model), ["HASH", "HASH256", "HASH160"]);
+  assert.deepEqual([model.start, model.end], [2, 5]);
+  assert.match(model.options[0].detail, /SHA-256/);
+  assert.match(instructionHelp("  timelock abs_height r4 # why"), /height/);
+  assert.equal(instructionHelp("constructor"), "");
+});
+
+test("the entire token is replaced; whitespace, commas and inline comments stay intact", () => {
+  const text = " # previous line\r\n  READ r4,32 # comment";
+  const caret = text.indexOf("r4") + 1;
+  const {start, end} = completionAt(text, caret);
+  const completed = text.slice(0, start) + "stack" + text.slice(end);
+  assert.equal(completed, " # previous line\r\n  READ stack,32 # comment");
+  assert.deepEqual(assemble(completed), Uint8Array.of(15, 32));
+  assert.equal(context("READ r0 7 # ha¦"), null);
+  assert.equal(context("CONST r0 0x11 ¦# HA"), null);
+  assert.deepEqual([completionAt("\nREAD", 0).start, completionAt("\nREAD", 0).end], [0,0]);
+});
+
+test("operand completions follow the instruction grammar", () => {
+  assert.deepEqual(words(context("READ st¦")), ["stack"]);
+  assert.deepEqual(words(context("VERIFY_EQUAL st¦")), []);
+  assert.deepEqual(words(context("TIMELOCK rel_¦")), ["REL_BLOCKS", "REL_TIME512"]);
+  assert.deepEqual(words(context("SIGHASH r3 all|¦")), ["ALL|ANYONECANPAY"]);
+  assert.deepEqual(words(context("LOADCURVE P-¦")), ["P-521"]);
+  assert.deepEqual(words(context("MUL r0 st¦")), ["stack"]);
+  assert.equal(words(context("JOIN stack r0 pop:¦")).at(-1), "pop:63");
+  assert.match(context("LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
+  assert.match(context("READ r1 7¦").hint, /1 to 255/);
+  assert.equal(context("READ r1 7 ¦"), null);
+});
+
+test("structured instructions and the ordinal reflect enclosing blocks", () => {
+  assert.deepEqual(words(context("e¦")), ["EQUAL"]);
+  assert.deepEqual(words(context("IF b1\n  e¦")), ["EQUAL", "ELSE", "END"]);
+  assert.deepEqual(words(context("IF b1\nELSE\n  e¦")), ["EQUAL", "END"]);
+  assert.deepEqual(words(context("# REPEAT 4\nMOVE r0 i¦")), []);
+  assert.deepEqual(words(context("REPEAT 2\nIF b1\nEND\nMOVE r0 i¦")), ["i"]);
+  assert.deepEqual(words(context("REPEAT 2\nREAD r0 1\nEND\nMOVE r0 i¦")), []);
+  assert.deepEqual(words(context("SLICE r0 bytes¦")), ["bytes"]);
+  assert.deepEqual(words(context("REPEAT 2\nSLICE r0 bytes¦")), ["bytes", "bytes[i]"]);
+});
+
+test("Tab keeps native focus navigation when the list is dismissed, empty, or Shift is held", () => {
+  assert.equal(insertionKey({key:"Tab"}, 1, false), true);
+  assert.equal(insertionKey({key:"Tab"}, 0, false), false);
+  assert.equal(insertionKey({key:"Tab", shiftKey:true}, 1, true), false);
+  assert.equal(insertionKey({key:"Tab", isComposing:true}, 1, true), false);
+  assert.equal(insertionKey({key:"Enter"}, 1, true), true);
+  assert.equal(insertionKey({key:"Enter"}, 1, false), false);
+  assert.equal(insertionKey({key:"Enter", metaKey:true}, 1, true), false);
+});

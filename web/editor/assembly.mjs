@@ -41,6 +41,15 @@ const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
 const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
+// The editor reads the same operand grammar used to encode instructions.
+export function operandGrammar(name) {
+    const spec = NAMES.get(name);
+    if (!spec) return [];
+    return spec.destination ? [spec.destination, ...spec.fields] : [...spec.fields];
+}
+export const sighashNames = [...SIGHASH.values()];
+export const sliceModes = [...SLICE];
+
 export class AssemblyError extends Error {
     constructor(line, detail) {
         super(`Line ${line}: ${detail}`);

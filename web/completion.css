@@ -1,0 +1,25 @@
+.assembly-completion {
+  background: #f4f8f3;
+  color: var(--ink);
+  border-block: 1px solid var(--line);
+  padding: .7rem 1rem;
+}
+.assembly-completion p { margin: 0 0 .35rem; font-size: .9rem; }
+.assembly-completion p code { color: var(--green-dark); font: 600 .9rem var(--mono); }
+.assembly-completion ul {
+  padding: 0; margin: .45rem 0; list-style: none;
+  position: relative; overflow-y: auto; max-height: 8rem;
+  border: 1px solid var(--line); border-radius: .35rem; background: #fff;
+}
+.assembly-completion li {
+  display: flex; align-items: baseline; gap: .7rem; padding: .35rem .65rem; cursor: pointer;
+  font-size: .87rem; line-height: 1.35;
+}
+.assembly-completion li:hover { background: #f0f4ef; }
+.assembly-completion li[aria-selected="true"] { background: #dceee2; box-shadow: inset 3px 0 var(--green); }
+.assembly-completion li code { font: 600 .85rem var(--mono); }
+.assembly-completion li span,.completion-keys { color: var(--muted); }
+.completion-keys { font: .75rem var(--mono); }
+@media (max-width:550px) {
+  .assembly-completion li { flex-wrap: wrap; gap: .15rem .55rem; }
+}

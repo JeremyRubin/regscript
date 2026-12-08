@@ -1,0 +1,343 @@
+import {instructionNames, operandGrammar, sighashNames, sliceModes} from "./assembly.mjs";
+
+const descriptions = {
+  READ: "Read the next bytes from the witness stream into the destination.",
+  HASH: "Hash the segments in order with SHA-256 and keep the requested number of digest bytes.",
+  SLICE: "Extract a field by bit or byte position and encode it at the requested output width.",
+  JOIN_BITS: "Place the high field above the low field and encode the combined integer.",
+  JOIN: "Join the selected byte strings in order.",
+  PATH: "Read sibling hashes from the witness and compute the Merkle root of an addressed path.",
+  DIGITS: "Split a bit field into fixed-width digits, returning one byte per digit.",
+  SUM_ABS: "Sum the distance of each source byte from the pivot.",
+  VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
+  SIGHASH: "Compute the transaction digest for the selected signature mode.",
+  CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
+  CONST: "Write literal bytes from the program to the destination.",
+  ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
+  EQUAL: "Return true if the two byte strings match exactly.",
+  TRUTH: "Convert the source value to a Script boolean.",
+  ADD: "Add two Script numbers with 64-bit wrapping.",
+  SUB: "Subtract the second Script number from the first with 64-bit wrapping.",
+  NUMEQUAL: "Return true if the two Script numbers are equal.",
+  LT: "Return true if the first Script number is smaller than the second.",
+  BOOLAND: "Return true if both values are true.",
+  BOOLOR: "Return true if either value is true.",
+  NOT: "Return the opposite of the source’s boolean value.",
+  SIZE: "Return the byte length of the source.",
+  RIPEMD160: "Compute the 20-byte RIPEMD-160 digest of the source.",
+  SHA1: "Compute the 20-byte SHA-1 digest of the source.",
+  HASH256: "Apply SHA-256 twice to the source.",
+  HASH160: "Apply SHA-256 to the source and RIPEMD-160 to the resulting digest.",
+  MOVE: "Copy a value to the destination.",
+  DEPTH: "Return the number of entries on the main stack.",
+  PEEK: "Copy the entry at the given main-stack depth, counting from zero at the top.",
+  TAKE: "Remove and return the entry at the given main-stack depth.",
+  TOALT: "Push a copy of the source onto the alternate stack.",
+  FROMALT: "Remove the top value from the alternate stack and write it to the destination.",
+  MUL: "Multiply two 64-bit words and write the low and high halves to their destinations.",
+  BIP340SCHNORR: "Return the result of verifying an x-only Schnorr signature on the selected curve.",
+  XOR: "Combine corresponding bits, setting each result bit when exactly one input bit is set.",
+  AND: "Keep each bit that is set in both inputs.",
+  OR: "Keep each bit that is set in either input.",
+  INVERT: "Flip every bit in the source.",
+  BYTEREV: "Reverse the order of the bytes in the source.",
+  VERIFY: "Reject the input if the source is false.",
+  TIMELOCK: "Require the transaction to meet the selected absolute or relative time constraint.",
+  "TIMELOCK ABS_HEIGHT": "Require an absolute transaction lock measured in block height.",
+  "TIMELOCK ABS_TIME": "Require an absolute transaction lock measured in Unix time.",
+  "TIMELOCK REL_BLOCKS": "Require a relative sequence lock measured in blocks.",
+  "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
+  SIGSITE: "Set the signature site to this instruction’s byte offset.",
+  LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
+  REPEAT: "Run the enclosed instructions a fixed number of times. The loop index i starts at zero.",
+  IF: "Choose a branch using 01 for true or an empty value for false.",
+  ELSE: "Start the false branch of the enclosing IF.",
+  END: "Close the innermost IF or REPEAT block.",
+  RAW: "Insert the given bytes directly into the encoded program.",
+};
+
+export function instructionHelp(line) {
+  const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,]+/);
+  const key = name === "TIMELOCK" && Object.hasOwn(descriptions, `TIMELOCK ${mode}`) ? `TIMELOCK ${mode}` : name;
+  return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
+}
+
+const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0]))];
+const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
+const registers = Array.from({length: 15}, (_, i) => `r${i}`);
+const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
+  ...Array.from({length: 16}, (_, i) => `z${i}`)];
+const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
+  rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
+  literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
+  pathMode:"mode:depth", count:"count", lockMode:"mode", curveField:"hex"};
+const argumentNames = {
+  SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
+  JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
+  CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
+  PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
+  DIGITS: ["dst", "src", "bitOffset", "bitWidth", "count"],
+  SUM_ABS: ["dst", "src", "pivot", "outBytes"],
+  MUL: ["lowDst", "highDst", "a", "b"],
+  BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
+};
+const controlGrammar = {REPEAT:["count"], IF:["src"], ELSE:[], END:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+
+function grammar(name) {
+  return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
+    operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
+}
+function signature(name) {
+  if (name === "TIMELOCK") return "TIMELOCK mode amount";
+  if (name.startsWith("TIMELOCK ")) return name + " amount";
+  const fields = argumentNames[name] ?? grammar(name).map(field => labels[field]);
+  return [name, ...fields].join(" ");
+}
+
+function blockContext(text) {
+  const frames = [];
+  for (const match of text.matchAll(/^[^\S\n]*(REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
+    const keyword = match[1].toUpperCase();
+    if (keyword === "END") frames.pop();
+    else if (keyword === "ELSE") {
+      if (frames.at(-1) === "IF") frames[frames.length - 1] = "ELSE";
+    } else frames.push(keyword);
+  }
+  return frames;
+}
+
+function argumentOptions(field, insideLoop, prefix, room) {
+  const scalar = insideLoop ? [...sources, "i"] : sources;
+  switch (field) {
+    case "register": return registers;
+    case "dest": case "destination": return [...registers, "stack"];
+    case "src": case "rhs": return scalar;
+    case "vector": return room > 0 ? [...scalar, ...(prefix.toLowerCase().startsWith("pop:")
+      ? Array.from({length:room}, (_, i) => `pop:${i+1}`) : ["pop:1"])] : [];
+    case "node": return [...scalar, "witness"];
+    case "digestWidth": return ["32", "16"];
+    case "readLength": return ["1", "16", "32", "64"];
+    case "count": return ["2", "16", "35"];
+    case "widths": return ["1:16", "4:16", "1:32", "4:32"];
+    case "pathMode": return ["leaf:1", "node:1"];
+    case "lockMode": return timelocks;
+    case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
+    case "hashType": return sighashNames;
+    case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
+    default: return [];
+  }
+}
+
+function operandHelp(field, name, arg) {
+  switch (field) {
+    case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
+    case "register": return "Choose the register whose bytes will be compared.";
+    case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
+    case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
+    case "vector": return "Add sources in order. Use pop:N to consume N main-stack values.";
+    case "node": return "Choose a scalar source or witness to read the node from the stream.";
+    case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
+    case "readLength": return "Enter a byte count from 1 to 255.";
+    case "count": return "Enter a loop count from 2 to 255.";
+    case "widths": return "Use counterBytes:digestBytes, with widths of 1–8 and 1–32.";
+    case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
+    case "lockMode": return descriptions.TIMELOCK;
+    case "curve": return "Choose a registered curve or supply an explicit domain.";
+    case "hashType": return "Choose the transaction signature hash mode.";
+    case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
+    case "literal": return "Type 0x followed by pairs of hexadecimal digits.";
+    case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
+    case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
+    default: return "";
+  }
+}
+
+function valueHelp(word, field) {
+  if (field === "lockMode") return descriptions["TIMELOCK " + word];
+  if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
+  if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
+  if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "stack") return "Push onto the main stack";
+  if (word === "i") return "Index of the innermost loop, starting at zero";
+  if (word.startsWith("pop:")) return "Consume " + word.slice(4) + " main-stack entries";
+  if (word === "EXPLICIT") return "Six curve fields; unavailable in the browser host";
+  return "";
+}
+
+// Positions are UTF-16 indices, matching selectionStart and setRangeText.
+export function completionAt(text, caret) {
+  const lineStart = caret ? text.lastIndexOf("\n", caret - 1) + 1 : 0;
+  const before = text.slice(lineStart, caret);
+  if (before.includes("#") || text[caret] === "#") return null;
+  const prefix = before.match(/[^\s,#]*$/)[0];
+  const start = caret - prefix.length;
+  const end = caret + (text.slice(caret).match(/^[^\s,#]*/)[0].length);
+  const words = text.slice(lineStart, start).trim().split(/[\s,]+/).filter(Boolean);
+  const frames = blockContext(text.slice(0, lineStart));
+  const choices = (values, describe) => values
+    .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
+    .map(word => ({word, detail:describe(word)}));
+  if (!words.length) {
+    const allowed = mnemonics.filter(name => (name !== "ELSE" || frames.at(-1) === "IF") &&
+      (name !== "END" || frames.length));
+    return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
+      options:choices(allowed, instructionHelp)};
+  }
+  let name = words[0].toUpperCase();
+  if (!mnemonics.includes(name)) return null;
+  let arg = words.length - 1;
+  if (name === "TIMELOCK" && arg > 0) {
+    name += " " + words[1].toUpperCase();
+    if (!instructionNames.includes(name)) return null;
+    arg--;
+  }
+  let fields = grammar(name);
+  let form = signature(name);
+  if (name === "LOADCURVE" && words[1]?.toUpperCase() === "EXPLICIT") {
+    fields = ["curve", ...Array(6).fill("curveField")];
+    form = "LOADCURVE EXPLICIT p a b Gx Gy n";
+  }
+  const field = fields[arg] ?? (fields.at(-1) === "vector" ? "vector" : undefined);
+  if (!field) return null;
+  let room = name === "CHAIN" ? 62 : 64;
+  if (field === "vector") {
+    for (const segment of words.slice(1 + fields.indexOf("vector"))) {
+      const pop = /^pop:(\d+)$/i.exec(segment);
+      room -= pop ? Number(pop[1]) : 1;
+    }
+  }
+  const options = argumentOptions(field, frames.includes("REPEAT"), prefix, room);
+  return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
+}
+
+// Only consume Tab when there is an open, selectable suggestion.
+export function insertionKey(event, optionCount, explicitSelection) {
+  if (!optionCount || event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+  return event.key === "Tab" || (event.key === "Enter" && explicitSelection);
+}
+
+export function attachCompletion(source, trigger, panel) {
+  const title = document.createElement("code"), hint = document.createElement("p");
+  const form = document.createElement("p"), list = document.createElement("ul");
+  const keys = document.createElement("small");
+  form.append(title);
+  keys.textContent = "↑ ↓ choose · Tab inserts · Esc closes";
+  keys.className = "completion-keys";
+  hint.id = panel.id + "-hint";
+  list.id = panel.id + "-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Assembly suggestions");
+  panel.classList.add("assembly-completion");
+  panel.replaceChildren(form, hint, list, keys);
+  trigger.setAttribute("aria-controls", panel.id);
+  source.setAttribute("aria-autocomplete", "list");
+  source.setAttribute("aria-controls", list.id);
+  const descriptions = [source.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" ");
+  source.setAttribute("aria-describedby", descriptions);
+
+  let model = null, selected = 0, chooseWithEnter = false;
+  function close() {
+    model = null;
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    source.removeAttribute("aria-activedescendant");
+    hint.textContent = "";
+  }
+  function activate(index, scroll) {
+    if (!model?.options.length) return;
+    list.children[selected]?.setAttribute("aria-selected", "false");
+    selected = index;
+    const row = list.children[selected];
+    row.setAttribute("aria-selected", "true");
+    source.setAttribute("aria-activedescendant", row.id);
+    if (model.signature === "Instruction") title.textContent = signature(model.options[selected].word);
+    if (scroll) {
+      const top = row.offsetTop;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + row.offsetHeight > list.scrollTop + list.clientHeight)
+        list.scrollTop = top + row.offsetHeight - list.clientHeight;
+    }
+  }
+  function show(explicit = false) {
+    if (source.disabled) { close(); return; }
+    chooseWithEnter = explicit;
+    model = source.selectionStart === source.selectionEnd ? completionAt(source.value, source.selectionStart) : null;
+    if (!model && explicit) {
+      model = {signature:"Assembly help", options:[], hint:"Place the caret on an instruction, an operand, or a new line to request suggestions."};
+    }
+    if (!model || (!explicit && !model.options.length && model.signature === "Instruction")) { close(); return; }
+    const rows = model.options.map(({word, detail}, i) => {
+      const li = document.createElement("li"), code = document.createElement("code");
+      li.id = list.id + "-" + i;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", "false");
+      code.textContent = word; li.append(code);
+      if (detail) { const label = document.createElement("span"); label.textContent = detail; li.append(label); }
+      return li;
+    });
+    list.replaceChildren(...rows);
+    list.scrollTop = 0;
+    list.hidden = keys.hidden = rows.length === 0;
+    title.textContent = model.signature;
+    hint.textContent = !rows.length && model.signature === "Instruction" ? "No matching instruction." : model.hint;
+    panel.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    selected = 0;
+    source.removeAttribute("aria-activedescendant");
+    activate(0, false);
+  }
+  function insert() {
+    const chosen = model?.options[selected];
+    if (!chosen) return;
+    const {start, end} = model;
+    const next = source.value[end] ?? "";
+    const needsSpace = !next || !/[\s,#]/.test(next);
+    const word = chosen.word + (needsSpace ? " " : "");
+    source.setRangeText(word, start, end, "end");
+    if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
+    source.focus({preventScroll:true});
+    source.dispatchEvent(new Event("input", {bubbles:true}));
+    close();
+  }
+
+  source.addEventListener("input", event => {
+    if (event.isComposing) { close(); return; }
+    if (!source.value.slice(source.value.lastIndexOf("\n", source.selectionStart - 1) + 1, source.selectionStart).trim()) {
+      close(); return;
+    }
+    show();
+  });
+  source.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.ctrlKey && event.code === "Space") { event.preventDefault(); show(true); return; }
+    if (!model) return;
+    if (event.key === "Escape") { event.preventDefault(); close(); return; }
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || !model.options.length) {
+      close(); return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const length = model.options.length;
+      chooseWithEnter = true;
+      activate((selected + (event.key === "ArrowDown" ? 1 : length - 1)) % length, true);
+    } else if (insertionKey(event, model.options.length, chooseWithEnter)) {
+      event.preventDefault(); insert();
+    } else if (["ArrowLeft", "ArrowRight", "Home", "End", "PageDown", "PageUp"].includes(event.key)) close();
+  });
+  source.addEventListener("click", close);
+  source.addEventListener("blur", close);
+  list.addEventListener("mousedown", event => event.preventDefault());
+  list.addEventListener("click", event => {
+    const option = event.target.closest('[role="option"]');
+    if (!option || !model) return;
+    selected = Array.prototype.indexOf.call(list.children, option);
+    insert();
+  });
+  trigger.addEventListener("click", () => {
+    if (source.disabled) return;
+    source.focus({preventScroll:true});
+    show(true);
+  });
+  close();
+  return {close};
+}
