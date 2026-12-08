@@ -2,16 +2,18 @@ import RegScript.Wire
 
 namespace RegScript.Wire
 
-private def within (bound : Nat) : Frame → Prop
-  | .success => True
-  | .op _ rest => rest.length ≤ bound
-  | .loop _ body rest => body.length ≤ bound ∧ rest.length ≤ bound
-  | .branch _ _ yes no rest =>
-    yes.length ≤ bound ∧ no.length ≤ bound ∧ rest.length ≤ bound
+/-- Bytes still to be scanned after consuming this header and its operands. -/
+def Frame.pendingBytes : Frame → Nat
+  | .success => 0
+  | .op _ rest => rest.length
+  | .loop _ body rest => body.length + rest.length
+  | .branch _ _ yes no rest => yes.length + no.length + rest.length
+
+private abbrev within (bound : Nat) (f : Frame) := f.pendingBytes ≤ bound
 
 private theorem span_bound (n : Nat) (bytes field rest : Bytes)
     (h : span n bytes = some (field, rest)) :
-    field.length ≤ bytes.length ∧ rest.length ≤ bytes.length := by
+    field.length + rest.length = bytes.length := by
   simp [span] at h
   grind
 
@@ -27,7 +29,10 @@ private theorem fixed_bound (n : Nat) (bytes : Bytes) (f : Frame)
     (h : fixed n bytes = some f) : within bytes.length f := by
   simp [fixed, Option.bind_eq_some_iff] at h
   rcases h with ⟨field, rest, hs, rfl⟩
-  exact (span_bound _ _ _ _ hs).2
+  have := span_bound _ _ _ _ hs
+  change _ ≤ bytes.length
+  simp only [Frame.pendingBytes]
+  omega
 
 private theorem vector_bound (n : Nat) (bytes : Bytes) (f : Frame)
     (h : vector n bytes = some f) : within bytes.length f := by
@@ -41,10 +46,10 @@ private theorem policy_bound (header : UInt8) (bytes : Bytes) (f : Frame)
   | cons kind args =>
     simp only [policyFrame] at h
     split at h
-    next => cases h; trivial
+    next => cases h; exact Nat.zero_le _
     next =>
       split at h
-      next => cases h; trivial
+      next => cases h; exact Nat.zero_le _
       next =>
         split at h <;> first | exact fixed_bound _ _ _ h | skip
         · simp [Option.bind_eq_some_iff] at h
@@ -53,7 +58,7 @@ private theorem policy_bound (header : UInt8) (bytes : Bytes) (f : Frame)
           | nil => contradiction
           | cons cond sizes =>
             simp [Option.bind_eq_some_iff] at h
-            grind [within, → compact_bound, → span_bound]
+            grind [Frame.pendingBytes, → compact_bound, → span_bound]
         · cases args with
           | nil => contradiction
           | cons width desc =>
@@ -61,26 +66,26 @@ private theorem policy_bound (header : UInt8) (bytes : Bytes) (f : Frame)
             split at h
             · exact fixed_bound _ _ _ h
             · simp [Option.bind_eq_some_iff] at h
-              grind [within, → fixed_bound]
+              grind [Frame.pendingBytes, → fixed_bound]
 
-private theorem frame_bound (header : UInt8) (bytes : Bytes) (f : Frame)
-    (h : frame header bytes = some f) : within bytes.length f := by
+theorem frame_pendingBytes_le (header : UInt8) (bytes : Bytes) (f : Frame)
+    (h : frame header bytes = some f) : f.pendingBytes ≤ bytes.length := by
   simp only [frame] at h
   split at h <;> first
     | exact fixed_bound _ _ _ h
     | exact vector_bound _ _ _ h
     | exact policy_bound _ _ _ h
     | contradiction
-    | solve | cases h; trivial
+    | solve | cases h; exact Nat.zero_le _
     | skip
   · split at h
-    · cases h; trivial
+    · cases h; exact Nat.zero_le _
     · split at h
       · simp [Option.bind_eq_some_iff] at h
-        grind [within, → span_bound]
+        grind [Frame.pendingBytes, → span_bound]
       · contradiction
   · split at h
-    · cases h; trivial
+    · cases h; exact Nat.zero_le _
     · split at h
       · split at h
         · exact fixed_bound _ _ _ h
@@ -112,21 +117,21 @@ theorem scanRange_fuel_irrelevant (a b offset ifDepth loopDepth : Nat)
         cases h : frame header tail with
         | none => rfl
         | some f =>
-          have bounds := frame_bound _ _ _ h
+          have bounds := frame_pendingBytes_le _ _ _ h
           cases f with
           | success => rfl
           | op args rest => exact ih _ _ _ _ rest _ (Nat.le_trans bounds ha) (Nat.le_trans bounds hb)
           | loop count body rest =>
-            simp only [within] at bounds
-            simp only [ih b _ _ _ body [] (Nat.le_trans bounds.1 ha) (Nat.le_trans bounds.1 hb)]
+            simp only [Frame.pendingBytes] at bounds
+            simp only [ih b _ _ _ body [] (by omega) (by omega)]
             split <;> first | rfl | skip
-            split <;> first | rfl | exact ih _ _ _ _ rest _ (Nat.le_trans bounds.2 ha) (Nat.le_trans bounds.2 hb)
+            split <;> first | rfl | exact ih _ _ _ _ rest _ (by omega) (by omega)
           | branch cond len yes no rest =>
-            simp only [within] at bounds
-            simp only [ih b _ _ _ yes [] (Nat.le_trans bounds.1 ha) (Nat.le_trans bounds.1 hb),
-              ih b _ _ _ no [] (Nat.le_trans bounds.2.1 ha) (Nat.le_trans bounds.2.1 hb)]
+            simp only [Frame.pendingBytes] at bounds
+            simp only [ih b _ _ _ yes [] (by omega) (by omega),
+              ih b _ _ _ no [] (by omega) (by omega)]
             split <;> first | rfl | skip
             split <;> first | rfl | skip
-            split <;> first | rfl | exact ih _ _ _ _ rest _ (Nat.le_trans bounds.2.2 ha) (Nat.le_trans bounds.2.2 hb)
+            split <;> first | rfl | exact ih _ _ _ _ rest _ (by omega) (by omega)
 
 end RegScript.Wire
