@@ -42,6 +42,9 @@ the exact bytes from the Register Script BIP, including malformed
 encodings. The delegation example checks the signed two-input
 transaction and shows each step of the authorization scan. It also
 replays the draft's witness mutations and scope cases.
+The Lightning examples follow a signed HTLC from its commitment output
+through the timeout transaction and its delayed or revocation spend.
+[Lightning spending paths](editor/lightning.md)
 
 **Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the

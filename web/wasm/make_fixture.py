@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import lightning_samples
 import policy_samples
 import scan_samples
 import signature_samples
@@ -73,6 +74,15 @@ GROUPS = [
             ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
         ]),
     ]),
+    ("Lightning", [
+        ("web/editor/lightning", [
+            ("lightning-htlc-success", "Offered HTLC · payment preimage", "The receiver reveals the payment preimage and signs the claim."),
+            ("lightning-htlc-timeout", "Offered HTLC · timeout", "At lock time 900,000, both HTLC keys authorize payment to the delayed output."),
+            ("lightning-htlc-revocation", "Offered HTLC · revocation", "The revocation key claims the HTLC directly from a revoked commitment."),
+            ("lightning-delayed-sweep", "Timeout output · delayed sweep", "The sender signs a sweep with an input sequence of 144 blocks."),
+            ("lightning-timeout-penalty", "Timeout output · revocation", "The revocation key claims output zero of the signed timeout transaction without the 144-block delay."),
+        ]),
+    ]),
     ("Delegation", [
         ("scoped-authorization-delegation", [
             ("delegation", "Sibling delegation across two inputs", "Replay the tapscript source and sibling delegation against both spent outputs."),
@@ -100,7 +110,7 @@ def write_json(path, data):
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     fixtures = {}
-    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples):
+    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples, lightning_samples.samples):
         for key, data in generate():
             assert key not in fixtures, key
             fixtures[key] = data

@@ -204,7 +204,8 @@ async function loadExample(id) {
   el("example-description").textContent = preset.description;
   const draftLink = el("example-draft");
   draftLink.href = `guide/text/${preset.doc}.html`;
-  draftLink.textContent = preset.kind === "local" ? "Assembly reference" : "Read the draft";
+  draftLink.textContent = preset.kind === "local" ? "Assembly reference" :
+    preset.doc.startsWith("web/") ? "Read the guide" : "Read the draft";
   draftLink.hidden = false;
   resultView("loading", "Loading…", "Reading the example.");
   try {

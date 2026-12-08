@@ -1,5 +1,6 @@
 // Usage: node web/wasm/test.mjs DIRECTORY_WITH_WASM_AND_FIXTURES
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
@@ -41,7 +42,8 @@ for (const {id: name} of signed) {
   assert.deepEqual(forged.registers, []);
   assert.equal(forged.offset, null);
   assert.equal(execute({program: hex("f0")}).ok, false, "authenticate before success scan");
-  assert.equal(execute({context: {...fixture.context, sequence: 0}}).ok, false, "sighash binds tx");
+  const changedSequence = (fixture.context.sequence ^ 1) >>> 0;
+  assert.equal(execute({context: {...fixture.context, sequence: changedSequence}}).ok, false, name + " sighash binds tx");
   if (name === "p521" || name === "secp256k1") {
     const invalidScalar = stream.slice();
     invalidScalar.fill(0xff, invalidScalar.length / 2);
@@ -65,6 +67,57 @@ for (const {id} of scan) {
   assert.equal(state, expectedState, id);
   assert.equal(runner.debug(input, "end").state, expectedState, id + " debugger");
 }
+
+const lightningNames = ["htlc-success", "htlc-timeout", "htlc-revocation", "delayed-sweep", "timeout-penalty"];
+const [success, timeout, revocation, delayed, penalty] =
+  await Promise.all(lightningNames.map(name => readFixture("lightning-" + name)));
+
+// The first-stage leaves open the same outpoint and the two second-stage
+// leaves open output zero of the timeout transaction.
+for (const {context} of [success, revocation]) {
+  assert.equal(context.outpointHex, timeout.context.outpointHex);
+  assert.equal(context.spentScriptHex, timeout.context.spentScriptHex);
+}
+const little32 = n => {
+  const bytes = Buffer.alloc(4);
+  bytes.writeUInt32LE(n);
+  return bytes;
+};
+const hash = data => createHash("sha256").update(data).digest();
+const tx = timeout.context;
+const stripped = Buffer.concat([
+  little32(tx.version), Buffer.from([1]), hex(tx.outpointHex), Buffer.from([0]), little32(tx.sequence),
+  Buffer.from([1]), hex(tx.outputHex), little32(tx.lockTime),
+]);
+const secondStageOutpoint = hash(hash(stripped)).toString("hex") + "00000000";
+for (const {context} of [delayed, penalty]) {
+  assert.equal(context.outpointHex, secondStageOutpoint);
+  assert.equal(context.spentScriptHex, tx.outputHex.slice(18));
+  assert.equal(context.inputAmount, Buffer.from(tx.outputHex, "hex").readBigUInt64LE().toString());
+}
+
+function lightningInput(fixture) {
+  return {program:hex(fixture.programHex), stream:hex(fixture.streamHex), context:{...fixture.context}};
+}
+function failedAt(input, opcode) {
+  const result = runner.debug(input, "end");
+  assert.equal(result.state, "rejected");
+  assert.equal(result.phase, "execute");
+  const bytes = hex(opcode);
+  assert.deepEqual(input.program.slice(result.offset, result.offset + bytes.length), bytes);
+}
+const wrongPreimage = lightningInput(success);
+wrongPreimage.stream[0] ^= 1;
+failedAt(wrongPreimage, "c0ff"); // VERIFY_EQUAL with an inline payment hash.
+const missingSignature = lightningInput(timeout);
+missingSignature.stream = missingSignature.stream.slice(0, 64);
+failedAt(missingSignature, "0240"); // The second READ of a 64-byte signature.
+const earlyTimeout = lightningInput(timeout);
+earlyTimeout.context.lockTime--;
+failedAt(earlyTimeout, "b011");
+const earlySweep = lightningInput(delayed);
+earlySweep.context.sequence--;
+failedAt(earlySweep, "b012");
 
 const delegation = await readFixture("delegation");
 const authorized = verifyDelegation(delegation, "signed");
