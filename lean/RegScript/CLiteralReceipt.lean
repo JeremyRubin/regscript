@@ -34,35 +34,46 @@ theorem leaf_iff (ctx : Context) (x y : UInt8) (stream : Bytes) (work remaining 
 /-- Positive-depth receipt oracle linked into the verification condition
 for the handwritten C verifier. Zero denotes rejection. -/
 @[export regscript_literal_remaining]
-def receipt (x y a b : UInt8) : UInt32 :=
-  if a == x && b == y then 614 else 0
+def receipt (len : UInt64) (x y a b : UInt8) : UInt32 :=
+  if len == 2 && a == x && b == y then 614 else 0
 
 def siblings : Bytes := List.replicate 32 0
 
-/-- Authenticate the seven-byte template on the depth-one path used by the
-C fixture. The public host funds the exact two-byte witness with 617 units. -/
-theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (x y a b : UInt8)
+/-- Authenticate the seven-byte template for any representable stream length.
+The scalar oracle needs the two witness bytes only when the length is two. -/
+theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
+    (x y a b : UInt8) (stream : Bytes) (len : UInt64)
     (hi : tx.inputs[idx.toNat]? = some input)
     (hc : input.spent.script = [0x52, 0x20] ++ Host.merkleRoot Hash.sha256 siblings
-      (Host.leafHash Hash.sha256 (program x y))) :
-    Host.checkInput tx idx (Host.leafWitness (program x y) [a,b] siblings none) =
-      if receipt x y a b = 0 then none else some (.register (.normal (receipt x y a b).toNat)) := by
-  rw [Host.checkInput_eq_leaf tx idx input (program x y) [a,b] siblings none hi (by decide) hc]
+      (Host.leafHash Hash.sha256 (program x y)))
+    (hl : len.toNat = stream.length) (hb : len = 2 → stream = [a,b]) :
+    Host.checkInput tx idx (Host.leafWitness (program x y) stream siblings none) =
+      if receipt len x y a b = 0 then none
+      else some (.register (.normal (receipt len x y a b).toNat)) := by
+  rw [Host.checkInput_eq_leaf tx idx input (program x y) stream siblings none hi (by decide) hc]
   let ctx := Host.leafContext tx input idx (program x y) none
-  change (evalLeaf ctx (program x y) [a,b] 617).map Host.Result.register = _
-  by_cases matchBytes : a = x ∧ b = y
-  · obtain ⟨rfl, rfl⟩ := matchBytes
+  by_cases matchWitness : len = 2 ∧ a = x ∧ b = y
+  · obtain ⟨rfl, rfl, rfl⟩ := matchWitness
+    obtain rfl := hb rfl
+    change (evalLeaf ctx (program a b) [a,b] 617).map Host.Result.register = _
     rw [(leaf_iff ctx a b [a,b] 617 614).mpr ⟨rfl, rfl⟩]
     simp [receipt]
-  · have wrong : receipt x y a b = 0 := by simpa [receipt] using matchBytes
+  · have wrong : receipt len x y a b = 0 := by
+      simpa [receipt, and_assoc] using matchWitness
     rw [if_pos wrong]
-    cases h : evalLeaf ctx (program x y) [a,b] 617 with
-    | none => rfl
-    | some result =>
-      cases result with
-      | marker => exact (evalLeaf_ne_marker_of_program ctx [a,b] 617 (scanned x y) h).elim
-      | normal left =>
-        have bytes := ((leaf_iff ctx x y [a,b] 617 left).mp h).1
-        exact (matchBytes (by simpa using bytes)).elim
+    split
+    · cases h : evalLeaf _ _ _ _ with
+      | none => rfl
+      | some result =>
+        cases result with
+        | marker => exact (evalLeaf_ne_marker_of_program _ _ _ (scanned x y) h).elim
+        | normal left =>
+          have bytes := ((leaf_iff _ x y _ _ left).mp h).1
+          have eqLen : len = 2 := by
+            apply UInt64.toNat_inj.mp
+            simpa [bytes] using hl
+          have ab := (hb eqLen).symm.trans bytes
+          exact (matchWitness ⟨eqLen, by simpa using ab⟩).elim
+    · rfl
 
 end RegScript.Native.LiteralReceipt

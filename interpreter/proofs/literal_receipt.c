@@ -5,7 +5,7 @@
 #include "literal_receipt.h"
 
 extern uint8_t nondet_byte(void);
-extern uint32_t regscript_literal_remaining(uint8_t x, uint8_t y, uint8_t a, uint8_t b);
+extern uint32_t regscript_literal_remaining(uint64_t len, uint8_t x, uint8_t y, uint8_t a, uint8_t b);
 
 static bool authenticate(void *user, RsSpan leaf, RsSpan path, RsSpan annex)
 {
@@ -28,7 +28,7 @@ int main(void)
     RsWorkspace *workspace = rs_workspace_create_memory(0);
     assert(workspace);
 
-    uint32_t expected = regscript_literal_remaining(x, y, stream[0], stream[1]);
+    uint32_t expected = regscript_literal_remaining(sizeof(stream), x, y, stream[0], stream[1]);
     RsResult result;
     bool accepted = rs_verify(workspace, &verifier, witness, 3, &result);
     assert(accepted == (expected != 0));
