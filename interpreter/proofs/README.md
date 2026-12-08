@@ -55,6 +55,14 @@ when checking its digest loop.
 
 ### Whole-VM claim
 
+Lean proves equality between its executable byte walker and its tree
+evaluator on every wire program, including the result at the public
+transaction input. Their range proof covers nested control flow, work
+exhaustion and site lookup. They share a logical machine representation
+and most primitive opcode implementations. The seven-byte ordinal loop
+uses the walker's independent READ and VERIFY_EQUAL implementations.
+[Lean validator equality](../../lean/RegScript/WalkerEquivalence.lean) · [Public ordinal receipt](../../lean/RegScript/WalkerOrdinal.lean)
+
 To instantiate `Refinement.evalLeaf_eq` for the handwritten interpreter,
 one state relation must connect these checks across successive instructions.
 That includes live and free cells, the witness cursor, active control frames,

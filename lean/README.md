@@ -182,7 +182,54 @@ Hash and signature verification are concrete functions in
 `Host.checkInput`. Computational security assumptions such as resistance
 to finding second preimages belong in the protocol claim that uses them.
 
-### From one opcode to the whole VM
+### Two executable Lean validators
+
+`Walker.checkInput_eq` proves that the raw byte walker and the reference
+validator are equal as functions on every transaction, input index and
+witness. At the leaf boundary, `Walker.evalLeaf_eq` also quantifies over
+every context and starting budget. The result distinguishes rejection,
+success markers, and ordinary success with the exact remaining work.
+[Public definitions and proofs](RegScript/WalkerEquivalence.lean)
+
+```lean
+import RegScript
+open RegScript
+
+example : Walker.checkInput = Host.checkInput := Walker.checkInput_eq
+#print axioms RegScript.Walker.ordinalReceipt
+```
+
+The byte walker preflights both IF arms and each REPEAT body. During execution
+it keeps a stack of pending byte ranges and visits only the selected arm.
+`Walker.run_range_eq` relates that stack to the reference instruction tree
+from **any machine state and with any pending continuation**. The repeat
+case proves that visiting one ordinal at a time gives the same result as
+folding the reference body over all the ordinals. SIGSITE HERE and SAVE
+resolve the instruction offset against the original bytes, including
+the active ordinals of nested loops.
+[Preflight](RegScript/Preflight.lean) · [Execution proof](RegScript/WalkerCorrect.lean) · [Site lookup](RegScript/WireLayout.lean)
+
+For a spending example, the seven bytes `50 02 04 00 01 c0 30` encode
+`REPEAT 2 { READ r0 1; VERIFY_EQUAL r0 i }`. Each iteration consumes one
+witness byte and checks it against the current ordinal. The two dispatches
+and one comparison cost three units per visit. Entering the loop costs two.
+For the depth-one control block used in the native ordinal check, the
+authenticated public input accepts exactly `00 01`, spends eight units,
+and leaves 609. `Walker.ordinalReceipt` proves this for every stream.
+The template theorem covers every count byte, admissible control path and
+optional annex. For count `n ≥ 2`, it requires exactly the bytes
+`0, …, n − 1` and charges `2 + 3n` within the host witness limit.
+Counts zero and one reject.
+[Public receipt](RegScript/WalkerOrdinal.lean) · [Template proof](RegScript/OrdinalSpend.lean)
+
+The walker has its own implementations of READ and VERIFY_EQUAL, the two
+ordinary operations in this example. The validators share the logical
+machine representation, most other opcode bodies, final-state checks,
+transaction preparation, and cryptographic functions. The equality lets
+a proof about the public result transfer with `rw [Walker.checkInput_eq]`.
+[Opcode agreement](RegScript/WalkerStep.lean) · [READ and VERIFY_EQUAL](RegScript/WalkerAtom.lean)
+
+### Relating a VM with a different state representation
 
 `Refinement.evalLeaf_eq` proves equality of two leaf evaluators as
 functions of the transaction context, program bytes, witness and budget.
@@ -237,8 +284,8 @@ python3 check_spends.py
 
 The default build checks the proofs, scanner boundaries, opcode results,
 hash vectors, signature hash modes, and transaction acceptance tests. The
-Python commands use this repository's published fixtures to replay signed
-programs in Lean and compare their results and work with the reference.
+spend replay runs both Lean validators on the published signed fixtures
+and checks their remaining work against the reference receipts.
 The SLH checks cover the NIST ACVP fixtures and two Bitcoin spends.
 Incrementing the spending transaction’s locktime changes its real digest
 and causes both the independent SLH verifier and the host to reject its
