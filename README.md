@@ -38,6 +38,7 @@ for state 41, with fees paid by a separate input when needed. The
 RegScript caboose uses a 12-byte `OP_RETURN` output. The signet `OP_CAT`
 example uses a 43-byte P2WSH output and one Schnorr check for introspection.
 [Execution costs and sizing assumptions](web/editor/introspection.md#script-size-and-cost) ·
+[NOINPUT and CTV sketches](web/editor/introspection.md#noinput-and-ctv-digests) ·
 [OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
 [BIP 443](https://bitcoin.org/bip/443/) ·
 [OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)

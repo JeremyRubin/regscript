@@ -33,13 +33,6 @@ at index zero and no annex. The previous-output hash covers exactly one
 outpoint. Their one-input policy lets them deduct a fixed 1,000-sat fee and
 prevents two inputs from counting the same successor output.
 
-This is also the basis for a template check. A fixed payment can hash a
-script-committed output vector. BIP 119's `OP_CHECKTEMPLATEVERIFY`
-compares a template hash that omits prevout identities and spent amounts,
-so the template can be reused across different funding outpoints directly.
-Here the program reconstructs those fields for each spend.
-[BIP 119](https://bitcoin.org/bip/119/)
-
 ## Vault with delayed withdrawal and recovery
 
 1. **Trigger.** The hot key signs a spend from the vault. The witness
@@ -105,6 +98,97 @@ the output commitment and uses one output per transition.
 In either counter example, open **Witness stream**, change its final byte
 from `29` to `2a`, and run the script. The outpoint and spent output stay
 fixed, so the digest check rejects the claim. Both counters stop at 255.
+
+## NOINPUT and CTV digests
+
+A vault withdrawal with a fixed payout could compare a precomputed
+digest directly if `SIGHASH` omitted the funding outpoint, spent script
+and executing leaf. Both sketches below use the playground withdrawal.
+It pays 98,000 sats to the trigger's chosen key, with transaction version
+2, locktime 0 and input sequence 6. The mnemonics for the new modes are
+hypothetical extensions to the
+[draft instruction set](../../register-script.md#transaction-signatures).
+
+| Committed field | `DEFAULT` | `ALL` with APO | `ALL` with APOAS | CTV |
+| --- | --- | --- | --- | --- |
+| Version, locktime, all output amounts and scripts | Yes | Yes | Yes | Yes |
+| Spent outpoints | All | — | — | — |
+| Spent amounts and scriptPubKeys | All | Current input | — | — |
+| Input sequences | All | Current input | Current input | All |
+| Explicit input and output counts | — | — | — | Yes |
+| Current input index | Yes | — | — | Yes |
+| Spending transaction's scriptSigs | — | — | — | Hash if any are nonempty |
+| Executing leaf | Yes | Yes | — | — |
+| Annex and signature site | Yes | Yes | Yes | — |
+
+Here APO and APOAS mean BIP 118's `ANYPREVOUT` and
+`ANYPREVOUTANYSCRIPT`, using its code separator position as the signature
+site. `DEFAULT` binds the full input and output vectors, whose
+serializations also determine their counts.
+[BIP 341](https://bitcoin.org/bip/341/#common-signature-message) ·
+[BIP 118](https://bitcoin.org/bip/118/#signature-message) ·
+[BIP 119](https://bitcoin.org/bip/119/#detailed-specification)
+
+### NOINPUT via ANYPREVOUTANYSCRIPT
+
+The earlier NOINPUT proposal kept the spent amount and omitted the
+spending script. In BIP 118, an APO-style comparison could drop the
+outpoint from the witness opening while authenticating the spent amount
+and scriptPubKey. APO still commits to the leaf, so
+embedding its expected digest in that leaf would create a hash cycle.
+An APOAS-style comparison can embed the digest because APOAS also omits
+the amount, scriptPubKey and leaf. This example uses BIP 118's exact
+`0xc1` digest, with key version `0x01`, no annex and site `0xffffffff`.
+[BIP 118 signature message and revisions](https://bitcoin.org/bip/118/#signature-message)
+
+```text
+TIMELOCK REL_BLOCKS b6
+SIGHASH r0 ALL|ANYPREVOUTANYSCRIPT
+VERIFY_EQUAL r0 0x157ed9357fc2ee6885837b6789565ae801a73ba8c73d3e7ca92b5e576c1d3c7a
+```
+
+The same template could satisfy that check at any input position with
+the matching sequence. Two compatible inputs could both check the same
+payout and count it twice. Enforcing the original withdrawal's one-input
+rule would require a separate check.
+[BIP 118 signature replay](https://bitcoin.org/bip/118/#signature-replay) ·
+[BIP 119 on input count](https://bitcoin.org/bip/119/#committing-to-the-number-of-inputs)
+
+### CTV as a digest
+
+`SIGHASH CTV` could return the raw BIP 119 template hash, so an existing
+CTV commitment would also work as the comparison literal. This sketch
+uses BIP 119's single SHA256 and serialization, with no TapSighash tag or
+leaf extension. For this fixture, the scriptSig hash is absent, the
+input and output counts are both one, and the current input index is zero.
+[BIP 119 template hash](https://bitcoin.org/bip/119/#detailed-specification)
+
+```text
+TIMELOCK REL_BLOCKS b6
+SIGHASH r0 CTV
+VERIFY_EQUAL r0 0x3caba7c0d29b99f2d4a5e2288b41fe3beb8dbf928c7086de6a0cb154a84d8ca6
+```
+
+```text
+SHA256(LE32(2) || LE32(0) || LE32(1) || SHA256(LE32(6))
+       || LE32(1) || SHA256(serialized payout) || LE32(0))
+```
+
+The CTV comparison pins the single input and its index. It fixes the
+payout amount while leaving the spent amount, and therefore the fee for
+this one-input transaction, dependent on the funding output. The trigger
+can still use `DEFAULT` to authenticate the funding fields and enforce
+the value of the pending output. The caboose counter still needs an
+outpoint commitment to authenticate the parent transaction's state.
+
+With the existing two-byte `SIGHASH` encoding, either sketch would use a
+40-byte withdrawal program and a 77-byte input witness with its empty
+stream and depth-one control block. The current withdrawal fixture uses
+181 program bytes and a 329-byte witness. In the CTV sketch, committing
+to version 2 and sequence 6 already gives the six-block delay under
+BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
+[BIP 68](https://bitcoin.org/bip/68/) ·
+[Run the current withdrawal](../playground.html?example=introspection-vault-withdraw)
 
 ## Script size and cost
 
