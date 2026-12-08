@@ -148,6 +148,13 @@ mutual
         · simp [ok, guard, failure, Alternative.failure, Agrees]
 end
 
+/-- The dispatch-counting evaluator and the VM agree after any instruction,
+including a complete branch or repeat, from every initial machine. -/
+theorem erase_countInstr (ctx : Context) (frame : ExecFrame) (i : Instr) (s : Machine) :
+    (countInstr ctx frame i s).map Prod.fst = execInstr ctx frame i s := by
+  have h := agreeInstr ctx frame i s
+  cases he : execInstr ctx frame i s <;> cases hc : countInstr ctx frame i s <;> simp_all [Agrees]
+
 /-- Counting preserves both failure and the complete final machine state. -/
 theorem erase_countCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (s : Machine) :
     (countCode ctx frame code s).map Prod.fst = execCode ctx frame code s := by
@@ -176,6 +183,21 @@ def countLeaf (ctx : Context) (wire stream : Bytes) (budget : Nat) :
   | .program code =>
     let (st, n) ← countCode ctx (ExecFrame.start wire code) code { stream, work := budget }
     return (← finish st, n)
+
+/-- Erasing dispatch telemetry gives exactly the VM's answer on every wire
+program, including scanner success and rejection by the final stack checks. -/
+theorem erase_countLeaf (ctx : Context) (wire stream : Bytes) (budget : Nat) :
+    (countLeaf ctx wire stream budget).map Prod.fst = evalLeaf ctx wire stream budget := by
+  unfold countLeaf evalLeaf
+  cases scan wire with
+  | malformed => rfl
+  | success => rfl
+  | program code =>
+    dsimp only
+    rw [← erase_countCode]
+    cases countCode ctx (ExecFrame.start wire code) code { stream, work := budget } with
+    | none => rfl
+    | some pair => cases hf : finish pair.1 <;> simp [hf]
 
 /-- Every accepted stream for any wire program has a measured dispatch count
 bounded by the same number, independently of the witness and transaction. -/
