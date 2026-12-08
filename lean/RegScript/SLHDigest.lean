@@ -26,6 +26,7 @@ private theorem digest_prefix (ctx : Context) (frame : ExecFrame) (k w : Bytes)
     (hk : k.length = 32) (hw : w.length = 7984) (funds : Nat) (out : Machine)
     (run : execCode {ctx with sha256 := Hash.sha256} frame (digestCode k)
       {stream := w, work := funds} = some out) :
+    Hash.sha256 (w.take 64 ++ (w.drop 64).take 64) = k ∧
     ∃ msg, ctx.sighash 0xffffffff 0 = some msg ∧ msg.length = 32 ∧
       out.registers 7 = msg ∧
       out.registers 1 = Hash.sha256 ((w.drop 128).take 16 ++ (w.drop 64).take 64 ++ msg) ∧
@@ -56,7 +57,8 @@ private theorem digest_prefix (ctx : Context) (frame : ExecFrame) (k w : Bytes)
       observe_guard, observe.eq_2, hashN, hk, hw, msgEq, units, blocks, Nat.sub_sub] at vc
     clear run
     repeat obtain ⟨_, vc⟩ := vc
-    refine ⟨msg, rfl, by assumption, by assumption, ?_, ?_⟩
+    have opened : (Hash.sha256 (w.take 64 ++ (w.drop 64).take 64)).take 32 = k := by assumption
+    refine ⟨by simpa only [fullHash] using opened, msg, rfl, by assumption, by assumption, ?_, ?_⟩
     · simp only [List.append_assoc]
       simpa only [fullHash] using (by assumption :
         out.registers 1 = (Hash.sha256 ((w.drop 128).take 16 ++ ((w.drop 64).take 64 ++ msg))).take 32)
@@ -84,7 +86,16 @@ theorem accepted_messageDigest (ctx : Context) (k w : Bytes) (hk : k.length = 32
   cases he : execCode ctx' frame (digestCode k) {stream := w, work := funds} with
   | none => simp [he] at accepted
   | some mid =>
-    obtain ⟨msg, lookup, size, r7, r1, r8⟩ := digest_prefix ctx frame k w hk hw funds mid he
+    obtain ⟨_, msg, lookup, size, r7, r1, r8⟩ := digest_prefix ctx frame k w hk hw funds mid he
     exact ⟨msg, mid, lookup, size, rfl, r7, r1, r8⟩
+
+/-- The initial pair of 64-byte fields must open the literal commitment.
+This is the check used to associate the public key and Pure context with
+the hash input extracted by `accepted_messageDigest`. -/
+theorem accepted_opening (ctx : Context) (k w : Bytes) (hk : k.length = 32) (funds : Nat)
+    (accepted : (evalLeaf {ctx with sha256 := Hash.sha256} (program k) w funds).isSome) :
+    Hash.sha256 (w.take 64 ++ (w.drop 64).take 64) = k := by
+  obtain ⟨_, mid, _, _, run, _⟩ := accepted_messageDigest ctx k w hk funds accepted
+  exact (digest_prefix ctx _ k w hk (accepted_stream_length _ _ _ hk _ accepted) funds mid run).1
 
 end RegScript.SLH
