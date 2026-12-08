@@ -2,7 +2,11 @@
 set -eu
 
 cd "$(dirname "$0")/../../lean"
-lake build +RegScript.CValueFields:c
+lake build +RegScript.CValueFields:c +RegScript.CValueEqual:c
+lean_include="$(lean --print-prefix)/include"
 cbmc --64 --z3 --unsigned-overflow-check --unwinding-assertions \
-    --slice-formula --drop-unused-functions -I "$(lean --print-prefix)/include" \
+    --slice-formula --drop-unused-functions -I "$lean_include" \
     ../interpreter/proofs/value_ops_field.c .lake/build/ir/RegScript/CValueFields.c
+cbmc --64 --z3 --unsigned-overflow-check --unwind 2 --unwinding-assertions \
+    --slice-formula --drop-unused-functions -I "$lean_include" \
+    ../interpreter/proofs/value_ops_equal.c ../interpreter/memory.c .lake/build/ir/RegScript/CValueEqual.c
