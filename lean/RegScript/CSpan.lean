@@ -22,4 +22,14 @@ theorem span_at_cursor (bytes : Bytes) (length cursor count : UInt64)
       rw [List.length_take, Nat.min_eq_right (by omega)]; omega
     simp only [span, n, if_false, spanFits, decide_eq_true_eq, fits, h]
 
+/-- A handler whose reads stay in this window sees the same lengths
+and bytes from a prefix of the unread stream. -/
+theorem prefix_covers (bytes : Bytes) (width consumed count : Nat) (h : consumed + count ≤ width) :
+    (((bytes.take width).drop consumed).take count = (bytes.drop consumed).take count) ∧
+      (count ≤ ((bytes.take width).drop consumed).length ↔ count ≤ (bytes.drop consumed).length) := by
+  constructor
+  · rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
+  · simp only [List.length_drop, List.length_take]
+    omega
+
 end RegScript.Wire

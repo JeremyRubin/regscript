@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include <assert.h>
 #define rs_operand unused_concrete_operand
 #define rs_source unused_concrete_source
@@ -116,7 +116,6 @@ int main(void)
     __CPROVER_assume(dest < 16);
     __CPROVER_havoc_object(&source);
     __CPROVER_havoc_object(&pre);
-    __CPROVER_havoc_object(&witness);
     __CPROVER_havoc_object(&answers);
     prelen = nondet_u16();
     __CPROVER_assume(prelen <= 520);
@@ -136,13 +135,18 @@ int main(void)
     uint8_t args[] = {selectors[0],selectors[1],mode,packed,selector};
     Reader r = {{args, sizeof(args)}, 0};
     const RsVerifier v = {.digest = step};
-    unsigned witness_len = nondet_u16();
-    __CPROVER_assume(witness_len <= sizeof(witness));
+    uint32_t witness_len = nondet_u32(), cursor = nondet_u32();
+    __CPROVER_assume(cursor <= witness_len && witness_len <= 4000000);
+    /* The opcode reads at most one node and 127 siblings. span_at_cursor
+       and prefix_covers relate this bounded window to the full witness. */
+    uint32_t unread = witness_len - cursor;
+    size_t window = unread < sizeof(witness) ? unread : sizeof(witness);
+    __CPROVER_havoc_object(&witness);
     extra_work = nondet_u32();
     blocks = nondet_u32();
     Machine m = nondet_machine();
     m.v = &v;
-    m.stream = (Reader){{witness,witness_len},0};
+    m.stream = (Reader){{witness,window},0};
     uint32_t work = m.result.remaining, spent = m.result.spent;
     uint32_t old_blocks = m.result.hash_blocks, old_calls = m.result.hash_calls;
     __CPROVER_assume((uint64_t)work + spent <= UINT32_MAX);
@@ -154,15 +158,19 @@ int main(void)
     uint64_t cost = 1 + (uint64_t)extra_work;
     bool valid = available[0] && available[1] && field_len <= 8 &&
         initial_index <= (UINT64_MAX >> (8 * (8 - width))) &&
-        (from_stream || (node_available && src_len == size)) && used <= witness_len && cost <= work;
+        (from_stream || (node_available && src_len == size)) && used <= witness_len - cursor && cost <= work;
     ready_for_hash = valid;
     bool complete = valid && (fail_at > depth || (!leaf && !fail_at));
+    MachineFrame frame = observe_machine(&m);
+    __CPROVER_assume(!FRAME_FIELD(frame, stream.pos) && !FRAME_FIELD(frame, result.hash_calls) &&
+                     !FRAME_FIELD(frame, result.hash_blocks));
     bool ok = debit(&m,1) && rs_hash_op(&m, &r, OP_PATH, dest);
     assert(wrote == complete && ok == (complete && write_ok));
     if (complete) {
-        assert(m.stream.pos == used && m.result.hash_calls == old_calls + depth + leaf);
+        assert(m.stream.pos == used && cursor + m.stream.pos <= witness_len && m.result.hash_calls == old_calls + depth + leaf);
         assert(m.result.remaining == work - cost && m.result.spent == spent + cost);
         assert(m.result.hash_blocks == old_blocks + blocks);
+        check_machine(frame);
     } else if (valid) {
         assert(next_height == fail_at);
     } else {
