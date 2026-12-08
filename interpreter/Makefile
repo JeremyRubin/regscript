@@ -19,10 +19,11 @@ endif
 CHECK_LIBRARY = $(BUILD)/libregister$(CHECK_STORAGE_SUFFIX).so
 CHECK_NATIVE_LIBRARY = $(BUILD)/libregister_native$(CHECK_STORAGE_SUFFIX).so
 
-.PHONY: all hash-cells native check check-native check-workspace
+.PHONY: all hash-cells native bench check check-native check-workspace
 all: $(BUILD)/libregister_script.a
 hash-cells: $(BUILD)/libregister_script.a $(HASH_CELLS)
 native: $(BUILD)/libregister_native.so
+bench: $(BUILD)/regscript_bench
 
 $(BUILD):
 	mkdir -p "$@"
@@ -47,6 +48,10 @@ $(BUILD)/libregister_native_hash_cells.so: $(HASH_CELLS)
 $(BUILD)/libregister_native.so $(BUILD)/libregister_native_hash_cells.so: $(OBJECTS) $(NATIVE) openssl_hash.h native_curve.h Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -shared $(LDFLAGS) \
 	    $(filter %.o %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
+
+$(BUILD)/regscript_bench: benchmark.c $(NATIVE) $(BUILD)/libregister_script.a openssl_hash.h native_curve.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) benchmark.c $(NATIVE) \
+	    "$(BUILD)/libregister_script.a" $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
 $(BUILD)/workspace_test: workspace_test.c $(HASH_CELLS) $(BUILD)/libregister_script.a $(HEADERS) hash_cells.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(HASH_CELLS)" "$(BUILD)/libregister_script.a" -o "$@"
