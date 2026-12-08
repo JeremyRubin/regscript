@@ -8,6 +8,7 @@
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="playground.css">
+  <link rel="stylesheet" href="completion.css">
   <script type="module" src="site-shell.mjs"></script>
   <script type="module" src="playground.mjs"></script>
 </head>
@@ -32,18 +33,20 @@
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
           <button id="assembly-tab" aria-pressed="true" type="button">Assembly</button>
           <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
-        </div><div class="file-actions"><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
+        </div><div class="file-actions"><button type="button" class="small-action" id="complete" title="Show assembly suggestions (Ctrl+Space)" disabled>Suggestions</button><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
         <div id="assembly-pane" class="code-editor">
           <pre id="gutter" aria-hidden="true"></pre>
           <div class="input-area">
+            <div id="debug-line" aria-hidden="true" hidden></div>
             <pre id="highlight" aria-hidden="true"></pre>
             <textarea id="source" aria-label="Register Script assembly" aria-describedby="diagnostic" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
           </div>
         </div>
         <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Encoded program in hexadecimal</label><textarea id="bytecode" readonly spellcheck="false"></textarea></div>
+        <section id="completion" aria-label="Assembly suggestions" hidden></section>
         <div class="code-meta"><span id="program-size">Loading program…</span><span id="cursor"></span></div>
         <div class="diagnostic" id="diagnostic" role="status" hidden></div>
-        <div class="editor-actions"><button id="run" class="button primary" type="button" disabled><span aria-hidden="true">▷</span>Run script</button><button id="reset" type="button" class="button quiet" disabled>Reset example</button><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
+        <div class="editor-actions"><button id="run" class="button primary" type="button" disabled><span aria-hidden="true">▷</span>Run script</button><button id="debug-start" class="button" type="button" aria-expanded="false" aria-controls="debug-panel" disabled>Debug script</button><button id="reset" type="button" class="button quiet" disabled>Reset example</button><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
       </section>
       <aside class="side-panels">
         <section class="result-card" aria-labelledby="result-title">
@@ -59,6 +62,29 @@
             <div><dt>Serialized witness</dt><dd id="witness">—</dd></div>
           </dl>
         </section>
+        <section id="debug-panel" class="debug-card" aria-label="Step-by-step debugger" hidden>
+          <div class="debug-heading"><p class="field-label">Debugger</p><button type="button" id="debug-close" aria-label="Close debugger">Close</button></div>
+          <h2 id="debug-status" aria-live="polite"></h2>
+          <p id="debug-location" aria-live="polite"></p>
+          <code id="debug-instruction" hidden></code>
+          <p id="debug-help"></p>
+          <div class="debug-controls" role="group" aria-label="Debugger controls">
+            <button id="debug-prev" class="button" type="button" disabled>Back</button>
+            <button id="debug-next" class="button primary" type="button" disabled>Step</button>
+            <button id="debug-finish" class="button" type="button" disabled>Finish</button>
+          </div>
+          <p id="debug-last"></p>
+          <div id="debug-state" hidden>
+            <dl class="result-stats debug-stats">
+              <div><dt>Instructions completed</dt><dd id="debug-count"></dd></div>
+              <div><dt>Witness cursor</dt><dd id="debug-stream"></dd></div>
+              <div><dt>Work spent / available</dt><dd id="debug-work"></dd></div>
+              <div id="debug-loop-row" hidden><dt>Loop index <code>i</code></dt><dd id="debug-loop"></dd></div>
+            </dl>
+            <h3>Registers</h3><div id="debug-registers"></div>
+            <h3>Stacks</h3><div id="debug-main"></div><div id="debug-alt"></div>
+          </div>
+        </section>
         <section class="context-card"><label class="field-label" for="context">Transaction context</label>
           <select id="context" disabled><option value="fixed">Signed example</option><option value="local">Local test output</option></select><p id="context-help"></p>
         </section>
@@ -72,6 +98,8 @@
       </details>
       <details class="fold"><summary>Assembly help</summary>
         <p>Write one instruction per line. Registers are <code>r0</code> through <code>r14</code>. Use <code>stack</code> as a destination and <code>#</code> for comments. Wrap a loop body in <code>REPEAT count</code> and <code>END</code>.</p>
+        <p>Type part of an instruction and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
+        <p><strong>Debug script</strong> pauses before the first instruction. Select <strong>Step</strong> to execute the highlighted line, <strong>Back</strong> to revisit a step, or <strong>Finish</strong> to see the final state.</p>
         <p>The hashlock example is a short program to edit first. Change a witness byte to see its equality check fail.</p>
         <p><a href="guide/text/web/editor/reference.html">Assembly reference</a> · <a href="guide/text/register-script.html">Instruction specification</a></p>
       </details>

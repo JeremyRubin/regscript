@@ -1,4 +1,6 @@
-import {assemble, disassemble} from "./editor/assembly.mjs";
+import {assembleWithMap, disassemble} from "./editor/assembly.mjs";
+import {attachCompletion} from "./editor/completion.mjs";
+import {createDebugger} from "./debugger.mjs";
 
 const el = id => document.getElementById(id);
 const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
@@ -15,7 +17,10 @@ const pretty = new Intl.NumberFormat("en-US");
 const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witness"];
 const drafts = new Map();
 let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
-let program = null, witness = null;
+let program = null, witness = null, sourceLineAt = null;
+let debugLine = null;
+const completion = attachCompletion(source, el("complete"), el("completion"));
+const inspector = createDebugger(showDebugLine);
 const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 
 function parseStream(input) {
@@ -46,6 +51,28 @@ function editorMark() {
 function syncScroll() {
   el("highlight").scrollTop = source.scrollTop; el("highlight").scrollLeft = source.scrollLeft;
   el("gutter").scrollTop = source.scrollTop;
+  if (debugLine !== null) positionLine(false);
+}
+
+function positionLine(reveal) {
+  if (debugLine === null || el("assembly-pane").hidden) return;
+  const style = getComputedStyle(source);
+  const height = parseFloat(style.lineHeight);
+  const top = parseFloat(style.paddingTop) + (debugLine - 1) * height;
+  if (reveal && (top < source.scrollTop || top + height > source.scrollTop + source.clientHeight)) {
+    source.scrollTop = Math.max(0, top - source.clientHeight / 3);
+  }
+  const marker = el("debug-line");
+  marker.style.height = height + "px";
+  marker.style.top = (top - source.scrollTop) + "px";
+}
+
+function showDebugLine(line) {
+  debugLine = line;
+  const marker = el("debug-line");
+  marker.hidden = line === null;
+  if (line === null) delete marker.dataset.line;
+  else { marker.dataset.line = line; positionLine(true); }
 }
 
 function cursor() {
@@ -76,8 +103,8 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { program = assemble(source.value); }
-  catch (e) { program = null; error = e.message; }
+  try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value)); }
+  catch (e) { program = sourceLineAt = null; error = e.message; }
   el("program-size").textContent = program ? `${pretty.format(program.length)} B encoded` : "Assembly error";
   el("bytecode").value = program ? hex(program).match(/.{1,64}/g)?.join("\n") || "" : "";
   info.textContent = error; info.hidden = !error;
@@ -88,7 +115,7 @@ function validate() {
   el("stream-error").textContent = streamError;
   stream.setAttribute("aria-invalid", String(Boolean(streamError)));
   el("stream-size").textContent = witness ? `${pretty.format(witness.length)} B` : "Invalid hex";
-  runButton.disabled = !program || !witness || !fixture;
+  el("debug-start").disabled = runButton.disabled = !program || !witness || !fixture;
   if (error || streamError) resultView("error", "Input error", error || streamError);
   return !runButton.disabled;
 }
@@ -100,14 +127,21 @@ function modeHelp() {
 }
 
 function edited() {
+  inspector.close();
   cancel();
   resultView("ready", "Ready to run", "Run the edited program to update the result.");
-  runButton.disabled = true;
+  el("debug-start").disabled = runButton.disabled = true;
   pendingEdit = setTimeout(validate, 100);
+}
+
+function runInput() {
+  return {program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined};
 }
 
 function run() {
   if (!fixture) return;
+  inspector.close();
+  completion.close();
   if (worker) {
     cancel(); resultView("ready", "Stopped", "Run the script to start again."); return;
   }
@@ -124,7 +158,7 @@ function run() {
     if (data.error) { resultView("error", "Interpreter error", data.error); return; }
     const r = data.result;
     if (!r.ok) {
-      const unsupported = r.reason.includes("does not supply");
+      const unsupported = r.reason.includes("unavailable");
       resultView(unsupported ? "error" : "rejected", unsupported ? "Host unavailable" : "Rejected", r.reason, r);
     } else if (r.successMarker) {
       resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
@@ -136,13 +170,16 @@ function run() {
     if (worker !== current) return;
     cancel(); resultView("error", "Interpreter error", event.message || "Could not load the worker.");
   };
-  current.postMessage({program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined});
+  current.postMessage(runInput());
 }
 
 function editorView(bytes) {
+  completion.close();
+  el("complete").disabled = bytes || source.disabled;
   el("assembly-pane").hidden = bytes; el("byte-pane").hidden = !bytes;
   el("assembly-tab").setAttribute("aria-pressed", String(!bytes)); el("byte-tab").setAttribute("aria-pressed", String(bytes));
   cursor(); syncScroll();
+  if (debugLine !== null && !bytes) positionLine(true);
 }
 
 function loadInputs(draft) {
@@ -165,8 +202,8 @@ async function loadExample(id) {
   }
   const request = ++loading;
   selected = id; fixture = null; example.value = id;
-  clearTimeout(pendingEdit); cancel();
-  runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
+  clearTimeout(pendingEdit); cancel(); inspector.close(); completion.close();
+  el("debug-start").disabled = el("complete").disabled = runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
   info.hidden = true;
   el("example-description").textContent = presets[id][0];
   resultView("loading", "Loading…", "Reading the example.");
@@ -199,7 +236,16 @@ document.addEventListener("keydown", event => {
 });
 el("assembly-tab").onclick = () => editorView(false);
 el("byte-tab").onclick = () => { if (fixture) validate(); editorView(true); };
-el("reset").onclick = () => { cancel(); drafts.delete(selected); loadInputs(null); };
+el("reset").onclick = () => { cancel(); inspector.close(); drafts.delete(selected); loadInputs(null); };
+el("debug-start").onclick = () => {
+  if (inspector.isOpen()) { inspector.close(); return; }
+  if (!fixture || !validate()) return;
+  if (worker) {
+    cancel(); resultView("ready", "Ready to run", "Run the script to verify the witness.");
+  }
+  editorView(false);
+  inspector.open(runInput(), source.value, sourceLineAt);
+};
 runButton.onclick = run;
 el("copy").onclick = async () => {
   const field = el("byte-pane").hidden ? source : el("bytecode");
@@ -227,3 +273,5 @@ example.onchange = () => {
 };
 const wanted = new URL(location.href).searchParams.get("example");
 loadExample(Object.hasOwn(presets, wanted) ? wanted : "fips");
+
+new ResizeObserver(() => { if (debugLine !== null) positionLine(true); }).observe(source);

@@ -18,6 +18,7 @@ def main():
         for name in (
             "icon.png", "index.html", "playground.html", "style.css", "playground.css",
             "site-shell.mjs", "tree.mjs", "playground.mjs", "play-worker.mjs",
+            "debugger.mjs", "completion.css", "editor/completion.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name

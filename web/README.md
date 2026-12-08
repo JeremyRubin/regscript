@@ -43,6 +43,22 @@ program reads. **Run script** or Ctrl/Command+Enter executes it in a
 local worker. The results show acceptance, instruction dispatches, hash
 work and the per-input budget. Assembly errors identify the source line.
 
+To step through a spend, select **Debug script**. The highlighted line is
+the next instruction. **Step** executes it and shows the witness cursor,
+work budget, registers and stacks. **Back** revisits the previous execution
+boundary, including earlier iterations of the same source line. **Finish**
+runs through to verification or failure. Register values expand to show
+their full hex. The stack previews start with the top value. The debugger
+replays the same C verifier in its worker when navigating, keeping memory
+bounded as loops run. Changing the assembly, stream or transaction context
+closes the session.
+
+Use **Suggestions** or **Ctrl+Space** in the assembly editor to see
+instruction forms and operands. Type a prefix, choose a match with the
+arrow keys and press **Tab** to insert it. **Escape** dismisses suggestions.
+The [SHA-256 hashlock](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock)
+is a three-instruction example to try first.
+
 **Signed example** authenticates the selected program and control block
 against the fixture's spent output. Altering the program usually fails
 that commitment check. **Local test output** builds a one-input,
@@ -62,7 +78,7 @@ transaction-wide authorization between inputs.
 With Node.js 20 or newer, run these after building.
 
 ```sh
-node --test web/editor/assembly.test.mjs
+node --test web/editor/*.test.mjs
 node web/wasm/test.mjs build/pages/wasm
 ```
 

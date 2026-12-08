@@ -64,3 +64,42 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
   #source { color: CanvasText; -webkit-text-fill-color: CanvasText; background: Canvas; }
   #highlight { display: none; }
 }
+
+.file-actions { display: flex; gap: .4rem; }
+.input-area { overflow: hidden; }
+#debug-line {
+  position: absolute; inset-inline: 0; pointer-events: none;
+  border-left: 3px solid #e6bf77; background: #344734;
+}
+.debug-card { min-width: 0; border: 1px solid var(--line); border-top: 3px solid #438462; border-radius: .75rem; background: white; padding: 1.05rem 1.2rem 1.2rem; }
+.debug-heading,.debug-controls { display: flex; align-items: center; gap: .45rem; }
+.debug-heading { justify-content: space-between; }
+#debug-close { background: transparent; border: 0; color: var(--muted); padding: .2rem .3rem; font: .85rem var(--sans); }
+.debug-card h2 { font-size: 1.45rem; letter-spacing: -.04em; margin: .45rem 0 .2rem; }
+.debug-card[data-state="accepted"] h2 { color: var(--green); }
+.debug-card[data-state="rejected"] h2,.debug-card[data-state="error"] h2 { color: #993d39; }
+.debug-card[data-state="reserved"] h2 { color: #855119; }
+#debug-location,#debug-last { color: var(--muted); font: .78rem/1.5 var(--mono); overflow-wrap: anywhere; }
+#debug-instruction { display: block; margin: .5rem 0; padding: .45rem .55rem; border-left: 3px solid #99b99f; background: #edf4ee; color: var(--ink); font: .89rem/1.45 var(--mono); overflow-wrap: anywhere; max-height: 5rem; overflow: auto; }
+#debug-help { font-size: .93rem; line-height: 1.5; color: var(--muted); }
+.debug-controls { flex-wrap: wrap; margin: .85rem 0 .45rem; }
+.debug-controls .button { padding: .38rem .7rem; font-size: .9rem; }
+.debug-controls .button:disabled { cursor: default; opacity: .45; }
+.debug-stats { margin-top: .75rem; padding: .65rem 0 .25rem; border-top: 1px solid var(--line); }
+.debug-card h3 { margin: .85rem 0 .35rem; font-size: 1rem; }
+#debug-registers { max-height: 16rem; overflow: auto; }
+.debug-cell,.debug-stack,.debug-empty { color: var(--muted); font: .82rem/1.65 var(--mono); overflow-wrap: anywhere; }
+.debug-cell { display: flex; align-items: baseline; gap: .55rem; border-bottom: 1px solid #e8eee9; padding: .19rem .15rem; }
+.debug-cell.changed { background: #eff6ed; }
+.debug-cell b { color: var(--ink); min-width: 2.1rem; }
+.debug-cell small { font: .75rem var(--mono); color: var(--muted); }
+.debug-cell summary { cursor: pointer; }
+.debug-cell code { overflow-wrap: anywhere; font: inherit; }
+.editor-actions { flex-wrap: wrap; }
+@media(max-width:550px) {
+  .editor-bar { flex-wrap: wrap; padding-inline: .65rem; }
+  .file-actions { flex-wrap: wrap; gap: .25rem; } .views button { padding-inline: .45rem; }
+  .small-action { font-size: .82rem; padding: .2rem .3rem; }
+  .editor-actions { gap: .3rem; padding-inline: .65rem; }
+  .editor-actions .button { padding-inline: .65rem; }
+}
