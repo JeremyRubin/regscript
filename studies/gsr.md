@@ -173,7 +173,7 @@ valid signature of their respective profile without an annex.
 The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies both
 committed Register Script witnesses offline. To reproduce the external
 comparison and regenerate those signatures, use Python 3.11 or later.
-From this BIPs checkout, supply a local clone
+From this repository, supply a local clone
 of the public fixture repository pinned below. The replay uses its
 unmodified reference signer, verifier and recorded GSR transaction hex.
 It prints local work and serialized sizes. GSR interpreter timings and
@@ -182,7 +182,7 @@ varops above are the upstream node's measurements.
 ```sh
 git clone https://github.com/bitcoin-gsr/shrincs-gsr.git /tmp/shrincs-gsr
 git -C /tmp/shrincs-gsr checkout 83ec6cc7f2028736796c44b8cb67019930792ebb
-python3 bip-pq-suite/demo/compare_gsr.py /tmp/shrincs-gsr
+python3 demo/compare_gsr.py /tmp/shrincs-gsr
 ```
 
 [440]: https://github.com/bitcoin/bips/blob/503939b53d032d8d623eb3367cb0aae68c481947/bip-0440.mediawiki

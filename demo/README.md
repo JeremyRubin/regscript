@@ -1,25 +1,25 @@
 # Reproducing the P2MR signature spends
 
-Run these commands from the root of the BIPs checkout. The recorded spends
+Run these commands from the root of this repository. The recorded spends
 use Python's standard library and the repository's BIP 340 reference. The
 full test suite also uses RIPEMD-160 through `hashlib`. Python 3.13 and
 3.14 have been tested. Replay runs offline using the public keys, signatures
 and fixed transaction parameters in this checkout. [Transaction fixture](fips205_spend.py)
 
 ```sh
-python3 bip-pq-suite/demo/register_stream.py --bip
-python3 bip-pq-suite/demo/compact_slh_signatures.py
-python3 bip-pq-suite/demo/compact_wots.py
-python3 bip-pq-suite/demo/p2mr_hybrid_signatures.py
-python3 bip-pq-suite/demo/wct_compact.py
-python3 bip-pq-suite/demo/wct_compact.py --radix128
-python3 bip-pq-suite/demo/wct_fast.py
-python3 bip-pq-suite/demo/wct_fast.py --cold-sign
-python3 bip-pq-suite/demo/yukon_wct.py
-python3 bip-pq-suite/demo/yukon_portable.py
-python3 bip-pq-suite/demo/yukon_register.py
-python3 bip-pq-suite/demo/layered_ring.py
-python3 bip-pq-suite/demo/finney_spend.py
+python3 demo/register_stream.py --bip
+python3 demo/compact_slh_signatures.py
+python3 demo/compact_wots.py
+python3 demo/p2mr_hybrid_signatures.py
+python3 demo/wct_compact.py
+python3 demo/wct_compact.py --radix128
+python3 demo/wct_fast.py
+python3 demo/wct_fast.py --cold-sign
+python3 demo/yukon_wct.py
+python3 demo/yukon_portable.py
+python3 demo/yukon_register.py
+python3 demo/layered_ring.py
+python3 demo/finney_spend.py
 ```
 
 | Command | What the replay checks |
@@ -38,7 +38,7 @@ python3 bip-pq-suite/demo/finney_spend.py
 | `layered_ring.py` | Replays the RING BIP's 589-byte verifier, 2,526-byte signature and 3,156-byte annex-free witness. Add `--generate` to regenerate the signed transaction. |
 | `layered_ring.py --profile two-layer` | Replays the earlier 696-byte verifier. The study also includes the three-layer `radix16` and `reference` profiles. |
 | `shrincs_spend.py` | Verifies both signed SHRINCS spending paths against the same P2MR output and checks the serialized transactions against the offline vectors. [SHRINCS BIP](../shrincs-signatures.md) |
-| `python3 -m curves.run default-p521` (from `bip-pq-suite/demo`) | Verifies the 628-WU P-521 spend on the default curve. [Named and explicit curve spends](../register-curves.md#reference-implementation-and-test-vectors) |
+| `python3 -m curves.run default-p521` (from `demo`) | Verifies the 628-WU P-521 spend on the default curve. [Named and explicit curve spends](../register-curves.md#reference-implementation-and-test-vectors) |
 | `finney_spend.py` | Rebuilds the key-specific tables and verifies a Finney-384 Schnorr self-transfer with two tagged SHA-256 challenge hashes. Add `--generate` to regenerate the signature and annex. [Signature profile and spend measurements](../studies/finney384.md) |
 
 The unpadded FIPS example should report **199 program bytes, 8,222
@@ -59,7 +59,7 @@ the current allowance. Earlier verifier layouts have their own
 ## Tests and interoperability
 
 ```sh
-python3 -m unittest discover -s bip-pq-suite/demo
+python3 -m unittest discover -s demo
 ```
 
 The tests check the hex listings in the drafts, all 512 directory
@@ -68,7 +68,7 @@ test reads the signed transaction from its draft and checks earlier-input
 authorization. [Delegation test](test_delegation.py)
 
 To run the signed timelock examples, use
-`python3 -m unittest discover -s bip-pq-suite/demo -p test_register_policy.py`.
+`python3 -m unittest discover -s demo -p test_register_policy.py`.
 The FIPS spends set an absolute block height or Unix timestamp. The
 Schnorr recovery spends set a relative delay of two blocks or two
 512-second intervals. Their recovery branch loads secp256k1 by ID,
@@ -83,7 +83,7 @@ signatures and an additional verification of NIST samples use the
 later). `openssl list -signature-algorithms` shows the available algorithms.
 Tests needing this provider report a skip when it is unavailable. The
 Python verifier still checks both NIST samples. The Schnorr tests load
-`bip-0340/reference.py` from the same checkout. [OpenSSL provider documentation](https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-SLH-DSA/) · [BIP 340 code and licenses](../../bip-0340.mediawiki#test-vectors-and-reference-code)
+the bundled BIP 340 reference implementation. [OpenSSL provider documentation](https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-SLH-DSA/) · [BIP 340 reference and license](vendor/bip-0340/README.md)
 
 The SLH-DSA verification samples come from the US National Institute of
 Standards and Technology. The fixture extracts cases 256 (invalid) and 258
@@ -106,7 +106,7 @@ revision also works. [Accepted submission](https://www.yukon.org/api/submissions
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/Layr-Labs/shrincs.golf.git /tmp/shrincs-golf-2844
 git -C /tmp/shrincs-golf-2844 checkout --detach c6b04585b21696b6c6e74b82d114a3bcd08c503d
-python3 bip-pq-suite/demo/replay_yukon_images.py --upstream /tmp/shrincs-golf-2844
+python3 demo/replay_yukon_images.py --upstream /tmp/shrincs-golf-2844
 ```
 
 The replay reconstructs the pinned images, starts each stage in fresh
@@ -138,9 +138,9 @@ hashes inside each HMAC. [Grouped WCT draft](../fast-wct-signatures.md) ·
 [Funding-key and signature tests](test_wct_fast.py)
 
 ```sh
-python3 bip-pq-suite/demo/wct_fast.py --generate > /tmp/wct_fast_spend.json
-cmp /tmp/wct_fast_spend.json bip-pq-suite/demo/vectors/wct_fast_spend.json
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_wct_fast.py'
+python3 demo/wct_fast.py --generate > /tmp/wct_fast_spend.json
+cmp /tmp/wct_fast_spend.json demo/vectors/wct_fast_spend.json
+python3 -m unittest discover -s demo -p 'test_wct_fast.py'
 ```
 
 To parallelize signing, compile the same native tree builder used by
@@ -148,11 +148,11 @@ the two-layer profile. The byte-for-byte comparison checks the native
 output against the published fixture. [Tree builder](wct_tree.c)
 
 ```sh
-cc -O3 -std=c11 -pthread bip-pq-suite/demo/wct_tree.c \
+cc -O3 -std=c11 -pthread demo/wct_tree.c \
     $(pkg-config --cflags --libs libcrypto) -o /tmp/wct_tree
-python3 bip-pq-suite/demo/wct_fast.py --tree-builder /tmp/wct_tree > /tmp/wct_fast_spend.json
-cmp /tmp/wct_fast_spend.json bip-pq-suite/demo/vectors/wct_fast_spend.json
-WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s bip-pq-suite/demo -p 'test_wct_fast.py'
+python3 demo/wct_fast.py --tree-builder /tmp/wct_tree > /tmp/wct_fast_spend.json
+cmp /tmp/wct_fast_spend.json demo/vectors/wct_fast_spend.json
+WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s demo -p 'test_wct_fast.py'
 ```
 
 ## Regenerating the two-layer WCT vector
@@ -165,13 +165,13 @@ of the published vector uses Python alone. The master secret in the fixture
 is public test data. [Tree builder](wct_tree.c) · [Signature parameters](../yukon-register-signatures.md#compact-winternitz-code-tree-profile)
 
 ```sh
-cc -O3 -std=c11 -pthread bip-pq-suite/demo/wct_tree.c \
+cc -O3 -std=c11 -pthread demo/wct_tree.c \
     $(pkg-config --cflags --libs libcrypto) -o /tmp/wct_tree
-python3 bip-pq-suite/demo/wct_compact.py --tree-builder /tmp/wct_tree > /tmp/wct_compact_spend.json
-cmp /tmp/wct_compact_spend.json bip-pq-suite/demo/vectors/wct_compact_spend.json
-python3 bip-pq-suite/demo/wct_compact.py --radix128 --tree-builder /tmp/wct_tree > /tmp/wct_compact_radix128_spend.json
-cmp /tmp/wct_compact_radix128_spend.json bip-pq-suite/demo/vectors/wct_compact_radix128_spend.json
-WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s bip-pq-suite/demo -p test_wct_compact.py
+python3 demo/wct_compact.py --tree-builder /tmp/wct_tree > /tmp/wct_compact_spend.json
+cmp /tmp/wct_compact_spend.json demo/vectors/wct_compact_spend.json
+python3 demo/wct_compact.py --radix128 --tree-builder /tmp/wct_tree > /tmp/wct_compact_radix128_spend.json
+cmp /tmp/wct_compact_radix128_spend.json demo/vectors/wct_compact_radix128_spend.json
+WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s demo -p test_wct_compact.py
 ```
 
 ## Further experiments

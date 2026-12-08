@@ -163,6 +163,6 @@ Run both calculators from the repository root with Python 3. The
 displayed logarithms are rounded after calculating the bounds.
 
 ```sh
-python3 bip-pq-suite/demo/bottom_coverage.py
-python3 bip-pq-suite/demo/graph_coverage.py
+python3 demo/bottom_coverage.py
+python3 demo/graph_coverage.py
 ```

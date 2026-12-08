@@ -26,15 +26,13 @@ Open `http://127.0.0.1:8000/`. Serving the site over HTTP lets the
 browser load the module worker and Wasm artifact. Rebuilding replaces the
 generated contents of `build/pages/`.
 
-## Publish from the new repository
+## GitHub Pages deployment
 
-Copy the contents of the proposal directory to the new repository root,
-including `.github/workflows/pages.yml`. Under **Settings → Pages →
-Build and deployment**, choose **GitHub Actions**. A push to the default
-branch or a manual run of **Proposal site** on that branch builds, tests
-and deploys the static artifact. The deployment job reports the Pages
-URL. Builds in this parent BIPs checkout do not deploy the nested
-workflow. [GitHub Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+The `Proposal site` workflow builds and tests the site on pushes.
+A successful run on the default branch deploys its artifact to GitHub
+Pages. The site uses **GitHub Actions** as its publishing source.
+[Live site](https://jeremyrubin.github.io/regscript/) ·
+[Deployment history](https://github.com/JeremyRubin/regscript/actions/workflows/pages.yml)
 
 ## Using the editor
 

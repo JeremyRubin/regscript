@@ -331,11 +331,11 @@ SLH-DSA verifier is available as an independently authorized sibling leaf.
 Run these commands from the repository root.
 
 ```sh
-python3 bip-pq-suite/demo/compact_wots.py --study
-python3 bip-pq-suite/demo/golf_wots.py
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_compact_wots.py'
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_golf_wots.py'
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_p2mr_hybrid_signatures.py'
+python3 demo/compact_wots.py --study
+python3 demo/golf_wots.py
+python3 -m unittest discover -s demo -p 'test_compact_wots.py'
+python3 -m unittest discover -s demo -p 'test_golf_wots.py'
+python3 -m unittest discover -s demo -p 'test_p2mr_hybrid_signatures.py'
 ```
 
 Replay reconstructs the funded transaction and every program byte,
@@ -345,7 +345,7 @@ the program, and checks the serialized witness hash. Entry `"14"` of
 and transaction data. The first 16 signature bytes are the accepted
 randomizer `fa2d24385558a23560ae5397f53981d5`. Replay uses those bytes
 directly. A fresh signing run samples a new one-time key and produces a
-different witness. The following invocation, from `bip-pq-suite/demo`,
+different witness. The following invocation, from `demo`,
 uses the slower pure-Python search and retains the same public recovery
 sibling. The one-time secret starts of the published spend are private.
 
@@ -364,9 +364,9 @@ libcrypto. These commands print a new signed vector and leave the
 recorded vectors available for replay.
 
 ```sh
-cc -O3 -std=c11 -pthread bip-pq-suite/demo/wots_nonce_search.c \
+cc -O3 -std=c11 -pthread demo/wots_nonce_search.c \
   $(pkg-config --cflags --libs libcrypto) -o /tmp/wots_nonce_search
-python3 bip-pq-suite/demo/golf_wots.py --sign 28 --nonce-search /tmp/wots_nonce_search
+python3 demo/golf_wots.py --sign 28 --nonce-search /tmp/wots_nonce_search
 ```
 
 The Python signer chooses a fresh private 128-bit starting value after

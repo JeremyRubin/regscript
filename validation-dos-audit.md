@@ -424,7 +424,7 @@ reconstructed root directly with the spent output. Delegation adds a
 transaction-level scan to inputs using that feature. Its cost and the
 commitment-authentication savings belong in an end-to-end comparison.
 [BIP 341 script validation](https://bips.dev/341/#script-validation-rules) ·
-[P2MR](../bip-0360.mediawiki)
+[P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 Let `P` be the number of relevant P2MR inputs and `M` the total number
 of physically supplied 32-byte Merkle siblings. Let `E_total` be the
@@ -434,7 +434,7 @@ each TapBranch takes two SHA-256 compression blocks and each TapLeaf
 takes at most `E/64 + 2` for the version, size prefix, leaf and padding.
 Thus `2M + 2P + E_total/64 <= 250,000` bounds authenticating all these
 paths once. Cache the selected leaf and use the same fold for exported
-ancestors. [P2MR](../bip-0360.mediawiki) ·
+ancestors. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation validation](scoped-authorization-delegation.md#transaction-level-validation)
 
 **A flat sighash charge relies on transaction-wide precomputation.** Share
@@ -510,7 +510,7 @@ witnesses and the earlier work tariff. These signed-input timings measure
 fixed round counts and exclude transaction parsing, UTXO access, scheduling
 and other consensus checks. Native worst-case block time and peak RSS remain
 unmeasured. Reproduce the measurements with
-`python3 bip-pq-suite/demo/time_signed_validation.py`.
+`python3 demo/time_signed_validation.py`.
 [Timing tool](demo/time_signed_validation.py)
 
 * **27-chain WOTS.** The prescribed signer uses 129 verification rounds.

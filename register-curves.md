@@ -126,7 +126,7 @@ For ID 0 this is BIP 340 verification for a 32-byte message. The wider
 challenge is a Register Script extension. For transaction authorization,
 the script selects its hash type with `SIGHASH`, passes the resulting
 32-byte digest to `BIP340SCHNORR`, and enforces the result. The
-signature consists of the fixed-width `r || s` fields. [BIP 340 verification](../bip-0340.mediawiki#verification) · [Signed Register Script example](register-script.md#transaction-signatures)
+signature consists of the fixed-width `r || s` fields. [BIP 340 verification](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki#verification) · [Signed Register Script example](register-script.md#transaction-signatures)
 
 ### Explicit point arithmetic
 
@@ -200,7 +200,7 @@ allowance requires separate consensus analysis. [Deployment](register-script.md#
 
 The default P-521 spend's 250-byte witness funds 821 units and leaves 13.
 The fixtures record the public key, signature, transaction digest, program
-and witness hashes, wtxid and work counters. From `bip-pq-suite/demo`, run
+and witness hashes, wtxid and work counters. From `demo`, run
 `python3 -B -m curves.run default-p521` to reconstruct the spend and check
 those values. The normal suite exercises registered and
 explicit loads, malformed encodings, false signatures and work exhaustion.

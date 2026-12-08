@@ -89,7 +89,7 @@ commitment embedded as its final literal. The compact WCT program instead
 embeds the seed and 16-byte root as specified below. Use a positive-depth
 control path and the Register Script witness format. Under the BIP 360
 text in this checkout a depth-zero path succeeds before leaf execution.
-[Host spending rules](../bip-0360.mediawiki) · [Register leaf](register-script.md#entry-and-exit)
+[Host spending rules](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Register leaf](register-script.md#entry-and-exit)
 
 Let `M` be the 32-byte output of `SIGHASH 0` at site `0xffffffff`
 for the executing program and current transaction, including any annex.
@@ -730,13 +730,13 @@ Compact WCT accepts `--tree-builder PATH` for fresh key and signature
 generation using the native builder. [Build and regeneration instructions](demo/README.md#regenerating-the-two-layer-wct-vector)
 
 ```sh
-python3 bip-pq-suite/demo/wct_compact.py
-python3 bip-pq-suite/demo/wct_compact.py --radix128
-python3 bip-pq-suite/demo/yukon_wct.py
-python3 bip-pq-suite/demo/yukon_portable.py
-python3 bip-pq-suite/demo/yukon_register.py
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_yukon*.py'
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_wct_compact.py'
+python3 demo/wct_compact.py
+python3 demo/wct_compact.py --radix128
+python3 demo/yukon_wct.py
+python3 demo/yukon_portable.py
+python3 demo/yukon_register.py
+python3 -m unittest discover -s demo -p 'test_yukon*.py'
+python3 -m unittest discover -s demo -p 'test_wct_compact.py'
 ```
 
 ## Acknowledgments

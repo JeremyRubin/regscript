@@ -62,7 +62,7 @@ scriptPubKey  = 52 20 || root
 
 The output tree consists of these two leaves. For a spend selecting one
 leaf, the control block is the single byte `v | 1` followed by the
-32-byte hash of the other leaf. [BIP 360](../bip-0360.mediawiki)
+32-byte hash of the other leaf. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ### Encoded programs
 
@@ -190,7 +190,7 @@ and each set bit in the eight-bit leaf index. The stateless bound is
 hypertree layer. Each bound covers every valid signature for its branch. [Work derivation](studies/gsr.md#language-and-cost-model) ·
 [Register Script tariff](register-script.md#work-accounting)
 
-Run `python3 bip-pq-suite/demo/shrincs_spend.py` from the repository
+Run `python3 demo/shrincs_spend.py` from the repository
 root to verify both transactions offline. The comparison replay also
 regenerates both signatures with the pinned upstream reference signer
 and checks them byte for byte. [Offline replay](demo/shrincs_spend.py) ·

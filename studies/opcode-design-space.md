@@ -79,7 +79,7 @@ The indexed operations enforce chain steps and sibling order.
 | `OP_CAT` plus a larger element limit | Assemble raw preimages for ordinary `OP_SHA256` | Could build the 646-byte `T_35` message, but adds general concatenation and a separate limit change |
 | `OP_LEFT`, `OP_RIGHT`, or `OP_SUBSTR` | Select ranges of existing byte strings | Helps parsing; alone it cannot assemble FIPS hash preimages |
 | Streaming SHA256 state | Hash successive items across calls | Covers long preimages but needs a specified state lifetime, byte cap, and resource rule |
-| [`OP_PAIRCOMMIT`](../../bip-0442.md) | Tagged, length-framed pair commitment | Useful for Merkle commitments; its digest differs from FIPS's raw SHA256 |
+| [`OP_PAIRCOMMIT`](https://github.com/bitcoin/bips/blob/master/bip-0442.md) | Tagged, length-framed pair commitment | Useful for Merkle commitments; its digest differs from FIPS's raw SHA256 |
 | Fixed node hash, challenge parser, or unaddressed hash-chain opcode | Fuse part of one hash-based scheme | Hard to reuse; fixed framing or absent addresses does not reproduce FIPS SHA2-128s |
 | `OP_BYTEPACKVERIFY` | Compare separately supplied numeric bytes with a packed value | Can bind supplied bytes, but does not build FIPS preimages or replace changing address checks |
 | Dedicated SLH-DSA-SHA2-128s verifier opcode | Verify the full FIPS signature internally | Much smaller Script and witness; adds a scheme-specific consensus verifier |

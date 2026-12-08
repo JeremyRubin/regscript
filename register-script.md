@@ -49,7 +49,7 @@ instruction. Under the BIP 360 text in this repository, an authenticated
 depth-zero path succeeds before leaf execution. A wallet depending on
 register validation must use a positive-depth path. The separate
 delegation draft assumes a change to the host's depth-zero rule and
-uses a tapscript source in its depth-zero example. [BIP 360](../bip-0360.mediawiki) ·
+uses a tapscript source in its depth-zero example. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation applicability](scoped-authorization-delegation.md#applicability)
 
 After annex removal, the witness must contain exactly three elements.
@@ -298,7 +298,7 @@ preserve the input length. All five instructions operate directly on
 the raw bytes, including empty strings and values up to 520 bytes.
 For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 `AND(f0 0f 00, 33)` returns `30 00 00`.
-[BIP 441 bitwise operations](../bip-0441.mediawiki#bit-operation-opcodes) ·
+[BIP 441 bitwise operations](https://github.com/bitcoin/bips/blob/master/bip-0441.mediawiki#bit-operation-opcodes) ·
 [GSR extended primitives](https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-extended-primitives.md)
 
 **Multiplication.** The five bytes of `MUL` are `0xb0 | low`, `20`,
@@ -347,8 +347,8 @@ can first be mined at height 900,001. Absolute time locks use the median
 time past of the block preceding the candidate block. Relative time
 locks measure from the median time past of the block preceding the spent
 output's confirmation to that of the block preceding the candidate block.
-[BIP 65](../bip-0065.mediawiki) · [BIP 68](../bip-0068.mediawiki) ·
-[BIP 113](../bip-0113.mediawiki)
+[BIP 65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) · [BIP 68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki) ·
+[BIP 113](https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki)
 
 Operation numbers `1e` and `1f` are reserved for future timelock
 rules that a soft fork may impose. When executed, `b0 1e xx` and
@@ -377,7 +377,7 @@ A SINGLE type without a corresponding output fails. The initial site is
 `0xffffffff`. The most recently executed `SIGSITE` continues to apply
 after its enclosing loop or branch exits. Validators may cache digests
 by input, site and hash type. Charging is independent of cache hits.
-[BIP 341](../bip-0341.mediawiki)
+[BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -507,13 +507,13 @@ Reserving each unused operation number lets future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every
 byte value in literal data. Wallets should omit `SUCCESS` instructions from
 every branch of a tree they fund until the rules they rely on activate.
-[BIP 342 upgrade mechanism](../bip-0342.mediawiki#specification)
+[BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
 Encoding the mode in the operation number commits each timelock to its
 clock and unit even when the amount comes from the witness. Wallets must
 still account for the single `nLockTime` per transaction and `nSequence`
 per input when combining spending conditions.
-[Miniscript timelock type mixing](../bip-0379.md#timelock-type-mixing)
+[Miniscript timelock type mixing](https://github.com/bitcoin/bips/blob/master/bip-0379.md#timelock-type-mixing)
 
 ## Backward Compatibility and Deployment
 
@@ -575,7 +575,7 @@ These scan vectors assume an authenticated positive-depth leaf and one empty str
 | `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
 
 From the repository root, replay the 199-byte verifier with
-`python3 bip-pq-suite/demo/register_stream.py --bip`. Its unpadded
+`python3 demo/register_stream.py --bip`. Its unpadded
 signed example uses an 8,222-byte input witness. Its 871 instructions
 spend 5,880 units, leaving 2,913. The original signed example retains
 its annex and spends 5,868 units under this tariff.
@@ -639,7 +639,7 @@ A range `lo ≤ x < hi` combines `NOT(x < lo)` and `x < hi` with
 indexed on the result stack with `PEEK` or `TAKE`, or saved and
 restored with `TOALT` and `FROMALT`. Descriptor translation, witness
 synthesis and Miniscript type and satisfaction analysis remain
-compiler work. [Miniscript policy fragments](../bip-0379.md#translation-table)
+compiler work. [Miniscript policy fragments](https://github.com/bitcoin/bips/blob/master/bip-0379.md#translation-table)
 
 Run the signed spends from the repository root with
-`python3 -m unittest discover -s bip-pq-suite/demo -p test_register_policy.py`.
+`python3 -m unittest discover -s demo -p test_register_policy.py`.

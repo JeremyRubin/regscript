@@ -274,11 +274,11 @@ Run from the repository root. The signing options use OpenSSL for
 fresh comparisons.
 
 ```sh
-python3 bip-pq-suite/demo/register_stream.py --per-page
-python3 bip-pq-suite/demo/register_stream.py --map
-python3 bip-pq-suite/demo/reg_scalar_trial.py
-python3 bip-pq-suite/demo/register_stream.py --stack
-python3 bip-pq-suite/demo/register_stream.py --sign-stack
-python3 bip-pq-suite/demo/compare_vectorization.py
-python3 bip-pq-suite/demo/compare_vectorization.py --sign
+python3 demo/register_stream.py --per-page
+python3 demo/register_stream.py --map
+python3 demo/reg_scalar_trial.py
+python3 demo/register_stream.py --stack
+python3 demo/register_stream.py --sign-stack
+python3 demo/compare_vectorization.py
+python3 demo/compare_vectorization.py --sign
 ```

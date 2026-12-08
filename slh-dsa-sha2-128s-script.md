@@ -51,7 +51,7 @@ The register leaf's version
 `0xe8` is provisional. With that version the TapLeaf hash is
 `TaggedHash("TapLeaf", 0xe8 || 0xc7 || program)`, where `0xc7` is the
 CompactSize encoding of 199. Place the leaf at depth 1 through 128 in
-the P2MR tree. [BIP 360](../bip-0360.mediawiki)
+the P2MR tree. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ### Script
 
@@ -128,7 +128,7 @@ Sign the 32-byte digest `d` with the FIPS 205 Pure interface and context
 `d = TaggedHash("TapSighash", 0x00 || SigMsg(0x00, 1) || TapLeafHash || 0x00 || 0xffffffff)`.
 The extension commits to this leaf, uses key version zero and sets the
 code-separator position to its default. Choose any annex before signing.
-[BIP 341](../bip-0341.mediawiki#common-signature-message) · [BIP 342](../bip-0342.mediawiki#signature-validation)
+[BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#common-signature-message) · [BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#signature-validation)
 
 Serialize `seedpad || header || signature` as one 7,984-byte
 witness item. Append the 199-byte program,

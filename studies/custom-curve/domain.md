@@ -14,6 +14,6 @@ From the repository root, regenerate both descriptors and compare them
 with the bytes used by the signed fixtures. [Encoded domains](../../demo/curves/domains.json)
 
 ```sh
-cd bip-pq-suite/demo
+cd demo
 python3 -B -m curves.generate_domains | cmp - curves/domains.json
 ```

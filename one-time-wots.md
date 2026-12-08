@@ -205,7 +205,7 @@ The transaction digest is
 The witness serializes to 580 bytes with SHA-256 digest
 `22900d0adbc049a969eecd4ce55a8d4271d695cd61995b29e0b3f450572caca0`.
 
-Run `python3 bip-pq-suite/demo/compact_wots.py` from the repository
+Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in
 memory for the lifetime of one process. Wallets implementing this
 draft need durable retirement across restarts.

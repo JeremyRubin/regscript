@@ -37,7 +37,7 @@ and a 65-byte P2TR control block with a one-byte length. The item count
 still fits in one byte. GreatRSI takes the digest as a CLI argument.
 The local rows execute against a constructed P2MR transaction and use
 33-byte depth-one control blocks. [GreatRSI CLI and serialization][cli] ·
-[BIP 341](../../bip-0341.mediawiki#script-validation-rules) ·
+[BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#script-validation-rules) ·
 [One-time signed vectors](../demo/vectors/compact_wots_spends.json)
 
 **Holding the signature size fixed** takes the witness from 22,474 to

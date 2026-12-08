@@ -173,5 +173,5 @@ sign from the public fixture secret and calculate the annex again. Add
 `--generate --window-bits 8` to reproduce the eight-bit comparison.
 
 ```sh
-python3 -B bip-pq-suite/demo/finney_spend.py
+python3 -B demo/finney_spend.py
 ```

@@ -13,10 +13,10 @@ Build the core archive and the optional runner object from the repository
 root. Link the object before the archive when building an application.
 
 ```sh
-make -C bip-pq-suite/interpreter hash-cells
-cc -I bip-pq-suite/interpreter app.c \
-    bip-pq-suite/interpreter/build/hash_cells.o \
-    bip-pq-suite/interpreter/build/libregister_script.a -o app
+make -C interpreter hash-cells
+cc -I interpreter app.c \
+    interpreter/build/hash_cells.o \
+    interpreter/build/libregister_script.a -o app
 ```
 
 Include `hash_cells.h` and supply an `RsCellStore` with synchronous
@@ -97,7 +97,7 @@ runs the signed fixtures and the rest of the suite with no reserved stack
 cells and a private temporary directory for external values.
 
 ```sh
-make -C bip-pq-suite/interpreter check CONFORMANCE_FLAGS='--off-device --prealloc 0'
+make -C interpreter check CONFORMANCE_FLAGS='--off-device --prealloc 0'
 ```
 
 Use the same flags with `check-native` to exercise native cryptography.

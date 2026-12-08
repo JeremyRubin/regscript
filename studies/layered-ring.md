@@ -71,9 +71,9 @@ trees are 983,040 for the public root and 2,949,120 for rebuilding
 all three trees. These exact counts exclude PRFs, Merkle hashes,
 Winternitz openings, counter searches and the bottom ring.
 
-Replay the draft with `python3 bip-pq-suite/demo/layered_ring.py`.
+Replay the draft with `python3 demo/layered_ring.py`.
 Replay the three-layer study spend from the repository root with
-`python3 bip-pq-suite/demo/layered_ring.py --profile radix16`. Select
+`python3 demo/layered_ring.py --profile radix16`. Select
 `--profile two-layer` for the earlier 696-byte program. Adding
 `--generate` derives the public root and signs the example using the
 deterministic test key. [Signed three-layer spend](../demo/vectors/studies/layered_ring_radix16_spend.json) · [Signed two-layer spend](../demo/vectors/studies/layered_ring_two_layer_spend.json) · [Verifier](../demo/layered_ring_program.py) ·
@@ -134,7 +134,7 @@ examples below follow different routes.
 
 The second spend includes a 1,411-byte annex and finishes with 1,032 work
 units available. Replay the published vector with
-`python3 bip-pq-suite/demo/layered_ring.py --profile reference` or add `--generate` to
+`python3 demo/layered_ring.py --profile reference` or add `--generate` to
 derive the key, sign the transaction and emit the complete vector.
 [Program](../demo/layered_ring_program.py) · [Signer](../demo/layered_ring_signer.py) ·
 [Signed P2MR spend](../demo/vectors/studies/layered_ring_spend.json)

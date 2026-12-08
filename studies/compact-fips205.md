@@ -174,7 +174,7 @@ executing bounded loops over registers. It needs its own interpreter.
 [Register program, signed spend and work bounds](register-leaf-experiment.md)
 
 ```sh
-python3 -m unittest discover -s bip-pq-suite/demo -p 'test_*.py'
-python3 bip-pq-suite/demo/compare_fips205.py
-python3 bip-pq-suite/demo/compare_compression.py --sign
+python3 -m unittest discover -s demo -p 'test_*.py'
+python3 demo/compare_fips205.py
+python3 demo/compare_compression.py --sign
 ```

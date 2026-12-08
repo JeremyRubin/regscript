@@ -320,7 +320,7 @@ and truncated hash across all keys and addresses.
 Spending through this template requires activation of P2MR and Register
 Script. The leaf version and resource tariff used by this draft are
 provisional. This application introduces a signature format and an
-ordinary program for that leaf version. [BIP 360](../bip-0360.mediawiki) ·
+ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Register Script](register-script.md)
 
 ## Test Vector and Reference Implementation
@@ -340,7 +340,7 @@ The second upper counter is 1,336. The route wraps 23 times and has
 no zero-index parent. Verification costs 3,137 units. The wtxid is
 `2dffff91cbf5e6943eca06aaf3d3f3d2fdd1d429fe4bf978c25100c6fafb301b`.
 
-Run `python3 bip-pq-suite/demo/layered_ring.py --profile bip` from
+Run `python3 demo/layered_ring.py --profile bip` from
 the repository root to replay the signed spend. Add `--generate` to
 derive the test public root and regenerate the signature and transaction.
 [Signed vector](demo/vectors/layered_ring_spend.json) ·

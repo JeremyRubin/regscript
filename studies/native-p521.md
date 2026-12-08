@@ -81,7 +81,7 @@ through `pkg-config`. The field benchmark also checks each arithmetic
 implementation before timing it.
 
 ```sh
-dir=bip-pq-suite/studies/finney-modular
+dir=studies/finney-modular
 cc -std=c11 -O3 "$dir/bench_p521.c" $(pkg-config --cflags --libs libcrypto) -o /tmp/bench-p521
 cc -std=c11 -O3 "$dir/verify_curves.c" $(pkg-config --cflags --libs libcrypto) -o /tmp/verify-curves
 /tmp/bench-p521
@@ -96,7 +96,7 @@ import json
 import subprocess
 from pathlib import Path
 
-receipts = json.loads(Path("bip-pq-suite/studies/finney-modular/receipts.json").read_text())
+receipts = json.loads(Path("studies/finney-modular/receipts.json").read_text())
 
 def verify(mode, record, *options):
     fields = [record[key] for key in ("public_key", "sighash", "signature")]

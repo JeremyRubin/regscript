@@ -149,7 +149,7 @@ From the repository root, run the signed replays, matched limb products
 and signed Finney compiler comparison. All three run offline.
 
 ```sh
-python3 -B bip-pq-suite/studies/arithmetic/profile_spends.py
-python3 -B bip-pq-suite/studies/arithmetic/field_cost.py --time
-python3 -B bip-pq-suite/studies/arithmetic/finney_encoding.py
+python3 -B studies/arithmetic/profile_spends.py
+python3 -B studies/arithmetic/field_cost.py --time
+python3 -B studies/arithmetic/finney_encoding.py
 ```

@@ -12,8 +12,8 @@ primitives enter through a per-input `RsVerifier`.
 Build the library and run the conformance suite from the repository root.
 
 ```sh
-make -C bip-pq-suite/interpreter
-make -C bip-pq-suite/interpreter check
+make -C interpreter
+make -C interpreter check
 ```
 
 The first command builds the in-memory library `build/libregister_script.a`.
@@ -28,7 +28,7 @@ To exercise the supplied cryptographic backends, install OpenSSL libcrypto,
 libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with native cryptography.
 
 ```sh
-make -C bip-pq-suite/interpreter check-native
+make -C interpreter check-native
 ```
 
 A host that keeps cell payloads off device can link the optional

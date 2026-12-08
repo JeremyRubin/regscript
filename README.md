@@ -14,8 +14,9 @@ review. Their leaf versions and resource prices are provisional.
 
 The proposal site explains all eleven drafts and lets readers edit Register
 Script assembly, inspect bytecode and replay signed examples in a local
-WebAssembly interpreter. Run `python3 -B web/build.py` from this directory
-to build the static site. [Preview and GitHub Pages setup](web/README.md)
+WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io/regscript/) ·
+[Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
+[Build the site locally](web/README.md)
 
 ## Standard FIPS-205 spend
 

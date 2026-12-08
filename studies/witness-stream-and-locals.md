@@ -119,7 +119,7 @@ Run from the repository root. The first two commands replay frozen
 signatures with Python. The third requires OpenSSL with SHA2-128s.
 
 ```sh
-python3 bip-pq-suite/demo/compare_hybrid.py
-python3 bip-pq-suite/demo/register_stream.py --stream
-python3 bip-pq-suite/demo/compare_hybrid.py --sign-funded
+python3 demo/compare_hybrid.py
+python3 demo/register_stream.py --stream
+python3 demo/compare_hybrid.py --sign-funded
 ```

@@ -44,7 +44,7 @@ spending rules for its leaf version, including at depth zero. The BIP
 360 text in this checkout still grants unconditional success at depth
 zero. Applying the rules below with that earlier behavior would let an
 unsigned depth-zero copy of a signing leaf authorize a delegation.
-[BIP 360](../bip-0360.mediawiki) · [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 Use a distinct even P2MR leaf version, here called `V_DELEGATION`.
 Its numeric assignment and activation are open. The signature
@@ -68,7 +68,7 @@ k[d+1] = TaggedHash("TapBranch", min(k[d], e[d]) || max(k[d], e[d]))
 Compare hashes in unsigned lexicographic order. Require `k[m]` to equal
 the 32-byte P2MR witness program of the spent output. Only `k[0] … k[m]`
 are on the selected path. Merely revealing a sibling `e[d]` does not
-export that sibling. [P2MR spending rules](../bip-0360.mediawiki)
+export that sibling. [P2MR spending rules](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ### Delegation leaf and witness
 
@@ -231,7 +231,7 @@ conditions each input must independently enforce. `SIGHASH_DEFAULT`
 binds all input outpoints, amounts, spent scriptPubKeys, sequences and
 all outputs. `ANYONECANPAY` can leave other inputs unbound, and
 `NONE` or `SINGLE` can leave outputs unbound. Consensus does not infer
-the intended authorization policy from a signature. [BIP 341](../bip-0341.mediawiki)
+the intended authorization policy from a signature. [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
 
 **Wallets and light clients.** A single one-time signature can cover a
 group of inputs when its digest commits to the intended transaction.
@@ -325,7 +325,7 @@ transaction validation are the host's responsibility. The regression
 test decodes the signed transaction directly from this draft, checks
 its source against the BIP 340 verifier, and exercises the scope and
 witness cases above. Run from the repository root with
-`python3 -m unittest discover -s bip-pq-suite/demo -p test_delegation.py`.
+`python3 -m unittest discover -s demo -p test_delegation.py`.
 A full-node integration and worst-case measurements of the validation
 pass remain open. [Reference model](demo/delegation.py) ·
 [Signed vector and scope tests](demo/test_delegation.py)

@@ -99,7 +99,7 @@ accounting. Pass `--generate` to sign again. The curve tests run under
 the ordinary demo test discovery. [Fixture runner](../../demo/curves/run.py)
 
 ```sh
-cd bip-pq-suite/demo
+cd demo
 python3 -B -m curves.run default-p521
 python3 -B -m curves.run named-secp256k1
 python3 -B -m curves.run finney384

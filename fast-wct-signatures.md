@@ -66,7 +66,7 @@ top tree for layer two and tree index zero as specified below.
 The public verification key is `pk = h(7 || s || top_root)`.
 Place `pk` in the program before funding. Use a positive-depth
 Register Script leaf so validation authenticates and executes this
-program. [P2MR](../bip-0360.mediawiki) · [Register leaf entry](register-script.md#entry-and-exit)
+program. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Register leaf entry](register-script.md#entry-and-exit)
 
 The message `M` is the 32-byte output of Register Script `SIGHASH 0`
 at signature site `0xffffffff` for the spending transaction and
@@ -445,10 +445,10 @@ is 3,848 bytes, 4,130 weight units or 1,033 vB. Its wtxid is
 `62f8ee99567dcbeaf5f2348f5ebe31d4e813314582015c9474172a8c04578469`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
 
 ```sh
-python3 bip-pq-suite/demo/wct_fast.py
-python3 bip-pq-suite/demo/wct_fast.py --generate
-python3 bip-pq-suite/demo/wct_fast.py --cold-sign
-python3 bip-pq-suite/demo/wct_fast.py --cold-sign --generate
+python3 demo/wct_fast.py
+python3 demo/wct_fast.py --generate
+python3 demo/wct_fast.py --cold-sign
+python3 demo/wct_fast.py --cold-sign --generate
 ```
 
 The optional native tree builder derives the same signed bytes from the

@@ -64,7 +64,7 @@ descriptor may store both scripts, or the FIPS public key, the one-time
 public commitment and their template versions. A fallback-only recovery
 record can instead retain `w` with the FIPS key and template. The output
 root alone does not supply the sibling hash needed to spend it.
-[BIP 360](../bip-0360.mediawiki)
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ### Input witness
 
@@ -81,8 +81,8 @@ The selected TapLeaf hash enters the signature message, and the default
 sighash commits to the spent scriptPubKeys. The two branches therefore
 sign different messages even on the same unsigned transaction. No
 branch-selector byte or additional signature format is needed.
-[BIP 341 signature message](../bip-0341.mediawiki#common-signature-message) ·
-[BIP 342 extension](../bip-0342.mediawiki#signature-validation)
+[BIP 341 signature message](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#common-signature-message) ·
+[BIP 342 extension](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#signature-validation)
 
 ### One-time signing state
 
