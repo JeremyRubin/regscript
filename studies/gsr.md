@@ -106,7 +106,7 @@ byte. On the current VM one four-byte `SLICE`, `BYTEREV` and a `JOIN`
 appending `00` produce the same Script number in **12 program
 bytes and three instructions**, down from 24 bytes and five instructions
 for that conversion. [Finney limb decoder](../demo/finney_mul.py) ·
-[Register byte operations](../register-script.md#policy-instructions)
+[Register byte operations](../register-script.md#byte-strings-and-bitwise-operations)
 
 The cost difference is visible on SHRINCS itself. GSR expands its
 336-byte stateful and 514-byte stateless leaves to 8,279 and 38,462

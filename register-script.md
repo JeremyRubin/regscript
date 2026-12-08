@@ -85,10 +85,16 @@ authorization predicate must enforce it, for example with `VERIFY`.
 The high nibble of the first byte selects an instruction family. The low
 nibble names a destination, except where specified otherwise. Destinations
 `0` through `e` select the corresponding register and `f` pushes a result.
-In the tables, codes are hexadecimal. Each operand occupies one byte
-unless designated as a byte string, CompactSize or vector. CompactSize
-always uses its shortest encoding. Operands and nested code ranges must
-fit inside their immediately enclosing program or body.
+In the instruction tables, `?` denotes the low nibble of the first
+byte and the other digits are hexadecimal. When a row lists several
+encodings, they correspond to the instructions in the order shown.
+Family `b` uses a second byte to select an operation. Its effect-only
+instructions use destination zero. Their encodings with nonzero
+destinations are `SUCCESS` markers. Instructions that return a byte
+string write it to the selected destination. Each operand occupies one
+byte unless designated as a byte string, CompactSize or vector.
+CompactSize always uses its shortest encoding. Operands and nested
+code ranges must fit inside their immediately enclosing program or body.
 
 A scalar source is a one-byte selector.
 
@@ -128,16 +134,16 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` (`POLICY`) | `10`, `21–22`, or `2a–ff` | 217 policy operation numbers, each with all 16 destination encodings |
-| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of effect-only policy operations |
+| `b0–bf` | `10`, `21–22`, or `2a–ff` | 217 operation bytes, each with all 16 destination encodings |
+| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of effect-only operations |
 
 On reading a complete marker, stop scanning immediately. The remaining
 bytes may have any value. No instructions execute, and the normal exit
-checks do not apply. An unassigned curve ID in `b0 23 00 CompactSize(id)` is also a complete
-marker, including in an unselected body. A nonzero width after `b0 23`
-frames exactly six fields of that width as data. A lone `POLICY`
-header at the end of its code body fails because its operation byte is
-missing.
+checks do not apply. An unassigned curve ID in `b0 23 00 CompactSize(id)`
+is also a complete marker, including in an unselected body. A nonzero
+width after `b0 23` frames exactly six fields of that width as data. If
+a family `b` header is the final byte of a code body, the missing
+operation byte causes the scan to fail.
 
 For every preceding instruction, use its wire layout in the tables
 below to locate the next boundary. Consume fixed-width operands, vector
@@ -160,36 +166,146 @@ the scan consumes it as an operand. The scan checks framing. Operand
 values, register and stack contents, witness reads, and other execution
 requirements are checked only when an instruction executes.
 
-### Base instructions
+### Instructions
 
-In this table, `src`, `high`, `low`, `prefix`, `index`, and `state` are
-scalar sources. `CHAIN start` is also a scalar source. `PATH node` and
-`VERIFY_EQUAL rhs` accept the special selector described in their
-definitions. Counts, flags, bit widths and other fixed parameters are
-unsigned immediate bytes.
+[Constants and witness reads](#constants-and-witness-reads) ·
+[Control flow](#control-flow) · [Registers and stacks](#registers-and-stacks) ·
+[Byte strings and bitwise operations](#byte-strings-and-bitwise-operations) ·
+[Arithmetic and comparisons](#arithmetic-and-comparisons) ·
+[Hashing and Merkle paths](#hashing-and-merkle-paths) ·
+[Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
 
-| Family | Instruction and operands in wire order | Execution |
+Unless specified otherwise, `a`, `b`, `src`, `i`, `prefix`, `index`,
+`state`, `condition`, `key`, `signature` and `message` are scalar
+sources. The `high` and `low` operands of `JOIN_BITS`
+and the `start` operand of `CHAIN` are also scalar sources. Counts,
+flags, bit widths and other fixed parameters are unsigned immediate
+bytes unless specified otherwise.
+
+#### Constants and witness reads
+
+| Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `0` | `READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
-| `1` | `HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `3` | `SLICE flags start length out` | Use bits 0–5 of `flags` as a scalar selector. If bit 6 is set, add the innermost loop ordinal times `length` to `start`. Bit 7 selects byte units when set and bit units otherwise. Extract the unsigned field at `start` with the given `length`, in those units, and return it in `out` big-endian bytes. Require that the range fits the source, `out ≥ 1`, and the field width fits `out`. |
-| `4` | `JOIN_BITS high low shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
-| `5` | `REPEAT count length body` | Low nibble must be zero. Require `2 ≤ count ≤ 255`, nonzero `length`, and exactly that many bytes for the body. Execute it `count` times with successive ordinals starting at zero. At most four loops may be active. On return the enclosing ordinal applies again. |
-| `6` | `JOIN vector` | Return the concatenated segments. Require at most 520 output bytes. |
-| `7` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
-| `9` | `DIGITS src offset width count` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
-| `a` | `SUM_ABS src pivot out` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
-| `b` | `POLICY operation ...` | Execute the selected policy instruction below. |
-| `c` | `VERIFY_EQUAL rhs` | The low nibble selects the left register and must be in `0–e`. Compare with scalar source `rhs`. If `rhs = ff`, instead read a one-byte length and that many inline literal bytes. Fail on inequality. |
-| `d` | `SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
-| `e` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
+| `b? 00` | `CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
+| `0?` | `READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
+| `b? 01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
 
-Families `2`, `8` and `f`, headers `51–5f`, and header `cf` are
-reserved for `SUCCESS` as specified above. An instruction that produces
-a byte string writes it to the selected destination. `VERIFY_EQUAL`
-and `REPEAT` produce no value.
+#### Control flow
 
-### Addressed hashing
+| Encoding | Instruction and operands in wire order | Execution |
+| --- | --- | --- |
+| `b0 14` | `IF condition t f true_body false_body` | Read CompactSize lengths `t` and `f`, then the two bodies occupying exactly those lengths. Execute the first for the single byte `01`, the second for the empty string. Any other condition fails. |
+| `50` | `REPEAT count length body` | Require `2 ≤ count ≤ 255`, nonzero `length`, and exactly that many bytes for the body. Execute it `count` times with successive ordinals starting at zero. At most four loops may be active. On return the enclosing ordinal applies again. |
+| `b0 13` | `VERIFY a` | Fail if boolean conversion returns false. |
+
+Both ranges of an `IF` must fit even when one will be skipped. Only the
+selected body executes. Empty bodies are permitted. On completion,
+execution continues immediately after both bodies. At most 32
+conditionals may be active, independently of the loop limit.
+
+`REPEAT` and `VERIFY` write no result. To branch on a byte string,
+use `TRUTH` to get the canonical boolean required by `IF`.
+
+#### Registers and stacks
+
+| Encoding | Instruction and operands in wire order | Execution |
+| --- | --- | --- |
+| `b? 15` | `MOVE a` | Return a copy of the value. |
+| `b? 16` | `DEPTH` | Return the number of result-stack entries as a Script number. |
+| `b? 17`, `b? 18` | `PEEK i`, `TAKE i` | Return the result-stack value at numerical depth `i`, with zero at the top. Require `0 ≤ i < DEPTH`. `TAKE` removes the entry. |
+| `b0 19` | `TOALT a` | Push the value on the alternate stack. |
+| `b? 1a` | `FROMALT` | Remove and return the top value of the alternate stack. |
+
+#### Byte strings and bitwise operations
+
+| Encoding | Instruction and operands in wire order | Execution |
+| --- | --- | --- |
+| `b? 0b` | `SIZE a` | Return the byte length as a Script number. |
+| `6?` | `JOIN vector` | Return the concatenated segments. Require at most 520 output bytes. |
+| `3?` | `SLICE flags start length out` | Use bits 0–5 of `flags` as a scalar selector. If bit 6 is set, add the innermost loop ordinal times `length` to `start`. Bit 7 selects byte units when set and bit units otherwise. Extract the unsigned field at `start` with the given `length`, in those units, and return it in `out` big-endian bytes. Require that the range fits the source, `out ≥ 1`, and the field width fits `out`. |
+| `4?` | `JOIN_BITS high low shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
+| `9?` | `DIGITS src offset width count` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
+| `b? 29` | `BYTEREV a` | Reverse the order of bytes in `a`, preserving the bit order within each byte. |
+| `b? 25`, `b? 26`, `b? 27` | `XOR a b`, `AND a b`, `OR a b` | Apply the named bitwise operation to each pair of corresponding bytes as specified below. |
+| `b? 28` | `INVERT a` | Return each byte of `a` XORed with `ff`, in order. |
+| `b? 02` | `EQUAL a b` | Return byte-string equality. |
+| `c?` | `VERIFY_EQUAL rhs` | The low nibble selects the left register and must be in `0–e`. Compare with scalar source `rhs`. If `rhs = ff`, instead read a one-byte length and that many inline literal bytes. Fail on inequality. |
+
+`XOR`, `AND` and `OR` align their inputs at byte zero.
+Let `n = max(len(a), len(b))`. For each position `i` from zero to
+`n − 1`, use `00` for a missing input byte. The result has exactly
+`n` bytes, including any trailing zeroes. `INVERT` and `BYTEREV`
+preserve the input length. All five instructions operate directly on
+the raw bytes, including empty strings and values up to 520 bytes.
+For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
+`AND(f0 0f 00, 33)` returns `30 00 00`.
+[BIP 441 bitwise operations](https://github.com/bitcoin/bips/blob/master/bip-0441.mediawiki#bit-operation-opcodes) ·
+[GSR extended primitives](https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-extended-primitives.md)
+
+`VERIFY_EQUAL` writes no result.
+
+#### Arithmetic and comparisons
+
+`ADD`, `SUB`, `MUL`, `NUMEQUAL`, `LT`, `PEEK` and `TAKE` decode
+integer operands as Bitcoin Script numbers (little-endian signed
+magnitude, with the sign bit in the final byte). Fail if the encoding
+exceeds nine bytes or the decoded value is outside $[-2^{63},2^{63}-1]$.
+Nonminimal encodings and negative zero are accepted. Numeric results
+use the minimal Script number encoding, including the empty string for
+zero. The nine-byte encoding of $-2^{63}$ is `00 00 00 00 00 00 00 80 80`.
+
+For an integer $x$, let `word(x)` be its least nonnegative residue modulo
+$2^{64}$. To return a word $w$, encode $w$ if $w<2^{63}$, or
+$w-2^{64}$ otherwise, as a minimal Script number. The word is an
+intermediate arithmetic value. `JOIN_BITS` reads unsigned big-endian
+fields and `DIGITS` reads bits starting at the most significant bit.
+Both consume the actual register bytes. Comparisons by `LT` and
+`NUMEQUAL` use decoded signed values.
+
+Boolean conversion regards the empty string, all-zero strings and
+strings of zero bytes followed by `80` as false. All other strings are
+true. Boolean results are the empty string or the single byte `01`.
+
+| Encoding | Instruction and operands in wire order | Execution |
+| --- | --- | --- |
+| `b? 03` | `TRUTH a` | Return the boolean conversion of `a`. |
+| `b? 08`, `b? 09`, `b? 0a` | `BOOLAND a b`, `BOOLOR a b`, `NOT a` | Apply boolean conversion and return the logical result. |
+| `b? 04`, `b? 05` | `ADD a b`, `SUB a b` | Return the word of the sum or difference, wrapping modulo $2^{64}$. |
+| `b? 20` | `MUL high a b` | Multiply two words and write both halves as specified below. The header gives the low destination. |
+| `b? 06`, `b? 07` | `NUMEQUAL a b`, `LT a b` | Return numerical equality or the result of testing `a < b`. |
+| `a?` | `SUM_ABS src pivot out` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
+
+The five bytes of `MUL` are `0xb0 | low`, `20`,
+`high`, `a`, and `b`. For example, `b0 20 01 02 03` multiplies
+`r2` by `r3` and writes the high half to `r1` and the low half to
+`r0`. Interpret `high` as a destination byte from
+`00` through `0f`. Any larger value fails on execution. Decode both
+sources before writing either destination. Compute the exact unsigned
+product $t=\mathrm{word}(a)\cdot\mathrm{word}(b)$. Write the word
+$\lfloor t/2^{64}\rfloor$ to `high`, then the word $t\bmod 2^{64}$
+to `low`. Each write follows the ordinary register or result-stack
+destination rule. Naming the same register twice retains the low half.
+Two stack destinations push the high half first and leave the low half
+on top.
+
+For example, multiplying the word represented by $-1$ by the word
+represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
+$2$ returns high $1$ (`01`) and low $-2$ (`82`). Either half can
+immediately serve as an operand of `ADD`, `SUB`, or another `MUL`.
+An unsigned field reader sees `82` as 130. The eight-byte big-endian
+encoding of the low word is `ff ff ff ff ff ff ff fe`.
+
+#### Hashing and Merkle paths
+
+| Encoding | Instruction and operands in wire order | Execution |
+| --- | --- | --- |
+| `1?` | `HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
+| `b? 0c`, `b? 0d` | `RIPEMD160 a`, `SHA1 a` | Return the named hash of the operand. |
+| `b? 0e`, `b? 0f` | `HASH256 a`, `HASH160 a` | Return SHA256 or RIPEMD160, respectively, of SHA256 of the operand. |
+| `e?` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
+| `7?` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
+
+##### Addressed hashing
 
 For both instructions the byte `widths` encodes the two widths
 `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`. Let `H(x)` be
@@ -221,145 +337,18 @@ with `H(P || BE(h,w) || BE(index,w) || left || right)`. Return the final
 node. The index may retain high bits above the folded levels. This makes
 the parent address usable in an enclosing tree.
 
-### Policy instructions
+#### Transaction signatures
 
-Every opcode in this family starts with `0xb0 | destination`, followed
-by the one-byte operation number. All value operands in the following
-table are scalar sources. An operation marked *effect* is encoded with
-destination zero and writes no result. Its nonzero destination encodings
-are `SUCCESS` markers.
-
-Registers and stacks hold byte strings. The policy arithmetic instructions
-decode each numeric source as a Bitcoin Script number (little-endian signed magnitude,
-with the sign bit in the final byte). Fail if the encoding exceeds nine
-bytes or the decoded value is outside $[-2^{63},2^{63}-1]$.
-Nonminimal encodings and negative zero are accepted. Numeric results
-use the minimal Script number encoding, including the empty string for
-zero. The nine-byte encoding of $-2^{63}$ is `00 00 00 00 00 00 00 80 80`.
-These rules also apply to `PEEK` and `TAKE` indices. The four assigned
-`TIMELOCK` modes use the narrower, minimal encoding specified below.
-
-For an integer $x$, let `word(x)` be its least nonnegative residue modulo
-$2^{64}$. To return a word $w$, encode $w$ if $w<2^{63}$, or
-$w-2^{64}$ otherwise, as a minimal Script number. The word is an
-intermediate arithmetic value. `JOIN_BITS` reads unsigned big-endian
-fields and `DIGITS` reads bits starting at the most significant bit.
-Both consume the actual register bytes. Comparisons by `LT` and
-`NUMEQUAL` use decoded signed values.
-Boolean conversion regards the empty
-string, all-zero strings, and strings of zero bytes followed by `80` as
-false. All other strings are true. Boolean results are the empty string
-or the single byte `01`.
-
-| Number | Instruction and operands | Execution |
+| Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `00` | `CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
-| `01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
-| `02` | `EQUAL a b` | Return byte-string equality. |
-| `03` | `TRUTH a` | Return the boolean conversion of `a`. |
-| `04, 05` | `ADD a b`, `SUB a b` | Return the word of the sum or difference, wrapping modulo $2^{64}$. |
-| `06, 07` | `NUMEQUAL a b`, `LT a b` | Return numerical equality or the result of testing `a < b`. |
-| `08, 09, 0a` | `BOOLAND a b`, `BOOLOR a b`, `NOT a` | Apply boolean conversion and return the logical result. |
-| `0b` | `SIZE a` | Return the byte length as a Script number. |
-| `0c, 0d` | `RIPEMD160 a`, `SHA1 a` | Return the named hash of the operand. |
-| `0e, 0f` | `HASH256 a`, `HASH160 a` | Return SHA256 or RIPEMD160, respectively, of SHA256 of the operand. |
-| `11, 12, 1c, 1d` | `TIMELOCK mode amount` (*effect*) | Enforce the timelock selected by the operation number, as specified below. |
-| `13` | `VERIFY a` (*effect*) | Fail if boolean conversion returns false. |
-| `14` | `IF condition t f true_body false_body` (*effect*) | Read CompactSize lengths `t` and `f`, then the two bodies occupying exactly those lengths. Execute the first for the single byte `01`, the second for the empty string. Any other condition fails. |
-| `15` | `MOVE a` | Return a copy of the value. |
-| `16` | `DEPTH` | Return the number of result-stack entries as a Script number. |
-| `17, 18` | `PEEK i`, `TAKE i` | Return the result-stack value at numerical depth `i`, with zero at the top. Require `0 ≤ i < DEPTH`. `TAKE` removes the entry. |
-| `19` | `TOALT a` (*effect*) | Push the value on the alternate stack. |
-| `1a` | `FROMALT` | Remove and return the top value of the alternate stack. |
-| `1b` | `SIGSITE` (*effect*) | Set the signature site to the absolute zero-based byte offset of this instruction's first byte in the program. |
-| `1e, 1f` | Reserved `TIMELOCK` modes (*effect*) | Consume one opaque program byte and continue. |
-| `20` | `MUL high a b` | Multiply two words and write both halves as specified below. The header gives the low destination. |
-| `23` | `LOADCURVE descriptor` (*effect*) | Select a registered curve by literal ID or install six explicit parameters in `C`. |
-| `24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
-| `25, 26, 27` | `XOR a b`, `AND a b`, `OR a b` | Apply the named bitwise operation to each pair of corresponding bytes as specified below. |
-| `28` | `INVERT a` | Return each byte of `a` XORed with `ff`, in order. |
-| `29` | `BYTEREV a` | Reverse the order of bytes in `a`, preserving the bit order within each byte. |
+| `d?` | `SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
+| `b0 1b` | `SIGSITE` | Set the signature site to the absolute zero-based byte offset of this instruction's first byte in the program. |
+| `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
+| `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
-The companion curve BIP specifies the descriptor encoding, registry, signature
-algorithm and charges for `23` and `24` as part of this leaf version.
+The companion curve BIP specifies the descriptor encoding, registry,
+signature algorithm and charges for `LOADCURVE` and `BIP340SCHNORR`.
 [Curve instructions](register-curves.md#specification)
-
-Policy operation numbers `10`, `21–22` and `2a–ff` are reserved for `SUCCESS`.
-Both ranges of an `IF` must fit even when one will be skipped. Only the
-selected body executes. Empty bodies are permitted. On completion,
-execution continues immediately after both bodies. At most 32
-conditionals may be active, independently of the loop limit.
-
-**Byte strings.** `XOR`, `AND` and `OR` align their inputs at byte zero.
-Let `n = max(len(a), len(b))`. For each position `i` from zero to
-`n − 1`, use `00` for a missing input byte. The result has exactly
-`n` bytes, including any trailing zeroes. `INVERT` and `BYTEREV`
-preserve the input length. All five instructions operate directly on
-the raw bytes, including empty strings and values up to 520 bytes.
-For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
-`AND(f0 0f 00, 33)` returns `30 00 00`.
-[BIP 441 bitwise operations](https://github.com/bitcoin/bips/blob/master/bip-0441.mediawiki#bit-operation-opcodes) ·
-[GSR extended primitives](https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-extended-primitives.md)
-
-**Multiplication.** The five bytes of `MUL` are `0xb0 | low`, `20`,
-`high`, `a`, and `b`. For example, `b0 20 01 02 03` multiplies
-`r2` by `r3` and writes the high half to `r1` and the low half to
-`r0`. Interpret `high` as a destination byte from
-`00` through `0f`. Any larger value fails on execution. Decode both
-sources before writing either destination. Compute the exact unsigned
-product $t=\mathrm{word}(a)\cdot\mathrm{word}(b)$. Write the word
-$\lfloor t/2^{64}\rfloor$ to `high`, then the word $t\bmod 2^{64}$
-to `low`. Each write follows the ordinary register or result-stack
-destination rule. Naming the same register twice retains the low half.
-Two stack destinations push the high half first and leave the low half
-on top.
-
-For example, multiplying the word represented by $-1$ by the word
-represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
-$2$ returns high $1$ (`01`) and low $-2$ (`82`). Either half can
-immediately serve as an operand of `ADD`, `SUB`, or another `MUL`.
-An unsigned field reader sees `82` as 130. The eight-byte big-endian
-encoding of the low word is `ff ff ff ff ff ff ff fe`.
-
-**Timelocks.** For each of the four modes below, the three bytes of
-`TIMELOCK mode amount` are `b0`, the operation number for the mode,
-and a scalar source for `amount`. Decode
-`amount` as a minimally encoded nonnegative Script number of at most five
-bytes. Let `L` be the spending transaction's `nLockTime` and `S` the
-executing input's `nSequence`, both unsigned 32-bit integers.
-
-| Number | Mode | Required comparison |
-| --- | --- | --- |
-| `11` | `ABS_HEIGHT` | `amount ≤ L < 500000000` (block height) |
-| `12` | `REL_BLOCKS` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
-| `1c` | `ABS_TIME` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
-| `1d` | `REL_TIME512` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
-
-Both absolute modes require `S ≠ 0xffffffff`. Both relative modes require
-transaction version ≥ 2, interpreted as an unsigned 32-bit integer,
-and bit 31 of `S` clear. The relative amount is a count in the range
-0 through 65,535. Only bits 31, 22 and 0 through 15 of `S` participate
-in a relative check. These requirements also apply when the count is zero.
-
-The host enforces transaction finality and sequence locks. For example,
-a transaction with `L = 900000` satisfying `TIMELOCK ABS_HEIGHT 900000`
-can first be mined at height 900,001. Absolute time locks use the median
-time past of the block preceding the candidate block. Relative time
-locks measure from the median time past of the block preceding the spent
-output's confirmation to that of the block preceding the candidate block.
-[BIP 65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) · [BIP 68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki) ·
-[BIP 113](https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki)
-
-Operation numbers `1e` and `1f` are reserved for future timelock
-rules that a soft fork may impose. When executed, `b0 1e xx` and
-`b0 1f xx` each cost one dispatch
-and accept any value of `xx` from `00` through `ff`. The byte must be
-present within the current code body. Execution continues at the next
-instruction with the registers, stacks and witness cursor unchanged.
-All subsequent checks and the normal exit rules apply. Wallets should
-use only assigned modes when constructing spending policies.
-
-### Transaction signatures
 
 `SIGHASH type` returns the digest for the hash type encoded in the program.
 Compute
@@ -400,6 +389,44 @@ length fails execution. A policy that allows an absent signature must
 decide how to handle its empty slot before executing the check.
 [Curve verification](register-curves.md#signature-verification) ·
 [Signed secp256k1 vector](demo/curves/named_receipts.json)
+
+#### Timelocks
+
+Each assigned `TIMELOCK` mode takes one scalar source, `amount`. Decode
+`amount` as a minimally encoded nonnegative Script number of at most five
+bytes. Let `L` be the spending transaction's `nLockTime` and `S` the
+executing input's `nSequence`, both unsigned 32-bit integers.
+
+| Encoding | Mode | Required comparison |
+| --- | --- | --- |
+| `b0 11` | `ABS_HEIGHT` | `amount ≤ L < 500000000` (block height) |
+| `b0 12` | `REL_BLOCKS` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
+| `b0 1c` | `ABS_TIME` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
+| `b0 1d` | `REL_TIME512` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
+
+Both absolute modes require `S ≠ 0xffffffff`. Both relative modes require
+transaction version ≥ 2, interpreted as an unsigned 32-bit integer,
+and bit 31 of `S` clear. The relative amount is a count in the range
+0 through 65,535. Only bits 31, 22 and 0 through 15 of `S` participate
+in a relative check. These requirements also apply when the count is zero.
+
+The host enforces transaction finality and sequence locks. For example,
+a transaction with `L = 900000` satisfying `TIMELOCK ABS_HEIGHT 900000`
+can first be mined at height 900,001. Absolute time locks use the median
+time past of the block preceding the candidate block. Relative time
+locks measure from the median time past of the block preceding the spent
+output's confirmation to that of the block preceding the candidate block.
+[BIP 65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) · [BIP 68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki) ·
+[BIP 113](https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki)
+
+Operation bytes `1e` and `1f` are reserved for future timelock
+rules that a soft fork may impose. When executed, `b0 1e xx` and
+`b0 1f xx` each cost one dispatch
+and accept any value of `xx` from `00` through `ff`. The byte must be
+present within the current code body. Execution continues at the next
+instruction with the registers, stacks and witness cursor unchanged.
+All subsequent checks and the normal exit rules apply. Wallets should
+use only assigned modes when constructing spending policies.
 
 ### Work accounting
 
@@ -503,7 +530,7 @@ program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
 
-Reserving each unused operation number lets future soft forks assign
+Reserving each unused operation byte lets future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every
 byte value in literal data. Wallets should omit `SUCCESS` instructions from
 every branch of a tree they fund until the rules they rely on activate.
@@ -535,7 +562,7 @@ Changing witness serialization changes the wtxid. If the paged rules
 were already active, deploying this format by soft fork would require
 a new leaf version.
 
-An earlier revision of this draft used policy operation `10` for a
+An earlier revision of this draft used `10` in family `b` for a
 transaction signature check. Under this draft, reaching that operation
 during the structural scan succeeds the entire leaf, even in an
 unselected branch. Wallets using such draft programs must rebuild the
@@ -561,15 +588,15 @@ These scan vectors assume an authenticated positive-depth leaf and one empty str
 | `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
 | `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
 | `f0 b0 00 02` | Succeed at the first byte. |
-| `bf 10` | Succeed upon reading the reserved policy operation. |
-| `bf 21` | Succeed upon reading the reserved policy operation. |
+| `bf 10` | Succeed upon reading the reserved operation byte. |
+| `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |
 | `bf 23` | Succeed at the effect-only header with a nonzero destination. |
 | `b0 23 00 02` | Succeed at the unassigned curve ID 2. |
 | `b0 23 00 fd 02 00 f0` | Fail during the scan. The ID has a nonminimal CompactSize encoding. |
 | `bf 25 10` | Fail during the scan. The second `XOR` source is missing. |
 | `b0 25 11 13 c0 ff 01 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
-| `bf` | Fail during the scan. The policy operation byte is missing. |
+| `bf` | Fail during the scan. The family `b` operation byte is missing. |
 | `5f` | Succeed at the one-byte marker. The assigned `REPEAT` header is `50`. |
 | `b1 13` | Succeed at the two-byte marker. The assigned `VERIFY` encoding uses destination zero. |
 | `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
@@ -584,9 +611,9 @@ its annex and spends 5,868 units under this tariff.
 
 ### Signed spending policy examples
 
-These depth-one spends combine the [policy instructions](#policy-instructions)
-with the standard SLH-DSA-SHA2-128s verifier or a 26-chain, radix-32
-one-time Winternitz (WOTS) verifier with digit sum 543. Each witness
+These depth-one spends combine [timelocks](#timelocks), branching and
+Schnorr signatures with the standard SLH-DSA-SHA2-128s verifier or a
+26-chain, radix-32 one-time Winternitz (WOTS) verifier with digit sum 543. Each witness
 includes the stream, program and control block and funds execution
 without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 [One-time Winternitz verifier](one-time-wots.md)

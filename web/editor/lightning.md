@@ -23,7 +23,7 @@ the two recovery paths spend the same outpoint. The playground checks
 the program, path, and transaction fields. On chain, the host applies
 transaction finality and counts the relative delay from confirmation of
 the spent output. [BOLT 3 second-stage transactions](https://github.com/lightning/bolts/blob/master/03-transactions.md#htlc-timeout-and-htlc-success-transactions) ·
-[Register Script timelocks](../../register-script.md#policy-instructions)
+[Register Script timelocks](../../register-script.md#timelocks)
 
 Start with the payment preimage path. Select **Debug script** and step
 through `READ`, `HASH`, and `VERIFY_EQUAL`. Change the first byte in
