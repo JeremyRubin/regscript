@@ -37,6 +37,21 @@ def Machine.read (st : Machine) (n : Nat) : Option (Bytes × Machine) :=
     some (st.stream.take n, { st with stream := st.stream.drop n })
   else none
 
+/-- Executable READ only visits the requested prefix of the witness.
+An empty remainder can mean either an exact read or a truncated stream. -/
+private def Machine.readPrefix (st : Machine) (n : Nat) : Option (Bytes × Machine) :=
+  if n ≤ 520 then
+    let (value, rest) := st.stream.splitAt n
+    if !rest.isEmpty || value.length == n then some (value, { st with stream := rest })
+    else none
+  else none
+
+@[csimp] theorem Machine.read_eq_readPrefix : @Machine.read = @Machine.readPrefix := by
+  funext st n
+  have enough : (n < st.stream.length ∨ min n st.stream.length = n) ↔ n ≤ st.stream.length := by
+    omega
+  by_cases fits : n ≤ 520 <;> simp [Machine.read, Machine.readPrefix, fits, enough]
+
 def Machine.source (st : Machine) (iteration : Option Nat) (sel : UInt8) : Option Bytes :=
   let n := sel.toNat
   if h : n < 15 then some (st.registers ⟨n,h⟩)
