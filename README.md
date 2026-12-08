@@ -20,25 +20,25 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 
 ## Transaction introspection costs
 
-Each pair gives the revealed program size and complete input witness size
-in bytes. The RegScript costs come from the playground fixtures.
+Each pair gives the program size and complete input witness size in bytes.
+The witness includes the program. The template-digest sketches size the
+withdrawal leaf.
 
-| Spend | RegScript program / witness | Comparison program / witness |
-| --- | ---: | --- |
-| Vault trigger | 529 / 775 | 41 / 211 with `OP_VAULT` |
-| Delayed withdrawal | 181 / 329 | 37 / 105 with CSV and CTV |
-| Vault recovery | 178 / 326 | 34 / 103 with `OP_VAULT_RECOVER` |
-| Counter with state in the output commitment | 490 / 606 | 20 / 58 for a single-leaf CCV counter |
-| Counter with state in a second output | 213 / 362 | 446 / 685 for the published `OP_CAT` caboose |
+| Spend | RegScript today | Tapscript comparison | RegScript with a template digest |
+| --- | ---: | --- | --- |
+| Vault trigger | 529 / 775 | 41 / 211 with `OP_VAULT` | — |
+| Delayed withdrawal | 181 / 329 | 37 / 105 with CSV and CTV | **40 / 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 178 / 326 | 34 / 103 with `OP_VAULT_RECOVER` | — |
+| Counter with state in the output commitment | 490 / 606 | 20 / 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 213 / 362 | 446 / 685 for the published `OP_CAT` caboose | — |
 
-The vault examples put leaf construction and amount checks in the
-RegScript program. CCV's two state checks move commitment and amount
-handling into the opcode and use secp256k1 tweaks. The CCV size is derived
-for state 41, with fees paid by a separate input when needed. The
-RegScript caboose uses a 12-byte `OP_RETURN` output. The signet `OP_CAT`
-example uses a 43-byte P2WSH output and one Schnorr check for introspection.
-[Execution costs and sizing assumptions](web/editor/introspection.md#script-size-and-cost) ·
-[NOINPUT and CTV sketches](web/editor/introspection.md#noinput-and-ctv-digests) ·
+`SIGHASH CTV` would give the fixed withdrawal a smaller input witness
+than CSV and CTV in Tapscript. The complete trigger-and-withdraw path has
+1,104 witness bytes in the current RegScript fixture and 316 in the
+published Tapscript example, before any additional fee inputs. The new
+withdrawal needs a trigger that commits to its leaf.
+[Vault comparison and NOINPUT sketch](web/editor/introspection.md) ·
+[Execution costs and sizing assumptions](web/editor/introspection-notes.md#script-size-and-cost) ·
 [OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
 [BIP 443](https://bitcoin.org/bip/443/) ·
 [OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)

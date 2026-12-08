@@ -118,7 +118,8 @@ class DraftGuide
     end
     toc = %(<details class="draft-toc"><summary>Sections in this document</summary><ul>#{items.join}</ul></details>) unless items.empty?
     raw = %(<a href="#{CGI.escapeHTML(path.basename.to_s)}" download>Download Markdown</a>)
-    examples = @examples[path.relative_path_from(@source).sub_ext('').to_s]
+    doc_id = path.relative_path_from(@source).sub_ext('').to_s
+    examples = @examples[doc_id]
     example_links = if examples
       playground = @site.join('playground.html').relative_path_from(destination.dirname)
       links = examples.map do |example|
@@ -127,7 +128,7 @@ class DraftGuide
       end
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
-    active = path.relative_path_from(@source).to_s == 'web/editor/introspection.md' ? 'introspection' : 'drafts'
+    active = %w[web/editor/introspection web/editor/introspection-notes].include?(doc_id) ? 'introspection' : 'drafts'
     write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw, active: active)
   end
 

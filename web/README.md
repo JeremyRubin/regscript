@@ -52,14 +52,10 @@ The Lightning examples follow a signed HTLC from its commitment output
 through the timeout transaction and its delayed or revocation spend.
 [Lightning spending paths](editor/lightning.md)
 
-The introspection examples reconstruct the transaction digest to enforce a
-vault withdrawal and advance a counter using either a P2MR state leaf or
-an `OP_RETURN` caboose. The vault trigger uses a 529-byte program and
-775-byte input witness, compared with 41 and 211 bytes in the
-`OP_VAULT` test transaction. The RegScript caboose uses a 362-byte input
-witness and an extra 12-byte output, for 197 vB overall. The published
-`OP_CAT` signet counter is 309 vB.
-[All sizes, execution costs and comparison assumptions](editor/introspection.md#script-size-and-cost)
+The introspection examples enforce a vault and advance a counter using
+either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
+the full vault path and shows what a CTV or NOINPUT digest could save on
+the withdrawal. [Vault and counter comparison](editor/introspection.md)
 
 **Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the
