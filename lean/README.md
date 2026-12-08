@@ -160,10 +160,30 @@ wallet theorem can account for both ways a spend may skip its program.
 [Register Script](../register-script.md) · [Curve instructions](../register-curves.md)
 
 Lean checks these proofs against the executable semantics in this package.
-Correspondence with the proposal and its independent interpreters is checked
-with conformance vectors. A universal equivalence proof against the Python or
-C implementation is outside that evidence. Hash and signature verification
-are concrete functions in `Host.checkInput`. Computational security
+Conformance vectors exercise the proposal's independent interpreters.
+For handwritten C, a separate CBMC harness checks the actual work-budget
+debit against C extracted from a Lean theorem. It covers every 64-bit
+charge and every pair of 32-bit counters whose sum fits in 32 bits.
+An exact-budget charge succeeds and leaves zero. An excessive charge
+fails with the machine unchanged. A second check runs the public C
+`rs_verify` on the seven-byte ordinal loop for all stream lengths from
+0 through 4,000,000 and all byte values. With the fixed authenticated
+control block and an allocated memory workspace, both VMs accept
+exactly `00 01`, spend eight units and leave 609.
+[C proof sources and reproduction commands](../interpreter/proofs/README.md)
+
+Equivalence for arbitrary leaf programs is still open. A compositional
+proof would relate the C cursor, registers, stacks, signature site and
+remaining work to the Lean machine state. It would establish scanner
+agreement on malformed input and success markers, prove each opcode
+preserves the state relation, then compose those steps across branches
+and repeats. The theorem at the leaf boundary would assume matching
+authentication and cryptographic callbacks and successful workspace
+operations. An end-to-end transaction theorem would also need to cover
+those host operations.
+
+Hash and signature verification are concrete functions in
+`Host.checkInput`. Computational security
 assumptions such as resistance to finding second preimages belong in the
 protocol claim that uses them.
 
