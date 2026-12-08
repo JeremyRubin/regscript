@@ -132,6 +132,7 @@ button { color: inherit; }
 .process-list li::before { content: ''; width: .55rem; height: .55rem; background: var(--green); box-shadow: 0 0 0 4px var(--mint); display: block; position: absolute; left: -.31rem; top: .25rem; border-radius: 50%; }
 .process-list h3 { margin: 0 0 .3rem; font-size: 1.12rem; }
 @media(max-width:830px) {
+  .site-header nav { gap: 1rem; }
   .intro { gap: 1.5rem; } .hero-copy h1 { font-size: clamp(3rem,6vw,4rem); }
 }
 @media(max-width:680px) {
