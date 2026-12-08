@@ -1,5 +1,6 @@
 name = "regscript"
 version = "0.1.0"
+leanOptions = { warningAsError = true }
 defaultTargets = ["RegScript", "RegScript.Tests"]
 
 [[lean_lib]]
