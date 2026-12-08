@@ -36,6 +36,9 @@ structure Envelope where
 
 def Envelope.items (e : Envelope) : List Bytes := leafWitness e.program e.stream e.siblings e.payload
 
+theorem Envelope.program_le_size (e : Envelope) : e.program.length ≤ witnessSize e.items := by
+  rcases e with ⟨s,p,path,_ | ann⟩ <;> simp [Envelope.items,leafWitness,witnessSize] <;> omega
+
 /-- C item order and exact control and annex tags. The control path length,
 witness funding and authentication are checked after decoding these spans. -/
 def envelope : List Bytes → Option Envelope
@@ -79,6 +82,9 @@ envelope, including missing inputs, depth zero and incorrect commitments. -/
 theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
     verifyEnvelope (authenticate tx idx) e.items =
       Receipt.ofHost (571 + witnessSize e.items) (Host.checkInput tx idx e.items) := by
+  have native_eq (cap : witnessSize e.items ≤ 4000000) (ctx : VM.Context) (stream : Bytes) (budget : Nat) :
+      Execute.evalLeaf ctx e.program stream budget = VM.evalLeaf ctx e.program stream budget :=
+    Execute.evalLeaf_eq _ _ _ _ (Nat.le_trans e.program_le_size cap)
   rcases e with ⟨s, p, path, payload⟩
   simp only [verifyEnvelope, envelope_items]
   cases hi : tx.inputs[idx.toNat]? with
@@ -90,9 +96,9 @@ theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
     have root := Host.merkleRoot_leaf_length path p
     by_cases matched : input.spent.script =
         0x52 :: 0x20 :: merkleRoot Hash.sha256 path (leafHash Hash.sha256 p)
-    all_goals cases payload <;>
+    all_goals cases payload <;> simp [Envelope.items, leafWitness] at native_eq <;>
       simp [authenticate, Host.checkInput, validate, prepare, hi, guard, Envelope.items,
-        leafWitness, root, crypto, matched, Execute.evalLeaf_eq, leafContext]
+        leafWitness, root, crypto, matched, leafContext]
     case' pos.none | neg.none =>
       by_cases funded : witnessSize [s, p, 0xe9 :: path] ≤ 4000000
     case' pos.some ann | neg.some ann =>
@@ -101,8 +107,8 @@ theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
       by_cases empty : path = [] <;>
       by_cases depth : path.length % 32 = 0 ∧ path.length ≤ 4096 <;>
       first
-        | subst path; simp [funded, failure] <;> rfl
-        | simp [funded, empty, depth, failure, Receipt.register] <;> rfl
+        | subst path; simp [funded, failure, native_eq] <;> rfl
+        | simp [funded, empty, depth, failure, Receipt.register, native_eq] <;> rfl
 
 private theorem items_of_leaf (tx : Tx) (idx : UInt32) (witness : List Bytes)
     (ctx : VM.Context) (p s : Bytes) (n : Nat)

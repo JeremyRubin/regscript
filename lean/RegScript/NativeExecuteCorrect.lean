@@ -14,7 +14,7 @@ private theorem restore_outer (i : Nat) (outer : List Nat) :
 
 private theorem run_visits (ctx : Context) (wire : Bytes) (start len hi : Nat) (fs : List Saved)
     (outer : List Nat) (exec : Nat → Machine → Option Machine)
-    (body_eq : ∀ i n s,
+    (body_eq : ∀ i n s, i+n+1 ≤ 256 →
       let stop := start + len
       let frames := rep hi stop len outer (n+1) :: fs
       run ctx wire ⟨start, stop, frames, i :: outer⟩ s =
@@ -27,7 +27,7 @@ private theorem run_visits (ctx : Context) (wire : Bytes) (start len hi : Nat) (
   dsimp only at body_eq ⊢
   induction n generalizing i s with
   | zero =>
-    rw [body_eq, List.range'_succ, List.foldlM_cons]
+    rw [body_eq _ _ _ room, List.range'_succ, List.foldlM_cons]
     cases h : exec i s with
     | none => rfl
     | some s =>
@@ -36,7 +36,7 @@ private theorem run_visits (ctx : Context) (wire : Bytes) (start len hi : Nat) (
       simp only [↓reduceDIte, resume, restore_outer]
       rfl
   | succ n ih =>
-    rw [body_eq, List.range'_succ, List.foldlM_cons]
+    rw [body_eq _ _ _ room, List.range'_succ, List.foldlM_cons]
     cases h : exec i s with
     | none => rfl
     | some s =>
@@ -60,7 +60,7 @@ private theorem branch_pop (ctx : Context) (wire : Bytes) (endArm stop hi : Nat)
 outer frames and machine state. The resulting native continuation handles
 that boundary or propagates the same failure as decoded execution. -/
 theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
-    (admitted : scan wire = .program root) (fuel pc hi : Nat) (fs : List Saved) (bytes : Bytes)
+    (admitted : scan wire = .program root) (size : wire.length ≤ 4000000) (fuel pc hi : Nat) (fs : List Saved) (bytes : Bytes)
     (code : List Instr) (parsed : scanRange fuel pc (ifs fs) (loops fs) bytes [] = .program code)
     (valid : pc ≤ hi) (bounded : hi ≤ wire.length) (view : rangeBytes wire pc hi = bytes)
     (ords : List Nat) (s : Machine) (interval : Interval root code ords) :
@@ -109,7 +109,7 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
           | none => rfl
           | some paid =>
             simp only [bind, Option.bind_some, Walker.stepWithSite_eq ctx wire root ords pc head args paid _
-              (Native.selectAt_eq wire root admitted interval)]
+              (Native.selectAt_eq wire root admitted size interval)]
             cases action : (if head.toNat / 16 = 11 then
               policy ctx ⟨root, wire.length, ords⟩ pc (head.toNat % 16) args paid
               else base ctx ords.head? head args paid) with
@@ -186,11 +186,11 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
             let start := pc + 3
             let stop := start + body.length
             let bodyRun := fun i => execCode ctx ⟨root,wire.length,i :: ords⟩ bodyCode
-            have visit (i n : Nat) (st : Machine) :
+            have visit (i n : Nat) (st : Machine) (room : i+n+1 ≤ 256) :
                 let frames := rep hi stop body.length ords (n+1) :: fs
                 run ctx wire ⟨start, stop, frames, i :: ords⟩ st =
                   (bodyRun i st).bind (run ctx wire ⟨stop, stop, frames, i :: ords⟩) := by
-              apply ih _ _ _ _ _ _ (by dsimp [stop]; omega) (Nat.le_trans endBound bounded) inside _ _ (interval.body i)
+              apply ih _ _ _ _ _ _ (by dsimp [stop]; omega) (Nat.le_trans endBound bounded) inside _ _ (interval.body i (by omega))
               simpa [ifs, loops, rep] using hb
             rw [execCode, execInstr]
             cases charge : s.debit 1 with
@@ -216,9 +216,9 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
 /-- The native-shaped interpreter with absolute cursors, live frames and
 ordinals agrees on the full machine result for every admitted program. -/
 theorem run_program (ctx : Context) (wire : Bytes) (code : List Instr) (st : Machine)
-    (scanned : scan wire = .program code) :
+    (scanned : scan wire = .program code) (size : wire.length ≤ 4000000) :
     run ctx wire ⟨0, wire.length, [], []⟩ st = execCode ctx (.start wire code) code st := by
-  rw [range_eq ctx wire code scanned wire.length 0 wire.length [] wire code scanned
+  rw [range_eq ctx wire code scanned size wire.length 0 wire.length [] wire code scanned
     (Nat.zero_le _) (Nat.le_refl _) (by simp [rangeBytes]) [] st .top]
   have done : run ctx wire ⟨wire.length, wire.length, [], []⟩ = some := by
     funext s
@@ -234,14 +234,14 @@ def evalLeaf (ctx : Context) (wire stream : Bytes) (budget : Nat) : Option VM.Re
   | some .marker => some .marker
   | _ => none
 
-theorem evalLeaf_eq : evalLeaf = VM.evalLeaf := by
-  funext ctx wire stream budget
+theorem evalLeaf_eq (ctx : Context) (wire stream : Bytes) (budget : Nat) (size : wire.length ≤ 4000000) :
+    evalLeaf ctx wire stream budget = VM.evalLeaf ctx wire stream budget := by
   unfold evalLeaf VM.evalLeaf
   rw [Native.Scan.classify_eq]
   cases h : scan wire with
   | malformed | success => rfl
   | program code =>
     simp only [PreflightResult.ofScan]
-    rw [run_program ctx wire code _ h]
+    rw [run_program ctx wire code _ h size]
 
 end RegScript.Native.Execute

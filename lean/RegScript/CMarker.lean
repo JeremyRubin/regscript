@@ -39,18 +39,21 @@ theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work
     verifyEnvelope auth e.items =
       let remaining := prefixRemaining work (auth e).isSome e.program.isEmpty e.stream.isEmpty
       ⟨remaining != 0, 0, remaining.toNat⟩ := by
-  simp only [verifyEnvelope, envelope_items, Execute.evalLeaf_eq]
+  simp only [verifyEnvelope, envelope_items]
   by_cases cap : Host.witnessSize e.items ≤ 4000000
-  · rw [if_pos cap] at funding
+  · have agree (ctx : Context) (stream : Bytes) (budget : Nat) :=
+      Execute.evalLeaf_eq ctx e.program stream budget (Nat.le_trans e.program_le_size cap)
+    rw [if_pos cap] at funding
     have nonzero : work ≠ 0 := by intro h; subst work; simp at funding; omega
     cases admitted : auth e with
     | none => simp [cap, depth, admitted, guard, failure, Receipt.ofLeaf, prefixRemaining]
     | some ctx =>
+      simp only [cap, guard, if_true, depth, true_and, pure, bind, Option.bind_some, admitted, agree]
       rcases program with empty | ⟨choice, tail, marker⟩
-      · cases stream : e.stream <;>
-          simp [cap, depth, admitted, guard, empty, stream, empty_leaf, Receipt.ofLeaf,
+      · cases e.stream <;>
+          simp [depth, empty, empty_leaf, Receipt.ofLeaf,
             prefixRemaining, nonzero, funding]
-      · simp [cap, depth, admitted, guard, marker, marker_leaf, Receipt.ofLeaf,
+      · simp [depth, marker, marker_leaf, Receipt.ofLeaf,
           prefixRemaining, nonzero, funding]
   · have zero : work = 0 := UInt32.toNat_inj.mp (by simpa [cap] using funding)
     subst work
