@@ -19,6 +19,17 @@ private def padded (little : Bool) (input : Bytes) : Array UInt8 :=
   let zeros := (119 - input.length % 64) % 64
   (input ++ [0x80] ++ List.replicate zeros 0 ++ serialize little (8 * input.length) 8).toArray
 
+private def paddedArray (little : Bool) (input : Bytes) : Array UInt8 :=
+  let bytes := input.toArray
+  let zeros := (119 - bytes.size % 64) % 64
+  let bitLength := serialize little (8 * bytes.size) 8
+  (bytes.push 0x80 ++ Array.replicate zeros 0).appendList bitLength
+
+@[csimp] private theorem padded_eq_paddedArray : padded = paddedArray := by
+  funext little input
+  apply Array.toList_inj.mp
+  simp [padded, paddedArray, Array.appendList, List.append_assoc]
+
 private def words (little : Bool) (bytes : Array UInt8) (offset : Nat) : Array UInt32 :=
   (List.range 16).toArray.map fun i => Id.run do
     let mut value : UInt32 := 0
