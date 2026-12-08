@@ -21,6 +21,10 @@ has not yet proved the concrete HASH160 implementation returns 20 bytes.
 `Encoding.lean` proves an exact fixed-register wire template is recognized
 only in its intended 20-byte-digest shape. The reference Python VM accepts
 that encoding with a matching 32-byte key and rejects a changed key.
+`keyHashSignatureTemplate_sound` adds a signature check: for any chosen
+public key hash, key, signature, and transaction digest, success implies
+both a matching HASH160 and a true Schnorr verification result. The
+cryptographic verifier and transaction digest remain abstract inputs.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
@@ -32,7 +36,9 @@ body byte lengths or scan depth limits.
 The modeled SHA-256 operation currently hashes one register, while the
 proposal's `HASH` accepts vectors and a truncation width. Cryptographic
 primitives are explicit parameters and have not been refined to concrete
-SHA-256 or HASH160 implementations.
+SHA-256, HASH160, or BIP340 implementations. `SIGHASH` currently reads an
+abstract transaction digest; its hash-type validity and transaction binding
+still require a separate model and proof.
 The fixed-template parser is not a general scanner or a refinement proof
 from serialized VM execution to the Lean model. No consensus-wide security
 conclusion about serialized scripts follows until those rules are connected

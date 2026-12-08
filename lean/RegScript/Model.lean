@@ -15,6 +15,7 @@ structure State where
   stream : Bytes := []
   resultStack : List Bytes := []
   altStack : List Bytes := []
+  transactionDigest : Bytes := []
 
 inductive Source where
   | reg (r : Register)
@@ -28,16 +29,27 @@ def Source.value (s : Source) (st : State) : Bytes :=
   | .byte n => [UInt8.ofNat n.val]
   | .zeros n => List.replicate n.val 0
 
+/-- Bitcoin Script false includes zero encodings and negative zero. -/
+def scriptTruthy (value : Bytes) : Bool :=
+  !(value.all (· == 0) ||
+    match value.reverse with
+    | 0x80 :: rest => rest.all (· == 0)
+    | _ => false)
+
 /-- Cryptographic primitives are inputs to the VM model. Proofs about a
 concrete hash implementation require a separate refinement theorem. -/
 structure Primitives where
   sha256 : Bytes → Bytes
   hash160 : Bytes → Bytes
+  schnorrVerify : Bytes → Bytes → Bytes → Bool
 
 inductive Instruction where
   | read (dst : Register) (count : Nat)
   | sha256 (dst input : Register)
   | hash160 (dst input : Register)
+  | sighash (dst : Register)
+  | schnorr (dst key signature message : Register)
+  | verify (source : Source)
   | verifyEqual (lhs : Register) (rhs : Source)
   | verifyLiteral (lhs : Register) (rhs : Bytes)
   | ifExact (condition : Source)
@@ -63,6 +75,16 @@ mutual
         else some { st with registers :=
           (fun r => if r = dst then (primitives.hash160 (st.registers input)).take 20
             else st.registers r) }
+    | .sighash dst =>
+        some { st with registers := fun r =>
+          if r = dst then st.transactionDigest else st.registers r }
+    | .schnorr dst key signature message =>
+        let valid := primitives.schnorrVerify (st.registers key)
+          (st.registers signature) (st.registers message)
+        some { st with registers := fun r =>
+          if r = dst then (if valid then [1] else []) else st.registers r }
+    | .verify source =>
+        if scriptTruthy (source.value st) then some st else none
     | .verifyEqual lhs rhs =>
         if st.registers lhs == rhs.value st then some st else none
     | .verifyLiteral lhs rhs =>
@@ -301,5 +323,33 @@ theorem keyHashTemplate_accepts (primitives : Primitives)
   have hfull : initial.stream.take keyLength = initial.stream := by
     simpa [htail] using (List.take_append_drop keyLength initial.stream)
   simpa [hfull] using hhash
+
+/-- Fixed-register authorization pattern. The public key hash is a symbolic
+template parameter; the key, signature, and transaction digest are supplied
+at spend time. -/
+def keyHashSignatureTemplate (keyHash : Bytes) : List Instruction :=
+  [.read 0 32, .read 1 64, .hash160 2 0,
+    .verifyLiteral 2 keyHash, .sighash 3,
+    .schnorr 4 0 1 3, .verify (.reg 4)]
+
+theorem keyHashSignatureTemplate_sound (primitives : Primitives)
+    (keyHash key signature message : Bytes)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (final : State)
+    (hrun : runProgram primitives (keyHashSignatureTemplate keyHash)
+      { stream := key ++ signature, transactionDigest := message } = some final) :
+    (primitives.hash160 key).take 20 = keyHash ∧
+      primitives.schnorrVerify key signature message = true := by
+  unfold keyHashSignatureTemplate at hrun
+  simp [runProgram, Instruction.run, hkey, hsig] at hrun
+  have hsigdropped : signature.drop 64 = [] := by simp [hsig]
+  have hsigtake : signature.take 64 = signature := by
+    simpa [hsigdropped] using (List.take_append_drop 64 signature)
+  simp only [hsigtake] at hrun
+  by_cases hhash : (primitives.hash160 key).take 20 = keyHash
+  · by_cases hschnorr : primitives.schnorrVerify key signature message = true
+    · exact ⟨hhash, hschnorr⟩
+    · simp [hhash, hschnorr, Source.value, scriptTruthy] at hrun
+  · simp [hhash] at hrun
 
 end RegScript
