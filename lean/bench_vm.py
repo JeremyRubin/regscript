@@ -1,4 +1,4 @@
-"""Compare native code from Lean's C backend with the reference C interpreter."""
+"""Compare the extracted Lean VM with handwritten C or a saved native baseline."""
 
 import argparse
 from hashlib import sha256
@@ -81,12 +81,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=positive, default=7, help="timed batches per binary and case")
     parser.add_argument("--target-ms", type=positive, default=200, help="target duration per batch")
+    parser.add_argument("--baseline", type=Path, metavar="EXECUTABLE",
+                        help="compare the current Lean VM with a saved benchmark executable")
     args = parser.parse_args()
 
     subprocess.run(["lake", "build", "regscript_bench"], cwd=LEAN, check=True, stdout=sys.stderr)
-    subprocess.run(["make", "bench"], cwd=ROOT / "interpreter", check=True, stdout=sys.stderr)
-    c_build = ROOT / "interpreter" / os.environ.get("BUILD", "build")
-    binaries = [LEAN / ".lake/build/bin/regscript_bench", c_build / "regscript_bench"]
+    current = LEAN / ".lake/build/bin/regscript_bench"
+    if args.baseline:
+        binaries = [args.baseline.resolve(), current]
+        labels = ("Baseline", "Tuned")
+    else:
+        subprocess.run(["make", "bench"], cwd=ROOT / "interpreter", check=True, stdout=sys.stderr)
+        c_build = ROOT / "interpreter" / os.environ.get("BUILD", "build")
+        binaries = [current, c_build / "regscript_bench"]
+        labels = ("Lean→C", "C")
     cases = dict(workloads())
 
     # Mutating the last authentication node should fail at the final root comparison.
@@ -99,13 +107,14 @@ def main():
 
     print(f"Median microseconds per verification across {args.samples} batches "
           f"(target {args.target_ms} ms). Both drivers rejected the mutated SLH signature.")
-    print(f"{'Workload':<18} {'Work':>5} {'Lean reps':>10} {'C reps':>10} "
-          f"{'Lean→C µs':>12} {'C µs':>10} {'Ratio':>8}")
+    first, second = labels
+    print(f"{'Workload':<18} {'Work':>5} {first + ' reps':>13} {second + ' reps':>10} "
+          f"{first + ' µs':>13} {second + ' µs':>10} {'Ratio':>8}")
     for name, case in cases.items():
         counts, times = compare(case, binaries, args.samples, args.target_ms * 1_000_000)
-        lean, reference = map(median, times)
-        print(f"{name:<18} {case['expected']['spent']:5} {counts[0]:10} {counts[1]:10} "
-              f"{lean:12.3f} {reference:10.3f} {lean / reference:7.1f}×", flush=True)
+        first_us, second_us = map(median, times)
+        print(f"{name:<18} {case['expected']['spent']:5} {counts[0]:13} {counts[1]:10} "
+              f"{first_us:13.3f} {second_us:10.3f} {first_us / second_us:7.2f}×", flush=True)
 
 
 if __name__ == "__main__":
