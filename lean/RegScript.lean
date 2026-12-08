@@ -10,3 +10,4 @@ import RegScript.ControlRefinement
 import RegScript.MiniscriptSafety
 import RegScript.SLHSpends
 import RegScript.SLHExecution
+import RegScript.WalkerOrdinal
