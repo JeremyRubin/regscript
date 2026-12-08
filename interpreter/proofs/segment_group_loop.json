@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "append_segment": [{
+      "loop_id": "0",
+      "symbol_map": "j,append_segment::1::1::1::j; k,append_segment::1::1::k; used,append_segment::used; n,used_before; seen,seen; m,append_segment::m; ws,ws; id,previous_id; last,previous_head; original,original_head; w,watch; saved,saved; wanted,wanted; spans,spans; fail,fail_at",
+      "invariants": "j <= k && seen == j && j <= fail && *used == n+j && (j == 0 ? m->free_head == original : (id < 1000 && m->free_head == id && ws.length[15+id] == last)) && (n <= w && w < n+j ? (spans[w].data == wanted.data && spans[w].len == wanted.len) : (spans[w].data == saved.data && spans[w].len == saved.len))",
+      "assigns": "j, seen, *used, m->free_head, id, last, wanted, spans, ws.length",
+      "decreases": "k-j"
+    }]
+  }]
+}
