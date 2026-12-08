@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "truth": [{
+      "loop_id": "0",
+      "invariants": "i <= a.len && (a.data == left ? (!lt || i <= lw) : (!rt || i <= rw))",
+      "assigns": "i",
+      "decreases": "a.len-i",
+      "symbol_map": "i,truth::1::1::i;a,truth::a;left,left;lt,left_true;rt,right_true;lw,left_witness;rw,right_witness"
+    }]
+  }]
+}
