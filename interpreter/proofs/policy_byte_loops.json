@@ -1,0 +1,29 @@
+{
+  "functions": [
+    {
+      "byteop": [
+        {
+          "loop_id": "0",
+          "invariants": "i <= n && (k >= i || r[k] == expected)",
+          "assigns": "i,r",
+          "decreases": "n-i",
+          "symbol_map": "i,byteop::1::1::1::i;n,byteop::1::len;r,byteop::1::result;k,watched;expected,expected_byte"
+        },
+        {
+          "loop_id": "1",
+          "invariants": "i <= n && (k >= i || r[k] == expected)",
+          "assigns": "i,r",
+          "decreases": "n-i",
+          "symbol_map": "i,byteop::1::2::1::i;n,byteop::1::len;r,byteop::1::result;k,watched;expected,expected_byte"
+        },
+        {
+          "loop_id": "2",
+          "invariants": "i <= n && (k >= i || r[k] == expected)",
+          "assigns": "i,r",
+          "decreases": "n-i",
+          "symbol_map": "i,byteop::1::3::1::i;n,byteop::1::len;r,byteop::1::result;k,watched;expected,expected_byte"
+        }
+      ]
+    }
+  ]
+}
