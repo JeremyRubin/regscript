@@ -53,6 +53,19 @@ Lean list. PATH uses the maximum reachable prefix of that list (4,096 bytes)
 when checking its digest loop.
 [Operands](check_operand.sh) · [Writes](check_write.sh) · [Cursors and spans](check_span.sh) · [Base framing](check_scan_base.sh) · [Policy framing](check_policy_frame.sh) · [Short programs](check_short_wire.sh) · [Segment collection](check_segment_walk.sh) · [Stack groups](check_segment_group.sh)
 
+Consecutive operand reads use one register file and loop ordinal. The Lean
+theorem covers any number of selectors from any cursor. It identifies the
+successful prefix, its bytes, and the consumed selector count, including a
+missing or invalid selector. A source check calls `rs_operand` zero to three
+times, covering the consecutive scalar reads through BIP340SCHNORR's public
+key, signature and message. Each earlier span retains its original bytes
+across subsequent lookups, even when two operands select the same register.
+The C check permits arbitrary stack and cache state and uses named cells
+at both production inline widths (32 and 520 bytes), provided the selected
+register values fit that width. Externally fetched cells and cryptographic
+host callbacks require separate contracts.
+[Sequence theorem](../../lean/RegScript/COperand.lean) · [Native sequence check](check_operand_sequence.sh)
+
 ### Whole-VM claim
 
 Lean proves equality between its executable byte walker and its tree
