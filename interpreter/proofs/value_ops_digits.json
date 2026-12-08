@@ -1,0 +1,15 @@
+{
+  "functions": [
+    {
+      "digits": [
+        {
+          "loop_id": "0",
+          "invariants": "i <= count && (watch >= i || result[watch] == reference_byte)",
+          "symbol_map": "i,digits::1::1::i; count,digits::1::count; watch,watch; result,digits::1::result; reference_byte,reference_byte",
+          "assigns": "i, result",
+          "decreases": "count - i"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "sum_abs": [{
+      "loop_id": "0",
+      "invariants": "i <= value.len && sum == sums[i]",
+      "decreases": "value.len - i",
+      "assigns": "i, sum",
+      "symbol_map": "i,sum_abs::1::1::i; value,sum_abs::1::value; sum,sum_abs::1::sum; sums,sums"
+    }]
+  }]
+}
