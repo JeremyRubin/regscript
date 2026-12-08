@@ -6,7 +6,7 @@
 #define SPAN(bytes) ((RsSpan){(bytes), sizeof(bytes)})
 enum { MAX_INPUT = 4100000, FIELDS = 8 };
 enum { STREAM, PROGRAM, CONTROL, ANNEX, OUTPOINT, AMOUNT, SPENT_SCRIPT, OUTPUT };
-enum { REJECTED, ACCEPTED, COMMITMENT_MISMATCH, EXPLICIT_CURVE, HOST_ERROR };
+enum { REJECTED, ACCEPTED, COMMITMENT_MISMATCH, HOST_ERROR };
 static uint8_t input[MAX_INPUT];
 static uint32_t lengths[FIELDS];
 static RsResult result;
@@ -118,6 +118,12 @@ __attribute__((import_module("crypto"), import_name("registered_schnorr")))
 extern int registered_schnorr(int id, unsigned width, const uint8_t *pk,
                              const uint8_t *signature, const uint8_t *message);
 
+__attribute__((import_module("crypto"), import_name("explicit_domain")))
+extern int explicit_domain(const uint8_t *descriptor, size_t length);
+__attribute__((import_module("crypto"), import_name("explicit_schnorr")))
+extern int explicit_schnorr(const uint8_t *descriptor, unsigned width, const uint8_t *pk,
+                            const uint8_t *signature, const uint8_t *message);
+
 static bool digest(void *user, RsHash kind, const RsSpan *parts, size_t count, uint8_t *out)
 {
     if (kind == RS_SHA256) {
@@ -132,20 +138,19 @@ static bool digest(void *user, RsHash kind, const RsSpan *parts, size_t count, u
     return false;
 }
 
-static bool no_domain(void *user, RsSpan descriptor)
+static bool domain(void *user, RsSpan descriptor)
 {
-    (void)descriptor;
-    ((Tx *)user)->error = EXPLICIT_CURVE;
-    return false;
+    (void)user;
+    return explicit_domain(descriptor.data, descriptor.len) != 0;
 }
 
 static bool schnorr(void *user, const RsCurve *c, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid)
 {
-    if (c->id != 0 && c->id != 1) {
-        ((Tx *)user)->error = EXPLICIT_CURVE;
-        return false;
-    }
-    *valid = registered_schnorr(c->id, c->width, pk.data, sig.data, msg.data) != 0;
+    (void)user;
+    if (c->id < 0)
+        *valid = explicit_schnorr(c->descriptor.data, c->width, pk.data, sig.data, msg.data) != 0;
+    else
+        *valid = registered_schnorr(c->id, c->width, pk.data, sig.data, msg.data) != 0;
     return true;
 }
 
@@ -168,7 +173,7 @@ static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, 
     if (!workspace) return HOST_ERROR;
     const RsVerifier verifier = {.user = &tx, .version = version, .lock_time = lock_time,
         .sequence = sequence, .authenticate = authenticate, .sighash = sighash, .digest = digest,
-        .domain = no_domain, .schnorr = schnorr};
+        .domain = domain, .schnorr = schnorr};
     if (rs_verify(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3, &result)) return ACCEPTED;
     return tx.error ? tx.error : REJECTED;
 }

@@ -7,7 +7,7 @@ import {createRunner} from "./runtime.mjs";
 const directory = process.argv[2];
 const wasmBytes = await readFile(join(directory, "register.wasm"));
 const {instance: abi} = await WebAssembly.instantiate(wasmBytes, {
-  crypto: {legacy_hash() {}, registered_schnorr() {}},
+  crypto: {legacy_hash() {}, registered_schnorr() {}, explicit_domain() {}, explicit_schnorr() {}},
 });
 assert.equal(abi.exports.play_run.length, 4, "existing browser callers use the four-argument verifier");
 const runner = await createRunner({wasmBytes});
@@ -65,8 +65,22 @@ for (const [kind, expected] of [
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
 }
-const explicitDomain = local("b02301070002030405");
-assert.match(explicitDomain.reason, /Explicit curve parameters/);
+// The explicit-domain schedule is defined even over a composite modulus.
+const ringDomain = "b023010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
+const ringCheck = "00020120b224100001b01302";
+assert.ok(local(ringDomain + ringCheck, "0001" + "00".repeat(32)).ok);
+assert.equal(local(ringDomain + ringCheck, "0002" + "00".repeat(32)).ok, false);
+for (const descriptor of [
+  "010f0001000207",             // Generator off the curve.
+  "01100001000107",             // Even modulus.
+  "02000f00000001000000010007", // Modulus width is nonminimal.
+  "010f0001000101",             // Order is too small.
+]) assert.equal(local("b023" + descriptor).ok, false, descriptor);
+const zeroMessage = "00".repeat(32);
+for (const signature of ["0f01", "0007"])
+  assert.equal(local(ringDomain + ringCheck, signature + zeroMessage).ok, false);
+assert.equal(local("b02301110202000613" + ringCheck, "0001" + zeroMessage).ok, false,
+             "p = 1 mod 4 is accepted by LOADCURVE but fails the Schnorr lift");
 
 // Independent Python SighashContext.digest answers for this program. SIGSITE
 // selects byte offset zero. READ checks the digest against the witness stream.

@@ -1,4 +1,4 @@
-// The C VM calls the local JS provider for legacy hashes and registered curves.
+// The C VM calls the local JS provider for legacy hashes and curve verification.
 import {cryptoImports} from "./crypto.mjs";
 const synthetic = {
   version: 2, lockTime: 0, sequence: 0xfffffffd, inputAmount: "100000",
@@ -44,7 +44,6 @@ const reasons = [
   "The interpreter rejected the program or witness.",
   "",
   "The program and control path do not match the fixture’s spent output.",
-  "This browser host supports registered curves. Explicit curve parameters are unavailable.",
   "The browser host could not allocate or frame this input.",
 ];
 
