@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Edit Register Script assembly, inspect the encoded bytes and run Bitcoin signature examples locally with a WebAssembly interpreter.">
+  <title>Playground · Register Script</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="playground.css">
+  <script type="module" src="site-shell.mjs"></script>
+  <script type="module" src="playground.mjs"></script>
+</head>
+<body>
+  <rs-header active="playground"></rs-header>
+  <main id="main" class="shell workbench">
+    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Edit a program, inspect its witness and run the C verifier in WebAssembly.</p></header>
+    <div class="preset-bar">
+      <label for="example">Example</label>
+      <select id="example">
+        <option value="fips">SLH-DSA-SHA2-128s</option>
+        <option value="wct">Compact Winternitz code trees</option>
+        <option value="ring">Layered RING</option>
+        <option value="p521">P-521 Schnorr</option>
+        <option value="secp256k1">secp256k1 Schnorr</option>
+        <option value="hashlock">SHA-256 hashlock</option>
+      </select>
+      <span id="example-description"></span>
+    </div>
+    <div class="desk">
+      <section class="editor-card" aria-label="Script editor">
+        <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
+          <button id="assembly-tab" aria-pressed="true" type="button">Assembly</button>
+          <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
+        </div><div class="file-actions"><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
+        <div id="assembly-pane" class="code-editor">
+          <pre id="gutter" aria-hidden="true"></pre>
+          <div class="input-area">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" aria-label="Register Script assembly" aria-describedby="diagnostic" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
+          </div>
+        </div>
+        <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Encoded program in hexadecimal</label><textarea id="bytecode" readonly spellcheck="false"></textarea></div>
+        <div class="code-meta"><span id="program-size">Loading program…</span><span id="cursor"></span></div>
+        <div class="diagnostic" id="diagnostic" role="status" hidden></div>
+        <div class="editor-actions"><button id="run" class="button primary" type="button" disabled><span aria-hidden="true">▷</span>Run script</button><button id="reset" type="button" class="button quiet" disabled>Reset example</button><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
+      </section>
+      <aside class="side-panels">
+        <section class="result-card" aria-labelledby="result-title">
+          <p class="field-label">Execution result</p>
+          <h2 id="result-title" aria-live="polite">Loading…</h2><p id="result-note" aria-live="polite">Preparing the interpreter.</p>
+          <div class="work-meter" role="img" aria-label="Work use unavailable"><i></i></div>
+          <dl class="result-stats">
+            <div><dt>Work spent</dt><dd id="spent">—</dd></div>
+            <div><dt>Work remaining</dt><dd id="remaining">—</dd></div>
+            <div><dt>Instructions executed</dt><dd id="dispatches">—</dd></div>
+            <div><dt>Hash calls</dt><dd id="hashes">—</dd></div>
+            <div><dt>Compression blocks</dt><dd id="blocks">—</dd></div>
+            <div><dt>Serialized witness</dt><dd id="witness">—</dd></div>
+          </dl>
+        </section>
+        <section class="context-card"><label class="field-label" for="context">Transaction context</label>
+          <select id="context" disabled><option value="fixed">Signed example</option><option value="local">Local test output</option></select><p id="context-help"></p>
+        </section>
+      </aside>
+    </div>
+    <section class="below-editor">
+      <details class="fold" id="witness-panel"><summary>Witness stream <span id="stream-size"></span></summary>
+        <p>Enter hexadecimal bytes in read order. Spaces and newlines are optional.</p>
+        <label class="sr-only" for="stream">Witness stream in hexadecimal</label>
+        <textarea id="stream" rows="5" aria-describedby="stream-error" spellcheck="false" autocapitalize="off" disabled></textarea><p id="stream-error" role="status"></p>
+      </details>
+      <details class="fold"><summary>Assembly help</summary>
+        <p>Write one instruction per line. Registers are <code>r0</code> through <code>r14</code>. Use <code>stack</code> as a destination and <code>#</code> for comments. Wrap a loop body in <code>REPEAT count</code> and <code>END</code>.</p>
+        <p>The hashlock example is a short program to edit first. Change a witness byte to see its equality check fail.</p>
+        <p><a href="guide/text/web/editor/reference.html">Assembly reference</a> · <a href="guide/text/register-script.html">Instruction specification</a></p>
+      </details>
+    </section>
+    <noscript>Enable JavaScript to load the editor and WebAssembly interpreter.</noscript>
+  </main>
+  <rs-footer></rs-footer>
+</body>
+</html>

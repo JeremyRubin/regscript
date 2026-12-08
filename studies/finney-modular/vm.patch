@@ -1,0 +1,45 @@
+diff --git a/bip-pq-suite/demo/register_vm.py b/bip-pq-suite/demo/register_vm.py
+--- a/bip-pq-suite/demo/register_vm.py
++++ b/bip-pq-suite/demo/register_vm.py
+@@ -90,6 +90,7 @@
+     **dict.fromkeys((PolicyOp.MOVE, PolicyOp.PEEK, PolicyOp.TAKE), 1),
+     PolicyOp.CHECKSIG: 2,
+     PolicyOp.MUL: 3,
++    0x21: 3, 0x22: 3,  # Finney trial: SUBMOD and MULMOD, with explicit modulus.
+ }
+
+
+@@ -361,6 +362,21 @@
+             self.calls += calls
+             self.blocks += blocks
+             return result
++        if kind in (0x21, 0x22):
++            a, b, mod = operand(), operand(), operand()
++            n = len(mod)
++            if not 1 <= n <= MAX_ITEM or len(a) != n or len(b) != n:
++                raise ScriptFailure("modular operand widths differ")
++            # Trial prices only. A modular product includes the reduction.
++            limbs = (n + 7) // 8
++            self.debit(4 * limbs + (3 * limbs * limbs if kind == 0x22 else 0))
++            x, y, m = (int.from_bytes(data, "big") for data in (a, b, mod))
++            if mod[0] == 0 or m < 2 or x >= m or y >= m:
++                raise ScriptFailure("invalid modulus or noncanonical residue")
++            if kind == 0x22:
++                return (x * y % m).to_bytes(n, "big")
++            diff = x - y
++            return (diff + m if diff < 0 else diff).to_bytes(n, "big")
+         if kind == PolicyOp.MUL:
+             high_dst = reader.byte()
+             if high_dst > STACK_DEST:
+diff --git a/bip-pq-suite/demo/test_register_control.py b/bip-pq-suite/demo/test_register_control.py
+--- a/bip-pq-suite/demo/test_register_control.py
++++ b/bip-pq-suite/demo/test_register_control.py
+@@ -46,7 +46,7 @@
+                 self.assertEqual((result.decoded_positions, result.budget_spent), (0, 1))
+
+     def test_unassigned_policy_operations_succeed_at_every_destination(self):
+-        for operation in (*range(0x21, 0x25), *range(0x2a, 0x100)):
++        for operation in (*range(0x23, 0x25), *range(0x2a, 0x100)):
+             # Cycle through all 16 destination nibbles across the operation numbers.
+             header = 0xb0 | (operation & 0x0f)
+             with self.subTest(header=hex(header), operation=hex(operation)):

@@ -1,0 +1,150 @@
+# frozen_string_literal: true
+
+require 'cgi'
+require 'fileutils'
+require 'pathname'
+require 'set'
+require 'kramdown'
+require 'kramdown-parser-gfm'
+
+# Build directly from the reviewed Markdown. Local links enqueue the exact
+# reference material used by the drafts, including vectors and source code.
+class DraftGuide
+  def initialize(site)
+    @source = Pathname(__dir__).join('../..').realpath
+    @site = site.expand_path
+    @text = @site.join('guide/text')
+    @published = Set.new
+  end
+
+  def build
+    catalog = File.read(File.join(__dir__, 'index.html'))
+    files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
+    (files + ['web/editor/reference.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
+  end
+
+  private
+
+  def publish(path)
+    relative = path.relative_path_from(@source)
+    destination = @text.join(relative)
+    return unless @published.add?(relative)
+    if path.directory?
+      FileUtils.mkdir_p(destination)
+      # Directory links in the suite point to collections of published test
+      # vectors. Local caches and unrelated files do not belong in the site.
+      children = path.children.reject { |child| child.basename.to_s.start_with?('.') || child.symlink? }
+      children.select! { |child| child.directory? || %w[.md .json .bin .txt].include?(child.extname) }
+      entries = children.sort.map do |child|
+        publish(child)
+        name = CGI.escapeHTML(child.basename.to_s)
+        href = child.directory? ? "#{name}/" : name.sub(/\.md\z/, '.html')
+        %(<li><a href="#{href}">#{name}</a></li>)
+      end
+      write_page(destination.join('index.html'), relative.to_s, "<ul>#{entries.join}</ul>")
+    else
+      FileUtils.mkdir_p(destination.dirname)
+      FileUtils.cp(path, destination)
+      render_document(path, destination) if path.extname == '.md'
+    end
+  end
+
+  def link_url(href, source)
+    return href if href.empty? || href.start_with?('#', '//') || href.match?(%r{\A[a-z][a-z0-9+.-]*:}i)
+    filename, fragment = href.split('#', 2)
+    target = source.dirname.join(filename).cleanpath
+    relative = target.relative_path_from(@source).to_s
+    if relative.start_with?('../')
+      # In the original checkout, BIP references are siblings of this suite.
+      # The standalone repository ships the proposal and uses upstream BIPs.
+      raise "Unknown reference outside suite: #{href} in #{source}" unless relative.match?(%r{\A\.\./bip-\d+\.(?:md|mediawiki)\z})
+      return ["https://github.com/bitcoin/bips/blob/master/#{target.basename}", fragment].compact.join('#')
+    end
+    # The walkthrough and editor already have their own published URLs.
+    if relative.start_with?('web/') && ['.html', '.mjs', '.css'].include?(target.extname)
+      page = @site.join(relative.delete_prefix('web/'))
+      base = @text.join(source.relative_path_from(@source)).dirname
+      return [page.relative_path_from(base).to_s, fragment].compact.join('#')
+    end
+    return nil unless target.exist?
+    publish(target)
+    local = target.relative_path_from(source.dirname).to_s
+    local = local.sub(/\.md\z/, '.html')
+    local += '/' if target.directory?
+    [local, fragment].compact.join('#')
+  end
+
+  def rewrite_links(node, source)
+    attribute = { a: 'href', img: 'src' }[node.type]
+    if attribute
+      href = node.attr.fetch(attribute)
+      resolved = link_url(href, source)
+      if resolved
+        node.attr[attribute] = resolved
+      elsif node.type == :a && href.match?(/\A(?:-P|1\+x\+)/)
+        # Kramdown recognizes coefficient and point notation such as [e](-P)
+        # as links when a draft uses single-dollar inline math.
+        node.type = :text
+        node.value = "[#{node.children.map(&:value).join}](#{href})"
+        node.children = []
+      else
+        raise "Missing link #{href.inspect} in #{source}"
+      end
+    end
+    node.children.each { |child| rewrite_links(child, source) }
+  end
+
+  def render_document(path, destination)
+    source = path.read
+    doc = Kramdown::Document.new(source, input: 'GFM', hard_wrap: false,
+                                 syntax_highlighter: nil, math_engine: nil)
+    rewrite_links(doc.root, path)
+    first_heading = doc.root.children.find { |node| node.type == :header && node.options[:level] == 1 }
+    title = source[/^\s*Title: (.+)$/, 1] || first_heading&.options&.fetch(:raw_text) || path.basename.to_s
+    # The page supplies its own top-level heading; keep source heading
+    # anchors valid for links into supporting documents.
+    if first_heading && !source.match?(/^\s*Title: /)
+      first_heading.type = :html_element
+      first_heading.value = 'span'
+      first_heading.children = []
+    end
+    sections = doc.root.children.select { |node| node.type == :header && node.options[:level] == 2 }
+    items = sections.map do |node|
+      %(<li><a href="##{CGI.escapeHTML(node.attr.fetch('id'))}">#{CGI.escapeHTML(node.options.fetch(:raw_text))}</a></li>)
+    end
+    toc = %(<details class="draft-toc"><summary>Sections in this document</summary><ul>#{items.join}</ul></details>) unless items.empty?
+    raw = %(<a href="#{CGI.escapeHTML(path.basename.to_s)}" download>Download Markdown</a>)
+    write_page(destination.sub_ext('.html'), title, "#{toc}#{doc.to_html}", raw)
+  end
+
+  def write_page(destination, title, content, source_link = '')
+    base = @site.relative_path_from(destination.dirname).to_s + '/'
+    title = CGI.escapeHTML(title)
+    destination.write(<<~HTML)
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>#{title} · Register Script</title>
+        <link rel="icon" href="#{base}icon.png" type="image/png">
+        <link rel="stylesheet" href="#{base}style.css">
+        <link rel="stylesheet" href="#{base}guide/guide.css">
+        <script type="module" src="#{base}site-shell.mjs"></script>
+      </head>
+      <body>
+        <rs-header base="#{base}" active="drafts"></rs-header>
+        <main class="draft-page" id="main">
+          <header class="draft-intro"><a href="#{base}guide/index.html">All proposal drafts</a>
+          <h1>#{title}</h1>#{source_link}</header>
+          <div class="draft-body">#{content}</div>
+        </main>
+        <rs-footer base="#{base}"></rs-footer>
+      </body>
+      </html>
+    HTML
+  end
+end
+
+abort 'Usage: ruby web/guide/build.rb <site-output-directory>' unless ARGV.size == 1
+DraftGuide.new(Pathname(ARGV.first)).build

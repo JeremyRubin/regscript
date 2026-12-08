@@ -1,0 +1,148 @@
+# Register Script in C11
+
+The interpreter validates positive-depth P2MR Register Script spends. It
+implements the encoded success scan, all assigned instructions, stream and
+stack rules, curve selection, and the witness-funded work meter. The core
+builds with the C standard library. Bitcoin transaction data and cryptographic
+primitives enter through a per-input `RsVerifier`.
+[Public API](register_script.h) · [Register Script BIP](../register-script.md)
+
+## Building and testing
+
+Build the library and run the conformance suite from the repository root.
+
+```sh
+make -C bip-pq-suite/interpreter
+make -C bip-pq-suite/interpreter check
+```
+
+The first command builds the in-memory library `build/libregister_script.a`.
+The second compares the C interpreter with the Python reference on
+acceptance and all five result counters for successful spends, including
+the signed 199-byte FIPS verifier. It also checks malformed framing,
+success markers in unselected arms, aliased operands and stack-slot reuse
+at the 1,000-value limit. The historical research leaf versions run in
+Python only. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
+
+To exercise the supplied cryptographic backends, install OpenSSL libcrypto,
+libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with native cryptography.
+
+```sh
+make -C bip-pq-suite/interpreter check-native
+```
+
+A host that keeps cell payloads off device can link the optional
+`hash_cells.o` runner alongside the core archive.
+[Hash-backed cell runner](hash-cells.md)
+
+## Embedding the VM
+
+Create one workspace per worker and reuse it across inputs. For example,
+`rs_workspace_create_memory(1000)` reserves the full in-memory stack. Check
+the returned pointer for allocation failure, and call
+`rs_workspace_destroy(workspace)` when retiring the worker. The VM
+initializes its own state on each call, including after a previous failure.
+Supply the complete parsed witness in wire order. For this leaf the elements
+are the stream (including an empty one), program, control block and optional
+annex. The host parses canonical transaction serialization and selects the
+leaf version. The VM checks the witness shape, physical size, positive-depth
+control header and annex marker before calling the authenticator.
+
+For example, a host using the bundled crypto providers can initialize its
+per-input verifier as follows. The `app_` functions and `input` object
+belong to the host.
+
+```c
+RsVerifier verifier = {
+    .user = &input,
+    .version = input.tx_version,
+    .lock_time = input.tx_lock_time,
+    .sequence = input.sequence,
+    .authenticate = app_authenticate_p2mr,
+    .sighash = app_tapsighash,
+    .digest = rs_openssl_digest,
+    .chain = rs_openssl_chain,
+    .domain = rs_native_domain,
+    .schnorr = rs_native_schnorr,
+};
+RsResult counters;
+bool valid = rs_verify(workspace, &verifier, witness, item_count, &counters);
+RsWorkspaceError storage_error = rs_workspace_error(workspace);
+```
+
+The two transaction callbacks have distinct responsibilities.
+
+- `authenticate` verifies the exact selected program and control path against
+  this input's spent P2MR output. It binds the verified TapLeaf hash and the
+  actual annex to the context subsequently used by `sighash`. A success marker
+  can authorize the leaf only after this callback succeeds.
+- `sighash` computes TapSighash for the supplied flag and signature-site
+  offset using the host's transaction and spent-output aggregates. The VM
+  caches up to seven digests at the current site. It invalidates that cache
+  when the site changes. The host also supplies the unsigned transaction
+  version, lock time and current input sequence for the four timelock modes.
+
+Set the remaining callbacks to the cryptographic operations available to
+the host. A missing callback fails an instruction that needs it. A missing
+`chain` callback selects the digest-based implementation. A mathematically
+invalid Schnorr signature is a successful callback with `*valid = false`;
+the program can inspect that boolean. A callback failure aborts execution
+even if the next instruction would negate its result. The API returns a
+boolean authorization result. A host that distinguishes a backend outage
+from an invalid spend must preserve its operational error separately.
+
+The optional hash backend processes segments directly and snapshots a
+SHA256 context after the common chain prefix. The optional curve backend
+uses libsecp256k1 for registered ID 0 and OpenSSL for P-521 and explicit
+parameters. It can allocate cryptographic scratch. A host verifying many
+signatures on the same curve can reuse an `RsNativeCurve` on a worker.
+Explicit descriptors retain the explicit-domain rules and tariff even if
+their bytes match a registered curve.
+[Hash callbacks](openssl_hash.h) · [Curve callbacks and prepared domains](native_curve.h)
+
+## Memory bound
+
+`rs_workspace_create_memory(prealloc)` reserves all 15 registers and
+`prealloc` of the 1,000 cells shared by the main and alternate stacks.
+The reserve accepts 0 through 1,000. During a verification, pushes reuse
+freed cells first. A new peak above the reserve allocates a payload whose
+address stays stable until verification returns. The interpreter frees
+those payloads and their pointer index after success or failure. At a
+reserve of 1,000, creating the workspace is its sole VM allocation. At
+zero, a program that uses only registers needs no stack-cell allocation.
+
+The interpreter addresses named registers and reserved stack cells
+directly. Payload storage determines the size of each workspace.
+[Hash-backed workspace sizes](hash-cells.md#workspace-size) · [Alternative memory profiles](memory-profiles.md)
+
+| Stack reserve | In-memory workspace |
+| ---: | ---: |
+| 0 | 11,880 B |
+| 35 | 30,080 B |
+| 1,000 | 531,880 B |
+
+These are allocation requests at creation on arm64, before allocator
+overhead. The 4,080-byte header includes 1,000 stack order indices
+and 1,015 lengths. Each additional stack cell costs one 520-byte payload
+allocation. The spill index grows geometrically up to one pointer per
+unreserved cell (8 bytes each on this build). Growing the index can
+temporarily require both its old and new allocations.
+
+Each live stack value owns one cell. Releasing a cell links its index into
+the free list using its 16-bit length entry, leaving payload bytes intact
+for the current instruction. A push can always reuse a freed cell,
+regardless of the previous value's length. The two stacks occupy opposite
+ends of the same order array. Moving a deep value shifts indices.
+[Workspace allocation](workspace.c) · [Cell access](memory.c)
+
+### Control flow and input
+
+Each pass uses one program cursor. Entering an `IF` or `REPEAT` saves the
+enclosing body's end and the offset at which to resume. Both offsets fit
+in 32 bits under the 4,000,000-byte witness limit. With at most 32
+conditionals and four loops, the walker reserves 36 frames (432 bytes on
+arm64). The scan and execution reuse the same control stack in successive
+calls. The program, stream, control block and annex are borrowed in both
+workspace modes. The figures above exclude C call frames, the caller's
+input storage, and crypto or storage backend internals.
+[Control walker](verify.c)

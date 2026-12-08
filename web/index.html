@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore eleven draft Bitcoin proposals for programmable signatures. Read the specifications and run the Register Script interpreter in your browser.">
+  <title>Register Script · Programmable signatures for Bitcoin</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="site-shell.mjs"></script>
+  <script type="module" src="tree.mjs"></script>
+</head>
+<body>
+  <rs-header active="overview"></rs-header>
+  <main id="main" class="shell home">
+    <section class="intro" aria-labelledby="overview-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="status-tag">Draft proposal suite</span> Bitcoin / P2MR</p>
+        <h1 id="overview-title">Programmable signatures for <em>Bitcoin.</em></h1>
+        <p class="lead">Eleven draft Bitcoin Improvement Proposals explore how a small register machine can verify post-quantum signatures and express the conditions for spending a coin.</p>
+        <div class="actions"><a class="button primary" href="playground.html"><span class="terminal-icon" aria-hidden="true">›_</span>Open playground</a><a class="button" href="guide/index.html">Read the drafts</a></div>
+      </div>
+      <figure class="tree-panel" aria-labelledby="tree-title">
+        <div class="figure-head"><span id="tree-title">Merkle commitment</span><span class="figure-tag">P2MR</span></div>
+        <div class="tree-plot">
+          <canvas aria-hidden="true"></canvas>
+          <span class="root-label">Output root</span>
+          <div class="tree-leaves" role="group" aria-label="Choose a leaf to see its Merkle proof"></div>
+        </div>
+        <figcaption><div class="tree-legend"><span class="legend-leaf">Selected path</span><span class="legend-proof">Sibling hash</span></div><span id="tree-caption" aria-live="polite">Select a leaf to trace its proof.</span></figcaption>
+      </figure>
+    </section>
+    <section class="spend-section" aria-labelledby="spend-title">
+      <div class="section-head"><div><p class="eyebrow">Standard signature</p><h2 id="spend-title">Inside a FIPS 205 spend</h2></div><a class="text-link" href="playground.html?example=fips">Inspect the signed example</a></div>
+      <div class="numbers">
+        <div><div class="metric-name">Verifier program</div><strong>199 <small>B</small></strong><p>Counted loops reuse the instructions for each Winternitz chain.</p></div>
+        <div><div class="metric-name">SLH-DSA signature</div><strong>7,856 <small>B</small></strong><p>The stream carries the standard SHA2-128s signature and 128 bytes of metadata.</p></div>
+        <div><div class="metric-name">Complete witness</div><strong>8,222 <small>B</small></strong><p>The stream, program, control block and framing fund every valid round count.</p></div>
+      </div>
+    </section>
+    <section class="walkthrough" aria-labelledby="walk-title">
+      <div><p class="eyebrow">How verification works</p><h2 id="walk-title">From commitment to execution</h2><p>A P2MR output commits to a tree of possible spending conditions. The spender reveals the branch they use.</p><a class="text-link" href="guide/index.html">Explore the proposal guide</a></div>
+      <ol class="process-list">
+        <li><h3>Authenticate the program</h3><p>The control block supplies the sibling hashes needed to reconstruct the spent output’s root from the selected leaf.</p></li>
+        <li><h3>Read the witness in order</h3><p>The program reads a byte stream into fifteen registers. Hash operations and bounded loops reconstruct the signature’s public root.</p></li>
+        <li><h3>Account for the work</h3><p>The interpreter charges each input against its own witness-funded budget. The signed FIPS example uses 5,880 of its 8,793 work units.</p></li>
+      </ol>
+    </section>
+  </main>
+  <rs-footer></rs-footer>
+</body>
+</html>

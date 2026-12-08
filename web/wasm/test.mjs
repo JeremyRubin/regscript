@@ -1,0 +1,71 @@
+// Usage: node web/wasm/test.mjs DIRECTORY_WITH_WASM_AND_FIXTURES
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {join} from "node:path";
+import {createRunner} from "./runtime.mjs";
+
+const directory = process.argv[2];
+const wasmBytes = await readFile(join(directory, "register.wasm"));
+const runner = await createRunner({wasmBytes});
+const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
+
+for (const name of ["fips", "ring", "wct", "p521", "secp256k1"]) {
+  const fixture = JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
+  const program = hex(fixture.programHex);
+  const stream = hex(fixture.streamHex);
+  const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
+  const result = execute();
+  assert.ok(result.ok, JSON.stringify(result));
+  for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
+    assert.equal(result[field], fixture.expected[field], name + " " + field);
+  assert.equal(result.successMarker, false);
+  assert.equal(execute({program: hex("f0")}).ok, false, "authenticate before success scan");
+  assert.equal(execute({context: {...fixture.context, sequence: 0}}).ok, false, "sighash binds tx");
+  if (name === "p521" || name === "secp256k1") {
+    const invalidScalar = stream.slice();
+    invalidScalar.fill(0xff, invalidScalar.length / 2);
+    assert.equal(execute({stream: invalidScalar}).ok, false, name + " scalar range");
+  }
+  stream[stream.length - 1] ^= 1;
+  assert.equal(execute().ok, false, name + " corrupt signature");
+}
+
+function local(program, stream = "") {
+  return runner.run({program: hex(program), stream: hex(stream)});
+}
+
+assert.equal(local("").ok, true);
+assert.equal(local("").successMarker, false);
+assert.equal(local("f0").successMarker, true);
+assert.equal(local("0001", "ab").ok, true);
+assert.equal(local("0001", "").ok, false);
+assert.equal(local("", "ab").ok, false);
+// "abc" known answers exercise the Wasm-to-host hash callback for each
+// legacy algorithm. HASH160 hashes the inner SHA256 through RIPEMD-160.
+for (const [kind, expected] of [
+  [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
+  [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
+  [0x0f, "bb1be98c142444d7a56aa3981c3942a978e4dc33"],
+]) {
+  const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
+  assert.ok(local(program, "616263").ok);
+}
+const explicitDomain = local("b02301070002030405");
+assert.match(explicitDomain.reason, /Explicit curve parameters/);
+
+// Independent Python SighashContext.digest answers for this program. SIGSITE
+// selects byte offset zero. READ checks the digest against the witness stream.
+const sighashes = [
+  [0, "cb550bb1bfc7c625c7c98566d3dcf141f995093de9a383730bff0e95b02dca28"],
+  [1, "a757c09387c93285dbd9d7dd05d9270c24aaf1980187cd27644111a63b767cbf"],
+  [2, "78ec5bd750994780911825836b51bf6e24e87fa521d9d24f5fd0298c99ee7edf"],
+  [3, "37cc626609f545b2218319848435d78471164fa284fd76045030ca56defb2ce9"],
+  [0x81, "ffc6286f0f5a1ef32d1d776ef1b0d51fb6372763f003ffc96e01c43b29f89def"],
+  [0x82, "506a3fb9213742de17f929ab14a27e75bdad60564014e0e7be0f89e58e12af09"],
+  [0x83, "75d876ca4dd476cb99105c150ded2f1aa511c866eda264afbeaaef24ea53ec91"],
+];
+for (const [flag, digest] of sighashes) {
+  const code = Uint8Array.of(0xb0, 0x1b, 0xd0, flag, 0x01, 0x20, 0xc0, 0x01);
+  assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
+}
+console.log("WASM verified all five signed fixtures and matched all native counters.");

@@ -1,0 +1,40 @@
+# Explored instruction sets and compression designs
+
+The candidate [Register Script draft](../register-script.md) uses counted
+loops, scalar hash chains and a sequential witness stream. The studies here
+record the other designs tested during its development. Some use the same
+program length or provisional leaf byte as a later design. Each signed
+fixture must be replayed using the rules under which it was created.
+
+| Design question | Study |
+| --- | --- |
+| Which primitives can express the complete FIPS verifier, and how large are the resulting spends? | [Opcode and program comparison](opcode-design-space.md) |
+| How small can the verifier get in compressed stack Script? | [Compact stack programs and signed transactions](compact-fips205.md) |
+| What changes when operations can name registers? | [Batched register verifier](register-leaf-experiment.md) |
+| How much do sequential reads and local storage save? | [Witness layout and locals](witness-stream-and-locals.md) |
+| How do scalar loops compare with vector instructions? | [Scalar chains, vector maps and the indexed-byte experiment](chain-vectorization.md) |
+| How much do the ring verifier layout and upper tree heights cost? | [RING application draft](../layered-ring-signatures.md) · [Signed design comparisons](layered-ring.md) |
+| How does curve selection compare with field arithmetic in Script? | [Curve BIP and signed spends](../register-curves.md) · [Native measurements](custom-curve/README.md) · [Finney-384 arithmetic](finney384.md) |
+| Which signed programs need wide arithmetic, and what does conversion between Script numbers and wire bytes cost? | [Arithmetic use, matched multiplication costs and encoding alternatives](arithmetic/README.md) |
+| How do the same SHRINCS signatures compare under Register Script and GSR? | [SHRINCS application BIP](../shrincs-signatures.md) · [Matched two-leaf spends](gsr.md) |
+| Which GSR byte-string operations does Register Script use? | [Byte operations and work charges](../register-script.md#policy-instructions) |
+
+## Earlier compressed stack Script drafts
+
+The compressed stack design expands encoded bytes before tapscript parsing.
+Its [codec rationale](compressed-tapleaf.md#rationale) compares repeated
+byte strings and reusable macros. The prototype used the following
+instruction and accounting proposals.
+
+| Draft | Operation |
+| --- | --- |
+| [Compressed Tapleaf](compressed-tapleaf.md) | Encode repeated bytes inside a committed Script |
+| [Resource accounting](resource-accounting.md) | Charge operations against physical input witness bytes |
+| [Script-path sighash](pushsighash.md) | Obtain the current transaction signature digest |
+| [Vector SHA256](sha256v.md) | Hash an ordered sequence of stack elements |
+| [Indexed SHA256](indexed-sha256.md) | Advance addressed hash chains and fold binary Merkle paths |
+| [Bit unpacking](unpack.md) | Extract fixed-width symbols from a packed value |
+
+The [replay guide](../demo/README.md) covers the historical fixtures.
+The [validation cost analysis](../validation-dos-audit.md) compares the
+stack and register designs with deployed tapscript under a block-wide budget.

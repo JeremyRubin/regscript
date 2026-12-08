@@ -1,0 +1,207 @@
+```
+  BIP: ?
+  Layer: Consensus (soft fork)
+  Title: Curve Selection and X-Only Schnorr Verification in Register Script
+  Authors: Jeremy Rubin <j@rubin.io>
+  Status: Draft
+  Type: Specification
+  Assigned: ?
+  License: BSD-3-Clause
+  Requires: 360
+```
+
+## Abstract
+
+This proposal defines two instructions for P2MR Register Script. `LOADCURVE`
+selects a named curve or a committed set of explicit parameters.
+`BIP340SCHNORR` checks an x-only signature on the selected curve over a
+32-byte message. The initial assignments are secp256k1 and NIST P-521.
+A fixed-key P-521 spend needs an 81-byte program and a 132-byte signature.
+
+## Copyright
+
+This document is licensed under BSD-3-Clause.
+
+## Motivation
+
+A program can use `SIGHASH` to obtain a transaction digest or supply a
+message computed within the program. A single signature instruction lets
+a validator decompress the key once and use joint scalar multiplication.
+Naming common curves lets the work schedule account for specialized
+implementations. Explicit parameters let authors select another curve
+without allocating a registry entry. [Signed implementation comparisons](studies/custom-curve/README.md)
+
+## Specification
+
+These instructions are part of the initial Register Script leaf. All
+bytecode below is hexadecimal. Scalar source selectors, destination
+encoding, CompactSize, booleans and dispatch charges follow the base BIP.
+[Register Script](register-script.md#encoding-and-operands)
+
+| Instruction | Wire encoding |
+| --- | --- |
+| Load a registered curve | `b0 23 00 CompactSize(id)` |
+| Load explicit parameters | `b0 23 w p a b Gx Gy n` |
+| `BIP340SCHNORR key signature message` | `bD 24 key signature message` |
+
+Each input starts with its own curve register `C` holding registry ID 1.
+Only an executed load replaces it. Its value persists across conditionals
+and loop iterations. The three signature operands are scalar source
+selectors. The header destination receives the boolean result.
+
+### Load and structural scan
+
+For a numbered load, parse a minimally encoded unsigned 64-bit
+CompactSize. During the pre-execution scan, an unassigned ID immediately
+succeeds the leaf, including in an unselected branch or a loop body.
+A malformed CompactSize encountered before a success marker fails.
+An executed load of an assigned ID selects that entry and its charge.
+The complete headers `b1 23` through `bf 23` are themselves success
+markers. Wallets must treat reserved encodings and IDs as unavailable.
+The host still authenticates the selected leaf and enforces its outer
+witness rules. [Structural scan](register-script.md#scan-for-success)
+
+For an explicit load the width byte `w` is nonzero. The scanner
+consumes exactly `6w` bytes without interpreting any of them. A field
+extending beyond its enclosing body fails the scan. On execution,
+require width 1 through 66 and interpret the six fields in the order
+shown, as unsigned big-endian integers of exactly that width. Require
+the following before installing the explicit domain.
+
+- The first byte of the modulus is nonzero, and $p$ is odd and at least 5.
+- $n$ is at least 2. Each of $a,b,G_x,G_y$ is strictly less than $p$.
+- $G_y^2 = G_x^3 + aG_x + b \pmod p$.
+
+An invalid descriptor fails execution. A valid explicit descriptor always
+selects the explicit tariff, including a byte-for-byte encoding of a
+registered domain. Composite moduli and singular equations are permitted.
+The integer $n$ bounds the response and defines challenge reduction.
+
+### Registry and work
+
+The six integers for IDs 0 and 1 are the field prime, curve coefficients,
+affine coordinates of the specified base point and its order in SEC 2,
+version 2.0, sections 2.4.1 and 2.6.1, respectively. Implementations may
+cache these domains. Each input receives the general Register Script
+balance of `571 + W`, where `W` is the serialized input witness size.
+The table includes the one-unit instruction dispatch. Initializing `C`
+costs zero. Let $k=\lceil w/8\rceil$. [SEC 2 domain parameters](https://www.secg.org/sec2-v2.pdf) · [Exact registry constants](demo/curves/curve_registry.py)
+
+| Selection | Coordinate width | Load work | Signature check work |
+| --- | ---: | ---: | ---: |
+| ID 0, secp256k1 | 32 | 1 | 51 |
+| ID 1 or initial selection, secp521r1 (NIST P-521) | 66 | 1 for explicit ID selection | 769 |
+| Explicit descriptor | $w$ | $1+\lceil(1+6w)/8\rceil+4k^2$ | $1+(10w+4)k^2$ |
+
+Charge for the explicit load before checking the generator equation.
+Charge for verification after checking operand lengths and before any
+key lift, challenge hashing or point arithmetic. Insufficient balance
+fails the input. Each execution pays its full charge, including checks
+that return false. The assigned tariff applies across validator backends.
+
+### Signature verification
+
+Let $w$ be the selected coordinate width. Require a $w$-byte key, a
+$2w$-byte signature and a 32-byte message. An incorrect operand length
+fails the input. For well-framed operands the following procedure returns
+false on any failed check. Integers and coordinates use unsigned
+big-endian encoding. Retain leading zero bytes when hashing.
+
+1. Parse the key as $x$ and split the signature into two equal-width
+   fields, $r$ and $s$. Require $x<p$, $r<p$, $s<n$ and $p\equiv3\pmod4$.
+2. Set $c=(x^3+ax+b)\bmod p$ and $y=c^{(p+1)/4}\bmod p$. Require
+   $y^2\bmod p=c$. If $y$ is odd, replace it with $p-y$. Set $P=(x,y)$.
+3. Set `X = r_bytes || key_bytes || message`. Start with
+   `TaggedHash("BIP0340/challenge", X)`. Until at least $w$ bytes are
+   available, append `TaggedHash("RegisterScript/BIP340SCHNORR/expand", u8(i) || X)`
+   for successive one-byte indices starting at 1. Interpret the first $w$
+   bytes as an unsigned integer and reduce modulo $n$ to obtain $e$.
+   For a tag's ASCII bytes $t$, tagged hashing is SHA256 of
+   `SHA256(t) || SHA256(t) || payload`.
+4. Compute $R=[s]G+[e](-P)$ as specified below. Return true if and only
+   if $R$ has finite affine coordinates, its x coordinate equals $r$, and
+   its y coordinate is even.
+
+For ID 0 this is BIP 340 verification for a 32-byte message. The wider
+challenge is a Register Script extension. For transaction authorization,
+the script selects its hash type with `SIGHASH`, passes the resulting
+32-byte digest to `BIP340SCHNORR`, and enforces the result. The
+signature consists of the fixed-width `r || s` fields. [BIP 340 verification](../bip-0340.mediawiki#verification) · [Signed Register Script example](register-script.md#transaction-signatures)
+
+### Explicit point arithmetic
+
+Use Jacobian triples $(X,Y,Z)$ with coordinates reduced modulo $p$.
+Every result with $Z=0$ is the canonical identity $(0,1,0)$. Lift an
+affine pair as $(x,y,1)$. All arithmetic and all zero tests in the
+following routines are modulo $p$.
+
+For doubling, return the identity if $Z=0$. Otherwise set
+$S=4XY^2$, $M=3X^2+aZ^4$, $X'=M^2-2S$ and return
+$(X',M(S-X')-8Y^4,2YZ)$.
+
+For addition, if either operand is the identity return the other.
+For triples indexed 1 and 2 set $U_1=X_1Z_2^2$, $U_2=X_2Z_1^2$,
+$S_1=Y_1Z_2^3$, $S_2=Y_2Z_1^3$, $H=U_2-U_1$ and $r=S_2-S_1$.
+
+- If $H=0$ and $r=0$, return the double of the first operand.
+- If $H=0$ and $r\ne0$, return the identity.
+- Otherwise set $V=U_1H^2$, $J=H^3$, $X'=r^2-J-2V$ and return
+  $(X',r(V-X')-S_1J,Z_1Z_2H)$.
+
+Compute $[s]G+[e]D$ for affine $D=-P$ by preparing the ordered table
+$(\mathcal O,D,G,G+D)$. Starting from the identity, scan both unsigned
+scalars from the most significant bit to the least, left-padding the
+shorter scalar with zeros. Double the accumulator, then add the table
+entry indexed by $2s_i+e_i$. The finite result has affine coordinates
+$(XZ^{-2},YZ^{-3})$. Reject the signature if the result is the identity
+or $Z$ has no inverse modulo $p$.
+
+For a composite modulus, different addition schedules or projective
+scalings can select different branches or yield a noninvertible final
+denominator. The formulas, branch order and scalar schedule above
+therefore define observable results.
+
+## Rationale and security considerations
+
+The registered P-521 tariff reflects measurements of a named-curve
+backend. Its 66-byte public key and 132-byte signature together with the
+571-unit allowance cover one 769-unit check when both are physically
+present. The default fixture also pays for reading the signature, loading
+the key, computing the transaction digest and enforcing the result.
+The starting allowance is available to every instruction. A block has a
+general ceiling of 12,099,300 register work units. Native timings on
+other processors and calibration of small explicit domains remain open.
+[Native measurements](studies/custom-curve/README.md#native-verification) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
+
+The explicit checks establish a deterministic verification result. They
+do not certify the field, the generator's order or the security of the
+signature scheme. A funder choosing explicit parameters is responsible
+for those properties. Named curves provide classical discrete-log
+security. Applications requiring post-quantum security must evaluate
+every authorization path in the spending policy.
+
+## Backward compatibility and deployment
+
+This draft and the base Register Script draft specify one new P2MR leaf
+version. Future assignments may restrict a reserved curve ID by soft fork.
+Changing an already assigned tariff or increasing an active starting
+allowance requires separate consensus analysis. [Deployment](register-script.md#backward-compatibility-and-deployment)
+
+## Reference implementation and test vectors
+
+| Signed depth-one spend | Program bytes | Signature bytes | Work | Annex bytes | Transaction weight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| secp256k1, ID 0 | 51 | 64 | 86 | 0 | 530 WU |
+| secp256k1, explicit parameters | 242 | 64 | 5,309 | 4,392 | 5,116 WU |
+| P-521, initial selection | 81 | 132 | 808 | 0 | 628 WU |
+| P-521, ID 1 | 85 | 132 | 809 | 0 | 632 WU |
+| P-521, explicit parameters | 480 | 132 | 54,199 | 52,974 | 54,006 WU |
+| Finney-384, explicit parameters | 354 | 96 | 17,643 | 16,580 | 17,450 WU |
+
+The default P-521 spend's 250-byte witness funds 821 units and leaves 13.
+The fixtures record the public key, signature, transaction digest, program
+and witness hashes, wtxid and work counters. From `bip-pq-suite/demo`, run
+`python3 -B -m curves.run default-p521` to reconstruct the spend and check
+those values. The normal suite exercises registered and
+explicit loads, malformed encodings, false signatures and work exhaustion.
+[Named and default spends](demo/curves/named_receipts.json) · [Explicit spends](demo/curves/receipts.json) · [Reference verifier](demo/curves/schnorr.py) · [Reproduction](studies/custom-curve/README.md#reproduction)

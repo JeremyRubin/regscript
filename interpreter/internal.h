@@ -1,0 +1,74 @@
+#ifndef REGISTER_SCRIPT_INTERNAL_H
+#define REGISTER_SCRIPT_INTERNAL_H
+
+#include "register_script.h"
+#include <string.h>
+
+typedef struct RsExternalCells RsExternalCells;
+
+struct RsWorkspace {
+    const RsExternalCells *external;
+    void *external_state;
+    uint16_t order[RS_STACK_LIMIT], length[RS_REGISTERS + RS_STACK_LIMIT];
+    RsWorkspaceError error;
+    unsigned resident_slots, cell_width;
+    size_t overflow_capacity;
+    uint8_t **overflow;
+    uint8_t payload[];
+};
+
+RsWorkspace *rs_workspace_alloc(size_t prealloc, unsigned width,
+                                const RsExternalCells *external, size_t state_size);
+uint8_t *rs_overflow_data(RsWorkspace *w, unsigned index);
+bool rs_workspace_finish(RsWorkspace *w);
+
+enum {
+    OP_READ = 0, OP_HASH = 1, OP_SLICE = 3, OP_JOIN_BITS = 4, OP_REPEAT = 5,
+    OP_JOIN = 6, OP_PATH = 7, OP_DIGITS = 9, OP_SUM_ABS = 10, OP_POLICY = 11,
+    OP_VERIFY_EQUAL = 12, OP_SIGHASH = 13, OP_CHAIN = 14
+};
+
+typedef struct { RsSpan bytes; size_t pos; } Reader;
+typedef struct {
+    RsWorkspace *w;
+    const RsVerifier *v;
+    RsResult result;
+    Reader stream;
+    uint16_t main_count, alt_count, used, free_head;
+    uint8_t ordinal;
+    bool in_loop;
+    uint32_t site;
+    uint8_t cached_flags, digests[7][32];
+    RsCurve curve;
+} Machine;
+
+/* Called for values larger than the workspace's inline cell width. */
+struct RsExternalCells {
+    bool (*fetch)(Machine *, const uint8_t *handle, size_t length, RsSpan *out);
+    bool (*store)(Machine *, uint8_t *handle, RsSpan value);
+    void (*finish)(RsWorkspace *);
+};
+
+static inline size_t units(size_t n, size_t width) { return (n + width - 1) / width; }
+static inline bool debit(Machine *m, size_t n) {
+    if (n > m->result.remaining) return false;
+    m->result.remaining -= (uint32_t)n;
+    m->result.spent += (uint32_t)n;
+    return true;
+}
+bool rs_take(Reader *r, size_t n, RsSpan *out);
+bool rs_byte(Reader *r, uint8_t *out);
+bool rs_compact(Reader *r, uint64_t *out);
+bool rs_source(Machine *m, uint8_t selector, RsSpan *out);
+bool rs_operand(Machine *m, Reader *r, RsSpan *out);
+bool rs_write_value(Machine *m, unsigned dst, RsSpan value);
+bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count);
+bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out);
+bool rs_alt_push(Machine *m, RsSpan value);
+bool rs_alt_pop(Machine *m, RsSpan *out);
+void rs_select_site(Machine *m, uint32_t position);
+bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
+bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
+bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst);
+bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst, uint32_t position);
+#endif

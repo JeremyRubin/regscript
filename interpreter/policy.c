@@ -1,0 +1,214 @@
+/* Register Script policy instructions. */
+#include "internal.h"
+#include "policy.h"
+
+#define SIGN_BIT (UINT64_C(1) << 63)
+
+/* Return the two's-complement word for a little-endian signed magnitude.
+ * Nine-byte encodings may contain a sign byte but no ninth magnitude byte. */
+static bool word(RsSpan v, uint64_t *out)
+{
+    if (v.len > 9 || (v.len == 9 && (v.data[8] & 0x7f))) return false;
+    bool negative = v.len && (v.data[v.len - 1] & 0x80);
+    uint64_t magnitude = 0;
+    for (size_t i = 0; i < v.len && i < 8; ++i) {
+        unsigned mask = i + 1 == v.len ? 0x7f : 0xff;
+        magnitude |= (uint64_t)(v.data[i] & mask) << (8 * i);
+    }
+    if (magnitude > SIGN_BIT || (magnitude == SIGN_BIT && !negative)) return false;
+    *out = negative ? 0 - magnitude : magnitude;
+    return true;
+}
+
+static bool put_word(Machine *m, unsigned dst, uint64_t bits)
+{
+    uint8_t encoded[9];
+    size_t n = 0;
+    bool negative = (bits & SIGN_BIT) != 0;
+    uint64_t magnitude = negative ? 0 - bits : bits;
+    for (; magnitude; magnitude >>= 8) encoded[n++] = (uint8_t)magnitude;
+    if (n && (encoded[n - 1] & 0x80)) encoded[n++] = negative ? 0x80 : 0;
+    else if (negative) encoded[n - 1] |= 0x80;
+    return rs_write_value(m, dst, (RsSpan){encoded, n});
+}
+
+/* High half of an unsigned full product. Each intermediate fits 64 bits. */
+static uint64_t product_high(uint64_t a, uint64_t b)
+{
+    uint64_t al = (uint32_t)a, ah = a >> 32;
+    uint64_t bl = (uint32_t)b, bh = b >> 32;
+    uint64_t mid = ah * bl + ((al * bl) >> 32);
+    return ah * bh + (mid >> 32) + ((al * bh + (uint32_t)mid) >> 32);
+}
+
+static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
+{
+    RsSpan a, b;
+    uint64_t x, y;
+    uint8_t high = 0;
+    if (kind == P_MUL && (!rs_byte(r, &high) || high > 15 || !debit(m, 1))) return false;
+    if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !word(a, &x) || !word(b, &y)) return false;
+    switch (kind) {
+    case P_ADD:      return put_word(m, dst, x + y);
+    case P_SUB:      return put_word(m, dst, x - y);
+    case P_NUMEQUAL: return put_word(m, dst, x == y);
+    case P_LT:       return put_word(m, dst, (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
+    case P_MUL:      return put_word(m, high, product_high(x, y)) && put_word(m, dst, x * y);
+    default:         return false;
+    }
+}
+
+static bool truth(RsSpan a)
+{
+    for (size_t i = 0; i < a.len; ++i) {
+        if (a.data[i] && (i + 1 < a.len || a.data[i] != 0x80)) return true;
+    }
+    return false;
+}
+
+static bool byteop(Machine *m, Reader *r, unsigned kind, unsigned dst)
+{
+    RsSpan a, b = {0};
+    uint8_t result[520];
+    if (!rs_operand(m, r, &a)) return false;
+    if (kind <= P_OR && !rs_operand(m, r, &b)) return false;
+    if (!debit(m, units(a.len + b.len, 8))) return false;
+    size_t len = a.len > b.len ? a.len : b.len;
+    if (kind == P_BYTEREV) {
+        for (size_t i = 0; i < len; ++i) result[i] = a.data[len - 1 - i];
+    } else if (kind == P_INVERT) {
+        for (size_t i = 0; i < len; ++i) result[i] = (uint8_t)~a.data[i];
+    } else {
+        for (size_t i = 0; i < len; ++i) {
+            uint8_t x = i < a.len ? a.data[i] : 0;
+            uint8_t y = i < b.len ? b.data[i] : 0;
+            switch (kind) {
+            case P_XOR: result[i] = x ^ y; break;
+            case P_AND: result[i] = x & y; break;
+            case P_OR:  result[i] = x | y; break;
+            default:    return false;
+            }
+        }
+    }
+    return rs_write_value(m, dst, (RsSpan){result, len});
+}
+
+static bool load_curve(Machine *m, Reader *r)
+{
+    size_t start = r->pos;
+    uint8_t width;
+    if (!rs_byte(r, &width)) return false;
+    if (width == 0) {
+        uint64_t id;
+        if (!rs_compact(r, &id) || id > 1) return false;
+        m->curve = (RsCurve){.id = (int)id, .width = id == 0 ? 32u : 66u};
+        return true;
+    }
+    RsSpan fields;
+    if (width > 66 || !rs_take(r, 6u * width, &fields) || fields.data[0] == 0) return false;
+    RsSpan descriptor = {r->bytes.data + start, 1 + fields.len};
+    size_t limbs = units(width, 8);
+    if (!debit(m, units(descriptor.len, 8) + 4 * limbs * limbs)) return false;
+    if (!m->v->domain || !m->v->domain(m->v->user, descriptor)) return false;
+    m->curve = (RsCurve){.id = -1, .width = width, .descriptor = descriptor};
+    return true;
+}
+
+static bool schnorr(Machine *m, Reader *r, unsigned dst)
+{
+    RsSpan pk, sig, msg;
+    bool valid;
+    if (!rs_operand(m, r, &pk) || !rs_operand(m, r, &sig) || !rs_operand(m, r, &msg)) return false;
+    size_t w = m->curve.width;
+    if (pk.len != w || sig.len != 2 * w || msg.len != 32) return false;
+    size_t limbs = units(w, 8);
+    size_t price = (10 * w + 4) * limbs * limbs;
+    if (m->curve.id == 0) price = 50;
+    if (m->curve.id == 1) price = 768;
+    return debit(m, price) && m->v->schnorr &&
+           m->v->schnorr(m->v->user, &m->curve, pk, sig, msg, &valid) &&
+           put_word(m, dst, valid);
+}
+
+static bool timelock(const RsVerifier *v, unsigned mode, RsSpan param)
+{
+    uint64_t amount;
+    if (param.len > 5) return false;
+    if (param.len && (param.data[param.len - 1] & 0x7f) == 0 &&
+        (param.len == 1 || !(param.data[param.len - 2] & 0x80))) return false;
+    if (!word(param, &amount) || (amount & SIGN_BIT)) return false;
+    uint32_t s = v->sequence;
+    const uint32_t threshold = 500000000;
+    switch (mode) {
+    case P_ABS_HEIGHT:
+        return s != UINT32_MAX && amount <= v->lock_time && v->lock_time < threshold;
+    case P_ABS_TIME:
+        return s != UINT32_MAX && threshold <= amount && amount <= v->lock_time;
+    case P_REL_BLOCKS:
+    case P_REL_TIME512:
+        return v->version >= 2 && !(s & (UINT32_C(1) << 31)) &&
+               ((s >> 22) & 1) == (unsigned)(mode == P_REL_TIME512) && amount <= (s & 0xffff);
+    default:
+        return false;
+    }
+}
+
+bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst, uint32_t position)
+{
+    RsSpan a, b;
+    uint64_t n;
+    bool value;
+    switch (kind) {
+    case P_CONST:
+    case P_ARG: {
+        Reader *input = kind == P_CONST ? r : &m->stream;
+        return rs_compact(input, &n) && n <= 520 && debit(m, units((size_t)n, 8)) &&
+               rs_take(input, (size_t)n, &a) && rs_write_value(m, dst, a);
+    }
+    case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_MUL:
+        return arithmetic(m, r, kind, dst);
+    case P_XOR: case P_AND: case P_OR: case P_INVERT: case P_BYTEREV:
+        return byteop(m, r, kind, dst);
+    case P_RIPEMD160: case P_SHA1: case P_HASH256: case P_HASH160:
+        return rs_operand(m, r, &a) && rs_policy_hash(m, kind, a, dst);
+    case P_EQUAL:
+        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b)) return false;
+        if (!debit(m, units(a.len > b.len ? a.len : b.len, 8))) return false;
+        return put_word(m, dst, a.len == b.len && (!a.len || !memcmp(a.data, b.data, a.len)));
+    case P_BOOLAND: case P_BOOLOR:
+        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len, 8))) return false;
+        value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
+        return put_word(m, dst, value);
+    case P_TRUTH: case P_NOT: case P_VERIFY:
+        if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
+        value = truth(a);
+        if (kind == P_VERIFY) return value;
+        return put_word(m, dst, kind == P_NOT ? !value : value);
+    case P_SIZE:
+        return rs_operand(m, r, &a) && put_word(m, dst, a.len);
+    case P_MOVE:
+        return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
+    case P_DEPTH:
+        return put_word(m, dst, m->main_count);
+    case P_PEEK: case P_TAKE:
+        if (!rs_operand(m, r, &a) || !word(a, &n) || n >= m->main_count) return false;
+        return rs_stack_at(m, (size_t)n, kind == P_TAKE, &b) && rs_write_value(m, dst, b);
+    case P_TOALT:
+        return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_alt_push(m, a);
+    case P_FROMALT:
+        return rs_alt_pop(m, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
+    case P_SIGSITE:
+        rs_select_site(m, position);
+        return true;
+    case P_ABS_HEIGHT: case P_ABS_TIME: case P_REL_BLOCKS: case P_REL_TIME512:
+        return rs_operand(m, r, &a) && timelock(m->v, kind, a);
+    case P_RES1: case P_RES2:
+        return rs_take(r, 1, &a);
+    case P_LOADCURVE:
+        return load_curve(m, r);
+    case P_BIP340SCHNORR:
+        return schnorr(m, r, dst);
+    default:
+        return false;
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "register-script-playground-crypto",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle": "node rebuild.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0"
+  },
+  "devDependencies": {
+    "esbuild-wasm": "0.28.2"
+  }
+}

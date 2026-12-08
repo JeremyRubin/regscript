@@ -1,0 +1,129 @@
+diff --git a/bip-pq-suite/demo/register_policy.py b/bip-pq-suite/demo/register_policy.py
+--- a/bip-pq-suite/demo/register_policy.py
++++ b/bip-pq-suite/demo/register_policy.py
+@@ -36,6 +36,7 @@
+     FROMALT = 26
+     SIGSITE = 27
+     MUL = 0x20
++    WORD = 0x21
+     XOR = 0x25
+     AND = 0x26
+     OR = 0x27
+@@ -74,6 +75,13 @@
+ def _encoded_word(value: int) -> bytes:
+     word = value % _WORD_MODULUS
+     return encode_script_num(word - _WORD_MODULUS if word >= _SIGN_BIT else word)
++
++
++def word_from_bytes(data: bytes, *, little_endian: bool) -> bytes:
++    """Convert up to eight unsigned wire bytes to a numerical word."""
++    if len(data) > 8:
++        raise ScriptFailure("WORD source exceeds eight bytes")
++    return _encoded_word(int.from_bytes(data, "little" if little_endian else "big"))
+
+
+ def multiply_words(left: bytes, right: bytes) -> tuple[bytes, bytes]:
+diff --git a/bip-pq-suite/demo/register_vm.py b/bip-pq-suite/demo/register_vm.py
+--- a/bip-pq-suite/demo/register_vm.py
++++ b/bip-pq-suite/demo/register_vm.py
+@@ -8,7 +8,7 @@
+ from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
+ from register_auth import RegisterAuth
+ from register_policy import (
+-    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op,
++    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op, word_from_bytes,
+ )
+ from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
+ from vector_hash import map_chains, map_hashes
+@@ -90,6 +90,7 @@
+     **dict.fromkeys((PolicyOp.MOVE, PolicyOp.PEEK, PolicyOp.TAKE), 1),
+     PolicyOp.CHECKSIG: 2,
+     PolicyOp.MUL: 3,
++    PolicyOp.WORD: 1,
+ }
+
+
+@@ -361,6 +362,11 @@
+             self.calls += calls
+             self.blocks += blocks
+             return result
++        if kind == PolicyOp.WORD:
++            selector = reader.byte()
++            value = self.raw(selector & 0x7f, iteration)
++            self.debit(1)
++            return word_from_bytes(value, little_endian=bool(selector & 0x80))
+         if kind == PolicyOp.MUL:
+             high_dst = reader.byte()
+             if high_dst > STACK_DEST:
+diff --git a/bip-pq-suite/demo/finney_mul.py b/bip-pq-suite/demo/finney_mul.py
+--- a/bip-pq-suite/demo/finney_mul.py
++++ b/bip-pq-suite/demo/finney_mul.py
+@@ -2,7 +2,7 @@
+
+ from finney384 import P, WIDTH
+ from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat, zeros
+-from register_vm import Op, PolicyOp, STACK_DEST, policy_const, policy_op, stack_items
++from register_vm import Op, PolicyOp, STACK_DEST, policy_const, policy_op
+ from script_vm import encode_script_num
+
+
+@@ -30,24 +30,16 @@
+
+
+ def _be_word(dst, src, offset, size, *, indexed=False):
+-    """Decode one through four big-endian bytes as an unsigned numeric operand."""
+-    parts = []
++    """Load one through eight big-endian bytes as a numerical word."""
++    flags = BYTE_UNITS | src
+     if indexed:
+-        parts.append(emit(Op.SLICE, 14, BYTE_UNITS | INDEX_BY_ITERATION | src, offset, size, size))
+-        src, offset = 14, 0
+-    for i in reversed(range(offset, offset + size)):
+-        parts.append(emit(Op.SLICE, STACK_DEST, BYTE_UNITS | src, i, 1, 1))
+-    parts.append(emit(Op.JOIN, dst, 2, stack_items(size), zeros(1)))
+-    return b"".join(parts)
++        flags |= INDEX_BY_ITERATION
++    return emit(Op.SLICE, 14, flags, offset, size, size) + policy_op(PolicyOp.WORD, dst, 14)
+
+
+ def slope_limbs():
+     """Retain six full 64-bit words on the stack with the low word on top."""
+-    return _constant(8, RADIX) + static_repeat(
+-        LIMBS, emit(Op.SLICE, 14, BYTE_UNITS | INDEX_BY_ITERATION | 6, 0, 8, 8),
+-        _be_word(9, 14, 0, 4), _mul(9, 9, 9, 8),
+-        _be_word(10, 14, 4, 4), _add(STACK_DEST, 9, 10),
+-    )
++    return static_repeat(LIMBS, _be_word(STACK_DEST, 6, 0, 8, indexed=True))
+
+
+ def drop_limbs():
+diff --git a/bip-pq-suite/demo/test_register_control.py b/bip-pq-suite/demo/test_register_control.py
+--- a/bip-pq-suite/demo/test_register_control.py
++++ b/bip-pq-suite/demo/test_register_control.py
+@@ -46,7 +46,7 @@
+                 self.assertEqual((result.decoded_positions, result.budget_spent), (0, 1))
+
+     def test_unassigned_policy_operations_succeed_at_every_destination(self):
+-        for operation in (*range(0x21, 0x25), *range(0x2a, 0x100)):
++        for operation in (*range(0x22, 0x25), *range(0x2a, 0x100)):
+             # Cycle through all 16 destination nibbles across the operation numbers.
+             header = 0xb0 | (operation & 0x0f)
+             with self.subTest(header=hex(header), operation=hex(operation)):
+@@ -117,6 +117,17 @@
+                 self.assertEqual(run_program(policy_if(byte(1), b"", invalid)).decoded_positions, 1)
+                 with self.assertRaises(ScriptFailure):
+                     run_program(invalid)
++
++    def test_word_decodes_both_wire_orders(self):
++        for wire, big, little in ((b"", 0, 0), (b"\x80\x00", 32768, 128),
++                                  (b"\x80" + bytes(7), -(1 << 63), 128),
++                                  (bytes([255]) * 8, -1, -1)):
++            for mode, value in ((0, big), (0x80, little)):
++                with self.subTest(wire=wire, mode=mode):
++                    code = policy_const(0, wire) + policy_op(PolicyOp.WORD, 1, mode)
++                    run_program(code + expected(1, encode_script_num(value)))
++        with self.assertRaisesRegex(ScriptFailure, "eight bytes"):
++            run_program(policy_const(0, bytes(9)) + policy_op(PolicyOp.WORD, 0, 0))
+
+     def test_mul_halves_and_source_aliases(self):
+         minimum = -(1 << 63)

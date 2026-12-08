@@ -1,0 +1,19 @@
+{
+  "profile": "P2MR/Finney384-SHA256x2/v1",
+  "window_bits": 16,
+  "public_key": "4b299d1feedd7cd54bdd66ef7b3dd2dd968b1d51f19494185cdfda5b49f6c0ad1a9b1e55c519fba8f21133fdccdcdfea",
+  "sighash": "25a94c22fbdc429f62575358eee5952791bf23dc38a3c28b139fefa23214ed8a",
+  "signature": "f2bd070f030be989f5d78ab119bea043f55794be5aa8ace79abfaed8c403a0bf38c93da59404430d17ffd75b05bfac657cfd77c772990247dcb45dca78f25ff245d2962a1829d54c7f0db0de7b54dbb44a4b019c81a4698f2e4a8c98ed4faf25",
+  "program_sha256": "b7dbdd691dc7711ccdcdef0e51607150280412ad83976b43289b8b6eadbe6926",
+  "witness_sha256": "09ac0de0447462cc89f57ac0cac46d66620fdffcd8d29e70170634e08ce4ea4c",
+  "wtxid": "b9d9cef8374ce3ac86d46e616f2faa330553dd18820044ae6f5e68bc47959ed3",
+  "program_bytes": 117487,
+  "stream_bytes": 43940,
+  "annex_bytes": 218801,
+  "witness_bytes": 380276,
+  "transaction_bytes": 380372,
+  "transaction_weight": 380654,
+  "dispatches": 195720,
+  "work": 379309,
+  "remaining_work": 1538
+}

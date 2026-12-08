@@ -1,0 +1,689 @@
+"""Experimental register leaf with bounded loops and indexed SHA256 operations."""
+
+from dataclasses import dataclass
+from enum import IntEnum
+from hashlib import sha256
+
+from curves.curve_registry import DEFAULT_DOMAIN, NAMED_DOMAINS
+from curves.custom_domain import MAX_WIDTH, decode_domain
+from curves.schnorr import check_bip340schnorr
+from indexed_hash import IndexedHashError, chain, chainset, merkle_path
+from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
+from register_auth import RegisterAuth
+from register_policy import (
+    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op,
+)
+from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
+from vector_hash import map_chains, map_hashes
+from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
+
+
+LEAF_VERSION = 0xD2
+STREAM_LEAF_VERSION = 0xD4
+PAGE_PRICED_LEAF_VERSION = 0xE2
+SCALAR_LEAF_VERSION = 0xE4
+MAP_LEAF_VERSION = 0xE6
+STACK_LEAF_VERSION = 0xE8
+REGISTER_WORK_ALLOWANCE = 571
+MAX_IF_DEPTH = 32
+MAX_REPEAT_DEPTH = 4
+MAX_SEGMENTS = 64
+MAX_ITEM = 520
+STACK_DEST = 15
+INDEXED_BYTE_BASE = 0x40
+STACK_ITEMS_BASE = 0x80
+TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
+RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
+
+
+def indexed_byte(register):
+    """Read one byte of a named register at the innermost loop ordinal."""
+    if not 0 <= register < STACK_DEST:
+        raise ValueError("invalid indexed byte register")
+    return INDEXED_BYTE_BASE + register
+
+
+def stack_items(count):
+    """Consume the last count stack results as segments, oldest first."""
+    if not 1 <= count <= MAX_SEGMENTS:
+        raise ValueError("invalid stack segment count")
+    return STACK_ITEMS_BASE + count - 1
+
+
+def hash_widths(width, size):
+    """Pack the counter width (1..8) and digest size (1..32) in one byte."""
+    if not 1 <= width <= 8 or not 1 <= size <= 32:
+        raise ValueError("invalid indexed hash width")
+    return ((width - 1) << 5) | (size - 1)
+
+
+class Op(IntEnum):
+    READ = 0
+    HASH = 1
+    MAP = 2
+    SLICE = 3
+    JOIN_BITS = 4
+    REPEAT = 5
+    JOIN = 6
+    PATH = 7
+    CHAINS = 8
+    DIGITS = 9
+    SUM_ABS = 10
+    POLICY = 11
+    VERIFY_EQUAL = 12
+    SIGHASH = 13
+    CHAIN = 14
+    COLLECT = 15
+
+
+# Framing for the published leaf. SUCCESS markers, inline literals and
+# nested code have separate decoding rules below.
+_FIXED_OPERAND_BYTES = {
+    Op.READ: 1, Op.SLICE: 4, Op.JOIN_BITS: 4, Op.PATH: 5, Op.DIGITS: 4,
+    Op.SUM_ABS: 3, Op.SIGHASH: 1,
+}
+_VECTOR_PREFIX_BYTES = {Op.HASH: 1, Op.JOIN: 0, Op.CHAIN: 4}
+_POLICY_EFFECT_BYTES = {
+    **dict.fromkeys((PolicyOp.VERIFY, PolicyOp.TOALT, *TIMELOCK_MODES, *RESERVED_TIMELOCK_MODES), 1),
+    PolicyOp.SIGSITE: 0,
+    PolicyOp.LOADCURVE: 0,  # Inline parameters or a CompactSize identifier.
+}
+_POLICY_OPERAND_BYTES = {
+    **VALUE_ARITY,
+    **_POLICY_EFFECT_BYTES,
+    **dict.fromkeys((PolicyOp.ARG, PolicyOp.DEPTH, PolicyOp.FROMALT), 0),
+    **dict.fromkeys((PolicyOp.MOVE, PolicyOp.PEEK, PolicyOp.TAKE), 1),
+    PolicyOp.BIP340SCHNORR: 3,
+    PolicyOp.MUL: 3,
+}
+
+
+@dataclass(frozen=True)
+class RegisterResult:
+    budget_spent: int
+    budget_remaining: int
+    decoded_positions: int
+    hash_calls: int
+    hash_compression_blocks: int
+
+
+def policy_op(op: PolicyOp | TimelockMode, dst: int, *sources: int) -> bytes:
+    if not 0 <= dst <= STACK_DEST:
+        raise ValueError("invalid policy destination")
+    return bytes([16 * Op.POLICY + dst, op, *sources])
+
+
+def policy_const(dst: int, value: bytes) -> bytes:
+    if len(value) > MAX_ITEM:
+        raise ValueError("oversized register constant")
+    return policy_op(PolicyOp.CONST, dst) + compact_size(len(value)) + value
+
+
+def policy_arg(dst: int) -> bytes:
+    return policy_op(PolicyOp.ARG, dst)
+
+
+def timelock(mode: TimelockMode, amount_source: int) -> bytes:
+    return policy_op(TimelockMode(mode), 0, amount_source)
+
+
+def policy_if(condition: int, yes_code: bytes, no_code: bytes = b"") -> bytes:
+    return (policy_op(PolicyOp.IF, 0, condition)
+            + compact_size(len(yes_code)) + compact_size(len(no_code)) + yes_code + no_code)
+
+
+def _item_size(item):
+    return len(compact_size(len(item))) + len(item)
+
+
+def _units(length, width):
+    return (length + width - 1) // width
+
+
+def _bits(value, offset, width):
+    end = offset + width
+    if end > 8 * len(value):
+        raise ScriptFailure("bit slice exceeds source")
+    after = _units(end, 8)
+    data = int.from_bytes(value[offset // 8:after], "big")
+    return (data >> (8 * after - end)) & ((1 << width) - 1)
+
+
+class _Reader:
+    def __init__(self, data, start, end):
+        self.data = data
+        self.pos = start
+        self.end = end
+
+    def byte(self):
+        if self.pos >= self.end:
+            raise ScriptFailure("missing operand")
+        value = self.data[self.pos]
+        self.pos += 1
+        return value
+
+    def skip(self, n):
+        end = self.pos + n
+        if end > self.end:
+            raise ScriptFailure("truncated register operand or body")
+        self.pos = end
+
+    def span(self, n):
+        start = self.pos
+        self.skip(n)
+        return start, self.pos
+
+    def take(self, n):
+        start, end = self.span(n)
+        return self.data[start:end]
+
+    def size(self):
+        try:
+            value, self.pos = read_compact_size(self.data, self.pos, self.end)
+        except ValueError as error:
+            raise ScriptFailure(str(error)) from error
+        return value
+
+    def branches(self):
+        yes_size, no_size = self.size(), self.size()
+        return self.span(yes_size), self.span(no_size)
+
+
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0):
+    """Scan instruction boundaries in wire order without reading VM state."""
+    reader = _Reader(code, start, end)
+    while reader.pos < reader.end:
+        header = reader.byte()
+        op = header >> 4
+        if op in (0x2, 0x8, 0xf) or 0x51 <= header <= 0x5f or header == 0xcf:
+            return True
+        if op in _FIXED_OPERAND_BYTES:
+            reader.skip(_FIXED_OPERAND_BYTES[op])
+        elif op in _VECTOR_PREFIX_BYTES:
+            reader.skip(_VECTOR_PREFIX_BYTES[op])
+            reader.skip(reader.byte())
+        elif op == Op.VERIFY_EQUAL:
+            if reader.byte() == 0xff:
+                reader.skip(reader.byte())
+        elif op == Op.REPEAT:
+            if repeat_depth >= MAX_REPEAT_DEPTH:
+                raise ScriptFailure("repeat nesting limit exceeded")
+            reader.byte()  # Execution checks the count. Scan the body once.
+            body = reader.span(reader.byte())
+            if _scan_success(code, *body, repeat_depth + 1, if_depth):
+                return True
+        elif op == Op.POLICY:
+            kind = reader.byte()
+            if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
+                return True
+            if kind == PolicyOp.LOADCURVE:
+                width = reader.byte()
+                if width:
+                    reader.skip(6 * width)
+                elif reader.size() not in NAMED_DOMAINS:
+                    return True
+            elif kind == PolicyOp.CONST:
+                reader.skip(reader.size())
+            elif kind == PolicyOp.IF:
+                if if_depth >= MAX_IF_DEPTH:
+                    raise ScriptFailure("conditional nesting limit exceeded")
+                reader.byte()  # Condition selector.
+                for branch in reader.branches():
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1):
+                        return True
+            elif kind in _POLICY_OPERAND_BYTES:
+                reader.skip(_POLICY_OPERAND_BYTES[kind])
+            else:
+                return True  # Unassigned policy number is a complete SUCCESS marker.
+        else:
+            raise ScriptFailure("unknown register instruction")
+    return False
+
+
+class _Machine:
+    def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
+        if not research:
+            self.stream = WitnessStream(args[0])
+        elif context.leaf_version == LEAF_VERSION:
+            self.stream = None
+        else:
+            self.stream = WitnessStream.from_pages(args)
+        self.args = iter(args)
+        self.context = context
+        self.auth = RegisterAuth(context, leaf_hash, annex_hash)
+        self.registers = [b""] * 16
+        self.stack = [] if context.leaf_version == STACK_LEAF_VERSION else None
+        self.research = research
+        self.curve_register = DEFAULT_DOMAIN
+        self.altstack = []
+        self.budget = budget
+        if research and context.leaf_version in (
+            PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
+        ):
+            # These archived tariffs charged once for each physical page.
+            self.debit(len(args))
+        self.dispatched = 0
+        self.calls = 0
+        self.blocks = 0
+
+    def debit(self, units):
+        if units > self.budget:
+            raise ScriptFailure("register work budget exhausted")
+        self.budget -= units
+
+    def next_item(self, size):
+        if self.stream is not None:
+            if self.context.leaf_version == STREAM_LEAF_VERSION:
+                self.debit(read_cost(size))
+            return self.stream.read(size)
+        value = next(self.args, None)
+        if value is None or len(value) != size:
+            raise ScriptFailure("missing or wrong-sized witness item")
+        return value
+
+    def finish(self):
+        if self.stack or self.altstack:
+            raise ScriptFailure("unconsumed register stack results")
+        if self.stream is not None:
+            self.stream.finish()
+        elif next(self.args, None) is not None:
+            raise ScriptFailure("unconsumed witness")
+
+    def source(self, selector, iteration):
+        if self.stack is not None:
+            if selector == STACK_DEST:
+                raise ScriptFailure("stack destination is not a named register")
+            if self.research and INDEXED_BYTE_BASE <= selector < INDEXED_BYTE_BASE + STACK_DEST:
+                value = self.registers[selector - INDEXED_BYTE_BASE]
+                if iteration is None or iteration >= len(value):
+                    raise ScriptFailure("indexed byte outside register or loop")
+                self.debit(1)
+                return value[iteration:iteration + 1]
+        if selector < 16:
+            return self.registers[selector]
+        if selector < 32:
+            return bytes([selector - 16])
+        if selector < 48:
+            return bytes(selector - 32)
+        if selector == 48 and iteration is not None:
+            return bytes([iteration])
+        raise ScriptFailure("invalid operand selector")
+
+    def raw(self, selector, iteration):
+        value = self.source(selector, iteration)
+        if not isinstance(value, bytes):
+            raise ScriptFailure("expected a byte string")
+        return value
+
+    def segments(self, reader, iteration):
+        count = reader.byte()
+        if count > MAX_SEGMENTS:
+            raise ScriptFailure("too many sources")
+        self.debit(_units(count, 8))
+        parts = []
+        for _ in range(count):
+            selector = reader.byte()
+            from_stack = (self.stack is not None
+                          and STACK_ITEMS_BASE <= selector < STACK_ITEMS_BASE + MAX_SEGMENTS)
+            if from_stack:
+                take = selector - STACK_ITEMS_BASE + 1
+                if len(self.stack) < take:
+                    raise ScriptFailure("register stack underflow")
+            else:
+                value = self.source(selector, iteration)
+                if isinstance(value, bytes):
+                    value = (value,)
+                take = len(value)
+            expanded = len(parts) + take
+            if expanded > MAX_SEGMENTS:
+                raise ScriptFailure("too many segments")
+            if self.research:
+                self.debit(_units(take, 8))
+            else:
+                # Pay for each eight-segment group as soon as it is needed.
+                self.debit(_units(expanded, 8) - _units(len(parts), 8))
+            if from_stack:
+                parts.extend(self.stack[-take:])
+                del self.stack[-take:]
+            else:
+                parts.extend(value)
+        return parts
+
+    def read_hash_widths(self, reader):
+        if self.stack is not None:
+            packed = reader.byte()
+            return (packed >> 5) + 1, (packed & 31) + 1
+        return reader.byte(), reader.byte()
+
+    def stack_room(self):
+        if len(self.stack) + len(self.altstack) >= 1000:
+            raise ScriptFailure("register stack exceeds 1000 items")
+
+    def write(self, dst, result):
+        if self.stack is not None and dst == STACK_DEST:
+            self.stack_room()
+            self.stack.append(result)
+        else:
+            self.registers[dst] = result
+
+    def policy_value(self, kind, dst, reader, iteration, position):
+        """Effect-only instructions return None; value instructions write dst."""
+        def operand():
+            return self.raw(reader.byte(), iteration)
+
+        if kind in VALUE_ARITY:
+            inputs = [operand() for _ in range(VALUE_ARITY[kind])]
+            result = value_op(kind, inputs, self.debit)
+            calls, blocks = hash_work(kind, len(inputs[0]))
+            self.calls += calls
+            self.blocks += blocks
+            return result
+        if kind == PolicyOp.LOADCURVE:
+            if dst:
+                raise ScriptFailure("curve load requires destination zero")
+            begin = reader.pos
+            width = reader.byte()
+            if width:
+                if width > MAX_WIDTH:
+                    raise ScriptFailure("invalid curve width")
+                reader.skip(6 * width)
+                wire = memoryview(reader.data)[begin:reader.pos]
+                try:
+                    self.curve_register = decode_domain(wire, self.debit)
+                except ValueError as error:
+                    raise ScriptFailure(str(error)) from error
+            else:
+                domain = NAMED_DOMAINS.get(reader.size())
+                if domain is None:
+                    raise ScriptFailure("unassigned curve identifier reached execution")
+                self.curve_register = domain
+            return None
+        if kind == PolicyOp.BIP340SCHNORR:
+            fields = [operand() for _ in range(3)]
+            return encode_script_num(check_bip340schnorr(self.curve_register, *fields, debit=self.debit))
+        if kind == PolicyOp.MUL:
+            high_dst = reader.byte()
+            if high_dst > STACK_DEST:
+                raise ScriptFailure("invalid multiply destination")
+            self.debit(1)
+            high, low = multiply_words(operand(), operand())
+            self.write(high_dst, high)
+            return low
+        if kind == PolicyOp.CONST:
+            size = reader.size()
+            if size > MAX_ITEM:
+                raise ScriptFailure("oversized register constant")
+            self.debit(_units(size, 8))
+            return reader.take(size)
+        if kind == PolicyOp.ARG:
+            size = self.stream.argument_size()
+            self.debit(_units(size, 8))
+            return self.next_item(size) if size else b""
+        if kind == PolicyOp.MOVE:
+            value = operand()
+            self.debit(_units(len(value), 8))
+            return value
+        if kind == PolicyOp.DEPTH:
+            return encode_script_num(len(self.stack))
+        if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
+            index = register_number(operand())
+            if not 0 <= index < len(self.stack):
+                raise ScriptFailure("register stack index out of range")
+            value = self.stack[-1 - index]
+            self.debit(_units(len(value), 8) + (index if kind == PolicyOp.TAKE else 0))
+            if kind == PolicyOp.TAKE:
+                self.stack.pop(-1 - index)
+            return value
+        if kind == PolicyOp.FROMALT:
+            if not self.altstack:
+                raise ScriptFailure("register altstack underflow")
+            self.debit(_units(len(self.altstack[-1]), 8))
+            return self.altstack.pop()
+
+        if dst:
+            raise ScriptFailure("effect-only instruction requires destination zero")
+        if kind == PolicyOp.VERIFY:
+            value = operand()
+            self.debit(_units(len(value), 8))
+            if not cast_to_bool(value):
+                raise ScriptFailure("register policy verification failed")
+        elif kind in TIMELOCK_MODES:
+            amount = decode_script_num(operand(), 5)
+            if not self.auth.check_timelock(TIMELOCK_MODES[kind], amount):
+                raise ScriptFailure("register timelock failed")
+        elif kind in RESERVED_TIMELOCK_MODES:
+            reader.byte()  # The operand is opaque until the mode is assigned.
+        elif kind == PolicyOp.TOALT:
+            value = operand()
+            self.stack_room()
+            self.debit(_units(len(value), 8))
+            self.altstack.append(value)
+        elif kind == PolicyOp.SIGSITE:
+            self.auth.select_site(position)
+        else:
+            raise ScriptFailure("unknown register policy instruction")
+        return None
+
+    def index_hash(self, op, reader, iteration):
+        kernel = reader.byte() if op == Op.MAP else None
+        if op == Op.MAP and kernel not in (Op.CHAIN, Op.HASH):
+            raise ScriptFailure("unsupported register map kernel")
+        prefix = self.raw(reader.byte(), iteration)
+        operand = self.source(reader.byte(), iteration)
+        parameter = None if kernel == Op.HASH else reader.byte()
+        width, size = self.read_hash_widths(reader)
+        if not 1 <= width <= 8 or not 1 <= size <= 32:
+            raise ScriptFailure("invalid indexed hash width")
+        try:
+            if kernel == Op.HASH:
+                if not isinstance(operand, tuple):
+                    raise ScriptFailure("hash map requires vector input")
+                result = map_hashes((prefix,), operand, width, size, debit=self.debit)
+            elif not isinstance(operand, bytes):
+                raise ScriptFailure("expected a byte string")
+            elif op in (Op.CHAINS, Op.MAP):
+                if not 1 <= len(operand) <= MAX_SEGMENTS:
+                    raise ScriptFailure("invalid number of chain lanes")
+                states = tuple(self.next_item(size) for _ in operand)
+                operation = map_chains if op == Op.MAP else chainset
+                result = operation((prefix,), operand, states, parameter, width, size, debit=self.debit)
+            else:
+                selector = reader.byte()
+                if len(operand) > 8:
+                    raise ScriptFailure("oversized path index")
+                node = self.next_item(size) if selector == 255 else self.raw(selector, iteration)
+                siblings = tuple(self.next_item(size) for _ in range(parameter & 127))
+                result = merkle_path(
+                    (prefix,), int.from_bytes(operand, "big"), node, siblings, width, size,
+                    hash_leaf=bool(parameter & 128), debit=self.debit,
+                )
+        except IndexedHashError as error:
+            raise ScriptFailure(str(error)) from error
+        self.calls += result.calls
+        self.blocks += result.blocks
+        return result.values[0] if op == Op.PATH else result.values
+
+    def run(self, code, start, end, iteration=None, depth=0, if_depth=0):
+        r = _Reader(code, start, end)
+        while r.pos < r.end:
+            self.debit(1)
+            self.dispatched += 1
+            position = r.pos
+            op, dst = divmod(r.byte(), 16)
+            if op == Op.READ:
+                result = self.next_item(r.byte())
+            elif op == Op.SIGHASH:
+                self.debit(25)
+                result = self.auth.digest(r.byte())
+            elif op == Op.POLICY and self.stack is not None:
+                kind = r.byte()
+                if kind == PolicyOp.IF:
+                    if dst or if_depth >= MAX_IF_DEPTH:
+                        raise ScriptFailure("invalid register conditional")
+                    condition = self.raw(r.byte(), iteration)
+                    if condition not in (b"", b"\x01"):
+                        raise ScriptFailure("noncanonical register conditional")
+                    yes, no = r.branches()
+                    branch = yes if condition else no
+                    self.run(code, *branch, iteration, depth, if_depth + 1)
+                    continue
+                result = self.policy_value(kind, dst, r, iteration, position)
+                if result is None:
+                    continue
+            elif op == Op.HASH:
+                out = r.byte()
+                parts = self.segments(r, iteration)
+                size = sum(map(len, parts))
+                if not 1 <= out <= 32 or size > 1024:
+                    raise ScriptFailure("hash bounds exceeded")
+                blocks = _units(size + 9, 64)
+                self.debit(blocks + _units(len(parts), 8))
+                result = sha256(b"".join(parts)).digest()[:out]
+                self.calls += 1
+                self.blocks += blocks
+            elif op == Op.SLICE:
+                flags = r.byte()
+                value = self.raw(flags & 63, iteration)
+                start, length, out = r.byte(), r.byte(), r.byte()
+                if flags & 64:
+                    if iteration is None:
+                        raise ScriptFailure("indexed slice outside loop")
+                    start += iteration * length
+                unit = 8 if flags & 128 else 1
+                if not 1 <= out <= MAX_ITEM or length * unit > 8 * out:
+                    raise ScriptFailure("invalid slice width")
+                self.debit(_units(out, 8))
+                result = _bits(value, start * unit, length * unit).to_bytes(out, "big")
+            elif op == Op.JOIN_BITS:
+                high = self.raw(r.byte(), iteration)
+                low = self.raw(r.byte(), iteration)
+                shift, out = r.byte(), r.byte()
+                if len(high) > 8 or len(low) > 8 or not 1 <= out <= 8 or shift > 64:
+                    raise ScriptFailure("bit join exceeds bounds")
+                low_int = int.from_bytes(low, "big")
+                value = (int.from_bytes(high, "big") << shift) | low_int
+                if low_int.bit_length() > shift or value.bit_length() > 8 * out:
+                    raise ScriptFailure("bit join overflows")
+                result = value.to_bytes(out, "big")
+            elif op == Op.REPEAT:
+                count, length = r.byte(), r.byte()
+                if dst or depth >= MAX_REPEAT_DEPTH or count < 2 or not length:
+                    raise ScriptFailure("invalid repeat")
+                self.debit(_units(length, 8))
+                body = r.span(length)
+                for i in range(count):
+                    self.run(code, *body, i, depth + 1, if_depth)
+                continue
+            elif op == Op.JOIN:
+                parts = self.segments(r, iteration)
+                size = sum(map(len, parts))
+                if size > MAX_ITEM:
+                    raise ScriptFailure("joined string exceeds 520 bytes")
+                self.debit(_units(size, 8))
+                result = b"".join(parts)
+            elif op in (Op.CHAINS, Op.PATH, Op.MAP):
+                if op == Op.CHAINS and self.context.leaf_version in (
+                    SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
+                ):
+                    raise ScriptFailure("batched chains unavailable in this leaf")
+                if op == Op.MAP and self.context.leaf_version != MAP_LEAF_VERSION:
+                    raise ScriptFailure("map unavailable in this leaf")
+                result = self.index_hash(op, r, iteration)
+            elif op == Op.CHAIN and self.context.leaf_version in (
+                SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
+            ):
+                state = self.raw(r.byte(), iteration)
+                start = self.raw(r.byte(), iteration)
+                chain_end = r.byte()
+                width, size = self.read_hash_widths(r)
+                if len(start) > 8:
+                    raise ScriptFailure("oversized chain start")
+                prefix = self.segments(r, iteration)
+                try:
+                    hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
+                                   width, size, debit=self.debit,
+                                   prepared_prefix=(self.context.leaf_version == STACK_LEAF_VERSION
+                                                    and not self.research))
+                except IndexedHashError as error:
+                    raise ScriptFailure(str(error)) from error
+                self.calls += hashed.calls
+                self.blocks += hashed.blocks
+                result = hashed.values[0]
+            elif op == Op.COLLECT and self.context.leaf_version == SCALAR_LEAF_VERSION:
+                if iteration is None or iteration >= MAX_SEGMENTS:
+                    raise ScriptFailure("collect requires a bounded loop ordinal")
+                item = self.raw(r.byte(), iteration)
+                items = () if iteration == 0 else self.registers[dst]
+                if not isinstance(items, tuple) or len(items) != iteration:
+                    raise ScriptFailure("collection length differs from loop ordinal")
+                self.debit(_units(iteration + 1, 8))
+                # Copy bounded references to immutable byte strings.
+                if sum(map(len, items)) + len(item) > 2048:
+                    raise ScriptFailure("register vector exceeds 2048 bytes")
+                result = (*items, item)
+            elif op == Op.DIGITS:
+                value = self.raw(r.byte(), iteration)
+                offset, width, count = r.byte(), r.byte(), r.byte()
+                if not 1 <= width <= 8 or not 1 <= count <= MAX_SEGMENTS:
+                    raise ScriptFailure("invalid digit count or width")
+                self.debit(count)
+                result = bytes(_bits(value, offset + i * width, width) for i in range(count))
+            elif op == Op.SUM_ABS:
+                value = self.raw(r.byte(), iteration)
+                pivot, width = r.byte(), r.byte()
+                if len(value) > MAX_SEGMENTS or not 1 <= width <= 8:
+                    raise ScriptFailure("invalid unsigned sum")
+                self.debit(len(value))
+                total = sum(abs(pivot - x) for x in value)
+                if total.bit_length() > width * 8:
+                    raise ScriptFailure("unsigned sum overflows")
+                result = total.to_bytes(width, "big")
+            elif op == Op.VERIFY_EQUAL:
+                lhs = self.raw(dst, iteration)
+                source = r.byte()
+                rhs = r.take(r.byte()) if source == 255 else self.raw(source, iteration)
+                self.debit(_units(max(len(lhs), len(rhs)), 8))
+                if lhs != rhs:
+                    raise ScriptFailure("register equality failed")
+                continue
+            else:
+                raise ScriptFailure("unknown register instruction")
+            self.write(dst, result)
+
+
+def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False):
+    """Run the candidate rules. Archived interpreters require an explicit research replay."""
+    c = control_block
+    version = sighash_context.leaf_version
+    if version != STACK_LEAF_VERSION and not (research and version in (
+        LEAF_VERSION, STREAM_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION,
+    )):
+        raise ScriptFailure("invalid register leaf version")
+    if (sighash_context.annex != annex
+            or (annex is not None and not annex.startswith(b"\x50"))):
+        raise ScriptFailure("register leaf context mismatch")
+    if research:
+        if len(initial_stack) > MAX_PAGES or any(len(item) > MAX_ITEM for item in initial_stack):
+            raise ScriptFailure("register leaf exceeds historical witness argument limit")
+    elif len(initial_stack) != 1:
+        raise ScriptFailure("register witness requires exactly one stream item")
+    physical = len(compact_size(len(initial_stack) + 2 + (annex is not None)))
+    physical += sum(map(_item_size, initial_stack)) + _item_size(program) + _item_size(c)
+    if annex is not None:
+        physical += _item_size(annex)
+    if physical > MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("register witness exceeds block weight")
+    leaf_hash = sighash_context.authenticate_leaf(program, c)
+    annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
+    budget = physical + (50 if research else REGISTER_WORK_ALLOWANCE)
+    try:
+        machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
+        success = (version == STACK_LEAF_VERSION and not research
+                   and _scan_success(program, 0, len(program)))
+        if not success:
+            machine.run(program, 0, len(program))
+            machine.finish()
+    except WitnessStreamError as error:
+        raise ScriptFailure(str(error)) from error
+    return RegisterResult(budget - machine.budget, machine.budget, machine.dispatched,
+                          machine.calls, machine.blocks)

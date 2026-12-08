@@ -1,0 +1,91 @@
+# Register Script assembly
+
+The playground assembles a line-oriented notation for the draft Register Script
+bytecode. Writing the destination first makes it easy to follow values between
+instructions. A hashlock that consumes the three stream bytes `616263` can be
+written as follows.
+
+```text
+READ r0 3
+HASH r1 32 r0
+VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+```
+
+`READ` takes exactly three bytes from the witness stream. `HASH` writes the
+32-byte SHA256 result into `r1`. `VERIFY_EQUAL` enforces the comparison. A
+value left in a register has no effect on acceptance until an instruction
+checks it. At normal exit the stream and both stacks must be empty.
+
+## Operands
+
+| Notation | Meaning |
+| --- | --- |
+| `r0` through `r14` | Read or write a named register. All start empty. |
+| `stack` | Push an instruction's result onto the main stack. |
+| `b0` through `b15` | A single byte of value 0 through 15. |
+| `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
+| `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
+| `pop:N` | In a segment list, consume the last N stack entries, oldest first. |
+| `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
+| `#` | Comment through the end of the line. |
+
+Separate operands with spaces or commas. Mnemonics and register names accept
+either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
+
+## Instruction forms
+
+In the forms below, `dst` means a register or `stack`. A scalar source may
+be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
+counts, literal lengths and block lengths. Each byte of a vector's encoded
+selector list denotes either one scalar source or a stack group.
+
+| Operation | Assembly |
+| --- | --- |
+| Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed) |
+| Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
+| Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
+| Field extraction | `SLICE dst mode src start length outBytes` |
+| Field composition | `JOIN_BITS dst high low shift outBytes` |
+| Digit operations | `DIGITS dst src bitOffset bitWidth count`, `SUM_ABS dst src pivot outBytes` |
+| Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
+| Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
+| Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
+| Stacks | `DEPTH dst`, `PEEK dst depth`, `TAKE dst depth`, `TOALT src`, `FROMALT dst` |
+| Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
+| Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
+| Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
+| Policy hashes | `RIPEMD160`, `SHA1`, `HASH256`, `HASH160` take `dst src`. |
+| Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
+| Transaction signatures | `SIGSITE`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
+| Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
+
+`SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
+indexed forms the start advances by `i × length`. For `PATH`, use
+`leaf:depth` to hash the initial node, or `node:depth` to start with its
+given hash. The last operand can be `witness` to read the initial node from
+the stream. `SIGHASH` accepts `DEFAULT`, `ALL`, `NONE`, `SINGLE` and the
+last three with `|ANYONECANPAY`.
+
+## Control flow
+
+```text
+REPEAT 35
+  SLICE r0 bytes[i] r12 0 1 1
+  READ r6 16
+  CHAIN stack r6 r0 15 4:16 r11 i
+END
+```
+
+This is the Winternitz loop in the published SLH-DSA verifier. Each iteration
+reads a chain state from the witness and leaves its endpoint on the stack.
+The body is encoded once. The outer program supplies the digit register
+`r12` and the address prefix in `r11`.
+
+`IF src`, an optional `ELSE`, and `END` delimit a conditional. The true arm
+requires the single byte `01`, the false arm the empty string. Blocks may
+nest, with at most four enclosing loops and 32 enclosing conditionals.
+
+`RAW 0x…` inserts exact program bytes for experiments with other encodings.
+A reserved SUCCESS marker at an instruction boundary can authorize the
+whole leaf during the structural scan, even inside an unselected branch.
+The named instructions emit assigned encodings.

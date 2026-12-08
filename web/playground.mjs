@@ -1,0 +1,229 @@
+import {assemble, disassemble} from "./editor/assembly.mjs";
+
+const el = id => document.getElementById(id);
+const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
+const runButton = el("run"), info = el("diagnostic");
+const presets = {
+  fips: ["Standard FIPS 205 signature, unpadded witness.", "128 metadata bytes precede the standard 7,856-byte signature."],
+  wct: ["Signed radix-128 Winternitz code tree.", "Compact WCT: the witness stream contains the 2,424-byte signature."],
+  ring: ["Signed 44-layer ring and two Winternitz trees.", "RING: the witness stream contains the 2,526-byte signature."],
+  p521: ["Registered P-521 Schnorr signature.", "The default curve register selects P-521."],
+  secp256k1: ["Registered secp256k1 Schnorr signature.", "LOADCURVE selects the registered secp256k1 domain."],
+  hashlock: ["An editable preimage spending condition.", ""],
+};
+const pretty = new Intl.NumberFormat("en-US");
+const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witness"];
+const drafts = new Map();
+let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
+let program = null, witness = null;
+const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
+
+function parseStream(input) {
+  const text = input.replace(/\s/g, "");
+  if (text.length > 8_000_000) throw new Error("Stream exceeds the physical witness limit.");
+  if (text.length % 2 || /[^0-9a-f]/i.test(text)) throw new Error("Enter complete pairs of hexadecimal digits.");
+  const bytes = new Uint8Array(text.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(text.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+function editorMark() {
+  const text = source.value;
+  const highlight = el("highlight");
+  const lines = text.split("\n");
+  const escaped = s => s.replace(/[&<>]/g, x => ({"&":"&amp;", "<":"&lt;", ">":"&gt;"}[x]));
+  if (text.length < 80_000 && lines.length <= 2000) {
+    highlight.innerHTML = escaped(text).replace(/#[^\n]*|\b0x[\da-f]*\b|\b(?:r\d+|stack|i)\b|\b[A-Z][A-Z\d_|]*\b/gi, token => {
+      const style = token.startsWith("#") ? "comment" : /^0x/i.test(token) ? "literal" :
+        /^(?:r\d+|stack|i)$/i.test(token) ? "reg" : /^[A-Z][A-Z\d_|]*$/.test(token) ? "op" : "";
+      return style ? `<span class="tok-${style}">${token}</span>` : token;
+    }) + "\n";
+  } else highlight.textContent = text + "\n";
+  el("gutter").textContent = lines.length <= 5000 ? lines.map((_, index) => index + 1).join("\n") : "";
+  syncScroll(); cursor();
+}
+
+function syncScroll() {
+  el("highlight").scrollTop = source.scrollTop; el("highlight").scrollLeft = source.scrollLeft;
+  el("gutter").scrollTop = source.scrollTop;
+}
+
+function cursor() {
+  if (el("assembly-pane").hidden) { el("cursor").textContent = "Hexadecimal"; return; }
+  const before = source.value.slice(0, source.selectionStart);
+  el("cursor").textContent = `Ln ${before.split("\n").length}, Col ${before.length - before.lastIndexOf("\n")}`;
+}
+
+function resultView(state, title, message, outcome) {
+  document.querySelector(".result-card").dataset.state = state;
+  el("result-title").textContent = title;
+  el("result-note").textContent = message;
+  const values = outcome?.ok
+    ? [outcome.spent, outcome.remaining, outcome.dispatches, outcome.hashCalls, outcome.hashBlocks, outcome.witnessBytes]
+    : [null, null, null, null, null, outcome?.witnessBytes];
+  values.forEach((n, i) => el(statIds[i]).textContent = n == null ? "—" : pretty.format(n) + (i === 5 ? " B" : ""));
+  const meter = document.querySelector(".work-meter");
+  const fraction = outcome?.ok ? outcome.spent / (outcome.spent + outcome.remaining) : 0;
+  meter.firstElementChild.style.width = Math.min(100, fraction * 100) + "%";
+  meter.setAttribute("aria-label", outcome?.ok ? `${Math.round(fraction * 100)}% of work budget used` : "Work use unavailable");
+}
+
+function cancel() {
+  if (worker) { worker.terminate(); worker = null; }
+  runButton.innerHTML = '<span aria-hidden="true">▷</span>Run script';
+}
+
+function validate() {
+  clearTimeout(pendingEdit);
+  let error = "";
+  try { program = assemble(source.value); }
+  catch (e) { program = null; error = e.message; }
+  el("program-size").textContent = program ? `${pretty.format(program.length)} B encoded` : "Assembly error";
+  el("bytecode").value = program ? hex(program).match(/.{1,64}/g)?.join("\n") || "" : "";
+  info.textContent = error; info.hidden = !error;
+  source.setAttribute("aria-invalid", String(Boolean(error)));
+  let streamError = "";
+  try { witness = parseStream(stream.value); }
+  catch (e) { witness = null; streamError = e.message; }
+  el("stream-error").textContent = streamError;
+  stream.setAttribute("aria-invalid", String(Boolean(streamError)));
+  el("stream-size").textContent = witness ? `${pretty.format(witness.length)} B` : "Invalid hex";
+  runButton.disabled = !program || !witness || !fixture;
+  if (error || streamError) resultView("error", "Input error", error || streamError);
+  return !runButton.disabled;
+}
+
+function modeHelp() {
+  el("context-help").textContent = context.value === "fixed"
+    ? "Checks the program against the published spent output and computes its transaction digest."
+    : "Builds a local one-input transaction with a new output commitment for this program. Edits can change the digest.";
+}
+
+function edited() {
+  cancel();
+  resultView("ready", "Ready to run", "Run the edited program to update the result.");
+  runButton.disabled = true;
+  pendingEdit = setTimeout(validate, 100);
+}
+
+function run() {
+  if (!fixture) return;
+  if (worker) {
+    cancel(); resultView("ready", "Stopped", "Run the script to start again."); return;
+  }
+  if (!validate()) return;
+  let current;
+  try { current = new Worker(new URL("./play-worker.mjs", import.meta.url), {type:"module"}); }
+  catch (e) { resultView("error", "Interpreter unavailable", e.message); return; }
+  worker = current;
+  runButton.textContent = "Stop";
+  resultView("running", "Running…", "Executing the program in a local WebAssembly worker.");
+  current.onmessage = ({data}) => {
+    if (worker !== current) return;
+    cancel();
+    if (data.error) { resultView("error", "Interpreter error", data.error); return; }
+    const r = data.result;
+    if (!r.ok) {
+      const unsupported = r.reason.includes("does not supply");
+      resultView(unsupported ? "error" : "rejected", unsupported ? "Host unavailable" : "Rejected", r.reason, r);
+    } else if (r.successMarker) {
+      resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
+    } else resultView("accepted", "Accepted", context.value === "fixed"
+      ? "The program verified against the signed example’s spent output."
+      : "The program verified against the local test output.", r);
+  };
+  current.onerror = event => {
+    if (worker !== current) return;
+    cancel(); resultView("error", "Interpreter error", event.message || "Could not load the worker.");
+  };
+  current.postMessage({program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined});
+}
+
+function editorView(bytes) {
+  el("assembly-pane").hidden = bytes; el("byte-pane").hidden = !bytes;
+  el("assembly-tab").setAttribute("aria-pressed", String(!bytes)); el("byte-tab").setAttribute("aria-pressed", String(bytes));
+  cursor(); syncScroll();
+}
+
+function loadInputs(draft) {
+  source.value = draft?.source ?? fixture.assembly;
+  stream.value = draft?.stream ?? fixture.streamHex;
+  context.value = draft?.context ?? (fixture.context ? "fixed" : "local");
+  context.disabled = !fixture.context; context.options[0].disabled = !fixture.context;
+  source.scrollTop = source.scrollLeft = 0; source.setSelectionRange(0, 0);
+  modeHelp(); editorMark(); editorView(false);
+  resultView("ready", "Ready to run", "Run the script to verify the witness.");
+  if (validate() && !draft) run();
+}
+
+async function loadExample(id) {
+  if (fixture) {
+    const modified = source.value !== fixture.assembly || stream.value !== fixture.streamHex ||
+      context.value !== (fixture.context ? "fixed" : "local");
+    if (modified) drafts.set(selected, {source:source.value, stream:stream.value, context:context.value});
+    else drafts.delete(selected);
+  }
+  const request = ++loading;
+  selected = id; fixture = null; example.value = id;
+  clearTimeout(pendingEdit); cancel();
+  runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
+  info.hidden = true;
+  el("example-description").textContent = presets[id][0];
+  resultView("loading", "Loading…", "Reading the example.");
+  try {
+    let data;
+    if (id === "hashlock") {
+      data = {streamHex:"626974636f696e", assembly:"# Hash the seven-byte preimage from the stream.\nREAD r0 7\nHASH r1 32 r0\nVERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b"};
+    } else {
+      const response = await fetch(new URL(`./wasm/${id}.json`, import.meta.url));
+      if (!response.ok) throw new Error(`Example download failed (HTTP ${response.status}).`);
+      data = await response.json();
+      data.assembly = "# " + presets[id][1] + "\n" + disassemble(parseStream(data.programHex));
+    }
+    if (request !== loading) return;
+    fixture = data;
+    source.disabled = stream.disabled = el("reset").disabled = false;
+    loadInputs(drafts.get(id));
+  } catch (e) {
+    if (request === loading) resultView("error", "Example unavailable", e.message);
+  }
+}
+
+source.addEventListener("input", () => { clearTimeout(pendingEdit); editorMark(); edited(); });
+stream.addEventListener("input", () => { clearTimeout(pendingEdit); edited(); });
+context.addEventListener("change", () => { clearTimeout(pendingEdit); modeHelp(); edited(); });
+source.addEventListener("scroll", syncScroll);
+for (const event of ["keyup", "click", "select"]) source.addEventListener(event, cursor);
+document.addEventListener("keydown", event => {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); run(); }
+});
+el("assembly-tab").onclick = () => editorView(false);
+el("byte-tab").onclick = () => { if (fixture) validate(); editorView(true); };
+el("reset").onclick = () => { cancel(); drafts.delete(selected); loadInputs(null); };
+runButton.onclick = run;
+el("copy").onclick = async () => {
+  const field = el("byte-pane").hidden ? source : el("bytecode");
+  const label = el("copy");
+  try {
+    await navigator.clipboard.writeText(field.value);
+    label.textContent = "Copied";
+  } catch {
+    field.focus(); field.select(); label.textContent = "Selection ready";
+  }
+  setTimeout(() => { label.textContent = "Copy"; }, 1300);
+};
+el("save").onclick = () => {
+  if (!fixture) return;
+  const assembly = el("byte-pane").hidden;
+  const value = assembly ? source.value : el("bytecode").value;
+  const url = URL.createObjectURL(new Blob([value], {type:"text/plain"}));
+  const link = document.createElement("a");
+  link.href = url; link.download = selected + (assembly ? ".asm" : ".hex"); link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+example.onchange = () => {
+  const url = new URL(location.href); url.searchParams.set("example", example.value);
+  history.replaceState(null, "", url); loadExample(example.value);
+};
+const wanted = new URL(location.href).searchParams.get("example");
+loadExample(Object.hasOwn(presets, wanted) ? wanted : "fips");

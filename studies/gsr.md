@@ -1,0 +1,202 @@
+# Great Script Restoration and Register Script
+
+Julian Moik's GSR prototype verifies both branches of SHRINCS in
+general-purpose stack Script. We implemented the same signature checks
+in the published Register Script VM. On a one-input, one-output spend,
+the register implementation saves **146 WU (10.1%) on the stateful path**
+and **317 WU (4.7%) on stateless fallback**. Each saving includes 32 WU
+from the shorter P2MR control block. The register program bytes come from `903c5d29`. Their witnesses use
+the current single-item framing and work tariff.
+The earlier 20,160-byte GreatRSI
+verifier measured a different implementation. [GSR measurements][results] ·
+[SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
+[Historical GreatRSI comparison](greatrsi.md)
+
+## What the SHRINCS transactions measure
+
+All rows use the same SHRINCS draft, 48-byte public key, signature
+format and `bitcoin-tx` context. The stateful key has 256 distinct
+signing leaves (BXMSS-8). Both GSR and Register Script commit to the
+stateful and stateless programs in one output. The transaction spends
+one input back to an output with a 34-byte scriptPubKey. Whole-transaction
+weight is therefore 378 WU plus the serialized input witness. The
+native comparison uses the GSR authors' single-leaf model.
+
+| SHRINCS spending path | Program B | Signature B | Witness B | Transaction WU | vB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stateful, modeled native opcode | 51 | 660 | 750 | 1,128 | 282 |
+| Stateful, GSR macros and `OP_TX` | 336 | 660 | 1,069 | 1,447 | 362 |
+| Stateful, Register Script and `SIGHASH` | 224 | 660 | 923 | 1,301 | 326 |
+| Stateless, modeled native opcode | 51 | 5,777 | 5,867 | 6,245 | 1,562 |
+| Stateless, GSR macros and `OP_TX` | 514 | 5,777 | 6,364 | 6,742 | 1,686 |
+| Stateless, Register Script and `SIGHASH` | 231 | 5,777 | 6,047 | 6,425 | 1,607 |
+
+Julian's December 6 post compares GSR to the modeled native opcode.
+The differences are 319/1,128 = **28.3%** and 497/6,245 = **8.0%**.
+The native model includes a 51-byte leaf and assumes a 33-byte control
+block. The two-leaf GSR spend has a 65-byte P2TR control block. On the
+same two-leaf P2MR framing as ours, GSR would occupy 1,415 and 6,710 WU,
+respectively. That leaves **114 and 285 WU** attributable to program
+encoding and witness framing in these implementations. The GSR prototype
+ran on P2TR and assumes P2MR for protection against a quantum key-path
+spend. Its native figures model serialization only. [December 6 post][day6] ·
+[Upstream transaction comparison][native]
+
+We decoded the upstream transactions and checked both signatures against
+the reconstructed `OP_TX` messages with the upstream SHRINCS reference
+verifier. We also ran those signatures in Register Script with the
+original messages supplied as data. For the table, the same upstream
+signer produced fresh signatures over each register leaf's
+`SIGHASH_DEFAULT`. Both paths spent the same P2MR root, and both rejected
+the original signature when the payment changed. GSR hashes selected
+transaction fields and the tapleaf through `OP_TX`. Register Script
+computes the BIP 341 script-path digest. The two transaction commitments
+produce different signed messages. [GSR fixtures][fixtures] ·
+[Comparison replay](../demo/compare_gsr.py)
+
+### Holding the signature and message bytes fixed
+
+These upstream stages supply a 32-byte message as an argument. They
+isolate verifier encoding and witness layout from transaction binding.
+Each control block is 33 bytes in this table.
+
+| Upstream fixture | Raw signature B | GSR program / witness B | Register program / witness B |
+| --- | ---: | ---: | ---: |
+| 1b, standalone WOTS+C | 514 | 250 / 836 | 125 / 710 |
+| 3b, BXMSS-8 | 660 | 333 / 1,067 | 224 / 955 |
+| 4a–4c, three stateless signatures | 5,777 | 511 / 6,362 | 231 / 6,079 |
+
+GSR's stage 1 also gives a controlled measurement of its own macros.
+Emitting the same verifier inline takes 8,922 program bytes and 9,510
+witness bytes. Macros reduce those to 250 and 836. In our separate
+FIPS experiment, the 326-byte stack verifier used a local literal
+dictionary and proposed hash instructions. It measures another codec.
+[Upstream stages][results] · [Local FIPS encoding study](compact-fips205.md#literal-macros-and-prior-byte-copies)
+
+## Language and cost model
+
+The linked **BIP 440** specifies a transaction-level varops budget.
+**BIP 441** specifies restored opcodes in tapleaf `0xc2`. Julian's full
+proposal also includes transaction introspection through `OP_TX`, extended
+primitives and reusable macros. The application measurements use the
+`bitcoin-gsr/bitcoin` fork at `1ef8163`. Each of these is a proposed
+change to Bitcoin consensus. [BIP 440][440] · [BIP 441][441] ·
+[Julian's five-draft overview][overview]
+
+| Design question | Full GSR proposal | Published Register Script |
+| --- | --- | --- |
+| How is code reused? | Declare instruction bodies at the start of the script. Calls can appear at nonadjacent sites and inside later declarations. Calls name earlier definitions, so expansion is finite. | `REPEAT` encodes a count of 2–255, executes an inline body and exposes its iteration index. Up to four loops can nest. The verifier can name live values in 15 registers. |
+| What does validation pay for? | Scan committed instructions, cap the unrolled script at 4 MB, charge for expansion including skipped branches, then charge executed operations. The full branch excludes specified pre-GSR inputs from funding and charges 500,000 varops per funding Taproot script-path commitment. | Scan the encoded program once and each loop body once for reserved success markers. Charge executed instructions, visited operands and hash work to the input's pool of 571 plus serialized witness bytes. |
+| What can scripts manipulate? | Restored concatenation, bitwise operations, slicing, shifts and large unsigned arithmetic. Stack items may reach 4 MB with 8 MB across both stacks. | `XOR`, `AND`, `OR`, `INVERT` and byte reversal (`BYTEREV`) operate on values up to 520 bytes. Arithmetic uses 64-bit words with a two-word product. Vector `HASH` accepts up to 1,024 preimage bytes. Addressed `CHAIN` and `PATH` cover recurring signature operations. |
+| What can a program authorize? | `OP_TX` selects transaction fields for hashing or covenant conditions. | `SIGHASH` supplies the seven defined Taproot hash types. A separate P2MR delegation draft lets later inputs reuse an earlier input's scoped authorization. |
+
+The official BIP 440 draft illustrates a pool of 10,000 varops per WU
+of total transaction weight. The amended `gsr-full` text specifies the
+exclusions above. A GSR varop and a register work unit have different
+definitions. GSR's native benchmarks across 14 systems give its tariff
+an empirical basis. The published Register Script tariff still needs
+comparable native calibration. [Official BIP 440 benchmarks][440] ·
+[Full-branch tariff][full440] · [Reusable macros][macros] ·
+[Register rules](../register-script.md) · [Register validation analysis](../validation-dos-audit.md)
+
+Byte reversal also helps with the existing 64-bit arithmetic. The
+Finney field code reads a four-byte big-endian limb by slicing four
+bytes separately, then joining them in reverse order with a zero sign
+byte. On the current VM one four-byte `SLICE`, `BYTEREV` and a `JOIN`
+appending `00` produce the same Script number in **12 program
+bytes and three instructions**, down from 24 bytes and five instructions
+for that conversion. [Finney limb decoder](../demo/finney_mul.py) ·
+[Register byte operations](../register-script.md#policy-instructions)
+
+The cost difference is visible on SHRINCS itself. GSR expands its
+336-byte stateful and 514-byte stateless leaves to 8,279 and 38,462
+bytes. Expansion accounts for 2.66M of 10.75M measured varops on the
+first spend and 12.69M of 55.79M on the second. The authors' model
+funds about 2,070 stateless chain rounds in the recorded transaction.
+It estimates that about one signature in 10³⁹ would require signing
+again. GSR's macros also support cross-site reuse that a single inline
+loop cannot express directly. The prototype reports median verification
+times of 265 microseconds and 1,455 microseconds on an Apple M4 Pro.
+There is no matched native timing for the register programs.
+[December 5 macro post][day5] ·
+[GSR expansion and round measurements][rounds]
+
+The register stateful verifier always executes 240 hash rounds. It
+pays 856 fixed units plus one per nonempty chain and one per set bit in
+the one-byte leaf index, for at most **896 of 1,494** units. Its FXMSS
+parent address places the type after the index, so the verifier spells
+out eight generic hash steps inside a loop. The stateless verifier uses
+`PATH` for FORS and XMSS and `CHAIN` for the five WOTS layers. It pays
+2,842 fixed units plus at most 2,550 rounds and 175 nonempty chains.
+For each layer, if the checksum is `C`, the 32 message digits and
+three checksum digits take `C + 45 − sum(hex digits of C)` verifier
+rounds. This is at most 510 over `0 ≤ C ≤ 480`.
+That is **5,567 of 6,618** units. Both register witnesses fund every
+valid signature of their respective profile without an annex.
+[Register programs](../demo/shrincs_gsr.py) · [Register hash tariff](../register-script.md#work-accounting)
+
+## What carries over to the rest of the suite
+
+* **Standard FIPS 205.** Our published 199-byte program verifies standard
+  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,222-byte witness.
+  SHRINCS stateless fallback signs a different transcript with different
+  tree parameters. The GSR experiment establishes that stack code with
+  macros can implement the related SHRINCS construction. A GSR byte count
+  for the exact FIPS verifier remains unmeasured here. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [SHRINCS specification][scheme]
+* **One-time, succinct and hybrid schemes.** Our 580-byte hot path retires
+  the key after one signature. GSR's measured 1,069-byte SHRINCS hot path
+  belongs to a 256-use stateful key with an authentication path. Our
+  2,682-byte stateless WCT witness, fast WCT variants and 3,156-byte RING
+  witness make different signing-cost and security assumptions. Directory
+  enrollment and scoped delegation change the key-management and
+  multi-input costs independently of the choice of VM. [Suite sizes and lifetimes](../README.md#measured-sizes) ·
+  [Delegation](../scoped-authorization-delegation.md)
+* **Lattices and elliptic curves.** Julian's December 7 Falcon-512 post
+  reports 15,170 WU for the round-3 SHAKE256 version and 4,060 WU with a
+  modified SHA-256 HashToPoint that requires a matching signer. The
+  pinned public repository records an earlier 16,289 / 4,566 WU pair.
+  Its Keccak implementation uses the bitwise expression
+  `a XOR (INVERT(b) AND c)` for each lane of the chi step. The
+  current register byte operations express this part directly. Its
+  polynomial product uses one multiplication of two 2,560-byte
+  operands and would need a different implementation on the 64-bit
+  VM. A complete register Falcon verifier remains unmeasured.
+  Our Finney-384 and P-521 studies likewise found a large cost difference
+  between software arithmetic and native operations. Register Script now
+  specifies the curve register, registered-curve pricing and x-only
+  Schnorr verification. [December 7 Falcon post][day7] ·
+  [Public Falcon implementation][falcon] · [Keccak round in Script][keccak] ·
+  [Register Script](../register-script.md) · [Curve studies](custom-curve/README.md)
+
+## Reproduce the comparison
+
+The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies both
+committed Register Script witnesses offline. To reproduce the external
+comparison and regenerate those signatures, use Python 3.11 or later.
+From this BIPs checkout, supply a local clone
+of the public fixture repository pinned below. The replay uses its
+unmodified reference signer, verifier and recorded GSR transaction hex.
+It prints local work and serialized sizes. GSR interpreter timings and
+varops above are the upstream node's measurements.
+
+```sh
+git clone https://github.com/bitcoin-gsr/shrincs-gsr.git /tmp/shrincs-gsr
+git -C /tmp/shrincs-gsr checkout 83ec6cc7f2028736796c44b8cb67019930792ebb
+python3 bip-pq-suite/demo/compare_gsr.py /tmp/shrincs-gsr
+```
+
+[440]: https://github.com/bitcoin/bips/blob/503939b53d032d8d623eb3367cb0aae68c481947/bip-0440.mediawiki
+[441]: https://github.com/bitcoin/bips/blob/3a13d60ff202b94b9e02e7c58d6a7e87a94f3899/bip-0441.mediawiki
+[full440]: https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-0440.mediawiki#design
+[macros]: https://github.com/jmoik/bips/blob/0254e6b5728a657575c1015b79682279bb608914/bip-unknown-reusable-macros.md#specification
+[overview]: https://mirror.b10c.me/lists/bitcoindev/34b14b4f-7dce-466e-9d80-1af3b465c40fn@googlegroups.com/
+[results]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/gsr/results.md
+[native]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/README.md#full-transaction-size-compared
+[rounds]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/README.md#L267-L318
+[fixtures]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/gsr/fixtures.py
+[scheme]: https://github.com/SHRINCS/shrincs-bip/blob/4cd63a6497a0ba7c5e99699b94d33973546d9e37/SHRINCS.md
+[day5]: https://x.com/_julian256_/status/2129251868723347703
+[day6]: https://x.com/_julian256_/status/2129555863232819692
+[day7]: https://x.com/_julian256_/status/2129986440666755549
+[falcon]: https://github.com/bitcoin-gsr/falcon-gsr/blob/71dc1a8cc39a41613e4be586f8cf445b80deffdb/README.md
+[keccak]: https://github.com/bitcoin-gsr/falcon-gsr/blob/71dc1a8cc39a41613e4be586f8cf445b80deffdb/keccak.py#L137-L145

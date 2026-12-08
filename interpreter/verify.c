@@ -1,0 +1,206 @@
+#include "internal.h"
+#include "policy.h"
+
+enum { MAX_REPEAT = 4, MAX_IF = 32, MAX_WITNESS = 4000000 };
+
+typedef struct {
+    uint32_t parent_end, resume;
+    uint8_t outer_ordinal, repeat_len, visits_left; /* Zero visits_left denotes IF. */
+} Frame;
+
+typedef enum { INVALID, COMPLETE, SUCCESS_MARKER } Outcome;
+
+static bool skip_literal(Reader *r, uint64_t len)
+{
+    return len <= r->bytes.len - r->pos && rs_take(r, (size_t)len, NULL);
+}
+
+static bool skip_vector(Reader *r, unsigned prefix)
+{
+    uint8_t count;
+    return rs_take(r, prefix, NULL) && rs_byte(r, &count) && rs_take(r, count, NULL);
+}
+
+static Outcome scan_base(Reader *r, unsigned op)
+{
+    static const uint8_t fixed[16] = {
+        [OP_READ] = 1, [OP_SLICE] = 4, [OP_JOIN_BITS] = 4, [OP_PATH] = 5,
+        [OP_DIGITS] = 4, [OP_SUM_ABS] = 3, [OP_SIGHASH] = 1
+    };
+    uint8_t selector, length;
+    bool ok;
+    switch (op) {
+    case OP_HASH: ok = skip_vector(r, 1); break;
+    case OP_JOIN: ok = skip_vector(r, 0); break;
+    case OP_CHAIN: ok = skip_vector(r, 4); break;
+    case OP_VERIFY_EQUAL:
+        ok = rs_byte(r, &selector) &&
+             (selector != 255 || (rs_byte(r, &length) && rs_take(r, length, NULL)));
+        break;
+    default: ok = fixed[op] && rs_take(r, fixed[op], NULL); break;
+    }
+    return ok ? COMPLETE : INVALID;
+}
+
+static bool effect_only(unsigned kind)
+{
+    switch (kind) {
+    case P_IF: case P_VERIFY: case P_SIGSITE: case P_TOALT: case P_LOADCURVE:
+    case P_ABS_HEIGHT: case P_REL_BLOCKS: case P_ABS_TIME: case P_REL_TIME512:
+    case P_RES1: case P_RES2: return true;
+    default: return false;
+    }
+}
+
+static Outcome scan_policy(Reader *r, unsigned kind)
+{
+    uint64_t n;
+    uint8_t width;
+    unsigned arity;
+    switch (kind) {
+    case P_LOADCURVE:
+        if (!rs_byte(r, &width)) return INVALID;
+        if (width) return rs_take(r, 6u * width, NULL) ? COMPLETE : INVALID;
+        if (!rs_compact(r, &n)) return INVALID;
+        return n <= 1 ? COMPLETE : SUCCESS_MARKER;
+    case P_CONST: return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;
+    case P_ARG: case P_DEPTH: case P_FROMALT: case P_SIGSITE: arity = 0; break;
+    case P_TRUTH: case P_NOT: case P_SIZE: case P_RIPEMD160: case P_SHA1:
+    case P_HASH256: case P_HASH160: case P_VERIFY: case P_MOVE: case P_PEEK:
+    case P_TAKE: case P_TOALT: case P_ABS_HEIGHT: case P_REL_BLOCKS:
+    case P_ABS_TIME: case P_REL_TIME512: case P_RES1: case P_RES2:
+    case P_INVERT: case P_BYTEREV: arity = 1; break;
+    case P_EQUAL: case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_BOOLAND:
+    case P_BOOLOR: case P_XOR: case P_OR: case P_AND: arity = 2; break;
+    case P_BIP340SCHNORR: case P_MUL: arity = 3; break;
+    default: return SUCCESS_MARKER;
+    }
+    return rs_take(r, arity, NULL) ? COMPLETE : INVALID;
+}
+
+/* pos and bytes.len are absolute offsets: the next byte and the exclusive
+ * end of the active body. Each saved frame restores the enclosing range.
+ * rs_verify bounds the full program size before either walk. */
+static Outcome walk(Machine *m, RsSpan program, bool scan)
+{
+    Frame frames[MAX_IF + MAX_REPEAT];
+    unsigned depth = 0, loops = 0;
+    Reader r = {program, 0};
+    for (;;) {
+        if (r.pos == r.bytes.len) {
+            if (!depth) return COMPLETE;
+            Frame *f = &frames[depth - 1];
+            if (f->visits_left) {
+                if (--f->visits_left) {
+                    ++m->ordinal;
+                    r.pos = f->resume - f->repeat_len;
+                    continue;
+                }
+                --loops;
+                m->in_loop = loops != 0;
+                m->ordinal = f->outer_ordinal;
+            } else if (scan && r.pos < f->resume) {
+                /* At the true arm's end, scan the adjacent false arm. */
+                r.bytes.len = f->resume;
+                continue;
+            }
+            r.pos = f->resume;
+            r.bytes.len = f->parent_end;
+            --depth;
+            continue;
+        }
+        uint8_t header = r.bytes.data[r.pos++];
+        unsigned op = header >> 4, dst = header & 15;
+        if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
+            return SUCCESS_MARKER;
+
+        uint32_t position = (uint32_t)(r.pos - 1);
+        if (!scan) {
+            if (!debit(m, 1)) return INVALID;
+            ++m->result.dispatches;
+        }
+        if (op == OP_REPEAT) {
+            uint8_t count, length;
+            if (loops >= MAX_REPEAT || !rs_byte(&r, &count) || !rs_byte(&r, &length) ||
+                length > r.bytes.len - r.pos) return INVALID;
+            if (!scan && (count < 2 || !length || !debit(m, units(length, 8))))
+                return INVALID;
+            uint32_t end = (uint32_t)(r.pos + length);
+            frames[depth++] = (Frame){
+                .parent_end = (uint32_t)r.bytes.len, .resume = end,
+                .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : count
+            };
+            ++loops;
+            m->in_loop = true;
+            m->ordinal = 0;
+            r.bytes.len = end;
+        } else if (op == OP_POLICY) {
+            uint8_t kind;
+            if (!rs_byte(&r, &kind)) return INVALID;
+            if (dst && effect_only(kind)) return SUCCESS_MARKER;
+            if (kind == P_IF) {
+                uint8_t selector;
+                uint64_t yes_size, no_size;
+                if (depth - loops >= MAX_IF || !rs_byte(&r, &selector) ||
+                    !rs_compact(&r, &yes_size) || !rs_compact(&r, &no_size)) return INVALID;
+                if (yes_size > r.bytes.len - r.pos) return INVALID;
+                uint32_t split = (uint32_t)(r.pos + yes_size);
+                if (no_size > r.bytes.len - split) return INVALID;
+                uint32_t resume = (uint32_t)(split + no_size);
+
+                bool enter_true = true;
+                if (!scan) {
+                    RsSpan condition;
+                    if (!rs_source(m, selector, &condition)) return INVALID;
+                    if (!condition.len) enter_true = false;
+                    else if (condition.len != 1 || condition.data[0] != 1) return INVALID;
+                }
+                frames[depth++] = (Frame){.parent_end = (uint32_t)r.bytes.len, .resume = resume};
+                if (!enter_true) r.pos = split;
+                r.bytes.len = enter_true ? split : resume;
+            } else if (scan) {
+                Outcome status = scan_policy(&r, kind);
+                if (status != COMPLETE) return status;
+            } else if (!rs_policy_op(m, &r, kind, dst, position)) return INVALID;
+        } else if (scan) {
+            if (scan_base(&r, op) != COMPLETE) return INVALID;
+        } else if (!rs_base_op(m, &r, op, dst)) return INVALID;
+    }
+}
+
+bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+               size_t count, RsResult *result)
+{
+    if (result) *result = (RsResult){0};
+    if (w) w->error = RS_WORKSPACE_OK;
+    if (!w || !v || !v->authenticate || !items || (count != 3 && count != 4))
+        return false;
+    size_t physical = 1; /* The item count fits in one CompactSize byte. */
+    for (size_t i = 0; i < count; ++i) {
+        size_t n = items[i].len;
+        if (n > MAX_WITNESS || (n && !items[i].data)) return false;
+        physical += n + (n < 253 ? 1u : n <= UINT16_MAX ? 3u : 5u);
+        if (physical > MAX_WITNESS) return false;
+    }
+    RsSpan program = items[1], control = items[2], annex = {0};
+    if (count == 4) {
+        annex = items[3];
+        if (!annex.len || annex.data[0] != 0x50) return false;
+    }
+    if (control.len < 33 || control.len > 1 + 128 * 32 || (control.len - 1) % 32 ||
+        control.data[0] != 0xe9 || !v->authenticate(v->user, program, control, annex)) return false;
+
+    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
+                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+    m.result.remaining = 571u + (uint32_t)physical;
+    Outcome status = walk(&m, program, true);
+    bool valid = status == SUCCESS_MARKER;
+    if (status == COMPLETE) {
+        memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+        valid = walk(&m, program, false) == COMPLETE && !m.main_count && !m.alt_count &&
+                m.stream.pos == m.stream.bytes.len;
+    }
+    if (!rs_workspace_finish(w) || !valid) return false;
+    if (result) *result = m.result;
+    return true;
+}
