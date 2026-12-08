@@ -52,6 +52,13 @@ def Machine.write (st : Machine) (dst : Nat) (v : Bytes) : Option Machine := do
   guard (dst = 15 ∧ st.stack.length + st.alt.length < 1000)
   return { st with stack := v :: st.stack }
 
+def unsigned (bytes : Bytes) : Nat :=
+  bytes.foldl (fun n b => n * 256 + b.toNat) 0
+
+/-- Callers check the value fits before serializing a fixed-width field. -/
+def bigEndian (n width : Nat) : Bytes :=
+  (List.range width).reverse.map (fun i => UInt8.ofNat (n >>> (8 * i)))
+
 def littleEndian (bs : Bytes) : Nat :=
   bs.foldr (fun b n => b.toNat + 256 * n) 0
 

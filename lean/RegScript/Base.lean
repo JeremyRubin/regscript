@@ -4,13 +4,6 @@ namespace RegScript.VM
 
 def blocks (size : Nat) : Nat := (size + 72) / 64
 
-private def unsigned (bytes : Bytes) : Nat :=
-  bytes.foldl (fun n b => n * 256 + b.toNat) 0
-
-/-- Callers check the value fits before serializing a fixed-width field. -/
-private def bigEndian (n width : Nat) : Bytes :=
-  (List.range width).reverse.map (fun i => UInt8.ofNat (n >>> (8 * i)))
-
 private def field (value : Nat) (sourceBits offset width : Nat) : Nat :=
   (value >>> (sourceBits - (offset + width))) % (2 ^ width)
 
