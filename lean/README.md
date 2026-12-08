@@ -170,6 +170,10 @@ fails with the machine unchanged. A second check runs the public C
 0 through 4,000,000 and all byte values. With the fixed authenticated
 control block and an allocated memory workspace, both VMs accept
 exactly `00 01`, spend eight units and leave 609.
+For decoded READ instructions, symbolic checks compare the production
+C handler with the Lean rule on arbitrary count bytes and witness
+cursors. The proof notes give the state fields covered for each
+destination.
 [C proof sources and reproduction commands](../interpreter/proofs/README.md)
 
 Hash and signature verification are concrete functions in
@@ -213,12 +217,12 @@ instruction and every wire program after erasing the counter.
 [Control-flow proof](RegScript/ControlRefinement.lean) · [Counted evaluator](RegScript/Bounds.lean)
 
 Applying the theorem to the complete handwritten C verifier still
-requires proving that its bytecode walker realizes this decoded
-execution, that all handlers preserve the state relation, and that
-the host supplies the specified authentication, workspace and
-cryptographic behavior. Properties about intermediate events, such
-as the digest delivered to a verifier, also require the relation to
-preserve the relevant observation.
+requires proving that its bytecode walker terminates and realizes this
+decoded execution on valid inputs, that all handlers preserve the state
+relation, and that the host supplies the specified authentication,
+workspace and cryptographic behavior. Properties about intermediate
+events, such as the digest delivered to a verifier, also require the
+relation to preserve the relevant observation.
 
 ## Reproduce the checks
 

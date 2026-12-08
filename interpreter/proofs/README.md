@@ -72,7 +72,9 @@ bound of 12 covers every reachable iteration for this program.
 sh interpreter/proofs/check_ordinals.sh
 ```
 
-## A decoded READ into a named register
+## Decoded READ
+
+### Named registers
 
 `VM.readRegister_correct` specifies the reference VM's entire step for
 each of the 15 named destinations and all 256 count bytes. It covers
@@ -101,3 +103,27 @@ are separate obligations. Run the check from the repository root.
 ```sh
 sh interpreter/proofs/check_read.sh
 ```
+
+### Stack destination
+
+Header `0x0f` pushes the prefix onto the main stack. Both stacks share
+the 1,000-cell limit. Lean derives this case from the same READ rule as
+the named registers. A separate theorem shows that appending a freshly
+allocated or recycled cell ID to the C stack order gives the Lean push
+when that ID was free and the other live cells retain their contents.
+[Stack theorems](../../lean/RegScript/CReadStack.lean)
+
+The same command checks the stack handler on the fully resident
+workspace. It checks successful and rejected inputs across every legal
+main/alt stack depth and both allocator paths. On success it checks the
+cursor, work balance, main and alt counts, allocated ID, free-list
+head, destination length, and every byte of the new top.
+
+Three solver invocations check the same step. The first checks its
+result and the new cell. The second checks preservation of the other
+machine fields, order entries, cell lengths and workspace configuration.
+The third checks every payload byte outside the copied range. Together
+these supply the updates and preservation required by `decodeStack_push`
+when the input workspace is valid and its free IDs and live IDs are
+disjoint.
+[Stack harness](read_stack.c)
