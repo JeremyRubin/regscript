@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "slice": [{
+      "loop_id": "0",
+      "invariants": "padding <= i && i <= width && bits <= original_bits && (i == padding ? bits == original_bits : bits + 8*i == 8*width) && offset <= base_offset + original_bits && offset + bits == base_offset + original_bits && (watch >= i || result[watch] == reference_byte)",
+      "decreases": "width - i",
+      "assigns": "i, bits, offset, result",
+      "symbol_map": "padding,slice::1::padding; i,slice::1::3::1::i; width,slice::1::width; bits,slice::1::bits; offset,slice::1::offset; result,slice::1::result; original_bits,original_bits; base_offset,base_offset; watch,watch; reference_byte,reference_byte"
+    }]
+  }]
+}

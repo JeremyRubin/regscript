@@ -36,16 +36,25 @@ def prove_properties(program):
         run(*base, *flags, program)
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] != ["join"]:
-        raise SystemExit("usage: value_ops_geometry.py join")
-    with tempfile.TemporaryDirectory() as tmp:
-        directory = pathlib.Path(tmp)
-        model = directory / "model.gb"
-        induction = directory / "induction.gb"
-        finite = directory / "finite.gb"
+def check(op, directory):
+    raw = directory / "raw.gb"
+    model = directory / "model.gb"
+    induction = directory / "induction.gb"
+    finite = directory / "finite.gb"
+    if op == "slice":
+        run("goto-cc", "--64", "value_ops_slice.c", "../memory.c", "-o", raw)
+        run("goto-instrument", "--replace-calls", "field:projected_field", raw, model)
+    else:
         run("goto-cc", "--64", "value_ops_join.c", "-o", model)
-        run("goto-instrument", "--apply-loop-contracts", "--loop-contracts-file", "value_ops_join.json",
-            model, induction)
-        run("goto-instrument", "--unwind", "2", "--unwinding-assertions", induction, finite)
-        prove_properties(finite)
+    run("goto-instrument", "--apply-loop-contracts", "--loop-contracts-file", f"value_ops_{op}.json",
+        model, induction)
+    run("goto-instrument", "--unwind", "2", "--unwinding-assertions", induction, finite)
+    prove_properties(finite)
+
+
+if __name__ == "__main__":
+    op = sys.argv[1]
+    if op not in ("slice", "join"):
+        raise SystemExit("usage: value_ops_geometry.py slice|join")
+    with tempfile.TemporaryDirectory() as tmp:
+        check(op, pathlib.Path(tmp))
