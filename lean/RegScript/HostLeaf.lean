@@ -7,7 +7,7 @@ def leafWitness (program stream siblings : Bytes) (payload : Option Bytes) : Lis
   [stream, program, 0xe9 :: siblings] ++
     (payload.map (fun data => 0x50 :: data)).toList
 
-private theorem rootLength (siblings program : Bytes) :
+theorem merkleRoot_leaf_length (siblings program : Bytes) :
     (merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 program)).length = 32 := by
   unfold merkleRoot
   generalize List.range (siblings.length / 32) = indices
@@ -48,7 +48,7 @@ private theorem prepareLeaf (tx : Tx) (idx : UInt32) (input : Input)
   have hz : siblings.isEmpty = false := List.isEmpty_eq_false_iff.mpr hne
   cases payload <;> simp [leafWitness] at hw <;>
     simp [leafWitness, prepare, hi, crypto, leafContext, hc, hmultiple, hdepth,
-      rootLength, hz, guard, hw]
+      merkleRoot_leaf_length, hz, guard, hw]
 
 /-- Fix an authenticated positive-depth path. The host runs the selected leaf
 with its witness-funded budget and rejects oversized envelopes before execution. -/
