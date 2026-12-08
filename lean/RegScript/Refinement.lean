@@ -25,14 +25,16 @@ theorem bind_related {R : α → β → Prop} {S : γ → δ → Prop}
   | none => exact .none
   | some h => exact next _ _ h
 
-theorem execCode_related (R : σ → Machine → Prop) (step : Step σ) (h : InstrAgrees R step)
-    (ctx : Context) (frame : ExecFrame) (code : List Instr) {s t} (hs : R s t) :
+theorem execCode_related (R : σ → Machine → Prop) (step : Step σ)
+    (ctx : Context) (frame : ExecFrame) (code : List Instr)
+    (h : ∀ i s t, R s t → Option.Rel R (step ctx frame i s) (VM.execInstr ctx frame i t))
+    {s t} (hs : R s t) :
     Option.Rel R (execCode step ctx frame code s) (VM.execCode ctx frame code t) := by
   induction code generalizing s t with
   | nil => exact .some hs
   | cons i rest ih =>
     rw [execCode, VM.execCode]
-    exact bind_related (h ctx frame i s t hs) (fun _ _ h' => ih h')
+    exact bind_related (h i s t hs) (fun _ _ h' => ih h')
 
 /-- A decoded-instruction interface for a second implementation. Relating a
 raw bytecode engine to this interface requires showing that its instruction
@@ -59,6 +61,25 @@ private theorem observe_eq {R : α → β → Prop} {x : Option α} {y : Option 
   | none => rfl
   | some hr => exact observe _ _ hr
 
+/-- A bounded implementation can establish correspondence just for the
+supplied wire, stream, context and budget. The state relation may depend
+on that input. -/
+theorem evalLeaf_eq_of_input (vm : LeafVM σ) (R : σ → Machine → Prop)
+    (ctx : Context) (wire stream : Bytes) (budget : Nat)
+    (scan : vm.scan wire = Wire.scan wire)
+    (initial : R (vm.initial ctx wire stream budget) { stream, work := budget })
+    (step : ∀ frame i s t, R s t →
+      Option.Rel R (vm.step ctx frame i s) (VM.execInstr ctx frame i t))
+    (finish : ∀ s t, R s t → vm.finish s = VM.finish t) :
+    vm.evalLeaf ctx wire stream budget = VM.evalLeaf ctx wire stream budget := by
+  unfold LeafVM.evalLeaf VM.evalLeaf
+  rw [scan]
+  cases Wire.scan wire with
+  | malformed | success => rfl
+  | program code =>
+    exact observe_eq (execCode_related R vm.step ctx (ExecFrame.start wire code) code
+      (step _) initial) finish
+
 /-- Under scanner, initialization, instruction and final-observation
 agreement, the two leaf evaluators are equal as functions on all inputs. -/
 theorem evalLeaf_eq (vm : LeafVM σ) (R : σ → Machine → Prop)
@@ -69,12 +90,7 @@ theorem evalLeaf_eq (vm : LeafVM σ) (R : σ → Machine → Prop)
     (finish : ∀ s t, R s t → vm.finish s = VM.finish t) :
     vm.evalLeaf = VM.evalLeaf := by
   funext ctx wire stream budget
-  unfold LeafVM.evalLeaf VM.evalLeaf
-  rw [scan]
-  cases Wire.scan wire with
-  | malformed | success => rfl
-  | program code =>
-    exact observe_eq (execCode_related R vm.step step ctx (ExecFrame.start wire code) code
-      (initial ctx wire stream budget)) finish
+  exact evalLeaf_eq_of_input vm R ctx wire stream budget (scan wire)
+    (initial ctx wire stream budget) (step ctx) finish
 
 end RegScript.Refinement
