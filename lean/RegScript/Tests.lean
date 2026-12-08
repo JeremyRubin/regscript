@@ -29,3 +29,4 @@ import RegScript.CSigSite
 import RegScript.CScanBase
 import RegScript.CPolicyFrame
 import RegScript.CShortWire
+import RegScript.CSpan
