@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Walk through a Lean proof for a Register Script hashlock with a symbolic commitment, then try its witnesses in the browser interpreter.">
+  <title>Proving Safety · Register Script</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="proving-safety.css">
+  <script type="module" src="site-shell.mjs"></script>
+  <script type="module" src="safety-demo.mjs"></script>
+</head>
+<body>
+  <rs-header active="safety"></rs-header>
+  <main id="main" class="shell safety">
+    <header class="safety-intro">
+      <div>
+        <p class="eyebrow">Lean 4 walkthrough</p>
+        <h1>Proving Safety</h1>
+        <p class="lead">Leave the hash blank when you write the proof. Lean can check exactly which witnesses a Register Script accepts, once for every value you can put in that field.</p>
+      </div>
+      <aside class="theorem-card" aria-labelledby="claim">
+        <h2 id="claim">The leaf accepts if and only if</h2>
+        <ul>
+          <li>the witness stream is exactly <strong>32 bytes</strong>,</li>
+          <li>its SHA-256 digest starts with the <strong>four committed bytes</strong>, and</li>
+          <li>the leaf has <strong>at least 8 work units</strong> available.</li>
+        </ul>
+      </aside>
+    </header>
+
+    <div class="safety-lab">
+      <section aria-labelledby="program-title">
+        <h2 id="program-title">Follow the three instructions</h2>
+        <p>For this run, take 32 zero bytes as the witness. SHA-256 starts with <code>66687aad</code> on that input, so use those four bytes as the commitment.</p>
+        <figure class="asm">
+          <pre><code>READ r0 32
+HASH r0 4 r0
+VERIFY_EQUAL r0 0x66687aad</code></pre>
+          <figcaption>13 encoded bytes · <code>00 20 10 04 01 00 c0 ff 04 <strong>66 68 7a ad</strong></code></figcaption>
+        </figure>
+        <ol class="trace">
+          <li><strong>Read the witness.</strong> <code>READ</code> consumes 32 bytes into register <code>r0</code>. A short stream fails here. <span>1 work unit</span></li>
+          <li><strong>Hash those bytes.</strong> <code>HASH</code> replaces <code>r0</code> with the first four bytes of SHA-256. <span>5 work units</span></li>
+          <li><strong>Compare and finish.</strong> <code>VERIFY_EQUAL</code> checks the literal. At normal exit, the stream and both stacks must be empty. Even one trailing byte causes rejection. <span>2 work units</span></li>
+        </ol>
+      </section>
+      <section class="witness-card" aria-labelledby="demo-title">
+        <h2 id="demo-title">Try a witness</h2>
+        <p>Run the same bytecode template in the C interpreter compiled to WebAssembly. Each preset sets both fields.</p>
+        <form id="hashlock-demo">
+          <label for="digest">Four-byte commitment <small>hex</small></label>
+          <input name="digest" id="digest" value="66687aad" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <label for="stream">Witness stream <small>hex</small></label>
+          <textarea name="stream" id="stream" rows="3" autocapitalize="off" autocomplete="off" spellcheck="false">0000000000000000000000000000000000000000000000000000000000000000</textarea>
+          <div class="witness-presets" role="group" aria-label="Example witnesses">
+            <button type="button" data-witness="matching">Matching witness</button>
+            <button type="button" data-witness="changed">Change one byte</button>
+            <button type="button" data-witness="trailing">Add a trailing byte</button>
+          </div>
+          <button type="submit" class="button primary">Run interpreter</button>
+        </form>
+        <output id="demo-result" role="status" aria-live="polite"></output>
+        <noscript>Enable JavaScript to run the interpreter. The default witness matches and consumes eight work units.</noscript>
+      </section>
+    </div>
+
+    <section class="proof-section" aria-labelledby="proof-title">
+      <h2 id="proof-title">From one run to every witness</h2>
+      <p>One run shows what happens with one pair of inputs. To prove the claim, start with the encoded program and leave its four-byte parameter <code>h</code> symbolic. The proof follows the validator through three decisions.</p>
+      <ol class="proof-steps">
+        <li><h3>What does the scanner see?</h3><p>The <code>ff 04</code> after <code>VERIFY_EQUAL</code> marks the next four bytes as literal data. Even if <code>h</code> contains the <code>SUCCESS</code> byte, the scanner sees exactly the same three instructions. No value of the parameter can introduce an early success.</p></li>
+        <li><h3>What must a successful run have done?</h3><p>Reading and then exhausting the stream forces its length to be 32. The comparison forces the digest prefix to equal <code>h</code>. Every successful path spends exactly 1 + 5 + 2 units, so it must have started with at least eight.</p></li>
+        <li><h3>Does every qualifying witness succeed?</h3><p>Take any stream with that length and prefix and give the leaf eight or more units. The read finishes, the comparison passes, and all exit checks hold. This proves the converse, including the case where the last instruction uses the last unit.</p></li>
+      </ol>
+      <p>The guarantee is exactly four bytes of equality. Two different witnesses with the same prefix both qualify if they meet the length and budget conditions.</p>
+    </section>
+
+    <section class="proof-section" aria-labelledby="lean-title">
+      <h2 id="lean-title">Check the proof in Lean</h2>
+      <p><code>Vector UInt8 4</code> gives the commitment a width and leaves its value free. <code>Proof.Implements</code> quantifies over every witness <code>w</code>. The last line specializes the general hashlock theorem to a 32-byte read and simplifies its work formula to eight.</p>
+      <pre class="lean-source"><code id="lean-proof"><!-- checked-lean-example --></code></pre>
+      <div class="proof-actions"><a class="button" href="SafetyDemo.lean" download>Download the Lean example</a><a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/Hashlock.lean">Read the underlying proof</a></div>
+      <p>With Lean’s <code>elan</code> toolchain manager installed, run these commands to build the library and check the example locally.</p>
+      <pre class="commands"><code>git clone https://github.com/JeremyRubin/regscript.git
+cd regscript/lean
+lake build
+lake env lean RegScript/SafetyDemo.lean</code></pre>
+      <p>For a public-key hash template, the signed-input proof quantifies over every 20-byte HASH160 commitment. It also checks the authenticated P2MR path and the signature on the transaction digest. For your own program, state the acceptance condition against its bytes and apply the same verification rules. <a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/HostSigned.lean">Signed-input proof</a> · <a href="https://github.com/JeremyRubin/regscript/tree/main/lean">Lean proof guide</a></p>
+    </section>
+  </main>
+  <rs-footer></rs-footer>
+</body>
+</html>

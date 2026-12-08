@@ -90,7 +90,8 @@ button { color: inherit; }
   .tree-leaves button { width: 1.75rem; height: 1.8rem; } .figure-head,.tree-panel figcaption { padding-inline: 1rem; }
 }
 @media(max-width:680px) {
-  .shell { width: 92%; } .nav-row { align-items: start; gap: .5rem; flex-direction: column; padding-top: .8rem; } .site-header nav { gap: 1.35rem; }
+  .shell { width: 92%; } .nav-row { align-items: start; gap: .5rem; flex-direction: column; padding-top: .8rem; }
+  .site-header nav { flex-wrap: wrap; gap: 0 clamp(.4rem, 2.5vw, 1.35rem); }
   .site-header nav a { padding: .3rem 0 .6rem; } .intro,.walkthrough { grid-template-columns: 1fr; }
   .intro { padding: 2rem 0; gap: 1.9rem; } .hero-copy h1 { max-width: 13ch; } .tree-plot { height: 185px; }
   .section-head { align-items: start; flex-direction: column; } .numbers { grid-template-columns: 1fr; padding: 0 1.1rem; }

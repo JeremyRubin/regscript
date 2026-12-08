@@ -1,6 +1,7 @@
 """Build the portable GitHub Pages artifact from this proposal checkout."""
 
 from hashlib import sha256
+from html import escape
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,10 +13,9 @@ SUITE = WEB.parent
 BUILD = SUITE / "build"
 
 
-def pin_playground_assets(site):
-    """Keep the editor, module worker and Wasm on the same cache generation."""
-    page = site / "playground.html"
-    assets = sorted((*site.glob("*.mjs"), *site.glob("*.css"),
+def pin_runtime_assets(site):
+    """Keep each demo, its proof source and runtime on the same cache generation."""
+    assets = sorted((site / "SafetyDemo.lean", *site.glob("*.mjs"), *site.glob("*.css"),
                      *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir()))
     digest = sha256()
     for asset in assets:
@@ -26,11 +26,12 @@ def pin_playground_assets(site):
         target = site / release / asset.relative_to(site)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(asset, target)
-    html = page.read_text()
-    for asset in assets:
-        name = asset.relative_to(site).as_posix()
-        html = html.replace(f'="{name}"', f'="{release}/{name}"')
-    page.write_text(html)
+    for page in (site / "playground.html", site / "proving-safety.html"):
+        html = page.read_text()
+        for asset in assets:
+            name = asset.relative_to(site).as_posix()
+            html = html.replace(f'="{name}"', f'="{release}/{name}"')
+        page.write_text(html)
 
 
 def main():
@@ -38,7 +39,8 @@ def main():
     with TemporaryDirectory(dir=BUILD) as temporary:
         site = Path(temporary) / "pages"
         for name in (
-            "icon.png", "index.html", "playground.html", "style.css", "playground.css",
+            "icon.png", "index.html", "playground.html", "proving-safety.html",
+            "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "tree.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/completion.mjs", "delegation.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
@@ -46,11 +48,19 @@ def main():
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WEB / name, target)
+        source = site / "SafetyDemo.lean"
+        shutil.copyfile(SUITE / "lean/RegScript/SafetyDemo.lean", source)
+        proof_page = site / "proving-safety.html"
+        template = proof_page.read_text()
+        marker = "<!-- checked-lean-example -->"
+        if template.count(marker) != 1:
+            raise ValueError(f"{proof_page.name} must include one {marker}")
+        proof_page.write_text(template.replace(marker, escape(source.read_text().removesuffix("\n"))))
 
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)
         subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
-        pin_playground_assets(site)
+        pin_runtime_assets(site)
         (site / ".nojekyll").touch()
         # Only replace the previous generated site after all build steps pass.
         destination = BUILD / "pages"
