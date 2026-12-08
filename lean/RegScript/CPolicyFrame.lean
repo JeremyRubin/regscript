@@ -138,6 +138,8 @@ theorem compact_eq (tag : UInt8) (tail : Bytes) :
       simp [VM.readCompact, parseCompact, tiny, two, four, fieldWidth, canonical, guard,
         failure, Alternative.failure, UInt64.le_iff_toNat_le, val, Nat.min_comm, fitsWidth]
 
+/-- Canonical decoding makes the width computed from the value equal the
+number of bytes consumed at this cursor, including the tag. -/
 theorem prefix_width (tag : UInt8) (tail rest : Bytes) (n : Nat)
     (parsed : VM.readCompact (tag :: tail) = some (n,rest)) :
     compactWidth n = 1 + (fieldWidth tag).toNat ∧ rest = tail.drop (fieldWidth tag).toNat := by
@@ -157,4 +159,3 @@ theorem prefix_width (tag : UInt8) (tail rest : Bytes) (n : Nat)
     all_goals (repeat' split) <;> omega
 
 end RegScript.Wire.CPolicyFrame
-
