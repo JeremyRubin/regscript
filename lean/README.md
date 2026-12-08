@@ -239,7 +239,7 @@ also reject the SLH signature with its last authentication byte changed.
 The runner calibrates iterations independently for each implementation
 and alternates which implementation runs first in each paired batch.
 
-### Apple M4 results
+### Original Apple M4 comparison at `e9de36cd`
 
 Median time per leaf verification on an Apple M4 MacBook Air running
 macOS 15.7.3. Both VMs were compiled with Clang 22.1.4 at `-O3`. The
@@ -275,4 +275,46 @@ CC="$lean_prefix/bin/clang" \
 CFLAGS="-O3 -DNDEBUG -isystem $lean_prefix/include/clang -isysroot $sdk" \
 BUILD=../build/benchmark-clang22 \
 python3 -B lean/bench_vm.py --samples 9 --target-ms 300
+```
+
+### Tuning the extracted VM
+
+Three Lean equality theorems let the compiler substitute faster
+implementations. `Machine.read` splits at the requested byte count and
+can stop there, even with a long witness still unread. Hash padding builds
+an array directly, and the word loader combines four bytes with fixed
+shifts in the selected byte order. The equalities cover arbitrary inputs.
+Existing script proofs continue to use the original definitions.
+[Witness read](RegScript/Common.lean) · [Hash functions](RegScript/Hash.lean)
+
+On the same M4, two runs compared `e9de36cd` with the three changes
+at `9da52c0d`. Each run interleaved 11 batches per binary with a 300 ms
+calibration target. Both revisions used the same spend and checked the
+same remaining work on every iteration.
+
+| Workload | Run 1, original → tuned | Run 2, original → tuned | Speedup, runs 1 and 2 |
+| --- | ---: | ---: | ---: |
+| Nested ordinal reads and comparisons | 52.22 → 34.76 µs | 43.42 → 31.65 µs | 1.50×, 1.37× |
+| SHA-256 hashlock | 8.49 → 8.23 µs | 4.30 → 3.70 µs | 1.03×, 1.16× |
+| Signed Schnorr key hash | 6.20 → 6.73 ms | 2.94 → 2.98 ms | 0.92×, 0.99× |
+| Unpadded SLH-DSA-SHA2-128s | 30.34 → 21.57 ms | 25.40 → 15.62 ms | 1.41×, 1.63× |
+
+A separate 11-batch run paired the tuned VM directly with the handwritten
+C build described above. The SLH medians in that run were 29.23 ms
+and 209.92 µs respectively (139×). Absolute timings varied between
+runs. Each ratio uses medians from its own paired run.
+
+The next SLH-specific optimization to measure is reusing SHA-256 state
+after hashing the common prefix of a WOTS+ chain. A Lean implementation
+can prove that continuing from the saved state gives the one-shot digest
+for each suffix, then reuse the same benchmark and script proofs.
+[Handwritten C chain implementation](../interpreter/openssl_hash.c)
+
+To repeat a before/after comparison, build `regscript_bench` in a
+checkout of the baseline revision. Pass that executable to the runner
+from the checkout being measured.
+
+```sh
+python3 -B lean/bench_vm.py --baseline /path/to/baseline/lean/.lake/build/bin/regscript_bench \
+    --samples 11 --target-ms 300
 ```
