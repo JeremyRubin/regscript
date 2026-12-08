@@ -35,5 +35,12 @@ int main(void)
     assert(result.remaining == expected && result.spent == (accepted ? 3u : 0u));
     assert(result.dispatches == (accepted ? 2u : 0u) && !result.hash_calls && !result.hash_blocks);
     assert(rs_workspace_error(workspace) == RS_WORKSPACE_OK);
+
+    /* Host.checkInput_depthZero_example authenticates the empty program. */
+    const RsSpan depth_zero[] = {{NULL, 0}, {NULL, 0}, {control, 1}};
+    assert(!rs_verify(workspace, &verifier, depth_zero, 3, &result));
+    assert(!result.spent && !result.remaining && !result.dispatches &&
+           !result.hash_calls && !result.hash_blocks);
+    assert(rs_workspace_error(workspace) == RS_WORKSPACE_OK);
     rs_workspace_destroy(workspace);
 }

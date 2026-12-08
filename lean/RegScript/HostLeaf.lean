@@ -24,6 +24,16 @@ theorem merkleRoot_leaf_length (siblings program : Bytes) :
     apply ih
     simp [tagged]
 
+/-- A depth-zero witness accepted by the transaction validator. The public C
+entry point handles only positive-depth leaves and rejects these same spans. -/
+theorem checkInput_depthZero_example (prev : Vector UInt8 32) :
+    let spent : Output := ⟨2, [0x52, 0x20] ++ leafHash Hash.sha256 []⟩
+    let tx : Tx := ⟨2, 0, [⟨prev, 0, spent, 0xffffffff⟩], [⟨1, [0x51]⟩]⟩
+    checkInput tx 0 [[], [], [0xe9]] = some .depthZero := by
+  have funded : witnessSize [[], [], [0xe9]] ≤ 4000000 := by decide
+  have hashLength : (leafHash Hash.sha256 []).length = 32 := by simp [leafHash, tagged]
+  simp [checkInput, validate, prepare, crypto, merkleRoot, hashLength, funded, guard]
+
 /-- The concrete leaf environment binds SIGHASH to this transaction, leaf and annex. -/
 def leafContext (tx : Tx) (input : Input) (idx : UInt32) (program : Bytes)
     (payload : Option Bytes) : VM.Context := {
