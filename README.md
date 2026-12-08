@@ -18,6 +18,13 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 [Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
 [Build the site locally](web/README.md)
 
+## Lean proof system
+
+The Lean 4 library validates register inputs and checks spending-policy
+proofs for arbitrary program bytes. Its signed key-hash example proves
+authorization and exact work for every 20-byte commitment.
+[Build the model and prove a script property](lean/README.md)
+
 ## Standard FIPS-205 spend
 
 The current draft runs a scalar `CHAIN` for each Winternitz chain in

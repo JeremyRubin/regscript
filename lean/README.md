@@ -1,68 +1,98 @@
-# RegScript Lean model
+# Proving RegScript spending policies in Lean 4
 
-This is an initial proof kernel for RegScript programs. It models named
-registers, the forward witness stream, `READ`, SHA-256 `HASH`, `VERIFY_EQUAL`, and a
-shared-state conditional branch at the decoded-instruction level. The
-`Ensures` predicate states a property of **any** program in this subset;
-`ensures_seq` composes proofs, and `verify_literal_prefix` proves a guard
-property without requiring a template constructor. `literalTemplate_sound`
-is an example of a generated program with a checked witness prefix.
-`hashlockTemplate_accepts` proves that every successful spend has a
-witness whose truncated SHA-256 digest matches the template parameter. The
-truncation width is the parameter's byte length, from 1 to 32. Its proof
-quantifies over all digest values and all hash implementations; no concrete
-hash is baked into the theorem. `hashlock32bit_sound` explicitly states the
-four-byte case.
-`ensures_ifExact` composes independently proved properties of both arms of
-an arbitrary conditional script. `ifExact_rejects_nonboolean` rules out
-condition encodings that RegScript does not allow.
-`keyHashTemplate_accepts` is the public key hash parameter case: for every
-chosen HASH160 value, every accepted witness has that hash. The statement
-also holds when callers restrict the parameter to 20 bytes; the model
-has not yet proved the concrete HASH160 implementation returns 20 bytes.
-`Encoding.lean` proves an exact fixed-register wire template is recognized
-only in its intended 20-byte-digest shape. The reference Python VM accepts
-that encoding with a matching 32-byte key and rejects a changed key.
-`keyHashSignatureTemplate_sound` adds a signature check: for any chosen
-public key hash, key, signature, and transaction digest, success implies
-both a matching HASH160 and a true Schnorr verification result. The
-cryptographic verifier and transaction digest remain abstract inputs.
-`keyHashSignatureTemplate_complete` proves the matching key and signature
-do satisfy the template in the modeled VM, with no leftover witness data.
-The signed template explicitly selects secp256k1; RegScript defaults to
-P-521. `Encoding.lean` recognizes its fixed 44-byte wire form. The Python
-reference VM accepted a matching BIP340 signature and rejected a changed
-signature for that exact form.
-`runKeyHashSignatureWire_sound` and `runKeyHashSignatureWire_complete` are
-the end-to-end safety and satisfaction theorems for this one modeled wire
-language. They cover every 20-byte hash parameter and every 32-byte key
-and 64-byte signature, subject to the abstract cryptographic predicates.
-`runKeyHashSignatureWitness_sound` and its converse use the actual one-item
-stream shape, with the key and signature split at byte 32. The transaction
-digest remains an explicit input to this model.
+A RegScript program is a list of bytes. Write a spending condition as a Lean
+proposition, quantify over the program parameters and witness streams, and
+prove that the general validator accepts exactly the spends described by the
+condition. A literal inside a template can stay a variable throughout the
+proof.
 
-Run `lake build` here to check all proofs. There are no `sorry` axioms.
+## Build and try a symbolic proof
 
-The model is not yet a consensus model. In particular, it does not decode
-wire bytes, authenticate P2MR commitments, scan for `SUCCESS`, account for
-work, or implement the other RegScript instructions. The branch instruction
-uses the proposal's exact condition values but does not yet model nested
-body byte lengths or scan depth limits.
-The modeled SHA-256 operation currently hashes one register, while the
-proposal's `HASH` accepts vectors and a truncation width. Cryptographic
-primitives are explicit parameters and have not been refined to concrete
-SHA-256, HASH160, or BIP340 implementations. `SIGHASH` currently reads an
-abstract transaction digest; its hash-type validity and transaction binding
-still require a separate model and proof.
-The fixed-template parser is not a general scanner or a refinement proof
-from serialized VM execution to the Lean model. No consensus-wide security
-conclusion about serialized scripts follows until those rules are connected
-to this model and tested against the reference interpreter.
+Run `lake build` in this directory with the pinned Lean toolchain. The library
+uses Lean's standard distribution. In a Lean file, import `RegScript`. For
+example, this proves the policy for **every four-byte commitment**. The witness
+is 32 bytes and the hash comparison uses the first four bytes of SHA-256.
 
-The next useful step is a byte decoder with a proved framing correspondence
-to the reference vectors. After that, add instruction families and state
-invariants in small groups. Miniscript-like claims can then be expressed as
-program predicates: guaranteed resource bounds, authorization guards,
-witness completeness, and explicit satisfaction conditions. A proof assistant
-can check proofs for arbitrary scripts; an LLM can propose those proofs, but
-Lean must verify them against a faithful semantics.
+```lean
+import RegScript
+open RegScript
+
+example (ctx : VM.Context) (h : Vector UInt8 4) (funds : Bytes → Nat) :
+    Proof.Implements {ctx with sha256 := Hash.sha256}
+      (VM.hashlock 32 4 h.toArray.toList) funds
+      (fun w => w.length = 32 ∧ 8 ≤ funds w ∧
+        (Hash.sha256 w).take 4 = h.toArray.toList) := by
+  simpa [VM.blocks] using VM.hashlock32_implements ctx 32 h funds
+```
+
+Here `Implements` quantifies over all streams, including empty, short, and
+overlong ones. Instantiating `h` with a particular digest specializes the
+same proof. The equality describes precisely the commitment that a four-byte
+hash enforces. [Hashlock proof](RegScript/Hashlock.lean)
+
+## Prove a property of your own bytes
+
+1. Define the byte string, optionally as a function of symbolic parameters.
+   State an acceptance equivalence for an exact spending policy, or a one-way
+   implication for a necessary condition.
+2. Use `Proof.leafVC_iff` to replace a claim about execution with verification
+   conditions. Reduce `Wire.scan` on the bytes. For a template, prove the
+   scan result once for every allowed parameter, including values containing
+   reserved opcode bytes.
+3. Reduce the obligations for each instruction. Use `codeVC_append` for a
+   sequence and `repeat_invariant` for a body with a symbolic iteration
+   number. The conditions distinguish rejection, marker success and normal
+   exit with a specific remaining work balance.
+4. For a claim about spending an actual output, use `Host.checkInput` and
+   `Proof.inputVC_iff`. These include P2MR authentication, witness framing,
+   physical witness size and the transaction signature message.
+
+A seven-byte program that reads and checks each loop ordinal has a short
+proof over arbitrary streams and budgets. The signed key-hash example uses
+the same rules for an entire transaction input.
+[Raw loop proof](RegScript/OrdinalExample.lean) ·
+[Verification conditions](RegScript/Proof.lean) ·
+[Signed input proof](RegScript/HostSigned.lean)
+
+## What the theorems establish
+
+| Theorem | Claim |
+| --- | --- |
+| `Proof.inputVC_iff` | For every register witness, transaction, and predicate on the result, the verification conditions are equivalent to that predicate on validation. |
+| `Host.signedInput_accepts_iff` | For any 20-byte key hash on its authenticated positive-depth path within the witness limit, acceptance is equivalent to an exact 96-byte stream, a matching HASH160, and a valid secp256k1 signature on the derived transaction digest. |
+| `Host.signedInput_iff` | Every such successful spend consumes exactly 91 work units. |
+| `Wallet.alternative_signed` | At fixed transaction context, two distinct satisfying streams reveal either different keys with the same HASH160 or two distinct valid signatures for the same key and message. |
+| `Wallet.signed_nonMalleable` | The signed stream is unique among the streams a third party can supply, under the theorem's explicit key and signature availability hypotheses. |
+| `Bounds.accepted_dispatches` | The program bytes give an upper bound on the instruction count of every accepted execution. The interpreter also charges operand-dependent work during execution. |
+
+## Validation boundary
+
+The semantics target the published register leaf and both of its curve
+instructions at revision `9265cf47`. The transaction entry point takes a
+decoded spending transaction with the spent output for each input. It checks
+one register input. The surrounding node supplies those UTXOs and enforces
+transaction and block validity, including finality. Authenticated depth-zero
+success and a positive-depth `SUCCESS` marker are explicit outcomes, so a
+wallet theorem can account for both ways a spend may skip its program.
+[Register Script](../register-script.md) · [Curve instructions](../register-curves.md)
+
+Lean checks these proofs against the executable semantics in this package.
+Correspondence with the proposal and its independent interpreters is checked
+with conformance vectors. A universal equivalence proof against the Python or
+C implementation is outside that evidence. Hash and signature verification
+are concrete functions in `Host.checkInput`. Computational security
+assumptions such as resistance to finding second preimages belong in the
+protocol claim that uses them.
+
+## Reproduce the checks
+
+```sh
+lake build
+python3 check_curve_receipts.py
+python3 check_spends.py
+```
+
+The default build checks the proofs, scanner boundaries, opcode results,
+hash vectors, signature hash modes, and transaction acceptance tests. The
+Python commands use this repository's published fixtures to replay signed
+programs in Lean and compare their results and work with the reference.
