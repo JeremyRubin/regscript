@@ -22,7 +22,7 @@ def operandWidth (family a b e : UInt8) : UInt16 :=
   | 14 => 5 + e.toUInt16
   | _ => 65535
 
-private def consumed : Option Frame → Option Nat
+def consumed : Option Frame → Option Nat
   | some (.op a _) => some a.length
   | _ => none
 
