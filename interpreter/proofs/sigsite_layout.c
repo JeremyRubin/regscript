@@ -1,3 +1,4 @@
+#include "machine_frame.h"
 #include "../verify.c"
 #include <assert.h>
 
@@ -13,6 +14,7 @@ static uint32_t offset;
 static uint64_t site_index;
 static uint8_t ordinal[MAX_REPEAT];
 static bool called;
+static MachineFrame frame;
 static Outcome status;
 
 /* The layout contract supplies the result for the complete original leaf,
@@ -20,7 +22,7 @@ static Outcome status;
    this lookup concretely for symbolic loop counts and both HERE modes. */
 Outcome site_layout(Machine *m, RsSpan program, bool scan, Layout *l)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!called && scan && l->offset == offset && l->ordinals == ordinal);
     assert(program.data == leaf.data && program.len == leaf.len);
     called = true;
@@ -50,9 +52,19 @@ int main(void)
     uint32_t charge = regscript_site_charge(length);
     bool ready = r.bytes.len >= 1 && (!save || (r.bytes.len == 2 && sel[1] < RS_REGISTERS)) &&
                  work >= charge;
+    size_t wi = nondet_frame_offset();
+    __CPROVER_assume(wi < sizeof(*m.w) + RS_REGISTERS * RS_VALUE_BYTES);
+    uint8_t old_w = ((uint8_t *)m.w)[wi];
+    frame = observe_machine(&m);
     bool ok = signature_site(&m, &r, leaf, offset, ordinal);
     assert(called == ready && ok == (ready && status == COMPLETE && site_index < UINT32_MAX));
     if (ok) {
+        if (!FRAME_FIELD(frame, site) && !FRAME_FIELD(frame, cached_flags)) check_machine(frame);
+        size_t len_at = offsetof(RsWorkspace, length) + sel[1] * sizeof(m.w->length[0]);
+        size_t data_at = offsetof(RsWorkspace, payload) + sel[1] * RS_VALUE_BYTES;
+        if (!save || ((wi < len_at || wi >= len_at + sizeof(m.w->length[0])) &&
+                      (wi < data_at || wi >= data_at + 4)))
+            assert(((uint8_t *)m.w)[wi] == old_w);
         assert(m.site == site_index && m.cached_flags == (m.site == old_site ? old_cache : 0));
         assert(m.result.remaining == work - charge && m.result.spent == spent + charge);
         if (save) {

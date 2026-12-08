@@ -1,3 +1,4 @@
+#include "machine_frame.h"
 #include "../verify.c"
 #include <assert.h>
 
@@ -33,8 +34,14 @@ int main(void)
             sel < RS_REGISTERS ? m.w->payload[slot * RS_VALUE_BYTES + i] : 0));
     Reader args = {{&sel, 1}, 0};
     RsSpan program = {NULL, 0};
+    size_t wi = nondet_frame_offset();
+    __CPROVER_assume(wi < sizeof(*m.w) + RS_REGISTERS * RS_VALUE_BYTES);
+    uint8_t old_w = ((uint8_t *)m.w)[wi];
+    MachineFrame frame = observe_machine(&m);
     bool ok = signature_site(&m, &args, program, 0, ordinals);
     assert(ok == valid);
+    if (!FRAME_FIELD(frame, site) && !FRAME_FIELD(frame, cached_flags)) check_machine(frame);
+    assert(((uint8_t *)m.w)[wi] == old_w);
     assert(m.site == (ok ? site : old_site));
     assert(m.cached_flags == (ok && site != old_site ? 0 : cache));
     assert(m.result.remaining == balance && m.result.spent == spent);
@@ -48,9 +55,13 @@ int main(void)
         0xb0, P_IF, 0, 3, 3 + save, 0xb0, P_RES1, 0,
         0xb0, P_SIGSITE, save ? SIGSITE_SAVE : SIGSITE_HERE, dst};
     RsSpan program = {wire, 17u + save};
-    Machine m = {0};
+    Machine m = nondet_machine();
+    MachineFrame frame = observe_machine(&m);
+    uint32_t work = m.result.remaining, spent = m.result.spent;
     Layout layout = {.offset = 14, .ordinals = ordinals};
     assert(walk(&m, program, true, &layout) == COMPLETE);
+    check_machine(frame);
+    assert(m.result.remaining == work && m.result.spent == spent);
     assert(layout.result == regscript_nested_site(inner, ordinals[0], ordinals[1]));
     assert(layout.next == UINT64_C(3) * inner * outer);
 #endif
