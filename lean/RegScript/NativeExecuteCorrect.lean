@@ -63,7 +63,7 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
     (admitted : scan wire = .program root) (fuel pc hi : Nat) (fs : List Saved) (bytes : Bytes)
     (code : List Instr) (parsed : scanRange fuel pc (ifs fs) (loops fs) bytes [] = .program code)
     (valid : pc ≤ hi) (bounded : hi ≤ wire.length) (view : rangeBytes wire pc hi = bytes)
-    (ords : List Nat) (s : Machine) :
+    (ords : List Nat) (s : Machine) (interval : Interval root code ords) :
     run ctx wire ⟨pc, hi, fs, ords⟩ s =
       (execCode ctx ⟨root, wire.length, ords⟩ code s).bind (run ctx wire ⟨hi, hi, fs, ords⟩) := by
   induction fuel generalizing pc hi fs bytes code ords s with
@@ -108,14 +108,15 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
           cases charged : s.debit 1 with
           | none => rfl
           | some paid =>
-            simp only [bind, Option.bind_some, Walker.step_eq ctx wire root admitted]
+            simp only [bind, Option.bind_some, Walker.stepWithSite_eq ctx wire root ords pc head args paid _
+              (Native.selectAt_eq wire root admitted interval)]
             cases action : (if head.toNat / 16 = 11 then
               policy ctx ⟨root, wire.length, ords⟩ pc (head.toNat % 16) args paid
               else base ctx ords.head? head args paid) with
             | none => rfl
             | some next =>
               exact ih _ _ _ _ _ decoded (by omega) bounded
-                (by simpa [Nat.add_assoc, Nat.add_comm 1] using after) _ next
+                (by simpa [Nat.add_assoc, Nat.add_comm 1] using after) _ next interval.rest
         | branch cond size yes no rest =>
           by_cases full : ifs fs ≥ 32
           · simp [fr, full] at parsed
@@ -141,14 +142,14 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
               have arm (a b : Nat) (armBytes : Bytes) (armCode : List Instr) (ab : a ≤ b) (bh : b ≤ hi)
                   (slice : rangeBytes wire a b = armBytes)
                   (scanned : scanRange fuel a (ifs fs + 1) (loops fs) armBytes [] = .program armCode)
-                  (st : Machine) :
+                  (place : Interval root armCode ords) (st : Machine) :
                   run ctx wire ⟨a, b, branchFrame hi stop :: fs, ords⟩ st =
                     ((execCode ctx ⟨root,wire.length,ords⟩ armCode st).bind
                       (execCode ctx ⟨root,wire.length,ords⟩ suffix)).bind
                       (run ctx wire ⟨hi, hi, fs, ords⟩) := by
                 rw [ih a b (branchFrame hi stop :: fs) armBytes armCode (by simpa [ifs, loops] using scanned)
-                  ab (Nat.le_trans bh bounded) slice, branch_pop, Option.bind_assoc]
-                exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded nBound bounded next ords st))
+                  ab (Nat.le_trans bh bounded) slice ords st place, branch_pop, Option.bind_assoc]
+                exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded nBound bounded next ords st interval.rest))
               rw [execCode, execInstr]
               cases charge : s.debit 1 with
               | none => rfl
@@ -159,12 +160,12 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
                 | none => rfl
                 | some v =>
                   cases v with
-                  | nil => exact arm _ _ _ _ (by omega) nBound rhs hn paid
+                  | nil => exact arm _ _ _ _ (by omega) nBound rhs hn interval.no paid
                   | cons key more =>
                     by_cases ok : key = 1
                     · subst key
                       cases more with
-                      | nil => exact arm _ _ _ _ (by omega) yBound lhs hy paid
+                      | nil => exact arm _ _ _ _ (by omega) yBound lhs hy interval.yes paid
                       | cons => rfl
                     · simp [ok]
 
@@ -189,7 +190,7 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
                 let frames := rep hi stop body.length ords (n+1) :: fs
                 run ctx wire ⟨start, stop, frames, i :: ords⟩ st =
                   (bodyRun i st).bind (run ctx wire ⟨stop, stop, frames, i :: ords⟩) := by
-              apply ih _ _ _ _ _ _ (by dsimp [stop]; omega) (Nat.le_trans endBound bounded) inside
+              apply ih _ _ _ _ _ _ (by dsimp [stop]; omega) (Nat.le_trans endBound bounded) inside _ _ (interval.body i)
               simpa [ifs, loops, rep] using hb
             rw [execCode, execInstr]
             cases charge : s.debit 1 with
@@ -209,7 +210,7 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
                     simp only [Option.bind_some, repeatBody, List.range_eq_range']
                     rw [run_visits ctx wire start body.length hi fs ords bodyRun visit 0 n ready (by have := count.toNat_lt; omega),
                       Option.bind_assoc]
-                    exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded endBound bounded afterBody ords st))
+                    exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded endBound bounded afterBody ords st interval.rest))
               · simp only [guard, allowed]; rfl
 
 /-- The native-shaped interpreter with absolute cursors, live frames and
@@ -218,7 +219,7 @@ theorem run_program (ctx : Context) (wire : Bytes) (code : List Instr) (st : Mac
     (scanned : scan wire = .program code) :
     run ctx wire ⟨0, wire.length, [], []⟩ st = execCode ctx (.start wire code) code st := by
   rw [range_eq ctx wire code scanned wire.length 0 wire.length [] wire code scanned
-    (Nat.zero_le _) (Nat.le_refl _) (by simp [rangeBytes])]
+    (Nat.zero_le _) (Nat.le_refl _) (by simp [rangeBytes]) [] st .top]
   have done : run ctx wire ⟨wire.length, wire.length, [], []⟩ = some := by
     funext s
     rw [run]

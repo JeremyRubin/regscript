@@ -1,6 +1,6 @@
 import RegScript.FrameGeometry
 import RegScript.NativeRange
-import RegScript.WalkerStep
+import RegScript.NativeSite
 
 namespace RegScript.Native.Execute
 open Wire VM
@@ -76,7 +76,7 @@ private theorem header_lt (pc hi : Nat) (fs : List Saved) (ords : List Nat)
   omega
 
 /-- A physical execution step either finishes, fails, or advances the live
-machine and its control stack. Ordinary operations use Walker.step. -/
+machine and its control stack. HERE/SAVE rescan with the physical scanner. -/
 def run (ctx : Context) (wire : Bytes) (s : State) (st : Machine) : Option Machine :=
   if _hpc : s.pc = s.limit then
     match _hfs : s.frames with
@@ -90,7 +90,7 @@ def run (ctx : Context) (wire : Bytes) (s : State) (st : Machine) : Option Machi
       match _hf : CHeader.fromAction header tail with
       | none | some .success => none
       | some (.op args _) =>
-        let next ← Walker.step ctx wire s.ordinals s.pc header args paid
+        let next ← Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx s.ordinals s.pc header args paid
         run ctx wire {s with pc := s.pc + 1 + args.length} next
       | some (.loop count body _) =>
         guard (loops s.frames < 4 && count.toNat ≥ 2 && body.length > 0)
