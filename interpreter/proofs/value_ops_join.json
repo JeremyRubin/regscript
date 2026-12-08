@@ -1,0 +1,17 @@
+{
+  "functions": [{
+    "join": [{
+      "loop_id": "0",
+      "invariants": "i <= count && total == offsets[i]",
+      "decreases": "count - i",
+      "assigns": "i, total",
+      "symbol_map": "i,join::1::1::i; count,join::1::count; total,join::1::total; offsets,offsets"
+    }, {
+      "loop_id": "1",
+      "invariants": "i <= count && offset == offsets[i] && copied == (valid_watch && selected < i) && (!copied || copied_to == out + offsets[selected])",
+      "decreases": "count - i",
+      "assigns": "i, offset, copied, copied_to",
+      "symbol_map": "i,join::1::2::i; offset,join::1::offset; count,join::1::count; out,join::1::out; offsets,offsets; copied,copied; valid_watch,valid_watch; selected,selected; copied_to,copied_to"
+    }]
+  }]
+}
