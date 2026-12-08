@@ -63,7 +63,7 @@ def hashValue (ctx : Context) (op : UInt8) (v : Bytes) : Option Bytes := do
   | 0x0f => hash ctx.ripemd160 20 (← hash ctx.sha256 32 v)
   | _ => none
 
-private def selectHere (frame : ExecFrame) (offset : Nat) (st : Machine) : Option Machine := do
+def selectHere (frame : ExecFrame) (offset : Nat) (st : Machine) : Option Machine := do
   let paid ← st.debit (units frame.byteLength)
   let index ← frame.siteAt offset
   guard (index < 0xffffffff)
