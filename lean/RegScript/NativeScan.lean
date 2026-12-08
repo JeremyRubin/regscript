@@ -1,3 +1,4 @@
+import RegScript.NativeRange
 import RegScript.CWalkProgress
 import RegScript.FrameGeometry
 import RegScript.ScanEquation
@@ -18,33 +19,18 @@ structure State where
 
 private def loops (fs : List Saved) := fs.countP (·.loop)
 private def ifs (fs : List Saved) := fs.countP (!·.loop)
-private def bytes (wire : Bytes) (pc limit : Nat) := (wire.drop pc).take (limit - pc)
-
-private theorem bytes_split (wire : Bytes) (pc limit : Nat) (a b : Bytes)
-    (hpc : pc ≤ limit) (limitBound : limit ≤ wire.length) (h : bytes wire pc limit = a ++ b) :
-    bytes wire pc (pc + a.length) = a ∧ bytes wire (pc + a.length) limit = b ∧
-    pc + a.length ≤ limit := by
-  have lens := congrArg List.length h
-  simp [bytes, Nat.min_eq_left (show limit - pc ≤ wire.length - pc by omega)] at lens
-  have hab : a.length ≤ limit - pc := by omega
-  have left := congrArg (List.take a.length) h
-  have right := congrArg (List.drop a.length) h
-  simp [bytes, List.take_take, Nat.min_eq_left hab] at left
-  simp [bytes, List.drop_take, List.drop_drop] at right
-  exact ⟨by simpa [bytes] using left, by simpa [bytes, Nat.sub_sub] using right, by omega⟩
-
 /-- The still-unscanned false arm, then everything after the enclosing IF
 or REPEAT. A zero-length interval contributes a completed scan. -/
 private def savedResult (wire : Bytes) (limit : Nat) : List Saved → PreflightResult
   | [] => .complete
   | f :: fs =>
-    let rest := (scanPart (ifs fs) (loops fs) (bytes wire f.resume f.parentEnd)).continueWith
+    let rest := (scanPart (ifs fs) (loops fs) (rangeBytes wire f.resume f.parentEnd)).continueWith
       (savedResult wire f.parentEnd fs)
     if f.loop then rest else
-      (scanPart (ifs fs + 1) (loops fs) (bytes wire limit f.resume)).continueWith rest
+      (scanPart (ifs fs + 1) (loops fs) (rangeBytes wire limit f.resume)).continueWith rest
 
 def result (wire : Bytes) (s : State) :=
-  (scanPart (ifs s.frames) (loops s.frames) (bytes wire s.pc s.limit)).continueWith
+  (scanPart (ifs s.frames) (loops s.frames) (rangeBytes wire s.pc s.limit)).continueWith
     (savedResult wire s.limit s.frames)
 
 /-- One physical scanner step. A marked return is terminal; otherwise the
@@ -57,7 +43,7 @@ def step (wire : Bytes) (s : State) : Sum PreflightResult State :=
       if !f.loop && s.pc < f.resume then .inr {s with limit := f.resume}
       else .inr ⟨f.resume, f.parentEnd, fs⟩
   else
-    match bytes wire s.pc s.limit with
+    match rangeBytes wire s.pc s.limit with
     | [] => .inl .malformed
     | header :: tail =>
       match CHeader.fromAction header tail with
@@ -87,20 +73,20 @@ theorem step_result (wire : Bytes) (s : State) (valid : s.pc ≤ s.limit) (bound
   by_cases endOfRange : pc = limit
   · subst pc
     cases fs with
-    | nil => simp [step, result, bytes, scanPart_nil, savedResult, PreflightResult.continueWith]
+    | nil => simp [step, result, rangeBytes, scanPart_nil, savedResult, PreflightResult.continueWith]
     | cons f fs =>
       rcases f with ⟨isLoop, resume, parentEnd⟩
       cases isLoop
       · by_cases next : limit < resume
-        · simp [step, result, bytes, savedResult, next, scanPart_nil, ifs, loops,
+        · simp [step, result, rangeBytes, savedResult, next, scanPart_nil, ifs, loops,
             PreflightResult.continueWith]
         · have small : resume - limit = 0 := by omega
-          simp [step, result, bytes, savedResult, next, small, scanPart_nil, PreflightResult.continueWith]
-      · simp [step, result, bytes, savedResult, scanPart_nil, PreflightResult.continueWith]
+          simp [step, result, rangeBytes, savedResult, next, small, scanPart_nil, PreflightResult.continueWith]
+      · simp [step, result, rangeBytes, savedResult, scanPart_nil, PreflightResult.continueWith]
   · have positive : pc < limit := by omega
-    have hasBytes : (bytes wire pc limit).length = limit - pc := by
-      simp [bytes, Nat.min_eq_left (show limit - pc ≤ wire.length - pc by omega)]
-    cases source : bytes wire pc limit with
+    have hasBytes : (rangeBytes wire pc limit).length = limit - pc := by
+      simp [rangeBytes, Nat.min_eq_left (show limit - pc ≤ wire.length - pc by omega)]
+    cases source : rangeBytes wire pc limit with
     | nil => simp [source] at hasBytes; omega
     | cons header tail =>
       rw [step]
@@ -114,7 +100,7 @@ theorem step_result (wire : Bytes) (s : State) (valid : s.pc ≤ s.limit) (bound
         | success => rfl
         | op args rest =>
           change tail = args ++ rest at partitions
-          have ⟨_, remaining, _⟩ := bytes_split wire pc limit (header :: args) rest valid bounded
+          have ⟨_, remaining, _⟩ := rangeBytes_split wire pc limit (header :: args) rest valid bounded
             (by simpa [partitions] using source)
           simpa [result, Nat.add_assoc, Nat.add_comm 1] using congrArg
             (fun bs => (scanPart (ifs fs) (loops fs) bs).continueWith (savedResult wire limit fs)) remaining
@@ -122,22 +108,22 @@ theorem step_result (wire : Bytes) (s : State) (valid : s.pc ≤ s.limit) (bound
           by_cases full : loops fs ≥ 4
           · simp [full, PreflightResult.continueWith]
           obtain ⟨pre, plen, part⟩ := partitions
-          obtain ⟨_, afterHeader, within⟩ := bytes_split wire pc limit (header :: pre) (body ++ rest)
+          obtain ⟨_, afterHeader, within⟩ := rangeBytes_split wire pc limit (header :: pre) (body ++ rest)
             valid bounded (by simpa [part] using source)
           simp [plen] at afterHeader within
-          obtain ⟨inside, afterBody, _⟩ := bytes_split _ _ _ _ _ within bounded afterHeader
+          obtain ⟨inside, afterBody, _⟩ := rangeBytes_split _ _ _ _ _ within bounded afterHeader
           simp only [full, ↓reduceIte, Sum.elim_inr]
           simp [result, inside, afterBody, savedResult, ifs, loops, andThen_assoc]
         | branch cond size yes no rest =>
           by_cases full : ifs fs ≥ 32
           · simp [full, PreflightResult.continueWith]
           obtain ⟨pre, plen, part⟩ := partitions
-          obtain ⟨_, afterHeader, within⟩ := bytes_split wire pc limit (header :: pre) (yes ++ (no ++ rest))
+          obtain ⟨_, afterHeader, within⟩ := rangeBytes_split wire pc limit (header :: pre) (yes ++ (no ++ rest))
             valid bounded (by simpa [part] using source)
           have len : (header :: pre).length = size := by simp; omega
           rw [len] at afterHeader within
-          obtain ⟨left, afterYes, boundYes⟩ := bytes_split _ _ _ _ _ within bounded afterHeader
-          obtain ⟨right, afterNo, _⟩ := bytes_split _ _ _ _ _ boundYes bounded afterYes
+          obtain ⟨left, afterYes, boundYes⟩ := rangeBytes_split _ _ _ _ _ within bounded afterHeader
+          obtain ⟨right, afterNo, _⟩ := rangeBytes_split _ _ _ _ _ boundYes bounded afterYes
           simp only [full, ↓reduceIte, Sum.elim_inr]
           simp [result, left, right, afterNo, savedResult, ifs, loops, andThen_assoc]
 
@@ -215,12 +201,12 @@ private theorem progress (wire : Bytes) (s t : State) (ok : Valid wire.length s)
         have := Bool.toNat_le (decide (resume = parentEnd))
         simp [rank, scanRank]; omega
   · simp only [step, endOfRange, ↓reduceIte, CHeader.fromAction_eq] at move
-    cases source : bytes wire pc hi with
+    cases source : rangeBytes wire pc hi with
     | nil => simp [source] at move
     | cons head tail =>
       simp only [source] at move
       have width := congrArg List.length source
-      simp [bytes, Nat.min_eq_left (show hi - pc ≤ wire.length - pc by omega)] at width
+      simp [rangeBytes, Nat.min_eq_left (show hi - pc ≤ wire.length - pc by omega)] at width
       cases fr : frame head tail with
       | none => simp [fr] at move
       | some f =>
@@ -292,8 +278,8 @@ theorem classify_eq (wire : Bytes) :
   have ok : Valid wire.length (initial wire) := ⟨Nat.zero_le _, Nat.le_refl _, by simp [initial, ifs], by simp [initial, loops]⟩
   rw [classify, run_correct wire _ _ ok (by cases wire <;> simp [rank, scanRank, initial, Nat.mul_comm])]
   rw [← preflight_eq wire]
-  change some ((scanPart 0 0 (bytes wire 0 wire.length)).continueWith .complete) = some (preflight wire)
-  rw [show bytes wire 0 wire.length = wire by simp [bytes]]
+  change some ((scanPart 0 0 (rangeBytes wire 0 wire.length)).continueWith .complete) = some (preflight wire)
+  rw [show rangeBytes wire 0 wire.length = wire by simp [rangeBytes]]
   change some ((preflight wire).continueWith .complete) = some (preflight wire)
   cases preflight wire <;> rfl
 
