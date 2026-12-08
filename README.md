@@ -18,6 +18,30 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 [Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
 [Build the site locally](web/README.md)
 
+## Covenant costs
+
+Each pair gives the revealed program size and complete input witness size
+in bytes. The RegScript costs come from the playground fixtures.
+
+| Spend | RegScript program / witness | Comparison program / witness |
+| --- | ---: | --- |
+| Vault trigger | 529 / 775 | 41 / 211 with `OP_VAULT` |
+| Delayed withdrawal | 181 / 329 | 37 / 105 with CSV and CTV |
+| Vault recovery | 178 / 326 | 34 / 103 with `OP_VAULT_RECOVER` |
+| Counter with state in the output commitment | 490 / 606 | 20 / 58 for a single-leaf CCV counter |
+| Counter with state in a second output | 213 / 362 | 446 / 685 for the published `OP_CAT` caboose |
+
+The vault examples put leaf construction and amount checks in the
+RegScript program. CCV's two state checks move commitment and amount
+handling into the opcode and use secp256k1 tweaks. The CCV size is derived
+for state 41, with fees paid by a separate input when needed. The
+RegScript caboose uses a 12-byte `OP_RETURN` output. The signet `OP_CAT`
+example uses a 43-byte P2WSH output and one Schnorr check for introspection.
+[Execution costs and sizing assumptions](web/editor/covenants.md#script-size-and-cost) ·
+[OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
+[BIP 443](https://bitcoin.org/bip/443/) ·
+[OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)
+
 ## Lean proof system
 
 The Lean 4 library validates register inputs and checks spending-policy
