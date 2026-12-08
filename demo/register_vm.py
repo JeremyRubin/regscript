@@ -34,6 +34,8 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
+SIGSITE_SAVE = 0xfe
+SIGSITE_HERE = 0xff
 
 
 def indexed_byte(register):
@@ -91,7 +93,7 @@ _POLICY_EFFECT_BYTES = {
 _POLICY_OPERAND_BYTES = {
     **VALUE_ARITY,
     **_POLICY_EFFECT_BYTES,
-    **dict.fromkeys((PolicyOp.ARG, PolicyOp.DEPTH, PolicyOp.FROMALT, PolicyOp.INSTRUCTION_INDEX), 0),
+    **dict.fromkeys((PolicyOp.ARG, PolicyOp.DEPTH, PolicyOp.FROMALT), 0),
     **dict.fromkeys((PolicyOp.MOVE, PolicyOp.PEEK, PolicyOp.TAKE), 1),
     PolicyOp.BIP340SCHNORR: 3,
     PolicyOp.MUL: 3,
@@ -244,6 +246,9 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
                     return True
             elif kind == PolicyOp.CONST:
                 reader.skip(reader.size())
+            elif kind == PolicyOp.SIGSITE:
+                if reader.byte() == SIGSITE_SAVE:
+                    reader.skip(1)
             elif kind == PolicyOp.IF:
                 if if_depth >= MAX_IF_DEPTH:
                     raise ScriptFailure("conditional nesting limit exceeded")
@@ -478,14 +483,30 @@ class _Machine:
             self.stack_room()
             self.debit(_units(len(value), 8))
             self.altstack.append(value)
-        elif kind == PolicyOp.SIGSITE:
-            site = operand()
-            if len(site) > 4:
-                raise ScriptFailure("oversized signature site")
-            self.auth.select_site(int.from_bytes(site, "big"))
         else:
             raise ScriptFailure("unknown register policy instruction")
         return None
+
+    def signature_site(self, reader, position, ordinals):
+        selector = reader.byte()
+        if selector in (SIGSITE_HERE, SIGSITE_SAVE):
+            dst = reader.byte() if selector == SIGSITE_SAVE else None
+            if dst is not None and dst >= STACK_DEST:
+                raise ScriptFailure("invalid signature site destination")
+            code = reader.data
+            self.debit(_units(len(code), 8))
+            layout = _InstructionLayout(position, ordinals)
+            if _scan_success(code, 0, len(code), layout=layout) or layout.result >= 0xffffffff:
+                raise ScriptFailure("instruction index is unavailable")
+            if dst is not None:
+                self.write(dst, layout.result.to_bytes(4, "big"))
+            site = layout.result
+        else:
+            value = self.raw(selector, ordinals[-1] if ordinals else None)
+            if len(value) > 4:
+                raise ScriptFailure("oversized signature site")
+            site = int.from_bytes(value, "big")
+        self.auth.select_site(site)
 
     def index_hash(self, op, reader, iteration):
         kernel = reader.byte() if op == Op.MAP else None
@@ -551,19 +572,12 @@ class _Machine:
                     branch = yes if condition else no
                     self.run(code, *branch, ordinals, if_depth + 1)
                     continue
-                here = kind == PolicyOp.SIGSITE and r.pos < r.end and code[r.pos] == 0xff
-                if here or kind == PolicyOp.INSTRUCTION_INDEX:
-                    self.debit(_units(len(code), 8))
-                    layout = _InstructionLayout(position, ordinals)
-                    if _scan_success(code, 0, len(code), layout=layout) or layout.result >= 0xffffffff:
-                        raise ScriptFailure("instruction index is unavailable")
-                    if here:
-                        r.byte()
-                        self.auth.select_site(layout.result)
-                        continue
-                    result = layout.result.to_bytes(4, "big")
-                else:
-                    result = self.policy_value(kind, dst, r, iteration)
+                if kind == PolicyOp.SIGSITE:
+                    if dst:
+                        raise ScriptFailure("signature site requires destination zero")
+                    self.signature_site(r, position, ordinals)
+                    continue
+                result = self.policy_value(kind, dst, r, iteration)
                 if result is None:
                     continue
             elif op == Op.HASH:

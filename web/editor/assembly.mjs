@@ -27,7 +27,7 @@ for (const [number, name, fields] of [
     [21, "MOVE", "src"], [22, "DEPTH", ""], [23, "PEEK", "src"], [24, "TAKE", "src"],
     [26, "FROMALT", ""], [32, "MUL", "dest src src"], [36, "BIP340SCHNORR", "src src src"],
     [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
-    [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "INSTRUCTION_INDEX", ""]
+    [40, "INVERT", "src"], [41, "BYTEREV", "src"]
 ]) define(11, number, name, "destination", fields);
 
 for (const [number, name, fields] of [
@@ -138,7 +138,11 @@ function encodeField(type, tokens, looping, out) {
     switch (type) {
     case "dest": out.push(register(token, true)); break;
     case "src": out.push(source(token, looping)); break;
-    case "site": out.push(token.toLowerCase() === "here" ? 255 : source(token, looping)); break;
+    case "site":
+        if (token.toLowerCase() !== "here") out.push(source(token, looping));
+        else if (tokens.more) out.push(254, register(tokens.take("register"), false));
+        else out.push(255);
+        break;
     case "immediate": out.push(integer(token)); break;
     case "readLength": out.push(integer(token, 1, 255)); break;
     case "digestWidth": out.push(integer(token, 1, 32)); break;
@@ -354,7 +358,13 @@ function decodeField(type, reader, loops, offset) {
     const value = type === "literal" ? reader.length() : reader.byte();
     switch (type) {
     case "src": return showSource(value, reader, loops);
-    case "site": return value === 255 ? "here" : showSource(value, reader, loops);
+    case "site":
+        if (value === 254) {
+            const dst = reader.byte();
+            if (dst >= 15) reader.fail("SIGSITE here requires r0 through r14.");
+            return `here r${dst}`;
+        }
+        return value === 255 ? "here" : showSource(value, reader, loops);
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? "stack" : `r${value}`;

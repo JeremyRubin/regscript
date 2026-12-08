@@ -88,11 +88,12 @@ nibble names a destination, except where specified otherwise. Destinations
 In the instruction tables, `?` denotes the low nibble of the first
 byte and the other digits are hexadecimal. When a row lists several
 encodings, they correspond to the instructions in the order shown.
-Family `b` uses a second byte to select an operation. Its effect-only
-instructions use destination zero. Their encodings with nonzero
-destinations are `SUCCESS` markers. Instructions that return a byte
-string write it to the selected destination. Each operand occupies one
-byte unless designated as a byte string, CompactSize or vector.
+Family `b` uses a second byte to select an operation. In that family,
+instructions with a fixed header use low nibble zero. Their encodings
+with a nonzero low nibble are `SUCCESS` markers. Instructions that
+return a byte string write it to the selected destination. Each
+operand occupies one byte unless designated as a byte string,
+CompactSize or vector.
 CompactSize always uses its shortest encoding. Operands and nested
 code ranges must fit inside their immediately enclosing program or body.
 
@@ -134,8 +135,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, or `2b–ff` | 216 operation bytes, each with all 16 destination encodings |
-| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of effect-only operations |
+| `b0–bf` | `10`, `21–22`, or `2a–ff` | 217 operation bytes, each with all 16 destination encodings |
+| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
 
 On reading a complete marker, stop scanning immediately. The remaining
 bytes may have any value. No instructions execute, and the normal exit
@@ -342,8 +343,7 @@ the parent address usable in an enclosing tree.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `d?` | `SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
-| `b0 1b` | `SIGSITE site` | Set the signature site from a scalar source of up to four bytes, interpreted as an unsigned big-endian integer. Operand `ff` selects the current instruction's index instead. |
-| `b? 2a` | `INSTRUCTION_INDEX` | Return the current instruction's index as four big-endian bytes, as defined below. |
+| `b0 1b` | `SIGSITE site [register]` | Set the signature site from a scalar source or the current instruction's index, as defined below. |
 | `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
 | `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
@@ -380,12 +380,19 @@ body count times the current ordinal for each enclosing loop.
 The physical program limit and four nested loops bound the expanded
 instruction count below $4{,}000{,}000 \\cdot 255^4 < 2^{54}$.
 
-`INSTRUCTION_INDEX` and `SIGSITE` with operand `ff` fail if the
-current instruction's index is at least `0xffffffff`. A scalar
-`SIGSITE` source may explicitly select any uint32 value. The empty
-string selects zero, and four `ff` bytes restore the initial site.
-Each visit to `SIGSITE here` (assembly for operand `ff`) selects
-the index of that `SIGSITE` without writing a register.
+The first operand of `SIGSITE` selects one of three forms.
+
+| Operand | Assembly | Effect |
+| --- | --- | --- |
+| Scalar selector | `SIGSITE site` | Read up to four bytes as an unsigned big-endian integer and select that site. The empty string selects zero. Four `ff` bytes restore the initial site. |
+| `ff` | `SIGSITE here` | Select this instruction's index. |
+| `fe register` | `SIGSITE here register` | Select this instruction's index and write it into the named register as four big-endian bytes. The destination operand is a byte in `00–0e`. |
+
+The `fe` and `ff` forms fail if the index is at least `0xffffffff`.
+The structural scan consumes the destination byte of `fe` even in
+unselected branches. The destination value is checked on execution.
+The scalar form reads the content of a source. For example, a register
+containing a single byte `fe` selects site 254.
 
 The signed example below checks two signatures from the same key. The
 witness stream carries 64 bytes for site 2, then 64 bytes for site 7.
@@ -401,6 +408,11 @@ REPEAT 2
     VERIFY r4
 END
 ```
+
+To reuse a site after an intervening check, `SIGSITE here r1` saves
+the index as it selects it. A later `SIGSITE r1` restores the saved
+site. The save-and-restore vector checks a signature at site 2,
+a second at site 9, and the first signature again after restoring site 2.
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
@@ -493,7 +505,7 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `INSTRUCTION_INDEX`, `SIGSITE here` | `U(encoded program bytes)` |
+| `SIGSITE here`, `SIGSITE here register` | `U(encoded program bytes)` |
 | `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
 | `TAKE` | `U(value bytes) + i` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
@@ -607,6 +619,8 @@ by soft fork.
 
 Programs assembled for the earlier operandless `SIGSITE` format must
 be reassembled and signed for the new program commitment.
+An earlier revision assigned `2a` to a standalone index instruction.
+This revision returns `2a` to the `SUCCESS` range in family `b`.
 
 ## Reference Implementation and Test Vectors
 

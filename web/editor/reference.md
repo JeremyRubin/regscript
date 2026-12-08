@@ -56,7 +56,7 @@ selector list denotes either one scalar source or a stack group.
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Policy hashes | `RIPEMD160`, `SHA1`, `HASH256`, `HASH160` take `dst src`. |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGSITE site` (use `here` for the current instruction index), `INSTRUCTION_INDEX dst`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
+| Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the

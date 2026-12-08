@@ -11,7 +11,7 @@ enum {
     P_TOALT = 0x19, P_FROMALT = 0x1a, P_SIGSITE = 0x1b, P_ABS_TIME = 0x1c,
     P_REL_TIME512 = 0x1d, P_RES1 = 0x1e, P_RES2 = 0x1f, P_MUL = 0x20,
     P_LOADCURVE = 0x23, P_BIP340SCHNORR = 0x24, P_XOR = 0x25, P_AND = 0x26,
-    P_OR = 0x27, P_INVERT = 0x28, P_BYTEREV = 0x29, P_INSTRUCTION_INDEX = 0x2a
+    P_OR = 0x27, P_INVERT = 0x28, P_BYTEREV = 0x29
 };
 
 #endif

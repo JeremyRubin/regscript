@@ -85,11 +85,14 @@ test("source mapping includes extended IF lengths and skips zero-byte source lin
                      [1, 1, 2, 2, 5, 5, 5, 7, 7, null]);
 });
 
-test("programmable signature sites and instruction indices round-trip", () => {
-    const source = "REPEAT 2\n  INSTRUCTION_INDEX r1\n  SIGSITE r1\nEND";
-    assert.equal(encode(source), "500205b12ab01b01");
+test("scalar, current and saved signature sites round-trip", () => {
+    const source = "REPEAT 2\n  SIGSITE here r1\n  SIGSITE r1\nEND";
+    assert.equal(encode(source), "500207b01bfe01b01b01");
     assert.equal(decode(encode(source)), source);
     assert.equal(encode("SIGSITE here"), "b01bff");
     assert.equal(decode("b01bff"), "SIGSITE here");
+    assert.throws(() => assemble("SIGSITE here stack"), /Expected r0 through r14/);
+    assert.throws(() => decode("b01bfe"), /Truncated/);
+    assert.match(decode("b02a"), /RAW/);
     assert.throws(() => assemble("SIGSITE"), /Missing site/);
 });

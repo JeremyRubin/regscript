@@ -54,6 +54,11 @@ for (const {id: name} of signed) {
     reused.copyWithin(64, 0, 64);
     assert.equal(execute({stream: reused}).ok, false, "the first site cannot authorize the second");
   }
+  if (name === "signature-site-restore") {
+    const saved = runner.debug({program, stream, context: fixture.context}, 3);
+    assert.equal(saved.state, "paused");
+    assert.equal(saved.registers[1], "00000002", "SIGSITE saved its current index as four bytes");
+  }
   stream[stream.length - 1] ^= 1;
   assert.equal(execute().ok, false, name + " corrupt signature");
 }

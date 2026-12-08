@@ -47,8 +47,7 @@ const descriptions = {
   "TIMELOCK ABS_TIME": "Require an absolute transaction lock measured in Unix time.",
   "TIMELOCK REL_BLOCKS": "Require a relative sequence lock measured in blocks.",
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
-  SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index.",
-  INSTRUCTION_INDEX: "Write this instruction’s zero-based index after unrolling repeats and counting both IF arms.",
+  SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index, with an optional register to save it.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run the enclosed instructions a fixed number of times. The loop index i starts at zero.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
@@ -89,6 +88,7 @@ function grammar(name) {
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
+  if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
   const fields = argumentNames[name] ?? grammar(name).map(field => labels[field]);
@@ -111,6 +111,7 @@ function argumentOptions(field, insideLoop, prefix, room) {
   const scalar = insideLoop ? [...sources, "i"] : sources;
   switch (field) {
     case "register": return registers;
+    case "siteRegister": return registers;
     case "dest": case "destination": return [...registers, "stack"];
     case "src": case "rhs": return scalar;
     case "site": return ["here", ...scalar];
@@ -134,6 +135,8 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
     case "register": return "Choose the register whose bytes will be compared.";
+    case "site": return "Choose an unsigned source or here for this instruction’s index.";
+    case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
     case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
     case "vector": return "Add sources in order. Use pop:N to consume N main-stack values.";
@@ -195,6 +198,10 @@ export function completionAt(text, caret) {
   }
   let fields = grammar(name);
   let form = signature(name);
+  if (name === "SIGSITE" && words[1]?.toLowerCase() === "here") {
+    fields = ["site", "siteRegister"];
+    form = "SIGSITE here [register]";
+  }
   if (name === "LOADCURVE" && words[1]?.toUpperCase() === "EXPLICIT") {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";

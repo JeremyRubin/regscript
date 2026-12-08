@@ -46,7 +46,7 @@ class RegisterControlTests(unittest.TestCase):
                 self.assertEqual((result.decoded_positions, result.budget_spent), (0, 0))
 
     def test_unassigned_policy_operations_succeed_at_every_destination(self):
-        for operation in (0x21, 0x22, *range(0x2b, 0x100)):
+        for operation in (0x21, 0x22, *range(0x2a, 0x100)):
             # Cycle through all 16 destination nibbles across the operation numbers.
             header = 0xb0 | (operation & 0x0f)
             with self.subTest(header=hex(header), operation=hex(operation)):
@@ -302,25 +302,24 @@ class RegisterControlTests(unittest.TestCase):
                 run_program(header + lengths)
 
     def test_signature_sites_in_branches_and_repeats(self):
-        index = policy_op(PolicyOp.INSTRUCTION_INDEX, 3)
-        site = policy_op(PolicyOp.SIGSITE, 0, 3)
+        site = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3)
         # A copy of SIGSITE inside a constant occupies no additional index.
         prefix = policy_const(4, site)
-        left = policy_const(1, b"left") + index + site
-        right = policy_const(1, b"right") + index + site
+        left = policy_const(1, b"left") + site
+        right = policy_const(1, b"right") + site
         choose = policy_op(PolicyOp.NUMEQUAL, 2, ITERATION, byte(0))
         check_digest = emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
         code = prefix + static_repeat(3, choose, policy_if(2, left, right), check_digest) + check_digest
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
-        # The REPEAT contributes no slot. Its eleven-instruction body
+        # The REPEAT contributes no slot. Its nine-instruction body
         # includes the IF and both arms, even when one is skipped.
-        first, second, third = (tx.context.digest(code, site) for site in (4, 18, 29))
+        first, second, third = (tx.context.digest(code, site) for site in (4, 15, 24))
         run_program(code, first + second + third * 2)
         with self.assertRaises(ScriptFailure):
             run_program(code, first + second * 3)
 
     def test_instruction_index_counts_nested_repeats_and_skipped_code(self):
-        index = policy_op(PolicyOp.INSTRUCTION_INDEX, 0)
+        index = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 0)
         check_index = index + emit(Op.READ, 1, 4) + emit(Op.VERIFY_EQUAL, 0, 1)
         skipped = static_repeat(3, policy_const(0, b""))
         branch = policy_if(zeros(0), skipped, static_repeat(2, check_index))
@@ -356,6 +355,28 @@ class RegisterControlTests(unittest.TestCase):
             run_program(code, first * 2)
         with self.assertRaises(ScriptFailure):
             run_program(policy_op(PolicyOp.SIGSITE, 0), b"")
+
+    def test_sigsite_save_can_restore_the_same_digest(self):
+        check = emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+        set_here = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3)
+        change_site = policy_op(PolicyOp.SIGSITE, 0, byte(7))
+        restore = policy_op(PolicyOp.SIGSITE, 0, 3)
+        code = set_here + check + change_site + check + restore + check
+        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
+        saved, temporary = (tx.context.digest(code, site) for site in (0, 7))
+        run_program(code, saved + temporary + saved)
+        with self.assertRaises(ScriptFailure):
+            run_program(code, saved + temporary * 2)
+
+    def test_sigsite_save_destination_framing(self):
+        for dst in (15, 0xf0):
+            save = policy_op(PolicyOp.SIGSITE, 0, 0xfe, dst)
+            run_program(policy_if(zeros(0), save))
+            with self.assertRaisesRegex(ScriptFailure, "destination"):
+                run_program(save)
+        truncated = policy_op(PolicyOp.SIGSITE, 0, 0xfe)
+        with self.assertRaises(ScriptFailure):
+            run_program(policy_if(zeros(0), truncated) + b"\xf0")
 
     def test_branches_and_repeats_share_one_meter(self):
         loop = static_repeat(65, emit(Op.VERIFY_EQUAL, 0, 0) * 5)

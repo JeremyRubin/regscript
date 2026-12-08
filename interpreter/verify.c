@@ -2,6 +2,7 @@
 #include "policy.h"
 
 enum { MAX_REPEAT = 4, MAX_IF = 32, MAX_WITNESS = 4000000 };
+enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
 
 typedef struct {
     uint32_t parent_end, resume;
@@ -50,7 +51,7 @@ static Outcome scan_base(Reader *r, unsigned op)
     return ok ? COMPLETE : INVALID;
 }
 
-static bool effect_only(unsigned kind)
+static bool requires_zero_destination(unsigned kind)
 {
     switch (kind) {
     case P_IF: case P_VERIFY: case P_SIGSITE: case P_TOALT: case P_LOADCURVE:
@@ -63,7 +64,7 @@ static bool effect_only(unsigned kind)
 static Outcome scan_policy(Reader *r, unsigned kind)
 {
     uint64_t n;
-    uint8_t width;
+    uint8_t width, selector;
     unsigned arity;
     switch (kind) {
     case P_LOADCURVE:
@@ -72,12 +73,15 @@ static Outcome scan_policy(Reader *r, unsigned kind)
         if (!rs_compact(r, &n)) return INVALID;
         return n <= 1 ? COMPLETE : SUCCESS_MARKER;
     case P_CONST: return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;
-    case P_ARG: case P_DEPTH: case P_FROMALT: case P_INSTRUCTION_INDEX: arity = 0; break;
+    case P_SIGSITE:
+        return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, NULL))
+            ? COMPLETE : INVALID;
+    case P_ARG: case P_DEPTH: case P_FROMALT: arity = 0; break;
     case P_TRUTH: case P_NOT: case P_SIZE: case P_RIPEMD160: case P_SHA1:
     case P_HASH256: case P_HASH160: case P_VERIFY: case P_MOVE: case P_PEEK:
     case P_TAKE: case P_TOALT: case P_ABS_HEIGHT: case P_REL_BLOCKS:
     case P_ABS_TIME: case P_REL_TIME512: case P_RES1: case P_RES2:
-    case P_INVERT: case P_BYTEREV: case P_SIGSITE: arity = 1; break;
+    case P_INVERT: case P_BYTEREV: arity = 1; break;
     case P_EQUAL: case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_BOOLAND:
     case P_BOOLOR: case P_XOR: case P_OR: case P_AND: arity = 2; break;
     case P_BIP340SCHNORR: case P_MUL: arity = 3; break;
@@ -91,21 +95,33 @@ static Outcome scan_policy(Reader *r, unsigned kind)
  * rs_verify bounds the full program size before either walk. */
 static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout);
 
-static bool use_index(Machine *m, RsSpan program, unsigned dst, uint32_t offset,
-                      const uint8_t ordinals[MAX_REPEAT], bool select_site)
+static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offset,
+                           const uint8_t ordinals[MAX_REPEAT])
 {
-    if (!debit(m, units(program.len, 8))) return false;
-    Layout layout = {.offset = offset, .ordinals = ordinals};
-    if (walk(m, program, true, &layout) != COMPLETE || layout.result >= UINT32_MAX)
-        return false;
-    if (select_site) {
-        rs_select_site(m, (uint32_t)layout.result);
-        return true;
+    uint8_t selector;
+    if (!rs_byte(r, &selector)) return false;
+    uint32_t site = 0;
+    if (selector == SIGSITE_HERE || selector == SIGSITE_SAVE) {
+        uint8_t dst = 0;
+        bool save = selector == SIGSITE_SAVE;
+        if (save && (!rs_byte(r, &dst) || dst >= RS_REGISTERS)) return false;
+        if (!debit(m, units(program.len, 8))) return false;
+        Layout layout = {.offset = offset, .ordinals = ordinals};
+        if (walk(m, program, true, &layout) != COMPLETE || layout.result >= UINT32_MAX)
+            return false;
+        site = (uint32_t)layout.result;
+        if (save) {
+            uint8_t out[] = {(uint8_t)(site >> 24), (uint8_t)(site >> 16),
+                             (uint8_t)(site >> 8), (uint8_t)site};
+            if (!rs_write_value(m, dst, (RsSpan){out, sizeof(out)})) return false;
+        }
+    } else {
+        RsSpan value;
+        if (!rs_source(m, selector, &value) || value.len > 4) return false;
+        for (size_t i = 0; i < value.len; ++i) site = (site << 8) | value.data[i];
     }
-    uint64_t index = layout.result;
-    uint8_t out[] = {(uint8_t)(index >> 24), (uint8_t)(index >> 16),
-                     (uint8_t)(index >> 8), (uint8_t)index};
-    return rs_write_value(m, dst, (RsSpan){out, sizeof(out)});
+    rs_select_site(m, site);
+    return true;
 }
 
 static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
@@ -193,7 +209,7 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
         } else if (op == OP_POLICY) {
             uint8_t kind;
             if (!rs_byte(&r, &kind)) return INVALID;
-            if (dst && effect_only(kind)) return SUCCESS_MARKER;
+            if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
             if (kind == P_IF) {
                 uint8_t selector;
                 uint64_t yes_size, no_size;
@@ -217,11 +233,8 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
             } else if (scan) {
                 Outcome status = scan_policy(&r, kind);
                 if (status != COMPLETE) return status;
-            } else if (kind == P_INSTRUCTION_INDEX) {
-                if (!use_index(m, program, dst, position, ordinals, false)) return INVALID;
-            } else if (kind == P_SIGSITE && r.pos < r.bytes.len && r.bytes.data[r.pos] == 0xff) {
-                ++r.pos;
-                if (!use_index(m, program, dst, position, ordinals, true)) return INVALID;
+            } else if (kind == P_SIGSITE) {
+                if (!signature_site(m, &r, program, position, ordinals)) return INVALID;
             } else if (!rs_policy_op(m, &r, kind, dst)) return INVALID;
         } else if (scan) {
             if (scan_base(&r, op) != COMPLETE) return INVALID;

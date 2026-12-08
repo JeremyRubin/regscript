@@ -452,7 +452,7 @@ sets the site from an unsigned scalar or the current instruction index.
 Changing sites clears the final-digest
 cache, so memory stays bounded and revisiting a site can require a new
 hash. A cache hit still incurs the full `SIGHASH` debit.
-`INSTRUCTION_INDEX` and `SIGSITE here` can count the conceptual
+`SIGSITE here`, with or without a register, can count the conceptual
 `REPEAT` expansion with one more scan of the encoded program and the
 same bounded control depth. Each invocation funds that scan at one
 work unit per eight program bytes rounded up.
