@@ -1,0 +1,6 @@
+name = "regscript"
+version = "0.1.0"
+defaultTargets = ["RegScript.Model"]
+
+[[lean_lib]]
+name = "RegScript"

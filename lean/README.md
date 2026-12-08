@@ -1,0 +1,27 @@
+# RegScript Lean model
+
+This is an initial proof kernel for RegScript programs. It models named
+registers, the forward witness stream, `READ`, `VERIFY_EQUAL`, and a
+shared-state conditional branch at the decoded-instruction level. The
+`Ensures` predicate states a property of **any** program in this subset;
+`ensures_seq` composes proofs, and `verify_literal_prefix` proves a guard
+property without requiring a template constructor. `literalTemplate_sound`
+is an example of a generated program with a checked witness prefix.
+
+Run `lake build` here to check all proofs. There are no `sorry` axioms.
+
+The model is not yet a consensus model. In particular, it does not decode
+wire bytes, authenticate P2MR commitments, scan for `SUCCESS`, account for
+work, or implement the other RegScript instructions. The branch instruction
+is an AST-level convenience rather than the proposal's exact `IF` encoding.
+No security conclusion about a serialized script follows until its decoder
+and remaining execution rules are connected to this model and tested against
+the reference interpreter.
+
+The next useful step is a byte decoder with a proved framing correspondence
+to the reference vectors. After that, add instruction families and state
+invariants in small groups. Miniscript-like claims can then be expressed as
+program predicates: guaranteed resource bounds, authorization guards,
+witness completeness, and explicit satisfaction conditions. A proof assistant
+can check proofs for arbitrary scripts; an LLM can propose those proofs, but
+Lean must verify them against a faithful semantics.
