@@ -1,0 +1,15 @@
+{
+  "functions": [
+    {
+      "digest_chain": [
+        {
+          "loop_id": "0",
+          "symbol_map": "j,digest_chain::1::1::j; hi,digest_chain::end; lo,digest_chain::start; ctr,digest_chain::1::counter; tmp,digest_chain::1::next; at,next_round; n,count; w,width; s,size; b,watched; col,col; src,initial; ans,answers; result,final; row,inputs; fail,fail_at",
+          "invariants": "lo <= j && j <= hi && at == j && (fail < lo || j <= fail) && (col + 1 == w || ctr[col] == 0) && row[n+1].len == s && (j == lo ? row[n+1].data == src : (row[n+1].data == result && result[b] == ans[(int)j-1]))",
+          "assigns": "j, at, ctr[w-1], tmp, result, row[n+1]",
+          "decreases": "hi - j"
+        }
+      ]
+    }
+  ]
+}

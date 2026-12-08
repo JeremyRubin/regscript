@@ -1,4 +1,5 @@
 import RegScript.Execute
+import RegScript.SLHFields
 
 namespace RegScript.VM.CCrypto
 
@@ -119,5 +120,37 @@ theorem path_after_operands (ctx : Context) (iter : Option Nat) (dst : Nat)
   have sized : n.toNat ≤ parent.toNat := by omega
   cases leaf <;> simp_all [path, pathCost_correct parent n depth _ sized, guard]
   simp [show ¬128 ≤ mode.toNat by omega]
+
+/-- Every counter on the C digest fallback has the round byte in its last lane. -/
+theorem chain_counter (round : UInt8) (padding : Nat) :
+    bigEndian round.toNat (padding + 1) = List.replicate padding 0 ++ [round] := by
+  have z (n : Nat) : unsigned (List.replicate n 0) = 0 := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp [List.replicate_succ, unsigned_cons, ih]
+  have value := bigEndian_unsigned (List.replicate padding 0 ++ [round])
+  have single : unsigned [round] = round.toNat := by simp [unsigned]
+  simpa [unsigned_append, z, single] using value
+
+/-- A trace of callback responses fixes the chain result and its first
+failed digest. The claim applies to every number of rounds. -/
+theorem chain_trace (ctx : Context) (pre : Bytes) (width size rounds first fail : Nat)
+    (state : Nat → Bytes)
+    (reply : ∀ j, first ≤ j → j < first + rounds →
+      hashN ctx size (pre ++ bigEndian j width ++ state j) =
+        if j = fail then none else some (state (j + 1))) :
+    chainRounds ctx pre width size first rounds (state first) =
+      if first ≤ fail ∧ fail < first + rounds then none else some (state (first + rounds)) := by
+  induction rounds generalizing first with
+  | zero => simp [chainRounds]
+  | succ n ih =>
+    rw [chainRounds, reply first (by omega) (by omega)]
+    by_cases bad : first = fail
+    · simp [bad]
+    · have later := ih (first + 1) (fun j lo hi => reply j (by omega) (by omega))
+      simp only [if_neg bad] at *
+      have finish : first + 1 + n = first + (n + 1) := by omega
+      have same : first + 1 ≤ fail ↔ first ≤ fail := by omega
+      simpa [finish, same] using later
 
 end RegScript.VM.CCrypto
