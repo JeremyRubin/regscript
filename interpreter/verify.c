@@ -9,7 +9,7 @@ typedef struct {
     uint8_t outer_ordinal, repeat_len, visits_left; /* Zero visits_left denotes IF. */
 } Frame;
 
-typedef enum { INVALID, COMPLETE, SUCCESS_MARKER } Outcome;
+typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
 
 typedef struct {
     uint32_t offset;
@@ -237,53 +237,66 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
     return COMPLETE;
 }
 
-static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
+static inline void start_walk(WalkState *s, RsSpan program)
 {
-    WalkState state;
-    WalkState *s = &state;
-    Reader *r = &s->reader;
-    *r = (Reader){program, 0};
+    s->reader = (Reader){program, 0};
     s->depth = s->loops = 0;
-    for (;;) {
-        if (r->pos == r->bytes.len) {
-            if (!s->depth) {
-#ifdef RS_STEP_DEBUG
-                if (!scan) rs_debug_exit(m);
-#endif
-                return COMPLETE;
-            }
-            Frame *f = &s->frames[s->depth - 1];
-            if (f->visits_left) {
-                if (next_repeat(f, &s->ordinals[s->loops - 1], m, r)) continue;
-                --s->loops;
-                if (layout) {
-                    uint64_t start = layout->repeat_start[s->loops];
-                    uint64_t body = layout->next - start;
-                    /* The single scan measures the first copy. Add the
-                     * preceding copies for each loop containing the target. */
-                    if (layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume)
-                        layout->result += body * layout->ordinals[s->loops];
-                    layout->next = start + body * layout->count[s->loops];
-                } else if (!scan) {
-                    m->in_loop = s->loops != 0;
-                    m->ordinal = f->outer_ordinal;
-                }
-            } else if (scan && r->pos < f->resume) {
-                /* At the true arm's end, scan the adjacent false arm. */
-                r->bytes.len = f->resume;
-                continue;
-            }
-            r->pos = f->resume;
-            r->bytes.len = f->parent_end;
-            --s->depth;
-            continue;
-        }
+}
+
+/* One transition either consumes a header, resumes a saved range, or
+ * returns the terminal outcome of the pass. */
+static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+{
+    Reader *r = &s->reader;
+    if (r->pos != r->bytes.len) {
 #ifdef RS_STEP_DEBUG
         if (!layout && rs_debug_before(m, scan, (uint32_t)r->pos)) return INVALID;
 #endif
         Outcome outcome = walk_header(m, program, scan, layout, s);
-        if (outcome != COMPLETE) return outcome;
+        return outcome == COMPLETE ? WALK_MORE : outcome;
     }
+    if (!s->depth) {
+#ifdef RS_STEP_DEBUG
+        if (!scan) rs_debug_exit(m);
+#endif
+        return COMPLETE;
+    }
+    Frame *f = &s->frames[s->depth - 1];
+    if (f->visits_left) {
+        if (next_repeat(f, &s->ordinals[s->loops - 1], m, r)) return WALK_MORE;
+        --s->loops;
+        if (layout) {
+            uint64_t start = layout->repeat_start[s->loops];
+            uint64_t body = layout->next - start;
+            /* The single scan measures the first copy. Add the
+             * preceding copies for each loop containing the target. */
+            if (layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume)
+                layout->result += body * layout->ordinals[s->loops];
+            layout->next = start + body * layout->count[s->loops];
+        } else if (!scan) {
+            m->in_loop = s->loops != 0;
+            m->ordinal = f->outer_ordinal;
+        }
+    } else if (scan && r->pos < f->resume) {
+        /* At the true arm's end, scan the adjacent false arm. */
+        r->bytes.len = f->resume;
+        return WALK_MORE;
+    }
+    r->pos = f->resume;
+    r->bytes.len = f->parent_end;
+    --s->depth;
+    return WALK_MORE;
+}
+
+static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
+{
+    WalkState s;
+    start_walk(&s, program);
+    Outcome outcome;
+    do {
+        outcome = walk_step(m, program, scan, layout, &s);
+    } while (outcome == WALK_MORE);
+    return outcome;
 }
 
 bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
