@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 # Load the repository's BIP 340 reference by path when running demo scripts directly.
-_reference = Path(__file__).resolve().parents[3] / "bip-0340" / "reference.py"
+_reference = Path(__file__).resolve().parents[1] / "vendor" / "bip-0340" / "reference.py"
 _spec = spec_from_file_location("bip340_reference", _reference)
 assert _spec is not None and _spec.loader is not None
 bip340 = module_from_spec(_spec)

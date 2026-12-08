@@ -48,7 +48,7 @@ def check(binary):
         compare(binary, label, bytes(params), bytes([key]), bytes(sig), message, expected)
 
     count = 0
-    with (HERE.parents[2] / "bip-0340/test-vectors.csv").open(newline="") as vector_file:
+    with (HERE.parent / "vendor" / "bip-0340" / "test-vectors.csv").open(newline="") as vector_file:
         for vector in csv.DictReader(vector_file):
             message = bytes.fromhex(vector["message"])
             if len(message) != 32:

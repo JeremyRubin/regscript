@@ -25,7 +25,7 @@ class CurveRegistryTests(unittest.TestCase):
     def test_bip340_vectors_and_tariffs(self):
         named = NAMED_DOMAINS[SECP256K1]
         explicit = decode_domain(REGISTRY[SECP256K1], lambda _: None)
-        vectors = Path(__file__).resolve().parents[3] / "bip-0340" / "test-vectors.csv"
+        vectors = Path(bip340.__file__).with_name("test-vectors.csv")
         with vectors.open(newline="") as stream:
             for vector in csv.DictReader(stream):
                 public = bytes.fromhex(vector["public key"])
