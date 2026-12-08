@@ -1,3 +1,4 @@
+#include "machine_frame.h"
 #include "../verify.c"
 #include <assert.h>
 
@@ -14,10 +15,11 @@ extern bool nondet_bool(void);
 static uint8_t condition[RS_VALUE_BYTES], selector;
 static uint16_t length;
 static bool available, read_operand;
+static MachineFrame frame;
 
 bool rs_source(Machine *m, uint8_t sel, RsSpan *out)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(sel == selector && !read_operand);
     read_operand = true;
     *out = (RsSpan){condition, length};
@@ -34,6 +36,7 @@ int main(void)
     Reader r = {{NULL, end}, pos};
     Frame f;
     bool scan = nondet_bool();
+    frame = observe_machine(&m);
     if (nondet_bool()) {
         uint64_t yes = nondet_size(), no = nondet_size();
         length = nondet_u16();
@@ -46,6 +49,8 @@ int main(void)
         bool ok = enter_branch(&m, &r, &f, selector, yes, no, scan);
         assert(ok == (fits && (scan || available) && arm <= 1));
         assert(read_operand == (fits && !scan));
+        check_machine(frame);
+        assert(m.result.remaining == balance && m.result.spent == spent);
         if (ok) {
             assert(f.visits_left == 0 && f.parent_end == end && f.resume == pos + yes + no);
             assert(r.pos == (arm ? pos : pos + yes));
@@ -53,11 +58,15 @@ int main(void)
         }
     } else if (nondet_bool()) {
         uint8_t count = nondet_u8(), len = nondet_u8(), ord = nondet_u8();
-        uint8_t saved = m.ordinal;
+        uint8_t saved = m.ordinal, saved_ord = ord;
         __CPROVER_assume(len <= end - pos);
         uint16_t charge = regscript_repeat_charge(count, len);
         bool ok = enter_repeat(&m, &r, &f, &ord, count, len, scan);
         assert(ok == (scan || (charge != UINT16_MAX && charge <= balance)));
+        if (!ok || scan || (!FRAME_FIELD(frame, in_loop) && !FRAME_FIELD(frame, ordinal)))
+            check_machine(frame);
+        if (!ok || scan) assert(ord == saved_ord);
+        if (!ok) assert(m.result.remaining == balance && m.result.spent == spent);
         if (ok) {
             assert(f.parent_end == end && f.resume == pos + len && r.pos == pos);
             assert(f.repeat_len == len && f.outer_ordinal == saved && r.bytes.len == f.resume);
@@ -75,6 +84,8 @@ int main(void)
         uint16_t expected = regscript_next_ordinal(count, current);
         assert(again == (expected != 256));
         assert(f.visits_left == count - current - 1);
+        if (!again || !FRAME_FIELD(frame, ordinal)) check_machine(frame);
+        assert(m.result.remaining == balance && m.result.spent == spent);
         if (again) {
             assert(ordinal == expected && m.ordinal == expected && r.pos == end - len);
         } else {
