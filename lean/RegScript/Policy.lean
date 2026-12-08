@@ -7,7 +7,7 @@ open PolicyNumber
 def boolValue (v : Bool) : Bytes := if v then [1] else []
 
 /-- Align bit vectors at byte zero and extend the shorter one with zeroes. -/
-private def paddedZip (f : UInt8 → UInt8 → UInt8) : Bytes → Bytes → Bytes
+def paddedZip (f : UInt8 → UInt8 → UInt8) : Bytes → Bytes → Bytes
   | [], bs => bs.map (f 0)
   | as, [] => as.map (f · 0)
   | a :: as, b :: bs => f a b :: paddedZip f as bs
