@@ -152,6 +152,29 @@ bound of 12 covers every reachable iteration for this program.
 sh interpreter/proofs/check_ordinals.sh
 ```
 
+## Native ordinary-instruction dispatch
+
+`CHeader.action_of_op` proves that every successfully framed ordinary
+instruction selects the base, policy or SIGSITE route. The source check
+runs the production `walk_header` at every physical offset inside an
+active range, with arbitrary machine data and sufficient counter headroom.
+Zero work rejects before the handler. Otherwise the caller charges one
+unit, increments dispatches and invokes precisely the selected handler.
+Base receives the reader after the header. Policy and SIGSITE receive it
+after the policy kind. SIGSITE also receives the whole original program,
+the absolute header offset and the active ordinal buffer.
+
+The handler contract supplies its boolean result and arbitrary successor
+machine and reader. The caller preserves those effects, continues on
+success and rejects on failure. Each handler has its own obligation to
+consume the correct operand prefix and implement the opcode. The caller
+check verifies that it passes the enclosing range and starting cursor.
+[Lean route coverage](../../lean/RegScript/CHeader.lean) · [C call-boundary check](execute_header.c)
+
+```sh
+sh interpreter/proofs/check_execute_header.sh
+```
+
 ## Arbitrary sequences of named READ instructions
 
 For a program consisting of any number of two-byte READs to registers
