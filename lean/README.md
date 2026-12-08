@@ -1,12 +1,16 @@
 # RegScript Lean model
 
 This is an initial proof kernel for RegScript programs. It models named
-registers, the forward witness stream, `READ`, `VERIFY_EQUAL`, and a
+registers, the forward witness stream, `READ`, SHA-256 `HASH`, `VERIFY_EQUAL`, and a
 shared-state conditional branch at the decoded-instruction level. The
 `Ensures` predicate states a property of **any** program in this subset;
 `ensures_seq` composes proofs, and `verify_literal_prefix` proves a guard
 property without requiring a template constructor. `literalTemplate_sound`
 is an example of a generated program with a checked witness prefix.
+`hashlockTemplate_accepts` proves that every successful spend has a
+witness whose SHA-256 digest matches the template parameter. Its proof
+quantifies over all digest values and all hash implementations; no concrete
+hash is baked into the theorem.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
@@ -14,6 +18,10 @@ The model is not yet a consensus model. In particular, it does not decode
 wire bytes, authenticate P2MR commitments, scan for `SUCCESS`, account for
 work, or implement the other RegScript instructions. The branch instruction
 is an AST-level convenience rather than the proposal's exact `IF` encoding.
+The modeled SHA-256 operation currently hashes one register, while the
+proposal's `HASH` accepts vectors and a truncation width. Cryptographic
+primitives are explicit parameters and have not been refined to concrete
+SHA-256 or HASH160 implementations.
 No security conclusion about a serialized script follows until its decoder
 and remaining execution rules are connected to this model and tested against
 the reference interpreter.

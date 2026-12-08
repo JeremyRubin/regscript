@@ -28,8 +28,14 @@ def Source.value (s : Source) (st : State) : Bytes :=
   | .byte n => [UInt8.ofNat n.val]
   | .zeros n => List.replicate n.val 0
 
+/-- Cryptographic primitives are inputs to the VM model. Proofs about a
+concrete hash implementation require a separate refinement theorem. -/
+structure Primitives where
+  sha256 : Bytes → Bytes
+
 inductive Instruction where
   | read (dst : Register) (count : Nat)
+  | sha256 (dst input : Register)
   | verifyEqual (lhs : Register) (rhs : Source)
   | verifyLiteral (lhs : Register) (rhs : Bytes)
   | branchEqual (lhs : Register) (rhs : Source)
@@ -37,69 +43,81 @@ inductive Instruction where
 deriving Repr
 
 mutual
-  def Instruction.run (i : Instruction) (st : State) : Option State :=
+  def Instruction.run (primitives : Primitives) (i : Instruction)
+      (st : State) : Option State :=
     match i with
     | .read dst count =>
         if count == 0 || count > 255 || count > st.stream.length then none
         else some { st with
           registers := fun r => if r = dst then st.stream.take count else st.registers r
           stream := st.stream.drop count }
+    | .sha256 dst input =>
+        if (st.registers input).length > 1024 then none
+        else some { st with registers :=
+          (fun r => if r = dst then (primitives.sha256 (st.registers input)).take 32
+            else st.registers r) }
     | .verifyEqual lhs rhs =>
         if st.registers lhs == rhs.value st then some st else none
     | .verifyLiteral lhs rhs =>
         if st.registers lhs == rhs then some st else none
     | .branchEqual lhs rhs yes no =>
-        if st.registers lhs == rhs.value st then runProgram yes st
-        else runProgram no st
+        if st.registers lhs == rhs.value st then runProgram primitives yes st
+        else runProgram primitives no st
 
-  def runProgram (p : List Instruction) (st : State) : Option State :=
+  def runProgram (primitives : Primitives) (p : List Instruction)
+      (st : State) : Option State :=
     match p with
     | [] => some st
     | i :: rest => do
-        let st' ← i.run st
-        runProgram rest st'
+        let st' ← i.run primitives st
+        runProgram primitives rest st'
 end
 
-theorem runProgram_append (a b : List Instruction) (st : State) :
-    runProgram (a ++ b) st = (runProgram a st).bind (runProgram b) := by
+theorem runProgram_append (primitives : Primitives) (a b : List Instruction)
+    (st : State) :
+    runProgram primitives (a ++ b) st =
+      (runProgram primitives a st).bind (runProgram primitives b) := by
   induction a generalizing st with
   | nil => rfl
   | cons i rest ih =>
       simp only [List.cons_append, runProgram]
-      cases h : i.run st with
+      cases h : i.run primitives st with
       | none => simp
       | some next => simpa [h] using ih next
 
 /-- Normal exit requires the entire witness stream and both stacks consumed. -/
-def Accepts (p : List Instruction) (st : State) : Prop :=
-  ∃ final, runProgram p st = some final ∧
+def Accepts (primitives : Primitives) (p : List Instruction)
+    (st : State) : Prop :=
+  ∃ final, runProgram primitives p st = some final ∧
     final.stream = [] ∧ final.resultStack = [] ∧ final.altStack = []
 
 /-- An arbitrary program's safety claim is a predicate on initial and final
 states. Proofs can use `runProgram`, independent of how the program was made. -/
-def Ensures (p : List Instruction) (pre : State → Prop)
+def Ensures (primitives : Primitives) (p : List Instruction) (pre : State → Prop)
     (post : State → State → Prop) : Prop :=
-  ∀ initial final, pre initial → runProgram p initial = some final →
+  ∀ initial final, pre initial → runProgram primitives p initial = some final →
     post initial final
 
-theorem ensures_seq {a b : List Instruction} {pre : State → Prop}
+theorem ensures_seq {primitives : Primitives} {a b : List Instruction}
+    {pre : State → Prop}
     {middle : State → State → Prop} {post : State → State → Prop}
-    (ha : Ensures a pre middle)
+    (ha : Ensures primitives a pre middle)
     (hb : ∀ initial intermediate final,
       pre initial → middle initial intermediate →
-      runProgram b intermediate = some final → post initial final) :
-    Ensures (a ++ b) pre post := by
+      runProgram primitives b intermediate = some final → post initial final) :
+    Ensures primitives (a ++ b) pre post := by
   intro initial final hpre hrun
   simp only [runProgram_append] at hrun
-  cases hmid : runProgram a initial with
+  cases hmid : runProgram primitives a initial with
   | none => simp [hmid] at hrun
   | some intermediate =>
       have hm := ha initial intermediate hpre hmid
       exact hb initial intermediate final hpre hm (by simpa [hmid] using hrun)
 
-theorem verify_literal_prefix (dst : Register) (expected : Bytes)
+theorem verify_literal_prefix (primitives : Primitives) (dst : Register)
+    (expected : Bytes)
     (suffix : List Instruction) :
-    Ensures (.verifyLiteral dst expected :: suffix) (fun _ => True)
+    Ensures primitives (.verifyLiteral dst expected :: suffix) (fun _ => True)
       (fun initial _ => initial.registers dst = expected) := by
   intro initial final _ hrun
   simp only [runProgram, Instruction.run] at hrun
@@ -111,9 +129,10 @@ theorem verify_literal_prefix (dst : Register) (expected : Bytes)
 def literalTemplate (dst : Register) (expected : Bytes) : List Instruction :=
   [.read dst expected.length, .verifyLiteral dst expected]
 
-theorem literalTemplate_sound (dst : Register) (expected : Bytes)
+theorem literalTemplate_sound (primitives : Primitives) (dst : Register)
+    (expected : Bytes)
     (initial final : State)
-    (hrun : runProgram (literalTemplate dst expected) initial = some final) :
+    (hrun : runProgram primitives (literalTemplate dst expected) initial = some final) :
     initial.stream.take expected.length = expected := by
   unfold literalTemplate at hrun
   simp only [runProgram, Instruction.run] at hrun
@@ -124,5 +143,69 @@ theorem literalTemplate_sound (dst : Register) (expected : Bytes)
     by_cases hcheck : initial.stream.take expected.length = expected
     · exact hcheck
     · simp [hcheck] at hrun
+
+/-- The digest is a parameter, so the same proof applies to every 32-byte
+hash. The cryptographic meaning of `sha256` belongs to its refinement. -/
+def hashlockTemplate (input output : Register) (count : Nat)
+    (digest : Bytes) : List Instruction :=
+  [.read input count, .sha256 output input, .verifyLiteral output digest]
+
+theorem hashlockTemplate_sound (primitives : Primitives)
+    (input output : Register) (count : Nat) (digest : Bytes)
+    (initial final : State)
+    (hrun : runProgram primitives
+      (hashlockTemplate input output count digest) initial = some final) :
+    (primitives.sha256 (initial.stream.take count)).take 32 = digest := by
+  unfold hashlockTemplate at hrun
+  simp only [runProgram, Instruction.run] at hrun
+  by_cases hread : count == 0 || count > 255 || count > initial.stream.length
+  · simp [hread] at hrun
+  · simp only [hread, Bool.false_eq_true, ↓reduceIte] at hrun
+    by_cases hhash : (initial.stream.take count).length > 1024
+    · have hbad : 1024 < min count initial.stream.length := by
+        simpa only [List.length_take] using hhash
+      simp [hbad] at hrun
+    · have hgood : ¬ 1024 < min count initial.stream.length := by
+        simpa only [List.length_take] using hhash
+      simp [hgood] at hrun
+      by_cases hcheck : (primitives.sha256 (initial.stream.take count)).take 32 = digest
+      · exact hcheck
+      · simp [hcheck] at hrun
+
+theorem hashlockTemplate_final_stream (primitives : Primitives)
+    (input output : Register) (count : Nat) (digest : Bytes)
+    (initial final : State)
+    (hrun : runProgram primitives
+      (hashlockTemplate input output count digest) initial = some final) :
+    final.stream = initial.stream.drop count := by
+  unfold hashlockTemplate at hrun
+  simp only [runProgram, Instruction.run] at hrun
+  by_cases hread : count == 0 || count > 255 || count > initial.stream.length
+  · simp [hread] at hrun
+  · simp only [hread, Bool.false_eq_true, ↓reduceIte] at hrun
+    have hshort : ¬ 1024 < min count initial.stream.length := by
+      have hcount : count ≤ 255 := by
+        have h := hread
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h
+        omega
+      omega
+    simp [hshort] at hrun
+    rcases hrun with ⟨_, hstate⟩
+    exact congrArg State.stream hstate.symm
+
+theorem hashlockTemplate_accepts (primitives : Primitives)
+    (input output : Register) (count : Nat) (digest : Bytes)
+    (initial : State)
+    (haccept : Accepts primitives
+      (hashlockTemplate input output count digest) initial) :
+    (primitives.sha256 initial.stream).take 32 = digest := by
+  obtain ⟨final, hrun, hstream, _, _⟩ := haccept
+  have hhash := hashlockTemplate_sound primitives input output count digest initial final hrun
+  have hdrop := hashlockTemplate_final_stream primitives input output count digest
+    initial final hrun
+  have hfull : initial.stream.take count = initial.stream := by
+    have htail : initial.stream.drop count = [] := hdrop.symm.trans hstream
+    simpa [htail] using (List.take_append_drop count initial.stream)
+  simpa [hfull] using hhash
 
 end RegScript
