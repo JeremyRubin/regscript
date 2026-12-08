@@ -16,8 +16,8 @@ theorem signedInput_standardMiniscriptSafety (tx : Tx) (idx : UInt32) (input : I
       (leafHash Hash.sha256 (encodeKeyHashSignature h.toArray.toList))) :
     let digest := h.toArray.toList
     let program := encodeKeyHashSignature digest
-    let ctx := signedContext tx input idx program payload
-    let witness := fun w => signedWitness digest w siblings payload
+    let ctx := leafContext tx input idx program payload
+    let witness := fun w => leafWitness program w siblings payload
     let funds := fun w => 571 + witnessSize (witness w)
     KeyHashAvailability ctx digest honest availableAfter →
       StandardMiniscriptSafety .schnorr ctx program funds (keyHashPolicy ctx digest)
@@ -33,6 +33,6 @@ theorem signedInput_standardMiniscriptSafety (tx : Tx) (idx : UInt32) (input : I
     intro w
     omega
   · intro w
-    exact checkSignedInput_eq_leaf tx idx input h.toArray.toList w siblings payload hi hd hc
+    exact checkInput_eq_leaf tx idx input (encodeKeyHashSignature h.toArray.toList) w siblings payload hi hd hc
 
 end RegScript.Host
