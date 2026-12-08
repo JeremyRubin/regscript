@@ -54,6 +54,11 @@ def acquire (p : Cells) (len : Nat) : Nat × Cells :=
   if p.freeHead = sentinel then (p.used, ({p with used := p.used + 1}.setLength p.used len))
   else (p.freeHead, ({p with freeHead := p.lengthAt p.freeHead}.setLength p.freeHead len))
 
+theorem acquire_lengthAt (p : Cells) (len id : Nat) :
+    (p.acquire len).2.lengthAt id = if id = (p.acquire len).1 then len else p.lengthAt id := by
+  unfold acquire
+  split <;> rfl
+
 theorem acquire_owns {p : Cells} {live free : List Nat} (h : p.Owns live free)
     (space : live.length < 1000) (len : Nat) :
     let (id, next) := p.acquire len
