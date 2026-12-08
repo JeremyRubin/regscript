@@ -1,20 +1,23 @@
+#include "machine_frame.h"
 #include "../hash.c"
 #include <assert.h>
 
 extern uint8_t nondet_byte(void);
 extern uint16_t nondet_u16(void);
-extern RsSpan nondet_span(void);
+extern Machine nondet_machine(void);
 
 static unsigned count, width, size, start, next_round, fail_at, watched, col, selected;
 static RsSpan saved;
 static uint8_t initial[32], answers[256], final[32];
 static RsSpan inputs[64];
+static MachineFrame frame;
 
 /* For a universally chosen state byte, answers[j] names the result byte
  * of obtaining a SHA-256 digest for round j. Other result bytes are free. */
 static bool round_digest(void *user, RsHash algorithm, const RsSpan *parts, size_t n, uint8_t *out)
 {
     (void)user;
+    check_machine(frame);
     assert(algorithm == RS_SHA256 && n == count + 2 && parts == inputs);
     if (selected < count) {
         assert(parts[selected].data == saved.data && parts[selected].len == saved.len);
@@ -54,9 +57,16 @@ int main(void)
     __CPROVER_havoc_object(&initial);
     next_round = start;
     const RsVerifier v = {.digest = round_digest};
-    Machine m = {.v = &v};
+    Machine m = nondet_machine();
+    m.v = &v;
+    frame = observe_machine(&m);
+    uint32_t work = m.result.remaining, spent = m.result.spent;
     bool ok = digest_chain(&m, inputs, count, (RsSpan){initial,size}, start, end, width, final);
     assert(ok == (fail_at < start || fail_at >= end));
     assert(next_round == (ok ? end : fail_at));
-    if (ok && end > start) assert(final[watched] == answers[end - 1]);
+    if (ok) {
+        if (end > start) assert(final[watched] == answers[end - 1]);
+        assert(m.result.remaining == work && m.result.spent == spent);
+        check_machine(frame);
+    }
 }

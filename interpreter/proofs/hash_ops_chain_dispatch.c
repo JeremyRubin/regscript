@@ -39,7 +39,8 @@ size_t resolved_chain_work(size_t bytes, size_t parts, unsigned w, unsigned n, u
 
 bool rs_operand(Machine *m, Reader *r, RsSpan *value)
 {
-    (void)m;
+    assert(m == frame.machine);
+    check_machine(frame);
     uint8_t sel;
     bool read = rs_byte(r, &sel);
     assert(read && reads < 2 && sel == expected_selector[reads]);
@@ -50,6 +51,7 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *value)
 static bool observe(const RsSpan *parts, size_t n, RsSpan value,
                        unsigned first, unsigned end, unsigned w, uint8_t *out)
 {
+    check_machine(frame);
     assert(!called && parts == resolved_parts && n == count && value.data == state && value.len == size);
     assert(first == start && first < end && end == stop && w == width);
     if (selected < count) assert(parts[selected].data == captured.data && parts[selected].len == captured.len);
@@ -69,14 +71,15 @@ static bool accelerate(void *user, const RsSpan *parts, size_t n, RsSpan value,
 bool resolved_fallback(Machine *m, RsSpan parts[64], size_t n, RsSpan value,
                        unsigned first, unsigned end, unsigned w, uint8_t *out)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!fast);
     return observe(parts,n,value,first,end,w,out);
 }
 
 bool rs_write_value(Machine *m, unsigned dest, RsSpan result)
 {
-    (void)m;
+    assert(m == frame.machine);
+    check_hash_frame();
     assert(!wrote && dest == dst && result.len == size);
     if (start == stop) assert(result.data == state);
     else if (watched < size) assert(result.data[watched] == output[watched]);
@@ -130,6 +133,7 @@ int main(void)
     unsigned rounds = start <= stop ? stop - (unsigned)start : 0;
     unsigned blocks = rounds * ((total + width + size + 72) / 64);
     __CPROVER_assume(old_calls <= UINT32_MAX - rounds && old_blocks <= UINT32_MAX - blocks);
+    frame = observe_machine(&m);
     Reader r = {{args,sizeof(args)},0};
     bool ok = debit(&m,1) && rs_hash_op(&m,&r,OP_CHAIN,dst);
     bool valid = available[0] && available[1] && field_len <= 8 && collected && count <= 62 &&
@@ -146,5 +150,6 @@ int main(void)
         assert(m.result.remaining == work - cost && m.result.spent == spent + cost);
         assert(m.result.hash_calls == old_calls + rounds);
         assert(m.result.hash_blocks == old_blocks + blocks);
+        check_hash_frame();
     }
 }

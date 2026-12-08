@@ -1,6 +1,5 @@
 #include "../internal.h"
 #include <assert.h>
-#include <stddef.h>
 #define rs_segments unused_concrete_segments
 #define rs_write_value unused_concrete_write
 #include "../memory.c"
@@ -23,6 +22,7 @@ static uint8_t output[32];
 static bool digest(void *user, RsHash algorithm, const RsSpan *parts, size_t n, uint8_t *out)
 {
     (void)user;
+    check_machine(frame);
     assert(calls == 0 && algorithm == RS_SHA256 && n == count && parts == resolved_parts);
     if (selected < count) {
         assert(parts[selected].data == captured.data);
@@ -35,7 +35,8 @@ static bool digest(void *user, RsHash algorithm, const RsSpan *parts, size_t n, 
 
 bool rs_write_value(Machine *m, unsigned dest, RsSpan value)
 {
-    (void)m;
+    assert(m == frame.machine);
+    check_hash_frame();
     assert(writes == 0 && dst == dest && value.len == width);
     if (watched < width) assert(value.data[watched] == output[watched]);
     ++writes;
@@ -68,9 +69,7 @@ int main(void)
     uint32_t blocks = ((unsigned)total + 72) / 64, old_blocks = m.result.hash_blocks;
     __CPROVER_assume((uint64_t)work + spent <= UINT32_MAX && old_calls < UINT32_MAX);
     __CPROVER_assume(old_blocks <= UINT32_MAX - blocks);
-    unsigned probe = nondet_u32();
-    __CPROVER_assume(probe < sizeof(m));
-    uint8_t before = ((uint8_t *)&m)[probe];
+    frame = observe_machine(&m);
     Reader args = {{&operand,1},0};
     uint32_t cost = 1 + collection_cost + regscript_vector_cost(total, (uint8_t)count);
     bool ready = width >= 1 && width <= 32 && collected && total <= 1024 && cost <= work;
@@ -80,7 +79,6 @@ int main(void)
     if (ok) {
         assert(m.result.remaining == work - cost && m.result.spent == spent + cost);
         assert(m.result.hash_calls == old_calls + 1 && m.result.hash_blocks == old_blocks + blocks);
-        if (probe < offsetof(Machine, result) || probe >= offsetof(Machine, result) + sizeof(RsResult))
-            assert(((uint8_t *)&m)[probe] == before);
+        check_hash_frame();
     }
 }
