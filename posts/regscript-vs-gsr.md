@@ -24,6 +24,7 @@ Both are draft soft-fork proposals. [RegScript draft][regscript] ·
   program and runs counted loops directly. The two SHRINCS examples
   each fund the worst case for their signature profile without an annex.
   This gives a wallet a witness size it can plan for before signing.
+  [Why 571?](#why-the-starting-allowance-is-571) ·
   [Work accounting][work] · [SHRINCS work bounds][comparison]
 
 ## What RegScript gives up
@@ -85,6 +86,34 @@ Both are draft soft-fork proposals. [RegScript draft][regscript] ·
   transaction-ordering incentives as one open question for general
   covenants. [Full GSR budget draft][budget] · [GSR proposal overview][gsr]
 
+## Why the starting allowance is 571
+
+The draft gets **571** from one registered P-521 Schnorr check. The
+proposed charge is 769 work units. The 66-byte public key and 132-byte
+signature fund 198 of those units when both are carried in the witness,
+including a key embedded in the revealed program. That leaves
+`769 − 66 − 132 = 571`.
+The complete signed example costs 808 units and has a 250-byte witness.
+That particular spend needs a starting allowance of 558 to fit without
+an annex and has 13 units to spare at 571. [Curve pricing][curves] ·
+[Signed P-521 spends][p521]
+
+Every executing input gets the starting allowance, and any instruction
+can spend it. A block packed with short inputs can collect it thousands
+of times. Before activation, aim for the smallest allowance that covers
+the gap between worst-case work and serialized witness bytes for the
+spending paths we intend to support without padding.
+[Block-wide work bound][block-work]
+
+- **Raise it** if a spending path worth keeping annex-free needs more
+  credit under calibrated instruction prices, and native full-block
+  benchmarks across hardware show room for the increase.
+- **Lower it** if those paths fit with less credit, or if blocks packed
+  with small inputs validate more slowly than the deployed Tapscript
+  worst case on the same hardware. Paths that no longer fit can use an
+  annex to buy work with witness weight. If one operation drives the
+  slowdown, revisit its price first. [Validation benchmarks and open measurements][audit]
+
 ## A measured comparison with SHRINCS
 
 Both prototypes verify the same SHRINCS signature formats and commit to
@@ -117,6 +146,9 @@ activation. [Signed SHRINCS examples][shrincs] · [GSR proposal overview][gsr]
 
 [regscript]: ../register-script.md
 [work]: ../register-script.md#work-accounting
+[curves]: ../register-curves.md#registry-and-work
+[p521]: ../studies/custom-curve/README.md#signed-spends
+[block-work]: ../validation-dos-audit.md#where-the-register-bound-comes-from
 [sighash]: ../register-script.md#transaction-signatures
 [fips]: ../slh-dsa-sha2-128s-script.md
 [comparison]: ../studies/gsr.md
