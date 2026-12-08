@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import RegScript.NativeReceipt
 import RegScript.WalkerEquivalence
 import RegScript.Encoding
 import RegScript.SLHWire
@@ -39,6 +40,10 @@ private def expectSpend (r : Receipt) (tx : Tx) (expected : Option Host.Result) 
   let walker := Walker.checkInput tx 0 r.witness
   unless walker == expected do
     throw <| IO.userError s!"{r.name}: wire walker expected {repr expected}, got {repr walker}"
+  let receipt := Native.verifyEnvelope (Native.authenticate tx 0) r.witness
+  let expectedReceipt := Native.Receipt.ofHost (571 + r.witnessBytes) expected
+  unless receipt == expectedReceipt do
+    throw <| IO.userError s!"{r.name}: native receipt expected {repr expectedReceipt}, got {repr receipt}"
 
 private def checkSLH (r : Receipt) (tx : Tx) : IO Unit := do
   let stream :: program :: _ := r.witness
