@@ -61,4 +61,35 @@ theorem index_toNat (w : UInt64) (depth : UInt16) (h : w.toNat < depth.toNat) :
   have hd := depth.toNat_lt
   simp [signed, show w.toNat < 2 ^ 63 by omega]
 
+theorem indexed_step (take : Bool) (ctx : Context) (frame : ExecFrame) (off dst : Nat)
+    (sel : UInt8) (st : Machine) (depth : UInt16) (size : st.stack.length = depth.toNat) :
+    policy ctx frame off dst [if take then 0x18 else 0x17,sel] st = (do
+      let w ← decodeBits (← st.source frame.ordinals.head? sel)
+      guard (w.toNat < depth.toNat)
+      let i := w.toNat
+      let cell ← st.stack[i]?
+      let paid ← st.debit (units cell.length + if take then i else 0)
+      let next := if take then { paid with stack := paid.stack.eraseIdx i } else paid
+      next.write dst cell) := by
+  rw [CPolicyStack.peek_take_policy]
+  cases src : st.source frame.ordinals.head? sel with
+  | none => rfl
+  | some arg =>
+    simp only [bind, Option.bind_some, decode_eq]
+    cases dec : decodeBits arg with
+    | none => rfl
+    | some w =>
+      by_cases h : w.toNat < depth.toNat
+      · have pos := ((index_fits w depth).mp h).1
+        simp [guard, h, pos, index_toNat w depth h]
+      · by_cases pos : 0 ≤ signed w
+        · have missing : st.stack[(signed w).toNat]? = none := by
+            apply List.getElem?_eq_none
+            rw [size]
+            apply Nat.le_of_not_gt
+            intro inRange
+            exact h ((index_fits w depth).mpr ⟨pos, inRange⟩)
+          simp [guard, h, pos, missing, failure, Alternative.failure]
+        · simp [guard, h, pos, failure, Alternative.failure]
+
 end RegScript.VM.CPolicyWords
