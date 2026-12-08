@@ -6,3 +6,4 @@ import RegScript.Wallet
 import RegScript.Hashlock
 import RegScript.OrdinalExample
 import RegScript.Bounds
+import RegScript.MiniscriptSafety
