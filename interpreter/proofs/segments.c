@@ -1,3 +1,4 @@
+#include "machine_frame.h"
 #include "../memory.c"
 #include <assert.h>
 
@@ -5,6 +6,8 @@ extern uint8_t nondet_byte(void);
 extern uint16_t nondet_u16(void);
 extern bool nondet_bool(void);
 extern RsSpan nondet_span(void);
+extern Machine nondet_machine(void);
+static MachineFrame frame;
 
 static RsWorkspace ws;
 static RsSpan spans[64], saved, wanted;
@@ -17,6 +20,7 @@ static bool ordinary_ok, source_called;
  * The next read sees the previous cell already returned to the free list. */
 bool observe_read(Machine *m, unsigned slot, RsSpan *out)
 {
+    assert(m == frame.machine);
     assert(seen < k && m->main_count == stack_before - k);
     uint16_t id = ws.order[m->main_count + seen];
     __CPROVER_assume(id < RS_STACK_LIMIT);
@@ -35,6 +39,7 @@ bool observe_read(Machine *m, unsigned slot, RsSpan *out)
 
 bool observe_source(Machine *m, uint8_t sel, RsSpan *out)
 {
+    assert(m == frame.machine);
     assert(!source_called && m->main_count == stack_before && sel == selector);
     assert(out == spans + used_before);
     source_called = true;
@@ -61,13 +66,20 @@ int main(void)
     selector = nondet_byte();
     bool group = selector >= 128 && selector <= 191;
     k = group ? (unsigned)selector - 127 : 1;
-    Machine m = {.w = &ws, .main_count = stack_before, .free_head = original_head};
+    Machine m = nondet_machine();
+    m.w = &ws;
+    m.main_count = stack_before;
+    m.free_head = original_head;
+    uint32_t work = m.result.remaining, spent = m.result.spent;
+    frame = observe_machine(&m);
     size_t used = used_before;
     bool ok = append_segment(&m,selector,spans,&used);
     bool fits = used_before + k <= 64 && (!group || k <= stack_before);
     assert(ok == (fits && (group ? fail_at >= k : ordinary_ok)));
     assert(source_called == (!group && fits));
     if (ok) {
+        assert(m.result.remaining == work && m.result.spent == spent);
+        if (!FRAME_FIELD(frame, main_count) && !FRAME_FIELD(frame, free_head)) check_machine(frame);
         assert(used == used_before + k && m.main_count == stack_before - (group ? k : 0));
         if (watch < used_before || watch >= used)
             assert(spans[watch].data == saved.data && spans[watch].len == saved.len);
