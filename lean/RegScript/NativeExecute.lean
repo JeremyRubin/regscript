@@ -33,7 +33,7 @@ def resume (s : State) (f : Saved) (fs : List Saved) : State :=
   | 0 => ⟨f.resume, f.parentEnd, fs, s.ordinals⟩
   | 1 => ⟨f.resume, f.parentEnd, fs, restore f.outerOrdinal s.ordinals⟩
   | n+2 => ⟨f.resume - f.repeatLen, f.resume, {f with visitsLeft := n+1} :: fs,
-             (s.ordinals.headD 0 + 1) :: s.ordinals.tail⟩
+             ((s.ordinals.headD 0 + 1) % 256) :: s.ordinals.tail⟩
 
 /-- Only the termination proof uses this weight. A header schedules at most
 255 strictly shorter body visits plus the strictly shorter continuation. -/
