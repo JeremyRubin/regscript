@@ -32,10 +32,12 @@ def Source.value (s : Source) (st : State) : Bytes :=
 concrete hash implementation require a separate refinement theorem. -/
 structure Primitives where
   sha256 : Bytes → Bytes
+  hash160 : Bytes → Bytes
 
 inductive Instruction where
   | read (dst : Register) (count : Nat)
   | sha256 (dst input : Register)
+  | hash160 (dst input : Register)
   | verifyEqual (lhs : Register) (rhs : Source)
   | verifyLiteral (lhs : Register) (rhs : Bytes)
   | ifExact (condition : Source)
@@ -55,6 +57,11 @@ mutual
         if (st.registers input).length > 1024 then none
         else some { st with registers :=
           (fun r => if r = dst then (primitives.sha256 (st.registers input)).take 32
+            else st.registers r) }
+    | .hash160 dst input =>
+        if (st.registers input).length > 520 then none
+        else some { st with registers :=
+          (fun r => if r = dst then (primitives.hash160 (st.registers input)).take 20
             else st.registers r) }
     | .verifyEqual lhs rhs =>
         if st.registers lhs == rhs.value st then some st else none
@@ -235,6 +242,64 @@ theorem hashlockTemplate_accepts (primitives : Primitives)
   have hfull : initial.stream.take count = initial.stream := by
     have htail : initial.stream.drop count = [] := hdrop.symm.trans hstream
     simpa [htail] using (List.take_append_drop count initial.stream)
+  simpa [hfull] using hhash
+
+/-- A key-hash template leaves the committed HASH160 value symbolic. The
+input is supplied by the witness, not fixed when this theorem is checked. -/
+def keyHashTemplate (key hashRegister : Register) (keyLength : Nat)
+    (keyHash : Bytes) : List Instruction :=
+  [.read key keyLength, .hash160 hashRegister key,
+    .verifyLiteral hashRegister keyHash]
+
+theorem keyHashTemplate_sound (primitives : Primitives)
+    (key hashRegister : Register) (keyLength : Nat) (keyHash : Bytes)
+    (initial final : State)
+    (hrun : runProgram primitives
+      (keyHashTemplate key hashRegister keyLength keyHash) initial = some final) :
+    (primitives.hash160 (initial.stream.take keyLength)).take 20 = keyHash := by
+  unfold keyHashTemplate at hrun
+  simp only [runProgram, Instruction.run] at hrun
+  by_cases hread : keyLength == 0 || keyLength > 255 ||
+      keyLength > initial.stream.length
+  · simp [hread] at hrun
+  · simp only [hread, Bool.false_eq_true, ↓reduceIte] at hrun
+    have hshort : ¬ 520 < min keyLength initial.stream.length := by
+      have hcount : keyLength ≤ 255 := by
+        have h := hread
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h
+        omega
+      omega
+    simp [hshort] at hrun
+    exact hrun.1
+
+theorem keyHashTemplate_accepts (primitives : Primitives)
+    (key hashRegister : Register) (keyLength : Nat) (keyHash : Bytes)
+    (initial : State)
+    (haccept : Accepts primitives
+      (keyHashTemplate key hashRegister keyLength keyHash) initial) :
+    (primitives.hash160 initial.stream).take 20 = keyHash := by
+  obtain ⟨final, hrun, hstream, _, _⟩ := haccept
+  have hhash := keyHashTemplate_sound primitives key hashRegister keyLength
+    keyHash initial final hrun
+  have hdrop : final.stream = initial.stream.drop keyLength := by
+    unfold keyHashTemplate at hrun
+    simp only [runProgram, Instruction.run] at hrun
+    by_cases hread : keyLength == 0 || keyLength > 255 ||
+        keyLength > initial.stream.length
+    · simp [hread] at hrun
+    · simp only [hread, Bool.false_eq_true, ↓reduceIte] at hrun
+      have hshort : ¬ 520 < min keyLength initial.stream.length := by
+        have hcount : keyLength ≤ 255 := by
+          have h := hread
+          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h
+          omega
+        omega
+      simp [hshort] at hrun
+      rcases hrun with ⟨_, hstate⟩
+      exact congrArg State.stream hstate.symm
+  have htail : initial.stream.drop keyLength = [] := hdrop.symm.trans hstream
+  have hfull : initial.stream.take keyLength = initial.stream := by
+    simpa [htail] using (List.take_append_drop keyLength initial.stream)
   simpa [hfull] using hhash
 
 end RegScript

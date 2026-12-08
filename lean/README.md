@@ -14,6 +14,10 @@ hash is baked into the theorem.
 `ensures_ifExact` composes independently proved properties of both arms of
 an arbitrary conditional script. `ifExact_rejects_nonboolean` rules out
 condition encodings that RegScript does not allow.
+`keyHashTemplate_accepts` is the public key hash parameter case: for every
+chosen HASH160 value, every accepted witness has that hash. The statement
+also holds when callers restrict the parameter to 20 bytes; the model
+has not yet proved the concrete HASH160 implementation returns 20 bytes.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
