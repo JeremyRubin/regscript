@@ -1,7 +1,7 @@
 import RegScript.Concrete
 import RegScript.Proof
 import RegScript.WireFuel
-import RegScript.HostSigned
+import RegScript.HostSafety
 import RegScript.Wallet
 import RegScript.Hashlock
 import RegScript.OrdinalExample
