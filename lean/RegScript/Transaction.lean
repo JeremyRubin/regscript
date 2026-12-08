@@ -80,7 +80,7 @@ def witnessSize (items : List Bytes) : Nat :=
   (compact items.length).length +
     (items.map (fun b => (compact b.length).length + b.length)).sum
 
-private def merkleRoot (sha : Bytes → Bytes) (siblings : Bytes) (leaf : Bytes) : Bytes :=
+def merkleRoot (sha : Bytes → Bytes) (siblings : Bytes) (leaf : Bytes) : Bytes :=
   ((List.range (siblings.length / 32)).foldl (fun (root, rest) _ =>
       let sibling := rest.take 32
       let pair := if root < sibling then root ++ sibling else sibling ++ root
