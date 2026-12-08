@@ -200,9 +200,9 @@ TAPBRANCH r7 r7 r8       # Tagged hash of the lexicographically sorted children.
 witness bytes stay the same for this fixture. Replacing the literal with
 the four-byte accessor saves 31 program bytes. Replacing the 100-byte
 scripted branch hash with the four-byte `TAPBRANCH` saves 96 more. In
-the two estimates the 77-byte withdrawal remains the same, and the
-shortened trigger stays above the CompactSize threshold of 253 bytes.
-These are byte estimates for hypothetical encodings.
+these estimates the 77-byte withdrawal stays the same, and the shortened
+trigger stays above the CompactSize threshold of 253 bytes. These are
+byte estimates for hypothetical encodings.
 
 The expected-depth check makes the single fold cover the full path.
 For deeper trees, read one authenticated sibling per level and fold
@@ -211,6 +211,32 @@ one register value would exceed the 520-byte limit. This variant carries
 the sibling from the funded tree forward. A deployment that requires the
 same cold leaf across different trees would also compare the fetched
 hash with the expected recovery hash. [RegScript value limits](../../register-script.md#entry-and-exit)
+
+### Sizing relative replacement
+
+`REPLACERELATIVEATDEPTH` can take a replacement hash and an offset from
+the executing leaf. It starts at that offset in the authenticated path
+and folds every remaining sibling through `TapBranch`. Offset zero
+replaces the executing leaf and preserves every sibling branch.
+
+```text
+# r7 holds the replacement TapLeaf hash.
+REPLACERELATIVEATDEPTH r7 b0 r7
+```
+
+At four bytes, this replaces the 35-byte sibling literal and the
+100-byte scripted branch hash with a single instruction. The trigger
+uses 326 program bytes and 246 other witness bytes, or 572 total.
+Its 77-byte withdrawal brings the combined path to 649 bytes.
+
+The opcode in this estimate returns a root. The existing trigger still
+serializes the expected pending output and checks it via `DEFAULT`.
+That step carries the outpoint, amount, length-prefixed spent script
+and executing leaf hash in the stream (36 + 8 + 35 + 32 = 111 bytes).
+A version that checked an indexed output directly would also need a
+value rule. BIP 345 accumulates each input's contribution per output,
+which lets it batch inputs without counting the same value twice.
+[BIP 345 value accounting](https://bitcoin.org/bip/345/#deferred-check-evaluation)
 
 ## Script size and cost
 
