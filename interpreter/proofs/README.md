@@ -71,3 +71,33 @@ bound of 12 covers every reachable iteration for this program.
 ```sh
 sh interpreter/proofs/check_ordinals.sh
 ```
+
+## A decoded READ into a named register
+
+`VM.readRegister_correct` specifies the reference VM's entire step for
+each of the 15 named destinations and all 256 count bytes. It covers
+every machine state with a representable balance and unread length.
+The count must be nonzero, a dispatch unit must remain, and the stream
+must contain the requested bytes. The successor contains the exact
+prefix in the register, the remaining suffix and one less work unit.
+[Lean theorem](../../lean/RegScript/CRead.lean)
+
+CBMC checks the production `debit` and `rs_base_op(OP_READ)` against
+the predicate compiled from Lean, with a separate symbolic assertion
+for each part of the successful state update. The stream has arbitrary
+contents, a length from 0 to 4,000,000, and any valid starting cursor.
+The two work counters can take any values whose sum fits in 32 bits.
+A symbolic byte index checks all other machine and workspace bytes on
+success, and the witness contents on success or rejection. Both models
+discard the transient machine on rejection.
+
+The harness starts after decoding the header with one operand byte
+available. The heap allocations succeed, the full in-memory workspace
+is resident, and the witness is separate from writable cells. The
+walker's dispatch telemetry, header decoding and external-cell backends
+are separate obligations. Run the check from the repository root.
+[C harness](read.c)
+
+```sh
+sh interpreter/proofs/check_read.sh
+```

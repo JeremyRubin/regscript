@@ -6,3 +6,4 @@ import RegScript.SafetyDemo
 import RegScript.SignedSafetyDemo
 import RegScript.CDebit
 import RegScript.COrdinals
+import RegScript.CRead
