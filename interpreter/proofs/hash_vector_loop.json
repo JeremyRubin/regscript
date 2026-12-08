@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "total_length": [{
+      "loop_id": "0",
+      "symbol_map": "i,total_length::1::1::i; n,total_length::1::n; count,total_length::count; offsets,offsets",
+      "invariants": "i <= count && n == offsets[i]",
+      "assigns": "i, n",
+      "decreases": "count - i"
+    }]
+  }]
+}
