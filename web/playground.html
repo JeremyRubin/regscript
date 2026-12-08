@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Edit Register Script assembly, inspect the encoded bytes and run Bitcoin signature examples locally with a WebAssembly interpreter.">
+  <meta name="description" content="Edit Register Script assembly and run signature and transaction introspection examples in a local WebAssembly interpreter.">
   <title>Playground · Register Script</title>
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
@@ -84,7 +84,7 @@
           </div>
         </section>
         <section class="context-card"><label class="field-label" for="context">Transaction context</label>
-          <select id="context" disabled><option value="fixed">Signed example</option><option value="local">Local test output</option></select><p id="context-help"></p>
+          <select id="context" disabled><option value="fixed">Published transaction</option><option value="local">Local test output</option></select><p id="context-help"></p>
         </section>
       </aside>
     </div>

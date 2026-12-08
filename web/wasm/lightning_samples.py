@@ -2,17 +2,15 @@
 
 from hashlib import sha256
 
-from sample_common import signed_sample
+from sample_common import branch, signed_sample, spending_tx, txout
 
 from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
-from fips205_spend import P2mrTransaction
-from inline_repeat import compact_size
 from p2mr_hybrid_signatures import tapleaf
 from register_fips205 import LITERAL, emit
 from register_policy import TimelockMode
-from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, policy_const, policy_op, timelock
-from script_vm import SighashContext, encode_script_num, tagged_hash
+from register_vm import Op, PolicyOp, policy_const, policy_op, timelock
+from script_vm import encode_script_num
 
 
 EXPIRY = 900_000
@@ -42,32 +40,6 @@ def signature_checks(*secrets):
 
 def with_timelock(mode, amount, program):
     return policy_const(0, encode_script_num(amount)) + timelock(mode, 0) + program
-
-
-def branch(left, right):
-    return tagged_hash(b"TapBranch", b"".join(sorted((left, right))))
-
-
-def spending_tx(code, path, outpoint, amount, output, *, lock_time=0, sequence=0xfffffffd):
-    root = tapleaf(code)
-    for sibling in path:
-        root = branch(root, sibling)
-    spent = b"\x52\x20" + root
-    control = bytes([STACK_LEAF_VERSION | 1]) + b"".join(path)
-    seq = sequence.to_bytes(4, "little")
-    output_hash = sha256(output).digest()
-    context = SighashContext(
-        2, lock_time, sha256(outpoint).digest(), sha256(amount.to_bytes(8, "little")).digest(),
-        sha256(compact_size(len(spent)) + spent).digest(), sha256(seq).digest(),
-        output_hash, 0, STACK_LEAF_VERSION,
-        input_outpoint=outpoint, input_amount=amount, input_scriptpubkey=spent,
-        input_sequence=seq, sha_single_output=output_hash,
-    )
-    return P2mrTransaction(context, control, root, output)
-
-
-def txout(amount, script):
-    return amount.to_bytes(8, "little") + compact_size(len(script)) + script
 
 
 def sample(code, tx, *secrets, prefix=b""):

@@ -18,6 +18,29 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 [Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
 [Build the site locally](web/README.md)
 
+## Transaction introspection costs
+
+Each cell shows **program bytes + other witness bytes = total bytes**.
+The template-digest designs use new withdrawal leaves and retain the
+existing recovery program.
+
+| Spend | RegScript today | Tapscript comparison | RegScript with a template digest |
+| --- | ---: | --- | --- |
+| Vault trigger | 529 + 246 = 775 | 41 + 170 = 211 with `OP_VAULT` | 457 + 246 = 703 for CTV, 485 + 246 = 731 for APOAS |
+| Delayed withdrawal | 181 + 148 = 329 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 178 + 148 = 326 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 178 + 148 = 326, same leaf |
+| Counter with state in the output commitment | 490 + 116 = 606 | 20 + 38 = 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 213 + 149 = 362 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
+
+The CTV design drops the total for the trigger and withdrawal from
+1,104 to 780 bytes. Its withdrawal saves 28 bytes over CSV and CTV in
+Tapscript. The published Tapscript pair totals 316 bytes.
+[Vault comparison and NOINPUT sketch](web/editor/introspection.md) ·
+[Execution costs and sizing assumptions](web/editor/introspection-notes.md#script-size-and-cost) ·
+[OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
+[BIP 443](https://bitcoin.org/bip/443/) ·
+[OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)
+
 ## Lean proof system
 
 The Lean 4 library validates register inputs and checks spending-policy

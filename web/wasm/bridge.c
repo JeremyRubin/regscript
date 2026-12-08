@@ -1,11 +1,11 @@
-/* Browser host for one-input, one-output P2MR transactions. */
+/* Browser host for one-input P2MR transactions. */
 #include "register_script.h"
 #include "sha256.h"
 #include <string.h>
 
 #define SPAN(bytes) ((RsSpan){(bytes), sizeof(bytes)})
-enum { MAX_INPUT = 4100000, FIELDS = 8 };
-enum { STREAM, PROGRAM, CONTROL, ANNEX, OUTPOINT, AMOUNT, SPENT_SCRIPT, OUTPUT };
+enum { STREAM, PROGRAM, CONTROL, ANNEX, OUTPOINT, AMOUNT, SPENT_SCRIPT, FIRST_OUTPUT, OTHER_OUTPUTS, FIELDS };
+enum { MAX_INPUT = 4100000 };
 enum { REJECTED, ACCEPTED, COMMITMENT_MISMATCH, HOST_ERROR };
 static uint8_t input[MAX_INPUT];
 static uint32_t lengths[FIELDS];
@@ -21,7 +21,7 @@ typedef struct {
     uint32_t version, lock_time, sequence;
     unsigned error;
     bool synthetic;
-    uint8_t leaf[32], script[34], aggregates[5][32], annex[32];
+    uint8_t leaf[32], script[34], aggregates[5][32], single_output[32], annex[32];
 } Tx;
 
 static RsSpan compact(size_t n, uint8_t out[5])
@@ -72,7 +72,9 @@ static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan anne
     /* The WebAssembly memory ABI is little-endian. */
     RsSpan sequence = {(const uint8_t *)&tx->sequence, 4};
     sha256_segments(&sequence, 1, tx->aggregates[3]);
-    sha256_segments(&tx->fields[OUTPUT], 1, tx->aggregates[4]);
+    sha256_segments(&tx->fields[FIRST_OUTPUT], 2, tx->aggregates[4]);
+    if (tx->fields[OTHER_OUTPUTS].len)
+        sha256_segments(&tx->fields[FIRST_OUTPUT], 1, tx->single_output);
     if (annex.len) {
         RsSpan parts[] = {compact(annex.len, size), annex};
         sha256_segments(parts, 2, tx->annex);
@@ -104,7 +106,10 @@ static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
         parts[n++] = (RsSpan){(const uint8_t *)&input_index, 4};
     }
     if (tx->fields[ANNEX].len) parts[n++] = SPAN(tx->annex);
-    if (base == 3) parts[n++] = SPAN(tx->aggregates[4]);
+    if (base == 3) {
+        const uint8_t *single = tx->fields[OTHER_OUTPUTS].len ? tx->single_output : tx->aggregates[4];
+        parts[n++] = (RsSpan){single, 32};
+    }
     parts[n++] = SPAN(tx->leaf);
     parts[n++] = (RsSpan){&zero, 1};
     parts[n++] = (RsSpan){(const uint8_t *)&site, 4};

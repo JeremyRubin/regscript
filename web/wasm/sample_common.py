@@ -8,8 +8,11 @@ import sys
 DEMO = Path(__file__).resolve().parents[2] / "demo"
 sys.path.insert(0, str(DEMO))
 
-from register_vm import execute_register
-from script_vm import serialize_witness
+from fips205_spend import P2mrTransaction
+from inline_repeat import compact_size
+from p2mr_hybrid_signatures import tapleaf
+from register_vm import STACK_LEAF_VERSION, execute_register
+from script_vm import SighashContext, serialize_witness, tagged_hash
 
 
 def context_for(tx):
@@ -18,9 +21,35 @@ def context_for(tx):
         "version": ctx.version, "lockTime": ctx.lock_time,
         "sequence": int.from_bytes(ctx.input_sequence, "little"),
         "outpointHex": ctx.input_outpoint.hex(), "inputAmount": str(ctx.input_amount),
-        "spentScriptHex": ctx.input_scriptpubkey.hex(), "outputHex": tx.serialized_output.hex(),
+        "spentScriptHex": ctx.input_scriptpubkey.hex(),
+        "outputHex": (tx.serialized_output + b"".join(tx.additional_outputs)).hex(),
         "controlHex": tx.control_block.hex(), "annexHex": (ctx.annex or b"").hex(),
     }
+
+
+def branch(left, right):
+    return tagged_hash(b"TapBranch", b"".join(sorted((left, right))))
+
+
+def spending_tx(code, path, outpoint, amount, output, *, additional_outputs=(), lock_time=0, sequence=0xfffffffd):
+    root = tapleaf(code)
+    for sibling in path:
+        root = branch(root, sibling)
+    spent = b"\x52\x20" + root
+    control = bytes([STACK_LEAF_VERSION | 1]) + b"".join(path)
+    seq = sequence.to_bytes(4, "little")
+    context = SighashContext(
+        2, lock_time, sha256(outpoint).digest(), sha256(amount.to_bytes(8, "little")).digest(),
+        sha256(compact_size(len(spent)) + spent).digest(), sha256(seq).digest(),
+        sha256(output + b"".join(additional_outputs)).digest(), 0, STACK_LEAF_VERSION,
+        input_outpoint=outpoint, input_amount=amount, input_scriptpubkey=spent,
+        input_sequence=seq, sha_single_output=sha256(output).digest(),
+    )
+    return P2mrTransaction(context, control, root, output, additional_outputs)
+
+
+def txout(amount, script):
+    return amount.to_bytes(8, "little") + compact_size(len(script)) + script
 
 
 def vector(name):

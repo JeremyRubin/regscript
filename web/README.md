@@ -1,8 +1,9 @@
 # Proposal website and WebAssembly playground
 
 The site includes an interactive P2MR proof diagram, a guide to all eleven
-draft BIPs, a browser editor for Register Script, and a Proving Safety tab
-with a signed key-hash safety theorem and an editable hashlock example.
+draft BIPs, a browser editor for Register Script, a guide to transaction
+introspection, and a Proving Safety tab with a signed key-hash safety theorem
+and an editable hashlock example.
 The build renders the specifications from the suite's Markdown and exports
 the signed examples from its reference vectors. All site assets use relative
 URLs, including the worker and the WebAssembly module.
@@ -11,8 +12,8 @@ URLs, including the worker and the WebAssembly module.
 
 Run these commands from the proposal directory, the one containing
 `register-script.md`, `interpreter/` and `web/`. The build uses Python
-3.10 or newer, Ruby with Kramdown, Clang with the wasm32 target, and
-`wasm-ld`. On Ubuntu, the compiler packages are `clang` and `lld`.
+3.10 or newer, Node.js 20 or newer, Ruby with Kramdown, Clang with the wasm32
+target, and `wasm-ld`. On Ubuntu, the compiler packages are `clang` and `lld`.
 On macOS with Homebrew, install `llvm` and `lld`. Set `WASM_CC` to select
 a specific Clang installation.
 
@@ -51,6 +52,11 @@ The Lightning examples follow a signed HTLC from its commitment output
 through the timeout transaction and its delayed or revocation spend.
 [Lightning spending paths](editor/lightning.md)
 
+The introspection examples enforce a vault and advance a counter using
+either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
+the full vault path and sizes the trigger and withdrawal for hypothetical
+CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
+
 **Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the
 program reads. **Run script** or Ctrl/Command+Enter executes it in a
@@ -73,7 +79,7 @@ arrow keys and press **Tab** to insert it. **Escape** dismisses suggestions.
 The [SHA-256 hashlock](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock)
 is a three-instruction example to try first.
 
-**Signed example** authenticates the selected program and control block
+**Published transaction** authenticates the selected program and control block
 against the fixture's spent output. Altering the program usually fails
 that commitment check. **Local test output** builds a one-input,
 one-output transaction that commits to the edited program. Its new
@@ -101,7 +107,9 @@ the draft's signed policy tests, which generate fresh keys on each run.
 The Wasm tests compare the browser interpreter's counters with the
 Python reference and check the published scan outcomes. They also
 change signatures and commitments to check rejection and exercise all
-seven sighash modes.
+seven sighash modes. The introspection checks replay the vault and both
+counters and verify that the interpreter rejects early withdrawal, a
+redirected recovery and forged state.
 
 The public-key and legacy hash adapter is checked in as
 `web/wasm/crypto.mjs` with its upstream license. To reproduce that
