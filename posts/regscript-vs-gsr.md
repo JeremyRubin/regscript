@@ -140,11 +140,15 @@ For a wallet that chiefly needs compact hash-based signature checks and
 a predictable budget for each input, RegScript has the more direct
 design. For a protocol that needs to inspect or constrain outputs,
 reuse code at several call sites, or do wide arithmetic, GSR offers a
-broader set of primitives. With either design, a signature scheme that
-fits the language and its budget can be deployed as a program after
-activation. [Signed SHRINCS examples][shrincs] · [GSR proposal overview][gsr]
+broader set of primitives. RegScript's reserved instruction encodings
+give it a straightforward path to add specific capabilities in later
+soft forks if those limits prove constraining. With either design, a
+signature scheme that fits the language and its budget can be deployed
+as a program after activation. [RegScript upgrade mechanism][extensions] ·
+[Signed SHRINCS examples][shrincs] · [GSR proposal overview][gsr]
 
 [regscript]: ../register-script.md
+[extensions]: ../register-script.md#scan-for-success
 [work]: ../register-script.md#work-accounting
 [curves]: ../register-curves.md#registry-and-work
 [p521]: ../studies/custom-curve/README.md#signed-spends
