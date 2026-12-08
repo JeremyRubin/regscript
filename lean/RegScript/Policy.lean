@@ -24,7 +24,7 @@ private def timelock (ctx : Context) (op : UInt8) (v : Bytes) : Option Unit := d
     guard (s.testBit 22 == (op == 0x1d) && n ≤ s % 65536)
   | _ => none
 
-private def validDomain (w : Nat) (fields : Bytes) : Bool := Id.run do
+def validDomain (w : Nat) (fields : Bytes) : Bool := Id.run do
   let get := fun i => unsigned ((fields.drop (i * w)).take w)
   let p := get 0
   let a := get 1
