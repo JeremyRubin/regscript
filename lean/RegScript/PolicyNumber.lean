@@ -19,7 +19,7 @@ def int64 (bytes : Bytes) : Option Int := do
   return x
 
 /-- Encode a signed magnitude, extending with a sign byte when necessary. -/
-private def encodeMagnitude (n : Nat) (negative : Bool) : Bytes :=
+def encodeMagnitude (n : Nat) (negative : Bool) : Bytes :=
   let sign : UInt8 := if negative then 0x80 else 0
   if n < 128 then [n.toUInt8 ||| sign]
   else if n < 256 then [n.toUInt8, sign]
