@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "rs_overflow_data": [{
+      "loop_id": "0",
+      "symbol_map": "i,rs_overflow_data::1::1::2::i; n,rs_overflow_data::1::1::capacity; cells,rs_overflow_data::1::1::cells; idx,rs_overflow_data::index; old,old_capacity; k,watched; prior,old_watched",
+      "invariants": "old <= i && i <= n && (k >= old || cells[k] == prior) && (k < old || k >= i || cells[k] == 0) && (idx >= i || cells[idx] == 0)",
+      "assigns": "i, __CPROVER_object_whole(cells)",
+      "decreases": "n-i"
+    }]
+  }]
+}
