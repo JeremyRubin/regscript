@@ -176,6 +176,42 @@ output require different exact payout templates because the trigger
 deducts a fee. A fixed payout also leaves any excess funded value to
 the transaction fee in this one-input, one-output design.
 
+### Sizing the P2MR path operations
+
+The CTV trigger's 35-byte `CONST` supplies the recovery leaf hash. Its
+100-byte branch-hashing block sorts the replacement and recovery hashes
+using `SLICE`, `BYTEREV` and `LT`, then hashes them with the `TapBranch`
+tag. `PATH` adds height and parent-index fields and orders siblings by
+index. A P2MR branch hashes only the two children sorted by byte value.
+[Trigger assembly](../wasm/introspection_samples.py) ·
+[RegScript `PATH`](../../register-script.md#addressed-hashing) ·
+[BIP 360](https://bitcoin.org/bip/360/#script-validation)
+
+For sizing, assume a two-byte opcode header and two one-byte operands
+for each of these proposed instructions:
+
+```text
+# r7 holds the replacement TapLeaf hash.
+GETP2MRPATH r8 b0 b1     # Sibling zero, require path depth one.
+TAPBRANCH r7 r7 r8       # Tagged hash of the lexicographically sorted children.
+```
+
+`GETP2MRPATH` reads the authenticated control block, so the 246 other
+witness bytes stay the same for this fixture. Replacing the literal with
+the four-byte accessor saves 31 program bytes. Replacing the 100-byte
+scripted branch hash with the four-byte `TAPBRANCH` saves 96 more. In
+the two estimates the 77-byte withdrawal remains the same, and the
+shortened trigger stays above the CompactSize threshold of 253 bytes.
+These are byte estimates for hypothetical encodings.
+
+The expected-depth check makes the single fold cover the full path.
+For deeper trees, read one authenticated sibling per level and fold
+leaf to root. A full 128-level path is 4,096 bytes, so returning it as
+one register value would exceed the 520-byte limit. This variant carries
+the sibling from the funded tree forward. A deployment that requires the
+same cold leaf across different trees would also compare the fetched
+hash with the expected recovery hash. [RegScript value limits](../../register-script.md#entry-and-exit)
+
 ## Script size and cost
 
 **RegScript fixtures.** The total adds the revealed program to the other

@@ -78,6 +78,28 @@ payout could use **37 + 37 = 74 bytes**. That design would need a payout
 template for each funded amount. The vault and pending output in this
 example have different balances.
 
+## Reusing the authenticated P2MR path
+
+The depth-one trigger can read its recovery sibling from the control
+block with a hypothetical `GETP2MRPATH`. It then hashes the replacement
+leaf with that sibling using P2MR's sorted `TapBranch` rule. Today's
+`PATH` reads siblings from the witness stream and uses an indexed hash
+format for a different kind of Merkle tree.
+[BIP 360](https://bitcoin.org/bip/360/#script-validation) ·
+[RegScript `PATH`](../../register-script.md#addressed-hashing)
+
+| CTV vault sketch | Trigger program + other witness | Trigger + withdrawal total |
+| --- | ---: | ---: |
+| Literal recovery hash and scripted branch hash | 457 + 246 = 703 | 780 |
+| `GETP2MRPATH` and scripted branch hash | 426 + 246 = 672 | 749 |
+| `GETP2MRPATH` and native `TAPBRANCH` | 330 + 246 = 576 | 653 |
+
+Reading the path saves **31 bytes** by removing the embedded sibling hash.
+A generic `TAPBRANCH` saves another **96 bytes** by doing the sort and
+tagged hash in one instruction. The recovery branch comes from the
+funded tree, and all three triggers still use the `DEFAULT` reconstruction
+to check the pending output. [Encoding and scope assumptions](introspection-notes.md#sizing-the-p2mr-path-operations)
+
 ## Two ways to carry state
 
 - **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 606 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
@@ -85,7 +107,7 @@ example have different balances.
 
 ## The remaining cost is the trigger
 
-The CTV design cuts the RegScript trigger-and-withdraw path by
-**324 bytes**. Its withdrawal is smaller than the published Tapscript
-withdrawal, and its trigger alone still exceeds Tapscript's **316-byte**
-total for both spends.
+The CTV withdrawal is smaller than the published Tapscript withdrawal.
+Even with path reuse and native `TAPBRANCH`, the estimated RegScript
+pair is **653 bytes** against Tapscript's **316**. Closing the rest of the
+gap means making the pending output and value checks cheaper.
