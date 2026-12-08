@@ -56,7 +56,7 @@ def main():
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Checked acceptance, witness size and remaining work for {len(cases)} signed spends.")
+    print(f"Both Lean checkers matched acceptance and remaining work for {len(cases)} signed spends.")
 
 
 if __name__ == "__main__":

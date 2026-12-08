@@ -1,5 +1,5 @@
 import Lean.Data.Json
-import RegScript.Concrete
+import RegScript.WalkerEquivalence
 import RegScript.Encoding
 import RegScript.SLHWire
 import RegScript.SLHSpec
@@ -32,6 +32,14 @@ private structure Receipt where
   sighash : Bytes
   deriving FromJson
 
+private def expectSpend (r : Receipt) (tx : Tx) (expected : Option Host.Result) : IO Unit := do
+  let tree := Host.checkInput tx 0 r.witness
+  unless tree == expected do
+    throw <| IO.userError s!"{r.name}: tree checker expected {repr expected}, got {repr tree}"
+  let walker := Walker.checkInput tx 0 r.witness
+  unless walker == expected do
+    throw <| IO.userError s!"{r.name}: wire walker expected {repr expected}, got {repr walker}"
+
 private def checkSLH (r : Receipt) (tx : Tx) : IO Unit := do
   let stream :: program :: _ := r.witness
     | throw <| IO.userError s!"{r.name}: missing SLH stream or program"
@@ -47,9 +55,9 @@ private def checkSLH (r : Receipt) (tx : Tx) : IO Unit := do
     throw <| IO.userError s!"{r.name}: digest or Pure SHA2-128s verification differs"
   let changed := {tx with lockTime := tx.lockTime + 1}
   let some other := message changed | throw <| IO.userError s!"{r.name}: no changed sighash"
-  unless other != msg && !(SLH128s.verify key other signature) &&
-      (checkInput changed 0 r.witness).isNone do
+  unless other != msg && !(SLH128s.verify key other signature) do
     throw <| IO.userError s!"{r.name}: unchanged signature survived a transaction edit"
+  expectSpend r changed none
 
 private def check (r : Receipt) : IO Unit := do
   if h : r.txid.size = 32 then
@@ -65,9 +73,7 @@ private def check (r : Receipt) : IO Unit := do
       let digest := Hash.ripemd160 (Hash.sha256 (stream.take 32))
       unless program == encodeKeyHashSignature digest do
         throw <| IO.userError s!"{r.name}: program differs from the certified template"
-    let actual := checkInput tx 0 r.witness
-    unless actual == some (.register (.normal r.remaining)) do
-      throw <| IO.userError s!"{r.name}: expected {r.remaining} remaining work, got {repr actual}"
+    expectSpend r tx (some (.register (.normal r.remaining)))
   else throw <| IO.userError s!"{r.name}: invalid outpoint"
 
 def main : IO Unit := do
