@@ -31,6 +31,10 @@ The signed template explicitly selects secp256k1; RegScript defaults to
 P-521. `Encoding.lean` recognizes its fixed 44-byte wire form. The Python
 reference VM accepted a matching BIP340 signature and rejected a changed
 signature for that exact form.
+`runKeyHashSignatureWire_sound` and `runKeyHashSignatureWire_complete` are
+the end-to-end safety and satisfaction theorems for this one modeled wire
+language. They cover every 20-byte hash parameter and every 32-byte key
+and 64-byte signature, subject to the abstract cryptographic predicates.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 

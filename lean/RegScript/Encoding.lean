@@ -125,4 +125,49 @@ theorem recognizedKeyHashSignature_sound (primitives : Primitives)
     keyHashSignatureTemplate_sound primitives digest key signature message
       hkey hsig final hrun⟩
 
+/-- Complete byte-level entry point for the one signed template shape. -/
+def runKeyHashSignatureWire (primitives : Primitives) (wire : Bytes)
+    (key signature message : Bytes) : Option State := do
+  let digest ← decodeKeyHashSignature wire
+  runProgram primitives (keyHashSignatureTemplate digest)
+    { stream := key ++ signature, transactionDigest := message }
+
+theorem runKeyHashSignatureWire_sound (primitives : Primitives)
+    (wire key signature message : Bytes)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (final : State)
+    (hrun : runKeyHashSignatureWire primitives wire key signature message =
+      some final) :
+    ∃ digest : Bytes, wire = encodeKeyHashSignature digest ∧
+      digest.length = 20 ∧
+      (primitives.hash160 key).take 20 = digest ∧
+      primitives.schnorrVerify .secp256k1 key signature message = true := by
+  unfold runKeyHashSignatureWire at hrun
+  cases hdecode : decodeKeyHashSignature wire with
+  | none => simp [hdecode] at hrun
+  | some digest =>
+      have hrun' : runProgram primitives (keyHashSignatureTemplate digest)
+          { stream := key ++ signature, transactionDigest := message } =
+          some final := by simpa [hdecode] using hrun
+      have hshape := decodeKeyHashSignature_sound wire digest hdecode
+      have hauth := keyHashSignatureTemplate_sound primitives digest key
+        signature message hkey hsig final hrun'
+      exact ⟨digest, hshape.1, hshape.2, hauth.1, hauth.2⟩
+
+theorem runKeyHashSignatureWire_complete (primitives : Primitives)
+    (digest key signature message : Bytes)
+    (hdigest : digest.length = 20)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (hhash : (primitives.hash160 key).take 20 = digest)
+    (hschnorr : primitives.schnorrVerify .secp256k1 key signature message = true) :
+    ∃ final, runKeyHashSignatureWire primitives
+      (encodeKeyHashSignature digest) key signature message = some final ∧
+      final.stream = [] ∧ final.resultStack = [] ∧ final.altStack = [] := by
+  obtain ⟨final, hrun, hstream, hresult, halt⟩ :=
+    keyHashSignatureTemplate_complete primitives digest key signature
+      message hkey hsig hhash hschnorr
+  refine ⟨final, ?_, hstream, hresult, halt⟩
+  simp [runKeyHashSignatureWire,
+    decode_encode_keyHashSignature digest hdigest, hrun]
+
 end RegScript
