@@ -43,6 +43,7 @@ def receipt(name, sample):
         "witness": [list(bytes.fromhex(item)) for item in witness],
         "witnessBytes": sample["expected"]["witnessBytes"],
         "remaining": sample["expected"]["remaining"],
+        "sighash": list(bytes.fromhex(sample["expected"]["sighashHex"])),
     }
 
 
