@@ -2,7 +2,7 @@ import RegScript.Common
 
 namespace RegScript.VM
 
-private def blocks (size : Nat) : Nat := (size + 72) / 64
+def blocks (size : Nat) : Nat := (size + 72) / 64
 
 private def unsigned (bytes : Bytes) : Nat :=
   bytes.foldl (fun n b => n * 256 + b.toNat) 0
@@ -16,7 +16,7 @@ private def field (value : Nat) (sourceBits offset width : Nat) : Nat :=
 
 /-- The result stack has its newest value first. Each group contributes its
 oldest value first to the hash or join. A later group sees the popped stack. -/
-private def segments (st : Machine) (iteration : Option Nat)
+def segments (st : Machine) (iteration : Option Nat)
     (count : UInt8) (selectors : Bytes) : Option (List Bytes × Machine) := do
   guard (count.toNat == selectors.length && selectors.length ≤ 64)
   let st ← st.debit (units selectors.length)
@@ -35,7 +35,7 @@ private def segments (st : Machine) (iteration : Option Nat)
   let st ← st.debit (units reversed.length)
   return (reversed.reverse, { st with stack })
 
-private def hashN (ctx : Context) (n : Nat) (bytes : Bytes) : Option Bytes := do
+def hashN (ctx : Context) (n : Nat) (bytes : Bytes) : Option Bytes := do
   let digest := ctx.sha256 bytes
   guard (digest.length == 32)
   return digest.take n
