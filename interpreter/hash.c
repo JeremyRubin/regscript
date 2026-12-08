@@ -7,6 +7,27 @@ static size_t blocks(size_t len)
     return units(len + 9, 64);
 }
 
+static size_t vector_work(size_t length, size_t parts)
+{
+    return blocks(length) + units(parts, 8);
+}
+
+static size_t chain_work(size_t prefix, size_t parts, unsigned width, unsigned size, unsigned rounds)
+{
+    size_t setup = 1 + units(parts + 2, 8);
+    return rounds ? setup + prefix / 64 + rounds * blocks(prefix % 64 + width + size) : setup;
+}
+
+static size_t path_blocks(size_t preimage, unsigned size, unsigned depth, unsigned leaf)
+{
+    return depth * blocks(preimage) + leaf * blocks(preimage - size);
+}
+
+static size_t path_work(size_t logical_blocks, unsigned depth, unsigned leaf)
+{
+    return 1 + units(2 + depth, 8) + logical_blocks + depth + leaf;
+}
+
 static size_t total_length(const RsSpan *parts, size_t count)
 {
     size_t n = 0;
@@ -28,12 +49,11 @@ static bool hash_vector(Machine *m, Reader *r, unsigned dst)
     if (!rs_byte(r, &width) || width == 0 || width > 32 || !rs_segments(m, r, parts, &count))
         return false;
     size_t length = total_length(parts, count);
-    size_t cost = blocks(length);
-    if (length > 1024 || !debit(m, cost + units(count, 8)) ||
+    if (length > 1024 || !debit(m, vector_work(length, count)) ||
         !digest(m, RS_SHA256, parts, count, out))
         return false;
     ++m->result.hash_calls;
-    m->result.hash_blocks += (uint32_t)cost;
+    m->result.hash_blocks += (uint32_t)blocks(length);
     return rs_write_value(m, dst, (RsSpan){out, width});
 }
 
@@ -86,9 +106,7 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
         return false;
 
     unsigned rounds = end - (unsigned)start;
-    size_t work = 1 + units(count + 2, 8);
-    if (rounds) work += prefix / 64 + rounds * blocks(prefix % 64 + width + size);
-    if (!debit(m, work)) return false;
+    if (!debit(m, chain_work(prefix, count, width, size, rounds))) return false;
     if (!rounds) return rs_write_value(m, dst, state);
 
     bool ok = m->v->chain
@@ -121,9 +139,8 @@ static bool path(Machine *m, Reader *r, unsigned dst)
     if (node.len != size || !rs_take(&m->stream, depth * size, &siblings)) return false;
 
     size_t preimage = prefix.len + 2 * width + 2 * size;
-    size_t logical_blocks = depth * blocks(preimage) + leaf * blocks(preimage - size);
-    size_t work = 1 + units(2 + depth, 8) + logical_blocks + depth + leaf;
-    if (preimage > 1024 || !debit(m, work)) return false;
+    size_t logical_blocks = path_blocks(preimage, size, depth, leaf);
+    if (preimage > 1024 || !debit(m, path_work(logical_blocks, depth, leaf))) return false;
 
     uint8_t height_bytes[8] = {0}, address[8], out[32], current[32];
     RsSpan parts[5] = {prefix, {height_bytes, width}, {address, width}, node, {NULL, 0}};
