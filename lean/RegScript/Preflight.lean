@@ -94,7 +94,7 @@ def PreflightResult.ofScan : ScanResult → PreflightResult
   | .success => .marker
   | .program _ => .complete
 
-private def PreflightResult.continueWith : PreflightResult → PreflightResult → PreflightResult
+def PreflightResult.continueWith : PreflightResult → PreflightResult → PreflightResult
   | .malformed, _ => .malformed
   | .marker, _ => .marker
   | .complete, next => next
