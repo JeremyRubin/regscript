@@ -1,3 +1,4 @@
+#include "machine_frame.h"
 #include "../policy.c"
 
 #include <assert.h>
@@ -12,6 +13,9 @@ extern size_t nondet_size(void);
 extern unsigned nondet_unsigned(void);
 extern bool nondet_bool(void);
 
+extern Machine nondet_machine(void);
+
+static MachineFrame frame;
 static uint8_t oracle[9];
 static size_t length, watched;
 static unsigned destination;
@@ -19,7 +23,7 @@ static bool wrote, write_ok;
 
 bool rs_write_value(Machine *m, unsigned dst, RsSpan v)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!wrote && dst == destination && v.len == length);
     wrote = true;
     if (watched < length) assert(v.data[watched] == oracle[watched]);
@@ -47,7 +51,11 @@ int main(void)
     destination = nondet_unsigned();
     write_ok = nondet_bool();
     wrote = false;
-    Machine m;
+    Machine m = nondet_machine();
+    uint32_t work = m.result.remaining, spent = m.result.spent;
+    frame = observe_machine(&m);
     bool ok = put_word(&m, destination, bits);
     assert(wrote && ok == write_ok);
+    check_machine(frame);
+    assert(m.result.remaining == work && m.result.spent == spent);
 }
