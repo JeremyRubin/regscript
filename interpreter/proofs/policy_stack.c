@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
@@ -61,9 +61,11 @@ static void *order_memmove(void *dst, const void *src, size_t len)
 }
 #endif
 
+static MachineFrame frame;
+
 bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(r->pos == 0 && r->bytes.len == 1 && r->bytes.data[0] == selector);
     ++r->pos;
     *out = (RsSpan){input, input_len};
@@ -72,7 +74,7 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    (void)m;
+    assert(m == frame.machine);
     assert(!wrote && dst == destination && value.data == expected.data && value.len == expected.len);
     wrote = true;
     return write_ok;
@@ -145,14 +147,32 @@ int main(void)
         assert(old < main);
         previous = w->order[main - 1u - old];
     }
+    size_t li = nondet_size(), pi = nondet_size();
+    const size_t slots = RS_REGISTERS + RS_STACK_LIMIT;
+    __CPROVER_assume(li < slots && pi < slots * RS_VALUE_BYTES);
+    uint16_t old_len = w->length[li];
+    uint8_t old_payload = w->payload[pi];
+    size_t slot = RS_REGISTERS + id;
+    size_t start = slot * RS_VALUE_BYTES;
     Reader args = {{&selector, pop_alt ? 0u : 1u}, 0};
+    frame = observe_machine(&m);
     bool ok = rs_policy_op(&m, &args, CHECK_OP, destination);
     assert(wrote == (!push_alt && ready));
     assert(ok == (ready && (push_alt || write_ok)));
     if (ok) {
+        /* The handler checks each count and allocator field below, including
+           their unchanged values on the non-mutating paths. */
+        if (!FRAME_FIELD(frame, main_count) && !FRAME_FIELD(frame, alt_count) &&
+            !FRAME_FIELD(frame, used) && !FRAME_FIELD(frame, free_head))
+            check_machine(frame);
         assert(args.pos == args.bytes.len);
         assert(m.result.remaining == remaining - cost && m.result.spent == spent + cost);
         assert(m.main_count == main - remove && m.alt_count == alt + push_alt - pop_alt);
+        if (li != slot || (!remove && !push_alt && !pop_alt)) assert(w->length[li] == old_len);
+        if (!push_alt || pi < start || pi >= start + item_len) assert(w->payload[pi] == old_payload);
+        assert(w->resident_slots == slots && w->cell_width == RS_VALUE_BYTES);
+        assert(w->external == NULL && w->external_state == NULL && w->error == RS_WORKSPACE_OK);
+        assert(w->overflow == NULL && w->overflow_capacity == 0);
         if (push_alt) {
             assert(m.used == used + fresh && m.free_head == successor);
             assert(w->order[RS_STACK_LIMIT - 1 - alt] == id && w->length[RS_REGISTERS + id] == item_len);
