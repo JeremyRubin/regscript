@@ -17,8 +17,8 @@ structure State where
   limit : Nat
   frames : List Saved
 
-private def loops (fs : List Saved) := fs.countP (·.loop)
-private def ifs (fs : List Saved) := fs.countP (!·.loop)
+def loops (fs : List Saved) := fs.countP (·.loop)
+def ifs (fs : List Saved) := fs.countP (!·.loop)
 /-- The still-unscanned false arm, then everything after the enclosing IF
 or REPEAT. A zero-length interval contributes a completed scan. -/
 private def savedResult (wire : Bytes) (limit : Nat) : List Saved → PreflightResult
