@@ -7,12 +7,33 @@ import json
 from sample_common import DEMO, recorded_annex, signed_sample, vector
 
 from curves.curve_registry import P521, REGISTRY, SECP256K1
+from curves.fixture_signer import bip340
 from curves.run import compile_program, descriptor
 from fips205_spend import make_p2mr_transaction
-from register_vm import STACK_LEAF_VERSION
+from register_fips205 import byte, emit, static_repeat
+from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, policy_const, policy_op
 
 
 def samples():
+    secret = (3).to_bytes(32, "big")
+    prefix = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + policy_const(0, bip340.pubkey_gen(secret))
+
+    def verify_signature(reg):
+        return (emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, reg, 3)
+                + policy_op(PolicyOp.VERIFY, 0, 4))
+
+    loop = static_repeat(2, policy_op(PolicyOp.SIGSITE, 0, 0xff),
+                         emit(Op.READ, 2, 64), verify_signature(2))
+    restore = (policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1) + emit(Op.READ, 2, 64) + verify_signature(2)
+               + policy_op(PolicyOp.SIGSITE, 0, byte(9)) + emit(Op.READ, 5, 64) + verify_signature(5)
+               + policy_op(PolicyOp.SIGSITE, 0, 1) + verify_signature(2))
+    for name, code, sites in (("signature-sites", loop, (2, 7)), ("signature-site-restore", restore, (2, 9))):
+        program = prefix + code
+        tx = make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION)
+        stream = b"".join(bip340.schnorr_sign(tx.context.digest(program, site), secret, bytes(32))
+                          for site in sites)
+        yield name, signed_sample({}, program, stream, tx, None)
+
     # The policy tests generate fresh signing keys. Their public programs and
     # accepted witnesses are recorded so a Pages build only needs verification.
     for name, record in vector("register_policy_spends").items():

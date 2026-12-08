@@ -291,7 +291,7 @@ def host_contract_tests(vm):
                 self.assertTrue(execute(program, verifier))
 
         def test_sighash_cache_is_per_flag_and_site(self):
-            from register_fips205 import emit
+            from register_fips205 import byte, emit
             from register_vm import Op
 
             calls = []
@@ -305,11 +305,11 @@ def host_contract_tests(vm):
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.sighash = Sighash(sighash)
             reads = emit(Op.SIGHASH, 0, 0) + emit(Op.SIGHASH, 1, 1)
-            program = reads * 2 + policy_op(PolicyOp.SIGSITE, 0) + reads * 2
+            program = reads * 2 + policy_op(PolicyOp.SIGSITE, 0, byte(7)) + reads * 2
             for _ in range(2):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
-                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 8), (1, 8)])
+                self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 7), (1, 7)])
 
         def test_schnorr_failure_cannot_be_negated(self):
             program = policy_const(0, (3).to_bytes(66, "big")) + policy_const(1, bytes(132))

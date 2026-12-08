@@ -34,6 +34,8 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
+SIGSITE_SAVE = 0xfe
+SIGSITE_HERE = 0xff
 
 
 def indexed_byte(register):
@@ -85,7 +87,7 @@ _FIXED_OPERAND_BYTES = {
 _VECTOR_PREFIX_BYTES = {Op.HASH: 1, Op.JOIN: 0, Op.CHAIN: 4}
 _POLICY_EFFECT_BYTES = {
     **dict.fromkeys((PolicyOp.VERIFY, PolicyOp.TOALT, *TIMELOCK_MODES, *RESERVED_TIMELOCK_MODES), 1),
-    PolicyOp.SIGSITE: 0,
+    PolicyOp.SIGSITE: 1,
     PolicyOp.LOADCURVE: 0,  # Inline parameters or a CompactSize identifier.
 }
 _POLICY_OPERAND_BYTES = {
@@ -189,12 +191,26 @@ class _Reader:
         return self.span(yes_size), self.span(no_size)
 
 
-def _scan_success(code, start, end, repeat_depth=0, if_depth=0):
+@dataclass
+class _InstructionLayout:
+    offset: int
+    ordinals: tuple[int, ...]
+    next_index: int = 0
+    result: int = 0
+
+
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
+        offset = reader.pos
         header = reader.byte()
         op = header >> 4
+        if layout is not None:
+            if offset == layout.offset:
+                layout.result = layout.next_index
+            if op != Op.REPEAT:
+                layout.next_index += 1
         if op in (0x2, 0x8, 0xf) or 0x51 <= header <= 0x5f or header == 0xcf:
             return True
         if op in _FIXED_OPERAND_BYTES:
@@ -208,10 +224,16 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0):
         elif op == Op.REPEAT:
             if repeat_depth >= MAX_REPEAT_DEPTH:
                 raise ScriptFailure("repeat nesting limit exceeded")
-            reader.byte()  # Execution checks the count. Scan the body once.
+            count = reader.byte()  # Execution checks the count. Scan the body once.
             body = reader.span(reader.byte())
-            if _scan_success(code, *body, repeat_depth + 1, if_depth):
+            begin_index = layout.next_index if layout is not None else 0
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout):
                 return True
+            if layout is not None:
+                body_count = layout.next_index - begin_index
+                if body[0] <= layout.offset < body[1]:
+                    layout.result += body_count * layout.ordinals[repeat_depth]
+                layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
             if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
@@ -224,12 +246,15 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0):
                     return True
             elif kind == PolicyOp.CONST:
                 reader.skip(reader.size())
+            elif kind == PolicyOp.SIGSITE:
+                if reader.byte() == SIGSITE_SAVE:
+                    reader.skip(1)
             elif kind == PolicyOp.IF:
                 if if_depth >= MAX_IF_DEPTH:
                     raise ScriptFailure("conditional nesting limit exceeded")
                 reader.byte()  # Condition selector.
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -366,7 +391,7 @@ class _Machine:
         else:
             self.registers[dst] = result
 
-    def policy_value(self, kind, dst, reader, iteration, position):
+    def policy_value(self, kind, dst, reader, iteration):
         """Effect-only instructions return None; value instructions write dst."""
         def operand():
             return self.raw(reader.byte(), iteration)
@@ -458,11 +483,30 @@ class _Machine:
             self.stack_room()
             self.debit(_units(len(value), 8))
             self.altstack.append(value)
-        elif kind == PolicyOp.SIGSITE:
-            self.auth.select_site(position)
         else:
             raise ScriptFailure("unknown register policy instruction")
         return None
+
+    def signature_site(self, reader, position, ordinals):
+        selector = reader.byte()
+        if selector in (SIGSITE_HERE, SIGSITE_SAVE):
+            dst = reader.byte() if selector == SIGSITE_SAVE else None
+            if dst is not None and dst >= STACK_DEST:
+                raise ScriptFailure("invalid signature site destination")
+            code = reader.data
+            self.debit(_units(len(code), 8))
+            layout = _InstructionLayout(position, ordinals)
+            if _scan_success(code, 0, len(code), layout=layout) or layout.result >= 0xffffffff:
+                raise ScriptFailure("instruction index is unavailable")
+            if dst is not None:
+                self.write(dst, layout.result.to_bytes(4, "big"))
+            site = layout.result
+        else:
+            value = self.raw(selector, ordinals[-1] if ordinals else None)
+            if len(value) > 4:
+                raise ScriptFailure("oversized signature site")
+            site = int.from_bytes(value, "big")
+        self.auth.select_site(site)
 
     def index_hash(self, op, reader, iteration):
         kernel = reader.byte() if op == Op.MAP else None
@@ -503,7 +547,8 @@ class _Machine:
         self.blocks += result.blocks
         return result.values[0] if op == Op.PATH else result.values
 
-    def run(self, code, start, end, iteration=None, depth=0, if_depth=0):
+    def run(self, code, start, end, ordinals=(), if_depth=0):
+        iteration = ordinals[-1] if ordinals else None
         r = _Reader(code, start, end)
         while r.pos < r.end:
             self.debit(1)
@@ -525,9 +570,14 @@ class _Machine:
                         raise ScriptFailure("noncanonical register conditional")
                     yes, no = r.branches()
                     branch = yes if condition else no
-                    self.run(code, *branch, iteration, depth, if_depth + 1)
+                    self.run(code, *branch, ordinals, if_depth + 1)
                     continue
-                result = self.policy_value(kind, dst, r, iteration, position)
+                if kind == PolicyOp.SIGSITE:
+                    if dst:
+                        raise ScriptFailure("signature site requires destination zero")
+                    self.signature_site(r, position, ordinals)
+                    continue
+                result = self.policy_value(kind, dst, r, iteration)
                 if result is None:
                     continue
             elif op == Op.HASH:
@@ -567,12 +617,12 @@ class _Machine:
                 result = value.to_bytes(out, "big")
             elif op == Op.REPEAT:
                 count, length = r.byte(), r.byte()
-                if dst or depth >= MAX_REPEAT_DEPTH or count < 2 or not length:
+                if dst or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length:
                     raise ScriptFailure("invalid repeat")
                 self.debit(_units(length, 8))
                 body = r.span(length)
                 for i in range(count):
-                    self.run(code, *body, i, depth + 1, if_depth)
+                    self.run(code, *body, (*ordinals, i), if_depth)
                 continue
             elif op == Op.JOIN:
                 parts = self.segments(r, iteration)

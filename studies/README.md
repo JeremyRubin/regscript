@@ -17,7 +17,7 @@ fixture must be replayed using the rules under which it was created.
 | How does curve selection compare with field arithmetic in Script? | [Curve BIP and signed spends](../register-curves.md) · [Native measurements](custom-curve/README.md) · [Finney-384 arithmetic](finney384.md) |
 | Which signed programs need wide arithmetic, and what does conversion between Script numbers and wire bytes cost? | [Arithmetic use, matched multiplication costs and encoding alternatives](arithmetic/README.md) |
 | How do the same SHRINCS signatures compare under Register Script and GSR? | [SHRINCS application BIP](../shrincs-signatures.md) · [Matched two-leaf spends](gsr.md) |
-| Which GSR byte-string operations does Register Script use? | [Byte operations and work charges](../register-script.md#policy-instructions) |
+| Which GSR byte-string operations does Register Script use? | [Byte operations and work charges](../register-script.md#byte-strings-and-bitwise-operations) |
 
 ## Earlier compressed stack Script drafts
 

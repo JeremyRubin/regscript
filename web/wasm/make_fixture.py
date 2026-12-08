@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import lightning_samples
 import policy_samples
 import scan_samples
 import signature_samples
@@ -54,6 +55,8 @@ GROUPS = [
     ]),
     ("Timelocks, cosigners and recovery", [
         ("register-script", [
+            ("signature-sites", "Repeat · two signature sites", "One key signs twice. SIGSITE here gives each loop iteration its own digest."),
+            ("signature-site-restore", "Signature sites · save and restore", "Save the current site in a register, verify a signature at site 9, then restore the saved site and verify the first signature again."),
             ("fips-abs-height", "SLH-DSA · minimum block height", "Require an absolute height of at least 1 before checking SLH-DSA."),
             ("fips-abs-time", "SLH-DSA · minimum timestamp", "Require an absolute time of at least 1,700,000,000 before checking SLH-DSA."),
             ("wots-2-of-3", "Winternitz and two of three cosigners", "Require the height lock, a WOTS signature and exactly two valid Schnorr cosignatures."),
@@ -71,6 +74,15 @@ GROUPS = [
             ("p521-explicit", "P-521 · explicit parameters", "Load the full P-521 descriptor and pay the generic curve tariff."),
             ("secp256k1-explicit", "secp256k1 · explicit parameters", "Verify the explicit-domain spend using its descriptor and challenge rules."),
             ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
+        ]),
+    ]),
+    ("Lightning", [
+        ("web/editor/lightning", [
+            ("lightning-htlc-success", "Offered HTLC · payment preimage", "The receiver reveals the payment preimage and signs the claim."),
+            ("lightning-htlc-timeout", "Offered HTLC · timeout", "At lock time 900,000, both HTLC keys authorize payment to the delayed output."),
+            ("lightning-htlc-revocation", "Offered HTLC · revocation", "The revocation key claims the HTLC directly from a revoked commitment."),
+            ("lightning-delayed-sweep", "Timeout output · delayed sweep", "The sender signs a sweep with an input sequence of 144 blocks."),
+            ("lightning-timeout-penalty", "Timeout output · revocation", "The revocation key claims output zero of the signed timeout transaction without the 144-block delay."),
         ]),
     ]),
     ("Delegation", [
@@ -100,7 +112,7 @@ def write_json(path, data):
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     fixtures = {}
-    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples):
+    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples, lightning_samples.samples):
         for key, data in generate():
             assert key not in fixtures, key
             fixtures[key] = data

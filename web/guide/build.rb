@@ -22,7 +22,7 @@ class DraftGuide
   def build
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
-    (files + ['web/editor/reference.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
+    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
   end
 
   private

@@ -92,7 +92,7 @@ as in the historical verifier changes the public-key commitment.
 The 101-byte program measured above uses addressed `CHAIN` rounds.
 [GreatRSI builder][builder] ·
 [Schnorr model][schnorr] · [Upstream security assumptions][upstream] ·
-[Register instructions and limits](../register-script.md#base-instructions)
+[Register instructions and limits](../register-script.md#instructions)
 
 ## What the rest of the suite adds
 
@@ -144,7 +144,7 @@ such as `SHA256`, along with elliptic-curve point operations. Register
 `REPEAT` runs a bounded, multi-instruction body with an ordinal. These
 choices favor different programs even before choosing a tariff.
 [GSR restoration draft][restoration] · [GSR companion draft][companion] ·
-[Register instruction semantics](../register-script.md#base-instructions)
+[Register instruction semantics](../register-script.md#instructions)
 
 Bitcoin block capacity and validation time require a separate comparison.
 The GreatRSI interpreter omits the GSR variable-operation budget. The

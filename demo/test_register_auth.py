@@ -6,7 +6,7 @@ from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_auth import RegisterAuth
-from register_fips205 import emit
+from register_fips205 import byte, emit
 from register_policy import PolicyOp, TimelockMode
 from register_vm import Op, STACK_LEAF_VERSION, execute_register, policy_const, policy_op
 from script_vm import ScriptFailure
@@ -28,11 +28,11 @@ class RegisterAuthTest(unittest.TestCase):
         key, signature, message, valid = range(4)
         prefix = policy_op(PolicyOp.LOADCURVE, 0) + bytes((0, 0))  # secp256k1
         prefix += policy_const(key, bip340.pubkey_gen(secret)) + emit(Op.READ, signature, 64)
-        site = len(prefix)
+        site = 7
         for flag in (0, 1, 2, 3, 0x81, 0x82, 0x83):
             with self.subTest(flag=flag):
                 code = b"".join((
-                    prefix, policy_op(PolicyOp.SIGSITE, 0), emit(Op.SIGHASH, message, flag),
+                    prefix, policy_op(PolicyOp.SIGSITE, 0, byte(site)), emit(Op.SIGHASH, message, flag),
                     policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message),
                     policy_op(PolicyOp.VERIFY, 0, valid),
                 ))

@@ -29,10 +29,10 @@ test("published signature programs round-trip through named assembly", async () 
 test("structured conditional, signed arithmetic destinations and curve ID use the specified bytes", () => {
     const source = [
         "LOADCURVE secp256k1", "IF b1", "  MUL r1 stack r2 r3",
-        "ELSE", "  TIMELOCK REL_BLOCKS r5", "END", "SIGSITE",
+        "ELSE", "  TIMELOCK REL_BLOCKS r5", "END", "SIGSITE b0",
         "SIGHASH r7 SINGLE|ANYONECANPAY", "BIP340SCHNORR r4 r0 r3 r7", "VERIFY r4"
     ].join("\n");
-    const bytes = "b0230000b014110503b1200f0203b01205b01bd783b424000307b01304";
+    const bytes = "b0230000b014110503b1200f0203b01205b01b10d783b424000307b01304";
     assert.equal(encode(source), bytes);
     assert.equal(decode(bytes), source);
 });
@@ -66,10 +66,10 @@ test("accidental success markers and malformed assembly get source line diagnost
 
 test("byte offsets map to original source lines through both arms and counted loops", () => {
     const source = ["# program", "", "IF b1", "  REPEAT 3", "    READ r1 7", "  END",
-        "ELSE", "  # alternate", "  RAW 0x0001d200", "END", "SIGSITE", "# done"].join("\r\n");
+        "ELSE", "  # alternate", "  RAW 0x0001d200", "END", "SIGSITE b0", "# done"].join("\r\n");
     const {bytes, sourceLineAt} = assembleWithMap(source);
     assert.deepEqual(bytes, assemble(source));
-    const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11];
+    const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)), expected);
     for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
         assert.equal(sourceLineAt(invalid), null);
@@ -78,9 +78,21 @@ test("byte offsets map to original source lines through both arms and counted lo
 
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
     const yes = "00".repeat(253);
-    const source = ["IF r1", "RAW 0x" + yes, "ELSE", "RAW 0x", "SIGSITE", "END", "READ r0 16"].join("\n");
+    const source = ["IF r1", "RAW 0x" + yes, "ELSE", "RAW 0x", "SIGSITE b0", "END", "READ r0 16"].join("\n");
     const {bytes, sourceLineAt} = assembleWithMap(source);
     assert.deepEqual(bytes, assemble(source));
-    assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264].map(sourceLineAt),
-                     [1, 1, 2, 2, 5, 5, 7, 7, null]);
+    assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264, 265].map(sourceLineAt),
+                     [1, 1, 2, 2, 5, 5, 5, 7, 7, null]);
+});
+
+test("scalar, current and saved signature sites round-trip", () => {
+    const source = "REPEAT 2\n  SIGSITE here r1\n  SIGSITE r1\nEND";
+    assert.equal(encode(source), "500207b01bfe01b01b01");
+    assert.equal(decode(encode(source)), source);
+    assert.equal(encode("SIGSITE here"), "b01bff");
+    assert.equal(decode("b01bff"), "SIGSITE here");
+    assert.throws(() => assemble("SIGSITE here stack"), /Expected r0 through r14/);
+    assert.throws(() => decode("b01bfe"), /Truncated/);
+    assert.match(decode("b02a"), /RAW/);
+    assert.throws(() => assemble("SIGSITE"), /Missing site/);
 });

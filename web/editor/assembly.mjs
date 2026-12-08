@@ -32,7 +32,7 @@ for (const [number, name, fields] of [
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
-    [25, "TOALT", "src"], [27, "SIGSITE", ""], [28, "TIMELOCK ABS_TIME", "src"],
+    [25, "TOALT", "src"], [27, "SIGSITE", "site"], [28, "TIMELOCK ABS_TIME", "src"],
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
@@ -138,6 +138,11 @@ function encodeField(type, tokens, looping, out) {
     switch (type) {
     case "dest": out.push(register(token, true)); break;
     case "src": out.push(source(token, looping)); break;
+    case "site":
+        if (token.toLowerCase() !== "here") out.push(source(token, looping));
+        else if (tokens.more) out.push(254, register(tokens.take("register"), false));
+        else out.push(255);
+        break;
     case "immediate": out.push(integer(token)); break;
     case "readLength": out.push(integer(token, 1, 255)); break;
     case "digestWidth": out.push(integer(token, 1, 32)); break;
@@ -353,6 +358,13 @@ function decodeField(type, reader, loops, offset) {
     const value = type === "literal" ? reader.length() : reader.byte();
     switch (type) {
     case "src": return showSource(value, reader, loops);
+    case "site":
+        if (value === 254) {
+            const dst = reader.byte();
+            if (dst >= 15) reader.fail("SIGSITE here requires r0 through r14.");
+            return `here r${dst}`;
+        }
+        return value === 255 ? "here" : showSource(value, reader, loops);
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? "stack" : `r${value}`;

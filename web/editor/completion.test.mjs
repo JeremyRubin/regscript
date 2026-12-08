@@ -39,6 +39,10 @@ test("operand completions follow the instruction grammar", () => {
   assert.deepEqual(words(context("SIGHASH r3 all|¦")), ["ALL|ANYONECANPAY"]);
   assert.deepEqual(words(context("LOADCURVE P-¦")), ["P-521"]);
   assert.deepEqual(words(context("MUL r0 st¦")), ["stack"]);
+  assert.deepEqual(words(context("SIGSITE h¦")), ["here"]);
+  assert.deepEqual(words(context("SIGSITE here r3¦")), ["r3"]);
+  assert.deepEqual(words(context("SIGSITE here st¦")), []);
+  assert.equal(context("SIGSITE r3 ¦"), null);
   assert.equal(words(context("JOIN stack r0 pop:¦")).at(-1), "pop:63");
   assert.match(context("LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
   assert.match(context("READ r1 7¦").hint, /1 to 255/);

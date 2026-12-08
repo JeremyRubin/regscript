@@ -107,7 +107,7 @@ For a full eight-byte field at or above $2^{63}$ this would exceed the
 signed range. For the low word representing $-2$, arithmetic emits
 `82`. A protocol expecting the exact eight-byte word needs
 `ff ff ff ff ff ff ff fe`.
-[Arithmetic specification](../../register-script.md#policy-instructions)
+[Arithmetic specification](../../register-script.md#arithmetic-and-comparisons)
 
 **Add explicit conversions if applications need the boundary often.**
 A consistent pair would decode zero through eight big-endian bytes,
@@ -131,7 +131,7 @@ for zero. Using eight bytes instead would produce different roots and
 public keys unless the verifier explicitly re-encodes these indices.
 A design using fixed words must specify how small literals, stack
 indices, boolean results, the exact `IF` condition and minimal timelock
-amounts cross that boundary. [RING signing algorithm](../../layered-ring-signatures.md#specification) · [Policy encodings](../../register-script.md#policy-instructions)
+amounts cross that boundary. [RING signing algorithm](../../layered-ring-signatures.md#specification) · [Timelock encodings](../../register-script.md#timelocks)
 
 For a PQ-focused deployment, the 199-byte FIPS program supplies no
 reason to require a general multiplier. The strongest measured case
