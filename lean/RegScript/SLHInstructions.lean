@@ -105,3 +105,24 @@ theorem chain_wots (ctx : Context) (i : Nat) (st : Machine)
     omega
 
 end RegScript.VM
+
+namespace RegScript.SLH128s
+
+/-- The signature bytes at an authentication path consist of its
+consecutive siblings followed by the rest of the signature. -/
+theorem authPath_stream (sig : Bytes) (first height : Nat) :
+    sig.drop (16 * first) =
+      (authPath sig first height).flatten ++ sig.drop (16 * (first + height)) := by
+  induction height with
+  | zero => simp [authPath]
+  | succ n ih =>
+    rw [ih]
+    simp only [authPath, List.range_succ, List.map_append, List.flatten_append,
+      List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil,
+      List.append_assoc]
+    congr 1
+    have later : 16 * (first + (n+1)) = 16 * (first+n) + 16 := by omega
+    rw [later, ← List.drop_drop]
+    exact (List.take_append_drop ..).symm
+
+end RegScript.SLH128s
