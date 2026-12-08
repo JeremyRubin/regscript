@@ -18,6 +18,10 @@ const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
 const readFixture = async name => JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
 const examples = await readFixture("examples");
 
+const hashlock = await readFixture("hashlock");
+assert.ok(runner.run({program: assemble(hashlock.assembly), stream: hex(hashlock.streamHex)}).ok,
+  "the published playground hashlock accepts its witness");
+
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);

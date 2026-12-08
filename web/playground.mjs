@@ -209,11 +209,8 @@ async function loadExample(id) {
   draftLink.hidden = false;
   resultView("loading", "Loading…", "Reading the example.");
   try {
-    let data;
-    if (preset.kind === "local") {
-      data = {streamHex:"626974636f696e", assembly:"# Hash the seven-byte preimage from the stream.\nREAD r0 7\nHASH r1 32 r0\nVERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b"};
-    } else {
-      data = await loadJSON(`${id}.json`);
+    const data = await loadJSON(`${id}.json`);
+    if (preset.kind !== "local") {
       if (preset.kind === "transaction") {
         const {showDelegation} = await import("./delegation.mjs");
         if (request !== loading) return;

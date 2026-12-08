@@ -133,6 +133,13 @@ def build(directory):
             assert key not in fixtures, key
             fixtures[key] = data
     fixtures["delegation"] = delegation_vector()
+    write_json(directory / "hashlock.json", dict(
+        streamHex="626974636f696e",
+        assembly="# Hash the seven-byte preimage from the stream.\n"
+                 "READ r0 7\n"
+                 "HASH r1 32 r0\n"
+                 "VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b",
+    ))
     entries = [dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="An editable seven-byte preimage spending condition.")]
     for group, documents in GROUPS:
