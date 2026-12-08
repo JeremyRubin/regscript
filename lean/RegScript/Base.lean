@@ -33,7 +33,15 @@ def hashN (ctx : Context) (n : Nat) (bytes : Bytes) : Option Bytes := do
   guard (digest.length == 32)
   return digest.take n
 
-private def chain (ctx : Context) (iteration : Option Nat) (dst : Nat)
+/-- Apply the addressed hash at each successive step of a chain. -/
+def chainRounds (ctx : Context) (pre : Bytes) (width n first : Nat) :
+    Nat → Bytes → Option Bytes
+  | 0, value => some value
+  | rounds + 1, value => do
+    let next ← hashN ctx n (pre ++ bigEndian first width ++ value)
+    chainRounds ctx pre width n (first + 1) rounds next
+
+def chain (ctx : Context) (iteration : Option Nat) (dst : Nat)
     (stateSel startSel stop packed count : UInt8) (selectors : Bytes)
     (st : Machine) : Option Machine := do
   let state ← st.source iteration stateSel
@@ -51,12 +59,20 @@ private def chain (ctx : Context) (iteration : Option Nat) (dst : Nat)
   let work := if rounds == 0 then setup else
     setup + pre.length / 64 + rounds * blocks (pre.length % 64 + width + n)
   let st ← st.debit work
-  let mut value := state
-  for j in [first:stop.toNat] do
-    value ← hashN ctx n (pre ++ bigEndian j width ++ value)
+  let value ← chainRounds ctx pre width n first rounds state
   st.write dst value
 
-private def path (ctx : Context) (iteration : Option Nat) (dst : Nat)
+/-- Read one sibling per level, hashing the children in index order. -/
+def pathLevels (ctx : Context) (pre : Bytes) (width n level index : Nat) :
+    Nat → Bytes → Machine → Option (Bytes × Machine)
+  | 0, node, st => some (node, st)
+  | depth + 1, node, st => do
+    let (sibling, next) ← st.read n
+    let children := if index % 2 == 0 then node ++ sibling else sibling ++ node
+    let parent ← hashN ctx n (pre ++ bigEndian (level + 1) width ++ bigEndian (index / 2) width ++ children)
+    pathLevels ctx pre width n (level + 1) (index / 2) depth parent next
+
+def path (ctx : Context) (iteration : Option Nat) (dst : Nat)
     (prefixSel indexSel mode packed nodeSel : UInt8) (st : Machine) :
     Option Machine := do
   let pre ← st.source iteration prefixSel
@@ -75,18 +91,11 @@ private def path (ctx : Context) (iteration : Option Nat) (dst : Nat)
     let value ← st.source iteration nodeSel
     guard (value.length == n)
     pure (value, st)
-  let mut node ← if hashLeaf then
+  let node ← if hashLeaf then
     hashN ctx n (pre ++ bigEndian 0 width ++ bigEndian index width ++ initialNode)
     else pure initialNode
-  let mut addr := index
-  let mut state := st
-  for i in [0:depth] do
-    let (sibling, next) ← state.read n
-    let children := if addr % 2 == 0 then node ++ sibling else sibling ++ node
-    addr := addr / 2
-    node ← hashN ctx n (pre ++ bigEndian (i + 1) width ++ bigEndian addr width ++ children)
-    state := next
-  state.write dst node
+  let (root, final) ← pathLevels ctx pre width n 0 index depth node st
+  final.write dst root
 
 /-- Execute the operands of one base instruction after its dispatch debit.
 The caller handles structured control and policy instructions. -/
