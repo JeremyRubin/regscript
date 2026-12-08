@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/../../lean"
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+lake build +RegScript.CLiteralReceipt:c
+lake env lean --run ../interpreter/proofs/LiteralReceipt.lean > "$out/literal_receipt.h"
+
+cbmc --64 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
+    --unwinding-assertions --slice-formula --drop-unused-functions --dimacs \
+    --outfile "$out/formula.cnf" -I "$out" -I "$(lean --print-prefix)/include" \
+    ../interpreter/proofs/literal_receipt.c ../interpreter/verify.c \
+    ../interpreter/workspace.c ../interpreter/memory.c ../interpreter/values.c \
+    ../interpreter/policy.c ../interpreter/hash.c .lake/build/ir/RegScript/CLiteralReceipt.c
+
+solver="$(lean --print-prefix)/bin/cadical"
+status=0
+"$solver" -q --lrat --no-binary "$out/formula.cnf" "$out/proof.lrat" > "$out/solver.log" || status=$?
+if [ "$status" -ne 20 ]; then
+    echo "Expected an UNSAT certificate, solver exit $status" >&2
+    exit 1
+fi
+python3 ../interpreter/proofs/rup_to_lean.py "$out/formula.cnf" "$out/proof.lrat" "$out/Refutation.lean"
+lake env lean "$out/Refutation.lean"
