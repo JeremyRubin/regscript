@@ -1,6 +1,6 @@
 name = "regscript"
 version = "0.1.0"
-defaultTargets = ["RegScript.Encoding"]
+defaultTargets = ["RegScript", "RegScript.Tests"]
 
 [[lean_lib]]
 name = "RegScript"
