@@ -82,4 +82,37 @@ private def arithmetic (budget : Nat) := VM.evalLeaf
 #guard arithmetic 65 == some (.normal 0)
 #guard (arithmetic 64).isNone
 
+
+-- All seven BIP 341 hash types. Input 1 spends a P2MR output alongside an
+-- unrelated input. CompactSize uses its three-byte encoding for a 253-byte
+-- script in both a spent output and a transaction output.
+private def multiInput : Tx := { tx with
+  lockTime := 499999999
+  inputs := ⟨Vector.replicate 32 55, 0x02030405, ⟨0x123456789, List.replicate 253 0⟩,
+    0x43210001⟩ :: tx.inputs
+  outputs := ⟨100, List.replicate 253 0⟩ :: tx.outputs }
+
+private def inputOneDigest (t : UInt8) (transaction := multiInput) : Option Nat := do
+  let bs ← Host.sighash Hash.sha256 transaction 1 (Host.leafHash Hash.sha256 signedProgram)
+    none 0x12345678 t
+  return bs.foldl (fun n b => n * 256 + b.toNat) 0
+
+-- Reference digests calculated by demo/script_vm.py SighashContext.digest.
+#guard inputOneDigest 0x00 == some
+  0xca3778022e414b205906371130e0c4c54794ca0951e323d8d297aa8158b2c0fd
+#guard inputOneDigest 0x01 == some
+  0x5b2e66a1b1a79c9306bd5478f7aa537f91f629597dc423afb566de2e64d28395
+#guard inputOneDigest 0x02 == some
+  0x098b6541d490a1da578a2e3607ba243cae0649252fe5f84fa245eb846dd42fb7
+#guard inputOneDigest 0x03 == some
+  0xcaf200d941adb6f97c68cde756c5d3f240c6e448e43fc33a192d203f1b18b1a8
+#guard inputOneDigest 0x81 == some
+  0xd4a0a7b674178016e41287405620bc353c65a4ac31c170bb27f570d5a12433e0
+#guard inputOneDigest 0x82 == some
+  0xce2b68b7254a45da3167266a2774a8a62cc61b95f076d2a7713fd7e5df49209c
+#guard inputOneDigest 0x83 == some
+  0xc3ac49e927c72fd81b807ca3540b75486c9977e12f38e5fc8adaa718ca5aa61e
+#guard (inputOneDigest 3 { multiInput with outputs := tx.outputs }).isNone
+#guard (inputOneDigest 0x83 { multiInput with outputs := tx.outputs }).isNone
+
 end RegScript.Conformance
