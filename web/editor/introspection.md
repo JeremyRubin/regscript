@@ -1,9 +1,10 @@
-# Covenants in Register Script
+# Transaction introspection in Register Script
 
-A covenant constrains the transaction that spends a coin. A vault can
-require an intermediate output with a recovery path. A stateful contract
-can require the next output to carry its program and updated state.
-These examples run in the playground using the draft Register Script leaf.
+Transaction introspection lets a script check the transaction spending
+its coin. A vault can require an intermediate output with a recovery
+path. A stateful contract can require the next output to carry its program
+and updated state. These examples run in the playground using the draft
+Register Script leaf.
 
 ## Check the spending transaction
 
@@ -29,8 +30,8 @@ That hash covers the concatenated serialized outputs in order. Each output
 contains an eight-byte little-endian value, a CompactSize script length
 and the scriptPubKey. The examples fix version 2, locktime 0, one input
 at index zero and no annex. The previous-output hash covers exactly one
-outpoint. Their one-input policy lets them deduct a fixed 1,000-sat fee
-without having two covenant inputs count the same successor output.
+outpoint. Their one-input policy lets them deduct a fixed 1,000-sat fee and
+prevents two inputs from counting the same successor output.
 
 This is also the basis for a template check. A fixed payment can hash a
 script-committed output vector. BIP 119's `OP_CHECKTEMPLATEVERIFY`
@@ -44,14 +45,14 @@ Here the program reconstructs those fields for each spend.
 1. **Trigger.** The hot key signs a spend from the vault. The witness
    supplies the payout key, and the program inserts it into a withdrawal
    leaf template. It hashes that leaf with the existing recovery leaf and
-   requires the resulting P2MR output. [Run the trigger](../playground.html?example=covenant-vault-trigger)
+   requires the resulting P2MR output. [Run the trigger](../playground.html?example=introspection-vault-trigger)
 2. **Withdraw.** The withdrawal leaf requires a six-block relative lock
    and directs the pending funds to the payout chosen at trigger time.
    The playground checks the input sequence. Block validation enforces
-   the age of the pending output. [Run the withdrawal](../playground.html?example=covenant-vault-withdraw)
+   the age of the pending output. [Run the withdrawal](../playground.html?example=introspection-vault-withdraw)
 3. **Recover.** The same recovery leaf is available from the vault and
    the pending output. Anyone can use it to move the funds to the fixed
-   cold destination. [Run recovery from the pending output](../playground.html?example=covenant-vault-recover)
+   cold destination. [Run recovery from the pending output](../playground.html?example=introspection-vault-recover)
 
 **OP_VAULT comparison.** BIP 345's trigger replaces the active tapleaf and
 preserves its sibling paths. The usual construction places a relative lock
@@ -68,7 +69,7 @@ The other commits to the byte `29` (41) and always fails if executed. The
 program reconstructs the spent root from the witness's claimed counter and
 the executing leaf hash. It adds one, then requires the successor output to
 keep the same program leaf and commit to `2a` (42) in the state leaf. The
-digest comparison authenticates both roots. [Run the counter](../playground.html?example=covenant-matt-counter)
+digest comparison authenticates both roots. [Run the counter](../playground.html?example=introspection-matt-counter)
 
 **MATT comparison.** `OP_CHECKCONTRACTVERIFY` (CCV) opens old state and
 checks new state via tweaks to P2TR keys. It also has transaction-wide
@@ -91,7 +92,7 @@ the wire-order parent TXID. The program appends output index zero and
 uses the resulting outpoint in its reconstruction of the spending digest.
 This binds the old state to the actual parent. It requires the spending
 transaction to recreate output zero and write the incremented counter into
-output one. [Run the caboose](../playground.html?example=covenant-caboose-counter)
+output one. [Run the caboose](../playground.html?example=introspection-caboose-counter)
 
 **OP_CAT caboose comparison.** The original technique authenticates
 transaction data through a Schnorr signature trick with `OP_CAT`. Here the
@@ -157,7 +158,7 @@ the current input. The second binds the increment to output zero with
 the same taptree and preserves the input value. For the step from 41 to
 42 the argument is one byte, the script is 20 bytes and the depth-zero
 Taproot control block is 33 bytes. Four bytes of witness framing bring
-the total to 58 bytes for the covenant input. This estimate uses the
+the total to 58 bytes for the contract input. This estimate uses the
 script below, with any fee funding accounted for in a separate input.
 [BIP 443 input and output checks](https://bitcoin.org/bip/443/#examples)
 

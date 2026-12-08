@@ -1,4 +1,4 @@
-"""Assemble and replay the transaction-bound programs in the covenant guide."""
+"""Assemble and replay the transaction-bound programs in the introspection guide."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -16,7 +16,8 @@ FEE = 1_000
 DELAY = 6
 AMOUNT = 100_000
 SEQUENCE = 0xfffffffd
-FUNDING_OUTPOINT = sha256(b"Register Script covenant playground funding").digest() + bytes(4)
+# Fixed funding outpoint in wire order for the published fixtures.
+FUNDING_OUTPOINT = bytes.fromhex("b681c239d84d2080cb08d679281b511ed1394e9cb5dd38f579560741e625c0cd") + bytes(4)
 # Public fixture key. It represents the hot key that authorizes unvaulting.
 HOT_KEY = (9).to_bytes(32, "big")
 
@@ -180,7 +181,7 @@ VERIFY r10
     trigger_tx = spending_tx(trigger, (recovery_leaf,), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, pending))
     digest = trigger_tx.context.digest(trigger, 0xffffffff)
     signature = bip340.schnorr_sign(digest, HOT_KEY, bytes(32))
-    yield "covenant-vault-trigger", sample(trigger_source, trigger, trigger_tx,
+    yield "introspection-vault-trigger", sample(trigger_source, trigger, trigger_tx,
                                            input_opening(trigger, trigger_tx) + payout + signature)
 
     for name, source, program, sibling, key, sequence in (
@@ -189,7 +190,7 @@ VERIFY r10
     ):
         tx = spending_tx(program, (sibling,), output_zero(trigger_tx), AMOUNT - FEE,
                          txout(AMOUNT - 2 * FEE, b"\x51\x20" + key), sequence=sequence)
-        yield "covenant-vault-" + name, sample(source, program, tx, input_opening(program, tx))
+        yield "introspection-vault-" + name, sample(source, program, tx, input_opening(program, tx))
 
 
 def matt_counter():
@@ -253,5 +254,5 @@ HASH r5 32 r6 r2 r8 r3
 
 def samples():
     yield from vault()
-    yield "covenant-matt-counter", matt_counter()
-    yield "covenant-caboose-counter", caboose_counter()
+    yield "introspection-matt-counter", matt_counter()
+    yield "introspection-caboose-counter", caboose_counter()

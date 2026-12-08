@@ -22,7 +22,7 @@ class DraftGuide
   def build
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
-    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'web/editor/covenants.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
+    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'web/editor/introspection.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
   end
 
   private
@@ -127,7 +127,7 @@ class DraftGuide
       end
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
-    active = path.relative_path_from(@source).to_s == 'web/editor/covenants.md' ? 'covenants' : 'drafts'
+    active = path.relative_path_from(@source).to_s == 'web/editor/introspection.md' ? 'introspection' : 'drafts'
     write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw, active: active)
   end
 

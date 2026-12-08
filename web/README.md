@@ -1,8 +1,8 @@
 # Proposal website and WebAssembly playground
 
 The site includes an interactive P2MR proof diagram, a guide to all eleven
-draft BIPs, a browser editor for Register Script, a guide to vault and state
-covenants, and a Proving Safety tab with a signed key-hash safety theorem
+draft BIPs, a browser editor for Register Script, a guide to transaction
+introspection, and a Proving Safety tab with a signed key-hash safety theorem
 and an editable hashlock example.
 The build renders the specifications from the suite's Markdown and exports
 the signed examples from its reference vectors. All site assets use relative
@@ -52,14 +52,14 @@ The Lightning examples follow a signed HTLC from its commitment output
 through the timeout transaction and its delayed or revocation spend.
 [Lightning spending paths](editor/lightning.md)
 
-The covenant examples reconstruct the transaction digest to enforce a
+The introspection examples reconstruct the transaction digest to enforce a
 vault withdrawal and advance a counter using either a P2MR state leaf or
 an `OP_RETURN` caboose. The vault trigger uses a 529-byte program and
 775-byte input witness, compared with 41 and 211 bytes in the
 `OP_VAULT` test transaction. The RegScript caboose uses a 362-byte input
 witness and an extra 12-byte output, for 197 vB overall. The published
 `OP_CAT` signet counter is 309 vB.
-[All sizes, execution costs and comparison assumptions](editor/covenants.md#script-size-and-cost)
+[All sizes, execution costs and comparison assumptions](editor/introspection.md#script-size-and-cost)
 
 **Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the
@@ -111,9 +111,9 @@ the draft's signed policy tests, which generate fresh keys on each run.
 The Wasm tests compare the browser interpreter's counters with the
 Python reference and check the published scan outcomes. They also
 change signatures and commitments to check rejection and exercise all
-seven sighash modes. The covenant checks replay the vault and both counters
-and verify that the interpreter rejects early withdrawal, a redirected
-recovery and forged state.
+seven sighash modes. The introspection checks replay the vault and both
+counters and verify that the interpreter rejects early withdrawal, a
+redirected recovery and forged state.
 
 The public-key and legacy hash adapter is checked in as
 `web/wasm/crypto.mjs` with its upstream license. To reproduce that

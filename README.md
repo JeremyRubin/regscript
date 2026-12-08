@@ -18,7 +18,7 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 [Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
 [Build the site locally](web/README.md)
 
-## Covenant costs
+## Transaction introspection costs
 
 Each pair gives the revealed program size and complete input witness size
 in bytes. The RegScript costs come from the playground fixtures.
@@ -37,7 +37,7 @@ handling into the opcode and use secp256k1 tweaks. The CCV size is derived
 for state 41, with fees paid by a separate input when needed. The
 RegScript caboose uses a 12-byte `OP_RETURN` output. The signet `OP_CAT`
 example uses a 43-byte P2WSH output and one Schnorr check for introspection.
-[Execution costs and sizing assumptions](web/editor/covenants.md#script-size-and-cost) ·
+[Execution costs and sizing assumptions](web/editor/introspection.md#script-size-and-cost) ·
 [OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
 [BIP 443](https://bitcoin.org/bip/443/) ·
 [OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)
