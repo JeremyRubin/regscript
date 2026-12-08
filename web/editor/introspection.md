@@ -7,22 +7,23 @@ covers CTV's fields changes the comparison for the withdrawal itself.
 
 ## Script size and cost
 
-Each pair is **program bytes / complete input witness bytes**. The witness
-already includes the program and control block. The last column adds the
-two contract-input witnesses on the normal path through the vault. It
-excludes transaction outputs and any separate fee inputs.
+Each cell shows **program bytes + other witness bytes = total bytes**.
+Other witness bytes cover the arguments, control block and framing. The
+last column adds the trigger and withdrawal totals for the contract
+inputs alone. Transaction outputs and separate fee inputs add weight
+outside this comparison.
 
-| Vault design | Trigger | Delayed withdrawal | Recovery | Trigger + withdrawal witness |
+| Vault design | Trigger | Delayed withdrawal | Recovery | Trigger + withdrawal total |
 | --- | ---: | ---: | ---: | ---: |
-| RegScript today (`SIGHASH DEFAULT`) | 529 / 775 | 181 / 329 | 178 / 326 | 1,104 B |
-| Tapscript with proposed `OP_VAULT` and CTV | 41 / 211 | 37 / 105 | 34 / 103 | 316 B |
-| RegScript with `SIGHASH CTV` (sketch) | — | **40 / 77** | — | — |
-| RegScript with `ANYPREVOUTANYSCRIPT` (sketch) | — | 40 / 77 without an input-count check | — | — |
+| RegScript today (`SIGHASH DEFAULT`) | 529 + 246 = 775 | 181 + 148 = 329 | 178 + 148 = 326 | 710 + 394 = **1,104** |
+| Tapscript with proposed `OP_VAULT` and CTV | 41 + 170 = 211 | 37 + 68 = 105 | 34 + 69 = 103 | 78 + 238 = **316** |
+| RegScript with `SIGHASH CTV` (sketch) | — | 40 + 37 = **77** | — | — |
+| RegScript with `ANYPREVOUTANYSCRIPT` (sketch) | — | 40 + 37 = 77 before the input-count check | — | — |
 
 The sketches size the withdrawal leaf only. A full vault would also need
-its trigger to commit to the new leaf. P2MR's shorter control block is why
-the 40-byte CTV sketch has a smaller witness than the 37-byte Tapscript
-withdrawal. [Sizing details](introspection-notes.md#script-size-and-cost) ·
+its trigger to commit to the new leaf. P2MR's shorter control block gives
+the CTV sketch the smaller total even with a three-byte longer program.
+[Sizing details](introspection-notes.md#script-size-and-cost) ·
 [Published OP_VAULT transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9)
 
 ## What RegScript can do today
@@ -70,13 +71,12 @@ the vault's policy. [BIP 118](https://bitcoin.org/bip/118/) ·
 
 ## Two ways to carry state
 
-- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. It uses a 606-byte witness. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
+- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 606 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
 - **State in a caboose.** RegScript reads the old counter through the parent TXID and writes the new counter to `OP_RETURN`. The example is 197 vB. The published 309 vB `OP_CAT` example uses a P2WSH state output and a Schnorr check to bind the transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 
 ## The remaining cost is the trigger
 
-The CTV digest makes the fixed RegScript withdrawal **28 witness bytes
-smaller** than the published Tapscript withdrawal while keeping the
-one-input rule. To beat the combined witness size of Tapscript's trigger
-and withdrawal, a redesigned RegScript trigger would need to fit under
-**239 witness bytes**.
+With the program included, the CTV sketch saves **28 bytes** on the
+fixed withdrawal and keeps the one-input rule. To beat the published
+Tapscript pair, a redesigned RegScript trigger would need to fit its
+program and other witness in **under 239 bytes combined**.

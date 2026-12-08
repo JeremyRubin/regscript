@@ -20,23 +20,22 @@ WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io
 
 ## Transaction introspection costs
 
-Each pair gives the program size and complete input witness size in bytes.
-The witness includes the program. The template-digest sketches size the
-withdrawal leaf.
+Each cell shows **program bytes + other witness bytes = total bytes**.
+The template-digest sketches size the withdrawal leaf.
 
 | Spend | RegScript today | Tapscript comparison | RegScript with a template digest |
 | --- | ---: | --- | --- |
-| Vault trigger | 529 / 775 | 41 / 211 with `OP_VAULT` | — |
-| Delayed withdrawal | 181 / 329 | 37 / 105 with CSV and CTV | **40 / 77** with CTV, or with APOAS before an input-count check |
-| Vault recovery | 178 / 326 | 34 / 103 with `OP_VAULT_RECOVER` | — |
-| Counter with state in the output commitment | 490 / 606 | 20 / 58 for a single-leaf CCV counter | — |
-| Counter with state in a second output | 213 / 362 | 446 / 685 for the published `OP_CAT` caboose | — |
+| Vault trigger | 529 + 246 = 775 | 41 + 170 = 211 with `OP_VAULT` | — |
+| Delayed withdrawal | 181 + 148 = 329 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 178 + 148 = 326 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | — |
+| Counter with state in the output commitment | 490 + 116 = 606 | 20 + 38 = 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 213 + 149 = 362 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
 
-`SIGHASH CTV` would give the fixed withdrawal a smaller input witness
-than CSV and CTV in Tapscript. The complete trigger-and-withdraw path has
-1,104 witness bytes in the current RegScript fixture and 316 in the
-published Tapscript example, before any additional fee inputs. The new
-withdrawal needs a trigger that commits to its leaf.
+Including the program, the `SIGHASH CTV` sketch saves 28 bytes on the
+fixed withdrawal compared with CSV and CTV in Tapscript. The trigger and
+withdrawal programs and their other witness data total 1,104 bytes in
+the current RegScript fixture and 316 in the published Tapscript example.
+The new withdrawal needs a trigger that commits to its leaf.
 [Vault comparison and NOINPUT sketch](web/editor/introspection.md) ·
 [Execution costs and sizing assumptions](web/editor/introspection-notes.md#script-size-and-cost) ·
 [OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·

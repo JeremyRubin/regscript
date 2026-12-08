@@ -129,9 +129,10 @@ the value of the pending output. The caboose counter still needs an
 outpoint commitment to authenticate the parent transaction's state.
 
 With the existing two-byte `SIGHASH` encoding, either sketch would use a
-40-byte withdrawal program and a 77-byte input witness with its empty
-stream and depth-one control block. The current withdrawal fixture uses
-181 program bytes and a 329-byte witness. In the CTV sketch, committing
+40-byte withdrawal program and 37 other witness bytes for the empty stream,
+depth-one control block and framing, for 77 bytes combined. The current
+withdrawal fixture uses 181 program bytes and 148 other witness bytes,
+for 329 bytes combined. In the CTV sketch, committing
 to version 2 and sequence 6 already gives the six-block delay under
 BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 [BIP 68](https://bitcoin.org/bip/68/) ·
@@ -139,8 +140,8 @@ BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 
 ## Script size and cost
 
-**RegScript fixtures.** Program bytes are the revealed leaf. Witness
-bytes include the stream, leaf, control block and CompactSize framing.
+**RegScript fixtures.** The total adds the revealed program to the other
+witness bytes, which cover the stream, control block and CompactSize framing.
 The transaction size also counts the base inputs and outputs and the
 two-byte SegWit marker and flag. Instructions and work units are the
 playground's execution counters for these witnesses. Work units measure
@@ -148,43 +149,43 @@ the draft VM budget. Transaction weight measures block space and fees.
 [RegScript work accounting](../../register-script.md#work-accounting) ·
 [BIP 141 transaction weight](https://bips.dev/141/#transaction-size-calculations)
 
-| Spend | Program bytes | Witness bytes | Transaction weight / vB | Instructions executed | VM work units |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Vault trigger | 529 | 775 | 1,153 / 289 | 56 | 243 |
-| Delayed withdrawal | 181 | 329 | 707 / 177 | 25 | 105 |
-| Delayed withdrawal with CTV digest (sketch) | 40 | 77 | 455 / 114 | — | — |
-| Delayed withdrawal with APOAS (sketch, before input-count check) | 40 | 77 | 455 / 114 | — | — |
-| Vault recovery | 178 | 326 | 704 / 176 | 24 | 104 |
-| Counter with P2MR state leaf | 490 | 606 | 984 / 246 | 83 | 243 |
-| Counter with `OP_RETURN` caboose | 213 | 362 | 788 / 197 | 35 | 150 |
+| Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM work units |
+| --- | ---: | ---: | ---: | ---: |
+| Vault trigger | 529 + 246 = 775 | 1,153 / 289 | 56 | 243 |
+| Delayed withdrawal | 181 + 148 = 329 | 707 / 177 | 25 | 105 |
+| Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
+| Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
+| Vault recovery | 178 + 148 = 326 | 704 / 176 | 24 | 104 |
+| Counter with P2MR state leaf | 490 + 116 = 606 | 984 / 246 | 83 | 243 |
+| Counter with `OP_RETURN` caboose | 213 + 149 = 362 | 788 / 197 | 35 | 150 |
 
-In the RegScript counters, the caboose saves 244 witness bytes by
-reusing the contract script and checking one parent TXID. The P2MR
+In the RegScript counters, the caboose saves 244 bytes across the program
+and other witness by reusing the contract script and checking one parent TXID. The P2MR
 state leaf variant reconstructs two sorted Merkle roots. Adding the
 12-byte `OP_RETURN` output costs 48 weight units, so the caboose saves
 196 weight units overall for this transition.
 
 ### OP_VAULT and CTV
 
-| Published depth-one spend | Script bytes | Witness bytes | Encoded instructions |
-| --- | ---: | ---: | ---: |
-| `OP_VAULT` trigger | 41 | 211 | 6 |
-| Timelocked CTV withdrawal | 37 | 105 | 5 |
-| `OP_VAULT_RECOVER` | 34 | 103 | 2 |
+| Published depth-one spend | Program + other witness = total bytes | Encoded instructions |
+| --- | ---: | ---: |
+| `OP_VAULT` trigger | 41 + 170 = 211 | 6 |
+| Timelocked CTV withdrawal | 37 + 68 = 105 | 5 |
+| `OP_VAULT_RECOVER` | 34 + 69 = 103 | 2 |
 
 The CTV sketch saves 32 bytes in the depth-one P2MR control block and
 spends four of those bytes on a three-byte longer program and the empty
-stream's length prefix. That leaves a 28-byte witness saving relative to
-the Tapscript withdrawal.
+stream's length prefix. That saves 28 bytes overall relative to the
+Tapscript withdrawal.
 
-These witness sizes include item counts and length prefixes in the
+These totals include item counts and length prefixes in the
 published transactions. The trigger uses one Schnorr check in both
 implementations. The 529-byte RegScript trigger also carries 146 bytes
 of the withdrawal program as a literal so it can construct the next
 leaf at spend time. `OP_VAULT` builds the leaf, verifies the updated
 Taproot key and accounts for the vault value inside the opcode. The
 BIP 345 trigger and recovery preserve the vault input value, so their
-fee inputs or anchors can add weight beyond the witness shown here.
+fee inputs or anchors can add weight beyond the contract-input totals.
 The proposal also supports partial withdrawals, revaulting and batching.
 The RegScript fixture moves the full amount less a fixed fee.
 [BIP 345](https://bitcoin.org/bip/345/) ·
@@ -197,9 +198,9 @@ A BIP 443 counter can put one leaf under the special NUMS key and use
 the current input. The second binds the increment to output zero with
 the same taptree and preserves the input value. For the step from 41 to
 42 the argument is one byte, the script is 20 bytes and the depth-zero
-Taproot control block is 33 bytes. Four bytes of witness framing bring
-the total to 58 bytes for the contract input. This estimate uses the
-script below, with any fee funding accounted for in a separate input.
+Taproot control block is 33 bytes. With four bytes of framing, the
+20-byte program and 38 other witness bytes total 58 bytes. Any fee
+funding for the script below comes from a separate input.
 [BIP 443 input and output checks](https://bitcoin.org/bip/443/#examples)
 
 ```text
@@ -219,9 +220,9 @@ draft leaves its sigops budget unspecified.
 
 ### Published OP_CAT caboose
 
-The Wildlife Sanctuary signet increment has a 446-byte tapscript, a
-685-byte input witness and a 309 vB transaction. Its tapscript encodes
-265 instructions, including 53 `OP_CAT` instructions and one
+The Wildlife Sanctuary signet increment has a 446-byte program and 239
+other witness bytes, for 685 bytes combined in a 309 vB transaction.
+Its tapscript encodes 265 instructions, including 53 `OP_CAT` instructions and one
 `OP_CHECKSIGVERIFY`. Those counts include pushes and both branches of
 conditionals. The Schnorr check binds the reconstructed transaction
 digest. The state uses a 43-byte P2WSH output with 330 sats and room for
