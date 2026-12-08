@@ -48,6 +48,60 @@ const reasons = [
   "The browser host could not allocate or frame this input.",
 ];
 
+// Fixed wasm32 layout of Snapshot in debug.c, followed by 21 borrowed spans.
+function readSnapshot(vm, memory) {
+  const address = vm.play_snapshot();
+  const words = new Uint32Array(memory.buffer, address, 13);
+  const [stage, offset, previousOffset, step, spent, remaining, dispatches, hashCalls, hashBlocks,
+    streamOffset, mainDepth, altDepth, ordinal] = words;
+  const spans = new Uint32Array(memory.buffer, address + words.byteLength, 2 * (15 + 3 + 3));
+  function values(first, count) {
+    return Array.from({length: count}, (_, i) => {
+      const index = 2 * (first + i);
+      const [start, length] = spans.subarray(index, index + 2);
+      return Array.from(memory.subarray(start, start + length), b => b.toString(16).padStart(2, "0")).join("");
+    });
+  }
+  const nullable = value => value === 0xffffffff ? null : value;
+  const phase = ["entry", "scan", "execute", "exit", "execute"][stage];
+  return {phase, paused: stage === 4, offset: nullable(offset), previousOffset: nullable(previousOffset),
+    step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset, mainDepth, altDepth,
+    ordinal: nullable(ordinal), registers: stage >= 3 ? values(0, 15) : [],
+    mainTop: values(15, Math.min(3, mainDepth)), altTop: values(18, Math.min(3, altDepth))};
+}
+
+function debugBoundary(execute, read, target, witnessBytes, streamLength) {
+  const status = execute(target);
+  let point = read();
+  let state = "rejected", reason = reasons[status];
+  if (point.paused) {
+    state = "paused";
+    reason = "";
+  } else if (status === 1) {
+    state = point.phase === "scan" ? "reserved" : "accepted";
+  } else if (point.phase === "execute") {
+    // A rejected operation can have partially consumed operands. Replaying
+    // to its starting boundary reconstructs coherent pre-instruction values.
+    execute(point.step);
+    point = read();
+    if (!point.paused) throw new Error("Could not reproduce the failing instruction boundary.");
+    ++point.step;
+    if (status === 0) reason = "The highlighted instruction failed. Values are shown before the attempt.";
+  } else if (point.phase === "exit") {
+    const pending = [];
+    if (point.streamOffset !== streamLength) pending.push("unread witness bytes");
+    if (point.mainDepth) pending.push("values on the main stack");
+    if (point.altDepth) pending.push("values on the alternate stack");
+    if (pending.length) reason = "Program ended with " + pending.join(" and ") + ".";
+  } else if (point.phase === "scan") {
+    reason = "The structural scan rejected the encoding before execution.";
+  } else if (status === 0) {
+    reason = "The witness failed entry checks before execution.";
+  }
+  delete point.paused;
+  return {...point, state, reason, witnessBytes};
+}
+
 export async function createRunner({wasmBytes} = {}) {
   if (wasmBytes === undefined) {
     const response = await fetch(new URL("./register.wasm", import.meta.url));
@@ -60,7 +114,7 @@ export async function createRunner({wasmBytes} = {}) {
   const vm = instance.exports;
   memory = new Uint8Array(vm.memory.buffer);
 
-  function run({program, stream, context}) {
+  function verify({program, stream, context}, step) {
     if (!(program instanceof Uint8Array) || !(stream instanceof Uint8Array))
       throw new Error("Program and stream must be byte arrays.");
     const isSynthetic = context == null;
@@ -90,17 +144,24 @@ export async function createRunner({wasmBytes} = {}) {
       memory.set(bytes, offset);
       offset += bytes.length;
     }
+    const witness = fields.slice(0, annex.length ? 4 : 3);
+    const witnessBytes = 1 + witness.reduce((sum, bytes) => sum + compactWidth(bytes.length) + bytes.length, 0);
+    if (step !== undefined) {
+      const execute = stop => vm.play_debug(version, lockTime, sequence, isSynthetic, stop);
+      const target = step === "end" ? 0x7fffffff : step;
+      if (!Number.isInteger(target) || target < 0 || target > 0x7fffffff)
+        throw new Error("Debug step must be a nonnegative 31-bit integer or end.");
+      return debugBoundary(execute, () => readSnapshot(vm, memory), target, witnessBytes, stream.length);
+    }
     const status = vm.play_run(version, lockTime, sequence, isSynthetic);
     const ok = status === 1;
     const counters = new DataView(vm.memory.buffer, vm.play_result(), 20);
     const [spent, remaining, dispatches, hashCalls, hashBlocks] =
       Array.from({length: 5}, (_, i) => ok ? counters.getUint32(i * 4, true) : 0);
-    const witness = fields.slice(0, annex.length ? 4 : 3);
-    const witnessBytes = 1 + witness.reduce((sum, bytes) => sum + compactWidth(bytes.length) + bytes.length, 0);
     // An ordinary nonempty program dispatches at least one instruction.
     const successMarker = ok && program.length !== 0 && dispatches === 0;
     return {ok, reason: reasons[status], spent, remaining, dispatches, hashCalls, hashBlocks,
             witnessBytes, successMarker};
   }
-  return {run};
+  return {run: input => verify(input), debug: (input, step = 0) => verify(input, step)};
 }

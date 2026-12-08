@@ -11,10 +11,10 @@ if ! "$cc" --print-targets | grep -q 'wasm32'; then
     fi
 fi
 mkdir -p "$(dirname -- "$out")"
-"$cc" --target=wasm32-unknown-unknown -std=c11 -Oz -ffreestanding -fno-builtin \
+"$cc" --target=wasm32-unknown-unknown -std=c11 -DRS_STEP_DEBUG -Oz -ffreestanding -fno-builtin \
     -Wall -Wextra -Wpedantic -Werror -nostdlib -I"$src/include" -I"$core" \
-    "$src/bridge.c" "$src/sha256.c" "$src/freestanding.c" \
+    "$src/bridge.c" "$src/debug.c" "$src/sha256.c" "$src/freestanding.c" \
     "$core/verify.c" "$core/workspace.c" "$core/memory.c" "$core/values.c" \
     "$core/policy.c" "$core/hash.c" -Wl,--no-entry -Wl,--strip-all \
     -Wl,--export-memory -Wl,--export=play_run -Wl,--export=play_result \
-    -Wl,--export=play_input -Wl,--export=play_lengths -o "$out"
+    -Wl,--export=play_debug -Wl,--export=play_snapshot -Wl,--export=play_input -Wl,--export=play_lengths -o "$out"

@@ -149,8 +149,12 @@ static bool schnorr(void *user, const RsCurve *c, RsSpan pk, RsSpan sig, RsSpan 
     return true;
 }
 
-unsigned play_run(uint32_t version, uint32_t lock_time, uint32_t sequence, bool synthetic)
+void play_debug_start(int32_t stop);
+
+static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, bool synthetic,
+                       int32_t stop)
 {
+    play_debug_start(stop);
     Tx tx = {.synthetic = synthetic, .version = version, .lock_time = lock_time, .sequence = sequence};
     size_t used = 0;
     for (size_t i = 0; i < FIELDS; ++i) {
@@ -167,4 +171,15 @@ unsigned play_run(uint32_t version, uint32_t lock_time, uint32_t sequence, bool 
         .domain = no_domain, .schnorr = schnorr};
     if (rs_verify(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3, &result)) return ACCEPTED;
     return tx.error ? tx.error : REJECTED;
+}
+
+unsigned play_run(uint32_t version, uint32_t lock_time, uint32_t sequence, bool synthetic)
+{
+    return verify(version, lock_time, sequence, synthetic, -1);
+}
+
+unsigned play_debug(uint32_t version, uint32_t lock_time, uint32_t sequence, bool synthetic,
+                    int32_t stop)
+{
+    return verify(version, lock_time, sequence, synthetic, stop);
 }

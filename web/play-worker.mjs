@@ -1,9 +1,15 @@
 import {createRunner} from "./wasm/runtime.mjs";
 
-self.onmessage = async event => {
+const runner = createRunner();
+let input;
+
+self.onmessage = async ({data}) => {
   try {
-    const vm = await createRunner();
-    self.postMessage({result: vm.run(event.data)});
+    const vm = await runner;
+    if (data.program !== undefined) input = {program: data.program, stream: data.stream, context: data.context};
+    if (!input) throw new Error("Load a program before stepping.");
+    if (data.step !== undefined) self.postMessage({debug: vm.debug(input, data.step)});
+    else self.postMessage({result: vm.run(input)});
   } catch (error) {
     self.postMessage({error: error.message});
   }

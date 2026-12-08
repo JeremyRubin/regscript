@@ -42,6 +42,13 @@ typedef struct {
     RsCurve curve;
 } Machine;
 
+#ifdef RS_STEP_DEBUG
+/* The playground can stop immediately before an instruction. Returning true
+ * interrupts this replay; rs_verify still performs its ordinary cleanup. */
+bool rs_debug_before(const Machine *m, bool scan, uint32_t offset);
+void rs_debug_exit(const Machine *m);
+#endif
+
 /* Called for values larger than the workspace's inline cell width. */
 struct RsExternalCells {
     bool (*fetch)(Machine *, const uint8_t *handle, size_t length, RsSpan *out);

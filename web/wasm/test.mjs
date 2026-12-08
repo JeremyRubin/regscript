@@ -6,6 +6,10 @@ import {createRunner} from "./runtime.mjs";
 
 const directory = process.argv[2];
 const wasmBytes = await readFile(join(directory, "register.wasm"));
+const {instance: abi} = await WebAssembly.instantiate(wasmBytes, {
+  crypto: {legacy_hash() {}, registered_schnorr() {}},
+});
+assert.equal(abi.exports.play_run.length, 4, "existing browser callers use the four-argument verifier");
 const runner = await createRunner({wasmBytes});
 const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
 
@@ -19,6 +23,17 @@ for (const name of ["fips", "ring", "wct", "p521", "secp256k1"]) {
   for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
     assert.equal(result[field], fixture.expected[field], name + " " + field);
   assert.equal(result.successMarker, false);
+  const finished = runner.debug({program, stream, context: fixture.context}, "end");
+  assert.equal(finished.state, "accepted");
+  assert.equal(finished.phase, "exit");
+  assert.equal(finished.step, result.dispatches);
+  for (const field of ["spent", "remaining", "dispatches", "hashCalls", "hashBlocks", "witnessBytes"])
+    assert.equal(finished[field], result[field]);
+  const forged = runner.debug({program: hex("f0"), stream, context: fixture.context}, 0);
+  assert.equal(forged.phase, "entry");
+  assert.equal(forged.state, "rejected");
+  assert.deepEqual(forged.registers, []);
+  assert.equal(forged.offset, null);
   assert.equal(execute({program: hex("f0")}).ok, false, "authenticate before success scan");
   assert.equal(execute({context: {...fixture.context, sequence: 0}}).ok, false, "sighash binds tx");
   if (name === "p521" || name === "secp256k1") {
@@ -69,3 +84,74 @@ for (const [flag, digest] of sighashes) {
   assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
 console.log("WASM verified all five signed fixtures and matched all native counters.");
+
+// Each step is a boundary in actual execution. Repeated loop body visits
+// have the same byte offset but distinct ordinals, stream positions and data.
+function debug(program, stream, step) {
+  return runner.debug({program: hex(program), stream: hex(stream)}, step);
+}
+const loop = "5002020f01b01911b00000b01a";
+const start = debug(loop, "abcd", 0);
+assert.equal(start.state, "paused");
+assert.equal(start.offset, 0);
+assert.equal(start.previousOffset, null);
+assert.equal(start.spent, 0);
+assert.deepEqual(start.registers, Array(15).fill(""));
+const first = debug(loop, "abcd", 1);
+assert.equal(first.offset, 3);
+assert.equal(first.ordinal, 0);
+const second = debug(loop, "abcd", 2);
+assert.equal(second.offset, 3);
+assert.equal(second.previousOffset, 3);
+assert.equal(second.ordinal, 1);
+assert.equal(second.streamOffset, 1);
+assert.deepEqual(second.mainTop, ["ab"]);
+const lastRead = debug(loop, "abcd", 3);
+assert.deepEqual(lastRead.mainTop, ["cd", "ab"]);
+assert.equal(lastRead.ordinal, null);
+const moved = debug(loop, "abcd", 4);
+assert.equal(moved.altDepth, 1);
+assert.deepEqual(moved.altTop, ["01"]);
+assert.deepEqual(debug(loop, "abcd", 2), second);
+const unclean = debug(loop, "abcd", "end");
+assert.equal(unclean.state, "rejected");
+assert.equal(unclean.phase, "exit");
+assert.equal(unclean.offset, null);
+assert.equal(unclean.mainDepth, 2);
+assert.match(unclean.reason, /main stack/);
+
+const failedRead = debug("00010001", "ab", "end");
+assert.equal(failedRead.state, "rejected");
+assert.equal(failedRead.phase, "execute");
+assert.equal(failedRead.step, 2);
+assert.equal(failedRead.offset, 2);
+assert.equal(failedRead.previousOffset, 0);
+const beforeRead = debug("00010001", "ab", failedRead.step - 1);
+assert.equal(beforeRead.state, "paused");
+assert.equal(beforeRead.offset, failedRead.offset);
+assert.equal(beforeRead.spent, failedRead.spent);
+assert.equal(beforeRead.streamOffset, failedRead.streamOffset);
+assert.equal(failedRead.registers[0], "ab");
+assert.equal(debug("0001", "ab", 1).state, "accepted");
+assert.equal(debug("0001", "ab", 1).previousOffset, 0);
+assert.match(debug("", "ab", "end").reason, /unread witness/);
+
+// An unchosen IF arm is structurally scanned; its ordinary instructions
+// do not appear as executable steps. Reserved success still precedes execution.
+const conditional = "b01420020200010001";
+assert.equal(debug(conditional, "cd", 1).offset, 7);
+assert.equal(debug(conditional, "cd", 2).registers[0], "cd");
+const marker = debug("b014200100f0", "", 0);
+assert.equal(marker.state, "reserved");
+assert.equal(marker.phase, "scan");
+assert.equal(marker.offset, 5);
+assert.equal(marker.step, 0);
+assert.deepEqual(marker.registers, []);
+const malformed = debug("0001b0", "ab", 0);
+assert.equal(malformed.phase, "scan");
+assert.equal(malformed.state, "rejected");
+assert.equal(malformed.offset, 2);
+assert.equal(malformed.dispatches, 0);
+assert.equal(debug("", "", 0).state, "accepted");
+assert.equal(local("0001", "ab").ok, true);
+console.log("WASM debug boundaries matched execution, control flow, final checks and failure state.");

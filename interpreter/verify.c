@@ -88,7 +88,12 @@ static Outcome walk(Machine *m, RsSpan program, bool scan)
     Reader r = {program, 0};
     for (;;) {
         if (r.pos == r.bytes.len) {
-            if (!depth) return COMPLETE;
+            if (!depth) {
+#ifdef RS_STEP_DEBUG
+                if (!scan) rs_debug_exit(m);
+#endif
+                return COMPLETE;
+            }
             Frame *f = &frames[depth - 1];
             if (f->visits_left) {
                 if (--f->visits_left) {
@@ -109,6 +114,9 @@ static Outcome walk(Machine *m, RsSpan program, bool scan)
             --depth;
             continue;
         }
+#ifdef RS_STEP_DEBUG
+        if (rs_debug_before(m, scan, (uint32_t)r.pos)) return INVALID;
+#endif
         uint8_t header = r.bytes.data[r.pos++];
         unsigned op = header >> 4, dst = header & 15;
         if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
