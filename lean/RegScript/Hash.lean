@@ -38,6 +38,24 @@ private def words (little : Bool) (bytes : Array UInt8) (offset : Nat) : Array U
       value := value ||| (bytes[offset + 4 * i + j]!.toUInt32 <<< UInt32.ofNat shift)
     return value
 
+private def readWord (little : Bool) (bytes : Array UInt8) (pos : Nat) : UInt32 :=
+  let a := bytes[pos]!.toUInt32
+  let b := bytes[pos + 1]!.toUInt32
+  let c := bytes[pos + 2]!.toUInt32
+  let d := bytes[pos + 3]!.toUInt32
+  if little then a ||| (b <<< 8) ||| (c <<< 16) ||| (d <<< 24)
+  else (a <<< 24) ||| (b <<< 16) ||| (c <<< 8) ||| d
+
+private def readWords (little : Bool) (bytes : Array UInt8) (offset : Nat) : Array UInt32 :=
+  (List.range 16).toArray.map fun i => readWord little bytes (offset + 4 * i)
+
+@[csimp] private theorem words_eq_readWords : words = readWords := by
+  funext little bytes offset
+  unfold words readWords
+  congr 1
+  funext i
+  cases little <;> simp [readWord, Std.Legacy.Range.size, List.range']
+
 private def compressAll {State : Type} (little : Bool) (input : Bytes)
     (initial : State) (compress : State → Array UInt32 → State) : State := Id.run do
   let bytes := padded little input
