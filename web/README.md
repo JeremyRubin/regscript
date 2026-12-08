@@ -54,8 +54,8 @@ through the timeout transaction and its delayed or revocation spend.
 
 The introspection examples enforce a vault and advance a counter using
 either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
-the full vault path and shows what a CTV or NOINPUT digest could save on
-the withdrawal. [Vault and counter comparison](editor/introspection.md)
+the full vault path and sizes the trigger and withdrawal for hypothetical
+CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 
 **Assembly** is editable. **Bytecode** shows the exact hex that
 the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the

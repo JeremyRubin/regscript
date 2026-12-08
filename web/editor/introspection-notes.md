@@ -138,6 +138,44 @@ BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 [BIP 68](https://bitcoin.org/bip/68/) ·
 [Run the current withdrawal](../playground.html?example=introspection-vault-withdraw)
 
+### Sizing the trigger and recovery
+
+The redesigned triggers keep the current trigger's `DEFAULT` checks,
+hot-key signature and recovery sibling. They replace the 202-byte block
+that constructs the withdrawal leaf. The new block starts with the pending
+value in `r6` and the fee in `r7`. It subtracts the second fee, requires
+a positive payout and hashes the serialized payout chosen by the hot key.
+[Current trigger source](../wasm/introspection_samples.py)
+
+```text
+READ r10 32
+LT r8 r7 r6
+VERIFY r8
+SUB r8 r6 r7
+JOIN r8 r8 z8
+SLICE r8 bytes r8 0 8 8
+CONST r9 0x225120
+HASH r8 32 r8 r9 r10
+```
+
+The trigger uses that output hash to calculate the CTV or APOAS digest
+above. It hashes the encoded leaf prefix and the digest together under
+`TapLeaf`, then checks the pending output with the existing remainder of
+the trigger. The replacement encodes to 130 bytes for CTV and 158 for
+APOAS. The Python and Wasm verifiers both accepted the resulting trigger
+and recovery spends. For sizing, the trigger commits to the future
+two-byte `SIGHASH` instruction as data. The playback exercises today's
+`DEFAULT` rules on the trigger and recovery paths.
+
+The same recovery leaf can compute the cold payout from the actual spent
+amount. Its 148 other witness bytes open the new pending outpoint and
+control path. With a fixed funded amount, a separate recovery design
+could use just `SIGHASH CTV` and `VERIFY_EQUAL`, for a 37-byte program
+and 37 other witness bytes at depth one. The original vault and pending
+output require different exact payout templates because the trigger
+deducts a fee. A fixed payout also leaves any excess funded value to
+the transaction fee in this one-input, one-output design.
+
 ## Script size and cost
 
 **RegScript fixtures.** The total adds the revealed program to the other
@@ -152,6 +190,8 @@ the draft VM budget. Transaction weight measures block space and fees.
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM work units |
 | --- | ---: | ---: | ---: | ---: |
 | Vault trigger | 529 + 246 = 775 | 1,153 / 289 | 56 | 243 |
+| Trigger constructing CTV withdrawal | 457 + 246 = 703 | 1,081 / 271 | 67 | 258 |
+| Trigger constructing APOAS withdrawal | 485 + 246 = 731 | 1,109 / 278 | 66 | 257 |
 | Delayed withdrawal | 181 + 148 = 329 | 707 / 177 | 25 | 105 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |

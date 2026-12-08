@@ -17,12 +17,13 @@ outside this comparison.
 | --- | ---: | ---: | ---: | ---: |
 | RegScript today (`SIGHASH DEFAULT`) | 529 + 246 = 775 | 181 + 148 = 329 | 178 + 148 = 326 | 710 + 394 = **1,104** |
 | Tapscript with proposed `OP_VAULT` and CTV | 41 + 170 = 211 | 37 + 68 = 105 | 34 + 69 = 103 | 78 + 238 = **316** |
-| RegScript with `SIGHASH CTV` (sketch) | — | 40 + 37 = **77** | — | — |
-| RegScript with `ANYPREVOUTANYSCRIPT` (sketch) | — | 40 + 37 = 77 before the input-count check | — | — |
+| RegScript with `SIGHASH CTV` withdrawal | 457 + 246 = 703 | 40 + 37 = **77** | 178 + 148 = 326, same leaf | 497 + 283 = **780** |
+| RegScript with `ANYPREVOUTANYSCRIPT` withdrawal | 485 + 246 = 731 | 40 + 37 = 77 before the input-count check | 178 + 148 = 326, same leaf | 525 + 283 = 808 before the input-count check |
 
-The sketches size the withdrawal leaf only. A full vault would also need
-its trigger to commit to the new leaf. P2MR's shorter control block gives
-the CTV sketch the smaller total even with a three-byte longer program.
+The last two rows size redesigned triggers and hypothetical withdrawal
+modes. The triggers build the shorter leaf and still use `DEFAULT` to
+check the pending output's amount and script. P2MR's shorter control
+block gives the CTV withdrawal a smaller total than Tapscript's.
 [Sizing details](introspection-notes.md#script-size-and-cost) ·
 [Published OP_VAULT transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9)
 
@@ -58,8 +59,10 @@ VERIFY_EQUAL r0 <template_hash>
 
 The CTV hash fixes the outputs, input count, input index and sequences.
 It leaves the funding outpoint and amount outside the digest. The trigger
-still needs to enforce the amount it sends to the pending output.
-[BIP 119](https://bitcoin.org/bip/119/)
+computes the payout amount after both fees and inserts the resulting
+template hash into the withdrawal leaf.
+[BIP 119](https://bitcoin.org/bip/119/) ·
+[Trigger and recovery sizing](introspection-notes.md#sizing-the-trigger-and-recovery)
 
 The NOINPUT family makes a different trade. `ANYPREVOUT` still binds the
 executing leaf, which creates a hash cycle if the leaf embeds its own
@@ -69,6 +72,12 @@ estimate for that mode therefore needs a separate one-input check to match
 the vault's policy. [BIP 118](https://bitcoin.org/bip/118/) ·
 [Field comparison and exact hashes](introspection-notes.md#noinput-and-ctv-digests)
 
+Recovery keeps the existing `DEFAULT` leaf so it can return the actual
+balance minus the fee from either output. A CTV recovery with a fixed
+payout could use **37 + 37 = 74 bytes**. That design would need a payout
+template for each funded amount. The vault and pending output in this
+example have different balances.
+
 ## Two ways to carry state
 
 - **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 606 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
@@ -76,7 +85,7 @@ the vault's policy. [BIP 118](https://bitcoin.org/bip/118/) ·
 
 ## The remaining cost is the trigger
 
-With the program included, the CTV sketch saves **28 bytes** on the
-fixed withdrawal and keeps the one-input rule. To beat the published
-Tapscript pair, a redesigned RegScript trigger would need to fit its
-program and other witness in **under 239 bytes combined**.
+The CTV design cuts the RegScript trigger-and-withdraw path by
+**324 bytes**. Its withdrawal is smaller than the published Tapscript
+withdrawal, and its trigger alone still exceeds Tapscript's **316-byte**
+total for both spends.
