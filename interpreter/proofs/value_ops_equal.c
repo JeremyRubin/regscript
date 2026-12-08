@@ -1,11 +1,10 @@
-#include "../internal.h"
+#include "value_ops_state.h"
 
 #include <assert.h>
 
 extern uint16_t regscript_verify_equal_charge(uint16_t a, uint16_t b);
 extern size_t nondet_size(void);
 extern uint8_t nondet_byte(void);
-extern uint32_t nondet_work(void);
 extern bool nondet_bool(void);
 
 static RsSpan left, right;
@@ -58,8 +57,9 @@ int main(void)
     left_ok = nondet_bool();
     right_ok = nondet_bool();
     equal = nondet_bool();
-    uint32_t work = nondet_work();
-    Machine m = {.result.remaining = work};
+    Machine m = nondet_machine();
+    ValueState state = observe_state(&m);
+    uint32_t work = state.work;
     size_t size = selector == 255 ? 2 + blen : 1;
     Reader r = {{args, size}, 0};
     bool ok = rs_base_op(&m, &r, OP_VERIFY_EQUAL, destination);
@@ -68,7 +68,7 @@ int main(void)
                     alen == blen && (alen == 0 || equal);
     assert(ok == expected);
     if (ok) {
-        assert(m.result.remaining == work - cost && m.result.spent == cost);
+        check_state(&m, state, cost);
         assert(r.pos == size && lookups == (selector == 255 ? 1u : 2u));
     }
 }

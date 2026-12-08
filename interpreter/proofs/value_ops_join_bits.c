@@ -1,4 +1,4 @@
-#include "../internal.h"
+#include "value_ops_state.h"
 
 #include <assert.h>
 
@@ -67,7 +67,8 @@ int main(void)
     destination = nondet_byte();
     __CPROVER_assume(destination < 16);
 
-    Machine machine = {0};
+    Machine machine = nondet_machine();
+    ValueState state = observe_state(&machine);
     Reader r = {{args, sizeof(args)}, 0};
     bool ok = rs_base_op(&machine, &r, OP_JOIN_BITS, destination);
     bool ready = available[0] && available[1] && n <= 8 && m <= 8;
@@ -80,7 +81,7 @@ int main(void)
     assert(ok == (ready && write_ok) && wrote == ready);
     if (ok) {
         assert(r.pos == sizeof(args) && length == args[3]);
-        assert(machine.result.spent == 0 && machine.result.remaining == 0);
+        check_state(&machine, state, 0);
         if (observed < length) {
             uint64_t v = regscript_join_bits_value(hi, lo, args[2]);
             assert(output == (uint8_t)(v >> (8 * (length - 1 - observed))));
