@@ -28,7 +28,8 @@ example (ctx : VM.Context) (h : Vector UInt8 4) (funds : Bytes → Nat) :
 Here `Implements` quantifies over all streams, including empty, short, and
 overlong ones. Instantiating `h` with a particular digest specializes the
 same proof. The equality describes precisely the commitment that a four-byte
-hash enforces. [Hashlock proof](RegScript/Hashlock.lean)
+hash enforces. [Interactive walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html) ·
+[Checked example](RegScript/SafetyDemo.lean) · [Hashlock proof](RegScript/Hashlock.lean)
 
 ## Prove a property of your own bytes
 
@@ -68,8 +69,11 @@ the same rules for an entire transaction input.
 ## Validation boundary
 
 The semantics target the published register leaf and both of its curve
-instructions at revision `9265cf47`. The transaction entry point takes a
-decoded spending transaction with the spent output for each input. It checks
+instructions at revision `a597adfb`. A scalar `SIGSITE` selects a site by
+value. `SIGSITE here` selects the expanded instruction index, and
+`SIGSITE here rN` also saves it as four big-endian bytes for later reuse.
+The transaction entry point takes a decoded spending transaction with the
+spent output for each input. It checks
 one register input. The surrounding node supplies those UTXOs and enforces
 transaction and block validity, including finality. Authenticated depth-zero
 success and a positive-depth `SUCCESS` marker are explicit outcomes, so a
@@ -96,3 +100,5 @@ The default build checks the proofs, scanner boundaries, opcode results,
 hash vectors, signature hash modes, and transaction acceptance tests. The
 Python commands use this repository's published fixtures to replay signed
 programs in Lean and compare their results and work with the reference.
+The Pages build replays the signed spends, including signing at two loop
+indices and saving and restoring a signature site.

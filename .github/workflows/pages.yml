@@ -24,7 +24,9 @@ jobs:
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
       - name: Check the Lean proofs
         working-directory: lean
-        run: lake build
+        run: |
+          lake build
+          python3 -B check_spends.py
       - name: Build the static site
         run: python3 -B web/build.py
       - name: Check the editor and signed examples
