@@ -38,6 +38,19 @@ theorem slice_byte (value sourceBits start bits out i : Nat) (hi : i < out)
       rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow _ whole), Nat.mod_mod]
     · simp [Nat.min_eq_right (show bits - shift ≤ 8 by omega)]
 
+theorem slice_byte_mode (v sourceBits start size out i : Nat) (hi : i < out)
+    (fits : size ≤ out) (inRange : 8*start + 8*size ≤ sourceBits) :
+    (bigEndian (field v sourceBits (8*start) (8*size)) out)[i]'(by simpa using hi) =
+      if i < out - size then 0 else
+        UInt8.ofNat (field v sourceBits (8*(start + (i - (out-size)))) 8) := by
+  rw [slice_byte _ _ _ _ _ _ hi inRange]
+  dsimp only
+  split <;> rename_i h
+  · rw [if_pos (by omega : i < out - size)]
+  · rw [if_neg (by omega : ¬ i < out - size), Nat.min_eq_left (by omega)]
+    congr 2
+    omega
+
 /-- In byte mode an aligned eight-bit field is the original source byte. -/
 theorem slice_aligned_byte (pre tail : Bytes) (b : UInt8) :
     UInt8.ofNat (field (unsigned (pre ++ [b] ++ tail)) (8 * (pre ++ [b] ++ tail).length)

@@ -3,6 +3,30 @@ import RegScript.SLHFields
 
 namespace RegScript.VM
 
+/-- The harness interprets its source spans by this independent word
+fold. For legal input lengths its value equals the VM's unbounded integer. -/
+def readWord (bytes : Bytes) : UInt64 :=
+  bytes.foldl (fun w b => w * 256 + b.toUInt64) 0
+
+theorem readWord_correct (bytes : Bytes) (small : bytes.length ≤ 8) :
+    (readWord bytes).toNat = unsigned bytes := by
+  have fold : ∀ (bs : Bytes) (acc : Nat),
+      bs.foldl (fun w b => w * 256 + b.toUInt64) (UInt64.ofNat acc) =
+        UInt64.ofNat (bs.foldl (fun n b => n * 256 + b.toNat) acc) := by
+    intro bs
+    induction bs with
+    | nil => intro acc; rfl
+    | cons b bs ih =>
+      intro acc
+      simp only [List.foldl_cons]
+      simpa using ih (acc * 256 + b.toNat)
+  have v := fold bytes 0
+  have bound : unsigned bytes < 2^64 := Nat.lt_of_lt_of_le (unsigned_lt bytes)
+    (Nat.pow_le_pow_right (by decide : 0 < 256) small)
+  change (bytes.foldl _ (UInt64.ofNat 0)).toNat = _
+  rw [v]
+  exact Nat.mod_eq_of_lt bound
+
 /-- A representable word fits any width of at least 64 bits. -/
 def fitsBits (value : UInt64) (bits : UInt8) : Bool :=
   bits ≥ 64 || value < (1 <<< bits.toUInt64)
