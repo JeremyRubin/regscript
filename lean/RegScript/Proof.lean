@@ -141,6 +141,27 @@ theorem codeVC_append (ctx : Context) (iter : Option Nat) (f : Prop)
   | nil => simp [codeVC]
   | cons i rest ih => simp only [List.cons_append, codeVC, ih]
 
+/-- Prove the effect of a loop body once for a symbolic ordinal. The
+invariant may track stream position, stack shape or work after each iteration.
+The choice of `f` governs whether failure satisfies the claim. -/
+theorem repeat_invariant (ctx : Context) (body : List Instr) (f : Prop)
+    (invariant : Nat → Machine → Prop) (n : Nat) (s : Machine)
+    (init : invariant 0 s)
+    (step : ∀ j, j < n → ∀ t, invariant j t →
+      codeVC ctx (some j) f body (invariant (j+1)) t) :
+    observe f (invariant n) (repeatBody (fun j => execCode ctx (some j) body) n s) := by
+  induction n with
+  | zero => exact init
+  | succ n ih =>
+    have h := ih (fun j hj => step j (by omega))
+    unfold repeatBody at *
+    rw [List.range_succ, List.foldlM_append]
+    cases he : (List.range n).foldlM (fun t j => execCode ctx (some j) body t) s with
+    | none => simpa [he, observe] using h
+    | some t =>
+      have inv : invariant n t := by simpa [he, observe] using h
+      simpa [List.foldlM_cons, codeVC_correct] using step n (by omega) t inv
+
 /-- Apply a property to every possible witness supplied for this input. The
 claim can refer to the witness, the transaction, or the observed outcome. -/
 def inputVC (crypto : Host.Crypto) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
