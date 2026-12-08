@@ -85,4 +85,108 @@ theorem decodeFrame_eq (header : UInt8) (tail : Bytes) : decodeFrame header tail
       | nil => rfl
       | cons kind args => simp [CPolicyFrame.frame_eq]
 
+inductive PreflightResult where
+  | malformed | marker | complete
+  deriving DecidableEq, Repr
+
+def PreflightResult.ofScan : ScanResult → PreflightResult
+  | .malformed => .malformed
+  | .success => .marker
+  | .program _ => .complete
+
+private def PreflightResult.continueWith : PreflightResult → PreflightResult → PreflightResult
+  | .malformed, _ => .malformed
+  | .marker, _ => .marker
+  | .complete, next => next
+
+private structure Range where
+  fuel : Nat
+  ifDepth : Nat
+  loopDepth : Nat
+  wire : Bytes
+
+-- A branch replaces one range by at most three ranges with smaller fuel.
+private def weight : Nat → Nat
+  | 0 => 0
+  | n + 1 => 3 * (weight n + 1)
+
+private def rank : List Range → Nat
+  | [] => 0
+  | r :: rs => weight r.fuel + 1 + rank rs
+
+/-- Visit pending bounded ranges in wire order. IF schedules both arms and
+REPEAT schedules its body once, even for count zero. -/
+private def visit : List Range → PreflightResult
+  | [] => .complete
+  | ⟨_, _, _, []⟩ :: pending => visit pending
+  | ⟨0, _, _, _ :: _⟩ :: _ => .malformed
+  | ⟨n + 1, i, d, header :: tail⟩ :: pending =>
+    match decodeFrame header tail with
+    | none => .malformed
+    | some .success => .marker
+    | some (.op _ rest) => visit (⟨n, i, d, rest⟩ :: pending)
+    | some (.loop _ body rest) =>
+      if d ≥ 4 then .malformed else
+      visit (⟨n, i, d+1, body⟩ :: ⟨n, i, d, rest⟩ :: pending)
+    | some (.branch _ _ yes no rest) =>
+      if i ≥ 32 then .malformed else
+      visit (⟨n, i+1, d, yes⟩ :: ⟨n, i+1, d, no⟩ :: ⟨n, i, d, rest⟩ :: pending)
+termination_by ranges => rank ranges
+decreasing_by all_goals simp [rank, weight] <;> omega
+
+def preflightRange (fuel ifDepth loopDepth : Nat) (wire : Bytes) : PreflightResult :=
+  visit [⟨fuel, ifDepth, loopDepth, wire⟩]
+
+def preflight (wire : Bytes) : PreflightResult := preflightRange wire.length 0 0 wire
+
+private theorem visit_eq (fuel offset i d : Nat) (wire : Bytes) (rev : List Instr)
+    (pending : List Range) :
+    visit (⟨fuel, i, d, wire⟩ :: pending) =
+      (PreflightResult.ofScan (scanRange fuel offset i d wire rev)).continueWith (visit pending) := by
+  induction fuel generalizing offset i d wire rev pending with
+  | zero => cases wire <;> rw [visit, scanRange] <;> rfl
+  | succ fuel ih =>
+    cases wire with
+    | nil => rw [visit, scanRange]; rfl
+    | cons header tail =>
+      rw [visit, decodeFrame_eq, scanRange]
+      cases f : frame header tail with
+      | none => rfl
+      | some fr =>
+        cases fr with
+        | success => rfl
+        | op args rest => exact ih _ _ _ _ _ _
+        | loop count body rest =>
+          by_cases limit : d ≥ 4
+          · simp only [limit, ↓reduceIte]; rfl
+          · simp only [limit, ↓reduceIte]
+            rw [ih (offset + 3) i (d + 1) body []]
+            cases scanRange fuel (offset + 3) i (d + 1) body [] with
+            | malformed | success => rfl
+            | program code => exact ih _ _ _ _ _ _
+        | branch cond size yes no rest =>
+          by_cases limit : i ≥ 32
+          · simp only [limit, ↓reduceIte]; rfl
+          · simp only [limit, ↓reduceIte]
+            rw [ih (offset + size) (i + 1) d yes []]
+            cases scanRange fuel (offset + size) (i + 1) d yes [] with
+            | malformed | success => rfl
+            | program yesCode =>
+              simp only [PreflightResult.ofScan, PreflightResult.continueWith]
+              rw [ih (offset + size + yes.length) (i + 1) d no []]
+              cases scanRange fuel (offset + size + yes.length) (i + 1) d no [] with
+              | malformed | success => rfl
+              | program noCode => exact ih _ _ _ _ _ _
+
+theorem preflightRange_eq (fuel offset ifDepth loopDepth : Nat) (wire : Bytes) (rev : List Instr) :
+    preflightRange fuel ifDepth loopDepth wire =
+      PreflightResult.ofScan (scanRange fuel offset ifDepth loopDepth wire rev) := by
+  unfold preflightRange
+  rw [visit_eq fuel offset ifDepth loopDepth wire rev []]
+  cases scanRange fuel offset ifDepth loopDepth wire rev <;> simp [PreflightResult.ofScan,
+    PreflightResult.continueWith, visit]
+
+theorem preflight_eq (wire : Bytes) : preflight wire = PreflightResult.ofScan (scan wire) :=
+  preflightRange_eq wire.length 0 0 0 wire []
+
 end RegScript.Wire
