@@ -1,4 +1,4 @@
-import RegScript.Execute
+import RegScript.Base
 import RegScript.COperand
 
 namespace RegScript.Walker
@@ -118,37 +118,32 @@ private theorem verifyEqual_eq (ctx : Context) (st : Machine) (iteration : Optio
     by_cases literal : sel = 0xff <;> cases rest <;>
       simp [verifyEqual, base, family, source_eq, literal, compare_eq, guard, failure]
 
-/-- One ordinary instruction after the common dispatch debit. -/
-def atom (ctx : Context) (frame : ExecFrame) (offset : Nat) (header : UInt8)
+/-- One base-family instruction after the common dispatch debit. -/
+def atom (ctx : Context) (iteration : Option Nat) (header : UInt8)
     (args : Bytes) (paid : Machine) : Option Machine :=
   let family := header.toNat / 16
-  if family = 11 then policy ctx frame offset (header.toNat % 16) args paid
-  else if family = 0 then
+  if family = 0 then
     match args with
     | [n] => readAt paid paid.stream 0 (header.toNat % 16) n
     | _ => none
-  else if family = 12 then verifyEqual paid frame.ordinals.head? (header.toNat % 16) args
-  else base ctx frame.ordinals.head? header args paid
+  else if family = 12 then verifyEqual paid iteration (header.toNat % 16) args
+  else base ctx iteration header args paid
 
-theorem atom_eq (ctx : Context) (frame : ExecFrame) (offset : Nat) (header : UInt8)
+theorem atom_eq (ctx : Context) (iteration : Option Nat) (header : UInt8)
     (args : Bytes) (paid : Machine) :
-    atom ctx frame offset header args paid =
-      if header.toNat / 16 = 11 then policy ctx frame offset (header.toNat % 16) args paid
-      else base ctx frame.ordinals.head? header args paid := by
-  by_cases policyFamily : header.toNat / 16 = 11
-  · simp [atom, policyFamily]
+    atom ctx iteration header args paid = base ctx iteration header args paid := by
   by_cases readFamily : header.toNat / 16 = 0
   · simp only [atom, readFamily, if_true]
     cases args with
     | nil => simp [base, readFamily]
     | cons n tail =>
       cases tail with
-      | nil => simpa using readAt_eq ctx frame.ordinals.head? paid paid.stream 0 header n
+      | nil => simpa using readAt_eq ctx iteration paid paid.stream 0 header n
                   (Nat.zero_le _) readFamily
       | cons => simp [base, readFamily]
   by_cases checkFamily : header.toNat / 16 = 12
-  · simpa [atom, policyFamily, readFamily, checkFamily] using
-      verifyEqual_eq ctx paid frame.ordinals.head? header args checkFamily
-  · simp [atom, policyFamily, readFamily, checkFamily]
+  · simpa [atom, readFamily, checkFamily] using
+      verifyEqual_eq ctx paid iteration header args checkFamily
+  · simp [atom, readFamily, checkFamily]
 
 end RegScript.Walker

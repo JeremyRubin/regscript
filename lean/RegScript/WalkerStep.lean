@@ -1,3 +1,4 @@
+import RegScript.Policy
 import RegScript.WalkerAtom
 import RegScript.WireLayout
 
@@ -40,7 +41,7 @@ def step (ctx : Context) (wire : Bytes) (ords : List Nat) (offset : Nat) (header
       let selected ← selectAt wire ords offset st
       selected.write r.toNat (bigEndian selected.site 4)
     | _ => policy ctx ⟨[], 0, ords⟩ offset dst args st
-  else atom ctx ⟨[], 0, ords⟩ offset header args st
+  else atom ctx ords.head? header args st
 
 theorem step_eq (ctx : Context) (wire : Bytes) (code : List Wire.Instr)
     (h : Wire.scan wire = .program code) (ords : List Nat) (offset : Nat) (header : UInt8)
