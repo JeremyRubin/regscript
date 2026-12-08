@@ -22,14 +22,22 @@ class DraftGuide
   def build
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
-    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
+    files += ['web/editor/reference.md', 'web/editor/lightning.md', 'LICENSE',
+              'posts/regscript-vs-gsr.md']
+    files.each { |path| publish(@source.join(path)) }
   end
 
   private
 
+  def output_path(path)
+    relative = path.relative_path_from(@source)
+    root = relative.to_s.start_with?('posts/') ? @site : @text
+    root.join(relative)
+  end
+
   def publish(path)
     relative = path.relative_path_from(@source)
-    destination = @text.join(relative)
+    destination = output_path(path)
     return unless @published.add?(relative)
     if path.directory?
       FileUtils.mkdir_p(destination)
@@ -62,15 +70,15 @@ class DraftGuide
       raise "Unknown reference outside suite: #{href} in #{source}" unless relative.match?(%r{\A\.\./bip-\d+\.(?:md|mediawiki)\z})
       return ["https://github.com/bitcoin/bips/blob/master/#{target.basename}", fragment].compact.join('#')
     end
+    base = output_path(source).dirname
     # The walkthrough and editor already have their own published URLs.
     if relative.start_with?('web/') && ['.html', '.mjs', '.css'].include?(target.extname)
       page = @site.join(relative.delete_prefix('web/'))
-      base = @text.join(source.relative_path_from(@source)).dirname
       return [page.relative_path_from(base).to_s, fragment].compact.join('#')
     end
     return nil unless target.exist?
     publish(target)
-    local = target.relative_path_from(source.dirname).to_s
+    local = output_path(target).relative_path_from(base).to_s
     local = local.sub(/\.md\z/, '.html')
     local += '/' if target.directory?
     [local, fragment].compact.join('#')
@@ -131,6 +139,10 @@ class DraftGuide
   def write_page(destination, title, content, source_link = '')
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
+    post = destination.dirname == @site.join('posts')
+    active = post ? '' : ' active="drafts"'
+    back_path, back_label = post ? ['index.html', 'Register Script overview'] :
+                                  ['guide/index.html', 'All proposal drafts']
     destination.write(<<~HTML)
       <!doctype html>
       <html lang="en">
@@ -144,9 +156,9 @@ class DraftGuide
         <script type="module" src="#{base}site-shell.mjs"></script>
       </head>
       <body>
-        <rs-header base="#{base}" active="drafts"></rs-header>
+        <rs-header base="#{base}"#{active}></rs-header>
         <main class="draft-page" id="main">
-          <header class="draft-intro"><a href="#{base}guide/index.html">All proposal drafts</a>
+          <header class="draft-intro"><a href="#{base}#{back_path}">#{back_label}</a>
           <h1>#{title}</h1>#{source_link}</header>
           <div class="draft-body">#{content}</div>
         </main>
