@@ -14,13 +14,14 @@ structure ControlLaws (R : σ → Machine → Prop) (step : Step σ) where
   atom_related : ∀ ctx frame offset header args s t, R s t →
     Option.Rel R (step ctx frame (.op offset header args) s)
       (VM.execInstr ctx frame (.op offset header args) t)
-  branch : ∀ ctx frame sel yes no s, step ctx frame (.branch sel yes no) s = (do
+  branch : ∀ ctx frame sel yes no s t, R s t → step ctx frame (.branch sel yes no) s = (do
     let paid ← debit s 1
     match ← source paid frame.ordinals.head? sel with
     | [1] => execCode step ctx frame yes paid
     | [] => execCode step ctx frame no paid
     | _ => none)
-  loop : ∀ ctx frame (count : UInt8) len body s, step ctx frame (.loop count len body) s = (do
+  loop : ∀ ctx frame (count : UInt8) len body s t, R s t →
+    step ctx frame (.loop count len body) s = (do
     let paid ← debit s 1
     guard (count.toNat ≥ 2 && len > 0)
     let ready ← debit paid (units len)
@@ -57,7 +58,7 @@ mutual
     cases i with
     | op offset header args => exact laws.atom_related ctx frame offset header args s t st
     | branch sel yes no =>
-      rw [laws.branch, VM.execInstr]
+      rw [laws.branch ctx frame sel yes no s t st, VM.execInstr]
       apply bind_related (laws.debit_related s t 1 st)
       intro a b ab
       dsimp only
@@ -76,7 +77,7 @@ mutual
               exact code_related_of_control R step laws ctx frame yes a b ab
             · simp [one]
     | loop count len body =>
-      rw [laws.loop, VM.execInstr]
+      rw [laws.loop ctx frame count len body s t st, VM.execInstr]
       apply bind_related (laws.debit_related s t 1 st)
       intro a b ab
       by_cases valid : count.toNat ≥ 2 && len > 0
@@ -95,4 +96,3 @@ theorem instrAgrees_of_controlLaws (R : σ → Machine → Prop) (step : Step σ
   instr_related_of_control R step laws
 
 end RegScript.Refinement
-
