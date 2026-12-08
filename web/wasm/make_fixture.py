@@ -15,6 +15,11 @@ from delegation_fixture import export as delegation_vector
 # Each entry links the spend to the draft that defines it. Order is the
 # reading order in the example picker and in each rendered draft.
 GROUPS = [
+    ("Getting started", [
+        ("register-script", [
+            ("signed-key-hash", "Signed key-hash proof", "Run the 96-byte witness from the Proving Safety walkthrough and inspect its signature check."),
+        ]),
+    ]),
     ("SLH-DSA and certified directories", [
         ("slh-dsa-sha2-128s-script", [
             ("fips", "SLH-DSA-SHA2-128s", "Standard 7,856-byte signature with an unpadded witness."),

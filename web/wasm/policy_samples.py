@@ -1,7 +1,7 @@
 """Replay each signed path in the Register Script and curve BIP tables."""
 
 from dataclasses import replace
-from hashlib import sha256
+from hashlib import new as new_hash, sha256
 import json
 
 from sample_common import DEMO, recorded_annex, signed_sample, vector
@@ -15,6 +15,20 @@ from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, policy_const, policy_o
 
 
 def samples():
+    # The signed input in RegScript.Conformance opens this HASH160 template.
+    secret = (1).to_bytes(32, "big")
+    key = bip340.pubkey_gen(secret)
+    commitment = new_hash("ripemd160", sha256(key).digest()).digest()
+    program = (policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1)
+               + emit(Op.READ, 0, 32) + emit(Op.READ, 1, 64)
+               + policy_op(PolicyOp.HASH160, 2, 0)
+               + emit(Op.VERIFY_EQUAL, 2, 0xff, len(commitment), *commitment)
+               + emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, 1, 3)
+               + policy_op(PolicyOp.VERIFY, 0, 4))
+    tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=STACK_LEAF_VERSION)
+    sig = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), secret, bytes(32))
+    yield "signed-key-hash", signed_sample({}, program, key + sig, tx, 91)
+
     secret = (3).to_bytes(32, "big")
     prefix = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + policy_const(0, bip340.pubkey_gen(secret))
 
