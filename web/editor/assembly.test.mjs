@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
-import {assemble, AssemblyError, disassemble} from "./assembly.mjs";
+import {assemble, assembleWithMap, AssemblyError, disassemble} from "./assembly.mjs";
 
 const encode = source => Buffer.from(assemble(source)).toString("hex");
 const decode = hex => disassemble(Buffer.from(hex, "hex"));
@@ -62,4 +62,25 @@ test("accidental success markers and malformed assembly get source line diagnost
         assert.match(source, /RAW/);
         assert.equal(encode(source), bytes);
     }
+});
+
+test("byte offsets map to original source lines through both arms and counted loops", () => {
+    const source = ["# program", "", "IF b1", "  REPEAT 3", "    READ r1 7", "  END",
+        "ELSE", "  # alternate", "  RAW 0x0001d200", "END", "SIGSITE", "# done"].join("\r\n");
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source));
+    const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11];
+    assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)), expected);
+    for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
+        assert.equal(sourceLineAt(invalid), null);
+    assert.equal(assembleWithMap("# empty\nRAW 0x").sourceLineAt(0), null);
+});
+
+test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
+    const yes = "00".repeat(253);
+    const source = ["IF r1", "RAW 0x" + yes, "ELSE", "RAW 0x", "SIGSITE", "END", "READ r0 16"].join("\n");
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source));
+    assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264].map(sourceLineAt),
+                     [1, 1, 2, 2, 5, 5, 7, 7, null]);
 });

@@ -201,12 +201,11 @@ function encodeInstruction(name, tokens, looping, out) {
     for (const field of spec.fields) encodeField(field, tokens, looping, out);
 }
 
-export function assemble(sourceText) {
+function assembleLines(lines, lineBytes) {
     const top = {name: "program", body: []};
     const frames = [top];
     let loops = 0;
     let conditionals = 0;
-    const lines = sourceText.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
         const text = lines[i].split("#", 1)[0].trim();
         if (!text) continue;
@@ -233,6 +232,7 @@ export function assemble(sourceText) {
                 frames.pop();
                 const outer = frames.at(-1);
                 const parent = outer.otherwise ?? outer.body;
+                const headerStart = parent.length;
                 if (frame.name === "REPEAT") {
                     if (frame.body.length < 1 || frame.body.length > 255)
                         invalid(`REPEAT on line ${frame.line} has ${frame.body.length} body bytes; expected 1 through 255.`);
@@ -243,10 +243,13 @@ export function assemble(sourceText) {
                         ...compact(frame.otherwise?.length ?? 0));
                     conditionals--;
                 }
+                if (lineBytes) lineBytes[frame.line - 1] = parent.length - headerStart;
                 append(parent, frame.body);
                 if (frame.otherwise) append(parent, frame.otherwise);
             } else {
+                const start = out.length;
                 encodeInstruction(name, tokens, loops, out);
+                if (lineBytes) lineBytes[i] = out.length - start;
                 if (out.length > MAX_PROGRAM) invalid("Program exceeds the 4,000,000-byte witness ceiling.");
             }
             tokens.end();
@@ -259,6 +262,30 @@ export function assemble(sourceText) {
         throw new AssemblyError(frame.line, `${frame.name} is missing its END.`);
     }
     return Uint8Array.from(top.body);
+}
+
+export function assemble(sourceText) {
+    return assembleLines(sourceText.split(/\r?\n/));
+}
+
+export function assembleWithMap(sourceText) {
+    const lines = sourceText.split(/\r?\n/);
+    const ends = new Uint32Array(lines.length);
+    const bytes = assembleLines(lines, ends);
+    // Block headers precede their arms in both source and encoded order.
+    // ELSE, END, comments and blank lines contribute zero bytes.
+    for (let i = 1; i < ends.length; i++) ends[i] += ends[i - 1];
+    function sourceLineAt(offset) {
+        if (!Number.isInteger(offset) || offset < 0 || offset >= bytes.length) return null;
+        let low = 0, high = ends.length;
+        while (low < high) {
+            const middle = low + Math.floor((high - low) / 2);
+            if (ends[middle] <= offset) low = middle + 1;
+            else high = middle;
+        }
+        return low + 1;
+    }
+    return {bytes, sourceLineAt};
 }
 
 class Reader {
