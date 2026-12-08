@@ -170,4 +170,54 @@ theorem runKeyHashSignatureWire_complete (primitives : Primitives)
   simp [runKeyHashSignatureWire,
     decode_encode_keyHashSignature digest hdigest, hrun]
 
+/-- The modeled template takes one 96-byte witness stream. -/
+def runKeyHashSignatureWitness (primitives : Primitives) (wire stream message : Bytes) :
+    Option State :=
+  if stream.length == 96 then
+    runKeyHashSignatureWire primitives wire (stream.take 32)
+      (stream.drop 32) message
+  else none
+
+theorem runKeyHashSignatureWitness_sound (primitives : Primitives)
+    (wire stream message : Bytes) (final : State)
+    (hrun : runKeyHashSignatureWitness primitives wire stream message =
+      some final) :
+    ∃ digest : Bytes, wire = encodeKeyHashSignature digest ∧
+      digest.length = 20 ∧ stream.length = 96 ∧
+      (primitives.hash160 (stream.take 32)).take 20 = digest ∧
+      primitives.schnorrVerify .secp256k1
+        (stream.take 32) (stream.drop 32) message = true := by
+  unfold runKeyHashSignatureWitness at hrun
+  by_cases hlength : stream.length = 96
+  · simp [hlength] at hrun
+    have hkey : (stream.take 32).length = 32 := by
+      simp [List.length_take, hlength]
+    have hsig : (stream.drop 32).length = 64 := by
+      simp [List.length_drop, hlength]
+    obtain ⟨digest, hwire, hdigest, hhash, hschnorr⟩ :=
+      runKeyHashSignatureWire_sound primitives wire (stream.take 32)
+        (stream.drop 32) message hkey hsig final hrun
+    exact ⟨digest, hwire, hdigest, hlength, hhash, hschnorr⟩
+  · simp [hlength] at hrun
+
+theorem runKeyHashSignatureWitness_complete (primitives : Primitives)
+    (digest key signature message : Bytes)
+    (hdigest : digest.length = 20)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (hhash : (primitives.hash160 key).take 20 = digest)
+    (hschnorr : primitives.schnorrVerify .secp256k1 key signature message = true) :
+    ∃ final, runKeyHashSignatureWitness primitives
+      (encodeKeyHashSignature digest) (key ++ signature) message = some final ∧
+      final.stream = [] ∧ final.resultStack = [] ∧ final.altStack = [] := by
+  have hlength : (key ++ signature).length = 96 := by simp [hkey, hsig]
+  have htake : (key ++ signature).take 32 = key := by
+    simp [hkey]
+  have hdrop : (key ++ signature).drop 32 = signature := by
+    simp [hkey]
+  obtain ⟨final, hrun, hstream, hresult, halt⟩ :=
+    runKeyHashSignatureWire_complete primitives digest key signature message
+      hdigest hkey hsig hhash hschnorr
+  refine ⟨final, ?_, hstream, hresult, halt⟩
+  simpa [runKeyHashSignatureWitness, hlength, htake, hdrop] using hrun
+
 end RegScript

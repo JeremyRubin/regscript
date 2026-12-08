@@ -35,6 +35,9 @@ signature for that exact form.
 the end-to-end safety and satisfaction theorems for this one modeled wire
 language. They cover every 20-byte hash parameter and every 32-byte key
 and 64-byte signature, subject to the abstract cryptographic predicates.
+`runKeyHashSignatureWitness_sound` and its converse use the actual one-item
+stream shape, with the key and signature split at byte 32. The transaction
+digest remains an explicit input to this model.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 
