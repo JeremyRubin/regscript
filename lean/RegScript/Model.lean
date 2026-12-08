@@ -10,12 +10,18 @@ namespace RegScript
 abbrev Bytes := List UInt8
 abbrev Register := Fin 15
 
+inductive Curve where
+  | secp256k1
+  | p521
+deriving DecidableEq, Repr
+
 structure State where
   registers : Register → Bytes := fun _ => []
   stream : Bytes := []
   resultStack : List Bytes := []
   altStack : List Bytes := []
   transactionDigest : Bytes := []
+  curve : Curve := .p521
 
 inductive Source where
   | reg (r : Register)
@@ -41,12 +47,13 @@ concrete hash implementation require a separate refinement theorem. -/
 structure Primitives where
   sha256 : Bytes → Bytes
   hash160 : Bytes → Bytes
-  schnorrVerify : Bytes → Bytes → Bytes → Bool
+  schnorrVerify : Curve → Bytes → Bytes → Bytes → Bool
 
 inductive Instruction where
   | read (dst : Register) (count : Nat)
   | sha256 (dst input : Register)
   | hash160 (dst input : Register)
+  | loadCurve (curve : Curve)
   | sighash (dst : Register)
   | schnorr (dst key signature message : Register)
   | verify (source : Source)
@@ -75,11 +82,12 @@ mutual
         else some { st with registers :=
           (fun r => if r = dst then (primitives.hash160 (st.registers input)).take 20
             else st.registers r) }
+    | .loadCurve curve => some { st with curve }
     | .sighash dst =>
         some { st with registers := fun r =>
           if r = dst then st.transactionDigest else st.registers r }
     | .schnorr dst key signature message =>
-        let valid := primitives.schnorrVerify (st.registers key)
+        let valid := primitives.schnorrVerify st.curve (st.registers key)
           (st.registers signature) (st.registers message)
         some { st with registers := fun r =>
           if r = dst then (if valid then [1] else []) else st.registers r }
@@ -328,7 +336,7 @@ theorem keyHashTemplate_accepts (primitives : Primitives)
 template parameter; the key, signature, and transaction digest are supplied
 at spend time. -/
 def keyHashSignatureTemplate (keyHash : Bytes) : List Instruction :=
-  [.read 0 32, .read 1 64, .hash160 2 0,
+  [.loadCurve .secp256k1, .read 0 32, .read 1 64, .hash160 2 0,
     .verifyLiteral 2 keyHash, .sighash 3,
     .schnorr 4 0 1 3, .verify (.reg 4)]
 
@@ -339,7 +347,7 @@ theorem keyHashSignatureTemplate_sound (primitives : Primitives)
     (hrun : runProgram primitives (keyHashSignatureTemplate keyHash)
       { stream := key ++ signature, transactionDigest := message } = some final) :
     (primitives.hash160 key).take 20 = keyHash ∧
-      primitives.schnorrVerify key signature message = true := by
+      primitives.schnorrVerify .secp256k1 key signature message = true := by
   unfold keyHashSignatureTemplate at hrun
   simp [runProgram, Instruction.run, hkey, hsig] at hrun
   have hsigdropped : signature.drop 64 = [] := by simp [hsig]
@@ -347,7 +355,7 @@ theorem keyHashSignatureTemplate_sound (primitives : Primitives)
     simpa [hsigdropped] using (List.take_append_drop 64 signature)
   simp only [hsigtake] at hrun
   by_cases hhash : (primitives.hash160 key).take 20 = keyHash
-  · by_cases hschnorr : primitives.schnorrVerify key signature message = true
+  · by_cases hschnorr : primitives.schnorrVerify .secp256k1 key signature message = true
     · exact ⟨hhash, hschnorr⟩
     · simp [hhash, hschnorr, Source.value, scriptTruthy] at hrun
   · simp [hhash] at hrun
@@ -356,7 +364,7 @@ theorem keyHashSignatureTemplate_complete (primitives : Primitives)
     (keyHash key signature message : Bytes)
     (hkey : key.length = 32) (hsig : signature.length = 64)
     (hhash : (primitives.hash160 key).take 20 = keyHash)
-    (hschnorr : primitives.schnorrVerify key signature message = true) :
+    (hschnorr : primitives.schnorrVerify .secp256k1 key signature message = true) :
     Accepts primitives (keyHashSignatureTemplate keyHash)
       { stream := key ++ signature, transactionDigest := message } := by
   have hsigdropped : signature.drop 64 = [] := by simp [hsig]

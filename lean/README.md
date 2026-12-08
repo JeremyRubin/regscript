@@ -27,6 +27,10 @@ both a matching HASH160 and a true Schnorr verification result. The
 cryptographic verifier and transaction digest remain abstract inputs.
 `keyHashSignatureTemplate_complete` proves the matching key and signature
 do satisfy the template in the modeled VM, with no leftover witness data.
+The signed template explicitly selects secp256k1; RegScript defaults to
+P-521. `Encoding.lean` recognizes its fixed 44-byte wire form. The Python
+reference VM accepted a matching BIP340 signature and rejected a changed
+signature for that exact form.
 
 Run `lake build` here to check all proofs. There are no `sorry` axioms.
 

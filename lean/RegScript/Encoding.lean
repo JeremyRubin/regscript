@@ -74,4 +74,55 @@ theorem recognizedKeyHash_sound (primitives : Primitives)
   exact ⟨(decodeKeyHash_sound wire digest hdecode).1,
     keyHashTemplate_accepts primitives 0 1 32 digest initial haccept⟩
 
+/-- `LOADCURVE 0; READ r0 32; READ r1 64; HASH160 r2 r0;
+VERIFY_EQUAL r2 <digest>; SIGHASH DEFAULT r3;
+BIP340SCHNORR r4 r0 r1 r3; VERIFY r4`. -/
+def keyHashSignaturePrefix : Bytes :=
+  [0xb0, 0x23, 0x00, 0x00, 0x00, 0x20, 0x01, 0x40,
+   0xb2, 0x0f, 0x00, 0xc2, 0xff, 0x14]
+
+def keyHashSignatureSuffix : Bytes :=
+  [0xd3, 0x00, 0xb4, 0x24, 0x00, 0x01, 0x03, 0xb0, 0x13, 0x04]
+
+def encodeKeyHashSignature (digest : Bytes) : Bytes :=
+  keyHashSignaturePrefix ++ digest ++ keyHashSignatureSuffix
+
+def decodeKeyHashSignature (wire : Bytes) : Option Bytes :=
+  let digest := (wire.drop keyHashSignaturePrefix.length).take 20
+  if digest.length == 20 && wire == encodeKeyHashSignature digest then
+    some digest
+  else none
+
+theorem decode_encode_keyHashSignature (digest : Bytes)
+    (hlen : digest.length = 20) :
+    decodeKeyHashSignature (encodeKeyHashSignature digest) = some digest := by
+  simp [decodeKeyHashSignature, encodeKeyHashSignature,
+    keyHashSignaturePrefix, keyHashSignatureSuffix, hlen]
+
+theorem decodeKeyHashSignature_sound (wire digest : Bytes)
+    (hdecode : decodeKeyHashSignature wire = some digest) :
+    wire = encodeKeyHashSignature digest ∧ digest.length = 20 := by
+  unfold decodeKeyHashSignature at hdecode
+  simp at hdecode
+  rcases hdecode with ⟨⟨hlen, hwire⟩, hdigest⟩
+  constructor
+  · simpa [hdigest] using hwire
+  · have htake : ((wire.drop keyHashSignaturePrefix.length).take 20).length = 20 := by
+      simpa [List.length_take, List.length_drop] using hlen
+    simpa [hdigest] using htake
+
+theorem recognizedKeyHashSignature_sound (primitives : Primitives)
+    (wire digest key signature message : Bytes)
+    (hdecode : decodeKeyHashSignature wire = some digest)
+    (hkey : key.length = 32) (hsig : signature.length = 64)
+    (final : State)
+    (hrun : runProgram primitives (keyHashSignatureTemplate digest)
+      { stream := key ++ signature, transactionDigest := message } = some final) :
+    wire = encodeKeyHashSignature digest ∧
+      (primitives.hash160 key).take 20 = digest ∧
+      primitives.schnorrVerify .secp256k1 key signature message = true := by
+  exact ⟨(decodeKeyHashSignature_sound wire digest hdecode).1,
+    keyHashSignatureTemplate_sound primitives digest key signature message
+      hkey hsig final hrun⟩
+
 end RegScript
