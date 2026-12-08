@@ -1,8 +1,7 @@
-#include "../internal.h"
+#include "machine_frame.h"
 #include "../policy.h"
 
 #include <assert.h>
-#include <stddef.h>
 
 /* Resolve the selected operand and observe the destination at the two
  * storage interfaces. Byte transport inside the opcode is production C. */
@@ -21,6 +20,7 @@ extern uint8_t regscript_hash_last(uint8_t);
 extern uint32_t regscript_hash_cost(uint8_t, uint16_t);
 extern uint8_t regscript_sighash_slot(uint8_t);
 
+static MachineFrame frame;
 static uint8_t kind, selector, dest, flag;
 static RsSpan operand;
 static uint8_t input[RS_VALUE_BYTES], inner[32], output[32];
@@ -28,9 +28,20 @@ static unsigned watched, writes, calls, expected_len;
 static uint32_t site;
 static bool operand_ok, write_ok, host_ok, inner_ok;
 
+static void check_write_frame(void)
+{
+#ifdef CHECK_SIGHASH
+    if (!FRAME_FIELD(frame, cached_flags) && !FRAME_FIELD(frame, digests))
+#else
+    if (!FRAME_FIELD(frame, result.hash_calls) && !FRAME_FIELD(frame, result.hash_blocks))
+#endif
+        check_machine(frame);
+}
+
 bool rs_operand(Machine *m, Reader *r, RsSpan *value)
 {
-    (void)m;
+    assert(m == frame.machine);
+    check_machine(frame);
     uint8_t sel;
     bool read = rs_byte(r, &sel);
     assert(read && sel == selector);
@@ -40,7 +51,8 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *value)
 
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
-    (void)m;
+    assert(m == frame.machine);
+    check_write_frame();
     assert(writes == 0 && dst == dest && value.len == expected_len);
     if (watched < value.len) assert(value.data[watched] == output[watched]);
     ++writes;
@@ -50,6 +62,7 @@ bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 static bool digest(void *user, RsHash alg, const RsSpan *parts, size_t n, uint8_t *out)
 {
     (void)user;
+    check_machine(frame);
     unsigned pre = regscript_hash_pre(kind);
     bool first = pre != 3 && calls == 0;
     assert(calls < (pre == 3 ? 1u : 2u));
@@ -68,6 +81,7 @@ static bool digest(void *user, RsHash alg, const RsSpan *parts, size_t n, uint8_
 static bool sighash(void *user, uint8_t actual, uint32_t at, uint8_t out[32])
 {
     (void)user;
+    check_machine(frame);
     assert(actual == flag && at == site && calls == 0);
     for (unsigned i = 0; i < 32; ++i) out[i] = output[i];
     ++calls;
@@ -94,10 +108,6 @@ int main(void)
     const RsVerifier verifier = {.digest = digest, .sighash = sighash};
     m.v = &verifier;
 
-    /* Probe a symbolic byte of all fields outside RsResult and the cache. */
-    unsigned mi = nondet_uint();
-    __CPROVER_assume(mi < sizeof(m));
-    uint8_t before = ((uint8_t *)&m)[mi];
     if (mode == 0) {
         kind = nondet_byte();
         __CPROVER_assume(P_RIPEMD160 <= kind && kind <= P_HASH160);
@@ -116,6 +126,7 @@ int main(void)
         uint32_t blocks = extra - plan_calls;
         uint32_t old_calls = m.result.hash_calls, old_blocks = m.result.hash_blocks;
         __CPROVER_assume(old_calls <= UINT32_MAX - plan_calls && old_blocks <= UINT32_MAX - blocks);
+        frame = observe_machine(&m);
         bool funded = work >= 1u + extra && operand_ok;
         bool ok = debit(&m, 1);
         if (ok) {
@@ -134,8 +145,7 @@ int main(void)
             assert(args.pos == 1 && m.result.remaining == work - 1 - extra);
             assert(m.result.spent == spent + 1 + extra);
             assert(m.result.hash_calls == old_calls + plan_calls && m.result.hash_blocks == old_blocks + blocks);
-            if (mi < offsetof(Machine, result) || mi >= offsetof(Machine, result) + sizeof(m.result))
-                assert(((uint8_t *)&m)[mi] == before);
+            check_write_frame();
         }
     } else {
 #ifdef CACHE_FLAG
@@ -158,6 +168,7 @@ int main(void)
         uint8_t old = m.digests[other][off];
         expected_len = 32;
         Reader args = {{&flag,1},0};
+        frame = observe_machine(&m);
         bool ready = work >= 26 && slot < 7;
         bool ok = debit(&m, 1) && rs_base_op(&m, &args, OP_SIGHASH, dest);
         assert(ok == (ready && host_ok && write_ok));
@@ -166,10 +177,7 @@ int main(void)
             assert(args.pos == 1 && m.result.remaining == work - 26 && m.result.spent == spent + 26);
             assert(m.cached_flags == (mask | (1u << slot)));
             assert(m.digests[other][off] == (other == slot ? output[off] : old));
-            if ((mi < offsetof(Machine, result) || mi >= offsetof(Machine, result) + sizeof(m.result)) &&
-                mi != offsetof(Machine, cached_flags) &&
-                (mi < offsetof(Machine, digests) || mi >= offsetof(Machine, digests) + sizeof(m.digests)))
-                assert(((uint8_t *)&m)[mi] == before);
+            check_write_frame();
         }
     }
 }
