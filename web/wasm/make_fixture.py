@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import covenant_samples
 import lightning_samples
 import policy_samples
 import scan_samples
@@ -90,6 +91,15 @@ GROUPS = [
             ("lightning-timeout-penalty", "Timeout output · revocation", "The revocation key claims output zero of the signed timeout transaction without the 144-block delay."),
         ]),
     ]),
+    ("Covenants", [
+        ("web/editor/covenants", [
+            ("covenant-vault-trigger", "Vault · trigger a withdrawal", "The hot key chooses a payout. The output commits to the delayed withdrawal leaf and the original recovery leaf."),
+            ("covenant-vault-withdraw", "Vault · delayed withdrawal", "Spend the trigger output to the chosen payout key after a six-block relative delay."),
+            ("covenant-vault-recover", "Vault · immediate recovery", "Move the trigger output to the cold destination without waiting for the withdrawal delay."),
+            ("covenant-matt-counter", "MATT-style counter · state in the P2MR root", "Open counter 41 in the spent root and commit to counter 42 beside the same program."),
+            ("covenant-caboose-counter", "State caboose · counter in an OP_RETURN", "Authenticate counter 41 against the parent TXID and write counter 42 to the second output."),
+        ]),
+    ]),
     ("Delegation", [
         ("scoped-authorization-delegation", [
             ("delegation", "Sibling delegation across two inputs", "Replay the tapscript source and sibling delegation against both spent outputs."),
@@ -117,7 +127,8 @@ def write_json(path, data):
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     fixtures = {}
-    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples, lightning_samples.samples):
+    for generate in (wct_samples.samples, signature_samples.samples, policy_samples.samples,
+                     lightning_samples.samples, covenant_samples.samples):
         for key, data in generate():
             assert key not in fixtures, key
             fixtures[key] = data
@@ -129,6 +140,8 @@ def build(directory):
             for key, label, description in examples:
                 write_json(directory / (key + ".json"), fixtures.pop(key))
                 kind = "transaction" if key == "delegation" else "signed"
+                if key.startswith("covenant-"):
+                    kind = "covenant"
                 entries.append(dict(id=key, group=group, doc=doc, label=label, description=description, kind=kind))
     assert not fixtures, f"Missing catalog entries for {list(fixtures)}"
     for key, data in scan_samples.samples():

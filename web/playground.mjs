@@ -156,7 +156,7 @@ function run() {
     } else if (r.successMarker) {
       resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
     } else resultView("accepted", "Accepted", context.value === "fixed"
-      ? "The program verified against the signed example’s spent output."
+      ? "The program verified against the published transaction context."
       : "The program verified against the local test output.", r);
   };
   current.onerror = event => {
@@ -225,7 +225,7 @@ async function loadExample(id) {
       }
       const bytes = parseStream(data.programHex);
       let assembly;
-      try { assembly = disassemble(bytes); }
+      try { assembly = data.assembly ?? disassemble(bytes); }
       catch (error) {
         if (preset.kind !== "scan") throw error;
         assembly = `RAW 0x${data.programHex}`;

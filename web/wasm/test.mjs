@@ -153,6 +153,49 @@ const earlySweep = lightningInput(delayed);
 earlySweep.context.sequence--;
 failedAt(earlySweep, "b012");
 
+const covenants = new Map();
+for (const {id} of examples.filter(example => example.kind === "covenant")) {
+  const fixture = await readFixture(id);
+  const input = {program: hex(fixture.programHex), stream: hex(fixture.streamHex), context: fixture.context};
+  assert.deepEqual(assemble(fixture.assembly), input.program, id + " published assembly");
+  const result = runner.run(input);
+  assert.ok(result.ok && !result.successMarker, id);
+  for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
+    assert.equal(result[field], fixture.expected[field], id + " " + field);
+  covenants.set(id, input);
+}
+
+const trigger = covenants.get("covenant-vault-trigger");
+const withdraw = covenants.get("covenant-vault-withdraw");
+const recover = covenants.get("covenant-vault-recover");
+const triggerTx = trigger.context;
+const pendingOutpoint = hash(hash(Buffer.concat([
+  little32(triggerTx.version), hex("01" + triggerTx.outpointHex + "00"), little32(triggerTx.sequence),
+  hex("01" + triggerTx.outputHex), little32(triggerTx.lockTime),
+]))).toString("hex") + "00000000";
+for (const {context} of [withdraw, recover]) {
+  assert.equal(context.outpointHex, pendingOutpoint);
+  assert.equal(context.spentScriptHex, triggerTx.outputHex.slice(18));
+}
+assert.equal(triggerTx.controlHex, withdraw.context.controlHex, "the recovery leaf survives the trigger");
+failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "b012");
+
+const wrongSignature = trigger.stream.slice();
+wrongSignature[wrongSignature.length - 1] ^= 1;
+failedAt({...trigger, stream: wrongSignature}, "b0130a");
+const redirected = recover.context.outputHex.slice(0, -2) + "00";
+failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
+
+for (const id of ["matt", "caboose"]) {
+  const counter = covenants.get(`covenant-${id}-counter`);
+  const forgedState = counter.stream.slice();
+  forgedState[forgedState.length - 1]++;
+  failedAt({...counter, stream: forgedState}, "ce0d");
+}
+const caboose = covenants.get("covenant-caboose-counter");
+const wrongOutput = caboose.context.outputHex.slice(0, -2) + "2b";
+failedAt({...caboose, context: {...caboose.context, outputHex: wrongOutput}}, "ce0d");
+
 const delegation = await readFixture("delegation");
 const authorized = verifyDelegation(delegation, "signed");
 assert.equal(authorized.ok, true, authorized.reason);
@@ -214,6 +257,7 @@ for (const [flag, digest] of sighashes) {
   assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
 console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);
+console.log(`WASM matched ${covenants.size} covenant spends and rejected the altered vault and counter spends.`);
 console.log(`Delegation verified the signed transaction, ${mutations.size} mutations and ${delegation.scopeCases.length} scope cases.`);
 
 // Each step is a boundary in actual execution. Repeated loop body visits

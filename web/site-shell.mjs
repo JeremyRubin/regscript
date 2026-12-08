@@ -6,6 +6,7 @@ class SiteHeader extends HTMLElement {
       ["overview", "Overview", "index.html"],
       ["drafts", "Drafts", "guide/index.html"],
       ["playground", "Playground", "playground.html"],
+      ["covenants", "Covenants", "guide/text/web/editor/covenants.html"],
       ["safety", "Proving Safety", "proving-safety.html"],
     ];
     this.innerHTML = `<a class="skip" href="#main">Skip to content</a>

@@ -22,7 +22,7 @@ class DraftGuide
   def build
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
-    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
+    (files + ['web/editor/reference.md', 'web/editor/lightning.md', 'web/editor/covenants.md', 'LICENSE']).each { |path| publish(@source.join(path)) }
   end
 
   private
@@ -54,26 +54,28 @@ class DraftGuide
   def link_url(href, source)
     return href if href.empty? || href.start_with?('#', '//') || href.match?(%r{\A[a-z][a-z0-9+.-]*:}i)
     filename, fragment = href.split('#', 2)
+    filename, query = filename.split('?', 2)
+    suffix = ('?' + query if query).to_s + ('#' + fragment if fragment).to_s
     target = source.dirname.join(filename).cleanpath
     relative = target.relative_path_from(@source).to_s
     if relative.start_with?('../')
       # In the original checkout, BIP references are siblings of this suite.
       # The standalone repository ships the proposal and uses upstream BIPs.
       raise "Unknown reference outside suite: #{href} in #{source}" unless relative.match?(%r{\A\.\./bip-\d+\.(?:md|mediawiki)\z})
-      return ["https://github.com/bitcoin/bips/blob/master/#{target.basename}", fragment].compact.join('#')
+      return "https://github.com/bitcoin/bips/blob/master/#{target.basename}#{suffix}"
     end
     # The walkthrough and editor already have their own published URLs.
     if relative.start_with?('web/') && ['.html', '.mjs', '.css'].include?(target.extname)
       page = @site.join(relative.delete_prefix('web/'))
       base = @text.join(source.relative_path_from(@source)).dirname
-      return [page.relative_path_from(base).to_s, fragment].compact.join('#')
+      return page.relative_path_from(base).to_s + suffix
     end
     return nil unless target.exist?
     publish(target)
     local = target.relative_path_from(source.dirname).to_s
     local = local.sub(/\.md\z/, '.html')
     local += '/' if target.directory?
-    [local, fragment].compact.join('#')
+    local + suffix
   end
 
   def rewrite_links(node, source)
@@ -125,10 +127,11 @@ class DraftGuide
       end
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
-    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw)
+    active = path.relative_path_from(@source).to_s == 'web/editor/covenants.md' ? 'covenants' : 'drafts'
+    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw, active: active)
   end
 
-  def write_page(destination, title, content, source_link = '')
+  def write_page(destination, title, content, source_link = '', active: 'drafts')
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
     destination.write(<<~HTML)
@@ -144,7 +147,7 @@ class DraftGuide
         <script type="module" src="#{base}site-shell.mjs"></script>
       </head>
       <body>
-        <rs-header base="#{base}" active="drafts"></rs-header>
+        <rs-header base="#{base}" active="#{active}"></rs-header>
         <main class="draft-page" id="main">
           <header class="draft-intro"><a href="#{base}guide/index.html">All proposal drafts</a>
           <h1>#{title}</h1>#{source_link}</header>

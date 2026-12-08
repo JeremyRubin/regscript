@@ -19,6 +19,7 @@ class P2mrTransaction:
     control_block: bytes
     output_program: bytes
     serialized_output: bytes
+    additional_outputs: tuple[bytes, ...] = ()
 
     def serialize(self, witness: bytes | None = None) -> bytes:
         """Serialize the same one-input transaction used to build the sighash."""
@@ -29,7 +30,8 @@ class P2mrTransaction:
         prefix = ctx.version.to_bytes(4, "little")
         if witness is not None:
             prefix += b"\x00\x01"
-        return (prefix + vin + b"\x01" + self.serialized_output
+        vout = compact_size(1 + len(self.additional_outputs)) + self.serialized_output + b"".join(self.additional_outputs)
+        return (prefix + vin + vout
                 + (witness or b"") + ctx.lock_time.to_bytes(4, "little"))
 
 
