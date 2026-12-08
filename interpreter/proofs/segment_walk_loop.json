@@ -1,0 +1,11 @@
+{
+  "functions": [{
+    "rs_segments": [{
+      "loop_id": "0",
+      "symbol_map": "i,rs_segments::1::1::i; n,rs_segments::1::n; r,rs_segments::r; used,rs_segments::1::used; sizes,sizes; seen,seen; fail,fail_at",
+      "invariants": "i <= n && i <= fail && seen == i && r->pos == i+1 && r->pos <= r->bytes.len && used == sizes[i] && used <= 64",
+      "assigns": "i, seen, r->pos, used",
+      "decreases": "n-i"
+    }]
+  }]
+}
