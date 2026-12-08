@@ -1,6 +1,17 @@
 import RegScript.Wire
+import RegScript.Timelocks
 
 namespace RegScript.Wire
+
+-- Select absolute height or absolute time on separate IF arms. Repeating the
+-- body can select both units on a single path through the expanded program.
+private def lockChoice : Bytes := [0xb0,0x14,0,3,3, 0xb0,0x11,0, 0xb0,0x1c,0]
+example : Proof.CompatibleTimelocks lockChoice := ⟨rfl, rfl⟩
+example : ¬ Proof.CompatibleTimelocks ([0x50,2,11] ++ lockChoice) := fun h => Bool.noConfusion h.1
+
+-- Absolute height and relative time read different transaction fields.
+example : Proof.CompatibleTimelocks [0xb0,0x11,0, 0xb0,0x1d,0] := ⟨rfl, rfl⟩
+example : ¬ Proof.CompatibleTimelocks [0xb0,0x12,0, 0xb0,0x1d,0] := fun h => Bool.noConfusion h.2
 
 /-- The scan outcomes from the register-script.md conformance table. The
 program result means execution is required, including for a failing VERIFY. -/
