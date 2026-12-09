@@ -36,7 +36,7 @@ private theorem append_eq : appendByte = CSigSite.appendByte := by
   simpa [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt32.toNat_add, UInt32.toNat_mul,
     Nat.shiftLeft_eq, Nat.mod_add_mod] using packed.symm
 
-private theorem select_valid {e : Env σ} {s : State σ} {max budget : Nat}
+theorem select_valid {e : Env σ} {s : State σ} {max budget : Nat}
     (valid : Valid e s max budget) (site : UInt32) :
     Valid e {s with cache := Sighash.select s.cache site} max budget ∧
     view e {s with cache := Sighash.select s.cache site} = {view e s with site := site.toNat} := by
