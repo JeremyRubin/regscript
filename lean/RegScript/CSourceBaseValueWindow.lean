@@ -1,17 +1,9 @@
+import RegScript.CSourceBaseValueCursor
 import RegScript.CSourceBaseValueJoinBits
 import RegScript.CSourceBaseValueSlice
 
 namespace RegScript.CSource.BaseValue
 open VM MixedExec
-
-private theorem byte_len {r k : Reader} {mem : Bytes} {b : UInt8}
-    (read : Reader.byte? mem r = some (b,k)) : k.len = r.len := by
-  unfold Reader.byte? Reader.load at read
-  split at read
-  · contradiction
-  · simp only [bind, Option.bind_eq_some_iff] at read
-    obtain ⟨_, ⟨base, _, x, _, h⟩, h'⟩ := read
-    cases h; cases h'; rfl
 
 private theorem operand_len {f : Operand.Fetch σ} {e : Env σ} {s : State σ} {ord : Option UInt8}
     {r k : Reader} {bs : Bytes} (read : operand f e s ord r = some (bs,k)) : k.len = r.len := by
@@ -24,11 +16,6 @@ private theorem operand_len {f : Operand.Fetch σ} {e : Env σ} {s : State σ} {
     obtain ⟨_, _, eq'⟩ := read
     cases eq'
     exact byte_len eq
-
-private theorem put_len {e : Env σ} {s next : State σ} {r : Reader} {dst : Nat} {bs : Bytes}
-    (done : put e s r dst bs = some next) : next.code.len = r.len := by
-  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp done
-  rfl
 
 private theorem writeUint_len {e : Env σ} {s next : State σ} {r : Reader} {dst : Nat}
     {v : UInt64} {w : UInt8} (done : writeUint e s r dst v w = some next) :
