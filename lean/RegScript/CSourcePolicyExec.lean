@@ -1,3 +1,4 @@
+import RegScript.CSourcePolicyStackAt
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourceCurveCursor
 import RegScript.CSourcePolicyExecEffects
@@ -22,6 +23,9 @@ private def move (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) :=
 def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8) :
     Option (State σ) :=
   match route kind with
+  | .toAlt => PolicyStack.toAlt e s ord
+  | .fromAlt => PolicyStack.fromAlt e s dst
+  | .stackAt => PolicyStack.indexed e s ord dst (kind == 0x18)
   | .reserved => reserved s
   | .move => move e s ord dst
   | .size => size e s ord dst
@@ -43,6 +47,9 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
   have keeps : KeepsSpan s (call e s ord dst kind) := by
     unfold call
     cases route kind <;> first | exact fun _ eq => by contradiction | skip
+    case toAlt => exact PolicyStack.toAlt_span e s ord
+    case fromAlt => exact PolicyStack.fromAlt_span e s dst
+    case stackAt => exact PolicyStack.indexed_span e s ord dst _
     case reserved =>
       simp only [reserved, Reader.take_eq]
       split <;> simp [KeepsSpan, Reader.skip]
@@ -70,6 +77,10 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
 /-- Framed policy instructions covered by the resident implementation.
 The walker has already checked the zero-destination marker. -/
 inductive Supports : Nat → UInt8 → Bytes → Prop where
+  | peek (dst : Nat) (a : UInt8) : Supports dst 0x17 [a]
+  | take (dst : Nat) (a : UInt8) : Supports dst 0x18 [a]
+  | toAlt (a : UInt8) : Supports 0 0x19 [a]
+  | fromAlt (dst : Nat) : Supports dst 0x1a []
   | truth (dst : Nat) (a : UInt8) : Supports dst 0x03 [a]
   | not (dst : Nat) (a : UInt8) : Supports dst 0x0a [a]
   | verify (a : UInt8) : Supports 0 0x13 [a]
@@ -140,6 +151,10 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
     Option.Rel (Post e tail sizeMax budget) (call e s ord dst kind)
       (policy e.ctx frame offset dst (kind :: args) (view e s)) := by
   cases supported with
+  | peek dst a => exact PolicyStack.indexed_eq e s ord frame offset dst false a tail good small wire ordinal
+  | take dst a => exact PolicyStack.indexed_eq e s ord frame offset dst true a tail good small wire ordinal
+  | toAlt a => exact PolicyStack.toAlt_eq e s ord frame offset a tail good small wire ordinal
+  | fromAlt dst => exact PolicyStack.fromAlt_eq e s frame offset dst tail good small wire
   | truth dst a =>
     exact truthOp_eq e s ord dst .truth a 0 tail frame offset good small wire (by intro h; contradiction) ordinal
   | not dst a =>
