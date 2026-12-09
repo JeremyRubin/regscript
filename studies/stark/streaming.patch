@@ -1,0 +1,246 @@
+--- a/demo/register_vm.py
++++ b/demo/register_vm.py
+@@ -15,6 +15,7 @@
+     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op,
+ )
+ from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
++from streaming_vm import STREAM_LEAVES, STREAM_WORK_RATE, execute_blocks
+ from vector_hash import map_chains, map_hashes
+ from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
+
+@@ -25,6 +26,7 @@
+ SCALAR_LEAF_VERSION = 0xE4
+ MAP_LEAF_VERSION = 0xE6
+ STACK_LEAF_VERSION = COMPRESSED_LEAF_VERSION
++STACK_LEAF_VERSIONS = (STACK_LEAF_VERSION, *STREAM_LEAVES)
+ REGISTER_WORK_ALLOWANCE = 571
+ MAX_IF_DEPTH = 32
+ MAX_REPEAT_DEPTH = 4
+@@ -200,7 +202,8 @@
+     result: int = 0
+
+
+-def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
++def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, *,
++                  streaming=False, instruction_ends=None):
+     """Scan instruction boundaries in wire order without reading VM state."""
+     reader = _Reader(code, start, end)
+     while reader.pos < reader.end:
+@@ -231,7 +234,7 @@
+                 raise ScriptFailure("wide repeat needs more than 255 body bytes")
+             body = reader.span(length)
+             begin_index = layout.next_index if layout is not None else 0
+-            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout):
++            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout, streaming=streaming):
+                 return True
+             if layout is not None:
+                 body_count = layout.next_index - begin_index
+@@ -251,6 +254,8 @@
+             elif kind == PolicyOp.CONST:
+                 reader.skip(reader.size())
+             elif kind == PolicyOp.SIGSITE:
++                if streaming:
++                    raise ScriptFailure("SIGSITE unavailable in the streaming leaf")
+                 if reader.byte() == SIGSITE_SAVE:
+                     reader.skip(1)
+             elif kind == PolicyOp.IF:
+@@ -258,7 +263,7 @@
+                     raise ScriptFailure("conditional nesting limit exceeded")
+                 reader.byte()  # Condition selector.
+                 for branch in reader.branches():
+-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout):
++                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout, streaming=streaming):
+                         return True
+             elif kind in _POLICY_OPERAND_BYTES:
+                 reader.skip(_POLICY_OPERAND_BYTES[kind])
+@@ -266,6 +271,8 @@
+                 return True  # Unassigned policy number is a complete SUCCESS marker.
+         else:
+             raise ScriptFailure("unknown register instruction")
++        if instruction_ends is not None:
++            instruction_ends.append(reader.pos)
+     return False
+
+
+@@ -281,13 +288,13 @@
+         self.context = context
+         self.auth = RegisterAuth(context, leaf_hash, annex_hash)
+         self.registers = [b""] * 16
+-        self.stack = [] if context.leaf_version == STACK_LEAF_VERSION else None
++        self.stack = [] if context.leaf_version in STACK_LEAF_VERSIONS else None
+         self.research = research
+         self.curve_register = DEFAULT_DOMAIN
+         self.altstack = []
+         self.budget = budget
+         if research and context.leaf_version in (
+-            PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
++            PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *STACK_LEAF_VERSIONS,
+         ):
+             # These archived tariffs charged once for each physical page.
+             self.debit(len(args))
+@@ -622,7 +629,7 @@
+             elif op == Op.REPEAT:
+                 count = r.byte()
+                 length = r.size() if dst == 1 else r.byte()
+-                wide = dst == 1 and self.context.leaf_version == STACK_LEAF_VERSION
++                wide = dst == 1 and self.context.leaf_version in STACK_LEAF_VERSIONS
+                 if ((dst and not wide) or (wide and length <= 255)
+                         or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length):
+                     raise ScriptFailure("invalid repeat")
+@@ -640,14 +647,14 @@
+                 result = b"".join(parts)
+             elif op in (Op.CHAINS, Op.PATH, Op.MAP):
+                 if op == Op.CHAINS and self.context.leaf_version in (
+-                    SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
++                    SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *STACK_LEAF_VERSIONS,
+                 ):
+                     raise ScriptFailure("batched chains unavailable in this leaf")
+                 if op == Op.MAP and self.context.leaf_version != MAP_LEAF_VERSION:
+                     raise ScriptFailure("map unavailable in this leaf")
+                 result = self.index_hash(op, r, iteration)
+             elif op == Op.CHAIN and self.context.leaf_version in (
+-                SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
++                SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *STACK_LEAF_VERSIONS,
+             ):
+                 state = self.raw(r.byte(), iteration)
+                 start = self.raw(r.byte(), iteration)
+@@ -659,7 +666,7 @@
+                 try:
+                     hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
+                                    width, size, debit=self.debit,
+-                                   prepared_prefix=(self.context.leaf_version == STACK_LEAF_VERSION
++                                   prepared_prefix=(self.context.leaf_version in STACK_LEAF_VERSIONS
+                                                     and not self.research))
+                 except IndexedHashError as error:
+                     raise ScriptFailure(str(error)) from error
+@@ -712,7 +719,7 @@
+     """Run the candidate rules. Archived interpreters require an explicit research replay."""
+     c = control_block
+     version = sighash_context.leaf_version
+-    if version != STACK_LEAF_VERSION and not (research and version in (
++    if version not in STACK_LEAF_VERSIONS and not (research and version in (
+         LEAF_VERSION, STREAM_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION,
+     )):
+         raise ScriptFailure("invalid register leaf version")
+@@ -732,16 +739,20 @@
+         raise ScriptFailure("register witness exceeds block weight")
+     leaf_hash = sighash_context.authenticate_leaf(program, c)
+     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
+-    budget = physical + 50 if research else WORK_PER_WITNESS_BYTE * physical + REGISTER_WORK_ALLOWANCE
++    rate = STREAM_WORK_RATE if version in STREAM_LEAVES else WORK_PER_WITNESS_BYTE
++    budget = physical + 50 if research else rate * physical + REGISTER_WORK_ALLOWANCE
+     try:
+         machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
+-        decoded, expansion_work = (program, 0) if research else unpack(program, machine.budget)
+-        machine.debit(expansion_work)
+-        success = (version == STACK_LEAF_VERSION and not research
+-                   and _scan_success(decoded, 0, len(decoded)))
+-        if not success:
+-            machine.run(decoded, 0, len(decoded))
+-            machine.finish()
++        if version in STREAM_LEAVES and not research:
++            execute_blocks(machine, program, version, _scan_success)
++        else:
++            decoded, expansion_work = (program, 0) if research else unpack(program, machine.budget)
++            machine.debit(expansion_work)
++            success = (version == STACK_LEAF_VERSION and not research
++                       and _scan_success(decoded, 0, len(decoded)))
++            if not success:
++                machine.run(decoded, 0, len(decoded))
++                machine.finish()
+     except WitnessStreamError as error:
+         raise ScriptFailure(str(error)) from error
+     return RegisterResult(budget - machine.budget, machine.budget, machine.dispatched,
+--- a/interpreter/verify.c
++++ b/interpreter/verify.c
+@@ -62,7 +62,7 @@
+     }
+ }
+
+-static Outcome scan_policy(Reader *r, unsigned kind)
++static Outcome scan_policy(Reader *r, unsigned kind, bool streaming)
+ {
+     uint64_t n;
+     uint8_t width, selector;
+@@ -75,6 +75,7 @@
+         return n <= 1 ? COMPLETE : SUCCESS_MARKER;
+     case P_CONST: return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;
+     case P_SIGSITE:
++        if (streaming) return INVALID;
+         return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, NULL))
+             ? COMPLETE : INVALID;
+     case P_ARG: case P_DEPTH: case P_FROMALT: arity = 0; break;
+@@ -234,10 +235,10 @@
+                 return INVALID;
+             ++s->depth;
+         } else if (scan) {
+-            Outcome status = scan_policy(r, kind);
++            Outcome status = scan_policy(r, kind, m->streaming);
+             if (status != COMPLETE) return status;
+         } else if (kind == P_SIGSITE) {
+-            if (!signature_site(m, r, program, position, s->ordinals)) return INVALID;
++            if (m->streaming || !signature_site(m, r, program, position, s->ordinals)) return INVALID;
+         } else if (!rs_policy_op(m, r, kind, dst)) return INVALID;
+     } else if (scan) {
+         if (scan_base(r, op) != COMPLETE) return INVALID;
+@@ -308,6 +309,7 @@
+ }
+
+ #include "compressed_vm.inc"
++#include "streaming_vm.inc"
+
+ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                size_t count, RsResult *result)
+@@ -329,21 +331,29 @@
+         if (!annex.len || annex.data[0] != 0x50) return false;
+     }
+     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
+-        control.data[0] != 0xed || !v->authenticate(v->user, program, control, annex)) return false;
++        (control.data[0] != 0xed && control.data[0] != 0xf1 && control.data[0] != 0xf3) ||
++        !v->authenticate(v->user, program, control, annex)) return false;
+
+     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
+                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+-    m.result.remaining = 571u + 4u * (uint32_t)physical;
+-    uint8_t *decoded = expand_program(&m, &program);
+-    if (!decoded) return false;
+-    Outcome status = walk(&m, program, true, NULL);
+-    bool valid = status == SUCCESS_MARKER;
+-    if (status == COMPLETE) {
+-        memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+-        valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
+-                m.stream.pos == m.stream.bytes.len;
+-    }
+-    free(decoded);
++    bool valid;
++    if (control.data[0] == 0xed) {
++        m.result.remaining = 571u + 4u * (uint32_t)physical;
++        uint8_t *decoded = expand_program(&m, &program);
++        if (!decoded) return false;
++        Outcome status = walk(&m, program, true, NULL);
++        valid = status == SUCCESS_MARKER;
++        if (status == COMPLETE) {
++            memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
++            valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
++                    m.stream.pos == m.stream.bytes.len;
++        }
++        free(decoded);
++    } else {
++        m.streaming = true;
++        m.result.remaining = 571u + STREAM_WORK_RATE * (uint32_t)physical;
++        valid = verify_stream(&m, program, control.data[0] == 0xf1);
++    }
+     if (!rs_workspace_finish(w) || !valid) return false;
+     if (result) *result = m.result;
+     return true;
+--- a/interpreter/internal.h
++++ b/interpreter/internal.h
+@@ -36,7 +36,7 @@
+     Reader stream;
+     uint16_t main_count, alt_count, used, free_head;
+     uint8_t ordinal;
+-    bool in_loop;
++    bool in_loop, streaming;
+     uint32_t site;
+     uint8_t cached_flags, digests[7][32];
+     RsCurve curve;

@@ -16,7 +16,9 @@ def change(path, original, replacement):
 
 
 def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2,
-                      copy_records=False):
+                      copy_records=False, streaming=False):
+    if streaming and (repeat_mode != "wide" or not compressed or copy_records):
+        raise ValueError("the streaming study requires the wide LZ4 interpreter")
     repository = study.parents[1]
     demo = workspace / "demo"
     demo.mkdir()
@@ -42,6 +44,12 @@ def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repe
             change(native_vm, "control.data[0] != 0xed", "control.data[0] != 0xef")
             change(native_vm, '#include "compressed_vm.inc"',
                    '#define RS_COPY_RECORDS\n#include "compressed_vm.inc"')
+        if streaming:
+            copy2(study / "streaming_vm.inc", interpreter)
+            subprocess.run(["patch", "-s", "-p1", "-i", str(study / "streaming.patch")],
+                           cwd=workspace, check=True)
+            change(interpreter / "conformance.py", "self.context.leaf_version != register_vm.STACK_LEAF_VERSION",
+                   "self.context.leaf_version not in register_vm.STACK_LEAF_VERSIONS")
     elif repeat_mode == "wide":
         change(reference_vm, "STACK_LEAF_VERSION = 0xE8", "STACK_LEAF_VERSION = 0xEA")
         change(native_vm, "control.data[0] != 0xe9", "control.data[0] != 0xeb")
