@@ -23,8 +23,7 @@ class DraftGuide
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
     files += ['web/editor/reference.md', 'web/editor/lightning.md',
-              'web/editor/introspection.md', 'LICENSE', 'posts/regscript-vs-gsr.md',
-              'posts/proving-the-regscript-verifier.md']
+              'web/editor/introspection.md', 'LICENSE', 'posts/index.md']
     files.each { |path| publish(@source.join(path)) }
   end
 
@@ -145,9 +144,13 @@ class DraftGuide
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
     post = destination.dirname == @site.join('posts')
-    nav_attribute = post ? '' : %( active="#{active}")
-    back_path, back_label = post ? ['index.html', 'Register Script overview'] :
-                                  ['guide/index.html', 'All proposal drafts']
+    if post
+      active = 'articles'
+      back_path, back_label = destination.basename.to_s == 'index.html' ?
+        ['index.html', 'Register Script overview'] : ['posts/index.html', 'All articles']
+    else
+      back_path, back_label = ['guide/index.html', 'All proposal drafts']
+    end
     destination.write(<<~HTML)
       <!doctype html>
       <html lang="en">
@@ -161,7 +164,7 @@ class DraftGuide
         <script type="module" src="#{base}site-shell.mjs"></script>
       </head>
       <body>
-        <rs-header base="#{base}"#{nav_attribute}></rs-header>
+        <rs-header base="#{base}" active="#{active}"></rs-header>
         <main class="draft-page" id="main">
           <header class="draft-intro"><a href="#{base}#{back_path}">#{back_label}</a>
           <h1>#{title}</h1>#{source_link}</header>

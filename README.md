@@ -47,7 +47,7 @@ The Lean 4 library validates register inputs and checks spending-policy
 proofs for arbitrary program bytes. Its signed key-hash example proves
 the reusable Miniscript-style safety contract for every 20-byte commitment.
 [Walk through the safety proof](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
-[What Lean proves about the RegScript verifier](posts/proving-the-regscript-verifier.md) ·
+[What Lean proves about the RegScript verifier](https://jeremyrubin.github.io/regscript/posts/proving-the-regscript-verifier.html) ·
 [Build the model and prove a script property](lean/README.md)
 
 ## Standard FIPS-205 spend
