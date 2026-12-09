@@ -288,6 +288,27 @@ def host_contract_tests(vm):
                 self.assertFalse(execute(b"\xf0", verifier, malformed))
                 self.assertEqual(calls, [])
 
+        def test_depth_zero_stack_site_receipt(self):
+            from fips205_spend import make_p2mr_transaction
+
+            # CSourceProgramReceiptDemo.lean proves these receipts for both ABIs.
+            program = bytes.fromhex("00 01 50 04 16 b0 14 11 0c 05 "
+                                    "b0 19 00 bf 1a b1 18 20 b0 1b fe 02 c0 ff 02 6e 6f "
+                                    "c2 ff 04 00 00 00 17 c1 ff 01 78")
+            tx = make_p2mr_transaction(program, leaf_version=register_vm.STACK_LEAF_VERSION,
+                                       sibling_hash=None)
+            self.assertEqual(tx.control_block, b"\xe9")
+            host = Host(tx.context)
+            verifier = Verifier()
+            verifier.authenticate = host.callback(Authenticate, host.authenticate)
+            verifier.digest = vm.digest or Digest(python_digest)
+            result = Result()
+            for data, expected in ((b"x", (True, 61, 554, 24)), (b"y", (False, 0, 0, 0))):
+                wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
+                accepted = vm.verify(verifier, wire, C.byref(result))
+                self.assertIsNone(host.error)
+                self.assertEqual((accepted, result.spent, result.remaining, result.dispatches), expected)
+
         def test_repeated_verification_with_full_cell_operands(self):
             program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)
             program += policy_op(PolicyOp.VERIFY, 0, 1)
