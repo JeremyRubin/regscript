@@ -138,18 +138,21 @@ private theorem headBound {size hi : Nat} {fs : List Saved} (h : chain size hi f
     obtain ⟨a, b, tail⟩ := h
     exact Nat.le_trans a (Nat.le_trans b (ih tail))
 
-private theorem count_depth (fs : List Saved) : ifs fs + loops fs = fs.length := by
+theorem count_depth (fs : List Saved) : ifs fs + loops fs = fs.length := by
   induction fs with
   | nil => rfl
   | cons f fs ih =>
     rcases f with ⟨isLoop, resume, parentEnd⟩
     cases isLoop <;> simp [ifs, loops] at * <;> omega
 
-private def Valid (size : Nat) (s : State) :=
+def Valid (size : Nat) (s : State) :=
   s.pc ≤ s.limit ∧ chain size s.limit s.frames ∧ ifs s.frames ≤ 32 ∧ loops s.frames ≤ 4
 
 private def rank (size : Nat) (s : State) :=
   scanRank size s.pc s.frames.length (s.pc = s.limit)
+
+theorem Valid.window {size : Nat} {s : State} (h : Valid size s) :
+    s.pc ≤ s.limit ∧ s.limit ≤ size := ⟨h.1, headBound h.2.1⟩
 
 private theorem advance_rank (size : Nat) (s t : State) (ht : Valid size t) (advance : s.pc < t.pc) :
     rank size t < rank size s := by
@@ -244,6 +247,9 @@ private theorem progress (wire : Bytes) (s t : State) (ok : Valid wire.length s)
           refine ⟨by omega, ⟨by omega, by omega, links⟩, ?_, ?_⟩ <;>
             simp [ifs, loops] at * <;> omega
 
+theorem Valid.next {wire : Bytes} {s t : State} (h : Valid wire.length s)
+    (move : step wire s = .inr t) : Valid wire.length t := (progress wire s t h move).1
+
 /-- Execute the absolute-cursor scanner with a bound on native transitions. -/
 def run (wire : Bytes) : Nat → State → Option PreflightResult
   | 0, _ => none
@@ -268,6 +274,9 @@ private theorem run_correct (wire : Bytes) (fuel : Nat) (s : State)
 
 def initial (wire : Bytes) : State := ⟨0, wire.length, []⟩
 
+theorem valid_initial (wire : Bytes) : Valid wire.length (initial wire) :=
+  ⟨Nat.zero_le _, Nat.le_refl _, by simp [initial, ifs], by simp [initial, loops]⟩
+
 def classify (wire : Bytes) := run wire (74 * wire.length + 2) (initial wire)
 
 /-- The absolute reader and C preflight frame representation always terminate
@@ -275,8 +284,7 @@ with the reference scanner's tag on arbitrary wire programs. -/
 theorem classify_eq (wire : Bytes) :
     classify wire =
       some (PreflightResult.ofScan (Wire.scan wire)) := by
-  have ok : Valid wire.length (initial wire) := ⟨Nat.zero_le _, Nat.le_refl _, by simp [initial, ifs], by simp [initial, loops]⟩
-  rw [classify, run_correct wire _ _ ok (by cases wire <;> simp [rank, scanRank, initial, Nat.mul_comm])]
+  rw [classify, run_correct wire _ _ (valid_initial wire) (by cases wire <;> simp [rank, scanRank, initial, Nat.mul_comm])]
   rw [← preflight_eq wire]
   change some ((scanPart 0 0 (rangeBytes wire 0 wire.length)).continueWith .complete) = some (preflight wire)
   rw [show rangeBytes wire 0 wire.length = wire by simp [rangeBytes]]

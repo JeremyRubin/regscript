@@ -11,6 +11,7 @@ private structure Dispatch where
   marker2 : Nat
   marker3 : Nat
   equalMarker : Nat
+  cost : Nat
 
 private def Dispatch.lines (d : Dispatch) : List String := [
   "static inline Outcome walk_header(Machine *m, RsSpan program, _Bool scan, Layout *layout, WalkState *s) {",
@@ -27,7 +28,7 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "            ++layout->next;",
   "    }",
   "    if (!scan) {",
-  "        if (!debit(m, 1))",
+  s!"        if (!debit(m, {d.cost}))",
   "            return INVALID;",
   "        ++m->result.dispatches;",
   "    }",
@@ -76,7 +77,7 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "}"]
 
 private def imported : {d : Dispatch // cFunctionLines! "walk_header" = d.lines} :=
-  ⟨⟨4, 15, 2, 8, 15, 207⟩, by decide +kernel⟩
+  ⟨⟨4, 15, 2, 8, 15, 207, 1⟩, by decide +kernel⟩
 
 private inductive Route where
   | marker | loop | policy | base
@@ -92,6 +93,12 @@ private def route (h : UInt8) : Route :=
   else if op == rep then .loop
   else if op == cEnumValue! "OP_POLICY" then .policy
   else .base
+
+/-- Base instructions reach rs_base_op in execution mode. -/
+def isBase (h : UInt8) : Bool :=
+  match route h with | .base => true | _ => false
+
+def dispatchCost : Nat := imported.val.cost
 
 /-- Operand-framing projection of a scanning header with no layout request.
 The walker checks the nesting budget when entering the resulting frame. -/
