@@ -2,7 +2,8 @@ import Lean
 
 namespace RegScript.CSource
 
-private def declarations (name file : String) (unit : String := "verify.c") : IO (List String) := do
+private def declarations (name file : String) (unit : String := "verify.c")
+    (flags : Array String := #[]) : IO (List String) := do
   let here := System.FilePath.mk file
   let here ← if ← here.pathExists then pure here
     else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceFrontend
@@ -12,14 +13,17 @@ private def declarations (name file : String) (unit : String := "verify.c") : IO
   let p ← IO.Process.output {
     cmd := clang
     env := #[("DYLD_LIBRARY_PATH", none), ("DYLD_FALLBACK_LIBRARY_PATH", none)]
-    args := #["-std=c11", "-fsyntax-only",
+    args := flags ++ #["-std=c11", "-fsyntax-only",
     "-Xclang", "-ast-print", "-Xclang", "-ast-dump-filter", "-Xclang", name, source.toString]}
   unless p.exitCode == 0 do throw <| IO.userError s!"Clang failed to import {name}: {p.stderr}"
   return (("\n" ++ p.stdout).splitOn "\nPrinting ").filterMap fun entry =>
     (entry.dropPrefix? (name ++ ":\n")).map (·.trimAscii.toString)
 
-private def definition (name file : String) (unit : String := "verify.c") : IO String := do
-  let defs := (← declarations name file unit).filter (·.endsWith "}")
+/-- Look up an actual definition, ignoring forward declarations. A caller
+may supply extra flags when importing a host-specific translation unit. -/
+def clangDefinition (name file : String) (unit : String := "verify.c")
+    (flags : Array String := #[]) : IO String := do
+  let defs := (← declarations name file unit flags).filter (·.endsWith "}")
   match defs with
   | [body] => return body
   | _ => throw <| IO.userError s!"expected one definition of {name}, found {defs.length}"
@@ -29,24 +33,24 @@ preprocessed production C translation unit. The consumer checks the whole
 declaration against its supported grammar. Lake tracks changes to the C
 inputs. Re-elaborate the importing module when selecting a different Clang. -/
 elab "cFunction!" name:str : term => do
-  return Lean.mkStrLit (← definition name.getString (← Lean.getFileName))
+  return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName))
 
 /-- Quote a definition from the translation unit implementing the physical reader. -/
 elab "cMemoryFunction!" name:str : term => do
-  return Lean.mkStrLit (← definition name.getString (← Lean.getFileName) "memory.c")
+  return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName) "memory.c")
 
 /-- Quote the same complete declaration one line at a time. This keeps long
 switches practical to compare in the kernel without allocating a single
 concatenated string in the proof. -/
 elab "cFunctionLines!" name:str : term => do
-  let body ← definition name.getString (← Lean.getFileName)
+  let body ← clangDefinition name.getString (← Lean.getFileName)
   return Lean.toExpr (body.splitOn "\n")
 
 /-- Import a base or policy opcode body in the translation unit that defines it. -/
 elab "cHandlerLines!" unit:str name:str : term => do
   unless ["policy.c", "values.c"].contains unit.getString do
     throwError "expected a production opcode translation unit"
-  let body ← definition name.getString (← Lean.getFileName) unit.getString
+  let body ← clangDefinition name.getString (← Lean.getFileName) unit.getString
   return Lean.toExpr (body.splitOn "\n")
 
 /-- Import an explicit nonnegative decimal enumeration constant. Other

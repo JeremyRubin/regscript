@@ -1,0 +1,241 @@
+import RegScript.CSourceCurves
+
+namespace RegScript.CSource.NativeCurves
+open VM Curves
+
+/-- Optional native build. Use the same pkg-config packages as interpreter/Makefile.
+A Clang response file preserves quoted include paths and other compiler flags. -/
+private def nativeLines (name file : String) : IO (List String) := do
+  let pkgConfig := (← IO.getEnv "PKG_CONFIG").getD "pkg-config"
+  let p ← IO.Process.output {cmd := pkgConfig, args := #["--cflags", "libcrypto", "libsecp256k1"]}
+  unless p.exitCode == 0 do throw <| IO.userError s!"native curve headers unavailable: {p.stderr}"
+  IO.FS.withTempFile fun out rsp => do
+    out.putStr p.stdout
+    out.flush
+    let text ← clangDefinition name file "native_curve.c" #["@" ++ rsp.toString]
+    return text.splitOn "\n"
+
+elab "nativeCurveLines!" name:str : term => do
+  return Lean.toExpr (← nativeLines name.getString (← Lean.getFileName))
+
+/-- Backend scratch, points and groups are opaque, valid handles. Closing a
+successfully opened curve frees its owned resources. Observations here are
+the callback status and the only output word on a completed check. -/
+structure Prepared (H : Type) where
+  id : Int
+  width : Nat
+  group : H
+  publicPoint : H
+  nonce : H
+  field : H
+  fieldCtx : H
+
+structure Backend (H : Type) where
+  openCurve : Option CurveArg → Option (Prepared H)
+  secp : Bytes → Bytes → Bytes → Bool
+  p521 : H → H → H → H → Bytes → Bytes → Bytes → Int
+  equation : H → Nat → Bytes → Bytes → Bytes → Int
+
+private inductive Operand where | key | sig | msg
+
+private def Operand.name : Operand → String
+  | .key => "key" | .sig => "sig" | .msg => "msg"
+
+private def Operand.get (k s m : Bytes) : Operand → Bytes
+  | .key => k | .sig => s | .msg => m
+
+private structure Order where
+  first : Operand
+  second : Operand
+  third : Operand
+
+private def usual : Order := ⟨.key, .sig, .msg⟩
+
+private def Order.args (o : Order) (suffix : String) : String :=
+  String.intercalate ", " ([o.first, o.second, o.third].map (fun x => x.name ++ suffix))
+
+private def Order.call (o : Order) (f : Bytes → Bytes → Bytes → α) (k s m : Bytes) : α :=
+  f (o.first.get k s m) (o.second.get k s m) (o.third.get k s m)
+
+private structure Check where
+  factor : Nat
+  msgBytes : Nat
+  secpId : Int
+  p521Id : Int
+  secpArgs : Order
+  p521Args : Order
+  equationArgs : Order
+  failBelow : Int
+
+private def Check.lines (b : Check) : List String := [
+  "_Bool rs_native_curve_check(RsNativeCurve *c, RsSpan key, RsSpan sig, RsSpan msg, _Bool *valid) {",
+  s!"    if (!c || !valid || key.len != c->width || sig.len != {b.factor} * c->width || msg.len != {b.msgBytes})",
+  "        return 0;", "    int result;", "    if (c->id == " ++ toString b.secpId ++ ") {",
+  "        result = secp_verify(" ++ b.secpArgs.args "" ++ ");",
+  "    } else if (c->id == " ++ toString b.p521Id ++ ") {",
+  "        result = p521_verify(c->p521, c->public, c->nonce, c->field.ctx, " ++ b.p521Args.args ".data" ++ ");",
+  "    } else {", "        result = equation(&c->field, (int)c->width, " ++ b.equationArgs.args ".data" ++ ");",
+  "    }", s!"    if (result < {b.failBelow})", "        return 0;", "    *valid = result != 0;", "    return 1;", "}"]
+
+private structure CheckBody where
+  code : Check
+  source : nativeCurveLines! "rs_native_curve_check" = code.lines
+  prepared : nativeCurveLines! "RsNativeCurve" = [
+    "struct RsNativeCurve {", "    int id;", "    unsigned int width;", "    Curve field;",
+    "    EC_GROUP *p521;", "    EC_POINT *public;", "    EC_POINT *nonce;", "}"]
+  descriptor : nativeCurveLines! "RsCurve" = [
+    "struct {", "    int id;", "    unsigned int width;", "    RsSpan descriptor;", "}"]
+
+private def checked : CheckBody :=
+  ⟨⟨2, 32, 0, 1, usual, usual, usual, 0⟩, by decide +kernel, rfl, rfl⟩
+
+private structure Direct where
+  id : Int
+  keyWidth : Nat
+  sigWidth : Nat
+  msgWidth : Nat
+  fastArgs : Order
+  fallbackArgs : Order
+
+private def Direct.lines (b : Direct) : List String := [
+  "_Bool rs_native_schnorr(void *user, const RsCurve *desc, RsSpan key, RsSpan sig, RsSpan msg, _Bool *valid) {",
+  "    (void)user;", "    if (desc && desc->id == " ++ toString b.id ++ ") {",
+  s!"        if (desc->width != {b.keyWidth} || key.len != {b.keyWidth} || sig.len != {b.sigWidth} || msg.len != {b.msgWidth} || !valid)",
+  "            return 0;", "        *valid = secp_verify(" ++ b.fastArgs.args "" ++ ");",
+  "        return 1;", "    }", "    RsNativeCurve *c = rs_native_curve_open(desc);",
+  "    if (!c)", "        return 0;", "    _Bool ok = rs_native_curve_check(c, " ++ b.fallbackArgs.args "" ++ ", valid);",
+  "    rs_native_curve_close(c);", "    return ok;", "}"]
+
+private def direct : { b : Direct // nativeCurveLines! "rs_native_schnorr" = b.lines } :=
+  ⟨⟨0, 32, 64, 32, usual, usual⟩, by decide +kernel⟩
+
+private structure DomainBody where
+  explicitId : Int
+
+private def DomainBody.lines (b : DomainBody) : List String := [
+  "_Bool rs_native_domain(void *user, RsSpan descriptor) {", "    (void)user;",
+  "    if (!descriptor.len || !descriptor.data)", "        return 0;",
+  "    RsCurve desc = {" ++ toString b.explicitId ++ ", descriptor.data[0], descriptor};",
+  "    RsNativeCurve *c = rs_native_curve_open(&desc);", "    if (!c)", "        return 0;",
+  "    rs_native_curve_close(c);", "    return 1;", "}"]
+
+private def domainBody : { b : DomainBody // nativeCurveLines! "rs_native_domain" = b.lines } :=
+  ⟨⟨-1⟩, by decide +kernel⟩
+
+/-- Signed arithmetic backends report operational failure with a negative
+return and use zero to report a completed, invalid signature. The C
+function writes the validity word only on the completed path. -/
+def check (b : Backend H) (prepared : Option (Prepared H)) (outPresent : Bool)
+    (key sig msg : Bytes) : Option Bool := do
+  let c ← prepared
+  let body := checked.code
+  guard (outPresent && key.length == c.width && sig.length == body.factor * c.width && msg.length == body.msgBytes)
+  let result : Int := if c.id = body.secpId then
+      if body.secpArgs.call b.secp key sig msg then 1 else 0
+    else if c.id = body.p521Id then
+      body.p521Args.call (b.p521 c.group c.publicPoint c.nonce c.fieldCtx) key sig msg
+    else body.equationArgs.call (b.equation c.field c.width) key sig msg
+  guard (!(result < body.failBelow))
+  return result != 0
+
+def schnorr (b : Backend H) (desc : Option CurveArg) (outPresent : Bool) (key sig msg : Bytes) : Option Bool :=
+  let code := direct.val
+  if desc.any (fun d => d.id == code.id) then do
+    let d ← desc
+    guard (d.width == code.keyWidth && key.length == code.keyWidth && sig.length == code.sigWidth &&
+      msg.length == code.msgWidth && outPresent)
+    return code.fastArgs.call b.secp key sig msg
+  else code.fallbackArgs.call (check b (b.openCurve desc) outPresent) key sig msg
+
+/-- The provider's byte arrays denote valid borrowed spans. A missing data
+pointer is also accepted here as an input and fails the initial guard. -/
+def domain (b : Backend H) : Option Bytes → Bool
+  | some (w :: fields) => (b.openCurve (some ⟨domainBody.val.explicitId, w.toNat, w :: fields⟩)).isSome
+  | _ => false
+
+def provider (b : Backend H) : Provider where
+  domain descriptor := domain b (some descriptor)
+  schnorr desc := schnorr b (some desc) true
+
+def Prepared.geometry (c : Prepared H) : Int × Nat := (c.id, c.width)
+
+/-- A completed arithmetic backend can return any nonnegative integer.
+Only its zero/nonzero distinction reaches the validity output. -/
+def Verdict (code : Int) (truth : Bool) : Prop := 0 ≤ code ∧ (code != 0) = truth
+
+/-- Contracts for curve setup and the three lower-level arithmetic
+entry points, on the inputs that reach them. All calls have valid borrowed
+storage and complete without allocation or backend failure. -/
+structure Arithmetic (b : Backend H) (ctx : Context) : Prop where
+  namedOpen : (b.openCurve (some (curveArg (.named 1)))).map Prepared.geometry = some (1, 66)
+  explicitOpen : ∀ (w : UInt8) fields, w.toNat ≠ 0 → w.toNat ≤ 66 → fields.length = 6*w.toNat →
+    fields.head? ≠ some 0 →
+    (b.openCurve (some ⟨-1, w.toNat, w :: fields⟩)).map Prepared.geometry =
+      (if validDomain w.toNat fields then some (-1, w.toNat) else none)
+  secp : ∀ k s m, k.length = 32 → s.length = 64 → m.length = 32 →
+    b.secp k s m = ctx.schnorr (.named 0) k s m
+  p521 : ∀ c k s m, b.openCurve (some (curveArg (.named 1))) = some c →
+    k.length = 66 → s.length = 132 → m.length = 32 →
+    Verdict (b.p521 c.group c.publicPoint c.nonce c.fieldCtx k s m) (ctx.schnorr (.named 1) k s m)
+  equation : ∀ w fields c k s m, Reachable (.explicit w fields) →
+    b.openCurve (some (curveArg (.explicit w fields))) = some c →
+    k.length = w → s.length = 2*w → m.length = 32 →
+    Verdict (b.equation c.field w k s m) (ctx.schnorr (.explicit w fields) k s m)
+
+private theorem exists_prepared {opened : Option (Prepared H)} {id : Int} {w : Nat}
+    (ok : opened.map Prepared.geometry = some (id,w)) :
+    ∃ c, opened = some c ∧ c.id = id ∧ c.width = w := by
+  cases opened with
+  | none => contradiction
+  | some c => simpa [Prepared.geometry] using ok
+
+/-- Derive the VM's complete callback contract from setup and arithmetic.
+The native wrappers choose the backend, pass its operands in order and
+distinguish a completed invalid signature from an operational error. -/
+theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
+    Curves.Implements (provider b) ctx := by
+  constructor
+  · intro w fields nz bound len lead
+    have opened := host.explicitOpen w fields nz bound len lead
+    change (b.openCurve (some ⟨-1, w.toNat, w :: fields⟩)).isSome = _
+    cases valid : validDomain w.toNat fields <;>
+      cases setup : b.openCurve (some ⟨-1, w.toNat, w :: fields⟩) <;> simp_all
+  · intro d k s m live pk sig msg
+    cases d with
+    | named id =>
+      have casesId : id = 0 ∨ id = 1 := by
+        by_cases zero : id.val = 0
+        · exact .inl (Fin.ext zero)
+        · right; apply Fin.ext; have := id.isLt; change id.val = 1; omega
+      rcases casesId with rfl | rfl
+      · change k.length = 32 at pk
+        change s.length = 64 at sig
+        simp [provider, schnorr, direct, curveArg, usual, Order.call, Operand.get, pk, sig, msg,
+          guard, host.secp k s m pk sig msg]
+      · change k.length = 66 at pk
+        change s.length = 132 at sig
+        obtain ⟨c, opened, tag, width⟩ := exists_prepared host.namedOpen
+        have verdict := host.p521 c k s m opened pk sig msg
+        change schnorr b (some (curveArg (.named 1))) true k s m = _
+        have idEq : (curveArg (.named 1)).id = 1 := rfl
+        simp [schnorr, idEq, direct, usual, Order.call, Operand.get, check, checked, tag, width,
+          opened, pk, sig, msg, guard, Int.not_lt.mpr verdict.1, verdict.2]
+    | explicit w fields =>
+      change k.length = w at pk
+      change s.length = 2*w at sig
+      obtain ⟨pos, bound, len, valid⟩ := live
+      have small : w.toUInt8.toNat = w := UInt8.toNat_ofNat_of_lt' (by change w < 256; omega)
+      have lead : fields.head? ≠ some 0 := by
+        intro eq
+        obtain ⟨rest, rfl⟩ := List.head?_eq_some_iff.mp eq
+        rw [CCrypto.zeroLeadingField_rejected] at valid
+        contradiction
+      have preparation := host.explicitOpen w.toUInt8 fields (by rw [small]; omega)
+        (by rwa [small]) (by rwa [small]) lead
+      simp only [small, valid, if_true] at preparation
+      obtain ⟨c, opened, tag, width⟩ := exists_prepared preparation
+      have verdict := host.equation w fields c k s m ⟨pos, bound, len, valid⟩ opened pk sig msg
+      simp [provider, schnorr, curveArg, direct, usual, Order.call, Operand.get, check, checked, tag, width,
+        opened, pk, sig, msg, guard, Int.not_lt.mpr verdict.1, verdict.2]
+
+end RegScript.CSource.NativeCurves
