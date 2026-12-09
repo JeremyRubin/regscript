@@ -1,18 +1,24 @@
 # Proving RegScript spending policies in Lean 4
 
-A RegScript program is a list of bytes. Write a spending condition as a Lean
-proposition, quantify over the program parameters and witness streams, and
-prove that the general validator accepts exactly the spends described by the
-condition. A literal inside a template can stay a variable throughout the
-proof.
+Suppose a wallet will accept a spend only if it carries a signature from
+a key with a particular hash. In Lean you can prove that rule for the
+program once, with the hash still a variable. The wallet then chooses a
+key hash without having to repeat the proof.
+
+Why prove this about the Lean model when a node runs C? For every program
+and witness, the source model of the handwritten verifier agrees with the
+specification on acceptance, work spent and work remaining. Under the theorem’s
+workspace and host assumptions, that lets you use the program proof for
+the optimized interpreter. The article walks through one spend from the C
+source to the public result, including what you trust when you compile it.
+[Verifier proof and assumptions](../posts/proving-the-regscript-verifier.md)
 
 ## A reusable Miniscript-style safety theorem
 
-Use `Proof.StandardMiniscriptSafety` as the goal for a wallet policy. The
-predicate takes a signature rule, raw program bytes, a context, a witness-dependent work
-allowance, the spending policy, witness availability before and after
-disclosure, and bounds on stream length and work. Each field has a
-corresponding wallet question.
+A wallet can ask five questions about any candidate script. State its
+intended policy, what witnesses a signer or an observer can produce, the
+signature rule, and the limits on work and witness size.
+`Proof.StandardMiniscriptSafety` collects the five answers in one proof.
 
 | Field | Guarantee |
 | --- | --- |
@@ -304,15 +310,19 @@ CBMC and CaDiCaL verify the C implementation for every flag and digest.
 Lean checks the corresponding transaction receipt separately.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
 
-**`RegScript.CSource.ProgramReceipt.verifier_eq` proves functional equality
-for every transaction, input index and raw witness-item list.** The
-source-linked model of handwritten `rs_verify` returns the same acceptance
-bit, spent work and remaining work as `Host.checkInput` converted to a
-receipt. Callers supply a fully resident workspace and a 32- or 64-bit
-ABI. The theorem instantiates transaction authentication, the BIP 341
-signature digest, the other cryptographic services and successful cleanup.
-The program and its inputs can be chosen after the theorem is applied.
-[Public equivalence theorem](RegScript/CSourceProgramReceipt.lean)
+**Every program and every witness stream** are covered by
+`RegScript.CSource.ProgramReceipt.verifier_eq`. The verifier receives a
+transaction, an input index and the entire witness as a list of byte
+strings. In a RegScript spend the program is the second item and the stream
+is the first. Any two byte strings can occupy those positions, and malformed
+lists also have a specified result.
+
+The theorem compares the public receipt from the source model of handwritten
+`rs_verify` with the receipt prescribed by `Host.checkInput`. It assumes
+backed input spans, a fully resident workspace, successful cleanup, matching
+host services and a 32- or 64-bit `size_t`.
+[Public equivalence theorem](RegScript/CSourceProgramReceipt.lean) ·
+[Witness layout](RegScript/HostLeaf.lean)
 
 To specialize the function equality to any witness, apply it to the three
 arguments. Here `resident` proves the workspace has room for its cells.
