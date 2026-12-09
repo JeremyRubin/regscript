@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from hashlib import sha256
 
+from fips205_spend import make_p2mr_transaction
 from inline_repeat import Literal, Repeat, compact_size, encode
 from script_vm import (
     CostSchedule,
@@ -20,10 +21,13 @@ from script_vm import (
 )
 
 
-CONTROL = bytes([0xC2]) + bytes(32)
+CONTROL = bytes([0xC3]) + bytes(32)
 
 
-def context(annex=None):
+def context(annex=None, *, program=None):
+    spent = b"\x52\x20" + bytes.fromhex("77" * 32)
+    if program is not None:
+        spent = make_p2mr_transaction(program, annex, sibling_hash=CONTROL[1:]).context.input_scriptpubkey
     return SighashContext(
         version=2,
         lock_time=500,
@@ -36,7 +40,7 @@ def context(annex=None):
         annex=annex,
         input_outpoint=bytes(range(36)),
         input_amount=123_456,
-        input_scriptpubkey=b"\x52\x20" + bytes.fromhex("77" * 32),
+        input_scriptpubkey=spent,
         input_sequence=bytes.fromhex("feffffff"),
         sha_single_output=bytes.fromhex("66" * 32),
     )
@@ -242,7 +246,7 @@ class SighashContextTests(unittest.TestCase):
         push = encode_script([0, "PUSHSIGHASH"])
         encoded = encode([Repeat(2, (Literal(body),)), Literal(push)])
         result = execute_compressed(
-            encoded, [], CONTROL, sighash_context=context(),
+            encoded, [], CONTROL, sighash_context=context(program=encoded),
         )
         self.assertEqual(result.codesep_pos, 1)
         self.assertEqual(result.decoded_positions, 4)
@@ -261,14 +265,14 @@ class SighashContextTests(unittest.TestCase):
         annex = b"\x50x"
         result = execute_compressed(
             encoded, [], CONTROL, annex=annex,
-            sighash_context=context(annex),
+            sighash_context=context(annex, program=encoded),
         )
         self.assertEqual(result.codesep_pos, 0xFFFFFFFF)
         self.assertEqual(result.stack,
                          (independent_sighash(encoded, 0xFFFFFFFF, annex),))
         with self.assertRaisesRegex(ScriptFailure, "annex differs"):
             execute_compressed(encoded, [], CONTROL, annex=annex,
-                               sighash_context=context())
+                               sighash_context=context(program=encoded))
 
     def test_each_push_tracks_latest_separator(self):
         script = encode_script([
@@ -276,7 +280,7 @@ class SighashContextTests(unittest.TestCase):
         ])
         encoded = encode([Literal(script)])
         result = execute_compressed(
-            encoded, [], CONTROL, sighash_context=context(),
+            encoded, [], CONTROL, sighash_context=context(program=encoded),
             require_cleanstack=False,
         )
         self.assertEqual(result.stack, (

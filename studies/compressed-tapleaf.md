@@ -58,9 +58,11 @@ does not define a cryptographic opcode, signature scheme, or runtime loop.
 
 The rules apply only to a newly assigned even P2MR leaf version
 `V_COMPRESSED` (value to be assigned). The control byte is
-`V_COMPRESSED | 1`, following P2MR's control-block parity rule. The Merkle
-path must have depth at least one.
-A depth-zero `V_COMPRESSED` spend therefore fails under this proposal.
+`V_COMPRESSED | 1`, following P2MR's control-block parity rule. The path
+contains zero through 128 sibling hashes. At depth zero the one-byte
+control block authenticates the encoded Script directly against the
+output's TapLeaf commitment. The same decoding and execution rules apply
+at every depth. [BIP 360 depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 Basic P2MR script-path witnesses have the form:
 
@@ -142,7 +144,7 @@ block weight.
 Validation performs these steps in order:
 
 1. Apply the ordinary P2MR witness, annex, control-block, and leaf-version
-   checks. Require a Merkle depth greater than zero.
+   checks.
 2. Parse the entire compressed item, checking marker syntax, nesting, and
    counter scope. Compute its exact expanded length with checked arithmetic,
    without enumerating nested repeat copies. Reject the encoding errors above.

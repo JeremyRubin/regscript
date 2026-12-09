@@ -40,8 +40,8 @@ chain endpoints, domain prefix and expected root. [Compressed Tapleaf study](com
 
 ### Scope and common rules
 
-The opcodes apply to an activated P2MR `V_COMPRESSED` leaf at Merkle
-depth greater than zero. Deployment must assign two distinct
+The opcodes apply to an activated P2MR `V_COMPRESSED` leaf at any
+permitted Merkle depth. Deployment must assign two distinct
 `OP_SUCCESSx` bytes and remove them from unconditional-success
 processing in this leaf version. Each occurrence occupies one decoded
 opcode position in the expanded Script. A skipped instruction has no

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 from inline_repeat import compact_size
-from script_vm import SighashContext, tagged_hash, valid_control_size
+from script_vm import SighashContext, p2mr_root, tagged_hash, valid_control_size
 
 
 LEAF_VERSION = 0xC2
@@ -41,22 +41,17 @@ def verify_p2mr_commitment(
 ) -> bool:
     """Check the selected Script and its Merkle path against the output."""
     if (
-        not valid_control_size(len(control_block), expected_leaf_version)
+        not valid_control_size(len(control_block))
         or not control_block[0] & 1
+        or control_block[0] & 0xfe != expected_leaf_version
         or len(output_program) != 32
     ):
         return False
-    leaf_version = control_block[0] & 0xFE
-    if leaf_version != expected_leaf_version:
-        return False
-    root = tagged_hash(
+    leaf = tagged_hash(
         b"TapLeaf",
-        bytes([leaf_version]) + compact_size(len(encoded_script)) + encoded_script,
+        bytes([expected_leaf_version]) + compact_size(len(encoded_script)) + encoded_script,
     )
-    for offset in range(1, len(control_block), 32):
-        sibling = control_block[offset:offset + 32]
-        root = tagged_hash(b"TapBranch", b"".join(sorted((root, sibling))))
-    return root == output_program
+    return p2mr_root(leaf, control_block) == output_program
 
 
 def make_p2mr_transaction(
@@ -71,17 +66,12 @@ def make_p2mr_transaction(
     if sibling_hash is not None and len(sibling_hash) != 32:
         raise ValueError("P2MR sibling hash must be 32 bytes")
     control = bytes([leaf_version | 1]) + (sibling_hash or b"")
-    if not valid_control_size(len(control), leaf_version):
-        raise ValueError("this leaf version requires a Merkle sibling")
     blank = bytes(32)
     provisional = SighashContext(
         2, 0, blank, blank, blank, blank, blank, 0,
         leaf_version, annex,
     )
-    leaf = provisional.tapleaf_hash(encoded_script)
-    root = leaf
-    if sibling_hash is not None:
-        root = tagged_hash(b"TapBranch", b"".join(sorted((leaf, sibling_hash))))
+    root = p2mr_root(provisional.tapleaf_hash(encoded_script), control)
     spent_spk = b"\x52\x20" + root
     prevout = bytes(range(32)) + (0).to_bytes(4, "little")
     amount = (100_000).to_bytes(8, "little")

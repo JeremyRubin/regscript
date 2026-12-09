@@ -1,7 +1,7 @@
 """Executable model of candidate V_COMPRESSED Script opcodes.
 
-The custom opcode bytes and tariffs below are DEMO ONLY. The hybrid trials
-authenticate P2MR control paths; the baseline expects its caller to do so.
+The custom opcode bytes and tariffs below are DEMO ONLY. A compressed
+spend with a transaction context authenticates the encoded leaf.
 Signature checks require
 caller-supplied verifiers; the reported SHA256 block count excludes work
 inside those callbacks.
@@ -40,14 +40,6 @@ LOCAL_GET, LOCAL_SET, WREAD = 0xCC, 0xCD, 0xCE
 VECTOR_LEAF, VECTORIZE = 0xDE, 0xCF
 VECTOR_KERNELS = (DEMO_OPCODES["SHA256V_CHAIN"], DEMO_OPCODES["SHA256V"])
 PAGE_PRICED_STACK_LEAF = 0xE0
-STACK_LEAF_VERSION = 0xE8
-
-
-def valid_control_size(size: int, leaf_version: int) -> bool:
-    # The archived compressed and hybrid trials require a sibling. Tapscript
-    # and the proposed Register Script use the P2MR rules of bitcoin/bips#2388.
-    minimum = 1 if leaf_version in (0xC0, STACK_LEAF_VERSION) else 33
-    return minimum <= size <= 4097 and size % 32 == 1
 
 
 def _active_opcodes(version: int) -> frozenset[int]:
@@ -200,6 +192,19 @@ def tagged_hash(tag: bytes, message: bytes) -> bytes:
     return sha256(tag_hash + tag_hash + message).digest()
 
 
+def valid_control_size(size: int) -> bool:
+    return 1 <= size <= 4097 and size % 32 == 1
+
+
+def p2mr_root(leaf_hash: bytes, control: bytes) -> bytes:
+    """Fold the sibling hashes of a well-formed control block."""
+    root = leaf_hash
+    for offset in range(1, len(control), 32):
+        sibling = control[offset:offset + 32]
+        root = tagged_hash(b"TapBranch", b"".join(sorted((root, sibling))))
+    return root
+
+
 def _sha256_blocks(length: int) -> int:
     return (length + 9 + 63) // 64
 
@@ -285,15 +290,12 @@ class SighashContext:
 
     def authenticate_leaf(self, program: bytes, control: bytes) -> bytes:
         """Authenticate the selected leaf against the spent P2MR output."""
-        if not valid_control_size(len(control), self.leaf_version):
+        if not valid_control_size(len(control)):
             raise ScriptFailure("invalid P2MR control block")
         if control[0] != (self.leaf_version | 1):
             raise ScriptFailure("invalid P2MR leaf version")
         leaf_hash = self.tapleaf_hash(program)
-        root = leaf_hash
-        for i in range(1, len(control), 32):
-            root = tagged_hash(b"TapBranch", b"".join(sorted((root, control[i:i + 32]))))
-        if self.input_scriptpubkey != b"\x52\x20" + root:
+        if self.input_scriptpubkey != b"\x52\x20" + p2mr_root(leaf_hash, control):
             raise ScriptFailure("P2MR leaf commitment mismatch")
         return leaf_hash
 
@@ -468,8 +470,8 @@ def execute(
 
     ``committed_script`` is the encoded V_COMPRESSED item ``e``. The executed
     ``script`` is ``Expand(e)``; the caller must perform that expansion (or
-    use ``execute_compressed``). Only an authenticated control block could prove
-    the commitment in Bitcoin. The hybrid trials check it here too.
+    use ``execute_compressed``). A transaction context binds the encoded
+    Script to its P2MR output before any opcode executes.
     The optional element limit tests a future leaf rule; consensus remains
     modeled with BIP 342's 520-byte default.
     """
@@ -481,15 +483,25 @@ def execute(
     cursor = None
     page_charge = 0
     leaf_hash = None
+    if committed_script is not None:
+        if w > MAX_BLOCK_WEIGHT:
+            raise ScriptFailure("witness exceeds block weight")
+        annex_present = bool(witness_items and witness_items[-1].startswith(b"\x50"))
+        script_index = -3 if annex_present else -2
+        if len(witness_items) < -script_index:
+            raise ScriptFailure("missing encoded Script or control block")
+        if witness_items[script_index] != committed_script:
+            raise ScriptFailure("committed Script is not the witness Script item")
+        if tuple(initial_stack) != tuple(witness_items[:script_index]):
+            raise ScriptFailure("arguments differ from physical witness")
+        if sighash_context is not None:
+            leaf_hash = sighash_context.authenticate_leaf(encoded, witness_items[script_index + 1])
+        if max(0, len(expanded) - len(encoded)) > w:
+            raise ScriptFailure("witness-derived expansion budget exceeded")
     if version in (LOCALS_LEAF, STREAM_LEAF, LOCALS_STREAM_LEAF, SPLIT_STREAM_LEAF,
                    VECTOR_LEAF, PAGE_PRICED_STACK_LEAF):
-        end = len(witness_items) - (1 if sighash_context.annex is not None else 0)
-        if (committed_script is None or end < 2 or witness_items[end - 2] != encoded
-                or tuple(initial_stack) != tuple(witness_items[:end - 2])):
-            raise ScriptFailure("hybrid witness arguments differ from physical witness")
-        if w > MAX_BLOCK_WEIGHT:
-            raise ScriptFailure("hybrid witness exceeds block weight")
-        leaf_hash = sighash_context.authenticate_leaf(encoded, witness_items[end - 1])
+        if committed_script is None:
+            raise ScriptFailure("missing committed hybrid Script")
         if WREAD in active_opcodes:
             # The split trial prefixes the physical arguments with the
             # ordinary argument count. The remaining pages form the ROM.
@@ -506,15 +518,6 @@ def execute(
                 if version == PAGE_PRICED_STACK_LEAF:
                     page_charge = len(initial_stack)
                 initial_stack = ()
-    if committed_script is not None:
-        annex_present = bool(witness_items and witness_items[-1].startswith(b"\x50"))
-        script_index = -3 if annex_present else -2
-        if len(witness_items) < (3 if annex_present else 2):
-            raise ScriptFailure("missing encoded Script or control block")
-        if witness_items[script_index] != committed_script:
-            raise ScriptFailure("committed Script is not the witness Script item")
-        if max(0, len(expanded) - len(encoded)) > w:
-            raise ScriptFailure("witness-derived expansion budget exceeded")
     decoded_positions = 0
     success_by_op_success = False
     for instruction in _decode_script_iter(expanded, active_opcodes):
@@ -969,7 +972,7 @@ def execute_compressed(
     checksig: CheckSig | None = None,
     max_stack_element_size: int = 520,
 ) -> ExecutionResult:
-    """Expand then run Script. Hybrid profiles also check the P2MR commitment."""
+    """Expand and execute the encoded Script under the supplied transaction context."""
     witness_items = [*initial_stack, encoded_script, control_block]
     if annex is not None:
         witness_items.append(annex)

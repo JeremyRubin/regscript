@@ -1,12 +1,28 @@
 import unittest
 
-from fips205_spend import LEAF_VERSION, make_p2mr_transaction
+from fips205_spend import LEAF_VERSION, make_p2mr_transaction, verify_p2mr_commitment
 from script_vm import (LOCAL_GET, LOCAL_SET, LOCALS_LEAF, LOCALS_STREAM_LEAF, PAGE_PRICED_STACK_LEAF,
                        SPLIT_STREAM_LEAF, STREAM_LEAF, WREAD, ScriptFailure, execute_compressed)
 from witness_stream import pack_pages
 
 
 class HybridVMTests(unittest.TestCase):
+    def test_single_leaf_authenticates_and_executes(self):
+        program = b"\x87"  # EQUAL
+        for version in (LEAF_VERSION, LOCALS_LEAF):
+            with self.subTest(version=version):
+                tx = make_p2mr_transaction(program, leaf_version=version, sibling_hash=None)
+                control = bytes([version | 1])
+                self.assertEqual(tx.output_program, tx.context.tapleaf_hash(program))
+                self.assertTrue(verify_p2mr_commitment(program, control, tx.output_program,
+                                                       expected_leaf_version=version))
+                result = execute_compressed(program, [b"a", b"a"], control, sighash_context=tx.context)
+                self.assertEqual(result.stack, (b"\x01",))
+                with self.assertRaisesRegex(ScriptFailure, "one true stack item"):
+                    execute_compressed(program, [b"a", b"b"], control, sighash_context=tx.context)
+                with self.assertRaisesRegex(ScriptFailure, "commitment mismatch"):
+                    execute_compressed(b"\x50", [], control, sighash_context=tx.context)
+
     def run_leaf(self, version, program, arguments=()):
         tx = make_p2mr_transaction(program, leaf_version=version)
         return execute_compressed(program, arguments, tx.control_block, sighash_context=tx.context)

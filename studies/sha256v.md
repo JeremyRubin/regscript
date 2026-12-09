@@ -49,7 +49,7 @@ creates addresses, implements WOTS+, or verifies a signature.
 ### Scope and activation
 
 The rule applies only to a separately activated P2MR `V_COMPRESSED`
-leaf at Merkle depth greater than zero, as defined by
+leaf at any permitted Merkle depth, as defined by
 [Compressed Tapleaf](compressed-tapleaf.md). This proposal assigns no
 BIP number, leaf version, opcode byte, or activation height. Deployment
 must assign an unused `OP_SUCCESSx` byte and remove it from
