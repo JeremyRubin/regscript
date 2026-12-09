@@ -12,6 +12,18 @@ theorem byte_len {r k : Reader} {mem : Bytes} {b : UInt8}
     obtain ⟨_, ⟨base, _, x, _, h⟩, h'⟩ := read
     cases h; cases h'; rfl
 
+theorem operand_len {f : Operand.Fetch σ} {e : Env σ} {s : State σ} {ord : Option UInt8}
+    {r k : Reader} {bs : Bytes} (read : operand f e s ord r = some (bs,k)) : k.len = r.len := by
+  unfold operand Operand.call at read
+  cases eq : Reader.byte? e.program r with
+  | none => simp [eq] at read
+  | some pair =>
+    rcases pair with ⟨b,k'⟩
+    simp only [eq, Option.map_eq_some_iff] at read
+    obtain ⟨_, _, eq'⟩ := read
+    cases eq'
+    exact byte_len eq
+
 theorem put_len {e : Env σ} {s next : State σ} {r : Reader} {dst : Nat} {bs : Bytes}
     (done : put e s r dst bs = some next) : next.code.len = r.len := by
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp done

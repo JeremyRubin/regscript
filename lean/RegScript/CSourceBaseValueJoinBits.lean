@@ -13,10 +13,10 @@ private def readLines (shift : Nat) := [
 private def readBody : {n : Nat // (cHandlerLines! "values.c" "read_uint") = readLines n} :=
   ⟨8, by decide +kernel⟩
 
-private def readUint (bs : Bytes) : UInt64 :=
+def readUint (bs : Bytes) : UInt64 :=
   bs.foldl (fun acc b => (acc <<< readBody.val.toUInt64) ||| b.toUInt64) 0
 
-private theorem readUint_eq (bs : Bytes) (short : bs.length ≤ 8) :
+theorem readUint_eq (bs : Bytes) (short : bs.length ≤ 8) :
     (readUint bs).toNat = unsigned bs := by
   have step (w : UInt64) (b : UInt8) : (w <<< (8 : UInt64)) ||| b.toUInt64 = w * 256 + b.toUInt64 := by
     have low : b.toNat < 2^8 := b.toNat_lt

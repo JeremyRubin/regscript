@@ -5,18 +5,6 @@ import RegScript.CSourceBaseValueSlice
 namespace RegScript.CSource.BaseValue
 open VM MixedExec
 
-private theorem operand_len {f : Operand.Fetch σ} {e : Env σ} {s : State σ} {ord : Option UInt8}
-    {r k : Reader} {bs : Bytes} (read : operand f e s ord r = some (bs,k)) : k.len = r.len := by
-  unfold operand Operand.call at read
-  cases eq : Reader.byte? e.program r with
-  | none => simp [eq] at read
-  | some pair =>
-    rcases pair with ⟨b,k'⟩
-    simp only [eq, Option.map_eq_some_iff] at read
-    obtain ⟨_, _, eq'⟩ := read
-    cases eq'
-    exact byte_len eq
-
 private theorem writeUint_len {e : Env σ} {s next : State σ} {r : Reader} {dst : Nat}
     {v : UInt64} {w : UInt8} (done : writeUint e s r dst v w = some next) :
     next.code.len = r.len := by
