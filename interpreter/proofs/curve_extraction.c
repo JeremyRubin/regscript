@@ -1,15 +1,4 @@
-#include <stdint.h>
-
-/* Include these declarations while compiling Lean's emitted C as well. */
-extern uint8_t regscript_word_on_curve(uint32_t p, uint32_t a, uint32_t b,
-                                      uint32_t x, uint32_t y);
-extern uint8_t regscript_word_valid_domain(uint8_t width, uint32_t p,
-                                          uint32_t a, uint32_t b, uint32_t x,
-                                          uint32_t y, uint32_t n);
-extern uint8_t regscript_p521_limbs_canonical(uint64_t hi, uint64_t w7, uint64_t w6,
-                                             uint64_t w5, uint64_t w4, uint64_t w3,
-                                             uint64_t w2, uint64_t w1, uint64_t lo);
-extern uint64_t regscript_p521_even_y_limb(uint64_t low, uint64_t limb, uint8_t index);
+#include "../curve_kernels.h"
 
 #ifndef REGSCRIPT_CURVE_ABI_ONLY
 #include "../native_curve.h"
