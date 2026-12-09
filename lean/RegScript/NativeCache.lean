@@ -35,18 +35,25 @@ theorem select_agrees {c : DigestCache} {ctx : Context} (h : Agrees c ctx) (site
   · exact h
   · exact empty_agrees _ _ _
 
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2000000 in
 private theorem present_insert (mask s t : UInt8) (hs : s.toNat < 7) (ht : t.toNat < 7) :
     present (mask ||| (1 <<< s)) t = (s == t || present mask t) := by
-  change s < 7 at hs
-  change t < 7 at ht
-  simp only [present, bne]
-  bv_decide
+  have table : ∀ (m : Fin 256) (i j : Fin 7),
+      let w := UInt8.ofNat m.val
+      let a := UInt8.ofNat i.val
+      let b := UInt8.ofNat j.val
+      present (w ||| (1 <<< a)) b = (a == b || present w b) := by decide +kernel
+  simpa using table ⟨_, mask.toNat_lt⟩ ⟨_, hs⟩ ⟨_, ht⟩
 
 private theorem slot_inj {a b : UInt8} (valid : (slot a).toNat < 7) (same : slot a = slot b) :
     a = b := by
-  change slot a < 7 at valid
-  simp only [slot, CCrypto.sighashSlot] at *
-  bv_decide
+  let restore := fun i : UInt8 => if i < 4 then i else i + 125
+  have table : ∀ i : Fin 256, (slot (UInt8.ofNat i.val)).toNat < 7 →
+      restore (slot (UInt8.ofNat i.val)) = UInt8.ofNat i.val := by decide +kernel
+  have inv (x : UInt8) : (slot x).toNat < 7 → restore (slot x) = x := by
+    simpa using table ⟨_, x.toNat_lt⟩
+  exact (inv a valid).symm.trans ((congrArg restore same).trans (inv b (same ▸ valid)))
 
 private def insert (c : DigestCache) (i : UInt8) (bytes : Bytes) : DigestCache :=
   {c with mask := c.mask ||| (1 <<< i), slots := fun j => if j.val = i.toNat then bytes else c.slots j}

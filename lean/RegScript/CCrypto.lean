@@ -1,5 +1,4 @@
 import RegScript.Execute
-import Std.Tactic.BVDecide
 
 namespace RegScript.VM.CCrypto
 
@@ -48,6 +47,12 @@ theorem policyHash_correct (ctx : Context) (frame : ExecFrame) (offset dst : Nat
 def sighashSlot (flag : UInt8) : UInt8 :=
   if flag ≤ 3 then flag else if 0x81 ≤ flag && flag ≤ 0x83 then flag - 0x81 + 4 else 7
 
+theorem sighashSlot_valid (flag : UInt8) :
+    [0,1,2,3,0x81,0x82,0x83].contains flag = decide (sighashSlot flag < 7) := by
+  have table : ∀ i : Fin 256, [0,1,2,3,0x81,0x82,0x83].contains (UInt8.ofNat i.val) =
+      decide (sighashSlot (UInt8.ofNat i.val) < 7) := by decide +kernel
+  simpa only [UInt8.ofNat_toNat] using table ⟨flag.toNat, flag.toNat_lt⟩
+
 theorem sighash_correct (ctx : Context) (iter : Option Nat) (header flag : UInt8) (st : Machine)
     (family : header.toNat / 16 = 13) :
     base ctx iter header [flag] st = (do
@@ -56,9 +61,6 @@ theorem sighash_correct (ctx : Context) (iter : Option Nat) (header flag : UInt8
       let value ← ctx.sighash paid.site flag
       guard (value.length == 32)
       paid.write (header.toNat % 16) value) := by
-  have flags : [0,1,2,3,0x81,0x82,0x83].contains flag = decide (sighashSlot flag < 7) := by
-    simp [sighashSlot]
-    bv_decide
-  simp only [base, family, flags, decide_eq_true_eq]
+  simp only [base, family, sighashSlot_valid, decide_eq_true_eq]
 
 end RegScript.VM.CCrypto

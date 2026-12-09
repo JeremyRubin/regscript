@@ -32,8 +32,9 @@ theorem leaf_iff (ctx : Context) (flag : UInt8) (literal stream : Bytes)
   rw [leafVC, scan_program flag literal width]
   have valid : (CCrypto.sighashSlot flag < 7) ↔
       flag = 0 ∨ flag = 1 ∨ flag = 2 ∨ flag = 3 ∨ flag = 129 ∨ flag = 130 ∨ flag = 131 := by
-    simp only [CCrypto.sighashSlot]
-    bv_decide
+    have h := congrArg (· = true) (CCrypto.sighashSlot_valid flag)
+    simpa only [decide_eq_true_eq, List.contains_iff_mem, List.mem_cons, List.not_mem_nil,
+      or_false] using Iff.of_eq h.symm
   simp only [codeVC, instrVC, reduceCtorEq]
   simp [instrVC, observe_bind, observe_debit, observe_guard, observe.eq_2,
     base, Machine.write, Machine.source, finish, width, units, spent, valid]
