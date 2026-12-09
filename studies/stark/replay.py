@@ -1,0 +1,220 @@
+"""Run the Recursive Stwo verifier against the proof in the upstream GSR spend."""
+from argparse import ArgumentParser
+from dataclasses import asdict
+from hashlib import sha256
+from itertools import accumulate
+import json
+from pathlib import Path
+import sys
+
+from stwo import DEFAULT_PAGE_BYTES, P, compile_profile
+from fips205_spend import make_p2mr_transaction
+from inline_repeat import read_compact_size
+from register_vm import STACK_LEAF_VERSION, _scan_success, execute_register
+from script_vm import ScriptFailure, serialize_witness
+
+UPSTREAM_COMMIT = "a10f734e3df355d4db4c45fb9c42f25bc0b50c9c"
+PROFILE_HASH = "cb4c68dac95b296a8a3288d65fe52ce3bb248269a1bf61bb112661ea7e40a8df"
+STREAM_HASH = "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55"
+STANDARD_WEIGHT = 400_000
+ROOTS = (
+    bytes.fromhex("88d94cb6dd4f967ca786fdc7f14dd116947d76480131d3ba39102db4bf917080"),
+    bytes.fromhex("d298373351a8a964ab461c5f657c61b83c2ef6cfa95baec14fa6d72c455e6fbb"),
+)
+
+
+def upstream_fixture(root):
+    """Read the original proof/hint chunks directly from the mined spend."""
+    root = root / "recursive-stwo"
+    profile = (root / "profiles/bws-v1.json").read_bytes()
+    if sha256(profile).hexdigest() != PROFILE_HASH:
+        raise ValueError(f"expected the frozen Recursive Stwo profile at {UPSTREAM_COMMIT}")
+    profile = json.loads(profile)["compiled"]
+    transaction = bytes.fromhex((root / "reports/spend.hex").read_text())
+    report = json.loads((root / "reports/cost-report.json").read_text())
+
+    def compact(pos):
+        return read_compact_size(transaction, pos, len(transaction))
+
+    def blob(pos):
+        size, start = compact(pos)
+        end = start + size
+        if end > len(transaction):
+            raise ValueError("truncated transaction")
+        return transaction[start:end], end
+
+    if transaction[4:6] != b"\0\1":
+        raise ValueError("expected witness serialization")
+    count, pos = compact(6)
+    if count != 1:
+        raise ValueError("expected one input")
+    _, pos = blob(pos + 36)  # Outpoint, then scriptSig.
+    count, pos = compact(pos + 4)  # Skip sequence.
+    if count != 1:
+        raise ValueError("expected one output")
+    _, pos = blob(pos + 8)  # Amount, then scriptPubKey.
+    witness_begin = pos
+    count, pos = compact(pos)
+    witness = []
+    for _ in range(count):
+        item, pos = blob(pos)
+        witness.append(item)
+    if pos + 4 != len(transaction):
+        raise ValueError("unexpected bytes after transaction witness")
+    chunks, program, control = witness[:-2], witness[-2], witness[-1]
+    if len(control) != 33 or sha256(program).hexdigest() != report["script_sha256"]:
+        raise ValueError("GSR spend disagrees with its saved report")
+    if sha256(b"".join(chunks)).hexdigest() != STREAM_HASH:
+        raise ValueError("unexpected GSR proof stream")
+    if len(program) != report["script_bytes"] or sum(map(len, chunks)) != report["witness_payload_bytes"]:
+        raise ValueError("GSR script or witness size disagrees with the report")
+    weight = 4 * (len(transaction) - (pos - witness_begin) - 2) + (pos - witness_begin) + 2
+    if weight != report["transaction_weight"]:
+        raise ValueError("GSR spend weight disagrees with its saved report")
+    return profile, chunks, report
+
+
+def make_spend(program):
+    return make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION,
+                                 sibling_hash=None, output_scriptpubkey=None)
+
+
+def altered_streams(compiled, chunks):
+    stream = b"".join(chunks)
+    starts = list(accumulate(map(len, chunks), initial=0))
+    layout = compiled["hint_layout"]
+
+    def mutate(index, replacement=None):
+        chunk, offset, length, _ = layout[index]
+        start = starts[chunk] + offset
+        data = stream[start:start + length]
+        if replacement is None:
+            replacement = bytes([data[0] ^ 1]) + data[1:]
+        return stream[:start] + replacement + stream[start + length:]
+
+    # Mutate the already-prepared proof. The native prover is out of the loop.
+    for label in ("commitment", "inverse_hint", "last_layer_poly",
+                  "delegated_decommit_preprocessed_input_"):
+        position = next(i for i, labels in enumerate(compiled["hint_labels"])
+                        if any(label in name for name in labels))
+        yield label, mutate(position)
+    for nonce, position in enumerate(i for i, entry in enumerate(layout) if entry[2] == 8):
+        yield f"grinding nonce {nonce}", mutate(position)
+    last_query = compiled["sections"][-1][1]
+    position = next(i for i, entry in enumerate(layout) if entry[0] == last_query)
+    yield "last query opening", mutate(position)
+    numeric = next(i for i, entry in enumerate(layout) if entry[3])
+    yield "field word equals modulus", mutate(numeric, P.to_bytes(4, "little"))
+    yield "field word exceeds signed range", mutate(numeric, b"\xff" * 4)
+    yield "truncated stream", stream[:-1]
+    yield "surplus stream byte", stream + b"\0"
+
+
+def require_rejection(execute, name, program, stream, spend):
+    try:
+        execute(program, [stream], spend.control_block, sighash_context=spend.context)
+    except ScriptFailure:
+        return name
+    raise ValueError(f"mutated fixture accepted: {name}")
+
+
+def measure(execute, profile, chunks, baseline, *, page_bytes, diagnostic=None):
+    program, operations, peak = compile_profile(profile, page_bytes=page_bytes)
+    if _scan_success(program, 0, len(program)):
+        raise ValueError("generated verifier contains a SUCCESS instruction")
+    spend = make_spend(program)
+    stream = b"".join(chunks)
+    result = execute(program, [stream], spend.control_block, sighash_context=spend.context)
+    if result.hash_calls != baseline["execution"]["sha256_calls"]:
+        raise ValueError("different number of SHA-256 calls from the baseline")
+    rejected = [require_rejection(execute, name, program, mutated, spend)
+                for name, mutated in altered_streams(profile, chunks)]
+    for part, root in zip(("hybrid", "final"), ROOTS, strict=True):
+        if root not in program:
+            raise ValueError(f"missing fixed {part} preprocessed commitment")
+        mutated = program.replace(root, bytes([root[0] ^ 1]) + root[1:])
+        rejected.append(require_rejection(execute, f"incorrect {part} circuit commitment",
+                                          mutated, stream, make_spend(mutated)))
+
+    diagnostic_checks = 0
+    if diagnostic is not None:
+        if (diagnostic["hint_layout"] != profile["hint_layout"]
+                or [bytes.fromhex(item) for item in diagnostic["witness"]] != chunks
+                or diagnostic["diagnostic_checks"] != 31_605):
+            raise ValueError("native diagnostic fixture differs from the pinned profile")
+        checked_program, _, _ = compile_profile(diagnostic, page_bytes=page_bytes)
+        if _scan_success(checked_program, 0, len(checked_program)):
+            raise ValueError("diagnostic program contains a SUCCESS instruction")
+        checked_spend = make_spend(checked_program)
+        execute(checked_program, [stream], checked_spend.control_block,
+                sighash_context=checked_spend.context)
+        diagnostic_checks = diagnostic["diagnostic_checks"]
+
+    witness = serialize_witness([stream, program, spend.control_block])
+    transaction = spend.serialize(witness)
+    weight = 3 * len(spend.serialize()) + len(transaction)
+    report = {
+        "reference_commit": UPSTREAM_COMMIT,
+        "gsr": {
+            "program_bytes": baseline["script_bytes"],
+            "proof_and_hint_bytes": baseline["witness_payload_bytes"],
+            "transaction_weight": baseline["transaction_weight"],
+            "varops": baseline["execution"]["varops"],
+            "varops_budget": baseline["execution"]["budget"],
+            "hash_calls": baseline["execution"]["sha256_calls"],
+        },
+        "regscript": {
+            "program_sha256": sha256(program).hexdigest(),
+            "program_bytes": len(program),
+            "operation_bytes": operations,
+            "register_setup_and_spill_bytes": len(program) - operations,
+            "proof_and_hint_bytes": len(stream),
+            "transaction_weight": weight,
+            "serialized_witness_bytes": len(witness),
+            "standard_weight": weight <= STANDARD_WEIGHT,
+            "spill_page_bytes": page_bytes,
+            "peak_stack_cells": peak,
+            **asdict(result),
+        },
+        "negative_cases_rejected": rejected,
+        "native_intermediate_checks": diagnostic_checks,
+    }
+    return report, program, transaction
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("upstream", type=Path, help="checkout of the pinned GSR repository")
+    parser.add_argument("--c-library", type=Path, help="also require C interpreter agreement")
+    parser.add_argument("--diagnostic", type=Path, help="upstream native diagnostic bundle")
+    parser.add_argument("--page-bytes", type=int, default=DEFAULT_PAGE_BYTES)
+    parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
+    args = parser.parse_args()
+
+    profile, chunks, baseline = upstream_fixture(args.upstream)
+    diagnostic = json.loads(args.diagnostic.read_text()) if args.diagnostic else None
+    vm = None
+    if args.c_library:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "interpreter"))
+        from conformance import Differential
+
+        vm = Differential(args.c_library, use_openssl=False, native_curve=False)
+    try:
+        report, program, transaction = measure(vm.execute if vm else execute_register,
+                                               profile, chunks, baseline, page_bytes=args.page_bytes,
+                                               diagnostic=diagnostic)
+    finally:
+        if vm:
+            vm.close()
+    report["interpreters"] = ["Python", "C"] if vm else ["Python"]
+    output = json.dumps(report, indent=2) + "\n"
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "program.bin").write_bytes(program)
+        (args.out / "spend.hex").write_text(transaction.hex() + "\n")
+        (args.out / "report.json").write_text(output)
+    print(output, end="")
+
+
+if __name__ == "__main__":
+    main()
