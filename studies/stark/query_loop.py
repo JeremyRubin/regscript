@@ -6,6 +6,7 @@ from stwo import (
     AUX, EMPTY, PAGE, STACK, STACK_LIMIT, DEFAULT_PAGE_BYTES, Page, RegisterCompiler,
     Step, Value, lift, optimize, unsigned_le, vector,
 )
+from compressed_vm import COMPRESSED_LEAF_VERSION
 from inline_repeat import compact_size
 from register_fips205 import emit
 from register_vm import STACK_LEAF_VERSION, Op, PolicyOp, policy_op
@@ -119,7 +120,7 @@ def retain_columns(compiler, columns):
 
 def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False):
     """Compile the matched query blocks as one extended REPEAT body."""
-    if STACK_LEAF_VERSION != WIDE_REPEAT_LEAF_VERSION:
+    if STACK_LEAF_VERSION not in (WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION):
         raise ValueError("query folding requires the experimental wide REPEAT VM")
     prefix, groups = query_blocks(compiled, optimize(lift(compiled)))
     body, columns = match_queries(groups)

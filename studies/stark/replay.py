@@ -8,9 +8,10 @@ from pathlib import Path
 import sys
 
 from stwo import DEFAULT_PAGE_BYTES, P, compile_profile
+from compressed_vm import COMPRESSED_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
 from fips205_spend import make_p2mr_transaction
-from inline_repeat import read_compact_size
-from register_vm import STACK_LEAF_VERSION, _scan_success, execute_register
+from inline_repeat import MAX_BLOCK_WEIGHT, read_compact_size
+from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _scan_success, execute_register
 from script_vm import ScriptFailure, serialize_witness
 
 UPSTREAM_COMMIT = "a10f734e3df355d4db4c45fb9c42f25bc0b50c9c"
@@ -119,7 +120,10 @@ def require_rejection(execute, name, program, stream, spend):
 
 
 def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
-            query_loop=False, diagnostic=None):
+            query_loop=False, compressed=False, diagnostic=None):
+    if compressed != (STACK_LEAF_VERSION == COMPRESSED_LEAF_VERSION):
+        raise ValueError("compression requires the dedicated experimental VM")
+    encode = pack if compressed else bytes
     def compile_program(compiled, spill_page_bytes):
         if query_loop:
             from query_loop import compile_query_loop
@@ -132,19 +136,30 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
     program, operations, peak, loop_stats = compile_program(profile, page_bytes)
     if _scan_success(program, 0, len(program)):
         raise ValueError("generated verifier contains a SUCCESS instruction")
-    spend = make_spend(program)
+    encoded = encode(program)
+    spend = make_spend(encoded)
     stream = b"".join(chunks)
-    result = execute(program, [stream], spend.control_block, sighash_context=spend.context)
+    result = execute(encoded, [stream], spend.control_block, sighash_context=spend.context)
     if result.hash_calls != baseline["execution"]["sha256_calls"]:
         raise ValueError("different number of SHA-256 calls from the baseline")
-    rejected = [require_rejection(execute, name, program, mutated, spend)
+    rejected = [require_rejection(execute, name, encoded, mutated, spend)
                 for name, mutated in altered_streams(profile, chunks)]
     for part, root in zip(("hybrid", "final"), ROOTS, strict=True):
         if root not in program:
             raise ValueError(f"missing fixed {part} preprocessed commitment")
-        mutated = program.replace(root, bytes([root[0] ^ 1]) + root[1:])
+        mutated = encode(program.replace(root, bytes([root[0] ^ 1]) + root[1:]))
         rejected.append(require_rejection(execute, f"incorrect {part} circuit commitment",
                                           mutated, stream, make_spend(mutated)))
+
+    if compressed:
+        corrupt = {
+            "compressed block truncated": encoded[:-1],
+            "expanded length exceeds limit": (MAX_BLOCK_WEIGHT + 1).to_bytes(4, "little") + encoded[4:],
+            "match refers before program start": b"\x04\0\0\0\0\x01\0\0",
+            "expanded length differs from declaration": (len(program) + 1).to_bytes(4, "little") + encoded[4:],
+        }
+        for name, mutated in corrupt.items():
+            rejected.append(require_rejection(execute, name, mutated, stream, make_spend(mutated)))
 
     diagnostic_checks = 0
     if diagnostic is not None:
@@ -157,12 +172,13 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         checked_program, _, _, _ = compile_program(diagnostic, diagnostic_page_bytes)
         if _scan_success(checked_program, 0, len(checked_program)):
             raise ValueError("diagnostic program contains a SUCCESS instruction")
-        checked_spend = make_spend(checked_program)
-        execute(checked_program, [stream], checked_spend.control_block,
+        checked_encoded = encode(checked_program)
+        checked_spend = make_spend(checked_encoded)
+        execute(checked_encoded, [stream], checked_spend.control_block,
                 sighash_context=checked_spend.context)
         diagnostic_checks = diagnostic["diagnostic_checks"]
 
-    witness = serialize_witness([stream, program, spend.control_block])
+    witness = serialize_witness([stream, encoded, spend.control_block])
     transaction = spend.serialize(witness)
     weight = 3 * len(spend.serialize()) + len(transaction)
     report = {
@@ -176,8 +192,8 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             "hash_calls": baseline["execution"]["sha256_calls"],
         },
         "regscript": {
-            "program_sha256": sha256(program).hexdigest(),
-            "program_bytes": len(program),
+            "program_sha256": sha256(encoded).hexdigest(),
+            "program_bytes": len(encoded),
             "operation_bytes": operations,
             "register_setup_and_spill_bytes": len(program) - operations,
             "proof_and_hint_bytes": len(stream),
@@ -194,9 +210,26 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         "negative_cases_rejected": rejected,
         "native_intermediate_checks": diagnostic_checks,
     }
+    if compressed:
+        decoded, expansion_work = unpack(encoded, result.budget_spent + result.budget_remaining)
+        if decoded != program:
+            raise ValueError("compressed program does not round-trip")
+        counters = report["regscript"]
+        chargeable_work = result.budget_spent - REGISTER_WORK_ALLOWANCE
+        counters.update(
+            decoded_program_bytes=len(program),
+            decoded_program_sha256=sha256(program).hexdigest(),
+            decoded_operation_bytes=counters.pop("operation_bytes"),
+            decoded_register_setup_and_spill_bytes=counters.pop("register_setup_and_spill_bytes"),
+            expansion_work=expansion_work,
+            execution_work=result.budget_spent - expansion_work,
+            work_per_witness_byte=WORK_PER_WITNESS_BYTE,
+            minimum_work_per_byte=(chargeable_work + len(witness) - 1) // len(witness),
+            draft_work_budget=REGISTER_WORK_ALLOWANCE + len(witness),
+        )
     if diagnostic_checks:
         report["diagnostic_spill_page_bytes"] = diagnostic_page_bytes
-    return report, program, transaction
+    return report, encoded, transaction
 
 
 def main():
@@ -207,6 +240,7 @@ def main():
     parser.add_argument("--page-bytes", type=int, default=DEFAULT_PAGE_BYTES)
     parser.add_argument("--read-loops", action="store_true", help="fold adjacent fixed-width reads")
     parser.add_argument("--query-loop", action="store_true", help="fold queries with the experimental VM")
+    parser.add_argument("--compressed", action="store_true", help="measure the experimental compressed leaf")
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
 
@@ -222,7 +256,7 @@ def main():
         report, program, transaction = measure(vm.execute if vm else execute_register,
                                                profile, chunks, baseline, page_bytes=args.page_bytes,
                                                read_loops=args.read_loops, query_loop=args.query_loop,
-                                               diagnostic=diagnostic)
+                                               compressed=args.compressed, diagnostic=diagnostic)
     finally:
         if vm:
             vm.close()

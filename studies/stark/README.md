@@ -132,6 +132,60 @@ python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
   --out build/stwo-wide-query
 ```
 
+## A compressed leaf below the GSR weight
+
+The experimental compressed RegScript spend weighs **284,295 WU**. It
+saves **86,092 WU (23.2%)** against the mined GSR transaction with the
+same 224,896 proof and hint bytes and no annex. It expands to exactly
+the 882,311-byte wide-loop program from the 128-byte spill-cell build.
+The repeated query is still one counted loop. [GSR measurements][cost]
+
+| Measurement | GSR | Compressed RegScript experiment |
+| --- | ---: | ---: |
+| Program carried by the transaction | 144,905 B | 59,010 B |
+| Whole transaction weight | 370,387 WU | 284,295 WU |
+| Validation allowance | 3,703,870,000 varops | 1,136,239 RegScript work units |
+| Metered validation | 1,399,895,948 varops | 1,120,761 RegScript work units |
+| Unused allowance | 2,303,974,052 varops | 15,478 RegScript work units |
+
+The leaf uses the wide counted-loop encoding, a length-prefixed LZ4
+block and an experimental allowance of `571 + 4 × serialized witness bytes`.
+The P2MR commitment authenticates the encoded program. The decoder
+bounds expansion to 4,000,000 bytes, charges for input and output before
+allocating, and charges each sequence before decoding it. The debit is
+`ceil(encoded bytes/8) + ceil(decoded bytes/8) + sequences`.
+The measured expansion costs 130,498 units and the original execution
+costs 990,263. Back-references copy bytes before the instruction scan. The VM
+executes the decoded program.
+[Experimental decoder](compressed_vm.inc) · [Compressed leaf patch](compressed.patch)
+
+With the draft allowance this exact transaction funds 284,488 units.
+Even a transaction just below the GSR weight funds at most 370,579 units
+with the same one-input, one-output base size. At the measured work
+this means a roughly 67% reduction to stay below the GSR weight with
+the existing allowance. The measured execution has 363,247 dispatches
+and 16,278 SHA-256 compression blocks. Those two charges already total
+379,525 units. Compact encoding alone leaves both charges in place.
+The four-unit allowance is a trial parameter that needs block-level
+validation calibration.
+
+The Python and C experimental interpreters pass the original fixture,
+17 negative cases and the separate 31,605 native intermediate checks.
+The 284,295 WU is a measurement of the serialized fixture against the
+weight limit. The compressed leaf and allowance are local prototype
+rules.
+
+```sh
+python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
+  --compressed \
+  --diagnostic /path/to/gsr-stark-verifier/recursive-stwo/build/differential.json \
+  --out build/stwo-compressed
+```
+
+The encoder uses liblz4 with high-compression level 12. The installed
+encoder can affect the exact emitted size. The reference and C decoders
+run independently of liblz4.
+
 ## RISC Zero follow-up
 
 The repository's other fixed-shape verifier uses RISC Zero BabyBear

@@ -1,0 +1,63 @@
+/* Private compressed-leaf experiment, included by the staged verifier. */
+
+static bool compressed_length(Reader *r, size_t initial, size_t bound, size_t *out)
+{
+    size_t length = initial;
+    if (initial == 15) {
+        uint8_t byte;
+        do {
+            if (!rs_byte(r, &byte)) return false;
+            length += byte;
+            if (length > bound) return false;
+        } while (byte == 255);
+    }
+    *out = length;
+    return true;
+}
+
+static bool expand_block(Machine *m, RsSpan encoded, uint8_t *output, size_t size)
+{
+    Reader input = {encoded, 4};
+    size_t written = 0;
+    while (input.pos < encoded.len) {
+        uint8_t token;
+        size_t literal;
+        RsSpan bytes;
+        if (!debit(m, 1) || !rs_byte(&input, &token) ||
+            !compressed_length(&input, token >> 4, size, &literal) ||
+            literal > size - written || !rs_take(&input, literal, &bytes)) return false;
+        memcpy(output + written, bytes.data, literal);
+        written += literal;
+        if (input.pos == encoded.len) return !(token & 15) && written == size;
+
+        uint8_t lo, hi;
+        size_t match;
+        if (!rs_byte(&input, &lo) || !rs_byte(&input, &hi) ||
+            !compressed_length(&input, token & 15, size, &match)) return false;
+        size_t distance = lo | ((size_t)hi << 8);
+        match += 4;
+        if (!distance || distance > written || match > size - written) return false;
+        for (size_t end = written + match; written < end; ++written)
+            output[written] = output[written - distance];
+    }
+    return false;
+}
+
+static uint8_t *expand_program(Machine *m, RsSpan *program)
+{
+    if (program->len < 5) return NULL;
+    uint32_t size = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        size |= (uint32_t)program->data[i] << (8 * i);
+    if (!size || size > MAX_WITNESS ||
+        !debit(m, units(program->len, 8) + units(size, 8))) return NULL;
+
+    uint8_t *decoded = malloc(size);
+    if (!decoded) return NULL;
+    if (!expand_block(m, *program, decoded, size)) {
+        free(decoded);
+        return NULL;
+    }
+    *program = (RsSpan){decoded, size};
+    return decoded;
+}

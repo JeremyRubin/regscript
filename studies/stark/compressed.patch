@@ -1,0 +1,80 @@
+--- a/demo/register_vm.py
++++ b/demo/register_vm.py
+@@ -8,6 +8,7 @@
+ from curves.custom_domain import MAX_WIDTH, decode_domain
+ from curves.schnorr import check_bip340schnorr
+ from indexed_hash import IndexedHashError, chain, chainset, merkle_path
++from compressed_vm import COMPRESSED_LEAF_VERSION, WORK_PER_WITNESS_BYTE, unpack
+ from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
+ from register_auth import RegisterAuth
+ from register_policy import (
+@@ -23,7 +24,7 @@
+ PAGE_PRICED_LEAF_VERSION = 0xE2
+ SCALAR_LEAF_VERSION = 0xE4
+ MAP_LEAF_VERSION = 0xE6
+-STACK_LEAF_VERSION = 0xEA
++STACK_LEAF_VERSION = COMPRESSED_LEAF_VERSION
+ REGISTER_WORK_ALLOWANCE = 571
+ MAX_IF_DEPTH = 32
+ MAX_REPEAT_DEPTH = 4
+@@ -731,13 +732,15 @@
+         raise ScriptFailure("register witness exceeds block weight")
+     leaf_hash = sighash_context.authenticate_leaf(program, c)
+     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
+-    budget = physical + (50 if research else REGISTER_WORK_ALLOWANCE)
++    budget = physical + 50 if research else WORK_PER_WITNESS_BYTE * physical + REGISTER_WORK_ALLOWANCE
+     try:
+         machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
++        decoded, expansion_work = (program, 0) if research else unpack(program, machine.budget)
++        machine.debit(expansion_work)
+         success = (version == STACK_LEAF_VERSION and not research
+-                   and _scan_success(program, 0, len(program)))
++                   and _scan_success(decoded, 0, len(decoded)))
+         if not success:
+-            machine.run(program, 0, len(program))
++            machine.run(decoded, 0, len(decoded))
+             machine.finish()
+     except WitnessStreamError as error:
+         raise ScriptFailure(str(error)) from error
+--- a/interpreter/verify.c
++++ b/interpreter/verify.c
+@@ -1,5 +1,6 @@
+ #include "internal.h"
+ #include "policy.h"
++#include <stdlib.h>
+
+ enum { MAX_REPEAT = 4, MAX_IF = 32, MAX_WITNESS = 4000000 };
+ enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
+@@ -306,6 +307,8 @@
+     return outcome;
+ }
+
++#include "compressed_vm.inc"
++
+ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                size_t count, RsResult *result)
+ {
+@@ -326,11 +329,13 @@
+         if (!annex.len || annex.data[0] != 0x50) return false;
+     }
+     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
+-        control.data[0] != 0xeb || !v->authenticate(v->user, program, control, annex)) return false;
++        control.data[0] != 0xed || !v->authenticate(v->user, program, control, annex)) return false;
+
+     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
+                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+-    m.result.remaining = 571u + (uint32_t)physical;
++    m.result.remaining = 571u + 4u * (uint32_t)physical;
++    uint8_t *decoded = expand_program(&m, &program);
++    if (!decoded) return false;
+     Outcome status = walk(&m, program, true, NULL);
+     bool valid = status == SUCCESS_MARKER;
+     if (status == COMPLETE) {
+@@ -338,6 +343,7 @@
+         valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
+                 m.stream.pos == m.stream.bytes.len;
+     }
++    free(decoded);
+     if (!rs_workspace_finish(w) || !valid) return false;
+     if (result) *result = m.result;
+     return true;
