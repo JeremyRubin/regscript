@@ -27,6 +27,13 @@ theorem Supports.framed {dst kind args} (h : Supports dst kind args) (header : U
   have fixed : CPolicyFrame.framed (CPolicyFrame.format kind).toNat kind (args ++ tail) =
       Wire.fixed (kind :: args).length ((kind :: args) ++ tail) := by
     cases h <;> first | rfl | skip
+    case load enc =>
+      cases enc with
+      | secp | p521 => rfl
+      | explicit w fields nz len =>
+        change CPolicyFrame.framed 6 0x23 ((w :: fields) ++ tail) = _
+        simp [CPolicyFrame.framed, nz, CurveLoad.Encoding.bytes, len, Nat.add_comm]
+        congr 1 <;> omega
     case const v n len parse =>
       have rest := congrArg List.length (Literal.compact_suffix parse)
       have room := PolicyRead.compact_room parse
