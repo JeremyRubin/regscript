@@ -48,7 +48,7 @@ elab "cFunctionLines!" name:str : term => do
 
 /-- Import a base or policy opcode body in the translation unit that defines it. -/
 elab "cHandlerLines!" unit:str name:str : term => do
-  unless ["policy.c", "values.c"].contains unit.getString do
+  unless ["policy.c", "values.c", "hash.c"].contains unit.getString do
     throwError "expected a production opcode translation unit"
   let body ← clangDefinition name.getString (← Lean.getFileName) unit.getString
   return Lean.toExpr (body.splitOn "\n")
