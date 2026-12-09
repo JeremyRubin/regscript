@@ -1,0 +1,155 @@
+import RegScript.CSourceFrontend
+import RegScript.CWalkResume
+
+namespace RegScript.CSource.Repeat
+open Native.Execute.FrameEnd
+
+/-- Each address names a complete scalar subobject. The caller supplies
+live, disjoint locations for the fields of its frame, reader, machine and
+active ordinal slot. A size_t cursor is 64 bits in this source check. -/
+inductive Field where
+  | visits | length | stop | ordinal | machineOrdinal | cursor
+  deriving DecidableEq
+
+private def Field.spelling : Field → String
+  | .visits => "f->visits_left" | .length => "f->repeat_len" | .stop => "f->resume"
+  | .ordinal => "*ordinal" | .machineOrdinal => "m->ordinal" | .cursor => "r->pos"
+
+inductive Scalar where
+  | byte (value : UInt8) | word (value : UInt32) | size (value : UInt64)
+  deriving DecidableEq
+
+abbrev Heap := Nat → Option Scalar
+
+structure Locations where
+  addr : Field → Nat
+  disjoint : Function.Injective addr
+
+def put (p : Locations) (h : Heap) (f : Field) (v : Scalar) : Heap :=
+  fun a => if a = p.addr f then some v else h a
+
+private theorem get_put (p : Locations) (h : Heap) (w q : Field) (v : Scalar) :
+    put p h w v (p.addr q) = if q = w then some v else h (p.addr q) := by
+  simp [put, p.disjoint.eq_iff]
+
+structure Values where
+  visits : UInt8
+  length : UInt8
+  stop : UInt32
+  ordinal : UInt8
+  machineOrdinal : UInt8
+  cursor : UInt64
+
+def Values.field (v : Values) : Field → Scalar
+  | .visits => .byte v.visits | .length => .byte v.length | .stop => .word v.stop
+  | .ordinal => .byte v.ordinal | .machineOrdinal => .byte v.machineOrdinal
+  | .cursor => .size v.cursor
+
+def Live (p : Locations) (h : Heap) (v : Values) : Prop :=
+  ∀ f, h (p.addr f) = some (v.field f)
+
+private inductive Stmt where
+  | returnIfPredecZero (field : Field) (value : Bool)
+  | assignPreinc (dst src : Field)
+  | assignSub (dst word byte : Field)
+  | ret (value : Bool)
+
+private def renderBool (b : Bool) := if b then "1" else "0"
+
+private def Stmt.render : Stmt → String
+  | .returnIfPredecZero f b =>
+    "    if (!--" ++ f.spelling ++ ")\n        return " ++ renderBool b ++ ";\n"
+  | .assignPreinc d s => "    " ++ d.spelling ++ " = ++" ++ s.spelling ++ ";\n"
+  | .assignSub d w b =>
+    "    " ++ d.spelling ++ " = " ++ w.spelling ++ " - " ++ b.spelling ++ ";\n"
+  | .ret b => "    return " ++ renderBool b ++ ";\n"
+
+private def renderDecl (body : List Stmt) : String :=
+  "static _Bool next_repeat(Frame *f, uint8_t *ordinal, Machine *m, Reader *r) {\n" ++
+    String.join (body.map Stmt.render) ++ "}"
+
+private structure Body (decl : String) where
+  code : List Stmt
+  source_eq : decl = renderDecl code
+
+private def imported : Body (cFunction! "next_repeat") :=
+  ⟨[.returnIfPredecZero .visits false, .assignPreinc .machineOrdinal .ordinal,
+    .assignSub .cursor .stop .length, .ret true], by decide +kernel⟩
+
+private def run (p : Locations) : List Stmt → Heap → Option (Bool × Heap)
+  | [], _ => none
+  | .returnIfPredecZero f b :: rest, h => do
+    let .byte n ← h (p.addr f) | none
+    let next := put p h f (.byte (n - 1))
+    if n - 1 = 0 then return (b, next) else run p rest next
+  | .assignPreinc dst src :: rest, h => do
+    let .byte n ← h (p.addr src) | none
+    let .byte _ ← h (p.addr dst) | none
+    let v := Scalar.byte (n + 1)
+    run p rest (put p (put p h src v) dst v)
+  | .assignSub dst w b :: rest, h => do
+    let .word n ← h (p.addr w) | none
+    let .byte k ← h (p.addr b) | none
+    let .size _ ← h (p.addr dst) | none
+    run p rest (put p h dst (.size (n - k.toUInt32).toUInt64))
+  | .ret b :: _, h => some (b, h)
+
+/-- Semantics of the imported production declaration in the typed field memory. -/
+def call (p : Locations) (h : Heap) := run p imported.code h
+
+/-- Complete heap after the decremented frame is tested. The final visit
+writes only the visit count; another visit updates both ordinal locations
+and rewinds the cursor. Cells outside these writes retain their old values. -/
+def afterCall (p : Locations) (h : Heap) (v : Values) : Heap :=
+  let counted := put p h .visits (.byte (v.visits - 1))
+  if again v.visits then
+    let o := Scalar.byte (v.ordinal + 1)
+    put p (put p (put p counted .ordinal o) .machineOrdinal o) .cursor
+      (.size (nextPC v.stop v.length v.visits).toUInt64)
+  else counted
+
+/-- On every active REPEAT the actual declaration returns the walker's
+repeat decision and produces precisely the stated writes to the heap. -/
+theorem call_eq (p : Locations) (h : Heap) (v : Values) (live : Live p h v)
+    (active : v.visits ≠ 0) :
+    call p h = some (again v.visits, afterCall p h v) := by
+  have cases8 : ∀ i : Fin 256, i.val.toUInt8 ≠ 0 →
+      (i.val.toUInt8 - 1 = 0 ↔ again i.val.toUInt8 = false) := by decide +kernel
+  have dec : v.visits - 1 = 0 ↔ again v.visits = false := by
+    simpa using cases8 ⟨_, v.visits.toNat_lt⟩ (by simpa using active)
+  unfold Live at live
+  simp only [call, imported, run, bind, get_put]
+  cases more : again v.visits with
+  | false => simp [live, Values.field, afterCall, more, dec.mpr more]
+  | true =>
+    have nz : v.visits - 1 ≠ 0 := fun eq => by simp [more] at dec; exact dec eq
+    simp [nz, live, Values.field, afterCall, nextPC, more]
+
+private def continuedState (p : Locations) (heap : Heap) (f : FrameWords)
+    (rest : List Native.Execute.Saved) (ids : Bytes) : Option Native.Execute.State := do
+  let .byte visits ← heap (p.addr .visits) | none
+  let .byte i ← heap (p.addr .ordinal) | none
+  let .size pc ← heap (p.addr .cursor) | none
+  return ⟨pc.toNat, f.resume.toNat, {f with visits}.view :: rest, (i :: ids.tail).map UInt8.toNat⟩
+
+/-- On another loop iteration, projecting the production helper's resulting
+frame, cursor and ordinal slot from memory gives the exact next walker step.
+The caller has already bounded the repeat length against its end offset. -/
+theorem revisit_executionStep (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
+    (p : Locations) (heap : Heap) (f : FrameWords) (rest : List Native.Execute.Saved)
+    (ids : Bytes) (endPos : UInt64) (machineOrd : UInt8)
+    (live : Live p heap ⟨f.visits, f.len, f.resume, ids.headD 0, machineOrd, endPos⟩)
+    (revisit : 1 < f.visits.toNat) (fits : f.len.toUInt32 ≤ f.resume) :
+    (do let (more, out) ← call p heap
+        guard more
+        let next ← continuedState p out f rest ids
+        return Sum.inr (next, st)) =
+      Native.Execute.executionStep ctx wire
+        (⟨endPos.toNat, endPos.toNat, f.view :: rest, ids.map UInt8.toNat⟩, st) := by
+  have liveFrame : f.visits ≠ 0 := by intro eq; simp [eq] at revisit
+  have again' : again f.visits = true := by simpa [again, UInt8.lt_iff_toNat_lt] using revisit
+  rw [call_eq p heap _ live liveFrame,
+    executionStep_resume ctx wire endPos.toNat st f rest ids (fun _ => fits) (by omega)]
+  simp [again', afterCall, guard, continuedState, get_put, nextState, nextLimit, machineOrdinal]
+
+end RegScript.CSource.Repeat

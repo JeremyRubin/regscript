@@ -2,6 +2,14 @@
 #include <assert.h>
 #include <stddef.h>
 
+/* Scalar subobjects used by the Lean semantics of next_repeat. */
+_Static_assert(_Generic(((Frame *)0)->visits_left, uint8_t: 1, default: 0) &&
+               _Generic(((Frame *)0)->repeat_len, uint8_t: 1, default: 0) &&
+               _Generic(((Frame *)0)->resume, uint32_t: 1, default: 0) &&
+               _Generic(((Machine *)0)->ordinal, uint8_t: 1, default: 0) &&
+               _Generic(((Reader *)0)->pos, size_t: 1, default: 0) && SIZE_MAX == UINT64_MAX,
+               "next_repeat scalar ABI");
+
 #ifdef LAYOUT_LEVEL
 _Static_assert(MAX_REPEAT == 4, "all supported layout levels must run in check_walk_resume.sh");
 #endif
