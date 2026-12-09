@@ -73,10 +73,10 @@ resulting `build/differential.json` to the replay as `--diagnostic`.
 ## Counted loops
 
 With the original instruction encoding, the compiler groups adjacent
-fixed-width witness reads. One loop reads each word, performs the field
-range check where required, and appends it to a spill cell. It preserves
-the order of the proof stream. At 256-byte spill cells this saves 79,215
-program bytes and 8,144 work units over the first port.
+fixed-width witness reads. One loop reads each word and performs the
+field range check where required. A single stack-group `JOIN` packs
+the batch into a spill cell in stream order. At 256-byte spill cells this
+saves 80,197 program bytes and 166,207 work units over the first port.
 
 The eight final query blocks have the same operations and dependencies
 after renaming their local values. The compiler verifies that equivalence
@@ -85,7 +85,7 @@ state and selects its own transcript-derived query position and committed
 expected digest by ordinal. It consumes the same witness bytes in the
 same order and uses the same 9,491 SHA-256 calls over the complete spend.
 
-The shared query body is 95,240 bytes with 128-byte spill cells. The draft
+The shared query body is 94,899 bytes with 128-byte spill cells. The draft
 `REPEAT` encodes an inline body length in one byte. The local experiment
 uses `0x51` with a CompactSize body length and a separate experimental
 leaf version, `0xea`. It keeps the existing repeat count, nesting limit,
@@ -97,14 +97,16 @@ tree. [Experimental encoding](wide-repeat.patch)
 | Build | Spill cell B | Program B | Transaction WU | Work units used |
 | --- | ---: | ---: | ---: | ---: |
 | Original RegScript port | 256 | 1,604,249 | 1,829,536 | 1,277,879 |
-| Draft VM with read loops | 256 | 1,525,034 | 1,750,321 | 1,269,735 |
-| Draft VM with read loops | 128 | 1,550,392 | 1,775,679 | 1,065,041 |
-| Experimental VM with read and query loops | 128 | 884,300 | 1,109,587 | 1,071,450 |
-| Experimental VM with read and query loops | 32 | 931,015 | 1,156,302 | 940,491 |
+| Draft VM with read loops | 256 | 1,524,052 | 1,749,339 | 1,111,672 |
+| Draft VM with read loops | 128 | 1,546,106 | 1,771,393 | 983,006 |
+| Experimental VM with read and query loops | 128 | 882,311 | 1,107,598 | 990,263 |
+| Experimental VM with read and query loops | 224 | 870,960 | 1,096,247 | 1,090,299 |
+| Experimental VM with read and query loops | 32 | 931,794 | 1,157,081 | 929,468 |
 
 At matched spill widths, the query loop removes 43% of the program
-bytes and adds about 0.6% to execution work. The smaller experimental
-transaction is still 3.00× the GSR weight. A loop pays for the same
+bytes and adds about 0.7% to execution work. The lightest experimental
+transaction is 2.96× the GSR weight and has 6,141 work units left. The
+128-byte default has 117,528 work units left. A loop pays for the same
 arithmetic and hash executions on every visit, so working within
 standard weight also needs a cheaper execution schedule.
 

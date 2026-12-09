@@ -8,7 +8,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from register_fips205 import BYTE_UNITS, emit
-from register_vm import MAX_ITEM, STACK_DEST, Op, PolicyOp, policy_const, policy_if, policy_op
+from register_vm import (
+    MAX_ITEM, MAX_SEGMENTS, STACK_DEST, Op, PolicyOp, policy_const, policy_if, policy_op, stack_items,
+)
 from script_vm import encode_script_num
 
 P = (1 << 31) - 1
@@ -555,20 +557,25 @@ class RegisterCompiler:
             for i, step in run:
                 self.compile_step(i, step)
             return
-        reader = read_field(CACHED_PAGE) if run[0][1].op == "read_num" else emit(Op.READ, CACHED_PAGE, width)
+        numeric = run[0][1].op == "read_num"
+        reader = (read_field(CACHED_PAGE) + policy_op(PolicyOp.MOVE, STACK, CACHED_PAGE)
+                  if numeric else emit(Op.READ, STACK, width))
         at = 0
         while at < len(run):
             self.check_stack_room()
             if self.page.size + width > self.page_bytes:
                 self.seal()
-            count = min(len(run) - at, (self.page_bytes - self.page.size) // width, 255)
-            if not self.page.size:
-                self.code.extend(policy_const(PAGE, b""))
-            body = reader + vector(Op.JOIN, PAGE, PAGE, CACHED_PAGE)
-            encoded = repeat(count, body)
+            existing = (PAGE,) if self.page.size else ()
+            count = min(len(run) - at, (self.page_bytes - self.page.size) // width,
+                        STACK_LIMIT - len(self.pages), MAX_SEGMENTS - len(existing))
+            # Stage the group on the stack and copy the active cell once.
+            # Growing it inside the loop would recopy the prefix every time.
+            encoded = repeat(count, reader) + vector(Op.JOIN, PAGE, *existing, stack_items(count))
             self.code.extend(encoded)
             self.operations += len(encoded)
-            self.cached_page = None
+            self.peak = max(self.peak, len(self.pages) + count)
+            if numeric:
+                self.cached_page = None
             for _, step in run[at:at + count]:
                 value, = step.outputs
                 if self.uses[value]:
