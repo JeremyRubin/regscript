@@ -47,6 +47,18 @@ from 256 to 32 bytes cuts work by 27% at the cost of 87,116 program bytes.
 These measurements characterize this lowering of the pinned proof.
 [Compiler](stwo.py) · [Register Script work tariff](../../register-script.md#work-accounting)
 
+## What a spill cell is
+
+RegScript has 15 named registers. A *spill cell* is an ordinary result-stack
+item that the compiler uses to keep intermediate values after reusing
+their registers. The Stwo compiler packs several values into an item,
+such as 32 four-byte field words in a 128-byte cell. It later uses
+`PEEK` to copy the item into a register and `SLICE` to recover the word
+it needs. The compiler caches the most recently fetched cell. Larger
+cells save stack entries, while fetching them charges for more bytes.
+These cells are built and discarded during validation.
+[Pack and reload code](stwo.py)
+
 ## Reproduce
 
 Use the GSR repository at `a10f734e3df355d4db4c45fb9c42f25bc0b50c9c`.
@@ -242,6 +254,58 @@ Use `--page-bytes 96` and omit `--long-matches` for the stock LZ4 flat
 or short build. Use `--minimum-repeat 8` with the default wide mode
 to reproduce the wide minimum-eight row.
 
+## Native timing against GSR
+
+The saved spends were timed on one Apple M4 using the GSR interpreter
+at the mined revision `d2799052604eb138c5a79acf88514a0c8b07f4ef`
+and the C RegScript prototype. Both used Core's ARM SHA-256 backend.
+The timed section starts from a parsed transaction and includes
+script-path commitment checking, metering and RegScript decompression.
+The RegScript workspace is preallocated. Nine interleaved batches
+each averaged 16 verifications per variant.
+
+| Verifier | Transaction WU | Median ms per input | Batch range ms | Meter used |
+| --- | ---: | ---: | ---: | ---: |
+| Mined GSR | 370,387 | 38.779 | 38.297–38.886 | 37.8% |
+| Compressed RegScript with wide loops | 284,295 | 7.838 | 7.720–7.848 | 98.6% |
+| Compressed RegScript without loops | 299,317 | 8.983 | 8.921–9.017 | 99.8% |
+
+Both verifiers perform 9,491 SHA-256 calls. The GSR trace reports
+763,003 executed opcodes. The wide and flat RegScript VMs dispatch
+363,247 and 360,791 instructions, respectively. These counts reflect
+each instruction set and lowering. The timings measure whole validation
+on this fixture. They leave individual cost attribution and worst-case
+pricing open.
+
+The pinned GSR meter charges every logical opcode, with a base of
+1,250 varops for most operations and higher base charges for some
+operations. `OP_INVOKE` pays 4,000 plus three varops per invoked body
+byte, and the instructions in the body are charged as they execute.
+`OP_SHA256` pays its base plus 50 varops per input byte. GSR funds
+10,000 varops per eligible transaction weight unit. RegScript uses a
+different tariff, with one unit per dispatch and extra debits for
+operand traversal, copies and SHA-256 blocks. The compressed experiment
+funds four units per serialized witness byte plus 571. Budget utilization
+describes the headroom each tariff gives this fixture.
+[Pinned GSR tariff][gsr-tariff] · [Pinned GSR interpreter][gsr-interpreter] ·
+[RegScript work tariff](../../register-script.md#work-accounting)
+
+To reproduce, generate `build/stwo-compressed/spend.hex` and
+`build/stwo-flat-long/spend.hex` with the commands above. Build
+`bitcoin-util` from a checkout of the mined GSR revision, then pass that
+source directory and CMake build directory to the benchmark.
+
+```sh
+cmake -S /path/to/gsr-bitcoin -B /path/to/gsr-build \
+  -DBUILD_DAEMON=OFF -DBUILD_CLI=OFF -DBUILD_UTIL=ON -DBUILD_TESTS=OFF \
+  -DENABLE_WALLET=OFF -DENABLE_IPC=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build /path/to/gsr-build --target bitcoin-util --parallel
+
+python3 -B studies/stark/native_bench.py \
+  /path/to/gsr-stark-verifier /path/to/gsr-bitcoin /path/to/gsr-build \
+  --out build/stwo-native-bench/report.json
+```
+
 ## RISC Zero with a chained coefficient commitment
 
 The existing RISC Zero fixture hashes a 10,544-byte DEEP coefficient
@@ -292,3 +356,5 @@ python3 -B studies/stark/risc0_chain.py /path/to/gsr-stark-verifier \
 [risc0]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/risc0-succinct/tools/reference.py#L243-L245
 [risc0-prover]: https://github.com/risc0/risc0/blob/v3.0.6/risc0/zkp/src/prove/prover.rs#L224-L250
 [risc0-verifier]: https://github.com/risc0/risc0/blob/v3.0.6/risc0/zkp/src/verify/mod.rs#L289-L309
+[gsr-tariff]: https://github.com/jmoik/bitcoin/blob/d2799052604eb138c5a79acf88514a0c8b07f4ef/src/script/varops.h
+[gsr-interpreter]: https://github.com/jmoik/bitcoin/blob/d2799052604eb138c5a79acf88514a0c8b07f4ef/src/script/interpreter.cpp#L2376-L2427

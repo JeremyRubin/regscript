@@ -1,0 +1,183 @@
+// Replay parsed spends through the pinned GSR and local RegScript verifiers.
+#include "register_script.h"
+
+#include <consensus/validation.h>
+#include <core_io.h>
+#include <crypto/sha256.h>
+#include <policy/policy.h>
+#include <pubkey.h>
+#include <script/interpreter.h>
+#include <script/varops.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <dlfcn.h>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+static void require(bool ok, std::string_view message)
+{
+    if (!ok) {
+        std::cerr << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+static CTransaction read_spend(const char* path)
+{
+    std::ifstream file(path);
+    std::string hex;
+    CMutableTransaction transaction;
+    require(bool(file >> hex) && DecodeHexTx(transaction, hex), "could not read transaction");
+    require(transaction.vin.size() == 1 && transaction.vout.size() == 1,
+            "expected a one-input, one-output fixture");
+    return CTransaction(std::move(transaction));
+}
+
+static CTxOut gsr_prevout(const CTransaction& transaction)
+{
+    const auto& witness = transaction.vin[0].scriptWitness.stack;
+    require(witness.size() >= 2 && witness.back().size() == 33, "expected a depth-zero GSR control");
+    const auto& control = witness.back();
+    const auto leaf = ComputeTapleafHash(control[0] & TAPROOT_LEAF_MASK, witness[witness.size() - 2]);
+    const auto internal_key = XOnlyPubKey(std::span{control}.subspan(1, 32));
+    const auto key = internal_key.CreateTapTweak(&leaf);
+    require(key.has_value(), "could not derive the GSR output key");
+    return CTxOut(5'000'000'000, CScript() << OP_1 << std::span{key->first});
+}
+
+static bool authenticate(void* user, RsSpan program, RsSpan control, RsSpan annex)
+{
+    const auto& expected = *static_cast<const uint256*>(user);
+    return control.len == 1 && annex.len == 0 &&
+           ComputeTapleafHash(control.data[0] & TAPROOT_LEAF_MASK,
+                              {program.data, program.len}) == expected;
+}
+
+static bool digest(void*, RsHash kind, const RsSpan* segments, size_t count, uint8_t* out)
+{
+    if (kind != RS_SHA256) return false;
+    CSHA256 hash;
+    for (size_t i = 0; i < count; ++i) {
+        if (segments[i].len) hash.Write(segments[i].data, segments[i].len);
+    }
+    hash.Finalize(out);
+    return true;
+}
+
+template <typename Function>
+static Function load_symbol(void* library, const char* name)
+{
+    void* symbol = dlsym(library, name);
+    require(symbol != nullptr, name);
+    return reinterpret_cast<Function>(symbol);
+}
+
+struct RegisterInput {
+    const CTransaction transaction;
+    uint256 output_root;
+    std::vector<RsSpan> witness;
+    RsVerifier verifier{};
+
+    explicit RegisterInput(const char* path) : transaction(read_spend(path))
+    {
+        const auto& output = transaction.vout[0].scriptPubKey;
+        require(output.size() == 34 && output[0] == OP_2 && output[1] == 32,
+                "expected a depth-zero P2MR self-spend");
+        output_root = uint256(std::span{output}.subspan(2, 32));
+        for (const auto& item : transaction.vin[0].scriptWitness.stack) {
+            witness.push_back({item.data(), item.size()});
+        }
+        verifier.user = &output_root;
+        verifier.version = transaction.version;
+        verifier.lock_time = transaction.nLockTime;
+        verifier.sequence = transaction.vin[0].nSequence;
+        verifier.authenticate = authenticate;
+        verifier.digest = digest;
+    }
+};
+
+static double median(std::vector<double> values)
+{
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
+int main(int argc, char** argv)
+{
+    require(argc == 5, "usage: native_bench GSR_HEX COMPRESSED_LIB WIDE_HEX FLAT_HEX");
+    const std::string sha_impl = SHA256AutoDetect();
+    const auto gsr = read_spend(argv[1]);
+    const std::vector<CTxOut> spent{gsr_prevout(gsr)};
+    const uint64_t gsr_budget = GetTransactionVaropsBudget(gsr, spent);
+    PrecomputedTransactionData gsr_data;
+    gsr_data.Init(gsr, std::vector<CTxOut>{spent});
+    const TransactionSignatureChecker checker(&gsr, 0, spent[0].nValue, gsr_data, MissingDataBehavior::FAIL);
+    const auto check_gsr = [&] {
+        varops::Budget budget(gsr_budget);
+        ScriptError error = SCRIPT_ERR_UNKNOWN_ERROR;
+        const auto& input = gsr.vin[0];
+        if (!VerifyScript(input.scriptSig, spent[0].scriptPubKey, &input.scriptWitness,
+                          STANDARD_SCRIPT_VERIFY_FLAGS, checker, &error, budget)) {
+            require(false, ScriptErrorString(error));
+        }
+        return gsr_budget - budget.Remaining().value();
+    };
+
+    void* library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
+    if (!library) require(false, dlerror());
+    const auto create = load_symbol<decltype(&rs_workspace_create_memory)>(library, "rs_workspace_create_memory");
+    const auto destroy = load_symbol<decltype(&rs_workspace_destroy)>(library, "rs_workspace_destroy");
+    const auto verify = load_symbol<decltype(&rs_verify)>(library, "rs_verify");
+    RsWorkspace* workspace = create(RS_STACK_LIMIT);
+    require(workspace != nullptr, "could not allocate RegScript workspace");
+    RegisterInput wide(argv[3]), flat(argv[4]);
+    const auto check_register = [&](const RegisterInput& input) {
+        RsResult result{};
+        require(verify(workspace, &input.verifier, input.witness.data(), input.witness.size(), &result)
+                    && result.hash_calls == 9491,
+                "RegScript failed or skipped the proof checks");
+        return uint64_t(result.spent);
+    };
+
+    const auto cost_gsr = check_gsr();
+    const auto cost_wide = check_register(wide);
+    const auto cost_flat = check_register(flat);
+    constexpr unsigned batches = 9, iterations = 16;
+    std::array<std::vector<double>, 3> times;
+    const std::array<uint64_t, 3> costs{cost_gsr, cost_wide, cost_flat};
+    for (unsigned batch = 0; batch < batches; ++batch) {
+        for (unsigned leg = 0; leg < times.size(); ++leg) {
+            const unsigned which = (leg + batch) % times.size();
+            const auto start = std::chrono::steady_clock::now();
+            for (unsigned i = 0; i < iterations; ++i) {
+                const auto cost = which == 0 ? check_gsr() : check_register(which == 1 ? wide : flat);
+                require(cost == costs[which], "validation cost changed across repeats");
+            }
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            times[which].push_back(std::chrono::duration<double, std::milli>(elapsed).count() / iterations);
+        }
+    }
+
+    std::cout << std::fixed << std::setprecision(3)
+              << "{\"sha256\": \"" << sha_impl << "\", \"batches\": " << batches
+              << ", \"iterations_per_batch\": " << iterations;
+    const std::array names{"gsr", "regscript_wide", "regscript_flat"};
+    for (unsigned i = 0; i < times.size(); ++i) {
+        const auto [minimum, maximum] = std::minmax_element(times[i].begin(), times[i].end());
+        std::cout << ",\n \"" << names[i] << "\": {\"median_ms\": " << median(times[i])
+                  << ", \"min_ms\": " << *minimum << ", \"max_ms\": " << *maximum
+                  << ", \"work\": " << costs[i] << '}';
+    }
+    std::cout << "}\n";
+
+    destroy(workspace);
+    dlclose(library);
+}
