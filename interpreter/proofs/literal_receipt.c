@@ -1,6 +1,7 @@
 #include "../register_script.h"
 
 #include <assert.h>
+#include <stdlib.h>
 
 #include "literal_receipt.h"
 
@@ -20,15 +21,29 @@ int main(void)
 {
     uint8_t x = nondet_byte(), y = nondet_byte();
     uint8_t program[] = LITERAL_PROGRAM(x, y);
+#ifdef OTHER_LENGTHS
+    extern size_t nondet_size(void);
+    size_t length = nondet_size();
+    /* The kernel certificate covers the two-byte case independently. */
+    __CPROVER_assume(length <= 4000000 && length != 2);
+    uint8_t *stream = malloc(length);
+    if (length) {
+        assert(stream);
+        __CPROVER_havoc_object(stream);
+    }
+    uint32_t expected = regscript_literal_remaining(length, x, y, 0, 0);
+#else
     uint8_t stream[] = {nondet_byte(), nondet_byte()};
+    size_t length = sizeof(stream);
+    uint32_t expected = regscript_literal_remaining(length, x, y, stream[0], stream[1]);
+#endif
     const RsSpan witness[] = {
-        {stream, sizeof(stream)}, {program, sizeof(program)}, {control, sizeof(control)}
+        {stream, length}, {program, sizeof(program)}, {control, sizeof(control)}
     };
     const RsVerifier verifier = {.authenticate = authenticate};
     RsWorkspace *workspace = rs_workspace_create_memory(0);
     assert(workspace);
 
-    uint32_t expected = regscript_literal_remaining(sizeof(stream), x, y, stream[0], stream[1]);
     RsResult result;
     bool accepted = rs_verify(workspace, &verifier, witness, 3, &result);
     assert(accepted == (expected != 0));
@@ -43,4 +58,7 @@ int main(void)
            !result.hash_calls && !result.hash_blocks);
     assert(rs_workspace_error(workspace) == RS_WORKSPACE_OK);
     rs_workspace_destroy(workspace);
+#ifdef OTHER_LENGTHS
+    free(stream);
+#endif
 }

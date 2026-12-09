@@ -8,12 +8,25 @@ trap 'rm -rf "$out"' EXIT
 lake build +RegScript.CLiteralReceipt:c
 lake env lean --run ../interpreter/proofs/LiteralReceipt.lean > "$out/literal_receipt.h"
 
+mode=${1:-kernel}
+set -- -I "$out" -I "$(lean --print-prefix)/include" ../interpreter/proofs/literal_receipt.c \
+    ../interpreter/verify.c ../interpreter/workspace.c ../interpreter/memory.c \
+    ../interpreter/values.c ../interpreter/policy.c ../interpreter/hash.c .lake/build/ir/RegScript/CLiteralReceipt.c
+case "$mode" in
+    --other-lengths)
+        goto-cc -DOTHER_LENGTHS "$@" ../interpreter/proofs/literal_steps.c -o "$out/literal"
+        goto-instrument --replace-calls walk_step:literal_step "$out/literal" "$out/checked"
+        cbmc --64 --z3 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
+            --unwinding-assertions --slice-formula --drop-unused-functions "$out/checked"
+        exit
+        ;;
+    kernel) ;;
+    *) echo "Usage: $0 [--other-lengths]" >&2; exit 2 ;;
+esac
+
 cbmc --64 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
     --unwinding-assertions --slice-formula --drop-unused-functions --dimacs \
-    --outfile "$out/formula.cnf" -I "$out" -I "$(lean --print-prefix)/include" \
-    ../interpreter/proofs/literal_receipt.c ../interpreter/verify.c \
-    ../interpreter/workspace.c ../interpreter/memory.c ../interpreter/values.c \
-    ../interpreter/policy.c ../interpreter/hash.c .lake/build/ir/RegScript/CLiteralReceipt.c
+    --outfile "$out/formula.cnf" "$@"
 
 solver="$(lean --print-prefix)/bin/cadical"
 status=0
