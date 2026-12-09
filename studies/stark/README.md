@@ -186,17 +186,47 @@ The encoder uses liblz4 with high-compression level 12. The installed
 encoder can affect the exact emitted size. The reference and C decoders
 run independently of liblz4.
 
-## RISC Zero follow-up
+## RISC Zero with a chained coefficient commitment
 
-The repository's other fixed-shape verifier uses RISC Zero BabyBear
-arithmetic. Its reference verifier commits a 10,544-byte DEEP coefficient
-vector with one SHA-256 call, measured on the supplied receipt. The draft
-RegScript `HASH` accepts up to 1,024 input bytes per call. Porting that
-commitment requires preserving the single SHA-256 message, for example
-through a software SHA-256 implementation in the leaf or an incremental
-hash primitive. This study implements Recursive Stwo.
-[RISC Zero reference verifier][risc0] ·
-[Register Script hash instructions](../../register-script.md#hashing-and-merkle-paths)
+The existing RISC Zero fixture hashes a 10,544-byte DEEP coefficient
+vector as one message. The draft `HASH` accepts at most 1,024 input
+bytes. The trial uses the same canonical little-endian Montgomery
+words, split into 976-byte chunks and a shorter final chunk. It starts
+from `SHA256(tag || LE32(length) || LE16(chunk size))` and updates
+`state = SHA256(state || chunk)`. The versioned tag includes a final
+zero byte and binds this hash format to the DEEP commitment.
+[Commitment code](risc0_chain.py) · [RISC Zero reference verifier][risc0]
+
+Four bounded reads provide the next chunk for each vector `HASH`. The
+70-byte fragment performs 11 hashes and 173 SHA-256 compressions,
+compared with 165 compressions for the original single message. It
+uses 274 RegScript work units with the fixture digest check. An
+86-byte variant retains the coefficients for later arithmetic in 22
+stack cells and uses 1,659 work units including the digest check.
+Both run under the draft interpreter. The full verifier still needs
+canonical field checks when it consumes these coefficients.
+
+The protocol change belongs at the commitment to `coeff_u` in the
+prover and native verifier, before FRI batching. A distinct receipt
+profile must select the same hash format in both. The prover writes
+the same coefficients, commits the chain digest and produces the
+subsequent FRI data and query openings using the resulting challenges.
+Witness preparation derives its DEEP quotient hints from that
+transcript. The VM uses the final state as the digest absorbed into
+Fiat–Shamir. [RISC Zero prover][risc0-prover] ·
+[RISC Zero native verifier][risc0-verifier]
+
+The original seal passes the original verifier. Replacing just the
+coefficient commitment keeps the earlier DEEP point and changes the
+FRI mix. The first query moves from 825,862 to 1,046,265, and the
+existing seal fails its opening checks. The measurement covers the
+commitment and transcript transition. A full RISC Zero spend requires
+a newly generated seal and integration with the remaining verifier.
+
+```sh
+python3 -B studies/stark/risc0_chain.py /path/to/gsr-stark-verifier \
+  --c-library interpreter/build/libregister.so --out build/risc0-chain/report.json
+```
 
 [profile]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/profiles/bws-v1.json
 [spend]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex
@@ -204,3 +234,5 @@ hash primitive. This study implements Recursive Stwo.
 [regtest]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/regtest-acceptance.json
 [native]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/crates/gsr-verifier/src/main.rs
 [risc0]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/risc0-succinct/tools/reference.py#L243-L245
+[risc0-prover]: https://github.com/risc0/risc0/blob/v3.0.6/risc0/zkp/src/prove/prover.rs#L224-L250
+[risc0-verifier]: https://github.com/risc0/risc0/blob/v3.0.6/risc0/zkp/src/verify/mod.rs#L289-L309
