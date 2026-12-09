@@ -22,6 +22,26 @@ jobs:
           sudo apt-get install -y clang elan lld llvm ruby libssl-dev libsecp256k1-dev pkg-config
           gem install --user-install --no-document kramdown -v 2.5.2
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+      - name: Identify the Lean build inputs
+        id: proof-inputs
+        working-directory: lean
+        run: |
+          # Clang reads the runner's libc and crypto headers during elaboration.
+          {
+            dpkg-query -W
+            /usr/bin/clang --version
+            lean --version
+            git ls-files --stage --full-name -- '*.lean' lean-toolchain \
+              lakefile.toml lake-manifest.json '../interpreter/*.c' \
+              '../interpreter/*.h' ../.github/workflows/pages.yml
+          } > "$RUNNER_TEMP/proof-inputs"
+          digest=$(sha256sum "$RUNNER_TEMP/proof-inputs")
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Cache the Lean build
+        uses: actions/cache@v6
+        with:
+          path: lean/.lake/build
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ steps.proof-inputs.outputs.digest }}
       - name: Check the Lean proofs
         working-directory: lean
         run: |
