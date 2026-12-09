@@ -7,6 +7,8 @@ extern uint8_t nondet_u8(void);
 extern uint16_t nondet_u16(void);
 extern RsResult nondet_result(void);
 extern uint32_t regscript_envelope_budget(uint64_t, uint64_t, uint64_t, uint64_t, uint8_t);
+extern uint8_t regscript_verify_publication(uint8_t, uint8_t, uint8_t, uint8_t,
+                                           uint8_t, uint8_t, uint8_t);
 
 static RsSpan witness[4];
 static RsWorkspace workspace;
@@ -115,15 +117,16 @@ int main(void)
     bool accepted = rs_verify(has_workspace ? &workspace : NULL, has_verifier ? &verifier : NULL,
                               has_items ? witness : NULL, count, has_result ? &result : NULL);
     bool admitted = eligible && auth_ok;
-    bool clean = !final_main && !final_alt && final_cursor == witness[0].len;
     assert(authenticated == eligible && scanned == admitted && finished == admitted);
     assert(executed == (admitted && scan_out == COMPLETE));
-    assert(accepted == (admitted && finish_ok && (scan_out == SUCCESS_MARKER ||
-           (scan_out == COMPLETE && execute_out == COMPLETE && clean))));
+    uint8_t publication = regscript_verify_publication(admitted, finish_ok, scan_out, execute_out,
+        !final_main, !final_alt, final_cursor == witness[0].len);
+    assert(accepted == (publication != 0));
     if (has_workspace && !admitted) assert(workspace.error == RS_WORKSPACE_OK);
     if (has_result) {
         RsResult expected = {0};
-        if (accepted) expected = executed ? execution_receipt : (RsResult){.remaining = initial_work};
+        if (publication == 1) expected.remaining = initial_work;
+        if (publication == 2) expected = execution_receipt;
         assert(same_result(result, expected));
     }
 }
