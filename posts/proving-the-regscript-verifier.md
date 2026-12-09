@@ -31,11 +31,24 @@ ProgramReceipt.verifyInput resources scratch bits tx idx items =
 | Preflight encounters a success marker | Yes | 0 | B |
 | Normal success with R units left | Yes | B − R | R |
 
-`ProgramReceipt.verifier_eq` proves equality for **every transaction
-represented by the model, every 32-bit input index, and every list of
-witness byte strings**. The caller supplies no certificate about those
-bytes. A missing input, a bad commitment, a truncated instruction, and
-a valid program that runs out of work are all covered. The protocol's
+`ProgramReceipt.verifier_eq` covers **every program byte string and every
+witness stream**, for every modeled transaction and every 32-bit input
+index. Where is the program in the formula? `items` is the entire input
+witness. For a register leaf its first item is the stream that `READ`
+consumes, its second is the program, and its third is the control block.
+An optional fourth item is the annex and starts with `0x50`. For example,
+choose any two byte strings `stream` and `program` and set
+`items = [stream, program, [0xe9]]`. That is the depth-zero case. The
+same theorem covers control blocks with Merkle siblings and witnesses with
+an annex. [Witness layout][entry] · [Lean witness constructor][leaf-witness]
+
+Equality also covers **every malformed witness-item list**, even one with
+no program item. The verifier authenticates the supplied program against
+the spent output's commitment before scanning it. If the commitment
+fails, both sides reject. For a witness that passes admission and
+authentication, both sides apply the same scan and execution rules.
+A missing input, a truncated instruction, and a
+program that runs out of work are all covered. The protocol's
 witness-size, nesting, and work limits still apply. The proof adds no
 instruction-count cutoff. The C result also records dispatches, hash
 calls and hash blocks for profiling. The equality covers the three
@@ -137,6 +150,8 @@ lake env leanchecker --fresh RegScript.CSourceProgramReceipt
 ```
 
 [theorem]: ../lean/RegScript/CSourceProgramReceipt.lean
+[entry]: ../register-script.md#entry-and-exit
+[leaf-witness]: ../lean/RegScript/HostLeaf.lean
 [native-test]: ../interpreter/conformance.py
 [receipt]: ../lean/RegScript/NativeReceipt.lean
 [api]: ../interpreter/register_script.h
