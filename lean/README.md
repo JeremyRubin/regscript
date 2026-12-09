@@ -321,15 +321,35 @@ which program, control block and annex the host receives. Both results cover
 every witness-item list, including depth zero and malformed inputs.
 [Witness size](RegScript/CSourceFunding.lean) · [Authentication arguments](RegScript/CSourceAdmission.lean)
 
-The proof for the imported C `walk` loop quantifies over every program within
-the wire rules. With the Lean scanner and executor supplied for its step call,
-it returns the reference scan status and the reference execution result.
-Instantiating that theorem for handwritten C still requires agreement of the
-production step in both modes, including every opcode's effects on the same
-workspace. For example, a successful SIGHASH must leave the cache in a state
-that the next opcode can use. The public consensus receipt compares acceptance,
-spent work and remaining work.
-[Source loop and both passes](RegScript/CSourcePasses.lean) · [Public receipt](RegScript/CVerifyResult.lean) · [C proof coverage and assumptions](../interpreter/proofs/README.md)
+The source-linked preflight proof covers every program within the witness
+limit, including malformed byte strings, success markers and nested IFs
+and REPEATs. It runs the imported reader and walker over the physical
+frame array and proves that the unbounded loop terminates with the exact
+preflight tag and preserves the VM payload. An early exit discards its
+local cursor. The public verifier uses this pass before executing a
+successfully decoded program.
+[Scan theorem](RegScript/CSourceScanPass.lean) · [Public verifier](RegScript/CSourceVerifiedPasses.lean)
+
+`MixedReceipt.transaction_eq` proves the public acceptance bit and both
+work counters for every straight-line sequence of READ and SIGHASH in any
+order. Each step uses the preceding step's register or stack contents,
+witness cursor, work counters and digest cache. The theorem quantifies over
+transactions and witnesses and uses their signature digests. Its environment
+has backed input spans, a fully resident workspace and successful cleanup.
+There is no fixed instruction count in the proof. `MixedReceipt.verifier_eq`
+gives equality as functions on raw witnesses, including terminal scans.
+[Public mixed-program equality](RegScript/CSourceMixedReceipt.lean)
+
+`ExecutionProof.verifier_eq` lifts a local execution proof to equality
+of the public functions. For each reachable pair of states, an execution
+step must reject on both sides, complete with matching machines, or
+produce another related pair. The theorem proves that these steps give a
+unique finite trace of the imported driver. Instantiating that local
+hypothesis for every production opcode on one shared workspace is open.
+External workspace cleanup can itself fail. A native test and a Lean
+theorem exhibit the same admitted witness for which this changes the
+public return value.
+[Local-to-public theorem](RegScript/CSourceExecutionProof.lean) · [Cleanup receipts](RegScript/CSourceWorkspaceFinish.lean)
 
 ### Curve provider assumption
 
@@ -351,9 +371,17 @@ includes handwritten arithmetic for explicit curves. The composed theorem
 `NativeCurves.loadThenCheck_eq` runs LOADCURVE followed by BIP340SCHNORR
 using the installed descriptor and both dispatch charges. It proves that
 any decoded suffix receives the same VM state, with operand and destination
-helpers interpreted by their VM operations. From this directory, run
-`lake build RegScript.CNativeCurveAdapter` with the libcrypto and libsecp256k1
-development headers available through pkg-config. The default handler proof
+helpers interpreted by their VM operations. For a small explicit domain,
+`NativeResidentCurves.pair_word_eq` reads both instructions from one
+program span, carries the selected descriptor into the native verifier
+and writes the Boolean verdict back to the resident workspace. It proves
+the domain verdict from the generated kernel. Signature verification
+assumes successful preparation and the correct equation verdict only for the
+selected valid domain.
+[Physical curve-pair proof](RegScript/CNativeResidentCurves.lean)
+
+From this directory, run `lake build RegScript.CNativeResidentCurves` with
+the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 

@@ -157,16 +157,30 @@ project headers. Clang preprocessing and printing, the C subset semantics
 in the proof modules and the stated ABI and pointer assumptions form the
 source-level trust boundary.
 
-`Driver.scan_model` and `Driver.execute_model` use the imported initializer
-and loop with the Lean step functions. The source proofs also cover ordinary
-base and policy operand framing, including CompactSize canonicality, and
-frame resumption through the production repeat helper. On a cache miss, the SIGHASH handler installs the digest
-returned by its provider for the selected site and flag. For a fully resident
-workspace the SIGHASH proof carries that digest through the production
-destination writer, including a push onto the stack.
-Universal public C equivalence still requires the complete scan and execution
-steps to preserve a common relation on the actual machine and workspace.
-[Source passes](../../lean/RegScript/CSourcePasses.lean) · [Base scanner](../../lean/RegScript/CSourceScanBase.lean) · [Policy scanner](../../lean/RegScript/CSourcePolicyRead.lean) · [Resident SIGHASH](../../lean/RegScript/CSourceResidentSighash.lean) · [Work debit](../../lean/RegScript/CSourceCharge.lean) · [Frame resumption](../../lean/RegScript/CSourceStepRepeat.lean) · [Physical writes](../../lean/RegScript/CSourceWrite.lean)
+`ScanPass.callsWalk` proves termination, the scan tag and preservation of
+the VM payload for the imported, ordinary preflight pass on every funded
+wire. Its state relation tracks the physical cursor, both nesting counts
+and the live prefix of the frame array. The scan can stop at a marker in
+either arm of an IF. The separate SIGSITE layout pass uses additional
+accumulators and a distinct call mode.
+[Physical preflight](../../lean/RegScript/CSourceScanPass.lean) · [Saved frames](../../lean/RegScript/CSourceScanStack.lean)
+
+`MixedReceipt.transaction_eq` discharges execution as well for any sequence
+of READ and SIGHASH on a fully resident workspace. This covers short reads,
+stack capacity, insufficient work, cache hits and misses, and the final
+stream and stack checks. It compares acceptance, spent work and remaining
+work. `ExecutionProof.verifier_eq` gives the all-program reduction to a
+local execution-state relation. The remaining obligation for unrestricted
+bytecode is to instantiate this relation for the other production handlers,
+including their effects on the next instruction.
+[Mixed-program receipts](../../lean/RegScript/CSourceMixedReceipt.lean) · [Functional equality theorem](../../lean/RegScript/CSourceExecutionProof.lean)
+
+The resident VERIFY_EQUAL proof covers both source-selector and literal
+encodings, their work charge, the byte comparison and the updated program
+cursor. The curve-pair proof carries a generated small-domain validation
+verdict into the physical Schnorr handler and destination write. It assumes
+native preparation and signature arithmetic for the chosen valid curve.
+[Comparison handler](../../lean/RegScript/CSourceVerifyEqual.lean) · [Physical curve pair](../../lean/RegScript/CNativeResidentCurves.lean)
 
 Per-handler checks use
 contracts for shared routines such as operand resolution and writes.
