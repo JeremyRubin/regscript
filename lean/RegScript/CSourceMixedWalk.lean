@@ -1,4 +1,5 @@
 import RegScript.CSourceMixedExec
+import RegScript.CSourcePolicyExecFrame
 import RegScript.CSourceScanHeader
 import RegScript.CSourceStep
 import RegScript.ScanPrefix
@@ -6,20 +7,34 @@ import RegScript.ScanPrefix
 namespace RegScript.CSource.MixedExec
 open VM Wire Driver Native.Execute
 
-/-- The ordinary base arm of walk_header, executed with scan false and
-layout null. Profile counters do not enter the acceptance/work receipt. -/
+/-- Enter the ordinary base or policy handler from the execution arm of
+walk_header. The preflight scanner excludes upgrade markers from this path. -/
+def dispatch (e : Env σ) (s : State σ) (h : UInt8) (ord : Option UInt8) : Option (State σ) := do
+  match ScanHeader.policyDest? h with
+  | some dst =>
+    let (kind, code) ← Reader.byte? e.program s.code
+    guard (¬ (dst ≠ 0 ∧ requiresZero kind = true))
+    guard (kind.toNat ≠ ifKind ∧ kind.toNat ≠ cEnumValue! "P_SIGSITE")
+    PolicyExec.call e {s with code} ord dst kind
+  | none =>
+    guard (ScanHeader.isBase h)
+    body e s h ord
+
 def headerCall (e : Env σ) (s : State σ) (ord : Option UInt8) : Option (State σ) := do
   let (h, code) ← Reader.byte? e.program s.code
-  guard (ScanHeader.isBase h)
   let (ok, paid) ← Charge.debit ScanHeader.dispatchCost s.work
   guard ok
-  body e {s with code, work := paid} h ord
+  dispatch e {s with code, work := paid} h ord
 
 /-- Operand encodings whose physical execution and wire framing agree. -/
 inductive Supported (header : UInt8) : Bytes → Prop where
   | byte (n : UInt8) (family : Family header) : Supported header [n]
   | equal (enc : VerifyEqual.Encoding) (family : header.toNat / 16 = 12)
       (ordinary : header ≠ 0xcf) : Supported header enc.bytes
+  | sumAbs (sel pivot width : UInt8) (family : header.toNat / 16 = 10) :
+      Supported header [sel, pivot, width]
+  | policy (kind : UInt8) (args : Bytes) (family : header.toNat / 16 = 11)
+      (op : PolicyExec.Supports (header.toNat % 16) kind args) : Supported header (kind :: args)
 
 structure Instruction where
   header : UInt8
@@ -49,30 +64,57 @@ theorem framed (op : Instruction) (tail : Bytes) :
         (show (do let (a,b) ← span (2+n.toNat) ((255 :: n :: v) ++ tail)
                   pure (Frame.op a b)) = some (.op (255 :: n :: v) tail) from by rw [eq]; rfl)
 
-private theorem ordinary (op : Instruction) :
-    ScanHeader.isBase op.header = true ∧ op.header.toNat / 16 ≠ 11 := by
-  have table : ∀ i : Fin 256,
-      (Family i.val.toUInt8 ∨ (i.val.toUInt8.toNat / 16 = 12 ∧ i.val.toUInt8 ≠ 0xcf)) →
-      ScanHeader.isBase i.val.toUInt8 = true ∧ i.val.toUInt8.toNat / 16 ≠ 11 := by
-    unfold Family
-    decide +kernel
-  apply (by simpa using table ⟨op.header.toNat, op.header.toNat_lt⟩ :
-    (Family op.header ∨ (op.header.toNat / 16 = 12 ∧ op.header ≠ 0xcf)) → _)
-  rcases op with ⟨h, args, sup⟩
-  cases sup with
-  | byte _ f => exact .inl f
-  | equal _ f ok => exact .inr ⟨f,ok⟩
+  | sumAbs sel pivot width fam => simp [frame, fam, fixed, span]
+  | policy kind args fam op => exact op.framed h fam rfl tail
+
+private theorem base_route (h : UInt8) (base : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
+    ScanHeader.policyDest? h = none ∧ ScanHeader.isBase h = true ∧ h.toNat / 16 ≠ 11 := by
+  have tab : ∀ i : Fin 256, i.val.toUInt8.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14] →
+      i.val.toUInt8 ≠ 0xcf → ScanHeader.policyDest? i.val.toUInt8 = none ∧
+        ScanHeader.isBase i.val.toUInt8 = true ∧ i.val.toUInt8.toNat / 16 ≠ 11 := by decide +kernel
+  simpa using tab ⟨h.toNat,h.toNat_lt⟩ (by simpa using base) (by simpa using ok)
 
 private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord : Option UInt8)
+    (f : ExecFrame) (pc : Nat) (ordinal : f.ordinals.head? = ord.map UInt8.toNat)
     (tail : Bytes) {max budget : Nat} (good : Valid e s max budget) (small : budget < 2^32)
     (input : s.code.unread e.program = op.args ++ tail)
     (faithful : ∀ site flag, (e.host site flag).map Subtype.val = e.ctx.sighash site.toNat flag) :
-    Option.Rel (fun next vm => next.code.unread e.program = tail ∧ Valid e next max budget ∧ view e next = vm)
-      (body e s op.header ord) (base e.ctx (ord.map UInt8.toNat) op.header op.args (view e s)) := by
+    Option.Rel (PolicyExec.Post e tail max budget) (dispatch e s op.header ord)
+      (if op.header.toNat / 16 = 11 then policy e.ctx f pc (op.header.toNat % 16) op.args (view e s)
+       else base e.ctx f.ordinals.head? op.header op.args (view e s)) := by
   rcases op with ⟨h, args, sup⟩
+  change s.code.unread e.program = args ++ tail at input
+  simp only
+  have ordinary {args : Bytes} (fam : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf)
+      (eq : Option.Rel (PolicyExec.Post e tail max budget) (body e s h ord)
+        (base e.ctx (ord.map UInt8.toNat) h args (view e s))) :
+      Option.Rel (PolicyExec.Post e tail max budget) (dispatch e s h ord)
+        (if h.toNat / 16 = 11 then policy e.ctx f pc (h.toNat % 16) args (view e s)
+         else base e.ctx f.ordinals.head? h args (view e s)) := by
+    obtain ⟨r, b, ne⟩ := base_route h fam ok
+    simp [dispatch, r, b, ne, ordinal, guard]; exact eq
   cases sup with
-  | byte n f => exact byte_body_eq e s h n tail f good small input faithful ord
-  | equal enc f _ => exact equal_body_eq e s ord h enc tail f good small input
+  | byte n fam =>
+    apply ordinary
+    · rcases fam with z | z <;> simp [z]
+    · intro same; subst h; rcases fam with bad | bad <;> contradiction
+    · exact byte_body_eq e s h n tail fam good small input faithful ord
+  | equal enc fam ok => exact ordinary (by simp [fam]) ok (equal_body_eq e s ord h enc tail fam good small input)
+  | sumAbs sel pivot width fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    have route : BaseExec.route (h.toNat / 16) = .helper .sumAbs := by rw [fam]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route]
+    exact BaseValue.sumAbs_eq e.fetch e s e.sized ord h sel pivot width fam tail good small input
+  | policy kind args fam op =>
+    obtain ⟨zero, ctrl, site⟩ := op.ordinary
+    obtain ⟨read, live, suffix⟩ := BaseValue.advance good.1 input
+    have next : Valid e {s with code := s.code.skip 1} max budget := ⟨live,good.2⟩
+    have src := PolicyExec.call_eq e {s with code := s.code.skip 1} ord f pc _ kind args tail op
+      next small suffix ordinal.symm
+    have plain : kind.toNat ≠ ifKind ∧ kind.toNat ≠ cEnumValue! "P_SIGSITE" := ⟨ctrl,site⟩
+    simp only [dispatch, ScanHeader.policyDest_eq h fam, read, bind, Option.bind_some,
+      guard, if_pos zero, if_pos plain, pure, fam, ↓reduceIte]
+    exact src
 
 private theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
     (f : ExecFrame) (ord : Option UInt8) (ordinal : f.ordinals.head? = ord.map UInt8.toNat)
@@ -88,10 +130,9 @@ private theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
   rw [input] at rest
   have room : 1 ≤ s.code.len - s.code.pos := by rw [← Reader.unread_length good.1, input]; simp
   have rc := Reader.skip_live good.1 room
-  obtain ⟨baseSel, notPolicy⟩ := ordinary op
   have one : ScanHeader.dispatchCost = 1 := rfl
   simp only [headerCall, bytes, guard, bind, pure, one,
-    execInstr, notPolicy, if_false, ordinal]
+    execInstr]
   by_cases funded : 1 ≤ s.work.remaining.toNat
   · obtain ⟨paid, debited, spent, remaining⟩ := Charge.debit_accounting s.work 1 (by
       have := good.2.2.2.2.1; omega) funded
@@ -100,11 +141,12 @@ private theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
       ⟨rc, good.2.1, good.2.2.1, good.2.2.2.1,
        by change paid.spent.toNat + paid.remaining.toNat = budget; have := good.2.2.2.2.1; omega,
        good.2.2.2.2.2⟩
-    have step := operands_eq e {s with code := s.code.skip 1, work := paid} op ord tail
+    have step := operands_eq e {s with code := s.code.skip 1, work := paid} op ord f pc ordinal tail
       g small (by exact rest) faithful
     have eq : (view e s).debit 1 = some (view e {s with code := s.code.skip 1, work := paid}) := by
       simp [Machine.debit, view, BaseExec.machine, Native.Store.view, funded, remaining]
-    simpa [eq, baseSel] using step
+    simp [eq]
+    exact step
   · simp [Charge.debit_eq, Nat.lt_of_not_ge funded, Machine.debit, view, BaseExec.machine,
       Native.Store.view, funded, failure]
 

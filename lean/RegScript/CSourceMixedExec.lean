@@ -1,5 +1,6 @@
 import RegScript.CSourceExecState
 import RegScript.CSourceVerifyEqual
+import RegScript.CSourceBaseValueSum
 
 namespace RegScript.CSource.MixedExec
 open VM CellWrite
@@ -12,6 +13,7 @@ def body (e : Env σ) (s : State σ) (header : UInt8) (ord : Option UInt8) : Opt
       fun next => {s with toState := next}
   | .helper .sighash => (Sighash.call (BorrowedWrite.write e.p e.layout s.cells) e.host dst e.program
       s.code s.work s.cache).map fun (code, work, cache, cells) => {s with code, work, cache, cells}
+  | .helper .sumAbs => BaseValue.sumAbs e.fetch e s ord dst
   | .helper .verifyEqual => (VerifyEqual.call e.abi e.fetch e.layout s.cells ord dst e.program
       s.code s.work).map fun (code, work) => {s with code, work}
   | _ => none
