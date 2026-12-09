@@ -39,6 +39,8 @@ inductive Supported (header : UInt8) : Bytes → Prop where
       Supported header [sel, off, width, count]
   | slice (flags start size width : UInt8) (family : header.toNat / 16 = 3) :
       Supported header [flags, start, size, width]
+  | hash (width count : UInt8) (sels : Bytes) (size : sels.length = count.toNat)
+      (family : header.toNat / 16 = 1) : Supported header (width :: count :: sels)
   | join (count : UInt8) (sels : Bytes) (size : sels.length = count.toNat) (family : header.toNat / 16 = 6) :
       Supported header (count :: sels)
   | sumAbs (sel pivot width : UInt8) (family : header.toNat / 16 = 10) :
@@ -79,6 +81,10 @@ theorem framed (op : Instruction) (tail : Bytes) :
   | joinBits hs ls shift width fam => simp [frame, fam, fixed, span]
   | digits sel off width count fam => simp [frame, fam, fixed, span]
   | slice flags start size width fam => simp [frame, fam, fixed, span]
+  | hash width count sels size fam =>
+    have eq := span_append (width :: count :: sels) tail (2 + count.toNat) (by simp [size]; omega)
+    simp [frame, fam, vector, fixed, List.cons_append] at eq ⊢
+    rw [eq]; rfl
   | join count sels size fam =>
     have eq := span_append (count :: sels) tail (1 + count.toNat) (by simp [size, Nat.add_comm])
     simp [frame, fam, vector, fixed, List.cons_append] at eq ⊢
@@ -138,6 +144,10 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
     have route : BaseExec.route (h.toNat / 16) = .helper .slice := by rw [fam]; rfl
     simp only [body, ScanHeader.baseArgs_eq, route]
     exact BaseValue.slice_eq e s ord h flags start size width fam tail good small input
+  | hash width count sels size fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    simp only [body, ScanHeader.baseArgs_eq, fam]
+    exact HashExec.vector_eq e s ord h width count sels fam tail good small size input
   | join count sels size fam =>
     apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
     have route : BaseExec.route (h.toNat / 16) = .helper .join := by rw [fam]; rfl
