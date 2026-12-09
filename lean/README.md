@@ -265,13 +265,36 @@ dispatch-counting Lean evaluator gives the VM result for every
 instruction and every wire program after erasing the counter.
 [Control-flow proof](RegScript/ControlRefinement.lean) · [Counted evaluator](RegScript/Bounds.lean)
 
-Applying the theorem to the complete handwritten C verifier still
-requires proving that its bytecode walker terminates and realizes this
-decoded execution on valid inputs, that all handlers preserve the state
-relation, and that the host supplies the specified authentication,
-workspace and cryptographic behavior. Properties about intermediate
-events, such as the digest delivered to a verifier, also require the
-relation to preserve the relevant observation.
+### Handwritten `rs_verify`
+
+`Native.verifyEnvelope_eq` is the public theorem for the native-shaped
+Lean evaluator. It quantifies over all transactions, input indices and
+witness-item lists. Its receipt records acceptance, work spent and work
+remaining for positive-depth leaves. The scanner and executor use
+absolute byte offsets, saved frame boundaries and active ordinals.
+`Native.Execute.run_program` also compares the full logical machine for
+any initial state and admitted program.
+[Public receipt](RegScript/NativeReceipt.lean) · [Execution proof](RegScript/NativeExecuteCorrect.lean)
+
+For an end-to-end example through the **handwritten C source**, run this
+command from the repository root.
+
+~~~sh
+sh interpreter/proofs/check_literal_receipt.sh
+~~~
+
+The program reads two bytes into register 0 and compares them with a
+public two-byte literal. The kernel-checked C certificate quantifies
+over both the literal and the two-byte witness. A match spends three
+units and leaves 614 under the authenticated depth-one envelope.
+A mismatch rejects with zeroed counters. The Lean
+`LiteralReceipt.leaf_iff` theorem independently characterizes the
+program for every witness stream and budget. The reproducers identify
+the trusted C-to-formula translation and the contracts used at each
+source boundary. The separate resident evaluator composes twelve ordinary opcode proofs
+through IF and REPEAT and checks both literal templates. Universal
+source equivalence for arbitrary mixed opcode bodies remains open.
+[Template theorem](RegScript/CLiteralReceipt.lean) · [Native coverage and trust assumptions](../interpreter/proofs/README.md)
 
 ## Reproduce the checks
 
@@ -284,7 +307,7 @@ python3 check_spends.py
 
 The default build checks the proofs, scanner boundaries, opcode results,
 hash vectors, signature hash modes, and transaction acceptance tests. The
-spend replay runs both Lean validators on the published signed fixtures
+spend replay runs the tree, walker and native receipt models on the published signed fixtures
 and checks their remaining work against the reference receipts.
 The SLH checks cover the NIST ACVP fixtures and two Bitcoin spends.
 Incrementing the spending transaction’s locktime changes its real digest

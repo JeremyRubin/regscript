@@ -66,32 +66,76 @@ register values fit that width. Externally fetched cells and cryptographic
 host callbacks require separate contracts.
 [Sequence theorem](../../lean/RegScript/COperand.lean) · [Native sequence check](check_operand_sequence.sh)
 
-### Whole-VM claim
+## What is proved at the handwritten entry point
 
-Lean proves equality between its executable byte walker and its tree
-evaluator on every wire program, including the result at the public
-transaction input. Their range proof covers nested control flow, work
-exhaustion and site lookup. They share a logical machine representation
-and most primitive opcode implementations. The seven-byte ordinal loop
-uses the walker's independent READ and VERIFY_EQUAL implementations.
-[Lean validator equality](../../lean/RegScript/WalkerEquivalence.lean) · [Public ordinal receipt](../../lean/RegScript/WalkerOrdinal.lean)
+The two-byte literal certificate runs the real `rs_verify`
+on a seven-byte program. READ places two witness bytes in register 0.
+VERIFY_EQUAL compares that register with a two-byte literal embedded in
+the program. Choose any of the 65,536 literals and any of the 65,536
+two-byte witnesses. C accepts exactly the matching pairs, with two
+dispatches, three units spent and 614 remaining. On rejection it clears
+all public result counters. The depth-one envelope has three items,
+authentication succeeds, and the resident workspace starts with zero
+preallocated stack slots. The allocation contract supplies memory.
+[Native harness](literal_receipt.c) · [Lean spend theorem](../../lean/RegScript/CLiteralReceipt.lean)
 
-To instantiate `Refinement.evalLeaf_eq` for the handwritten interpreter,
-one state relation must connect these checks across successive instructions.
-That includes live and free cells, the witness cursor, active control frames,
-the sighash cache and the work counters. The raw scanner and iterative walker
-must realize the structured Lean execution on arbitrary programs, including
-malformed encodings, early success markers and nested signature sites. The
-end-to-end ordinal check below discharges those requirements for one leaf.
-[Composition theorem](../../lean/RegScript/Refinement.lean)
+~~~sh
+sh interpreter/proofs/check_literal_receipt.sh
+~~~
 
-The C checks use CBMC's 64-bit model, its solver and library semantics, and
-Lean's code generator for the exported scalar functions. Resident-memory
-proofs assume successful allocations. The telemetry checks assume enough
-counter headroom for the reported operation. On rejection the public C
-verifier discards the transient working machine. A concrete cryptographic
-backend must implement the host contracts to carry the results through that
-backend.
+The command emits the program prefix and control block from Lean and
+compiles the public receipt oracle with the pinned Lean toolchain. CBMC
+translates the harness, verifier, workspace and opcode sources into one
+Boolean verification condition. CaDiCaL produces an UNSAT certificate.
+The replay generates ordinary Lean proof terms for the unit propagations
+ending in a contradiction. The kernel checks the refutation. This chain
+trusts the C frontend, CBMC's translation and library semantics, Lean's
+C code generator, the harness, and the conversion of input clauses to the
+Lean proposition. The certificate is checked independently of the solver's UNSAT answer.
+[Certificate replay](rup_to_lean.py)
+
+### Arbitrary bytecode and the remaining implementation boundary
+
+| Scope | Result |
+| --- | --- |
+| Every transaction, input index and witness-item list | `Native.verifyEnvelope_eq` gives the same acceptance and work receipt as the positive-depth projection of `Host.checkInput`. The transaction host handles the depth-zero case. [Public theorem](../../lean/RegScript/NativeReceipt.lean) |
+| Every program byte string | `Native.Scan.classify_eq` proves that following absolute cursors and saved ranges yields the reference preflight classification, including malformed encodings and early success. Source checks cover the production header and decreasing scan rank. [Lean scanner](../../lean/RegScript/NativeScan.lean) · [Header](check_scan_header.sh) · [Rank](check_scan_progress.sh) · [Frame restoration](check_walk_resume.sh) |
+| Every admitted program within the physical limit, at any initial logical machine | `Native.Execute.run_program` proves agreement on the full successor or rejection across IF, REPEAT and ordinary dispatch. `Native.Execute.evalLeaf_eq` extends this to every wire within the public size limit and any budget. Ordinary instructions use the checked walker step over a logical machine. [Execution theorem](../../lean/RegScript/NativeExecuteCorrect.lean) · [C dispatch](check_execute_header.sh) |
+| Every admitted program, site and supplied enclosing ordinals | The physical layout pass recovers the expanded width and each defined site index. The UInt64 implementation gives the exact final width and site on wires within the physical limit. [Layout](../../lean/RegScript/NativeLayout.lean) · [Bounds](../../lean/RegScript/NativeLayoutBounds.lean) |
+| Resident workspace across instructions | Allocated IDs and the free chain partition the cells. A write to either stack preserves older values. Group releases preserve retained operand bytes and order. Site selection and SIGHASH lookup preserve agreement of every valid cached digest. [Store](../../lean/RegScript/NativeStore.lean) · [Segments](../../lean/RegScript/NativeSegments.lean) · [Cache](../../lean/RegScript/NativeCache.lean) |
+| Public C wrapper across all item lengths | Source checks cover argument rejection, authentication, witness-funded work, machine setup, final clean-stack and witness checks, workspace finish and publication of counters. This proof supplies contracts for the two walker calls and for workspace finish. [Wrapper](check_verify_wrapper.sh) |
+| Specific whole-C program families | The literal certificate above checks a normal spend. Further checks cover arbitrary named READ sequences, immediate success markers and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
+
+`Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
+SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK and TAKE.
+Arbitrary IF and REPEAT nesting is supported within the wire rules. The
+state relation spans the physical witness cursor, spent and remaining work,
+both stacks, registers, free cells and the digest cache. The compiler
+returns a distinct result for unsupported instructions. These proofs
+compose across operations, including MUL writing both results to the
+same destination and TAKE reusing the source cell for its result.
+The two-byte literal and 32-byte SIGHASH templates each have an exact
+receipt on this resident evaluator.
+[Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean)
+
+The open obligation for arbitrary mixed programs is to connect every
+handwritten opcode body to the same physical-to-logical machine relation
+and compose the result at the C entry point. Per-handler checks use
+contracts for shared routines such as operand resolution and writes.
+Physical borrowed byte spans, overlapping writes, cache entries and
+callback results must retain their specified meanings through composition.
+The overflow check proves that moving or growing the pointer table
+preserves old cell addresses and bytes, including allocation failures.
+For off-device cells, digest and length checks establish exact bytes if
+the store retains each value or the fetched bytes avoid a same-length
+collision with that value. Receipt equality also requires successful
+callbacks, sufficient scratch space and successful finalization.
+[Overflow table check](check_overflow.sh) · [Hash-cell contract](../hash_cells.h)
+
+The total Lean VM assumes that the cryptographic and storage services
+used by the spend complete as specified. The C API also reports native
+operational failures.
+[Composition criterion](../../lean/RegScript/Refinement.lean) · [Workspace API](../register_script.h)
 
 ## Work-budget debit
 
@@ -159,7 +203,10 @@ a C11 compiler, CBMC and Z3 (tested with CBMC 6.8.0 and Z3 4.15.4).
 The native build first checks an accepting witness and a wrong
 two-byte witness. CBMC then checks the symbolic input, memory bounds
 and unsigned overflow. Unwinding assertions verify that the loop
-bound of 12 covers every reachable iteration for this program.
+bound of 12 covers every reachable iteration for this program. The source observer
+checks the expected cursor, frame and active ordinal before each real
+walker step. Materializing those proved values keeps the solver from
+exploring infeasible instruction sequences.
 
 ```sh
 sh interpreter/proofs/check_ordinals.sh

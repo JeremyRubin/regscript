@@ -11,3 +11,7 @@ import RegScript.MiniscriptSafety
 import RegScript.SLHSpends
 import RegScript.SLHExecution
 import RegScript.WalkerOrdinal
+import RegScript.NativeReceipt
+import RegScript.NativeLayoutBounds
+import RegScript.ReadSequence
+import RegScript.NativeSpends
