@@ -1,4 +1,5 @@
 import RegScript.CSourceOperand
+import RegScript.CSourcePolicyExecWord
 import RegScript.CSourceBorrowedWrite
 import RegScript.CSourceCharge
 import RegScript.CSourceCurves
@@ -6,58 +7,11 @@ import RegScript.CSourceCurves
 namespace RegScript.CSource.ResidentSchnorr
 open CellWrite VM
 
-private structure Word where
-  wideLiteral : Bool
-  capacity : Nat
-  signBit : Nat
-  shift : Nat
-  byteSign : Nat
-
-private def Word.lines (w : Word) := [
-  "static _Bool put_word(Machine *m, unsigned int dst, uint64_t bits) {",
-  s!"    uint8_t encoded[{w.capacity}];", "    size_t n = 0;",
-  "    _Bool negative = (bits & ((" ++ (if w.wideLiteral then "1ULL" else "1UL") ++
-    ") << " ++ toString w.signBit ++ ")) != 0;",
-  "    uint64_t magnitude = negative ? 0 - bits : bits;",
-  s!"    for (; magnitude; magnitude >>= {w.shift})",
-  "        encoded[n++] = (uint8_t)magnitude;",
-  s!"    if (n && (encoded[n - 1] & {w.byteSign}))",
-  s!"        encoded[n++] = negative ? {w.byteSign} : 0;", "    else if (negative)",
-  s!"        encoded[n - 1] |= {w.byteSign};", "    return rs_write_value(m, dst, (RsSpan){encoded, n});", "}"]
-
-private def word : {b : Word // cHandlerLines! "policy.c" "put_word" = b.lines} := by
-  first
-  | exact ⟨⟨true, 9, 63, 8, 128⟩, by decide +kernel⟩
-  | exact ⟨⟨false, 9, 63, 8, 128⟩, by decide +kernel⟩
-
-private def digits (shift : UInt64) : Nat → UInt64 → Option Bytes
-  | 0, m => if m = 0 then some [] else none
-  | n+1, m => if m = 0 then some [] else (digits shift n (m >>> shift)).map (m.toUInt8 :: ·)
-
-/-- Reconstruct the bytes passed to rs_write_value by put_word.
-The Schnorr provider supplies only the two _Bool values. -/
-private def encoded (valid : Bool) : Option Bytes := do
-  let w := word.val
-  let bits : UInt64 := if valid then 1 else 0
-  let neg := bits &&& (1 <<< w.signBit.toUInt64) != 0
-  let magnitude := if neg then 0 - bits else bits
-  let bs ← digits w.shift.toUInt64 w.capacity magnitude
-  let sign := w.byteSign.toUInt8
-  match bs.reverse with
-  | [] => if neg then none else some []
-  | high :: rest =>
-    if high &&& sign != 0 then
-      if bs.length < w.capacity then some (bs ++ [if neg then sign else 0]) else none
-    else if neg then some (((high ||| sign) :: rest).reverse) else some bs
-
-private theorem encoded_eq (b : Bool) : encoded b = some (boolValue b) := by
-  cases b <;> decide +kernel
-
 private def finish (stores : Providers σ) (l : Layout) (q : Dest.State σ) (w : Charge.Work)
     (dst cost : Nat) (verify : Unit → Option Bool) : Option (Charge.Work × Dest.State σ) := do
   let (true, paid) ← Charge.debit cost w | none
   let valid ← verify ()
-  let bs ← encoded valid
+  let bs ← PolicyExec.Word.encodeBool valid
   let next ← BorrowedWrite.write stores l q dst bs
   return (paid, next)
 
@@ -79,7 +33,7 @@ private theorem finish_eq (stores : Providers σ) (d : Decoder σ) (l : Layout) 
     | some valid =>
       have eq := BorrowedWrite.write_eq stores d l q free owns backed
         {vm with work := w.remaining.toNat - cost} dst (boolValue valid)
-      simp only [finish, debit, verdict, encoded_eq, bind, Option.bind_some]
+      simp only [finish, debit, verdict, PolicyExec.Word.encodeBool_eq, bind, Option.bind_some]
       simp [machine, Machine.debit, Native.Store.view, enough, remaining, Function.comp_def] at eq ⊢
       rw [← eq]
       cases BorrowedWrite.write stores l q dst (boolValue valid) <;> rfl
