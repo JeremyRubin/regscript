@@ -167,7 +167,7 @@ def _record(profile, seed, commitment, signature, sibling):
     witness = serialize_witness([*args, code, tx.control_block])
     vm = execute_register(code, args, tx.control_block, sighash_context=tx.context)
     return dict(public_seed_hex=seed.hex(), commitment_hex=commitment.hex(),
-                signature_hex=signature.hex(), program_hex=code.hex(), sibling_hex=sibling.hex(),
+                signature_hex=signature.hex(), program_hex=code.hex(), sibling_hex=tx.control_block[1:].hex(),
                 sighash_hex=digest.hex(), script_pubkey_hex=tx.context.input_scriptpubkey.hex(),
                 witness_sha256=sha256(witness).hexdigest(), measurements=dict(
                     program_bytes=len(code), signature_bytes=len(signature),

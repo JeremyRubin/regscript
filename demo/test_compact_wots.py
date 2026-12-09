@@ -73,6 +73,11 @@ class CompactWotsTests(unittest.TestCase):
                           result["annex_bytes"], result["work"], result["rounds"]),
                          (93, 432, 580, 0, 592, 263))
 
+    def test_single_leaf_vector_round_trip(self):
+        vector = wots.make_vector(4, sibling_hash=None)
+        self.assertEqual(vector["sibling_hex"], "")
+        self.assertEqual(wots.replay(vector), vector["measurements"])
+
     def test_signed_spends_and_chain_encoding(self):
         fips = stack_program(WOTS_VECTOR_RECOVERY_KEY)
         sibling = tapleaf(fips)

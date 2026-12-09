@@ -59,11 +59,11 @@ def make_p2mr_transaction(
     *, leaf_version: int = LEAF_VERSION, sibling_hash: bytes | None = SIBLING_HASH,
     output_scriptpubkey: bytes | None = b"\x51",
 ) -> P2mrTransaction:
-    """Build a one-input spend. A None sibling selects a single-leaf tree.
+    """Build a one-input spend. An absent or empty sibling selects one leaf.
 
     A None destination pays back to the same P2MR output.
     """
-    if sibling_hash is not None and len(sibling_hash) != 32:
+    if sibling_hash and len(sibling_hash) != 32:
         raise ValueError("P2MR sibling hash must be 32 bytes")
     control = bytes([leaf_version | 1]) + (sibling_hash or b"")
     blank = bytes(32)
