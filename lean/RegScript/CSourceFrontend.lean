@@ -2,11 +2,11 @@ import Lean
 
 namespace RegScript.CSource
 
-private def declarations (name file : String) : IO (List String) := do
+private def declarations (name file : String) (unit : String := "verify.c") : IO (List String) := do
   let here := System.FilePath.mk file
   let here ← if ← here.pathExists then pure here
     else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceFrontend
-  let source := here.parent.get! / ".." / ".." / "interpreter" / "verify.c"
+  let source := here.parent.get! / ".." / ".." / "interpreter" / unit
   -- Lake also ships a Clang for extracted Lean C. Use the host toolchain's headers.
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
   let p ← IO.Process.output {
@@ -18,18 +18,22 @@ private def declarations (name file : String) : IO (List String) := do
   return (("\n" ++ p.stdout).splitOn "\nPrinting ").filterMap fun entry =>
     (entry.dropPrefix? (name ++ ":\n")).map (·.trimAscii.toString)
 
-private def definition (name file : String) : IO String := do
-  let defs := (← declarations name file).filter (·.endsWith "}")
+private def definition (name file : String) (unit : String := "verify.c") : IO String := do
+  let defs := (← declarations name file unit).filter (·.endsWith "}")
   match defs with
   | [body] => return body
   | _ => throw <| IO.userError s!"expected one definition of {name}, found {defs.length}"
 
 /-- Quote one complete function or type definition printed by Clang for the
 preprocessed production C translation unit. The consumer checks the whole
-declaration against its supported grammar. Re-elaborate the importing module
-after changing C sources, headers, the frontend or its compilation flags. -/
+declaration against its supported grammar. Lake tracks changes to the C
+inputs. Re-elaborate the importing module when selecting a different Clang. -/
 elab "cFunction!" name:str : term => do
   return Lean.mkStrLit (← definition name.getString (← Lean.getFileName))
+
+/-- Quote a definition from the translation unit implementing the physical reader. -/
+elab "cMemoryFunction!" name:str : term => do
+  return Lean.mkStrLit (← definition name.getString (← Lean.getFileName) "memory.c")
 
 /-- Quote the same complete declaration one line at a time. This keeps long
 switches practical to compare in the kernel without allocating a single
