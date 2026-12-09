@@ -18,16 +18,25 @@ private def declarations (name file : String) : IO (List String) := do
   return (("\n" ++ p.stdout).splitOn "\nPrinting ").filterMap fun entry =>
     (entry.dropPrefix? (name ++ ":\n")).map (·.trimAscii.toString)
 
-/-- Quote one complete function or enum definition printed by Clang for the
+private def definition (name file : String) : IO String := do
+  let defs := (← declarations name file).filter (·.endsWith "}")
+  match defs with
+  | [body] => return body
+  | _ => throw <| IO.userError s!"expected one definition of {name}, found {defs.length}"
+
+/-- Quote one complete function or type definition printed by Clang for the
 preprocessed production C translation unit. The consumer checks the whole
 declaration against its supported grammar. Re-elaborate the importing module
 after changing C sources, headers, the frontend or its compilation flags. -/
 elab "cFunction!" name:str : term => do
-  let name := name.getString
-  let defs := (← declarations name (← Lean.getFileName)).filter (·.endsWith "}")
-  match defs with
-  | [body] => return Lean.mkStrLit body
-  | _ => throwError "expected one definition of {name}, found {defs.length}"
+  return Lean.mkStrLit (← definition name.getString (← Lean.getFileName))
+
+/-- Quote the same complete declaration one line at a time. This keeps long
+switches practical to compare in the kernel without allocating a single
+concatenated string in the proof. -/
+elab "cFunctionLines!" name:str : term => do
+  let body ← definition name.getString (← Lean.getFileName)
+  return Lean.toExpr (body.splitOn "\n")
 
 /-- Import an explicit nonnegative decimal enumeration constant. Other
 initializer expressions require their own translation. -/
