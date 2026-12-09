@@ -125,8 +125,10 @@ class DraftGuide
       %(<li><a href="##{CGI.escapeHTML(node.attr.fetch('id'))}">#{CGI.escapeHTML(node.options.fetch(:raw_text))}</a></li>)
     end
     toc = %(<details class="draft-toc"><summary>Sections in this document</summary><ul>#{items.join}</ul></details>) unless items.empty?
-    raw = %(<a href="#{CGI.escapeHTML(path.basename.to_s)}" download>Download Markdown</a>)
-    doc_id = path.relative_path_from(@source).sub_ext('').to_s
+    relative = path.relative_path_from(@source)
+    edit_path = relative.each_filename.map { |part| CGI.escape(part).gsub('+', '%20') }.join('/')
+    edit_link = %(<a href="https://github.com/JeremyRubin/regscript/edit/main/#{edit_path}">Suggest an edit on GitHub</a>)
+    doc_id = relative.sub_ext('').to_s
     examples = @examples[doc_id]
     example_links = if examples
       playground = @site.join('playground.html').relative_path_from(destination.dirname)
@@ -137,7 +139,7 @@ class DraftGuide
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
     active = %w[web/editor/introspection web/editor/introspection-notes].include?(doc_id) ? 'introspection' : 'drafts'
-    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", raw, active: active)
+    write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", edit_link, active: active)
   end
 
   def write_page(destination, title, content, source_link = '', active: 'drafts')
