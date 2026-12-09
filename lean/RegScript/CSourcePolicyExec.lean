@@ -5,6 +5,7 @@ import RegScript.CSourcePolicyExecBytes
 import RegScript.CSourcePolicyExecHash
 import RegScript.CSourcePolicyExecLiteral
 import RegScript.CSourcePolicyExecArithmetic
+import RegScript.CSourcePolicyExecTimelock
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -30,6 +31,7 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .loadCurve => CurveExec.load e s
   | .schnorr => CurveExec.schnorr e s ord dst
   | .arithmetic => Arithmetic.call e s ord dst kind
+  | .timelock => Timelock.call e s ord kind
   | .hash => Hash.call e s ord dst kind
   | .byteop => byteOp e s ord dst kind
   | .binaryTruth => truthOp e s ord dst kind true
@@ -54,6 +56,7 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
     case loadCurve => exact CurveExec.load_span e s
     case schnorr => exact CurveExec.schnorr_span e s ord dst
     case arithmetic => exact Arithmetic.keeps _ _ _ _ _
+    case timelock => exact Timelock.call_span _ _ _ _
     case hash => exact Hash.keeps _ _ _ _ _
     case byteop => exact keepsByteOp _ _ _ _ _
     case depth => exact keepsWord _ _ _ _
@@ -92,6 +95,10 @@ inductive Supports : Nat → UInt8 → Bytes → Prop where
   | numEqual (dst : Nat) (a b : UInt8) : Supports dst 0x06 [a,b]
   | lt (dst : Nat) (a b : UInt8) : Supports dst 0x07 [a,b]
   | mul (dst : Nat) (hi a b : UInt8) : Supports dst 0x20 [hi,a,b]
+  | absHeight (a : UInt8) : Supports 0 0x11 [a]
+  | relBlocks (a : UInt8) : Supports 0 0x12 [a]
+  | absTime (a : UInt8) : Supports 0 0x1c [a]
+  | relTime512 (a : UInt8) : Supports 0 0x1d [a]
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
   | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
@@ -166,6 +173,10 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
   | numEqual dst a b => exact Arithmetic.call_regular e s ord dst .numEqual a b tail frame offset good wire (by decide) ordinal
   | lt dst a b => exact Arithmetic.call_regular e s ord dst .lt a b tail frame offset good wire (by decide) ordinal
   | mul dst hi a b => exact Arithmetic.call_mul e s ord dst hi a b tail frame offset good small wire ordinal
+  | absHeight a => exact Timelock.call_eq e s ord .height frame offset a tail good wire ordinal
+  | relBlocks a => exact Timelock.call_eq e s ord .blocks frame offset a tail good wire ordinal
+  | absTime a => exact Timelock.call_eq e s ord .time frame offset a tail good wire ordinal
+  | relTime512 a => exact Timelock.call_eq e s ord .intervals frame offset a tail good wire ordinal
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
   | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
