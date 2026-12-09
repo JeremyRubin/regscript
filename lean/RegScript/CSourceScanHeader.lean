@@ -106,6 +106,16 @@ private def route (h : UInt8) : Route :=
 def isBase (h : UInt8) : Bool :=
   match route h with | .base => true | _ => false
 
+/-- Return the decoded destination on the production policy arm. -/
+def policyDest? (h : UInt8) : Option Nat :=
+  match route h with | .policy => some (dst h) | _ => none
+
+theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
+    policyDest? h = some (h.toNat % 16) := by
+  have table : ∀ i : Fin 256, i.val.toUInt8.toNat / 16 = 11 →
+      policyDest? i.val.toUInt8 = some (i.val.toUInt8.toNat % 16) := by decide +kernel
+  simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using pol)
+
 def dispatchCost : Nat := imported.val.cost
 
 /-- Operand-framing projection of a scanning header with no layout request.

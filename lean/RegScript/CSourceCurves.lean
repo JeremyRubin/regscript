@@ -144,7 +144,7 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (host : Implements p ctx) (f :
           simp [hk, hs, hm, guard, host.schnorr _ _ _ _ domain hk hs hm, verify, Operand.get, Option.bind]
         · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify, Operand.get]
 
-private structure Load where
+structure Load where
   maxId : Nat
   secpWidth : Nat
   p521Width : Nat
@@ -165,7 +165,7 @@ private def Load.lines (v : Load) : List String := [
   "    if (!m->v->domain || !m->v->domain(m->v->user, descriptor))", "        return 0;",
   "    m->curve = (RsCurve){.id = -1, .width = width, .descriptor = descriptor};", "    return 1;", "}"]
 
-private def loading : { v : Load // cHandlerLines! "policy.c" "load_curve" = v.lines } :=
+def loading : { v : Load // cHandlerLines! "policy.c" "load_curve" = v.lines } :=
   ⟨⟨1, 32, 66, 66, 6, 4⟩, by decide +kernel⟩
 
 /-- Run LOADCURVE on the scanner's framed operand bytes. The matched frame
