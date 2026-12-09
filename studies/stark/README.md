@@ -1,0 +1,90 @@
+# Recursive Stwo in Register Script
+
+The prototype verifies the proof bundle from the upstream mined Recursive
+Stwo spend. It carries the same 224,896 proof and hint bytes in one
+Register Script stream. The compiler takes the frozen GSR profile as
+input and generates bytecode independently of the proof. The leaf checks
+the original transcript, Merkle paths, arithmetic and delegated
+obligations. The RegScript measurement uses a one-input, one-output,
+depth-zero P2MR transaction and the draft's published instructions and
+tariff. [Frozen GSR profile][profile] · [Mined GSR spend][spend] ·
+[Register Script draft](../../register-script.md)
+
+| Measurement | GSR | RegScript, 256-byte spill cells | RegScript, 32-byte spill cells |
+| --- | ---: | ---: | ---: |
+| Program bytes | 144,905 | 1,604,249 | 1,691,365 |
+| Proof and hint bytes | 224,896 | 224,896 | 224,896 |
+| Whole transaction weight | 370,387 WU | 1,829,536 WU | 1,916,652 WU |
+| SHA-256 invocations inside the verifier | 9,491 | 9,491 | 9,491 |
+| RegScript work used / available | — | 1,277,879 / 1,829,729 | 937,081 / 1,916,845 |
+| GSR varops used / available | 1,399,895,948 / 3,703,870,000 | — | — |
+
+The Python and C RegScript interpreters accept both versions and reject
+13 malformed cases in each. The cases change proof data, nonces, hint
+encodings, stream length or a fixed circuit commitment. A separate
+diagnostic program also passes the upstream native trace's 31,605
+intermediate checks in both interpreters. The measured spending leaf
+omits those diagnostics. [Upstream GSR measurements][cost] ·
+[Replay code](replay.py)
+
+The smaller compiled leaf is about **4.94×** the GSR spend's weight.
+Both RegScript transactions fund their own execution with no annex.
+They exceed the 400,000-WU standard transaction limit. With this
+transaction's base size, a 400,000-WU version would fund 400,193
+RegScript work units. The lowest-work version measured here spends
+937,081. The RegScript weights come from serialized transactions and
+interpreter replays. The GSR weight comes from the saved mined spend.
+[Upstream regtest result][regtest]
+
+GSR shares 128 function bodies across 26,625 invocations. The port emits
+the verifier's arithmetic and hash operations at each site and uses
+counted loops to move consecutive spill cells. M31 multiplications use
+64-bit `MUL`, then fold the product at bit 31 and conditionally subtract
+the modulus. The 256-byte-cell build uses 373,364 program bytes for
+register setup and spills. Packing reduces the number of stack cells, and
+fetching a packed cell charges for its full length. Reducing cell size
+from 256 to 32 bytes cuts work by 27% at the cost of 87,116 program bytes.
+These measurements characterize this lowering of the pinned proof.
+[Compiler](stwo.py) · [Register Script work tariff](../../register-script.md#work-accounting)
+
+## Reproduce
+
+Use the GSR repository at `a10f734e3df355d4db4c45fb9c42f25bc0b50c9c`.
+The ordinary replay extracts the proof and hint bytes from its checked-in
+`reports/spend.hex`. It requires Python and, for differential execution,
+the local C interpreter library.
+
+```sh
+make -C interpreter build/libregister.so
+python3 -B studies/stark/replay.py /path/to/gsr-stark-verifier \
+  --c-library interpreter/build/libregister.so --out build/stwo-comparison
+```
+
+Use `--page-bytes 32` to reproduce the smaller-cell build. Omit
+`--c-library` for a Python-only run. `--out` writes the leaf bytes, the
+serialized spend and the JSON measurement under the given directory.
+
+For the independent intermediate checks, run
+`cargo run --locked -- differential-reference` in the upstream
+`recursive-stwo` directory with its pinned Rust toolchain. Pass the
+resulting `build/differential.json` to the replay as `--diagnostic`.
+[Native reference command][native]
+
+## RISC Zero follow-up
+
+The repository's other fixed-shape verifier uses RISC Zero BabyBear
+arithmetic. Its reference verifier commits a 10,544-byte DEEP coefficient
+vector with one SHA-256 call, measured on the supplied receipt. The draft
+RegScript `HASH` accepts up to 1,024 input bytes per call. Porting that
+commitment requires preserving the single SHA-256 message, for example
+through a software SHA-256 implementation in the leaf or an incremental
+hash primitive. This study implements Recursive Stwo.
+[RISC Zero reference verifier][risc0] ·
+[Register Script hash instructions](../../register-script.md#hashing-and-merkle-paths)
+
+[profile]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/profiles/bws-v1.json
+[spend]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex
+[cost]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/cost-report.json
+[regtest]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/regtest-acceptance.json
+[native]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/crates/gsr-verifier/src/main.rs
+[risc0]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/risc0-succinct/tools/reference.py#L243-L245
