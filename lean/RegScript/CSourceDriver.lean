@@ -1,5 +1,6 @@
 import RegScript.CSourceFrontend
-import RegScript.NativeWalkSimulation
+import RegScript.CWalkResume
+import RegScript.NativeScan
 
 namespace RegScript.CSource.Driver
 open Native.Execute
@@ -11,6 +12,65 @@ inductive Status where
 /-- The C comparison uses four distinct implicit enumerators. -/
 theorem outcome_definition : cFunction! "Outcome" =
     "enum {\n    INVALID,\n    COMPLETE,\n    SUCCESS_MARKER,\n    WALK_MORE\n}" := rfl
+
+/-- The reader compound literal uses C field order. Both array capacities in
+the live-prefix view below are taken from the production WalkState. -/
+theorem walkState_definition : cFunction! "WalkState" =
+    "struct {\n    Reader reader;\n    Frame frames[36];\n    uint8_t ordinals[4];\n    unsigned int depth;\n    unsigned int loops;\n}" := rfl
+
+theorem reader_definition : cFunction! "Reader" =
+    "struct {\n    RsSpan bytes;\n    size_t pos;\n}" := rfl
+
+private structure StartBody where
+  position : UInt64
+  depthAndLoops : UInt32
+
+private def StartBody.render (b : StartBody) : String :=
+  "static inline void start_walk(WalkState *s, RsSpan program) {\n" ++
+    "    s->reader = (Reader){program, " ++ toString b.position.toNat ++ "};\n" ++
+    "    s->depth = s->loops = " ++ toString b.depthAndLoops.toNat ++ ";\n}"
+
+private def startBody : { b : StartBody // cFunction! "start_walk" = b.render } :=
+  ⟨⟨0, 0⟩, by decide +kernel⟩
+
+/-- Arrays may contain stale or uninitialized entries at function entry. -/
+structure Scratch where
+  frames : Fin 36 → Option FrameEnd.FrameWords
+  ordinals : Fin 4 → Option UInt8
+
+structure Local where
+  program : Bytes
+  position : UInt64
+  depth : UInt32
+  loops : UInt32
+  slots : Scratch
+
+/-- The span is supplied by value. Only the reader and the two live counts
+are initialized by the source statements; inactive slots retain their data. -/
+def startWalk (wire : Bytes) (slots : Scratch) : Local :=
+  ⟨wire, startBody.val.position, startBody.val.depthAndLoops, startBody.val.depthAndLoops, slots⟩
+
+private def active {n : Nat} (count : UInt32) (slot : Fin n → Option α) : Option (List α) := do
+  guard (count.toNat ≤ n)
+  ((List.finRange n).take count.toNat).reverse.mapM slot
+
+def Local.scanView (s : Local) : Option Native.Scan.State := do
+  let frames ← active s.depth s.slots.frames
+  return ⟨s.position.toNat, s.program.length, frames.map fun f =>
+    ⟨f.visits != 0, f.resume.toNat, f.parentEnd.toNat⟩⟩
+
+def Local.executeView (s : Local) : Option State := do
+  let frames ← active s.depth s.slots.frames
+  let ordinals ← active s.loops s.slots.ordinals
+  return ⟨s.position.toNat, s.program.length, frames.map FrameEnd.FrameWords.view, ordinals.map UInt8.toNat⟩
+
+/-- For arbitrary inactive array contents, the actual initializer prepares
+both passes at byte zero over the full original span with no live frames. -/
+theorem startWalk_initial (wire : Bytes) (slots : Scratch) :
+    (startWalk wire slots).scanView = some (Native.Scan.initial wire) ∧
+    (startWalk wire slots).executeView = some ⟨0, wire.length, [], []⟩ ∧
+    (startWalk wire slots).program = wire ∧ (startWalk wire slots).slots = slots :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
 private def decodeStatus : String → Option Status
   | "INVALID" => some .invalid
