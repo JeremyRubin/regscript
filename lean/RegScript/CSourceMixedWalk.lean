@@ -132,7 +132,7 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
       guard, if_pos zero, if_pos plain, pure, fam, ↓reduceIte]
     exact src
 
-private theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
+theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
     (f : ExecFrame) (ord : Option UInt8) (ordinal : f.ordinals.head? = ord.map UInt8.toNat)
     (pc : Nat) (tail : Bytes) {max budget : Nat}
     (good : Valid e s max budget) (small : budget < 2^32)

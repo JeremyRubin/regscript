@@ -63,6 +63,22 @@ private theorem sig_effect {e : Env σ} {s : State σ} {sizeMax budget : Nat}
   obtain ⟨owned, res⟩ := BorrowedWrite.preserves owns resident inputs written
   exact ⟨endCode, rLive, rs, ⟨_, owned⟩, res, by change w.spent.toNat + w.remaining.toNat = budget; omega, agree⟩
 
+theorem byte_body_reader (e : Env σ) (s : State σ) (h n : UInt8) (ord : Option UInt8)
+    (family : Family h) {max : Nat} (live : s.code.Live e.program max) (tail : Bytes)
+    (input : s.code.unread e.program = n :: tail) {out} (ran : body e s h ord = some out) :
+    out.code = s.code.skip 1 := by
+  obtain ⟨read, _, _⟩ := BaseValue.advance live input
+  rcases family with f | f
+  · have route : BaseExec.route (h.toNat / 16) = .read := by rw [f]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route, Option.map_eq_some_iff, BaseExec.read, read,
+      bind, pure, Option.bind_some, Option.bind_eq_some_iff, Option.some.injEq] at ran
+    grind
+  · have route : BaseExec.route (h.toNat / 16) = .helper .sighash := by rw [f]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route, Option.map_eq_some_iff, Sighash.call, read,
+      bind, pure, Option.bind_some, Option.bind_eq_some_iff, Option.some.injEq, Prod.exists,
+      Prod.mk.injEq] at ran
+    grind
+
 /-- One physical instruction re-establishes all the invariants consumed
 by either next instruction, including the cached digest and its site. -/
 theorem byte_body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)

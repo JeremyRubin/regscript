@@ -135,6 +135,17 @@ private theorem rhs (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ)
     simp [Encoding.bytes, imported, PolicyRead.byte_step r1, rest1, add, PolicyRead.payload_step r2,
       rest2, ← size, Nat.add_comm, Nat.add_left_comm]
 
+theorem call_reader {abi : Charge.SizeABI} {f : Operand.Fetch σ} {l : Layout} {q : Dest.State σ}
+    {ord : Option UInt8} {dst : Nat} {mem : Bytes} {r : Reader} {w : Charge.Work}
+    (enc : Encoding) (tail : Bytes) {max : Nat} (live : r.Live mem max)
+    (input : r.unread mem = enc.bytes ++ tail) {next paid}
+    (got : call abi f l q ord dst mem r w = some (next,paid)) : next = r.skip enc.bytes.length := by
+  unfold call at got
+  rw [rhs f l q ord mem r enc tail live input] at got
+  simp only [bind, pure, Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.exists,
+    Option.some.injEq, Prod.mk.injEq] at got
+  grind
+
 private def value (get : UInt8 → Option Bytes) : Encoding → Option Bytes
   | .literal _ v _ => some v
   | .selected sel _ => get sel
