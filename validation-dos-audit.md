@@ -7,7 +7,7 @@ how much work a validator can be made to do for one weight-checked block,
 including arbitrary programs, mixed input types and witnesses that fail
 late. A separate question is how often a peer can make a node do that work.
 
-**A block can fund at most 12,099,300 Register Script work units.**
+**A block can fund at most 13,632,876 Register Script work units.**
 The general allowance is 571 units per executing input plus one unit
 per serialized witness byte. All register instructions, including
 registered and explicit curve checks, draw on this pool. The aggregate
@@ -30,12 +30,12 @@ only the selected arm of a conditional.
 
 | Per-block resource | Deployed P2TR tapscript | Compressed stack Script alone | Compressed stack Script with shared tariff and new opcodes | Scalar register leaf, `0xe8` |
 | --- | ---: | ---: | ---: | ---: |
-| Decoded stack opcode positions or dynamic register dispatches | <4M positions | <4M positions | <4M positions | ≤12,099,300 dispatches, including repeated bodies |
-| Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤12,099,300 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
-| Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤237,241, shared |
-| Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤465,357, shared |
-| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | `TAKE` pays for each shifted slot, ≤12,099,300 shifts in total |
-| Full 64 × 64-bit integer products | — | — | — | ≤6,049,650 products, shared with other charged work |
+| Decoded stack opcode positions or dynamic register dispatches | <4M positions | <4M positions | <4M positions | ≤13,632,876 dispatches, including repeated bodies |
+| Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤13,632,876 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
+| Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤267,311, shared |
+| Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤524,341, shared |
+| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | `TAKE` pays for each shifted slot, ≤13,632,876 shifts in total |
+| Full 64 × 64-bit integer products | — | — | — | ≤6,816,438 products, shared with other charged work |
 | Script bytes | <4 MB physical | ≤8 MB expanded, plus preflight | Same | <4 MB physical, one structural scan, loop bodies revisited during execution |
 
 The hash row counts 64-byte blocks for explicit hash operations. The
@@ -53,7 +53,7 @@ The maxima in a column compete for the same block weight.
 On a 32-byte value the deployed one-byte double-SHA-256 opcode performs
 two compressions and returns another 32-byte value. This yields close to
 **eight million explicit SHA-256 compressions** at block scale after
-fixed framing. The register ceiling of 12,099,300 counts funded units.
+fixed framing. The register ceiling of 13,632,876 counts funded units.
 Dispatch and setup draw on that same pool and reduce the units
 available for hashing. The 40M tapscript ceiling assumes the
 maximum operand size at each position. These figures alone give no
@@ -100,22 +100,25 @@ has no full-block native register or compressed-leaf result for the numerator.
 Let `w_i` be the serialized physical witness of an executing register
 input, including its framing, program, control block and annex.
 Its outpoint, empty scriptSig length and sequence cost at least 41 base
-bytes, or 164 WU. The published register leaf executes at positive
-depth. Its smallest witness is 37 bytes. It contains the item count,
-an empty stream and empty program (one length byte each), and a
-33-byte control block with a one-byte length prefix. Each such input
-consumes at least 201 WU. For any subset of executing register inputs in a block,
+bytes, or 164 WU. With depth-zero execution under BIP 360 PR 2388, the
+smallest witness is `03 00 00 01 e9`. Its five bytes encode the item
+count, empty stream, empty program and one-byte control block. Each such
+input consumes at least 169 WU. For any subset of executing register
+inputs in a block,
 
 ```text
-N ≤ floor(4,000,000 / 201) = 19,900
+N ≤ floor(4,000,000 / 169) = 23,668
 sum(w_i) ≤ 4,000,000 − 164N
-B = sum(571 + w_i) ≤ 4,000,000 + 407N ≤ 12,099,300 units.
+B = sum(571 + w_i) ≤ 4,000,000 + 407N ≤ 13,632,876 units.
 ```
 
 Other block contents tighten this inequality. Counting annex bytes is safe
-for this purpose because they consume real weight. A signature shared by
-delegation supplies authorization only. The budgets stay with the physical
-inputs. The earlier compressed stack design also carries its own encoded
+for this purpose because they consume real weight. Lean proves this ceiling
+for any list of register inputs using their serialized witness sizes.
+[Block funding theorem](lean/RegScript/NativeReceipt.lean)
+
+A signature shared by delegation supplies authorization only. The budgets
+stay with the physical inputs. The earlier compressed stack design also carries its own encoded
 Script on every spend. The block-local prefix dictionary is outside these
 drafts. [Register work counter](demo/register_vm.py) ·
 [Stack work counter](studies/resource-accounting.md) ·
@@ -132,7 +135,7 @@ invocations, including the second digest's padding block.
 A register `MUL` costs two units including dispatch. Its two numeric
 inputs are each at most nine bytes, and its two outputs encode the
 halves of one 128-bit product. The aggregate work ceiling allows at
-most 6,049,650 such products. Native timing
+most 6,816,438 such products. Native timing
 of decoding inputs and writing both destinations is still needed to
 calibrate that charge.
 
@@ -151,10 +154,10 @@ once, even for a zero-round chain.
 Across all explicit hash operations let `C` be the number of primitive
 hash calls and `F` their charged compression blocks. A scalar chain
 round counts as one call. Each call pays for at least one compression
-block, so `C ≤ F ≤ B ≤ 12,099,300`. This bound covers a validator that
+block, so `C ≤ F ≤ B ≤ 13,632,876`. This bound covers a validator that
 prepares each chain prefix once. Rehashing every prefix from scratch
 would process up to 17 logical blocks per call under the 1,024-byte
-preimage limit, giving the loose bound `17 × 12,099,300 = 205,688,100`
+preimage limit, giving the loose bound `17 × 13,632,876 = 231,758,892`
 logical blocks. Under the historical 50-unit allowance and separate
 per-round handling charge, the corresponding ceilings were below two million calls and at most 3,777,777 charged
 blocks. Removing the charge increases the allowance most for short
@@ -170,7 +173,7 @@ of those calls pays at least one additional unit for dispatch, setup or
 segments. Let `V` count well-framed `BIP340SCHNORR` checks using
 registered secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
 Including dispatch, these cost 51 and 26 units respectively, so
-`F + C_other + 51V + 26Q ≤ B`. This gives an upper bound of 237,241
+`F + C_other + 51V + 26Q ≤ B`. This gives an upper bound of 267,311
 registered secp256k1 checks. Each check reads its 32-byte message from a
 source. Computing one transaction digest and checking `k` signatures
 against it costs `26 + 51k` units for those instructions. This excludes
@@ -184,7 +187,7 @@ Failure also has a cost. The interpreter can inspect bounded operands
 before discovering an invalid instruction or exhausted budget. For
 example, a scalar path can stage up to 127 siblings of 32 bytes before
 its hash debit. It still reads the witness forward and reserves the
-whole hash cost before the first round. On a positive-depth register spend,
+whole hash cost before the first round. On a register spend,
 exactly one witness argument must remain after removing any annex, program
 and control block. The interpreter checks that count before the `SUCCESS`
 scan. Reading past the end of the stream fails. Normal exit requires
@@ -210,14 +213,14 @@ bound. `JOIN` and `SLICE` output, comparison width and loop-body byte
 length each cost at least one unit per eight bytes. The same bound
 applies to the combined operand lengths of `AND`, `OR`, `XOR`,
 `INVERT` and `BYTEREV`. Across all these charges the total span is
-at most `8 × 12,099,300 = 96,794,400` bytes per block.
+at most `8 × 13,632,876 = 109,063,008` bytes per block.
 
 Each byte operation debits one dispatch plus the total operand length
 divided by eight and rounded up once, before it computes the result.
 A 520-byte reversal costs 66 units. XOR of two 520-byte registers costs
 131, including when both selectors name the same register. The result
 has the length of the longest operand, so all results of these five
-instructions together also occupy at most 96,794,400 bytes cumulatively
+instructions together also occupy at most 109,063,008 bytes cumulatively
 per block. These bounds count logical input and output bytes. Actual memory
 traffic depends on how an implementation handles source and destination
 aliasing, allocation and temporary storage.
@@ -295,11 +298,11 @@ other instructions reduce actual capacity. [General pool bound](#where-the-regis
 
 | Selection | Work per check | Checks per block, upper bound |
 | --- | ---: | ---: |
-| secp256k1 ID 0 | 51 | 237,241 |
+| secp256k1 ID 0 | 51 | 267,311 |
 | P-521 ID 1 or initial register | 769 | 11,049 |
-| Explicit, 1 B | 15 | 806,620 |
-| Explicit, 4 B | 45 | 268,873 |
-| Explicit, 8 B | 85 | 142,344 |
+| Explicit, 1 B | 15 | 908,858 |
+| Explicit, 4 B | 45 | 302,952 |
+| Explicit, 8 B | 85 | 160,386 |
 | Explicit, 32 B | 5,185 | 837 |
 | Explicit, 48 B | 17,425 | 235 |
 | Explicit, 66 B | 53,785 | 74 |
@@ -313,7 +316,7 @@ even when operands are reused. An earlier `50 + W` curve trial charged 129
 per check and had a loose ceiling of 31,007. Lower-priced operations
 can now spend the larger starting balance on each input. For example,
 the budget-derived ceiling for 51-unit secp256k1 checks rises from
-78,431 to 237,241. On an Apple M4, registered P-521 took 235.5 µs
+78,431 to 267,311. On an Apple M4, registered P-521 took 235.5 µs
 per check and registered secp256k1 took 15.6 µs. Their new charges
 yield about 0.31 µs per unit for each on these fixtures. Worst-case
 full-block validation time remains unmeasured. [Native timings](studies/custom-curve/README.md#native-verification)
@@ -347,7 +350,7 @@ witness data. [Register Script scan](register-script.md#scan-for-success) ·
 For a depth-indexed `TAKE`, the debit includes the number of slots
 above the selected value plus `ceil(value_bytes/8)`. An interpreter
 using a contiguous vector therefore has a charge for the shifts needed
-to close the gap. Over a block, at most 12,099,300 such slots can
+to close the gap. Over a block, at most 13,632,876 such slots can
 be charged even if almost the entire budget is spent on reordering.
 This counts logical slots shifted by `TAKE`. Allocator traffic, other
 stack accesses and the representation of a slot still affect CPU and
@@ -445,7 +448,7 @@ can conceal repeated scans of transaction-sized data and superlinear total
 work. In mixed transactions the spent scriptPubKeys come from the UTXO
 set and their total size need not fit in the spending block's bytes.
 The model receives the aggregates already computed. Each register sighash
-request pays 25 units plus one dispatch, giving the 465,357-request cap.
+request pays 25 units plus one dispatch, giving the 524,341-request cap.
 The register VM can cache up to seven final digests for the current
 signature site. The default site is `0xffffffff`. Executing `SIGSITE`
 sets the site from an unsigned scalar or the current instruction index.

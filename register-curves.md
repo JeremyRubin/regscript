@@ -169,7 +169,7 @@ backend. Its 66-byte public key and 132-byte signature together with the
 present. The default fixture also pays for reading the signature, loading
 the key, computing the transaction digest and enforcing the result.
 The starting allowance is available to every instruction. A block has a
-general ceiling of 12,099,300 register work units. Native timings on
+general ceiling of 13,632,876 register work units. Native timings on
 other processors and calibration of small explicit domains remain open.
 [Native measurements](studies/custom-curve/README.md#native-verification) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 

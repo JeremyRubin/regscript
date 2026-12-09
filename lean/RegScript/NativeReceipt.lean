@@ -168,4 +168,31 @@ theorem verifyEnvelope_accepts (tx : Tx) (idx : UInt32) (witness : List Bytes) :
   | none => rfl
   | some result => cases result <;> rfl
 
+theorem Envelope.min_witness_size (e : Envelope) : 5 ≤ witnessSize e.items := by
+  have prefixSize (n : Nat) : 1 ≤ (compact n).length := by
+    simp [compact, apply_ite List.length, Host.le] <;> grind
+  rcases e with ⟨s, p, path, _ | ann⟩ <;>
+    simp [Envelope.items, leafWitness, witnessSize] <;> grind
+
+/-- A register input contributes at least 164 base weight units in addition
+to its serialized witness. Other block contents only reduce this ceiling. -/
+theorem block_funded_work_le (inputs : List Envelope)
+    (weight : (inputs.map (fun e => 164 + witnessSize e.items)).sum ≤ 4000000) :
+    (inputs.map (fun e => 571 + witnessSize e.items)).sum ≤ 13632876 := by
+  let inputWeight (e : Envelope) := 164 + witnessSize e.items
+  let funded (e : Envelope) := 571 + witnessSize e.items
+  have totals : 169 * inputs.length ≤ (inputs.map inputWeight).sum ∧
+      (inputs.map funded).sum = (inputs.map inputWeight).sum + 407 * inputs.length := by
+    clear weight
+    induction inputs with
+    | nil => decide
+    | cons e rest ih =>
+      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ, inputWeight, funded]
+      have := e.min_witness_size
+      dsimp only [inputWeight, funded] at ih
+      omega
+  change (inputs.map inputWeight).sum ≤ 4000000 at weight
+  change (inputs.map funded).sum ≤ 13632876
+  omega
+
 end RegScript.Native
