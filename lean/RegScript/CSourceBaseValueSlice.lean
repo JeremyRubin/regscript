@@ -116,24 +116,6 @@ private theorem byteOutput_eq (data : Bytes) (start size width : Nat) (fits : st
       rw [decomp, List.length_take, Nat.min_eq_left (Nat.le_of_lt hp)] at aligned
       exact aligned.symm
 
-private def source (e : Env σ) (s : State σ) (ord : Option UInt8) (sel : UInt8) :=
-  (Operand.source e.fetch e.layout s.cells.memory ord sel).map (Operand.Borrow.bytes s.cells.memory)
-
-private theorem source_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (sel : UInt8)
-    {sizeMax budget : Nat} (good : Valid e s sizeMax budget) :
-    source e s ord sel = (view e s).source (ord.map UInt8.toNat) sel := by
-  obtain ⟨_, _, ⟨free, owns⟩, resident, _⟩ := good
-  have rel := Operand.source_eq e.fetch e.d e.sized e.layout s.cells free owns resident
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat,
-               stream := s.stream.unread e.witness} ord sel
-  change Option.Rel _ _ ((view e s).source _ sel) at rel
-  unfold source
-  cases a : Operand.source e.fetch e.layout s.cells.memory ord sel <;> rw [a] at rel
-  all_goals
-    cases b : (view e s).source (ord.map UInt8.toNat) sel <;> rw [b] at rel
-    all_goals first | rfl | cases rel
-  exact congrArg some ‹_ ∧ _›.2
-
 private def payload (abi : Charge.SizeABI) (data : Bytes) (bytes : Bool) (off bits : Nat)
     (size width : UInt8) :=
   let padding := width.toNat - Charge.spanUnits abi bits 8
