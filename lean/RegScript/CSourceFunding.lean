@@ -15,7 +15,9 @@ private structure Loop where
   mediumWidth : Nat
   longWidth : Nat
 
-private def Loop.lines (b : Loop) : List String := [
+private def Loop.lines (b : Loop) (parens : Bool) : List String :=
+  let medium := if parens then s!"({b.mediumLast})" else toString b.mediumLast
+  [
   "_Bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count, RsResult *result) {",
   "    if (result)", "        *result = (RsResult){0};",
   "    if (w)", "        w->error = RS_WORKSPACE_OK;",
@@ -24,12 +26,14 @@ private def Loop.lines (b : Loop) : List String := [
   "    for (size_t i = 0; i < count; ++i) {",
   "        size_t n = items[i].len;",
   "        if (n > MAX_WITNESS || (n && !items[i].data))", "            return 0;",
-  s!"        physical += n + (n < {b.shortLimit} ? {b.shortWidth}U : n <= {b.mediumLast} ? {b.mediumWidth}U : {b.longWidth}U);",
+  s!"        physical += n + (n < {b.shortLimit} ? {b.shortWidth}U : n <= {medium} ? {b.mediumWidth}U : {b.longWidth}U);",
   "        if (physical > MAX_WITNESS)", "            return 0;", "    }"]
 
 private structure Prefix (lines : List String) where
   body : Loop
-  source_eq : lines.take body.lines.length = body.lines
+  source_eq : [false, true].any (fun parens =>
+    let expected := body.lines parens
+    lines.take expected.length == expected) = true
 
 private def imported : Prefix (cFunctionLines! "rs_verify") :=
   ⟨⟨3, 4, 1, 253, 65535, 1, 3, 5⟩, by decide +kernel⟩
