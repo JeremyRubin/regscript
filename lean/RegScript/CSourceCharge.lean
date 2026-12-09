@@ -20,10 +20,21 @@ inductive SizeABI where | word32 | word64
 private def SizeABI.bits : SizeABI → Nat
   | .word32 => 32 | .word64 => 64
 
-private def callUnits (abi : SizeABI) (length : UInt8) (width : Nat) : Nat :=
-  let n := BitVec.ofNat abi.bits length.toNat
+def spanUnits (abi : SizeABI) (length width : Nat) : Nat :=
+  let n := BitVec.ofNat abi.bits length
   let w := BitVec.ofNat abi.bits width
   ((n + w - BitVec.ofNat abi.bits unitsBody.body).udiv w).toNat
+
+/-- C size_t addition, subtraction and division give the reference cost
+for every permitted value length on both supported ABIs. -/
+theorem spanUnits_eq (abi : SizeABI) (n : Nat) (bound : n ≤ 520) :
+    spanUnits abi n 8 = VM.units n := by
+  have table : ∀ i : Fin 521, spanUnits .word32 i.val 8 = VM.units i.val ∧
+      spanUnits .word64 i.val 8 = VM.units i.val := by decide +kernel
+  have both := table ⟨n, by omega⟩
+  cases abi
+  · exact both.1
+  · exact both.2
 
 structure Work where
   spent : UInt32
@@ -140,13 +151,13 @@ private def chargeBody : Imported RepeatCall (cFunction! "charge_repeat") render
 only for a nonempty repeating body and a sufficient iteration count. -/
 def chargeRepeat (abi : SizeABI) (count length : UInt8) (w : Work) : Option (Bool × Work) :=
   if count.toNat < chargeBody.body.minimum || length == 0 then some (false, w)
-  else debit (callUnits abi length chargeBody.body.width) w
+  else debit (spanUnits abi length.toNat chargeBody.body.width) w
 
 private theorem units_eq (abi : SizeABI) (length : UInt8) :
-    callUnits abi length chargeBody.body.width = VM.units length.toNat := by
+    spanUnits abi length.toNat chargeBody.body.width = VM.units length.toNat := by
   have table : ∀ i : Fin 256,
-      callUnits .word32 i.val.toUInt8 chargeBody.body.width = VM.units i.val ∧
-      callUnits .word64 i.val.toUInt8 chargeBody.body.width = VM.units i.val := by decide +kernel
+      spanUnits .word32 i.val chargeBody.body.width = VM.units i.val ∧
+      spanUnits .word64 i.val chargeBody.body.width = VM.units i.val := by decide +kernel
   have h := table ⟨length.toNat, length.toNat_lt⟩
   cases abi
   · simpa using h.1
