@@ -88,6 +88,25 @@ private theorem params (d : Domain) :
     rcases named_ids id with rfl | rfl <;> rfl
   | explicit w fields => simp [curveArg, verify, Verify.price, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
 
+/-- The imported handler checks operand sizes and computes the price before
+passing its deferred provider call to the debit-and-write continuation. -/
+def schnorrInputs (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
+    (finish : Nat → (Unit → Option Bool) → Option α) : Option α := do
+  let v := verify.val
+  guard (pk.length == arg.width && sig.length == v.signatureFactor * arg.width && msg.length == v.messageWidth)
+  finish (v.price arg) (fun _ => p.schnorr arg
+    (v.first.get pk sig msg) (v.second.get pk sig msg) (v.third.get pk sig msg))
+
+theorem schnorrInputs_map (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
+    (finish : Nat → (Unit → Option Bool) → Option α)
+    (after : Nat → (Unit → Option Bool) → Option β) (observe : α → β)
+    (eq : ∀ cost verdict, (finish cost verdict).map observe = after cost verdict) :
+    (schnorrInputs p arg pk sig msg finish).map observe =
+      schnorrInputs p arg pk sig msg after := by
+  unfold schnorrInputs
+  by_cases ok : (pk.length == arg.width && sig.length == verify.val.signatureFactor * arg.width &&
+    msg.length == verify.val.messageWidth) = true <;> simp [guard, ok, eq, failure]
+
 /-- The C Schnorr handler at its operand, debit and destination helper
 boundaries. Their effects are supplied by the logical VM operations. A
 missing callback or operational error gives none, before the result write. -/
@@ -95,17 +114,16 @@ def schnorr (p : Provider) (arg : CurveArg) (f : ExecFrame) (dst : Nat) (a b c :
   let pk ← st.source f.ordinals.head? a
   let sig ← st.source f.ordinals.head? b
   let msg ← st.source f.ordinals.head? c
-  let v := verify.val
-  guard (pk.length == arg.width && sig.length == v.signatureFactor * arg.width && msg.length == v.messageWidth)
-  let paid ← st.debit (v.price arg)
-  let valid ← p.schnorr arg (v.first.get pk sig msg) (v.second.get pk sig msg) (v.third.get pk sig msg)
-  paid.write dst (boolValue valid)
+  schnorrInputs p arg pk sig msg fun cost verdict => do
+    let paid ← st.debit cost
+    let valid ← verdict ()
+    paid.write dst (boolValue valid)
 
 theorem schnorr_eq (p : Provider) (ctx : Context) (host : Implements p ctx) (f : ExecFrame)
     (offset dst : Nat) (a b c : UInt8) (st : Machine) (domain : Reachable st.curve) :
     schnorr p (curveArg st.curve) f dst a b c st = policy ctx f offset dst [0x24, a, b, c] st := by
   rw [CCrypto.schnorr_correct]
-  unfold schnorr
+  unfold schnorr schnorrInputs
   have w := congrArg Prod.fst (params st.curve)
   have cost := congrArg Prod.snd (params st.curve)
   dsimp only at w cost
