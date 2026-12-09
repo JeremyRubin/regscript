@@ -1,35 +1,7 @@
-import RegScript.CSourceScanHeader
-import RegScript.CSourceBaseExec
-import RegScript.CSourceResidentSighash
-import RegScript.Execute
+import RegScript.CSourceExecState
 
 namespace RegScript.CSource.MixedExec
 open VM CellWrite
-
-/-- The immutable objects are shared across every instruction and the host
-can decline any signature digest request. -/
-structure Env (σ : Type) where
-  p : Providers σ
-  d : Decoder σ
-  layout : Layout
-  program : Bytes
-  witness : Bytes
-  host : Sighash.HostDigest
-  ctx : Context
-  vm : Machine
-
-structure State (σ : Type) extends BaseExec.State σ where
-  work : Charge.Work
-  cache : Sighash.Cache
-
-def view (e : Env σ) (s : State σ) :=
-  BaseExec.machine e.d e.layout e.witness
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} s.toState
-
-def Valid (e : Env σ) (s : State σ) (sizeMax budget : Nat) : Prop :=
-  s.code.Live e.program sizeMax ∧ s.stream.Live e.witness sizeMax ∧
-  (∃ free, (Dest.observe e.d e.layout s.cells).Valid free) ∧ Dest.Resident e.layout s.cells.memory ∧
-  s.work.spent.toNat + s.work.remaining.toNat = budget ∧ s.cache.view.Agrees e.ctx
 
 /-- Evaluate the two supported arms of the imported base switch, retaining
 the actual cache and counters on SIGHASH and the witness reader on READ. -/
