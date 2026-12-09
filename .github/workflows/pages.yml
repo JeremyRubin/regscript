@@ -26,16 +26,26 @@ jobs:
         id: proof-inputs
         working-directory: lean
         run: |
-          # Clang reads the runner's libc and crypto headers during elaboration.
+          # Let elan install the pinned toolchain before recording compiler identity.
+          lean --version
           {
-            dpkg-query -W
+            lean --githash
             /usr/bin/clang --version
-            lean --version
-            git ls-files --stage --full-name -- '*.lean' lean-toolchain \
-              lakefile.toml lake-manifest.json '../interpreter/*.c' \
-              '../interpreter/*.h' ../.github/workflows/pages.yml
-          } > "$RUNNER_TEMP/proof-inputs"
-          digest=$(sha256sum "$RUNNER_TEMP/proof-inputs")
+          } > "$RUNNER_TEMP/proof-tools"
+          git ls-files --stage --full-name -- '*.lean' lean-toolchain \
+            lakefile.toml lake-manifest.json '../interpreter/*.c' \
+            '../interpreter/*.h' ../.github/workflows/pages.yml > "$RUNNER_TEMP/proof-sources"
+          # Hash what the source importer sees, including libc and crypto headers.
+          pkg-config --cflags libcrypto libsecp256k1 > "$RUNNER_TEMP/curve-flags"
+          pkg-config --cflags libcrypto > "$RUNNER_TEMP/hash-flags"
+          {
+            /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,memory,policy,values,verify,workspace}.c
+            /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/curve-flags" ../interpreter/native_curve.c
+            /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/hash-flags" ../interpreter/openssl_hash.c
+          } > "$RUNNER_TEMP/proof-c"
+          cd "$RUNNER_TEMP"
+          sha256sum proof-tools proof-sources proof-c | tee proof-inputs
+          digest=$(sha256sum proof-inputs)
           echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Cache the Lean build
         uses: actions/cache@v6
