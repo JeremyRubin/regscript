@@ -37,6 +37,17 @@ structure Implements (p : Provider) (ctx : Context) : Prop where
     pk.length = (schnorrParams d).1 → sig.length = 2 * (schnorrParams d).1 → msg.length = 32 →
     p.schnorr (curveArg d) pk sig msg = some (ctx.schnorr d pk sig msg)
 
+/-- Only the curve installed at this instruction can reach the signature
+callback. The descriptor validation contract is consumed by LOADCURVE. -/
+def Verifies (p : Provider) (ctx : Context) (d : Domain) : Prop :=
+  ∀ pk sig msg, pk.length = (schnorrParams d).1 →
+    sig.length = 2 * (schnorrParams d).1 → msg.length = 32 →
+    p.schnorr (curveArg d) pk sig msg = some (ctx.schnorr d pk sig msg)
+
+theorem Implements.verifies {p : Provider} {ctx : Context} (h : Implements p ctx)
+    {d : Domain} (live : Reachable d) : Verifies p ctx d :=
+  fun pk sig msg => h.schnorr d pk sig msg live
+
 private inductive Operand where | key | signature | message
 
 private def Operand.name : Operand → String
@@ -119,8 +130,8 @@ def schnorr (p : Provider) (arg : CurveArg) (f : ExecFrame) (dst : Nat) (a b c :
     let valid ← verdict ()
     paid.write dst (boolValue valid)
 
-theorem schnorr_eq (p : Provider) (ctx : Context) (host : Implements p ctx) (f : ExecFrame)
-    (offset dst : Nat) (a b c : UInt8) (st : Machine) (domain : Reachable st.curve) :
+theorem schnorr_eq (p : Provider) (ctx : Context) (f : ExecFrame)
+    (offset dst : Nat) (a b c : UInt8) (st : Machine) (host : Verifies p ctx st.curve) :
     schnorr p (curveArg st.curve) f dst a b c st = policy ctx f offset dst [0x24, a, b, c] st := by
   rw [CCrypto.schnorr_correct]
   unfold schnorr schnorrInputs
@@ -141,7 +152,7 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (host : Implements p ctx) (f :
         by_cases sizes : pk.length = (schnorrParams st.curve).1 ∧
             sig.length = 2 * (schnorrParams st.curve).1 ∧ msg.length = 32
         · obtain ⟨hk, hs, hm⟩ := sizes
-          simp [hk, hs, hm, guard, host.schnorr _ _ _ _ domain hk hs hm, verify, Operand.get, Option.bind]
+          simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify, Operand.get, Option.bind]
         · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify, Operand.get]
 
 structure Load where

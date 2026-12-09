@@ -19,8 +19,8 @@ theorem schnorr_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
       (fun (next, paid, after) => (next.unread program, ResidentSchnorr.machine d l after paid vm)) =
       (policy ctx frame offset dst [0x24,a,c,m] (ResidentSchnorr.machine d l q w vm)).map
         (fun next => (tail, next)) :=
-  ResidentSchnorr.policy_eq fetch stores (provider b) ctx (implements b ctx math) d sized l q free owns
-    resident w budget vm domain frame ord loop offset dst program r live a c m tail wire
+  ResidentSchnorr.policy_eq fetch stores (provider b) ctx d sized l q free owns
+    resident w budget vm ((implements b ctx math).verifies domain) frame ord loop offset dst program r live a c m tail wire
 
 /-- The load_curve start pointer precedes the width, so the native domain
 callback receives the original descriptor slice from the program. -/
@@ -192,13 +192,14 @@ def installed (arg : Curves.CurveArg) : Domain :=
   if arg.id = 0 then .named 0 else if arg.id = 1 then .named 1
   else .explicit arg.width arg.descriptor.tail
 
-private def result (d : Decoder σ) (l : Layout) (vm : Machine) (program : Bytes)
+/-- Observe the unread program, physical cells, work, and installed curve. -/
+def observe (d : Decoder σ) (l : Layout) (vm : Machine) (program : Bytes)
     (out : Reader × Charge.Work × Dest.State σ × Curves.CurveArg) : Bytes × Machine :=
   (out.1.unread program, ResidentSchnorr.machine d l out.2.2.1 out.2.1 {vm with curve := installed out.2.2.2})
 
 /-- Two actual policy headers share one raw reader, descriptor and work
 account. The observation includes the full VM state and the unread suffix. -/
-theorem pair_word_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
+theorem pair_word_eq (b : Backend H) (ctx : Context)
     (fetch : Operand.Fetch σ) (stores : Providers σ) (d : Decoder σ) (sized : Operand.Sized d)
     (l : Layout) (q : Dest.State σ) (free : List Nat) (owns : (Dest.observe d l q).Valid free)
     (resident : Dest.Resident l q.memory) (w : Charge.Work) (budget : w.spent.toNat + w.remaining.toNat < 2^32)
@@ -207,8 +208,14 @@ theorem pair_word_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
     (header width a c m : UInt8) (fields tail : Bytes) (loadOffset checkOffset : Nat)
     (pos : 0 < width.toNat) (small : width.toNat ≤ 4) (len : fields.length = 6*width.toNat)
     (family : header.toNat / 16 = 11)
+    (backend : validDomain width.toNat fields = true →
+      ∃ prepared, b.openCurve (some (Curves.curveArg (.explicit width.toNat fields))) = some prepared ∧
+        prepared.geometry = (-1, width.toNat) ∧
+        ∀ pk sig msg : Bytes, pk.length = width.toNat → sig.length = 2*width.toNat → msg.length = 32 →
+          Verdict (b.equation prepared.field width.toNat pk sig msg)
+            (ctx.schnorr (.explicit width.toNat fields) pk sig msg))
     (wire : r.unread program = [0xb0,0x23,width] ++ fields ++ [header,0x24,a,c,m] ++ tail) :
-    (pair b fetch stores l q ord program r w).map (result d l vm program) =
+    (pair b fetch stores l q ord program r w).map (observe d l vm program) =
       ((execInstr ctx frame (.op loadOffset 0xb0 (0x23 :: width :: fields)) (ResidentSchnorr.machine d l q w vm)).bind
         (execInstr ctx frame (.op checkOffset header [0x24,a,c,m]))).map (fun next => (tail,next)) := by
   let args := r.skip 2
@@ -246,7 +253,7 @@ theorem pair_word_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
         guard (validDomain width.toNat fields)
         return {paid with curve := selected}) := by
     simp [policy, loadDomain, cost, nz, len, bound, selected, guard]
-  simp only [execInstr, family, ↓reduceIte] 
+  simp only [execInstr, family, ↓reduceIte]
   change _ = (((((ResidentSchnorr.machine d l q w vm).debit 1).bind
     (policy ctx frame loadOffset 0 (0x23 :: width :: fields))).bind fun s =>
       (s.debit 1).bind (policy ctx frame checkOffset (header.toNat % 16) [0x24,a,c,m])).map _)
@@ -275,7 +282,8 @@ theorem pair_word_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
       cases domain : validDomain width.toNat fields with
       | false => rfl
       | true =>
-        have liveDomain : Curves.Reachable selected := ⟨pos, bound, len, domain⟩
+        obtain ⟨prepared, opened, geometry, equation⟩ := backend domain
+        have verifies := explicit_verifies b ctx width.toNat fields prepared opened geometry equation
         have checking := h2 loadW
         rw [through_debit] at checking
         simp only [guard, if_true, pure, bind, Option.bind_some]
@@ -292,8 +300,8 @@ theorem pair_word_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
           change _ = (((ResidentSchnorr.machine d l q loadW baseVM).debit 1).bind _ |>.map _)
           rw [pay2.1]
           simp only [Option.bind_some, pure]
-          have checked := schnorr_eq b ctx math fetch stores d sized l q free owns resident checkW pay2.2
-            baseVM liveDomain frame ord loop checkOffset (header.toNat % 16) program (after.skip 2) liveC a c m tail rawC
+          have checked := ResidentSchnorr.policy_eq fetch stores (provider b) ctx d sized l q free owns resident checkW pay2.2
+            baseVM verifies frame ord loop checkOffset (header.toNat % 16) program (after.skip 2) liveC a c m tail rawC
           rw [← checked]
           change ((ResidentSchnorr.call fetch stores (provider b) l q (Curves.curveArg selected) ord checkW
               (header.toNat % 16) program (after.skip 2)).bind _ |>.map _) =

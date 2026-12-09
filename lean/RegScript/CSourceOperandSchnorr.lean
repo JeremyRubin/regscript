@@ -168,10 +168,10 @@ private theorem logical_reads (p : Curves.Provider) (arg : Curves.CurveArg) (fra
 rejection, the three consumed selectors and the complete VM successor.
 The provider contract concerns only the curve operation and its verdict. -/
 theorem policy_eq (fetch : Operand.Fetch σ) (stores : Providers σ) (p : Curves.Provider)
-    (ctx : Context) (provider : Curves.Implements p ctx) (d : Decoder σ) (sized : Operand.Sized d)
+    (ctx : Context) (d : Decoder σ) (sized : Operand.Sized d)
     (l : Layout) (q : Dest.State σ) (free : List Nat) (owns : (Dest.observe d l q).Valid free)
     (backed : Dest.Resident l q.memory) (w : Charge.Work) (budget : w.spent.toNat + w.remaining.toNat < 2^32)
-    (vm : Machine) (domain : Curves.Reachable vm.curve) (frame : ExecFrame) (ord : Option UInt8)
+    (vm : Machine) (verdict : Curves.Verifies p ctx vm.curve) (frame : ExecFrame) (ord : Option UInt8)
     (loop : frame.ordinals.head? = ord.map UInt8.toNat) (offset dst : Nat)
     (program : Bytes) (r : Reader) {sizeMax : Nat} (live : r.Live program sizeMax)
     (a b c : UInt8) (tail : Bytes) (wire : r.unread program = a :: b :: c :: tail) :
@@ -194,7 +194,7 @@ theorem policy_eq (fetch : Operand.Fetch σ) (stores : Providers σ) (p : Curves
     have rel := map_read see inputs (fun _ _ h => Prod.ext h.2.1 h.2.2.2)
     simpa [st, machine, loop] using rel
   have use := logical_reads p arg frame dst a b c st tail
-  rw [← Curves.schnorr_eq p ctx provider frame offset dst a b c st domain]
+  rw [← Curves.schnorr_eq p ctx frame offset dst a b c st verdict]
   change _ = (Curves.schnorr p arg frame dst a b c st).map _
   rw [← use, ← reads]
   cases selected : Operand.readMany fetch l q.memory ord program 3 r with

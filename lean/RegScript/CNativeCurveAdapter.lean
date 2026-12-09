@@ -261,6 +261,23 @@ private theorem exists_prepared {opened : Option (Prepared H)} {id : Int} {w : N
   | none => contradiction
   | some c => simpa [Prepared.geometry] using ok
 
+/-- An explicit Schnorr call only needs the successful preparation of
+this descriptor and completed equation verdicts for this field. -/
+theorem explicit_verifies (b : Backend H) (ctx : Context) (w : Nat) (fields : Bytes)
+    (c : Prepared H) (opened : b.openCurve (some (curveArg (.explicit w fields))) = some c)
+    (geometry : c.geometry = (-1, w))
+    (equation : ∀ k s m : Bytes, k.length = w → s.length = 2*w → m.length = 32 →
+      Verdict (b.equation c.field w k s m) (ctx.schnorr (.explicit w fields) k s m)) :
+    Verifies (provider b) ctx (.explicit w fields) := by
+  intro k s m pk sig msg
+  change k.length = w at pk
+  change s.length = 2*w at sig
+  obtain ⟨tag, width⟩ := Prod.mk.inj geometry
+  have verdict := equation k s m pk sig msg
+  simp only [curveArg, Nat.toUInt8] at opened
+  simp [provider, schnorr, curveArg, direct, usual, Order.call, Operand.get, check, checked, tag, width,
+    opened, pk, sig, msg, guard, Int.not_lt.mpr verdict.1, verdict.2]
+
 /-- Derive the VM's complete callback contract from setup and arithmetic.
 The native wrappers choose the backend, pass its operands in order and
 distinguish a completed invalid signature from an operational error. -/
@@ -309,9 +326,9 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
         (by rwa [small]) (by rwa [small]) lead (.inr (by rwa [small]))
       simp only [small, valid, if_true] at preparation
       obtain ⟨c, opened, tag, width⟩ := exists_prepared preparation
-      have verdict := host.equation w fields c k s m ⟨pos, bound, len, valid⟩ opened pk sig msg
-      simp [provider, schnorr, curveArg, direct, usual, Order.call, Operand.get, check, checked, tag, width,
-        opened, pk, sig, msg, guard, Int.not_lt.mpr verdict.1, verdict.2]
+      have verified := explicit_verifies b ctx w fields c opened (Prod.ext tag width)
+        (fun k s m => host.equation w fields c k s m ⟨pos, bound, len, valid⟩ opened)
+      exact verified k s m pk sig msg
 
 /-- Run the two C handlers at their VM operand and workspace boundaries.
 The descriptor returned by LOADCURVE supplies the next callback's raw
@@ -354,6 +371,6 @@ theorem loadThenCheck_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ct
           rfl
         have live : Curves.Reachable before.curve := same ▸ domain
         simp only [Option.bind_some]
-        rw [← same, Curves.schnorr_eq _ ctx faithful f checkOffset _ _ _ _ before live]
+        rw [← same, Curves.schnorr_eq _ ctx f checkOffset _ _ _ _ before (faithful.verifies live)]
 
 end RegScript.CSource.NativeCurves
