@@ -32,7 +32,7 @@ covers the entire logical value.
 | SLICE, JOIN_BITS, DIGITS, SUM_ABS, JOIN, VERIFY_EQUAL | Field selection and serialization, segment order, absolute-difference sums, literal and selector equality. The per-handler checks use resolved operands and a destination contract. [Value checks](check_value_ops.sh) |
 | HASH, CHAIN, PATH | Prices, ordered hash parts, round addresses, branch ordering, digest truncation and callback results. The fallback CHAIN implementation has an inductive loop proof. The accelerated host chain has a callback contract. [Charges](check_hash_rounds.sh) · [HASH](check_hash_vector.sh) · [CHAIN dispatch](check_chain_dispatch.sh) · [CHAIN rounds](check_hash_chain.sh) · [PATH](check_hash_path.sh) |
 | SIGHASH, RIPEMD160, SHA1, HASH256, HASH160 | Callback arguments, selected digest or composition, costs and writes. SIGHASH assumes cached entries correspond to their site and flags. [Digest and cache checks](check_hash_ops.sh) |
-| LOADCURVE, BIP340SCHNORR | Named and explicit domains, descriptor shape, costs, signature/message lengths, and the exact host operation and result. Lean’s total signature callback returns a validity bit. C also has a host-error exit. Agreement requires the host to complete each modeled call. [Curve checks](check_curve_ops.sh) |
+| LOADCURVE, BIP340SCHNORR | Lean checks the C handlers with a provider that validates the exact explicit descriptor and returns the specified signature verdict. The raw C curve tag, width and descriptor agree with the selected VM domain. A completed invalid signature writes an empty cell. An operational error aborts. CBMC also checks the calls at the C policy dispatch boundary. [Provider contract](../../lean/RegScript/CSourceCurves.lean) · [Native adapter](../../lean/RegScript/CNativeCurveAdapter.lean) · [Curve checks](check_curve_ops.sh) |
 | CONST, ARG | Canonical CompactSize, truncation, payload, cursor, 520-byte cap, work and destination. [Compact value checks](check_policy_compact.sh) |
 | EQUAL, TRUTH, NOT, BOOLAND, BOOLOR, VERIFY, MOVE, SIZE, DEPTH | Operand bytes, truth including negative zero, output or rejection, and charges. Equality uses the C library comparison contract. [Scalar checks](check_policy_scalar.sh) |
 | XOR, AND, OR, INVERT, BYTEREV | Every byte up to the maximum cell size, zero padding, length, charge and write. Inductive invariants and termination measures check the actual C loops. [Byte checks](check_policy_bytes.sh) |
@@ -129,7 +129,7 @@ sh interpreter/proofs/check_sighash_receipt.sh
 | Every admitted program within the physical limit, at any initial logical machine | `Native.Execute.run_program` proves agreement on the full successor or rejection across IF, REPEAT and ordinary dispatch. `Native.Execute.evalLeaf_eq` extends this to every wire within the public size limit and any budget. Ordinary instructions use the checked walker step over a logical machine. [Execution theorem](../../lean/RegScript/NativeExecuteCorrect.lean) · [C dispatch](check_execute_header.sh) |
 | Every admitted program, site and supplied enclosing ordinals | The physical layout pass recovers the expanded width and each defined site index. The UInt64 implementation gives the exact final width and site on wires within the physical limit. [Layout](../../lean/RegScript/NativeLayout.lean) · [Bounds](../../lean/RegScript/NativeLayoutBounds.lean) |
 | Resident workspace across instructions | Allocated IDs and the free chain partition the cells. A write to either stack preserves older values. Group releases preserve retained operand bytes and order. Site selection and SIGHASH lookup preserve agreement of every valid cached digest. [Store](../../lean/RegScript/NativeStore.lean) · [Segments](../../lean/RegScript/NativeSegments.lean) · [Cache](../../lean/RegScript/NativeCache.lean) |
-| Public C wrapper across all item lengths | Source checks cover argument rejection, authentication, witness-funded work, machine setup, final clean-stack and witness checks, workspace finish and publication of counters. This proof supplies contracts for the two walker calls and for workspace finish. [Wrapper](check_verify_wrapper.sh) |
+| Public C wrapper across all item lengths | Lean derives witness size and authentication arguments from the C entry point. CBMC compares final publication to the compiled Lean receipt rule under contracts for both walk calls and workspace finish. [Funding](../../lean/RegScript/CSourceFunding.lean) · [Admission](../../lean/RegScript/CSourceAdmission.lean) · [Receipt](../../lean/RegScript/CVerifyResult.lean) · [Wrapper check](check_verify_wrapper.sh) |
 | Specific whole-C program families | Empty programs and immediate success markers are checked at every depth from 0 through 128. Further checks cover arbitrary named READ sequences and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
 
 `Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
@@ -150,13 +150,23 @@ in the model, including rejection. The two-byte literal and 32-byte
 SIGHASH templates each have an exact receipt.
 [Public theorem](../../lean/RegScript/ResidentReceipt.lean) · [Opcode coverage](../../lean/RegScript/NativeCoverage.lean) · [Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean) · [Timelocks](../../lean/RegScript/NativeTimelock.lean)
 
-For arbitrary mixed programs, `Native.Execute.sourceWalk_program` proves
-that agreement at one execution-pass transition transfers to a complete
-walk for every admitted wire. Its premise must be established for the
-actual C `walk_step`, including saved-frame resumption. The source proof
-must connect every handwritten opcode body to the same physical-to-logical
-machine relation and compose the result at the C entry point.
-[Execution-pass theorem](../../lean/RegScript/NativeWalkSimulation.lean)
+The Lean build imports Clang declarations from the production C translation
+units. Each source proof checks the statements it interprets against the
+imported syntax. The build tracks the interpreter source files and their
+project headers. Clang preprocessing and printing, the C subset semantics
+in the proof modules and the stated ABI and pointer assumptions form the
+source-level trust boundary.
+
+`Driver.scan_model` and `Driver.execute_model` use the imported initializer
+and loop with the Lean step functions. The source proofs also cover ordinary
+base and policy operand framing, including CompactSize canonicality, and
+frame resumption through the production repeat helper. On a cache miss, the SIGHASH handler installs the digest
+returned by its provider for the selected site and flag. For a fully resident
+workspace the SIGHASH proof carries that digest through the production
+destination writer, including a push onto the stack.
+Universal public C equivalence still requires the complete scan and execution
+steps to preserve a common relation on the actual machine and workspace.
+[Source passes](../../lean/RegScript/CSourcePasses.lean) · [Base scanner](../../lean/RegScript/CSourceScanBase.lean) · [Policy scanner](../../lean/RegScript/CSourcePolicyRead.lean) · [Resident SIGHASH](../../lean/RegScript/CSourceResidentSighash.lean) · [Work debit](../../lean/RegScript/CSourceCharge.lean) · [Frame resumption](../../lean/RegScript/CSourceStepRepeat.lean) · [Physical writes](../../lean/RegScript/CSourceWrite.lean)
 
 Per-handler checks use
 contracts for shared routines such as operand resolution and writes.

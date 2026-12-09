@@ -313,18 +313,49 @@ instruction in it, including instructions in either IF arm and each REPEAT body.
 instructions to acceptance and spent and remaining work for every transaction.
 [Opcode coverage theorem](RegScript/NativeCoverage.lean) · [Timelock proof](RegScript/NativeTimelock.lean)
 
-For the handwritten C source, `Native.Execute.sourceWalk_program` gives
-the execution-pass proof a target. If one call to the implementation's
-`walk_step` agrees on rejection, completion, or continuation with related
-cursor, frames and workspace, the whole loop terminates with the reference
-result on every admitted program under the supplied final-state relation.
-For `rs_verify`, this relation must preserve the unread stream, stack
-emptiness and work counters. The step proof requires a binding to the actual C
-source and must cover operand aliasing, cached digests and host services.
-The source proof must also compose the scanner, initialization and finalization
-at the public entry point. Its consensus receipt records acceptance and both
-work counters. Dispatch and hash profiling have separate C result fields.
-[Execution-pass theorem](RegScript/NativeWalkSimulation.lean) · [Source coverage and trust assumptions](../interpreter/proofs/README.md)
+The source-linked proofs use Clang to read the production C declarations during
+Lean elaboration. In the public `rs_verify` entry point, `Funding.physical_eq`
+proves the exact serialized witness size on 32-bit and 64-bit targets.
+`Admission.prepareCall_eq` proves which witnesses reach authentication and
+which program, control block and annex the host receives. Both results cover
+every witness-item list, including depth zero and malformed inputs.
+[Witness size](RegScript/CSourceFunding.lean) · [Authentication arguments](RegScript/CSourceAdmission.lean)
+
+The proof for the imported C `walk` loop quantifies over every program within
+the wire rules. With the Lean scanner and executor supplied for its step call,
+it returns the reference scan status and the reference execution result.
+Instantiating that theorem for handwritten C still requires agreement of the
+production step in both modes, including every opcode's effects on the same
+workspace. For example, a successful SIGHASH must leave the cache in a state
+that the next opcode can use. The public consensus receipt compares acceptance,
+spent work and remaining work.
+[Source loop and both passes](RegScript/CSourcePasses.lean) · [Public receipt](RegScript/CVerifyResult.lean) · [C proof coverage and assumptions](../interpreter/proofs/README.md)
+
+### Curve provider assumption
+
+The C verifier obtains explicit-domain validation and Schnorr verification
+through `RsVerifier.domain` and `RsVerifier.schnorr`. The Lean proof takes
+a provider satisfying `Curves.Implements`. It checks the selected curve,
+the ordered key, signature and message spans, their required lengths, the
+work charge and the output of the C handlers using the VM's operand and
+write operations. A completed invalid signature writes the empty byte string.
+Provider failure aborts before the destination write. The reference provider
+satisfies the contract for any Lean cryptographic context.
+[Provider contract and handler proofs](RegScript/CSourceCurves.lean)
+
+The optional `NativeCurves.implements` theorem checks how the production
+native adapters select and call libsecp256k1 for secp256k1, the P-521 backend,
+or the explicit-domain equation. The hypotheses cover curve opening,
+successful resource operations and the three backends' verdicts. This
+includes handwritten arithmetic for explicit curves. The composed theorem
+`NativeCurves.loadThenCheck_eq` runs LOADCURVE followed by BIP340SCHNORR
+using the installed descriptor and both dispatch charges. It proves that
+any decoded suffix receives the same VM state, with operand and destination
+helpers interpreted by their VM operations. From this directory, run
+`lake build RegScript.CNativeCurveAdapter` with the libcrypto and libsecp256k1
+development headers available through pkg-config. The default handler proof
+builds with Lean and a host C11 Clang toolchain.
+[Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 
 ## Reproduce the checks
 
