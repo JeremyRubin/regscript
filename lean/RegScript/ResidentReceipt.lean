@@ -60,4 +60,29 @@ theorem checkInput_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) (lengthAt 
     receipt = Receipt.ofHost (571 + witnessSize witness) (Host.checkInput tx idx witness) :=
   (checkEnvelope_eq _ _ _ _ _ _ checked).trans (verifyEnvelope_eq ..)
 
+/-- The positive-depth receipt is definitive whenever the admitted, decoded
+program uses resident handlers. Admission failures, malformed programs and
+success markers require no handler proof. -/
+theorem checkInput_of_eligible (tx : Tx) (idx : UInt32) (witness : List Bytes)
+    (lengthAt order : Nat → Nat) (payload : Nat → Bytes) (slots : Fin 7 → Bytes)
+    (eligible : ∀ e ctx code, admitEnvelope (authenticate tx idx) witness = some (e, ctx) →
+      Wire.scan e.program = .program code → (compileCode code).isSome) :
+    checkEnvelope (authenticate tx idx) witness lengthAt order payload slots =
+      some (Receipt.ofHost (571 + witnessSize witness) (Host.checkInput tx idx witness)) := by
+  have total : (checkEnvelope (authenticate tx idx) witness lengthAt order payload slots).isSome := by
+    unfold checkEnvelope
+    cases admitted : admitEnvelope (authenticate tx idx) witness with
+    | none => rfl
+    | some pair =>
+      obtain ⟨e, ctx⟩ := pair
+      dsimp only
+      cases parsed : Wire.scan e.program with
+      | malformed | success => simp [checkWire, parsed]
+      | program code =>
+        rw [checkWire_program _ _ _ _ _ _ _ parsed (eligible e ctx code admitted parsed)]
+        rfl
+  cases checked : checkEnvelope (authenticate tx idx) witness lengthAt order payload slots with
+  | none => simp [checked] at total
+  | some receipt => exact congrArg some (checkInput_eq _ _ _ _ _ _ _ checked)
+
 end RegScript.Native.Resident
