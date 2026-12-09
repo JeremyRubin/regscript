@@ -32,7 +32,7 @@ import RegScript.CShortWire
 import RegScript.CSpan
 import RegScript.ResidentReceipt
 import RegScript.CSourceExecutionProof
-import RegScript.CSourceMixedReceipt
+import RegScript.CSourceProgramReceiptDemo
 
 /-- info: 'RegScript.Native.Resident.checkInput_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -45,3 +45,11 @@ import RegScript.CSourceMixedReceipt
 /-- info: 'RegScript.CSource.ExecutionProof.verifier_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms RegScript.CSource.ExecutionProof.verifier_eq
+
+/-- info: 'RegScript.CSource.ProgramReceipt.verifier_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms RegScript.CSource.ProgramReceipt.verifier_eq
+
+/-- info: 'RegScript.CSource.ProgramReceipt.callsWalk' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms RegScript.CSource.ProgramReceipt.callsWalk

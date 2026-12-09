@@ -26,7 +26,7 @@ jobs:
         working-directory: lean
         run: |
           lake build
-          lake build RegScript.CNativeResidentCurves
+          lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain
           python3 -B generate_curve_kernels.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py

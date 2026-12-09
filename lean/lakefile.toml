@@ -24,6 +24,10 @@ name = "hashCellsHeader"
 path = "../interpreter/hash_cells.h"
 
 [[input_file]]
+name = "hashC"
+path = "../interpreter/hash.c"
+
+[[input_file]]
 name = "policyC"
 path = "../interpreter/policy.c"
 
@@ -42,6 +46,14 @@ path = "../interpreter/register_script.h"
 [[input_file]]
 name = "policyHeader"
 path = "../interpreter/policy.h"
+
+[[input_file]]
+name = "opensslHashC"
+path = "../interpreter/openssl_hash.c"
+
+[[input_file]]
+name = "opensslHashHeader"
+path = "../interpreter/openssl_hash.h"
 
 [[input_file]]
 name = "nativeCurveC"
@@ -64,27 +76,49 @@ name = "RegScriptCSource"
 roots = [
   "RegScript.CSourceAdmission",
   "RegScript.CSourceBaseExec",
-  "RegScript.CSourceBaseValueJoinBits",
+  "RegScript.CSourceBaseHashChain",
+  "RegScript.CSourceBaseHashPathInput",
+  "RegScript.CSourceBaseHashPathRounds",
+  "RegScript.CSourceBaseHashVector",
   "RegScript.CSourceBaseValueDigits",
+  "RegScript.CSourceBaseValueJoin",
+  "RegScript.CSourceBaseValueJoinBits",
+  "RegScript.CSourceBaseValueRelease",
+  "RegScript.CSourceBaseValueSegments",
   "RegScript.CSourceBaseValueSlice",
   "RegScript.CSourceBaseValueSum",
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",
   "RegScript.CSourceDest",
+  "RegScript.CSourceDigest",
   "RegScript.CSourceDriver",
+  "RegScript.CSourceExecuteControlHeader",
+  "RegScript.CSourceExecuteRoute",
   "RegScript.CSourceFunding",
+  "RegScript.CSourceMixedWalk",
   "RegScript.CSourceOperand",
   "RegScript.CSourceOperandSchnorr",
   "RegScript.CSourcePolicy",
-  "RegScript.CSourcePolicyRead",
+  "RegScript.CSourcePolicyAltPop",
+  "RegScript.CSourcePolicyAltPush",
+  "RegScript.CSourcePolicyExecArithmetic",
+  "RegScript.CSourcePolicyExecBytes",
+  "RegScript.CSourcePolicyExecHash",
+  "RegScript.CSourcePolicyExecNumber",
   "RegScript.CSourcePolicyExecRoute",
-  "RegScript.CSourceMixedWalk",
+  "RegScript.CSourcePolicyExecTimelock",
+  "RegScript.CSourcePolicyExecTruth",
+  "RegScript.CSourcePolicyExecWord",
+  "RegScript.CSourcePolicyRead",
+  "RegScript.CSourcePolicyStackAt",
   "RegScript.CSourceReader",
   "RegScript.CSourceRepeat",
   "RegScript.CSourceScanBase",
   "RegScript.CSourceScanControl",
   "RegScript.CSourceScanHeader",
   "RegScript.CSourceScanPass",
+  "RegScript.CSourceSigSite",
+  "RegScript.CSourceSigSiteLayout",
   "RegScript.CSourceSighash",
   "RegScript.CSourceStep",
   "RegScript.CSourceVerify",
@@ -92,13 +126,18 @@ roots = [
   "RegScript.CSourceWorkspaceFinish",
   "RegScript.CSourceWrite",
 ]
-needs = ["verifierC", "vmMemoryC", "workspaceC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]
 name = "RegScriptNativeCurves"
 roots = ["RegScript.CNativeCurveAdapter", "RegScript.CNativeResidentCurves"]
 needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader", "policyC", "policyHeader", "vmInternalHeader"]
+
+[[lean_lib]]
+name = "RegScriptNativeHash"
+roots = ["RegScript.CNativeHashChain"]
+needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
 
 [[lean_exe]]
 name = "regscript_bench"
