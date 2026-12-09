@@ -254,6 +254,39 @@ Use `--page-bytes 96` and omit `--long-matches` for the stock LZ4 flat
 or short build. Use `--minimum-repeat 8` with the default wide mode
 to reproduce the wide minimum-eight row.
 
+## Fixed-width literal and copy records
+
+A dependency-free codec starts with the expanded size as a little-endian
+32-bit integer. Every record starts with a little-endian 16-bit word.
+The low 15 bits give a nonzero byte count. A clear high bit means the
+next bytes are literals. A set high bit means the next three bytes give
+a little-endian backward distance. Copies advance one byte at a time,
+so a copy can reuse bytes it just wrote. [C decoder](compressed_vm.inc)
+
+The decoder caps expansion at 4,000,000 bytes and requires the records to
+produce exactly the declared length. It charges
+`ceil(encoded bytes/8) + ceil(decoded bytes/8) + records`. The Python
+encoder uses the same greedy match search as the long-match experiment.
+
+| Decoded control flow | Program B carried | Transaction WU | Decode + execute work | Work left |
+| --- | ---: | ---: | ---: | ---: |
+| Wide | 89,992 | 315,279 | 1,129,107 | 131,068 |
+| Flat | 92,202 | 317,489 | 1,202,531 | 66,484 |
+
+The flat spend is 14.3% lighter than the mined GSR spend and costs
+18,172 WU more than the flat long-match experiment. It uses the same
+proof and hints and executes without `REPEAT`. Both builds pass the
+31,605 native intermediate checks in Python and C with the experimental
+four-unit allowance per witness byte. The flat build rejects 23
+negative cases, including malformed records and a decoded `REPEAT`.
+
+```sh
+python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
+  --compressed --repeat-mode flat --copy-records \
+  --diagnostic /path/to/gsr-stark-verifier/recursive-stwo/build/differential.json \
+  --out build/stwo-copy-flat
+```
+
 ## Native timing against GSR
 
 The saved spends were timed on one Apple M4 using the GSR interpreter

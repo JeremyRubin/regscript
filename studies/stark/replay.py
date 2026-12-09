@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from stwo import DEFAULT_PAGE_BYTES, P, compile_profile
-from compressed_vm import COMPRESSED_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
+from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import MAX_BLOCK_WEIGHT, read_compact_size
 from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _scan_success, execute_register
@@ -121,15 +121,17 @@ def require_rejection(execute, name, program, stream, spend):
 
 def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             query_loop=False, compressed=False, diagnostic=None, repeat_mode="wide",
-            minimum_repeat=2, long_matches=False):
-    if compressed != (STACK_LEAF_VERSION == COMPRESSED_LEAF_VERSION):
+            minimum_repeat=2, long_matches=False, copy_records=False):
+    if (long_matches or copy_records) and not compressed:
+        raise ValueError("selecting a compression format requires the compressed leaf")
+    compression_leaf = COPY_LEAF_VERSION if copy_records else COMPRESSED_LEAF_VERSION
+    staged_leaf = STACK_LEAF_VERSION in (COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION)
+    if compressed != staged_leaf or (compressed and STACK_LEAF_VERSION != compression_leaf):
         raise ValueError("compression requires the dedicated experimental VM")
-    if long_matches and not compressed:
-        raise ValueError("long matches require the compressed leaf")
     repeat_floor = 256 if repeat_mode == "flat" else minimum_repeat
 
     def encode(program):
-        return pack(program, long_matches=long_matches) if compressed else program
+        return pack(program, long_matches=long_matches, copy_records=copy_records) if compressed else program
 
     def compile_program(compiled, spill_page_bytes):
         if query_loop:
@@ -163,13 +165,30 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         corrupt = {
             "compressed block truncated": encoded[:-1],
             "expanded length exceeds limit": (MAX_BLOCK_WEIGHT + 1).to_bytes(4, "little") + encoded[4:],
-            "match refers before program start": b"\x04\0\0\0\0\x01\0\0",
             "expanded length differs from declaration": (len(program) + 1).to_bytes(4, "little") + encoded[4:],
         }
+        if not copy_records:
+            corrupt["match refers before program start"] = b"\x04\0\0\0\0\x01\0\0"
         for name, mutated in corrupt.items():
             rejected.append(require_rejection(execute, name, mutated, stream, make_spend(mutated)))
 
-        if long_matches:
+        if copy_records:
+            # An overlapping copy repeats a valid equality check on an empty stream.
+            literal = b"\x08\0\0\0\x02\0\xc0\x20"
+            valid = literal + b"\x06\x80\x02\0\0"
+            small_spend = make_spend(valid)
+            execute(valid, [b""], small_spend.control_block, sighash_context=small_spend.context)
+            malformed = {
+                "truncated record header": valid + b"\0",
+                "zero-length record": valid + b"\0\0",
+                "truncated copy distance": valid[:-1],
+                "zero copy distance": literal + b"\x06\x80\0\0\0",
+                "copy refers before program start": literal + b"\x06\x80\x03\0\0",
+                "copy exceeds expanded size": literal + b"\x07\x80\x02\0\0",
+            }
+            for name, mutated in malformed.items():
+                rejected.append(require_rejection(execute, name, mutated, b"", make_spend(mutated)))
+        elif long_matches:
             # A four-byte match could fill the entire program with valid
             # equality checks. Its long encoding must fail even on an empty stream.
             literal = b"\x08\0\0\0\x40" + b"\xc0\x20" * 2 + b"\0\0"
@@ -247,7 +266,8 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             short_repeat_sites=short_loops,
         )
     if compressed:
-        decoded, expansion_work = unpack(encoded, result.budget_spent + result.budget_remaining)
+        decoded, expansion_work = unpack(encoded, result.budget_spent + result.budget_remaining,
+                                         copy_records=copy_records)
         if decoded != program:
             raise ValueError("compressed program does not round-trip")
         counters = report["regscript"]
@@ -259,6 +279,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             decoded_register_setup_and_spill_bytes=counters.pop("register_setup_and_spill_bytes"),
             expansion_work=expansion_work,
             long_matches=long_matches,
+            copy_records=copy_records,
             execution_work=result.budget_spent - expansion_work,
             work_per_witness_byte=WORK_PER_WITNESS_BYTE,
             minimum_work_per_byte=(chargeable_work + len(witness) - 1) // len(witness),
@@ -280,9 +301,13 @@ def main():
     parser.add_argument("--compressed", action="store_true", help="measure the experimental compressed leaf")
     parser.add_argument("--repeat-mode", choices=("wide", "short", "flat"), default="wide")
     parser.add_argument("--minimum-repeat", type=int, default=2)
-    parser.add_argument("--long-matches", action="store_true")
+    codec = parser.add_mutually_exclusive_group()
+    codec.add_argument("--long-matches", action="store_true")
+    codec.add_argument("--copy-records", action="store_true")
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
+    if (args.long_matches or args.copy_records) and not args.compressed:
+        parser.error("selecting a compression format requires --compressed")
 
     profile, chunks, baseline = upstream_fixture(args.upstream)
     diagnostic = json.loads(args.diagnostic.read_text()) if args.diagnostic else None
@@ -298,7 +323,7 @@ def main():
                                                read_loops=args.read_loops, query_loop=args.query_loop,
                                                compressed=args.compressed, diagnostic=diagnostic,
                                                repeat_mode=args.repeat_mode, minimum_repeat=args.minimum_repeat,
-                                               long_matches=args.long_matches)
+                                               long_matches=args.long_matches, copy_records=args.copy_records)
     finally:
         if vm:
             vm.close()

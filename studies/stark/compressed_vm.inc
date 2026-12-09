@@ -1,5 +1,32 @@
 /* Private compressed-leaf experiment, included by the staged verifier. */
 
+#ifdef RS_COPY_RECORDS
+static bool expand_block(Machine *m, RsSpan encoded, uint8_t *output, size_t size)
+{
+    Reader input = {encoded, 4};
+    size_t written = 0;
+    while (input.pos < encoded.len) {
+        RsSpan bytes;
+        if (!debit(m, 1) || !rs_take(&input, 2, &bytes)) return false;
+        unsigned word = bytes.data[0] | ((unsigned)bytes.data[1] << 8);
+        size_t count = word & 0x7fff;
+        if (!count || count > size - written) return false;
+        if (word & 0x8000) {
+            if (!rs_take(&input, 3, &bytes)) return false;
+            size_t distance = bytes.data[0] | ((size_t)bytes.data[1] << 8) |
+                ((size_t)bytes.data[2] << 16);
+            if (!distance || distance > written) return false;
+            for (size_t end = written + count; written < end; ++written)
+                output[written] = output[written - distance];
+        } else {
+            if (!rs_take(&input, count, &bytes)) return false;
+            memcpy(output + written, bytes.data, count);
+            written += count;
+        }
+    }
+    return written == size;
+}
+#else
 static bool compressed_length(Reader *r, size_t initial, size_t bound, size_t *out)
 {
     size_t length = initial;
@@ -49,6 +76,7 @@ static bool expand_block(Machine *m, RsSpan encoded, uint8_t *output, size_t siz
     }
     return false;
 }
+#endif
 
 static uint8_t *expand_program(Machine *m, RsSpan *program)
 {

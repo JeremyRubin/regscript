@@ -6,7 +6,7 @@ from stwo import (
     AUX, EMPTY, PAGE, STACK, STACK_LIMIT, DEFAULT_PAGE_BYTES, Page, RegisterCompiler,
     Step, Value, lift, optimize, unsigned_le, vector,
 )
-from compressed_vm import COMPRESSED_LEAF_VERSION
+from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION
 from inline_repeat import compact_size
 from register_fips205 import emit
 from register_vm import STACK_LEAF_VERSION, Op, PolicyOp, policy_op
@@ -121,7 +121,8 @@ def retain_columns(compiler, columns):
 def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False,
                        wide_queries=True, minimum_repeat=2):
     """Emit matched query blocks as a loop or specialize their ordinals statically."""
-    if wide_queries and STACK_LEAF_VERSION not in (WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION):
+    if wide_queries and STACK_LEAF_VERSION not in (
+            WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION):
         raise ValueError("wide query folding requires the experimental VM")
     if not 2 <= minimum_repeat <= 256:
         raise ValueError("minimum repeat count must be between 2 and 256")

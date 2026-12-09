@@ -9,14 +9,19 @@ from script_vm import ScriptFailure
 
 
 COMPRESSED_LEAF_VERSION = 0xEC
+COPY_LEAF_VERSION = 0xEE
 WORK_PER_WITNESS_BYTE = 4
 SHORT_DISTANCE = 65535
+COPY_RECORD = 0x8000
+MAX_RUN = COPY_RECORD - 1
 
 
-def pack(program, *, long_matches=False):
+def pack(program, *, long_matches=False, copy_records=False):
     """Wallet-side encoding. The verifier only implements the block decoder."""
     if not 1 <= len(program) <= MAX_BLOCK_WEIGHT:
         raise ValueError("program outside the expanded size limit")
+    if copy_records:
+        return pack_copy_records(program)
     if long_matches:
         return pack_long_matches(program)
     library = ctypes.util.find_library("lz4")
@@ -56,6 +61,20 @@ def pack_long_matches(program):
             else:
                 output.extend(bytes(2) + distance.to_bytes(3, "little"))
             append_length(match - 4)
+    return bytes(output)
+
+
+def pack_copy_records(program):
+    output = bytearray(len(program).to_bytes(4, "little"))
+    for literal, distance, match in match_runs(program):
+        for offset in range(0, len(literal), MAX_RUN):
+            data = literal[offset:offset + MAX_RUN]
+            output.extend(len(data).to_bytes(2, "little"))
+            output.extend(data)
+        for offset in range(0, match, MAX_RUN):
+            count = COPY_RECORD | min(MAX_RUN, match - offset)
+            output.extend(count.to_bytes(2, "little"))
+            output.extend(distance.to_bytes(3, "little"))
     return bytes(output)
 
 
@@ -114,7 +133,7 @@ def match_runs(program):
     yield program[literal_start:], 0, 0
 
 
-def unpack(encoded, budget):
+def unpack(encoded, budget, *, copy_records=False):
     """Decode exactly one declared program and return the charged work."""
     if len(encoded) < 5:
         raise ScriptFailure("missing compressed program header")
@@ -124,6 +143,9 @@ def unpack(encoded, budget):
     work = (len(encoded) + 7) // 8 + (size + 7) // 8
     if work > budget:
         raise ScriptFailure("compressed program exceeds work budget")
+
+    if copy_records:
+        return unpack_copy_records(encoded, size, budget, work)
 
     output = bytearray(size)
     cursor = 4
@@ -175,3 +197,39 @@ def unpack(encoded, budget):
             output[index] = output[index - distance]
         written += match
     raise ScriptFailure("compressed program has no final literal token")
+
+
+def unpack_copy_records(encoded, size, budget, work):
+    output = bytearray(size)
+    cursor = 4
+    written = 0
+    while cursor < len(encoded):
+        work += 1
+        if work > budget:
+            raise ScriptFailure("compressed program exceeds work budget")
+        if len(encoded) - cursor < 2:
+            raise ScriptFailure("truncated copy record header")
+        word = int.from_bytes(encoded[cursor:cursor + 2], "little")
+        cursor += 2
+        count = word & MAX_RUN
+        end = written + count
+        if not count or end > size:
+            raise ScriptFailure("record exceeds expanded program bounds")
+        if word & COPY_RECORD:
+            if len(encoded) - cursor < 3:
+                raise ScriptFailure("truncated copy distance")
+            distance = int.from_bytes(encoded[cursor:cursor + 3], "little")
+            cursor += 3
+            if not 1 <= distance <= written:
+                raise ScriptFailure("copy exceeds expanded program bounds")
+            for index in range(written, end):
+                output[index] = output[index - distance]
+        else:
+            if len(encoded) - cursor < count:
+                raise ScriptFailure("truncated literal record")
+            output[written:end] = encoded[cursor:cursor + count]
+            cursor += count
+        written = end
+    if written != size:
+        raise ScriptFailure("compressed program has a wrong final length")
+    return bytes(output), work

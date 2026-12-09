@@ -15,7 +15,8 @@ def change(path, original, replacement):
     path.write_text(source.replace(original, replacement))
 
 
-def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2):
+def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2,
+                      copy_records=False):
     repository = study.parents[1]
     demo = workspace / "demo"
     demo.mkdir()
@@ -32,6 +33,15 @@ def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repe
         copy2(study / "compressed_vm.inc", interpreter)
         subprocess.run(["patch", "-s", "-p1", "-i", str(study / "compressed.patch")],
                        cwd=workspace, check=True)
+        if copy_records:
+            change(reference_vm, "import COMPRESSED_LEAF_VERSION,", "import COPY_LEAF_VERSION,")
+            change(reference_vm, "STACK_LEAF_VERSION = COMPRESSED_LEAF_VERSION",
+                   "STACK_LEAF_VERSION = COPY_LEAF_VERSION")
+            change(reference_vm, "unpack(program, machine.budget)",
+                   "unpack(program, machine.budget, copy_records=True)")
+            change(native_vm, "control.data[0] != 0xed", "control.data[0] != 0xef")
+            change(native_vm, '#include "compressed_vm.inc"',
+                   '#define RS_COPY_RECORDS\n#include "compressed_vm.inc"')
     elif repeat_mode == "wide":
         change(reference_vm, "STACK_LEAF_VERSION = 0xE8", "STACK_LEAF_VERSION = 0xEA")
         change(native_vm, "control.data[0] != 0xe9", "control.data[0] != 0xeb")
@@ -57,12 +67,14 @@ def main():
     parser.add_argument("--compressed", action="store_true", help="use the private compressed leaf and work tariff")
     parser.add_argument("--repeat-mode", choices=("wide", "short", "flat"), default="wide")
     parser.add_argument("--minimum-repeat", type=int, default=2, metavar="COUNT")
-    parser.add_argument("--long-matches", action="store_true", help="use 24-bit compression matches")
+    codec = parser.add_mutually_exclusive_group()
+    codec.add_argument("--long-matches", action="store_true", help="use 24-bit compression matches")
+    codec.add_argument("--copy-records", action="store_true", help="use fixed-width literal and copy records")
     parser.add_argument("--diagnostic", type=Path, help="upstream native diagnostic bundle")
     parser.add_argument("--out", type=Path, help="write experimental leaf and measurement files")
     args = parser.parse_args()
-    if args.long_matches and not args.compressed:
-        parser.error("--long-matches requires --compressed")
+    if (args.long_matches or args.copy_records) and not args.compressed:
+        parser.error("selecting a compression format requires --compressed")
     if not 2 <= args.minimum_repeat <= 255:
         parser.error("--minimum-repeat must be between 2 and 255")
 
@@ -70,7 +82,8 @@ def main():
     with TemporaryDirectory(prefix="regscript-wide-repeat-") as temporary:
         workspace = Path(temporary)
         library = build_interpreter(study, workspace, repeat_mode=args.repeat_mode,
-                                    compressed=args.compressed, minimum_repeat=args.minimum_repeat)
+                                    compressed=args.compressed, minimum_repeat=args.minimum_repeat,
+                                    copy_records=args.copy_records)
 
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (workspace / "demo", study, study.parents[1] / "demo"))))
         command = [sys.executable, "-B", "-c", "import register_vm; from replay import main; main()",
@@ -81,6 +94,8 @@ def main():
             command.append("--compressed")
         if args.long_matches:
             command.append("--long-matches")
+        if args.copy_records:
+            command.append("--copy-records")
         if args.diagnostic:
             command.extend(["--diagnostic", str(args.diagnostic)])
         if args.out:
