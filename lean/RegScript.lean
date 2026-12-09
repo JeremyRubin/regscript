@@ -16,7 +16,7 @@ import RegScript.CSourceDest
 import RegScript.CSourcePasses
 import RegScript.CSourcePolicyRead
 import RegScript.CSourceScanBase
-import RegScript.CSourceSighash
+import RegScript.CSourceResidentSighash
 import RegScript.CSourceStepRepeat
 import RegScript.CVerifyResult
 import RegScript.MiniscriptSafety
