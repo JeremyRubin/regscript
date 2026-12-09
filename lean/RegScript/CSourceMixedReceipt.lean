@@ -8,7 +8,7 @@ open VM Native Wire CellWrite MixedExec
 arbitrary data before rs_verify clears the named register lengths. -/
 structure Resources (σ : Type) where
   providers : Providers σ
-  decoder : Decoder σ
+  abi : Charge.SizeABI
   layout : Layout
   memory : Memory σ
   order : Nat → UInt16
@@ -16,8 +16,12 @@ structure Resources (σ : Type) where
   scratch : Driver.Scratch
   host : Context → Sighash.HostDigest
 
+/-- The resident layout reads every active value from its cell buffer. -/
+private def Resources.decoder (_ : Resources σ) : Decoder σ :=
+  fun _ _ n => List.replicate n 0
+
 private def env (r : Resources σ) (ctx : Context) (program stream : Bytes) : Env σ :=
-  ⟨r.providers, r.decoder, r.layout, program, stream, r.host ctx, ctx, {}⟩
+  ⟨r.providers, r.decoder, by simp [Operand.Sized, Resources.decoder], fun _ _ _ => none, r.abi, r.layout, program, stream, r.host ctx, ctx, {}⟩
 
 private def cells (r : Resources σ) : Dest.State σ :=
   ⟨{r.memory with length := fun i => if i < 15 then 0 else r.memory.length i},
@@ -215,7 +219,7 @@ theorem transaction_eq (resources : Resources σ) (scratch : Verify.Scratch) (op
     (bits : Nat) (abi : bits = 32 ∨ bits = 64) (dataPresent : Bytes → Bool)
     (live : ∀ b ∈ items, b.length ≠ 0 → dataPresent b = true)
     (resident : Dest.Resident resources.layout resources.memory) :
-    let r := {resources with host := digest}
+    let r := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
     Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits dataPresent
         (Verify.transactionAuth tx idx) items true =
       Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items) := by
@@ -241,7 +245,7 @@ theorem verifier_eq (resources : Resources σ) (scratch : Verify.Scratch)
     (bits : Nat) (abi : bits = 32 ∨ bits = 64)
     (resident : Dest.Resident resources.layout resources.memory) :
     (fun tx idx (w : Subtype Covered) =>
-      let r := {resources with host := digest}
+      let r := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
       Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits (fun _ => true)
         (Verify.transactionAuth tx idx) w.val true) =
     (fun tx idx (w : Subtype Covered) =>

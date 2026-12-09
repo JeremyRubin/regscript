@@ -1,6 +1,7 @@
 import RegScript.CSourceScanHeader
 import RegScript.CSourceBaseExec
 import RegScript.CSourceResidentSighash
+import RegScript.CSourceOperand
 import RegScript.Execute
 
 namespace RegScript.CSource.MixedExec
@@ -11,6 +12,9 @@ can decline any signature digest request. -/
 structure Env (σ : Type) where
   p : Providers σ
   d : Decoder σ
+  sized : Operand.Sized d
+  fetch : Operand.Fetch σ
+  abi : Charge.SizeABI
   layout : Layout
   program : Bytes
   witness : Bytes
