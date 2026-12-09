@@ -10,9 +10,9 @@
 #include <script/varops.h>
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cstdlib>
+#include <deque>
 #include <dlfcn.h>
 #include <fstream>
 #include <iomanip>
@@ -112,7 +112,8 @@ static double median(std::vector<double> values)
 
 int main(int argc, char** argv)
 {
-    require(argc == 5, "usage: native_bench GSR_HEX COMPRESSED_LIB WIDE_HEX FLAT_HEX");
+    require(argc >= 5 && argc % 2 == 1,
+            "usage: native_bench GSR_HEX REGISTER_LIB NAME SPEND_HEX [NAME SPEND_HEX ...]");
     const std::string sha_impl = SHA256AutoDetect();
     const auto gsr = read_spend(argv[1]);
     const std::vector<CTxOut> spent{gsr_prevout(gsr)};
@@ -138,7 +139,15 @@ int main(int argc, char** argv)
     const auto verify = load_symbol<decltype(&rs_verify)>(library, "rs_verify");
     RsWorkspace* workspace = create(RS_STACK_LIMIT);
     require(workspace != nullptr, "could not allocate RegScript workspace");
-    RegisterInput wide(argv[3]), flat(argv[4]);
+    std::vector<std::string_view> names{"gsr"};
+    std::deque<RegisterInput> inputs;
+    for (int arg = 3; arg < argc; arg += 2) {
+        const std::string_view name = argv[arg];
+        require(!name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz_") == name.npos &&
+                std::find(names.begin(), names.end(), name) == names.end(), "invalid fixture name");
+        names.push_back(name);
+        inputs.emplace_back(argv[arg + 1]);
+    }
     const auto check_register = [&](const RegisterInput& input) {
         RsResult result{};
         require(verify(workspace, &input.verifier, input.witness.data(), input.witness.size(), &result)
@@ -147,18 +156,19 @@ int main(int argc, char** argv)
         return uint64_t(result.spent);
     };
 
-    const auto cost_gsr = check_gsr();
-    const auto cost_wide = check_register(wide);
-    const auto cost_flat = check_register(flat);
+    const auto check = [&](size_t which) {
+        return which == 0 ? check_gsr() : check_register(inputs[which - 1]);
+    };
     constexpr unsigned batches = 9, iterations = 16;
-    std::array<std::vector<double>, 3> times;
-    const std::array<uint64_t, 3> costs{cost_gsr, cost_wide, cost_flat};
+    std::vector<std::vector<double>> times(names.size());
+    std::vector<uint64_t> costs;
+    for (size_t which = 0; which < names.size(); ++which) costs.push_back(check(which));
     for (unsigned batch = 0; batch < batches; ++batch) {
         for (unsigned leg = 0; leg < times.size(); ++leg) {
             const unsigned which = (leg + batch) % times.size();
             const auto start = std::chrono::steady_clock::now();
             for (unsigned i = 0; i < iterations; ++i) {
-                const auto cost = which == 0 ? check_gsr() : check_register(which == 1 ? wide : flat);
+                const auto cost = check(which);
                 require(cost == costs[which], "validation cost changed across repeats");
             }
             const auto elapsed = std::chrono::steady_clock::now() - start;
@@ -169,7 +179,6 @@ int main(int argc, char** argv)
     std::cout << std::fixed << std::setprecision(3)
               << "{\"sha256\": \"" << sha_impl << "\", \"batches\": " << batches
               << ", \"iterations_per_batch\": " << iterations;
-    const std::array names{"gsr", "regscript_wide", "regscript_flat"};
     for (unsigned i = 0; i < times.size(); ++i) {
         const auto [minimum, maximum] = std::minmax_element(times[i].begin(), times[i].end());
         std::cout << ",\n \"" << names[i] << "\": {\"median_ms\": " << median(times[i])

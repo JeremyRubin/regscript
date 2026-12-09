@@ -49,8 +49,8 @@ def main():
                         *linker, "-o", str(binary)], check=True)
         output = subprocess.check_output([str(binary),
                                          str(args.upstream / "recursive-stwo/reports/spend.hex"),
-                                         str(library), str(build / "stwo-compressed/spend.hex"),
-                                         str(build / "stwo-flat-long/spend.hex")], text=True)
+                                         str(library), "regscript_wide", str(build / "stwo-compressed/spend.hex"),
+                                         "regscript_flat", str(build / "stwo-flat-long/spend.hex")], text=True)
         report = json.loads(output)
     if report["gsr"]["work"] != 1_399_895_948:
         raise ValueError("GSR replay does not match the published varops count")
