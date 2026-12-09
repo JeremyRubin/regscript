@@ -39,6 +39,8 @@ inductive Supported (header : UInt8) : Bytes → Prop where
       Supported header [sel, off, width, count]
   | slice (flags start size width : UInt8) (family : header.toNat / 16 = 3) :
       Supported header [flags, start, size, width]
+  | chain (src addr stop packed count : UInt8) (sels : Bytes) (size : sels.length = count.toNat)
+      (family : header.toNat / 16 = 14) : Supported header (src :: addr :: stop :: packed :: count :: sels)
   | hash (width count : UInt8) (sels : Bytes) (size : sels.length = count.toNat)
       (family : header.toNat / 16 = 1) : Supported header (width :: count :: sels)
   | join (count : UInt8) (sels : Bytes) (size : sels.length = count.toNat) (family : header.toNat / 16 = 6) :
@@ -81,6 +83,10 @@ theorem framed (op : Instruction) (tail : Bytes) :
   | joinBits hs ls shift width fam => simp [frame, fam, fixed, span]
   | digits sel off width count fam => simp [frame, fam, fixed, span]
   | slice flags start size width fam => simp [frame, fam, fixed, span]
+  | chain src addr stop packed count sels size fam =>
+    have eq := span_append (src :: addr :: stop :: packed :: count :: sels) tail (5 + count.toNat) (by simp [size]; omega)
+    simp [frame, fam, vector, fixed, List.cons_append] at eq ⊢
+    rw [eq]; rfl
   | hash width count sels size fam =>
     have eq := span_append (width :: count :: sels) tail (2 + count.toNat) (by simp [size]; omega)
     simp [frame, fam, vector, fixed, List.cons_append] at eq ⊢
@@ -144,6 +150,10 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
     have route : BaseExec.route (h.toNat / 16) = .helper .slice := by rw [fam]; rfl
     simp only [body, ScanHeader.baseArgs_eq, route]
     exact BaseValue.slice_eq e s ord h flags start size width fam tail good small input
+  | chain src addr stop packed count sels size fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    simp only [body, ScanHeader.baseArgs_eq, fam]
+    exact HashExec.chain_eq e s ord h src addr stop packed count sels fam tail good small size input
   | hash width count sels size fam =>
     apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
     simp only [body, ScanHeader.baseArgs_eq, fam]
