@@ -1,6 +1,7 @@
 import RegScript.CSourceScanHeader
 import RegScript.CNativeCurveAdapter
 import RegScript.CSourceOperandSchnorr
+import RegScript.CSourceCurveLoad
 
 namespace RegScript.CSource.NativeResidentCurves
 open VM CellWrite NativeCurves
@@ -22,24 +23,7 @@ theorem schnorr_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
   ResidentSchnorr.policy_eq fetch stores (provider b) ctx d sized l q free owns
     resident w budget vm ((implements b ctx math).verifies domain) frame ord loop offset dst program r live a c m tail wire
 
-/-- The load_curve start pointer precedes the width, so the native domain
-callback receives the original descriptor slice from the program. -/
-def load (b : Backend H) (program : Bytes) (r : Reader) (w : Charge.Work) :
-    Option (Reader × Charge.Work × Curves.CurveArg) := do
-  let body := Curves.loading.val
-  let (width, fieldsAt) ← r.byte? program
-  if width = 0 then
-    let (id, next) ← PolicyRead.compact? program fieldsAt
-    guard (id ≤ body.maxId)
-    return (next, w, ⟨id, if id = 0 then body.secpWidth else body.p521Width, []⟩)
-  guard (width.toNat ≤ body.maxWidth)
-  let (fields, next) ← PolicyRead.payload fieldsAt program (body.fields * width.toNat)
-  guard (fields.head? != some 0)
-  let desc := (program.drop ((r.data.map (· + r.pos)).getD 0)).take (1 + fields.length)
-  let limbs := units width.toNat
-  let (true, paid) ← Charge.debit (units desc.length + body.fieldFactor * limbs * limbs) w | none
-  guard ((provider b).domain desc)
-  return (next, paid, ⟨-1, width.toNat, desc⟩)
+abbrev load (b : Backend H) := CurveLoad.raw (provider b)
 
 def cost (width : UInt8) := units (1 + 6 * width.toNat) + 4 * (units width.toNat)^2
 
@@ -66,7 +50,7 @@ theorem load_word (b : Backend H) (program : Bytes) (r : Reader) (w : Charge.Wor
   have took := PolicyRead.payload_step nextLive (6*width.toNat)
   rw [nextWire, ← len] at took
   simp only [List.length_append, Nat.le_add_right, if_true, List.take_left] at took
-  simp only [load, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,
+  simp only [load, CurveLoad.raw, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,
     bind, Option.bind_some, nz, ↓reduceIte, Curves.loading, bound, guard, pure, ← len, took]
   simp only [List.length_cons, Nat.add_comm _ 1] at desc
   rw [desc]
