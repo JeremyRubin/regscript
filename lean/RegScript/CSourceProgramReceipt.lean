@@ -1,63 +1,89 @@
-import RegScript.CSourceProgramSimulation
+import RegScript.CSourceProgramCoverage
 
 namespace RegScript.CSource.ProgramReceipt
 open Native VM Wire MixedReceipt
+
+def engine (r : Resources σ) (ctx : Context) (program stream : Bytes) :=
+  ProgramSimulation.engine (env r ctx program stream)
+    (fun n => initial r program n.input n.remaining.toUInt32)
 
 /-- Run the unbounded physical do/while with the same workspace across all
 headers and frame transitions. Preflight and execution share the input bytes. -/
 noncomputable def execute (r : Resources σ) (ctx : Context) (program : Bytes) (m : Resident) :
     Option Resident :=
-  let e := env r ctx program m.input
-  let install := fun (n : Resident) => initial r program n.input n.remaining.toUInt32
-  ExecutionProof.execute (ProgramSimulation.engine e install) r.scratch ctx program m
+  ExecutionProof.execute (engine r ctx program m.input) r.scratch ctx program m
+
+private def simulation (r : Resources σ) (ctx : Context) (program stream : Bytes)
+    (budget : UInt32) (scratch : Verify.Scratch) (resident : Dest.Resident r.layout r.memory)
+    (size : program.length ≤ 4000000) (streamSize : stream.length ≤ 4000000)
+    (faithful : ∀ site flag, (r.host ctx site flag).map Subtype.val = ctx.sighash site.toNat flag)
+    (code : List Instr) (parsed : scan program = .program code) :
+    ExecutionProof.Simulation (engine r ctx program stream) r.scratch ctx program
+      (Verify.clearRegisters (scratch.start stream budget)) budget := by
+  rw [Verify.clear_start]
+  apply ProgramSimulation.simulation
+  · simpa [Resident.initial] using
+      start_ok r ctx program stream budget resident size streamSize
+  · rw [Resident.initial_view]
+    simpa [Resident.initial] using start_view r ctx program stream budget
+  · exact size
+  · exact ProgramSimulation.covered_of_scan parsed
+  · exact faithful
 
 theorem execute_eq (r : Resources σ) (ctx : Context) (program stream : Bytes)
     (budget : UInt32) (scratch : Verify.Scratch) (resident : Dest.Resident r.layout r.memory)
     (size : program.length ≤ 4000000) (streamSize : stream.length ≤ 4000000)
-    (sup : ProgramSimulation.Covered program)
     (faithful : ∀ site flag, (r.host ctx site flag).map Subtype.val = ctx.sighash site.toNat flag)
     (code : List Instr) (parsed : scan program = .program code) :
     let m := Verify.clearRegisters (scratch.start stream budget)
     Option.Rel (fun t vm => t.Valid ctx budget ∧ t.view = vm) (execute r ctx program m)
-      (execCode ctx (.start program code) code m.view) := by
-  dsimp only
-  rw [Verify.clear_start]
-  let m := Resident.initial stream budget scratch.lengths scratch.order scratch.payload scratch.digests
-  let e := env r ctx program stream
-  let install := fun (n : Resident) => initial r program n.input n.remaining.toUInt32
-  have start : install m = initial r program stream budget := by simp [install, m, Resident.initial]
-  apply ExecutionProof.execute_eq (ProgramSimulation.engine e install) r.scratch ctx program m budget code parsed size
-  apply ProgramSimulation.simulation e install r.scratch m budget
-  · rw [start]; exact start_ok r ctx program stream budget resident size streamSize
-  · rw [start]; exact start_view ..
-  · exact size
-  · exact sup
-  · exact faithful
+      (execCode ctx (.start program code) code m.view) :=
+  ExecutionProof.execute_eq _ _ _ _ _ _ code parsed size
+    (simulation r ctx program stream budget scratch resident size streamSize faithful code parsed)
 
-/-- Only executable programs need opcode bodies. The public source scanner
-already proves equality for every malformed envelope and upgrade marker. -/
-def Covered (items : List Bytes) : Prop :=
-  ∀ e, envelope items = some e → ∀ code, scan e.program = .program code → ProgramSimulation.Covered e.program
+/-- The imported production loop has a finite execution for every program
+that passed the scanner. Its result is independent of any fallback for
+undefined reads and includes the physical workspace at normal completion. -/
+theorem callsWalk (r : Resources σ) (ctx : Context) (program stream : Bytes)
+    (budget : UInt32) (scratch : Verify.Scratch) (resident : Dest.Resident r.layout r.memory)
+    (size : program.length ≤ 4000000) (streamSize : stream.length ≤ 4000000)
+    (faithful : ∀ site flag, (r.host ctx site flag).map Subtype.val = ctx.sighash site.toNat flag)
+    (code : List Instr) (parsed : scan program = .program code)
+    (fallback : Step.State (MixedExec.State σ) → Driver.Status × Step.State (MixedExec.State σ)) :
+    let m := Verify.clearRegisters (scratch.start stream budget)
+    let vm := engine r ctx program stream
+    ∃ tag t, Driver.CallsWalk (fun n => ScanPass.start program r.scratch (vm.install n)) (fun s =>
+      (Step.call ⟨false, false⟩ (Step.withSourceRepeat (vm.header ctx program)) s).getD (fallback s)) m (tag,t) ∧
+      (match execCode ctx (.start program code) code m.view with
+       | none => tag = .invalid
+       | some st => tag = .complete ∧ (vm.observe t.payload).Valid ctx budget ∧ (vm.observe t.payload).view = st) :=
+  ExecutionProof.callsWalk _ _ _ _ _ _ code parsed size
+    (simulation r ctx program stream budget scratch resident size streamSize faithful code parsed) fallback
 
-/-- Function equality for transaction witnesses in the statically checked
-opcode domain, including programs containing nested IF and REPEAT. Both
-sides return the acceptance bit and exact spent and remaining work. -/
+/-- Public verifier with its physical execution driver and the transaction's
+authenticated signature digests installed. -/
+noncomputable def verifyInput (resources : Resources σ) (scratch : Verify.Scratch) (bits : Nat)
+    (tx : Host.Tx) (idx : UInt32) (items : List Bytes) : Receipt :=
+  let r := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
+  Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits (fun _ => true)
+    (Verify.transactionAuth tx idx) items true
+
+/-- The source-linked verifier and the transaction specification return the
+same public receipt for every transaction, input index and raw witness.
+Byte lists provide backed input spans; the workspace is fully resident,
+cleanup succeeds and the cryptographic callbacks use the transaction context. -/
 theorem verifier_eq (resources : Resources σ) (scratch : Verify.Scratch) (bits : Nat)
     (abi : bits = 32 ∨ bits = 64) (resident : Dest.Resident resources.layout resources.memory) :
-    (fun tx idx (w : Subtype Covered) =>
-      let r := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
-      Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits (fun _ => true)
-        (Verify.transactionAuth tx idx) w.val true) =
-    (fun tx idx (w : Subtype Covered) =>
-      Receipt.ofLeaf (571 + Host.witnessSize w.val) (Host.checkInput tx idx w.val)) := by
+    verifyInput resources scratch bits =
+      (fun tx idx items => Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items)) := by
   let r : Resources σ := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
-  funext tx idx w
-  apply VerifiedPasses.checkInput_eq r.scratch (execute r) scratch bits abi _ tx idx w.val (by simp)
+  funext tx idx items
+  apply VerifiedPasses.checkInput_eq r.scratch (execute r) scratch bits abi _ tx idx items (by simp)
   intro e ctx admitted code parsed
   obtain ⟨same, cap⟩ := Verify.admitted admitted
   rw [same] at cap
   apply execute_eq r ctx e.program e.stream _ scratch resident (Nat.le_trans e.program_le_size cap)
-    (Nat.le_trans (stream_le_size e) cap) (w.property e (envelope_eq_some.mpr same) code parsed) _ code parsed
+    (Nat.le_trans (stream_le_size e) cap) _ code parsed
   intro site flag
   change (digest ctx site flag).map Subtype.val = _
   cases h : ctx.sighash site.toNat flag with

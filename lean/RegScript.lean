@@ -16,7 +16,7 @@ import RegScript.CurveWord
 import RegScript.CurveP521Limb
 import RegScript.CSourceDest
 import RegScript.CSourceExecutionProof
-import RegScript.CSourceMixedReceipt
+import RegScript.CSourceProgramReceipt
 import RegScript.CSourceOperandSchnorr
 import RegScript.CSourceVerifyEqual
 import RegScript.CSourceWorkspaceFinish
