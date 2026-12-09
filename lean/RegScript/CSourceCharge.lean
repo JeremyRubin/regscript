@@ -58,8 +58,40 @@ private def DebitStmt.render : DebitStmt → String
 private def renderDebit (body : List DebitStmt) :=
   "static inline _Bool debit(Machine *m, size_t n) {\n" ++ String.join (body.map DebitStmt.render) ++ "}"
 
-private def debitBody : Imported (List DebitStmt) (cFunction! "debit") renderDebit :=
-  ⟨[.returnIfGreater .remaining false, .sub .remaining, .add .spent, .ret true], by decide +kernel⟩
+/-- The typed subobject addresses used by debit are ordinary uint32_t
+members of a machine's result struct. The embedding trusts the C11 types
+provided by stdint.h. -/
+private structure DebitBody (decl machine result : String) where
+  body : List DebitStmt
+  source_eq : decl = renderDebit body
+  machine_type : machine =
+    r#"struct {
+    RsWorkspace *w;
+    const RsVerifier *v;
+    RsResult result;
+    Reader stream;
+    uint16_t main_count;
+    uint16_t alt_count;
+    uint16_t used;
+    uint16_t free_head;
+    uint8_t ordinal;
+    _Bool in_loop;
+    uint32_t site;
+    uint8_t cached_flags;
+    uint8_t digests[7][32];
+    RsCurve curve;
+}"#
+  result_type : result =
+    r#"struct {
+    uint32_t spent;
+    uint32_t remaining;
+    uint32_t dispatches;
+    uint32_t hash_calls;
+    uint32_t hash_blocks;
+}"#
+
+private def debitBody : DebitBody (cFunction! "debit") (cFunction! "Machine") (cFunction! "RsResult") :=
+  ⟨[.returnIfGreater .remaining false, .sub .remaining, .add .spent, .ret true], by decide +kernel, rfl, rfl⟩
 
 private def runDebit (n : Nat) : List DebitStmt → Work → Option (Bool × Work)
   | [], _ => none
