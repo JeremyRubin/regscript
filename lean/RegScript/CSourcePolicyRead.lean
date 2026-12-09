@@ -68,7 +68,7 @@ private theorem accumulate_eq (bs : Bytes) (i value : Nat)
 private theorem skip_skip (r : Reader) (m n : Nat) :
     (r.skip m).skip n = r.skip (m+n) := by simp [Reader.skip, Nat.add_assoc]
 
-private theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
+theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     Reader.byte? memory r = (r.unread memory).head?.map (fun b => (b, r.skip 1)) := by
   have steps {v : UInt8} {s : Reader} (read : Reader.byte? memory r = some (v,s)) : s = r.skip 1 := by
     unfold Reader.byte? Reader.load at read
@@ -250,7 +250,7 @@ private theorem take_fixed {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.
   · have short : ¬n ≤ (r.skip k).len - (r.skip k).pos := by simp [Reader.skip]; omega
     simp [take_step, short, CPolicyFrame.fixed_prefix, Nat.add_comm 1, fits]
 
-private theorem compact_room {args rest : Bytes} {n : Nat} (parsed : VM.readCompact args = some (n, rest)) :
+theorem compact_room {args rest : Bytes} {n : Nat} (parsed : VM.readCompact args = some (n, rest)) :
     compactWidth n ≤ args.length := by
   cases args with
   | nil => contradiction
