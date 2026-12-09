@@ -48,6 +48,10 @@ for (const {id: name} of signed) {
   assert.equal(execute({program: hex("f0")}).ok, false, "authenticate before success scan");
   const changedSequence = (fixture.context.sequence ^ 1) >>> 0;
   assert.equal(execute({context: {...fixture.context, sequence: changedSequence}}).ok, false, name + " sighash binds tx");
+  if (name === "signed-key-hash-depth-zero") {
+    assert.equal(fixture.context.controlHex, "e9");
+    assert.equal(execute({stream: stream.slice(0, 32)}).ok, false, "the single leaf requires its signature");
+  }
   if (name === "p521" || name === "secp256k1") {
     const invalidScalar = stream.slice();
     invalidScalar.fill(0xff, invalidScalar.length / 2);

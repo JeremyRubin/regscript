@@ -34,6 +34,18 @@ def run_program(code, payload=b"", annex=None):
 
 
 class RegisterControlTests(unittest.TestCase):
+    def test_single_leaf_executes_against_its_committed_program(self):
+        code = emit(Op.READ, 0, 2) + expected(0, b"ab")
+        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, sibling_hash=None)
+        self.assertEqual(tx.control_block, b"\xe9")
+        self.assertEqual(tx.output_program, tx.context.tapleaf_hash(code))
+        result = execute_register(code, [b"ab"], tx.control_block, sighash_context=tx.context)
+        self.assertEqual((result.budget_spent, result.budget_remaining), (3, 582))
+        with self.assertRaises(ScriptFailure):
+            execute_register(code, [b"ac"], tx.control_block, sighash_context=tx.context)
+        with self.assertRaises(ScriptFailure):
+            execute_register(b"\xf0", [b"ab"], tx.control_block, sighash_context=tx.context)
+
     def test_success_in_unselected_repeat_skips_execution(self):
         fail = policy_op(PolicyOp.VERIFY, 0, byte(0))
         # The selected arm fails and the suffix is truncated. The other arm

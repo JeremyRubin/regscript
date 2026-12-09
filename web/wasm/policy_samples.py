@@ -9,7 +9,7 @@ from sample_common import DEMO, recorded_annex, signed_sample, vector
 from curves.curve_registry import P521, REGISTRY, SECP256K1
 from curves.fixture_signer import bip340
 from curves.run import compile_program, descriptor
-from fips205_spend import make_p2mr_transaction
+from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_fips205 import byte, emit, static_repeat
 from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, policy_const, policy_op
 
@@ -25,9 +25,11 @@ def samples():
                + emit(Op.VERIFY_EQUAL, 2, 0xff, len(commitment), *commitment)
                + emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, 1, 3)
                + policy_op(PolicyOp.VERIFY, 0, 4))
-    tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=STACK_LEAF_VERSION)
-    sig = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), secret, bytes(32))
-    yield "signed-key-hash", signed_sample({}, program, key + sig, tx, 91)
+    for name, sibling in (("signed-key-hash", SIBLING_HASH), ("signed-key-hash-depth-zero", None)):
+        tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=STACK_LEAF_VERSION,
+                                   sibling_hash=sibling)
+        sig = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), secret, bytes(32))
+        yield name, signed_sample({}, program, key + sig, tx, 91)
 
     secret = (3).to_bytes(32, "big")
     prefix = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + policy_const(0, bip340.pubkey_gen(secret))
