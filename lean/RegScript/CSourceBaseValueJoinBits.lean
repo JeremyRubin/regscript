@@ -29,18 +29,18 @@ theorem readUint_eq (bs : Bytes) (short : bs.length ≤ 8) :
   simpa only [readUint, readBody, show (8 : Nat).toUInt64 = 8 from rfl, step, readWord]
     using readWord_correct bs short
 
-private def joinLines (n : Nat) (suffix : String) := [
+private def joinLines (n : Nat) (maxWord : String) := [
   "static _Bool join_bits(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan high, low;",
   "    uint8_t shift, width;",
   "    if (!rs_operand(m, r, &high) || !rs_operand(m, r, &low) || high.len > 8 || low.len > 8 || !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > " ++ toString n ++ ")",
   "        return 0;", "    uint64_t a = read_uint(high), b = read_uint(low);",
   "    if (shift == " ++ toString n ++ ")", "        return a == 0 && write_uint(m, dst, b, width);",
-  "    if (b >> shift || a > (18446744073709551615" ++ suffix ++ " >> shift))", "        return 0;",
+  "    if (b >> shift || a > (" ++ maxWord ++ " >> shift))", "        return 0;",
   "    return write_uint(m, dst, (a << shift) | b, width);", "}"]
 
--- Clang spells UINT64_MAX with the suffix of the target's uint64_t.
-private def joinBody : {n : Nat // (cHandlerLines! "values.c" "join_bits") = joinLines n "ULL" ∨
-    (cHandlerLines! "values.c" "join_bits") = joinLines n "UL"} := ⟨64, by decide +kernel⟩
+private def joinBody : {n : Nat // ["18446744073709551615ULL", "18446744073709551615UL",
+    "(18446744073709551615ULL)", "(18446744073709551615UL)"].any (fun maxWord =>
+      cHandlerLines! "values.c" "join_bits" == joinLines n maxWord) = true} := ⟨64, by decide +kernel⟩
 
 private def joinWord (a b : UInt64) (shift : UInt8) : Option UInt64 := do
   guard (shift.toNat ≤ joinBody.val)

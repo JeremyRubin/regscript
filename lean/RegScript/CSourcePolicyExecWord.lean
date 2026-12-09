@@ -6,17 +6,15 @@ namespace RegScript.CSource.PolicyExec.Word
 open VM
 
 private structure Word where
-  wideLiteral : Bool
   capacity : Nat
   signBit : Nat
   shift : Nat
   byteSign : Nat
 
-private def Word.lines (w : Word) := [
+private def Word.lines (w : Word) (one : String) := [
   "static _Bool put_word(Machine *m, unsigned int dst, uint64_t bits) {",
   s!"    uint8_t encoded[{w.capacity}];", "    size_t n = 0;",
-  "    _Bool negative = (bits & ((" ++ (if w.wideLiteral then "1ULL" else "1UL") ++
-    ") << " ++ toString w.signBit ++ ")) != 0;",
+  "    _Bool negative = (bits & (" ++ one ++ " << " ++ toString w.signBit ++ ")) != 0;",
   "    uint64_t magnitude = negative ? 0 - bits : bits;",
   s!"    for (; magnitude; magnitude >>= {w.shift})",
   "        encoded[n++] = (uint8_t)magnitude;",
@@ -24,10 +22,9 @@ private def Word.lines (w : Word) := [
   s!"        encoded[n++] = negative ? {w.byteSign} : 0;", "    else if (negative)",
   s!"        encoded[n - 1] |= {w.byteSign};", "    return rs_write_value(m, dst, (RsSpan){encoded, n});", "}"]
 
-private def word : {b : Word // cHandlerLines! "policy.c" "put_word" = b.lines} := by
-  first
-  | exact ⟨⟨true, 9, 63, 8, 128⟩, by decide +kernel⟩
-  | exact ⟨⟨false, 9, 63, 8, 128⟩, by decide +kernel⟩
+private def word : {b : Word // ["(1ULL)", "(1UL)", "1ULL", "1UL"].any
+    (fun one => cHandlerLines! "policy.c" "put_word" == b.lines one) = true} :=
+  ⟨⟨9, 63, 8, 128⟩, by decide +kernel⟩
 
 private def digits (shift : UInt64) : Nat → UInt64 → Option Bytes
   | 0, m => if m = 0 then some [] else none

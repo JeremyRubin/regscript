@@ -22,7 +22,7 @@ private def arithLines (one : String) (signBit : Nat) := [
   "      case P_NUMEQUAL:",
   "        return put_word(m, dst, x == y);",
   "      case P_LT:",
-  "        return put_word(m, dst, (x ^ ((" ++ one ++ ") << " ++ toString signBit ++ ")) < (y ^ ((" ++ one ++ ") << " ++ toString signBit ++ ")));",
+  "        return put_word(m, dst, (x ^ (" ++ one ++ " << " ++ toString signBit ++ ")) < (y ^ (" ++ one ++ " << " ++ toString signBit ++ ")));",
   "      case P_MUL:",
   "        return put_word(m, high, product_high(x, y)) && put_word(m, dst, x * y);",
   "      default:",
@@ -30,7 +30,7 @@ private def arithLines (one : String) (signBit : Nat) := [
   "    }",
   "}"]
 
-private def sign : {n : Nat // (["1ULL","1UL"].any (fun lit =>
+private def sign : {n : Nat // (["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun lit =>
     cHandlerLines! "policy.c" "arithmetic" == arithLines lit n)) = true} :=
   ⟨63, by decide +kernel⟩
 

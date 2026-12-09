@@ -20,10 +20,10 @@ private def Format.lines (f : Format) (one : String) := [
   s!"        unsigned int mask = i + 1 == v.len ? {f.sign-1} : 255;",
   s!"        magnitude |= (uint64_t)(v.data[i] & mask) << ({f.shift} * i);",
   "    }",
-  "    if (magnitude > ((" ++ one ++ ") << 63) || (magnitude == ((" ++ one ++ ") << 63) && !negative))",
+  "    if (magnitude > (" ++ one ++ " << 63) || (magnitude == (" ++ one ++ " << 63) && !negative))",
   "        return 0;", "    *out = negative ? 0 - magnitude : magnitude;", "    return 1;", "}"]
 
-private def format : {f : Format // (["1ULL","1UL"].any (fun lit =>
+private def format : {f : Format // (["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun lit =>
     cHandlerLines! "policy.c" "word" == f.lines lit)) = true} :=
   ⟨⟨9,8,128,8⟩, by decide +kernel⟩
 

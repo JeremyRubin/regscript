@@ -18,27 +18,28 @@ private structure Format where
   clock : Nat
   unitsMask : Nat
 
-private def Format.lines (p : Format) (one : String) : List String := [
+private def Format.lines (p : Format) (one one32 max32 : String) : List String := [
   "static _Bool timelock(const RsVerifier *v, unsigned int mode, RsSpan param) {",
   "    uint64_t amount;",
   s!"    if (param.len > {p.bytes})", "        return 0;",
   s!"    if (param.len && (param.data[param.len - 1] & {p.magnitudeMask}) == 0 && (param.len == 1 || !(param.data[param.len - 2] & {p.signMask})))",
   "        return 0;",
-  s!"    if (!word(param, &amount) || (amount & (({one}) << {p.signBit})))", "        return 0;",
+  s!"    if (!word(param, &amount) || (amount & ({one} << {p.signBit})))", "        return 0;",
   "    uint32_t s = v->sequence;",
   s!"    const uint32_t threshold = {p.threshold};",
   "    switch (mode) {",
   "      case P_ABS_HEIGHT:",
-  "        return s != 4294967295U && amount <= v->lock_time && v->lock_time < threshold;",
+  s!"        return s != {max32} && amount <= v->lock_time && v->lock_time < threshold;",
   "      case P_ABS_TIME:",
-  "        return s != 4294967295U && threshold <= amount && amount <= v->lock_time;",
+  s!"        return s != {max32} && threshold <= amount && amount <= v->lock_time;",
   "      case P_REL_BLOCKS:",
   "      case P_REL_TIME512:",
-  s!"        return v->version >= {p.version} && !(s & ((1U) << {p.disable})) && ((s >> {p.clock}) & 1) == (unsigned int)(mode == P_REL_TIME512) && amount <= (s & {p.unitsMask});",
+  s!"        return v->version >= {p.version} && !(s & ({one32} << {p.disable})) && ((s >> {p.clock}) & 1) == (unsigned int)(mode == P_REL_TIME512) && amount <= (s & {p.unitsMask});",
   "      default:", "        return 0;", "    }", "}"]
 
-private def format : {p : Format // ["1ULL","1UL"].any (fun one =>
-    cHandlerLines! "policy.c" "timelock" == p.lines one) = true} :=
+private def format : {p : Format // ["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun one =>
+    ["(1U)", "1U"].any fun one32 => ["4294967295U", "(4294967295U)"].any fun max32 =>
+      cHandlerLines! "policy.c" "timelock" == p.lines one one32 max32) = true} :=
   ⟨⟨5,127,128,63,500000000,2,31,22,65535⟩,by decide +kernel⟩
 
 private def minimal (bs : Bytes) :=
