@@ -90,8 +90,8 @@ needs = ["verifierC", "vmMemoryC", "workspaceC", "hashCellsC", "hashCellsHeader"
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]
 name = "RegScriptNativeCurves"
-roots = ["RegScript.CNativeCurveAdapter"]
-needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader"]
+roots = ["RegScript.CNativeCurveAdapter", "RegScript.CNativeResidentCurves"]
+needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader", "policyC", "policyHeader", "vmInternalHeader"]
 
 [[lean_exe]]
 name = "regscript_bench"
