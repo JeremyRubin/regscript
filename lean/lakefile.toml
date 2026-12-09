@@ -39,6 +39,10 @@ path = "../interpreter/native_curve.c"
 name = "nativeCurveHeader"
 path = "../interpreter/native_curve.h"
 
+[[input_file]]
+name = "curveKernelsHeader"
+path = "../interpreter/curve_kernels.h"
+
 [[lean_lib]]
 name = "RegScript"
 
@@ -67,7 +71,7 @@ needs = ["verifierC", "vmMemoryC", "policyC", "valuesC", "vmInternalHeader", "vm
 [[lean_lib]]
 name = "RegScriptNativeCurves"
 roots = ["RegScript.CNativeCurveAdapter"]
-needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader"]
+needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader"]
 
 [[lean_exe]]
 name = "regscript_bench"

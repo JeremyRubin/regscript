@@ -12,6 +12,8 @@ import RegScript.CWalkResume
 import RegScript.CSourceAdmission
 import RegScript.CSourceCharge
 import RegScript.CSourceCurves
+import RegScript.CurveWord
+import RegScript.CurveP521Limb
 import RegScript.CSourceDest
 import RegScript.CSourcePasses
 import RegScript.CSourcePolicyRead
