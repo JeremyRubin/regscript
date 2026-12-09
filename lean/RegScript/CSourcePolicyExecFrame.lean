@@ -25,7 +25,16 @@ theorem Supports.framed {dst kind args} (h : Supports dst kind args) (header : U
   change frame header (kind :: (args ++ tail)) = _
   rw [CPolicyFrame.instruction_eq _ _ _ family, noMarker]
   have fixed : CPolicyFrame.framed (CPolicyFrame.format kind).toNat kind (args ++ tail) =
-      Wire.fixed (kind :: args).length ((kind :: args) ++ tail) := by cases h <;> rfl
+      Wire.fixed (kind :: args).length ((kind :: args) ++ tail) := by
+    cases h <;> first | rfl | skip
+    case const v n len parse =>
+      have rest := congrArg List.length (Literal.compact_suffix parse)
+      have room := PolicyRead.compact_room parse
+      simp only [List.length_drop] at rest
+      have total : args.length = compactWidth n + n := by omega
+      change CPolicyFrame.framed 4 0 (args ++ tail) = _
+      simp only [CPolicyFrame.framed, Literal.compact_append parse tail, bind, Option.bind_some, List.length_cons, total]
+      congr 1 <;> omega
   simp [fixed, CPolicyFrame.fixed_prefix]
 
 end RegScript.CSource.PolicyExec
