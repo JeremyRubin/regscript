@@ -11,7 +11,7 @@ theorem signedInput_standardMiniscriptSafety (tx : Tx) (idx : UInt32) (input : I
     (h : Vector UInt8 20) (siblings : Bytes) (payload : Option Bytes)
     (honest : Bytes → Prop) (availableAfter : Bytes → Bytes → Prop)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (hd : siblings ≠ [] ∧ siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
+    (hd : siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
     (hc : input.spent.script = [0x52, 0x20] ++ merkleRoot Hash.sha256 siblings
       (leafHash Hash.sha256 (encodeKeyHashSignature h.toArray.toList))) :
     let digest := h.toArray.toList
@@ -24,7 +24,7 @@ theorem signedInput_standardMiniscriptSafety (tx : Tx) (idx : UInt32) (input : I
         honest availableAfter 96 91 ∧
       ∀ w, checkInput tx idx (witness w) =
         if witnessSize (witness w) ≤ 4000000 then
-          (VM.evalLeaf ctx program w (funds w)).map Result.register
+          (VM.evalLeaf ctx program w (funds w))
         else none := by
   dsimp only
   intro access

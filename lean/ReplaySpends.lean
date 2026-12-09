@@ -33,15 +33,16 @@ private structure Receipt where
   sighash : Bytes
   deriving FromJson
 
-private def expectSpend (r : Receipt) (tx : Tx) (expected : Option Host.Result) : IO Unit := do
-  let tree := Host.checkInput tx 0 r.witness
+private def expectSpend (r : Receipt) (tx : Tx) (expected : Option VM.Result)
+    (witness := r.witness) : IO Unit := do
+  let tree := Host.checkInput tx 0 witness
   unless tree == expected do
     throw <| IO.userError s!"{r.name}: tree checker expected {repr expected}, got {repr tree}"
-  let walker := Walker.checkInput tx 0 r.witness
+  let walker := Walker.checkInput tx 0 witness
   unless walker == expected do
     throw <| IO.userError s!"{r.name}: wire walker expected {repr expected}, got {repr walker}"
-  let receipt := Native.verifyEnvelope (Native.authenticate tx 0) r.witness
-  let expectedReceipt := Native.Receipt.ofHost (571 + r.witnessBytes) expected
+  let receipt := Native.verifyEnvelope (Native.authenticate tx 0) witness
+  let expectedReceipt := Native.Receipt.ofLeaf (571 + witnessSize witness) expected
   unless receipt == expectedReceipt do
     throw <| IO.userError s!"{r.name}: native receipt expected {repr expectedReceipt}, got {repr receipt}"
 
@@ -72,13 +73,18 @@ private def check (r : Receipt) : IO Unit := do
       throw <| IO.userError s!"{r.name}: serialized witness size differs"
     if r.name == "fips" || r.name == "fips-funded" then
       checkSLH r tx
-    if r.name == "signed-key-hash" then
-      let stream :: program :: _ := r.witness
-        | throw <| IO.userError s!"{r.name}: missing stream or program"
+    if r.name == "signed-key-hash" || r.name == "signed-key-hash-depth-zero" then
+      let stream :: program :: control :: annex := r.witness
+        | throw <| IO.userError s!"{r.name}: missing stream, program or control block"
       let digest := Hash.ripemd160 (Hash.sha256 (stream.take 32))
       unless program == encodeKeyHashSignature digest do
         throw <| IO.userError s!"{r.name}: program differs from the certified template"
-    expectSpend r tx (some (.register (.normal r.remaining)))
+      if r.name == "signed-key-hash-depth-zero" then
+        unless control == [0xe9] do throw <| IO.userError "expected a single-leaf control block"
+        expectSpend r tx none (stream.take 32 :: program :: control :: annex)
+        -- A SUCCESS marker would accept this stream if the host skipped authentication.
+        expectSpend r tx none (stream :: [0xff] :: control :: annex)
+    expectSpend r tx (some (.normal r.remaining))
   else throw <| IO.userError s!"{r.name}: invalid outpoint"
 
 def main : IO Unit := do

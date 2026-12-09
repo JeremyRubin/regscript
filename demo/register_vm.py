@@ -13,7 +13,7 @@ from register_auth import RegisterAuth
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op,
 )
-from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
+from script_vm import STACK_LEAF_VERSION, ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
 from vector_hash import map_chains, map_hashes
 from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
 
@@ -23,7 +23,6 @@ STREAM_LEAF_VERSION = 0xD4
 PAGE_PRICED_LEAF_VERSION = 0xE2
 SCALAR_LEAF_VERSION = 0xE4
 MAP_LEAF_VERSION = 0xE6
-STACK_LEAF_VERSION = 0xE8
 REGISTER_WORK_ALLOWANCE = 571
 MAX_IF_DEPTH = 32
 MAX_REPEAT_DEPTH = 4

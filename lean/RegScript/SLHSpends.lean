@@ -10,15 +10,15 @@ The tree comparison binds the messages up to the concrete events in these
 two replays, even for a noncanonical key commitment. -/
 theorem slhStream_binding
     {a b : Tx} {i j : UInt32} {k w sa sb : Bytes} {pa pb : Option Bytes}
-    (keySize : k.length = 32) (pathA : sa ≠ []) (pathB : sb ≠ [])
+    (keySize : k.length = 32)
     (acceptedA : (checkInput a i (leafWitness (SLH.program k) w sa pa)).isSome)
     (acceptedB : (checkInput b j (leafWitness (SLH.program k) w sb pb)).isSome) :
     ∃ x y, SLHMessageTrace a i k w sa pa x ∧ SLHMessageTrace b j k w sb pb y ∧
       (x = y ∨ DigestBindingEvent (w.take 64) ((w.drop 64).take 64) (w.drop 128) x y) := by
-  obtain ⟨x, obsA, _⟩ := slhInput_unique_message keySize pathA acceptedA
-  obtain ⟨y, obsB, _⟩ := slhInput_unique_message keySize pathB acceptedB
-  obtain ⟨inputA, _, runA⟩ := eval_of_checkInput pathA acceptedA
-  obtain ⟨inputB, _, runB⟩ := eval_of_checkInput pathB acceptedB
+  obtain ⟨x, obsA, _⟩ := slhInput_unique_message keySize acceptedA
+  obtain ⟨y, obsB, _⟩ := slhInput_unique_message keySize acceptedB
+  obtain ⟨inputA, _, runA⟩ := eval_of_checkInput acceptedA
+  obtain ⟨inputB, _, runB⟩ := eval_of_checkInput acceptedB
   let ctxA := leafContext a inputA i (SLH.program k) pa
   let ctxB := leafContext b inputB j (SLH.program k) pb
   obtain ⟨x', lookupA, _, rootA⟩ := SLH.accepted_computedRoot ctxA k w keySize _ runA
@@ -37,7 +37,6 @@ same SIGHASH or exhibits a concrete opening or message-binding event. -/
 theorem slhSignature_binding
     {a b : Tx} {i j : UInt32} {pk wa wb sa sb : Bytes} {pa pb : Option Bytes}
     (keySize : pk.length = 32) (sameSig : wa.drop 128 = wb.drop 128)
-    (pathA : sa ≠ []) (pathB : sb ≠ [])
     (acceptedA : (checkInput a i (leafWitness (SLH.program (commitment pk)) wa sa pa)).isSome)
     (acceptedB : (checkInput b j (leafWitness (SLH.program (commitment pk)) wb sb pb)).isSome) :
     ∃ x y, SLHMessageTrace a i (commitment pk) wa sa pa x ∧
@@ -45,11 +44,11 @@ theorem slhSignature_binding
       (x = y ∨ SLH.OpeningCollision pk wa ∨ SLH.OpeningCollision pk wb ∨
         DigestBindingEvent (seedPad pk) (pureHeader bitcoinContext pk) (wa.drop 128) x y) := by
   have hk : (commitment pk).length = 32 := by simp [commitment]
-  obtain ⟨x, obsA, _⟩ := slhInput_unique_message hk pathA acceptedA
-  obtain ⟨y, obsB, _⟩ := slhInput_unique_message hk pathB acceptedB
+  obtain ⟨x, obsA, _⟩ := slhInput_unique_message hk acceptedA
+  obtain ⟨y, obsB, _⟩ := slhInput_unique_message hk acceptedB
   refine ⟨x, y, obsA, obsB, ?_⟩
-  obtain ⟨inputA, _, runA⟩ := eval_of_checkInput pathA acceptedA
-  obtain ⟨inputB, _, runB⟩ := eval_of_checkInput pathB acceptedB
+  obtain ⟨inputA, _, runA⟩ := eval_of_checkInput acceptedA
+  obtain ⟨inputB, _, runB⟩ := eval_of_checkInput acceptedB
   let prog := SLH.program (commitment pk)
   let ctxA := leafContext a inputA i prog pa
   let ctxB := leafContext b inputB j prog pb

@@ -165,26 +165,18 @@ theorem repeat_invariant (ctx : Context) (frame : ExecFrame) (body : List Instr)
 /-- Apply a property to every possible witness supplied for this input. The
 claim can refer to the witness, the transaction, or the observed outcome. -/
 def inputVC (crypto : Host.Crypto) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
-    (claim : Option Host.Result → Prop) : Prop :=
+    (claim : Option VM.Result → Prop) : Prop :=
   match Host.prepare crypto tx idx witness with
   | none => claim none
-  | some .depthZero => claim (some .depthZero)
-  | some (.leaf ctx wire stream budget) =>
-    leafVC ctx wire stream budget (fun outcome => claim (outcome.map .register))
+  | some leaf => leafVC leaf.context leaf.program leaf.stream leaf.budget claim
 
 theorem inputVC_iff (crypto : Host.Crypto) (tx : Host.Tx) (idx : UInt32)
-    (witness : List Bytes) (claim : Option Host.Result → Prop) :
+    (witness : List Bytes) (claim : Option VM.Result → Prop) :
     inputVC crypto tx idx witness claim ↔ claim (Host.validate crypto tx idx witness) := by
   unfold inputVC Host.validate
   cases Host.prepare crypto tx idx witness with
   | none => rfl
-  | some entry =>
-    cases entry with
-    | depthZero => rfl
-    | leaf ctx wire stream budget =>
-      dsimp only
-      rw [leafVC_iff]
-      cases h : evalLeaf ctx wire stream budget <;> simp [h]
+  | some leaf => exact leafVC_iff ..
 
 /-- A spending policy characterizes acceptance for every stream, including
 invalid witnesses. See `leafVC_iff` for reducing the obligation to instructions. -/

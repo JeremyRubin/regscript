@@ -31,18 +31,14 @@ theorem evalLeaf_eq : evalLeaf = VM.evalLeaf := by
 
 /-- Run the byte walker with the transaction context prepared by the host. -/
 def validate (crypto : Host.Crypto) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) :
-    Option Host.Result := do
-  match ← Host.prepare crypto tx idx witness with
-  | .depthZero => return .depthZero
-  | .leaf ctx program stream budget => return .register (← evalLeaf ctx program stream budget)
+    Option VM.Result := do
+  let leaf ← Host.prepare crypto tx idx witness
+  evalLeaf leaf.context leaf.program leaf.stream leaf.budget
 
 theorem validate_eq : validate = Host.validate := by
   funext crypto tx idx witness
   unfold validate Host.validate
   rw [evalLeaf_eq]
-  cases Host.prepare crypto tx idx witness with
-  | none => rfl
-  | some entry => cases entry <;> rfl
 
 def checkInput := validate Host.crypto
 

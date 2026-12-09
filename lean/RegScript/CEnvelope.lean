@@ -64,7 +64,7 @@ private theorem envelopeBudget_nat (s p c a : UInt64) (annex : Bool) :
     all_goals have := size s; have := size p; have := size c; have := size a; omega
 
 /-- The scalar exported to the C proof returns the exact witness-funded work
-balance, or zero when the complete serialized positive-depth envelope is too large. -/
+balance, or zero when the complete serialized register envelope is too large. -/
 theorem envelopeBudget_correct (stream program control : Bytes) (annex : Option Bytes)
     (s p c a : UInt64) (hs : s.toNat = stream.length) (hp : p.toNat = program.length)
     (hc : c.toNat = control.length) (ha : ∀ data, annex = some data → a.toNat = data.length) :

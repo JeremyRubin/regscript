@@ -36,7 +36,9 @@ int main(void)
     uint32_t sn = nondet_unsigned(), pn = nondet_unsigned(), an = nondet_unsigned();
     __CPROVER_assume(sn <= 4000000 && pn <= 4000000 && an <= 4000000);
     bool has_annex = nondet_bool();
-    unsigned cn = 1 + 32 * (1 + nondet_u8() % 128);
+    unsigned depth = nondet_u8();
+    __CPROVER_assume(depth <= 128);
+    unsigned cn = 1 + 32 * depth;
     uint8_t *program = bytes(pn), *stream = bytes(sn), *control = bytes(cn), *annex = bytes(an);
     if (pn) program[0] = regscript_marker_header(nondet_u8());
     control[0] = 0xe9;

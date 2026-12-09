@@ -318,7 +318,7 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
         annex = items[3];
         if (!annex.len || annex.data[0] != 0x50) return false;
     }
-    if (control.len < 33 || control.len > 1 + 128 * 32 || (control.len - 1) % 32 ||
+    if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
         control.data[0] != 0xe9 || !v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,

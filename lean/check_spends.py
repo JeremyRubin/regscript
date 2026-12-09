@@ -1,4 +1,4 @@
-"""Replay the published positive-depth spends against Lean's concrete validator.
+"""Replay the published register spends against Lean's concrete validator.
 
 Run python3 check_spends.py in the lean directory after lake build.
 """

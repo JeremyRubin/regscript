@@ -71,10 +71,12 @@ def sighash (sha : Bytes → Bytes) (tx : Tx) (index : UInt32)
     [if annex.isSome then 3 else 2] ++ current ++ ann ++ single
   return tagged sha "TapSighash" ([0] ++ msg ++ leaf ++ [0] ++ le 4 site)
 
-/-- Successful preparation distinguishes host depth-zero success from leaf execution. -/
-inductive Entry where
-  | depthZero
-  | leaf (context : VM.Context) (program stream : Bytes) (budget : Nat)
+/-- Authenticated register leaf with its witness-funded execution budget. -/
+structure Entry where
+  context : VM.Context
+  program : Bytes
+  stream : Bytes
+  budget : Nat
 
 def witnessSize (items : List Bytes) : Nat :=
   (compact items.length).length +
@@ -100,12 +102,11 @@ def prepare (crypto : Crypto) (tx : Tx) (index : UInt32) (witness : List Bytes) 
   let leaf := leafHash crypto.sha256 program
   let root := merkleRoot crypto.sha256 siblings leaf
   guard (root.length = 32 && input.spent.script == [0x52, 0x20] ++ root)
-  if siblings.isEmpty then return .depthZero
   let [stream] := args | none
   let ctx : VM.Context := {
     sha256 := crypto.sha256, sha1 := crypto.sha1, ripemd160 := crypto.ripemd160
     schnorr := crypto.schnorr, sighash := sighash crypto.sha256 tx index leaf annex
     lockTime := tx.lockTime, sequence := input.sequence, version := tx.version.toNat }
-  return .leaf ctx program stream (571 + size)
+  return ⟨ctx, program, stream, 571 + size⟩
 
 end RegScript.Host

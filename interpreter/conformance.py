@@ -261,8 +261,8 @@ def host_contract_tests(vm):
     from register_policy import PolicyOp
     from register_vm import policy_const, policy_op
 
-    def execute(program, verifier):
-        witness = (Span * 3)(Span.of(b""), Span.of(program), Span.of(b"\xe9" + bytes(32)))
+    def execute(program, verifier, control=b"\xe9" + bytes(32)):
+        witness = (Span * 3)(Span.of(b""), Span.of(program), Span.of(control))
         if vm.store is not None and not verifier.digest:
             verifier.digest = vm.digest or Digest(python_digest)
         return vm.verify(verifier, witness)
@@ -270,16 +270,17 @@ def host_contract_tests(vm):
     class HostContractTests(unittest.TestCase):
         def test_authenticate_precedes_success(self):
             verifier = Verifier()
-            for authenticated in (False, True, False):
-                calls = []
+            for control in (b"\xe9", b"\xe9" + bytes(32)):
+                for authenticated in (False, True, False):
+                    calls = []
 
-                def authenticate(_, program, control, annex):
-                    calls.append(program.bytes())
-                    return authenticated
+                    def authenticate(_, program, path, annex):
+                        calls.append((program.bytes(), path.bytes()))
+                        return authenticated
 
-                verifier.authenticate = Authenticate(authenticate)
-                self.assertEqual(execute(b"\xf0", verifier), authenticated)
-                self.assertEqual(calls, [b"\xf0"])
+                    verifier.authenticate = Authenticate(authenticate)
+                    self.assertEqual(execute(b"\xf0", verifier, control), authenticated)
+                    self.assertEqual(calls, [(b"\xf0", control)])
 
         def test_repeated_verification_with_full_cell_operands(self):
             program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)

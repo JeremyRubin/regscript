@@ -4,7 +4,7 @@ import RegScript.NativeReceipt
 namespace RegScript.Native.Resident
 open Host VM
 
-/-- Positive-depth verifier for the resident fragment. Every returned
+/-- Register verifier for the resident fragment. Every returned
 receipt includes the acceptance bit and both work counters. Outer none
 means that an admitted script calls an unsupported resident handler. -/
 def checkEnvelope (auth : Envelope → Option Context) (witness : List Bytes)
@@ -35,7 +35,7 @@ theorem checkEnvelope_eq (auth : Envelope → Option Context) (witness : List By
       cases env : envelope witness with
       | none => simp [admitEnvelope, cap, env, guard] at input
       | some other =>
-        by_cases path : other.siblings ≠ [] ∧ other.siblings.length % 32 = 0 ∧ other.siblings.length ≤ 4096
+        by_cases path : other.siblings.length % 32 = 0 ∧ other.siblings.length ≤ 4096
         · cases host : auth other <;> simp [admitEnvelope, cap, env, path, host, guard] at input
           rw [input.1]
         · simp [admitEnvelope, cap, env, path, guard, failure] at input
@@ -57,10 +57,10 @@ contract with the same authenticated witness and signing context. -/
 theorem checkInput_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) (lengthAt order : Nat → Nat)
     (payload : Nat → Bytes) (slots : Fin 7 → Bytes) {receipt : Receipt}
     (checked : checkEnvelope (authenticate tx idx) witness lengthAt order payload slots = some receipt) :
-    receipt = Receipt.ofHost (571 + witnessSize witness) (Host.checkInput tx idx witness) :=
+    receipt = Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness) :=
   (checkEnvelope_eq _ _ _ _ _ _ checked).trans (verifyEnvelope_eq ..)
 
-/-- The positive-depth receipt is definitive whenever the admitted, decoded
+/-- The receipt is definitive whenever the admitted, decoded
 program uses resident handlers. Admission failures, malformed programs and
 success markers require no handler proof. -/
 theorem checkInput_of_eligible (tx : Tx) (idx : UInt32) (witness : List Bytes)
@@ -68,7 +68,7 @@ theorem checkInput_of_eligible (tx : Tx) (idx : UInt32) (witness : List Bytes)
     (eligible : ∀ e ctx code, admitEnvelope (authenticate tx idx) witness = some (e, ctx) →
       Wire.scan e.program = .program code → (compileCode code).isSome) :
     checkEnvelope (authenticate tx idx) witness lengthAt order payload slots =
-      some (Receipt.ofHost (571 + witnessSize witness) (Host.checkInput tx idx witness)) := by
+      some (Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness)) := by
   have total : (checkEnvelope (authenticate tx idx) witness lengthAt order payload slots).isSome := by
     unfold checkEnvelope
     cases admitted : admitEnvelope (authenticate tx idx) witness with

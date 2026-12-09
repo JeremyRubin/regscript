@@ -9,7 +9,7 @@ def prefixBytes (flag : UInt8) : Bytes := [0xd0, flag, 0xc0, 0xff, 32]
 def program (flag : UInt8) (literal : Bytes) := prefixBytes flag ++ literal
 def siblings : Bytes := List.replicate 32 0
 def spent := 31
-def remaining := 614
+def remaining (depthOne : Bool) : Nat := if depthOne then 614 else 582
 
 theorem scan_program (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
     scan (program flag literal) = .program [.op 0 0xd0 [flag], .op 2 0xc0 (0xff :: 32 :: literal)] := by
@@ -44,44 +44,51 @@ theorem leaf_iff (ctx : Context) (flag : UInt8) (literal stream : Bytes)
     simp [observe]
     by_cases good : bytes.length = 32 <;> simp [good] <;> grind
 
-private theorem exact_leaf (ctx : Context) (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
-    (evalLeaf ctx (program flag literal) [] 645).map Host.Result.register =
+private theorem exact_leaf (ctx : Context) (flag : UInt8) (literal : Bytes) (width : literal.length = 32)
+    (left : Nat) :
+    evalLeaf ctx (program flag literal) [] (left + spent) =
       if CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal then
-        some (.register (.normal remaining)) else none := by
+        some (.normal left) else none := by
   by_cases ok : CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal
-  · rw [if_pos ok, (leaf_iff ctx flag literal [] width 645 remaining).mpr ⟨ok.1, ok.2, rfl, rfl⟩]
-    rfl
+  · rw [if_pos ok]
+    exact (leaf_iff ctx flag literal [] width _ left).mpr ⟨ok.1, ok.2, rfl, rfl⟩
   · rw [if_neg ok]
-    cases ran : evalLeaf ctx (program flag literal) [] 645 with
+    cases ran : evalLeaf ctx (program flag literal) [] (left + spent) with
     | none => rfl
     | some result =>
       cases result with
-      | marker => exact (evalLeaf_ne_marker_of_program ctx [] 645 (scan_program flag literal width) ran).elim
+      | marker => exact (evalLeaf_ne_marker_of_program ctx [] _ (scan_program flag literal width) ran).elim
       | normal n =>
-        have matchBytes := (leaf_iff ctx flag literal [] width 645 n).mp ran
+        have matchBytes := (leaf_iff ctx flag literal [] width _ n).mp ran
         exact (ok ⟨matchBytes.1, matchBytes.2.1⟩).elim
 
-private theorem envelope_size (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
-    Host.witnessSize (Host.leafWitness (program flag literal) [] siblings none) = 74 := by
+private theorem envelope_size (flag : UInt8) (literal : Bytes) (width : literal.length = 32)
+    (depthOne : Bool) :
+    Host.witnessSize (Host.leafWitness (program flag literal) [] (if depthOne then siblings else []) none) =
+      (if depthOne then 74 else 42) := by
   have len : (program flag literal).length = 37 := by simp [program, prefixBytes, width]
-  change 1 + (1 + ((Host.compact (program flag literal).length).length + (program flag literal).length + 34)) = 74
-  rw [len]
-  decide
+  cases depthOne
+  · change 1 + (1 + ((Host.compact (program flag literal).length).length + (program flag literal).length + 2)) = 42
+    rw [len]
+    decide
+  · change 1 + (1 + ((Host.compact (program flag literal).length).length + (program flag literal).length + 34)) = 74
+    rw [len]
+    decide
 
-/-- The three-item depth-one envelope fixes the budget at 645. A match
-at the transaction's initial signing site publishes the exact receipt. -/
+/-- Depth zero and depth one both execute the SIGHASH check. The extra
+sibling funds 32 additional work units. -/
 theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (flag : UInt8)
-    (literal : Bytes) (width : literal.length = 32)
+    (literal : Bytes) (width : literal.length = 32) (depthOne : Bool)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (hc : input.spent.script = [0x52,0x20] ++ Host.merkleRoot Hash.sha256 siblings
+    (hc : input.spent.script = [0x52,0x20] ++ Host.merkleRoot Hash.sha256 (if depthOne then siblings else [])
       (Host.leafHash Hash.sha256 (program flag literal))) :
     let ctx := Host.leafContext tx input idx (program flag literal) none
-    Host.checkInput tx idx (Host.leafWitness (program flag literal) [] siblings none) =
+    Host.checkInput tx idx (Host.leafWitness (program flag literal) [] (if depthOne then siblings else []) none) =
       if CCrypto.sighashSlot flag < 7 ∧ ctx.sighash 0xffffffff flag = some literal then
-        some (.register (.normal remaining)) else none := by
+        some (.normal (remaining depthOne)) else none := by
   dsimp only
-  rw [Host.checkInput_eq_leaf tx idx input _ [] siblings none hi (by decide) hc]
-  rw [envelope_size flag literal width, if_pos (by decide)]
-  exact exact_leaf _ flag literal width
+  rw [Host.checkInput_eq_leaf tx idx input _ [] _ none hi (by cases depthOne <;> decide) hc,
+    envelope_size flag literal width depthOne]
+  cases depthOne <;> exact exact_leaf _ flag literal width _
 
 end RegScript.Native.SighashReceipt

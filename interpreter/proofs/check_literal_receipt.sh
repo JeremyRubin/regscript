@@ -24,16 +24,20 @@ case "$mode" in
     *) echo "Usage: $0 [--other-lengths]" >&2; exit 2 ;;
 esac
 
-cbmc --64 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
-    --unwinding-assertions --slice-formula --drop-unused-functions --dimacs \
-    --outfile "$out/formula.cnf" "$@"
+# A fixed physical length in each refutation lets CBMC simplify the work budget.
+for depth in 0 1; do
+    echo "Checking literal receipt at depth $depth"
+    cbmc -DLITERAL_DEPTH_ONE="$depth" --64 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
+        --unwinding-assertions --slice-formula --drop-unused-functions --dimacs \
+        --outfile "$out/formula.cnf" "$@"
 
-solver="$(lean --print-prefix)/bin/cadical"
-status=0
-"$solver" -q --lrat --no-binary "$out/formula.cnf" "$out/proof.lrat" > "$out/solver.log" || status=$?
-if [ "$status" -ne 20 ]; then
-    echo "Expected an UNSAT certificate, solver exit $status" >&2
-    exit 1
-fi
-python3 ../interpreter/proofs/rup_to_lean.py "$out/formula.cnf" "$out/proof.lrat" "$out/Refutation.lean"
-lake env lean "$out/Refutation.lean"
+    solver="$(lean --print-prefix)/bin/cadical"
+    status=0
+    "$solver" -q --lrat --no-binary "$out/formula.cnf" "$out/proof.lrat" > "$out/solver.log" || status=$?
+    if [ "$status" -ne 20 ]; then
+        echo "Expected an UNSAT certificate, solver exit $status" >&2
+        exit 1
+    fi
+    python3 ../interpreter/proofs/rup_to_lean.py "$out/formula.cnf" "$out/proof.lrat" "$out/Refutation.lean"
+    lake env lean "$out/Refutation.lean"
+done

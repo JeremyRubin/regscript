@@ -17,16 +17,6 @@ def Receipt.ofLeaf (budget : Nat) : Option VM.Result → Receipt
   | some .marker => ⟨true, 0, budget⟩
   | some (.normal remaining) => ⟨true, budget - remaining, remaining⟩
 
-/-- The native entry point handles positive-depth leaves. A depth-zero host
-success belongs to the calling transaction verifier. -/
-def Receipt.ofHost (budget : Nat) : Option Host.Result → Receipt
-  | some (.register r) => .ofLeaf budget (some r)
-  | _ => .ofLeaf budget none
-
-private theorem Receipt.register (budget : Nat) (r : Option VM.Result) :
-    ofHost budget (r.bind (fun v => some (.register v))) = ofLeaf budget r := by
-  cases r <;> rfl
-
 structure Envelope where
   stream : Bytes
   program : Bytes
@@ -58,12 +48,12 @@ theorem envelope_eq_some {witness : List Bytes} {e : Envelope} :
   · rintro rfl
     exact envelope_items e
 
-/-- Positive-depth witness admission shared by both native evaluators. -/
+/-- Witness admission shared by both native evaluators. -/
 def admitEnvelope (auth : Envelope → Option VM.Context) (witness : List Bytes) :
     Option (Envelope × VM.Context) := do
   guard (witnessSize witness ≤ 4000000)
   let e ← envelope witness
-  guard (e.siblings ≠ [] ∧ e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
+  guard (e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
   return (e, ← auth e)
 
 /-- Work receipt for the absolute-cursor evaluator and its bound host context. -/
@@ -85,7 +75,7 @@ def authenticate (tx : Tx) (idx : UInt32) (e : Envelope) : Option VM.Context := 
 envelope, including missing inputs, depth zero and incorrect commitments. -/
 theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
     verifyEnvelope (authenticate tx idx) e.items =
-      Receipt.ofHost (571 + witnessSize e.items) (Host.checkInput tx idx e.items) := by
+      Receipt.ofLeaf (571 + witnessSize e.items) (Host.checkInput tx idx e.items) := by
   have native_eq (cap : witnessSize e.items ≤ 4000000) (ctx : VM.Context) (stream : Bytes) (budget : Nat) :
       Execute.evalLeaf ctx e.program stream budget = VM.evalLeaf ctx e.program stream budget :=
     Execute.evalLeaf_eq _ _ _ _ (Nat.le_trans e.program_le_size cap)
@@ -94,7 +84,7 @@ theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
   cases hi : tx.inputs[idx.toNat]? with
   | none =>
     cases payload <;> simp [authenticate, Host.checkInput, validate, prepare, hi, guard,
-      Receipt.ofHost, Envelope.items, leafWitness]
+      Envelope.items, leafWitness]
     all_goals split <;> simp [failure]
   | some input =>
     have root := Host.merkleRoot_leaf_length path p
@@ -108,15 +98,12 @@ theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
     case' pos.some ann | neg.some ann =>
       by_cases funded : witnessSize [s, p, 0xe9 :: path, 0x50 :: ann] ≤ 4000000
     all_goals
-      by_cases empty : path = [] <;>
       by_cases depth : path.length % 32 = 0 ∧ path.length ≤ 4096 <;>
-      first
-        | subst path; simp [funded, failure] <;> rfl
-        | simp [funded, empty, depth, failure, Receipt.register, native_eq] <;> rfl
+        simp [funded, depth, failure, native_eq] <;> rfl
 
 private theorem items_of_leaf (tx : Tx) (idx : UInt32) (witness : List Bytes)
     (ctx : VM.Context) (p s : Bytes) (n : Nat)
-    (h : prepare crypto tx idx witness = some (.leaf ctx p s n)) :
+    (h : prepare crypto tx idx witness = some ⟨ctx, p, s, n⟩) :
     ∃ path payload, witness = leafWitness p s path payload := by
   unfold prepare at h
   cases hi : tx.inputs[idx.toNat]? <;> simp only [hi, bind, Option.bind_none, Option.bind_some] at h
@@ -142,7 +129,6 @@ private theorem items_of_leaf (tx : Tx) (idx : UInt32) (witness : List Bytes)
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       split at h <;> try (cases h; done)
-      split at h <;> try (cases h; done)
       cases h
     · obtain ⟨path, he⟩ : ∃ path, last :: rest = [0xe9 :: path, p, s] := ⟨_, by assumption⟩
       rw [he] at hr
@@ -153,7 +139,7 @@ private theorem items_of_leaf (tx : Tx) (idx : UInt32) (witness : List Bytes)
 native interface contract against the public transaction validator. -/
 theorem verifyEnvelope_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) :
     verifyEnvelope (authenticate tx idx) witness =
-      Receipt.ofHost (571 + witnessSize witness) (Host.checkInput tx idx witness) := by
+      Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness) := by
   cases decoded : envelope witness with
   | some e =>
     rw [envelope_eq_some.mp decoded]
@@ -167,12 +153,19 @@ theorem verifyEnvelope_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) :
     cases h : prepare crypto tx idx witness with
     | none => rfl
     | some entry =>
-      cases entry with
-      | depthZero => rfl
-      | leaf ctx p s n =>
-        obtain ⟨path, payload, hw⟩ := items_of_leaf tx idx witness ctx p s n h
-        have good := (envelope_eq_some (e := ⟨s, p, path, payload⟩)).mpr hw
-        rw [decoded] at good
-        contradiction
+      obtain ⟨ctx, p, s, n⟩ := entry
+      obtain ⟨path, payload, hw⟩ := items_of_leaf tx idx witness ctx p s n h
+      have good := (envelope_eq_some (e := ⟨s, p, path, payload⟩)).mpr hw
+      rw [decoded] at good
+      contradiction
+
+/-- Equality of the public acceptance bits for every witness, including
+single-leaf spends whose path contains no siblings. -/
+theorem verifyEnvelope_accepts (tx : Tx) (idx : UInt32) (witness : List Bytes) :
+    (verifyEnvelope (authenticate tx idx) witness).accepted = (Host.checkInput tx idx witness).isSome := by
+  rw [verifyEnvelope_eq]
+  cases Host.checkInput tx idx witness with
+  | none => rfl
+  | some result => cases result <;> rfl
 
 end RegScript.Native

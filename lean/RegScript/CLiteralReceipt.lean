@@ -31,38 +31,44 @@ theorem leaf_iff (ctx : Context) (x y : UInt8) (stream : Bytes) (work remaining 
         Machine.source, finish, units, Nat.sub_sub]
       grind
 
-/-- Positive-depth receipt oracle linked into the verification condition
-for the handwritten C verifier. Zero denotes rejection. -/
+/-- Public receipt oracle for the handwritten verifier at depths zero and one.
+The additional sibling contributes 32 bytes of witness funding. -/
 @[export regscript_literal_remaining]
-def receipt (len : UInt64) (x y a b : UInt8) : UInt32 :=
-  if len == 2 && a == x && b == y then 614 else 0
+def receipt (len : UInt64) (x y a b : UInt8) (depthOne : Bool) : UInt32 :=
+  if len == 2 && a == x && b == y then (if depthOne then 614 else 582) else 0
 
 def siblings : Bytes := List.replicate 32 0
 
 /-- Authenticate the seven-byte template for any representable stream length.
 The scalar oracle needs the two witness bytes only when the length is two. -/
 theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
-    (x y a b : UInt8) (stream : Bytes) (len : UInt64)
+    (x y a b : UInt8) (stream : Bytes) (len : UInt64) (depthOne : Bool)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (hc : input.spent.script = [0x52, 0x20] ++ Host.merkleRoot Hash.sha256 siblings
+    (hc : input.spent.script = [0x52, 0x20] ++ Host.merkleRoot Hash.sha256 (if depthOne then siblings else [])
       (Host.leafHash Hash.sha256 (program x y)))
     (hl : len.toNat = stream.length) (hb : len = 2 → stream = [a,b]) :
-    Host.checkInput tx idx (Host.leafWitness (program x y) stream siblings none) =
-      if receipt len x y a b = 0 then none
-      else some (.register (.normal (receipt len x y a b).toNat)) := by
-  rw [Host.checkInput_eq_leaf tx idx input (program x y) stream siblings none hi (by decide) hc]
+    Host.checkInput tx idx (Host.leafWitness (program x y) stream (if depthOne then siblings else []) none) =
+      if receipt len x y a b depthOne = 0 then none
+      else some (.normal (receipt len x y a b depthOne).toNat) := by
+  rw [Host.checkInput_eq_leaf tx idx input (program x y) stream (if depthOne then siblings else [])
+    none hi (by cases depthOne <;> decide) hc]
   let ctx := Host.leafContext tx input idx (program x y) none
   by_cases matchWitness : len = 2 ∧ a = x ∧ b = y
   · obtain ⟨rfl, rfl, rfl⟩ := matchWitness
     obtain rfl := hb rfl
-    change (evalLeaf ctx (program a b) [a,b] 617).map Host.Result.register = _
-    rw [(leaf_iff ctx a b [a,b] 617 614).mpr ⟨rfl, rfl⟩]
-    simp [receipt]
-  · have wrong : receipt len x y a b = 0 := by
-      simpa [receipt, and_assoc] using matchWitness
+    simp only [receipt, BEq.rfl, Bool.and_self, ↓reduceIte]
+    cases depthOne
+    · change evalLeaf ctx (program a b) [a,b] 585 = some (.normal 582)
+      exact (leaf_iff ..).mpr ⟨rfl, rfl⟩
+    · change evalLeaf ctx (program a b) [a,b] 617 = some (.normal 614)
+      exact (leaf_iff ..).mpr ⟨rfl, rfl⟩
+  · have wrong : receipt len x y a b depthOne = 0 := by
+      cases depthOne <;> simpa [receipt, and_assoc] using matchWitness
     rw [if_pos wrong]
-    split
-    · cases h : evalLeaf _ _ _ _ with
+    by_cases cap : Host.witnessSize (Host.leafWitness (program x y) stream
+        (if depthOne then siblings else []) none) ≤ 4000000
+    · rw [if_pos cap]
+      cases h : evalLeaf _ _ _ _ with
       | none => rfl
       | some result =>
         cases result with
@@ -74,6 +80,6 @@ theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
             simpa [bytes] using hl
           have ab := (hb eqLen).symm.trans bytes
           exact (matchWitness ⟨eqLen, by simpa using ab⟩).elim
-    · rfl
+    · rw [if_neg cap]
 
 end RegScript.Native.LiteralReceipt

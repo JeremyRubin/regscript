@@ -56,26 +56,26 @@ namespace RegScript.Host
 open Examples
 
 /-- Exact result of validating the ordinal loop on an authenticated
-positive-depth input. The witness funds every matching stream for every
+register input. The witness funds every matching stream for every
 encodable count. An oversized annex or invalid count can still reject. -/
 theorem ordinalProgram_input (tx : Tx) (idx : UInt32) (input : Input)
     (count : UInt8) (stream siblings : Bytes) (payload : Option Bytes)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (hd : siblings ≠ [] ∧ siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
+    (hd : siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
     (hc : input.spent.script = [0x52,0x20] ++
       merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 (ordinalProgram count))) :
     let witness := leafWitness (ordinalProgram count) stream siblings payload
     let size := witnessSize witness
     checkInput tx idx witness =
       if size ≤ 4000000 ∧ 2 ≤ count.toNat ∧ stream = (List.range count.toNat).map UInt8.ofNat
-      then some (.register (.normal (571 + size - (2 + 3 * count.toNat))))
+      then some (.normal (571 + size - (2 + 3 * count.toNat)))
       else none := by
   let program := ordinalProgram count
   let size := witnessSize (leafWitness program stream siblings payload)
   let ctx := leafContext tx input idx program payload
   change checkInput tx idx (leafWitness program stream siblings payload) = _
   rw [checkInput_eq_leaf tx idx input program stream siblings payload hi hd hc]
-  change (if size ≤ 4000000 then (VM.evalLeaf ctx program stream (571 + size)).map Result.register
+  change (if size ≤ 4000000 then (VM.evalLeaf ctx program stream (571 + size))
     else none) = _
   by_cases small : size ≤ 4000000
   · rw [if_pos small]
@@ -91,7 +91,6 @@ theorem ordinalProgram_input (tx : Tx) (idx : UInt32) (input : Input)
         (571 + size - (2 + 3 * count.toNat))).mpr ⟨good.1, good.2, by omega⟩
       change VM.evalLeaf ctx program stream (571 + size) = _ at run
       rw [run, if_pos ⟨small, good⟩]
-      rfl
     · rw [if_neg (fun h => good h.2)]
       have noMarker := VM.evalLeaf_ne_marker_of_program ctx stream (571 + size)
         (scan_ordinalProgram count)
@@ -110,13 +109,13 @@ exact cost of eight units including the loop overhead. -/
 theorem ordinals_input (tx : Tx) (idx : UInt32) (input : Input)
     (stream siblings : Bytes) (payload : Option Bytes)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (hd : siblings ≠ [] ∧ siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
+    (hd : siblings.length % 32 = 0 ∧ siblings.length ≤ 4096)
     (hc : input.spent.script = [0x52,0x20] ++
       merkleRoot Hash.sha256 siblings (leafHash Hash.sha256 ordinals)) :
     let witness := leafWitness ordinals stream siblings payload
     checkInput tx idx witness =
       if witnessSize witness ≤ 4000000 ∧ stream = [0,1]
-      then some (.register (.normal (563 + witnessSize witness)))
+      then some (.normal (563 + witnessSize witness))
       else none := by
   have run := ordinalProgram_input tx idx input 2 stream siblings payload hi hd hc
   have funds (n : Nat) : 571 + n - 8 = 563 + n := by omega

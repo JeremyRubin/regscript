@@ -53,7 +53,7 @@ private def tx : Tx := {
 private def spend (sig controlBlock : Bytes) :=
   Host.checkInput tx 0 [key ++ sig, signedProgram, controlBlock, annex]
 
-#guard spend signature control == some (.register (.normal 661))
+#guard spend signature control == some (.normal 661)
 #guard (spend (signature.set 0 (signature[0]! ^^^ 1)) control).isNone
 #guard (spend signature (control.set 1 (control[1]! ^^^ 1))).isNone
 

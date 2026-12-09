@@ -37,20 +37,18 @@ execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
 
 ### Entry and exit
 
-Apply the P2MR witness and Merkle commitment rules. For the positive-depth
-script-path spends specified here the witness elements, in order, are
-one **witness stream**, the **program**, the **control block**, and an
-optional **annex**. The control block has a one-byte header followed by 1
-through 128 sibling hashes of 32 bytes each. The header is `V_REGISTER | 1`
-(`0xe9` in the vectors). The TapLeaf hash commits to the leaf version,
-the CompactSize length of the program and the exact program bytes.
-Authenticate the leaf against the spent output before executing any
-instruction. Under the BIP 360 text in this repository, an authenticated
-depth-zero path succeeds before leaf execution. A wallet depending on
-register validation must use a positive-depth path. The separate
-delegation draft assumes a change to the host's depth-zero rule and
-uses a tapscript source in its depth-zero example. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
-[Delegation applicability](scoped-authorization-delegation.md#applicability)
+This draft assumes the depth-zero execution rule proposed in BIP 360 PR
+2388. At every path depth, authenticate the selected leaf against the
+spent output and apply its leaf-version rules. At depth zero the Merkle
+root is the TapLeaf hash itself. [Proposed BIP 360 change](https://github.com/bitcoin/bips/pull/2388)
+
+For a register leaf the witness elements, in order, are one **witness
+stream**, the **program**, the **control block**, and an optional **annex**.
+The control block has a one-byte header followed by 0 through 128 sibling
+hashes of 32 bytes each. The header is `V_REGISTER | 1` (`0xe9` in the
+vectors), so a depth-zero control block is exactly `e9`. The TapLeaf hash
+commits to the leaf version, the CompactSize length of the program and
+the exact program bytes.
 
 After annex removal, the witness must contain exactly three elements.
 An empty stream is serialized with a zero length byte. A cursor starts
@@ -77,7 +75,10 @@ During execution, a failed check, stack underflow, invalid operand or
 unaffordable work charge fails the input. At normal exit
 the stream must be exhausted and both stacks empty. Named registers
 may retain any value. An empty program with an empty stream therefore succeeds
-after commitment authentication. A program that requires a computed
+after commitment authentication. At depth zero this witness serializes as
+`03 00 00 01 e9`, spends zero work units and leaves 576. A depth-zero leaf
+committing to `00 01` (`READ r0 1`) fails on an empty stream.
+A program that requires a computed
 authorization predicate must enforce it, for example with `VERIFY`.
 
 ### Encoding and operands
@@ -632,7 +633,7 @@ aggregates from the caller.
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
-These scan vectors assume an authenticated positive-depth leaf and one empty stream item.
+These scan vectors assume an authenticated register leaf and one empty stream item.
 
 | Program bytes (hex) | Result |
 | --- | --- |

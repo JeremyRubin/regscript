@@ -96,7 +96,7 @@ int main(void)
     const bool eligible = has_workspace && has_verifier && has_auth && has_items &&
         (count == 3 || count == 4) && initial_work && valid_pointers &&
         (!has_annex || (annex.len && annex.data[0] == 0x50)) &&
-        path.len >= 33 && path.len <= 4097 && path.len % 32 == 1 && path.data[0] == 0xe9;
+        path.len && path.len <= 4097 && (path.len - 1) % 32 == 0 && path.data[0] == 0xe9;
 
     __CPROVER_havoc_object(&workspace);
     verifier.user = &witness;

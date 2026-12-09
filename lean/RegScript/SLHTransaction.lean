@@ -22,14 +22,14 @@ structure SLHMessageTrace (tx : Tx) (idx : UInt32) (k stream siblings : Bytes)
     mid.registers 8 = SLH128s.messageDigest (stream.take 16) ((stream.drop 64).take 64)
       ((stream.drop 128).take 16) msg
 
-/-- Every successful positive-depth spend of the 199-byte template feeds
+/-- Every successful register spend of the 199-byte template feeds
 exactly one concrete SIGHASH_DEFAULT message into both stages of H_msg. -/
 theorem slhInput_unique_message {tx : Tx} {idx : UInt32} {k stream siblings : Bytes}
-    {payload : Option Bytes} (hk : k.length = 32) (positive : siblings ≠ [])
+    {payload : Option Bytes} (hk : k.length = 32)
     (accepted : (checkInput tx idx (leafWitness (SLH.program k) stream siblings payload)).isSome) :
     ∃ msg, SLHMessageTrace tx idx k stream siblings payload msg ∧
       ∀ other, SLHMessageTrace tx idx k stream siblings payload other → other = msg := by
-  obtain ⟨input, hi, ran⟩ := eval_of_checkInput positive accepted
+  obtain ⟨input, hi, ran⟩ := eval_of_checkInput accepted
   obtain ⟨msg, mid, lookup, size, steps, r7, r1, r8⟩ :=
     SLH.accepted_messageDigest (leafContext tx input idx (SLH.program k) payload) k stream hk _ ran
   have trace : SLHMessageTrace tx idx k stream siblings payload msg :=

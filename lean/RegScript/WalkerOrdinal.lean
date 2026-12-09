@@ -13,7 +13,7 @@ theorem ordinalReceipt (tx : Tx) (idx : UInt32) (input : Input) (stream : Bytes)
     (hc : input.spent.script = [0x52, 0x20] ++ merkleRoot Hash.sha256 (List.replicate 32 0)
       (leafHash Hash.sha256 ordinals)) :
     checkInput tx idx [stream, ordinals, COrdinals.controlBlock] =
-      if stream = [0, 1] then some (.register (.normal 609)) else none := by
+      if stream = [0, 1] then some (.normal 609) else none := by
   rw [checkInput_eq]
   change Host.checkInput tx idx (leafWitness ordinals stream (List.replicate 32 0) none) = _
   rw [Host.ordinals_input tx idx input stream (List.replicate 32 0) none hi (by decide) hc]

@@ -58,9 +58,9 @@ private def readCase : IO Case := do
     | _ => throw (IO.userError "expected normal or reject")
   let witness := [stream, program, control] ++ (if annex.isEmpty then [] else [annex])
   let size := Host.witnessSize witness
-  unless control.head? == some 0xe9 && control.length ≥ 33 && control.length ≤ 4097 &&
+  unless control.head? == some 0xe9 && control.length ≤ 4097 &&
       (control.length - 1) % 32 == 0 && (annex.isEmpty || annex.head? == some 0x50) &&
-      size ≤ 4000000 do throw (IO.userError "expected a positive-depth register leaf witness")
+      size ≤ 4000000 do throw (IO.userError "expected a register leaf witness")
   let context : VM.Context := {
     sha256 := Host.crypto.sha256, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
     schnorr := Host.crypto.schnorr, version := version.toNat, lockTime, sequence

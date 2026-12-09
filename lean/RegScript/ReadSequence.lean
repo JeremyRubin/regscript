@@ -156,20 +156,20 @@ theorem remaining_eq_leaf (rs : List Read) (ctx : Context) (stream : Bytes) (lef
       have ⟨pos, len, bal⟩ := (remaining_iff rs left work out).mp run
       exact False.elim (bad ⟨pos, length.symm.trans len, by omega⟩)
 
-/-- For every authenticated positive-depth path, the serialized program
+/-- For every authenticated path, the serialized program
 alone funds every READ dispatch. The witness must have exactly the requested
 total length, including on the empty script. -/
 theorem checkInput_eq (rs : List Read) (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
     (stream path : Bytes) (payload : Option Bytes)
     (hi : tx.inputs[idx.toNat]? = some input)
-    (depth : path ≠ [] ∧ path.length % 32 = 0 ∧ path.length ≤ 4096)
+    (depth : path.length % 32 = 0 ∧ path.length ≤ 4096)
     (commitment : input.spent.script = [0x52, 0x20] ++ Host.merkleRoot Hash.sha256 path
       (Host.leafHash Hash.sha256 (wire rs))) :
     let witness := Host.leafWitness (wire rs) stream path payload
     let size := Host.witnessSize witness
     Host.checkInput tx idx witness =
       if size ≤ 4000000 ∧ rs.all (fun r => r.count != 0) ∧ stream.length = byteCount rs
-      then some (.register (.normal (571 + size - rs.length))) else none := by
+      then some (.normal (571 + size - rs.length)) else none := by
   dsimp only
   rw [Host.checkInput_eq_leaf tx idx input _ _ _ _ hi depth commitment]
   let size := Host.witnessSize (Host.leafWitness (wire rs) stream path payload)
@@ -182,9 +182,7 @@ theorem checkInput_eq (rs : List Read) (tx : Host.Tx) (idx : UInt32) (input : Ho
   · rw [if_pos cap, eval_eq]
     by_cases good : rs.all (fun r => r.count != 0) ∧ stream.length = byteCount rs
     · rw [if_pos ⟨good.1, good.2, funded⟩, if_pos ⟨cap, good⟩]
-      rfl
     · rw [if_neg (fun h => good ⟨h.1, h.2.1⟩), if_neg (fun h => good h.2)]
-      rfl
   · rw [if_neg cap, if_neg (fun h => cap h.1)]
 
 end RegScript.Native.ReadSequence

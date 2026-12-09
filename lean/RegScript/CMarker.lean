@@ -34,7 +34,7 @@ def prefixRemaining (budget : UInt32) (admitted emptyProgram emptyStream : Bool)
 theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work : UInt32)
     (funding : work.toNat = if Host.witnessSize e.items ≤ 4000000 then
       571 + Host.witnessSize e.items else 0)
-    (depth : e.siblings ≠ [] ∧ e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
+    (depth : e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
     (program : e.program = [] ∨ ∃ choice tail, e.program = markerHeader choice :: tail) :
     verifyEnvelope auth e.items =
       let remaining := prefixRemaining work (auth e).isSome e.program.isEmpty e.stream.isEmpty

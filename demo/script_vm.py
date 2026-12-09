@@ -40,6 +40,14 @@ LOCAL_GET, LOCAL_SET, WREAD = 0xCC, 0xCD, 0xCE
 VECTOR_LEAF, VECTORIZE = 0xDE, 0xCF
 VECTOR_KERNELS = (DEMO_OPCODES["SHA256V_CHAIN"], DEMO_OPCODES["SHA256V"])
 PAGE_PRICED_STACK_LEAF = 0xE0
+STACK_LEAF_VERSION = 0xE8
+
+
+def valid_control_size(size: int, leaf_version: int) -> bool:
+    # The archived compressed and hybrid trials require a sibling. Tapscript
+    # and the proposed Register Script use the P2MR rules of bitcoin/bips#2388.
+    minimum = 1 if leaf_version in (0xC0, STACK_LEAF_VERSION) else 33
+    return minimum <= size <= 4097 and size % 32 == 1
 
 
 def _active_opcodes(version: int) -> frozenset[int]:
@@ -276,8 +284,8 @@ class SighashContext:
         )
 
     def authenticate_leaf(self, program: bytes, control: bytes) -> bytes:
-        """Authenticate an experimental depth-one-or-deeper P2MR leaf."""
-        if not 33 <= len(control) <= 4097 or len(control) % 32 != 1:
+        """Authenticate the selected leaf against the spent P2MR output."""
+        if not valid_control_size(len(control), self.leaf_version):
             raise ScriptFailure("invalid P2MR control block")
         if control[0] != (self.leaf_version | 1):
             raise ScriptFailure("invalid P2MR leaf version")

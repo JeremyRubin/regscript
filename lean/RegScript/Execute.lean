@@ -75,17 +75,10 @@ end RegScript.VM
 
 namespace RegScript.Host
 
-inductive Result where
-  | depthZero
-  | register (result : VM.Result)
-  deriving DecidableEq, Repr
-
 /-- Validate one P2MR register input given the spending transaction and its spent outputs. -/
 def validate (crypto : Crypto) (tx : Tx) (index : UInt32) (witness : List Bytes) :
-    Option Result := do
-  match ← prepare crypto tx index witness with
-  | .depthZero => return .depthZero
-  | .leaf ctx program stream budget =>
-    return .register (← VM.evalLeaf ctx program stream budget)
+    Option VM.Result := do
+  let leaf ← prepare crypto tx index witness
+  VM.evalLeaf leaf.context leaf.program leaf.stream leaf.budget
 
 end RegScript.Host

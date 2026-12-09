@@ -70,7 +70,7 @@ void rs_workspace_destroy(RsWorkspace *); /* Accepts NULL. */
  * callbacks report operational failures through their own context. */
 RsWorkspaceError rs_workspace_error(const RsWorkspace *);
 
-/* Execute the positive-depth V_REGISTER rules on a parsed input witness in wire
+/* Execute the V_REGISTER rules on a parsed input witness in wire
  * order. Its bytes must stay immutable throughout this call. Workspace and
  * result must be disjoint from each other, the verifier, and all input storage.
  * Pass NULL result to omit counters. A failed execution leaves zero counters. */
