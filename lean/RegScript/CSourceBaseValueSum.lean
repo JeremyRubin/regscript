@@ -15,13 +15,14 @@ private def uintLines (width shift : Nat) := [
 private def uintBody : {p : Nat × Nat // (cHandlerLines! "values.c" "write_uint") = uintLines p.1 p.2} :=
   ⟨(8,8), by decide +kernel⟩
 
-private def uintLoop (shift : UInt64) : Nat → UInt64 → UInt64 × Bytes
+/-- Serialize the low bytes from right to left and return the unconsumed word. -/
+def uintLoop (shift : UInt64) : Nat → UInt64 → UInt64 × Bytes
   | 0, v => (v, [])
   | i+1, v =>
     let (rest, bytes) := uintLoop shift i (v >>> shift)
     (rest, bytes ++ [v.toUInt8])
 
-private theorem uintLoop_eq (width : Nat) (v : UInt64) :
+theorem uintLoop_eq (width : Nat) (v : UInt64) :
     (uintLoop 8 width v).1.toNat = v.toNat / 256^width ∧
     (uintLoop 8 width v).2 = bigEndian v.toNat width := by
   induction width generalizing v with
