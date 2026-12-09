@@ -1,4 +1,4 @@
-import RegScript.NativeReceipt
+import RegScript.CSourceProgramReceipt
 
 namespace RegScript.CSource.ProgramReceipt.Demo
 open VM Native
@@ -43,5 +43,16 @@ theorem transaction (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
   rw [if_pos cap, work, eval _ matched] at h
   rw [h, work]
   cases matched <;> rfl
+
+/-- The public source-linked verifier returns the same two concrete receipts
+as the handwritten rs_verify regression on either supported word size. -/
+theorem verify (r : MixedReceipt.Resources σ) (scratch : Verify.Scratch) (bits : Nat)
+    (abi : bits = 32 ∨ bits = 64) (resident : Dest.Resident r.layout r.memory)
+    (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
+    (present : tx.inputs[idx.toNat]? = some input)
+    (commitment : input.spent.script = [0x52,0x20] ++ Host.leafHash Hash.sha256 program)
+    (matched : Bool) : verifyInput r scratch bits tx idx (witness matched) = receipt matched := by
+  rw [verifier_eq r scratch bits abi resident]
+  exact transaction tx idx input present commitment matched
 
 end RegScript.CSource.ProgramReceipt.Demo
