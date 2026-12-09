@@ -20,7 +20,7 @@ structure Resources (σ : Type) where
 private def Resources.decoder (_ : Resources σ) : Decoder σ :=
   fun _ _ n => List.replicate n 0
 
-private def env (r : Resources σ) (ctx : Context) (program stream : Bytes) : Env σ :=
+def env (r : Resources σ) (ctx : Context) (program stream : Bytes) : Env σ :=
   ⟨r.providers, r.decoder, by simp [Operand.Sized, Resources.decoder], fun _ _ _ => none, r.abi, r.layout, program, stream, r.host ctx, ctx, {}⟩
 
 private def cells (r : Resources σ) : Dest.State σ :=
@@ -29,7 +29,7 @@ private def cells (r : Resources σ) : Dest.State σ :=
 
 private def window (b : Bytes) : Reader := ⟨⟨some 0, b.length⟩, 0⟩
 
-private def initial (r : Resources σ) (program stream : Bytes) (budget : UInt32) : MixedExec.State σ :=
+def initial (r : Resources σ) (program stream : Bytes) (budget : UInt32) : MixedExec.State σ :=
   ⟨⟨{window program with pos := (Driver.startWalk program r.scratch).position.toNat},
     window stream, cells r⟩, ⟨0, budget⟩, ⟨0xffffffff, 0, r.digests⟩⟩
 
@@ -45,7 +45,7 @@ private theorem observe_initial (r : Resources σ) :
 private theorem window_live (b : Bytes) (max : Nat) (bounded : b.length ≤ max) :
     (window b).Live b max := ⟨by simp [window], bounded, by simp [window], by simp [window]⟩
 
-private theorem start_ok (r : Resources σ) (ctx : Context) (program stream : Bytes) (budget : UInt32)
+theorem start_ok (r : Resources σ) (ctx : Context) (program stream : Bytes) (budget : UInt32)
     (res : Dest.Resident r.layout r.memory) (codeSize : program.length ≤ 4000000)
     (streamSize : stream.length ≤ 4000000) :
     Valid (env r ctx program stream) (initial r program stream budget) 4000000 budget.toNat := by
@@ -55,7 +55,7 @@ private theorem start_ok (r : Resources σ) (ctx : Context) (program stream : By
   refine ⟨window_live program _ codeSize, window_live stream _ streamSize, ⟨[], inv⟩,
     ⟨res.width, res.slots, res.backing⟩, Nat.zero_add _, DigestCache.empty_agrees 0xffffffff (fun i => (r.digests i).val) ctx⟩
 
-private theorem start_view (r : Resources σ) (ctx : Context) (program stream : Bytes) (budget : UInt32) :
+theorem start_view (r : Resources σ) (ctx : Context) (program stream : Bytes) (budget : UInt32) :
     view (env r ctx program stream) (initial r program stream budget) =
       ({ stream, work := budget.toNat } : Machine) := by
   simp only [view, BaseExec.machine, initial, env]
@@ -65,11 +65,11 @@ private theorem start_view (r : Resources σ) (ctx : Context) (program stream : 
 /-- The original witness span and its absolute cursor are retained in the
 native observation. The register/stack payload, cache and both counter
 words are read from the physical machine after execution. -/
-private def native (e : Env σ) (s : MixedExec.State σ) : Resident :=
+def native (e : Env σ) (s : MixedExec.State σ) : Resident :=
   ⟨Dest.observe e.d e.layout s.cells, (e.witness.drop (s.stream.data.getD 0)).take s.stream.len,
    s.stream.pos, s.work.spent.toNat, s.work.remaining.toNat, s.cache.view, e.vm.curve⟩
 
-private theorem native_valid (e : Env σ) (s : MixedExec.State σ) {max : Nat} (budget : UInt32)
+theorem native_valid (e : Env σ) (s : MixedExec.State σ) {max : Nat} (budget : UInt32)
     (h : Valid e s max budget.toNat) : (native e s).Valid e.ctx budget := by
   obtain ⟨_, stream, owned, _, exactWork, digests⟩ := h
   have capacity := stream.backing
@@ -78,7 +78,7 @@ private theorem native_valid (e : Env σ) (s : MixedExec.State σ) {max : Nat} (
   simp only [native, List.length_take, List.length_drop]
   omega
 
-private theorem native_view (e : Env σ) (s : MixedExec.State σ) :
+theorem native_view (e : Env σ) (s : MixedExec.State σ) :
     (native e s).view = view e s := by
   simp [native, Resident.view, view, BaseExec.machine, Store.view, Reader.unread,
     List.drop_take, List.drop_drop]
@@ -153,10 +153,10 @@ theorem execute_eq (r : Resources σ) (ctx : Context) (ops : List Instruction)
     · cases rel with
       | some same => exact .some ⟨native_valid e final budget same.2.1, (native_view ..).trans same.2.2⟩
 
-private theorem items_program (e : Envelope) : e.items[1]? = some e.program := by
+theorem items_program (e : Envelope) : e.items[1]? = some e.program := by
   cases e.payload <;> simp [Envelope.items, Host.leafWitness, *]
 
-private theorem stream_le_size (e : Envelope) : e.stream.length ≤ Host.witnessSize e.items := by
+theorem stream_le_size (e : Envelope) : e.stream.length ≤ Host.witnessSize e.items := by
   rcases e with ⟨_,_,_, _ | _⟩ <;> simp [Envelope.items, Host.leafWitness, Host.witnessSize] <;> omega
 
 /-- Equality of the public return bit, spent and remaining work on every
@@ -192,7 +192,7 @@ def digest (ctx : Context) (site : UInt32) (flag : UInt8) : Option Sighash.Diges
   let bs ← ctx.sighash site.toNat flag
   if h : bs.length = 32 then return ⟨bs, h⟩ else none
 
-private theorem digest_size {tx : Host.Tx} {idx : UInt32} {e : Envelope} {items : List Bytes}
+theorem digest_size {tx : Host.Tx} {idx : UInt32} {e : Envelope} {items : List Bytes}
     {ctx : Context} (admitted : admitEnvelope (authenticate tx idx) items = some (e, ctx))
     {site : UInt32} {flag : UInt8} {bs : Bytes} (got : ctx.sighash site.toNat flag = some bs) :
     bs.length = 32 := by

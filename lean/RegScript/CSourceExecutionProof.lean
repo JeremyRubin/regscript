@@ -131,7 +131,7 @@ noncomputable def execute (engine : Engine μ) (slots : Driver.Scratch) : Verifi
       | _ => none
     else none
 
-private theorem execute_eq (engine : Engine μ) (slots : Driver.Scratch) (ctx : Context)
+theorem execute_eq (engine : Engine μ) (slots : Driver.Scratch) (ctx : Context)
     (wire : Bytes) (m : Resident) (budget : UInt32) (code : List Wire.Instr)
     (parsed : Wire.scan wire = .program code) (size : wire.length ≤ 4000000)
     (proof : Simulation engine slots ctx wire m budget) :
