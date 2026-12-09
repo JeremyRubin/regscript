@@ -91,12 +91,11 @@ private theorem params (d : Domain) :
 /-- The C Schnorr handler at its operand, debit and destination helper
 boundaries. Their effects are supplied by the logical VM operations. A
 missing callback or operational error gives none, before the result write. -/
-def schnorr (p : Provider) (f : ExecFrame) (dst : Nat) (a b c : UInt8) (st : Machine) : Option Machine := do
+def schnorr (p : Provider) (arg : CurveArg) (f : ExecFrame) (dst : Nat) (a b c : UInt8) (st : Machine) : Option Machine := do
   let pk ← st.source f.ordinals.head? a
   let sig ← st.source f.ordinals.head? b
   let msg ← st.source f.ordinals.head? c
   let v := verify.val
-  let arg := curveArg st.curve
   guard (pk.length == arg.width && sig.length == v.signatureFactor * arg.width && msg.length == v.messageWidth)
   let paid ← st.debit (v.price arg)
   let valid ← p.schnorr arg (v.first.get pk sig msg) (v.second.get pk sig msg) (v.third.get pk sig msg)
@@ -104,7 +103,7 @@ def schnorr (p : Provider) (f : ExecFrame) (dst : Nat) (a b c : UInt8) (st : Mac
 
 theorem schnorr_eq (p : Provider) (ctx : Context) (host : Implements p ctx) (f : ExecFrame)
     (offset dst : Nat) (a b c : UInt8) (st : Machine) (domain : Reachable st.curve) :
-    schnorr p f dst a b c st = policy ctx f offset dst [0x24, a, b, c] st := by
+    schnorr p (curveArg st.curve) f dst a b c st = policy ctx f offset dst [0x24, a, b, c] st := by
   rw [CCrypto.schnorr_correct]
   unfold schnorr
   have w := congrArg Prod.fst (params st.curve)

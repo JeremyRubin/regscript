@@ -238,4 +238,47 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
       simp [provider, schnorr, curveArg, direct, usual, Order.call, Operand.get, check, checked, tag, width,
         opened, pk, sig, msg, guard, Int.not_lt.mpr verdict.1, verdict.2]
 
+/-- Run the two C handlers at their VM operand and workspace boundaries.
+The descriptor returned by LOADCURVE supplies the next callback's raw
+curve argument. Both instruction dispatch charges are included. -/
+def loadThenCheck (b : Backend H) (f : ExecFrame) (dst : Nat) (w : UInt8) (fields : Bytes)
+    (key sig msg : UInt8) (st : Machine) : Option Machine := do
+  let beforeLoad ← st.debit 1
+  let (loaded, arg) ← Curves.load (provider b) w fields beforeLoad
+  let beforeCheck ← loaded.debit 1
+  Curves.schnorr (provider b) arg f dst key sig msg beforeCheck
+
+/-- Replacing a decoded LOADCURVE and BIP340SCHNORR prefix with the source
+handlers preserves the complete machine passed to any RegScript suffix.
+The only cryptographic hypotheses are on setup and the backend verdicts. -/
+theorem loadThenCheck_eq (b : Backend H) (ctx : Context) (math : Arithmetic b ctx)
+    (f : ExecFrame) (loadOffset checkOffset : Nat) (header w : UInt8) (fields : Bytes)
+    (key sig msg : UInt8) (tail : List Wire.Instr) (st : Machine) (family : header.toNat / 16 = 11) :
+    (loadThenCheck b f (header.toNat % 16) w fields key sig msg st).bind (execCode ctx f tail) =
+      execCode ctx f (.op loadOffset 0xb0 (0x23 :: w :: fields) ::
+        .op checkOffset header [0x24, key, sig, msg] :: tail) st := by
+  have faithful := implements b ctx math
+  simp only [execCode, execInstr, family, ↓reduceIte, loadThenCheck]
+  cases first : st.debit 1 with
+  | none => rfl
+  | some paid =>
+    change (((Curves.load (provider b) w fields paid).bind _).bind _) =
+      ((loadDomain paid (w :: fields)).bind _)
+    rw [Curves.load_eq _ ctx faithful]
+    cases h : loadDomain paid (w :: fields) with
+    | none => rfl
+    | some loaded =>
+      have domain := Curves.loadDomain_reachable h
+      simp only [Option.map_some, Option.bind_some, bind]
+      cases second : loaded.debit 1 with
+      | none => rfl
+      | some before =>
+        have same : before.curve = loaded.curve := by
+          unfold Machine.debit at second
+          split at second <;> cases second
+          rfl
+        have live : Curves.Reachable before.curve := same ▸ domain
+        simp only [Option.bind_some]
+        rw [← same, Curves.schnorr_eq _ ctx faithful f checkOffset _ _ _ _ before live]
+
 end RegScript.CSource.NativeCurves
