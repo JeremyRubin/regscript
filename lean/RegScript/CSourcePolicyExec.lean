@@ -1,6 +1,7 @@
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourcePolicyExecEffects
 import RegScript.CSourcePolicyExecBytes
+import RegScript.CSourcePolicyExecHash
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -22,6 +23,7 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .size => size e s ord dst
   | .depth => depth e s dst
   | .equal => equal e s ord dst
+  | .hash => Hash.call e s ord dst kind
   | .byteop => byteOp e s ord dst kind
   | .binaryTruth => truthOp e s ord dst kind true
   | .unaryTruth => truthOp e s ord dst kind false
@@ -41,6 +43,7 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
     case size =>
       apply keepsOperand
       exact fun _ _ => keepsWord _ _ _ _
+    case hash => exact Hash.keeps _ _ _ _ _
     case byteop => exact keepsByteOp _ _ _ _ _
     case depth => exact keepsWord _ _ _ _
     case equal =>
@@ -64,6 +67,10 @@ inductive Supports : Nat → UInt8 → Bytes → Prop where
   | or (dst : Nat) (a b : UInt8) : Supports dst 0x27 [a,b]
   | invert (dst : Nat) (a : UInt8) : Supports dst 0x28 [a]
   | reverse (dst : Nat) (a : UInt8) : Supports dst 0x29 [a]
+  | ripemd160 (dst : Nat) (a : UInt8) : Supports dst 0x0c [a]
+  | sha1 (dst : Nat) (a : UInt8) : Supports dst 0x0d [a]
+  | hash256 (dst : Nat) (a : UInt8) : Supports dst 0x0e [a]
+  | hash160 (dst : Nat) (a : UInt8) : Supports dst 0x0f [a]
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
   | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
@@ -122,6 +129,10 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
   | or dst a b => exact byteOp_eq e s ord dst .or a b tail frame offset good small wire ordinal
   | invert dst a => exact byteOp_eq e s ord dst .invert a 0 tail frame offset good small wire ordinal
   | reverse dst a => exact byteOp_eq e s ord dst .reverse a 0 tail frame offset good small wire ordinal
+  | ripemd160 dst a => exact Hash.call_eq e s ord dst .ripemd160 a tail frame offset good small wire ordinal
+  | sha1 dst a => exact Hash.call_eq e s ord dst .sha1 a tail frame offset good small wire ordinal
+  | hash256 dst a => exact Hash.call_eq e s ord dst .hash256 a tail frame offset good small wire ordinal
+  | hash160 dst a => exact Hash.call_eq e s ord dst .hash160 a tail frame offset good small wire ordinal
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
   | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
