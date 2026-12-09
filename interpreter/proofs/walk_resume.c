@@ -14,6 +14,10 @@ extern WalkState nondet_state(void);
 extern Machine nondet_machine(void);
 extern Layout nondet_layout(void);
 extern uint16_t regscript_next_ordinal(uint8_t count, uint8_t current);
+extern uint8_t regscript_resume_again(uint8_t visits);
+extern uint32_t regscript_resume_pc(uint32_t stop, uint8_t len, uint8_t visits);
+extern uint32_t regscript_resume_limit(uint32_t parent, uint32_t stop, uint8_t visits);
+extern uint8_t regscript_resume_ordinal(uint8_t visits, uint8_t active, uint8_t outer);
 
 /* A closed range must resume from the stack without fetching a header. */
 Outcome unexpected_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
@@ -40,8 +44,16 @@ int main(void)
     s.loops = LAYOUT_LEVEL;
 #endif
     unsigned depth = s.depth, loops = s.loops;
-    __CPROVER_assume(depth > 0 && depth <= MAX_IF + MAX_REPEAT &&
+    __CPROVER_assume(depth <= MAX_IF + MAX_REPEAT &&
                      loops <= MAX_REPEAT && loops <= depth && depth - loops <= MAX_IF);
+    if (!depth) {
+        size_t sf = nondet_size(), mf = nondet_size();
+        __CPROVER_assume(sf < sizeof(s) && mf < sizeof(m));
+        uint8_t before_s = ((uint8_t *)&s)[sf], before_m = ((uint8_t *)&m)[mf];
+        assert(walk_step(&m, program, scan, sites ? &layout : NULL, &s) == COMPLETE);
+        assert(((uint8_t *)&s)[sf] == before_s && ((uint8_t *)&m)[mf] == before_m);
+        return 0;
+    }
     Frame f = s.frames[depth - 1];
     __CPROVER_assume(end <= f.resume && f.resume <= f.parent_end && f.parent_end <= n);
     bool repeat = f.visits_left != 0;
@@ -79,6 +91,13 @@ int main(void)
     bool revisit = following != 256;
     bool second_arm = !repeat && scan && end < f.resume;
     bool pop = !revisit && !second_arm;
+    if (!scan) {
+        assert(revisit == regscript_resume_again(f.visits_left));
+        assert(s.reader.pos == regscript_resume_pc(f.resume, f.repeat_len, f.visits_left));
+        assert(s.reader.bytes.len == regscript_resume_limit(f.parent_end, f.resume, f.visits_left));
+        assert(m.ordinal == regscript_resume_ordinal(f.visits_left, repeat ? ordinal : active,
+                                                     f.outer_ordinal));
+    }
     assert(s.depth == depth - pop && s.loops == loops - (pop && repeat));
     assert(s.reader.pos == (revisit ? f.resume - f.repeat_len : second_arm ? end : f.resume));
     assert(s.reader.bytes.len == (revisit ? end : second_arm ? f.resume : f.parent_end));

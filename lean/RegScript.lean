@@ -8,6 +8,7 @@ import RegScript.OrdinalExample
 import RegScript.Bounds
 import RegScript.ControlRefinement
 import RegScript.NativeWalkSimulation
+import RegScript.CWalkResume
 import RegScript.MiniscriptSafety
 import RegScript.SLHSpends
 import RegScript.SLHExecution
