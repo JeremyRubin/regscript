@@ -41,8 +41,8 @@ private theorem selected_eq (f : Operand.Fetch σ) (e : Env σ) (sized : Operand
   obtain ⟨_, _, ⟨free, owns⟩, resident, _⟩ := good
   let ord := if c.inLoop then some c.ordinal else none
   have rel := Operand.source_eq f e.d sized e.layout c.payload.cells free owns resident
-    {e.vm with work := c.payload.work.remaining.toNat, site := c.payload.cache.site.toNat,
-               stream := c.payload.stream.unread e.witness} ord sel
+    {c.payload.base with work := c.payload.work.remaining.toNat, site := c.payload.cache.site.toNat,
+                          stream := c.payload.stream.unread e.witness} ord sel
   change Option.Rel _ _ ((view e c.payload).source (ord.map UInt8.toNat) sel) at rel
   rw [← rep.fields.2.2]
   change (Operand.source _ _ _ ord _).map _ = _

@@ -95,7 +95,7 @@ theorem byte_body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Byte
   obtain read | sig := family
   · have selected : BaseExec.route (header.toNat / 16) = .read := by rw [read]; rfl
     have eq := BaseExec.read_eq (fun _ _ _ => none) e.p e.d e.layout s.toState free owns resident
-      e.program e.witness rc rs e.ctx (ord.map UInt8.toNat) {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} header read
+      e.program e.witness rc rs e.ctx (ord.map UInt8.toNat) {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat} header read
     rw [code] at eq
     simp only [BaseExec.call, selected] at eq
     unfold body
@@ -105,11 +105,11 @@ theorem byte_body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Byte
       simp only [ran, Option.map_none, bind, pure] at eq
       cases h : base e.ctx (ord.map UInt8.toNat) header [n] (view e s) with
       | none => exact .none
-      | some v => change _ = some v at h; simp [view] at h; rw [h] at eq; contradiction
+      | some v => change _ = some v at h; simp only [view] at h; rw [h] at eq; contradiction
     | some next =>
       obtain ⟨rc', rs', own, res⟩ := BaseExec.read_preserves owns resident rc rs ran
       have rel : (some (next.code.unread e.program,
-          BaseExec.machine e.d e.layout e.witness {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} next)) =
+          BaseExec.machine e.d e.layout e.witness {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat} next)) =
         ((base e.ctx (ord.map UInt8.toNat) header [n] (view e s)).map (fun v => (tail, v))) := by
         rw [ran] at eq
         simpa only [Option.map_some, bind, pure, Option.map_eq_bind, Option.bind_some, Function.comp_def, view] using eq
@@ -121,7 +121,7 @@ theorem byte_body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Byte
         exact .some ⟨both.1, ⟨rc', rs', ⟨_, own⟩, res, balance, agrees⟩, both.2⟩
   · have selected : BaseExec.route (header.toNat / 16) = .helper .sighash := by rw [sig]; rfl
     have eq := ResidentSighash.base_eq e.p e.d e.layout s.cells free owns resident e.host e.ctx faithful
-      {e.vm with stream := s.stream.unread e.witness} (ord.map UInt8.toNat) header sig e.program s.code s.work s.cache agrees rc
+      {s.base with stream := s.stream.unread e.witness} (ord.map UInt8.toNat) header sig e.program s.code s.work s.cache agrees rc
       (by omega)
     rw [code] at eq
     change Option.map _ _ = base e.ctx (ord.map UInt8.toNat) header [n] (view e s) at eq
@@ -156,7 +156,7 @@ theorem equal_body_eq (e : Env σ) (s : State σ) (ord : Option UInt8)
       Valid e next sizeMax budget ∧ view e next = vm)
       (body e s header ord) (base e.ctx (ord.map UInt8.toNat) header enc.bytes (view e s)) := by
   obtain ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
-  let vm : Machine := {e.vm with
+  let vm : Machine := {s.base with
     stream := s.stream.unread e.witness
     work := s.work.remaining.toNat, site := s.cache.site.toNat}
   have rel := VerifyEqual.call_eq e.abi e.fetch e.d e.sized e.layout s.cells ord free owns resident

@@ -52,7 +52,7 @@ theorem withOperand_eq (fetch : Operand.Fetch σ) (e : Env σ) (s : State σ) (o
       (((view e s).source (ord.map UInt8.toNat) sel).bind k') := by
   obtain ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
   have read := Operand.call_eq fetch e.d sized e.layout s.cells free owns resident
-    {e.vm with stream := s.stream.unread e.witness, work := s.work.remaining.toNat, site := s.cache.site.toNat} ord e.program s.code rc
+    {s.base with stream := s.stream.unread e.witness, work := s.work.remaining.toNat, site := s.cache.site.toNat} ord e.program s.code rc
   unfold withOperand
   rcases called : Operand.call fetch e.layout s.cells.memory ord e.program s.code with ⟨v, code⟩
   rw [called, wire] at read
@@ -124,7 +124,7 @@ theorem writeBorrow_eq (e : Env σ) (s : State σ) (dst : Nat) (v : Operand.Borr
     Option.Rel (Post e (s.code.unread e.program) sizeMax budget) (writeBorrow e s dst v)
       ((view e s).write dst (v.bytes s.cells.memory)) := by
   obtain ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
-  let base := {e.vm with stream := s.stream.unread e.witness, work := s.work.remaining.toNat, site := s.cache.site.toNat}
+  let base := {s.base with stream := s.stream.unread e.witness, work := s.work.remaining.toNat, site := s.cache.site.toNat}
   cases v with
   | cell span =>
     change Option.Rel _ _ ((view e s).write dst (span.bytes s.cells.memory))

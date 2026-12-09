@@ -21,8 +21,8 @@ theorem source_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (sel : UInt8)
     source e s ord sel = (view e s).source (ord.map UInt8.toNat) sel := by
   obtain ⟨_, _, ⟨free, owns⟩, resident, _⟩ := good
   have rel := Operand.source_eq e.fetch e.d e.sized e.layout s.cells free owns resident
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat,
-               stream := s.stream.unread e.witness} ord sel
+    {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat,
+                  stream := s.stream.unread e.witness} ord sel
   change Option.Rel _ _ ((view e s).source _ sel) at rel
   unfold source
   cases a : Operand.source e.fetch e.layout s.cells.memory ord sel <;> rw [a] at rel
@@ -44,8 +44,8 @@ theorem operand_eq (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (sized : O
       ((view e s).source (ord.map UInt8.toNat) sel).map (fun bytes => (bytes, r.skip 1)) := by
   obtain ⟨_, _, ⟨free, owns⟩, resident, _⟩ := good
   have rel := Operand.source_eq f e.d sized e.layout s.cells free owns resident
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat,
-               stream := s.stream.unread e.witness} ord sel
+    {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat,
+                  stream := s.stream.unread e.witness} ord sel
   change Option.Rel _ _ ((view e s).source _ sel) at rel
   unfold operand Operand.call
   simp only [(advance live wire).1]
@@ -88,8 +88,8 @@ theorem put_eq (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (bs : Bytes)
       view e next = vm) (put e s r dst bs) ((view e s).write dst bs) := by
   obtain ⟨_, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
   have eq := BorrowedWrite.write_eq e.p e.d e.layout s.cells free owns resident
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat,
-               stream := s.stream.unread e.witness} dst bs
+    {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat,
+                  stream := s.stream.unread e.witness} dst bs
   change Option.map _ _ = (view e s).write dst bs at eq
   rw [← eq]
   unfold put

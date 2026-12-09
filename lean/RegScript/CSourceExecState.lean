@@ -20,15 +20,19 @@ structure Env (σ : Type) where
   witness : Bytes
   host : Sighash.HostDigest
   ctx : Context
-  vm : Machine
 
 structure State (σ : Type) extends BaseExec.State σ where
   work : Charge.Work
   cache : Sighash.Cache
+  domain : Domain := .named 1
+
+abbrev State.base (s : State σ) : Machine := {curve := s.domain}
+
+@[simp] theorem State.base_curve (s : State σ) : s.base.curve = s.domain := rfl
 
 def view (e : Env σ) (s : State σ) :=
   BaseExec.machine e.d e.layout e.witness
-    {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} s.toState
+    {s.base with work := s.work.remaining.toNat, site := s.cache.site.toNat} s.toState
 
 def Valid (e : Env σ) (s : State σ) (sizeMax budget : Nat) : Prop :=
   s.code.Live e.program sizeMax ∧ s.stream.Live e.witness sizeMax ∧

@@ -28,7 +28,13 @@ private def appendByte (w : UInt32) (b : UInt8) : UInt32 :=
 private theorem append_eq : appendByte = CSigSite.appendByte := by
   funext w b
   change (w <<< 8) ||| b.toUInt32 = w * 256 + b.toUInt32
-  bv_decide
+  have low : b.toNat < 2^8 := b.toNat_lt
+  have small : b.toNat < 2^32 := by omega
+  have packed := congrArg (fun n => n % 2^32) (Nat.shiftLeft_add_eq_or_of_lt low w.toNat)
+  simp only [Nat.or_mod_two_pow, Nat.mod_eq_of_lt small, Nat.shiftLeft_eq] at packed
+  apply UInt32.toNat_inj.mp
+  simpa [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt32.toNat_add, UInt32.toNat_mul,
+    Nat.shiftLeft_eq, Nat.mod_add_mod] using packed.symm
 
 private theorem select_valid {e : Env σ} {s : State σ} {max budget : Nat}
     (valid : Valid e s max budget) (site : UInt32) :
@@ -64,7 +70,7 @@ theorem scalar_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (f : ExecFram
   have regular : sel.toNat ≠ 255 ∧ sel.toNat ≠ 254 := ⟨fun h => direct (UInt8.toNat_inj.mp h),
     fun h => save (UInt8.toNat_inj.mp h)⟩
   have result := Operand.source_eq e.fetch e.d e.sized e.layout s.cells _ good.2.2.1.choose_spec good.2.2.2.1
-    {e.vm with
+    {s.base with
       work := s.work.remaining.toNat, site := s.cache.site.toNat, stream := s.stream.unread e.witness} ord sel
   change Option.Rel _ _ ((view e s).source (ord.map UInt8.toNat) sel) at result
   rw [CSigSite.scalar_step _ _ _ _ _ direct]

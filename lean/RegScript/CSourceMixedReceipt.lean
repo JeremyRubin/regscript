@@ -21,7 +21,7 @@ private def Resources.decoder (_ : Resources σ) : Decoder σ :=
   fun _ _ n => List.replicate n 0
 
 def env (r : Resources σ) (ctx : Context) (program stream : Bytes) : Env σ :=
-  ⟨r.providers, r.decoder, by simp [Operand.Sized, Resources.decoder], fun _ _ _ => none, r.abi, r.layout, program, stream, r.host ctx, ctx, {}⟩
+  ⟨r.providers, r.decoder, by simp [Operand.Sized, Resources.decoder], fun _ _ _ => none, r.abi, r.layout, program, stream, r.host ctx, ctx⟩
 
 private def cells (r : Resources σ) : Dest.State σ :=
   ⟨{r.memory with length := fun i => if i < 15 then 0 else r.memory.length i},
@@ -31,7 +31,7 @@ private def window (b : Bytes) : Reader := ⟨⟨some 0, b.length⟩, 0⟩
 
 def initial (r : Resources σ) (program stream : Bytes) (budget : UInt32) : MixedExec.State σ :=
   ⟨⟨{window program with pos := (Driver.startWalk program r.scratch).position.toNat},
-    window stream, cells r⟩, ⟨0, budget⟩, ⟨0xffffffff, 0, r.digests⟩⟩
+    window stream, cells r⟩, ⟨0, budget⟩, ⟨0xffffffff, 0, r.digests⟩, .named 1⟩
 
 private theorem observe_initial (r : Resources σ) :
     let store := Dest.observe r.decoder r.layout (cells r)
@@ -67,7 +67,7 @@ native observation. The register/stack payload, cache and both counter
 words are read from the physical machine after execution. -/
 def native (e : Env σ) (s : MixedExec.State σ) : Resident :=
   ⟨Dest.observe e.d e.layout s.cells, (e.witness.drop (s.stream.data.getD 0)).take s.stream.len,
-   s.stream.pos, s.work.spent.toNat, s.work.remaining.toNat, s.cache.view, e.vm.curve⟩
+   s.stream.pos, s.work.spent.toNat, s.work.remaining.toNat, s.cache.view, s.domain⟩
 
 theorem native_valid (e : Env σ) (s : MixedExec.State σ) {max : Nat} (budget : UInt32)
     (h : Valid e s max budget.toNat) : (native e s).Valid e.ctx budget := by
