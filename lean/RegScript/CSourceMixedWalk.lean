@@ -31,6 +31,10 @@ inductive Supported (header : UInt8) : Bytes → Prop where
   | byte (n : UInt8) (family : Family header) : Supported header [n]
   | equal (enc : VerifyEqual.Encoding) (family : header.toNat / 16 = 12)
       (ordinary : header ≠ 0xcf) : Supported header enc.bytes
+  | joinBits (hs ls shift width : UInt8) (family : header.toNat / 16 = 4) :
+      Supported header [hs, ls, shift, width]
+  | digits (sel off width count : UInt8) (family : header.toNat / 16 = 9) :
+      Supported header [sel, off, width, count]
   | sumAbs (sel pivot width : UInt8) (family : header.toNat / 16 = 10) :
       Supported header [sel, pivot, width]
   | policy (kind : UInt8) (args : Bytes) (family : header.toNat / 16 = 11)
@@ -64,6 +68,8 @@ theorem framed (op : Instruction) (tail : Bytes) :
         (show (do let (a,b) ← span (2+n.toNat) ((255 :: n :: v) ++ tail)
                   pure (Frame.op a b)) = some (.op (255 :: n :: v) tail) from by rw [eq]; rfl)
 
+  | joinBits hs ls shift width fam => simp [frame, fam, fixed, span]
+  | digits sel off width count fam => simp [frame, fam, fixed, span]
   | sumAbs sel pivot width fam => simp [frame, fam, fixed, span]
   | policy kind args fam op => exact op.framed h fam rfl tail
 
@@ -100,6 +106,16 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
     · intro same; subst h; rcases fam with bad | bad <;> contradiction
     · exact byte_body_eq e s h n tail fam good small input faithful ord
   | equal enc fam ok => exact ordinary (by simp [fam]) ok (equal_body_eq e s ord h enc tail fam good small input)
+  | joinBits hs ls shift width fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    have route : BaseExec.route (h.toNat / 16) = .helper .joinBits := by rw [fam]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route]
+    exact BaseValue.joinBits_eq e.fetch e s e.sized ord h hs ls shift width fam tail good input
+  | digits sel off width count fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    have route : BaseExec.route (h.toNat / 16) = .helper .digits := by rw [fam]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route]
+    exact BaseValue.digits_eq e.fetch e s e.sized ord h sel off width count fam tail good small input
   | sumAbs sel pivot width fam =>
     apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
     have route : BaseExec.route (h.toNat / 16) = .helper .sumAbs := by rw [fam]; rfl

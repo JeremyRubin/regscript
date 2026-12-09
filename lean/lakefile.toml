@@ -64,6 +64,8 @@ name = "RegScriptCSource"
 roots = [
   "RegScript.CSourceAdmission",
   "RegScript.CSourceBaseExec",
+  "RegScript.CSourceBaseValueJoinBits",
+  "RegScript.CSourceBaseValueDigits",
   "RegScript.CSourceBaseValueSum",
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",
