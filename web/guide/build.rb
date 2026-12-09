@@ -138,21 +138,22 @@ class DraftGuide
       end
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
-    active = %w[web/editor/introspection web/editor/introspection-notes].include?(doc_id) ? 'introspection' : 'drafts'
+    resource = doc_id.start_with?('posts/') || %w[web/editor/introspection web/editor/introspection-notes].include?(doc_id)
+    active = resource ? 'resources' : 'drafts'
     write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", edit_link, active: active)
   end
 
   def write_page(destination, title, content, source_link = '', active: 'drafts')
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
-    post = destination.dirname == @site.join('posts')
-    if post
-      active = 'articles'
-      back_path, back_label = destination.basename.to_s == 'index.html' ?
-        ['index.html', 'Register Script overview'] : ['posts/index.html', 'All articles']
-    else
-      back_path, back_label = ['guide/index.html', 'All proposal drafts']
-    end
+    back_path, back_label =
+      if destination == @site.join('posts/index.html')
+        ['index.html', 'Register Script overview']
+      elsif active == 'resources'
+        ['posts/index.html', 'All resources']
+      else
+        ['guide/index.html', 'All proposal drafts']
+      end
     destination.write(<<~HTML)
       <!doctype html>
       <html lang="en">
