@@ -3,7 +3,7 @@ from hashlib import sha256
 import unittest
 
 from curves.fixture_signer import bip340
-from fips205_spend import make_p2mr_transaction
+from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from inline_repeat import compact_size
 from register_auth import RegisterAuth
 from register_fips205 import byte, emit
@@ -29,19 +29,27 @@ class RegisterAuthTest(unittest.TestCase):
         prefix = policy_op(PolicyOp.LOADCURVE, 0) + bytes((0, 0))  # secp256k1
         prefix += policy_const(key, bip340.pubkey_gen(secret)) + emit(Op.READ, signature, 64)
         site = 7
-        for flag in (0, 1, 2, 3, 0x81, 0x82, 0x83):
-            with self.subTest(flag=flag):
+        cases = [(flag, SIBLING_HASH) for flag in (0, 1, 2, 3, 0x81, 0x82, 0x83)]
+        for flag, sibling in [*cases, (0, None)]:
+            with self.subTest(flag=flag, sibling=sibling):
                 code = b"".join((
                     prefix, policy_op(PolicyOp.SIGSITE, 0, byte(site)), emit(Op.SIGHASH, message, flag),
                     policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message),
                     policy_op(PolicyOp.VERIFY, 0, valid),
                 ))
-                tx = make_p2mr_transaction(code, self.annex, leaf_version=STACK_LEAF_VERSION)
+                tx = make_p2mr_transaction(code, self.annex, leaf_version=STACK_LEAF_VERSION,
+                                           sibling_hash=sibling)
                 digest = tx.context.digest(code, site, flag)
                 sig = bip340.schnorr_sign(digest, secret, bytes(32))
                 result = execute_register(code, [sig], tx.control_block, sighash_context=tx.context,
                                           annex=self.annex)
                 self.assertEqual(result.budget_spent, 87)
+                if sibling is None:
+                    self.assertEqual(tx.control_block, b"\xe9")
+                    self.assertEqual(tx.output_program, tx.context.tapleaf_hash(code))
+                    with self.assertRaises(ScriptFailure):
+                        execute_register(code, [b""], tx.control_block, sighash_context=tx.context,
+                                         annex=self.annex)
                 # Every hash type commits to the annex.
                 annex = self.annex + bytes(1)
                 with self.assertRaisesRegex(ScriptFailure, "verification failed"):

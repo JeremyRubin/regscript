@@ -270,17 +270,23 @@ def host_contract_tests(vm):
     class HostContractTests(unittest.TestCase):
         def test_authenticate_precedes_success(self):
             verifier = Verifier()
-            for control in (b"\xe9", b"\xe9" + bytes(32)):
-                for authenticated in (False, True, False):
-                    calls = []
+            calls = []
 
-                    def authenticate(_, program, path, annex):
-                        calls.append((program.bytes(), path.bytes()))
-                        return authenticated
+            def authenticate(_, program, control, annex):
+                calls.append((program.bytes(), control.bytes()))
+                return authenticated
 
-                    verifier.authenticate = Authenticate(authenticate)
+            verifier.authenticate = Authenticate(authenticate)
+            for depth in (0, 1, 128):
+                control = b"\xe9" + bytes(32 * depth)
+                for authenticated in (False, True):
+                    calls.clear()
                     self.assertEqual(execute(b"\xf0", verifier, control), authenticated)
                     self.assertEqual(calls, [(b"\xf0", control)])
+            for malformed in (b"", b"\xe8", b"\xe9\x00", b"\xe9" + bytes(32 * 129)):
+                calls.clear()
+                self.assertFalse(execute(b"\xf0", verifier, malformed))
+                self.assertEqual(calls, [])
 
         def test_repeated_verification_with_full_cell_operands(self):
             program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)
