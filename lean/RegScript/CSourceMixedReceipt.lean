@@ -227,4 +227,33 @@ theorem transaction_eq (resources : Resources σ) (scratch : Verify.Scratch) (op
   | none => simp [digest, h]
   | some v => simp [digest, h, digest_size ok h]
 
+/-- A raw witness is covered when any decoded program it can submit for
+execution consists of READ and SIGHASH. Malformed envelopes, malformed
+bytecode and success markers need no execution handlers. -/
+def Covered (items : List Bytes) : Prop :=
+  ∀ e, envelope items = some e → ∀ code, scan e.program = .program code →
+    ∃ ops, e.program = wire ops
+
+/-- Equality as functions on raw witnesses in the proved domain. One
+source verifier handles the entire domain. Only the proof selects an
+instruction sequence when a witness actually reaches execution. -/
+theorem verifier_eq (resources : Resources σ) (scratch : Verify.Scratch)
+    (bits : Nat) (abi : bits = 32 ∨ bits = 64)
+    (resident : Dest.Resident resources.layout resources.memory) :
+    (fun tx idx (w : Subtype Covered) =>
+      let r := {resources with host := digest}
+      Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits (fun _ => true)
+        (Verify.transactionAuth tx idx) w.val true) =
+    (fun tx idx (w : Subtype Covered) =>
+      Receipt.ofLeaf (571 + Host.witnessSize w.val) (Host.checkInput tx idx w.val)) := by
+  funext tx idx w
+  by_cases found : ∃ ops, w.val[1]? = some (wire ops)
+  · obtain ⟨ops, raw⟩ := found
+    exact transaction_eq resources scratch ops tx idx w.val raw bits abi _ (by simp) resident
+  · apply VerifiedPasses.terminal_checkInput_eq _ _ _ _ abi _ _ _ _ (by simp)
+    intro e ctx admitted code parsed
+    have items := (Verify.admitted admitted).1
+    obtain ⟨ops, raw⟩ := w.property e (envelope_eq_some.mpr items) code parsed
+    exact found ⟨ops, items ▸ (items_program e).trans (congrArg some raw)⟩
+
 end RegScript.CSource.MixedReceipt

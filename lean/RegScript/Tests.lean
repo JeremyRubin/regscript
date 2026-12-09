@@ -38,9 +38,9 @@ import RegScript.CSourceMixedReceipt
 #guard_msgs in
 #print axioms RegScript.Native.Resident.checkInput_eq
 
-/-- info: 'RegScript.CSource.MixedReceipt.transaction_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'RegScript.CSource.MixedReceipt.verifier_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms RegScript.CSource.MixedReceipt.transaction_eq
+#print axioms RegScript.CSource.MixedReceipt.verifier_eq
 
 /-- info: 'RegScript.CSource.ExecutionProof.verifier_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
