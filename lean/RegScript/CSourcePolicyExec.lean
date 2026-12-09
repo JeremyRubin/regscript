@@ -1,6 +1,6 @@
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourcePolicyExecEffects
-import RegScript.CPolicyScalar
+import RegScript.CSourcePolicyExecScalar
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -19,6 +19,8 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   match route kind with
   | .reserved => reserved s
   | .move => move e s ord dst
+  | .size => size e s ord dst
+  | .depth => depth e s dst
   | _ => none
 
 /-- Framed policy instructions covered by the resident implementation.
@@ -26,6 +28,8 @@ The walker has already checked the zero-destination marker. -/
 inductive Supports : Nat → UInt8 → Bytes → Prop where
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
+  | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
+  | depth (dst : Nat) : Supports dst 0x16 []
   | move (dst : Nat) (a : UInt8) : Supports dst 0x15 [a]
 
 private theorem reserved_eq (e : Env σ) (s : State σ) {sizeMax budget : Nat}
@@ -65,6 +69,11 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
   cases supported with
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
+  | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
+  | depth dst =>
+    change s.code.unread e.program = tail at wire
+    subst tail
+    exact depth_eq e s dst frame offset good
   | move dst a => exact move_eq e s ord dst frame offset good small wire ordinal
 
 end RegScript.CSource.PolicyExec
