@@ -1,5 +1,23 @@
 # Recursive Stwo in Register Script
 
+## Summary
+
+RegScript verifies the proof and hints from the mined GSR Recursive Stwo
+spend. A wider inline `REPEAT` body and LZ4 compression bring the spend
+to **284,295 WU**, 23.2% below GSR. Validation takes **7.84 ms versus
+38.78 ms** on the same machine. GSR uses 37.8% of its allowance, while
+the compressed RegScript spend needs about 3.95 work units per witness
+byte after the fixed credit. The draft funds one unit per byte.
+
+The measured compressed leaves expand their bytecode into a buffer
+before execution. Inline `REPEAT` already replays a single body in
+place. Compact instruction encodings or independently compressed
+blocks could preserve that property while reducing the bytes carried
+by the spend. [Native timing](#native-timing-against-gsr) ·
+[Streaming instruction sources](#streaming-instruction-sources)
+
+## Draft baseline
+
 The prototype verifies the proof bundle from the upstream mined Recursive
 Stwo spend. It carries the same 224,896 proof and hint bytes in one
 Register Script stream. The compiler takes the frozen GSR profile as
@@ -194,9 +212,11 @@ python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
   --out build/stwo-compressed
 ```
 
-The encoder uses liblz4 with high-compression level 12. The installed
-encoder can affect the exact emitted size. The reference and C decoders
-run independently of liblz4.
+The experiment uses liblz4 with high-compression level 12. Several valid
+encodings can decode to the same program, and each valid encoding has
+one deterministic decoding. The spender chooses the encoding and
+commits to those bytes. That choice affects the spend weight and the
+decode charge. The reference and C decoders run independently of liblz4.
 
 ## Compact encoding with flat or minimum-count control flow
 
@@ -286,6 +306,42 @@ python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
   --diagnostic /path/to/gsr-stark-verifier/recursive-stwo/build/differential.json \
   --out build/stwo-copy-flat
 ```
+
+## Streaming instruction sources
+
+With inline `REPEAT`, the interpreter advances a cursor through the
+bytecode and returns to the start of the same body on each iteration.
+The body occupies one span of bytes, even when it executes eight times.
+The compressed experiments expand into a second buffer before that
+walk. The wide build still has one copy of the query body in that
+buffer. [Repeat execution](../../interpreter/verify.c) ·
+[Experimental decoder](compressed_vm.inc)
+
+- **Compact instruction encodings.** Short forms for frequent
+  instructions and operands can be read at dispatch. Each loop
+  iteration starts from the same encoded offset. This needs no
+  decompressed body buffer and preserves the existing cursor model.
+- **Independent compressed blocks.** Keep the control-flow boundaries
+  explicit and reset compression history at each block boundary.
+  Expand a block when needed. For a hot loop, keep its expanded body
+  in bounded scratch space so subsequent iterations run over the same
+  bytes. A loop can also restart its decoder each time to save memory
+  at the cost of paying for decompression on every visit. Block resets
+  reduce the matches available to the encoder.
+- **A bounded-window byte stream.** A forward reader for the flat leaf
+  could pull instructions from LZ4 using up to 65,535 bytes of history.
+  The fixed-width records can use the same approach with a distance cap.
+  Keeping the long-distance matches can require history up to the
+  expanded size limit. To revisit a loop, retain its body or save the
+  decoder state needed to restart it.
+
+The draft's `SUCCESS` scan still needs to see both conditional arms
+and each loop body once before ordinary execution. A bounded-memory
+implementation can scan the decoded stream, restart it, and retain
+active loop bodies during execution. Work accounting would cover
+decompression on both passes. The compressed footprint and runtime
+of that design remain unmeasured.
+[Draft scan rules](../../register-script.md#scan-for-success)
 
 ## Native timing against GSR
 
@@ -380,6 +436,28 @@ a newly generated seal and integration with the remaining verifier.
 python3 -B studies/stark/risc0_chain.py /path/to/gsr-stark-verifier \
   --c-library interpreter/build/libregister.so --out build/risc0-chain/report.json
 ```
+
+## Conclusion
+
+Widening the `REPEAT` body and compressing the leaf made this RegScript
+verifier smaller and faster than GSR on the original proof. Even the
+fixed-width literal-and-copy format with `REPEAT` disabled came in at
+317,489 WU, 14.3% below GSR. Spenders can choose the compression
+encoding that suits them, with deterministic decoding of the bytes
+they commit to.
+
+The main remaining gap on this fixture is work accounting. Four work
+units per witness byte are enough to run the compressed RegScript
+experiments. With its current tariff, GSR could lower its funding rate
+from 10,000 to 3,780 varops per weight unit and this proof would still
+pass. To compare the two limits fairly, calibrate both to the same
+worst-case block validation target and measure dispatch, hashing,
+copying and decompression under that target.
+
+To preserve the fast inline loop path, the next compression design to
+measure is independently decodable blocks with bounded storage for
+active loop bodies. That would let the interpreter replay hot bodies
+in place and release their buffers when the loop exits.
 
 [profile]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/profiles/bws-v1.json
 [spend]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex
