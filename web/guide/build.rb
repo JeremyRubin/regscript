@@ -23,7 +23,8 @@ class DraftGuide
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
     files += ['web/editor/reference.md', 'web/editor/lightning.md',
-              'web/editor/introspection.md', 'LICENSE', 'posts/regscript-vs-gsr.md']
+              'web/editor/introspection.md', 'LICENSE', 'posts/regscript-vs-gsr.md',
+              'posts/proving-the-regscript-verifier.md']
     files.each { |path| publish(@source.join(path)) }
   end
 
