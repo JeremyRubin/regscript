@@ -8,7 +8,7 @@ def prefixBytes : Bytes := [0x00, 2, 0xc0, 0xff, 2]
 
 def program (x y : UInt8) : Bytes := prefixBytes ++ [x, y]
 
-private theorem scanned (x y : UInt8) :
+theorem scanned (x y : UInt8) :
     scan (program x y) = .program [.op 0 0 [2], .op 2 0xc0 [0xff, 2, x, y]] := rfl
 
 /-- A two-byte literal leaves precisely one satisfying witness and costs

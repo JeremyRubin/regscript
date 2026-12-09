@@ -11,7 +11,7 @@ def siblings : Bytes := List.replicate 32 0
 def spent := 31
 def remaining := 614
 
-private theorem scan_program (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
+theorem scan_program (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
     scan (program flag literal) = .program [.op 0 0xd0 [flag], .op 2 0xc0 (0xff :: 32 :: literal)] := by
   have lit : frame 0xc0 (0xff :: 32 :: literal) = some (.op (0xff :: 32 :: literal) []) := by
     change fixed 34 (0xff :: 32 :: literal) = _
