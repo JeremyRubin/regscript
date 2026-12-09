@@ -9,6 +9,16 @@ import RegScript.Bounds
 import RegScript.ControlRefinement
 import RegScript.NativeWalkSimulation
 import RegScript.CWalkResume
+import RegScript.CSourceAdmission
+import RegScript.CSourceCharge
+import RegScript.CSourceCurves
+import RegScript.CSourceDest
+import RegScript.CSourcePasses
+import RegScript.CSourcePolicyRead
+import RegScript.CSourceScanBase
+import RegScript.CSourceSighash
+import RegScript.CSourceStepRepeat
+import RegScript.CVerifyResult
 import RegScript.MiniscriptSafety
 import RegScript.SLHSpends
 import RegScript.SLHExecution

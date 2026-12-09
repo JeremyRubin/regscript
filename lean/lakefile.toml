@@ -3,8 +3,71 @@ version = "0.1.0"
 leanOptions = { warningAsError = true }
 defaultTargets = ["RegScript", "RegScript.Tests"]
 
+[[input_file]]
+name = "verifierC"
+path = "../interpreter/verify.c"
+
+[[input_file]]
+name = "vmMemoryC"
+path = "../interpreter/memory.c"
+
+[[input_file]]
+name = "policyC"
+path = "../interpreter/policy.c"
+
+[[input_file]]
+name = "valuesC"
+path = "../interpreter/values.c"
+
+[[input_file]]
+name = "vmInternalHeader"
+path = "../interpreter/internal.h"
+
+[[input_file]]
+name = "vmPublicHeader"
+path = "../interpreter/register_script.h"
+
+[[input_file]]
+name = "policyHeader"
+path = "../interpreter/policy.h"
+
+[[input_file]]
+name = "nativeCurveC"
+path = "../interpreter/native_curve.c"
+
+[[input_file]]
+name = "nativeCurveHeader"
+path = "../interpreter/native_curve.h"
+
 [[lean_lib]]
 name = "RegScript"
+
+# These modules quote Clang declarations from the production sources.
+[[lean_lib]]
+name = "RegScriptCSource"
+roots = [
+  "RegScript.CSourceAdmission",
+  "RegScript.CSourceCharge",
+  "RegScript.CSourceCurves",
+  "RegScript.CSourceDest",
+  "RegScript.CSourceDriver",
+  "RegScript.CSourceFunding",
+  "RegScript.CSourcePolicy",
+  "RegScript.CSourcePolicyRead",
+  "RegScript.CSourceReader",
+  "RegScript.CSourceRepeat",
+  "RegScript.CSourceScanBase",
+  "RegScript.CSourceSighash",
+  "RegScript.CSourceStep",
+  "RegScript.CSourceWrite",
+]
+needs = ["verifierC", "vmMemoryC", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+
+# This optional adapter proof reads declarations from the installed crypto headers.
+[[lean_lib]]
+name = "RegScriptNativeCurves"
+roots = ["RegScript.CNativeCurveAdapter"]
+needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader"]
 
 [[lean_exe]]
 name = "regscript_bench"
