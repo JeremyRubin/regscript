@@ -47,12 +47,13 @@ private structure Body (α : Type) (src : String) (render : α → String) where
   code : α
   source : src = render code
 
-private def allocText (endOfList : Nat) :=
-  "static uint16_t alloc_cell(Machine *m) {\n    if (m->free_head == " ++ toString endOfList ++
+private def allocText (literal : String) :=
+  "static uint16_t alloc_cell(Machine *m) {\n    if (m->free_head == " ++ literal ++
   ")\n        return m->used++;\n    uint16_t id = m->free_head;\n" ++
   "    m->free_head = m->w->length[RS_REGISTERS + id];\n    return id;\n}"
 
-private def allocBody : Body Nat (cMemoryFunction! "alloc_cell") allocText := ⟨65535, by decide +kernel⟩
+private def allocEnd : {n : Nat // [toString n, "(" ++ toString n ++ ")"].any (fun literal =>
+    cMemoryFunction! "alloc_cell" == allocText literal) = true} := ⟨65535, by decide +kernel⟩
 
 private structure PushBody where
   equalOnly : Bool
@@ -87,7 +88,7 @@ private def stackLimit : Nat := cEnumValue! "RS_STACK_LIMIT"
 private def valueLimit : Nat := cEnumValue! "RS_VALUE_BYTES"
 
 def allocate (q : State σ) : UInt16 × State σ :=
-  if q.freeHead.toNat = allocBody.code then (q.used, {q with used := q.used + 1})
+  if q.freeHead.toNat = allocEnd.val then (q.used, {q with used := q.used + 1})
   else (q.freeHead, {q with freeHead := q.memory.length (regCount + q.freeHead.toNat)})
 
 private def prepare (q : State σ) (alt : Bool) : UInt16 × State σ :=
@@ -169,7 +170,7 @@ private theorem incr {x : UInt16} (bound : x.toNat ≤ 1000) : (x+1).toNat = x.t
   simp [UInt16.toNat_add, Nat.mod_eq_of_lt (show x.toNat+1 < 65536 by omega)]
 
 private theorem prepare_mem (q : State σ) (alt : Bool) : (prepare q alt).2.memory = q.memory := by
-  by_cases last : q.freeHead.toNat = allocBody.code <;> simp [prepare, allocate, last]
+  by_cases last : q.freeHead.toNat = allocEnd.val <;> simp [prepare, allocate, last]
 
 private theorem prepare_eq (d : Decoder σ) (l : Layout) (q : State σ) (bs : Bytes) (alt : Bool)
     (used : q.used.toNat ≤ 1000) (main : q.mainCount.toNat ≤ 1000) (other : q.altCount.toNat ≤ 1000) :
@@ -180,7 +181,7 @@ private theorem prepare_eq (d : Decoder σ) (l : Layout) (q : State σ) (bs : By
   have castIf (c : Prop) [Decidable c] (a b : UInt16) :
       (if c then a else b).toNat = if c then a.toNat else b.toNat := by split <;> rfl
   cases alt <;> by_cases empty : q.freeHead.toNat = 65535 <;>
-    simp [prepare, allocate, allocBody, pushBody, regCount, replace, observe, Native.Store.push,
+    simp [prepare, allocate, allocEnd, pushBody, regCount, replace, observe, Native.Store.push,
       Native.Cells.acquire, Native.Cells.setLength, empty, incr used, incr main, incr other, stackLimit, apart, castIf] <;> rfl
 
 theorem depth_le (d : Decoder σ) (l : Layout) (q : State σ) (free : List Nat)
