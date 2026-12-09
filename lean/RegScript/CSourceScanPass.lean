@@ -50,9 +50,10 @@ private def enter (s : Step.State μ) (pc limit : Nat)
   let i ← wordIndex 36 s.depth
   return (.complete, ScanStack.push s i f pc.toUInt64 limit.toUInt64 loop)
 
-/-- Scan-mode header effects on the absolute reader and indexed frame
-array. Losing the result of a primitive call aborts the whole scan. The
-depth test and operand reads both precede any visible frame write. -/
+/-- Observe the reader and live frames at the next header. On a terminal
+return the caller can observe the status and VM payload, and its local
+reader is discarded. Decoding immutable operands before testing depth
+gives the same rejection as the C short circuit when the stack is full. -/
 def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
   match ScanHeader.decode wire (window s) with
   | none => some (.invalid, s)

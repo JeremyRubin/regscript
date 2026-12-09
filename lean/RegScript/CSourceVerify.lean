@@ -43,6 +43,9 @@ def Scratch.start (s : Scratch) (input : Bytes) (work : UInt32) : Resident :=
   let initial := Resident.initial input work s.lengths s.order s.payload s.digests
   {initial with store := {initial.store with registers := s.registers}}
 
+/-- The source memset covers every named register in the logical store. -/
+theorem cleared_register_count : Register = Fin (cEnumValue! "RS_REGISTERS") := rfl
+
 def clearRegisters (m : Resident) : Resident :=
   {m with store := {m.store with registers := fun _ => []}}
 
