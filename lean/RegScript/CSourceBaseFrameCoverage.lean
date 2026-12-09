@@ -109,10 +109,8 @@ private theorem repeat_ne_op {h : UInt8} {args rest wire : Bytes} (fam : h.toNat
         cases eq
   · simp [frame, fam, loop] at found
 
-/-- Reverse the byte scanner for all ordinary base frames. The PATH case
-is supplied by its five-operand execution refinement. -/
-theorem supported_of_base_frame_of_path (h : UInt8) (wire args rest : Bytes) (ordinary : h.toNat/16 ≠ 11)
-    (path : ∀ a b c d f, h.toNat/16 = 7 → Supported h [a,b,c,d,f])
+/-- Every successfully framed base opcode has an execution refinement. -/
+theorem supported_of_base_frame (h : UInt8) (wire args rest : Bytes) (ordinary : h.toNat/16 ≠ 11)
     (found : frame h wire = some (.op args rest)) : Supported h args := by
   let k := h.toNat/16
   have max := h.toNat_lt
@@ -134,7 +132,7 @@ theorem supported_of_base_frame_of_path (h : UInt8) (wire args rest : Bytes) (or
     obtain _ | ⟨count,sels⟩ := args <;> simp at selector
     subst n
     exact .join count sels (by simp at len; omega) f
-  · exact five (fun a b c d tag => path a b c d tag f) (by simpa [frame,f] using found)
+  · exact five (fun a b c d tag => .path a b c d tag f) (by simpa [frame,f] using found)
   · simp [frame,f] at found
   · exact four (fun a b c d => .digits a b c d f) (by simpa [frame,f] using found)
   · exact three (fun a b c => .sumAbs a b c f) (by simpa [frame,f] using found)
