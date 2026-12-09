@@ -42,6 +42,13 @@ elab "cFunctionLines!" name:str : term => do
   let body ← definition name.getString (← Lean.getFileName)
   return Lean.toExpr (body.splitOn "\n")
 
+/-- Import a base or policy opcode body in the translation unit that defines it. -/
+elab "cHandlerLines!" unit:str name:str : term => do
+  unless ["policy.c", "values.c"].contains unit.getString do
+    throwError "expected a production opcode translation unit"
+  let body ← definition name.getString (← Lean.getFileName) unit.getString
+  return Lean.toExpr (body.splitOn "\n")
+
 /-- Import an explicit nonnegative decimal enumeration constant. Other
 initializer expressions require their own translation. -/
 elab "cEnumValue!" name:str : term => do
