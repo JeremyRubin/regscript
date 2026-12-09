@@ -168,22 +168,22 @@ private theorem cell_eq (p : Providers σ) (d : Decoder σ) (l : Layout) (q : St
 private theorem incr {x : UInt16} (bound : x.toNat ≤ 1000) : (x+1).toNat = x.toNat+1 := by
   simp [UInt16.toNat_add, Nat.mod_eq_of_lt (show x.toNat+1 < 65536 by omega)]
 
-private theorem prepare_mem (q : State σ) : (prepare q false).2.memory = q.memory := by
+private theorem prepare_mem (q : State σ) (alt : Bool) : (prepare q alt).2.memory = q.memory := by
   by_cases last : q.freeHead.toNat = allocBody.code <;> simp [prepare, allocate, last]
 
-private theorem prepare_eq (d : Decoder σ) (l : Layout) (q : State σ) (bs : Bytes)
-    (used : q.used.toNat ≤ 1000) (main : q.mainCount.toNat ≤ 1000) :
-    let (id, next) := prepare q false
+private theorem prepare_eq (d : Decoder σ) (l : Layout) (q : State σ) (bs : Bytes) (alt : Bool)
+    (used : q.used.toNat ≤ 1000) (main : q.mainCount.toNat ≤ 1000) (other : q.altCount.toNat ≤ 1000) :
+    let (id, next) := prepare q alt
     id.toNat = ((observe d l q).cells.acquire bs.length).1 ∧
-      replace (observe d l next) (15 + id.toNat) bs = (observe d l q).push false bs := by
+      replace (observe d l next) (15 + id.toNat) bs = (observe d l q).push alt bs := by
   have apart (r : Register) (i : UInt16) : r.val ≠ 15+i.toNat := by have := r.isLt; omega
   have castIf (c : Prop) [Decidable c] (a b : UInt16) :
       (if c then a else b).toNat = if c then a.toNat else b.toNat := by split <;> rfl
-  by_cases empty : q.freeHead.toNat = 65535 <;>
+  cases alt <;> by_cases empty : q.freeHead.toNat = 65535 <;>
     simp [prepare, allocate, allocBody, pushBody, regCount, replace, observe, Native.Store.push,
-      Native.Cells.acquire, Native.Cells.setLength, empty, incr used, incr main, apart, castIf] <;> rfl
+      Native.Cells.acquire, Native.Cells.setLength, empty, incr used, incr main, incr other, stackLimit, apart, castIf] <;> rfl
 
-private theorem depth_le (d : Decoder σ) (l : Layout) (q : State σ) (free : List Nat)
+theorem depth_le (d : Decoder σ) (l : Layout) (q : State σ) (free : List Nat)
     (h : (observe d l q).Valid free) : q.mainCount.toNat + q.altCount.toNat ≤ 1000 := by
   have part := h.owners.partition.length_eq
   simp [Native.Store.mainIds, Native.Store.altIds, observe] at part
@@ -191,15 +191,15 @@ private theorem depth_le (d : Decoder σ) (l : Layout) (q : State σ) (free : Li
   change q.used.toNat ≤ 1000 at cap
   omega
 
-private theorem push_eq (p : Providers σ) (d : Decoder σ) (l : Layout) (q : State σ)
+theorem push_eq (p : Providers σ) (d : Decoder σ) (l : Layout) (q : State σ) (alt : Bool)
     (v : Span) (free : List Nat) (valid : (observe d l q).Valid free) (resident : Resident l q.memory)
     (live : v.valid q.memory) (size : v.len ≤ 520) (room : q.mainCount.toNat + q.altCount.toNat < 1000) :
-    ∃ next, push p l q false v = some (true, next) ∧
-      observe d l next = (observe d l q).push false (v.bytes q.memory) ∧ Resident l next.memory := by
-  let a := prepare q false
-  have mem : a.2.memory = q.memory := prepare_mem q
+    ∃ next, push p l q alt v = some (true, next) ∧
+      observe d l next = (observe d l q).push alt (v.bytes q.memory) ∧ Resident l next.memory := by
+  let a := prepare q alt
+  have mem : a.2.memory = q.memory := prepare_mem q alt
   have cap : q.used.toNat ≤ 1000 := valid.owners.capacity
-  obtain ⟨id, address⟩ := prepare_eq d l q (v.bytes q.memory) cap (by omega)
+  obtain ⟨id, address⟩ := prepare_eq d l q (v.bytes q.memory) alt cap (by omega) (by omega)
   have space : ((observe d l q).mainIds ++ (observe d l q).altIds).length < 1000 := by
     simpa [Native.Store.mainIds, Native.Store.altIds, observe] using room
   have allocated := (Native.Cells.acquire_owns valid.owners space (v.bytes q.memory).length).1
@@ -213,6 +213,10 @@ private theorem push_eq (p : Providers σ) (d : Decoder σ) (l : Layout) (q : St
       show q.mainCount.toNat + q.altCount.toNat ≠ 1000 by omega, a] using written
   · rw [obs, mem]
     exact address
+
+theorem push_full (p : Providers σ) (l : Layout) (q : State σ) (alt : Bool) (v : Span)
+    (full : q.mainCount.toNat + q.altCount.toNat = 1000) : push p l q alt v = some (false,q) := by
+  simp [push, pushBody, stackLimit, full]
 
 private theorem replace_reg (s : Native.Store) (dst : Nat) (bs : Bytes) (reg : dst < 15) :
     replace s dst bs = {s with registers := fun r => if r.val = dst then bs else s.registers r} := by
@@ -235,7 +239,7 @@ theorem refines_store (p : Providers σ) (d : Decoder σ) (l : Layout) (q : Stat
   · by_cases stack : dst = 15
     · subst dst
       by_cases room : q.mainCount.toNat + q.altCount.toNat < 1000
-      · obtain ⟨next, result, eq, backing⟩ := push_eq p d l q v free valid resident live size room
+      · obtain ⟨next, result, eq, backing⟩ := push_eq p d l q false v free valid resident live size room
         simp [Native.Store.write, len, size, observe, room, guard, call, route, regCount]
         exact ⟨next, result, eq, backing⟩
       · have full : q.mainCount.toNat + q.altCount.toNat = 1000 := by omega

@@ -130,6 +130,33 @@ theorem preserves {p : Providers σ} {d : Decoder σ} {l : Layout} {q next : Des
     have capacity := ready.backing i hi
     rwa [address] at capacity
 
+/-- Push a borrowed slice of a separate input object through the same
+physical allocator and cell writer used for a resident operand. -/
+def pushSpan (p : Providers σ) (l : Layout) (q : Dest.State σ) (alt : Bool)
+    (bs : Bytes) (v : CSource.Span) : Option (Dest.State σ) := do
+  let (ok, next) ← Dest.push p (joinedLayout l) (withInput q bs) alt (borrow v)
+  if ok then some (workspace next) else none
+
+theorem pushSpan_eq (p : Providers σ) (d : Decoder σ) (l : Layout) (q : Dest.State σ)
+    (alt : Bool) (free : List Nat) (owns : (Dest.observe d l q).Valid free)
+    (res : Dest.Resident l q.memory) (bs : Bytes) (v : CSource.Span) (input : Live bs v)
+    (short : v.len ≤ 520) (room : q.mainCount.toNat + q.altCount.toNat < 1000) :
+    ∃ next, pushSpan p l q alt bs v = some next ∧
+      Dest.observe d l next = (Dest.observe d l q).push alt (contents bs v) ∧ Dest.Resident l next.memory := by
+  obtain ⟨n, ran, store, backing⟩ := Dest.push_eq p d (joinedLayout l) (withInput q bs)
+    alt (borrow v) free (by simpa [observe_eq, split_join] using owns)
+    (resident res bs) (valid input) short room
+  rw [observe_eq, observe_eq, split_join, borrowed_bytes q bs v input] at store
+  refine ⟨workspace n, by simp [pushSpan, ran], store, backing.width, backing.slots, ?_⟩
+  intro i hi
+  have h := backing.backing i hi
+  rwa [address] at h
+
+theorem pushSpan_full (p : Providers σ) (l : Layout) (q : Dest.State σ) (alt : Bool)
+    (bs : Bytes) (v : CSource.Span) (full : q.mainCount.toNat + q.altCount.toNat = 1000) :
+    pushSpan p l q alt bs v = none := by
+  simp [pushSpan, Dest.push_full p (joinedLayout l) (withInput q bs) alt (borrow v) full]
+
 def write (p : Providers σ) (l : Layout) (q : Dest.State σ) (dst : Nat)
     (bs : Bytes) := writeSpan p l q dst bs ⟨some 0, bs.length⟩
 
