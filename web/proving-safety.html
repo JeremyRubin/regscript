@@ -125,6 +125,17 @@ lake env lean RegScript/SignedSafetyDemo.lean
 lake env lean RegScript/SafetyDemo.lean</code></pre>
       <p>For your own program, state the acceptance condition against its bytes and apply the same verification rules. <a href="https://github.com/JeremyRubin/regscript/tree/main/lean">Lean proof guide</a></p>
     </section>
+
+    <section class="proof-section" id="handwritten-verifier" aria-labelledby="native-title">
+      <h2 id="native-title">Does the handwritten C verifier return the same result?</h2>
+      <p>Consider the seven-byte program <code>00 02 c0 ff 02 aa bb</code>. It reads two bytes into register 0 and compares them with <code>aa bb</code>. With a matching witness and an authenticated depth-one control path, <code>rs_verify</code> dispatches twice, spends 3 and leaves 614. Change either witness byte and it rejects with zero counters.</p>
+      <p>Now let all four bytes vary independently. CBMC translates the handwritten verifier, workspace and handlers into a Boolean formula asking whether any pair disagrees with the Lean result. CaDiCaL produces a refutation, and Lean’s kernel checks it. That covers all 2<sup>32</sup> pairs. A separate check covers every other stream length up to the 4,000,000-byte limit.</p>
+      <p>A second template compares a 32-byte literal with the SIGHASH callback result. For an authenticated depth-one spend with an empty stream, C accepts exactly when the flag is legal and the callback at site <code>0xffffffff</code> returns the literal. It spends 31 and leaves 614. CBMC and CaDiCaL check this C result. Lean checks the corresponding transaction theorem separately.</p>
+      <p>Run these checks from the repository root. The C checks assume successful allocation. Extending source equivalence to arbitrary mixtures of opcodes still requires a proof that every handler preserves the shared machine state.</p>
+      <pre class="commands"><code>sh interpreter/proofs/check_literal_receipt.sh
+sh interpreter/proofs/check_literal_receipt.sh --other-lengths
+sh interpreter/proofs/check_sighash_receipt.sh</code></pre>
+    </section>
   </main>
   <rs-footer></rs-footer>
 </body>
