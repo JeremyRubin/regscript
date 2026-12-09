@@ -1,5 +1,6 @@
 /* Native BIP340SCHNORR oracle for registered curves and explicit parameters. */
 #include "native_curve.h"
+#include "curve_kernels.h"
 #include <openssl/bn.h>
 #include <openssl/ec.h>
 #include <openssl/obj_mac.h>
@@ -441,11 +442,29 @@ bool rs_native_curve_check(RsNativeCurve *c, RsSpan key, RsSpan sig, RsSpan msg,
     return true;
 }
 
+/* The caller checked that all six big-endian fields fit in the span and
+ * each field is at most four bytes. */
+static uint32_t field_word(const uint8_t *fields, unsigned width, unsigned index)
+{
+    const uint8_t *field = fields + index * width;
+    uint32_t word = 0;
+    for (unsigned i = 0; i < width; ++i) word = word * 256u + field[i];
+    return word;
+}
+
 bool rs_native_domain(void *user, RsSpan descriptor)
 {
     (void)user;
     if (!descriptor.len || !descriptor.data) return false;
-    RsCurve desc = {-1, descriptor.data[0], descriptor};
+    uint8_t width = descriptor.data[0];
+    if (width && width <= 4) {
+        if (descriptor.len != 1u + 6u * width) return false;
+        const uint8_t *fields = descriptor.data + 1;
+        return regscript_word_valid_domain(width, field_word(fields, width, 0), field_word(fields, width, 1),
+                                           field_word(fields, width, 2), field_word(fields, width, 3),
+                                           field_word(fields, width, 4), field_word(fields, width, 5));
+    }
+    RsCurve desc = {-1, width, descriptor};
     RsNativeCurve *c = rs_native_curve_open(&desc);
     if (!c) return false;
     rs_native_curve_close(c);

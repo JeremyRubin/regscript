@@ -1,4 +1,5 @@
 import RegScript.CSourceCurves
+import RegScript.CurveWord
 
 namespace RegScript.CSource.NativeCurves
 open VM Curves
@@ -109,18 +110,69 @@ private def Direct.lines (b : Direct) : List String := [
 private def direct : { b : Direct // nativeCurveLines! "rs_native_schnorr" = b.lines } :=
   ⟨⟨0, 32, 64, 32, usual, usual⟩, by decide +kernel⟩
 
+private structure Decoder where
+  radix : UInt32
+  initial : UInt32
+
+private def Decoder.lines (d : Decoder) : List String := [
+  "static uint32_t field_word(const uint8_t *fields, unsigned int width, unsigned int index) {",
+  "    const uint8_t *field = fields + index * width;", s!"    uint32_t word = {d.initial.toNat};",
+  "    for (unsigned int i = 0; i < width; ++i)", s!"        word = word * {d.radix.toNat}U + field[i];",
+  "    return word;", "}"]
+
+private def decoding : { d : Decoder // nativeCurveLines! "field_word" = d.lines } :=
+  ⟨⟨256, 0⟩, by decide +kernel⟩
+
 private structure DomainBody where
   explicitId : Int
+  wordLimit : Nat
+  fieldCount : Nat
+  p : Fin 6
+  a : Fin 6
+  b : Fin 6
+  x : Fin 6
+  y : Fin 6
+  n : Fin 6
 
-private def DomainBody.lines (b : DomainBody) : List String := [
-  "_Bool rs_native_domain(void *user, RsSpan descriptor) {", "    (void)user;",
-  "    if (!descriptor.len || !descriptor.data)", "        return 0;",
-  "    RsCurve desc = {" ++ toString b.explicitId ++ ", descriptor.data[0], descriptor};",
+private def DomainBody.lines (b : DomainBody) : List String :=
+  let args := [b.p, b.a, b.b, b.x, b.y, b.n].map fun i => s!"field_word(fields, width, {i.val})"
+  ["_Bool rs_native_domain(void *user, RsSpan descriptor) {", "    (void)user;",
+  "    if (!descriptor.len || !descriptor.data)", "        return 0;", "    uint8_t width = descriptor.data[0];",
+  "    if (width && width <= " ++ toString b.wordLimit ++ ") {",
+  s!"        if (descriptor.len != 1U + {b.fieldCount}U * width)", "            return 0;",
+  "        const uint8_t *fields = descriptor.data + 1;",
+  "        return regscript_word_valid_domain(width, " ++ String.intercalate ", " args ++ ");", "    }",
+  "    RsCurve desc = {" ++ toString b.explicitId ++ ", width, descriptor};",
   "    RsNativeCurve *c = rs_native_curve_open(&desc);", "    if (!c)", "        return 0;",
   "    rs_native_curve_close(c);", "    return 1;", "}"]
 
 private def domainBody : { b : DomainBody // nativeCurveLines! "rs_native_domain" = b.lines } :=
-  ⟨⟨-1⟩, by decide +kernel⟩
+  ⟨⟨-1, 4, 6, 0, 1, 2, 3, 4, 5⟩, by decide +kernel⟩
+
+private def word (width : Nat) (fields : Bytes) (index : Fin 6) : UInt32 :=
+  ((fields.drop (index.val * width)).take width).foldl
+    (fun n b => n * decoding.val.radix + b.toUInt32) decoding.val.initial
+
+/-- Every actual field_word read index is in bounds after the shape check. -/
+theorem field_bounds (w : UInt8) (fields : Bytes) (size : fields.length = 6*w.toNat)
+    (index : Fin 6) (i : Nat) (byte : i < w.toNat) : index.val * w.toNat + i < fields.length := by
+  have room := Nat.mul_le_mul_right w.toNat (show index.val + 1 ≤ 6 from index.isLt)
+  rw [Nat.add_mul, Nat.one_mul] at room
+  omega
+
+private theorem word_eq (w : UInt8) (fields : Bytes) (i : Fin 6) :
+    word w.toNat fields i = CurveWord.fieldWord w.toNat fields i.val := by
+  have decode (bs : Bytes) (acc : Nat) :
+      bs.foldl (fun n b => n * decoding.val.radix + b.toUInt32) (UInt32.ofNat acc) =
+        UInt32.ofNat (bs.foldl (fun n b => n*256 + b.toNat) acc) := by
+    induction bs generalizing acc with
+    | nil => rfl
+    | cons b bs ih =>
+      have promote : UInt32.ofNat b.toNat = b.toUInt32 := by
+        apply UInt32.toNat.inj
+        simp
+      simpa only [List.foldl_cons, UInt32.ofNat_add, UInt32.ofNat_mul, promote, decoding, show UInt32.ofNat 256 = 256 from rfl] using ih (acc*256 + b.toNat)
+  exact decode _ 0
 
 /-- Signed arithmetic backends report operational failure with a negative
 return and use zero to report a completed, invalid signature. The C
@@ -150,8 +202,28 @@ def schnorr (b : Backend H) (desc : Option CurveArg) (outPresent : Bool) (key si
 /-- The provider's byte arrays denote valid borrowed spans. A missing data
 pointer is also accepted here as an input and fails the initial guard. -/
 def domain (b : Backend H) : Option Bytes → Bool
-  | some (w :: fields) => (b.openCurve (some ⟨domainBody.val.explicitId, w.toNat, w :: fields⟩)).isSome
+  | some (w :: fields) =>
+    let code := domainBody.val
+    if w != 0 && w.toNat ≤ code.wordLimit then
+      fields.length == code.fieldCount * w.toNat &&
+        CurveWord.validDomain w (word w.toNat fields code.p) (word w.toNat fields code.a)
+          (word w.toNat fields code.b) (word w.toNat fields code.x) (word w.toNat fields code.y)
+          (word w.toNat fields code.n)
+    else (b.openCurve (some ⟨code.explicitId, w.toNat, w :: fields⟩)).isSome
   | _ => false
+
+/-- Small explicit descriptors are validated by the standalone extracted
+kernel. This includes truncated and overlong field arrays and requires
+no assumptions about the native curve backend. -/
+theorem domain_word (b : Backend H) (w : UInt8) (fields : Bytes) (pos : 0 < w.toNat) (small : w.toNat ≤ 4) :
+    domain b (some (w :: fields)) =
+      (fields.length == 6*w.toNat && validDomain w.toNat fields) := by
+  have nz : w ≠ 0 := fun eq => by subst w; contradiction
+  by_cases size : fields.length = 6*w.toNat
+  · simpa [domain, domainBody, nz, small, size, word_eq, show (3 : Fin 6).val = 3 from rfl,
+      show (4 : Fin 6).val = 4 from rfl, show (5 : Fin 6).val = 5 from rfl] using
+      CurveWord.validDomain_eq w fields pos small size
+  · simp [domain, domainBody, nz, small, beq_eq_false_iff_ne.mpr size]
 
 def provider (b : Backend H) : Provider where
   domain descriptor := domain b (some descriptor)
@@ -169,7 +241,7 @@ storage and complete without allocation or backend failure. -/
 structure Arithmetic (b : Backend H) (ctx : Context) : Prop where
   namedOpen : (b.openCurve (some (curveArg (.named 1)))).map Prepared.geometry = some (1, 66)
   explicitOpen : ∀ (w : UInt8) fields, w.toNat ≠ 0 → w.toNat ≤ 66 → fields.length = 6*w.toNat →
-    fields.head? ≠ some 0 →
+    fields.head? ≠ some 0 → (4 < w.toNat ∨ validDomain w.toNat fields = true) →
     (b.openCurve (some ⟨-1, w.toNat, w :: fields⟩)).map Prepared.geometry =
       (if validDomain w.toNat fields then some (-1, w.toNat) else none)
   secp : ∀ k s m, k.length = 32 → s.length = 64 → m.length = 32 →
@@ -196,10 +268,13 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
     Curves.Implements (provider b) ctx := by
   constructor
   · intro w fields nz bound len lead
-    have opened := host.explicitOpen w fields nz bound len lead
-    change (b.openCurve (some ⟨-1, w.toNat, w :: fields⟩)).isSome = _
-    cases valid : validDomain w.toNat fields <;>
-      cases setup : b.openCurve (some ⟨-1, w.toNat, w :: fields⟩) <;> simp_all
+    by_cases small : w.toNat ≤ 4
+    · simp [provider, domain_word b w fields (Nat.pos_of_ne_zero nz) small, len]
+    · have opened := host.explicitOpen w fields nz bound len lead (.inl (Nat.lt_of_not_ge small))
+      change domain b (some (w :: fields)) = _
+      simp only [domain, domainBody, small, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      cases valid : validDomain w.toNat fields <;>
+        cases setup : b.openCurve (some ⟨-1, w.toNat, w :: fields⟩) <;> simp_all
   · intro d k s m live pk sig msg
     cases d with
     | named id =>
@@ -231,7 +306,7 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
         rw [CCrypto.zeroLeadingField_rejected] at valid
         contradiction
       have preparation := host.explicitOpen w.toUInt8 fields (by rw [small]; omega)
-        (by rwa [small]) (by rwa [small]) lead
+        (by rwa [small]) (by rwa [small]) lead (.inr (by rwa [small]))
       simp only [small, valid, if_true] at preparation
       obtain ⟨c, opened, tag, width⟩ := exists_prepared preparation
       have verdict := host.equation w fields c k s m ⟨pos, bound, len, valid⟩ opened pk sig msg
