@@ -15,7 +15,7 @@ set -- -I "$out" -I "$(lean --print-prefix)/include" ../interpreter/proofs/liter
 case "$mode" in
     --other-lengths)
         goto-cc -DOTHER_LENGTHS "$@" ../interpreter/proofs/two_opcode_steps.c -o "$out/literal"
-        goto-instrument --replace-calls walk_step:literal_step "$out/literal" "$out/checked"
+        goto-instrument --replace-calls walk_step:checked_receipt_step "$out/literal" "$out/checked"
         cbmc --64 --z3 --no-malloc-may-fail --unsigned-overflow-check --unwind 5 \
             --unwinding-assertions --slice-formula --drop-unused-functions "$out/checked"
         exit

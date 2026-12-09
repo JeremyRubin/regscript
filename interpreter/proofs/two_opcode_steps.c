@@ -1,28 +1,38 @@
-/* Instrument the public walker and call the same original transition at
-   the opcode positions of LiteralReceipt.scanned. */
-#define walk_step literal_source_step
-#define rs_verify literal_unused_verify
+/* Both public receipt templates have physical instruction boundaries at
+   zero, two and the program end. Check each boundary and call the same
+   production step; giving CBMC the checked cursor again avoids exploring
+   unrelated opcodes after a symbolic rejection. */
+#define walk_step receipt_source_step
+#define rs_verify receipt_unused_verify
 #include "../verify.c"
 #undef rs_verify
 #undef walk_step
 #include <assert.h>
 
-static Outcome at(Machine *m, RsSpan program, bool scan, WalkState *s, unsigned pos)
+static unsigned scan_step, run_step;
+
+static Outcome at(Machine *m, RsSpan program, bool scan, WalkState *s,
+                  size_t before, size_t after)
 {
-    assert(s->depth == 0 && s->loops == 0);
-    assert(s->reader.bytes.data == program.data && s->reader.bytes.len == 7 && s->reader.pos == pos);
+    assert(s->depth == 0 && s->loops == 0 && s->reader.bytes.data == program.data &&
+           s->reader.bytes.len == program.len && s->reader.pos == before);
     s->depth = s->loops = 0;
-    s->reader = (Reader){program, pos};
-    return literal_source_step(m, program, scan, NULL, s);
+    s->reader = (Reader){program, before};
+    Outcome status = receipt_source_step(m, program, scan, NULL, s);
+    assert(s->depth == 0 && s->loops == 0 && s->reader.bytes.data == program.data &&
+           s->reader.bytes.len == program.len && s->reader.pos == after);
+    s->depth = s->loops = 0;
+    s->reader = (Reader){program, after};
+    return status;
 }
 
-Outcome literal_step(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
+Outcome checked_receipt_step(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
 {
-    static unsigned scans, executions;
-    unsigned n = scan ? scans++ : executions++;
-    assert(!layout && program.len == 7);
-    if (n == 0) return at(m, program, scan, s, 0);
-    if (n == 1) return at(m, program, scan, s, 2);
-    assert(n == 2);
-    return at(m, program, scan, s, 7);
+    assert(!layout);
+    unsigned *calls = scan ? &scan_step : &run_step;
+    unsigned step = (*calls)++;
+    if (step == 0) return at(m, program, scan, s, 0, 2);
+    if (step == 1) return at(m, program, scan, s, 2, program.len);
+    assert(step == 2);
+    return at(m, program, scan, s, program.len, program.len);
 }
