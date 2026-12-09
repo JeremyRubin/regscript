@@ -120,20 +120,26 @@ def require_rejection(execute, name, program, stream, spend):
 
 
 def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
-            query_loop=False, compressed=False, diagnostic=None):
+            query_loop=False, compressed=False, diagnostic=None, repeat_mode="wide",
+            minimum_repeat=2):
     if compressed != (STACK_LEAF_VERSION == COMPRESSED_LEAF_VERSION):
         raise ValueError("compression requires the dedicated experimental VM")
-    encode = pack if compressed else bytes
+    repeat_floor = 256 if repeat_mode == "flat" else minimum_repeat
+
+    def encode(program):
+        return pack(program) if compressed else program
+
     def compile_program(compiled, spill_page_bytes):
         if query_loop:
             from query_loop import compile_query_loop
 
-            return compile_query_loop(compiled, page_bytes=spill_page_bytes, read_loops=read_loops)
+            return compile_query_loop(compiled, page_bytes=spill_page_bytes, read_loops=read_loops,
+                                      wide_queries=repeat_mode == "wide", minimum_repeat=repeat_floor)
         program, operations, peak = compile_profile(compiled, page_bytes=spill_page_bytes,
                                                     read_loops=read_loops)
-        return program, operations, peak, None
+        return program, operations, peak, None, None
 
-    program, operations, peak, loop_stats = compile_program(profile, page_bytes)
+    program, operations, peak, loop_stats, short_loops = compile_program(profile, page_bytes)
     if _scan_success(program, 0, len(program)):
         raise ValueError("generated verifier contains a SUCCESS instruction")
     encoded = encode(program)
@@ -161,6 +167,17 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         for name, mutated in corrupt.items():
             rejected.append(require_rejection(execute, name, mutated, stream, make_spend(mutated)))
 
+        body = b"\xb0\x15\x20"  # MOVE r0, empty. The stream stays empty.
+        if repeat_mode == "flat" or minimum_repeat > 2:
+            below_minimum = 2 if repeat_mode == "flat" else minimum_repeat - 1
+            mutated = encode(bytes((0x50, below_minimum, len(body))) + body)
+            name = "decoded REPEAT in flat leaf" if repeat_mode == "flat" else "REPEAT below the minimum count"
+            rejected.append(require_rejection(execute, name, mutated, b"", make_spend(mutated)))
+            if repeat_mode != "flat":
+                at_minimum = encode(bytes((0x50, minimum_repeat, len(body))) + body)
+                loop_spend = make_spend(at_minimum)
+                execute(at_minimum, [b""], loop_spend.control_block, sighash_context=loop_spend.context)
+
     diagnostic_checks = 0
     if diagnostic is not None:
         if (diagnostic["hint_layout"] != profile["hint_layout"]
@@ -169,7 +186,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             raise ValueError("native diagnostic fixture differs from the pinned profile")
         # The added oracle checks allocate a different set of temporaries.
         diagnostic_page_bytes = 32 if query_loop else page_bytes
-        checked_program, _, _, _ = compile_program(diagnostic, diagnostic_page_bytes)
+        checked_program, _, _, _, _ = compile_program(diagnostic, diagnostic_page_bytes)
         if _scan_success(checked_program, 0, len(checked_program)):
             raise ValueError("diagnostic program contains a SUCCESS instruction")
         checked_encoded = encode(checked_program)
@@ -210,6 +227,12 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         "negative_cases_rejected": rejected,
         "native_intermediate_checks": diagnostic_checks,
     }
+    if query_loop:
+        report["regscript"].update(
+            repeat_mode=repeat_mode,
+            minimum_repeat_count=minimum_repeat if repeat_mode != "flat" else None,
+            short_repeat_sites=short_loops,
+        )
     if compressed:
         decoded, expansion_work = unpack(encoded, result.budget_spent + result.budget_remaining)
         if decoded != program:
@@ -241,6 +264,8 @@ def main():
     parser.add_argument("--read-loops", action="store_true", help="fold adjacent fixed-width reads")
     parser.add_argument("--query-loop", action="store_true", help="fold queries with the experimental VM")
     parser.add_argument("--compressed", action="store_true", help="measure the experimental compressed leaf")
+    parser.add_argument("--repeat-mode", choices=("wide", "short", "flat"), default="wide")
+    parser.add_argument("--minimum-repeat", type=int, default=2)
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
 
@@ -256,7 +281,8 @@ def main():
         report, program, transaction = measure(vm.execute if vm else execute_register,
                                                profile, chunks, baseline, page_bytes=args.page_bytes,
                                                read_loops=args.read_loops, query_loop=args.query_loop,
-                                               compressed=args.compressed, diagnostic=diagnostic)
+                                               compressed=args.compressed, diagnostic=diagnostic,
+                                               repeat_mode=args.repeat_mode, minimum_repeat=args.minimum_repeat)
     finally:
         if vm:
             vm.close()

@@ -401,11 +401,14 @@ class Page:
 class RegisterCompiler:
     """Allocate values to registers and pack long-lived spills into stack cells."""
     def __init__(self, steps, page_bytes=DEFAULT_PAGE_BYTES, *, exported=(), imports=None,
-                 prefix_pages=(), read_loops=False):
+                 prefix_pages=(), read_loops=False, minimum_repeat=2, query_ordinal=None):
         if not 32 <= page_bytes <= 256:
             raise ValueError("spill page size must be between 32 and 256 bytes")
         self.steps = steps
         self.read_loops = read_loops
+        self.minimum_repeat = minimum_repeat
+        self.query_ordinal = query_ordinal
+        self.repeat_count = 0
         self.page_bytes = page_bytes
         self.uses = defaultdict(list)
         for i in reversed(range(len(steps))):
@@ -453,10 +456,16 @@ class RegisterCompiler:
         self.repeated(len(live_pages), policy_op(PolicyOp.FROMALT, STACK))
         self.pages[self.prefix_count:] = reversed(live_pages)
 
+    def repeat_or_inline(self, count, body):
+        if count < self.minimum_repeat:
+            return body * count
+        self.repeat_count += 1
+        return repeat(count, body)
+
     def repeated(self, n, body):
         while n:
             batch = min(n, 255)
-            self.code.extend(repeat(batch, body))
+            self.code.extend(self.repeat_or_inline(batch, body))
             n -= batch
 
     def evict(self, reg):
@@ -539,6 +548,9 @@ class RegisterCompiler:
                 if width is not None:
                     self.cached_page = page
         if width is not None:
+            if indexed and self.query_ordinal is not None:
+                offset += self.query_ordinal * width
+                indexed = False
             self.code.extend(slice_bytes(dst, src, offset, width, indexed=indexed))
 
     def finish(self):
@@ -570,7 +582,7 @@ class RegisterCompiler:
                         STACK_LIMIT - len(self.pages), MAX_SEGMENTS - len(existing))
             # Stage the group on the stack and copy the active cell once.
             # Growing it inside the loop would recopy the prefix every time.
-            encoded = repeat(count, reader) + vector(Op.JOIN, PAGE, *existing, stack_items(count))
+            encoded = self.repeat_or_inline(count, reader) + vector(Op.JOIN, PAGE, *existing, stack_items(count))
             self.code.extend(encoded)
             self.operations += len(encoded)
             self.peak = max(self.peak, len(self.pages) + count)
@@ -619,7 +631,10 @@ class RegisterCompiler:
             dst = sources[0] if in_place else self.reserve(distinct | set(destinations))
             self.named[dst] = value
             destinations.append(dst)
-        code = lower(step, sources, destinations)
+        if step.op == "loop_literal" and self.query_ordinal is not None:
+            code = policy_const(destinations[0], step.param[self.query_ordinal])
+        else:
+            code = lower(step, sources, destinations)
         self.operations += len(code)
         self.code.extend(code)
 

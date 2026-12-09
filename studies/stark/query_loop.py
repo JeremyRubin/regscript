@@ -118,10 +118,13 @@ def retain_columns(compiler, columns):
     return imports
 
 
-def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False):
-    """Compile the matched query blocks as one extended REPEAT body."""
-    if STACK_LEAF_VERSION not in (WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION):
-        raise ValueError("query folding requires the experimental wide REPEAT VM")
+def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False,
+                       wide_queries=True, minimum_repeat=2):
+    """Emit matched query blocks as a loop or specialize their ordinals statically."""
+    if wide_queries and STACK_LEAF_VERSION not in (WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION):
+        raise ValueError("wide query folding requires the experimental VM")
+    if not 2 <= minimum_repeat <= 256:
+        raise ValueError("minimum repeat count must be between 2 and 256")
     prefix, groups = query_blocks(compiled, optimize(lift(compiled)))
     body, columns = match_queries(groups)
     exported = {value for values in columns.values() for value in values}
@@ -129,21 +132,34 @@ def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=Fa
     if not exported <= defined:
         raise ValueError("a query depends on another query")
 
-    before = RegisterCompiler(prefix, page_bytes, exported=exported, read_loops=read_loops)
+    before = RegisterCompiler(prefix, page_bytes, exported=exported, read_loops=read_loops,
+                              minimum_repeat=minimum_repeat)
     before.compile()
     imports = retain_columns(before, columns)
 
-    loop = RegisterCompiler(body, page_bytes, imports=imports, prefix_pages=before.pages,
-                            read_loops=read_loops)
-    loop.compile()
-    loop.finish()
+    def compile_body(ordinal):
+        loop = RegisterCompiler(body, page_bytes, imports=imports, prefix_pages=before.pages,
+                                read_loops=read_loops, minimum_repeat=minimum_repeat, query_ordinal=ordinal)
+        loop.compile()
+        loop.finish()
+        return loop
 
     count = len(groups)
-    length = len(loop.code)
-    if length <= 255:
-        raise ValueError("query loop fits the ordinary REPEAT encoding")
-    before.code.extend(emit(Op.REPEAT, 1, count) + compact_size(length) + loop.code)
+    wide = wide_queries and count >= minimum_repeat
+    if wide:
+        loop = compile_body(None)
+        length = len(loop.code)
+        if length <= 255:
+            raise ValueError("query loop fits the ordinary REPEAT encoding")
+        before.code.extend(emit(Op.REPEAT, 1, count) + compact_size(length) + loop.code)
+        bodies = [loop]
+    else:
+        bodies = [compile_body(ordinal) for ordinal in range(count)]
+        for compiled_body in bodies:
+            before.code.extend(compiled_body.code)
     before.finish()
-    operations = before.operations + loop.operations
-    loop_stats = {"iterations": count, "body_bytes": length}
-    return bytes(before.code), operations, max(before.peak, loop.peak), loop_stats
+    operations = before.operations + sum(compiled_body.operations for compiled_body in bodies)
+    peak = max(before.peak, *(compiled_body.peak for compiled_body in bodies))
+    short_loops = before.repeat_count + sum(compiled_body.repeat_count for compiled_body in bodies)
+    loop_stats = {"iterations": count, "body_bytes": len(bodies[0].code)} if wide else None
+    return bytes(before.code), operations, peak, loop_stats, short_loops

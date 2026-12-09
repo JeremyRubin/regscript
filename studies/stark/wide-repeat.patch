@@ -1,14 +1,5 @@
 --- a/demo/register_vm.py
 +++ b/demo/register_vm.py
-@@ -23,7 +23,7 @@
- PAGE_PRICED_LEAF_VERSION = 0xE2
- SCALAR_LEAF_VERSION = 0xE4
- MAP_LEAF_VERSION = 0xE6
--STACK_LEAF_VERSION = 0xE8
-+STACK_LEAF_VERSION = 0xEA
- REGISTER_WORK_ALLOWANCE = 571
- MAX_IF_DEPTH = 32
- MAX_REPEAT_DEPTH = 4
 @@ -211,7 +211,7 @@
                  layout.result = layout.next_index
              if op != Op.REPEAT:
@@ -107,12 +98,3 @@
          if (layout) {
              layout->repeat_start[s->loops] = layout->next;
              layout->count[s->loops] = count;
-@@ -319,7 +326,7 @@
-         if (!annex.len || annex.data[0] != 0x50) return false;
-     }
-     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
--        control.data[0] != 0xe9 || !v->authenticate(v->user, program, control, annex)) return false;
-+        control.data[0] != 0xeb || !v->authenticate(v->user, program, control, annex)) return false;
-
-     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
-                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
