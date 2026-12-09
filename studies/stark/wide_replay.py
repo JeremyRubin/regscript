@@ -22,9 +22,12 @@ def main():
     parser.add_argument("--compressed", action="store_true", help="use the private compressed leaf and work tariff")
     parser.add_argument("--repeat-mode", choices=("wide", "short", "flat"), default="wide")
     parser.add_argument("--minimum-repeat", type=int, default=2, metavar="COUNT")
+    parser.add_argument("--long-matches", action="store_true", help="use 24-bit compression matches")
     parser.add_argument("--diagnostic", type=Path, help="upstream native diagnostic bundle")
     parser.add_argument("--out", type=Path, help="write experimental leaf and measurement files")
     args = parser.parse_args()
+    if args.long_matches and not args.compressed:
+        parser.error("--long-matches requires --compressed")
     if not 2 <= args.minimum_repeat <= 255:
         parser.error("--minimum-repeat must be between 2 and 255")
 
@@ -70,6 +73,8 @@ def main():
                    "--repeat-mode", args.repeat_mode, "--minimum-repeat", str(args.minimum_repeat)]
         if args.compressed:
             command.append("--compressed")
+        if args.long_matches:
+            command.append("--long-matches")
         if args.diagnostic:
             command.extend(["--diagnostic", str(args.diagnostic)])
         if args.out:

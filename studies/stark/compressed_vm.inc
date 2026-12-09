@@ -31,12 +31,19 @@ static bool expand_block(Machine *m, RsSpan encoded, uint8_t *output, size_t siz
         if (input.pos == encoded.len) return !(token & 15) && written == size;
 
         uint8_t lo, hi;
-        size_t match;
-        if (!rs_byte(&input, &lo) || !rs_byte(&input, &hi) ||
-            !compressed_length(&input, token & 15, size, &match)) return false;
+        if (!rs_byte(&input, &lo) || !rs_byte(&input, &hi)) return false;
         size_t distance = lo | ((size_t)hi << 8);
+        if (!distance) {
+            uint8_t high;
+            if (!rs_byte(&input, &lo) || !rs_byte(&input, &hi) || !rs_byte(&input, &high))
+                return false;
+            distance = lo | ((size_t)hi << 8) | ((size_t)high << 16);
+            if (distance <= UINT16_MAX) return false;
+        }
+        size_t match;
+        if (!compressed_length(&input, token & 15, size, &match)) return false;
         match += 4;
-        if (!distance || distance > written || match > size - written) return false;
+        if (distance > written || match > size - written) return false;
         for (size_t end = written + match; written < end; ++written)
             output[written] = output[written - distance];
     }

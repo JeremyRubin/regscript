@@ -121,13 +121,15 @@ def require_rejection(execute, name, program, stream, spend):
 
 def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             query_loop=False, compressed=False, diagnostic=None, repeat_mode="wide",
-            minimum_repeat=2):
+            minimum_repeat=2, long_matches=False):
     if compressed != (STACK_LEAF_VERSION == COMPRESSED_LEAF_VERSION):
         raise ValueError("compression requires the dedicated experimental VM")
+    if long_matches and not compressed:
+        raise ValueError("long matches require the compressed leaf")
     repeat_floor = 256 if repeat_mode == "flat" else minimum_repeat
 
     def encode(program):
-        return pack(program) if compressed else program
+        return pack(program, long_matches=long_matches) if compressed else program
 
     def compile_program(compiled, spill_page_bytes):
         if query_loop:
@@ -166,6 +168,17 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         }
         for name, mutated in corrupt.items():
             rejected.append(require_rejection(execute, name, mutated, stream, make_spend(mutated)))
+
+        if long_matches:
+            # A four-byte match could fill the entire program with valid
+            # equality checks. Its long encoding must fail even on an empty stream.
+            literal = b"\x08\0\0\0\x40" + b"\xc0\x20" * 2 + b"\0\0"
+            malformed = {
+                "nonminimal long match": literal + b"\x04\0\0\0",
+                "truncated long match": literal + b"\x04\0",
+            }
+            for name, mutated in malformed.items():
+                rejected.append(require_rejection(execute, name, mutated, b"", make_spend(mutated)))
 
         body = b"\xb0\x15\x20"  # MOVE r0, empty. The stream stays empty.
         if repeat_mode == "flat" or minimum_repeat > 2:
@@ -245,6 +258,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             decoded_operation_bytes=counters.pop("operation_bytes"),
             decoded_register_setup_and_spill_bytes=counters.pop("register_setup_and_spill_bytes"),
             expansion_work=expansion_work,
+            long_matches=long_matches,
             execution_work=result.budget_spent - expansion_work,
             work_per_witness_byte=WORK_PER_WITNESS_BYTE,
             minimum_work_per_byte=(chargeable_work + len(witness) - 1) // len(witness),
@@ -266,6 +280,7 @@ def main():
     parser.add_argument("--compressed", action="store_true", help="measure the experimental compressed leaf")
     parser.add_argument("--repeat-mode", choices=("wide", "short", "flat"), default="wide")
     parser.add_argument("--minimum-repeat", type=int, default=2)
+    parser.add_argument("--long-matches", action="store_true")
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
 
@@ -282,7 +297,8 @@ def main():
                                                profile, chunks, baseline, page_bytes=args.page_bytes,
                                                read_loops=args.read_loops, query_loop=args.query_loop,
                                                compressed=args.compressed, diagnostic=diagnostic,
-                                               repeat_mode=args.repeat_mode, minimum_repeat=args.minimum_repeat)
+                                               repeat_mode=args.repeat_mode, minimum_repeat=args.minimum_repeat,
+                                               long_matches=args.long_matches)
     finally:
         if vm:
             vm.close()

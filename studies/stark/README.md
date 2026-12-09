@@ -186,6 +186,62 @@ The encoder uses liblz4 with high-compression level 12. The installed
 encoder can affect the exact emitted size. The reference and C decoders
 run independently of liblz4.
 
+## Compact encoding with flat or minimum-count control flow
+
+The compiler can specialize the query ordinal ahead of time and inline
+every repeat body before compression. The flat experiment rejects
+`REPEAT` at an instruction boundary in both interpreters. Another mode
+keeps only the draft's 255-byte repeat bodies and requires each
+executed loop to have at least eight visits. The wide variant can
+also enforce that minimum. All runs use the original proof and hints
+and the same experimental four-unit allowance per witness byte.
+
+| Decoded control flow | Matches | Spill cell B | Program B carried | Transaction WU | Decode + execute work |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Wide, minimum 2 | LZ4 | 128 | 59,010 | 284,295 | 1,120,761 |
+| Wide, minimum 8 | LZ4 | 128 | 59,029 | 284,314 | 1,117,770 |
+| Short, minimum 8 | LZ4 | 96 | 139,648 | 364,935 | 1,208,120 |
+| Flat | LZ4 | 96 | 141,159 | 366,446 | 1,213,273 |
+| Short, minimum 8 | Long | 128 | 73,653 | 298,940 | 1,189,714 |
+| Flat | Long | 128 | 74,030 | 299,317 | 1,194,281 |
+
+With stock LZ4, the loop-free transaction already beats 370,387 WU
+by 3,941 WU. The eight similar query blocks are farther apart than
+LZ4's 65,535-byte match window. The long codec reserves an otherwise
+invalid zero distance to introduce a 24-bit back-reference distance.
+The same 4,000,000-byte decoded size cap bounds the new distances.
+The flat version with long matches decodes 1,606,449 bytes and
+finishes with 2,046 work units to spare. Its byte copies execute in
+the decoder, before the VM sees the linear program.
+
+Requiring eight visits reduces the wide build's ordinary repeat sites
+from 1,292 to 160. The eight-query loop still qualifies. Compressed
+weight changes by 19 WU and the measured work drops by 2,991 units.
+With short bodies and matched long encoding, the minimum-eight build
+saves 377 WU over the flat version. The lower count bound is a
+restriction on executable loops. The existing tariff already charges
+every visited instruction. A separate minimum work reserve at loop
+entry would affect when validation can fail and would need its own
+accounting rule.
+
+Both interpreters reject a loop in the flat mode and reject a seven-visit
+loop in the minimum-eight mode. The flat versions pass 31,605 native
+intermediate checks. The draft's one-unit allowance still leaves these
+transactions underfunded.
+
+```sh
+python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
+  --compressed --repeat-mode flat --long-matches --out build/stwo-flat-long
+
+python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
+  --compressed --repeat-mode short --minimum-repeat 8 --long-matches \
+  --out build/stwo-short-min8
+```
+
+Use `--page-bytes 96` and omit `--long-matches` for the stock LZ4 flat
+or short build. Use `--minimum-repeat 8` with the default wide mode
+to reproduce the wide minimum-eight row.
+
 ## RISC Zero with a chained coefficient commitment
 
 The existing RISC Zero fixture hashes a 10,544-byte DEEP coefficient

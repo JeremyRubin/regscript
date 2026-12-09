@@ -1,4 +1,4 @@
-"""Bounded LZ4-block framing for the private compressed RegScript leaf."""
+"""Bounded literal and match framing for the private compressed RegScript leaf."""
 import ctypes as c
 import ctypes.util
 from pathlib import Path
@@ -10,10 +10,15 @@ from script_vm import ScriptFailure
 
 COMPRESSED_LEAF_VERSION = 0xEC
 WORK_PER_WITNESS_BYTE = 4
+SHORT_DISTANCE = 65535
 
 
-def pack(program):
+def pack(program, *, long_matches=False):
     """Wallet-side encoding. The verifier only implements the block decoder."""
+    if not 1 <= len(program) <= MAX_BLOCK_WEIGHT:
+        raise ValueError("program outside the expanded size limit")
+    if long_matches:
+        return pack_long_matches(program)
     library = ctypes.util.find_library("lz4")
     if library is None:
         directory = Path(subprocess.check_output(["pkg-config", "--variable=libdir", "liblz4"], text=True).strip())
@@ -24,13 +29,86 @@ def pack(program):
     encoder = c.CDLL(library).LZ4_compress_HC
     encoder.argtypes = (c.c_char_p, c.c_void_p, c.c_int, c.c_int, c.c_int)
     encoder.restype = c.c_int
-    if not 1 <= len(program) <= MAX_BLOCK_WEIGHT:
-        raise ValueError("program outside the expanded size limit")
     buffer = c.create_string_buffer(len(program) + len(program) // 255 + 16)
     length = encoder(program, buffer, len(program), len(buffer), 12)
     if length <= 0:
         raise ValueError("could not encode program")
     return len(program).to_bytes(4, "little") + buffer.raw[:length]
+
+
+def pack_long_matches(program):
+    """Extend the same token format with a 24-bit match distance."""
+    prefix_size = 8
+    output = bytearray(len(program).to_bytes(4, "little"))
+    latest = {}
+    previous_window = {}
+    earliest = {}
+
+    def append_length(size):
+        if size >= 15:
+            runs, tail = divmod(size - 15, 255)
+            output.extend(b"\xff" * runs)
+            output.append(tail)
+
+    def remember(offset):
+        key = program[offset:offset + prefix_size]
+        previous = latest.get(key)
+        if previous is not None and previous // 32768 != offset // 32768:
+            previous_window[key] = previous
+        latest[key] = offset
+        earliest.setdefault(key, offset)
+
+    def match_size(offset, source):
+        # Locate the longest equal range with exponentially growing slices,
+        # then find the first mismatch inside the final slice.
+        limit = len(program) - offset
+        length = stride = prefix_size
+        while length + stride <= limit and (
+            program[offset + length:offset + length + stride]
+            == program[source + length:source + length + stride]
+        ):
+            length += stride
+            stride *= 2
+        right = min(limit, length + stride - 1)
+        while length < right:
+            middle = (length + right + 1) // 2
+            if program[offset:offset + middle] == program[source:source + middle]:
+                length = middle
+            else:
+                right = middle - 1
+        return length
+
+    literal_start = cursor = 0
+    while cursor + prefix_size <= len(program):
+        key = program[cursor:cursor + prefix_size]
+        candidates = (latest.get(key), previous_window.get(key), earliest.get(key))
+        matches = ((match_size(cursor, source), source) for source in candidates if source is not None)
+        match, source = max(matches, default=(0, 0))
+        if not match:
+            remember(cursor)
+            cursor += 1
+            continue
+
+        literal = cursor - literal_start
+        output.append((min(15, literal) << 4) | min(15, match - 4))
+        append_length(literal)
+        output.extend(program[literal_start:cursor])
+        distance = cursor - source
+        if distance <= SHORT_DISTANCE:
+            output.extend(distance.to_bytes(2, "little"))
+        else:
+            output.extend(bytes(2) + distance.to_bytes(3, "little"))
+        append_length(match - 4)
+        end = cursor + match
+        for offset in range(cursor, end):
+            remember(offset)
+        cursor = literal_start = end
+
+    literal = len(program) - literal_start
+    output.append(min(15, literal) << 4)
+    append_length(literal)
+    output.extend(program[literal_start:])
+    return bytes(output)
 
 
 def unpack(encoded, budget):
@@ -83,6 +161,10 @@ def unpack(encoded, budget):
             return bytes(output), work
 
         distance = read_byte() | (read_byte() << 8)
+        if distance == 0:
+            distance = read_byte() | (read_byte() << 8) | (read_byte() << 16)
+            if distance <= SHORT_DISTANCE:
+                raise ScriptFailure("nonminimal long match distance")
         match = 4 + read_length(token & 15)
         if not 1 <= distance <= written or match > size - written:
             raise ScriptFailure("match exceeds compressed program bounds")
