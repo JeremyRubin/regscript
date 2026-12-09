@@ -27,7 +27,10 @@ private structure LayoutCode where
   middle : Nat
   low : Nat
 
-private def LayoutCode.lines (g : LayoutCode) : List String := [
+private def LayoutCode.lines (g : LayoutCode) (parenthesized : Bool) : List String :=
+  let literal := toString g.sentinel ++ "U"
+  let max32 := if parenthesized then "(" ++ literal ++ ")" else literal
+  [
   "    if (selector == SIGSITE_HERE || selector == SIGSITE_SAVE) {",
   "        uint8_t dst = 0;",
   "        _Bool save = selector == SIGSITE_SAVE;",
@@ -36,7 +39,7 @@ private def LayoutCode.lines (g : LayoutCode) : List String := [
   s!"        if (!debit(m, units(program.len, {g.width})))",
   "            return 0;",
   "        Layout layout = {.offset = offset, .ordinals = ordinals};",
-  s!"        if (walk(m, program, 1, &layout) != COMPLETE || layout.result >= {g.sentinel}U)",
+  s!"        if (walk(m, program, 1, &layout) != COMPLETE || layout.result >= {max32})",
   "            return 0;",
   "        site = (uint32_t)layout.result;",
   "        if (save) {",
@@ -45,7 +48,8 @@ private def LayoutCode.lines (g : LayoutCode) : List String := [
   "            if (!rs_write_value(m, dst, (RsSpan){out, sizeof (out)}))",
   "                return 0;", "        }"]
 
-private def imported : {g : LayoutCode // ((cFunctionLines! "signature_site").drop 5).take 16 = g.lines} :=
+private def imported : {g : LayoutCode // [false, true].any (fun parens =>
+    ((cFunctionLines! "signature_site").drop 5).take 16 == g.lines parens) = true} :=
   ⟨⟨8,4294967295,24,16,8⟩, by decide +kernel⟩
 
 private def bytes (site : UInt32) : Bytes := [
