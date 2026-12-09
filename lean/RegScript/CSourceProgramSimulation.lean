@@ -1,3 +1,4 @@
+import RegScript.CSourceExecuteRoute
 import RegScript.CSourceExecuteOrdinary
 import RegScript.CSourceExecutionProof
 import RegScript.CSourceSigSiteLayout
@@ -21,12 +22,14 @@ private def result (c : Step.State μ) (out : Option (Step.State μ)) : Option (
   some <| match out with | some t => (.complete, t) | none => (.invalid, c)
 
 def header (e : Env σ) (c : Step.State (MixedExec.State σ)) : Option (Status × Step.State (MixedExec.State σ)) := do
-  match ScanHeader.decode e.program (window c) with
-  | some (.op args _) =>
-    let (h, _) ← Reader.byte? e.program (window c)
-    if SigSite.isLayout h args then result c (SigSite.layoutHeader e c) else result c (ordinary e c)
-  | some (.loop ..) | some (.branch ..) => result c (ExecuteControl.header e.fetch e c)
-  | some .success => some (.marker,c)
+  match ExecuteRoute.tag e.program (window c) with
+  | some .ordinary => result c (ordinary e c)
+  | some .layout => result c (SigSite.layoutHeader e c)
+  | some .control => result c (ExecuteControl.header e.fetch e c)
+  | some .marker => some (.marker,c)
+  | some .policyMarker =>
+    let (ok, _) ← Charge.debit ScanHeader.dispatchCost c.payload.work
+    return (if ok then .marker else .invalid, c)
   | none => some (.invalid,c)
 
 def engine (e : Env σ) (install : Resident → MixedExec.State σ) : Engine (MixedExec.State σ) where
@@ -75,10 +78,6 @@ private theorem each (e : Env σ) (install : Resident → MixedExec.State σ) (b
       omega
     | cons h tail =>
       obtain ⟨fr, parsed, ok⟩ := supported _ _ wins.current _ _ bytes
-      have decoded := ScanHeader.decode_eq live (by decide)
-      rw [win, bytes] at decoded
-      change ScanHeader.decode e.program (window c) = frame h tail at decoded
-      rw [parsed] at decoded
       have dispatch {out : Option (Step.State (MixedExec.State σ))} (source : header e c = result c out)
           (law : Option.Rel (fun c v => ∃ next, v = Sum.inr next ∧ Related e 4000000 budget.toNat c next)
             out (executionStep e.ctx e.program (s,view e c.payload))) :
@@ -101,22 +100,21 @@ private theorem each (e : Env σ) (install : Resident → MixedExec.State σ) (b
         have parts := frame_partitions h tail _ parsed
         change tail = args ++ rest at parts
         subst tail
-        have read := (BaseValue.advance live (win.trans bytes)).1
-        by_cases layout : SigSite.isLayout h args = true
-        · apply dispatch (out := SigSite.layoutHeader e c) (by simp [header, decoded, read, layout])
-          exact SigSite.layoutHeader_eq e rep wins good budget.toNat_lt live size
-            ((SigSite.isLayout_iff ..).mp layout) bytes
-        have covered := ok.resolve_right (fun form => layout ((SigSite.isLayout_iff ..).mpr form))
-        let op : Instruction := ⟨h,args,covered⟩
-        have inp : (window c).unread e.program = op.header :: (op.args ++ rest) := win.trans bytes
-        apply dispatch (out := ordinary e c) (by simp [header, decoded, read, layout])
-        exact ordinary_eq_of_len e rep good budget.toNat_lt live (by decide) op rest bytes faithful
-          (fun _ run => header_len e (sync c) op _ rest live inp run)
+        have inp : (window c).unread e.program = h :: (args ++ rest) := win.trans bytes
+        obtain covered | layout := ok
+        · let op : Instruction := ⟨h,args,covered⟩
+          apply dispatch (out := ordinary e c) (by simp [header, ExecuteRoute.ordinary_tag live inp covered])
+          exact ordinary_eq_of_len e rep good budget.toNat_lt live (by decide) op rest bytes faithful
+            (fun _ run => header_len e (sync c) op _ rest live inp run)
+        · apply dispatch (out := SigSite.layoutHeader e c) (by simp [header, ExecuteRoute.layout_tag live inp layout])
+          exact SigSite.layoutHeader_eq e rep wins good budget.toNat_lt live size layout bytes
       | loop n body rest =>
-        apply dispatch (out := ExecuteControl.header e.fetch e c) (by simp [header, decoded])
+        apply dispatch (out := ExecuteControl.header e.fetch e c) (by
+          simp [header, ExecuteRoute.control_tag live (win.trans bytes) parsed (by trivial)])
         exact ExecuteControl.header_eq e.fetch e e.sized rep good budget.toNat_lt live (by decide) bytes parsed rfl
       | branch sel width yes no rest =>
-        apply dispatch (out := ExecuteControl.header e.fetch e c) (by simp [header, decoded])
+        apply dispatch (out := ExecuteControl.header e.fetch e c) (by
+          simp [header, ExecuteRoute.control_tag live (win.trans bytes) parsed (by trivial)])
         exact ExecuteControl.header_eq e.fetch e e.sized rep good budget.toNat_lt live (by decide) bytes parsed rfl
 
 /-- A single simulation covers all frames and ordinary instructions in the
