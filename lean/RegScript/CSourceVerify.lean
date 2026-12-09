@@ -110,7 +110,7 @@ private theorem normal_exit {t : Resident} {ctx : Context} {budget : UInt32} (h 
       exact fun h => clean ⟨h.2.1, h.2.2, h.1⟩
     simp [clean, Resident.finish, bad, reject, Receipt.ofLeaf]
 
-private theorem admitted {auth : Envelope → Option Context} {items : List Bytes}
+theorem admitted {auth : Envelope → Option Context} {items : List Bytes}
     {e : Envelope} {ctx : Context} (ok : admitEnvelope auth items = some (e, ctx)) :
     items = e.items ∧ witnessSize items ≤ 4000000 := by
   by_cases cap : witnessSize items ≤ 4000000
