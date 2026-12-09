@@ -1,6 +1,7 @@
 import RegScript.NativeArithmetic
 import RegScript.NativeStack
 import RegScript.NativeEqual
+import RegScript.NativeTimelock
 
 namespace RegScript.Native.Resident
 open VM Wire
@@ -36,6 +37,11 @@ private def digestAction (pc : Nat) (header flag : UInt8) (family : header.toNat
     rintro p _ ⟨ok, rfl⟩
     exact sighash_body ok f.ordinals.head? header flag family
 
+private def timelockAction (pc : Nat) (sel : UInt8) (mode : CTimelock.Mode) :
+    Action (op (.op pc 0xb0 [mode.op, sel])) where
+  run ctx f s := s.timelock ctx f.ordinals.head? mode sel
+  correct f h := timelock_step h f pc mode sel
+
 private def atom? (pc : Nat) (header : UInt8) (args : Bytes) : Option (Action (op (.op pc header args))) :=
   if eq : header.toNat / 16 = 12 then
     some ⟨fun _ f s => (s.debit 1).bind fun p => p.verifyEqual f.ordinals.head? header args,
@@ -65,6 +71,15 @@ private def atom? (pc : Nat) (header : UInt8) (args : Bytes) : Option (Action (o
     if h : header.toNat / 16 = 11 then
       some ⟨fun _ f s => (s.debit 1).bind fun p => p.indexed f.ordinals.head? (header.toNat % 16) true sel,
         fun f ok => indexed_step ok f pc header sel true h⟩
+    else none
+  | [kind, sel] =>
+    if h : header = 0xb0 then
+      match kind with
+      | 0x11 => some (h ▸ timelockAction pc sel .height)
+      | 0x1c => some (h ▸ timelockAction pc sel .time)
+      | 0x12 => some (h ▸ timelockAction pc sel .blocks)
+      | 0x1d => some (h ▸ timelockAction pc sel .intervals)
+      | _ => none
     else none
   | [kind, a, b] =>
     if h : header.toNat / 16 = 11 then
