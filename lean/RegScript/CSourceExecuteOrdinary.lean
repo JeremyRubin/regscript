@@ -19,17 +19,17 @@ private theorem spec_op (ctx : Context) (select : Machine → Option Machine) (o
   unfold Walker.stepWithSite
   split
   · rename_i pol
-    have noSite : op.args.head? ≠ some 0x1b := by
+    have other : op.args ≠ [0x1b,0xff] ∧ ∀ r, op.args ≠ [0x1b,0xfe,r] := by
       rcases op with ⟨h, args, sup⟩
       change h.toNat / 16 = 11 at pol
       cases sup with
       | byte _ fam => rcases fam with f | f <;> omega
       | policy kind args fam sup =>
-        change some kind ≠ some 0x1b
-        intro x
-        exact sup.ordinary.2.2 (congrArg UInt8.toNat (Option.some.inj x))
+        have ne : kind ≠ 0x1b := fun eq => sup.ordinary.2.2 (congrArg UInt8.toNat eq)
+        simp [ne]
+      | sigSite sel _ direct _ => simp [direct]
       | _ => omega
-    split <;> first | rfl | simp_all
+    split <;> first | rfl | exact False.elim (other.1 (by assumption)) | exact False.elim (other.2 _ (by assumption))
   · exact Walker.atom_eq ..
 
 private theorem native_op (ctx : Context) (wire : Bytes) (s : Native.Execute.State) (vm : Machine)

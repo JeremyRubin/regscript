@@ -1,4 +1,5 @@
 import RegScript.CSourceMixedExec
+import RegScript.CSourceSigSite
 import RegScript.CSourcePolicyExecFrame
 import RegScript.CSourceScanHeader
 import RegScript.CSourceStep
@@ -14,8 +15,9 @@ def dispatch (e : Env σ) (s : State σ) (h : UInt8) (ord : Option UInt8) : Opti
   | some dst =>
     let (kind, code) ← Reader.byte? e.program s.code
     guard (¬ (dst ≠ 0 ∧ requiresZero kind = true))
-    guard (kind.toNat ≠ ifKind ∧ kind.toNat ≠ cEnumValue! "P_SIGSITE")
-    PolicyExec.call e {s with code} ord dst kind
+    guard (kind.toNat ≠ ifKind)
+    if kind.toNat = cEnumValue! "P_SIGSITE" then SigSite.scalar e {s with code} ord
+    else PolicyExec.call e {s with code} ord dst kind
   | none =>
     guard (ScanHeader.isBase h)
     body e s h ord
@@ -39,6 +41,8 @@ inductive Supported (header : UInt8) : Bytes → Prop where
       Supported header [flags, start, size, width]
   | sumAbs (sel pivot width : UInt8) (family : header.toNat / 16 = 10) :
       Supported header [sel, pivot, width]
+  | sigSite (sel : UInt8) (headerEq : header = 0xb0) (direct : sel ≠ 0xff) (save : sel ≠ 0xfe) :
+      Supported header [0x1b, sel]
   | policy (kind : UInt8) (args : Bytes) (family : header.toNat / 16 = 11)
       (op : PolicyExec.Supports (header.toNat % 16) kind args) : Supported header (kind :: args)
 
@@ -74,6 +78,10 @@ theorem framed (op : Instruction) (tail : Bytes) :
   | digits sel off width count fam => simp [frame, fam, fixed, span]
   | slice flags start size width fam => simp [frame, fam, fixed, span]
   | sumAbs sel pivot width fam => simp [frame, fam, fixed, span]
+  | sigSite sel hdr direct save =>
+    subst h
+    change frame 0xb0 ((0x1b :: sel :: []) ++ tail) = some (.op [0x1b,sel] tail)
+    simp [frame, policyFrame, fixed, span, save]
   | policy kind args fam op => exact op.framed h fam rfl tail
 
 private theorem base_route (h : UInt8) (base : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
@@ -129,15 +137,23 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
     have route : BaseExec.route (h.toNat / 16) = .helper .sumAbs := by rw [fam]; rfl
     simp only [body, ScanHeader.baseArgs_eq, route]
     exact BaseValue.sumAbs_eq e.fetch e s e.sized ord h sel pivot width fam tail good small input
+  | sigSite sel hdr direct save =>
+    subst h
+    obtain ⟨read, live, suffix⟩ := BaseValue.advance good.1 input
+    have good' : Valid e {s with code := s.code.skip 1} max budget := ⟨live,good.2⟩
+    have eq := SigSite.scalar_eq e {s with code := s.code.skip 1} ord f pc sel direct save tail good' suffix ordinal
+    change Option.Rel _ (dispatch e s 0xb0 ord) (policy e.ctx f pc 0 [0x1b, sel] (view e s))
+    simp only [dispatch, read, bind, Option.bind_some, guard]
+    exact eq
   | policy kind args fam op =>
     obtain ⟨zero, ctrl, site⟩ := op.ordinary
     obtain ⟨read, live, suffix⟩ := BaseValue.advance good.1 input
     have next : Valid e {s with code := s.code.skip 1} max budget := ⟨live,good.2⟩
     have src := PolicyExec.call_eq e {s with code := s.code.skip 1} ord f pc _ kind args tail op
       next small suffix ordinal.symm
-    have plain : kind.toNat ≠ ifKind ∧ kind.toNat ≠ cEnumValue! "P_SIGSITE" := ⟨ctrl,site⟩
+    have plain : kind.toNat ≠ ifKind := ctrl
     simp only [dispatch, ScanHeader.policyDest_eq h fam, read, bind, Option.bind_some,
-      guard, if_pos zero, if_pos plain, pure, fam, ↓reduceIte]
+      guard, if_pos zero, if_pos plain, if_neg site, pure, fam, ↓reduceIte]
     exact src
 
 theorem header_eq (e : Env σ) (s : State σ) (op : Instruction)
