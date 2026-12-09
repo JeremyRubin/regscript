@@ -11,6 +11,9 @@
 
 ## Articles
 
+- [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
+  Confirm a batch of legacy spends into a single RegScript output, then
+  create the individual post-quantum outputs as block space allows.
 - [What Lean proves about the RegScript verifier](proving-the-regscript-verifier.md).
   Prove a spending rule once, then use it with the optimized C verifier.
   A one-byte example shows how the proof connects the two.
