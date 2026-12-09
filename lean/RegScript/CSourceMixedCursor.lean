@@ -49,6 +49,9 @@ private theorem dispatch_len (e : Env σ) (s : State σ) (op : Instruction) (ord
     | slice _ _ _ _ f =>
       simp only [body, ScanHeader.baseArgs_eq, f] at run
       exact BaseValue.slice_len run
+    | join _ _ _ f =>
+      simp only [body, ScanHeader.baseArgs_eq, f] at run
+      exact BaseValue.join_len run
     | sumAbs _ _ _ f =>
       simp only [body, ScanHeader.baseArgs_eq, f] at run
       exact BaseValue.sumAbs_len run
