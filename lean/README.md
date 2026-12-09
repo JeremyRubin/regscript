@@ -357,6 +357,26 @@ development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 
+### Fixed-width curve extraction
+
+The native domain validator uses the generated kernel for all six fields
+of explicit curves of widths one through four bytes. The Lean theorem
+covers every descriptor of those widths, including truncated, overlong,
+and invalid inputs. The affine-equation check proves that its products
+and additions fit in 64 bits before each modular reduction. Two further exports cover full-width P-521
+coordinates using nine 64-bit limbs. They test the field range and select
+the even representative of a canonical y coordinate, one limb per call.
+[Word-sized domain proof](RegScript/CurveWord.lean) · [Source decoder](RegScript/CNativeCurveAdapter.lean) · [P-521 range proof](RegScript/CurveP521.lean) · [P-521 even-y proof](RegScript/CurveP521Limb.lean)
+
+The runtime arguments and results are `UInt8`, `UInt32` and `UInt64`.
+The mathematical specifications use unbounded integers and byte lists.
+The generator packages the C backend's scalar bodies and the inline
+operations they call. The release check inspects the optimized call graph
+for allocation, globals and external calls, then compares results with
+OpenSSL. Run it from the repository root with
+`sh interpreter/proofs/check_curve_extraction.sh`.
+[C artifact and regeneration commands](../interpreter/README.md#building-and-testing)
+
 ## Reproduce the checks
 
 ```sh

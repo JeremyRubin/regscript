@@ -31,6 +31,21 @@ libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with nativ
 make -C interpreter check-native
 ```
 
+The native backend compiles its checked-in curve kernels as ordinary C11.
+The exported functions take fixed-width integers, including nine 64-bit
+limbs for P-521. Consumers need a C compiler. Maintainers use the pinned
+Lean toolchain to regenerate the C after changing a kernel.
+[Public header](curve_kernels.h) · [Generated C](generated/curve_kernels.c)
+
+From the repository root, regenerate, verify the checked-in file, or run
+the C-only differential tests with the native cryptographic libraries.
+
+```sh
+python3 lean/generate_curve_kernels.py
+python3 lean/generate_curve_kernels.py --check
+make -C interpreter check-curve-kernels
+```
+
 A host that keeps cell payloads off device can link the optional
 `hash_cells.o` runner alongside the core archive.
 [Hash-backed cell runner](hash-cells.md)
