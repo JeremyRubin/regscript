@@ -38,17 +38,33 @@ def pack(program, *, long_matches=False):
 
 def pack_long_matches(program):
     """Extend the same token format with a 24-bit match distance."""
-    prefix_size = 8
     output = bytearray(len(program).to_bytes(4, "little"))
-    latest = {}
-    previous_window = {}
-    earliest = {}
 
     def append_length(size):
         if size >= 15:
             runs, tail = divmod(size - 15, 255)
             output.extend(b"\xff" * runs)
             output.append(tail)
+
+    for literal, distance, match in match_runs(program):
+        output.append((min(15, len(literal)) << 4) | min(15, max(0, match - 4)))
+        append_length(len(literal))
+        output.extend(literal)
+        if match:
+            if distance <= SHORT_DISTANCE:
+                output.extend(distance.to_bytes(2, "little"))
+            else:
+                output.extend(bytes(2) + distance.to_bytes(3, "little"))
+            append_length(match - 4)
+    return bytes(output)
+
+
+def match_runs(program):
+    """Yield literal bytes and the back-reference that follows them."""
+    prefix_size = 8
+    latest = {}
+    previous_window = {}
+    earliest = {}
 
     def remember(offset):
         key = program[offset:offset + prefix_size]
@@ -89,26 +105,13 @@ def pack_long_matches(program):
             cursor += 1
             continue
 
-        literal = cursor - literal_start
-        output.append((min(15, literal) << 4) | min(15, match - 4))
-        append_length(literal)
-        output.extend(program[literal_start:cursor])
-        distance = cursor - source
-        if distance <= SHORT_DISTANCE:
-            output.extend(distance.to_bytes(2, "little"))
-        else:
-            output.extend(bytes(2) + distance.to_bytes(3, "little"))
-        append_length(match - 4)
+        yield program[literal_start:cursor], cursor - source, match
         end = cursor + match
         for offset in range(cursor, end):
             remember(offset)
         cursor = literal_start = end
 
-    literal = len(program) - literal_start
-    output.append(min(15, literal) << 4)
-    append_length(literal)
-    output.extend(program[literal_start:])
-    return bytes(output)
+    yield program[literal_start:], 0, 0
 
 
 def unpack(encoded, budget):
