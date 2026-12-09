@@ -97,6 +97,12 @@ private def run (p : Locations) : List Stmt → Heap → Option (Bool × Heap)
 /-- Semantics of the imported production declaration in the typed field memory. -/
 def call (p : Locations) (h : Heap) := run p imported.code h
 
+/-- The last visit reads only the frame count. In scan mode the ordinal
+slot may be uninitialized because enter_repeat did not write it. -/
+theorem call_last (p : Locations) (h : Heap) (one : h (p.addr .visits) = some (.byte 1)) :
+    call p h = some (false, put p h .visits (.byte 0)) := by
+  simp [call, imported, run, one]
+
 /-- Complete heap after the decremented frame is tested. The final visit
 writes only the visit count; another visit updates both ordinal locations
 and rewinds the cursor. Cells outside these writes retain their old values. -/
