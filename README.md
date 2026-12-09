@@ -85,10 +85,10 @@ compression block, including the counter update and digest feedback.
 | [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 589-byte Register Script program |
 | [Scoped authorization delegation](scoped-authorization-delegation.md) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
 
-The register examples use positive-depth control paths under the BIP 360
-text in this checkout. Delegation assumes the separate proposal to dispatch
-leaf versions at depth zero. Its signed two-input transaction exercises
-that assumption. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
+Register Script and delegation both assume BIP 360 PR 2388. A single-leaf
+output authenticates its TapLeaf hash directly and applies that leaf's
+spending rules. The published register size comparisons use depth-one
+control paths. The signed delegation example uses a depth-zero source. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
 ## Measured sizes

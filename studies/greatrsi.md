@@ -83,7 +83,7 @@ and multi-key bounds for the compact profiles remain open.
 | Winternitz round | XOR the state with a round mask, then hash the seed and masked state | `XOR` computes the 32-byte masked state. A vector `HASH` of the seed and that state computes the exact upstream round. |
 | Public-key check | Concatenate 67 endpoints and compute one SHA-256 over 2,144 bytes | `JOIN` allows 520 output bytes. `HASH` takes up to 64 segments totaling 1,024 bytes. The historical verifier hashes groups of 32, 32 and 3 endpoints, then commits to the groups and seed. |
 | Transaction binding | A CAT-based fixed-generator Schnorr check binds the supplied challenge. The Lean model specializes verification to `R = P = G` and omits the BIP 340 challenge tag. | `SIGHASH` derives the digest from the spending transaction, spent outputs, annex, selected TapLeaf and signature site under the selected BIP 341 flags. |
-| Output commitment | P2TR. GreatRSI's PQ argument assumes a future soft fork disabling key-path spending. | Proposed P2MR commits directly to the Merkle root. The signed register examples use positive-depth leaves. |
+| Output commitment | P2TR. GreatRSI's PQ argument assumes a future soft fork disabling key-path spending. | Proposed P2MR commits directly to the Merkle root. A single-leaf output commits directly to the TapLeaf hash. |
 
 The flat final digest still needs all 2,144 endpoint bytes in one
 SHA-256 preimage. Register Script exposes no streaming SHA-256 state

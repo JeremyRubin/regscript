@@ -50,7 +50,7 @@ properties specified for P2WSH and Tapscript. [BIP 379](https://bips.dev/379/) �
 
 ## Does the SLH-DSA signature bind the transaction digest?
 
-`Host.slhInput_unique_message` follows every accepted positive-depth spend
+`Host.slhInput_unique_message` follows every accepted spend
 of the 199-byte verifier, for every 32-byte key commitment. It recovers the
 actual input's default TapSighash at the initial site and the intermediate
 VM state that hashes that message with the signature randomizer and the
@@ -139,7 +139,7 @@ the same rules for an entire transaction input.
 | Theorem | Claim |
 | --- | --- |
 | `Proof.inputVC_iff` | For every register witness, transaction, and predicate on the result, the verification conditions are equivalent to that predicate on validation. |
-| `Host.signedInput_accepts_iff` | For any 20-byte key hash on its authenticated positive-depth path within the witness limit, acceptance is equivalent to an exact 96-byte stream, a matching HASH160, and a valid secp256k1 signature on the derived transaction digest. |
+| `Host.signedInput_accepts_iff` | For any 20-byte key hash on any authenticated path within the witness limit, acceptance is equivalent to an exact 96-byte stream, a matching HASH160, and a valid secp256k1 signature on the derived transaction digest. |
 | `Host.signedInput_iff` | Every such successful spend consumes exactly 91 work units. |
 | `Wallet.alternative_signed` | At fixed transaction context, two distinct satisfying streams reveal either different keys with the same HASH160 or two distinct valid signatures for the same key and message. |
 | `Wallet.signed_nonMalleable` | The signed stream is unique among the streams a third party can supply, under the theorem's explicit key and signature availability hypotheses. |
@@ -148,15 +148,16 @@ the same rules for an entire transaction input.
 ## Validation boundary
 
 The semantics target the published register leaf and both of its curve
-instructions at revision `a597adfb`. A scalar `SIGSITE` selects a site by
-value. `SIGSITE here` selects the expanded instruction index, and
+instructions from revision `a597adfb`. A scalar `SIGSITE` selects a site
+by value. `SIGSITE here` selects the expanded instruction index, and
 `SIGSITE here rN` also saves it as four big-endian bytes for later reuse.
 The transaction entry point takes a decoded spending transaction with the
 spent output for each input. It checks
 one register input. The surrounding node supplies those UTXOs and enforces
-transaction and block validity, including finality. Authenticated depth-zero
-success and a positive-depth `SUCCESS` marker are explicit outcomes, so a
-wallet theorem can account for both ways a spend may skip its program.
+transaction and block validity, including finality. Following BIP 360 PR
+2388, an authenticated single-leaf output runs the same scan and execution
+rules as any deeper leaf. A structural `SUCCESS` marker is an explicit
+outcome that a wallet proof must account for. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
 [Register Script](../register-script.md) · [Curve instructions](../register-curves.md)
 
 Lean checks these proofs against the executable semantics in this package.
@@ -270,7 +271,7 @@ instruction and every wire program after erasing the counter.
 `Native.verifyEnvelope_eq` is the public theorem for the native-shaped
 Lean evaluator. It quantifies over all transactions, input indices and
 witness-item lists. Its receipt records acceptance, work spent and work
-remaining for positive-depth leaves. The scanner and executor use
+remaining at every RegScript path depth. The scanner and executor use
 absolute byte offsets, saved frame boundaries and active ordinals.
 `Native.Execute.run_program` also compares the full logical machine for
 any initial state and admitted program.
@@ -287,17 +288,18 @@ sh interpreter/proofs/check_sighash_receipt.sh
 
 The program reads two bytes into register 0 and compares them with a
 public two-byte literal. The kernel-checked C certificate quantifies
-over both the literal and the two-byte witness. A match spends three
-units and leaves 614 under the authenticated depth-one envelope.
+over both the literal and the two-byte witness at depths zero and one.
+A match spends three units, leaving 582 at depth zero and 614 at depth one.
 A mismatch rejects with zeroed counters. A companion CBMC/Z3 check
-covers the other stream lengths through 4,000,000. Lean proves the
+covers the other stream lengths through 4,000,000 at both depths. Lean proves the
 acceptance condition for every witness stream and budget.
 [Literal theorem](RegScript/CLiteralReceipt.lean)
 
 The SIGHASH template compares all 32 bytes of the callback result with
-the literal. In the authenticated depth-one case with an empty stream,
-it accepts exactly when the flag is legal and the callback at the
-initial site succeeds with that literal. It spends 31 and leaves 614.
+the literal. For an authenticated leaf at depth zero or one with an empty
+stream, it accepts exactly when the flag is legal and the callback at the
+initial site succeeds with that literal. It spends 31 and leaves 582
+at depth zero or 614 at depth one.
 CBMC and CaDiCaL verify the C implementation for every flag and digest.
 Lean checks the corresponding transaction receipt separately.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
@@ -319,8 +321,10 @@ python3 check_spends.py
 
 The default build checks the proofs, scanner boundaries, opcode results,
 hash vectors, signature hash modes, and transaction acceptance tests. The
-spend replay runs the tree, walker and native receipt models on the published signed fixtures
-and checks their remaining work against the reference receipts.
+spend replay runs the tree, walker and native receipt models on 41 signed
+fixtures and checks their remaining work against the reference receipts.
+For the depth-zero signed key-hash spend it also checks that omitting
+the signature or substituting an uncommitted success marker fails.
 The SLH checks cover the NIST ACVP fixtures and two Bitcoin spends.
 Incrementing the spending transaction’s locktime changes its real digest
 and causes both the independent SLH verifier and the host to reject its

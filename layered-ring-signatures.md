@@ -205,7 +205,7 @@ require `child = Q`. Verification only tests the supplied counters.
 
 ### Script
 
-Place this exact program at depth 1 through 128 in the P2MR tree.
+Place this exact program at depth 0 through 128 in the P2MR tree.
 Replace the four placeholders below with the corresponding raw 16-byte
 values. Their zero-based starting offsets are 19 for `<ring_seed>`
 (`S`), 169 for `<ring_domain>` (`B`), 461 for `<upper_seed>`

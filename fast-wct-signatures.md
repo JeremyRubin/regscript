@@ -64,9 +64,9 @@ string `Bitcoin/P2MR/WCT-fast/v2`. Derive the secret chain key
 `s = F(master, P || "/public")` using ASCII suffixes. Build the
 top tree for layer two and tree index zero as specified below.
 The public verification key is `pk = h(7 || s || top_root)`.
-Place `pk` in the program before funding. Use a positive-depth
-Register Script leaf so validation authenticates and executes this
-program. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Register leaf entry](register-script.md#entry-and-exit)
+Place `pk` in the Register Script leaf before funding. The depth-one
+control path in the vectors contributes one 32-byte sibling to the
+witness. [Register leaf entry](register-script.md#entry-and-exit)
 
 The message `M` is the 32-byte output of Register Script `SIGHASH 0`
 at signature site `0xffffffff` for the spending transaction and

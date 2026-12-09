@@ -1,6 +1,6 @@
 # Register Script in C11
 
-The interpreter validates positive-depth P2MR Register Script spends. It
+The interpreter validates P2MR Register Script spends at depths 0 through 128. It
 implements the encoded success scan, all assigned instructions, stream and
 stack rules, curve selection, and the witness-funded work meter. The core
 builds with the C standard library. Bitcoin transaction data and cryptographic
@@ -45,8 +45,11 @@ initializes its own state on each call, including after a previous failure.
 Supply the complete parsed witness in wire order. For this leaf the elements
 are the stream (including an empty one), program, control block and optional
 annex. The host parses canonical transaction serialization and selects the
-leaf version. The VM checks the witness shape, physical size, positive-depth
-control header and annex marker before calling the authenticator.
+leaf version. The VM checks the witness shape, physical size, control
+header, path length and annex marker before calling the authenticator.
+A one-byte `e9` control block selects a depth-zero leaf under the
+assumed BIP 360 rule. The authenticator checks the TapLeaf hash directly
+against the output's root. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 For example, a host using the bundled crypto providers can initialize its
 per-input verifier as follows. The `app_` functions and `input` object

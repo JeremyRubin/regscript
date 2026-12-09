@@ -37,13 +37,11 @@ were constructed before the delegated output.
 
 ### Applicability
 
-This draft assumes the depth-zero spending change proposed in
-bitcoin/bips#2388 has been merged into BIP 360. Under that assumption,
-each P2MR spend authenticates its selected TapLeaf and applies the
-spending rules for its leaf version, including at depth zero. The BIP
-360 text in this checkout still grants unconditional success at depth
-zero. Applying the rules below with that earlier behavior would let an
-unsigned depth-zero copy of a signing leaf authorize a delegation.
+This draft assumes the depth-zero spending change proposed in BIP 360
+PR 2388. Each P2MR spend authenticates its selected TapLeaf and applies
+its leaf-version rules at every depth. The earlier automatic-success rule
+would let an unsigned depth-zero copy of a signing leaf authorize a
+delegation.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 Use a distinct even P2MR leaf version, here called `V_DELEGATION`.

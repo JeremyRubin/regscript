@@ -50,8 +50,8 @@ witness reads, failure conditions and charges. [Register Script](register-script
 The register leaf's version
 `0xe8` is provisional. With that version the TapLeaf hash is
 `TaggedHash("TapLeaf", 0xe8 || 0xc7 || program)`, where `0xc7` is the
-CompactSize encoding of 199. Place the leaf at depth 1 through 128 in
-the P2MR tree. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+CompactSize encoding of 199. Place the leaf at depth 0 through 128 in
+the P2MR tree. [Register leaf entry](register-script.md#entry-and-exit)
 
 ### Script
 

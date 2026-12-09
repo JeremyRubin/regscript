@@ -72,11 +72,12 @@ The two-byte literal certificate runs the real `rs_verify`
 on a seven-byte program. READ places two witness bytes in register 0.
 VERIFY_EQUAL compares that register with a two-byte literal embedded in
 the program. Choose any of the 65,536 literals and any of the 65,536
-two-byte witnesses. C accepts exactly the matching pairs, with two
-dispatches, three units spent and 614 remaining. On rejection it clears
-all public result counters. The depth-one envelope has three items,
-authentication succeeds, and the resident workspace starts with zero
-preallocated stack slots. The allocation contract supplies memory.
+two-byte witnesses. The certificate checks each pair at both depth zero
+and depth one. C accepts exactly the matching pairs, dispatches twice and
+spends three units. It leaves 582 at depth zero and 614 at depth one.
+On rejection it clears all public result counters. Each envelope has
+three items, authentication succeeds, and the resident workspace starts
+with zero preallocated stack slots. The allocation contract supplies memory.
 [Native harness](literal_receipt.c) · [Lean spend theorem](../../lean/RegScript/CLiteralReceipt.lean)
 
 ~~~sh
@@ -86,7 +87,8 @@ sh interpreter/proofs/check_literal_receipt.sh
 The command emits the program prefix and control block from Lean and
 compiles the public receipt oracle with the pinned Lean toolchain. CBMC
 translates the harness, verifier, workspace and opcode sources into one
-Boolean verification condition. CaDiCaL produces an UNSAT certificate.
+Boolean verification condition per depth. CaDiCaL produces an UNSAT
+certificate for each.
 The replay generates ordinary Lean proof terms for the unit propagations
 ending in a contradiction. The kernel checks the refutation. This chain
 trusts the C frontend, CBMC's translation and library semantics, Lean's
@@ -97,15 +99,17 @@ Lean proposition. The certificate is checked independently of the solver's UNSAT
 Run `sh interpreter/proofs/check_literal_receipt.sh --other-lengths`
 for every stream length from zero through 4,000,000 other than two.
 CBMC and Z3 check that short reads, leftover bytes and oversize envelopes
-all reject, for arbitrary stream contents and both literal bytes.
+all reject at either depth, for arbitrary stream contents and both literal
+bytes.
 
 The second template executes SIGHASH into register 0 and compares the
-result against a public 32-byte literal. With a depth-one authenticated
-envelope, an empty stream and successful allocation, C accepts exactly
-when the flag is legal, the callback succeeds, and its digest equals
+result against a public 32-byte literal. With an authenticated envelope
+at depth zero or one, an empty stream and successful allocation, C accepts
+exactly when the flag is legal, the callback succeeds, and its digest equals
 the literal. A legal flag makes one request at site `UINT32_MAX`.
-Acceptance spends 31, leaves 614 and dispatches twice. Rejection clears
-every public counter. The native check quantifies independently over all
+Acceptance spends 31 and dispatches twice, leaving 582 at depth zero
+and 614 at depth one. Rejection clears every public counter.
+The native check quantifies independently over all
 256 flags, both callback outcomes and all bytes of the digest and literal.
 It executes the C handlers and checks both walker passes against their
 instruction boundaries. CBMC and CaDiCaL establish the source result.
@@ -120,13 +124,13 @@ sh interpreter/proofs/check_sighash_receipt.sh
 
 | Scope | Result |
 | --- | --- |
-| Every transaction, input index and witness-item list | `Native.verifyEnvelope_eq` gives the same acceptance and work receipt as the positive-depth projection of `Host.checkInput`. The transaction host handles the depth-zero case. [Public theorem](../../lean/RegScript/NativeReceipt.lean) |
+| Every transaction, input index and witness-item list | `Native.verifyEnvelope_eq` gives the acceptance and work receipt of `Host.checkInput` for every path depth, including a one-byte control block. [Public theorem](../../lean/RegScript/NativeReceipt.lean) |
 | Every program byte string | `Native.Scan.classify_eq` proves that following absolute cursors and saved ranges yields the reference preflight classification, including malformed encodings and early success. Source checks cover the production header and decreasing scan rank. [Lean scanner](../../lean/RegScript/NativeScan.lean) · [Header](check_scan_header.sh) · [Rank](check_scan_progress.sh) · [Frame restoration](check_walk_resume.sh) |
 | Every admitted program within the physical limit, at any initial logical machine | `Native.Execute.run_program` proves agreement on the full successor or rejection across IF, REPEAT and ordinary dispatch. `Native.Execute.evalLeaf_eq` extends this to every wire within the public size limit and any budget. Ordinary instructions use the checked walker step over a logical machine. [Execution theorem](../../lean/RegScript/NativeExecuteCorrect.lean) · [C dispatch](check_execute_header.sh) |
 | Every admitted program, site and supplied enclosing ordinals | The physical layout pass recovers the expanded width and each defined site index. The UInt64 implementation gives the exact final width and site on wires within the physical limit. [Layout](../../lean/RegScript/NativeLayout.lean) · [Bounds](../../lean/RegScript/NativeLayoutBounds.lean) |
 | Resident workspace across instructions | Allocated IDs and the free chain partition the cells. A write to either stack preserves older values. Group releases preserve retained operand bytes and order. Site selection and SIGHASH lookup preserve agreement of every valid cached digest. [Store](../../lean/RegScript/NativeStore.lean) · [Segments](../../lean/RegScript/NativeSegments.lean) · [Cache](../../lean/RegScript/NativeCache.lean) |
 | Public C wrapper across all item lengths | Source checks cover argument rejection, authentication, witness-funded work, machine setup, final clean-stack and witness checks, workspace finish and publication of counters. This proof supplies contracts for the two walker calls and for workspace finish. [Wrapper](check_verify_wrapper.sh) |
-| Specific whole-C program families | In addition to the two templates above, checks cover arbitrary named READ sequences, immediate success markers and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
+| Specific whole-C program families | Empty programs and immediate success markers are checked at every depth from 0 through 128. Further checks cover arbitrary named READ sequences and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
 
 `Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
 SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK and TAKE.
@@ -263,7 +267,7 @@ sh interpreter/proofs/check_execute_header.sh
 ## Arbitrary sequences of named READ instructions
 
 For a program consisting of any number of two-byte READs to registers
-0 through 14, an authenticated positive-depth input within the witness
+0 through 14, an authenticated register input within the witness
 limit accepts exactly when every count is positive and their sum is the
 stream length. The byte values and register choices are arbitrary. Each
 READ costs one unit. The empty program requires an empty stream and costs

@@ -82,7 +82,7 @@ as in key generation and require the resulting commitment to equal `Q`.
 
 ### Script
 
-Place the program at depth 1 through 128 in the P2MR tree. For the
+Place the program at depth 0 through 128 in the P2MR tree. For the
 provisional register leaf version `e8`, its TapLeaf hash is
 `TaggedHash("TapLeaf", 0xe8 || 0x5d || program)`. Replace byte
 offsets **61 through 92 inclusive** in the listing with the raw

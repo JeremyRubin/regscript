@@ -86,10 +86,9 @@ For FORS, the guarded graph and WCT5, the public commitment is
 is the root of the highest layer at tree address zero. Derive it before
 funding. The selected leaf is the profile's program with the 32-byte
 commitment embedded as its final literal. The compact WCT program instead
-embeds the seed and 16-byte root as specified below. Use a positive-depth
-control path and the Register Script witness format. Under the BIP 360
-text in this checkout a depth-zero path succeeds before leaf execution.
-[Host spending rules](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) · [Register leaf](register-script.md#entry-and-exit)
+embeds the seed and 16-byte root as specified below. Use the Register
+Script witness format at any permitted path depth. The sizes in the
+comparison table use a depth-one control block. [Register leaf](register-script.md#entry-and-exit)
 
 Let `M` be the 32-byte output of `SIGHASH 0` at site `0xffffffff`
 for the executing program and current transaction, including any annex.
