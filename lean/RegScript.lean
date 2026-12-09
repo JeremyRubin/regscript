@@ -15,7 +15,10 @@ import RegScript.CSourceCurves
 import RegScript.CurveWord
 import RegScript.CurveP521Limb
 import RegScript.CSourceDest
-import RegScript.CSourcePasses
+import RegScript.CSourceExecutionProof
+import RegScript.CSourceMixedReceipt
+import RegScript.CSourceOperandSchnorr
+import RegScript.CSourceWorkspaceFinish
 import RegScript.CSourcePolicyRead
 import RegScript.CSourceScanBase
 import RegScript.CSourceResidentSighash

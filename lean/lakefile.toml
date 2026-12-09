@@ -12,6 +12,18 @@ name = "vmMemoryC"
 path = "../interpreter/memory.c"
 
 [[input_file]]
+name = "workspaceC"
+path = "../interpreter/workspace.c"
+
+[[input_file]]
+name = "hashCellsC"
+path = "../interpreter/hash_cells.c"
+
+[[input_file]]
+name = "hashCellsHeader"
+path = "../interpreter/hash_cells.h"
+
+[[input_file]]
 name = "policyC"
 path = "../interpreter/policy.c"
 
@@ -51,21 +63,29 @@ name = "RegScript"
 name = "RegScriptCSource"
 roots = [
   "RegScript.CSourceAdmission",
+  "RegScript.CSourceBaseExec",
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",
   "RegScript.CSourceDest",
   "RegScript.CSourceDriver",
   "RegScript.CSourceFunding",
+  "RegScript.CSourceOperand",
+  "RegScript.CSourceOperandSchnorr",
   "RegScript.CSourcePolicy",
   "RegScript.CSourcePolicyRead",
   "RegScript.CSourceReader",
   "RegScript.CSourceRepeat",
   "RegScript.CSourceScanBase",
+  "RegScript.CSourceScanControl",
+  "RegScript.CSourceScanHeader",
+  "RegScript.CSourceScanPass",
   "RegScript.CSourceSighash",
   "RegScript.CSourceStep",
+  "RegScript.CSourceVerify",
+  "RegScript.CSourceWorkspaceFinish",
   "RegScript.CSourceWrite",
 ]
-needs = ["verifierC", "vmMemoryC", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "vmMemoryC", "workspaceC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]
