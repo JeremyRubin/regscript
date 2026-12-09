@@ -66,6 +66,7 @@ roots = [
   "RegScript.CSourceBaseExec",
   "RegScript.CSourceBaseValueJoinBits",
   "RegScript.CSourceBaseValueDigits",
+  "RegScript.CSourceBaseValueSlice",
   "RegScript.CSourceBaseValueSum",
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",

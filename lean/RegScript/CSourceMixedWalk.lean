@@ -35,6 +35,8 @@ inductive Supported (header : UInt8) : Bytes → Prop where
       Supported header [hs, ls, shift, width]
   | digits (sel off width count : UInt8) (family : header.toNat / 16 = 9) :
       Supported header [sel, off, width, count]
+  | slice (flags start size width : UInt8) (family : header.toNat / 16 = 3) :
+      Supported header [flags, start, size, width]
   | sumAbs (sel pivot width : UInt8) (family : header.toNat / 16 = 10) :
       Supported header [sel, pivot, width]
   | policy (kind : UInt8) (args : Bytes) (family : header.toNat / 16 = 11)
@@ -70,6 +72,7 @@ theorem framed (op : Instruction) (tail : Bytes) :
 
   | joinBits hs ls shift width fam => simp [frame, fam, fixed, span]
   | digits sel off width count fam => simp [frame, fam, fixed, span]
+  | slice flags start size width fam => simp [frame, fam, fixed, span]
   | sumAbs sel pivot width fam => simp [frame, fam, fixed, span]
   | policy kind args fam op => exact op.framed h fam rfl tail
 
@@ -116,6 +119,11 @@ private theorem operands_eq (e : Env σ) (s : State σ) (op : Instruction) (ord 
     have route : BaseExec.route (h.toNat / 16) = .helper .digits := by rw [fam]; rfl
     simp only [body, ScanHeader.baseArgs_eq, route]
     exact BaseValue.digits_eq e.fetch e s e.sized ord h sel off width count fam tail good small input
+  | slice flags start size width fam =>
+    apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
+    have route : BaseExec.route (h.toNat / 16) = .helper .slice := by rw [fam]; rfl
+    simp only [body, ScanHeader.baseArgs_eq, route]
+    exact BaseValue.slice_eq e s ord h flags start size width fam tail good small input
   | sumAbs sel pivot width fam =>
     apply ordinary (by simp [fam]) (by intro same; subst h; contradiction)
     have route : BaseExec.route (h.toNat / 16) = .helper .sumAbs := by rw [fam]; rfl
