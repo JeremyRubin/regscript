@@ -1,6 +1,6 @@
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourcePolicyExecEffects
-import RegScript.CSourcePolicyExecTruth
+import RegScript.CSourcePolicyExecCursor
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -25,6 +25,28 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .binaryTruth => truthOp e s ord dst kind true
   | .unaryTruth => truthOp e s ord dst kind false
   | _ => none
+
+theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8)
+    {t : State σ} (h : call e s ord dst kind = some t) : t.code.toSpan = s.code.toSpan := by
+  have keeps : KeepsSpan s (call e s ord dst kind) := by
+    unfold call
+    cases route kind <;> first | exact fun _ eq => by contradiction | skip
+    case reserved =>
+      simp only [reserved, Reader.take_eq]
+      split <;> simp [KeepsSpan, Reader.skip]
+    case move =>
+      apply keepsOperand
+      exact fun _ _ => keepBind _ _ fun _ => keepsWrite _ _ _ _
+    case size =>
+      apply keepsOperand
+      exact fun _ _ => keepsWord _ _ _ _
+    case depth => exact keepsWord _ _ _ _
+    case equal =>
+      apply keepsInputs
+      exact fun _ _ _ => keepBind _ _ fun _ => keepsBool _ _ _ _
+    case unaryTruth => exact keepsTruth _ _ _ _ _ _
+    case binaryTruth => exact keepsTruth _ _ _ _ _ _
+  exact keeps t h
 
 /-- Framed policy instructions covered by the resident implementation.
 The walker has already checked the zero-destination marker. -/
