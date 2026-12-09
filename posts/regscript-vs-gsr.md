@@ -1,154 +1,114 @@
 # RegScript vs. Great Script Restoration
 
-A Bitcoin output can commit to a program that checks a post-quantum
-signature. How should that program run? Register Script (RegScript)
-proposes a new language for Pay-to-Merkle-Root (P2MR) leaves with named
-registers, counted loops and instructions for common hash constructions.
-Great Script Restoration (GSR) extends Bitcoin's stack language with
-restored opcodes and new tools for inspecting transactions and reusing code.
-Both are draft soft-fork proposals. [RegScript draft][regscript] ·
-[GSR proposal overview][gsr]
+The usual SHRINCS spend carries a 660-byte signature. To check it, the
+Register Script prototype needs a 224-byte program. The Great Script
+Restoration prototype needs 336 bytes. Both verify the signature. Where
+does the difference come from?
 
-## Where RegScript has the advantage
-
-- **Compact hash-based verifiers.** A program can keep a public seed or
-  intermediate hash in a named register while reading signature fields in
-  order from a single witness item. A counted loop encodes a repeated
-  operation once. `CHAIN` advances a hash chain, and `PATH` computes a
-  root from a Merkle authentication path. The standard
-  SLH-DSA-SHA2-128s example fits in 199 program bytes and an 8,222-byte
-  witness, including the 7,856-byte signature. [Instruction set][regscript] ·
-  [Standard SLH-DSA verifier][fips]
-- **Each input funds its own work.** The allowance is 571 units plus the
-  serialized witness size in bytes. The interpreter scans the encoded
-  program and runs counted loops directly. The two SHRINCS examples
-  each fund the worst case for their signature profile without an annex.
-  This gives a wallet a witness size it can plan for before signing.
-  [Why 571?](#why-the-starting-allowance-is-571) ·
-  [Work accounting][work] · [SHRINCS work bounds][comparison]
-
-## What RegScript gives up
-
-- **Less general computation.** Values in the machine are capped at
-  520 bytes and arithmetic works on 64-bit words. Wide arithmetic needs
-  multiple operations with explicit carry handling. A counted loop
-  reuses one inline body. Reusing a block at several distinct positions
-  can require encoding it again. [RegScript draft][regscript]
-- **A small witness may need padding.** An input with a computation-heavy
-  proof can need an annex to fund verification, even if the transaction's
-  other inputs have work to spare. [Work accounting][work]
-- **Less control over what a spend commits to.** `SIGHASH` exposes the
-  seven Taproot hash types, with a programmable signature site. The
-  instruction set exposes the resulting digest and leaves direct checks
-  on payment amounts or destinations out of scope. The companion
-  delegation draft lets inputs share scoped authorization.
-  [Signature rules][sighash] ·
-  [Delegation draft][delegation]
-- **A new execution model to implement.** Nodes need a separate
-  interpreter, and wallets and tools need support for a new bytecode
-  and witness format. RegScript has a reference interpreter and signed
-  vectors. Its proposed work prices still need native calibration across
-  hardware comparable to GSR's.
-  [Validation analysis][audit]
-
-## Where GSR has the advantage
-
-- **A broader language built on familiar Script.** The full proposal
-  restores operations such as concatenation and bitwise logic, adds
-  large unsigned integers, and allows larger stack values. A macro can
-  give several call sites the same stack instruction sequence. The
-  Falcon-512 prototype shows what that arithmetic buys by expressing
-  a polynomial product with a single multiplication of two 2,560-byte
-  operands. [BIP 441][441] · [GSR proposal overview][gsr] ·
-  [Falcon prototype][falcon]
-- **General transaction introspection.** `OP_TX` exposes fields from
-  the spending transaction and the outputs it spends. A script can
-  select and hash fields for a custom signature digest or enforce rules
-  about where the coins can move next, known as covenants.
-  [GSR proposal overview][gsr]
-- **A benchmarked cost model.** GSR's transaction-wide pool, measured in
-  varops, lets eligible transaction weight fund uneven computational
-  loads across inputs. The proposed prices draw on native benchmarks
-  across 14 systems. [BIP 440][440] · [Full GSR budget draft][budget]
-
-## What GSR gives up
-
-- **Stack bookkeeping and macro expansion.** Scripts still have to bring
-  live values to the right stack positions. Macros save on-chain bytes,
-  and validation charges for expansion even in branches that execution
-  skips. For the two SHRINCS paths, 336 and 514 committed program bytes
-  expand to 8,279 and 38,462 bytes, respectively. [SHRINCS prototype][gsr-shrincs]
-- **More to account for at the transaction level.** The budget for a
-  costly input depends on the rest of the transaction, including which
-  inputs qualify to fund the pool and what they spend from it. Large
-  stack values and general transaction introspection also broaden the
-  consensus changes reviewers need to evaluate. GSR's authors flag
-  transaction-ordering incentives as one open question for general
-  covenants. [Full GSR budget draft][budget] · [GSR proposal overview][gsr]
-
-## Why the starting allowance is 571
-
-The draft gets **571** from one registered P-521 Schnorr check. The
-proposed charge is 769 work units. The 66-byte public key and 132-byte
-signature fund 198 of those units when both are carried in the witness,
-including a key embedded in the revealed program. That leaves
-`769 − 66 − 132 = 571`.
-The complete signed example costs 808 units and has a 250-byte witness.
-That particular spend needs a starting allowance of 558 to fit without
-an annex and has 13 units to spare at 571. [Curve pricing][curves] ·
-[Signed P-521 spends][p521]
-
-Every executing input gets the starting allowance, and any instruction
-can spend it. A block packed with short inputs can collect it thousands
-of times. Before activation, aim for the smallest allowance that covers
-the gap between worst-case work and serialized witness bytes for the
-spending paths we intend to support without padding.
-[Block-wide work bound][block-work]
-
-- **Raise it** if a spending path worth keeping annex-free needs more
-  credit under calibrated instruction prices, and native full-block
-  benchmarks across hardware show room for the increase.
-- **Lower it** if those paths fit with less credit, or if blocks packed
-  with small inputs validate more slowly than the deployed Tapscript
-  worst case on the same hardware. Paths that no longer fit can use an
-  annex to buy work with witness weight. If one operation drives the
-  slowdown, revisit its price first. [Validation benchmarks and open measurements][audit]
+Register Script gives the verifier named registers, counted loops and
+instructions for hashing. Great Script Restoration (GSR) extends Bitcoin’s
+existing stack language with reusable code, wider arithmetic and access
+to transaction fields. Both are draft proposals. We can compare them on
+signed transactions prepared for each prototype.
+[RegScript draft][regscript] · [GSR proposal overview][gsr]
 
 ## A measured comparison with SHRINCS
 
-Both prototypes verify the same SHRINCS signature formats and commit to
-a stateful path and a stateless fallback in one output. Each measurement
-uses a one-input, one-output transaction. The GSR spend binds the
-signature to the transaction through `OP_TX`. The RegScript spend uses a
-fresh signature over its `SIGHASH_DEFAULT` digest. [Method and replay][comparison]
+Both prototypes implement SHRINCS, a hash-based signature scheme with
+two spending paths. The wallet normally signs with one of 256
+one-time keys. It can use a larger stateless signature as a fallback. We
+compared one-input, one-output transactions for both paths. Each verifier
+checks a signature over its own transaction digest. Changing the payment
+invalidates the signature. [Method and replay][comparison] · [Signed examples][shrincs]
 
-| Spending path | Signature | GSR program | RegScript program | GSR spend | RegScript spend |
+| Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Stateful (BXMSS-8) | 660 B | 336 B | 224 B | 1,447 WU | 1,301 WU |
 | Stateless fallback | 5,777 B | 514 B | 231 B | 6,742 WU | 6,425 WU |
 
-The RegScript transactions save 146 weight units (10.1%) on the stateful
-path and 317 (4.7%) on fallback. The GSR prototype uses a Taproot control
-block, which carries 32 extra bytes for the internal key. The GSR team's
-post-quantum design assumes a keyless P2MR output. With the same two-leaf
-P2MR framing, the estimated savings from the program and witness encoding
-are **114 WU** and **285 WU**. These are size measurements. The prototypes
-use different work units, and a matched native timing comparison is still
-open. [Measurements and framing breakdown][comparison] · [SHRINCS prototype][gsr-shrincs]
+The RegScript transactions save **146 weight units (10.1%)** on the usual
+path and **317 (4.7%)** on fallback. Part of that difference comes from
+the output type. The GSR prototype runs on Taproot, whose control block
+carries a 32-byte internal key. Its authors also envisage a keyless
+Pay-to-Merkle-Root (P2MR) output. With both transactions sized for the
+same two-leaf P2MR tree, the savings attributable to the program and
+witness encoding are **114 and 285 weight units**. Verification speed
+would take a separate benchmark on the same hardware.
+[Size breakdown][comparison] · [GSR prototype][gsr-shrincs]
 
-For a wallet that chiefly needs compact hash-based signature checks and
-a predictable budget for each input, RegScript has the more direct
-design. For a protocol that needs to inspect or constrain outputs,
-reuse code at several call sites, or do wide arithmetic, GSR offers a
-broader set of primitives. RegScript's reserved instruction encodings
-give it a straightforward path to add specific capabilities in later
-soft forks if those limits prove constraining. With either design, a
-signature scheme that fits the language and its budget can be deployed
-as a program after activation. [RegScript upgrade mechanism][extensions] ·
-[Signed SHRINCS examples][shrincs] · [GSR proposal overview][gsr]
+## Why these programs differ in size
+
+A hash-based verifier repeats the same few operations many times. It
+advances a chain of hashes, computes a root from a Merkle path and keeps
+intermediate values for the next round. RegScript’s `CHAIN` and `PATH` instructions do the hash work, and
+`REPEAT` encodes the loop body once. The program reads the signature in
+order and can keep a seed in one register while updating the hash in
+another. The same design fits a standard SLH-DSA-SHA2-128s verifier in
+199 bytes. Its complete witness is 8,222 bytes, including the 7,856-byte
+signature. [Instruction set][regscript] · [SLH-DSA verifier][fips]
+
+GSR lets an author define a sequence of stack operations once and call it
+from several places. On the two SHRINCS paths, 336 and 514 committed
+program bytes expand to 8,279 and 38,462 bytes. The spender pays witness
+weight for the short programs. Validation charges for expansion, including
+code in branches execution skips. RegScript’s counted loops reuse one
+body in place. Code used at two separate sites may have to appear twice.
+[Macro expansion measurements][comparison]
+
+## What else can the language express?
+
+A Falcon verifier needs a polynomial product. The GSR prototype computes
+one with a single multiplication of two 2,560-byte operands. A RegScript
+value holds up to 520 bytes, and arithmetic operates on 64-bit words. To
+do wide arithmetic there, an author has to split the operands and manage
+the carries. [Falcon prototype][falcon] · [Restored opcodes][441] · [RegScript limits][regscript]
+
+A vault has a different need. It must check where the money goes next.
+GSR’s `OP_TX` lets a script read a transaction field directly. In the
+current RegScript vault, the witness supplies the necessary fields. The
+script constructs the outputs it permits, rebuilds the transaction digest,
+and checks it against `SIGHASH`. Both designs can enforce the destination.
+The RegScript example pays in program and witness bytes to recover
+information that GSR exposes directly.
+[RegScript vault walkthrough](../web/editor/introspection.md) · [Signature rules][sighash] · [GSR proposal][gsr]
+
+## Who pays for verification?
+
+RegScript gives each input its own allowance of 571 units plus one per
+serialized witness byte. A wallet can size a spend before it knows which
+other inputs will share the transaction. Both SHRINCS witnesses fund the
+worst case for their respective signatures. A computation-heavy input
+with a short witness may need extra bytes in an annex to pay for its work.
+[Work accounting][work] · [SHRINCS bounds][comparison]
+
+GSR pools work across the transaction, so eligible inputs can fund a
+neighbor’s expensive check. To know whether an input fits, the wallet
+must know what else funds or spends from that pool. GSR’s proposed
+prices draw on native benchmarks across 14 systems. RegScript still
+needs comparable measurements to calibrate its prices.
+[GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
+
+## Why the starting allowance is 571
+
+One P-521 Schnorr check costs 769 units under the draft price. Revealing
+its 66-byte key and 132-byte signature pays for 198 units, leaving
+`769 − 66 − 132 = 571`. In the complete example, a 250-byte witness funds
+an 808-unit spend with 13 units to spare. [Curve pricing][curves] ·
+[Signed P-521 spends][p521]
+
+Every executing input can spend that allowance. A block full of small
+inputs can claim it thousands of times. Choosing the starting allowance takes two measurements. How much credit do the intended
+spending paths need to avoid padding? How long does a full block of the
+most demanding inputs take to verify? [Block-wide work bound][block-work] · [Open measurements][audit]
+
+For the SHRINCS wallet, RegScript makes the hash-based verifiers smaller
+and gives the wallet a budget it can calculate per input. For a wallet built around
+Falcon or a covenant, the more telling comparison is the cost of its
+wide multiplication or its output checks. Those operations draw on
+different strengths of the two proposals.
+[Implementation comparison][comparison]
 
 [regscript]: ../register-script.md
-[extensions]: ../register-script.md#scan-for-success
 [work]: ../register-script.md#work-accounting
 [curves]: ../register-curves.md#registry-and-work
 [p521]: ../studies/custom-curve/README.md#signed-spends
@@ -157,7 +117,6 @@ as a program after activation. [RegScript upgrade mechanism][extensions] ·
 [fips]: ../slh-dsa-sha2-128s-script.md
 [comparison]: ../studies/gsr.md
 [audit]: ../validation-dos-audit.md
-[delegation]: ../scoped-authorization-delegation.md
 [shrincs]: ../shrincs-signatures.md
 [gsr]: https://mirror.b10c.me/lists/bitcoindev/34b14b4f-7dce-466e-9d80-1af3b465c40fn@googlegroups.com/
 [440]: https://github.com/bitcoin/bips/blob/503939b53d032d8d623eb3367cb0aae68c481947/bip-0440.mediawiki

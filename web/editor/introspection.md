@@ -1,9 +1,28 @@
 # Transaction introspection in Register Script
 
-RegScript can already enforce a vault and carry contract state between
-transactions. For a vault, the proposed Tapscript opcodes are more compact
-than reconstructing the full signature digest in RegScript. A digest that
-covers CTV's fields changes the comparison for the withdrawal itself.
+A vault only works if the spending program can check where the money
+goes. The current RegScript draft gives the program a hash of the
+transaction. That is enough to build a working vault. The cost shows up in
+the witness. Triggering the vault and then withdrawing takes **1,104 bytes** across the two contract inputs. A proposed
+Tapscript design does the same job in **316 bytes**.
+
+## What RegScript can do today
+
+The program builds the outputs it wants, reconstructs the transaction
+digest with those outputs, and compares it with `SIGHASH DEFAULT`.
+Equality ties the witness-supplied fields and the program's chosen outputs
+to the actual spend. [Digest reconstruction](introspection-notes.md#reconstructing-the-transaction-digest)
+
+- **Trigger.** The hot key chooses a payout. The script constructs a pending output with a delayed withdrawal leaf and the original recovery leaf. [Run the trigger](../playground.html?example=introspection-vault-trigger)
+- **Withdraw.** After six blocks, the pending funds can go to the chosen payout. [Run the withdrawal](../playground.html?example=introspection-vault-withdraw)
+- **Recover.** Either the vault or the pending output can pay the fixed cold destination immediately. [Run recovery](../playground.html?example=introspection-vault-recover)
+
+`OP_VAULT` does the leaf replacement and value accounting inside one
+opcode, and the Tapscript withdrawal checks a delay and a CTV hash. In
+the current RegScript vault, the trigger carries most of the withdrawal
+program as a literal, and the withdrawal rebuilds a digest that commits
+to the funding coin. Those are the main reasons the Tapscript vault is
+smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 
 ## Script size and cost
 
@@ -26,24 +45,6 @@ check the pending output's amount and script. P2MR's shorter control
 block gives the CTV withdrawal a smaller total than Tapscript's.
 [Sizing details](introspection-notes.md#script-size-and-cost) ·
 [Published OP_VAULT transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9)
-
-## What RegScript can do today
-
-The program builds the outputs it wants, reconstructs the transaction
-digest with those outputs, and compares it with `SIGHASH DEFAULT`.
-Equality ties the witness-supplied fields and the program's chosen outputs
-to the actual spend. [Digest reconstruction](introspection-notes.md#reconstructing-the-transaction-digest)
-
-- **Trigger.** The hot key chooses a payout. The script constructs a pending output with a delayed withdrawal leaf and the original recovery leaf. [Run the trigger](../playground.html?example=introspection-vault-trigger)
-- **Withdraw.** After six blocks, the pending funds can go to the chosen payout. [Run the withdrawal](../playground.html?example=introspection-vault-withdraw)
-- **Recover.** Either the vault or the pending output can pay the fixed cold destination immediately. [Run recovery](../playground.html?example=introspection-vault-recover)
-
-`OP_VAULT` does the leaf replacement and value accounting inside one
-opcode, and the Tapscript withdrawal checks a delay and a CTV hash. In
-the current RegScript vault, the trigger carries most of the withdrawal
-program as a literal, and the withdrawal rebuilds a digest that commits
-to the funding coin. Those are the main reasons the Tapscript vault is
-smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 
 ## NOINPUT and CTV digests
 

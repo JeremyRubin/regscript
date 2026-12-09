@@ -1,6 +1,10 @@
 # Transaction introspection reference
 
-[Return to the comparison](introspection.md)
+The vault has to recognize its promised payout. The counter has to recognize
+its previous value. In both examples the spender supplies transaction data,
+so the program must check that the data describes the actual spend. This
+reference gives the byte layouts, hash inputs and size calculations behind
+the examples. [Read the comparison](introspection.md)
 
 ## Reconstructing the transaction digest
 

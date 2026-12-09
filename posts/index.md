@@ -1,9 +1,8 @@
 # Articles
 
 - [What Lean proves about the RegScript verifier](proving-the-regscript-verifier.md).
-  Follow the proof that the handwritten verifier’s source model and the
-  specification agree for every program and witness, and see the assumptions
-  behind that result.
+  Prove a spending rule once, then use it with the optimized C verifier.
+  A one-byte example shows how the proof connects the two.
 - [RegScript vs. Great Script Restoration](regscript-vs-gsr.md).
-  Compare how the two proposals express signature checks, transaction
-  introspection and spending policies.
+  Spend the same kind of coin with two proposed Bitcoin script languages.
+  See where the differences in program size and verification cost come from.
