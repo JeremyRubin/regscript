@@ -2,12 +2,11 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
-from itertools import count
+from itertools import count, groupby
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
-from inline_repeat import compact_size
 from register_fips205 import BYTE_UNITS, emit
 from register_vm import MAX_ITEM, STACK_DEST, Op, PolicyOp, policy_const, policy_if, policy_op
 from script_vm import encode_script_num
@@ -381,7 +380,9 @@ def slice_bits(dst, src, offset, width, size):
 def repeat(count, body):
     if count == 1:
         return body
-    return emit(Op.REPEAT, 0, count) + compact_size(len(body)) + body
+    if not body or len(body) > 255:
+        raise ValueError("ordinary REPEAT needs 1 through 255 body bytes")
+    return emit(Op.REPEAT, 0, count, len(body)) + body
 
 
 class Page:
@@ -393,10 +394,11 @@ class Page:
 
 class RegisterCompiler:
     """Allocate values to registers and pack long-lived spills into stack cells."""
-    def __init__(self, steps, page_bytes=DEFAULT_PAGE_BYTES):
+    def __init__(self, steps, page_bytes=DEFAULT_PAGE_BYTES, *, read_loops=False):
         if not 32 <= page_bytes <= 256:
             raise ValueError("spill page size must be between 32 and 256 bytes")
         self.steps = steps
+        self.read_loops = read_loops
         self.page_bytes = page_bytes
         self.uses = defaultdict(list)
         for i in reversed(range(len(steps))):
@@ -519,38 +521,82 @@ class RegisterCompiler:
                 self.code.extend(slice_bytes(dst, src, offset, width))
         return dst
 
-    def compile(self):
-        for i, step in enumerate(self.steps):
+    def check_stack_room(self):
+        if len(self.pages) >= STACK_LIMIT - 4:
+            self.compact()
             if len(self.pages) >= STACK_LIMIT - 4:
-                self.compact()
-                if len(self.pages) >= STACK_LIMIT - 4:
-                    raise ValueError("verifier exceeds the RegScript stack limit")
-            protected = set()
-            sources = []
-            for value in step.inputs:
-                src = self.load(value, protected)
-                sources.append(src)
-                protected.add(src)
-            for value in set(step.inputs):
-                if self.uses[value].pop() != i:
-                    raise ValueError("invalid use ordering")
-                if not self.uses[value] and value in self.saved:
-                    page, _, _ = self.saved.pop(value)
-                    page.live -= 1
-            # Sealed pages are reclaimed in a batch, never by a deep TAKE.
-            distinct = protected if step.op in ("swap_if", "subtract_if_ge", "unsigned_bytes") else set()
-            in_place = (step.op == "mod" and sources[0] < PAGE
-                        and not self.uses[step.inputs[0]])
-            destinations = []
-            for value in step.outputs:
-                dst = sources[0] if in_place else self.reserve(distinct | set(destinations))
-                self.named[dst] = value
-                destinations.append(dst)
-            code = lower(step, sources, destinations)
-            self.operations += len(code)
-            self.code.extend(code)
+                raise ValueError("verifier exceeds the RegScript stack limit")
+
+    def batch_reads(self, run):
+        """Group adjacent fixed-width reads directly into their spill cells."""
+        width = run[0][1].param
+        if len(run) < 2 or self.page_bytes < 2 * width:
+            for i, step in run:
+                self.compile_step(i, step)
+            return
+        reader = read_field(CACHED_PAGE) if run[0][1].op == "read_num" else emit(Op.READ, CACHED_PAGE, width)
+        at = 0
+        while at < len(run):
+            self.check_stack_room()
+            if self.page.size + width > self.page_bytes:
+                self.seal()
+            count = min(len(run) - at, (self.page_bytes - self.page.size) // width, 255)
+            if not self.page.size:
+                self.code.extend(policy_const(PAGE, b""))
+            body = reader + vector(Op.JOIN, PAGE, PAGE, CACHED_PAGE)
+            encoded = repeat(count, body)
+            self.code.extend(encoded)
+            self.operations += len(encoded)
+            self.cached_page = None
+            for _, step in run[at:at + count]:
+                value, = step.outputs
+                if self.uses[value]:
+                    self.saved[value] = self.page, self.page.size, width
+                    self.page.live += 1
+                self.page.size += width
+            at += count
+
+    def compile(self):
+        def run_key(item):
+            _, step = item
+            return (step.op, step.param) if step.op in ("read", "read_num") else None
+
+        for key, run in groupby(enumerate(self.steps), key=run_key):
+            if self.read_loops and key:
+                self.batch_reads(list(run))
+            else:
+                for i, step in run:
+                    self.compile_step(i, step)
+
         self.repeated(len(self.pages), policy_op(PolicyOp.TAKE, AUX, EMPTY))
         return bytes(self.code)
+
+    def compile_step(self, i, step):
+        self.check_stack_room()
+        protected = set()
+        sources = []
+        for value in step.inputs:
+            src = self.load(value, protected)
+            sources.append(src)
+            protected.add(src)
+        for value in set(step.inputs):
+            if self.uses[value].pop() != i:
+                raise ValueError("invalid use ordering")
+            if not self.uses[value] and value in self.saved:
+                page, _, _ = self.saved.pop(value)
+                page.live -= 1
+        # Sealed pages are reclaimed in a batch, never by a deep TAKE.
+        distinct = protected if step.op in ("swap_if", "subtract_if_ge", "unsigned_bytes") else set()
+        in_place = (step.op == "mod" and sources[0] < PAGE
+                    and not self.uses[step.inputs[0]])
+        destinations = []
+        for value in step.outputs:
+            dst = sources[0] if in_place else self.reserve(distinct | set(destinations))
+            self.named[dst] = value
+            destinations.append(dst)
+        code = lower(step, sources, destinations)
+        self.operations += len(code)
+        self.code.extend(code)
 
 
 def as_big_endian(src, width):
@@ -665,8 +711,8 @@ def lower(step, args, dsts):
     raise ValueError(f"unsupported lifted operation: {op}")
 
 
-def compile_profile(compiled, *, page_bytes=DEFAULT_PAGE_BYTES):
+def compile_profile(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False):
     """Return program bytes, core operation bytes and peak spill cells."""
-    registers = RegisterCompiler(optimize(lift(compiled)), page_bytes)
+    registers = RegisterCompiler(optimize(lift(compiled)), page_bytes, read_loops=read_loops)
     program = registers.compile()
     return program, registers.operations, registers.peak

@@ -118,8 +118,8 @@ def require_rejection(execute, name, program, stream, spend):
     raise ValueError(f"mutated fixture accepted: {name}")
 
 
-def measure(execute, profile, chunks, baseline, *, page_bytes, diagnostic=None):
-    program, operations, peak = compile_profile(profile, page_bytes=page_bytes)
+def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False, diagnostic=None):
+    program, operations, peak = compile_profile(profile, page_bytes=page_bytes, read_loops=read_loops)
     if _scan_success(program, 0, len(program)):
         raise ValueError("generated verifier contains a SUCCESS instruction")
     spend = make_spend(program)
@@ -142,7 +142,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, diagnostic=None):
                 or [bytes.fromhex(item) for item in diagnostic["witness"]] != chunks
                 or diagnostic["diagnostic_checks"] != 31_605):
             raise ValueError("native diagnostic fixture differs from the pinned profile")
-        checked_program, _, _ = compile_profile(diagnostic, page_bytes=page_bytes)
+        checked_program, _, _ = compile_profile(diagnostic, page_bytes=page_bytes, read_loops=read_loops)
         if _scan_success(checked_program, 0, len(checked_program)):
             raise ValueError("diagnostic program contains a SUCCESS instruction")
         checked_spend = make_spend(checked_program)
@@ -173,6 +173,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, diagnostic=None):
             "serialized_witness_bytes": len(witness),
             "standard_weight": weight <= STANDARD_WEIGHT,
             "spill_page_bytes": page_bytes,
+            "read_loops": read_loops,
             "peak_stack_cells": peak,
             **asdict(result),
         },
@@ -188,6 +189,7 @@ def main():
     parser.add_argument("--c-library", type=Path, help="also require C interpreter agreement")
     parser.add_argument("--diagnostic", type=Path, help="upstream native diagnostic bundle")
     parser.add_argument("--page-bytes", type=int, default=DEFAULT_PAGE_BYTES)
+    parser.add_argument("--read-loops", action="store_true", help="fold adjacent fixed-width reads")
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
 
@@ -202,7 +204,7 @@ def main():
     try:
         report, program, transaction = measure(vm.execute if vm else execute_register,
                                                profile, chunks, baseline, page_bytes=args.page_bytes,
-                                               diagnostic=diagnostic)
+                                               read_loops=args.read_loops, diagnostic=diagnostic)
     finally:
         if vm:
             vm.close()
