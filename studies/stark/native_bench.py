@@ -27,6 +27,7 @@ def main():
     parser.add_argument("gsr_source", type=Path, help="pinned GSR Bitcoin source")
     parser.add_argument("gsr_build", type=Path, help="CMake build with bitcoin-util built")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
     args = parser.parse_args()
 
     commit = subprocess.check_output(["git", "-C", str(args.gsr_source), "rev-parse", "HEAD"],
@@ -36,9 +37,16 @@ def main():
     study = Path(__file__).resolve().parent
     repository = study.parents[1]
     build = repository / "build"
+    fixtures = {"regscript_wide": build / "stwo-compressed", "regscript_flat": build / "stwo-flat-long"}
+    if args.streaming:
+        streaming = {path.parent.name: path.parent for path in sorted(args.streaming.glob("*/report.json"))}
+        if not streaming:
+            raise ValueError("streaming directory contains no replay reports")
+        fixtures.update(streaming)
     with TemporaryDirectory(prefix="stwo-native-bench-") as directory:
         workspace = Path(directory)
-        library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True)
+        library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
+                                    streaming=args.streaming is not None)
         includes = (repository / "interpreter", args.gsr_source / "src", args.gsr_build / "src",
                     args.gsr_source / "src/univalue/include")
         linker = ["-ldl"] if sys.platform.startswith("linux") else []
@@ -49,13 +57,14 @@ def main():
                         *linker, "-o", str(binary)], check=True)
         output = subprocess.check_output([str(binary),
                                          str(args.upstream / "recursive-stwo/reports/spend.hex"),
-                                         str(library), "regscript_wide", str(build / "stwo-compressed/spend.hex"),
-                                         "regscript_flat", str(build / "stwo-flat-long/spend.hex")], text=True)
+                                         str(library),
+                                         *(arg for name, path in fixtures.items()
+                                           for arg in (name, str(path / "spend.hex")))], text=True)
         report = json.loads(output)
     if report["gsr"]["work"] != 1_399_895_948:
         raise ValueError("GSR replay does not match the published varops count")
-    for name, fixture in (("regscript_wide", "stwo-compressed"), ("regscript_flat", "stwo-flat-long")):
-        expected = json.loads((build / fixture / "report.json").read_text())["regscript"]["budget_spent"]
+    for name, fixture in fixtures.items():
+        expected = json.loads((fixture / "report.json").read_text())["regscript"]["budget_spent"]
         if report[name]["work"] != expected:
             raise ValueError(f"{name} replay does not match its work count")
     report["gsr_commit"] = commit

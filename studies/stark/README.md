@@ -9,12 +9,12 @@ to **284,295 WU**, 23.2% below GSR. Validation takes **7.84 ms versus
 the compressed RegScript spend needs about 3.95 work units per witness
 byte after the fixed credit. The draft funds one unit per byte.
 
-The measured compressed leaves expand their bytecode into a buffer
-before execution. Inline `REPEAT` already replays a single body in
-place. Compact instruction encodings or independently compressed
-blocks could preserve that property while reducing the bytes carried
-by the spend. [Native timing](#native-timing-against-gsr) ·
-[Streaming instruction sources](#streaming-instruction-sources)
+Independently compressed blocks cut the wide-loop decode buffer from
+882,311 to 94,906 bytes. The 64 KiB one-pass build weighs 299,544 WU
+and validates in 7.96 ms with one replayable body for the eight queries.
+A two-pass build preserves the draft's whole-program `SUCCESS` scan.
+[Native timing](#native-timing-against-gsr) ·
+[Streaming measurements](#streaming-benchmark)
 
 ## Draft baseline
 
@@ -312,7 +312,7 @@ python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
 With inline `REPEAT`, the interpreter advances a cursor through the
 bytecode and returns to the start of the same body on each iteration.
 The body occupies one span of bytes, even when it executes eight times.
-The compressed experiments expand into a second buffer before that
+The whole-leaf compression experiments expand into a buffer before that
 walk. The wide build still has one copy of the query body in that
 buffer. [Repeat execution](../../interpreter/verify.c) ·
 [Experimental decoder](compressed_vm.inc)
@@ -335,13 +335,75 @@ buffer. [Repeat execution](../../interpreter/verify.c) ·
   expanded size limit. To revisit a loop, retain its body or save the
   decoder state needed to restart it.
 
-The draft's `SUCCESS` scan still needs to see both conditional arms
-and each loop body once before ordinary execution. A bounded-memory
-implementation can scan the decoded stream, restart it, and retain
-active loop bodies during execution. Work accounting would cover
-decompression on both passes. The compressed footprint and runtime
-of that design remain unmeasured.
-[Draft scan rules](../../register-script.md#scan-for-success)
+The draft's `SUCCESS` scan sees both conditional arms and visits each
+loop body once before ordinary execution. A two-pass decoder can do
+that scan in bounded space and then restart for execution. A single
+pass can scan and execute each block as it arrives if the leaf rejects
+`SUCCESS` markers. [Draft scan rules](../../register-script.md#scan-for-success)
+
+### Streaming benchmark
+
+The benchmark splits the same compiled verifier at top-level
+instruction boundaries. A four-byte frame header gives the payload
+size and selects raw bytes or a length-prefixed LZ4 block. Compression
+history resets at each frame. The decoder reuses one buffer and reads
+raw blocks directly from the witness. A wide `REPEAT` stays
+in one block, so all eight query iterations execute from the same
+bytes. The reported peak counts the decode buffer and excludes the
+encoded input, witness stream, and VM workspace.
+
+The target block size can be exceeded by a single instruction such as
+the wide `REPEAT`. The decoder caps each block at 512 KiB and total
+expansion at 4,000,000 bytes. The larger per-block cap accommodates
+the diagnostic loop. The two-pass leaf meters each decode separately.
+The one-pass leaf expands a block once, scans it, and then executes it.
+Both experimental leaves omit `SIGSITE`, whose layout calculation
+can reference the entire program.
+[Streaming decoder](streaming_vm.inc) · [Replay](streaming_replay.py)
+
+All variants ran in the same interleaved batches on the Apple M4 with
+the shared ARM SHA-256 backend. Times are medians per input. The work
+column gives surplus or shortfall under the four-unit allowance.
+
+| Design | Target block KiB | Transaction WU | Peak decode B | Median ms | Work left at four |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mined GSR | — | 370,387 | — | 39.059 | — |
+| Whole-leaf LZ4, wide loop | — | 284,295 | 882,311 | 7.960 | 15,478 |
+| Whole-leaf long-match, flat | — | 299,317 | 1,606,449 | 9.177 | 2,046 |
+| One pass, wide loop | 64 | 299,544 | 94,906 | 7.963 | 72,538 |
+| One pass, wide loop | 32 | 313,497 | 94,906 | 7.982 | 124,733 |
+| Two passes, wide loop | 64 | 299,544 | 94,906 | 8.094 | −61,896 |
+| Two passes, wide loop | 24 | 320,338 | 94,906 | 8.180 | 10,756 |
+| One pass, raw wide loop | 64 | 379,729 | 65,536 | 7.940 | 409,999 |
+| One pass, flat | 64 | 408,237 | 65,536 | 9.416 | 399,171 |
+
+At the 64 KiB target, the extra decode for the whole-program scan leaves
+the two-pass build 61,896 work units short at four units per witness
+byte. A 24 KiB target carries 20,794 WU more and funds both passes at
+that rate. Smaller blocks trade compression for witness-funded work.
+The one-pass build at 32 KiB also grew in weight, and the indivisible
+query loop kept the peak buffer at 94,906 bytes.
+
+Keeping the wide loop raw reduces peak decode storage to 65,536 bytes
+and increases weight to 379,729 WU. Making the program flat with 64 KiB
+blocks weighs 408,237 WU. The copies between distant query bodies that
+benefited the earlier flat long-match codec are unavailable across
+these block boundaries.
+
+Both Python and C pass the original proof and the 31,605 separate
+intermediate checks for every streaming build. Negative cases cover
+split instructions, malformed framing, and the one-pass `SUCCESS`
+rule. The streaming runs use five work units per witness byte so the
+same allowance admits every variant.
+
+```sh
+python3 -B studies/stark/streaming_replay.py /path/to/gsr-stark-verifier \
+  --diagnostic /path/to/gsr-stark-verifier/recursive-stwo/build/differential.json
+
+python3 -B studies/stark/native_bench.py \
+  /path/to/gsr-stark-verifier /path/to/gsr-bitcoin /path/to/gsr-build \
+  --streaming build/stwo-streaming --out build/stwo-streaming/native.json
+```
 
 ## Native timing against GSR
 
@@ -454,10 +516,11 @@ pass. To compare the two limits fairly, calibrate both to the same
 worst-case block validation target and measure dispatch, hashing,
 copying and decompression under that target.
 
-To preserve the fast inline loop path, the next compression design to
-measure is independently decodable blocks with bounded storage for
-active loop bodies. That would let the interpreter replay hot bodies
-in place and release their buffers when the loop exits.
+Independent blocks preserve the fast inline loop path with about a
+ninth of the full decoder's buffer in the wide-loop build. The
+choice on this proof is between decoding each block again to preserve
+the whole-program `SUCCESS` scan and decoding once under a leaf rule
+that rejects those markers.
 
 [profile]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/profiles/bws-v1.json
 [spend]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex
