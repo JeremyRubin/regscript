@@ -42,10 +42,10 @@ private theorem enter_branch_body : cFunctionLines! "enter_branch" = [
   "    return 1;",
   "}"] := rfl
 
-private def window (s : Step.State μ) : Reader :=
+def window (s : Step.State μ) : Reader :=
   ⟨⟨some 0, s.limit.toNat⟩, s.pos.toNat⟩
 
-private def enter (s : Step.State μ) (pc limit : Nat)
+def enter (s : Step.State μ) (pc limit : Nat)
     (f : Execute.FrameEnd.FrameWords) (loop : Bool) : Option (Status × Step.State μ) := do
   let i ← wordIndex 36 s.depth
   return (.complete, ScanStack.push s i f pc.toUInt64 limit.toUInt64 loop)
@@ -75,10 +75,10 @@ def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status ×
 def step (wire : Bytes) (s : Step.State μ) :=
   Step.call ⟨true, false⟩ (withSourceRepeat (header wire)) s
 
-private theorem window_eq (wire : Bytes) (s : Step.State μ) :
+theorem window_eq (wire : Bytes) (s : Step.State μ) :
     (window s).unread wire = rangeBytes wire s.pos.toNat s.limit.toNat := by simp [Reader.unread, window, rangeBytes]
 
-private theorem cursor_le (wire : Bytes) {c : Step.State μ} {s : Scan.State}
+theorem cursor_le (wire : Bytes) {c : Step.State μ} {s : Scan.State}
     (rep : ScanStack.Rep c s) (safe : Scan.Valid wire.length s) (size : wire.length ≤ 4000000) :
     (window c).Live wire 4000000 := by
   have h := safe.window
