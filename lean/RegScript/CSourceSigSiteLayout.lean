@@ -91,18 +91,23 @@ private def layoutBody (e : Env σ) (c : Step.State (State σ)) (s : State σ)
   guard (found.toNat < imported.val.sentinel)
   finish e paid dst found.toUInt32
 
+private def readForm (e : Env σ) (r : Reader) : Option (Option UInt8 × Reader) := do
+  let (kind,a) ← Reader.byte? e.program r
+  guard (kind.toNat = cEnumValue! "P_SIGSITE")
+  let (sel,b) ← Reader.byte? e.program a
+  if sel.toNat = cEnumValue! "SIGSITE_SAVE" then
+    let (d,endHeader) ← Reader.byte? e.program b
+    guard (d.toNat < cEnumValue! "RS_REGISTERS")
+    return (some d,endHeader)
+  else
+    guard (sel.toNat = cEnumValue! "SIGSITE_HERE")
+    return (none,b)
+
 def layoutHeader (e : Env σ) (c : Step.State (State σ)) : Option (Step.State (State σ)) := do
   let (op,r) ← Reader.byte? e.program (window c)
   guard (op = 0xb0)
   let paid ← BaseValue.pay {c.payload with code := r} ScanHeader.dispatchCost
-  let (kind,a) ← Reader.byte? e.program paid.code
-  guard (kind.toNat = cEnumValue! "P_SIGSITE")
-  let (sel,b) ← Reader.byte? e.program a
-  let (dst,endHeader) ← if sel.toNat = cEnumValue! "SIGSITE_SAVE" then do
-    let (d,endHeader) ← Reader.byte? e.program b
-    guard (d.toNat < cEnumValue! "RS_REGISTERS")
-    pure (some d,endHeader)
-    else do guard (sel.toNat = cEnumValue! "SIGSITE_HERE"); pure (none,b)
+  let (dst,endHeader) ← readForm e paid.code
   let next ← layoutBody e c {paid with code := endHeader} dst
   return {c with pos := endHeader.pos.toUInt64, payload := next}
 
@@ -160,5 +165,113 @@ private theorem layoutBody_eq (e : Env σ) {c : Step.State (State σ)} {s : Nati
         rw [UInt64.toNat_toUInt32,Nat.mod_eq_of_lt (by omega)]
       simpa [guard, imported, representable, narrow] using finish_eq e next paid.2.1 dst counters.selected.toUInt32
     · simp [guard, imported, representable, failure]
+
+
+private def destination : Bytes → Option UInt8
+  | [0x1b,0xfe,d] => some d
+  | _ => none
+
+private def allowed : Option UInt8 → Bool
+  | none => true
+  | some d => d.toNat < 15
+
+private theorem readForm_eq (e : Env σ) (r : Reader) {max : Nat} (live : r.Live e.program max)
+    {h : UInt8} {args rest : Bytes} (form : LayoutForm h args) (input : r.unread e.program = args ++ rest) :
+    readForm e r = if allowed (destination args) then some (destination args, r.skip args.length) else none := by
+  cases form with
+  | here =>
+    obtain ⟨kind, live', suffix⟩ := BaseValue.advance live input
+    obtain ⟨sel, _, _⟩ := BaseValue.advance live' suffix
+    simp only [readForm, kind, sel, bind, Option.bind_some]
+    rfl
+  | save d =>
+    obtain ⟨kind, live', suffix⟩ := BaseValue.advance live input
+    obtain ⟨sel, live'', tail⟩ := BaseValue.advance live' suffix
+    obtain ⟨dst, _, _⟩ := BaseValue.advance live'' tail
+    simp only [readForm, kind, sel, dst, bind, Option.bind_some]
+    by_cases fits : d.toNat < 15
+    · simp [guard, allowed, destination, fits]; rfl
+    · simp [guard, allowed, destination, fits, failure]
+
+private def native (e : Env σ) (s : Native.Execute.State) (m : Machine) (args : Bytes) := do
+  let paid ← m.debit 1
+  let d := destination args
+  guard (allowed d)
+  let chosen ← Native.selectAt e.program s.ordinals s.pc paid
+  let after ← Save d chosen
+  return (Sum.inr ({s with pc := s.pc + 1 + args.length},after) :
+    Sum Machine (Native.Execute.State × Machine))
+
+private theorem native_eq (e : Env σ) (s : Native.Execute.State) (m : Machine) {h args rest}
+    (form : LayoutForm h args) (inside : s.pc ≠ s.limit)
+    (input : rangeBytes e.program s.pc s.limit = h :: (args ++ rest)) :
+    Native.Execute.executionStep e.ctx e.program (s,m) = native e s m args := by
+  unfold Native.Execute.executionStep
+  change (if s.pc = s.limit then _ else match rangeBytes e.program s.pc s.limit with
+    | [] => none | _ :: _ => _) = _
+  rw [if_neg inside,input]
+  have parsed : Wire.frame h (args ++ rest) = some (.op args rest) := by
+    cases form <;> rfl
+  simp only [Wire.CHeader.fromAction_eq, parsed]
+  cases form with
+  | here =>
+    unfold native
+    cases m.debit 1 <;> rfl
+  | save d =>
+    unfold native
+    cases m.debit 1 with
+    | none => rfl
+    | some paid =>
+      by_cases fits : d.toNat < 15 <;>
+        simp [Walker.stepWithSite, destination, allowed, Save, fits, guard, failure, Option.bind_assoc]
+
+/-- One source header and the corresponding native execution step agree for
+both HERE and SAVE, including the nested layout walk and all rejected exits. -/
+theorem layoutHeader_eq (e : Env σ) {c : Step.State (State σ)} {s : Native.Execute.State}
+    (rep : ExecuteControl.Rep c s) (wins : Native.Execute.Windows e.program s) {max budget : Nat}
+    (good : Valid e c.payload max budget) (small : budget < 2^32)
+    (live : (window c).Live e.program max) (size : e.program.length ≤ 4000000)
+    {h : UInt8} {args rest : Bytes} (form : LayoutForm h args)
+    (bytes : rangeBytes e.program s.pc s.limit = h :: (args ++ rest)) :
+    Option.Rel (fun c out => ∃ t, out = Sum.inr t ∧ Related e max budget c t)
+      (layoutHeader e c) (Native.Execute.executionStep e.ctx e.program (s,view e c.payload)) := by
+  have actual : (window c).unread e.program = h :: (args ++ rest) := by
+    simpa [Reader.unread,window,rangeBytes,rep.fields.1,rep.fields.2.1] using bytes
+  have length := Reader.unread_length live
+  rw [actual] at length
+  simp only [List.length_cons, List.length_append,window] at length
+  have inside : s.pc < s.limit := by rw [rep.fields.1,rep.fields.2.1]; omega
+  rw [native_eq e s _ form (Nat.ne_of_lt inside) bytes]
+  obtain ⟨read,live',suffix⟩ := BaseValue.advance live actual
+  have op : h = 0xb0 := by cases form <;> rfl
+  let r := (window c).skip 1
+  let endHeader := r.skip args.length
+  have destinationRead := readForm_eq e r live' form suffix
+  have rLive : endHeader.Live e.program max := Reader.skip_live live' (by
+    rw [← Reader.unread_length live',suffix,List.length_append]; omega)
+  have valid : Valid e {c.payload with code := r} max budget := ⟨live',good.2⟩
+  simp only [layoutHeader,read,op,guard,if_true,bind,Option.bind_some,pure,native]
+  change Option.Rel _ ((BaseValue.pay {c.payload with code := r} 1).bind _) (((view e c.payload).debit 1).bind _)
+  apply PolicyExec.relBind (BaseValue.pay_eq e {c.payload with code := r} 1 valid small)
+  intro paid vm post
+  rw [post.1,destinationRead]
+  by_cases fits : allowed (destination args) = true
+  · simp only [fits,if_true,Option.bind_some]
+    have advanced : Valid e {paid with code := endHeader} max budget := ⟨rLive,post.2.1.2⟩
+    have eq := layoutBody_eq e rep wins inside size {paid with code := endHeader} advanced small (destination args)
+    change Option.Rel _ _ ((Native.selectAt _ _ _ (view e paid)).bind _) at eq
+    rw [post.2.2] at eq
+    simp only [← Option.bind_assoc]
+    apply PolicyExec.relBind eq
+    intro out m post'
+    change Option.Rel _ (some _) (some _)
+    refine .some ⟨_,rfl,?_,post'.1,post'.2⟩
+    have geom : endHeader.pos = s.pc + 1 + args.length := by simp [endHeader,r,Reader.skip,window,rep.fields.1]
+    have cap : endHeader.pos < 2^64 := by have := rLive.backing; have := rLive.cursor; omega
+    have p := rep.advance endHeader.pos.toUInt64 out
+    have q : endHeader.pos.toUInt64.toNat = s.pc + 1 + args.length := (UInt64.toNat_ofNat_of_lt' cap).trans geom
+    rw [q] at p
+    exact p
+  · simp [fits, failure]
 
 end RegScript.CSource.SigSite
