@@ -68,7 +68,7 @@ theorem Rep.start (s : Step.State μ) (limit : Nat) (hp : s.pos = 0) (hl : s.lim
     (hd : s.depth = 0) (hn : s.loops = 0) : Rep s ⟨0, limit, []⟩ :=
   ⟨hp ▸ rfl, hl, hd ▸ rfl, hn ▸ rfl, .nil⟩
 
-private theorem prior_index {n : Nat} {x : UInt32} (i : Fin n) (count : x.toNat = i.val + 1) :
+theorem prior_index {n : Nat} {x : UInt32} (i : Fin n) (count : x.toNat = i.val + 1) :
     wordIndex n (x - 1) = some i := by
   have positive : (1 : UInt32) ≤ x := by simp [UInt32.le_iff_toNat_le, count]
   have off : (x - 1).toNat = i.val := by rw [UInt32.toNat_sub_of_le _ _ positive, count]; rfl
