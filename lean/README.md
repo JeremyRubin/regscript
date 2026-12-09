@@ -276,25 +276,37 @@ absolute byte offsets, saved frame boundaries and active ordinals.
 any initial state and admitted program.
 [Public receipt](RegScript/NativeReceipt.lean) · [Execution proof](RegScript/NativeExecuteCorrect.lean)
 
-For an end-to-end example through the **handwritten C source**, run this
-command from the repository root.
+Run the end-to-end template checks through **handwritten C** from the
+repository root.
 
 ~~~sh
 sh interpreter/proofs/check_literal_receipt.sh
+sh interpreter/proofs/check_literal_receipt.sh --other-lengths
+sh interpreter/proofs/check_sighash_receipt.sh
 ~~~
 
 The program reads two bytes into register 0 and compares them with a
 public two-byte literal. The kernel-checked C certificate quantifies
 over both the literal and the two-byte witness. A match spends three
 units and leaves 614 under the authenticated depth-one envelope.
-A mismatch rejects with zeroed counters. The Lean
-`LiteralReceipt.leaf_iff` theorem independently characterizes the
-program for every witness stream and budget. The reproducers identify
-the trusted C-to-formula translation and the contracts used at each
-source boundary. The separate resident evaluator composes twelve ordinary opcode proofs
-through IF and REPEAT and checks both literal templates. Universal
-source equivalence for arbitrary mixed opcode bodies remains open.
-[Template theorem](RegScript/CLiteralReceipt.lean) · [Native coverage and trust assumptions](../interpreter/proofs/README.md)
+A mismatch rejects with zeroed counters. A companion CBMC/Z3 check
+covers the other stream lengths through 4,000,000. Lean proves the
+acceptance condition for every witness stream and budget.
+[Literal theorem](RegScript/CLiteralReceipt.lean)
+
+The SIGHASH template compares all 32 bytes of the callback result with
+the literal. In the authenticated depth-one case with an empty stream,
+it accepts exactly when the flag is legal and the callback at the
+initial site succeeds with that literal. It spends 31 and leaves 614.
+CBMC and CaDiCaL verify the C implementation for every flag and digest.
+Lean checks the corresponding transaction receipt separately.
+[SIGHASH theorem](RegScript/CSighashReceipt.lean)
+
+The resident evaluator composes twelve ordinary opcode proofs through
+IF and REPEAT. Its public theorem carries definite results through to
+transaction acceptance and work accounting. Universal source equivalence
+for arbitrary mixed opcode bodies remains open.
+[Public resident theorem](RegScript/ResidentReceipt.lean) · [Source coverage and trust assumptions](../interpreter/proofs/README.md)
 
 ## Reproduce the checks
 

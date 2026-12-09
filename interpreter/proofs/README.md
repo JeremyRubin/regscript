@@ -94,6 +94,28 @@ C code generator, the harness, and the conversion of input clauses to the
 Lean proposition. The certificate is checked independently of the solver's UNSAT answer.
 [Certificate replay](rup_to_lean.py)
 
+Run `sh interpreter/proofs/check_literal_receipt.sh --other-lengths`
+for every stream length from zero through 4,000,000 other than two.
+CBMC and Z3 check that short reads, leftover bytes and oversize envelopes
+all reject, for arbitrary stream contents and both literal bytes.
+
+The second template executes SIGHASH into register 0 and compares the
+result against a public 32-byte literal. With a depth-one authenticated
+envelope, an empty stream and successful allocation, C accepts exactly
+when the flag is legal, the callback succeeds, and its digest equals
+the literal. A legal flag makes one request at site `UINT32_MAX`.
+Acceptance spends 31, leaves 614 and dispatches twice. Rejection clears
+every public counter. The native check quantifies independently over all
+256 flags, both callback outcomes and all bytes of the digest and literal.
+It executes the C handlers and checks both walker passes against their
+instruction boundaries. CBMC and CaDiCaL establish the source result.
+Lean separately checks the corresponding authenticated transaction theorem.
+[C harness](sighash_receipt.c) · [Transaction theorem](../../lean/RegScript/CSighashReceipt.lean)
+
+~~~sh
+sh interpreter/proofs/check_sighash_receipt.sh
+~~~
+
 ### Arbitrary bytecode and the remaining implementation boundary
 
 | Scope | Result |
@@ -104,7 +126,7 @@ Lean proposition. The certificate is checked independently of the solver's UNSAT
 | Every admitted program, site and supplied enclosing ordinals | The physical layout pass recovers the expanded width and each defined site index. The UInt64 implementation gives the exact final width and site on wires within the physical limit. [Layout](../../lean/RegScript/NativeLayout.lean) · [Bounds](../../lean/RegScript/NativeLayoutBounds.lean) |
 | Resident workspace across instructions | Allocated IDs and the free chain partition the cells. A write to either stack preserves older values. Group releases preserve retained operand bytes and order. Site selection and SIGHASH lookup preserve agreement of every valid cached digest. [Store](../../lean/RegScript/NativeStore.lean) · [Segments](../../lean/RegScript/NativeSegments.lean) · [Cache](../../lean/RegScript/NativeCache.lean) |
 | Public C wrapper across all item lengths | Source checks cover argument rejection, authentication, witness-funded work, machine setup, final clean-stack and witness checks, workspace finish and publication of counters. This proof supplies contracts for the two walker calls and for workspace finish. [Wrapper](check_verify_wrapper.sh) |
-| Specific whole-C program families | The literal certificate above checks a normal spend. Further checks cover arbitrary named READ sequences, immediate success markers and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
+| Specific whole-C program families | In addition to the two templates above, checks cover arbitrary named READ sequences, immediate success markers and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
 
 `Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
 SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK and TAKE.
@@ -114,9 +136,12 @@ both stacks, registers, free cells and the digest cache. The compiler
 returns a distinct result for unsupported instructions. These proofs
 compose across operations, including MUL writing both results to the
 same destination and TAKE reusing the source cell for its result.
-The two-byte literal and 32-byte SIGHASH templates each have an exact
-receipt on this resident evaluator.
-[Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean)
+`Resident.checkInput_of_eligible` guarantees the public transaction
+receipt for every admitted program whose instructions the resident
+evaluator recognizes. This covers every witness and initial workspace
+in the model, including rejection. The two-byte literal and 32-byte
+SIGHASH templates each have an exact receipt.
+[Public theorem](../../lean/RegScript/ResidentReceipt.lean) · [Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean)
 
 The open obligation for arbitrary mixed programs is to connect every
 handwritten opcode body to the same physical-to-logical machine relation
