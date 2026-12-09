@@ -1,17 +1,19 @@
 import RegScript.CSourceExecState
+import RegScript.CSourceVerifyEqual
 
 namespace RegScript.CSource.MixedExec
 open VM CellWrite
 
-/-- Evaluate the two supported arms of the imported base switch, retaining
-the actual cache and counters on SIGHASH and the witness reader on READ. -/
-def body (e : Env σ) (s : State σ) (header : UInt8) : Option (State σ) :=
+/-- Dispatch the physical operand reader through the production base switch. -/
+def body (e : Env σ) (s : State σ) (header : UInt8) (ord : Option UInt8) : Option (State σ) :=
   let (family, dst) := ScanHeader.baseArgs header
   match BaseExec.route family with
   | .read => (BaseExec.read e.p e.layout e.program e.witness dst s.toState).map
       fun next => {s with toState := next}
   | .helper .sighash => (Sighash.call (BorrowedWrite.write e.p e.layout s.cells) e.host dst e.program
       s.code s.work s.cache).map fun (code, work, cache, cells) => {s with code, work, cache, cells}
+  | .helper .verifyEqual => (VerifyEqual.call e.abi e.fetch e.layout s.cells ord dst e.program
+      s.code s.work).map fun (code, work) => {s with code, work}
   | _ => none
 
 abbrev Family (header : UInt8) := header.toNat / 16 = 0 ∨ header.toNat / 16 = 13
@@ -57,19 +59,19 @@ private theorem sig_effect {e : Env σ} {s : State σ} {sizeMax budget : Nat}
 
 /-- One physical instruction re-establishes all the invariants consumed
 by either next instruction, including the cached digest and its site. -/
-theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
+theorem byte_body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
     (family : Family header) {sizeMax budget : Nat} (good : Valid e s sizeMax budget)
     (small : budget < 2^32) (code : s.code.unread e.program = n :: tail)
     (faithful : ∀ site f, (e.host site f).map Subtype.val = e.ctx.sighash site.toNat f)
-    (it : Option Nat) :
+    (ord : Option UInt8) :
     Option.Rel (fun next vm => next.code.unread e.program = tail ∧
       Valid e next sizeMax budget ∧ view e next = vm)
-      (body e s header) (base e.ctx it header [n] (view e s)) := by
+      (body e s header ord) (base e.ctx (ord.map UInt8.toNat) header [n] (view e s)) := by
   obtain ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
   obtain read | sig := family
   · have selected : BaseExec.route (header.toNat / 16) = .read := by rw [read]; rfl
     have eq := BaseExec.read_eq (fun _ _ _ => none) e.p e.d e.layout s.toState free owns resident
-      e.program e.witness rc rs e.ctx it {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} header read
+      e.program e.witness rc rs e.ctx (ord.map UInt8.toNat) {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} header read
     rw [code] at eq
     simp only [BaseExec.call, selected] at eq
     unfold body
@@ -77,17 +79,17 @@ theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
     cases ran : BaseExec.read e.p e.layout e.program e.witness (header.toNat % 16) s.toState with
     | none =>
       simp only [ran, Option.map_none, bind, pure] at eq
-      cases h : base e.ctx it header [n] (view e s) with
+      cases h : base e.ctx (ord.map UInt8.toNat) header [n] (view e s) with
       | none => exact .none
       | some v => change _ = some v at h; simp [view] at h; rw [h] at eq; contradiction
     | some next =>
       obtain ⟨rc', rs', own, res⟩ := BaseExec.read_preserves owns resident rc rs ran
       have rel : (some (next.code.unread e.program,
           BaseExec.machine e.d e.layout e.witness {e.vm with work := s.work.remaining.toNat, site := s.cache.site.toNat} next)) =
-        ((base e.ctx it header [n] (view e s)).map (fun v => (tail, v))) := by
+        ((base e.ctx (ord.map UInt8.toNat) header [n] (view e s)).map (fun v => (tail, v))) := by
         rw [ran] at eq
         simpa only [Option.map_some, bind, pure, Option.map_eq_bind, Option.bind_some, Function.comp_def, view] using eq
-      cases op : base e.ctx it header [n] (view e s) with
+      cases op : base e.ctx (ord.map UInt8.toNat) header [n] (view e s) with
       | none => rw [op] at rel; contradiction
       | some v =>
         rw [op] at rel
@@ -95,10 +97,10 @@ theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
         exact .some ⟨both.1, ⟨rc', rs', ⟨_, own⟩, res, balance, agrees⟩, both.2⟩
   · have selected : BaseExec.route (header.toNat / 16) = .helper .sighash := by rw [sig]; rfl
     have eq := ResidentSighash.base_eq e.p e.d e.layout s.cells free owns resident e.host e.ctx faithful
-      {e.vm with stream := s.stream.unread e.witness} it header sig e.program s.code s.work s.cache agrees rc
+      {e.vm with stream := s.stream.unread e.witness} (ord.map UInt8.toNat) header sig e.program s.code s.work s.cache agrees rc
       (by omega)
     rw [code] at eq
-    change Option.map _ _ = base e.ctx it header [n] (view e s) at eq
+    change Option.map _ _ = base e.ctx (ord.map UInt8.toNat) header [n] (view e s) at eq
     unfold body
     simp only [ScanHeader.baseArgs_eq, selected]
     rw [← eq]
@@ -111,5 +113,35 @@ theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
       obtain ⟨endCode, good⟩ := sig_effect ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩
         small faithful code out
       exact .some ⟨endCode, good, rfl⟩
+
+private theorem rel_map {a : Option α} {b : Option β} {R : α → β → Prop}
+    (h : Option.Rel R a b) (f : α → γ) {T : γ → β → Prop}
+    (step : ∀ x y, R x y → T (f x) y) : Option.Rel T (a.map f) b := by
+  cases h with
+  | none => exact .none
+  | some h => exact .some (step _ _ h)
+
+/-- Equality comparisons read either a selector or an inline byte string.
+On success they preserve the cells and advance past precisely the RHS. -/
+theorem equal_body_eq (e : Env σ) (s : State σ) (ord : Option UInt8)
+    (header : UInt8) (enc : VerifyEqual.Encoding) (tail : Bytes)
+    (family : header.toNat / 16 = 12) {sizeMax budget : Nat}
+    (good : Valid e s sizeMax budget) (small : budget < 2^32)
+    (input : s.code.unread e.program = enc.bytes ++ tail) :
+    Option.Rel (fun next vm => next.code.unread e.program = tail ∧
+      Valid e next sizeMax budget ∧ view e next = vm)
+      (body e s header ord) (base e.ctx (ord.map UInt8.toNat) header enc.bytes (view e s)) := by
+  obtain ⟨rc, rs, ⟨free, owns⟩, resident, balance, agrees⟩ := good
+  let vm : Machine := {e.vm with
+    stream := s.stream.unread e.witness
+    work := s.work.remaining.toNat, site := s.cache.site.toNat}
+  have rel := VerifyEqual.call_eq e.abi e.fetch e.d e.sized e.layout s.cells ord free owns resident
+    e.ctx vm header family e.program s.code enc tail rc input s.work rfl (by omega)
+  change Option.Rel _ _ (base e.ctx (ord.map UInt8.toNat) header enc.bytes (view e s)) at rel
+  have selected : BaseExec.route (header.toNat / 16) = .helper .verifyEqual := by rw [family]; rfl
+  simp only [body, ScanHeader.baseArgs_eq, selected]
+  apply rel_map rel
+  rintro ⟨r, w⟩ _ ⟨live, suffix, work, rfl⟩
+  exact ⟨suffix, ⟨live, rs, ⟨free, owns⟩, resident, work.trans balance, agrees⟩, rfl⟩
 
 end RegScript.CSource.MixedExec

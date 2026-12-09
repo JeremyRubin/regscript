@@ -83,14 +83,14 @@ private theorem native_view (e : Env σ) (s : MixedExec.State σ) :
   simp [native, Resident.view, view, BaseExec.machine, Store.view, Reader.unread,
     List.drop_take, List.drop_drop]
 
-/-- Run the same caller on byte length plus one transitions. A successful
-READ or SIGHASH always consumes two bytes, regardless of its destination. -/
+/-- Run the same caller on byte length plus one transitions. Every ordinary
+instruction consumes at least its header byte. -/
 def execute (r : Resources σ) (ctx : Context) (program : Bytes) (m : Resident) : Option Resident :=
   let e := env r ctx program m.input
-  (MixedExec.execute e r.scratch (program.length+1) (initial r program m.input m.remaining.toUInt32)).map
+  (MixedExec.execute e none r.scratch (program.length+1) (initial r program m.input m.remaining.toUInt32)).map
     (native e)
 
-private theorem wire_size (ops : List Instruction) : (wire ops).length = 2 * ops.length := by
+private theorem wire_size (ops : List Instruction) : ops.length ≤ (wire ops).length := by
   induction ops <;> simp_all [wire]; omega
 
 private theorem scan_range (ops : List Instruction) (fuel off : Nat) (room : ops.length ≤ fuel) :
@@ -101,13 +101,12 @@ private theorem scan_range (ops : List Instruction) (fuel off : Nat) (room : ops
     cases fuel with
     | zero => simp at room
     | succ fuel =>
-      have frameEq : frame op.header (op.operand :: wire ops) = some (.op [op.operand] (wire ops)) := by
-        rcases op.family with f | f <;> simp [frame, f, fixed, span]
-      simp only [wire, code, scanRange, frameEq]
-      exact (scanRange_cons_program_iff ..).2 ⟨_, ih fuel (off+2) (by simpa using room), rfl⟩
+      simp only [wire, code, scanRange, framed]
+      exact (scanRange_cons_program_iff ..).2
+        ⟨_, ih fuel (off+1+op.args.length) (by simpa using room), rfl⟩
 
 theorem scan_program (ops : List Instruction) : scan (wire ops) = .program (code 0 ops) :=
-  scan_range ops _ _ (by rw [wire_size]; omega)
+  scan_range ops _ _ (wire_size ops)
 
 /-- Discharges the complete execution obligation of the public C verifier
 for every mixed program in this family and every admitted witness size.
@@ -127,14 +126,14 @@ theorem execute_eq (r : Resources σ) (ctx : Context) (ops : List Instruction)
   rw [Verify.clear_start]
   let e := env r ctx (wire ops) stream
   let s := initial r (wire ops) stream budget
-  have room : ops.length < (wire ops).length + 1 := by rw [wire_size]; omega
-  obtain ⟨out, _, ran, rel⟩ := run_program e r.scratch ops s (.start (wire ops) (code 0 ops)) 0 room
+  have room : ops.length < (wire ops).length + 1 := Nat.lt_succ_of_le (wire_size ops)
+  obtain ⟨out, _, ran, rel⟩ := run_program e r.scratch ops s (.start (wire ops) (code 0 ops)) none rfl 0 room
     (start_ok r ctx _ stream budget res programSize streamSize) (by decide) budget.toNat_lt
     (by change ((wire ops).drop 0).take ((wire ops).length-0) = _; simp) faithful
-  change Option.Rel _ (Option.map (native e) (MixedExec.execute e r.scratch _ _)) _
+  change Option.Rel _ (Option.map (native e) (MixedExec.execute e none r.scratch _ _)) _
   have workEq : budget.toNat.toUInt32 = budget := by simp
   simp only [Resident.initial, workEq]
-  change Option.Rel _ ((MixedExec.execute e r.scratch ((wire ops).length + 1) s).map (native e))
+  change Option.Rel _ ((MixedExec.execute e none r.scratch ((wire ops).length + 1) s).map (native e))
     (execCode ctx _ (code 0 ops) ({stream, work := budget.toNat} : Machine))
   rw [ran]
   have atStart : view e s = ({stream, work := budget.toNat} : Machine) := start_view ..
@@ -232,7 +231,7 @@ theorem transaction_eq (resources : Resources σ) (scratch : Verify.Scratch) (op
   | some v => simp [digest, h, digest_size ok h]
 
 /-- A raw witness is covered when any decoded program it can submit for
-execution consists of READ and SIGHASH. Malformed envelopes, malformed
+execution consists of supported ordinary instructions. Malformed envelopes, malformed
 bytecode and success markers need no execution handlers. -/
 def Covered (items : List Bytes) : Prop :=
   ∀ e, envelope items = some e → ∀ code, scan e.program = .program code →
