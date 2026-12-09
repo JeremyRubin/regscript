@@ -118,8 +118,18 @@ def require_rejection(execute, name, program, stream, spend):
     raise ValueError(f"mutated fixture accepted: {name}")
 
 
-def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False, diagnostic=None):
-    program, operations, peak = compile_profile(profile, page_bytes=page_bytes, read_loops=read_loops)
+def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
+            query_loop=False, diagnostic=None):
+    def compile_program(compiled, spill_page_bytes):
+        if query_loop:
+            from query_loop import compile_query_loop
+
+            return compile_query_loop(compiled, page_bytes=spill_page_bytes, read_loops=read_loops)
+        program, operations, peak = compile_profile(compiled, page_bytes=spill_page_bytes,
+                                                    read_loops=read_loops)
+        return program, operations, peak, None
+
+    program, operations, peak, loop_stats = compile_program(profile, page_bytes)
     if _scan_success(program, 0, len(program)):
         raise ValueError("generated verifier contains a SUCCESS instruction")
     spend = make_spend(program)
@@ -142,7 +152,9 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
                 or [bytes.fromhex(item) for item in diagnostic["witness"]] != chunks
                 or diagnostic["diagnostic_checks"] != 31_605):
             raise ValueError("native diagnostic fixture differs from the pinned profile")
-        checked_program, _, _ = compile_profile(diagnostic, page_bytes=page_bytes, read_loops=read_loops)
+        # The added oracle checks allocate a different set of temporaries.
+        diagnostic_page_bytes = 32 if query_loop else page_bytes
+        checked_program, _, _, _ = compile_program(diagnostic, diagnostic_page_bytes)
         if _scan_success(checked_program, 0, len(checked_program)):
             raise ValueError("diagnostic program contains a SUCCESS instruction")
         checked_spend = make_spend(checked_program)
@@ -174,12 +186,16 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             "standard_weight": weight <= STANDARD_WEIGHT,
             "spill_page_bytes": page_bytes,
             "read_loops": read_loops,
+            "wide_query_loop": loop_stats,
+            "leaf_version": f"{STACK_LEAF_VERSION:02x}",
             "peak_stack_cells": peak,
             **asdict(result),
         },
         "negative_cases_rejected": rejected,
         "native_intermediate_checks": diagnostic_checks,
     }
+    if diagnostic_checks:
+        report["diagnostic_spill_page_bytes"] = diagnostic_page_bytes
     return report, program, transaction
 
 
@@ -190,6 +206,7 @@ def main():
     parser.add_argument("--diagnostic", type=Path, help="upstream native diagnostic bundle")
     parser.add_argument("--page-bytes", type=int, default=DEFAULT_PAGE_BYTES)
     parser.add_argument("--read-loops", action="store_true", help="fold adjacent fixed-width reads")
+    parser.add_argument("--query-loop", action="store_true", help="fold queries with the experimental VM")
     parser.add_argument("--out", type=Path, help="write the compiled program and measurement files")
     args = parser.parse_args()
 
@@ -204,7 +221,8 @@ def main():
     try:
         report, program, transaction = measure(vm.execute if vm else execute_register,
                                                profile, chunks, baseline, page_bytes=args.page_bytes,
-                                               read_loops=args.read_loops, diagnostic=diagnostic)
+                                               read_loops=args.read_loops, query_loop=args.query_loop,
+                                               diagnostic=diagnostic)
     finally:
         if vm:
             vm.close()

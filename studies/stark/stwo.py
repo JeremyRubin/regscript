@@ -1,6 +1,6 @@
 """Lower the frozen Recursive Stwo verifier profile to Register Script."""
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import count, groupby
 from pathlib import Path
@@ -91,7 +91,8 @@ class Step:
     op: str
     inputs: tuple[Value, ...]
     outputs: tuple[Value, ...]
-    param: int = 0
+    param: int | tuple[bytes, ...] = 0
+    trace: int = 0
 
 
 def unsigned_le(data):
@@ -109,6 +110,7 @@ class GsrTrace:
         self.minimums = {}
         self.producers = {}
         self.constants = {}
+        self.trace = 0
 
     def const(self, data):
         if data not in self.constants:
@@ -117,7 +119,7 @@ class GsrTrace:
 
     def put(self, op, inputs, kind=None, limit=None, param=0):
         outputs = () if kind is None else (Value(next(self.ids), kind, limit),)
-        step = Step(op, tuple(inputs), outputs, param)
+        step = Step(op, tuple(inputs), outputs, param, self.trace)
         self.steps.append(step)
         if outputs:
             self.producers[outputs[0]] = step
@@ -133,7 +135,7 @@ class GsrTrace:
             bound = (max(a.limit, b.limit) if kind in ("num", "bool")
                      else a.limit if a.limit == b.limit else None)
             x, y = (Value(next(self.ids), kind, bound) for _ in range(2))
-            self.steps.append(Step("swap_if", (condition, b, a), (x, y)))
+            self.steps.append(Step("swap_if", (condition, b, a), (x, y), trace=self.trace))
             first.append(x)
             second.append(y)
         return first + second
@@ -321,6 +323,7 @@ def lift(profile):
     """Build one value graph from the profile, independently of the proof."""
     compiler = GsrTrace()
     for trace, tokens in profile_fragments(profile):
+        compiler.trace = trace
         try:
             compiler.lower(tokens)
         except (ValueError, AssertionError, IndexError) as error:
@@ -345,9 +348,9 @@ def optimize(steps):
                 swap = producers.get(cat.inputs[0])
                 if (swap and swap.op == "swap_if" and swap.outputs == cat.inputs
                         and all(uses[value] == 1 for value in swap.outputs)):
-                    step = Step("ordered_hash", swap.inputs, step.outputs)
+                    step = replace(step, op="ordered_hash", inputs=swap.inputs)
                 else:
-                    step = Step("sha", cat.inputs, step.outputs)
+                    step = replace(step, inputs=cat.inputs)
         if step.op == "not" and step.inputs[0].kind == "literal":
             raise ValueError("unexpected constant conditional")
         needed.update(step.inputs)
@@ -369,8 +372,9 @@ def vector(op, dst, *sources):
     return emit(op, dst, *prefix, len(sources), *sources)
 
 
-def slice_bytes(dst, src, offset, size):
-    return emit(Op.SLICE, dst, BYTE_UNITS | src, offset, size, size)
+def slice_bytes(dst, src, offset, size, *, indexed=False):
+    flags = BYTE_UNITS | src | (0x40 if indexed else 0)
+    return emit(Op.SLICE, dst, flags, offset, size, size)
 
 
 def slice_bits(dst, src, offset, width, size):
@@ -394,7 +398,8 @@ class Page:
 
 class RegisterCompiler:
     """Allocate values to registers and pack long-lived spills into stack cells."""
-    def __init__(self, steps, page_bytes=DEFAULT_PAGE_BYTES, *, read_loops=False):
+    def __init__(self, steps, page_bytes=DEFAULT_PAGE_BYTES, *, exported=(), imports=None,
+                 prefix_pages=(), read_loops=False):
         if not 32 <= page_bytes <= 256:
             raise ValueError("spill page size must be between 32 and 256 bytes")
         self.steps = steps
@@ -404,14 +409,20 @@ class RegisterCompiler:
         for i in reversed(range(len(steps))):
             for value in set(steps[i].inputs):
                 self.uses[value].append(i)
+        for value in exported:
+            self.uses[value].insert(0, len(steps))
         self.named = [None] * PAGE
         self.saved = {}
-        self.pages = []
+        self.pages = list(prefix_pages)
+        self.prefix_count = len(prefix_pages)
+        self.imports = {} if imports is None else imports
         self.page = Page()
         self.cached_page = None
         self.fixed_reads = {step.outputs[0] for step in steps if step.op == "read_num"}
-        self.code = bytearray(policy_const(PRIME, encode_script_num(P)))
-        self.peak = 0
+        self.code = bytearray()
+        if not self.prefix_count:
+            self.code.extend(policy_const(PRIME, encode_script_num(P)))
+        self.peak = self.prefix_count
         self.operations = 0
 
     def seal(self):
@@ -425,7 +436,7 @@ class RegisterCompiler:
         """Drain dead cells using sequential moves, preserving live page order."""
         runs = []
         live_pages = []
-        for page in reversed(self.pages):
+        for page in reversed(self.pages[self.prefix_count:]):
             live = bool(page.live)
             if live:
                 live_pages.append(page)
@@ -438,7 +449,7 @@ class RegisterCompiler:
         for live, n in runs:
             self.repeated(n, transfer if live else take)
         self.repeated(len(live_pages), policy_op(PolicyOp.FROMALT, STACK))
-        self.pages = live_pages[::-1]
+        self.pages[self.prefix_count:] = reversed(live_pages)
 
     def repeated(self, n, body):
         while n:
@@ -448,7 +459,8 @@ class RegisterCompiler:
 
     def evict(self, reg):
         value = self.named[reg]
-        if value is None or not self.uses[value] or value.literal is not None or value in self.saved:
+        if (value is None or not self.uses[value] or value.literal is not None
+                or value in self.saved or value in self.imports):
             return
         width = value.limit
         if value.kind in ("num", "bool"):
@@ -501,25 +513,34 @@ class RegisterCompiler:
         self.named[dst] = value
         if data is not None:
             self.code.extend(policy_const(dst, data))
+        elif value in self.imports:
+            page, offset, width, indexed = self.imports[value]
+            self.load_cell(dst, page, offset, width, indexed=indexed)
         else:
             page, offset, width = self.saved[value]
-            if page is self.page:
-                src = PAGE
-            else:
-                src = CACHED_PAGE if width is not None else dst
-                if width is None or self.cached_page is not page:
-                    depth = len(self.pages) - 1 - self.pages.index(page)
-                    if depth > 15:
-                        self.code.extend(policy_const(TMP, encode_script_num(depth)))
-                        selector = TMP
-                    else:
-                        selector = 0x10 + depth
-                    self.code.extend(policy_op(PolicyOp.PEEK, src, selector))
-                    if width is not None:
-                        self.cached_page = page
-            if width is not None:
-                self.code.extend(slice_bytes(dst, src, offset, width))
+            self.load_cell(dst, page, offset, width)
         return dst
+
+    def load_cell(self, dst, page, offset, width, *, indexed=False):
+        if page is self.page:
+            src = PAGE
+        else:
+            src = CACHED_PAGE if width is not None else dst
+            if width is None or self.cached_page is not page:
+                depth = len(self.pages) - 1 - self.pages.index(page)
+                if depth > 15:
+                    self.code.extend(policy_const(TMP, encode_script_num(depth)))
+                    selector = TMP
+                else:
+                    selector = 0x10 + depth
+                self.code.extend(policy_op(PolicyOp.PEEK, src, selector))
+                if width is not None:
+                    self.cached_page = page
+        if width is not None:
+            self.code.extend(slice_bytes(dst, src, offset, width, indexed=indexed))
+
+    def finish(self):
+        self.repeated(len(self.pages) - self.prefix_count, policy_op(PolicyOp.TAKE, AUX, EMPTY))
 
     def check_stack_room(self):
         if len(self.pages) >= STACK_LIMIT - 4:
@@ -568,9 +589,6 @@ class RegisterCompiler:
                 for i, step in run:
                     self.compile_step(i, step)
 
-        self.repeated(len(self.pages), policy_op(PolicyOp.TAKE, AUX, EMPTY))
-        return bytes(self.code)
-
     def compile_step(self, i, step):
         self.check_stack_room()
         protected = set()
@@ -610,12 +628,35 @@ def read_field(dst):
             + policy_op(PolicyOp.VERIFY, 0, TMP))
 
 
+def indexed_literal(dst, values):
+    """Read an expected value selected by the enclosing query ordinal."""
+    width = len(values[0])
+    if width and all(len(value) == width for value in values) and width * len(values) <= MAX_ITEM:
+        return (policy_const(AUX, b"".join(values))
+                + slice_bytes(dst, AUX, 0, width, indexed=True))
+
+    def branch(start, end):
+        if end - start == 1:
+            return policy_const(dst, values[start])
+        middle = (start + end) // 2
+        return (policy_const(AUX, encode_script_num(middle))
+                + policy_op(PolicyOp.LT, AUX, 0x30, AUX)
+                + policy_if(AUX, branch(start, middle), branch(middle, end)))
+
+    # Branch comparisons use the ordinal as a signed ScriptNum.
+    if len(values) > 128:
+        raise ValueError("literal needs at most 128 query positions")
+    return branch(0, len(values))
+
+
 def lower(step, args, dsts):
     """Emit published RegScript bytes for one lifted operation."""
     op = step.op
     dst = dsts[0] if dsts else None
     a = args[0] if args else None
     b = args[1] if len(args) > 1 else None
+    if op == "loop_literal":
+        return indexed_literal(dst, step.param)
     if op == "read_num":
         return read_field(dst)
     if op == "read":
@@ -714,5 +755,6 @@ def lower(step, args, dsts):
 def compile_profile(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=False):
     """Return program bytes, core operation bytes and peak spill cells."""
     registers = RegisterCompiler(optimize(lift(compiled)), page_bytes, read_loops=read_loops)
-    program = registers.compile()
-    return program, registers.operations, registers.peak
+    registers.compile()
+    registers.finish()
+    return bytes(registers.code), registers.operations, registers.peak
