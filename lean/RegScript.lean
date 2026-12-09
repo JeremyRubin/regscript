@@ -18,6 +18,7 @@ import RegScript.CSourceDest
 import RegScript.CSourceExecutionProof
 import RegScript.CSourceMixedReceipt
 import RegScript.CSourceOperandSchnorr
+import RegScript.CSourceVerifyEqual
 import RegScript.CSourceWorkspaceFinish
 import RegScript.CSourcePolicyRead
 import RegScript.CSourceScanBase

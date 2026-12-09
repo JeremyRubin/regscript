@@ -82,6 +82,7 @@ roots = [
   "RegScript.CSourceSighash",
   "RegScript.CSourceStep",
   "RegScript.CSourceVerify",
+  "RegScript.CSourceVerifyEqual",
   "RegScript.CSourceWorkspaceFinish",
   "RegScript.CSourceWrite",
 ]
