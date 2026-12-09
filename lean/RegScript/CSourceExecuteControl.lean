@@ -11,7 +11,7 @@ last visit finishes, even when an IF separates it from its enclosing loop. -/
 inductive Slots (cells : Scratch) : UInt64 → List Saved → Bytes → Prop where
   | nil {hi} : Slots cells hi [] []
   | branch {hi fs ids} (f : Frame) (i : Fin 36) (idx : i.val = fs.length)
-      (slot : cells.frames i = some f) (branch : f.visits = 0)
+      (slot : cells.frames i = some f) (branch : f.visits = 0) (room : ifs fs < 32)
       (parent : Slots cells f.parentEnd.toUInt64 fs ids) : Slots cells hi (f.view :: fs) ids
   | loop {hi fs ids} (f : Frame) (i : Fin 36) (idx : i.val = fs.length)
       (slot : cells.frames i = some f) (live : f.visits ≠ 0)
@@ -28,8 +28,8 @@ theorem Slots.transport {cells : Scratch} {hi fs ids} (rep : Slots cells hi fs i
     Slots other hi fs ids := by
   induction rep with
   | nil => exact .nil
-  | branch f i idx slot branch parent ih =>
-    exact .branch f i idx ((frames i (by simp [idx])).trans slot) branch
+  | branch f i idx slot branch room parent ih =>
+    exact .branch f i idx ((frames i (by simp [idx])).trans slot) branch room
       (ih (fun k hk => frames k (by simp; omega)) ordinals)
   | loop f i idx slot live j ord ordIdx ordSlot outer stop body parent ih =>
     exact .loop f i idx ((frames i (by simp [idx])).trans slot) live j ord ordIdx
@@ -40,7 +40,7 @@ theorem Slots.counts {cells : Scratch} {hi fs ids} (rep : Slots cells hi fs ids)
     loops fs = ids.length ∧ ifs fs + ids.length = fs.length := by
   induction rep with
   | nil => simp [loops, ifs]
-  | branch f i idx slot isIf parent ih =>
+  | branch f i idx slot isIf room parent ih =>
     simp [loops, ifs, FrameEnd.FrameWords.view, isIf] at ih ⊢
     omega
   | loop f i idx slot live j ord ordIdx ordSlot outer stop body parent ih =>
@@ -95,7 +95,7 @@ theorem step_end (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
       subst_vars
       exact .inl ⟨Step.call_complete _ _ _ atEnd (UInt32.toNat_inj.mp depth),
         atEnd ▸ FrameEnd.executionStep_done ctx wire s.limit.toNat [] st⟩
-    | @branch hi fs ids f i idx slot branch parent =>
+    | @branch hi fs ids f i idx slot branch room parent =>
       subst hi
       have count : s.depth.toNat = i.val + 1 := by simpa [idx] using depth
       have nz : s.depth ≠ 0 := by intro z; simp [z] at count
