@@ -9,7 +9,10 @@ private def declarations (name file : String) : IO (List String) := do
   let source := here.parent.get! / ".." / ".." / "interpreter" / "verify.c"
   -- Lake also ships a Clang for extracted Lean C. Use the host toolchain's headers.
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
-  let p ← IO.Process.output {cmd := clang, args := #["-std=c11", "-fsyntax-only",
+  let p ← IO.Process.output {
+    cmd := clang
+    env := #[("DYLD_LIBRARY_PATH", none), ("DYLD_FALLBACK_LIBRARY_PATH", none)]
+    args := #["-std=c11", "-fsyntax-only",
     "-Xclang", "-ast-print", "-Xclang", "-ast-dump-filter", "-Xclang", name, source.toString]}
   unless p.exitCode == 0 do throw <| IO.userError s!"Clang failed to import {name}: {p.stderr}"
   return (("\n" ++ p.stdout).splitOn "\nPrinting ").filterMap fun entry =>
