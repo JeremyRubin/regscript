@@ -1,5 +1,5 @@
 import RegScript.CSourceExecState
-import RegScript.CSourceBaseHashChain
+import RegScript.CSourceBaseHashPath
 import RegScript.CSourceVerifyEqual
 import RegScript.CSourceBaseValueSlice
 import RegScript.CSourceBaseValueSum
@@ -19,9 +19,10 @@ def body (e : Env σ) (s : State σ) (header : UInt8) (ord : Option UInt8) : Opt
   | .helper .sighash => (Sighash.call (BorrowedWrite.write e.p e.layout s.cells) e.host dst e.program
       s.code s.work s.cache).map fun (code, work, cache, cells) => {s with code, work, cache, cells}
   | .helper (.hash op) => match HashExec.route op with
+    | some .path => HashExec.path e s ord dst
     | some .vector => HashExec.vector e s ord dst
     | some .chain => HashExec.chain e s ord dst
-    | _ => none
+    | none => none
   | .helper .join => BaseValue.join e s ord dst
   | .helper .joinBits => BaseValue.joinBits e.fetch e s ord dst
   | .helper .digits => BaseValue.digits e.fetch e s ord dst
