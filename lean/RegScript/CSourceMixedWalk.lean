@@ -113,41 +113,57 @@ private theorem step_header (e : Env σ) (s : State σ) (scratch : Driver.Scratc
   rw [Step.call_header _ _ _ diff]
   cases h : headerCall e s <;> simp [helpers, walker, h]
 
+/-- A bounded execution of the source driver. Every completed ordinary
+instruction consumes bytes, so the public byte length plus one also
+covers the terminal call at EOF. -/
+def execute (e : Env σ) (scratch : Driver.Scratch) : Nat → State σ → Option (State σ)
+  | 0, _ => none
+  | k+1, s => match step e scratch s with
+    | (.more, next) => execute e scratch k next
+    | (.complete, next) => some next
+    | _ => none
+
 /-- An arbitrary number of mixed instructions, starting anywhere inside a
 backed program allocation. All intermediate machines are physical, including
 register/stack writes, cached host results and both work counters. -/
 theorem run_program (e : Env σ) (scratch : Driver.Scratch) (ops : List Instruction)
-    (s : State σ) (f : ExecFrame) (pc : Nat) {max budget : Nat}
+    (s : State σ) (f : ExecFrame) (pc : Nat) {max budget fuel : Nat} (enough : ops.length < fuel)
     (good : Valid e s max budget) (narrow : max < 2^64) (small : budget < 2^32)
     (starts : s.code.unread e.program = wire ops)
     (faithful : ∀ site flag, (e.host site flag).map Subtype.val = e.ctx.sighash site.toNat flag) :
-    ∃ out, WalksTo (asWalkStep (step e scratch)) s out ∧
+    ∃ out, WalksTo (asWalkStep (step e scratch)) s out ∧ execute e scratch fuel s = out.map Prod.snd ∧
       Option.Rel (fun final vm => final.1 = .complete ∧
         Valid e final.2 max budget ∧ view e final.2 = vm)
         out (execCode e.ctx f (code pc ops) (view e s)) := by
-  induction ops generalizing s pc with
+  induction ops generalizing s pc fuel with
   | nil =>
     have done_ := step_empty e s scratch good.1 starts
-    exact ⟨some (.complete, s), .complete (by simp [asWalkStep, done_]), .some ⟨rfl, good, rfl⟩⟩
+    cases fuel with
+    | zero => omega
+    | succ fuel => exact ⟨some (.complete, s), .complete (by simp [asWalkStep, done_]),
+        by simp [execute, done_], .some ⟨rfl, good, rfl⟩⟩
   | cons op ops ih =>
-    have one := header_eq e s op f pc (wire ops) good small starts faithful
-    have inside : s.code.unread e.program ≠ [] := by simp [starts, wire]
-    have dispatch := step_header e s scratch good.1 narrow inside
-    simp only [code, execCode]
-    cases actual : headerCall e s with
-    | none =>
-      rw [actual] at one dispatch
-      cases spec : execInstr e.ctx f (.op pc op.header [op.operand]) (view e s) <;> rw [spec] at one
-      · exact ⟨none, .invalid (by simp [asWalkStep, dispatch]), .none⟩
-      · cases one
-    | some next =>
-      rw [actual] at one dispatch
-      cases spec : execInstr e.ctx f (.op pc op.header [op.operand]) (view e s) <;> rw [spec] at one
-      · cases one
-      · cases one with
-        | some rel =>
-          obtain ⟨bytes, valid, rfl⟩ := rel
-          obtain ⟨out, runs, eq⟩ := ih next (pc+2) valid bytes
-          exact ⟨out, .more (by simp [asWalkStep, dispatch]) runs, eq⟩
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have one := header_eq e s op f pc (wire ops) good small starts faithful
+      have inside : s.code.unread e.program ≠ [] := by simp [starts, wire]
+      have dispatch := step_header e s scratch good.1 narrow inside
+      simp only [code, execCode]
+      cases actual : headerCall e s with
+      | none =>
+        rw [actual] at one dispatch
+        cases spec : execInstr e.ctx f (.op pc op.header [op.operand]) (view e s) <;> rw [spec] at one
+        · exact ⟨none, .invalid (by simp [asWalkStep, dispatch]), by simp [execute, dispatch], .none⟩
+        · cases one
+      | some next =>
+        rw [actual] at one dispatch
+        cases spec : execInstr e.ctx f (.op pc op.header [op.operand]) (view e s) <;> rw [spec] at one
+        · cases one
+        · cases one with
+          | some rel =>
+            obtain ⟨bytes, valid, rfl⟩ := rel
+            obtain ⟨out, runs, ran, eq⟩ := ih next (pc+2) (fuel := fuel) (by simpa using enough) valid bytes
+            exact ⟨out, .more (by simp [asWalkStep, dispatch]) runs, by simpa [execute, dispatch] using ran, eq⟩
 
 end RegScript.CSource.MixedExec
