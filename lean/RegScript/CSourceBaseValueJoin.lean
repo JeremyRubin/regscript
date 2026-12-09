@@ -18,47 +18,6 @@ private def joinLines (size : Nat) (fortified : Bool) := [
 private def body : {n : Nat // (cHandlerLines! "values.c" "join") = joinLines n true ∨
     (cHandlerLines! "values.c" "join") = joinLines n false} := ⟨520, by decide +kernel⟩
 
-private def sizeSum (abi : Charge.SizeABI) (acc n : Nat) :=
-  match abi with
-  | .word32 => (acc.toUInt32 + n.toUInt32).toNat
-  | .word64 => (acc.toUInt64 + n.toUInt64).toNat
-
-private def total (abi : Charge.SizeABI) (parts : List Bytes) :=
-  parts.foldl (fun acc bytes => sizeSum abi acc bytes.length) 0
-
-private theorem total_eq (abi : Charge.SizeABI) (parts : List Bytes) (count : parts.length ≤ 64)
-    (short : ∀ v ∈ parts, v.length ≤ 520) : total abi parts = (parts.map List.length).sum := by
-  have sumBound (ps : List Bytes) (h : ∀ v ∈ ps, v.length ≤ 520) :
-      (ps.map List.length).sum ≤ 520*ps.length := by
-    induction ps with
-    | nil => simp
-    | cons x xs ih =>
-      have one := h x (.head _)
-      have rest := ih (fun v mem => h v (.tail _ mem))
-      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]; omega
-  have fold (ps : List Bytes) (acc : Nat) (cap : acc + (ps.map List.length).sum < 2^32) :
-      ps.foldl (fun a v => sizeSum abi a v.length) acc = acc + (ps.map List.length).sum := by
-    induction ps generalizing acc with
-    | nil => simp
-    | cons x xs ih =>
-      simp only [List.map_cons, List.sum_cons, List.foldl_cons] at cap ⊢
-      have a32 : acc < 2^32 := by omega
-      have b32 : x.length < 2^32 := by omega
-      have pair32 : acc + x.length < 2^32 := by omega
-      have pair : sizeSum abi acc x.length = acc+x.length := by
-        cases abi with
-        | word32 => simp [sizeSum, UInt32.toNat_add, Nat.mod_eq_of_lt a32, Nat.mod_eq_of_lt b32,
-            Nat.mod_eq_of_lt pair32]
-        | word64 =>
-          have a64 : acc < 2^64 := by omega
-          have b64 : x.length < 2^64 := by omega
-          have pair64 : acc + x.length < 2^64 := by omega
-          simp [sizeSum, UInt64.toNat_add, Nat.mod_eq_of_lt a64, Nat.mod_eq_of_lt b64,
-            Nat.mod_eq_of_lt pair64]
-      rw [pair, ih _ (by omega), Nat.add_assoc]
-  have cap := sumBound parts short
-  exact (fold parts 0 (by omega)).trans (Nat.zero_add _)
-
 private def copyParts (parts : List Bytes) :=
   parts.foldl (fun acc v => if v.isEmpty then acc else acc ++ v) []
 
@@ -75,7 +34,7 @@ private theorem copy_eq (parts : List Bytes) : copyParts parts = parts.flatten :
     cases v <;> simp [List.append_assoc]
 def join (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (parts, done) ← Segments.call e s ord
-  let length := total e.abi parts
+  let length := Segments.totalLength e.abi parts
   guard (length ≤ body.val)
   let paid ← pay done (Charge.spanUnits e.abi length 8)
   put e paid done.code dst (copyParts parts)
@@ -99,7 +58,7 @@ theorem join_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (header count :
     obtain ⟨vs,vm⟩ := model
     obtain ⟨rfl, suffix, _, fresh, rfl⟩ := rel
     have bounds := Segments.bounds e s ord count sels good rhs
-    simp only [Option.bind_some, body, total_eq e.abi parts bounds.1 bounds.2, copy_eq]
+    simp only [Option.bind_some, body, Segments.totalLength_eq e.abi parts bounds.1 bounds.2, copy_eq]
     by_cases fit : (parts.map List.length).sum ≤ 520
     · simp only [guard, fit, ↓reduceIte, pure, Option.bind_some, Charge.spanUnits_eq _ _ fit]
       have payLaw := pay_eq e done (units (parts.map List.length).sum) fresh small
