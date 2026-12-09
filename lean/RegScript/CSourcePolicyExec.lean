@@ -4,6 +4,7 @@ import RegScript.CSourcePolicyExecEffects
 import RegScript.CSourcePolicyExecBytes
 import RegScript.CSourcePolicyExecHash
 import RegScript.CSourcePolicyExecLiteral
+import RegScript.CSourcePolicyExecArithmetic
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -28,6 +29,7 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .literal => Literal.call e s dst (kind == 0)
   | .loadCurve => CurveExec.load e s
   | .schnorr => CurveExec.schnorr e s ord dst
+  | .arithmetic => Arithmetic.call e s ord dst kind
   | .hash => Hash.call e s ord dst kind
   | .byteop => byteOp e s ord dst kind
   | .binaryTruth => truthOp e s ord dst kind true
@@ -51,6 +53,7 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
     case literal => exact Literal.keeps _ _ _ _
     case loadCurve => exact CurveExec.load_span e s
     case schnorr => exact CurveExec.schnorr_span e s ord dst
+    case arithmetic => exact Arithmetic.keeps _ _ _ _ _
     case hash => exact Hash.keeps _ _ _ _ _
     case byteop => exact keepsByteOp _ _ _ _ _
     case depth => exact keepsWord _ _ _ _
@@ -84,6 +87,11 @@ inductive Supports : Nat → UInt8 → Bytes → Prop where
       (len : v.length = n) : Supports dst 0 args
   | load (enc : CurveLoad.Encoding) : Supports 0 0x23 enc.bytes
   | schnorr (dst : Nat) (a b c : UInt8) : Supports dst 0x24 [a,b,c]
+  | add (dst : Nat) (a b : UInt8) : Supports dst 0x04 [a,b]
+  | sub (dst : Nat) (a b : UInt8) : Supports dst 0x05 [a,b]
+  | numEqual (dst : Nat) (a b : UInt8) : Supports dst 0x06 [a,b]
+  | lt (dst : Nat) (a b : UInt8) : Supports dst 0x07 [a,b]
+  | mul (dst : Nat) (hi a b : UInt8) : Supports dst 0x20 [hi,a,b]
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
   | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
@@ -153,6 +161,11 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
     exact Literal.arg_eq e s dst frame offset good small
   | load enc => exact CurveExec.load_eq e s frame offset enc tail good small wire
   | schnorr dst a b c => exact CurveExec.schnorr_eq e s ord frame offset dst a b c tail good small wire ordinal.symm
+  | add dst a b => exact Arithmetic.call_regular e s ord dst .add a b tail frame offset good wire (by decide) ordinal
+  | sub dst a b => exact Arithmetic.call_regular e s ord dst .sub a b tail frame offset good wire (by decide) ordinal
+  | numEqual dst a b => exact Arithmetic.call_regular e s ord dst .numEqual a b tail frame offset good wire (by decide) ordinal
+  | lt dst a b => exact Arithmetic.call_regular e s ord dst .lt a b tail frame offset good wire (by decide) ordinal
+  | mul dst hi a b => exact Arithmetic.call_mul e s ord dst hi a b tail frame offset good small wire ordinal
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
   | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
