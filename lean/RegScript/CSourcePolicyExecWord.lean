@@ -1,5 +1,6 @@
 import RegScript.CSourceFrontend
 import RegScript.CPolicyEncode
+import RegScript.CSourcePolicyExecSign
 
 namespace RegScript.CSource.PolicyExec.Word
 open VM
@@ -118,10 +119,7 @@ available even when the eighth magnitude byte carries a high bit. -/
 theorem encode_eq (w : UInt64) : encode w = some (CPolicyEncode.encodeBits w) := by
   let negative := CPolicyEncode.negative w
   let m := CPolicyEncode.magnitude w
-  have neg : (w &&& (1 <<< (63 : UInt64)) != 0) = negative := by
-    apply Bool.eq_iff_iff.mpr
-    simp [negative, CPolicyEncode.negative, bne]
-    bv_decide
+  have neg : (w &&& (1 <<< (63 : UInt64)) != 0) = negative := Sign.negative w
   have hi : m.toNat < 256^8 := m.toNat_lt
   have room := raw_size 8 m.toNat hi
   have ds := digits_raw 9 m (by omega)
@@ -131,7 +129,15 @@ theorem encode_eq (w : UInt64) : encode w = some (CPolicyEncode.encodeBits w) :=
       intro h
       have eq : m = 0 := UInt64.toNat.inj h
       dsimp [m, CPolicyEncode.magnitude, CPolicyEncode.negative] at eq
-      by_cases high : w ≥ 0x8000000000000000 <;> simp [high] at eq <;> bv_decide
+      by_cases high : w ≥ 0x8000000000000000
+      · simp only [high, decide_true, ↓reduceIte] at eq
+        have eqNat := congrArg UInt64.toNat eq
+        simp only [UInt64.toNat_sub, UInt64.toNat_zero] at eqNat
+        have := w.toNat_lt
+        change 9223372036854775808 ≤ w.toNat at high
+        omega
+      · simp [high] at eq
+        exact zero eq
     have signed := (signed_raw m.toNat negative nz).trans (CPolicyEncode.chunks_eq m negative)
     unfold encode
     simp only [show word.val.signBit.toUInt64 = 63 from rfl, show word.val.capacity = 9 from rfl,

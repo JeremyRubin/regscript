@@ -83,7 +83,10 @@ private theorem byte_eq (k : CPolicyBytes.Kind) (x y : Bytes)
   rw [atByte]
   cases k <;> simp [CPolicyBytes.Kind.code, CPolicyBytes.byteAt, reverseCode,
     invertCode, xorCode, andCode, n]
-  bv_decide
+  have complement (b : UInt8) : ~~~b = b ^^^ 255 := by
+    have table : ∀ i : Fin 256, ~~~i.val.toUInt8 = i.val.toUInt8 ^^^ 255 := by decide +kernel
+    simpa using table ⟨b.toNat, b.toNat_lt⟩
+  exact complement _
   simp [CPolicyBytes.Kind.output]
 
 def byteOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8) :=
