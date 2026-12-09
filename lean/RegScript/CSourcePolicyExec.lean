@@ -1,6 +1,6 @@
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourcePolicyExecEffects
-import RegScript.CSourcePolicyExecCursor
+import RegScript.CSourcePolicyExecBytes
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -22,6 +22,7 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .size => size e s ord dst
   | .depth => depth e s dst
   | .equal => equal e s ord dst
+  | .byteop => byteOp e s ord dst kind
   | .binaryTruth => truthOp e s ord dst kind true
   | .unaryTruth => truthOp e s ord dst kind false
   | _ => none
@@ -40,6 +41,7 @@ theorem call_span (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (
     case size =>
       apply keepsOperand
       exact fun _ _ => keepsWord _ _ _ _
+    case byteop => exact keepsByteOp _ _ _ _ _
     case depth => exact keepsWord _ _ _ _
     case equal =>
       apply keepsInputs
@@ -57,6 +59,11 @@ inductive Supports : Nat → UInt8 → Bytes → Prop where
   | boolAnd (dst : Nat) (a b : UInt8) : Supports dst 0x08 [a,b]
   | boolOr (dst : Nat) (a b : UInt8) : Supports dst 0x09 [a,b]
   | equal (dst : Nat) (a b : UInt8) : Supports dst 0x02 [a,b]
+  | xor (dst : Nat) (a b : UInt8) : Supports dst 0x25 [a,b]
+  | and (dst : Nat) (a b : UInt8) : Supports dst 0x26 [a,b]
+  | or (dst : Nat) (a b : UInt8) : Supports dst 0x27 [a,b]
+  | invert (dst : Nat) (a : UInt8) : Supports dst 0x28 [a]
+  | reverse (dst : Nat) (a : UInt8) : Supports dst 0x29 [a]
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
   | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
@@ -110,6 +117,11 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
     exact truthOp_eq e s ord dst .either a b tail frame offset good small wire (by intro h; contradiction) ordinal
   | equal dst a b =>
     exact equal_eq e s ord dst a b tail frame offset good small wire ordinal
+  | xor dst a b => exact byteOp_eq e s ord dst .xor a b tail frame offset good small wire ordinal
+  | and dst a b => exact byteOp_eq e s ord dst .and a b tail frame offset good small wire ordinal
+  | or dst a b => exact byteOp_eq e s ord dst .or a b tail frame offset good small wire ordinal
+  | invert dst a => exact byteOp_eq e s ord dst .invert a 0 tail frame offset good small wire ordinal
+  | reverse dst a => exact byteOp_eq e s ord dst .reverse a 0 tail frame offset good small wire ordinal
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
   | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
