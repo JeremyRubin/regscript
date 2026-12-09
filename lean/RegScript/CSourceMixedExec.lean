@@ -1,3 +1,4 @@
+import RegScript.CSourceScanHeader
 import RegScript.CSourceBaseExec
 import RegScript.CSourceResidentSighash
 import RegScript.Execute
@@ -33,10 +34,11 @@ def Valid (e : Env σ) (s : State σ) (sizeMax budget : Nat) : Prop :=
 /-- Evaluate the two supported arms of the imported base switch, retaining
 the actual cache and counters on SIGHASH and the witness reader on READ. -/
 def body (e : Env σ) (s : State σ) (header : UInt8) : Option (State σ) :=
-  match BaseExec.route (header.toNat / 16) with
-  | .read => (BaseExec.read e.p e.layout e.program e.witness (header.toNat % 16) s.toState).map
+  let (family, dst) := ScanHeader.baseArgs header
+  match BaseExec.route family with
+  | .read => (BaseExec.read e.p e.layout e.program e.witness dst s.toState).map
       fun next => {s with toState := next}
-  | .helper .sighash => (ResidentSighash.call e.p e.layout s.cells e.host header e.program
+  | .helper .sighash => (Sighash.call (BorrowedWrite.write e.p e.layout s.cells) e.host dst e.program
       s.code s.work s.cache).map fun (code, work, cache, cells) => {s with code, work, cache, cells}
   | _ => none
 
@@ -99,7 +101,7 @@ theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
     rw [code] at eq
     simp only [BaseExec.call, selected] at eq
     unfold body
-    rw [selected]
+    simp only [ScanHeader.baseArgs_eq, selected]
     cases ran : BaseExec.read e.p e.layout e.program e.witness (header.toNat % 16) s.toState with
     | none =>
       simp only [ran, Option.map_none, bind, pure] at eq
@@ -126,7 +128,10 @@ theorem body_eq (e : Env σ) (s : State σ) (header n : UInt8) (tail : Bytes)
     rw [code] at eq
     change Option.map _ _ = base e.ctx it header [n] (view e s) at eq
     unfold body
-    rw [selected, ← eq]
+    simp only [ScanHeader.baseArgs_eq, selected]
+    rw [← eq]
+    change Option.Rel _ (Option.map _ (ResidentSighash.call e.p e.layout s.cells e.host header e.program
+      s.code s.work s.cache)) _
     cases out : ResidentSighash.call e.p e.layout s.cells e.host header e.program s.code s.work s.cache with
     | none => exact .none
     | some pair =>

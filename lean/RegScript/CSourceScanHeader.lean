@@ -84,6 +84,14 @@ private inductive Route where
 
 private def dst (h : UInt8) := h.toNat &&& imported.val.mask
 
+/-- The unsigned family and destination passed to rs_base_op. -/
+def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> imported.val.shift, dst h)
+
+theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
+  have table : ∀ i : Fin 256, baseArgs i.val.toUInt8 = (i.val / 16, i.val % 16) := by
+    decide +kernel
+  simpa using table ⟨h.toNat, h.toNat_lt⟩
+
 private def route (h : UInt8) : Route :=
   let op := h.toNat >>> imported.val.shift
   let rep := cEnumValue! "OP_REPEAT"
