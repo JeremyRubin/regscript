@@ -223,4 +223,3 @@ theorem sigSite_frame {header : UInt8} {args tail : Bytes}
         exact Or.inl ⟨_,save,rfl⟩
 
 end RegScript.CSource.PolicyExec.Coverage
-
