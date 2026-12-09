@@ -28,19 +28,12 @@ def tag (program : Bytes) (r : Reader) : Option Tag := do
     if op = cEnumValue! "OP_REPEAT" ∧ dst = 0 then return .control
     return .marker
 
-private theorem base_rule (h : UInt8) (f : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
-    ScanHeader.policyDest? h = none ∧ ScanHeader.isBase h = true := by
-  have table : ∀ i : Fin 256, i.val.toUInt8.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14] →
-      i.val.toUInt8 ≠ 0xcf → ScanHeader.policyDest? i.val.toUInt8 = none ∧
-      ScanHeader.isBase i.val.toUInt8 = true := by decide +kernel
-  simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using f) (by simpa using ok)
-
 private theorem base_tag {program : Bytes} {r : Reader} {h : UInt8} {args rest : Bytes} {max : Nat}
     (live : r.Live program max) (wire : r.unread program = h :: args ++ rest)
     (f : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
     tag program r = some .ordinary := by
-  have rule := base_rule h f ok
-  simp [tag, (BaseValue.advance live wire).1, rule.1, rule.2]
+  have rule := base_route h f ok
+  simp [tag, (BaseValue.advance live wire).1, rule.1, rule.2.1]
 
 private theorem sig {program : Bytes} {r : Reader} {sel : UInt8} {tail : Bytes} {max : Nat}
     (live : r.Live program max) (wire : r.unread program = 0xb0 :: 0x1b :: sel :: tail) :

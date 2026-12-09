@@ -105,7 +105,8 @@ theorem framed (op : Instruction) (tail : Bytes) :
     simp [frame, policyFrame, fixed, span, save]
   | policy kind args fam op => exact op.framed h fam rfl tail
 
-private theorem base_route (h : UInt8) (base : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
+/-- All ordinary base families bypass the policy and marker arms in walk_header. -/
+theorem base_route (h : UInt8) (base : h.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14]) (ok : h ≠ 0xcf) :
     ScanHeader.policyDest? h = none ∧ ScanHeader.isBase h = true ∧ h.toNat / 16 ≠ 11 := by
   have tab : ∀ i : Fin 256, i.val.toUInt8.toNat / 16 ∈ [0,1,3,4,6,7,9,10,12,13,14] →
       i.val.toUInt8 ≠ 0xcf → ScanHeader.policyDest? i.val.toUInt8 = none ∧
