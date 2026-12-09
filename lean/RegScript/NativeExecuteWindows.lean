@@ -1,4 +1,4 @@
-import RegScript.NativeWalkSimulation
+import RegScript.NativeLexicalDepth
 
 namespace RegScript.Native.Execute
 open VM Wire
@@ -59,25 +59,43 @@ def Saved.windows (wire : Bytes) (f : Saved) : Prop :=
   Window wire f.resume f.parentEnd ∧
     (1 < f.visitsLeft → Window wire (f.resume - f.repeatLen) f.resume)
 
+/-- Saved lexical depths distinguish active ordinal slots from uninitialized
+scratch when a layout rescan reaches a repeat around the executing offset. -/
+def Enclosing (wire : Bytes) : List Saved → Prop
+  | [] => True
+  | f :: fs =>
+    AtDepth wire (loops fs) f.resume f.parentEnd ∧
+    (1 < f.visitsLeft → AtDepth wire (loops fs + 1) (f.resume - f.repeatLen) f.resume) ∧
+    Enclosing wire fs
+
 structure Windows (wire : Bytes) (s : State) : Prop where
   current : Window wire s.pc s.limit
   saved : ∀ f ∈ s.frames, f.windows wire
+  depth : AtDepth wire (loops s.frames) s.pc s.limit
+  enclosing : Enclosing wire s.frames
 
 theorem Windows.start (wire : Bytes) : Windows wire ⟨0, wire.length, [], []⟩ :=
-  ⟨.root, by simp⟩
+  ⟨.root, by simp, .root wire, trivial⟩
 
 private theorem resume_windows {wire : Bytes} {s : State} {f fs} (wins : Windows wire s)
     (stack : s.frames = f :: fs) : Windows wire (resume s f fs) := by
   have frames := wins.saved
   rw [stack, List.forall_mem_cons] at frames
   obtain ⟨⟨after, revisit⟩, parent⟩ := frames
+  have nested := wins.enclosing
+  rw [stack] at nested
+  obtain ⟨pop, repeatDepth, nestedTail⟩ := nested
   match eq : f.visitsLeft with
-  | 0 => simpa [resume, eq] using (Windows.mk (s := ⟨_, _, _, s.ordinals⟩) after parent)
-  | 1 => simpa [resume, eq] using (Windows.mk (s := ⟨_, _, _, restore f.outerOrdinal s.ordinals⟩) after parent)
+  | 0 => simpa [resume, eq] using (Windows.mk (s := ⟨_, _, _, s.ordinals⟩) after parent pop nestedTail)
+  | 1 => simpa [resume, eq] using
+      (Windows.mk (s := ⟨_, _, _, restore f.outerOrdinal s.ordinals⟩) after parent pop nestedTail)
   | n+2 =>
     rw [resume, eq]
     have body := revisit (by omega)
-    exact ⟨body, by simp only [List.forall_mem_cons]; exact ⟨⟨after, fun _ => body⟩, parent⟩⟩
+    have inner := repeatDepth (by omega)
+    refine ⟨body, ?_, ?_, ⟨pop, fun _ => inner, nestedTail⟩⟩
+    · simp only [List.forall_mem_cons]; exact ⟨⟨after, fun _ => body⟩, parent⟩
+    · simpa [loops] using inner
 
 /-- The fetch, frame geometry, and all frame jumps preserve syntactic
 windows, including ordinary opcodes with arbitrary variable-width operands. -/
@@ -122,7 +140,7 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
           | some m =>
             rw [op] at ran
             cases ran
-            exact ⟨.op safe.current bytes parsed, safe.saved⟩
+            exact ⟨.op safe.current bytes parsed, safe.saved, safe.depth.op bytes parsed, safe.enclosing⟩
         | loop count body rest =>
           have start := Window.loopBody safe.current bytes parsed
           have after := Window.loopRest safe.current bytes parsed
@@ -131,9 +149,12 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
               pure, Option.bind_some] at ran
             cases eq : paid.debit (units body.length) <;> rw [eq] at ran <;> try contradiction
             cases ran
-            exact ⟨start, by
-              simp only [List.forall_mem_cons]
-              exact ⟨⟨after, fun _ => by simpa using start⟩, safe.saved⟩⟩
+            obtain ⟨inner, outer⟩ := safe.depth.loop bytes parsed
+            have nz : count.toNat ≠ 0 := by omega
+            refine ⟨start, ?_, ?_, ⟨outer, fun _ => by simpa using inner, safe.enclosing⟩⟩
+            · simp only [List.forall_mem_cons]
+              exact ⟨⟨after, fun _ => by simpa using start⟩, safe.saved⟩
+            · simpa [loops, nz] using inner
           · simp [guard, failure, and_assoc, room] at ran
         | branch sel width yes no rest =>
           have left := Window.branchYes safe.current bytes parsed
@@ -143,6 +164,9 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
               f.windows wire := by
             rw [List.forall_mem_cons]
             exact ⟨⟨after, by simp⟩, safe.saved⟩
+          obtain ⟨inYes, inNo, outer⟩ := safe.depth.branch bytes parsed
+          have nested : Enclosing wire ((⟨s.limit, s.pc + width + yes.length + no.length, 0, 0, 0⟩ : Saved) :: s.frames) :=
+            ⟨outer, by simp, safe.enclosing⟩
           by_cases room : ifs s.frames < 32
           · simp only [guard, room, ↓reduceIte, pure, Option.bind_some] at ran
             cases src : paid.source s.ordinals.head? sel with
@@ -150,10 +174,10 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
             | some bs =>
               rw [src] at ran
               cases bs with
-              | nil => cases ran; exact ⟨right, saved⟩
+              | nil => cases ran; exact ⟨right, saved, by simpa [loops] using inNo, nested⟩
               | cons b bs =>
                 by_cases one : b = 1
-                · subst b; cases bs <;> cases ran; exact ⟨left, saved⟩
+                · subst b; cases bs <;> cases ran; exact ⟨left, saved, by simpa [loops] using inYes, nested⟩
                 · simp [one] at ran
           · simp [guard, failure, room] at ran
 
