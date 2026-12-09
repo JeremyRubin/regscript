@@ -165,15 +165,22 @@ either arm of an IF. The separate SIGSITE layout pass uses additional
 accumulators and a distinct call mode.
 [Physical preflight](../../lean/RegScript/CSourceScanPass.lean) · [Saved frames](../../lean/RegScript/CSourceScanStack.lean)
 
-`MixedReceipt.transaction_eq` discharges execution as well for any sequence
-of READ and SIGHASH on a fully resident workspace. This covers short reads,
-stack capacity, insufficient work, cache hits and misses, and the final
-stream and stack checks. It compares acceptance, spent work and remaining
-work. `ExecutionProof.verifier_eq` gives the all-program reduction to a
-local execution-state relation. The remaining obligation for unrestricted
-bytecode is to instantiate this relation for the other production handlers,
-including their effects on the next instruction.
-[Mixed-program receipts](../../lean/RegScript/CSourceMixedReceipt.lean) · [Functional equality theorem](../../lean/RegScript/CSourceExecutionProof.lean)
+`RegScript.CSource.ProgramReceipt.verifier_eq` proves equality of the
+public receipt functions for every transaction, input index and witness
+item list on 32- and 64-bit targets. The source driver and the wire
+specification agree on acceptance, spent work and remaining work. Both
+control arms, all REPEAT iterations, the SIGSITE layout walk and every
+ordinary opcode are covered. Preflight supplies the framing facts needed
+by the step simulation, so using the theorem requires no per-script
+proof and no additional instruction-count limit.
+
+The theorem uses backed byte spans, a fully resident workspace,
+transaction authentication and the corresponding cryptographic services.
+It instantiates the digest-chain fallback and successful cleanup. A
+separate example shows how a failing external workspace changes the
+public receipt. The default Lean tests check the axioms of the universal
+theorem.
+[Public receipt](../../lean/RegScript/CSourceProgramReceipt.lean) · [Local simulation](../../lean/RegScript/CSourceProgramSimulation.lean) · [Coverage](../../lean/RegScript/CSourceProgramCoverage.lean) · [Cleanup example](../../lean/RegScript/CSourceWorkspaceFinish.lean)
 
 The resident VERIFY_EQUAL proof covers both source-selector and literal
 encodings, their work charge, the byte comparison and the updated program

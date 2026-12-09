@@ -304,14 +304,28 @@ CBMC and CaDiCaL verify the C implementation for every flag and digest.
 Lean checks the corresponding transaction receipt separately.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
 
-The resident evaluator has proofs for **16 ordinary opcode kinds**, including
-the four timelocks. A program can use them any number of times within the
-wire and work limits. `Resident.compileCode_iff_atoms` proves that a decoded
-program qualifies exactly when the evaluator has a handler for every ordinary
-instruction in it, including instructions in either IF arm and each REPEAT body.
-`Resident.checkInput_of_scan_atoms` lifts coverage of all scanner-produced
-instructions to acceptance and spent and remaining work for every transaction.
-[Opcode coverage theorem](RegScript/NativeCoverage.lean) · [Timelock proof](RegScript/NativeTimelock.lean)
+**`RegScript.CSource.ProgramReceipt.verifier_eq` proves functional equality
+for every transaction, input index and raw witness-item list.** The
+source-linked model of handwritten `rs_verify` returns the same acceptance
+bit, spent work and remaining work as `Host.checkInput` converted to a
+receipt. Callers supply a fully resident workspace and a 32- or 64-bit
+ABI. The theorem instantiates transaction authentication, the BIP 341
+signature digest, the other cryptographic services and successful cleanup.
+The program and its inputs can be chosen after the theorem is applied.
+[Public equivalence theorem](RegScript/CSourceProgramReceipt.lean)
+
+To specialize the function equality to any witness, apply it to the three
+arguments. Here `resident` proves the workspace has room for its cells.
+
+```lean
+open RegScript.CSource in
+example (r : MixedReceipt.Resources σ) (s : Verify.Scratch) (tx : RegScript.Host.Tx)
+    (i : UInt32) (w : List RegScript.Bytes) (resident : Dest.Resident r.layout r.memory) :
+    ProgramReceipt.verifyInput r s 64 tx i w =
+      RegScript.Native.Receipt.ofLeaf (571 + RegScript.Host.witnessSize w)
+        (RegScript.Host.checkInput tx i w) := by
+  rw [ProgramReceipt.verifier_eq r s 64 (Or.inr rfl) resident]
+```
 
 The source-linked proofs use Clang to read the production C declarations during
 Lean elaboration. In the public `rs_verify` entry point, `Funding.physical_eq`
@@ -330,26 +344,33 @@ local cursor. The public verifier uses this pass before executing a
 successfully decoded program.
 [Scan theorem](RegScript/CSourceScanPass.lean) · [Public verifier](RegScript/CSourceVerifiedPasses.lean)
 
-`MixedReceipt.transaction_eq` proves the public acceptance bit and both
-work counters for every straight-line sequence of READ and SIGHASH in any
-order. Each step uses the preceding step's register or stack contents,
-witness cursor, work counters and digest cache. The theorem quantifies over
-transactions and witnesses and uses their signature digests. Its environment
-has backed input spans, a fully resident workspace and successful cleanup.
-There is no fixed instruction count in the proof. `MixedReceipt.verifier_eq`
-gives equality as functions on raw witnesses, including terminal scans.
-[Public mixed-program equality](RegScript/CSourceMixedReceipt.lean)
+After preflight accepts a program for execution, its framing proves that
+every reachable instruction has a checked handler. The proof also covers
+the unchosen IF arm and each nested REPEAT body. Each successful step
+relates the physical reader, cells, work counters, digest cache, curve
+descriptor and control frames to the next specification state. The stack
+proof, for example, shows why TAKE may reuse a released cell for its
+destination and still write the original bytes. SIGSITE HERE and SAVE use
+the layout walk and the active loop ordinals.
+[Opcode coverage](RegScript/CSourceProgramCoverage.lean) · [Step simulation](RegScript/CSourceProgramSimulation.lean) · [Stack aliasing](RegScript/CSourcePolicyStackAt.lean)
 
-`ExecutionProof.verifier_eq` lifts a local execution proof to equality
-of the public functions. For each reachable pair of states, an execution
-step must reject on both sides, complete with matching machines, or
-produce another related pair. The theorem proves that these steps give a
-unique finite trace of the imported driver. Instantiating that local
-hypothesis for every production opcode on one shared workspace is open.
-External workspace cleanup can itself fail. A native test and a Lean
-theorem exhibit the same admitted witness for which this changes the
-public return value.
-[Local-to-public theorem](RegScript/CSourceExecutionProof.lean) · [Cleanup receipts](RegScript/CSourceWorkspaceFinish.lean)
+The depth-zero regression executes 24 instructions. Each of four loop
+iterations takes an IF arm, pushes a byte onto the alternate stack,
+moves it to the main stack, takes it into a register, and saves its
+signing site. The last site must be 23 and the copied byte must be
+`0x78`. Lean and the C test return 61 spent and 554 remaining. Changing
+the witness byte to `0x79` gives a rejected receipt with zero counters.
+[Checked demo](RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
+
+The termination proof composes those steps into one finite run of the
+source driver, even when loops execute more instructions than there are
+program bytes. The wire and work limits come from RegScript. The theorem
+models backed input spans, physical cells of width 520, the reference
+digest-chain fallback and successful workspace cleanup. External storage
+can report a cleanup failure that changes the public result. The proof
+covers the imported C subset and its modeled callbacks. Compiler code
+generation and cryptographic library internals remain in the trust boundary.
+[Execution driver](RegScript/CSourceExecutionProof.lean) · [Workspace cleanup](RegScript/CSourceWorkspaceFinish.lean)
 
 ### Curve provider assumption
 
@@ -380,7 +401,13 @@ assumes successful preparation and the correct equation verdict only for the
 selected valid domain.
 [Physical curve-pair proof](RegScript/CNativeResidentCurves.lean)
 
-From this directory, run `lake build RegScript.CNativeResidentCurves` with
+The optional `NativeHashChain.faithful` theorem verifies the
+`rs_openssl_chain` accelerator's prefix hashing, counter encoding, loop
+bounds and output under the SHA-256 Init, Update and Final contract.
+[OpenSSL chain adapter](RegScript/CNativeHashChain.lean)
+
+From this directory, run
+`lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain` with
 the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
