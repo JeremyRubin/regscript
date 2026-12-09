@@ -7,7 +7,7 @@ open VM
 
 namespace Store
 
-private theorem depth_bound {s : Store} {free : List Nat} (h : s.Valid free) :
+theorem depth_bound {s : Store} {free : List Nat} (h : s.Valid free) :
     s.mainCount + s.altCount ≤ 1000 := by
   have count := h.owners.partition.length_eq
   simp [mainIds, altIds] at count
@@ -31,7 +31,7 @@ def altId (s : Store) := s.order (1000 - s.altCount)
 def popAlt (s : Store) : Store :=
   {s with cells := s.cells.release s.altId, altCount := s.altCount - 1}
 
-private theorem alt_pop_ids {s : Store} {free : List Nat} (h : s.Valid free) (present : 0 < s.altCount) :
+theorem alt_pop_ids {s : Store} {free : List Nat} (h : s.Valid free) (present : 0 < s.altCount) :
     s.altIds = s.altId :: s.popAlt.altIds := by
   have cap := depth_bound h
   cases hc : s.altCount with
@@ -64,7 +64,7 @@ def takeAt (s : Store) (i : Nat) : Store :=
     cells := s.cells.release (s.indexedId i)
     order := fun j => if pos ≤ j ∧ j < s.mainCount - 1 then s.order (j+1) else s.order j}
 
-private theorem main_id (s : Store) (i : Nat) (hi : i < s.mainIds.length) :
+theorem main_id (s : Store) (i : Nat) (hi : i < s.mainIds.length) :
     s.mainIds[i] = s.indexedId i := by
   simp [mainIds, List.getElem_reverse, indexedId, Nat.sub_sub]
 
