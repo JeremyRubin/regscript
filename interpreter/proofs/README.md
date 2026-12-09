@@ -133,7 +133,8 @@ sh interpreter/proofs/check_sighash_receipt.sh
 | Specific whole-C program families | Empty programs and immediate success markers are checked at every depth from 0 through 128. Further checks cover arbitrary named READ sequences and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
 
 `Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
-SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK and TAKE.
+SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK, TAKE,
+ABS_HEIGHT, ABS_TIME, REL_BLOCKS and REL_TIME512.
 Arbitrary IF and REPEAT nesting is supported within the wire rules. The
 state relation spans the physical witness cursor, spent and remaining work,
 both stacks, registers, free cells and the digest cache. The compiler
@@ -142,14 +143,22 @@ compose across operations, including MUL writing both results to the
 same destination and TAKE reusing the source cell for its result.
 `Resident.checkInput_of_eligible` guarantees the public transaction
 receipt for every admitted program whose instructions the resident
-evaluator recognizes. This covers every witness and initial workspace
+evaluator recognizes. `Resident.compileCode_iff_atoms` characterizes this
+condition for every decoded instruction tree by the ordinary handlers in its
+branches and loop bodies. This covers every witness and initial workspace
 in the model, including rejection. The two-byte literal and 32-byte
 SIGHASH templates each have an exact receipt.
-[Public theorem](../../lean/RegScript/ResidentReceipt.lean) · [Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean)
+[Public theorem](../../lean/RegScript/ResidentReceipt.lean) · [Opcode coverage](../../lean/RegScript/NativeCoverage.lean) · [Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean) · [Timelocks](../../lean/RegScript/NativeTimelock.lean)
 
-The open obligation for arbitrary mixed programs is to connect every
-handwritten opcode body to the same physical-to-logical machine relation
-and compose the result at the C entry point. Per-handler checks use
+For arbitrary mixed programs, `Native.Execute.sourceWalk_program` proves
+that agreement at one execution-pass transition transfers to a complete
+walk for every admitted wire. Its premise must be established for the
+actual C `walk_step`, including saved-frame resumption. The source proof
+must connect every handwritten opcode body to the same physical-to-logical
+machine relation and compose the result at the C entry point.
+[Execution-pass theorem](../../lean/RegScript/NativeWalkSimulation.lean)
+
+Per-handler checks use
 contracts for shared routines such as operand resolution and writes.
 Physical borrowed byte spans, overlapping writes, cache entries and
 callback results must retain their specified meanings through composition.

@@ -304,11 +304,27 @@ CBMC and CaDiCaL verify the C implementation for every flag and digest.
 Lean checks the corresponding transaction receipt separately.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
 
-The resident evaluator composes twelve ordinary opcode proofs through
-IF and REPEAT. Its public theorem carries definite results through to
-transaction acceptance and work accounting. Universal source equivalence
-for arbitrary mixed opcode bodies remains open.
-[Public resident theorem](RegScript/ResidentReceipt.lean) · [Source coverage and trust assumptions](../interpreter/proofs/README.md)
+The resident evaluator has proofs for **16 ordinary opcode kinds**, including
+the four timelocks. A program can use them any number of times within the
+wire and work limits. `Resident.compileCode_iff_atoms` proves that a decoded
+program qualifies exactly when the evaluator has a handler for every ordinary
+instruction in it, including instructions in either IF arm and each REPEAT body.
+`Resident.checkInput_of_scan_atoms` lifts coverage of all scanner-produced
+instructions to acceptance and spent and remaining work for every transaction.
+[Opcode coverage theorem](RegScript/NativeCoverage.lean) · [Timelock proof](RegScript/NativeTimelock.lean)
+
+For the handwritten C source, `Native.Execute.sourceWalk_program` gives
+the execution-pass proof a target. If one call to the implementation's
+`walk_step` agrees on rejection, completion, or continuation with related
+cursor, frames and workspace, the whole loop terminates with the reference
+result on every admitted program under the supplied final-state relation.
+For `rs_verify`, this relation must preserve the unread stream, stack
+emptiness and work counters. The step proof requires a binding to the actual C
+source and must cover operand aliasing, cached digests and host services.
+The source proof must also compose the scanner, initialization and finalization
+at the public entry point. Its consensus receipt records acceptance and both
+work counters. Dispatch and hash profiling have separate C result fields.
+[Execution-pass theorem](RegScript/NativeWalkSimulation.lean) · [Source coverage and trust assumptions](../interpreter/proofs/README.md)
 
 ## Reproduce the checks
 
