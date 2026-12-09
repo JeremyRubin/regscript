@@ -1,11 +1,15 @@
 # Lightning spending paths
 
-These examples adapt BOLT 3's offered hash time-locked contract (HTLC)
-to the proposed Register Script leaf version. The output commits to
-three P2MR leaves. Each spend reveals its chosen program and its
-control path. The examples use public test keys, BIP 340 signatures
-and `SIGHASH DEFAULT` to bind the input and destination. They model
-the on-chain spending policies with fixed transaction fixtures.
+A Lightning payment can settle when the receiver reveals a secret. If
+the secret never arrives, the sender can recover the funds after a
+timeout. And if a party broadcasts a revoked commitment, the other
+party can claim the output with the revocation key.
+
+These examples implement those three ways to spend an offered HTLC
+(hash time-locked contract) as three leaves of a P2MR tree. Each spend
+reveals its chosen program and Merkle path. You can replay the transactions
+with the public test keys and inspect the BIP 340 signatures that bind
+the input and destination through `SIGHASH DEFAULT`.
 [BOLT 3 offered HTLC](https://github.com/lightning/bolts/blob/master/03-transactions.md#offered-htlc-outputs)
 
 | Spend | Checks | Witness |

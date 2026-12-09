@@ -15,8 +15,8 @@
   <main class="guide-page" id="main">
     <header class="guide-intro">
       <h1>The proposal drafts</h1>
-      <p>Register Script lets a Bitcoin output commit to a signature verifier as a small program. Three consensus drafts define the execution rules and delegation. Eight application drafts specify programs and wallet policies that use them.</p>
-      <p class="guide-status">All eleven are unnumbered drafts. Leaf assignments, activation and validation prices are provisional.</p>
+      <p>A wallet can commit a coin to a small program that verifies its chosen signature scheme. Register Script defines what a Bitcoin node would run. The signature and wallet drafts show what a spender must put on chain.</p>
+      <p class="guide-status">Three proposals define consensus rules and eight describe applications. All eleven are unnumbered drafts. Leaf assignments, activation and work charges are provisional.</p>
     </header>
     <div class="guide-layout">
       <nav class="guide-contents" aria-label="On this page">
@@ -29,23 +29,23 @@
       <div class="guide-body">
         <section id="execution" aria-labelledby="execution-title">
           <h2 id="execution-title">The execution model</h2>
-          <p>A Pay-to-Merkle-Root (P2MR) output commits to a tree of spending conditions. A spender chooses a leaf and supplies the sibling hashes needed to reconstruct the root. This lets a wallet reveal just the policy it used.</p>
+          <p>A Pay-to-Merkle-Root (P2MR) output commits to a tree of spending conditions. To use one, the spender reveals its leaf and the sibling hashes along the path. A node reconstructs the root and checks it against the output. Hashes stand in for the unopened branches.</p>
           <article id="register-script">
             <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
-            <p>The selected leaf commits to the exact program bytes. After checking that commitment, the interpreter scans the bytecode for reserved success encodings. For an ordinary program, it reads a witness stream from left to right and holds intermediate values in fifteen registers and two stacks. <code>REPEAT</code> lets a single encoded body perform many hash-chain steps.</p>
-            <p>Work is metered as instructions execute. The allowance is 571 units plus one per serialized input-witness byte. A normal return requires the stream and both stacks to be exhausted. A verifier enforces its result with an explicit check such as <code>VERIFY_EQUAL</code>.</p>
+            <p>The witness carries the data stream and the program as separate items. The node authenticates the program and scans it for reserved success markers. An ordinary program reads the stream from left to right, using fifteen registers and two stacks. A <code>REPEAT</code> loop encodes many steps of a hash chain in one short body.</p>
+            <p>Each input starts with 571 work units plus one per serialized witness byte. Instructions draw from that budget. A verifier can use <code>VERIFY_EQUAL</code> to check its answer. A normal return also requires an empty stream and two empty stacks.</p>
           </article>
           <article id="register-curves">
             <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
-            <p><code>LOADCURVE</code> selects secp256k1, P-521 or explicit curve parameters. <code>BIP340SCHNORR</code> checks an x-only signature over a 32-byte message. Combined with <code>SIGHASH</code>, it can authorize an ordinary transaction spend. A wallet can use this classical signature path alongside a hash-based one.</p>
+            <p>To require a conventional transaction signature, a program can obtain the 32-byte message with <code>SIGHASH</code> and check an x-only Schnorr signature with <code>BIP340SCHNORR</code>. <code>LOADCURVE</code> selects secp256k1, P-521 or explicit curve parameters. A wallet can put this classical check in one leaf and a hash-based verifier in another.</p>
           </article>
         </section>
         <section id="signatures" aria-labelledby="signatures-title">
           <h2 id="signatures-title">Signature verifiers</h2>
-          <p>Each verifier below is a Register Script program. Signature bytes carry the cryptographic opening. The complete input witness also carries the program, control path, framing and any other stream data. Sizes below use a depth-one path.</p>
+          <p>How many bytes go on chain, and how much work falls to the signer? Start with the standard FIPS 205 signature. The other drafts explore what it takes to shorten a spend. Witness sizes include the program, a one-sibling control path, framing and all stream data.</p>
           <article id="standard-slh">
             <h3><a href="text/slh-dsa-sha2-128s-script.html">Standard SLH-DSA-SHA2-128s</a></h3>
-            <p>A signer signs the input’s TapSighash using the FIPS 205 Pure interface and a fixed application context. The program reconstructs the FORS and hypertree roots from the signature and checks the public root. Changing keys changes one 32-byte commitment in the program.</p>
+            <p>A 199-byte program verifies a standard signature on the input’s transaction digest using the FIPS 205 Pure interface and a fixed application context. It rebuilds the signature’s hash trees and checks the resulting root against the public key. A wallet changes one 32-byte commitment to use a different key.</p>
             <div class="guide-example">
               <h4>Inside the signed FIPS witness</h4>
               <dl class="witness-sizes">
@@ -61,43 +61,43 @@
           </article>
           <article id="certified-directory">
             <h3><a href="text/compact-slh-signatures.html">Certified subtree directory</a></h3>
-            <p>A wallet enrolls 512 upper subtrees before funding. A spend includes a 288-byte directory proof in place of a 704-byte XMSS signature. The resulting signature is 7,440 bytes and the witness is 7,846 bytes. A reviewer with the public enrollment archive can expand the signature to the standard FIPS form on the same digest.</p>
+            <p>Save 416 bytes per signature by doing some work before funding the output. The wallet enrolls 512 upper subtrees in a directory. A 288-byte directory proof then replaces a 704-byte XMSS signature, giving a 7,440-byte signature and a 7,846-byte witness. Anyone with the public enrollment archive can reconstruct the standard FIPS signature on the same digest.</p>
           </article>
           <article id="one-time-winternitz">
             <h3><a href="text/one-time-wots.html">One-time Winternitz</a></h3>
-            <p>The signer searches for a randomizer that maps the digest to 26 digits with a fixed sum. The verifier advances the supplied chain states by 263 steps in total. A 432-byte signature and a 93-byte program fit in a 580-byte witness. The wallet must retire the key at signing, even if the transaction never confirms. Concrete quantum and multi-key security bounds remain open.</p>
+            <p>A 432-byte signature and a 93-byte program fit in a 580-byte witness. The wallet must retire the key when it signs, even if the transaction never confirms. The signer searches for a randomizer that gives 26 digits a fixed sum, so verification always takes 263 chain steps. Concrete quantum and multi-key security bounds remain open.</p>
           </article>
           <article id="succinct-code-trees">
             <h3><a href="text/yukon-register-signatures.html">Succinct stateless signatures</a></h3>
-            <p>Five small one-time signatures encode parts of a challenge in their chain positions. Two layers of trees authenticate the selected forest under one public key. The radix-128 profile produces a 2,424-byte signature and a 2,682-byte witness. It trades expensive tree construction for fewer bytes per spend. Its concrete forgery bound is open.</p>
+            <p>A wallet can reuse one public key without tracking a signing position. Five one-time signatures encode the challenge in their hash-chain positions. Two tree layers authenticate them under the shared key. The radix-128 version gives a 2,424-byte signature and a 2,682-byte witness. Building the trees is expensive, and its concrete forgery bound remains open.</p>
           </article>
           <article id="grouped-code-trees">
             <h3><a href="text/fast-wct-signatures.html">Grouped Winternitz code trees</a></h3>
-            <p>Grouping 64 forests shortens the top tree, reducing the work required to derive a public key. The three-layer profile signs in 3,468 bytes. A five-layer profile uses 3,962 bytes and cuts cold signing from about 71 million to 3.73 million SHA-256 compressions in the recorded examples. Both security bounds remain open.</p>
+            <p>Grouping 64 forests shortens the top tree used to derive a public key. The examples trade signature size for the cost of signing from scratch. Three layers give a 3,468-byte signature at about 71 million SHA-256 compressions. Five layers give a 3,962-byte signature at 3.73 million compressions. Both security bounds remain open.</p>
           </article>
           <article id="layered-ring">
             <h3><a href="text/layered-ring-signatures.html">Layered-ring signatures</a></h3>
-            <p>A transaction challenge selects a route through a 44-layer ring. Two Winternitz layers authenticate the selected ring root. The 589-byte program verifies a 2,526-byte signature in a 3,156-byte witness. That witness funds every valid route. A concrete safe signing lifetime remains open.</p>
+            <p>The transaction determines a route through a 44-layer ring. Two Winternitz layers authenticate its root. The 589-byte program verifies a 2,526-byte signature, and the 3,156-byte witness pays for every valid route. How many signatures one key can safely issue remains open.</p>
           </article>
         </section>
         <section id="wallets" aria-labelledby="wallets-title">
           <h2 id="wallets-title">Wallet policies</h2>
-          <p>A tree can give the same output two independently sufficient spending paths. Both drafts below use this to keep routine spends compact while preserving a recovery path.</p>
+          <p>Restoring an old backup can leave a wallet unsure which keys it has used. Both policies give the coin a second spending path for exactly that case.</p>
           <article id="two-branch">
             <h3><a href="text/p2mr-hybrid-signatures.html">One-time spend with SLH-DSA recovery</a></h3>
-            <p>A wallet commits to a fresh Winternitz key in one leaf and a reusable standard SLH-DSA key in the other. The first spend can take the 580-byte path. If a signed transaction needs a replacement, or a restored backup cannot establish that the one-time key is fresh, the wallet can use the 8,222-byte FIPS path.</p>
+            <p>One leaf commits to a fresh Winternitz key for a 580-byte spend. The other commits to a reusable SLH-DSA key for an 8,222-byte FIPS spend. The second path lets the wallet replace a signed transaction or recover from a backup without having to sign again with a possibly used one-time key.</p>
           </article>
           <article id="shrincs">
             <h3><a href="text/shrincs-signatures.html">Two-path SHRINCS</a></h3>
-            <p>The BXMSS-8 path provides 256 distinct stateful leaf indices. Each may sign once. That path costs 923 witness bytes. A wallet can use a 6,047-byte stateless fallback if it exhausts the indices or loses its signing state. The upstream stateless security proof is open.</p>
+            <p>The BXMSS-8 path offers 256 signing positions. Each can sign once, with a 923-byte witness. If the wallet uses all positions or loses track of them, a 6,047-byte stateless path can still spend the coin. The security proof for the stateless scheme remains open.</p>
           </article>
         </section>
         <section id="delegation" aria-labelledby="delegation-title">
           <h2 id="delegation-title">Sharing authorization</h2>
           <article id="scoped-delegation">
             <h3><a href="text/scoped-authorization-delegation.html">Scoped authorization delegation</a></h3>
-            <p>A separate P2MR leaf lets a later input require an earlier input in the same transaction to authorize a particular subtree. The target can be the delegation leaf’s sibling, an ancestor, or its complete output root. Only commitments along the source’s selected path can be exported, subject to its scope.</p>
-            <p>For example, an early input can spend through a signing subtree and later inputs can select leaves delegating to that subtree. One signature then serves the group. Merely revealing the signing subtree as an unused sibling on the early input does not authorize it. The draft assumes leaf-version rules also run at depth zero, as proposed in <a href="https://github.com/bitcoin/bips/pull/2388">bitcoin/bips#2388</a>.</p>
+            <p>One signature can authorize several inputs in the same transaction. An earlier input spends through a signing subtree. Each later input reveals a delegation leaf that names that subtree and requires an earlier input to have spent through it.</p>
+            <p>A delegation leaf can name its sibling, an ancestor or its entire output root. The earlier input grants authorization only along the path it spends through, within its declared scope. Unused sibling hashes serve only to reconstruct the root. The draft assumes that leaf-version rules apply at depth zero. <a href="https://github.com/bitcoin/bips/pull/2388">Proposed depth-zero rule</a></p>
           </article>
         </section>
       </div>

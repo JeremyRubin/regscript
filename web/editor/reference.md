@@ -1,9 +1,8 @@
 # Register Script assembly
 
-The playground assembles a line-oriented notation for the draft Register Script
-bytecode. Writing the destination first makes it easy to follow values between
-instructions. A hashlock that consumes the three stream bytes `616263` can be
-written as follows.
+A three-line hashlock is enough to learn the playground’s assembly.
+The spender must supply the bytes `61 62 63` (“abc”) or another
+three-byte input with the same SHA-256 digest.
 
 ```text
 READ r0 3
@@ -11,10 +10,11 @@ HASH r1 32 r0
 VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 ```
 
-`READ` takes exactly three bytes from the witness stream. `HASH` writes the
-32-byte SHA256 result into `r1`. `VERIFY_EQUAL` enforces the comparison. A
-value left in a register has no effect on acceptance until an instruction
-checks it. At normal exit the stream and both stacks must be empty.
+Read the operands from left to right. `READ` puts the next three witness
+bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
+instruction checks `r1` against the digest in the program. Leaving a
+hash in a register would enforce nothing by itself. At normal exit the
+witness stream and both stacks must be empty.
 
 ## Operands
 

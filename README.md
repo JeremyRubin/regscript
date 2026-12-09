@@ -1,22 +1,35 @@
 # Programmable post-quantum signatures for Bitcoin
 
-This suite proposes a P2MR script language in which a **199-byte program
-verifies a standard 7,856-byte SLH-DSA-SHA2-128s signature** on a Bitcoin
-transaction digest. Counted loops express the repeated Winternitz chains.
-The same language expresses timelocks, hashlocks and conditional recovery
-paths. For Schnorr authorization, `SIGHASH` computes the transaction
-digest and `BIP340SCHNORR` checks a signature over that digest on the
-selected curve. The eleven drafts are unnumbered proposals for
-review. Their leaf versions and resource prices are provisional.
-[Exact verifier bytes](slh-dsa-sha2-128s-script.md#script) · [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+Register Script would let a Bitcoin wallet choose the program that
+verifies a spend. One example uses just **199 bytes of code** to check
+a **7,856-byte standard SLH-DSA signature** over the transaction digest.
+The same machine can enforce a timelock, open a hashlock or let a
+recovery key spend the coin. The eleven drafts describe a proposal.
+Leaf versions and work prices are provisional.
+[Exact verifier bytes](slh-dsa-sha2-128s-script.md#script) · [Pay-to-Merkle-Root](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ## Website and playground
 
-The proposal site explains all eleven drafts and lets readers edit Register
-Script assembly, inspect bytecode and replay signed examples in a local
-WebAssembly interpreter. [Visit the proposal site](https://jeremyrubin.github.io/regscript/) ·
-[Open the script playground](https://jeremyrubin.github.io/regscript/playground.html) ·
-[Build the site locally](web/README.md)
+Run the signed spend in the browser, or step through a three-instruction
+hashlock to see how the machine reads, hashes and compares bytes.
+[Proposal site](https://jeremyrubin.github.io/regscript/) ·
+[Signed SLH-DSA example](https://jeremyrubin.github.io/regscript/playground.html?example=fips) ·
+[Hashlock playground](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock) · [Build the site locally](web/README.md)
+
+## Lean proof system
+
+A wallet author can prove a spending rule in Lean and use it for the
+optimized C verifier. One template, for example, requires a signature
+over the transaction digest for **any** 20-byte key hash chosen by the
+wallet. The proof applies to the whole template.
+
+A separate theorem connects such proofs to the implementation. For every
+program and witness, the source model of handwritten `rs_verify` and the
+specification agree on acceptance, work spent and work remaining under
+the stated workspace, host and toolchain assumptions.
+[Universal verifier proof and assumptions](https://jeremyrubin.github.io/regscript/posts/proving-the-regscript-verifier.html) ·
+[Signed template walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
+[Build the model and prove a script property](lean/README.md)
 
 ## Transaction introspection costs
 
@@ -40,15 +53,6 @@ Tapscript. The published Tapscript pair totals 316 bytes.
 [OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9) ·
 [BIP 443](https://bitcoin.org/bip/443/) ·
 [OP_CAT signet counter](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md)
-
-## Lean proof system
-
-The Lean 4 library validates register inputs and checks spending-policy
-proofs for arbitrary program bytes. Its signed key-hash example proves
-the reusable Miniscript-style safety contract for every 20-byte commitment.
-[Walk through the safety proof](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
-[What Lean proves about the RegScript verifier](https://jeremyrubin.github.io/regscript/posts/proving-the-regscript-verifier.html) ·
-[Build the model and prove a script property](lean/README.md)
 
 ## Standard FIPS-205 spend
 

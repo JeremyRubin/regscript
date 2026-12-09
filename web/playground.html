@@ -15,7 +15,7 @@
 <body>
   <rs-header active="playground"></rs-header>
   <main id="main" class="shell workbench">
-    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Edit a program, inspect its witness and run the C verifier in WebAssembly.</p></header>
+    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Run a signed spend in the browser. Change a witness byte, then step through the C verifier to see which check fails.</p></header>
     <div class="preset-bar">
       <label for="example">Example</label>
       <select id="example" disabled><option>Loading examples…</option></select>
@@ -98,7 +98,7 @@
         <p>Write one instruction per line. Registers are <code>r0</code> through <code>r14</code>. Use <code>stack</code> as a destination and <code>#</code> for comments. Wrap a loop body in <code>REPEAT count</code> and <code>END</code>.</p>
         <p>Type part of an instruction and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
         <p><strong>Debug script</strong> pauses before the first instruction. Select <strong>Step</strong> to execute the highlighted line, <strong>Back</strong> to revisit a step, or <strong>Finish</strong> to see the final state.</p>
-        <p>The hashlock example is a short program to edit first. Change a witness byte to see its equality check fail.</p>
+        <p>Try the <a href="?example=hashlock">three-instruction hashlock</a>. Change one witness byte and step through the final comparison.</p>
         <p><a href="guide/text/web/editor/reference.html">Assembly reference</a> · <a href="guide/text/register-script.html">Instruction specification</a></p>
       </details>
     </section>
