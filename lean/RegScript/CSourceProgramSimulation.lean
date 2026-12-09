@@ -30,7 +30,8 @@ def header (e : Env σ) (c : Step.State (MixedExec.State σ)) : Option (Status �
   | some .policyMarker =>
     let (ok, _) ← Charge.debit ScanHeader.dispatchCost c.payload.work
     return (if ok then .marker else .invalid, c)
-  | none => some (.invalid,c)
+  | some .invalid => some (.invalid,c)
+  | none => none
 
 def engine (e : Env σ) (install : Resident → MixedExec.State σ) : Engine (MixedExec.State σ) where
   install

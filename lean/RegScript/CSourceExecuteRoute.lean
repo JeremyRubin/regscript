@@ -4,17 +4,37 @@ import RegScript.CSourceMixedWalk
 namespace RegScript.CSource.ExecuteRoute
 open Wire MixedExec
 
-inductive Tag where | ordinary | layout | control | marker | policyMarker
+inductive Tag where | ordinary | layout | control | marker | policyMarker | invalid
   deriving DecidableEq
 
-private def policy (program : Bytes) (r : Reader) (dst : Nat) : Option Tag := do
-  let (kind, code) ← Reader.byte? program r
-  if dst != 0 && requiresZero kind then return .policyMarker
-  if kind.toNat = ifKind then return .control
-  if kind.toNat = cEnumValue! "P_SIGSITE" then
-    let (sel, _) ← Reader.byte? program code
-    if sel.toNat = cEnumValue! "SIGSITE_HERE" ∨ sel.toNat = cEnumValue! "SIGSITE_SAVE" then return .layout
-  return .ordinary
+/-- A checked operand read reports INVALID at the end of the reader and
+leaves an unbacked access visible as a fault. -/
+private def checked (program : Bytes) (r : Reader) (next : UInt8 → Reader → Option Tag) :
+    Option Tag := do
+  let (ok, r, b) ← Reader.load program r 0
+  if ok then next b r else return .invalid
+
+private theorem checked_some {program : Bytes} {r out : Reader} {b : UInt8}
+    (read : Reader.byte? program r = some (b,out)) (next : UInt8 → Reader → Option Tag) :
+    checked program r next = next b out := by
+  unfold Reader.byte? at read
+  cases got : Reader.load program r 0 with
+  | none => simp [got] at read
+  | some result =>
+    obtain ⟨ok,r',b'⟩ := result
+    cases ok <;> simp [got] at read
+    obtain ⟨rfl,rfl⟩ := read
+    simp [checked,got]
+
+private def policy (program : Bytes) (r : Reader) (dst : Nat) : Option Tag :=
+  checked program r fun kind code => do
+    if dst != 0 && requiresZero kind then return .policyMarker
+    if kind.toNat = ifKind then return .control
+    if kind.toNat = cEnumValue! "P_SIGSITE" then
+      return ← checked program code fun sel _ =>
+        if sel.toNat = cEnumValue! "SIGSITE_HERE" ∨ sel.toNat = cEnumValue! "SIGSITE_SAVE" then
+          some .layout else some .ordinary
+    return .ordinary
 
 /-- Classify a physical execution header using the projections of walk_header.
 Only policy needs its kind byte, and only SIGSITE needs the selector. -/
@@ -43,7 +63,7 @@ private theorem sig {program : Bytes} {r : Reader} {sel : UInt8} {tail : Bytes} 
   obtain ⟨s,_,_⟩ := BaseValue.advance l₂ t₂
   have pred (n : UInt8) : sel.toNat = n.toNat ↔ sel = n := UInt8.toNat_inj
   unfold tag policy
-  simp only [h, bind, Option.bind_some, show ScanHeader.policyDest? 176 = some 0 from rfl, k, s]
+  simp only [h, bind, Option.bind_some, show ScanHeader.policyDest? 176 = some 0 from rfl, checked_some k, checked_some s]
   change (if sel.toNat = (255 : UInt8).toNat ∨ sel.toNat = (254 : UInt8).toNat then some _ else some _) = _
   simp only [pred]; split <;> rfl
 
@@ -67,7 +87,7 @@ theorem ordinary_tag {program : Bytes} {r : Reader} {h : UInt8} {args rest : Byt
     have noMarker : ¬(h.toNat % 16 ≠ 0 ∧ requiresZero kind = true) := op.ordinary.1
     have noIf : kind.toNat ≠ ifKind := op.ordinary.2.1
     have noSite : kind.toNat ≠ cEnumValue! "P_SIGSITE" := op.ordinary.2.2
-    simp [tag, byte, ScanHeader.policyDest_eq h family, policy, k, noMarker, noIf, noSite]
+    simp [tag, byte, ScanHeader.policyDest_eq h family, policy, checked_some k, noMarker, noIf, noSite]
   all_goals
     apply base_tag live wire
     · simp_all
@@ -141,7 +161,7 @@ theorem control_tag {program : Bytes} {r : Reader} {h : UInt8} {tail : Bytes} {m
   · subst h
     obtain ⟨h,l,t⟩ := BaseValue.advance live wire
     simp only [tag, h, bind, Option.bind_some, show ScanHeader.policyDest? 176 = some 0 from rfl,
-      policy, (BaseValue.advance l t).1]
+      policy, checked_some (BaseValue.advance l t).1]
     rfl
 
 end RegScript.CSource.ExecuteRoute
