@@ -1,6 +1,6 @@
 import RegScript.CSourcePolicyExecRoute
 import RegScript.CSourcePolicyExecEffects
-import RegScript.CSourcePolicyExecScalar
+import RegScript.CSourcePolicyExecTruth
 
 namespace RegScript.CSource.PolicyExec
 open VM MixedExec
@@ -21,11 +21,20 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UI
   | .move => move e s ord dst
   | .size => size e s ord dst
   | .depth => depth e s dst
+  | .equal => equal e s ord dst
+  | .binaryTruth => truthOp e s ord dst kind true
+  | .unaryTruth => truthOp e s ord dst kind false
   | _ => none
 
 /-- Framed policy instructions covered by the resident implementation.
 The walker has already checked the zero-destination marker. -/
 inductive Supports : Nat → UInt8 → Bytes → Prop where
+  | truth (dst : Nat) (a : UInt8) : Supports dst 0x03 [a]
+  | not (dst : Nat) (a : UInt8) : Supports dst 0x0a [a]
+  | verify (a : UInt8) : Supports 0 0x13 [a]
+  | boolAnd (dst : Nat) (a b : UInt8) : Supports dst 0x08 [a,b]
+  | boolOr (dst : Nat) (a b : UInt8) : Supports dst 0x09 [a,b]
+  | equal (dst : Nat) (a b : UInt8) : Supports dst 0x02 [a,b]
   | res1 (a : UInt8) : Supports 0 0x1e [a]
   | res2 (a : UInt8) : Supports 0 0x1f [a]
   | size (dst : Nat) (a : UInt8) : Supports dst 0x0b [a]
@@ -67,6 +76,18 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (frame : ExecFr
     Option.Rel (Post e tail sizeMax budget) (call e s ord dst kind)
       (policy e.ctx frame offset dst (kind :: args) (view e s)) := by
   cases supported with
+  | truth dst a =>
+    exact truthOp_eq e s ord dst .truth a 0 tail frame offset good small wire (by intro h; contradiction) ordinal
+  | not dst a =>
+    exact truthOp_eq e s ord dst .not a 0 tail frame offset good small wire (by intro h; contradiction) ordinal
+  | verify a =>
+    exact truthOp_eq e s ord 0 .verify a 0 tail frame offset good small wire (by simp) ordinal
+  | boolAnd dst a b =>
+    exact truthOp_eq e s ord dst .both a b tail frame offset good small wire (by intro h; contradiction) ordinal
+  | boolOr dst a b =>
+    exact truthOp_eq e s ord dst .either a b tail frame offset good small wire (by intro h; contradiction) ordinal
+  | equal dst a b =>
+    exact equal_eq e s ord dst a b tail frame offset good small wire ordinal
   | res1 a => exact reserved_eq e s good wire
   | res2 a => exact reserved_eq e s good wire
   | size dst a => exact size_eq e s ord dst frame offset good wire ordinal
