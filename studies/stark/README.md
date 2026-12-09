@@ -70,6 +70,66 @@ For the independent intermediate checks, run
 resulting `build/differential.json` to the replay as `--diagnostic`.
 [Native reference command][native]
 
+## Counted loops
+
+With the original instruction encoding, the compiler groups adjacent
+fixed-width witness reads. One loop reads each word, performs the field
+range check where required, and appends it to a spill cell. It preserves
+the order of the proof stream. At 256-byte spill cells this saves 79,215
+program bytes and 8,144 work units over the first port.
+
+The eight final query blocks have the same operations and dependencies
+after renaming their local values. The compiler verifies that equivalence
+before folding the blocks. Every iteration keeps the global verifier
+state and selects its own transcript-derived query position and committed
+expected digest by ordinal. It consumes the same witness bytes in the
+same order and uses the same 9,491 SHA-256 calls over the complete spend.
+
+The shared query body is 95,240 bytes with 128-byte spill cells. The draft
+`REPEAT` encodes an inline body length in one byte. The local experiment
+uses `0x51` with a CompactSize body length and a separate experimental
+leaf version, `0xea`. It keeps the existing repeat count, nesting limit,
+and tariff. Each query still executes earlier checks before later ones,
+and every iteration begins with the same read-only prefix stack layout.
+The experimental Python and C interpreters are built in a temporary
+tree. [Experimental encoding](wide-repeat.patch)
+
+| Build | Spill cell B | Program B | Transaction WU | Work units used |
+| --- | ---: | ---: | ---: | ---: |
+| Original RegScript port | 256 | 1,604,249 | 1,829,536 | 1,277,879 |
+| Draft VM with read loops | 256 | 1,525,034 | 1,750,321 | 1,269,735 |
+| Draft VM with read loops | 128 | 1,550,392 | 1,775,679 | 1,065,041 |
+| Experimental VM with read and query loops | 128 | 884,300 | 1,109,587 | 1,071,450 |
+| Experimental VM with read and query loops | 32 | 931,015 | 1,156,302 | 940,491 |
+
+At matched spill widths, the query loop removes 43% of the program
+bytes and adds about 0.6% to execution work. The smaller experimental
+transaction is still 3.00× the GSR weight. A loop pays for the same
+arithmetic and hash executions on every visit, so working within
+standard weight also needs a cheaper execution schedule.
+
+A macro body can become a loop when the compiler can group its uses
+into a common ordered schedule, including any varying inputs. The final
+queries give one such schedule. Interleaved calls to different routines
+can be regrouped only where the value dependencies and witness reads
+permit it. Otherwise a loop encoding needs a per-iteration selector or
+some inline copies. The query loop uses lexical control flow with
+ordinal-indexed data.
+
+Both interpreters pass the fixture and the same 13 negative cases for
+each measured loop build. The wide-loop diagnostic uses 32-byte spill
+cells and checks all 31,605 native intermediate values through the
+folded query body.
+
+```sh
+python3 -B studies/stark/replay.py /path/to/gsr-stark-verifier \
+  --read-loops --c-library interpreter/build/libregister.so
+
+python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
+  --diagnostic /path/to/gsr-stark-verifier/recursive-stwo/build/differential.json \
+  --out build/stwo-wide-query
+```
+
 ## RISC Zero follow-up
 
 The repository's other fixed-shape verifier uses RISC Zero BabyBear
