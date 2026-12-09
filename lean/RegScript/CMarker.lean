@@ -39,24 +39,23 @@ theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work
     verifyEnvelope auth e.items =
       let remaining := prefixRemaining work (auth e).isSome e.program.isEmpty e.stream.isEmpty
       ⟨remaining != 0, 0, remaining.toNat⟩ := by
-  simp only [verifyEnvelope, envelope_items]
   by_cases cap : Host.witnessSize e.items ≤ 4000000
-  · have agree (ctx : Context) (stream : Bytes) (budget : Nat) :=
+  · have prepared : admitEnvelope auth e.items = (auth e).map (Prod.mk e) := by
+      cases service : auth e <;> simp [admitEnvelope, envelope_items, cap, guard, depth, service]
+    have agree (ctx : Context) (stream : Bytes) (budget : Nat) :=
       Execute.evalLeaf_eq ctx e.program stream budget (Nat.le_trans e.program_le_size cap)
     rw [if_pos cap] at funding
     have nonzero : work ≠ 0 := by intro h; subst work; simp at funding; omega
-    cases admitted : auth e with
-    | none => simp [cap, depth, admitted, guard, failure, Receipt.ofLeaf, prefixRemaining]
+    cases service : auth e with
+    | none => simp [verifyEnvelope, prepared, service, Receipt.ofLeaf, prefixRemaining]
     | some ctx =>
-      simp only [cap, guard, if_true, depth, true_and, pure, bind, Option.bind_some, admitted, agree]
+      simp only [verifyEnvelope, prepared, service, Option.map_some, bind, Option.bind_some, agree]
       rcases program with empty | ⟨choice, tail, marker⟩
       · cases e.stream <;>
-          simp [depth, empty, empty_leaf, Receipt.ofLeaf,
-            prefixRemaining, nonzero, funding]
-      · simp [depth, marker, marker_leaf, Receipt.ofLeaf,
-          prefixRemaining, nonzero, funding]
+          simp [empty, empty_leaf, Receipt.ofLeaf, prefixRemaining, nonzero, funding]
+      · simp [marker, marker_leaf, Receipt.ofLeaf, prefixRemaining, nonzero, funding]
   · have zero : work = 0 := UInt32.toNat_inj.mp (by simpa [cap] using funding)
     subst work
-    simp [cap, guard, failure, Receipt.ofLeaf, prefixRemaining]
+    simp [verifyEnvelope, admitEnvelope, cap, guard, failure, Receipt.ofLeaf, prefixRemaining]
 
 end RegScript.Native
