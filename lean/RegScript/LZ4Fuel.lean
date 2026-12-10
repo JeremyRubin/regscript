@@ -137,4 +137,18 @@ theorem Pulls.succeeds_iff_funded {wire : Bytes} {size funded : Nat} {finished :
   · intro enough
     exact ⟨_, given.refuel.2 budget enough⟩
 
+/-- A block rejected with the verifier's original credit cannot decode
+on a later refill with less credit. Any successful lower-budget pull
+would also have succeeded with the original credit. -/
+theorem Pulls.rejects_with_less_fuel {wire : Bytes} {size high low : Nat}
+    (rejected : Pulls size (start wire size high) none) (less : low ≤ high)
+    {out : Option State} (ran : Pulls size (start wire size low) out) : out = none := by
+  cases out with
+  | none => rfl
+  | some final =>
+    have replay := ran.refuel.2 high (Nat.le_trans (Nat.sub_le _ _) less)
+    have succeeded : Pulls size (start wire size high) (some {final with fuel := high - (low - final.fuel)}) :=
+      replay
+    cases rejected.deterministic succeeded
+
 end RegScript.LZ4Block.Incremental

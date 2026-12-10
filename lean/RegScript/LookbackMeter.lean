@@ -251,4 +251,31 @@ theorem certified_refill (wire : Bytes) (capacity work remaining : Nat)
         omega
     exact ⟨history.symm, writes ▸ paidSeq⟩
 
+open LZ4Block.Incremental in
+/-- The sequence certificate can be built at the original witness
+budget. Rejection at that allowance makes the compressed frame
+unavailable to every funded refill during the walk. -/
+theorem invalid_refill (wire : Bytes) (capacity work remaining : Nat)
+    (fs : List FrameRecord) (admittedWire : wire.length ≤ 4000000)
+    (indexed : index wire capacity work = some (fs, remaining))
+    (f : FrameRecord) (member : f ∈ fs) (shift : Nat)
+    (lo : 14 ≤ shift) (hi : shift ≤ 16) (size : UInt32)
+    (positive : 0 < size.toNat) (bounded : size.toNat ≤ 2^shift)
+    (rejected : Pulls size.toNat (start f.payload size.toNat work) none)
+    (w : Charge.Work) (budget : w.spent.toNat + w.remaining.toNat < 2^32)
+    (remainingBound : w.remaining.toNat ≤ work)
+    (byteFunded : refillByteWork f.payload.length size.toNat ≤ w.remaining.toNat)
+    (memory : LZ4.Ring.Memory) :
+    ∃ byteMeter, Charge.debit (refillByteWork f.payload.length size.toNat) w = some (true, byteMeter) ∧
+      LZ4.Calls (2^shift) size.toNat (start f.payload size.toNat byteMeter.remaining.toNat) memory none := by
+  obtain ⟨_, _, bounds⟩ := index_admitted wire capacity work fs remaining admittedWire indexed
+  obtain ⟨_, _, _, _, payload⟩ := bounds f member
+  obtain ⟨bytes, out, paid, left, calls, _, _⟩ :=
+    funded_refill wire capacity work remaining fs admittedWire indexed f member shift lo hi
+      size positive bounded w budget byteFunded memory
+  rw [payload] at calls
+  have result := rejected.rejects_with_less_fuel (show bytes.remaining.toNat ≤ work by omega) calls.projects
+  refine ⟨bytes, paid, ?_⟩
+  cases out <;> simp_all
+
 end RegScript.CSource.Lookback
