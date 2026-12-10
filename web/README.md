@@ -1,7 +1,8 @@
 # Proposal website and WebAssembly playground
 
 The homepage walks through a three-instruction hashlock. Open the
-playground to edit it, or browse the eleven proposal drafts.
+playground to edit it, or browse the proposal drafts and optional
+compression extension.
 Resources collects the verifier proof, the signed key-hash walkthrough,
 the transaction introspection guide and the language comparison.
 [Browse resources](https://jeremyrubin.github.io/regscript/posts/index.html)

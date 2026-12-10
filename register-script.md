@@ -660,6 +660,13 @@ be reassembled and signed for the new program commitment.
 An earlier revision assigned `2a` to a standalone index instruction.
 This revision returns `2a` to the `SUCCESS` range in family `b`.
 
+### Optional extensions
+
+[Framed program compression](register-script-compression.md) proposes
+assigning a leading `f4` program byte to `OP_DECOMPRESS` in a separate
+deployment. The base rules interpret it as `SUCCESS` and require no
+compression support.
+
 ## Reference Implementation and Test Vectors
 
 The reference interpreter authenticates and scans the leaf, executes

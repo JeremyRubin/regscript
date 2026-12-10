@@ -96,6 +96,10 @@ spending rules. The published register size comparisons use depth-one
 control paths. The signed delegation example uses a depth-zero source. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
+The separate [framed program compression draft](register-script-compression.md)
+proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
+frame refill charge.
+
 ## Measured sizes
 
 All sizes are bytes. The witness columns describe one depth-one input,
