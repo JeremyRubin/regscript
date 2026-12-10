@@ -144,7 +144,7 @@ static bool decode_length(RsLz4Decoder *d, uint32_t code, uint32_t base, uint32_
             if (d->cursor == d->input.len) return false;
             byte = d->input.data[d->cursor++];
             len = regscript_lz4_extend(len, byte, room);
-            if (len == UINT32_MAX) return false;
+            if (len == 0xffffffffU) return false;
         } while (byte == 255);
     }
     *length = len;
