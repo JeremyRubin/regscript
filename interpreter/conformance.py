@@ -295,7 +295,7 @@ def host_contract_tests(vm):
             from fips205_spend import make_p2mr_transaction
 
             # CSourceProgramReceiptDemo.lean proves these receipts for both ABIs.
-            program = bytes.fromhex("00 01 50 04 16 b0 14 11 0c 05 "
+            program = bytes.fromhex("00 01 50 03 16 b0 14 11 0c 05 "
                                     "b0 19 00 bf 1a b1 18 20 b0 1b fe 02 c0 ff 02 6e 6f "
                                     "c2 ff 04 00 00 00 17 c1 ff 01 78")
             tx = make_p2mr_transaction(program, leaf_version=register_vm.STACK_LEAF_VERSION,

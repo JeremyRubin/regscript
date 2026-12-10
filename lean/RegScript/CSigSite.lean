@@ -74,7 +74,7 @@ def nestedCode (outer inner : UInt8) (args : Bytes) : List Wire.Instr :=
 
 theorem nested_index (outer inner : UInt8) (args : Bytes) (a b : Nat) :
     (ExecFrame.mk (nestedCode outer inner args) (15 + args.length) [b,a]).siteAt 14 =
-      some (a * (inner.toNat * 3) + (b * 3 + 2)) := by rfl
+      some (a * ((inner.toNat + 1) * 3) + (b * 3 + 2)) := by rfl
 
 theorem scan_here (outer inner : UInt8) :
     Wire.scan [0x50, outer, 14, 0x50, inner, 11, 0xb0, 0x14, 0, 3, 3,
@@ -86,22 +86,23 @@ theorem scan_save (outer inner dst : UInt8) :
 
 @[export regscript_nested_site]
 def nestedSite (inner a b : UInt8) : UInt64 :=
-  (2 + 3 * b.toUInt64) + (3 * inner.toUInt64) * a.toUInt64
+  (2 + 3 * b.toUInt64) + (3 * (inner.toUInt64 + 1)) * a.toUInt64
 
 theorem nestedSite_correct (inner a b : UInt8) :
-    (nestedSite inner a b).toNat = a.toNat * (inner.toNat * 3) + (b.toNat * 3 + 2) := by
+    (nestedSite inner a b).toNat = a.toNat * ((inner.toNat + 1) * 3) + (b.toNat * 3 + 2) := by
   have ha := a.toNat_lt
   have hb := b.toNat_lt
   have hi := inner.toNat_lt
-  have small : 3 * inner.toNat * a.toNat ≤ (3 * 255) * 255 :=
+  have small : 3 * (inner.toNat + 1) * a.toNat ≤ (3 * 256) * 255 :=
     Nat.mul_le_mul (by omega) (by omega)
   simp [nestedSite, UInt64.toNat_add, UInt64.toNat_mul,
     Nat.mod_eq_of_lt (show 3 * b.toNat < 2^64 by omega),
     Nat.mod_eq_of_lt (show 2 + 3 * b.toNat < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 3 * inner.toNat < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 3 * inner.toNat * a.toNat < 2^64 by omega),
-    Nat.mod_eq_of_lt (show 2 + 3 * b.toNat + 3 * inner.toNat * a.toNat < 2^64 by omega)]
-  rw [Nat.mul_comm 3 inner.toNat, Nat.mul_comm _ a.toNat, Nat.mul_comm 3 b.toNat]
+    Nat.mod_eq_of_lt (show inner.toNat + 1 < 2^64 by omega),
+    Nat.mod_eq_of_lt (show 3 * (inner.toNat + 1) < 2^64 by omega),
+    Nat.mod_eq_of_lt (show 3 * (inner.toNat + 1) * a.toNat < 2^64 by omega),
+    Nat.mod_eq_of_lt (show 2 + 3 * b.toNat + 3 * (inner.toNat + 1) * a.toNat < 2^64 by omega)]
+  rw [Nat.mul_comm 3 (inner.toNat + 1), Nat.mul_comm _ a.toNat, Nat.mul_comm 3 b.toNat]
   omega
 
 end RegScript.VM.CSigSite

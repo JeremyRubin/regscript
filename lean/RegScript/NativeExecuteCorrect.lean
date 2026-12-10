@@ -198,19 +198,15 @@ theorem range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
             | some paid =>
               have depth : loops fs < 4 := by omega
               simp only [bind, Option.bind_some, depth, decide_true, Bool.true_and]
-              by_cases allowed : count.toNat ≥ 2 && body.length > 0
-              · cases hcount : count.toNat with
-                | zero => simp [hcount] at allowed
-                | succ n =>
-                  rw [hcount] at allowed
-                  simp only [guard, allowed, if_true, pure, Option.bind_some]
-                  cases copy : paid.debit (units body.length) with
-                  | none => rfl
-                  | some ready =>
-                    simp only [Option.bind_some, repeatBody, List.range_eq_range']
-                    rw [run_visits ctx wire start body.length hi fs ords bodyRun visit 0 n ready (by have := count.toNat_lt; omega),
-                      Option.bind_assoc]
-                    exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded endBound bounded afterBody ords st interval.rest))
+              by_cases allowed : body.length > 0
+              · simp only [guard, allowed, decide_true, if_true, pure, Option.bind_some]
+                cases copy : paid.debit (units body.length) with
+                | none => rfl
+                | some ready =>
+                  simp only [Option.bind_some, repeatBody, List.range_eq_range']
+                  rw [run_visits ctx wire start body.length hi fs ords bodyRun visit 0 count.toNat ready (by have := count.toNat_lt; omega),
+                    Option.bind_assoc]
+                  exact congrArg _ (funext (fun st => ih _ _ _ _ _ decoded endBound bounded afterBody ords st interval.rest))
               · simp only [guard, allowed]; rfl
 
 /-- The native-shaped interpreter with absolute cursors, live frames and

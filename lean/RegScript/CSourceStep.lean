@@ -67,7 +67,7 @@ private def Action.render : Action → String
   | .start => "uint64_t start = layout->repeat_start[s->loops];"
   | .width => "uint64_t body = layout->next - start;"
   | .addResult => "layout->result += body * layout->ordinals[s->loops];"
-  | .next => "layout->next = start + body * layout->count[s->loops];"
+  | .next => "layout->next = start + body * (layout->last_ordinal[s->loops] + 1);"
   | .inLoop => "m->in_loop = s->loops != 0;"
   | .outer => "m->ordinal = f->outer_ordinal;"
   | .falseLimit => "r->bytes.len = f->resume;"
@@ -172,7 +172,7 @@ private def action (m : Mode) (h : Helpers μ) (l : Locals μ) (a : Action) (k :
     k {l with st.layout.result := s.layout.result + delta}
   | .next =>
     let i ← wordIndex 4 s.loops
-    let n := (← l.start) + (← l.width) * (← s.layout.count i).toUInt64
+    let n := (← l.start) + (← l.width) * ((← s.layout.count i).toUInt64 + 1)
     k {l with st.layout.next := n}
   | .inLoop => k {l with st.inLoop := s.loops != 0}
   | .outer => k {l with st.ordinal := (← frame l).outer}
@@ -265,7 +265,7 @@ theorem call_repeat_layout (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin
       t.layout.ordinal k = some ord) :
     let lower := (saved.resume - saved.len.toUInt32).toNat
     let counts := Native.Layout.closeRepeat t.layout.offset.toNat lower saved.resume.toNat base
-      copies.toNat ord.toNat ⟨t.layout.next, t.layout.result⟩
+      (copies.toNat + 1) ord.toNat ⟨t.layout.next, t.layout.result⟩
     call m h s = some (.more, {t with
       depth := t.depth - 1
       loops := t.loops - 1

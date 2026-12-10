@@ -43,7 +43,7 @@ example (a b c d : UInt8) : scalarSite [a,b,c,d] =
 #guard scalarSite [0,0,0,0,0] == none
 
 private def loopBytes (count : UInt8) (body : Bytes) : Bytes :=
-  [0x50, count, UInt8.ofNat body.length] ++ body
+  [0x50, count - 1, UInt8.ofNat body.length] ++ body
 
 private def ifBytes (cond : UInt8) (yes no : Bytes) : Bytes :=
   [0xb0,0x14,cond,UInt8.ofNat yes.length,UInt8.ofNat no.length] ++ yes ++ no

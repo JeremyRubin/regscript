@@ -19,8 +19,8 @@ class ShrincsSpendTests(unittest.TestCase):
 
     def test_published_signed_spends(self):
         report = replay(self.vector)
-        self.assertEqual(report["stateful"]["work"], 893)
-        self.assertEqual(report["stateless"]["work"], 4365)
+        self.assertEqual(report["stateful"]["work"], 890)
+        self.assertEqual(report["stateless"]["work"], 4277)
 
     def test_specified_byte_templates(self):
         draft = (Path(__file__).resolve().parents[1] / "shrincs-signatures.md").read_text()

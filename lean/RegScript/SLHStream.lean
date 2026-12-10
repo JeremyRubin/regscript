@@ -67,7 +67,7 @@ mutual
   private def instrReads : Instr → Option Nat
     | .op _ header args =>
       if header.toNat / 16 = 11 then none else some (bytesRead (header.toNat / 16) args)
-    | .loop n _ body => return n.toNat * (← codeReads body)
+    | .loop n _ body => return (n.toNat + 1) * (← codeReads body)
     | .branch .. => none
 end
 

@@ -22,7 +22,7 @@ signatures authenticate that group. Key generation builds only the top
 tree. A signer constructing all trees for a fresh spend performs about
 71 million compressions. A five-layer alternative uses a 3,962-byte
 signature and has much lower cold signing cost. Its signed example
-uses 235,017 compressions to derive the public key and 3,725,488
+uses 235,017 compressions to derive the public key and 3,663,729
 to sign from the secret. Both profiles have open security bounds.
 [Register Script](register-script.md) · [Signed transaction](demo/vectors/wct_fast_spend.json)
 
@@ -171,12 +171,12 @@ Replace `<public_key>` with the 16 raw bytes of `pk` in the following
 245-byte program.
 
 ```text
-00100110d200132004100001023403982d086d02000450054a38436409023a43
-0014039a0a0405041611031d0d3069031b060850040f3cca0001010b10ef0b0c
+00100110d200132004100001023403982d086d02000450044a38436409023a43
+0014039a0a0405041611031d0d3069031b060850030f3cca0001010b10ef0b0c
 1f0f020930ac0a1f01bc050c160b10ef0b0c1f0f0209141710031109847f0608
 092f071710031c0d8438043a06023404003a081611031f0004770608062f0750
-035a3804310f0234040031081611041e00300469031406080c041a1104130907
-0c9a0a000421ac0a0002ccff02010450210f3cca0001010b10ef0b0c0f0f0209
+025a3804310f0234040031081611041e00300469031406080c041a1104130907
+0c9a0a000421ac0a0002ccff02010450200f3cca0001010b10ef0b0c0f0f0209
 301710031509a0bc023012b0140c0606770608092f077706080f2f0717100317
 0007c7ff10
 <public_key>
@@ -303,7 +303,7 @@ this costs 3,030,060 fixed compressions including key derivations and
 the disclosed starting states. Add two compressions for each forest
 salt trial and one for each upper trial. The signed vector needed
 346,564 forest trials and 2,300 upper trials in total, giving
-3,725,488 compressions. The 3,891-byte transaction target remains
+3,663,729 compressions. The 3,891-byte transaction target remains
 451 bytes below this transaction.
 
 For a distributional comparison, model successive challenges as
@@ -442,7 +442,7 @@ serialized transaction and verification costs are recorded together.
 The 94 stripped bytes and two SegWit marker/flag bytes contribute
 96 bytes in addition to the 3,752-byte witness. The full transaction
 is 3,848 bytes, 4,130 weight units or 1,033 vB. Its wtxid is
-`62f8ee99567dcbeaf5f2348f5ebe31d4e813314582015c9474172a8c04578469`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
+`d0ecc007a27bc3fdfaa40366951bd64170a19279796895ba57b197c08f233879`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
 
 ```sh
 python3 demo/wct_fast.py

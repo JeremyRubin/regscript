@@ -37,7 +37,7 @@ mutual
       (SiteLayout.mk 1 none).append ((codeLayout target ordinals yes).append (codeLayout target ordinals no))
     | .loop count _ body =>
       let inner := codeLayout target ordinals.tail body
-      ⟨count.toNat * inner.width, do
+      ⟨(count.toNat + 1) * inner.width, do
         let index ← inner.index
         let ordinal ← ordinals.head?
         return ordinal * inner.width + index⟩

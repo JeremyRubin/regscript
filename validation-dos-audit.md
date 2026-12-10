@@ -470,6 +470,10 @@ integration and native worst-case timings remain open.
 
 ## What the signed applications actually cost
 
+This benchmark used the signed vectors at revision `5f7edb40`, before
+the change to the `REPEAT` operand. The applications link to replacement
+vectors for the current encoding.
+
 | Published depth-one spend | Physical witness | Work units | VM dispatches | Full padded SHA-256 blocks | Charged SHA-256 blocks | Python median ms/input | Weight-only maximum inputs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 27-chain one-time Winternitz | 582 B | 470 | 90 | 138 | 138 | 0.264 | 5,361 |

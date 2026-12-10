@@ -14,7 +14,7 @@ private def locations : Repeat.Locations := ⟨addr, by
 /-- Six disjoint storage locations reached by the actual helper. The ordinal
 array slot is represented even when its contents are indeterminate. -/
 private def heap (s : State μ) (f : FrameEnd.FrameWords) (j : Fin 4) : Repeat.Heap
-  | 0 => some (.byte f.visits)
+  | 0 => some (.half f.visits)
   | 1 => some (.byte f.len)
   | 2 => some (.word f.resume)
   | 3 => (s.slots.ordinals j).map .byte
@@ -37,7 +37,7 @@ all other slots and the opaque machine payload are carried across the call. -/
 def sourceNext (i : Fin 36) (j : Fin 4) (s : State μ) : Option (Bool × State μ) := do
   let f ← s.slots.frames i
   let (again, out) ← Repeat.call locations (heap s f j)
-  let .byte visits ← out (addr .visits) | none
+  let .half visits ← out (addr .visits) | none
   let ordinal ← (out (addr .ordinal)).mapM slotByte
   let .byte machine ← out (addr .machineOrdinal) | none
   let .size pc ← out (addr .cursor) | none
@@ -58,7 +58,7 @@ private theorem preserveSlot (slots : Fin n → Option α) (i : Fin n) :
 theorem sourceNext_last (s : State μ) (i : Fin 36) (j : Fin 4) (f : FrameEnd.FrameWords)
     (slot : s.slots.frames i = some f) (last : f.visits = 1) :
     sourceNext i j s = some (false, counted s i f) := by
-  have one : heap s f j (locations.addr .visits) = some (.byte 1) := by simp [heap, locations, addr, last]
+  have one : heap s f j (locations.addr .visits) = some (.half 1) := by simp [heap, locations, addr, last]
   simp only [sourceNext, slot, bind, Option.bind_some]
   rw [Repeat.call_last _ _ one]
   simp [heap, addr, locations, Repeat.put, slotByte_roundtrip, counted, last, preserveSlot]
@@ -78,7 +78,7 @@ theorem sourceNext_again (s : State μ) (i : Fin 36) (j : Fin 4) (f : FrameEnd.F
     intro fld
     cases fld <;> simp [v, locations, addr, heap, Repeat.Values.field, value]
   have nonzero : v.visits ≠ 0 := by change f.visits ≠ 0; intro zero; simp [zero] at revisit
-  have again : FrameEnd.again v.visits = true := by simpa [v, FrameEnd.again, UInt8.lt_iff_toNat_lt] using revisit
+  have again : FrameEnd.again v.visits = true := by simpa [v, FrameEnd.again, UInt16.lt_iff_toNat_lt] using revisit
   simp only [sourceNext, slot, bind, Option.bind_some]
   rw [Repeat.call_eq _ _ _ live nonzero]
   simp [again, Repeat.afterCall, locations, Repeat.put, addr, slotByte, FrameEnd.nextPC, v, revisited, counted]
@@ -154,7 +154,7 @@ theorem execute_repeat_again (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
       (by intro zero; simp [zero] at more) (sourceNext_again s i j f slot more ord value)
   · rw [atEnd, FrameEnd.executionStep_resume ctx wire s.limit.toNat st f rest (ord :: tail)
       (fun _ => bounded) (by omega)]
-    have again : FrameEnd.again f.visits = true := by simpa [FrameEnd.again, UInt8.lt_iff_toNat_lt] using more
+    have again : FrameEnd.again f.visits = true := by simpa [FrameEnd.again, UInt16.lt_iff_toNat_lt] using more
     simp [FrameEnd.nextState, FrameEnd.nextPC, FrameEnd.nextLimit, FrameEnd.machineOrdinal,
       revisited, counted, again, bodyEnd]
     have sub64 : f.len.toUInt64 ≤ f.resume.toUInt64 := by

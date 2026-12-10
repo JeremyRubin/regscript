@@ -95,7 +95,7 @@
         <textarea id="stream" rows="5" aria-describedby="stream-error" spellcheck="false" autocapitalize="off" disabled></textarea><p id="stream-error" role="status"></p>
       </details>
       <details class="fold"><summary>Assembly help</summary>
-        <p>Write one instruction per line. Registers are <code>r0</code> through <code>r14</code>. Use <code>stack</code> as a destination and <code>#</code> for comments. Wrap a loop body in <code>REPEAT count</code> and <code>END</code>.</p>
+        <p>Write one instruction per line. Registers are <code>r0</code> through <code>r14</code>. Use <code>stack</code> as a destination and <code>#</code> for comments. Wrap a loop body in <code>REPEAT last_ordinal</code> and <code>END</code>.</p>
         <p>Type part of an instruction and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
         <p><strong>Debug script</strong> pauses before the first instruction. Select <strong>Step</strong> to execute the highlighted line, <strong>Back</strong> to revisit a step, or <strong>Finish</strong> to see the final state.</p>
         <p>Try the <a href="?example=hashlock">three-instruction hashlock</a>. Change one witness byte and step through the final comparison.</p>

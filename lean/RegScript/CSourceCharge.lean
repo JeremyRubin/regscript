@@ -136,28 +136,24 @@ theorem debit_accounting (w : Work) (amount : Nat)
     exact Nat.mod_eq_of_lt (by omega)
   · simp [UInt32.toNat_sub_of_le _ _ le, value]
 
-private structure RepeatCall where
-  minimum : Nat
-  width : Nat
+private def renderRepeat (width : Nat) :=
+  "static _Bool charge_repeat(Machine *m, uint8_t length) {\n    return length && debit(m, units(length, " ++
+    toString width ++ "));\n}"
 
-private def renderRepeat (c : RepeatCall) :=
-  "static _Bool charge_repeat(Machine *m, uint8_t count, uint8_t length) {\n    return count >= " ++
-    toString c.minimum ++ " && length && debit(m, units(length, " ++ toString c.width ++ "));\n}"
-
-private def chargeBody : Imported RepeatCall (cFunction! "charge_repeat") renderRepeat :=
-  ⟨⟨2, 8⟩, by decide +kernel⟩
+private def chargeBody : Imported Nat (cFunction! "charge_repeat") renderRepeat :=
+  ⟨8, by decide +kernel⟩
 
 /-- The imported short-circuit guard calls the imported units and debit bodies
-only for a nonempty repeating body and a sufficient iteration count. -/
-def chargeRepeat (abi : SizeABI) (count length : UInt8) (w : Work) : Option (Bool × Work) :=
-  if count.toNat < chargeBody.body.minimum || length == 0 then some (false, w)
-  else debit (spanUnits abi length.toNat chargeBody.body.width) w
+only for a nonempty repeating body. -/
+def chargeRepeat (abi : SizeABI) (length : UInt8) (w : Work) : Option (Bool × Work) :=
+  if length == 0 then some (false, w)
+  else debit (spanUnits abi length.toNat chargeBody.body) w
 
 private theorem units_eq (abi : SizeABI) (length : UInt8) :
-    spanUnits abi length.toNat chargeBody.body.width = VM.units length.toNat := by
+    spanUnits abi length.toNat chargeBody.body = VM.units length.toNat := by
   have table : ∀ i : Fin 256,
-      spanUnits .word32 i.val chargeBody.body.width = VM.units i.val ∧
-      spanUnits .word64 i.val chargeBody.body.width = VM.units i.val := by decide +kernel
+      spanUnits .word32 i.val chargeBody.body = VM.units i.val ∧
+      spanUnits .word64 i.val chargeBody.body = VM.units i.val := by decide +kernel
   have h := table ⟨length.toNat, length.toNat_lt⟩
   cases abi
   · simpa using h.1
@@ -165,23 +161,19 @@ private theorem units_eq (abi : SizeABI) (length : UInt8) :
 
 /-- Every count and length on both size_t widths has the reference cost.
 A failed guard or debit leaves both counters untouched. -/
-theorem repeat_eq (abi : SizeABI) (count length : UInt8) (w : Work) :
-    chargeRepeat abi count length w =
-      let cost := (CControl.repeatCharge count length).toNat
+theorem repeat_eq (abi : SizeABI) (length : UInt8) (w : Work) :
+    chargeRepeat abi length w =
+      let cost := (CControl.repeatCharge length).toNat
       if cost = 65535 ∨ w.remaining.toNat < cost then some (false, w)
       else some (true, ⟨w.spent + cost.toUInt32, w.remaining - cost.toUInt32⟩) := by
   rw [CControl.charge_correct]
   rw [chargeRepeat, units_eq, debit_eq]
-  simp only [chargeBody]
   have len := length.toNat_lt
-  by_cases good : 2 ≤ count.toNat ∧ 0 < length.toNat
+  by_cases good : 0 < length.toNat
   · have small : VM.units length.toNat ≠ 65535 := by simp only [VM.units]; omega
     have z : length ≠ 0 := by intro eq; simp [eq] at good
-    simp [good, Nat.not_lt_of_ge good.1, z, small]
-  · have h : count.toNat < 2 ∨ length = 0 := by
-      by_cases c : count.toNat < 2
-      · exact .inl c
-      · right; apply UInt8.toNat_inj.mp; change length.toNat = 0; omega
-    rcases h with h | h <;> simp [h, good]
+    simp [good, z, small]
+  · have h : length = 0 := UInt8.toNat_inj.mp (by change length.toNat = 0; omega)
+    simp [h]
 
 end RegScript.CSource.Charge

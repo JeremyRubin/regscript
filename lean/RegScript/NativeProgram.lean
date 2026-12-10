@@ -145,14 +145,14 @@ private def repeatAction (count : UInt8) (len : Nat) (body : List Instr) (action
     Action (op (.loop count len body)) where
   run ctx f s := do
     let p ← s.debit 1
-    guard (count.toNat ≥ 2 && len > 0)
+    guard (len > 0)
     let ready ← p.debit (units len)
-    (List.range count.toNat).foldlM (fun v i => action.run ctx (f.enter i) v) ready
+    (List.range (count.toNat + 1)).foldlM (fun v i => action.run ctx (f.enter i) v) ready
   correct f h := by
     simp only [op, execInstr]
     apply Refinement.bind_related (pay h 1)
     rintro p _ ⟨ok, rfl⟩
-    by_cases allowed : count.toNat ≥ 2 && len > 0
+    by_cases allowed : len > 0
     · simp only [guard, allowed, if_true, pure, bind, Option.bind_some, repeatBody]
       exact Refinement.bind_related (pay ok (units len)) (fun _ _ ⟨ok', eq⟩ => eq ▸ visits action f _ ok')
     · simp [guard, allowed, failure]

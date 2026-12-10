@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 /* Scalar subobjects used by the Lean semantics of next_repeat. */
-_Static_assert(_Generic(((Frame *)0)->visits_left, uint8_t: 1, default: 0) &&
+_Static_assert(_Generic(((Frame *)0)->visits_left, uint16_t: 1, default: 0) &&
                _Generic(((Frame *)0)->repeat_len, uint8_t: 1, default: 0) &&
                _Generic(((Frame *)0)->resume, uint32_t: 1, default: 0) &&
                _Generic(((Machine *)0)->ordinal, uint8_t: 1, default: 0) &&
@@ -16,16 +16,16 @@ _Static_assert(MAX_REPEAT == 4, "all supported layout levels must run in check_w
 
 extern uint8_t nondet_byte(void);
 extern uint32_t nondet_u32(void);
-extern uint64_t regscript_add_layout_copies(uint64_t prefix, uint64_t body, uint8_t copies);
+extern uint64_t regscript_add_layout_copies(uint64_t prefix, uint64_t body, uint16_t copies);
 extern size_t nondet_size(void);
 extern WalkState nondet_state(void);
 extern Machine nondet_machine(void);
 extern Layout nondet_layout(void);
 extern uint16_t regscript_next_ordinal(uint8_t count, uint8_t current);
-extern uint8_t regscript_resume_again(uint8_t visits);
-extern uint32_t regscript_resume_pc(uint32_t stop, uint8_t len, uint8_t visits);
-extern uint32_t regscript_resume_limit(uint32_t parent, uint32_t stop, uint8_t visits);
-extern uint8_t regscript_resume_ordinal(uint8_t visits, uint8_t active, uint8_t outer);
+extern uint8_t regscript_resume_again(uint16_t visits);
+extern uint32_t regscript_resume_pc(uint32_t stop, uint8_t len, uint16_t visits);
+extern uint32_t regscript_resume_limit(uint32_t parent, uint32_t stop, uint16_t visits);
+extern uint8_t regscript_resume_ordinal(uint16_t visits, uint8_t active, uint8_t outer);
 
 /* A closed range must resume from the stack without fetching a header. */
 Outcome unexpected_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
@@ -71,16 +71,16 @@ int main(void)
     if (repeat) {
         __CPROVER_assume(end == f.resume && f.repeat_len <= end);
         if (scan) __CPROVER_assume(f.visits_left == 1);
-        else __CPROVER_assume(f.repeat_len && (unsigned)ordinal + f.visits_left <= UINT8_MAX);
+        else __CPROVER_assume(f.repeat_len && (unsigned)ordinal + f.visits_left <= (unsigned)UINT8_MAX + 1);
     }
 
     uint64_t next = layout.next, index = layout.result;
     uint64_t start = layout.repeat_start[j], body = next - start;
-    uint8_t copies = layout.count[j], selected_copy = selected[j];
+    uint8_t copies = layout.last_ordinal[j], selected_copy = selected[j];
     uint32_t target = layout.offset;
     unsigned watched_level = nondet_byte();
     __CPROVER_assume(watched_level < MAX_REPEAT);
-    uint8_t saved_count = layout.count[watched_level], saved_selection = selected[watched_level];
+    uint8_t saved_count = layout.last_ordinal[watched_level], saved_selection = selected[watched_level];
     uint64_t saved_start = layout.repeat_start[watched_level];
     unsigned frame_watch = nondet_byte(), ordinal_watch = nondet_byte();
     __CPROVER_assume(frame_watch < depth && ordinal_watch < MAX_REPEAT);
@@ -95,7 +95,7 @@ int main(void)
     Outcome result = walk_step(&m, program, scan, sites ? &layout : NULL, &s);
     assert(result == WALK_MORE && s.reader.bytes.data == program.data);
     uint16_t following = !scan && repeat ?
-        regscript_next_ordinal((uint8_t)(ordinal + f.visits_left), ordinal) : 256;
+        regscript_next_ordinal((uint8_t)(ordinal + f.visits_left - 1), ordinal) : 256;
     bool revisit = following != 256;
     bool second_arm = !repeat && scan && end < f.resume;
     bool pop = !revisit && !second_arm;
@@ -121,11 +121,11 @@ int main(void)
     assert(after.visits_left == old_frame.visits_left - (repeat && frame_watch == depth - 1));
 
     assert(layout.offset == target && layout.ordinals == selected);
-    assert(layout.count[watched_level] == saved_count && selected[watched_level] == saved_selection &&
+    assert(layout.last_ordinal[watched_level] == saved_count && selected[watched_level] == saved_selection &&
            layout.repeat_start[watched_level] == saved_start);
     if (sites && repeat) {
         bool contains = target >= f.resume - f.repeat_len && target < f.resume;
-        assert(layout.next == regscript_add_layout_copies(start, body, copies));
+        assert(layout.next == regscript_add_layout_copies(start, body, (uint16_t)copies + 1));
         assert(layout.result == (contains ? regscript_add_layout_copies(index, body, selected_copy) : index));
     } else {
         assert(layout.next == next && layout.result == index);

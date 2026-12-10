@@ -69,7 +69,7 @@ last three with `|ANYONECANPAY`.
 ## Control flow
 
 ```text
-REPEAT 35
+REPEAT 34
   SLICE r0 bytes[i] r12 0 1 1
   READ r6 16
   CHAIN stack r6 r0 15 4:16 r11 i

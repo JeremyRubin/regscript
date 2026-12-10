@@ -144,18 +144,18 @@ theorem Windows.next {wire : Bytes} {s t : State} {ctx : Context} {st v : Machin
         | loop count body rest =>
           have start := Window.loopBody safe.current bytes parsed
           have after := Window.loopRest safe.current bytes parsed
-          by_cases room : loops s.frames < 4 ∧ 2 ≤ count.toNat ∧ 0 < body.length
-          · simp only [room.1, room.2.1, room.2.2, decide_true, Bool.and_self, guard, ↓reduceIte,
+          by_cases room : loops s.frames < 4 ∧ 0 < body.length
+          · simp only [room.1, room.2, decide_true, Bool.and_self, guard, ↓reduceIte,
               pure, Option.bind_some] at ran
             cases eq : paid.debit (units body.length) <;> rw [eq] at ran <;> try contradiction
             cases ran
             obtain ⟨inner, outer⟩ := safe.depth.loop bytes parsed
-            have nz : count.toNat ≠ 0 := by omega
+            have nz : count.toNat + 1 ≠ 0 := by omega
             refine ⟨start, ?_, ?_, ⟨outer, fun _ => by simpa using inner, safe.enclosing⟩⟩
             · simp only [List.forall_mem_cons]
               exact ⟨⟨after, fun _ => by simpa using start⟩, safe.saved⟩
             · simpa [loops, nz] using inner
-          · simp [guard, failure, and_assoc, room] at ran
+          · simp [guard, failure, room] at ran
         | branch sel width yes no rest =>
           have left := Window.branchYes safe.current bytes parsed
           have right := Window.branchNo safe.current bytes parsed

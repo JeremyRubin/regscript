@@ -53,18 +53,18 @@ private theorem selected_eq (f : Operand.Fetch σ) (e : Env σ) (sized : Operand
   | none => rfl
   | some h => simp [h.2]
 
-private def repeatPay (count length : UInt8) (w : Charge.Work) : Option Charge.Work := do
-  let (ok, paid) ← Charge.chargeRepeat .word64 count length w
+private def repeatPay (length : UInt8) (w : Charge.Work) : Option Charge.Work := do
+  let (ok, paid) ← Charge.chargeRepeat .word64 length w
   if ok then return paid else none
 
-private theorem repeatPay_eq (count length : UInt8) (w : Charge.Work) :
-    repeatPay count length w = if 2 ≤ count.toNat ∧ 0 < length.toNat
+private theorem repeatPay_eq (length : UInt8) (w : Charge.Work) :
+    repeatPay length w = if 0 < length.toNat
       then PolicyExec.pay (units length.toNat) w else none := by
   unfold repeatPay PolicyExec.pay
   rw [Charge.repeat_eq, CControl.charge_correct, Charge.debit_eq]
   have bound := length.toNat_lt
   have small : units length.toNat ≠ 65535 := by simp [units]; omega
-  by_cases ok : 2 ≤ count.toNat ∧ 0 < length.toNat
+  by_cases ok : 0 < length.toNat
   · simp [ok, small]
   · simp [ok]
 
@@ -87,7 +87,7 @@ def control (fetch : Operand.Fetch σ) (e : Env σ) (c : Step.State (MixedExec.S
       enterBranch c (c.pos.toNat + width) yes no takeYes
     | .loop count length => do
       guard (c.loops.toNat < cEnumValue! "MAX_REPEAT")
-      let paid ← repeatPay count length c.payload.work
+      let paid ← repeatPay length c.payload.work
       enterRepeat {c with payload.work := paid} (c.pos.toNat + 3) count length
 
 
@@ -107,11 +107,11 @@ def FrameControl.proceed (fr : FrameControl) (s : Native.Execute.State) (paid : 
     | [] => return (⟨split, stop, fs, s.ordinals⟩, paid)
     | _ => none
   | .loop count len =>
-    guard (loops s.frames < 4 && count.toNat ≥ 2 && len.toNat > 0)
+    guard (loops s.frames < 4 && len.toNat > 0)
     let next ← paid.debit (units len.toNat)
     let start := s.pc + 3
     let stop := start + len.toNat
-    return (⟨start, stop, ⟨s.limit, stop, s.ordinals.headD 0, len.toNat, count.toNat⟩ :: s.frames,
+    return (⟨start, stop, ⟨s.limit, stop, s.ordinals.headD 0, len.toNat, count.toNat + 1⟩ :: s.frames,
       0 :: s.ordinals⟩, next)
 
 def FrameControl.fits (s : Native.Execute.State) : FrameControl → Prop
@@ -159,21 +159,20 @@ theorem control_eq (fetch : Operand.Fetch σ) (e : Env σ) (sized : Operand.Size
   | loop count len =>
     simp only [control, FrameControl.proceed, loopCount, repeatPay_eq]
     by_cases room : loops s.frames < 4
-    · by_cases ok : 2 ≤ count.toNat ∧ 0 < len.toNat
-      · simp only [room, ok.1, ok.2, decide_true, Bool.and_self, guard, ↓reduceIte, pure,
+    · by_cases ok : 0 < len.toNat
+      · simp only [room, ok, decide_true, Bool.and_self, guard, ↓reduceIte, pure,
           bind, Option.bind_some]
         have eq := PolicyExec.pay_eq e c.payload (units len.toNat) good small
         apply PolicyExec.relBind eq
         intro w vm paid
         let d : Step.State (MixedExec.State σ) := {c with payload.work := w}
         have drep : Rep d s := rep.payload _
-        have live : count ≠ 0 := by intro h; simp [h] at ok
-        obtain ⟨next, call, payload, represented⟩ := enterRepeat_rep drep (s.pc + 3) count len room live fits narrow
+        obtain ⟨next, call, payload, represented⟩ := enterRepeat_rep drep (s.pc + 3) count len room fits narrow
         rw [← pos]
         change Option.Rel _ (enterRepeat d _ _ _) _
         rw [call]
         exact .some ⟨represented, payload ▸ paid.1, by rw [payload]; exact paid.2⟩
-      · have bad : ¬ (2 ≤ count.toNat ∧ 0 < len.toNat) := ok
+      · have bad : ¬ (0 < len.toNat) := ok
         simp [room, bad, guard, failure]
     · simp [room, guard, failure]
 

@@ -14,10 +14,10 @@ program, control block, framing and any annex.
 
 | Upper Winternitz profile | Program | Signature | Annex payload | Signed witness | Work used | SHA-256 blocks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Radix 64, three height-11 layers | 685 B | 2,562 B | 1,411 B | 4,702 B | 4,241 | 1,660 |
-| Radix 16, three height-11 layers | 681 B | 3,042 B | 0 B | 3,764 B | 3,765 | 895 |
-| Radix 16, heights 17 and 16, earlier verifier | 696 B | 2,526 B | 0 B | 3,263 B | 3,283 | 773 |
-| RING draft, heights 17 and 16 | 589 B | 2,526 B | 0 B | **3,156 B** | 3,137 | 773 |
+| Radix 64, three height-11 layers | 685 B | 2,562 B | 1,411 B | 4,702 B | 4,239 | 1,660 |
+| Radix 16, three height-11 layers | 681 B | 3,042 B | 0 B | 3,764 B | 3,769 | 895 |
+| Radix 16, heights 17 and 16, earlier verifier | 696 B | 2,526 B | 0 B | 3,263 B | 3,282 | 773 |
+| RING draft, heights 17 and 16 | 589 B | 2,526 B | 0 B | **3,156 B** | 3,133 | 773 |
 
 ### Three Winternitz layers
 
@@ -39,9 +39,9 @@ node at each of the 44 steps. Only two charges depend on the route.
 Wrapping an index modulo 16,381 costs one extra instruction per step.
 A parent index of zero serializes to the empty ScriptNum, shortening
 the parent hash preimage to 55 bytes and saving one SHA-256 block.
-The signed radix-16 example wraps 18 times and visits no zero-index
+The signed radix-16 example wraps 22 times and visits no zero-index
 parent. At most 44 steps can wrap, so every route costs at most
-`3,765 − 18 + 44 = 3,791` units, leaving at least **544 units**
+`3,769 − 22 + 44 = 3,791` units, leaving at least **544 units**
 without an annex.
 
 ### Two Winternitz layers
@@ -53,12 +53,12 @@ signature bytes (32 chain states and a four-byte counter). All
 exactly `2 × (32 × 15 − 320) = 320` upper chain rounds. The expected
 counter search is about 7,667 trials per layer.
 
-The earlier two-layer example wraps 20 times and visits no zero-index
-parent. Its upper bound is `3,283 − 20 + 44 = 3,307` work units.
+The earlier two-layer example wraps 19 times and visits no zero-index
+parent. Its upper bound is `3,282 − 19 + 44 = 3,307` work units.
 The draft generates the 25 base-five digit pairs with two loops,
 combines fixed-width fields directly and uses the existing chain
-and index checks. Its signed route wraps 23 times and visits no
-zero-index parent. The upper bound is `3,137 − 23 + 44 = 3,158`
+and index checks. Its signed route wraps 19 times and visits no
+zero-index parent. The upper bound is `3,133 − 19 + 44 = 3,158`
 of the 3,727 units funded by the witness. Starting at node 16,380 and always taking
 the left child keeps the parent at 16,380. Every sibling calculation
 wraps, and every parent hash uses two compression blocks.
@@ -130,7 +130,7 @@ examples below follow different routes.
 | Measured spend | Program bytes | Argument bytes | Witness before annex | Funded witness | Work | SHA-256 blocks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Historical prototype, runtime doubling (original framing) | 579 | 2,562 | 3,190 | 5,181 | 4,587 | 1,660 |
-| Precomputed offsets, revised walk and decoder | 685 | 2,562 | 3,288 | 4,702 | 4,241 | 1,660 |
+| Precomputed offsets, revised walk and decoder | 685 | 2,562 | 3,288 | 4,702 | 4,239 | 1,660 |
 
 The second spend includes a 1,411-byte annex and finishes with 1,032 work
 units available. Replay the published vector with
@@ -152,7 +152,7 @@ and other operations.
 | Vector traversal rule | Four register selectors | Work for the radix-64 reference spend |
 | --- | ---: | ---: |
 | Earlier per-selector rule, `U(q) + sum(U(k_i))` | 1 + 4 = 5 | 4,729 |
-| Current draft, `U(q) + U(m)` per instruction | 1 + 1 = 2 | 4,241 |
+| Current draft, `U(q) + U(m)` per instruction | 1 + 1 = 2 | 4,239 |
 | Keep the rounded selector fee and charge exact eighths for pieces, `U(q) + m/8` | 1 + ½ = 1½ | 4,087¾ |
 | Charge exact eighths for selectors and pieces, `(q + m)/8` | ½ + ½ = 1 | 3,932⅝ |
 

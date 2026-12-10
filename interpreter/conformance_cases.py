@@ -27,6 +27,13 @@ class InstructionCases(unittest.TestCase):
         # one twice: at the end of the inner loop and at the end of its IF.
         run_program(loop + expected(1, bytes((0, 0, 0, 1, 2, 1, 1))))
 
+    def test_repeat_last_ordinal(self):
+        for last in (0, 1, 255):
+            with self.subTest(last=last):
+                # READ r0 1; VERIFY_EQUAL r0 i
+                code = bytes([0x50, last, 4, 0, 1, 0xc0, 0x30])
+                run_program(code, bytes(range(last + 1)))
+
     def test_policy_values_and_register_aliases(self):
         for op, arity in VALUE_ARITY.items():
             for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81")):

@@ -43,7 +43,7 @@ theorem hypertree_exec (ctx : Context) (frame : ExecFrame)
     (padWidth : pad.length = 64) (sigWidth : sig.length = 7856) (nodeWidth : node.length = 16)
     (treeBound : tree < 2^54) (leafBound : leaf < 512)
     (state : LayerState pad root sig 183 tree leaf node s)
-    (run : execInstr {ctx with sha256 := Hash.sha256} frame (.loop 7 77 layerBody) s = some t) :
+    (run : execInstr {ctx with sha256 := Hash.sha256} frame (.loop 6 77 layerBody) s = some t) :
     t.registers 5 = root ∧ t.registers 13 = hypertreeRoot pad node sig tree leaf := by
   simp only [execInstr, bind, Option.bind_eq_some_iff, repeatBody, List.range_eq_range'] at run
   obtain ⟨paid, charge, _, _, start, charge', steps⟩ := run

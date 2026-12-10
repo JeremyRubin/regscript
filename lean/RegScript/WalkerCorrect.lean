@@ -113,7 +113,7 @@ theorem run_range_eq (ctx : Context) (wire : Bytes) (root : List Instr)
               | none => rfl
               | some paid =>
                 simp only [bind, Option.bind_some]
-                by_cases valid : count.toNat ≥ 2 && body.length > 0
+                by_cases valid : body.length > 0
                 · cases copy : paid.debit (units body.length) with
                   | none => simp only [valid, guard, if_true, pure, Option.bind_some, Option.bind_none]
                   | some ready =>

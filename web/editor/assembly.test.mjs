@@ -51,7 +51,7 @@ test("accidental success markers and malformed assembly get source line diagnost
         ["READ r15 4", 1], ["VERIFY r0 r1", 1], ["VERIFY_EQUAL stack z0", 1],
         ["READ r0 5\nSHA256 r1 r0", 2], ["CONST r0 0xf", 1],
         ["LOADCURVE 2", 1], ["TIMELOCK RESERVED1 b0", 1], ["MOVE r0 i", 1],
-        ["REPEAT 0\nEND", 1], ["IF r0\nRAW 0x00", 1],
+        ["REPEAT 256\nEND", 1], ["IF r0\nRAW 0x00", 1],
         ["IF b1\nELSE\nELSE\nEND", 3], ["REPEAT 2\nEND", 2]
     ]) assert.throws(() => assemble(source), e => e instanceof AssemblyError && e.line === line, source);
     assert.throws(() => decode("b0"), /Truncated/);
@@ -74,6 +74,14 @@ test("byte offsets map to original source lines through both arms and counted lo
     for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
         assert.equal(sourceLineAt(invalid), null);
     assert.equal(assembleWithMap("# empty\nRAW 0x").sourceLineAt(0), null);
+});
+
+test("REPEAT stores the last ordinal", () => {
+    for (const [last, byte] of [[0, "00"], [1, "01"], [255, "ff"]]) {
+        const source = `REPEAT ${last}\n  READ r0 1\nEND`;
+        assert.equal(encode(source), `50${byte}020001`);
+        assert.equal(decode(encode(source)), source);
+    }
 });
 
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {

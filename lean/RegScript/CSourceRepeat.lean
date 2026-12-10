@@ -16,7 +16,7 @@ private def Field.spelling : Field → String
   | .ordinal => "*ordinal" | .machineOrdinal => "m->ordinal" | .cursor => "r->pos"
 
 inductive Scalar where
-  | byte (value : UInt8) | word (value : UInt32) | size (value : UInt64)
+  | byte (value : UInt8) | half (value : UInt16) | word (value : UInt32) | size (value : UInt64)
   deriving DecidableEq
 
 abbrev Heap := Nat → Option Scalar
@@ -33,7 +33,7 @@ private theorem get_put (p : Locations) (h : Heap) (w q : Field) (v : Scalar) :
   simp [put, p.disjoint.eq_iff]
 
 structure Values where
-  visits : UInt8
+  visits : UInt16
   length : UInt8
   stop : UInt32
   ordinal : UInt8
@@ -41,7 +41,7 @@ structure Values where
   cursor : UInt64
 
 def Values.field (v : Values) : Field → Scalar
-  | .visits => .byte v.visits | .length => .byte v.length | .stop => .word v.stop
+  | .visits => .half v.visits | .length => .byte v.length | .stop => .word v.stop
   | .ordinal => .byte v.ordinal | .machineOrdinal => .byte v.machineOrdinal
   | .cursor => .size v.cursor
 
@@ -79,8 +79,8 @@ private def imported : Body (cFunction! "next_repeat") :=
 private def run (p : Locations) : List Stmt → Heap → Option (Bool × Heap)
   | [], _ => none
   | .returnIfPredecZero f b :: rest, h => do
-    let .byte n ← h (p.addr f) | none
-    let next := put p h f (.byte (n - 1))
+    let .half n ← h (p.addr f) | none
+    let next := put p h f (.half (n - 1))
     if n - 1 = 0 then return (b, next) else run p rest next
   | .assignPreinc dst src :: rest, h => do
     let .byte n ← h (p.addr src) | none
@@ -99,15 +99,15 @@ def call (p : Locations) (h : Heap) := run p imported.code h
 
 /-- The last visit reads only the frame count. In scan mode the ordinal
 slot may be uninitialized because enter_repeat did not write it. -/
-theorem call_last (p : Locations) (h : Heap) (one : h (p.addr .visits) = some (.byte 1)) :
-    call p h = some (false, put p h .visits (.byte 0)) := by
+theorem call_last (p : Locations) (h : Heap) (one : h (p.addr .visits) = some (.half 1)) :
+    call p h = some (false, put p h .visits (.half 0)) := by
   simp [call, imported, run, one]
 
 /-- Complete heap after the decremented frame is tested. The final visit
 writes only the visit count; another visit updates both ordinal locations
 and rewinds the cursor. Cells outside these writes retain their old values. -/
 def afterCall (p : Locations) (h : Heap) (v : Values) : Heap :=
-  let counted := put p h .visits (.byte (v.visits - 1))
+  let counted := put p h .visits (.half (v.visits - 1))
   if again v.visits then
     let o := Scalar.byte (v.ordinal + 1)
     put p (put p (put p counted .ordinal o) .machineOrdinal o) .cursor
@@ -119,10 +119,15 @@ repeat decision and produces precisely the stated writes to the heap. -/
 theorem call_eq (p : Locations) (h : Heap) (v : Values) (live : Live p h v)
     (active : v.visits ≠ 0) :
     call p h = some (again v.visits, afterCall p h v) := by
-  have cases8 : ∀ i : Fin 256, i.val.toUInt8 ≠ 0 →
-      (i.val.toUInt8 - 1 = 0 ↔ again i.val.toUInt8 = false) := by decide +kernel
+  have nz : v.visits.toNat ≠ 0 := fun h => active (UInt16.toNat_inj.mp h)
+  have le : (1 : UInt16) ≤ v.visits := UInt16.le_iff_toNat_le.mpr (by
+    change 1 ≤ v.visits.toNat
+    omega)
   have dec : v.visits - 1 = 0 ↔ again v.visits = false := by
-    simpa using cases8 ⟨_, v.visits.toNat_lt⟩ (by simpa using active)
+    simp only [← UInt16.toNat_inj (a := v.visits - 1) (b := 0),
+      UInt16.toNat_sub_of_le _ _ le, UInt16.reduceToNat, again, decide_eq_false_iff_not,
+      UInt16.lt_iff_toNat_lt]
+    omega
   unfold Live at live
   simp only [call, imported, run, bind, get_put]
   cases more : again v.visits with
@@ -133,7 +138,7 @@ theorem call_eq (p : Locations) (h : Heap) (v : Values) (live : Live p h v)
 
 private def continuedState (p : Locations) (heap : Heap) (f : FrameWords)
     (rest : List Native.Execute.Saved) (ids : Bytes) : Option Native.Execute.State := do
-  let .byte visits ← heap (p.addr .visits) | none
+  let .half visits ← heap (p.addr .visits) | none
   let .byte i ← heap (p.addr .ordinal) | none
   let .size pc ← heap (p.addr .cursor) | none
   return ⟨pc.toNat, f.resume.toNat, {f with visits}.view :: rest, (i :: ids.tail).map UInt8.toNat⟩
@@ -153,7 +158,7 @@ theorem revisit_executionStep (ctx : VM.Context) (wire : Bytes) (st : VM.Machine
       Native.Execute.executionStep ctx wire
         (⟨endPos.toNat, endPos.toNat, f.view :: rest, ids.map UInt8.toNat⟩, st) := by
   have liveFrame : f.visits ≠ 0 := by intro eq; simp [eq] at revisit
-  have again' : again f.visits = true := by simpa [again, UInt8.lt_iff_toNat_lt] using revisit
+  have again' : again f.visits = true := by simpa [again, UInt16.lt_iff_toNat_lt] using revisit
   rw [call_eq p heap _ live liveFrame,
     executionStep_resume ctx wire endPos.toNat st f rest ids (fun _ => fits) (by omega)]
   simp [again', afterCall, guard, continuedState, get_put, nextState, nextLimit, machineOrdinal]

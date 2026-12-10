@@ -146,7 +146,7 @@ The [reference demo](demo/p2mr_hybrid_signatures.py) and
 [tests](demo/test_p2mr_hybrid_signatures.py) construct both scripts and
 verify alternative witnesses for the same transaction spending the same
 output. Its scriptPubKey is
-`52202337074b30ba6d9f41056019316293e920f6740e1b1113cbac11f40a38564603`.
+`5220b3a77b9b8ca10497492b35378f02a65d85323decc1562eeae6b1a5a69f98169f`.
 The control block for either leaf discloses its sibling's hash, so the
 33-byte proof already included in each measurement covers both choices.
 [Signed spend vectors](demo/vectors/p2mr_hybrid_spend.json)
@@ -154,7 +154,7 @@ The control block for either leaf discloses its sibling's hash, so the
 | Path | Script bytes | Signature bytes | Witness bytes, no annex | Work units in vector | Work units available |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Compact one-time Winternitz | 93 | 432 | 580 | 592 | 2,976 |
-| Pure SLH-DSA-SHA2-128s | 199 | 7,856 | 8,222 | 6,039 | 33,544 |
+| Pure SLH-DSA-SHA2-128s | 199 | 7,856 | 8,222 | 5,971 | 33,544 |
 
 The 8,222-byte FIPS witness supplies 33,544 units without an annex,
 covering the 7,701-unit upper bound. The recorded FIPS signature takes

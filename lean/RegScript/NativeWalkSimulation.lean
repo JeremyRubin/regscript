@@ -25,11 +25,11 @@ private def dispatch (ctx : Context) (wire : Bytes) (s : State) (st : Machine)
           s.ordinals s.pc header args paid
         more {s with pc := s.pc + 1 + args.length} next
       | some (.loop count body _) =>
-        guard (loops s.frames < 4 && count.toNat ≥ 2 && body.length > 0)
+        guard (loops s.frames < 4 && body.length > 0)
         let ready ← paid.debit (units body.length)
         let start := s.pc + 3
         let stop := start + body.length
-        let f : Saved := ⟨s.limit, stop, s.ordinals.headD 0, body.length, count.toNat⟩
+        let f : Saved := ⟨s.limit, stop, s.ordinals.headD 0, body.length, count.toNat + 1⟩
         more ⟨start, stop, f :: s.frames, 0 :: s.ordinals⟩ ready
       | some (.branch sel size yes no _) =>
         guard (ifs s.frames < 32)
@@ -133,7 +133,7 @@ theorem executionStep_terminates (ctx : Context) (wire : Bytes) (s : State) (st 
           | some next => exact op args rest frameEq next
         | loop count body rest =>
           simp only
-          cases (guard (loops s.frames < 4 && count.toNat ≥ 2 && body.length > 0) : Option Unit) with
+          cases (guard (loops s.frames < 4 && body.length > 0) : Option Unit) with
           | none => rfl
           | some passed =>
             simp only [Option.bind_some]

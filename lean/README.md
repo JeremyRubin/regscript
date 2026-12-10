@@ -217,7 +217,7 @@ the active ordinals of nested loops.
 [Preflight](RegScript/Preflight.lean) · [Execution proof](RegScript/WalkerCorrect.lean) · [Site lookup](RegScript/WireLayout.lean)
 
 For a spending example, the seven bytes `50 02 04 00 01 c0 30` encode
-`REPEAT 2 { READ r0 1; VERIFY_EQUAL r0 i }`. Each iteration consumes one
+`REPEAT 1 { READ r0 1; VERIFY_EQUAL r0 i }`. Each iteration consumes one
 witness byte and checks it against the current ordinal. The two dispatches
 and one comparison cost three units per visit. Entering the loop costs two.
 For the depth-one control block used in the native ordinal check, the

@@ -273,7 +273,7 @@ console.log(`Delegation verified the signed transaction, ${mutations.size} mutat
 function debug(program, stream, step) {
   return runner.debug({program: hex(program), stream: hex(stream)}, step);
 }
-const loop = "5002020f01b01911b00000b01a";
+const loop = "5001020f01b01911b00000b01a";
 const start = debug(loop, "abcd", 0);
 assert.equal(start.state, "paused");
 assert.equal(start.offset, 0);

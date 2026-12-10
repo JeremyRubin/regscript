@@ -10,24 +10,24 @@ structure FrameWords where
   resume : UInt32
   outer : UInt8
   len : UInt8
-  visits : UInt8
+  visits : UInt16
 
 def FrameWords.view (f : FrameWords) : Saved :=
   ⟨f.parentEnd.toNat, f.resume.toNat, f.outer.toNat, f.len.toNat, f.visits.toNat⟩
 
 @[export regscript_resume_again]
-def again (visits : UInt8) : Bool := visits > 1
+def again (visits : UInt16) : Bool := visits > 1
 
 @[export regscript_resume_pc]
-def nextPC (stop : UInt32) (len visits : UInt8) : UInt32 :=
+def nextPC (stop : UInt32) (len : UInt8) (visits : UInt16) : UInt32 :=
   if again visits then stop - len.toUInt32 else stop
 
 @[export regscript_resume_limit]
-def nextLimit (parent stop : UInt32) (visits : UInt8) : UInt32 :=
+def nextLimit (parent stop : UInt32) (visits : UInt16) : UInt32 :=
   if again visits then stop else parent
 
 @[export regscript_resume_ordinal]
-def machineOrdinal (visits active outer : UInt8) : UInt8 :=
+def machineOrdinal (visits : UInt16) (active outer : UInt8) : UInt8 :=
   if again visits then active + 1 else if visits == 1 then outer else active
 
 /-- The remaining frames are untouched. The active ordinal array is listed
@@ -48,12 +48,12 @@ theorem nextState_eq (f : FrameWords) (rest : List Saved) (ids : Bytes) (endPos 
     nextState f rest ids = resume ⟨endPos, endPos, f.view :: rest, ids.map UInt8.toNat⟩ f.view rest := by
   cases hv : f.visits.toNat with
   | zero =>
-    have h : f.visits = 0 := UInt8.toNat_inj.mp hv
+    have h : f.visits = 0 := UInt16.toNat_inj.mp hv
     simp [nextState, nextPC, nextLimit, again, FrameWords.view, resume, h]
   | succ n =>
     cases n with
     | zero =>
-      have h : f.visits = 1 := UInt8.toNat_inj.mp hv
+      have h : f.visits = 1 := UInt16.toNat_inj.mp hv
       cases ids with
       | nil => simp [nextState, nextPC, nextLimit, again, FrameWords.view, resume, restore, h]
       | cons x xs =>
@@ -63,10 +63,10 @@ theorem nextState_eq (f : FrameWords) (rest : List Saved) (ids : Bytes) (endPos 
           have same : y = f.outer := outer hv y (by simp)
           simp [nextState, nextPC, nextLimit, again, FrameWords.view, resume, restore, h, same]
     | succ n =>
-      have live : again f.visits = true := by simp [again, UInt8.lt_iff_toNat_lt, hv]
+      have live : again f.visits = true := by simp [again, UInt16.lt_iff_toNat_lt, hv]
       have len := fits (by omega)
-      have v : (1 : UInt8) ≤ f.visits := by simp [UInt8.le_iff_toNat_le, hv]
-      have rem := UInt8.toNat_sub_of_le f.visits 1 v
+      have v : (1 : UInt16) ≤ f.visits := by simp [UInt16.le_iff_toNat_le, hv]
+      have rem := UInt16.toNat_sub_of_le f.visits 1 v
       cases ids <;> simp [nextState, nextPC, nextLimit, live, machineOrdinal,
         FrameWords.view, resume, hv, UInt32.toNat_sub_of_le _ _ len, rem, UInt8.toNat_add]
 

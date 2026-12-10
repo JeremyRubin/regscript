@@ -127,14 +127,14 @@ root, and folds a nine-level SHA256 directory path with the existing
 serial `PATH`. The complete 239-byte Script for the signed vector is:
 
 ```text
-024003401120020203c1ff202d1c270d6ea42834a251192d2f09badbdbbfa519
-0a5c78cacab1877af957e3c734820010100610d700112003060307181e040604
-01243908aa36083a08e709046b05021009130a500e103c48000c024c300c0c04
-7f0b0c8c6fff1d1007021009140a288d50064d6b06023009100a239c0d000420
-a00c0f0290000404036c020c0050230f30cc0001010610ef06000f6f020b301d
+024003401120020203c1ff20ced759e99597edadb1f9f5046b08f77fd2bc6e76
+81a4a2b0df3cecff3c6ed5dc34820010100610d700112003060307181e040604
+01243908aa36083a08e709046b05021009130a500d103c48000c024c300c0c04
+7f0b0c8c6fff1d1007021009140a288d50054d6b06023009100a239c0d000420
+a00c0f0290000404036c020c0050220f30cc0001010610ef06000f6f020b301d
 1007023009110a28a26b0502300912247d0b0a096f0d3a093709043909003708
-1d2003100a0d7d110a097f0dcdff206a408ae05c7d7d43243f1446c55b9e20cc
-4dca88af5369c4c42b6c6e635d1f06
+1d2003100a0d7d110a097f0dcdff2075e4b85d7277b43358f25f48e8ee39262e
+8a6d86f7b294c8c55c309b3a4d20bf
 ```
 
 ## Security Considerations
@@ -244,11 +244,10 @@ For the directory template, let `R` count WOTS+ rounds in the six
 lower layers and `A` count chains with at least one round. The scalar
 verifier charges `3,473 + R + A` work units. At most 3,060 rounds
 and 210 active chains cost 6,743 units. The 7,846-byte witness
-supplies 8,417 units, leaving at least 1,674 units without an annex.
+supplies 32,040 units, leaving at least 25,297 units without an annex.
 
-The signed vector opens subtree 67 and commits to the 5,074-byte annex
-chosen under an earlier tariff. Its witness occupies 12,923 bytes.
-Verification costs `3,473 + 1,710 + 192 = 5,375` units.
+The signed vector opens subtree 156 and uses no annex.
+Verification costs `3,473 + 1,545 + 198 = 5,216` units.
 The test verifies the standard expansion, all 512 enrollment
 certificates, and rejection of corrupted lower-layer and directory
 openings. The demo replays the signed vector by default. The

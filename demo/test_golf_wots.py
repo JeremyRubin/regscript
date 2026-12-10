@@ -78,10 +78,10 @@ class GolfWotsTests(unittest.TestCase):
         digest = tx.context.digest(code, 0xffffffff)
 
         # This recorded candidate has the required sum and exactly the funded round count.
-        randomizer = (13870).to_bytes(16, "big")
+        randomizer = (1143).to_bytes(16, "big")
         challenge = sha256(digest + randomizer).digest()[:16].hex()
         digits = [int(nibble, 16) for nibble in challenge[:29]]
-        self.assertEqual((sum(digits), challenge[29:]), (295, "6dd"))
+        self.assertEqual((sum(digits), challenge[29:]), (295, "d32"))
         states = [chain(seed, i, x, 0, d) for i, (x, d) in enumerate(zip(secrets, digits))]
         signature = randomizer + b"".join(states)
         self.assertFalse(wots.verify(seed, commitment, digest, signature))
@@ -122,8 +122,8 @@ class GolfWotsTests(unittest.TestCase):
 
     def test_full_sum_nonzero_suffix_fits_without_padding(self):
         profile = wots.FULL_SUM_28
-        for label, annex, counter, tail_sum in ((b"bare", None, 527, 42),
-                                                (b"funded", b"\x50" + bytes(120), 41, 23)):
+        for label, annex, counter, tail_sum in ((b"bare", None, 10368, 42),
+                                                (b"funded", b"\x50" + bytes(120), 13677, 23)):
             with self.subTest(label=label):
                 # These disposable keys sign separate transactions with their own annex.
                 seed = sha256(b"golf test seed " + label).digest()[:16]

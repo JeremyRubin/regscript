@@ -13,10 +13,10 @@ abbrev Decoder := UInt8 → Bytes → Option Wire.Frame
 abbrev AtomStep := List Nat → Nat → UInt8 → Bytes → Machine → Option Machine
 
 /-- Only used by the termination proof. One header can schedule a continuation
-and at most 255 visits to a body at a strictly smaller parse depth. -/
+and at most 256 visits to a body at a strictly smaller parse depth. -/
 private def weight : Nat → Nat
   | 0 => 1
-  | n+1 => 257 * (weight n + 1)
+  | n+1 => 258 * (weight n + 1)
 
 private def pending : List Task → Nat
   | [] => 0
@@ -49,10 +49,10 @@ def run (decode : Decoder) (step : AtomStep) (tasks : List Task) (st : Machine) 
       | [] => run decode step (.range f noOff ords no :: resume :: ts) paid
       | _ => none
     | .loop count body rest =>
-      guard (count.toNat ≥ 2 && body.length > 0)
+      guard (body.length > 0)
       let ready ← paid.debit (units body.length)
       let start := off + 3
-      run decode step (.visits f start ords body 0 count.toNat ::
+      run decode step (.visits f start ords body 0 (count.toNat + 1) ::
         .range f (start + body.length) ords rest :: ts) ready
   | .visits _ _ _ _ _ 0 :: ts => run decode step ts st
   | .visits f off outer body i (n+1) :: ts =>

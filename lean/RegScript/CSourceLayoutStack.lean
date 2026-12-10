@@ -16,7 +16,7 @@ inductive Stack (scratch : Driver.Scratch) (layout : Step.Layout) :
       (frame : i.val = fs.length) (index : j.val = Scan.loops fs) (word : ScanStack.Frame)
       (slot : scratch.frames i = some word) (len : word.len.toNat = r.length)
       (start : layout.start j = some r.base) (n : UInt8) (count : layout.count j = some n)
-      (copies : n.toNat = r.copies) (bounded : word.len.toUInt32 ≤ word.resume)
+      (copies : n.toNat + 1 = r.copies) (bounded : word.len.toUInt32 ≤ word.resume)
       (tail : Stack scratch layout fs rs) :
       Stack scratch layout (⟨true,stop,parent⟩ :: fs) (r :: rs)
 

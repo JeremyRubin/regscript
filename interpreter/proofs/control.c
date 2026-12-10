@@ -3,7 +3,7 @@
 #include <assert.h>
 
 extern uint8_t regscript_branch_choice(uint16_t, uint8_t);
-extern uint16_t regscript_repeat_charge(uint8_t, uint8_t);
+extern uint16_t regscript_repeat_charge(uint8_t);
 extern uint16_t regscript_next_ordinal(uint8_t, uint8_t);
 extern Machine nondet_machine(void);
 extern uint64_t nondet_size(void);
@@ -60,8 +60,8 @@ int main(void)
         uint8_t count = nondet_u8(), len = nondet_u8(), ord = nondet_u8();
         uint8_t saved = m.ordinal, saved_ord = ord;
         __CPROVER_assume(len <= end - pos);
-        uint16_t charge = regscript_repeat_charge(count, len);
-        bool ok = scan || charge_repeat(&m, count, len);
+        uint16_t charge = regscript_repeat_charge(len);
+        bool ok = scan || charge_repeat(&m, len);
         if (ok) enter_repeat(&m, &r, &f, &ord, count, len, scan);
         assert(ok == (scan || (charge != UINT16_MAX && charge <= balance)));
         if (!ok || scan || (!FRAME_FIELD(frame, in_loop) && !FRAME_FIELD(frame, ordinal)))
@@ -71,20 +71,20 @@ int main(void)
         if (ok) {
             assert(f.parent_end == end && f.resume == pos + len && r.pos == pos);
             assert(f.repeat_len == len && f.outer_ordinal == saved && r.bytes.len == f.resume);
-            assert(f.visits_left == (scan ? 1 : count));
+            assert(f.visits_left == (scan ? 1 : (unsigned)count + 1));
             assert(scan || (m.in_loop && m.ordinal == 0 && ord == 0));
             assert(m.result.remaining == balance - (scan ? 0 : charge));
             assert(m.result.spent == spent + (scan ? 0 : charge));
         }
     } else {
         uint8_t count = nondet_u8(), current = nondet_u8(), len = nondet_u8();
-        __CPROVER_assume(count >= 2 && current < count && len <= end);
-        f = (Frame){.visits_left = count - current, .resume = end, .repeat_len = len};
+        __CPROVER_assume(current <= count && len <= end);
+        f = (Frame){.visits_left = (unsigned)count + 1 - current, .resume = end, .repeat_len = len};
         uint8_t ordinal = current;
         bool again = next_repeat(&f, &ordinal, &m, &r);
         uint16_t expected = regscript_next_ordinal(count, current);
         assert(again == (expected != 256));
-        assert(f.visits_left == count - current - 1);
+        assert(f.visits_left == count - current);
         if (!again || !FRAME_FIELD(frame, ordinal)) check_machine(frame);
         assert(m.result.remaining == balance && m.result.spent == spent);
         if (again) {

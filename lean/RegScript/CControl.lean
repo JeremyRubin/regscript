@@ -30,33 +30,32 @@ theorem branch_step (ctx : Context) (f : ExecFrame) (st paid : Machine)
       simp [execInstr, debit, source, choice, h0, h1]
 
 @[export regscript_repeat_charge]
-def repeatCharge (count len : UInt8) : UInt16 :=
-  if count < 2 || len == 0 then 65535 else (len.toUInt16 + 7) / 8
+def repeatCharge (len : UInt8) : UInt16 :=
+  if len == 0 then 65535 else (len.toUInt16 + 7) / 8
 
-theorem charge_correct (count len : UInt8) :
-    (repeatCharge count len).toNat =
-      if 2 ≤ count.toNat ∧ 0 < len.toNat then units len.toNat else 65535 := by
+theorem charge_correct (len : UInt8) :
+    (repeatCharge len).toNat =
+      if 0 < len.toNat then units len.toNat else 65535 := by
   have bound := len.toNat_lt
   have add : len.toNat + 7 < 2^16 := by omega
-  by_cases c : count < 2 <;> by_cases e : len = 0 <;>
-    simp [repeatCharge, c, e, units, UInt16.toNat_add, Nat.mod_eq_of_lt add] <;>
-    have hc := count.toNat_lt <;> simp [UInt8.lt_iff_toNat_lt] at c <;>
+  by_cases e : len = 0 <;>
+    simp [repeatCharge, e, units, UInt16.toNat_add, Nat.mod_eq_of_lt add] <;>
     simp [← UInt8.toNat_inj] at e <;> omega
 
 @[export regscript_next_ordinal]
-def nextOrdinal (count current : UInt8) : UInt16 :=
+def nextOrdinal (lastOrdinal current : UInt8) : UInt16 :=
   let n := current.toUInt16 + 1
-  if n < count.toUInt16 then n else 256
+  if current < lastOrdinal then n else 256
 
 theorem next_correct (count current : UInt8) :
-    (List.range count.toNat)[current.toNat + 1]? =
+    (List.range (count.toNat + 1))[current.toNat + 1]? =
       if nextOrdinal count current = 256 then none else some (nextOrdinal count current).toNat := by
   have bound := current.toNat_lt
   have add : (current.toUInt16 + 1).toNat = current.toNat + 1 := by
     simp [UInt16.toNat_add, Nat.mod_eq_of_lt (show current.toNat + 1 < 2^16 by omega)]
-  have cmp : current.toUInt16 + 1 < count.toUInt16 ↔ current.toNat + 1 < count.toNat := by
-    rw [UInt16.lt_iff_toNat_lt, add]; rfl
-  by_cases h : current.toNat + 1 < count.toNat
+  have cmp : current < count ↔ current.toNat + 1 < count.toNat + 1 := by
+    rw [UInt8.lt_iff_toNat_lt]; omega
+  by_cases h : current.toNat + 1 < count.toNat + 1
   · have ne : current.toUInt16 + 1 ≠ 256 := by
       have := count.toNat_lt
       intro eq
