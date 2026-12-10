@@ -7,6 +7,7 @@ inductive Phase where
   | literals (pending total matchCode : Nat) (first : Bool)
   | match (pending distance : Nat)
   | done
+  deriving DecidableEq
 
 /-- The unread input and the remaining sequence and output allowances.
 History is newest first. Ring placement is handled by a separate relation. -/
@@ -338,6 +339,241 @@ theorem returns (chooseSpace : State → Nat) (positive : ∀ s, 0 < chooseSpace
       have rest := returns chooseSpace positive t (advance_valid valid next)
       have eq : finish t = finish s := by simpa [next] using advance_eq (chooseSpace s) s
       exact eq ▸ .more _ next rest
+termination_by s.rank
+
+def Phase.pending : Phase → Nat
+  | .literals count .. | .match count _ => count
+  | _ => 0
+
+def Phase.isToken : Phase → Bool
+  | .token _ => true
+  | _ => false
+
+def Phase.canClose : Phase → Bool
+  | .literals count .. | .match count _ => count = 0
+  | _ => false
+
+def stage (enabled : Bool) (space : Nat) (s : State) : Option State :=
+  if enabled then advance space s else some s
+
+/-- The token parser runs before the copy, and an exhausted literal or
+match is closed before returning the span, even at an exact boundary. -/
+def iteration (space : Nat) (s : State) : Option State := do
+  let prepared ← stage s.phase.isToken 0 s
+  let copied ← stage (prepared.phase.pending > 0) space prepared
+  stage copied.phase.canClose 0 copied
+
+private theorem stage_eq (enabled : Bool) (space : Nat) (s : State) :
+    (stage enabled space s).bind finish = finish s := by
+  cases enabled
+  · rfl
+  · exact advance_eq space s
+
+theorem iteration_eq (space : Nat) (s : State) :
+    (iteration space s).bind finish = finish s := by
+  simp only [iteration, Bind.bind, Option.bind_assoc, stage_eq]
+
+theorem stage_valid {s t : State} {space size : Nat} {enabled : Bool}
+    (valid : s.Valid size) (ok : stage enabled space s = some t) : t.Valid size := by
+  cases enabled
+  · cases ok
+    exact valid
+  · exact advance_valid valid ok
+
+theorem iteration_valid {s t : State} {space size : Nat} (valid : s.Valid size)
+    (ok : iteration space s = some t) : t.Valid size := by
+  simp only [iteration, Bind.bind] at ok
+  cases pre : stage s.phase.isToken 0 s with
+  | none => simp [pre] at ok
+  | some p =>
+    cases copy : stage (p.phase.pending > 0) space p with
+    | none => simp [pre, copy] at ok
+    | some q =>
+      simp [pre, copy] at ok
+      exact stage_valid (stage_valid (stage_valid valid pre) copy) ok
+
+/-- An administrative action has the same rank decrease even though
+it needs no room in the current output span. -/
+private theorem stage_rank {s t : State} {space size : Nat} {enabled : Bool}
+    (valid : s.Valid size) (active : s.phase ≠ .done)
+    (room : s.phase.pending > 0 → 0 < space)
+    (ok : stage enabled space s = some t) :
+    t.rank ≤ s.rank ∧ (enabled = true → t.rank < s.rank) := by
+  cases enabled
+  · cases ok
+    exact ⟨Nat.le_refl _, by simp⟩
+  · have step : advance space s = some t := ok
+    have less : t.rank < s.rank := by
+      by_cases hasRoom : 0 < space
+      · exact advance_decreases valid active hasRoom step
+      · have empty : s.phase.pending = 0 := by
+          have no : ¬0 < s.phase.pending := fun nonzero => hasRoom (room nonzero)
+          omega
+        have same : advance 1 s = advance space s := by
+          cases s with
+          | mk source room history fuel phase =>
+            cases phase <;> simp_all [Phase.pending, advance]
+        exact advance_decreases valid active (by decide : 0 < (1 : Nat)) (same.trans step)
+    exact ⟨Nat.le_of_lt less, fun _ => less⟩
+
+private theorem stage_done {s t : State} {space : Nat} {enabled : Bool}
+    (done : s.phase = .done) (ok : stage enabled space s = some t) : s = t := by
+  cases enabled <;> simpa [stage, advance, done] using ok
+
+theorem iteration_rank {s t : State} {space size : Nat} (valid : s.Valid size)
+    (active : s.phase ≠ .done) (room : 0 < space)
+    (ok : iteration space s = some t) : t.rank < s.rank := by
+  simp only [iteration, Bind.bind] at ok
+  cases pre : stage s.phase.isToken 0 s with
+  | none => simp [pre] at ok
+  | some p =>
+    cases copy : stage (p.phase.pending > 0) space p with
+    | none => simp [pre, copy] at ok
+    | some q =>
+      simp [pre, copy] at ok
+      have pValid := stage_valid valid pre
+      have qValid := stage_valid pValid copy
+      have qLe : t.rank ≤ q.rank := by
+        by_cases close : q.phase.canClose = true
+        · have empty : q.phase.pending = 0 := by cases h : q.phase <;> simp_all [Phase.canClose, Phase.pending]
+          have live : q.phase ≠ .done := by intro h; simp [h, Phase.canClose] at close
+          exact (stage_rank qValid live (by simp [empty]) ok).1
+        · have eq : q = t := by simpa [stage, close] using ok
+          exact eq ▸ Nat.le_refl _
+      by_cases tok : s.phase.isToken = true
+      · have empty : s.phase.pending = 0 := by cases h : s.phase <;> simp_all [Phase.isToken, Phase.pending]
+        have pLess := (stage_rank valid active (by simp [empty]) pre).2 tok
+        have copyLe : q.rank ≤ p.rank := by
+          by_cases done : p.phase = .done
+          · rw [stage_done done copy]
+            exact Nat.le_refl _
+          · exact (stage_rank pValid done (fun _ => room) copy).1
+        omega
+      · have eq : s = p := by simpa [stage, tok] using pre
+        subst p
+        by_cases pending : s.phase.pending > 0
+        · have less := (stage_rank valid active (fun _ => room) copy).2 (by simp [pending])
+          omega
+        · have eq : s = q := by simpa [stage, pending] using copy
+          subst q
+          have closes : s.phase.canClose = true := by
+            cases h : s.phase <;> simp_all [Phase.isToken, Phase.pending, Phase.canClose]
+          have less := (stage_rank valid active (by omega) ok).2 closes
+          exact less
+
+theorem stage_growth {s t : State} {space size : Nat} {enabled : Bool}
+    (valid : s.Valid size) (ok : stage enabled space s = some t) :
+    t.history.length = s.history.length + (if enabled then min space s.phase.pending else 0) := by
+  cases enabled
+  · cases ok
+    simp
+  obtain ⟨source, room, history, fuel, phase⟩ := s
+  dsimp [stage] at ok
+  cases phase with
+  | done => cases ok; simp [Phase.pending]
+  | token first =>
+    cases fuel with
+    | zero => contradiction
+    | succ fuel =>
+      cases pre : openLiterals source room with
+      | none => simp [advance, pre, Option.bind] at ok
+      | some lits =>
+        simp [advance, pre, Option.bind] at ok
+        subst t
+        simp [Phase.pending]
+  | literals pending total code first =>
+    dsimp [State.Valid] at valid
+    cases pending with
+    | zero =>
+      cases h : closeLiterals source room history.length total code first with
+      | none => simp [advance, h, Option.bind] at ok
+      | some tail =>
+        cases tail <;> simp [advance, h, Option.bind] at ok <;> subst t <;> simp [Phase.pending]
+    | succ n =>
+      cases ok
+      have fit : min space (n + 1) ≤ source.length := by have := valid.2.2.1; omega
+      simp [Phase.pending, Nat.min_eq_left fit, Nat.add_comm]
+  | «match» pending distance =>
+    cases pending with
+    | zero => cases ok; simp [Phase.pending]
+    | succ n =>
+      cases moved : copyMatch distance (min space (n + 1)) history with
+      | none => simp [advance, moved, Option.bind] at ok
+      | some expanded =>
+        simp [advance, moved, Option.bind] at ok
+        subst t
+        exact copyMatch_length moved
+
+theorem iteration_growth {s t : State} {space size : Nat} (valid : s.Valid size)
+    (ok : iteration space s = some t) :
+    s.history.length ≤ t.history.length ∧ t.history.length ≤ s.history.length + space := by
+  simp only [iteration, Bind.bind] at ok
+  cases pre : stage s.phase.isToken 0 s with
+  | none => simp [pre] at ok
+  | some p =>
+    cases copy : stage (p.phase.pending > 0) space p with
+    | none => simp [pre, copy] at ok
+    | some q =>
+      simp [pre, copy] at ok
+      have pValid := stage_valid valid pre
+      have qValid := stage_valid pValid copy
+      have same : p.history.length = s.history.length := by
+        simpa using stage_growth valid pre
+      have same' : t.history.length = q.history.length := by
+        simpa using stage_growth qValid ok
+      have grew := stage_growth pValid copy
+      split at grew <;> omega
+
+/-- A call stops after closing an exhausted copy at the target, when it
+reaches DONE, or when a parser guard rejects. Each new call gets its
+own target and starts at a contiguous span in the ring. -/
+inductive Pulls (target : Nat) : State → Option State → Prop where
+  | stop {s : State} (finished : s.phase = .done ∨ target ≤ s.history.length) :
+      Pulls target s (some s)
+  | reject {s : State} (active : s.phase ≠ .done) (room : s.history.length < target)
+      (failed : iteration (target - s.history.length) s = none) : Pulls target s none
+  | more {s t : State} {out : Option State} (active : s.phase ≠ .done)
+      (room : s.history.length < target) (next : iteration (target - s.history.length) s = some t)
+      (rest : Pulls target t out) : Pulls target s out
+
+theorem Pulls.eq_finish {target : Nat} {s : State} {out : Option State}
+    (run : Pulls target s out) : out.bind finish = finish s := by
+  induction run with
+  | stop => rfl
+  | @reject s _ _ failed => simpa [failed] using iteration_eq (target - s.history.length) s
+  | @more s _ _ _ _ next _ ih =>
+    rw [ih]
+    simpa [next] using iteration_eq (target - s.history.length) s
+
+theorem Pulls.bounds {target size : Nat} {s t : State} {out : Option State}
+    (run : Pulls target s out) (result : out = some t)
+    (valid : s.Valid size) (fits : s.history.length ≤ target) :
+    t.Valid size ∧ s.history.length ≤ t.history.length ∧ t.history.length ≤ target ∧
+      (t.phase = .done ∨ t.history.length = target) := by
+  induction run with
+  | stop stopped =>
+    cases result
+    exact ⟨valid, Nat.le_refl _, fits, stopped.elim Or.inl (fun h => Or.inr (by omega))⟩
+  | reject => contradiction
+  | more _ _ next _ ih =>
+    have grew := iteration_growth valid next
+    obtain ⟨valid', h₁, h₂, h₃⟩ := ih result (iteration_valid valid next) (by omega)
+    exact ⟨valid', by omega, h₂, h₃⟩
+
+theorem pulls (target size : Nat) (s : State) (valid : s.Valid size) :
+    ∃ out, Pulls target s out := by
+  if stopped : s.phase = .done ∨ target ≤ s.history.length then exact ⟨_, .stop stopped⟩
+  else
+    have active : s.phase ≠ .done := fun done => stopped (.inl done)
+    have room : s.history.length < target := by
+      have enough : ¬target ≤ s.history.length := fun endOf => stopped (.inr endOf)
+      omega
+    cases next : iteration (target - s.history.length) s with
+    | none => exact ⟨_, .reject active room next⟩
+    | some t =>
+      have rank := iteration_rank valid active (by omega) next
+      obtain ⟨out, rest⟩ := pulls target size t (iteration_valid valid next)
+      exact ⟨out, .more active room next rest⟩
 termination_by s.rank
 
 end RegScript.LZ4Block.Incremental
