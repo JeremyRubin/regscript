@@ -9,11 +9,13 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent
 DEST = PROJECT.parent / "interpreter" / "generated" / "curve_kernels.c"
+LIMBS_DEST = DEST.with_name("curve_limb.h")
 EXPORTS = {
     "CurveWord": ("regscript_word_on_curve", "regscript_word_valid_domain"),
     "CurveP521": ("regscript_p521_limbs_canonical",),
     "CurveP521Limb": ("regscript_p521_even_y_limb",),
 }
+LIMBS = {"CurveLimb": ("regscript_limb_mul_add", "regscript_limb_sub", "regscript_limb_cancel")}
 WORD = r"uint(?:8|16|32|64)_t"
 CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 KEYWORDS = {"if", "return"}
@@ -51,14 +53,10 @@ def function(source, storage, name):
     raise ValueError(f"unterminated definition for {name}")
 
 
-def generate():
-    targets = [f"+RegScript.{name}:c" for name in EXPORTS]
-    subprocess.run(["lake", "build", *targets], cwd=PROJECT, check=True)
-    prefix = subprocess.check_output(["lean", "--print-prefix"], cwd=PROJECT, text=True).strip()
-    lean_header = (Path(prefix) / "include" / "lean" / "lean.h").read_text()
+def package(exports, lean_header, *, inline=False):
     public = {}
     primitives = {}
-    for module, names in EXPORTS.items():
+    for module, names in exports.items():
         source = (PROJECT / ".lake/build/ir/RegScript" / f"{module}.c").read_text()
         for name in names:
             public[name] = function(source, "LEAN_EXPORT", name)
@@ -75,28 +73,42 @@ def generate():
                     raise ValueError(f"primitive {callee} acquired a callee")
                 primitives[callee] = f"static inline {decl} {impl}"
 
-    sections = [BANNER.rstrip(), "\n".join(primitives[k] for k in sorted(primitives))]
-    sections.extend(decl + " " + body for decl, body in public.values())
+    sections = ["\n".join(primitives[k] for k in sorted(primitives))]
+    storage = "static inline " if inline else ""
+    sections.extend(storage + decl + " " + body for decl, body in public.values())
     return "\n\n".join(sections) + "\n"
+
+
+def generate():
+    targets = [f"+RegScript.{name}:c" for name in EXPORTS | LIMBS]
+    subprocess.run(["lake", "build", *targets], cwd=PROJECT, check=True)
+    prefix = subprocess.check_output(["lean", "--print-prefix"], cwd=PROJECT, text=True).strip()
+    lean_header = (Path(prefix) / "include" / "lean" / "lean.h").read_text()
+    kernels = BANNER + "\n" + package(EXPORTS, lean_header)
+    limbs = BANNER.replace('#include "../curve_kernels.h"', '#include <stdint.h>')
+    limbs = ("#ifndef REGSCRIPT_GENERATED_CURVE_LIMB_H\n#define REGSCRIPT_GENERATED_CURVE_LIMB_H\n"
+             + limbs + "\n" + package(LIMBS, lean_header, inline=True) + "\n#endif\n")
+    return {DEST: kernels, LIMBS_DEST: limbs}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if the checked-in C is stale")
     args = parser.parse_args()
-    rendered = generate().encode()
     cc = shlex.split(os.environ.get("CC", "cc"))
-    subprocess.run([*cc, "-std=c11", "-pedantic-errors", "-Werror", "-fsyntax-only", "-x", "c", "-"],
-                   cwd=DEST.parent, input=rendered, check=True)
-    if args.check:
-        if not DEST.is_file() or DEST.read_bytes() != rendered:
-            raise SystemExit("Stale curve kernels. Run python3 lean/generate_curve_kernels.py")
-    elif not DEST.is_file() or DEST.read_bytes() != rendered:
-        with tempfile.NamedTemporaryFile(dir=DEST.parent, delete=False) as tmp:
+    for path, output in generate().items():
+        rendered = output.encode()
+        subprocess.run([*cc, "-std=c11", "-pedantic-errors", "-Werror", "-fsyntax-only", "-x", "c", "-"],
+                       cwd=path.parent, input=rendered, check=True)
+        if path.is_file() and path.read_bytes() == rendered:
+            continue
+        if args.check:
+            raise SystemExit(f"Stale {path.name}. Run python3 lean/generate_curve_kernels.py")
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
             tmp.write(rendered)
-        path = Path(tmp.name)
-        path.chmod(0o644)
-        path.replace(DEST)
+            temporary = Path(tmp.name)
+        temporary.chmod(0o644)
+        temporary.replace(path)
 
 
 if __name__ == "__main__":
