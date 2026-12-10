@@ -139,18 +139,6 @@ private theorem frame_requests_of_read (program : Bytes) (width pos count cursor
   · simp [frameRequests, vmWork]
   · split <;> simp [frameRequests, vmWork]
 
-private theorem frameRequests_append (front back : List MeterEvent) :
-    frameRequests (front ++ back) = frameRequests front ++ frameRequests back := by
-  induction front with
-  | nil => rfl
-  | cons ev rest ih => cases ev <;> simp [frameRequests, ih]
-
-private theorem vmWork_append (front back : List MeterEvent) :
-    vmWork (front ++ back) = vmWork front + vmWork back := by
-  induction front with
-  | nil => simp [vmWork]
-  | cons ev rest ih => cases ev <;> simp [vmWork, ih, Nat.add_assoc]
-
 /-- The charged entry requests the frames that intersect the header in
 order. Splitting an operand at a frame boundary or refilling after a
 rewind does not require a special header tariff. -/

@@ -12,6 +12,18 @@ def vmWork : List MeterEvent → Nat
   | .vm amount :: rest => amount + vmWork rest
   | .frame _ :: rest => vmWork rest
 
+theorem frameRequests_append (front back : List MeterEvent) :
+    frameRequests (front ++ back) = frameRequests front ++ frameRequests back := by
+  induction front with
+  | nil => rfl
+  | cons ev rest ih => cases ev <;> simp [frameRequests, ih]
+
+theorem vmWork_append (front back : List MeterEvent) :
+    vmWork (front ++ back) = vmWork front + vmWork back := by
+  induction front with
+  | nil => simp [vmWork]
+  | cons ev rest ih => cases ev <;> simp [vmWork, ih, Nat.add_assoc]
+
 /-- Non-frame charges cannot change cache state. On a specified execution
 trace the bill depends on the ordered frame requests and the total VM
 work. Rejection for a missing frame also survives this projection. -/
@@ -56,6 +68,21 @@ theorem meter_vm_placement (tariff : Nat → Option FrameTariff)
     meter tariff a resident work = meter tariff b resident work := by
   rw [meter_eq_bill, meter_eq_bill, bill_separate_vm tariff a, bill_separate_vm tariff b,
     sameFrames, sameWork]
+
+theorem meter_vm_bound (tariff : Nat → Option FrameTariff)
+    (events : List MeterEvent) (resident final : Option Nat) (work remaining : Nat)
+    (paid : meter tariff events resident work = some (final, remaining)) :
+    remaining + vmWork events ≤ work := by
+  rw [meter_eq_bill, bill_separate_vm tariff events] at paid
+  cases frameBill : bill tariff (frameRequests events) resident with
+  | none => simp [frameBill] at paid
+  | some charge =>
+    obtain ⟨slot, fee⟩ := charge
+    simp only [frameBill, Option.map_some, Bind.bind, Option.bind_some] at paid
+    split at paid
+    · cases paid
+      omega
+    · contradiction
 
 /-- Adjacent VM charges may be grouped into a single charge without
 changing the meter result. Kept separate from the frame order. -/
