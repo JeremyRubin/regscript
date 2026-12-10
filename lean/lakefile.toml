@@ -88,7 +88,7 @@ name = "RegScript"
 
 [[lean_lib]]
 name = "RegScriptLookback"
-roots = ["RegScript.CSourceLZ4"]
+roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull"]
 needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader"]
 
 # These modules quote Clang declarations from the production sources.

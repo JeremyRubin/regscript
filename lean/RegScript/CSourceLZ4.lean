@@ -50,7 +50,6 @@ def beginSource : String := cLZ4Function! "rs_lz4_begin"
 def pullSource : String := cLZ4Function! "rs_lz4_pull"
 
 theorem begin_source_eq : beginSource = renderBegin := by decide +kernel
-theorem pull_source_present : pullSource.length > 0 := by native_decide
 
 private def powerOfTwoCapacity (capacity : UInt32) : Bool :=
   capacity &&& (capacity - 1) == 0
@@ -81,6 +80,18 @@ theorem begin_success_bounds (a : BeginArgs) (ok : (begin a).1 = true) :
   obtain ⟨_, _, _, _, capacity, _, size⟩ := (begin_success_iff a).mp ok
   simp only [UInt32.lt_iff_toNat_lt, UInt32.reduceToNat] at capacity size
   omega
+
+theorem begin_capacity (a : BeginArgs) (ok : (begin a).1 = true) :
+    a.capacity.toNat.isPowerOfTwo := by
+  have enough := (begin_success_bounds a ok).1
+  have one : (1 : UInt32) ≤ a.capacity := by
+    simp only [UInt32.le_iff_toNat_le, UInt32.reduceToNat]
+    omega
+  have mask := ((begin_success_iff a).mp ok).2.2.2.2.2.1
+  simp only [powerOfTwoCapacity, beq_iff_eq] at mask
+  have eq := congrArg UInt32.toNat mask
+  simp only [UInt32.toNat_and, UInt32.toNat_sub_of_le _ _ one, UInt32.reduceToNat] at eq
+  exact (Nat.and_sub_one_eq_zero_iff_isPowerOfTwo (by omega)).mp eq
 
 theorem begin_success_state (a : BeginArgs) (ok : (begin a).1 = true) :
     (begin a).2 = some ⟨a.capacity, a.size, a.sequenceLimit, .token⟩ := by
