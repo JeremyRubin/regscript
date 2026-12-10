@@ -109,7 +109,7 @@ control paths. The signed delegation example uses a depth-zero source. [Depth-ze
 
 The separate [framed program compression draft](register-script-compression.md)
 proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
-frame refill charge. The [hash-committed alternative](register-script-program-hash.md)
+frame refill charge. The [hash-committed alternative](p2mr-program-compression.md)
 gives relayers a canonical encoding and lets miners optimize the program
 encoding during block assembly.
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
