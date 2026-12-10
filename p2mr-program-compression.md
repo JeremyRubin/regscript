@@ -322,12 +322,19 @@ including the codec header and frame records. All items round-tripped
 through the decoder. Ratios here compare decoded and encoded program
 bytes. Consensus uses the entire input witness as the denominator.
 
-| Program | Decoded bytes | Encoded bytes | Expansion |
-| --- | ---: | ---: | ---: |
-| Recursive Stwo regtest leaf | 144,905 | 45,342 | 3.20× |
-| Recursive Stwo smoke test | 882,309 | 123,677 | 7.13× |
-| BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 10.71× |
-| Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 207.20× |
+| Program | Decoded bytes | Encoded bytes | Expansion | Median C decode (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Recursive Stwo regtest leaf | 144,905 | 45,342 | 3.20× | 0.187 |
+| Recursive Stwo smoke test | 882,309 | 123,677 | 7.13× | 0.555 |
+| BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 10.71× | 1.729 |
+| Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 207.20× | 0.108 |
+
+Measurements used an Apple M4 and a single-threaded C decoder built
+with Apple Clang 16 and `-O2`. The table reports the median per-pass
+time across 31 batches of 64 warm passes per item. Each timed pass
+parses frame records, borrows raw frame bytes, and expands compressed
+frames into one reusable 16 KiB buffer. The benchmark checks the
+decoded bytes against the source program before timing.
 
 The synthetic program has zero signature operations. The regtest
 leaf and mainnet Tapscript use the original bytes from the published
