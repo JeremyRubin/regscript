@@ -79,8 +79,17 @@ path = "../studies/stark/lookback/lz4.c"
 name = "lookbackLZ4Header"
 path = "../studies/stark/lookback/lz4.h"
 
+[[input_file]]
+name = "lookbackLZ4Kernels"
+path = "../studies/stark/lookback/lz4_window.h"
+
 [[lean_lib]]
 name = "RegScript"
+
+[[lean_lib]]
+name = "RegScriptLookback"
+roots = ["RegScript.CSourceLZ4"]
+needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader"]
 
 # These modules quote Clang declarations from the production sources.
 [[lean_lib]]

@@ -9,7 +9,7 @@ private def emitExtra (n : Nat) : Bytes :=
 termination_by n
 decreasing_by omega
 
-private def readExtra (room acc : Nat) : Bytes → Option (Nat × Bytes)
+def readExtra (room acc : Nat) : Bytes → Option (Nat × Bytes)
   | [] => none
   | byte :: rest =>
     let len := acc + byte.toNat
@@ -51,7 +51,7 @@ private theorem readExtra_bounds {room acc : Nat} {input rest : Bytes} {length :
 private def emitLength (n : Nat) : Bytes :=
   if n < 15 then [] else emitExtra (n - 15)
 
-private def readLength (code base room : Nat) (input : Bytes) : Option (Nat × Bytes) :=
+def readLength (code base room : Nat) (input : Bytes) : Option (Nat × Bytes) :=
   let len := code + base
   if len > room then none
   else if code = 15 then readExtra room len input else some (len, input)
@@ -68,7 +68,7 @@ private theorem readLength_emit (n base room : Nat) (suffix : Bytes) (fits : n +
       if_neg (show ¬15 + base > room by omega), if_true]
     rw [readExtra_emit _ _ _ _ (by omega), show 15 + base + (n - 15) = n + base by omega]
 
-private theorem readLength_bounds {code base room length : Nat} {input rest : Bytes}
+theorem readLength_bounds {code base room length : Nat} {input rest : Bytes}
     (ok : readLength code base room input = some (length, rest)) :
     base ≤ length ∧ length ≤ room ∧ rest.length ≤ input.length := by
   simp only [readLength] at ok
