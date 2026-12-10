@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-enum { LZ4_MIN_MATCH = 4, LZ4_LAST_LITERALS = 5, LZ4_MATCH_MARGIN = 12 };
+enum { LZ4_MIN_MATCH = 4, LZ4_LAST_LITERALS = 5, LZ4_MATCH_MARGIN = 12, LZ4_PROBES = 8 };
 
 static uint32_t lesser(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
@@ -47,6 +47,16 @@ static size_t emit_sequence(uint8_t *output, size_t capacity, const uint8_t *lit
     return size;
 }
 
+static uint32_t remember(RsLz4Encoder *scratch, uint32_t sequence, uint32_t pos)
+{
+    const uint32_t slot = (sequence * UINT32_C(2654435761)) >> 19;
+    const uint32_t entry = scratch->positions[slot];
+    uint32_t gap = entry ? pos + 1 - entry : 0;
+    scratch->positions[slot] = pos + 1;
+    scratch->previous[pos & (RS_LZ4_WINDOW - 1)] = gap <= RS_LZ4_WINDOW ? (uint16_t)gap : 0;
+    return entry;
+}
+
 size_t rs_lz4_encode(RsLz4Encoder *scratch, RsSpan input, uint8_t *output, size_t capacity)
 {
     if (!scratch || !output || (!input.data && input.len) || input.len > RS_LZ4_PROGRAM_LIMIT)
@@ -58,23 +68,37 @@ size_t rs_lz4_encode(RsLz4Encoder *scratch, RsSpan input, uint8_t *output, size_
     size_t written = 0;
     while (size - pos >= LZ4_MATCH_MARGIN) {
         const uint32_t sequence = word(src + pos);
-        const uint32_t slot = (sequence * UINT32_C(2654435761)) >> 19;
-        const uint32_t entry = scratch->positions[slot];
-        scratch->positions[slot] = pos + 1;
-        if (!entry || pos + 1 - entry > RS_LZ4_WINDOW || word(src + entry - 1) != sequence) {
+        uint32_t entry = remember(scratch, sequence, pos);
+        uint32_t match_at = 0, match = 0;
+        const uint32_t end = size - LZ4_LAST_LITERALS;
+        for (unsigned probe = 0; entry && probe < LZ4_PROBES; ++probe) {
+            const uint32_t at = entry - 1;
+            const uint32_t distance = pos - at;
+            if (distance > RS_LZ4_WINDOW || pos + match == end) break;
+            if (word(src + at) == sequence && src[at + match] == src[pos + match]) {
+                uint32_t n = LZ4_MIN_MATCH;
+                while (pos + n < end && src[pos + n] == src[at + n]) ++n;
+                if (n > match) {
+                    match = n;
+                    match_at = at;
+                }
+            }
+            /* Inserting pos replaced the link for pos - WINDOW. That
+             * candidate is legal. Every older candidate is out of range. */
+            if (distance == RS_LZ4_WINDOW) break;
+            uint16_t gap = scratch->previous[at & (RS_LZ4_WINDOW - 1)];
+            entry = gap ? entry - gap : 0;
+        }
+        if (!match) {
             ++pos;
             continue;
         }
-        const uint32_t match_at = entry - 1;
-        uint32_t match = LZ4_MIN_MATCH;
-        const uint32_t end = size - LZ4_LAST_LITERALS;
-        while (pos + match < end && src[pos + match] == src[match_at + match]) ++match;
         const size_t used = emit_sequence(output + written, capacity - written, src + anchor,
                                           pos - anchor, pos - match_at, match);
         if (!used) return 0;
         written += used;
-        pos += match;
-        anchor = pos;
+        anchor = pos + match;
+        for (++pos; pos < anchor; ++pos) remember(scratch, word(src + pos), pos);
     }
     const size_t used = emit_sequence(output + written, capacity - written, src ? src + anchor : NULL,
                                       size - anchor, 0, 0);

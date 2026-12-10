@@ -13,6 +13,7 @@ enum {
 
 typedef struct {
     uint32_t positions[RS_LZ4_HASH_SLOTS];
+    uint16_t previous[RS_LZ4_WINDOW];
 } RsLz4Encoder;
 
 /* Encode one raw LZ4 block with a fresh 16 KiB history. The caller can
