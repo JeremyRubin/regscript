@@ -36,4 +36,5 @@ import RegScript.ReadSequence
 import RegScript.NativeSpends
 import RegScript.LZ4Block
 import RegScript.LZ4Incremental
+import RegScript.LZ4Snapshots
 import RegScript.CSourceLZ4
