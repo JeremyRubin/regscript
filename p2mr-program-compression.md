@@ -106,78 +106,13 @@ and any trailing bytes. The total decoded size must equal `D`.
 
 After checking the size bound, read frame records in order and derive
 each frame's decoded length from `D` and `s`. Feed raw frame bytes
-directly to the hash. For a compressed frame, the reference decoder
-below feeds the same hash through a single 16 KiB history ring. The
-caller supplies `ring` as a writable 16,384-byte memory view and reuses
-it for every frame, including 32 and 64 KiB frames. `consume` uses each
-view before returning. It can update the hash directly or make the
-bytes available to a forward parser. The caller checks the exact frame
-count and the end of the encoded item before accepting its digest.
-
-```python
-def decode_lz4_block(payload, size, ring, consume):
-    window = 16_384
-    cursor = produced = 0
-    matched = False
-
-    def read_byte():
-        nonlocal cursor
-        if cursor == len(payload):
-            raise ValueError("truncated LZ4 block")
-        value = payload[cursor]
-        cursor += 1
-        return value
-
-    def read_length(code, base, limit):
-        length = base + code
-        if length > limit:
-            raise ValueError("LZ4 output overrun")
-        if code == 15:
-            while True:
-                extra = read_byte()
-                length += extra
-                if length > limit:
-                    raise ValueError("LZ4 output overrun")
-                if extra != 255:
-                    break
-        return length
-
-    def emit(byte):
-        nonlocal produced
-        ring[produced % window] = byte
-        produced += 1
-        if produced % window == 0:
-            consume(ring)
-
-    while cursor < len(payload):
-        token = read_byte()
-        literals = read_length(token >> 4, 0, size - produced)
-        if literals > len(payload) - cursor:
-            raise ValueError("truncated LZ4 literals")
-        for _ in range(literals):
-            emit(read_byte())
-
-        if cursor == len(payload):
-            if produced != size or (matched and literals < 5):
-                raise ValueError("invalid final LZ4 literals")
-            tail = produced % window
-            if tail:
-                consume(ring[:tail])
-            return
-
-        remaining = size - produced
-        if remaining < 12:
-            raise ValueError("LZ4 match starts too close to the end")
-        distance = read_byte() | (read_byte() << 8)
-        if not 1 <= distance <= min(window, produced):
-            raise ValueError("invalid LZ4 distance")
-        length = read_length(token & 15, 4, remaining - 5)
-        for _ in range(length):
-            emit(ring[(produced - distance) % window])
-        matched = True
-
-    raise ValueError("missing final LZ4 literal sequence")
-```
+directly to the hash. For a compressed frame, the C reference header's
+`p2mr_lz4_decode_block` feeds the hash through a single 16 KiB history
+ring. The caller reuses that ring for every frame, including 32 and
+64 KiB frames. The output callback can update the hash or feed a
+forward parser. The caller checks the exact frame count and the end of
+the encoded item before accepting its digest.
+[Standalone C decoder](p2mr-program-compression/lz4_decode.h)
 
 A streaming Tapscript implementation can scan for `OP_SUCCESSx` during
 authentication and use the scan result after the entire leaf
@@ -313,12 +248,13 @@ bytes. Consensus uses the entire input witness as the denominator.
 | BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 10.71× | 1.729 |
 | Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 207.20× | 0.108 |
 
-Measurements used an Apple M4 and a single-threaded C decoder built
-with Apple Clang 16 and `-O2`. The table reports the median per-pass
-time across 31 batches of 64 warm passes per item. Each timed pass
-parses frame records, borrows raw frame bytes, and expands compressed
-frames into one reusable 16 KiB buffer. The benchmark checks the
-decoded bytes against the source program before timing.
+Measurements used the native C codec from [Verification](#verification)
+on an Apple M4, built with Apple Clang 16 and `-O2` and run on one
+thread. The table reports the median per-pass time across 31 batches of
+64 warm passes per item. Each timed pass parses frame records, borrows
+raw frame bytes, and expands compressed frames into one reusable 16 KiB
+buffer. The benchmark checks the decoded bytes against the source
+program before timing.
 
 The synthetic program has zero signature operations. The regtest
 leaf and mainnet Tapscript use the original bytes from the published
@@ -342,6 +278,25 @@ by editing a signature. In either case the altered witness has a
 different wtxid and leaves the original transaction available for relay.
 [BIP 141 transaction IDs](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#transaction-id) ·
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
+
+## Verification
+
+Lean proves that the LZ4 match-plan encoder and block decoder round-trip
+every valid plan that describes the input and fits the sequence budget.
+This includes overlapping matches. The canonical match-search heuristic
+has the separate obligation of finding a valid plan.
+[Encoder and decoder round-trip proof](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/LZ4Block.lean#L437)
+
+A source-linked Lean refinement proof connects the native C decoder to
+the same block model. On disjoint buffers that meet the decoder's size
+requirements, every schedule of positive pull limits terminates with
+the model's exact output or rejection. Composing the proofs establishes
+the round trip through the native C decoder for every valid match plan.
+The standalone C header implements the same block format and was
+checked against that decoder by differential tests.
+[Native C codec](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/studies/stark/lookback/lz4.c) ·
+[C decoder refinement](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/CSourceLZ4Pull.lean#L662) ·
+[C decoder round trip](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/CSourceLZ4Pull.lean#L683)
 
 ## Backward Compatibility
 
