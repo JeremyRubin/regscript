@@ -15,7 +15,7 @@ from register_fips205 import LITERAL, byte, emit, stack_program, static_repeat, 
 from register_policy import TimelockMode
 from register_stream import FIPS_MAX_WORK, witness_stream as fips_stream
 from register_vm import (
-    REGISTER_WORK_ALLOWANCE, Op, PolicyOp, STACK_DEST, STACK_LEAF_VERSION, execute_register,
+    register_witness_for_work, Op, PolicyOp, STACK_DEST, STACK_LEAF_VERSION, execute_register,
     policy_arg, policy_const, policy_if, policy_op, timelock,
 )
 from script_vm import ScriptFailure, encode_script_num, witness_size
@@ -95,7 +95,7 @@ class RegisterPolicyTest(unittest.TestCase):
                 self.assertEqual(len(code), code_bytes)
                 ctx, control = signing_context(code, None, threshold)
                 items = pack_stream(fips_stream(public, bytes(fips205_adapter.SIG_BYTES)))
-                minimum_witness = FIPS_MAX_WORK + prefix_work - REGISTER_WORK_ALLOWANCE
+                minimum_witness = register_witness_for_work(FIPS_MAX_WORK + prefix_work)
                 self.assertIsNone(funding_annex([*items, code, control], minimum_witness))
                 for lock_time in (threshold, threshold - 1):
                     context = replace(ctx, lock_time=lock_time)

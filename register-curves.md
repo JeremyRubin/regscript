@@ -83,15 +83,16 @@ The six integers for IDs 0 and 1 are the field prime, curve coefficients,
 affine coordinates of the specified base point and its order in SEC 2,
 version 2.0, sections 2.4.1 and 2.6.1, respectively. Implementations may
 cache these domains. Each input receives the general Register Script
-balance of `571 + W`, where `W` is the serialized input witness size.
+balance of `656 + 4W`, where `W` is the serialized input witness size.
 The table includes the one-unit instruction dispatch. Initializing `C`
-costs zero. Let $k=\lceil w/8\rceil$. [SEC 2 domain parameters](https://www.secg.org/sec2-v2.pdf) · [Exact registry constants](demo/curves/curve_registry.py)
+costs zero. Let $k=\lceil w/8\rceil$ and $l=\lceil w/4\rceil$.
+[SEC 2 domain parameters](https://www.secg.org/sec2-v2.pdf) · [Exact registry constants](demo/curves/curve_registry.py)
 
 | Selection | Coordinate width | Load work | Signature check work |
 | --- | ---: | ---: | ---: |
-| ID 0, secp256k1 | 32 | 1 | 51 |
-| ID 1 or initial selection, secp521r1 (NIST P-521) | 66 | 1 for explicit ID selection | 769 |
-| Explicit descriptor | $w$ | $1+\lceil(1+6w)/8\rceil+4k^2$ | $1+(10w+4)k^2$ |
+| ID 0, secp256k1 | 32 | 1 | 200 |
+| ID 1 or initial selection, secp521r1 (NIST P-521) | 66 | 1 for explicit ID selection | 3,000 |
+| Explicit descriptor | $w$ | $1+\lceil(1+6w)/8\rceil+4k^2$ | $\max(1+(10w+4)k^2, 200+w(50+4l^2))$ |
 
 Charge for the explicit load before checking the generator equation.
 Charge for verification after checking operand lengths and before any
@@ -163,15 +164,13 @@ therefore define observable results.
 
 ## Rationale and security considerations
 
-The registered P-521 tariff reflects measurements of a named-curve
-backend. Its 66-byte public key and 132-byte signature together with the
-571-unit allowance cover one 769-unit check when both are physically
-present. The default fixture also pays for reading the signature, loading
-the key, computing the transaction digest and enforcing the result.
-The starting allowance is available to every instruction. A block has a
-general ceiling of 13,632,876 register work units. Native timings on
-other processors and calibration of small explicit domains remain open.
-[Native measurements](studies/custom-curve/README.md#native-verification) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
+The named-curve tariffs reflect measurements of the specialized backends.
+The explicit signature tariff reflects the scalar width and the number of
+limbs in a modular product. The default P-521 fixture funds its work with
+a 343-byte annex, including the annex tag. The weight-backed allowance
+caps a block at 16,000,000 register work units. The timing study measured
+repeated operations on one Apple M4.
+[Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
 The explicit checks establish a deterministic verification result. They
 do not certify the field, the generator's order or the security of the
@@ -191,14 +190,15 @@ allowance requires separate consensus analysis. [Deployment](register-script.md#
 
 | Signed depth-one spend | Program bytes | Signature bytes | Work | Annex bytes | Transaction weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 51 | 64 | 86 | 0 | 530 WU |
-| secp256k1, explicit parameters | 242 | 64 | 5,309 | 4,392 | 5,116 WU |
-| P-521, initial selection | 81 | 132 | 808 | 0 | 628 WU |
-| P-521, ID 1 | 85 | 132 | 809 | 0 | 632 WU |
-| P-521, explicit parameters | 480 | 132 | 54,199 | 52,974 | 54,006 WU |
-| Finney-384, explicit parameters | 354 | 96 | 17,643 | 16,580 | 17,450 WU |
+| secp256k1, ID 0 | 51 | 64 | 235 | 0 | 530 WU |
+| secp256k1, explicit parameters | 242 | 64 | 10,116 | 2,019 | 2,743 WU |
+| P-521, initial selection | 81 | 132 | 3,039 | 343 | 974 WU |
+| P-521, ID 1 | 85 | 132 | 3,040 | 339 | 974 WU |
+| P-521, explicit parameters | 480 | 132 | 80,210 | 19,235 | 20,267 WU |
+| Finney-384, explicit parameters | 354 | 96 | 30,466 | 6,961 | 7,831 WU |
 
-The default P-521 spend's 250-byte witness funds 821 units and leaves 13.
+The default P-521 spend's funded 596-byte witness provides 3,040 units
+and leaves one.
 The fixtures record the public key, signature, transaction digest, program
 and witness hashes, wtxid and work counters. From `demo`, run
 `python3 -B -m curves.run default-p521` to reconstruct the spend and check

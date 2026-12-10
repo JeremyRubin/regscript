@@ -153,10 +153,10 @@ The control block for either leaf discloses its sibling's hash, so the
 
 | Path | Script bytes | Signature bytes | Witness bytes, no annex | Work units in vector | Work units available |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compact one-time Winternitz | 93 | 432 | 580 | 592 | 1,151 |
-| Pure SLH-DSA-SHA2-128s | 199 | 7,856 | 8,222 | 6,039 | 8,793 |
+| Compact one-time Winternitz | 93 | 432 | 580 | 592 | 2,976 |
+| Pure SLH-DSA-SHA2-128s | 199 | 7,856 | 8,222 | 6,039 | 33,544 |
 
-The 8,222-byte FIPS witness supplies 8,793 units without an annex,
+The 8,222-byte FIPS witness supplies 33,544 units without an annex,
 covering the 7,701-unit upper bound. The recorded FIPS signature takes
 1,920 rounds across 233 nonempty chains. Every valid one-time signature
 takes `26 × 31 − 543 = 263` verification rounds.

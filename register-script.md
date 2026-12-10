@@ -76,7 +76,7 @@ unaffordable work charge fails the input. At normal exit
 the stream must be exhausted and both stacks empty. Named registers
 may retain any value. An empty program with an empty stream therefore succeeds
 after commitment authentication. At depth zero this witness serializes as
-`03 00 00 01 e9`, spends zero work units and leaves 576. A depth-zero leaf
+`03 00 00 01 e9`, spends zero work units and leaves 676. A depth-zero leaf
 committing to `00 01` (`READ r0 1`) fails on an empty stream.
 A program that requires a computed
 authorization predicate must enforce it, for example with `VERIFY`.
@@ -478,11 +478,13 @@ use only assigned modes when constructing spending policies.
 ### Work accounting
 
 Let `W` be the physical serialized byte length of this input witness, as
-defined above. Initialize an integer balance to `571 + W`. Debit one unit
-for each executed instruction, including `REPEAT` and `IF` on every visit. An execution that would make
-the balance negative fails. The structural scan incurs no dispatch or
-other work-unit debit. Its single pass is bounded by the physical program
-size. Skipped code incurs no instruction charges.
+defined above. Count the witness item count and each item's length
+prefix and bytes, including an annex when present. Initialize the work
+balance to `656 + 4W`. Debit one unit for each executed instruction,
+including `REPEAT` and `IF` on every visit. A debit that would make the
+balance negative fails the input. The structural scan incurs no work
+debit. Its single pass is bounded by the physical program size. Skipped
+code incurs no instruction charges.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. SHA1 and RIPEMD160 have the same
@@ -511,11 +513,13 @@ length `L` of those segments.
 | `TAKE` | `U(value bytes) + i` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
-| `RIPEMD160`, `SHA1` | `1 + B(input bytes)` |
-| `HASH256`, `HASH160` | `1 + B(input bytes) + 1 + B(32)` |
+| `RIPEMD160` | `1 + B(input bytes) + ceil(B(input bytes)/4)` |
+| `SHA1` | `1 + B(input bytes)` |
+| `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
+| `HASH160` | `1 + B(input bytes) + 1 + B(32) + 1` |
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
-| `BIP340SCHNORR` | 50 for ID 0, 768 for ID 1 or the initial selection, and `(10w + 4) × U(w)²` for explicit parameters. |
+| `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
 For **CHAIN**, charge the following in addition to its vector and
@@ -554,6 +558,39 @@ state, including its buffered tail and message length, at each
 [Aggregate work bounds and native benchmarking](validation-dos-audit.md)
 
 ## Rationale
+
+### Why these work prices
+
+Each executing input contributes at least 41 non-witness bytes for its
+outpoint, empty scriptSig length and sequence. Those bytes weigh 164 WU.
+The starting balance is four work units per WU of that input's minimum
+weight, or `4 × (164 + W)`. The balances of any subset of executing inputs
+therefore sum to at most **16,000,000 work units** in a 4,000,000 WU block.
+Other block contents reduce the available weight. Annex bytes fund work at
+the same rate as other witness bytes and pay their full weight.
+[Block accounting](validation-dos-audit.md#where-the-register-bound-comes-from)
+
+The named Schnorr prices include dispatch and cost 200 units for
+secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
+5,333 checks, respectively, before shared costs. The explicit-curve price
+also accounts for scalar width and the number of 32-bit limbs in a
+modular product. RIPEMD-160 pays an extra unit per four padded blocks,
+rounded up. HASH160 incurs one such unit for its single RIPEMD-160 block.
+SHA-256 and explicit curve load charges retain their earlier schedules.
+[Calibration and replay](studies/pricing/README.md)
+
+In the Apple M4 calibration, repeated named Schnorr checks and
+RIPEMD-160 on 520-byte values each used about 15.8 million work units.
+Median native VM times across the calibration and publication replay
+were 1.22–1.25 s for secp256k1, 1.22–1.23 s for P-521, and 1.17–1.18 s
+for RIPEMD-160. The benchmark uses preauthenticated leaves
+and a preallocated workspace. Mixed operations, late rejection, and full
+validation across CPUs still need measurement. The signed secp256k1
+example remains annex-free at 530 WU. The default P-521 example uses a
+343-byte annex, including the tag, at 974 WU to fund its 3,039 units.
+[Block workloads and signed spends](studies/pricing/README.md#block-scale-measurements)
+
+### Instruction and witness layout
 
 Byte-sized register selectors and counted code bodies keep repeated
 cryptographic operations compact. `CHAIN` and `PATH` expose the
@@ -596,8 +633,8 @@ This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
 future leaf versions. Enforcing the new rules requires a soft fork.
 The example version and tariff are proposed parameters. Activation and a
-final assignment require separate coordination. The curve instructions,
-571-unit starting allowance and 64-bit numeric rules are part of the
+final assignment require separate coordination. The curve instructions, the
+weight-backed starting allowance and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
 admit spends that failed the active work limit. A network that had
 already activated the earlier four-byte operand limit would need a new

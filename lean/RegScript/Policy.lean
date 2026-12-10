@@ -48,8 +48,14 @@ def loadDomain (st : Machine) (bytes : Bytes) : Option Machine := do
     return { st with curve := .explicit width fields }
 
 def schnorrParams : Domain → Nat × Nat
-  | .named id => if id.val = 0 then (32,50) else (66,768)
-  | .explicit w _ => (w,(10 * w + 4) * (units w)^2)
+  | .named id => if id.val = 0 then (32,199) else (66,2999)
+  | .explicit w _ =>
+    (w, max ((10 * w + 4) * (units w)^2) (199 + w * (50 + 4 * ((w + 3) / 4)^2)))
+
+def policyHashWork (op : UInt8) (length : Nat) : Nat :=
+  let blocks := (length + 72) / 64
+  1 + blocks + (if op ≥ 0x0e then 2 else 0) +
+    (if op = 0x0c then (blocks + 3) / 4 else if op = 0x0f then 1 else 0)
 
 def hashValue (ctx : Context) (op : UInt8) (v : Bytes) : Option Bytes := do
   let hash := fun (f : Bytes → Bytes) (width : Nat) (input : Bytes) => do
@@ -158,7 +164,7 @@ def policy (ctx : Context) (frame : ExecFrame) (offset dst : Nat)
         | _ => v.reverse)
     | 0x0b => write (encode (Int.ofNat v.length))
     | 0x0c | 0x0d | 0x0e | 0x0f =>
-      let paid ← st.debit (1 + (v.length + 72) / 64 + (if op ≥ 0x0e then 2 else 0))
+      let paid ← st.debit (policyHashWork op v.length)
       paid.write dst (← hashValue ctx op v)
     | 0x11 | 0x12 | 0x1c | 0x1d =>
       guard (dst == 0)

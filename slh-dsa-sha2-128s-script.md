@@ -175,7 +175,7 @@ The listed program has SHA256 digest
 `84b4b8a9f432df0d91b87869ba69fc8f751e5dba958dd9f229a9c48cba3343b2`
 and TapLeaf hash
 `02eb58eda674413a699d2e037ebac47b7fbaa91ebe2ac342a3f766303650f39d`.
-The 8,222-byte depth-one witness supplies 8,793 work units without an
+The 8,222-byte depth-one witness supplies 33,544 work units without an
 annex. Each WOTS+ chain has an 82-byte invariant prefix. A nonempty
 chain pays once for the first full SHA-256 block of its prefix and
 once per round for the remaining compression. For `R` rounds across

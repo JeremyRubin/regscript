@@ -4,18 +4,19 @@ from curves.curve_registry import P521, SECP256K1
 from curves.custom_domain import joint_multiply
 from script_vm import ScriptFailure, tagged_hash
 
-P521_VERIFY_WORK = 768
+P521_VERIFY_WORK = 2999
 
 
 def equation_cost(curve):
     """Debit for a fixed-width signature, including the challenge and x lift."""
     if curve.curve_id == SECP256K1:
-        return 50
+        return 199
     if curve.curve_id == P521:
         return P521_VERIFY_WORK
     width = curve.width
     limbs = (width + 7) // 8
-    return (10 * width + 4) * limbs**2
+    fixed_limbs = (width + 3) // 4
+    return max((10 * width + 4) * limbs**2, 199 + width * (50 + 4 * fixed_limbs**2))
 
 
 def challenge_scalar(curve, nonce_x, public_x, message):

@@ -30,12 +30,12 @@ and both verifiers reject. They also agree when an authenticated program
 contains a truncated instruction or runs out of work. [Public verifier][theorem] · [Bytecode scan][preflight]
 
 The left side models the public C entry point. The right side converts
-the specification’s result into the same three-field receipt. The budget is 571 plus the serialized witness
-size in bytes.
+the specification’s result into the same three-field receipt. The budget
+is 656 plus four times the serialized witness size in bytes.
 
 ```lean
 ProgramReceipt.verifyInput resources scratch bits tx idx items =
-  Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items)
+  Receipt.ofLeaf (Host.workBudget (Host.witnessSize items)) (Host.checkInput tx idx items)
 ```
 
 | Outcome | Accepted | Work spent | Work remaining |

@@ -24,7 +24,8 @@ PAGE_PRICED_LEAF_VERSION = 0xE2
 SCALAR_LEAF_VERSION = 0xE4
 MAP_LEAF_VERSION = 0xE6
 STACK_LEAF_VERSION = 0xE8
-REGISTER_WORK_ALLOWANCE = 571
+REGISTER_WORK_ALLOWANCE = 656
+REGISTER_WORK_PER_WITNESS_BYTE = 4
 MAX_IF_DEPTH = 32
 MAX_REPEAT_DEPTH = 4
 MAX_SEGMENTS = 64
@@ -36,6 +37,16 @@ TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
 SIGSITE_SAVE = 0xfe
 SIGSITE_HERE = 0xff
+
+
+def register_work_budget(physical):
+    return REGISTER_WORK_ALLOWANCE + REGISTER_WORK_PER_WITNESS_BYTE * physical
+
+
+def register_witness_for_work(work):
+    """Smallest serialized witness size funding the supplied work."""
+    rate = REGISTER_WORK_PER_WITNESS_BYTE
+    return max(0, (work - REGISTER_WORK_ALLOWANCE + rate - 1) // rate)
 
 
 def indexed_byte(register):
@@ -725,7 +736,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         raise ScriptFailure("register witness exceeds block weight")
     leaf_hash = sighash_context.authenticate_leaf(program, c)
     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
-    budget = physical + (50 if research else REGISTER_WORK_ALLOWANCE)
+    budget = physical + 50 if research else register_work_budget(physical)
     try:
         machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         success = (version == STACK_LEAF_VERSION and not research

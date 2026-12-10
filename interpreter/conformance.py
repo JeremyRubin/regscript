@@ -261,8 +261,11 @@ def host_contract_tests(vm):
     from register_policy import PolicyOp
     from register_vm import policy_const, policy_op
 
-    def execute(program, verifier, control=b"\xe9" + bytes(32)):
-        witness = (Span * 3)(Span.of(b""), Span.of(program), Span.of(control))
+    def execute(program, verifier, control=b"\xe9" + bytes(32), annex=None):
+        items = [b"", program, control]
+        if annex is not None:
+            items.append(annex)
+        witness = (Span * len(items))(*map(Span.of, items))
         if vm.store is not None and not verifier.digest:
             verifier.digest = vm.digest or Digest(python_digest)
         return vm.verify(verifier, witness)
@@ -303,7 +306,7 @@ def host_contract_tests(vm):
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
             verifier.digest = vm.digest or Digest(python_digest)
             result = Result()
-            for data, expected in ((b"x", (True, 61, 554, 24)), (b"y", (False, 0, 0, 0))):
+            for data, expected in ((b"x", (True, 61, 771, 24)), (b"y", (False, 0, 0, 0))):
                 wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
                 accepted = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)
@@ -357,7 +360,7 @@ def host_contract_tests(vm):
             for callback, expected in ((real_schnorr, True), (Schnorr(backend_failure), False),
                                        (real_schnorr, True)):
                 verifier.schnorr = callback
-                self.assertEqual(execute(program, verifier), expected)
+                self.assertEqual(execute(program, verifier, annex=b"\x50" + bytes(511)), expected)
             self.assertEqual(calls, [1])
             self.assertIsNone(host.error)
 

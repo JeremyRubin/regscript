@@ -36,7 +36,7 @@ private theorem finishExecution_eq (budget : Nat) (out : Option Machine) :
 /-- Feed the native-shaped scanner and executor's actual outcomes to the
 same publication function compiled into the public C wrapper check. -/
 def fromWalks (auth : Envelope → Option Context) (witness : List Bytes) : Receipt :=
-  let budget := 571 + witnessSize witness
+  let budget := workBudget (witnessSize witness)
   match admitEnvelope auth witness with
   | none => receipt (publication false false 0 0 false false false) budget 0 0
   | some (e, ctx) =>
@@ -50,7 +50,7 @@ def fromWalks (auth : Envelope → Option Context) (witness : List Bytes) : Rece
 wrapper oracle gives the specification receipt when fed the modeled walks. -/
 theorem fromWalks_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) :
     fromWalks (authenticate tx idx) witness =
-      Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness) := by
+      Receipt.ofLeaf (workBudget (witnessSize witness)) (Host.checkInput tx idx witness) := by
   rw [← verifyEnvelope_eq]
   unfold fromWalks verifyEnvelope
   cases h : admitEnvelope (authenticate tx idx) witness with

@@ -178,10 +178,10 @@ the upstream signer's optional 16 bytes of all-zero randomness.
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Work used | Work bound | Work available |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 224 | 660 | 923 | 1,301 | 893 | 896 | 1,494 |
-| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,365 | 5,567 | 6,618 |
+| Stateful | 224 | 660 | 923 | 1,301 | 893 | 896 | 4,348 |
+| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,365 | 5,567 | 24,844 |
 
-Both transactions omit the annex. The available work is `571 + W`,
+Both transactions omit the annex. The available work is `656 + 4W`,
 where `W` is the serialized input witness length. On the stateful path
 the 32 radix-16 digits sum to 240, leaving exactly 240 chain rounds.
 The verifier spends 856 fixed units plus one for each nonempty chain

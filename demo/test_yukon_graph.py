@@ -8,7 +8,7 @@ import unittest
 from compare_fips205 import funding_annex
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, execute_register
+from register_vm import register_witness_for_work, STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure, serialize_witness
 from witness_stream import pack_stream
 import yukon_portable as fors
@@ -39,9 +39,10 @@ class YukonGraphTest(unittest.TestCase):
         self.assertEqual({field: self.vector[field] for field in checked}, checked)
         self.assertEqual(checked["measurements"]["work"], graph.VERIFICATION_WORK)
         items = [*pack_stream(self.stream), self.program, self.tx.control_block]
-        minimum_witness = graph.VERIFICATION_WORK - REGISTER_WORK_ALLOWANCE
+        minimum_witness = register_witness_for_work(graph.VERIFICATION_WORK)
         annex = funding_annex(items, minimum_witness)
-        self.assertEqual((len(annex), len(serialize_witness([*items, annex]))), (918, minimum_witness))
+        self.assertIsNone(annex)
+        self.assertGreaterEqual(len(serialize_witness(items)), minimum_witness)
 
     def test_rejects_changed_authorization(self):
         def run(stream, context, annex):

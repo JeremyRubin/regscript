@@ -570,7 +570,7 @@ SHRINCSPL-US verifier to a Register Script leaf is a separate requirement.
 [Accepted submission](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09)
 
 A 3,891-byte self-transfer with 96 bytes outside the witness funds
-`3,891 − 96 + 571 = 4,366` register work units. With SHA-256 over the
+`656 + 4 × (3,891 − 96) = 15,836` register work units. With SHA-256 over the
 exact request bytes, issuing a separate `HASH` for each request costs
 at least 4,644 units for compression alone. The scalar `CHAIN` tariff
 charges the common prefix once when the same prepared state can be used

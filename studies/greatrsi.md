@@ -110,7 +110,7 @@ from the P2MR suite. [Merkle builder and checks][merkle] ·
 | Certified directory | Enrolling 360 KiB of reusable public data reduces the signature to 7,440 bytes and the required witness to 7,846. Enrollment uses 65,536 signatures from the parent key's allowance. [Directory](../compact-slh-signatures.md) |
 | Succinct and fast Winternitz code trees | The radix-128 succinct profile yields a 219-byte program and 2,682-byte witness. Grouped and cold-signing profiles yield 3,752- and 4,246-byte witnesses with different signing costs. The local profiles have open full-scheme forgery bounds. The accepted 2,844-byte Yukon result is a separate upstream signature and certificate. [Succinct profiles](../yukon-register-signatures.md) · [Fast profiles](../fast-wct-signatures.md) · [Lifetime analysis](../signature-lifetime-analysis.md) |
 | Layered RING | A 589-byte verifier and 2,526-byte signature give a 3,156-byte witness. Cold key generation and signing exceed the Yukon budgets. The proposed key lifetime remains unestablished. [RING](../layered-ring-signatures.md) |
-| Policy and classical ECC | The draft composes timelocks, hashlocks, Schnorr thresholds and recovery paths with the signature programs. Register Script verifies x-only Schnorr signatures on registered and explicit curves. The registered P-521 check costs 769 work units. Its fixed-key signed transaction weighs 628 WU without an annex. [Policy](../register-script.md#signed-spending-policy-examples) · [Finney-384](finney384.md) · [P-521](p521.md) · [Curve BIP](../register-curves.md) |
+| Policy and classical ECC | The draft composes timelocks, hashlocks, Schnorr thresholds and recovery paths with the signature programs. Register Script verifies x-only Schnorr signatures on registered and explicit curves. The registered P-521 check costs 3,000 work units. Its funded signature example weighs 974 WU. [Policy](../register-script.md#signed-spending-policy-examples) · [Curve BIP](../register-curves.md) · [Signed spends](pricing/README.md#signed-spends) |
 
 ## What the sizes establish about the VM
 
@@ -150,9 +150,9 @@ Bitcoin block capacity and validation time require a separate comparison.
 The GreatRSI interpreter omits the GSR variable-operation budget. The
 later GSR draft specifies a **transaction-wide** pool of 10,000 varops
 per weight unit. The published register draft uses an **input-local**
-pool of 571 plus serialized witness bytes and charges executed loop
+pool of 656 plus four times the serialized witness bytes and charges executed loop
 bodies, operand handling and hash work. Its FIPS upper bound is 7,701
-of 8,793 available units. The two VMs price different operations. Neither
+of 33,544 available units. The two VMs price different operations. Neither
 a throughput ratio nor a comparison of worst-case validation time
 follows from the 38.7× one-time witness-size ratio.
 [GreatRSI limitations][upstream] · [GSR varops draft][varops] ·

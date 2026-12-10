@@ -113,7 +113,8 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
         return encode_script_num(len(value))
     if op in _HASH_CALLS:
         calls, blocks = hash_work(op, len(value))
-        debit(calls + blocks)
+        ripemd_blocks = blocks if op == PolicyOp.RIPEMD160 else int(op == PolicyOp.HASH160)
+        debit(calls + blocks + (ripemd_blocks + 3) // 4)
         if op == PolicyOp.RIPEMD160:
             return new_hash("ripemd160", value).digest()
         if op == PolicyOp.SHA1:

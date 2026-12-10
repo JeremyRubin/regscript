@@ -11,7 +11,7 @@ from fixtures import load_vector
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat
 from register_policy import PolicyOp
 from register_vm import (
-    REGISTER_WORK_ALLOWANCE, Op, STACK_LEAF_VERSION, execute_register, hash_widths,
+    register_witness_for_work, Op, STACK_LEAF_VERSION, execute_register, hash_widths,
     policy_const, policy_if, policy_op,
 )
 from script_vm import serialize_witness, tagged_hash
@@ -213,7 +213,7 @@ def make_vector():
     code = program(commitment)
     arguments = pack_stream(seed + bytes(SIGNATURE_BYTES))
     control = _transaction(code, None).control_block
-    annex = funding_annex([*arguments, code, control], VERIFICATION_WORK - REGISTER_WORK_ALLOWANCE)
+    annex = funding_annex([*arguments, code, control], register_witness_for_work(VERIFICATION_WORK))
     tx = _transaction(code, annex)
     signature = sign(key, seed, tx.context.digest(code, 0xffffffff))
     record = dict(test_master_hex=master.hex(), public_seed_hex=seed.hex(), commitment_hex=commitment.hex(),

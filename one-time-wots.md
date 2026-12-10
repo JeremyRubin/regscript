@@ -125,7 +125,7 @@ control block and optional annex as specified by Register Script.
 The fixed charge is 329 work units under the proposed register tariff.
 Each 36-byte chain-step preimage occupies one padded SHA-256 block.
 Every accepting spend executes `26 × 31 − 543 = 263` steps and consumes
-592 units. The depth-one witness funds `571 + 580 = 1,151` units.
+592 units. The depth-one witness funds `656 + 4 × 580 = 2,976` units.
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement

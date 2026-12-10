@@ -32,10 +32,10 @@ theorem checkInput_eq (scanScratch : Driver.Scratch) (execute : ExecuteCall)
     (dataPresent : Bytes → Bool) (tx : Tx) (idx : UInt32) (items : List Bytes)
     (live : ∀ b ∈ items, b.length ≠ 0 → dataPresent b = true)
     (execution : ∀ e ctx, admitEnvelope (authenticate tx idx) items = some (e, ctx) →
-      ExecutionAgrees execute scratch ctx e ((571 : UInt32) + (witnessSize items).toUInt32)) :
+      ExecutionAgrees execute scratch ctx e (workBudget32 (witnessSize items).toUInt32)) :
     Verify.run (walks scanScratch execute) scratch bits dataPresent
       (Verify.transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (workBudget (witnessSize items)) (Host.checkInput tx idx items) := by
   apply Verify.checkInput_eq _ _ _ abi _ _ _ _ live
   intro e ctx admitted
   exact ⟨ScanPass.classify_eq e.program scanScratch _ (admitted_size admitted),
@@ -52,7 +52,7 @@ theorem terminal_checkInput_eq (scanScratch : Driver.Scratch) (execute : Execute
       ∀ code, Wire.scan e.program ≠ .program code) :
     Verify.run (walks scanScratch execute) scratch bits dataPresent
       (Verify.transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (workBudget (witnessSize items)) (Host.checkInput tx idx items) := by
   apply checkInput_eq _ _ _ _ abi _ _ _ _ live
   intro e ctx admitted code parsed
   exact False.elim (terminal e ctx admitted code parsed)

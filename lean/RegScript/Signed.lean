@@ -10,7 +10,7 @@ wire scanner, execution rules, and normal exit for every 20-byte digest. -/
 theorem signed_iff (ctx : Context) (digest stream : Bytes) (hlen : digest.length = 20)
     (budget rem : Nat) :
     evalLeaf ctx (encodeKeyHashSignature digest) stream budget = some (.normal rem) ↔
-    stream.length = 96 ∧ budget = rem + 91 ∧
+    stream.length = 96 ∧ budget = rem + 241 ∧
     (ctx.sha256 (stream.take 32)).length = 32 ∧
     ctx.ripemd160 (ctx.sha256 (stream.take 32)) = digest ∧
     ∃ msg, ctx.sighash 0xffffffff 0 = some msg ∧ msg.length = 32 ∧
@@ -21,7 +21,7 @@ theorem signed_iff (ctx : Context) (digest stream : Bytes) (hlen : digest.length
   simp only [Wire.signedCode, codeVC, instrVC, reduceCtorEq]
   simp [instrVC, observe_bind, observe_debit, observe_guarded, observe_guard, observe.eq_2,
     policy, base, Machine.read, Machine.write, Machine.source, finish, loadDomain,
-    readCompact, schnorrParams, boolValue, hashValue, hlen]
+    readCompact, schnorrParams, boolValue, hashValue, policyHashWork, hlen]
   simp (config := { decide := true }) only [ite_true, ite_false, Nat.sub_sub]
   cases hm : ctx.sighash 0xffffffff 0 with
   | none => simp [observe]

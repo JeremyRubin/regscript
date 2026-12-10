@@ -9,7 +9,7 @@ def prefixBytes (flag : UInt8) : Bytes := [0xd0, flag, 0xc0, 0xff, 32]
 def program (flag : UInt8) (literal : Bytes) := prefixBytes flag ++ literal
 def siblings : Bytes := List.replicate 32 0
 def spent := 31
-def remaining (depthOne : Bool) : Nat := if depthOne then 614 else 582
+def remaining (depthOne : Bool) : Nat := if depthOne then 921 else 793
 
 theorem scan_program (flag : UInt8) (literal : Bytes) (width : literal.length = 32) :
     scan (program flag literal) = .program [.op 0 0xd0 [flag], .op 2 0xc0 (0xff :: 32 :: literal)] := by
@@ -76,7 +76,7 @@ private theorem envelope_size (flag : UInt8) (literal : Bytes) (width : literal.
     decide
 
 /-- Depth zero and depth one both execute the SIGHASH check. The extra
-sibling funds 32 additional work units. -/
+sibling funds 128 additional work units. -/
 theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (flag : UInt8)
     (literal : Bytes) (width : literal.length = 32) (depthOne : Bool)
     (hi : tx.inputs[idx.toNat]? = some input)

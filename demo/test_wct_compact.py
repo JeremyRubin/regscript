@@ -63,7 +63,7 @@ class CompactSpendTest(TestCase):
         self.assertEqual(result, {key: record[key] for key in result})
         sizes = result["measurements"]
         self.assertEqual((len(signature), sizes["witness_bytes"], sizes["transaction_bytes"],
-                          sizes["consumed_work"], sizes["remaining_work"]), (2424, 2682, 2778, 2609, 644))
+                          sizes["consumed_work"], sizes["remaining_work"]), (2424, 2682, 2778, 2609, 8775))
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, sibling_hash=wct.SIBLING,
                                    output_scriptpubkey=None)
         message = tx.context.digest(code, 0xffffffff)

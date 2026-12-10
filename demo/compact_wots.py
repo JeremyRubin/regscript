@@ -12,7 +12,7 @@ from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from fixtures import load_vector
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat
 from register_vm import (
-    REGISTER_WORK_ALLOWANCE, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
+    register_witness_for_work, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
     hash_widths, stack_items,
 )
 from script_vm import serialize_witness
@@ -176,7 +176,7 @@ def funded_transaction(profile, commitment, sibling_hash):
     code = program(profile, commitment)
     args = pack_stream(witness_stream(profile, bytes(N), bytes(signature_bytes(profile))))
     tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, sibling_hash=sibling_hash)
-    annex = funding_annex([*args, code, tx.control_block], required_work(profile) - REGISTER_WORK_ALLOWANCE)
+    annex = funding_annex([*args, code, tx.control_block], register_witness_for_work(required_work(profile)))
     return make_p2mr_transaction(code, annex, leaf_version=STACK_LEAF_VERSION,
                                  sibling_hash=sibling_hash)
 

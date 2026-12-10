@@ -33,7 +33,7 @@ def prefixRemaining (budget : UInt32) (admitted emptyProgram emptyStream : Bool)
 
 theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work : UInt32)
     (funding : work.toNat = if Host.witnessSize e.items ≤ 4000000 then
-      571 + Host.witnessSize e.items else 0)
+      Host.workBudget (Host.witnessSize e.items) else 0)
     (depth : e.siblings.length % 32 = 0 ∧ e.siblings.length ≤ 4096)
     (program : e.program = [] ∨ ∃ choice tail, e.program = markerHeader choice :: tail) :
     verifyEnvelope auth e.items =
@@ -45,7 +45,7 @@ theorem prefix_receipt (auth : Envelope → Option Context) (e : Envelope) (work
     have agree (ctx : Context) (stream : Bytes) (budget : Nat) :=
       Execute.evalLeaf_eq ctx e.program stream budget (Nat.le_trans e.program_le_size cap)
     rw [if_pos cap] at funding
-    have nonzero : work ≠ 0 := by intro h; subst work; simp at funding; omega
+    have nonzero : work ≠ 0 := by intro h; subst work; simp [Host.workBudget] at funding <;> omega
     cases service : auth e with
     | none => simp [verifyEnvelope, prepared, service, Receipt.ofLeaf, prefixRemaining]
     | some ctx =>

@@ -58,7 +58,7 @@ def admitEnvelope (auth : Envelope → Option VM.Context) (witness : List Bytes)
 
 /-- Work receipt for the absolute-cursor evaluator and its bound host context. -/
 def verifyEnvelope (auth : Envelope → Option VM.Context) (witness : List Bytes) : Receipt :=
-  let budget := 571 + witnessSize witness
+  let budget := workBudget (witnessSize witness)
   .ofLeaf budget (do
     let (e, ctx) ← admitEnvelope auth witness
     Execute.evalLeaf ctx e.program e.stream budget)
@@ -75,7 +75,7 @@ def authenticate (tx : Tx) (idx : UInt32) (e : Envelope) : Option VM.Context := 
 envelope, including missing inputs, depth zero and incorrect commitments. -/
 theorem verifyEnvelope_items_eq (tx : Tx) (idx : UInt32) (e : Envelope) :
     verifyEnvelope (authenticate tx idx) e.items =
-      Receipt.ofLeaf (571 + witnessSize e.items) (Host.checkInput tx idx e.items) := by
+      Receipt.ofLeaf (workBudget (witnessSize e.items)) (Host.checkInput tx idx e.items) := by
   have native_eq (cap : witnessSize e.items ≤ 4000000) (ctx : VM.Context) (stream : Bytes) (budget : Nat) :
       Execute.evalLeaf ctx e.program stream budget = VM.evalLeaf ctx e.program stream budget :=
     Execute.evalLeaf_eq _ _ _ _ (Nat.le_trans e.program_le_size cap)
@@ -139,13 +139,13 @@ private theorem items_of_leaf (tx : Tx) (idx : UInt32) (witness : List Bytes)
 native interface contract against the public transaction validator. -/
 theorem verifyEnvelope_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) :
     verifyEnvelope (authenticate tx idx) witness =
-      Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness) := by
+      Receipt.ofLeaf (workBudget (witnessSize witness)) (Host.checkInput tx idx witness) := by
   cases decoded : envelope witness with
   | some e =>
     rw [envelope_eq_some.mp decoded]
     exact verifyEnvelope_items_eq tx idx e
   | none =>
-    have reject : verifyEnvelope (authenticate tx idx) witness = Receipt.ofLeaf (571 + witnessSize witness) none := by
+    have reject : verifyEnvelope (authenticate tx idx) witness = Receipt.ofLeaf (workBudget (witnessSize witness)) none := by
       by_cases cap : witnessSize witness ≤ 4000000 <;>
         simp [verifyEnvelope, admitEnvelope, cap, decoded, guard, failure]
     rw [reject]
@@ -178,21 +178,13 @@ theorem Envelope.min_witness_size (e : Envelope) : 5 ≤ witnessSize e.items := 
 to its serialized witness. Other block contents only reduce this ceiling. -/
 theorem block_funded_work_le (inputs : List Envelope)
     (weight : (inputs.map (fun e => 164 + witnessSize e.items)).sum ≤ 4000000) :
-    (inputs.map (fun e => 571 + witnessSize e.items)).sum ≤ 13632876 := by
-  let inputWeight (e : Envelope) := 164 + witnessSize e.items
-  let funded (e : Envelope) := 571 + witnessSize e.items
-  have totals : 169 * inputs.length ≤ (inputs.map inputWeight).sum ∧
-      (inputs.map funded).sum = (inputs.map inputWeight).sum + 407 * inputs.length := by
+    (inputs.map (fun e => workBudget (witnessSize e.items))).sum ≤ 16000000 := by
+  have totals : (inputs.map (fun e => workBudget (witnessSize e.items))).sum =
+      4 * (inputs.map (fun e => 164 + witnessSize e.items)).sum := by
     clear weight
     induction inputs with
-    | nil => decide
-    | cons e rest ih =>
-      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ, inputWeight, funded]
-      have := e.min_witness_size
-      dsimp only [inputWeight, funded] at ih
-      omega
-  change (inputs.map inputWeight).sum ≤ 4000000 at weight
-  change (inputs.map funded).sum ≤ 13632876
+    | nil => rfl
+    | cons e rest ih => simp [workBudget, ih, Nat.mul_add]
   omega
 
 end RegScript.Native

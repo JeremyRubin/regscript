@@ -9,7 +9,7 @@ receipt includes the acceptance bit and both work counters. Outer none
 means that an admitted script calls an unsupported resident handler. -/
 def checkEnvelope (auth : Envelope → Option Context) (witness : List Bytes)
     (lengthAt order : Nat → Nat) (payload : Nat → Bytes) (slots : Fin 7 → Bytes) : Option Receipt :=
-  let budget := 571 + witnessSize witness
+  let budget := workBudget (witnessSize witness)
   match admitEnvelope auth witness with
   | none => some (Receipt.ofLeaf budget none)
   | some (e, ctx) =>
@@ -40,13 +40,13 @@ theorem checkEnvelope_eq (auth : Envelope → Option Context) (witness : List By
           rw [input.1]
         · simp [admitEnvelope, cap, env, path, guard, failure] at input
     have progCap : e.program.length ≤ 4000000 := Nat.le_trans e.program_le_size ((envelope_eq_some.mp parsed) ▸ cap)
-    let b := 571 + witnessSize witness
-    have fit : (UInt32.ofNat b).toNat = b := UInt32.toNat_ofNat_of_lt' (by change b < 4294967296; dsimp [b]; omega)
+    let b := workBudget (witnessSize witness)
+    have fit : (UInt32.ofNat b).toNat = b := UInt32.toNat_ofNat_of_lt' (by change b < 4294967296; dsimp [b, workBudget]; omega)
     simp only [checkEnvelope, input] at checked
     cases ran : checkWire ctx e.program (initial e.stream (UInt32.ofNat b) lengthAt order payload slots) with
-    | none => rw [show 571 + witnessSize witness = b from rfl, ran] at checked; contradiction
+    | none => rw [show workBudget (witnessSize witness) = b from rfl, ran] at checked; contradiction
     | some res =>
-      rw [show 571 + witnessSize witness = b from rfl, ran] at checked
+      rw [show workBudget (witnessSize witness) = b from rfl, ran] at checked
       obtain rfl := Option.some.inj checked
       have agree := checkWire_eq e.program e.stream (UInt32.ofNat b) lengthAt order payload slots ran
       rw [fit] at agree
@@ -57,7 +57,7 @@ contract with the same authenticated witness and signing context. -/
 theorem checkInput_eq (tx : Tx) (idx : UInt32) (witness : List Bytes) (lengthAt order : Nat → Nat)
     (payload : Nat → Bytes) (slots : Fin 7 → Bytes) {receipt : Receipt}
     (checked : checkEnvelope (authenticate tx idx) witness lengthAt order payload slots = some receipt) :
-    receipt = Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness) :=
+    receipt = Receipt.ofLeaf (workBudget (witnessSize witness)) (Host.checkInput tx idx witness) :=
   (checkEnvelope_eq _ _ _ _ _ _ checked).trans (verifyEnvelope_eq ..)
 
 /-- The receipt is definitive whenever the admitted, decoded
@@ -68,7 +68,7 @@ theorem checkInput_of_eligible (tx : Tx) (idx : UInt32) (witness : List Bytes)
     (eligible : ∀ e ctx code, admitEnvelope (authenticate tx idx) witness = some (e, ctx) →
       Wire.scan e.program = .program code → (compileCode code).isSome) :
     checkEnvelope (authenticate tx idx) witness lengthAt order payload slots =
-      some (Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness)) := by
+      some (Receipt.ofLeaf (workBudget (witnessSize witness)) (Host.checkInput tx idx witness)) := by
   have total : (checkEnvelope (authenticate tx idx) witness lengthAt order payload slots).isSome := by
     unfold checkEnvelope
     cases admitted : admitEnvelope (authenticate tx idx) witness with

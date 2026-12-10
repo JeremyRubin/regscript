@@ -10,7 +10,7 @@ from compare_fips205 import funding_annex
 from finney_register import PublicTables, program, witness_stream
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import MAX_BLOCK_WEIGHT
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _Machine, _scan_success, execute_register
+from register_vm import register_witness_for_work, STACK_LEAF_VERSION, _Machine, _scan_success, execute_register
 from script_vm import ScriptFailure, serialize_witness, witness_size
 from witness_stream import pack_stream
 
@@ -85,7 +85,7 @@ def generate(bits):
     work = _work_quote(code, stream_items, tx)
     # An annex changes the signed message. Re-sign and run the ordinary VM.
     natural = [*stream_items, code, tx.control_block]
-    annex = funding_annex(natural, work - REGISTER_WORK_ALLOWANCE)
+    annex = funding_annex(natural, register_witness_for_work(work))
     if annex is None:
         return _receipt(tables, code, tx, digest, signature, stream_items)
     # Leave room for data-dependent instruction and ScriptNum costs in the

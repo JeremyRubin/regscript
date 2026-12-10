@@ -84,7 +84,7 @@ theorem checkInput_of_scan_atoms
     (tx : Tx) (idx : UInt32) (witness : List Bytes) (lengthAt order : Nat → Nat)
     (payload : Nat → Bytes) (slots : Fin 7 → Bytes) :
     checkEnvelope (authenticate tx idx) witness lengthAt order payload slots =
-      some (Receipt.ofLeaf (571 + witnessSize witness) (Host.checkInput tx idx witness)) :=
+      some (Receipt.ofLeaf (workBudget (witnessSize witness)) (Host.checkInput tx idx witness)) :=
   checkInput_of_eligible tx idx witness lengthAt order payload slots
     (fun e _ code _ parsed => (compileCode_iff_atoms code).mpr (covered e.program code parsed))
 

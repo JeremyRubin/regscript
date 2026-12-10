@@ -86,7 +86,7 @@ change to Bitcoin consensus. [BIP 440][440] · [BIP 441][441] ·
 | Design question | Full GSR proposal | Published Register Script |
 | --- | --- | --- |
 | How is code reused? | Declare instruction bodies at the start of the script. Calls can appear at nonadjacent sites and inside later declarations. Calls name earlier definitions, so expansion is finite. | `REPEAT` encodes a count of 2–255, executes an inline body and exposes its iteration index. Up to four loops can nest. The verifier can name live values in 15 registers. |
-| What does validation pay for? | Scan committed instructions, cap the unrolled script at 4 MB, charge for expansion including skipped branches, then charge executed operations. The full branch excludes specified pre-GSR inputs from funding and charges 500,000 varops per funding Taproot script-path commitment. | Scan the encoded program once and each loop body once for reserved success markers. Charge executed instructions, visited operands and hash work to the input's pool of 571 plus serialized witness bytes. |
+| What does validation pay for? | Scan committed instructions, cap the unrolled script at 4 MB, charge for expansion including skipped branches, then charge executed operations. The full branch excludes specified pre-GSR inputs from funding and charges 500,000 varops per funding Taproot script-path commitment. | Scan the encoded program once and each loop body once for reserved success markers. Charge executed instructions, visited operands and hash work to the input's pool of 656 plus four times the serialized witness bytes. |
 | What can scripts manipulate? | Restored concatenation, bitwise operations, slicing, shifts and large unsigned arithmetic. Stack items may reach 4 MB with 8 MB across both stacks. | `XOR`, `AND`, `OR`, `INVERT` and byte reversal (`BYTEREV`) operate on values up to 520 bytes. Arithmetic uses 64-bit words with a two-word product. Vector `HASH` accepts up to 1,024 preimage bytes. Addressed `CHAIN` and `PATH` cover recurring signature operations. |
 | What can a program authorize? | `OP_TX` selects transaction fields for hashing or for checks on the spending transaction. | `SIGHASH` supplies the seven defined Taproot hash types. A separate P2MR delegation draft lets later inputs reuse an earlier input's scoped authorization. |
 
@@ -123,7 +123,7 @@ There is no matched native timing for the register programs.
 
 The register stateful verifier always executes 240 hash rounds. It
 pays 856 fixed units plus one per nonempty chain and one per set bit in
-the one-byte leaf index, for at most **896 of 1,494** units. Its FXMSS
+the one-byte leaf index, for at most **896 of 4,348** units. Its FXMSS
 parent address places the type after the index, so the verifier spells
 out eight generic hash steps inside a loop. The stateless verifier uses
 `PATH` for FORS and XMSS and `CHAIN` for the five WOTS layers. It pays
@@ -131,7 +131,7 @@ out eight generic hash steps inside a loop. The stateless verifier uses
 For each layer, if the checksum is `C`, the 32 message digits and
 three checksum digits take `C + 45 − sum(hex digits of C)` verifier
 rounds. This is at most 510 over `0 ≤ C ≤ 480`.
-That is **5,567 of 6,618** units. Both register witnesses fund every
+That is **5,567 of 24,844** units. Both register witnesses fund every
 valid signature of their respective profile without an annex.
 [Register programs](../demo/shrincs_gsr.py) · [Register hash tariff](../register-script.md#work-accounting)
 

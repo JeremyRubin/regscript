@@ -16,7 +16,7 @@ from finney_spend import TEST_SECRET, _receipt, _work_quote
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_fips205 import emit
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
+from register_vm import register_witness_for_work, register_work_budget, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
 from curves.schnorr import equation_cost
 from script_vm import ScriptFailure, witness_size
 from witness_stream import pack_stream
@@ -122,7 +122,7 @@ def measure_program(curve, public, code, selector, record=None, *, secret=TEST_S
     natural_items = [*natural_args, code, natural_tx.control_block]
     natural = witness_size(natural_items)
     quoted = _work_quote(code, natural_args, natural_tx)
-    annex = funding_annex(natural_items, quoted - REGISTER_WORK_ALLOWANCE)
+    annex = funding_annex(natural_items, register_witness_for_work(quoted))
     if annex is not None:
         try:
             execute_register(code, natural_args, natural_tx.control_block, sighash_context=natural_tx.context)
@@ -151,7 +151,7 @@ def measure_program(curve, public, code, selector, record=None, *, secret=TEST_S
         "schnorr_work": 1 + equation_cost(domain),
         "unpadded_witness_bytes": natural,
         "unpadded_transaction_weight": len(natural_tx.serialize()) * 4 + natural + 2,
-        "unpadded_work_allowance": natural + REGISTER_WORK_ALLOWANCE,
+        "unpadded_work_allowance": register_work_budget(natural),
     })
     if result["work"] != quoted:
         raise AssertionError("a different signature changed the fixed execution charge")

@@ -31,7 +31,7 @@ signature rule, and the limits on work and witness size.
 The signed key-hash template proves all five fields for **every 20-byte
 HASH160**. Given a matching 32-byte key and a valid 64-byte signature on
 the default transaction digest, the wallet concatenates them. The resulting
-spend uses exactly 91 units. The malleability argument fixes the transaction,
+spend uses exactly 241 units. The malleability argument fixes the transaction,
 leaf, control path and annex, and makes two cryptographic assumptions about
 the observer after disclosure. The observer cannot supply another key with
 that HASH160 or another valid signature for the revealed key and digest.
@@ -146,7 +146,7 @@ the same rules for an entire transaction input.
 | --- | --- |
 | `Proof.inputVC_iff` | For every register witness, transaction, and predicate on the result, the verification conditions are equivalent to that predicate on validation. |
 | `Host.signedInput_accepts_iff` | For any 20-byte key hash on any authenticated path within the witness limit, acceptance is equivalent to an exact 96-byte stream, a matching HASH160, and a valid secp256k1 signature on the derived transaction digest. |
-| `Host.signedInput_iff` | Every such successful spend consumes exactly 91 work units. |
+| `Host.signedInput_iff` | Every such successful spend consumes exactly 241 work units. |
 | `Wallet.alternative_signed` | At fixed transaction context, two distinct satisfying streams reveal either different keys with the same HASH160 or two distinct valid signatures for the same key and message. |
 | `Wallet.signed_nonMalleable` | The signed stream is unique among the streams a third party can supply, under the theorem's explicit key and signature availability hypotheses. |
 | `Bounds.accepted_dispatches` | The program bytes give an upper bound on the instruction count of every accepted execution. The interpreter also charges operand-dependent work during execution. |
@@ -176,7 +176,7 @@ fails with the machine unchanged. A second check runs the public C
 `rs_verify` on the seven-byte ordinal loop for all stream lengths from
 0 through 4,000,000 and all byte values. With the fixed authenticated
 control block and an allocated memory workspace, both VMs accept
-exactly `00 01`, spend eight units and leave 609.
+exactly `00 01`, spend eight units and leave 832.
 The opcode suite compares full logical states across all 51 assigned
 operations and checks symbolic families of decoded C handlers against
 Lean. It includes shared operand and destination routines, arithmetic,
@@ -222,7 +222,7 @@ witness byte and checks it against the current ordinal. The two dispatches
 and one comparison cost three units per visit. Entering the loop costs two.
 For the depth-one control block used in the native ordinal check, the
 authenticated public input accepts exactly `00 01`, spends eight units,
-and leaves 609. `Walker.ordinalReceipt` proves this for every stream.
+and leaves 832. `Walker.ordinalReceipt` proves this for every stream.
 The template theorem covers every count byte, admissible control path and
 optional annex. For count `n ≥ 2`, it requires exactly the bytes
 `0, …, n − 1` and charges `2 + 3n` within the host witness limit.
@@ -295,7 +295,7 @@ sh interpreter/proofs/check_sighash_receipt.sh
 The program reads two bytes into register 0 and compares them with a
 public two-byte literal. The kernel-checked C certificate quantifies
 over both the literal and the two-byte witness at depths zero and one.
-A match spends three units, leaving 582 at depth zero and 614 at depth one.
+A match spends three units, leaving 709 at depth zero and 837 at depth one.
 A mismatch rejects with zeroed counters. A companion CBMC/Z3 check
 covers the other stream lengths through 4,000,000 at both depths. Lean proves the
 acceptance condition for every witness stream and budget.
@@ -304,8 +304,8 @@ acceptance condition for every witness stream and budget.
 The SIGHASH template compares all 32 bytes of the callback result with
 the literal. For an authenticated leaf at depth zero or one with an empty
 stream, it accepts exactly when the flag is legal and the callback at the
-initial site succeeds with that literal. It spends 31 and leaves 582
-at depth zero or 614 at depth one.
+initial site succeeds with that literal. It spends 31 and leaves 793
+at depth zero or 921 at depth one.
 CBMC and CaDiCaL verify the C implementation for every flag and digest.
 Lean checks the corresponding transaction receipt separately.
 [SIGHASH theorem](RegScript/CSighashReceipt.lean)
@@ -332,7 +332,7 @@ open RegScript.CSource in
 example (r : MixedReceipt.Resources σ) (s : Verify.Scratch) (tx : RegScript.Host.Tx)
     (i : UInt32) (w : List RegScript.Bytes) (resident : Dest.Resident r.layout r.memory) :
     ProgramReceipt.verifyInput r s 64 tx i w =
-      RegScript.Native.Receipt.ofLeaf (571 + RegScript.Host.witnessSize w)
+      RegScript.Native.Receipt.ofLeaf (RegScript.Host.workBudget (RegScript.Host.witnessSize w))
         (RegScript.Host.checkInput tx i w) := by
   rw [ProgramReceipt.verifier_eq r s 64 (Or.inr rfl) resident]
 ```
@@ -368,7 +368,7 @@ The depth-zero regression executes 24 instructions. Each of four loop
 iterations takes an IF arm, pushes a byte onto the alternate stack,
 moves it to the main stack, takes it into a register, and saves its
 signing site. The last site must be 23 and the copied byte must be
-`0x78`. Lean and the C test return 61 spent and 554 remaining. Changing
+`0x78`. Lean and the C test return 61 spent and 771 remaining. Changing
 the witness byte to `0x79` gives a rejected receipt with zero counters.
 [Checked demo](RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
 

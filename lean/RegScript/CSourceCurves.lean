@@ -62,6 +62,10 @@ private structure Verify where
   limbWidth : Nat
   factor : Nat
   bias : Nat
+  fixedLimbWidth : Nat
+  fixedBase : Nat
+  fixedWidthFactor : Nat
+  fixedLimbFactor : Nat
   secpPrice : Nat
   p521Price : Nat
   first : Operand
@@ -74,18 +78,24 @@ private def Verify.lines (v : Verify) : List String := [
   "        return 0;", "    size_t w = m->curve.width;",
   s!"    if (pk.len != w || sig.len != {v.signatureFactor} * w || msg.len != {v.messageWidth})", "        return 0;",
   s!"    size_t limbs = units(w, {v.limbWidth});", s!"    size_t price = ({v.factor} * w + {v.bias}) * limbs * limbs;",
+  s!"    size_t fixed_limbs = units(w, {v.fixedLimbWidth});",
+  s!"    size_t measured = {v.fixedBase} + w * ({v.fixedWidthFactor} + {v.fixedLimbFactor} * fixed_limbs * fixed_limbs);",
+  "    if (price < measured)", "        price = measured;",
   "    if (m->curve.id == 0)", s!"        price = {v.secpPrice};",
   "    if (m->curve.id == 1)", s!"        price = {v.p521Price};",
   "    return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, " ++
    v.first.name ++ ", " ++ v.second.name ++ ", " ++ v.third.name ++ ", &valid) && put_word(m, dst, valid);", "}"]
 
 private def verify : { v : Verify // cHandlerLines! "policy.c" "schnorr" = v.lines } :=
-  ⟨⟨2, 32, 8, 10, 4, 50, 768, .key, .signature, .message⟩, by decide +kernel⟩
+  ⟨⟨2, 32, 8, 10, 4, 4, 199, 50, 4, 199, 2999, .key, .signature, .message⟩, by decide +kernel⟩
 
 private def Verify.price (v : Verify) (arg : CurveArg) : Nat :=
   let limbs := (arg.width + (v.limbWidth - 1)) / v.limbWidth
   if arg.id = 1 then v.p521Price else if arg.id = 0 then v.secpPrice
-  else (v.factor * arg.width + v.bias) * limbs * limbs
+  else
+    let fixedLimbs := (arg.width + (v.fixedLimbWidth - 1)) / v.fixedLimbWidth
+    max ((v.factor * arg.width + v.bias) * limbs * limbs)
+      (v.fixedBase + arg.width * (v.fixedWidthFactor + v.fixedLimbFactor * fixedLimbs * fixedLimbs))
 
 private theorem named_ids (id : Fin 2) : id = 0 ∨ id = 1 := by
   by_cases h : id.val = 0
