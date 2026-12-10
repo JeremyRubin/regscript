@@ -1,11 +1,10 @@
 # LZ4 with a 16 KiB lookback and wide REPEAT
 
-The 16 KiB-frame implementation verified the Recursive Stwo proof at
-**354,560 WU and 14.756 ms** on an Apple M4. The mined GSR spend weighed
-370,387 WU and took 39.872 ms in the same run. The existing whole-leaf
-LZ4 prototype used 284,295 WU and 9.131 ms. The allocation-free frame
-reader is an option when keeping an 882,311-byte decoded leaf in memory
-is too expensive. [Stwo comparison](../README.md)
+The 16 KiB-frame implementation with a wide loop verifies the Recursive
+Stwo proof at **354,559 WU** with the inclusive last-ordinal encoding.
+The mined GSR spend weighs 370,387 WU. The whole-leaf LZ4 prototype
+uses 284,295 WU and keeps the 882,311-byte decoded leaf in memory.
+[Stwo comparison](../README.md)
 
 ## Codec and framing
 
@@ -52,9 +51,10 @@ split operand into a 520-byte scratch span, and the interpreter owns a copy
 of the selected explicit-curve descriptor because it can outlive the
 frame. IF can seek directly to the selected arm. REPEAT retains the
 body's decoded start and end. It can revisit a resident frame immediately
-or restart decompression at an indexed frame boundary. Counts zero and
-one are valid. A zero-count loop still has its body scanned for
-`SUCCESS`. [Walker integration](lookback.patch)
+or restart decompression at an indexed frame boundary. A byte encodes
+the last ordinal, so `00` executes once and `ff` executes 256 times.
+The structural scan visits each body once for `SUCCESS`.
+[Walker integration](lookback.patch)
 
 The first walk validates every compressed frame and scans both IF arms
 and each REPEAT body for `SUCCESS`. It validates remaining frame payloads
@@ -112,7 +112,7 @@ number of sequential controls needs no extra stack space. A control
 entry keeps offsets into the decoded program, and its active range
 bounds operand reads. A REPEAT back edge consumes one remaining visit.
 Each executed instruction and compressed frame refill is metered, so
-even four loops of 255 iterations stop when they run out of work.
+even four loops of 256 iterations stop when they run out of work.
 
 All three frame sizes matched the flat Python and C verifiers for
 10,000 sequential IFs and 10,000 REPEATs, and for 32 nested IFs inside
@@ -121,16 +121,16 @@ its parent's ordinal. The replay also rejects one more level of either
 control, a branch-local operand reaching past its arm and an
 underfunded four-deep loop.
 
-A six-byte body with 255 visits was placed on a boundary shared by all
+A six-byte body with 256 visits was placed on a boundary shared by all
 three frame sizes. Each visit accessed both adjacent frames. The same
 program and execution counters produced different decoding costs with
 one resident frame.
 
 | Frame size | Frame decodes | Decoded bytes | Source work |
 | --- | ---: | ---: | ---: |
-| 16 KiB | 524 | 8,585,216 | 1,079,704 |
-| 32 KiB | 516 | 16,908,288 | 2,124,116 |
-| 64 KiB | 512 | 33,554,432 | 4,212,994 |
+| 16 KiB | 526 | 8,617,984 | 1,083,825 |
+| 32 KiB | 518 | 16,973,824 | 2,132,349 |
+| 64 KiB | 514 | 33,685,504 | 4,229,451 |
 
 64 KiB of scratch per verifier can hold four 16 KiB frames and keep both
 sides of this boundary resident. That cache layout has yet to be tested.
@@ -181,28 +181,63 @@ nine batches of sixteen verifications.
 
 | Verifier | Program bytes | Annex bytes | Total WU | Overhead WU | Median ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 39.872 |
-| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 9.131 |
-| 16 KiB frames | 123,683 | 5,587 | 354,560 | 129,664 | 14.756 |
-| 32 KiB frames | 99,500 | 25,996 | 350,786 | 125,890 | 14.731 |
-| 64 KiB frames | 87,278 | 36,606 | 349,174 | 124,278 | 14.671 |
+| Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 56.349 |
+| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 12.396 |
+| 16 KiB frames | 123,681 | 5,588 | 354,559 | 129,663 | 19.865 |
+| 32 KiB frames | 99,498 | 25,997 | 350,785 | 125,889 | 19.693 |
+| 64 KiB frames | 87,276 | 36,607 | 349,173 | 124,277 | 19.714 |
 
 Each frame size did the same 990,263 units of VM execution work as the
 whole-leaf run. Frame loads produced 2,435,775 total bytes, including
 re-expanding frames for the eight visits to the 94,899-byte query loop.
-Source work ranged from 405,575 to 427,118 units. Larger frames reduced
+Source work ranged from 405,573 to 427,116 units. Larger frames reduced
 the encoded weight and the work funded by the witness bytes, increasing
 the annex padding. The 16 KiB frames used 5,386 WU more than
 the 64 KiB frames after funding and one quarter of the frame-cache
 space. [Pricing](../../pricing/README.md)
 
-The same eight-probe encoder produced 75,753 bytes, including the
+The same eight-probe encoder produced 75,750 bytes, including the
 length prefix, when it used one uninterrupted 16 KiB history over the
 same program. That isolates part of the cost of resetting history for
 seeking. The earlier single-candidate encoder produced 98,654 bytes
-under the same condition. The eight-probe encoder took about 1.6–1.7 ms
-to encode the framed program. A continuous history can improve size if
+under the same condition. A continuous history can improve size if
 the VM can retain a loop body or resume from a saved decoder state.
+
+### REPEAT body length and visit count
+
+All three STARK builds use 128-byte spill cells, the same proof and
+hints, and 9,491 SHA-256 calls. Short loops keep the one-byte body
+length and specialize all eight queries. The unrolled build inlines
+ordinary loops as well. Each row includes any annex needed to pay
+for execution and frame refills.
+
+| Frame size | Wide query loop WU | Short loops WU | Fully unrolled WU |
+| --- | ---: | ---: | ---: |
+| 16 KiB | 354,559 | 496,540 | 501,471 |
+| 32 KiB | 350,785 | 456,537 | 455,446 |
+| 64 KiB | 349,173 | 434,985 | 435,353 |
+
+The shared body spans 94,899 decoded bytes. At 64 KiB, widening the
+body-length field saves 85,812 WU over the short-loop build and brings
+the spend below 400,000 WU. Both builds carry the same proof, and the
+wide loop's refills still leave it cheaper to validate in work units
+than the short-loop build (1,395,836 versus 1,505,735). The result is
+specific to the 16 KiB lookback and independent frame histories.
+[Whole-leaf alternatives](../README.md#compact-encoding-with-flat-or-minimum-count-control-flow)
+
+For a long visit count over a three-byte `MOVE`, two nested ordinary
+loops express 65,536 visits in nine decoded bytes. These measurements
+use 16 KiB frames and include funding.
+
+| Visits | Loop encoding, WU / work | Unrolled and compressed, WU / work |
+| --- | ---: | ---: |
+| 256 | 399 / 259 | 408 / 357 |
+| 65,536 | 16,727 / 66,051 | 28,961 / 114,988 |
+
+Unrolling 65,536 operations transmits 978 program bytes. The decoded
+program is 196,608 bytes, and frame refills across both passes use
+49,452 work units.
+The nested loop uses a single raw frame and one unit of source work.
 
 ## Codec proofs and tests
 
@@ -256,7 +291,8 @@ clang -std=c11 -O1 -g -fsanitize=fuzzer,address,undefined -I interpreter \
   studies/stark/lookback/lz4.c studies/stark/lookback/codec_fuzz.c -o build/lz4-fuzz
 build/lz4-fuzz -runs=300000 -max_len=65536
 python3 -B studies/stark/lookback_replay.py /path/to/gsr-stark-verifier \
-  --diagnostic /path/to/differential.json --refill-bench --out build/stwo-lookback
+  --diagnostic /path/to/differential.json --refill-bench --repeat-tradeoff \
+  --out build/stwo-lookback
 python3 -B studies/stark/native_bench.py \
   /path/to/gsr-stark-verifier /path/to/gsr-source /path/to/gsr-build \
   --lookback build/stwo-lookback --out build/stwo-lookback/native.json

@@ -4,10 +4,12 @@
 
 RegScript verifies the proof and hints from the mined GSR Recursive Stwo
 spend. A wider inline `REPEAT` body and LZ4 compression bring the spend
-to **284,295 WU**, 23.2% below GSR. Validation takes **7.84 ms versus
-38.78 ms** on the same machine. GSR uses 37.8% of its allowance, while
+to **284,295 WU**, 23.2% below GSR. The last-ordinal replay measured
+**12.40 ms versus 56.35 ms** for GSR on the same machine.
+GSR uses 37.8% of its allowance, while
 the compressed RegScript spend needs about 3.95 work units per witness
-byte after the fixed credit. The draft funds one unit per byte.
+byte after the fixed credit. The draft funds four units per byte
+plus a 656-unit base credit.
 
 Independently compressed blocks cut the wide-loop decode buffer from
 882,311 to 94,906 bytes. The 64 KiB one-pass build weighs 299,544 WU
@@ -15,6 +17,12 @@ and validates in 7.96 ms with one replayable body for the eight queries.
 A two-pass build preserves the draft's whole-program `SUCCESS` scan.
 [Native timing](#native-timing-against-gsr) ·
 [Streaming measurements](#streaming-benchmark)
+
+With the current last-ordinal encoding, ordinary whole-leaf LZ4 also
+fits an unrolled verifier at 366,446 WU. The 16 KiB-lookback framed
+decoder needs a wide query body to fit under 400,000 WU in the three
+tested frame sizes. The matched comparison separates that 94,899-byte
+body from the eight-visit count. [Framed REPEAT measurements](lookback/README.md#repeat-body-length-and-visit-count)
 
 ## Draft baseline
 
@@ -123,9 +131,10 @@ same order and uses the same 9,491 SHA-256 calls over the complete spend.
 The shared query body is 94,899 bytes with 128-byte spill cells. The draft
 `REPEAT` encodes an inline body length in one byte. The local experiment
 uses `0x51` with a CompactSize body length and a separate experimental
-leaf version, `0xea`. It keeps the existing repeat count, nesting limit,
-and tariff. Each query still executes earlier checks before later ones,
-and every iteration begins with the same read-only prefix stack layout.
+leaf version, `0xea`. Both use a one-byte inclusive last ordinal and
+the same nesting limit and tariff. Each query executes earlier checks
+before later ones, and every iteration begins with the same read-only
+prefix stack layout.
 The experimental Python and C interpreters are built in a temporary
 tree. [Experimental encoding](wide-repeat.patch)
 
@@ -348,7 +357,8 @@ pass can scan and execute each block as it arrives if the leaf rejects
 
 An independent-frame reader limits the LZ4 lookback to 16 KiB and
 preserves the two-pass semantics. Instructions and wide-loop bodies
-can cross frames, and repeat counts zero and one are valid.
+can cross frames, and last ordinals `00` through `ff` encode one through
+256 visits.
 [16 KiB lookback experiment](lookback/README.md)
 
 ### Streaming benchmark
