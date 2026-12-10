@@ -15,7 +15,7 @@
 <body>
   <rs-header active="playground"></rs-header>
   <main id="main" class="shell workbench">
-    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Run a signed spend in the browser. Change a witness byte, then step through the C verifier to see which check fails.</p></header>
+    <header class="work-head"><p class="eyebrow">Browser interpreter</p><h1>Script playground</h1><p class="lead">Replay an example spend or test your own script in the browser.</p></header>
     <div class="preset-bar">
       <label for="example">Example</label>
       <select id="example" disabled><option>Loading examples…</option></select>
@@ -26,6 +26,19 @@
     </div>
     <section id="delegation-panel" class="context-card" aria-label="Delegation example" hidden></section>
     <div id="script-panel">
+    <section class="context-card run-context" aria-labelledby="context-label">
+      <div>
+        <label class="field-label" id="context-label" for="context">Transaction context</label>
+        <select id="context" aria-describedby="context-help" disabled>
+          <option value="fixed">Replay example transaction</option>
+          <option value="local">Local test transaction</option>
+        </select>
+      </div>
+      <div>
+        <p id="context-help" aria-live="polite"></p>
+        <button id="use-local" class="button" type="button" hidden>Switch to local test transaction</button>
+      </div>
+    </section>
     <div class="desk">
       <section class="editor-card" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
@@ -82,9 +95,6 @@
             <h3>Registers</h3><div id="debug-registers"></div>
             <h3>Stacks</h3><div id="debug-main"></div><div id="debug-alt"></div>
           </div>
-        </section>
-        <section class="context-card"><label class="field-label" for="context">Transaction context</label>
-          <select id="context" disabled><option value="fixed">Published transaction</option><option value="local">Local test output</option></select><p id="context-help"></p>
         </section>
       </aside>
     </div>

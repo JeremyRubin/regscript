@@ -11,6 +11,8 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 #delegation-panel details { margin-top: .7rem; }
 #delegation-panel [data-state="accepted"] { color: var(--green); }
 #delegation-panel [data-state="rejected"] { color: #993d39; }
+.run-context { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: .6rem 1.2rem; margin-bottom: 1rem; }
+#use-local { margin-top: .5rem; padding: .32rem .65rem; font-size: .88rem; }
 .desk { display: grid; grid-template-columns: minmax(0,2.08fr) minmax(265px,1fr); align-items: start; gap: 1.1rem; }
 .editor-card,.result-card,.context-card,.fold { border: 1px solid var(--line); border-radius: .75rem; background: white; }
 .editor-card { min-width: 0; overflow: hidden; }
@@ -47,6 +49,7 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 .result-stats dt { color: var(--muted); font-size: .9rem; }
 .result-stats dd { font: 550 .9rem var(--mono); white-space: nowrap; }
 .context-card select { display: block; width: 100%; margin: .55rem 0; }
+.run-context select { margin: .35rem 0 0; }
 .below-editor { margin-top: 1.2rem; display: grid; gap: .7rem; }
 .fold { padding: 0 1.1rem; }
 .fold summary { font-weight: 650; padding: .8rem 0; }
@@ -62,6 +65,7 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 }
 @media (max-width:550px) {
   .side-panels { grid-template-columns: 1fr; } .preset-bar select { max-width: 78%; }
+  .run-context { grid-template-columns: minmax(0,1fr); }
   #example-description { flex-basis: 100%; } .workbench { padding-top: 1.6rem; }
   .code-editor,#bytecode { height: 335px; } .code-editor { grid-template-columns: 2.45rem minmax(0,1fr); }
   #highlight,#source,#bytecode { padding-left: .55rem; font-size: .86rem; } #gutter { font-size: .86rem; }

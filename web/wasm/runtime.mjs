@@ -44,7 +44,7 @@ function outputSize(output) {
 const reasons = [
   "The interpreter rejected the program or witness.",
   "",
-  "The program and control path do not match the fixture’s spent output.",
+  "The program and control path failed the spent output’s commitment check before execution.",
   "The browser host could not allocate or frame this input.",
 ];
 
