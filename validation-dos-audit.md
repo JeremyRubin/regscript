@@ -7,18 +7,13 @@ how much work a validator can be made to do for one weight-checked block,
 including arbitrary programs, mixed input types and witnesses that fail
 late. A separate question is how often a peer can make a node do that work.
 
-**A block can fund at most 13,632,876 Register Script work units.**
-The general allowance is 571 units per executing input plus one unit
-per serialized witness byte. All register instructions, including
-registered and explicit curve checks, draw on this pool. The aggregate
-bound exceeds the nearly eight million SHA-256 compressions attainable
-with deployed tapscript's double-hash opcode. Whether any register
-workload takes longer than the slowest deployed tapscript workload on
-the same hardware remains unmeasured.
-
-The separate pricing trial tests a four-unit allowance per witness byte,
-a weight-backed base credit and revised curve and RIPEMD-160 charges.
-[Pricing trial and block-scale measurements](studies/pricing/README.md)
+**A block can fund at most 16,000,000 Register Script work units.**
+Each executing input receives 656 work units plus four units per serialized
+witness byte. The allowance covers every debited instruction. The Apple M4
+trial measured repeated RegScript workloads near the block budget, with a
+maximum of 1.23 s across the tested cases. Mixed workloads and validation on
+other processors require separate measurements.
+[Pricing and block-scale measurements](studies/pricing/README.md)
 
 ## Worst case against deployed tapscript
 
@@ -34,12 +29,12 @@ only the selected arm of a conditional.
 
 | Per-block resource | Deployed P2TR tapscript | Compressed stack Script alone | Compressed stack Script with shared tariff and new opcodes | Scalar register leaf, `0xe8` |
 | --- | ---: | ---: | ---: | ---: |
-| Decoded stack opcode positions or dynamic register dispatches | <4M positions | <4M positions | <4M positions | ≤13,632,876 dispatches, including repeated bodies |
-| Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤13,632,876 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
-| Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤267,311, shared |
-| Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤524,341, shared |
-| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | `TAKE` pays for each shifted slot, ≤13,632,876 shifts in total |
-| Full 64 × 64-bit integer products | — | — | — | ≤6,816,438 products, shared with other charged work |
+| Decoded stack opcode positions or dynamic register dispatches | <4M positions | <4M positions | <4M positions | ≤16,000,000 dispatches, including repeated bodies |
+| Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤16,000,000 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
+| Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤80,000, shared |
+| Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤615,384, shared |
+| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | `TAKE` pays for each shifted slot, ≤16,000,000 shifts in total |
+| Full 64 × 64-bit integer products | — | — | — | ≤8,000,000 products, shared with other charged work |
 | Script bytes | <4 MB physical | ≤8 MB expanded, plus preflight | Same | <4 MB physical, one structural scan, loop bodies revisited during execution |
 
 The hash row counts 64-byte blocks for explicit hash operations. The
@@ -57,7 +52,7 @@ The maxima in a column compete for the same block weight.
 On a 32-byte value the deployed one-byte double-SHA-256 opcode performs
 two compressions and returns another 32-byte value. This yields close to
 **eight million explicit SHA-256 compressions** at block scale after
-fixed framing. The register ceiling of 13,632,876 counts funded units.
+fixed framing. The register ceiling of 16,000,000 counts funded units.
 Dispatch and setup draw on that same pool and reduce the units
 available for hashing. The 40M tapscript ceiling assumes the
 maximum operand size at each position. These figures alone give no
@@ -94,8 +89,7 @@ The comparison to make for each machine is the slowest arbitrary-program
 workload on the new native implementation divided by the slowest deployed
 tapscript workload on that same machine and build. A ratio above one
 would identify a regression in the tested workloads. For scale, 1.56 s
-over 4M WU is 390 ns/WU, while 3.48 s is 870 ns/WU. The suite currently
-has no full-block native register or compressed-leaf result for the numerator.
+over 4M WU is 390 ns/WU, while 3.48 s is 870 ns/WU. The RegScript pricing study compares repeated RegScript workloads with a same-host tapscript control.
 [Published baseline and machine results](https://github.com/jmoik/varopsData/blob/4c9ea513d9d731926b174647f00f489db6017e23/README.md#machines) ·
 [BIP 440 benchmark methodology](https://github.com/bitcoin/bips/blob/master/bip-0440.mediawiki#derivation-of-costs)
 
@@ -111,9 +105,7 @@ input consumes at least 169 WU. For any subset of executing register
 inputs in a block,
 
 ```text
-N ≤ floor(4,000,000 / 169) = 23,668
-sum(w_i) ≤ 4,000,000 − 164N
-B = sum(571 + w_i) ≤ 4,000,000 + 407N ≤ 13,632,876 units.
+B = sum(656 + 4w_i) = 4 × sum(164 + w_i) ≤ 16,000,000 work units.
 ```
 
 Other block contents tighten this inequality. Counting annex bytes is safe
@@ -134,12 +126,13 @@ limited to four. `HASH`, `CHAIN` and `PATH` reserve all hash rounds before
 performing them. For native `RIPEMD160`, `SHA1`, `HASH256` and `HASH160`,
 each 64-byte compression block costs one unit and each primitive hash
 invocation costs one setup unit. The two-stage operations pay for both
-invocations, including the second digest's padding block.
+invocations, including the second digest's padding block. RIPEMD-160
+pays one more unit per four of its padded blocks, rounding up.
 
 A register `MUL` costs two units including dispatch. Its two numeric
 inputs are each at most nine bytes, and its two outputs encode the
 halves of one 128-bit product. The aggregate work ceiling allows at
-most 6,816,438 such products. Native timing
+most 8,000,000 such products. Native timing
 of decoding inputs and writing both destinations is still needed to
 calibrate that charge.
 
@@ -158,10 +151,10 @@ once, even for a zero-round chain.
 Across all explicit hash operations let `C` be the number of primitive
 hash calls and `F` their charged compression blocks. A scalar chain
 round counts as one call. Each call pays for at least one compression
-block, so `C ≤ F ≤ B ≤ 13,632,876`. This bound covers a validator that
+block, so `C ≤ F ≤ B ≤ 16,000,000`. This bound covers a validator that
 prepares each chain prefix once. Rehashing every prefix from scratch
 would process up to 17 logical blocks per call under the 1,024-byte
-preimage limit, giving the loose bound `17 × 13,632,876 = 231,758,892`
+preimage limit, giving the loose bound `17 × 16,000,000 = 272,000,000`
 logical blocks. Under the historical 50-unit allowance and separate
 per-round handling charge, the corresponding ceilings were below two million calls and at most 3,777,777 charged
 blocks. Removing the charge increases the allowance most for short
@@ -176,11 +169,11 @@ Let `C_other` count primitive hash calls outside scalar `CHAIN`. Each
 of those calls pays at least one additional unit for dispatch, setup or
 segments. Let `V` count well-framed `BIP340SCHNORR` checks using
 registered secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
-Including dispatch, these cost 51 and 26 units respectively, so
-`F + C_other + 51V + 26Q ≤ B`. This gives an upper bound of 267,311
+Including dispatch, these cost 200 and 26 units respectively, so
+`F + C_other + 200V + 26Q ≤ B`. This gives an upper bound of 80,000
 registered secp256k1 checks. Each check reads its 32-byte message from a
 source. Computing one transaction digest and checking `k` signatures
-against it costs `26 + 51k` units for those instructions. This excludes
+against it costs `26 + 200k` units for those instructions. This excludes
 the curve load, operand preparation and enforcement of the results.
 Signatures of the wrong length fail before curve verification. A
 well-framed invalid signature pays the full verification charge.
@@ -217,14 +210,14 @@ bound. `JOIN` and `SLICE` output, comparison width and loop-body byte
 length each cost at least one unit per eight bytes. The same bound
 applies to the combined operand lengths of `AND`, `OR`, `XOR`,
 `INVERT` and `BYTEREV`. Across all these charges the total span is
-at most `8 × 13,632,876 = 109,063,008` bytes per block.
+at most `8 × 16,000,000 = 128,000,000` bytes per block.
 
 Each byte operation debits one dispatch plus the total operand length
 divided by eight and rounded up once, before it computes the result.
 A 520-byte reversal costs 66 units. XOR of two 520-byte registers costs
 131, including when both selectors name the same register. The result
 has the length of the longest operand, so all results of these five
-instructions together also occupy at most 109,063,008 bytes cumulatively
+instructions together also occupy at most 128,000,000 bytes cumulatively
 per block. These bounds count logical input and output bytes. Actual memory
 traffic depends on how an implementation handles source and destination
 aliasing, allocation and temporary storage.
@@ -291,48 +284,25 @@ implement the prime-order group directly. [Native implementation](interpreter/na
 
 The VM debits the signature charge after checking lengths and before
 key lifting, challenge hashing or group arithmetic. It charges the same
-amount on a well-framed invalid signature. The general pool bound
-applies to all checks. For operations costing more than 407 units,
-the input weight gives a second ceiling. An input with witness size
-`W` executing `m ≥ 1` checks of cost `c` must satisfy
-`571 + W ≥ c × m`. Its physical weight
-is at least `164 + W ≥ c × m − 407 ≥ (c − 407) × m`. Each row uses the
-smaller applicable ceiling. Other block contents, witness framing and
-other instructions reduce actual capacity. [General pool bound](#where-the-register-bound-comes-from)
+amount on a well-framed invalid signature. The block budget divided by
+the check price bounds the count before other debits.
+[General pool bound](#where-the-register-bound-comes-from)
 
 | Selection | Work per check | Checks per block, upper bound |
 | --- | ---: | ---: |
-| secp256k1 ID 0 | 51 | 267,311 |
-| P-521 ID 1 or initial register | 769 | 11,049 |
-| Explicit, 1 B | 15 | 908,858 |
-| Explicit, 4 B | 45 | 302,952 |
-| Explicit, 8 B | 85 | 160,386 |
-| Explicit, 32 B | 5,185 | 837 |
-| Explicit, 48 B | 17,425 | 235 |
-| Explicit, 66 B | 53,785 | 74 |
+| secp256k1 ID 0 | 200 | 80,000 |
+| P-521 ID 1 or initial register | 3,000 | 5,333 |
+| Explicit, 1 B | 254 | 62,992 |
+| Explicit, 4 B | 416 | 38,461 |
+| Explicit, 8 B | 728 | 21,978 |
+| Explicit, 32 B | 9,992 | 1,601 |
+| Explicit, 48 B | 30,248 | 528 |
+| Explicit, 66 B | 79,796 | 200 |
 
-The discounted charge requires a registered selection. Supplying
-identical bytes explicitly pays the generic tariff. ID 0 verifies
-BIP 340 signatures over a script-supplied 32-byte message.
-The 769-unit ID 1 charge is the same on every check. The formula above
-implies at least 362 WU per registered P-521 check across a block,
-even when operands are reused. An earlier `50 + W` curve trial charged 129
-per check and had a loose ceiling of 31,007. Lower-priced operations
-can now spend the larger starting balance on each input. For example,
-the budget-derived ceiling for 51-unit secp256k1 checks rises from
-78,431 to 267,311. On an Apple M4, registered P-521 took 235.5 µs
-per check and registered secp256k1 took 15.6 µs. Their new charges
-yield about 0.31 µs per unit for each on these fixtures. Worst-case
-full-block validation time remains unmeasured. [Native timings](studies/custom-curve/README.md#native-verification)
-
-Explicit fields still exhibit substantial variation per charged unit.
-Ordinary signed inputs at widths one, four and eight bytes took 5.1,
-23.0 and 49.3 µs in the native verifier on the same machine. Each is
-the median of seven sets of 150 checks on the curve $y^2=x^3-2x$
-over $2^7-1$, $2^{31}-1$ or $2^{61}-1$. The eight-byte measurement
-costs about 29 times as much elapsed time per charged unit as an
-explicit P-521 verification. Small widths and fixed setup costs still
-need cross-platform calibration. [Native timing harness](demo/curves/equation.c)
+The named tariff requires a registered selection. A literal copy of a
+registered descriptor pays the width-dependent explicit tariff. The
+near-full-budget measurements include the stack-backed explicit backend.
+[Native timings](studies/pricing/README.md#block-scale-measurements)
 
 ## Native policy control flow, witness reads and stack movement
 
@@ -354,7 +324,7 @@ witness data. [Register Script scan](register-script.md#scan-for-success) ·
 For a depth-indexed `TAKE`, the debit includes the number of slots
 above the selected value plus `ceil(value_bytes/8)`. An interpreter
 using a contiguous vector therefore has a charge for the shifts needed
-to close the gap. Over a block, at most 13,632,876 such slots can
+to close the gap. Over a block, at most 16,000,000 such slots can
 be charged even if almost the entire budget is spent on reordering.
 This counts logical slots shifted by `TAKE`. Allocator traffic, other
 stack accesses and the representation of a slot still affect CPU and
@@ -452,7 +422,7 @@ can conceal repeated scans of transaction-sized data and superlinear total
 work. In mixed transactions the spent scriptPubKeys come from the UTXO
 set and their total size need not fit in the spending block's bytes.
 The model receives the aggregates already computed. Each register sighash
-request pays 25 units plus one dispatch, giving the 524,341-request cap.
+request pays 25 units plus one dispatch, giving the 615,384-request cap.
 The register VM can cache up to seven final digests for the current
 signature site. The default site is `0xffffffff`. Executing `SIGSITE`
 sets the site from an unsigned scalar or the current instruction index.
@@ -534,7 +504,7 @@ unmeasured. Reproduce the measurements with
   746 units, also within that budget.
   The 26-chain one-time draft checks its sum of 543 before running the
   chains. Every accepted spend performs 263 rounds and uses 592 of the
-  1,151 available units.
+  2,976 available units.
   The 22-chain radix-64 study uses 245 rounds and 533 units. Its
   expensive randomizer search is borne by the signer.
   [Compact profile study](compact-wots-study.md) · [One-time draft](one-time-wots.md)

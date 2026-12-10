@@ -91,7 +91,7 @@ identifies which object is current for each slot. If an alternative issues
 tickets from independent per-slot counters, its tag must also bind the
 physical slot, and its counter must survive freeing and reusing that slot.
 
-Under today's work limit there are at most 4,000,571 dispatches and at
+Under today's work limit there are at most 16,000,656 dispatches and at
 most two value writes per dispatch, including both halves of `MUL`.
 Issuing a ticket on every write fits in 24 bits (3,045 B for a packed
 table). The example uses 32 bits and forbids wraparound. [Work accounting](../register-script.md#work-accounting)

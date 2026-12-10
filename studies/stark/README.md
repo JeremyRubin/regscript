@@ -84,6 +84,11 @@ The ordinary replay extracts the proof and hint bytes from its checked-in
 `reports/spend.hex`. It requires Python and, for differential execution,
 the local C interpreter library.
 
+The tables record the work allowance used for each measurement. Current
+replays use a base credit of 656. The 284,295 WU compressed spend still
+costs 1,120,761 work units and now leaves 15,563.
+[Current work schedule](../pricing/README.md)
+
 ```sh
 make -C interpreter build/libregister.so
 python3 -B studies/stark/replay.py /path/to/gsr-stark-verifier \

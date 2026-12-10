@@ -14,27 +14,22 @@ to `BIP340SCHNORR`.
 
 | Verifier and curve selection | Script bytes | Signature bytes | Work | Annex bytes | Funded weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `BIP340SCHNORR`, secp256k1 ID 0 | 51 | 64 | 86 | 0 | 530 WU |
-| `BIP340SCHNORR`, explicit secp256k1 | 242 | 64 | 5,309 | 4,392 | 5,116 WU |
-| `BIP340SCHNORR`, initial P-521 | 81 | 132 | 808 | 0 | 628 WU |
-| `BIP340SCHNORR`, P-521 ID 1 | 85 | 132 | 809 | 0 | 632 WU |
-| `BIP340SCHNORR`, explicit P-521 | 480 | 132 | 54,199 | 52,974 | 54,006 WU |
-| `BIP340SCHNORR`, explicit Finney-384 | 354 | 96 | 17,643 | 16,580 | 17,450 WU |
+| `BIP340SCHNORR`, secp256k1 ID 0 | 51 | 64 | 235 | 0 | 530 WU |
+| `BIP340SCHNORR`, explicit secp256k1 | 242 | 64 | 10,116 | 2,019 | 2,743 WU |
+| `BIP340SCHNORR`, initial P-521 | 81 | 132 | 3,039 | 343 | 974 WU |
+| `BIP340SCHNORR`, P-521 ID 1 | 85 | 132 | 3,040 | 339 | 974 WU |
+| `BIP340SCHNORR`, explicit P-521 | 480 | 132 | 80,210 | 19,235 | 20,267 WU |
+| `BIP340SCHNORR`, explicit Finney-384 | 354 | 96 | 30,466 | 6,961 | 7,831 WU |
 
-The default P-521 input has a 250-byte witness and starts with 821
-units. Executing the complete program costs 808 and leaves 13. Its
-exact minimum starting allowance is therefore 558. The choice of 571
-depends only on the signature and key widths. Selecting ID 1 adds four
-script bytes and one dispatch. Both fixed-key spends fit without an
-annex for every valid signature, since verification has a fixed charge.
+The default P-521 input has a 250-byte witness before funding. Its
+343-byte annex and the annex length prefix increase it to 596 bytes.
+Executing the full program costs 3,039 units and leaves one. Selecting
+ID 1 adds four program bytes and one dispatch. The named fixture funds
+the same 596-byte witness with a 339-byte annex and leaves zero.
 
 In the 51-byte ID 0 leaf, the named curve load costs one work unit,
-`SIGHASH` with type `00` costs 26, and `BIP340SCHNORR` costs 51.
-Preparing the operands and enforcing the result cost eight units. At revision `efa9e976`, an earlier
-transaction-signature instruction used a 44-byte program, 60 units and
-523 WU with the same key and output layout. The current program uses
-four bytes for the curve load, two for the digest instruction and one
-for the message selector.
+the transaction digest costs 26 and the signature check costs 200.
+Preparing operands and enforcing the result cost eight units.
 
 The previous ID 0 trial committed the public y coordinate and built the
 challenge in Script. It occupied 136 script bytes and required a

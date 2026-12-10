@@ -33,7 +33,7 @@
           <article id="register-script">
             <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
             <p>The witness carries the data stream and the program as separate items. The node authenticates the program and scans it for reserved success markers. An ordinary program reads the stream from left to right, using fifteen registers and two stacks. A <code>REPEAT</code> loop encodes many steps of a hash chain in one short body.</p>
-            <p>Each input starts with 571 work units plus one per serialized witness byte. Instructions draw from that budget. A verifier can use <code>VERIFY_EQUAL</code> to check its answer. A normal return also requires an empty stream and two empty stacks.</p>
+            <p>Each input starts with 656 work units plus four per serialized witness byte. Instructions draw from that budget. A verifier can use <code>VERIFY_EQUAL</code> to check its answer. A normal return also requires an empty stream and two empty stacks.</p>
           </article>
           <article id="register-curves">
             <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>

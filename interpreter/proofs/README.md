@@ -74,7 +74,7 @@ VERIFY_EQUAL compares that register with a two-byte literal embedded in
 the program. Choose any of the 65,536 literals and any of the 65,536
 two-byte witnesses. The certificate checks each pair at both depth zero
 and depth one. C accepts exactly the matching pairs, dispatches twice and
-spends three units. It leaves 582 at depth zero and 614 at depth one.
+spends three units. It leaves 709 at depth zero and 837 at depth one.
 On rejection it clears all public result counters. Each envelope has
 three items, authentication succeeds, and the resident workspace starts
 with zero preallocated stack slots. The allocation contract supplies memory.
@@ -107,8 +107,8 @@ result against a public 32-byte literal. With an authenticated envelope
 at depth zero or one, an empty stream and successful allocation, C accepts
 exactly when the flag is legal, the callback succeeds, and its digest equals
 the literal. A legal flag makes one request at site `UINT32_MAX`.
-Acceptance spends 31 and dispatches twice, leaving 582 at depth zero
-and 614 at depth one. Rejection clears every public counter.
+Acceptance spends 31 and dispatches twice, leaving 793 at depth zero
+and 921 at depth one. Rejection clears every public counter.
 The native check quantifies independently over all
 256 flags, both callback outcomes and all bytes of the digest and literal.
 It executes the C handlers and checks both walker passes against their
@@ -217,7 +217,7 @@ returns the sentinel 2³², outside the range of successful balances.
 CBMC calls the actual inline `debit` and the C function generated from that
 Lean oracle on the same symbolic inputs. The initial spent and remaining
 counters can be any 32-bit numbers whose mathematical sum fits in 32 bits.
-The host starts with zero spent and at most 4,000,571 units remaining.
+The host starts with zero spent and at most 16,000,656 units remaining.
 
 CBMC checks the return value, exact remaining work, and conservation of
 spent plus remaining on success. Both counters retain their values after
@@ -247,7 +247,7 @@ separate proof obligations.
 The seven-byte ordinals script reads one byte on each of two loop
 iterations and compares it with the current ordinal. For every byte
 stream and VM context, Lean proves that the leaf accepts exactly
-`00 01`. With this witness envelope it spends 8 work units and has 609
+`00 01`. With this witness envelope it spends 8 work units and has 832
 left. The proof also rules out success-marker exits.
 [Lean theorem](../../lean/RegScript/COrdinals.lean)
 
