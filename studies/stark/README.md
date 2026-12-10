@@ -346,6 +346,11 @@ that scan in bounded space and then restart for execution. A single
 pass can scan and execute each block as it arrives if the leaf rejects
 `SUCCESS` markers. [Draft scan rules](../../register-script.md#scan-for-success)
 
+An independent-frame reader limits the LZ4 lookback to 16 KiB and
+preserves the two-pass semantics. Instructions and wide-loop bodies
+can cross frames, and repeat counts zero and one are valid.
+[16 KiB lookback experiment](lookback/README.md)
+
 ### Streaming benchmark
 
 The benchmark splits the same compiled verifier at top-level

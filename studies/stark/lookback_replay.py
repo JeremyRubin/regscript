@@ -1,0 +1,270 @@
+"""Replay Stwo through the 16 KiB codec and restartable wide-loop leaf."""
+from argparse import ArgumentParser
+import ctypes as C
+from hashlib import sha256
+import json
+from pathlib import Path
+from statistics import median
+import struct
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter_ns
+
+from wide_replay import build_interpreter
+
+
+LOOKBACK_LEAF = 0xf4
+BLOCK_SHIFTS = (14, 15, 16)
+PROBE_ANNEX = b"\x50" + bytes(524_287)
+
+
+def compare(upstream, library, out, diagnostic):
+    from compare_fips205 import funding_annex
+    from compressed_vm import pack, unpack
+    from conformance import Authenticate, Differential, Digest, Domain, Host, Result, Schnorr, Sighash, Span
+    from conformance import Verifier, python_digest
+    from fips205_spend import make_p2mr_transaction
+    from inline_repeat import compact_size
+    from query_loop import compile_query_loop
+    from register_fips205 import emit, static_repeat
+    from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, _scan_success, policy_const, policy_if, policy_op
+    from register_vm import register_witness_for_work
+    from replay import ROOTS, altered_streams, upstream_fixture
+    from script_vm import ScriptFailure, serialize_witness
+
+    class Stats(C.Structure):
+        _fields_ = [(key, C.c_uint32) for key in ("work", "decoded_bytes", "decodes")]
+
+    vm = Differential(library, use_openssl=False, native_curve=False)
+    try:
+        lib = vm.lib
+        for symbol in ("rs_lz4_encode", "rs_lookback_frame"):
+            encoder = getattr(lib, symbol)
+            encoder.restype = C.c_size_t
+            encoder.argtypes = [C.c_void_p, Span, C.c_void_p, C.c_size_t]
+        lib.rs_verify_lookback.restype = C.c_bool
+        lib.rs_verify_lookback.argtypes = [C.c_void_p, C.POINTER(Verifier), C.POINTER(Span),
+            C.c_size_t, C.POINTER(Result), C.c_void_p, C.c_size_t, C.POINTER(Stats)]
+        class Encoder(C.Structure):
+            _fields_ = [("positions", C.c_uint32 * 8192), ("previous", C.c_uint16 * 16384)]
+
+        match_table = Encoder()
+        caches = {shift: C.create_string_buffer(1 << shift) for shift in BLOCK_SHIFTS}
+
+        def encode(encoder, payload, capacity):
+            output = C.create_string_buffer(capacity)
+            size = encoder(C.byref(match_table), Span.of(payload), output, capacity)
+            if not size:
+                raise ValueError("codec encoding failed")
+            return output.raw[:size]
+
+        def frame(program, shift):
+            frame_size = 1 << shift
+            return struct.pack("<IB", len(program), shift) + b"".join(
+                encode(lib.rs_lookback_frame, program[i:i + frame_size], frame_size + 4)
+                for i in range(0, len(program), frame_size))
+
+        def spend_for(program, leaf, annex=None):
+            return make_p2mr_transaction(program, annex, leaf_version=leaf,
+                                         sibling_hash=None, output_scriptpubkey=None)
+
+        def execute(program, stream, annex=None):
+            tx = spend_for(program, LOOKBACK_LEAF, annex)
+            host = Host(tx.context)
+
+            def authenticate(_, wire, control, attached_annex):
+                if (annex or b"") != attached_annex.bytes():
+                    return False
+                host.program = wire.bytes()
+                try:
+                    tx.context.authenticate_leaf(host.program, control.bytes())
+                except ScriptFailure:
+                    return False
+                return True
+
+            verifier = Verifier(None, tx.context.version, tx.context.lock_time,
+                                int.from_bytes(tx.context.input_sequence, "little"),
+                                host.callback(Authenticate, authenticate), host.callback(Sighash, host.sighash),
+                                host.callback(Digest, python_digest), vm.chain,
+                                host.callback(Domain, host.domain), host.callback(Schnorr, host.schnorr))
+            witness = [stream, program, tx.control_block] + ([annex] if annex is not None else [])
+            spans = (Span * len(witness))(*map(Span.of, witness))
+            result, stats = Result(), Stats()
+            cache = caches.get(program[4] if len(program) >= 5 else None, caches[max(BLOCK_SHIFTS)])
+            valid = lib.rs_verify_lookback(vm.workspace, C.byref(verifier), spans, len(spans), C.byref(result),
+                                           cache, len(cache), C.byref(stats))
+            if host.error:
+                raise host.error
+            if lib.rs_workspace_error(vm.workspace):
+                raise ValueError("lookback workspace error")
+            return (result.report(), stats) if valid else None
+
+        def funded(program, stream):
+            tx = spend_for(program, LOOKBACK_LEAF)
+            natural = execute(program, stream)
+            if natural is not None:
+                return tx, *natural
+            probe = execute(program, stream, PROBE_ANNEX)
+            if probe is None:
+                raise ValueError("lookback verifier failed with a funded budget")
+            annex = funding_annex([stream, program, tx.control_block], register_witness_for_work(probe[0].budget_spent))
+            result = execute(program, stream, annex)
+            if annex is None or result is None or result[0].budget_spent != probe[0].budget_spent:
+                raise ValueError("lookback funding disagreed with the work quote")
+            if execute(program, stream, annex[:-1] or None) is not None:
+                raise ValueError("lookback accepted an underfunded witness")
+            return spend_for(program, LOOKBACK_LEAF, annex), *result
+
+        def verified(label, code, stream=b""):
+            value = execute(frame(code, 14), stream, PROBE_ANNEX)
+            if value is None:
+                raise ValueError(f"lookback rejected {label}")
+            return value[0]
+
+        def rejected(label, encoded, stream=b""):
+            if execute(encoded, stream, PROBE_ANNEX) is not None:
+                raise ValueError(f"lookback accepted {label}")
+
+        def eq_literal(reg, value):
+            return emit(Op.VERIFY_EQUAL, reg, 0xff, len(value), *value)
+
+        move = policy_op(PolicyOp.MOVE, 0, 0x20)
+        prefix = move * 5461  # The next instruction starts one byte before a frame boundary.
+        read = emit(Op.READ, 1, 1)
+        value = b"x" * 520
+        verified("cross-frame CONST", prefix + policy_const(1, value) + policy_const(2, value) +
+                 policy_op(PolicyOp.EQUAL, 3, 1, 2) + policy_op(PolicyOp.VERIFY, 0, 3))
+        verified("cross-frame SIGSITE", prefix + policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3) +
+                 eq_literal(3, (5461).to_bytes(4, "big")))
+        verified("cross-frame IF", prefix + policy_if(0x11, read, move * 5600 + b"\xb0\x13\x20") +
+                 eq_literal(1, b"z"), b"z")
+        body = read + move * 5500
+        def wide(count, length):
+            return b"\x51" + bytes([count]) + compact_size(length)
+
+        for count in (0, 1, 2):
+            suffix = eq_literal(1, b"bc"[count-1:count]) if count else eq_literal(1, b"")
+            verified(f"wide REPEAT {count}", prefix + wide(count, len(body)) + body + suffix, b"bc"[:count])
+            verified(f"short REPEAT {count}", static_repeat(count, read) + suffix, b"bc"[:count])
+        from curves.run import descriptor
+        # The descriptor starts in one frame, spans the next, and remains
+        # selected after another frame evicts that bytecode.
+        wire = descriptor("p521")
+        code = (prefix + policy_op(PolicyOp.LOADCURVE, 0) + wire + move * 5500
+                + policy_const(0, (3).to_bytes(66, "big"))
+                + policy_const(1, bytes(132)) + policy_const(2, bytes(32))
+                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + eq_literal(3, b""))
+        verified("selected descriptor across cache eviction", code)
+        failure = policy_op(PolicyOp.VERIFY, 0, 0x20)
+        marker = verified("later SUCCESS overrides failing VERIFY", failure + prefix + b"\xf0")
+        if marker.decoded_positions:
+            raise ValueError("the structural pass allowed execution before SUCCESS")
+        verified("SUCCESS in a zero-count body", static_repeat(0, b"\xf0"))
+        verified("four-million-byte stream", b"\xf0" + bytes(3_999_999))
+        rejected("over decoded cap", struct.pack("<IB", 4_000_001, 14))
+        rejected("truncated frame after SUCCESS", frame(b"\xf0" + bytes(16384), 14)[:-1])
+        rejected("invalid compressed frame after SUCCESS",
+                 frame(b"\xf0" + bytes(16384), 14)[:-5] + struct.pack("<I", 1) + b"\x10")
+        rejected("truncated instruction", frame(prefix + b"\xc0", 14))
+        rejected("truncated wide body length", frame(prefix + b"\x51\x02\xfd\x01", 14))
+
+        profile, chunks, baseline = upstream_fixture(upstream)
+        stream = b"".join(chunks)
+        program, _, _, loops, _ = compile_query_loop(profile, page_bytes=128, read_loops=True)
+        if _scan_success(program, 0, len(program)):
+            raise ValueError("Stwo program contains SUCCESS")
+        whole = pack(program)
+        baseline_tx = spend_for(whole, STACK_LEAF_VERSION)
+        expected = vm.execute(whole, [stream], baseline_tx.control_block, sighash_context=baseline_tx.context)
+        _, expansion = unpack(whole, expected.budget_spent)
+        execution_work = expected.budget_spent - expansion
+        hashes = baseline["execution"]["sha256_calls"]
+        if expected.hash_calls != hashes:
+            raise ValueError("incorrect SHA-256 count for Stwo")
+
+        def save(name, tx, encoded, results):
+            items = [stream, encoded, tx.control_block]
+            if tx.context.annex is not None:
+                items.append(tx.context.annex)
+            witness = serialize_witness(items)
+            weight = 3 * len(tx.serialize()) + len(tx.serialize(witness))
+            report = {"work": results.budget_spent, "left": results.budget_remaining,
+                      "transaction_weight": weight, "program_bytes": len(encoded)}
+            directory = out / name
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "spend.hex").write_text(tx.serialize(witness).hex() + "\n")
+            return directory, report
+
+        whole_dir, whole_report = save("whole_lz", baseline_tx, whole, expected)
+        whole_report["execution_work"] = execution_work
+        (whole_dir / "report.json").write_text(json.dumps({"regscript": {"budget_spent": expected.budget_spent},
+                                                           **whole_report}, indent=2) + "\n")
+        continuous = encode(lib.rs_lz4_encode, program, len(program) + len(program) // 255 + 16)
+        report = {"whole_lz": whole_report, "whole_16k_program_bytes": len(continuous) + 4,
+                  "decoded_bytes": len(program), "wide_loop": loops, "variants": {}}
+        for shift in BLOCK_SHIFTS:
+            samples = []
+            for _ in range(5):
+                start = perf_counter_ns()
+                encoded = frame(program, shift)
+                samples.append((perf_counter_ns() - start) / 1e6)
+            unfunded_tx = spend_for(encoded, LOOKBACK_LEAF)
+            natural = serialize_witness([stream, encoded, unfunded_tx.control_block])
+            tx, result, stats = funded(encoded, stream)
+            if (result.budget_spent - stats.work, result.decoded_positions, result.hash_calls,
+                result.hash_compression_blocks) != (execution_work, expected.decoded_positions,
+                                                     hashes, expected.hash_compression_blocks):
+                raise ValueError("lookback execution counters differ from the Python and C reference")
+            name = ("lookback_small", "lookback_medium", "lookback_large")[shift - min(BLOCK_SHIFTS)]
+            directory, numbers = save(name, tx, encoded, result)
+            numbers.update(frame_bytes=1 << shift, frames=(len(program) + (1 << shift) - 1) >> shift,
+                           decoded_on_frame_loads=stats.decoded_bytes, frame_decodes=stats.decodes,
+                           source_work=stats.work, execution_work=execution_work,
+                           natural_weight=4 * len(unfunded_tx.serialize()) + len(natural) + 2,
+                           annex_bytes=len(tx.context.annex or b""), encoder_median_ms=median(samples))
+            report["variants"][name] = numbers
+            (directory / "report.json").write_text(json.dumps({"regscript": {"budget_spent": result.budget_spent},
+                                                                **numbers}, indent=2) + "\n")
+
+        chosen = max(BLOCK_SHIFTS)
+        encoded = frame(program, chosen)
+        for name, mutated in altered_streams(profile, chunks):
+            rejected(name, encoded, mutated)
+        for name, root in zip(("hybrid", "final"), ROOTS, strict=True):
+            if root not in program:
+                raise ValueError("missing fixed circuit commitment")
+            wrong = bytes([root[0] ^ 1]) + root[1:]
+            rejected(f"changed {name} circuit commitment", frame(program.replace(root, wrong), chosen), stream)
+        if diagnostic is not None:
+            fixture = json.loads(diagnostic.read_text())
+            if (fixture["hint_layout"] != profile["hint_layout"] or fixture["diagnostic_checks"] != 31_605 or
+                [bytes.fromhex(item) for item in fixture["witness"]] != chunks):
+                raise ValueError("diagnostic fixture differs from the pinned Stwo proof")
+            checked, _, _, _, _ = compile_query_loop(fixture, page_bytes=32, read_loops=True)
+            if _scan_success(checked, 0, len(checked)):
+                raise ValueError("diagnostic program contains SUCCESS")
+            funded(frame(checked, chosen), stream)
+            report["native_intermediate_checks"] = fixture["diagnostic_checks"]
+        report["decoded_sha256"] = sha256(program).hexdigest()
+        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
+    finally:
+        vm.close()
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("upstream", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--diagnostic", type=Path)
+    args = parser.parse_args()
+    study = Path(__file__).resolve().parent
+    with TemporaryDirectory(prefix="regscript-lookback-") as directory:
+        workspace = Path(directory)
+        library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True, lookback=True)
+        sys.path[:0] = [str(workspace / "demo"), str(workspace / "interpreter"), str(study.parents[1] / "demo")]
+        compare(args.upstream, library, args.out, args.diagnostic)
+
+
+if __name__ == "__main__":
+    main()

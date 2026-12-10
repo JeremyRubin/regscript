@@ -27,7 +27,9 @@ def main():
     parser.add_argument("gsr_source", type=Path, help="pinned GSR Bitcoin source")
     parser.add_argument("gsr_build", type=Path, help="CMake build with bitcoin-util built")
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
+    mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
     args = parser.parse_args()
 
     commit = subprocess.check_output(["git", "-C", str(args.gsr_source), "rev-parse", "HEAD"],
@@ -43,10 +45,14 @@ def main():
         if not streaming:
             raise ValueError("streaming directory contains no replay reports")
         fixtures.update(streaming)
+    if args.lookback:
+        fixtures = {path.parent.name: path.parent for path in sorted(args.lookback.glob("*/report.json"))}
+        if not fixtures:
+            raise ValueError("lookback directory contains no replay reports")
     with TemporaryDirectory(prefix="stwo-native-bench-") as directory:
         workspace = Path(directory)
         library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
-                                    streaming=args.streaming is not None)
+                                    streaming=args.streaming is not None, lookback=args.lookback is not None)
         includes = (repository / "interpreter", args.gsr_source / "src", args.gsr_build / "src",
                     args.gsr_source / "src/univalue/include")
         linker = ["-ldl"] if sys.platform.startswith("linux") else []

@@ -16,9 +16,11 @@ def change(path, original, replacement):
 
 
 def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2,
-                      copy_records=False, streaming=False):
+                      copy_records=False, streaming=False, lookback=False):
     if streaming and (repeat_mode != "wide" or not compressed or copy_records):
         raise ValueError("the streaming study requires the wide LZ4 interpreter")
+    if lookback and (repeat_mode != "wide" or not compressed or copy_records or streaming):
+        raise ValueError("the lookback study requires the wide LZ4 interpreter")
     repository = study.parents[1]
     demo = workspace / "demo"
     demo.mkdir()
@@ -64,6 +66,15 @@ def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repe
         change(reference_vm, "or count < 2 or not length",
                f"or count < {minimum_repeat} or not length")
         change(native_vm, "return count >= 2 && length", f"return count >= {minimum_repeat} && length")
+    if lookback:
+        codec = study / "lookback"
+        for name in ("lz4.c", "lz4.h", "lz4_window.h", "lookback.h", "lookback_vm.inc"):
+            copy2(codec / name, interpreter)
+        subprocess.run(["patch", "-s", "-p1", "-i", str(codec / "lookback.patch")],
+                       cwd=workspace, check=True)
+        change(interpreter / "verify.c", ".stream = {items[0], 0}", ".stream = {items[0], 0, NULL}")
+        inc = interpreter / "compressed_vm.inc"
+        inc.write_text(inc.read_text().replace("Reader input = {encoded, 4}", "Reader input = {encoded, 4, NULL}"))
     subprocess.run(["make", "-C", str(interpreter), "build/libregister.so"], check=True)
     return interpreter / "build/libregister.so"
 

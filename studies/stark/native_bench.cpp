@@ -56,7 +56,7 @@ static CTxOut gsr_prevout(const CTransaction& transaction)
 static bool authenticate(void* user, RsSpan program, RsSpan control, RsSpan annex)
 {
     const auto& expected = *static_cast<const uint256*>(user);
-    return control.len == 1 && annex.len == 0 &&
+    return control.len == 1 && (!annex.len || annex.data[0] == 0x50) &&
            ComputeTapleafHash(control.data[0] & TAPROOT_LEAF_MASK,
                               {program.data, program.len}) == expected;
 }

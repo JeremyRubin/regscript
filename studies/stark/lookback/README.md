@@ -1,0 +1,128 @@
+# LZ4 with a 16 KiB lookback and wide REPEAT
+
+The 16 KiB-frame implementation verified the Recursive Stwo proof at
+**354,560 WU and 14.137 ms** on an Apple M4. The mined GSR spend weighed
+370,387 WU and took 41.231 ms in the same run. The existing whole-leaf
+LZ4 prototype used 284,295 WU and 8.995 ms. The allocation-free frame
+reader is an option when keeping an 882,311-byte decoded leaf in memory
+is too expensive. [Stwo comparison](../README.md)
+
+## Codec and framing
+
+The C encoder emits LZ4 block tokens and 16-bit offsets. It searches up to
+eight prior matches per token in a 64 KiB table owned by the caller. The
+decoder enforces `1 ≤ offset ≤ min(16,384, bytes already produced in the
+block)`. Checking the initialized history is required even before the
+ring first wraps. It checks lengths before copying and requires the
+compressed block to end at its declared decoded size.
+[C codec](lz4.c) · [LZ4 block format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md)
+
+The decoder can suspend in the middle of a literal or an overlapping
+match. Each call returns a contiguous view into the caller's ring, with
+the next call allowed to overwrite earlier bytes. The standalone decoder
+can emit a 4,000,000-byte block using a 16 KiB ring. The VM uses a frame
+cache as the decoder's history, so it needs no separate ring beside its
+decoded frame. The lookback stays at 16 KiB for every frame size.
+[Codec API](lz4.h)
+
+The experimental leaf carries a 4-byte little-endian decoded byte count
+and a one-byte base-two frame size (14, 15, or 16). Each frame has a
+4-byte little-endian payload length. Bit 31 selects raw bytes. Otherwise
+the payload is one independent LZ4 block with a fresh history. The
+decoded frame sizes follow from the frame size and total, so only the
+last frame can be short. The reader borrows the encoded witness as a
+seekable span. The encoded input and decoded program each
+have a 4,000,000-byte cap. The decoded cap bounds encoded instruction
+positions. The work meter bounds executed instructions after loops expand.
+[Frame reader](lookback_vm.inc)
+
+## Crossing frames
+
+Instruction positions and branch boundaries are absolute decoded byte
+offsets. An instruction can straddle two frames. The reader brings a
+split operand into a 520-byte scratch span, and the interpreter owns a copy
+of the selected explicit-curve descriptor because it can outlive the
+frame. IF can seek directly to the selected arm. REPEAT retains the
+body's decoded start and end. It can revisit a resident frame immediately
+or restart decompression at an indexed frame boundary. Counts zero and
+one are valid. A zero-count loop still has its body scanned for
+`SUCCESS`. [Walker integration](lookback.patch)
+
+The first walk validates every compressed frame and scans both IF arms
+and each REPEAT body for `SUCCESS`. It validates remaining frame payloads
+even if an earlier marker authorizes the leaf. The second walk executes
+the selected instructions and charges each frame expansion again on a
+cache miss. This preserves the existing rule that a later marker can
+authorize a spend whose earlier instruction would fail. Running the two
+passes together in one forward walk would require different marker
+semantics or retaining the program for deferred execution.
+
+The prototype charges one unit per frame to index it, then
+`ceil(encoded bytes/8) + ceil(decoded bytes/8) + sequences` each time it
+expands a compressed frame. A consensus version would need to specify
+the logical cache behavior used to compute that charge. A validator
+could then retain more bytes for speed while applying the same debit.
+The experiment uses one resident frame and roughly 1.6 KiB of frame
+metadata and split-operand scratch, in addition to the interpreter's
+ordinary workspace. Callers can provide a 16, 32, or 64 KiB decoded-frame
+cache. The convenience wrapper used in the timing run reserves 64 KiB
+on the stack and selects how much of it to use from the leaf header.
+[Caller-owned cache API](lookback.h)
+
+## Stwo results
+
+All rows carry the same 224,896 unframed proof and hint bytes. Overhead
+subtracts that payload from the transaction weight. Annex bytes include
+the annex tag. The timed runs include script-path commitment checking
+and use the same Core ARM SHA-256 implementation. The median is across
+nine batches of sixteen verifications.
+
+| Verifier | Program bytes | Annex bytes | Total WU | Overhead WU | Median ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 41.231 |
+| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 8.995 |
+| 16 KiB frames | 123,682 | 5,588 | 354,560 | 129,664 | 14.137 |
+| 32 KiB frames | 99,499 | 25,997 | 350,786 | 125,890 | 14.059 |
+| 64 KiB frames | 87,277 | 36,607 | 349,174 | 124,278 | 14.142 |
+
+Each frame size did the same 990,263 units of VM execution work as the
+whole-leaf run. Frame loads produced 2,435,775 total bytes, including
+re-expanding frames for the eight visits to the 94,899-byte query loop.
+Source work ranged from 405,575 to 427,118 units. Larger frames reduced
+the encoded weight and the work funded by the witness bytes, increasing
+the annex padding. The 16 KiB frames used 5,386 WU more than
+the 64 KiB frames after funding and one quarter of the frame-cache
+space. [Pricing](../../pricing/README.md)
+
+The same eight-probe encoder produced 75,753 bytes, including the
+length prefix, when it used one uninterrupted 16 KiB history over the
+same program. That isolates part of the cost of resetting history for
+seeking. The earlier single-candidate encoder produced 98,654 bytes
+under the same condition. The eight-probe encoder took about 1.6–1.7 ms
+to encode the framed program. A continuous history can improve size if
+the VM can retain a loop body or resume from a saved decoder state.
+
+Lean proves the token packing, length accumulation and distance
+conditions used by the generated scalar C kernels. C manages buffers,
+match search, frame indexing and VM control flow. The codec round-trip
+tests passed with address and undefined-behavior sanitizers. The
+lookback replay checks malformed frames, split operands, cross-frame IF
+and REPEAT, and the four-million-byte cap. The Stwo run matches the
+Python and C whole-leaf execution counters and checks 31,605 upstream
+trace assertions.
+[Lean proofs](../../../lean/RegScript/LZ4Window.lean) · [Codec tests](codec_test.c)
+
+## Reproduce
+
+```sh
+python3 -B lean/generate_lz4_window.py --check
+mkdir -p build
+cc -std=c11 -O2 -Wall -Wextra -Werror -I interpreter \
+  studies/stark/lookback/lz4.c studies/stark/lookback/codec_test.c -o build/lz4-test
+build/lz4-test
+python3 -B studies/stark/lookback_replay.py /path/to/gsr-stark-verifier \
+  --diagnostic /path/to/differential.json --out build/stwo-lookback
+python3 -B studies/stark/native_bench.py \
+  /path/to/gsr-stark-verifier /path/to/gsr-source /path/to/gsr-build \
+  --lookback build/stwo-lookback --out build/stwo-lookback/native.json
+```
