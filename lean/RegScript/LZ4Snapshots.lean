@@ -163,4 +163,62 @@ theorem fill_piece {cap count : Nat} {byte : UInt8} {tail : Bytes} {memory : Mem
   simpa [List.reverse_append] using
     write_represents (bytes := List.replicate count byte) live (by simpa using dstFit)
 
+/-- Trace of the memmove loop, with its source and destination cursors
+reconstructed from the absolute decoded position. -/
+inductive Moves (cap distance : Nat) : Nat → Bytes → Memory → Bytes → Memory → Prop where
+  | stop (history : Bytes) (memory : Memory) :
+      Moves cap distance 0 history memory history memory
+  | piece {count : Nat} {history middle output bytes : Bytes}
+      {memory final : Memory}
+      (n : Nat)
+      (countPositive : 0 < count)
+      (clipped : n = min (min count distance) (cap - (history.length - distance) % cap))
+      (positive : 0 < n) (size : bytes.length = n)
+      (read : ∀ j < n, memory ((history.length - distance) % cap + j) = bytes[j]?)
+      (copied : LZ4Block.copyMatch distance n history = some middle)
+      (rest : Moves cap distance (count - n) middle (write (history.length % cap) bytes memory) output final) :
+      Moves cap distance count history memory output final
+
+theorem Moves.copy_eq {cap distance count : Nat} {history output : Bytes} {memory final : Memory}
+    (trace : Moves cap distance count history memory output final) :
+    LZ4Block.copyMatch distance count history = some output := by
+  induction trace with
+  | stop => rfl
+  | @piece count history middle output bytes memory final n _ clipped _ _ _ copied _ ih =>
+    have fits : n ≤ count := by rw [clipped]; omega
+    have sum : n + (count - n) = count := by omega
+    rw [← sum, LZ4Block.copyMatch_add, copied]
+    exact ih
+
+theorem move_loop (cap distance count : Nat) (history : Bytes) (memory : Memory)
+    (live : Represents cap history.reverse memory)
+    (distancePos : 0 < distance) (initialized : distance ≤ history.length)
+    (window : distance ≤ cap) (fits : history.length % cap + count ≤ cap) :
+    ∃ output final, Moves cap distance count history memory output final ∧
+      Represents cap output.reverse final := by
+  if empty : count = 0 then
+    subst count
+    exact ⟨history, memory, .stop _ _, live⟩
+  else
+    let src := (history.length - distance) % cap
+    let n := min (min count distance) (cap - src)
+    have srcBound : src < cap := Nat.mod_lt _ (by omega)
+    have stepPos : 0 < n := by dsimp [n]; omega
+    have nfit : n ≤ count := by dsimp [n]; omega
+    have srcFit : src + n ≤ cap := by dsimp [n]; omega
+    obtain ⟨bytes, middle, size, read, copied, keep⟩ :=
+      move_piece live initialized window (by dsimp [n]; omega) srcFit (by omega)
+    have grew := LZ4Block.copyMatch_length copied
+    have room : middle.length % cap + (count - n) ≤ cap := by
+      by_cases remain : n < count
+      · rw [grew, contiguous (by omega)]
+        omega
+      · simp only [show count - n = 0 by omega, Nat.add_zero]
+        exact Nat.le_of_lt (Nat.mod_lt _ (by omega))
+    obtain ⟨output, final, rest, liveFinal⟩ := move_loop cap distance (count - n) middle
+      (write (history.length % cap) bytes memory) keep distancePos (by omega) window room
+    exact ⟨output, final, .piece n (by omega) rfl stepPos size read copied rest, liveFinal⟩
+termination_by count
+decreasing_by omega
+
 end RegScript.CSource.LZ4.Ring

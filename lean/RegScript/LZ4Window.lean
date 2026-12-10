@@ -85,6 +85,16 @@ Clipping at the source end keeps that snapshot contiguous in the ring. -/
 def matchPiece (src count distance capacity : UInt32) : UInt32 :=
   spanLength src (if count ≤ distance then count else distance) capacity
 
+theorem matchPiece_exact (src count distance capacity : UInt32) (inside : src ≤ capacity) :
+    (matchPiece src count distance capacity).toNat =
+      min (min count.toNat distance.toNat) (capacity.toNat - src.toNat) := by
+  rw [matchPiece, spanLength_exact _ _ _ inside]
+  have cap : (if count ≤ distance then count else distance).toNat = min count.toNat distance.toNat := by
+    rw [Nat.min_def]
+    simp only [UInt32.le_iff_toNat_le]
+    split <;> rfl
+  rw [cap]
+
 theorem matchPiece_bounded (src dst count distance capacity : UInt32)
     (srcInside : src.toNat < capacity.toNat) (dstRoom : dst.toNat + count.toNat ≤ capacity.toNat)
     (nonempty : 0 < count.toNat) (back : 0 < distance.toNat) :
@@ -92,11 +102,7 @@ theorem matchPiece_bounded (src dst count distance capacity : UInt32)
     0 < piece ∧ piece ≤ count.toNat ∧ piece ≤ distance.toNat ∧
       src.toNat + piece ≤ capacity.toNat ∧ dst.toNat + piece ≤ capacity.toNat := by
   have inside : src ≤ capacity := UInt32.le_iff_toNat_le.mpr (by omega)
-  have cap : (if count ≤ distance then count else distance).toNat = min count.toNat distance.toNat := by
-    rw [Nat.min_def]
-    simp only [UInt32.le_iff_toNat_le]
-    split <;> rfl
-  simp only [matchPiece, spanLength_exact _ _ _ inside, cap]
+  simp only [matchPiece_exact src count distance capacity inside]
   omega
 
 /-- Every byte in a match piece comes from the already initialized
