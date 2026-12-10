@@ -16,7 +16,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Draft Bitcoin upgrade</p>
         <h1 id="overview-title">Bitcoin signatures for the <em>PQAI era.</em></h1>
-        <p class="lead">Advances in quantum computing or AI-assisted cryptanalysis could break Bitcoin’s elliptic-curve signatures. Register Script lets wallets choose and combine post-quantum schemes. Wallets can adopt new verifiers that fit the same instruction set and work budget.</p>
+        <p class="lead">Advances in quantum computing or AI-assisted cryptanalysis could break Bitcoin's elliptic-curve signatures. Register Script lets wallets choose and combine post-quantum schemes. Wallets can adopt new verifiers that fit the same instruction set and work budget.</p>
         <div class="actions"><a class="button primary" href="playground.html?example=fips">Run a post-quantum spend</a><a class="button" href="guide/index.html#signatures">Explore signature schemes</a></div>
         <p class="availability">Deployment on Bitcoin requires activation of <a href="https://bitcoin.org/bip/360/">P2MR (BIP 360)</a> and Register Script.</p>
       </div>
@@ -40,7 +40,7 @@
           </li>
         </ul>
         <footer>
-          <p>The compact path’s concrete multi-key quantum security bound remains open.</p>
+          <p>The compact path's concrete multi-key quantum security bound remains open.</p>
           <a href="guide/text/p2mr-hybrid-signatures.html">Read the two-branch draft</a>
         </footer>
       </section>
@@ -50,7 +50,7 @@
       <div class="numbers">
         <div><div class="metric-name">Standard signature verifier</div><strong>199 <small>B</small></strong><p>The program verifies a 7,856-byte FIPS 205 signature over the transaction digest. Its 8,222-byte witness pays for the maximum verification work.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
         <div><div class="metric-name">Migration batch example</div><strong>39<small>% less weight</small></strong><p>Deferring individual payouts makes the funding transaction for 800 legacy inputs lighter than a direct batch.</p><a class="text-link" href="posts/pq-migration-congestion-control.html">See the migration tradeoffs</a></div>
-        <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>The proof connects the handwritten C verifier’s source model to the specification for arbitrary program and witness bytes, under stated memory and host assumptions.</p><a class="text-link" href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a></div>
+        <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>The proof connects the handwritten C verifier's source model to the specification for arbitrary program and witness bytes, under stated memory and host assumptions.</p><a class="text-link" href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a></div>
       </div>
     </section>
     <section class="walkthrough" aria-labelledby="walk-title">
@@ -61,7 +61,7 @@
       </div>
       <ul class="process-list">
         <li><h3><a href="playground.html?example=introspection-vault-withdraw">Step through a vault withdrawal</a></h3><p>Inspect the transaction and the relative timelock that guards the delayed spend.</p></li>
-        <li><h3><a href="playground.html?example=lightning-htlc-success">Run a Lightning HTLC spend</a></h3><p>Check the payment preimage and the receiver’s signature in the debugger.</p></li>
+        <li><h3><a href="playground.html?example=lightning-htlc-success">Run a Lightning HTLC spend</a></h3><p>Check the payment preimage and the receiver's signature in the debugger.</p></li>
         <li><h3><a href="proving-safety.html">Prove a spending rule in Lean</a></h3><p>See how a reusable proof requires a matching key and signature for any chosen key hash.</p></li>
       </ul>
     </section>
