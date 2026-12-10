@@ -147,13 +147,18 @@ witness.
 
 ### Deterministic relay
 
+On the compressed path for unconfirmed transaction relay, require
+`len(X) < D` before decoding the received item. Count all of `X`,
+including the codec header and frame records. The decoder checks that
+the actual decoded length equals `D`.
+
 Relayers normalize each input covered by the encoding rules to one
 program item while preserving the rest of the transaction and witness.
-First construct the framed candidate below. Use it only if the full
-item, including its framing, is shorter than `P` and the spend passes
-consensus checks with that witness. Otherwise try `P` verbatim. Relay
-requires the selected form to pass validation, including the decoded
-size and execution budgets at its own witness size.
+First construct the framed candidate below. Use it only if it meets
+the size rule and the spend passes consensus checks with that witness.
+Otherwise try `P` verbatim. Relay requires the selected form to pass
+validation, including the decoded size and execution budgets at its
+own witness size.
 
 #### Framed candidate
 
