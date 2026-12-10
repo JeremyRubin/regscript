@@ -1,12 +1,23 @@
-# Programmable post-quantum signatures for Bitcoin
+# Register Script, a working Script VM for Bitcoin
 
-Register Script would let a Bitcoin wallet choose the program that
-verifies a spend. One example uses just **199 bytes of code** to check
-a **7,856-byte standard SLH-DSA signature** over the transaction digest.
-The same machine can enforce a timelock, open a hashlock or let a
-recovery key spend the coin. The eleven drafts describe a proposal.
-Leaf versions and work prices are provisional.
-[Exact verifier bytes](slh-dsa-sha2-128s-script.md#script) · [Pay-to-Merkle-Root](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+Run wallet-chosen spending programs in a **native C verifier** or in
+the **browser VM**. Signed examples cover post-quantum signatures,
+timelocks, vault withdrawals, and Lightning HTLCs. The draft BIPs
+specify the bytecode, witness format, work meter, and execution rules.
+[Try a signed spend](https://jeremyrubin.github.io/regscript/playground.html?example=fips) ·
+[Embed the C verifier](interpreter/README.md#embedding-the-vm) · [Draft BIPs](#drafts)
+
+A **199-byte program** verifies a standard SLH-DSA signature on the
+transaction digest. With experimental compression and wide loops,
+the Recursive Stwo spend is **23.2% lighter than GSR** for the same
+proof and hints. Lean connects the handwritten C verifier’s source
+model to the executable specification under stated assumptions.
+[Exact verifier bytes](slh-dsa-sha2-128s-script.md#script) ·
+[Stwo benchmark](studies/stark/README.md) · [Verification theorem](register-script.md#verification)
+
+The implementation is available today for testing and integration.
+Deployment on Bitcoin requires activation of P2MR and Register Script.
+[Pay-to-Merkle-Root](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ## Website and playground
 
@@ -67,7 +78,7 @@ stream in one witness item. The earlier layout used 34 items.
 | Earlier experiment, batched `CHAINS` | 8,253 B, no annex | 13,061 B |
 
 The **8,222-byte witness covers every valid signature without an annex**.
-It funds 33,544 work units. The signed example uses 5,880 and the upper
+It funds 33,544 work units. The signed example uses 5,884 and the upper
 bound is 7,701. Each nonempty Winternitz chain pays once for its common
 64-byte SHA-256 block. Each round then pays one unit for the remaining
 compression block, including the counter update and digest feedback.
@@ -235,7 +246,7 @@ python3 -m unittest discover -s demo
 The vector replay checks the program against the assembler, reconstructs
 the input digest, verifies the Pure signature with a separate implementation,
 executes the leaf and checks the serialized witness hash. The recorded
-unpadded input spends **5,880 work units in 871 instructions**. Replay is offline.
+unpadded input spends **5,884 work units in 871 instructions**. Replay is offline.
 The guide lists the companion vectors and the OpenSSL prerequisite for
 optional fresh-signature tests. [Replay guide and vector provenance](demo/README.md)
 

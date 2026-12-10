@@ -16,7 +16,7 @@
     <header class="guide-intro">
       <h1>The proposal drafts</h1>
       <p>A wallet can commit a coin to a small program that verifies its chosen signature scheme. Register Script defines what a Bitcoin node would run. The signature and wallet drafts show what a spender must put on chain.</p>
-      <p class="guide-status">The suite includes consensus rules, an optional compression extension and applications. Leaf assignments, activation and work charges are provisional.</p>
+      <p class="guide-status">The suite includes consensus rules, optional extensions and applications. Leaf assignments, activation and work charges are provisional.</p>
     </header>
     <div class="guide-layout">
       <nav class="guide-contents" aria-label="On this page">
@@ -43,6 +43,10 @@
             <h3><a href="text/register-script-compression.html">Framed program compression</a></h3>
             <p>A separately activated extension uses <code>OP_DECOMPRESS</code> to carry a program in independent LZ4 frames. Indexing and expansion share the input’s work balance.</p>
           </article>
+          <article id="register-script-widerepeat">
+            <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
+            <p>A separately activated extension supports loop bodies longer than 255 bytes with the same 256-visit limit and work rules.</p>
+          </article>
         </section>
         <section id="signatures" aria-labelledby="signatures-title">
           <h2 id="signatures-title">Signature verifiers</h2>
@@ -59,7 +63,7 @@
                 <div><dt>Framing</dt><dd>6 B</dd></div>
                 <div><dt>Total</dt><dd>8,222 B</dd></div>
               </dl>
-              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 5,880 of its 33,544 work units.</p>
+              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 5,884 of its 33,544 work units.</p>
               <a href="../playground.html?example=fips">Run the verifier in the playground</a>
             </div>
           </article>

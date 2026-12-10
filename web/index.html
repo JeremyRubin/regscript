@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Run a 199-byte post-quantum signature verifier and explore the Lean proof that connects RegScript programs to the handwritten C interpreter.">
-  <title>Register Script · Programmable signatures for Bitcoin</title>
+  <meta name="description" content="Run signed Bitcoin spending examples with Register Script's C and WebAssembly VM. Explore native benchmarks, Lean proofs, and the draft BIPs.">
+  <title>Register Script · A working Script VM for Bitcoin</title>
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="site-shell.mjs"></script>
@@ -15,10 +15,11 @@
   <main id="main" class="shell home">
     <section class="intro" aria-labelledby="overview-title">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="status-tag">Draft proposal suite</span> Bitcoin / P2MR</p>
-        <h1 id="overview-title">Programmable signatures for <em>Bitcoin.</em></h1>
-        <p class="lead">What if a wallet could choose the signature scheme that protects a coin? With Register Script, the output commits to a verifier program. A spender reveals that program and supplies the bytes it needs to check the spend.</p>
-        <div class="actions"><a class="button primary" href="playground.html"><span class="terminal-icon" aria-hidden="true">›_</span>Open playground</a><a class="button" href="posts/proving-the-regscript-verifier.html">Read the verifier proof</a></div>
+        <p class="eyebrow"><span class="status-tag">Runnable VM</span> Draft BIPs</p>
+        <h1 id="overview-title">A working Script VM for <em>Bitcoin.</em></h1>
+        <p class="lead">Register Script runs wallet-chosen spending programs in native C and in your browser. Try a standard post-quantum signature, a vault withdrawal, or a Lightning HTLC with a signed transaction and a step-by-step debugger.</p>
+        <div class="actions"><a class="button primary" href="playground.html?example=fips"><span class="terminal-icon" aria-hidden="true">›_</span>Run a signed spend</a><a class="button" href="guide/index.html">Read the BIP drafts</a></div>
+        <p class="availability">Use the VM today for testing and integration. Deployment on Bitcoin requires activation of the P2MR and Register Script rules.</p>
       </div>
       <figure class="trace-panel" aria-labelledby="trace-title">
         <div class="trace-head">
@@ -60,27 +61,24 @@
       </figure>
     </section>
     <section class="spend-section" aria-labelledby="spend-title">
-      <div class="section-head"><div><p class="eyebrow">Standard signature</p><h2 id="spend-title">Verify a post-quantum signature in 199 bytes of code</h2></div><a class="text-link" href="playground.html?example=fips">Run the signed example</a></div>
+      <div class="section-head"><h2 id="spend-title">Size, performance, and verification</h2></div>
       <div class="numbers">
-        <div><div class="metric-name">Verifier program</div><strong>199 <small>B</small></strong><p>The verifier reuses one loop body for 35 hash chains in each signature layer.</p></div>
-        <div><div class="metric-name">SLH-DSA signature</div><strong>7,856 <small>B</small></strong><p>The spender supplies a standard SLH-DSA-SHA2-128s signature over the transaction digest.</p></div>
-        <div><div class="metric-name">Complete witness</div><strong>8,222 <small>B</small></strong><p>At a depth of one, the entire witness fits in 8,222 bytes and funds even the most expensive valid signature.</p></div>
+        <div><div class="metric-name">Standard SLH-DSA verifier</div><strong>199 <small>B</small></strong><p>The program checks a 7,856-byte FIPS 205 signature. The complete 8,222-byte witness funds every valid signature without an annex.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
+        <div><div class="metric-name">Recursive Stwo benchmark</div><strong>23.2<small>% lighter</small></strong><p>With experimental compression and wide loops, the same proof and hints cost 284,293 WU in RegScript and 370,387 WU in GSR.</p><a class="text-link" href="guide/text/studies/stark/README.html">Compare the benchmark results</a></div>
+        <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>The proof connects the handwritten C verifier’s source model to the specification for arbitrary program and witness bytes, under stated memory and host assumptions.</p><a class="text-link" href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a></div>
       </div>
     </section>
     <section class="walkthrough" aria-labelledby="walk-title">
       <div>
-        <p class="eyebrow">How verification works</p>
-        <h2 id="walk-title">What happens when you spend the coin?</h2>
-        <p>In this example the wallet chose a hash-based signature. The same machine can also enforce a timelock, check a secret or offer a recovery path.</p>
-        <p><a class="text-link" href="guide/index.html">Explore the proposal guide</a></p>
-        <p><a class="text-link" href="proving-safety.html">Prove a spending rule for a wallet</a></p>
-        <p><a class="text-link" href="posts/regscript-vs-gsr.html">Compare RegScript and Great Script Restoration</a></p>
+        <h2 id="walk-title">Build with RegScript</h2>
+        <p>Start with a signed example in the browser, then take the same bytecode into the native verifier.</p>
+        <p><a class="text-link" href="https://github.com/JeremyRubin/regscript/tree/main/interpreter#embedding-the-vm">Embed the C verifier</a></p>
       </div>
-      <ol class="process-list">
-        <li><h3>Authenticate the program</h3><p>The verifier hashes the revealed program and uses the control block to check it belongs to the tree committed by the output.</p></li>
-        <li><h3>Run the program</h3><p>The signature program reads the witness in order, hashes the signature data and checks the result against the root in its public key.</p></li>
-        <li><h3>Account for the work</h3><p>Each input pays for its own verification. The signed example uses 5,880 of its 33,544 work units.</p></li>
-      </ol>
+      <ul class="process-list">
+        <li><h3><a href="playground.html?example=introspection-vault-withdraw">Step through a vault withdrawal</a></h3><p>Inspect the transaction and the relative timelock that guards the delayed spend.</p></li>
+        <li><h3><a href="playground.html?example=lightning-htlc-success">Run a Lightning HTLC spend</a></h3><p>Check the payment preimage and the receiver’s signature in the debugger.</p></li>
+        <li><h3><a href="proving-safety.html">Prove a spending rule in Lean</a></h3><p>See how a reusable proof requires a matching key and signature for any chosen key hash.</p></li>
+      </ul>
     </section>
   </main>
   <rs-footer></rs-footer>
