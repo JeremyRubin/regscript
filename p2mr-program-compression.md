@@ -1,175 +1,191 @@
-# Hash-committed Register Script programs
+# Hash-committed program compression for P2MR
 
-Draft alternative to [OP_DECOMPRESS](register-script-compression.md).
-Requires [P2MR Register Script](register-script.md).
+Draft consensus and relay proposal.
 
-## Commitment and witness
+**Deployment disclaimer. This is a proposed extension to BIP 360. The
+hash-in-leaf construction requires activation of the new leaf rules.
+Funding these leaves before activation can expose funds to spends that
+bypass the intended script checks. The digest-omitting variant changes
+Merkle authentication and requires coordination before BIP 360
+activates.**
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
-Assign a new P2MR leaf version `V_REGISTER_HASH`. A leaf of this version
-contains the 32-byte SHA256 digest `H` of the exact Register Script
-bytecode `P`. The wallet can construct the output before choosing a
-witness encoding, and one signature authorizes the same program across
-encodings.
+## Opt-in commitment
+
+A wallet opts in by choosing a new P2MR leaf version, `V_PROGRAM_HASH`.
+Ordinary P2MR leaves continue to carry their script bytes. An opted-in
+leaf commits to the script's execution version `v` and to the hash `H`
+of its exact uncompressed bytes `P`. The spender can still supply `P`
+verbatim, with zero encoding overhead inside the program item.
+An ordinary leaf saves the extra commitment item for scripts that gain
+little from compression.
 
 ```text
 H = SHA256(P)
-tapleaf_hash = TaggedHash("TapLeaf", V_REGISTER_HASH || 0x20 || H)
-witness = [stream, encoded_program, H, control_block, optional annex]
+leaf_item = v || H
+tapleaf_hash = TaggedHash("TapLeaf", V_PROGRAM_HASH || 0x21 || leaf_item)
+witness = [arguments..., X, leaf_item, control_block, optional annex]
 ```
 
-`0x20` is the CompactSize encoding of 32. Apply BIP 360's annex,
-control-block and Merkle-path rules at every path depth. After removing
-the annex, require exactly four elements and a 32-byte `H`. Authenticate
-the ordinary TapLeaf before reading `encoded_program`. Remove
-`encoded_program` from the initial stack so that `stream` alone supplies
-the Register Script witness stream. The serialized input witness and
-the decoded program each have a 4,000,000-byte limit.
-`SIGHASH` uses the authenticated `tapleaf_hash` above with the base
-signature-site and annex rules. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
-[Register Script signature rules](register-script.md#transaction-signatures)
+`0x21` encodes the 33-byte leaf item length. `X` is the supplied
+program item. After annex removal, require at least three witness items
+and a 33-byte leaf item. Apply the ordinary BIP 360 control-block and
+Merkle-path rules to authenticate it at every depth. The authenticated
+`v` must be even and distinct from `0x50` and `V_PROGRAM_HASH`.
+Only the preceding arguments form the execution stack.
 
-| First byte | Remainder of the program item |
+After authenticating the leaf item, hash `X`. If `SHA256(X) == H`,
+use `X` verbatim, regardless of its first byte. On a mismatch, try the
+compressed format below and stream its output into SHA256. Require the
+decoded digest to equal `H` and the decoder to finish successfully
+before applying the rules for `v`, including any early-success rules.
+A malformed encoding or a second digest mismatch fails the input.
+
+Initially, `v = 0xc0` selects Tapscript. For an unassigned inner
+version, validation succeeds after the commitment and decoding checks,
+following the P2MR upgrade convention. Script positions refer to the
+decoded program.
+For Tapscript signatures, the sighash extension uses the outer
+`tapleaf_hash` above and the code separator position in `P`. The same
+signature therefore authorizes every valid transport encoding of `P`.
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
+[BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#common-signature-message-extension)
+
+## Compressed program format
+
+This framing applies only after the direct hash check misses.
+
+| Field | Encoding |
 | --- | --- |
-| `00` | Raw program bytes. The decoded size `D` is the length of the remainder. |
-| `01` | `LE32(D)`, the frame exponent and the frame records from the framed compression draft. |
+| Codec | One byte `01` for framed LZ4 |
+| Decoded size `D` | Four bytes, unsigned little-endian |
+| Frame exponent `s` | One byte, either 14, 15 or 16 |
+| Frames | Exactly `ceil(D / 2^s)` records in decoded order |
 
-The item must contain a first byte. All other values fail. The framed
-form uses the existing frame sizes, raw-record flag, independent LZ4
-blocks and 16 KiB maximum match distance. It must produce exactly `D`
-bytes and consume the entire item. The mode byte is witness framing.
-An instruction-boundary `f4` in `P` retains its base `SUCCESS` meaning.
-Additional decoder formats require consensus rules of their own.
-[Frame format and LZ4 limits](register-script-compression.md#wire-format)
+Each frame starts with a four-byte little-endian word. Bit 31 selects
+a raw frame. The low 31 bits give the nonzero payload length. A raw
+payload contains the frame's exact decoded bytes. A compressed payload
+is one LZ4 block with fresh history and a maximum match distance of
+16 KiB, further limited by the bytes already decoded in that frame.
+Overlapping matches copy from bytes as they are produced. Each frame
+produces exactly `2^s` bytes, except for a short final frame if needed.
 
-## Streaming verification
+A compressed block ends with a literal-only sequence. A match can start
+only with at least 12 decoded bytes remaining, and must leave at least
+five for final literals. The final sequence's match nibble is ignored.
+Reject invalid sizes or distances, truncated records, unknown codecs,
+and any trailing bytes. The total decoded size must equal `D`.
+[LZ4 block format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md)
 
-1. Initialize the work balance to `656 + 4W`, where `W` is the physical
-   serialized witness size, including `H` and any annex. After checking
-   `D`, reserve `ceil((D + 9) / 64)` units for SHA256. In framed mode,
-   debit the existing frame index, expansion and sequence charges from
-   the same balance. Reject any unaffordable charge before the associated
-   work.
-2. Hash `P` in decoded order, feeding each byte exactly once into an
-   incremental SHA256 state. Use that same forward pass for the base
-   structural scan. Hash all bytes, including operands the scan skips.
-   If the scan finds `SUCCESS`, stop interpreting instructions and
-   finish decoding, metering and hashing the entire item.
-3. Compare the final SHA256 digest with `H`. Digest mismatch or malformed
-   encoding fails the input. After equality, a scanned `SUCCESS`
-   authorizes the input. Otherwise execute `P` from offset zero with the
-   remaining work balance and the ordinary Register Script exit rules.
+A validator can feed each frame to the digest as it decodes, using a
+reusable buffer and incremental hash state. An interpreter that needs
+random access can retain the decoded bytes. The resource bound below
+covers one full decode per input, including inputs that fail late.
 
-In framed mode, use the initial forward sweep and the existing logical
-one-frame rule for execution and signature-site scans. The last frame,
-if any, is still resident at the start of execution. Both `SIGSITE here`
-forms use decoded instruction order and charge `ceil(D / 8)` for the
-base layout sweep. Replaying frames costs the existing refill charges
-and leaves the authentication hash untouched. A validator can borrow
-raw frames from the witness and use one reusable buffer for compressed
-frames, along with the frame index, interpreter scratch and SHA256 state.
-[Frame visit and refill rules](register-script-compression.md#work-accounting) ·
-[Base work accounting](register-script.md#work-accounting)
+## Weight and validation cost
 
-## Deterministic relay encoding
+**Charge the encoded bytes ordinary witness weight. Bound decoding
+separately.** Each physical witness byte, including the compressed
+payload and its framing, counts as one weight unit under BIP 141.
+The actual serialized witness determines weight. Encoding is local to
+wallets, relayers and block assemblers.
+[BIP 141](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#block-size)
 
-Consensus accepts any allowed encoding that verifies and fits its own
-work balance. Relayers normalize each `V_REGISTER_HASH` input to a
-single `encoded_program` for its `P`, preserving all other transaction
-and witness bytes. The proposed profile builds a framed candidate at
-exponent 14 as follows.
+Let `W` be the actual serialized size of this input's witness, including
+the item count, length prefixes and annex. As a starting consensus
+parameter, require a compressed item to declare
+`D <= min(4,000,000, 16 * W)` before decoding. Together with the block
+weight limit, this bounds decoded output on compressed inputs to 64 MB
+per block. Raw inputs already pay for every program byte. The factor
+16 is a draft parameter for validation benchmarks.
+
+The transport item supplies no execution credit. For a budget derived
+from witness size, use the serialized size of the same witness with
+`X` replaced by an empty item. For Tapscript this means initializing
+the 50-unit-per-signature budget to 50 plus that size. This keeps the
+execution budget fixed across representations and prevents compressed
+bytes from funding work as though the decoded bytes appeared on wire.
+[BIP 342 resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
+
+## Deterministic relay
+
+Relayers normalize each opted-in input to one program item while
+preserving the rest of the transaction and witness. Build a framed
+candidate at exponent 14 using this deterministic encoder.
 
 1. Reset the match table for each frame. Read each four-byte word as
-   little-endian and map it to a 13-bit bucket using the high bits of
-   `word * 2654435761` modulo `2^32`.
-2. Walk left to right. At each legal match start, examine the eight
-   most recent prior positions in the same bucket, newest first.
-   Choose the longest legal match with an equal four-byte word, breaking
-   ties in favor of the closest position. Emit it with the pending
-   literals and index the skipped positions in order. If there is no
-   match, index the position and advance one byte. A position is
-   indexed once and is searchable only from later positions. Emit the
-   final literal sequence with its unused match nibble set to zero.
-3. Use a raw record if the compressed payload is at least as long as the
-   frame. Select the complete framed item only if it is shorter than
-   `00 || P`. The raw item wins a tie.
+   little-endian and use the high 13 bits of
+   `word * 2654435761 mod 2^32` as its bucket.
+2. At each legal match start, examine the eight most recent earlier
+   positions in that bucket, newest first. Choose the longest legal
+   match with an equal four-byte word, breaking ties in favor of the
+   closest position. Emit the match with the pending literals and index
+   the skipped positions in order. If there is no match, index the
+   current position and advance one byte. Set the final literal
+   sequence's unused match nibble to zero.
+3. Use a raw frame if the compressed payload is at least as long as the
+   frame. Choose the complete framed candidate only if it is shorter
+   than `P` and passes the decoded size bound at its own witness size.
+   Otherwise choose `P` verbatim.
 
-### Relay normalization
+During the ordered decode, a relayer can feed the same decoded bytes to
+the hash and to the canonical encoder in 16 KiB ranges. A larger incoming
+frame supplies several ranges. If raw wins, the relayer can borrow the
+original raw item, reuse the decoded bytes, or replay the bounded
+forward decode once to write the outgoing item. Finish checking the
+received framing and hash before using the result.
 
-After authenticating the received TapLeaf, a relayer can feed the same
-forward decode to SHA256 and the canonical encoder. Meter that decode
-against the received witness's work balance. The encoder takes
-successive 16 KiB ranges of decoded bytes, with a short final range if
-needed. A larger incoming frame supplies several such ranges. The
-relayer can discard the framed candidate as soon as it reaches the raw
-item's size. If raw wins, the relayer can borrow the original raw bytes
-or replay the incoming framed decode once to write the outgoing raw
-item. This uses frame and encoder scratch plus storage for the outgoing
-witness. Finish checking the received framing and digest before using
-the result.
-[Reference frame encoder](studies/stark/lookback/lz4.c)
-
-Run consensus and ordinary policy checks on the normalized transaction
-before mempool admission. Normalization preserves the txid, TapLeaf and
-signature digests. It can change weight, feerate, the starting work
-balance and refill charges. A shorter encoding can leave too little work
-even if the original encoding verifies. Wallets fund the canonical form
-before signing, including any required annex. If the normalized
-transaction fails validation, it is ineligible for standard relay.
-
-Store, announce and serve the normalized transaction under its actual
-wtxid. This gives participating relayers one wtxid across alternate
-program encodings when the rest of the transaction and witness match.
-Standard wtxid relay identifies the exact serialization in each
-announcement and response. [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
-
-### Block assembly
-
-Miners can try other allowed encodings when assembling a block. They
-revalidate the selected variant and use its witness in the block's
-witness commitment. An optimized variant with a different wtxid can
-reduce compact-block reconstruction hits at peers that hold the
-canonical transaction.
-[BIP 141](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki) ·
+Run consensus and policy checks on the normalized transaction before
+admission. Store, announce and serve it under its actual wtxid. Alternate
+program encodings then converge on one relay wtxid when all other
+transaction and witness fields match. Miners can try other encodings
+during block assembly and revalidate the selected witness. Mining a
+different wtxid can reduce compact-block reconstruction hits at peers
+that hold the canonical variant.
+[BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki) ·
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
 
-## BIP 360 deployment
+A malicious relayer can change the witness weight or supply a bad
+encoding and make that variant invalid. A peer can already do the same
+by editing a signature. In either case the altered witness has a
+different wtxid and leaves the original transaction available for relay.
+[BIP 141 transaction IDs](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#transaction-id) ·
+[BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
 
-BIP 360 already authenticates the leaf item before applying the leaf
-version's execution rules. A later soft fork can give a previously
-unassigned version the rules above. Implementations can share the
-ordinary P2MR authentication code and pass the authenticated digest and
-remaining stack to the leaf handler. Wallets must wait for the new leaf
-rules to activate before relying on them for authorization. The extra
-digest costs 33 witness bytes relative to an otherwise identical
-`OP_DECOMPRESS` witness.
-[BIP 360 leaf-version dispatch](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
+## Optional change to BIP 360
 
-If BIP 360 includes these leaf rules at its initial activation, it
-could instead reconstruct `TaggedHash("TapLeaf", v || CompactSize(D) ||
-P)` directly while decoding. The witness could omit `H` and put the
-encoded program in the leaf-item position. This saves the 33 bytes and
-removes the separate program hash, with Merkle authentication occurring
-after the bounded decode. That changes P2MR's leaf authentication rule
-for `v`. Once BIP 360's literal-item rule is active, a later soft fork
-cannot make such a witness open a root that existing P2MR validators
-reject. Any initial BIP 360 rule for this format must still authenticate
-the Merkle path for each accepted spend, including depth zero.
+**This variant requires a change to BIP 360 before activation. Once a
+literal-leaf rule is active, accepting witnesses that open the root
+only after decompression would expand consensus validity.**
+
+A co-deployed variant could place `v || X` directly in the leaf item
+and omit `H` from the witness. For `V_PROGRAM_HASH`, it would compute
+the TapLeaf over `v || X` first and test the Merkle path. On mismatch,
+it would decode under the same size bound, stream the decoded bytes
+into the TapLeaf hash over `v || P`, and test the path again. The
+TapLeaf includes the CompactSize length of `v || P`, known from
+the header before expansion. This saves the separate digest and
+requires the bounded decode to precede Merkle authentication on the
+compressed path. Every accepted spend still needs to authenticate
+its leaf, including depth-zero spends.
+[BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Encoding example
 
-Use `ee` as an illustrative version and let `P` be 32 bytes of `f4`.
-Its raw item is `00 || P`. Its 16 KiB-framed item is
-`01 20000000 0e 0b000000 1ff401000750f4f4f4f4f4`. The compressed block
-emits one literal, a 26-byte distance-one match and five final literals.
+Use `ee` as an illustrative outer version and `c0` for Tapscript.
+Let `P` be 31 `OP_NOP` bytes (`61`) followed by `OP_TRUE` (`51`).
+The raw item is exactly `P`. The compressed item is
+`01 20000000 0e 0b000000 1f61010007506161616151`. The block emits
+one literal, a 26-byte distance-one match, and five final literals.
 The framed item is the canonical relay encoding for this program.
 
 ```text
-H          = 20a91ad8fcd6885401862b502c6966d830ae1506dfc4e498723378b5529da2be
-TapLeaf    = 1ce0badbd8a97655d5329dada260582c5a19c64ea8954348510c406adca32151
+H       = 34498fb521d4d121e3c3f268dc1370336928a804a06830bb3fa54ce8dc2f9317
+TapLeaf = cf3afa966d3b16617f9eae8e8aa6581afc3c41b3ecb8c72861d3abfcfcd8a840
 ```
 
-At depth zero with an empty stream and no annex, the raw and framed
-witnesses weigh 71 and 59 WU. Both reach `SUCCESS` after authenticating
-the same leaf. Changing the last literal of the compressed item to `f5`
-still yields a well-formed block whose first instruction is `SUCCESS`.
-That witness fails the digest check.
+At depth zero with no arguments or annex, the raw and compressed
+witnesses weigh 70 and 59 WU and authenticate the same leaf. Both
+scripts end with a true stack value. Changing the final literal in the
+compressed payload to `52` still produces a well-formed block, but the
+decoded program fails its digest check.
