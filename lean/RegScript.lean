@@ -35,4 +35,5 @@ import RegScript.NativeLayoutBounds
 import RegScript.ReadSequence
 import RegScript.NativeSpends
 import RegScript.LZ4Block
+import RegScript.LZ4Incremental
 import RegScript.CSourceLZ4

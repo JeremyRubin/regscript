@@ -167,7 +167,7 @@ private def step (source : Bytes) (room : Nat) (history : Bytes) (first : Bool) 
     let expanded ← copyMatch distance count produced
     some (.more after (left - count) expanded)
 
-private def decodeLoop : Nat → Bytes → Nat → Bytes → Bool → Option Bytes
+def decodeLoop : Nat → Bytes → Nat → Bytes → Bool → Option Bytes
   | 0, _, _, _, _ => none
   | fuel + 1, wire, room, history, first => do
     match ← step wire room history first with
@@ -179,6 +179,41 @@ budget. Malformed input returns `none`. The reference stores all produced
 bytes so it can describe the semantics independently of ring placement. -/
 def decode (wire : Bytes) (size sequenceLimit : Nat) : Option Bytes :=
   if size ≤ 4000000 then (decodeLoop sequenceLimit wire size [] true).map List.reverse else none
+
+theorem decodeLoop_token (fuel : Nat) (wire : Bytes) (room : Nat) (history : Bytes)
+    (first : Bool) :
+    decodeLoop (fuel + 1) wire room history first = (do
+      let lits ← openLiterals wire room
+      let left := room - lits.count
+      let produced := (lits.source.take lits.count).reverse ++ history
+      match ← closeLiterals (lits.source.drop lits.count) left produced.length
+        lits.count lits.matchCode first with
+      | .done => some produced
+      | .match after distance count =>
+        let expanded ← copyMatch distance count produced
+        decodeLoop fuel after (left - count) expanded false) := by
+  cases opened : openLiterals wire room with
+  | none => simp [decodeLoop, step, opened, Option.bind]
+  | some lits =>
+    cases closed : closeLiterals (lits.source.drop lits.count) (room - lits.count)
+      (min lits.count lits.source.length + history.length) lits.count lits.matchCode first with
+    | none => simp [decodeLoop, step, opened, closed, Option.bind]
+    | some tail =>
+      cases tail with
+      | done => simp [decodeLoop, step, opened, closed, Option.bind]
+      | «match» after distance count =>
+        cases copied : copyMatch distance count ((lits.source.take lits.count).reverse ++ history) <;>
+          simp [decodeLoop, step, opened, closed, copied, Option.bind]
+
+theorem copyMatch_add (distance before after : Nat) (history : Bytes) :
+    copyMatch distance (before + after) history =
+      (copyMatch distance before history).bind (copyMatch distance after) := by
+  induction before generalizing history with
+  | zero => simp [copyMatch]
+  | succ n ih =>
+    rw [Nat.succ_add]
+    simp only [copyMatch]
+    cases history[distance - 1]? <;> simp [Option.bind, ih]
 
 /-- A match plan, independent of the heuristic used to find agrees. The
 match length is the number of matched bytes, including the first four. -/
