@@ -156,4 +156,38 @@ theorem sigsite_layout_meter (abi : Charge.SizeABI) (tariff : Nat → Option Fra
       have swept : finishLayout tariff (frameCount program.length width) (scan ready) = _ := (ran ready).2
       simp only [Option.bind_some, pure, swept, through_meter, Nat.sub_zero]
 
+/-- The program-length debit covers a bound on structural scan steps
+even for a query that rejects. Its last step is either a terminal result
+or a failed read. Frame refills continue to use the same work meter. -/
+theorem layout_scan_steps (tariff : Nat → Option FrameTariff) (program : Bytes) (width : Nat)
+    (meter : ReadMeter) (count : Nat) (minimum : 520 ≤ width)
+    (ran : ScanContinuations tariff program width (initialScan program) meter count) :
+    count + 1 ≤ 592 * VM.units program.length + 2 := by
+  have counted := initial_scan_continuations_bound tariff program width meter count minimum ran
+  unfold VM.units
+  omega
+
+/-- Across repeated layout queries, their decoded-length debits also
+bound total structural scanning when the cache makes some loads free. -/
+theorem layout_steps_paid (length work : Nat) (steps : List Nat) (nonempty : 0 < length)
+    (query : ∀ count ∈ steps, count ≤ 592 * VM.units length + 2)
+    (paid : steps.length * VM.units length ≤ work) : steps.sum ≤ 594 * work := by
+  have fee : 1 ≤ VM.units length := by unfold VM.units; omega
+  have each : ∀ count ∈ steps, count ≤ 594 * VM.units length := by
+    intro count member
+    have h := query count member
+    omega
+  have total (counts : List Nat) (bound : ∀ count ∈ counts, count ≤ 594 * VM.units length) :
+      counts.sum ≤ counts.length * (594 * VM.units length) := by
+    induction counts with
+    | nil => simp
+    | cons head rest ih =>
+      have first := bound head List.mem_cons_self
+      have tail := ih (fun count member => bound count (List.mem_cons_of_mem _ member))
+      simp only [List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
+      omega
+  have all := total steps each
+  rw [Nat.mul_left_comm steps.length] at all
+  exact Nat.le_trans all (Nat.mul_le_mul_left _ paid)
+
 end RegScript.CSource.Lookback

@@ -225,10 +225,12 @@ Indexing, encoded-byte charges, sequence charges, and VM execution all
 reduce the reachable total. A smaller wire encoding supplies less
 initial credit. [Base work budget](register-script.md#work-accounting)
 
-The bounds count only actual expansions. The required layout sweep
-still visits trailing frames whose operand bytes the signature-site
-scanner can skip. Those visits determine the same work debit and
-resident frame across implementations.
+Each layout query pays `ceil(decoded length / 8)` before scanning. This
+bounds the structural scanning done by repeated queries, including a
+query that eventually rejects. The layout sweep also visits trailing
+frames whose operand bytes the signature-site scanner skips. Those
+visits determine the work debit and resident frame across
+implementations. [Layout work proof](lean/RegScript/CSourceLookbackSigSite.lean)
 
 On an Apple M4, the experimental one-frame implementation exercised
 refills between 16, 32 and 64 KiB frames. Near-budget workloads with

@@ -386,6 +386,52 @@ private theorem initialScan_valid (program : Bytes) (width : Nat) :
     StructuralState.Valid program.length width (initialScan program) :=
   ⟨Nat.zero_le _, Nat.le_refl _, by simp [initialScan, ifs], by simp [initialScan, loops], Nat.zero_le _⟩
 
+/-- Count continuing steps in any prefix, including one that later
+rejects on a malformed operand or an unaffordable frame. -/
+inductive ScanContinuations (tariff : Nat → Option FrameTariff) (program : Bytes) (width : Nat) :
+    StructuralState → ReadMeter → Nat → Prop where
+  | stop (s state) : ScanContinuations tariff program width s state 0
+  | more {s state next ready count}
+      (step : stepFramed tariff program width s state = some (.more next, ready))
+      (rest : ScanContinuations tariff program width next ready count) :
+      ScanContinuations tariff program width s state (count + 1)
+
+private theorem framed_scan_continuations_bound {tariff : Nat → Option FrameTariff}
+    {program : Bytes} {width : Nat} {s : StructuralState} {state : ReadMeter} {count : Nat}
+    (ran : ScanContinuations tariff program width s state count) (minimum : 520 ≤ width)
+    (safe : StructuralState.Valid program.length width s) (resident : PrefixResident s.reader.visited state) :
+    count ≤ rank program.length s := by
+  induction ran with
+  | stop => omega
+  | @more s state next ready count step _ ih =>
+    have measured := stepFramed_eq_sweep tariff program width s state minimum safe resident
+    rw [step] at measured
+    cases plain : stepFlat program width s with
+    | none => simp only [plain, Bind.bind, Option.bind_none] at measured; contradiction
+    | some move =>
+      simp only [plain, Bind.bind, Option.bind_some] at measured
+      cases funded : through (loadFrame tariff) move.position.visited s.reader.visited state with
+      | none => simp only [funded, Option.bind_none] at measured; contradiction
+      | some paid =>
+        simp only [funded, Option.bind_some, pure, Option.some.injEq, Prod.mk.injEq] at measured
+        obtain ⟨rfl, rfl⟩ := measured.symm
+        obtain ⟨prefixVisit, _, _, live, smaller⟩ := stepFlat_valid safe plain
+        have visits := through_resident resident prefixVisit funded
+        have bound := ih live visits
+        omega
+
+theorem initial_scan_continuations_bound (tariff : Nat → Option FrameTariff) (program : Bytes)
+    (width : Nat) (meter : ReadMeter) (count : Nat) (minimum : 520 ≤ width)
+    (ran : ScanContinuations tariff program width (initialScan program) meter count) :
+    count ≤ 74 * program.length + 1 := by
+  have bound := framed_scan_continuations_bound ran minimum (initialScan_valid program width)
+    (by intro impossible; cases impossible)
+  have finish := Bool.toNat_le (decide (0 = program.length))
+  simp only [rank, initialScan, Native.scanRank, Nat.sub_zero, List.length_nil, Nat.mul_zero,
+    Nat.add_zero] at bound
+  change count ≤ program.length * 74 + (decide (0 = program.length)).toNat at bound
+  omega
+
 /-- The trailing validation in walk_lookback and walk_layout. Structural
 failure suppresses it. Either noninvalid result must finish the sweep. -/
 def finishScan (tariff : Nat → Option FrameTariff) (frames : Nat) :
