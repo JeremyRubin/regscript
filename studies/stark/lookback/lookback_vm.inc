@@ -65,7 +65,7 @@ static bool lookback_load(RsCodeSource *code, uint32_t index)
         code->resident = payload;
     } else {
         const uint32_t left = code->length - (index << code->shift);
-        const uint32_t capacity = UINT32_C(1) << code->shift;
+        const uint32_t capacity = 1U << code->shift;
         const uint32_t size = left < capacity ? left : capacity;
         if (!lookback_debit(code, units(payload.len, 8) + units(size, 8))) return false;
         RsLz4Decoder decoder;

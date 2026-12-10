@@ -251,15 +251,16 @@ source model to the block decoder for backed, disjoint buffers and
 every schedule of positive pull limits. The proof checks termination,
 output or rejection, and that match copies read initialized history.
 Lean checks that the full C function bodies printed by Clang match the
-source definitions used in the proof.
-The source-linked index model checks the offset array bound, the exact
-payload slices and one unit of work per indexed frame. It connects an
-indexed payload to the block decoder refinement. A split-copy lemma
-checks the returned bytes when both decoded spans are available.
-The replay exercises cache refills and integration with the VM,
+source definitions used in the proof. A full-frame pull either rejects
+or reaches `DONE` in one call with the decoded bytes in the cache.
+The source-linked index model checks the offset array bound, exact
+payload slices and one unit of work per indexed frame. The compressed
+refill proof composes the byte debit, single pull and sequence debit.
+A split-copy lemma checks the returned bytes when both decoded spans
+are available. Replay tests exercise the cache and walker together,
 including malformed-frame cases.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
-[Frame index and split-copy proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
+[Frame index, refill and split-copy proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
 ## Copyright
