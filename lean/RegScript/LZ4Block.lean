@@ -126,25 +126,46 @@ private inductive Step where
   | done (history : Bytes)
   | more (source : Bytes) (room : Nat) (history : Bytes)
 
-private def step (source : Bytes) (room : Nat) (history : Bytes) (first : Bool) : Option Step :=
+structure Literals where
+  count : Nat
+  source : Bytes
+  matchCode : Nat
+
+def openLiterals (source : Bytes) (room : Nat) : Option Literals :=
   match source with
   | [] => none
   | token :: rest => do
     let (length, tail) ← readLength (LZ4Window.literalCode token).toNat 0 room rest
     if length > tail.length then none else
-    let produced := (tail.take length).reverse ++ history
-    match tail.drop length with
-    | [] =>
-      if length = room && (first || 5 ≤ length) then some (.done produced) else none
-    | lo :: hi :: more =>
-      let distance := lo.toNat + 256 * hi.toNat
-      let left := room - length
-      if 12 ≤ left && 0 < distance && distance ≤ 16384 && distance ≤ produced.length then do
-        let (count, after) ← readLength (LZ4Window.matchCode token).toNat 4 (left - 5) more
-        let expanded ← copyMatch distance count produced
-        some (.more after (left - count) expanded)
-      else none
-    | [_] => none
+    some ⟨length, tail, (LZ4Window.matchCode token).toNat⟩
+
+inductive AfterLiterals where
+  | done
+  | match (source : Bytes) (distance count : Nat)
+
+def closeLiterals (source : Bytes) (room produced total matchCode : Nat)
+    (first : Bool) : Option AfterLiterals :=
+  match source with
+  | [] =>
+    if room = 0 && (first || 5 ≤ total) then some .done else none
+  | lo :: hi :: more =>
+    let distance := lo.toNat + 256 * hi.toNat
+    if 12 ≤ room && 0 < distance && distance ≤ 16384 && distance ≤ produced then do
+      let (count, after) ← readLength matchCode 4 (room - 5) more
+      some (.match after distance count)
+    else none
+  | [_] => none
+
+private def step (source : Bytes) (room : Nat) (history : Bytes) (first : Bool) : Option Step := do
+  let lits ← openLiterals source room
+  let produced := (lits.source.take lits.count).reverse ++ history
+  let left := room - lits.count
+  match ← closeLiterals (lits.source.drop lits.count) left produced.length
+    lits.count lits.matchCode first with
+  | .done => some (.done produced)
+  | .match after distance count =>
+    let expanded ← copyMatch distance count produced
+    some (.more after (left - count) expanded)
 
 private def decodeLoop : Nat → Bytes → Nat → Bytes → Bool → Option Bytes
   | 0, _, _, _, _ => none
@@ -207,11 +228,11 @@ private theorem step_last {history literals : Bytes} {first : Bool}
     step (encode (.last literals)) literals.length history first =
       some (.done (literals.reverse ++ history)) := by
   have codes := header_codes literals.length 0 (by omega) (by decide)
-  simp only [encode, step, codes.1]
+  simp only [encode, step, openLiterals, codes.1]
   rw [readLength_emit _ _ _ _ (by omega)]
   rcases tail with (rfl | enough)
-  · simp
-  · simp [enough]
+  · simp [closeLiterals]
+  · simp [closeLiterals, enough]
 
 private theorem offset_codes {distance : Nat} (bound : distance ≤ 16384) :
     distance % 256 + 256 * (distance / 256 % 256) = distance := by
@@ -228,12 +249,16 @@ private theorem step_match {history literals matched : Bytes} {room distance : N
       some (.more (encode rest) (room - literals.length - matched.length)
         (matched.reverse ++ literals.reverse ++ history)) := by
   have codes := header_codes literals.length (matched.length - 4) (by omega) (by omega)
-  simp only [encode, step, codes.1, List.append_assoc]
+  simp only [encode, step, openLiterals, codes.1, List.append_assoc]
   rw [readLength_emit _ 0 _ _ (by omega)]
   have headroom : 12 ≤ room - literals.length := by omega
   have count : matched.length - 4 + 4 = matched.length := by omega
   have fits : distance ≤ literals.length + history.length := by simpa using window.2.2
-  simp [Option.bind, offset_codes window.2.1, headroom, window.1, window.2.1, fits, codes.2]
+  have litFits : ¬literals.length +
+      ((emitLength (matched.length - 4)).length + (encode rest).length + 1 + 1) <
+      literals.length := by omega
+  simp [Option.bind, closeLiterals, offset_codes window.2.1, headroom, window.1, window.2.1,
+    fits, codes.2, litFits]
   rw [readLength_emit _ 4 _ _ (by omega), count]
   simp [agrees.copy_exact]
 
@@ -278,37 +303,41 @@ private def Step.Bounded (wire : Bytes) (room : Nat) (history : Bytes) : Step �
 private theorem step_bounded {wire history : Bytes} {room : Nat} {first : Bool} {out : Step}
     (ok : step wire room history first = some out) : out.Bounded wire room history := by
   cases wire with
-  | nil => simp [step] at ok
+  | nil => simp [step, openLiterals] at ok
   | cons tag rest =>
     cases parsed : readLength (LZ4Window.literalCode tag).toNat 0 room rest with
-    | none => simp [step, parsed, Option.bind] at ok
+    | none => simp [step, openLiterals, parsed, Option.bind] at ok
     | some fields =>
       rcases fields with ⟨length, tail⟩
       obtain ⟨_, bound, shorter⟩ := readLength_bounds parsed
       by_cases fits : length ≤ tail.length
-      · simp [step, parsed, Nat.not_lt.mpr fits] at ok
+      · simp [step, openLiterals, parsed, Nat.not_lt.mpr fits] at ok
         have produced : ((tail.take length).reverse ++ history).length = length + history.length := by
           simp [Nat.min_eq_left fits]
         cases suffix : tail.drop length with
         | nil =>
-          simp [suffix] at ok
-          obtain ⟨⟨exactSize, _⟩, rfl⟩ := ok
+          simp [closeLiterals, suffix] at ok
+          split at ok <;> try contradiction
+          rename_i exactSize
+          simp [Option.bind] at ok
+          subst out
           simp only [Step.Bounded, produced]
+          have := exactSize.1
           omega
         | cons lo next =>
           cases next with
-          | nil => simp [suffix] at ok
+          | nil => simp [closeLiterals, suffix] at ok
           | cons hi bytes =>
-            simp [suffix] at ok
+            simp [closeLiterals, suffix] at ok
             have after := congrArg List.length suffix
             simp only [List.length_drop, List.length_cons] at after
-            obtain ⟨_, ok⟩ := ok
+            split at ok <;> try contradiction
             cases size : readLength (LZ4Window.matchCode tag).toNat 4 (room - length - 5) bytes with
-            | none => simp [size] at ok
+            | none => simp [size, Option.bind] at ok
             | some info =>
               rcases info with ⟨count, suffix⟩
               obtain ⟨minMatch, maxMatch, shorterSuffix⟩ := readLength_bounds size
-              simp [size] at ok
+              simp [size, Option.bind] at ok
               cases expanded : copyMatch (lo.toNat + 256 * hi.toNat) count
                   ((tail.take length).reverse ++ history) with
               | none => simp [expanded] at ok
@@ -318,7 +347,7 @@ private theorem step_bounded {wire history : Bytes} {room : Nat} {first : Bool} 
                 subst out
                 simp only [Step.Bounded, List.length_cons, produced] at *
                 omega
-      · simp [step, parsed, Option.bind, show length > tail.length by omega] at ok
+      · simp [step, openLiterals, parsed, Option.bind, show length > tail.length by omega] at ok
 
 private theorem decodeLoop_length {fuel room : Nat} {wire history output : Bytes} {first : Bool}
     (ok : decodeLoop fuel wire room history first = some output) :
