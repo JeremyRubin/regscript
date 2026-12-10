@@ -1,9 +1,9 @@
 # LZ4 with a 16 KiB lookback and wide REPEAT
 
 The 16 KiB-frame implementation verified the Recursive Stwo proof at
-**354,560 WU and 14.137 ms** on an Apple M4. The mined GSR spend weighed
-370,387 WU and took 41.231 ms in the same run. The existing whole-leaf
-LZ4 prototype used 284,295 WU and 8.995 ms. The allocation-free frame
+**354,560 WU and 14.756 ms** on an Apple M4. The mined GSR spend weighed
+370,387 WU and took 39.872 ms in the same run. The existing whole-leaf
+LZ4 prototype used 284,295 WU and 9.131 ms. The allocation-free frame
 reader is an option when keeping an 882,311-byte decoded leaf in memory
 is too expensive. [Stwo comparison](../README.md)
 
@@ -25,8 +25,16 @@ cache as the decoder's history, so it needs no separate ring beside its
 decoded frame. The lookback stays at 16 KiB for every frame size.
 [Codec API](lz4.h)
 
-The experimental leaf carries a 4-byte little-endian decoded byte count
-and a one-byte base-two frame size (14, 15, or 16). Each frame has a
+The experimental verifier recognizes `OP_DECOMPRESS` (`f4`) at byte zero
+of the authenticated Register Script program item under leaf version
+`e8`. This selects the compressed envelope before scanning for
+`SUCCESS`. An invalid envelope fails validation. If byte zero is absent
+or different, the verifier reads the raw program. The decoded program
+enters the ordinary walker directly, where `f4` retains its `SUCCESS`
+meaning.
+
+The marker precedes a 4-byte little-endian decoded byte count and a
+one-byte base-two frame size (14, 15, or 16). Each frame has a
 4-byte little-endian payload length. Bit 31 selects raw bytes. Otherwise
 the payload is one independent LZ4 block with a fresh history. The
 decoded frame sizes follow from the frame size and total, so only the
@@ -79,24 +87,20 @@ The replay subtracts the work that varies with the signature.
 
 | Leaf | Raw bytes / extra work | Whole LZ4 bytes / extra work | Framed LZ4 bytes / extra work |
 | --- | ---: | ---: | ---: |
-| SLH-DSA-SHA2-128s | 199 / 0 | 205 / 53 | 208 / 1 |
-| One VERIFY | 3 / 0 | 8 / 3 | 12 / 1 |
-| Six VERIFYs | 18 / 0 | 16 / 7 | 21 / 8 |
-| 32 VERIFYs | 96 / 0 | 17 / 17 | 22 / 17 |
+| SLH-DSA-SHA2-128s | 199 / 0 | 205 / 53 | 209 / 1 |
+| One VERIFY | 3 / 0 | 8 / 3 | 13 / 1 |
+| Six VERIFYs | 18 / 0 | 16 / 7 | 22 / 8 |
+| 32 VERIFYs | 96 / 0 | 17 / 17 | 23 / 17 |
 
 Each byte difference here is also the transaction weight difference.
 The SLH-DSA spend weighed 8,468 WU raw, 8,474 WU with whole LZ4 and
-8,477 WU with framed LZ4. Framing used a raw record for SLH-DSA and the
-single VERIFY, adding nine bytes of headers and one unit of index work
+8,478 WU with framed LZ4. Framing used a raw record for SLH-DSA and the
+single VERIFY, adding ten bytes of headers and one unit of index work
 in each case. For six VERIFYs the compressed payload shrank from 18 to
-12 bytes, but the framed leaf still grew by three bytes.
+12 bytes, but the framed leaf still grew by four bytes.
 
-Compression can use a distinct leaf version as an opt-in. That uses
-the existing version field in the control block, so raw programs need
-no extra marker. A format with one version could define a leading marker
-and recognize it before any instruction or `SUCCESS` scan. Wallets can
-choose the lightest fully funded encoding before committing to the
-leaf. A shorter witness also reduces the available work budget.
+Wallets can choose the lightest fully funded encoding before committing
+to the leaf. A shorter witness also reduces the available work budget.
 
 `python3 -B studies/stark/compression_tradeoff.py` runs the comparison.
 [Published SLH-DSA layout](../../../slh-dsa-sha2-128s-script.md)
@@ -146,11 +150,11 @@ nine batches of sixteen verifications.
 
 | Verifier | Program bytes | Annex bytes | Total WU | Overhead WU | Median ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 41.231 |
-| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 8.995 |
-| 16 KiB frames | 123,682 | 5,588 | 354,560 | 129,664 | 14.137 |
-| 32 KiB frames | 99,499 | 25,997 | 350,786 | 125,890 | 14.059 |
-| 64 KiB frames | 87,277 | 36,607 | 349,174 | 124,278 | 14.142 |
+| Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 39.872 |
+| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 9.131 |
+| 16 KiB frames | 123,683 | 5,587 | 354,560 | 129,664 | 14.756 |
+| 32 KiB frames | 99,500 | 25,996 | 350,786 | 125,890 | 14.731 |
+| 64 KiB frames | 87,278 | 36,606 | 349,174 | 124,278 | 14.671 |
 
 Each frame size did the same 990,263 units of VM execution work as the
 whole-leaf run. Frame loads produced 2,435,775 total bytes, including

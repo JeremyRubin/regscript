@@ -13,9 +13,14 @@ from time import perf_counter_ns
 from wide_replay import build_interpreter
 
 
-LOOKBACK_LEAF = 0xf4
+REGISTER_LEAF = 0xe8
+OP_DECOMPRESS = 0xf4
 BLOCK_SHIFTS = (14, 15, 16)
 PROBE_ANNEX = b"\x50" + bytes(524_287)
+
+
+def frame_header(length, shift):
+    return struct.pack("<BIB", OP_DECOMPRESS, length, shift)
 
 
 def compare(upstream, library, out, diagnostic):
@@ -60,7 +65,7 @@ def compare(upstream, library, out, diagnostic):
 
         def frame(program, shift):
             frame_size = 1 << shift
-            return struct.pack("<IB", len(program), shift) + b"".join(
+            return frame_header(len(program), shift) + b"".join(
                 encode(lib.rs_lookback_frame, program[i:i + frame_size], frame_size + 4)
                 for i in range(0, len(program), frame_size))
 
@@ -68,8 +73,8 @@ def compare(upstream, library, out, diagnostic):
             return make_p2mr_transaction(program, annex, leaf_version=leaf,
                                          sibling_hash=None, output_scriptpubkey=None)
 
-        def execute(program, stream, annex=None):
-            tx = spend_for(program, LOOKBACK_LEAF, annex)
+        def execute(program, stream, annex=None, *, framed=True):
+            tx = spend_for(program, REGISTER_LEAF, annex)
             host = Host(tx.context)
 
             def authenticate(_, wire, control, attached_annex):
@@ -90,9 +95,12 @@ def compare(upstream, library, out, diagnostic):
             witness = [stream, program, tx.control_block] + ([annex] if annex is not None else [])
             spans = (Span * len(witness))(*map(Span.of, witness))
             result, stats = Result(), Stats()
-            cache = caches.get(program[4] if len(program) >= 5 else None, caches[max(BLOCK_SHIFTS)])
-            valid = lib.rs_verify_lookback(vm.workspace, C.byref(verifier), spans, len(spans), C.byref(result),
-                                           cache, len(cache), C.byref(stats))
+            if framed:
+                cache = caches.get(program[5] if len(program) >= 6 else None, caches[max(BLOCK_SHIFTS)])
+                valid = lib.rs_verify_lookback(vm.workspace, C.byref(verifier), spans, len(spans), C.byref(result),
+                                               cache, len(cache), C.byref(stats))
+            else:
+                valid = vm.verify(verifier, spans, C.byref(result))
             if host.error:
                 raise host.error
             if lib.rs_workspace_error(vm.workspace):
@@ -100,7 +108,7 @@ def compare(upstream, library, out, diagnostic):
             return (result.report(), stats) if valid else None
 
         def funded(program, stream, probe_annex=PROBE_ANNEX):
-            tx = spend_for(program, LOOKBACK_LEAF)
+            tx = spend_for(program, REGISTER_LEAF)
             natural = execute(program, stream)
             if natural is not None:
                 return tx, *natural
@@ -113,7 +121,7 @@ def compare(upstream, library, out, diagnostic):
                 raise ValueError("lookback funding disagreed with the work quote")
             if execute(program, stream, annex[:-1] or None) is not None:
                 raise ValueError("lookback accepted an underfunded witness")
-            return spend_for(program, LOOKBACK_LEAF, annex), *result
+            return spend_for(program, REGISTER_LEAF, annex), *result
 
         def verified(label, code, stream=b""):
             value = execute(frame(code, 14), stream, PROBE_ANNEX)
@@ -182,7 +190,20 @@ def compare(upstream, library, out, diagnostic):
         verified("SUCCESS in a zero-count body", static_repeat(0, b"\xf0"))
         verified("SUCCESS in an unselected IF arm", prefix + policy_if(0x11, failure, b"\xf0"))
         verified("four-million-byte stream", b"\xf0" + bytes(3_999_999))
-        rejected("over decoded cap", struct.pack("<IB", 4_000_001, 14))
+        rejected("over decoded cap", frame_header(4_000_001, 14))
+        tag = bytes([OP_DECOMPRESS])
+        if execute(tag, b"", framed=False) is not None:
+            raise ValueError("a truncated OP_DECOMPRESS envelope reached the SUCCESS scan")
+        if execute(failure + tag, b"", framed=False) is None:
+            raise ValueError("OP_DECOMPRESS was interpreted outside wire offset zero")
+        verified("decoded first-byte SUCCESS", tag)
+        for count in (0, 1):
+            code = static_repeat(count, read)
+            stream = b"x" * count
+            framed, stats = execute(frame(code, 14), stream)
+            raw, _ = execute(code, stream, framed=False)
+            if execution_counters(framed, stats.work) != execution_counters(raw, 0):
+                raise ValueError(f"raw and framed REPEAT differ at count {count}")
         rejected("truncated frame after SUCCESS", frame(b"\xf0" + bytes(16384), 14)[:-1])
         rejected("invalid compressed frame after SUCCESS",
                  frame(b"\xf0" + bytes(16384), 14)[:-5] + struct.pack("<I", 1) + b"\x10")
@@ -286,7 +307,7 @@ def compare(upstream, library, out, diagnostic):
                 start = perf_counter_ns()
                 encoded = frame(program, shift)
                 samples.append((perf_counter_ns() - start) / 1e6)
-            unfunded_tx = spend_for(encoded, LOOKBACK_LEAF)
+            unfunded_tx = spend_for(encoded, REGISTER_LEAF)
             natural = serialize_witness([stream, encoded, unfunded_tx.control_block])
             tx, result, stats = funded(encoded, stream)
             if execution_counters(result, stats.work) != execution_counters(expected, expansion):

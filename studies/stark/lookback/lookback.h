@@ -3,7 +3,7 @@
 
 #include "lz4.h"
 
-enum { RS_LOOKBACK_LEAF = 0xf4 };
+enum { RS_REGISTER_LEAF = 0xe8, RS_OP_DECOMPRESS = 0xf4 };
 
 typedef struct {
     uint32_t work, decoded_bytes, decodes;

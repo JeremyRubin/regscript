@@ -3,7 +3,6 @@ from contextlib import closing
 import ctypes as C
 import json
 from pathlib import Path
-import struct
 import sys
 from tempfile import TemporaryDirectory
 
@@ -19,7 +18,7 @@ from conformance import Verifier, python_digest
 from fips205_adapter import generate_keypair, sign
 from fips205_reference import XMSS_LAYERS, trace_verify
 from fips205_spend import make_p2mr_transaction
-from lookback_replay import LOOKBACK_LEAF
+from lookback_replay import frame_header
 from register_fips205 import stack_program
 from register_stream import FIPS_FIXED_WORK, witness_stream
 from register_vm import STACK_LEAF_VERSION, PolicyOp, policy_op
@@ -39,7 +38,7 @@ def frame(lib, code):
     used = encode(C.byref(Encoder()), Span.of(code), output, len(output))
     if not used:
         raise ValueError("could not encode frame")
-    return struct.pack("<IB", len(code), 14) + output.raw[:used]
+    return frame_header(len(code), 14) + output.raw[:used]
 
 
 def execute(vm, tx, code, stream):
@@ -70,22 +69,19 @@ def execute(vm, tx, code, stream):
     return result.report(), serialize_witness(items)
 
 
-def compare(raw, compressed):
+def compare(library):
     key, public = generate_keypair()
     check = policy_op(PolicyOp.VERIFY, 0, 0x11)
     programs = {"slh_dsa_128s": stack_program(public), "one_verify": check,
                 "six_verifies": check * 6, "thirty_two_verifies": check * 32}
     report = {}
-    with (
-        closing(Differential(raw, use_openssl=False, native_curve=False)) as plain,
-        closing(Differential(compressed, use_openssl=False, native_curve=False)) as lz4,
-    ):
+    with closing(Differential(library, use_openssl=False, native_curve=False)) as vm:
         for name, code in programs.items():
-            cases = (("raw", plain, STACK_LEAF_VERSION, code),
-                     ("whole_lz4", lz4, COMPRESSED_LEAF_VERSION, pack(code)),
-                     ("framed_lz4", lz4, LOOKBACK_LEAF, frame(lz4.lib, code)))
+            cases = (("raw", STACK_LEAF_VERSION, code),
+                     ("whole_lz4", COMPRESSED_LEAF_VERSION, pack(code)),
+                     ("framed_lz4", STACK_LEAF_VERSION, frame(vm.lib, code)))
             rows = {}
-            for mode, vm, leaf, wire in cases:
+            for mode, leaf, wire in cases:
                 tx = make_p2mr_transaction(wire, leaf_version=leaf)
                 stream, signature_work = b"", 0
                 if name == "slh_dsa_128s":
@@ -112,20 +108,15 @@ def compare(raw, compressed):
                               "budget_remaining": result.budget_remaining,
                               "encoding_work": work - execution_work}
                 if mode == "framed_lz4":
-                    rows[mode]["raw_frame"] = bool(wire[8] & 0x80)
+                    rows[mode]["raw_frame"] = bool(wire[9] & 0x80)
             report[name] = rows
     return report
 
 
 def main():
     with TemporaryDirectory(prefix="regscript-compression-tradeoff-") as directory:
-        workspace = Path(directory)
-        raw_dir, lz4_dir = workspace / "raw", workspace / "lz4"
-        raw_dir.mkdir()
-        lz4_dir.mkdir()
-        raw = build_interpreter(STUDY, raw_dir, repeat_mode="short", compressed=False)
-        lz4 = build_interpreter(STUDY, lz4_dir, repeat_mode="wide", compressed=True, lookback=True)
-        print(json.dumps(compare(raw, lz4), indent=2))
+        library = build_interpreter(STUDY, Path(directory), repeat_mode="wide", compressed=True, lookback=True)
+        print(json.dumps(compare(library), indent=2))
 
 
 if __name__ == "__main__":

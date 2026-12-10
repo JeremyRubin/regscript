@@ -16,7 +16,7 @@
          if (length > r->bytes.len - r->pos) return INVALID;
 -        if (!scan && !charge_repeat(m, count, (uint32_t)length)) return INVALID;
 +        if (!scan) {
-+            if (r->code) {
++            if (m->extended_repeat) {
 +                if (!length || !debit(m, units((uint32_t)length, 8))) return INVALID;
 +                if (!count) {
 +                    r->pos += (uint32_t)length;
@@ -34,10 +34,9 @@
  }
 
 -static inline void start_walk(WalkState *s, RsSpan program)
--{
--    s->reader = (Reader){program, 0};
 +static inline void start_walk(WalkState *s, RsSpan program, RsCodeSource *code)
-+{
+ {
+-    s->reader = (Reader){program, 0};
 +    s->reader = (Reader){program, 0, code};
      s->depth = s->loops = 0;
  }
@@ -51,15 +50,19 @@
      Outcome outcome;
      do {
          outcome = walk_step(m, program, scan, layout, &s);
-@@ -308,10 +319,13 @@
+@@ -308,10 +319,19 @@
  }
 
  #include "compressed_vm.inc"
--
++#include "lookback_vm.inc"
+
 -bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
 -               size_t count, RsResult *result)
--{
-+#include "lookback_vm.inc"
++static bool is_framed(RsSpan program, RsSpan control)
+ {
++    return control.len && control.data && control.data[0] == (RS_REGISTER_LEAF | 1) &&
++           program.len && program.data && program.data[0] == RS_OP_DECOMPRESS;
++}
 +
 +static bool verify_with_cache(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
 +                              size_t count, RsResult *result, uint8_t *cache, size_t capacity,
@@ -69,31 +72,41 @@
      if (result) *result = (RsResult){0};
      if (w) w->error = RS_WORKSPACE_OK;
      if (!w || !v || !v->authenticate || !items || (count != 3 && count != 4))
-@@ -328,12 +342,21 @@
+@@ -328,14 +348,28 @@
          annex = items[3];
          if (!annex.len || annex.data[0] != 0x50) return false;
      }
 -    if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
 -        control.data[0] != 0xed || !v->authenticate(v->user, program, control, annex)) return false;
 +    if (control.len > 1 + 128 * 32 || control.len % 32 != 1) return false;
-+    const bool lookback = control.data[0] == (RS_LOOKBACK_LEAF | 1);
-+    if (lookback != indexed || (!lookback && control.data[0] != 0xed) ||
++    const bool register_version = control.data[0] == (RS_REGISTER_LEAF | 1);
++    if ((!register_version && control.data[0] != 0xed) || is_framed(program, control) != indexed ||
 +        !v->authenticate(v->user, program, control, annex)) return false;
 
      Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
-                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+-                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
++                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66},
++                 .extended_repeat = register_version};
      m.result.remaining = 656u + 4u * (uint32_t)physical;
-+    if (lookback) {
-+        bool valid = walk_lookback(&m, program, cache, capacity, stats);
+-    uint8_t *decoded = expand_program(&m, &program);
+-    if (!decoded) return false;
++    if (indexed) {
++        RsSpan payload = {program.data + 1, program.len - 1};
++        bool valid = walk_lookback(&m, payload, cache, capacity, stats);
 +        if (!rs_workspace_finish(w) || !valid) return false;
 +        if (result) *result = m.result;
 +        return true;
 +    }
 +
-     uint8_t *decoded = expand_program(&m, &program);
-     if (!decoded) return false;
++    uint8_t *decoded = NULL;
++    if (!register_version) {
++        decoded = expand_program(&m, &program);
++        if (!decoded) return false;
++    }
      Outcome status = walk(&m, program, true, NULL);
-@@ -348,3 +371,21 @@
+     bool valid = status == SUCCESS_MARKER;
+     if (status == COMPLETE) {
+@@ -348,3 +382,20 @@
      if (result) *result = m.result;
      return true;
  }
@@ -108,8 +121,7 @@
 +bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
 +               size_t count, RsResult *result)
 +{
-+    if (items && (count == 3 || count == 4) && items[2].len && items[2].data &&
-+        items[2].data[0] == (RS_LOOKBACK_LEAF | 1)) {
++    if (items && (count == 3 || count == 4) && is_framed(items[1], items[2])) {
 +        uint8_t cache[UINT32_C(1) << RS_LOOKBACK_MAX_SHIFT];
 +        return rs_verify_lookback(w, v, items, count, result, cache, sizeof(cache), NULL);
 +    }
@@ -176,11 +188,12 @@
  typedef struct {
      RsWorkspace *w;
      const RsVerifier *v;
-@@ -40,6 +42,8 @@
+@@ -40,6 +42,9 @@
      uint32_t site;
      uint8_t cached_flags, digests[7][32];
      RsCurve curve;
 +    RsCodeSource *code_source;
++    bool extended_repeat;
 +    uint8_t curve_descriptor[1 + 6 * 66];
  } Machine;
 
