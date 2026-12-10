@@ -196,6 +196,16 @@ Run consensus and policy checks on the normalized transaction before
 admission. Store, announce and serve it under its actual wtxid.
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
 
+#### Peer policy
+
+A node enforcing canonical encoding on a peer connection may
+disconnect a peer that relays an unconfirmed transaction with a
+noncanonical program item. Compare against the result of the full
+selection rule above, including its raw fallback. This is optional
+transaction relay policy. Block download and compact-block
+reconstruction use the mined witness and the consensus encoding rules.
+[BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
+
 ## Rationale
 
 ### Decompression and execution costs
