@@ -229,7 +229,8 @@ theorem advance_valid {s t : State} {space size : Nat} (valid : s.Valid size)
         | «match» suffix distance count =>
           simp [advance, endOf, Option.bind] at ok
           subst t
-          exact ⟨sizeEq, closeLiterals_match_bounds endOf⟩
+          obtain ⟨tailRoom, bounds⟩ := closeLiterals_match_bounds endOf
+          exact ⟨sizeEq, Nat.le_trans (Nat.le_add_right count 5) tailRoom, bounds⟩
     | succ pending =>
       cases ok
       let n := min space (pending + 1)

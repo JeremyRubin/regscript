@@ -229,7 +229,7 @@ theorem openLiterals_suffix {source : Bytes} {room : Nat} {lits : Literals}
 theorem closeLiterals_match_bounds {source rest : Bytes} {room produced total code distance count : Nat}
     {first : Bool} (ok : closeLiterals source room produced total code first =
       some (.match rest distance count)) :
-    count ≤ room ∧ 0 < distance ∧ distance ≤ 16384 ∧ distance ≤ produced := by
+    count + 5 ≤ room ∧ 0 < distance ∧ distance ≤ 16384 ∧ distance ≤ produced := by
   cases source with
   | nil => simp [closeLiterals] at ok
   | cons lo next =>
