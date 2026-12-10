@@ -149,7 +149,7 @@ int main(void)
     unsigned slot = nondet_u8();
     __CPROVER_assume(slot < MAX_REPEAT);
     uint64_t base = layout.repeat_start[slot];
-    uint8_t copies = layout.count[slot], ordinal = ordinals[slot];
+    uint8_t copies = layout.last_ordinal[slot], ordinal = ordinals[slot];
     Outcome actual = walk_header(&m, (RsSpan){data, end}, true, track ? &layout : NULL, &s);
     assert(actual == spec && actual_reads == predicted_reads);
     assert(((const uint8_t *)&m)[field] == saved);
@@ -160,7 +160,7 @@ int main(void)
             assert(layout.result == (start == target ? next : selected));
             bool pushed = ranges.loop && slot == loops;
             assert(layout.repeat_start[slot] == (pushed ? next : base));
-            assert(layout.count[slot] == (pushed ? ranges.copies : copies));
+            assert(layout.last_ordinal[slot] == (pushed ? ranges.copies : copies));
         }
         assert(start < s.reader.pos && s.reader.pos <= s.reader.bytes.len && s.reader.bytes.len <= end);
         if (watched < depth) {

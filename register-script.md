@@ -76,7 +76,7 @@ unaffordable work charge fails the input. At normal exit
 the stream must be exhausted and both stacks empty. Named registers
 may retain any value. An empty program with an empty stream therefore succeeds
 after commitment authentication. At depth zero this witness serializes as
-`03 00 00 01 e9`, spends zero work units and leaves 576. A depth-zero leaf
+`03 00 00 01 e9`, spends zero work units and leaves 676. A depth-zero leaf
 committing to `00 01` (`READ r0 1`) fails on an empty stream.
 A program that requires a computed
 authorization predicate must enforce it, for example with `VERIFY`.
@@ -157,7 +157,7 @@ length fails validation at that point.
 For `IF`, read the condition selector and both lengths and check that
 both bodies fit. Scan the true body first, then the false body. For
 `REPEAT`, check that the declared body fits and scan it once, regardless
-of its count. Resume after the bodies unless the scan has terminated.
+of its last ordinal. Resume after the bodies unless the scan has terminated.
 On descent, at most 32 `IF` bodies and four `REPEAT` bodies may enclose
 the current scan position. These limits also apply in unselected arms.
 
@@ -197,8 +197,13 @@ bytes unless specified otherwise.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `b0 14` | `IF condition t f true_body false_body` | Read CompactSize lengths `t` and `f`, then the two bodies occupying exactly those lengths. Execute the first for the single byte `01`, the second for the empty string. Any other condition fails. |
-| `50` | `REPEAT count length body` | Require `2 ≤ count ≤ 255`, nonzero `length`, and exactly that many bytes for the body. Execute it `count` times with successive ordinals starting at zero. At most four loops may be active. On return the enclosing ordinal applies again. |
+| `50` | `REPEAT last_ordinal length body` | Require nonzero `length` and exactly that many bytes for the body. Execute the body for each ordinal from zero through `last_ordinal`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
 | `b0 13` | `VERIFY a` | Fail if boolean conversion returns false. |
+
+The one-byte `last_ordinal` encodes exactly `last_ordinal + 1` visits.
+`00` visits once, `01` visits twice, and `ff` visits 256 times. Exit
+after the visit at `last_ordinal` without incrementing the ordinal.
+The structural scan visits the body once.
 
 Both ranges of an `IF` must fit even when one will be skipped. Only the
 selected body executes. Empty bodies are permitted. On completion,
@@ -371,7 +376,7 @@ by input, site and hash type. Charging is independent of cache hits.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
 
 Number instructions in wire order starting at zero. Replace each
-`REPEAT` with its encoded number of copies of the body, recursively.
+`REPEAT` with `last_ordinal + 1` copies of the body, recursively.
 The `REPEAT` header occupies no index. Each `IF` occupies one index,
 followed by its true arm and then its false arm. Both arms occupy
 indices regardless of execution. Operand bytes and literals occupy no
@@ -379,7 +384,7 @@ indices. A scan can count each loop body once and multiply by the
 repetition count. To locate an instruction in a loop, add the expanded
 body count times the current ordinal for each enclosing loop.
 The physical program limit and four nested loops bound the expanded
-instruction count below $4{,}000{,}000 \\cdot 255^4 < 2^{54}$.
+instruction count below $4{,}000{,}000 \\cdot 256^4 < 2^{54}$.
 
 The first operand of `SIGSITE` selects one of three forms.
 
@@ -401,7 +406,7 @@ witness stream carries 64 bytes for site 2, then 64 bytes for site 7.
 ```text
 LOADCURVE secp256k1
 CONST r0 <x-only key>
-REPEAT 2
+REPEAT 1
     SIGSITE here
     READ r2 64
     SIGHASH r3 DEFAULT
@@ -478,13 +483,13 @@ use only assigned modes when constructing spending policies.
 ### Work accounting
 
 Let `W` be the physical serialized byte length of this input witness, as
-defined above. Initialize an integer balance to `656 + 4W`. The base credit
-uses the 164 weight units of the input's outpoint, sequence and empty
-scriptSig framing. Debit one unit
-for each executed instruction, including `REPEAT` and `IF` on every visit. An execution that would make
-the balance negative fails. The structural scan incurs no dispatch or
-other work-unit debit. Its single pass is bounded by the physical program
-size. Skipped code incurs no instruction charges.
+defined above. Count the witness item count and each item's length
+prefix and bytes, including an annex when present. Initialize the work
+balance to `656 + 4W`. Debit one unit for each executed instruction,
+including `REPEAT` and `IF` on every visit. A debit that would make the
+balance negative fails the input. The structural scan incurs no work
+debit. Its single pass is bounded by the physical program size. Skipped
+code incurs no instruction charges.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. SHA1 and RIPEMD160 have the same
@@ -503,7 +508,7 @@ length `L` of those segments.
 | --- | --- |
 | `HASH` | `B(L) + U(m)` |
 | `JOIN`, `SLICE` | `U(output bytes)` |
-| `REPEAT` | `U(body bytes)` on entry to the instruction, once per visit, plus all executed body instructions |
+| `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
@@ -559,6 +564,39 @@ state, including its buffered tail and message length, at each
 
 ## Rationale
 
+### Why these work prices
+
+Each executing input contributes at least 41 non-witness bytes for its
+outpoint, empty scriptSig length and sequence. Those bytes weigh 164 WU.
+The starting balance is four work units per WU of that input's minimum
+weight, or `4 × (164 + W)`. The balances of any subset of executing inputs
+therefore sum to at most **16,000,000 work units** in a 4,000,000 WU block.
+Other block contents reduce the available weight. Annex bytes fund work at
+the same rate as other witness bytes and pay their full weight.
+[Block accounting](validation-dos-audit.md#where-the-register-bound-comes-from)
+
+The named Schnorr prices include dispatch and cost 200 units for
+secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
+5,333 checks, respectively, before shared costs. The explicit-curve price
+also accounts for scalar width and the number of 32-bit limbs in a
+modular product. RIPEMD-160 pays an extra unit per four padded blocks,
+rounded up. HASH160 incurs one such unit for its single RIPEMD-160 block.
+SHA-256 and explicit curve load charges retain their earlier schedules.
+[Calibration and replay](studies/pricing/README.md)
+
+In the Apple M4 calibration, repeated named Schnorr checks and
+RIPEMD-160 on 520-byte values each used about 15.8 million work units.
+Median native VM times across the calibration and publication replay
+were 1.22–1.25 s for secp256k1, 1.22–1.23 s for P-521, and 1.17–1.18 s
+for RIPEMD-160. The benchmark uses preauthenticated leaves
+and a preallocated workspace. Mixed operations, late rejection, and full
+validation across CPUs still need measurement. The signed secp256k1
+example remains annex-free at 530 WU. The default P-521 example uses a
+343-byte annex, including the tag, at 974 WU to fund its 3,039 units.
+[Block workloads and signed spends](studies/pricing/README.md#block-scale-measurements)
+
+### Instruction and witness layout
+
 Byte-sized register selectors and counted code bodies keep repeated
 cryptographic operations compact. `CHAIN` and `PATH` expose the
 address fields and digest widths to the program, so their definitions
@@ -607,6 +645,11 @@ admit spends that failed the active work limit. A network that had
 already activated the earlier four-byte operand limit would need a new
 leaf version to introduce the wider valid inputs by soft fork.
 
+Earlier drafts encoded a visit count in the `REPEAT` operand. Programs
+from those drafts must encode each count as the last ordinal by
+subtracting one. The new bytes change the TapLeaf commitment and its
+signature digests, so rebuild and sign affected spends again.
+
 An earlier draft split the witness stream into 240-byte pages. Reframing
 the same bytes as one witness element preserves the program, TapLeaf
 hash and transaction signature digest when the annex is unchanged.
@@ -626,6 +669,13 @@ Programs assembled for the earlier operandless `SIGSITE` format must
 be reassembled and signed for the new program commitment.
 An earlier revision assigned `2a` to a standalone index instruction.
 This revision returns `2a` to the `SUCCESS` range in family `b`.
+
+### Optional extensions
+
+[Framed program compression](register-script-compression.md) proposes
+assigning a leading `f4` program byte to `OP_DECOMPRESS` in a separate
+deployment. The base rules interpret it as `SUCCESS` and require no
+compression support.
 
 ## Reference Implementation and Test Vectors
 
@@ -661,8 +711,8 @@ These scan vectors assume an authenticated register leaf and one empty stream it
 From the repository root, replay the 199-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded
 signed example uses an 8,222-byte input witness. Its 871 instructions
-spend 5,880 units, leaving 2,913. The original signed example retains
-its annex and spends 5,868 units under this tariff.
+spend 5,884 units, leaving 27,660. The funded example uses the earlier
+annex size and spends 5,950 units under this tariff.
 [Signed vector](demo/vectors/fips205_scalar_199_spend.json) ·
 [Branch and stack tests](demo/test_register_control.py)
 

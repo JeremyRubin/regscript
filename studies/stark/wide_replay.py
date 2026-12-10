@@ -63,9 +63,11 @@ def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repe
                "    unsigned op = header >> 4, dst = header & 15;\n"
                "    if (op == OP_REPEAT) return INVALID;\n")
     elif minimum_repeat > 2:
-        change(reference_vm, "or count < 2 or not length",
-               f"or count < {minimum_repeat} or not length")
-        change(native_vm, "return count >= 2 && length", f"return count >= {minimum_repeat} && length")
+        change(reference_vm, "or len(ordinals) >= MAX_REPEAT_DEPTH or not length",
+               f"or len(ordinals) >= MAX_REPEAT_DEPTH or count < {minimum_repeat} or not length")
+        change(native_vm, "        if (!scan && !charge_repeat",
+               f"        if (!scan && last_ordinal < {minimum_repeat - 1}) return INVALID;\n"
+               "        if (!scan && !charge_repeat")
     if lookback:
         codec = study / "lookback"
         for name in ("lz4.c", "lz4.h", "lz4_window.h", "lookback.h", "lookback_vm.inc"):
@@ -94,8 +96,8 @@ def main():
     args = parser.parse_args()
     if (args.long_matches or args.copy_records) and not args.compressed:
         parser.error("selecting a compression format requires --compressed")
-    if not 2 <= args.minimum_repeat <= 255:
-        parser.error("--minimum-repeat must be between 2 and 255")
+    if not 2 <= args.minimum_repeat <= 256:
+        parser.error("--minimum-repeat must be between 2 and 256")
 
     study = Path(__file__).resolve().parent
     with TemporaryDirectory(prefix="regscript-wide-repeat-") as temporary:

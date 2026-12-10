@@ -11,7 +11,8 @@ late. A separate question is how often a peer can make a node do that work.
 Each executing input receives 656 work units plus four units per serialized
 witness byte. The allowance covers every debited instruction. The Apple M4
 trial measured repeated RegScript workloads near the block budget, with a
-maximum of 1.23 s across the tested cases. Mixed workloads and validation on
+slowest median of 1.25 s across the calibration and publication replay.
+Mixed workloads and validation on
 other processors require separate measurements.
 [Pricing and block-scale measurements](studies/pricing/README.md)
 
@@ -469,6 +470,10 @@ integration and native worst-case timings remain open.
 
 ## What the signed applications actually cost
 
+This benchmark used the signed vectors at revision `5f7edb40`, before
+the change to the `REPEAT` operand. The applications link to replacement
+vectors for the current encoding.
+
 | Published depth-one spend | Physical witness | Work units | VM dispatches | Full padded SHA-256 blocks | Charged SHA-256 blocks | Python median ms/input | Weight-only maximum inputs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 27-chain one-time Winternitz | 582 B | 470 | 90 | 138 | 138 | 0.264 | 5,361 |
@@ -515,7 +520,7 @@ unmeasured. Reproduce the measurements with
   blocks. The corresponding full padded preimages contain `579 + 2R`
   blocks. With `R ≤ 3,570` and `A ≤ 245`, at most 7,701 units and
   4,394 charged blocks suffice. The 8,222-byte depth-one witness
-  supplies 8,793 units, leaving at least 1,092 units for every signature.
+  supplies 33,544 units, leaving at least 25,843 units for every signature.
   An input that executes this template weighs at least
   `164 + 8,222 = 8,386` WU. At most 476 such inputs fit by weight.
   Their successful executions can therefore account for at most

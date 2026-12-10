@@ -1,6 +1,6 @@
 --- a/demo/register_vm.py
 +++ b/demo/register_vm.py
-@@ -211,7 +211,7 @@
+@@ -222,7 +222,7 @@
                  layout.result = layout.next_index
              if op != Op.REPEAT:
                  layout.next_index += 1
@@ -9,10 +9,10 @@
              return True
          if op in _FIXED_OPERAND_BYTES:
              reader.skip(_FIXED_OPERAND_BYTES[op])
-@@ -225,7 +225,10 @@
+@@ -236,7 +236,10 @@
              if repeat_depth >= MAX_REPEAT_DEPTH:
                  raise ScriptFailure("repeat nesting limit exceeded")
-             count = reader.byte()  # Execution checks the count. Scan the body once.
+             count = reader.byte() + 1
 -            body = reader.span(reader.byte())
 +            length = reader.size() if header == 0x51 else reader.byte()
 +            if header == 0x51 and length <= 255:
@@ -21,17 +21,17 @@
              begin_index = layout.next_index if layout is not None else 0
              if _scan_success(code, *body, repeat_depth + 1, if_depth, layout):
                  return True
-@@ -616,8 +619,11 @@
+@@ -627,8 +630,11 @@
                      raise ScriptFailure("bit join overflows")
                  result = value.to_bytes(out, "big")
              elif op == Op.REPEAT:
--                count, length = r.byte(), r.byte()
--                if dst or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length:
-+                count = r.byte()
+-                count, length = r.byte() + 1, r.byte()
+-                if dst or len(ordinals) >= MAX_REPEAT_DEPTH or not length:
++                count = r.byte() + 1
 +                length = r.size() if dst == 1 else r.byte()
 +                wide = dst == 1 and self.context.leaf_version == STACK_LEAF_VERSION
 +                if ((dst and not wide) or (wide and length <= 255)
-+                        or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length):
++                        or len(ordinals) >= MAX_REPEAT_DEPTH or not length):
                      raise ScriptFailure("invalid repeat")
                  self.debit(_units(length, 8))
                  body = r.span(length)
@@ -42,30 +42,30 @@
 
  typedef struct {
 -    uint32_t parent_end, resume;
--    uint8_t outer_ordinal, repeat_len, visits_left; /* Zero visits_left denotes IF. */
+-    uint8_t outer_ordinal, repeat_len;
 +    uint32_t parent_end, resume, repeat_len;
-+    uint8_t outer_ordinal, visits_left; /* Zero visits_left denotes IF. */
++    uint8_t outer_ordinal;
+     uint16_t visits_left; /* Zero visits_left denotes IF. */
  } Frame;
 
- typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
-@@ -124,14 +124,14 @@
+@@ -125,14 +125,14 @@
      return true;
  }
 
--static bool charge_repeat(Machine *m, uint8_t count, uint8_t length)
-+static bool charge_repeat(Machine *m, uint8_t count, uint32_t length)
+-static bool charge_repeat(Machine *m, uint8_t length)
++static bool charge_repeat(Machine *m, uint32_t length)
  {
-     return count >= 2 && length && debit(m, units(length, 8));
+     return length && debit(m, units(length, 8));
  }
 
  /* The caller has bounded the body and charged an executing REPEAT. */
  static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
--                         uint8_t count, uint8_t length, bool scan)
-+                         uint8_t count, uint32_t length, bool scan)
+-                         uint8_t last_ordinal, uint8_t length, bool scan)
++                         uint8_t last_ordinal, uint32_t length, bool scan)
  {
      uint32_t end = (uint32_t)(r->pos + length);
      *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end,
-@@ -189,7 +189,7 @@
+@@ -190,7 +190,7 @@
      Reader *r = &s->reader;
      uint8_t header = r->bytes.data[r->pos++];
      unsigned op = header >> 4, dst = header & 15;
@@ -74,18 +74,18 @@
          return SUCCESS_MARKER;
 
      uint32_t position = (uint32_t)(r->pos - 1);
-@@ -202,11 +202,18 @@
+@@ -203,11 +203,18 @@
          ++m->result.dispatches;
      }
      if (op == OP_REPEAT) {
--        uint8_t count, length;
--        if (s->loops >= MAX_REPEAT || !rs_byte(r, &count) || !rs_byte(r, &length) ||
+-        uint8_t last_ordinal, length;
+-        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
 -            length > r->bytes.len - r->pos) return INVALID;
--        if (!scan && !charge_repeat(m, count, length)) return INVALID;
--        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], count, length, scan);
-+        uint8_t count, short_length;
+-        if (!scan && !charge_repeat(m, length)) return INVALID;
+-        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
++        uint8_t last_ordinal, short_length;
 +        uint64_t length;
-+        if (s->loops >= MAX_REPEAT || !rs_byte(r, &count)) return INVALID;
++        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal)) return INVALID;
 +        if (dst) {
 +            if (!rs_compact(r, &length) || length <= UINT8_MAX) return INVALID;
 +        } else {
@@ -93,8 +93,8 @@
 +            length = short_length;
 +        }
 +        if (length > r->bytes.len - r->pos) return INVALID;
-+        if (!scan && !charge_repeat(m, count, (uint32_t)length)) return INVALID;
-+        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], count, (uint32_t)length, scan);
++        if (!scan && !charge_repeat(m, (uint32_t)length)) return INVALID;
++        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, (uint32_t)length, scan);
          if (layout) {
              layout->repeat_start[s->loops] = layout->next;
-             layout->count[s->loops] = count;
+             layout->last_ordinal[s->loops] = last_ordinal;

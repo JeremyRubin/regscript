@@ -46,7 +46,7 @@ def replay(upstream, library, out, diagnostic=None):
     def compile_program(source, flat, page_bytes):
         program, _, _, _, _ = compile_query_loop(
             source, page_bytes=page_bytes, read_loops=True,
-            wide_queries=not flat, minimum_repeat=256 if flat else 2,
+            wide_queries=not flat, minimum_repeat=257 if flat else 2,
         )
         ends = []
         if _scan_success(program, 0, len(program), streaming=True, instruction_ends=ends):

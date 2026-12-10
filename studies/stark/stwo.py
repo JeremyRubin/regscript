@@ -388,7 +388,7 @@ def repeat(count, body):
         return body
     if not body or len(body) > 255:
         raise ValueError("ordinary REPEAT needs 1 through 255 body bytes")
-    return emit(Op.REPEAT, 0, count, len(body)) + body
+    return emit(Op.REPEAT, 0, count - 1, len(body)) + body
 
 
 class Page:
@@ -464,7 +464,7 @@ class RegisterCompiler:
 
     def repeated(self, n, body):
         while n:
-            batch = min(n, 255)
+            batch = min(n, 256)
             self.code.extend(self.repeat_or_inline(batch, body))
             n -= batch
 

@@ -126,7 +126,7 @@ theorem step_end {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UInt8}
     let observed := Layout.closeRepeat target.toNat (stop - r.length) stop r.base r.copies
       (value (Scan.loops fs)).toNat counts
     let physical := Layout.closeRepeat c.layout.offset.toNat (word.resume - word.len.toUInt32).toNat
-        word.resume.toNat r.base n.toNat (value j.val).toNat (⟨c.layout.next,c.layout.result⟩ : Layout.Counters UInt64)
+        word.resume.toNat r.base (n.toNat + 1) (value j.val).toNat (⟨c.layout.next,c.layout.result⟩ : Layout.Counters UInt64)
     have counters : physical = observed := by
       simp only [physical,observed,offset,lo,resume,copies,index,next,result]
     let layout := {c.layout with next := observed.next, result := observed.selected}

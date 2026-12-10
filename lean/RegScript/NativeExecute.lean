@@ -36,10 +36,10 @@ def resume (s : State) (f : Saved) (fs : List Saved) : State :=
              ((s.ordinals.headD 0 + 1) % 256) :: s.ordinals.tail⟩
 
 /-- Only the termination proof uses this weight. A header schedules at most
-255 strictly shorter body visits plus the strictly shorter continuation. -/
+256 strictly shorter body visits plus the strictly shorter continuation. -/
 private def weight : Nat → Nat
   | 0 => 1
-  | n+1 => 257 * (weight n + 1)
+  | n+1 => 258 * (weight n + 1)
 
 private theorem weight_mono {a b : Nat} (h : a ≤ b) : weight a ≤ weight b := by
   induction h with
@@ -68,7 +68,7 @@ private theorem pop_lt (s : State) (f : Saved) (fs : List Saved)
 
 private theorem header_lt (pc hi : Nat) (fs : List Saved) (ords : List Nat)
     (k : Nat) (smaller : k < hi - pc) (next : State)
-    (bound : rank next ≤ 256 * (weight k + 1) + pending fs) :
+    (bound : rank next ≤ 257 * (weight k + 1) + pending fs) :
     rank next < rank ⟨pc, hi, fs, ords⟩ := by
   have room := weight_mono (show k+1 ≤ hi-pc by omega)
   rw [weight] at room
@@ -93,11 +93,11 @@ def run (ctx : Context) (wire : Bytes) (s : State) (st : Machine) : Option Machi
         let next ← Walker.stepWithSite (Native.selectAt wire s.ordinals s.pc) ctx s.ordinals s.pc header args paid
         run ctx wire {s with pc := s.pc + 1 + args.length} next
       | some (.loop count body _) =>
-        guard (loops s.frames < 4 && count.toNat ≥ 2 && body.length > 0)
+        guard (loops s.frames < 4 && body.length > 0)
         let ready ← paid.debit (units body.length)
         let start := s.pc + 3
         let stop := start + body.length
-        let f : Saved := ⟨s.limit, stop, s.ordinals.headD 0, body.length, count.toNat⟩
+        let f : Saved := ⟨s.limit, stop, s.ordinals.headD 0, body.length, count.toNat + 1⟩
         run ctx wire ⟨start, stop, f :: s.frames, 0 :: s.ordinals⟩ ready
       | some (.branch sel size yes no _) =>
         guard (ifs s.frames < 32)
@@ -130,7 +130,7 @@ decreasing_by
     simp only [List.length_append, hp] at len
     have wb := weight_mono (a := body.length) (b := k) (by dsimp [k]; omega)
     have wr := weight_mono (a := s.limit - (s.pc + 3 + body.length)) (b := k) (by dsimp [k]; omega)
-    have cap : count.toNat - 1 ≤ 254 := by have := count.toNat_lt; omega
+    have cap : count.toNat + 1 - 1 ≤ 255 := by have := count.toNat_lt; omega
     have visits := Nat.mul_le_mul (Nat.add_le_add_right wb 1) cap
     simp only [rank, pending, Nat.add_sub_cancel_left]
     omega

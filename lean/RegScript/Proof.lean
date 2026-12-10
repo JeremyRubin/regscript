@@ -52,8 +52,8 @@ mutual
           | [] => codeVC ctx frame failure no post paid
           | _ => failure) (paid.source frame.ordinals.head? sel)
       | .loop count len body =>
-        if count.toNat ≥ 2 && len > 0 then
-          observe failure ((List.range count.toNat).foldr
+        if len > 0 then
+          observe failure ((List.range (count.toNat + 1)).foldr
             (fun j cont => codeVC ctx (frame.enter j) failure body cont) post) (paid.debit (units len))
         else failure) (st.debit 1)
   termination_by sizeOf i
@@ -97,12 +97,12 @@ mutual
               · simp [hb]
       | loop count len body =>
         simp only [observe, bind, Option.bind]
-        by_cases ok : count.toNat ≥ 2 && len > 0
+        by_cases ok : len > 0
         · cases hp : paid.debit (units len) with
           | none => simp [ok, guard]
           | some next =>
             simp only [ok, if_true, guard, pure, repeatBody]
-            change _ = observe f q (List.foldlM _ next (List.range count.toNat))
+            change _ = observe f q (List.foldlM _ next (List.range (count.toNat + 1)))
             rw [observe_fold]
             have he : (fun j cont => codeVC ctx (frame.enter j) f body cont) =
                 (fun j cont s => observe f cont (execCode ctx (frame.enter j) body s)) := by

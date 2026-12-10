@@ -74,7 +74,7 @@ information that GSR exposes directly.
 
 ## Who pays for verification?
 
-RegScript gives each input its own allowance of 571 units plus one per
+RegScript gives each input its own allowance of 656 units plus four per
 serialized witness byte. A wallet can size a spend before it knows which
 other inputs will share the transaction. Both SHRINCS witnesses fund the
 worst case for their respective signatures. A computation-heavy input
@@ -88,12 +88,13 @@ prices draw on native benchmarks across 14 systems. RegScript still
 needs comparable measurements to calibrate its prices.
 [GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
 
-## Why the starting allowance is 571
+## Why the starting allowance is 656
 
-One P-521 Schnorr check costs 769 units under the draft price. Revealing
-its 66-byte key and 132-byte signature pays for 198 units, leaving
-`769 − 66 − 132 = 571`. In the complete example, a 250-byte witness funds
-an 808-unit spend with 13 units to spare. [Curve pricing][curves] ·
+Each input carries at least 164 WU outside its witness. Pricing that
+weight at four work units per WU funds the starting allowance and
+bounds total funding in a block at 16,000,000 work units. The default
+P-521 example spends 3,039 units. Its 596-byte funded witness includes a
+343-byte annex and leaves one work unit. [Curve pricing][curves] ·
 [Signed P-521 spends][p521]
 
 Every executing input can spend that allowance. A block full of small

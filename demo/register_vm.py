@@ -235,7 +235,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
         elif op == Op.REPEAT:
             if repeat_depth >= MAX_REPEAT_DEPTH:
                 raise ScriptFailure("repeat nesting limit exceeded")
-            count = reader.byte()  # Execution checks the count. Scan the body once.
+            count = reader.byte() + 1
             body = reader.span(reader.byte())
             begin_index = layout.next_index if layout is not None else 0
             if _scan_success(code, *body, repeat_depth + 1, if_depth, layout):
@@ -627,8 +627,8 @@ class _Machine:
                     raise ScriptFailure("bit join overflows")
                 result = value.to_bytes(out, "big")
             elif op == Op.REPEAT:
-                count, length = r.byte(), r.byte()
-                if dst or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length:
+                count, length = r.byte() + 1, r.byte()
+                if dst or len(ordinals) >= MAX_REPEAT_DEPTH or not length:
                     raise ScriptFailure("invalid repeat")
                 self.debit(_units(length, 8))
                 body = r.span(length)

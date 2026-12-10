@@ -23,7 +23,7 @@ def frame_header(length, shift):
     return struct.pack("<BIB", OP_DECOMPRESS, length, shift)
 
 
-def compare(upstream, library, out, diagnostic, refill_bench):
+def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
     from compare_fips205 import funding_annex
     from compressed_vm import pack, unpack
     from conformance import Authenticate, Differential, Digest, Domain, Host, Result, Schnorr, Sighash, Span
@@ -168,10 +168,10 @@ def compare(upstream, library, out, diagnostic, refill_bench):
                  eq_literal(1, b"z"), b"z")
         body = read + move * 5500
         def wide(count, length):
-            return b"\x51" + bytes([count]) + compact_size(length)
+            return b"\x51" + bytes([count - 1]) + compact_size(length)
 
-        for count in (0, 1, 2):
-            suffix = eq_literal(1, b"bc"[count-1:count]) if count else eq_literal(1, b"")
+        for count in (1, 2):
+            suffix = eq_literal(1, b"bc"[count-1:count])
             verified(f"wide REPEAT {count}", prefix + wide(count, len(body)) + body + suffix, b"bc"[:count])
             verified(f"short REPEAT {count}", static_repeat(count, read) + suffix, b"bc"[:count])
         from curves.run import descriptor
@@ -187,7 +187,7 @@ def compare(upstream, library, out, diagnostic, refill_bench):
         marker = verified("later SUCCESS overrides failing VERIFY", failure + prefix + b"\xf0")
         if marker.decoded_positions:
             raise ValueError("the structural pass allowed execution before SUCCESS")
-        verified("SUCCESS in a zero-count body", static_repeat(0, b"\xf0"))
+        verified("SUCCESS in a single-visit body", static_repeat(1, b"\xf0"))
         verified("SUCCESS in an unselected IF arm", prefix + policy_if(0x11, failure, b"\xf0"))
         verified("four-million-byte stream", b"\xf0" + bytes(3_999_999))
         rejected("over decoded cap", frame_header(4_000_001, 14))
@@ -197,7 +197,7 @@ def compare(upstream, library, out, diagnostic, refill_bench):
         if execute(failure + tag, b"", framed=False) is None:
             raise ValueError("OP_DECOMPRESS was interpreted outside wire offset zero")
         verified("decoded first-byte SUCCESS", tag)
-        for count in (0, 1):
+        for count in (1, 2):
             code = static_repeat(count, read)
             stream = b"x" * count
             framed, stats = execute(frame(code, 14), stream)
@@ -234,7 +234,7 @@ def compare(upstream, library, out, diagnostic, refill_bench):
                                     move * ((frame_end - 1) // len(move)) + nested, nested_stream)
         exhausted = move
         for _ in range(4):
-            exhausted = static_repeat(255, exhausted)
+            exhausted = static_repeat(256, exhausted)
         for shift in BLOCK_SHIFTS:
             rejected("33 nested IFs", frame(extra_if, shift))
             rejected("5 nested REPEATs", frame(wide(2, len(nested)) + nested, shift), nested_stream * 2)
@@ -247,14 +247,14 @@ def compare(upstream, library, out, diagnostic, refill_bench):
             pairs = emit(Op.VERIFY_EQUAL, 0, 0x20) * ((2 * length) % 3)
             return move * ((length - len(pairs)) // len(move)) + pairs
 
-        boundary_code = padding(frame_end - 6) + static_repeat(255, move, move) + padding(frame_end - 3)
+        boundary_code = padding(frame_end - 6) + static_repeat(256, move, move) + padding(frame_end - 3)
         boundary_expected = whole_counters(boundary_code, b"")
         boundary_annex = b"\x50" + bytes(1_310_719)
         boundary_results = []
         for shift in BLOCK_SHIFTS:
             tx, result, stats = funded(frame(boundary_code, shift), b"", boundary_annex)
             frame_size = 1 << shift
-            expected_decodes = 2 * (len(boundary_code) // frame_size) + 2 * 254
+            expected_decodes = 2 * (len(boundary_code) // frame_size) + 2 * 255
             if execution_counters(result, stats.work) != boundary_expected:
                 raise ValueError(f"boundary REPEAT disagreed with the flat verifier at shift {shift}")
             if stats.decodes != expected_decodes or stats.decoded_bytes != expected_decodes * frame_size:
@@ -378,6 +378,42 @@ def compare(upstream, library, out, diagnostic, refill_bench):
             (directory / "report.json").write_text(json.dumps({"regscript": {"budget_spent": result.budget_spent},
                                                                 **numbers}, indent=2) + "\n")
 
+        if repeat_tradeoff:
+            def compare_framing(code, witness, shift, expected):
+                encoded = frame(code, shift)
+                tx, result, stats = funded(encoded, witness)
+                if execution_counters(result, stats.work) != expected:
+                    raise ValueError("framed REPEAT comparison differs from the reference")
+                items = [witness, encoded, tx.control_block]
+                if tx.context.annex is not None:
+                    items.append(tx.context.annex)
+                weight = 3 * len(tx.serialize()) + len(tx.serialize(serialize_witness(items)))
+                return {"frame_bytes": 1 << shift, "decoded_bytes": len(code), "program_bytes": len(encoded),
+                        "transaction_weight": weight, "annex_bytes": len(tx.context.annex or b""),
+                        "source_work": stats.work, "execution_work": expected[0],
+                        "work": result.budget_spent, "frame_decodes": stats.decodes}
+
+            report["repeat_body_tradeoff"] = {}
+            for name, minimum in (("short", 2), ("flat", 257)):
+                code, _, _, _, _ = compile_query_loop(profile, page_bytes=128, read_loops=True,
+                                                     wide_queries=False, minimum_repeat=minimum)
+                if _scan_success(code, 0, len(code)):
+                    raise ValueError("Stwo comparison contains SUCCESS")
+                counters = whole_counters(code, stream)
+                if counters[2] != hashes:
+                    raise ValueError("Stwo comparison changed the SHA-256 count")
+                report["repeat_body_tradeoff"][name] = [
+                    compare_framing(code, stream, shift, counters) for shift in BLOCK_SHIFTS
+                ]
+
+            report["repeat_count_tradeoff"] = {}
+            for visits, nested in ((256, static_repeat(256, move)),
+                                   (65536, static_repeat(256, static_repeat(256, move)))):
+                report["repeat_count_tradeoff"][visits] = {
+                    name: compare_framing(code, b"", 14, whole_counters(code, b""))
+                    for name, code in (("repeat", nested), ("flat", move * visits))
+                }
+
         chosen = max(BLOCK_SHIFTS)
         encoded = frame(program, chosen)
         for name, mutated in altered_streams(profile, chunks):
@@ -410,13 +446,15 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--diagnostic", type=Path)
     parser.add_argument("--refill-bench", action="store_true", help="time block-scale overlapping frame refills")
+    parser.add_argument("--repeat-tradeoff", action="store_true",
+                        help="compare wide, short and unrolled loops at matching frame sizes")
     args = parser.parse_args()
     study = Path(__file__).resolve().parent
     with TemporaryDirectory(prefix="regscript-lookback-") as directory:
         workspace = Path(directory)
         library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True, lookback=True)
         sys.path[:0] = [str(workspace / "demo"), str(workspace / "interpreter"), str(study.parents[1] / "demo")]
-        compare(args.upstream, library, args.out, args.diagnostic, args.refill_bench)
+        compare(args.upstream, library, args.out, args.diagnostic, args.refill_bench, args.repeat_tradeoff)
 
 
 if __name__ == "__main__":

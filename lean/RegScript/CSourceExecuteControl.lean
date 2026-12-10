@@ -44,7 +44,7 @@ theorem Slots.counts {cells : Scratch} {hi fs ids} (rep : Slots cells hi fs ids)
     simp [loops, ifs, FrameEnd.FrameWords.view, isIf] at ih ⊢
     omega
   | loop f i idx slot live j ord ordIdx ordSlot outer stop body parent ih =>
-    have nz : f.visits.toNat ≠ 0 := fun h => live (UInt8.toNat_inj.mp h)
+    have nz : f.visits.toNat ≠ 0 := fun h => live (UInt16.toNat_inj.mp h)
     simp [loops, ifs, FrameEnd.FrameWords.view, nz] at ih ⊢
     omega
 
@@ -135,8 +135,8 @@ theorem step_end (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
             rw [if_neg diff]
           · intros; rfl
       · have more : 1 < f.visits.toNat := by
-          have n0 : f.visits.toNat ≠ 0 := fun h => live (UInt8.toNat_inj.mp h)
-          have n1 : f.visits.toNat ≠ 1 := fun h => last (UInt8.toNat_inj.mp h)
+          have n0 : f.visits.toNat ≠ 0 := fun h => live (UInt16.toNat_inj.mp h)
+          have n1 : f.visits.toNat ≠ 1 := fun h => last (UInt16.toNat_inj.mp h)
           omega
         obtain ⟨c,n⟩ := Step.execute_repeat_again ctx wire st ids fs header s i j f ord atEnd
           stop nz top topOrd slot more ordSlot body
@@ -145,10 +145,10 @@ theorem step_end (ctx : VM.Context) (wire : Bytes) (st : VM.Machine)
           outer stop body ?_
         · change (if i = i then some _ else _) = some _
           rw [if_pos rfl]
-        · have le : (1 : UInt8) ≤ f.visits := by simp [UInt8.le_iff_toNat_le]; omega
+        · have le : (1 : UInt16) ≤ f.visits := by simp [UInt16.le_iff_toNat_le]; omega
           intro z
-          have eq := congrArg UInt8.toNat z
-          simp [UInt8.toNat_sub_of_le _ _ le] at eq
+          have eq := congrArg UInt16.toNat z
+          simp [UInt16.toNat_sub_of_le _ _ le] at eq
           omega
         · change (if j = j then some _ else _) = some _
           rw [if_pos rfl]

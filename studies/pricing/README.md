@@ -1,10 +1,10 @@
 # Register Script work pricing
 
-Fund each executing input with four work units per serialized witness byte
-and a base credit of 656. Reprice Schnorr verification and RIPEMD-160 at
-that funding rate. Keep the existing explicit curve load and SHA-256
-charges. The Python, native and Lean models use this schedule. The replay builds and
-checks it in a temporary directory. [Replay](replay.py)
+The adopted schedule funds each executing input with four work units per
+serialized witness byte and a base credit of 656. It reprices Schnorr
+verification and RIPEMD-160 and retains the explicit curve load and
+SHA-256 charges. The Python, native and Lean models use this schedule.
+[Register Script work accounting](../../register-script.md#work-accounting) · [Replay](replay.py)
 
 ## Funding and charges
 
@@ -17,7 +17,7 @@ and other block contents tighten the bound. It holds with mixed input
 types and counts annex padding at its actual weight.
 [Existing block accounting](../../validation-dos-audit.md#where-the-register-bound-comes-from)
 
-| Operation | Draft charge | Trial charge |
+| Operation | Previous charge | Adopted charge |
 | --- | ---: | ---: |
 | Named secp256k1 signature | 51 | 200 |
 | Named or initial P-521 signature | 769 | 3,000 |
@@ -35,7 +35,7 @@ scalar bits in the verification. The named charges alone cap a block at
 
 ## Block-scale measurements
 
-Feeding nearly 16 million units to the draft tariffs and their previous
+Feeding nearly 16 million units to the previous tariffs and their previous
 curve backend took 4.87 s for named secp256k1, 4.78 s for named P-521 and
 9.47 s for 8-byte explicit signatures on an Apple M4. Funding at four
 units per witness byte needs to ship together with the new signature
@@ -57,32 +57,31 @@ instructions. The timer runs the native VM with a preallocated workspace
 and reports medians of three runs. The build uses Apple Clang 16, OpenSSL
 3.6.2 and libsecp256k1 0.6.0.
 
-| Repeated operation | Calls | Median |
-| --- | ---: | ---: |
-| Named secp256k1 check | 79,163 | 1.223 s |
-| Initial P-521 check | 5,277 | 1.228 s |
-| Explicit 8-byte check | 21,748 | 0.468 s |
-| Explicit 32-byte check | 1,584 | 1.181 s |
-| Explicit 48-byte check | 523 | 1.143 s |
-| Explicit 66-byte check | 198 | 0.963 s |
-| Explicit 8-byte load | 1,319,394 | 0.156 s |
-| RIPEMD-160 on 520 bytes | 1,130,904 | 1.178 s |
-| HASH160 on 520 bytes | 1,130,904 | 0.345 s |
-| SHA-256 on an empty value | 7,916,364 | 0.259 s |
+| Repeated operation | Calls | Calibration median | Publication replay median |
+| --- | ---: | ---: | ---: |
+| Named secp256k1 check | 79,163 | 1.223 s | 1.254 s |
+| Initial P-521 check | 5,277 | 1.228 s | 1.219 s |
+| Explicit 8-byte check | 21,748 | 0.468 s | 0.469 s |
+| Explicit 32-byte check | 1,584 | 1.181 s | 1.253 s |
+| Explicit 48-byte check | 523 | 1.143 s | 1.170 s |
+| Explicit 66-byte check | 198 | 0.963 s | 1.053 s |
+| Explicit 8-byte load | 1,319,394 | 0.156 s | 0.161 s |
+| RIPEMD-160 on 520 bytes | 1,130,904 | 1.178 s | 1.171 s |
+| HASH160 on 520 bytes | 1,130,904 | 0.345 s | 0.350 s |
+| SHA-256 on an empty value | 7,916,364 | 0.259 s | 0.259 s |
 
 The same Apple M4 took 1.71 s for a near-full-block deployed tapscript
 RIPEMD-160 workload and 1.23 s for 80,000 libsecp256k1 verifications in
 Bitcoin Core. Those are calibration workloads. GSR funds 10,000 varops
 per eligible WU under its own tariff, giving a nominal ceiling of 40
-billion varops. The Stwo timing comparison measures a particular proof.
-Establishing a validation envelope requires mixed and late-reject
-workloads, compressed decoding, commitment and sighash processing, and
+billion varops. Establishing a validation envelope requires mixed and
+late-reject workloads, commitment and sighash processing, and
 measurements on x86 and slower ARM cores.
-[Tapscript calibration](../../validation-dos-audit.md#worst-case-against-deployed-tapscript) · [GSR comparison](../stark/README.md#native-timing-against-gsr)
+[Tapscript calibration](../../validation-dos-audit.md#worst-case-against-deployed-tapscript)
 
-## Signed spends and Stwo
+## Signed spends
 
-| Signed spend | Draft weight | Trial weight | Trial work |
+| Signed spend | Previous weight | Current weight | Current work |
 | --- | ---: | ---: | ---: |
 | Named secp256k1 | 530 WU | 530 WU | 235 |
 | Initial P-521 | 628 WU | 974 WU | 3,039 |
@@ -95,16 +94,8 @@ The default P-521 fixture grows from 250 to 596 serialized witness bytes,
 including a 343-byte annex. Keeping that exact spend annex-free with a
 larger global credit would require 2,039 units per input. Under the same
 weight bound, that change would raise the aggregate ceiling to about
-48.73 million units. The trial keeps the 656-unit credit and has the
+48.73 million units. The adopted schedule keeps the 656-unit credit and has the
 P-521 spender fund the extra work. [Draft signed receipts](../custom-curve/README.md#signed-spends)
-
-The compressed Stwo proof still verifies at 284,295 WU with 1,120,761
-units spent and 15,563 left. The 370,387 WU GSR transaction uses the same
-224,896 unframed proof and hint bytes. Subtracting that shared payload
-leaves 59,399 WU of overhead for RegScript and 145,491 WU for GSR. The
-trial matches the 31,605 upstream trace checks and rejects all 17 negative
-cases in Python and C.
-[Compressed Stwo fixture](../stark/README.md#a-compressed-leaf-below-the-gsr-weight)
 
 From the repository root, replay the six signed transactions and check
 the hash charges at padding boundaries. With `--bench`, also run the

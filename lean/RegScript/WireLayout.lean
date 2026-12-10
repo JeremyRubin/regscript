@@ -48,7 +48,7 @@ private def layoutRange (target : Nat) (ords : List Nat) (fuel pc ifDepth loopDe
           let rel ← inner.index
           let copy ← ords.head?
           return copy * inner.width + rel
-        let copies : SiteLayout := ⟨count.toNat * inner.width, index⟩
+        let copies : SiteLayout := ⟨(count.toNat + 1) * inner.width, index⟩
         layoutRange target ords fuel (start + body.length) ifDepth loopDepth rest (acc.append copies)
     | some (.branch _ headerBytes yes no rest) =>
       if ifDepth ≥ 32 then none else do

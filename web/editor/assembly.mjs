@@ -231,7 +231,7 @@ function assembleLines(lines, lineBytes) {
             if (name === "REPEAT" || name === "IF") {
                 let argument;
                 if (name === "REPEAT") {
-                    argument = integer(tokens.take("repeat count"), 2, 255);
+                    argument = integer(tokens.take("last repeat ordinal"), 0, 255);
                     if (++loops > 4) invalid("Only four REPEAT blocks may nest.");
                 } else {
                     argument = source(tokens.take("condition"), loops);
@@ -426,10 +426,10 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         const dst = header & 15;
         if (header === 0x50) {
             if (loops === 4) reader.fail("More than four enclosing loops.");
-            const count = reader.byte();
+            const lastOrdinal = reader.byte();
             const length = reader.byte();
-            if (count < 2 || !length) reader.fail("Invalid REPEAT count or body size.");
-            emit(`REPEAT ${count}`);
+            if (!length) reader.fail("Invalid REPEAT body size.");
+            emit(`REPEAT ${lastOrdinal}`);
             decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals);
             emit("END");
             continue;

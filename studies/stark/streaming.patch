@@ -80,12 +80,12 @@
              self.debit(len(args))
 @@ -622,7 +629,7 @@
              elif op == Op.REPEAT:
-                 count = r.byte()
+                 count = r.byte() + 1
                  length = r.size() if dst == 1 else r.byte()
 -                wide = dst == 1 and self.context.leaf_version == STACK_LEAF_VERSION
 +                wide = dst == 1 and self.context.leaf_version in STACK_LEAF_VERSIONS
                  if ((dst and not wide) or (wide and length <= 255)
-                         or len(ordinals) >= MAX_REPEAT_DEPTH or count < 2 or not length):
+                         or len(ordinals) >= MAX_REPEAT_DEPTH or not length):
                      raise ScriptFailure("invalid repeat")
 @@ -640,14 +647,14 @@
                  result = b"".join(parts)

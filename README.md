@@ -67,7 +67,7 @@ stream in one witness item. The earlier layout used 34 items.
 | Earlier experiment, batched `CHAINS` | 8,253 B, no annex | 13,061 B |
 
 The **8,222-byte witness covers every valid signature without an annex**.
-It funds 8,793 work units. The signed example uses 5,880 and the upper
+It funds 33,544 work units. The signed example uses 5,880 and the upper
 bound is 7,701. Each nonempty Winternitz chain pays once for its common
 64-byte SHA-256 block. Each round then pays one unit for the remaining
 compression block, including the counter update and digest feedback.
@@ -95,6 +95,10 @@ output authenticates its TapLeaf hash directly and applies that leaf's
 spending rules. The published register size comparisons use depth-one
 control paths. The signed delegation example uses a depth-zero source. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
+
+The separate [framed program compression draft](register-script-compression.md)
+proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
+frame refill charge.
 
 ## Measured sizes
 

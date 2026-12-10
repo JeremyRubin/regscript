@@ -56,9 +56,9 @@ the P2MR tree. [Register leaf entry](register-script.md#entry-and-exit)
 ### Script
 
 The listing is the complete Script for public key
-`e43b4f2ef298a154e2aa600db91df74e4ca667cf1f71ace2c4ccbb45e082ae4a`.
+`fc063526ea0aaf65b6527dcb8735035104c49b6c674b2b438d1dcd61d8fe9fb5`.
 Read the hex bytes in order, omitting whitespace and comments beginning
-with `#`. Each `REPEAT` gives its iteration count and its body's byte
+with `#`. Each `REPEAT` gives its last zero-based ordinal and its body's byte
 length. In the comments, `i` is the innermost loop index, `r0` through
 `r14` are byte-string registers, and `stack` is the result destination.
 
@@ -67,8 +67,8 @@ length. In the comments, `i` is the innermost loop index, `r0` through
 03 40                             # READ r3, 64 bytes (header)
 11 20 02 02 03                    # HASH r1, 32 bytes, from r2 || r3
 c1 ff 20                          # VERIFY_EQUAL r1, following 32-byte literal K
-3a 7b 68 29 dd 83 d8 6b b9 6d e0 f3 87 f3 98 c1
-ab 8b dc 99 31 77 f3 7b cd 99 b9 cd 9c 1f 61 27
+04 d8 fa f8 b1 ab 31 cc c5 65 24 c1 53 95 1d f5
+53 55 d1 7e a1 26 34 a7 ca 98 ab fd 38 82 fb 34
 34 82 00 10 10                    # SLICE r4, bytes 0..15 of r2 (PK.seed)
 35 83 10 10 10                    # SLICE r5, bytes 16..31 of r3 (PK.root)
 06 10                             # READ r6, 16 bytes (R)
@@ -78,19 +78,19 @@ d7 00                             # SIGHASH r7, SIGHASH_DEFAULT
 39 08 aa 36 08                    # SLICE r9, 54 bits at bit 170 of r8, into 8 bytes (tree)
 3a 08 e7 09 04                    # SLICE r10, 9 bits at bit 231 of r8, into 4 bytes (keypair)
 6b 05 02 10 09 13 0a              # JOIN r11, seedpad || 0x00 || tree || 0x03 || keypair
-50 0e 10                          # REPEAT 14, body length 16 (FORS)
+50 0d 10                          # REPEAT 13, body length 16 (FORS)
 3c 48 00 0c 02                    #   SLICE r12, 12 bits at bit 12*i of r8, into 2 bytes
 4c 30 0c 0c 04                    #   JOIN_BITS r12, (i << 12) | r12, into 4 bytes
 7f 0b 0c 8c 6f ff                 #   PATH to stack, prefix r11, index r12, read and hash leaf, depth 12
 1d 10 07 02 10 09 14 0a 28 8d     # HASH r13, 16 bytes, seedpad || 0x00 || tree || 0x04 ||
                                   #                    keypair || zero(8) || 14 stack roots
-50 07 4d                          # REPEAT 7, body length 77 (hypertree)
+50 06 4d                          # REPEAT 6, body length 77 (hypertree)
 6b 06 02 30 09 10 0a 23           #   JOIN r11, seedpad || i || tree || 0x00 || keypair || zero(3)
 9c 0d 00 04 20                    #   DIGITS r12, 32 four-bit digits from r13, starting at bit 0
 a0 0c 0f 02                       #   SUM_ABS r0, sum(15 - digit) over r12, into 2 bytes
 90 00 04 04 03                    #   DIGITS r0, 3 four-bit checksum digits from r0, starting at bit 4
 6c 02 0c 00                       #   JOIN r12, message digits || checksum digits
-50 23 0f                          #   REPEAT 35, body length 15 (WOTS+)
+50 22 0f                          #   REPEAT 34, body length 15 (WOTS+)
 30 cc 00 01 01                    #     SLICE r0, one byte at byte i of r12
 06 10                             #     READ r6, 16 bytes (one signature chain state)
 ef 06 00 0f 6f 02 0b 30           #     CHAIN to stack, state r6, start r0, end 15, prefix r11 || i
@@ -175,7 +175,7 @@ The listed program has SHA256 digest
 `84b4b8a9f432df0d91b87869ba69fc8f751e5dba958dd9f229a9c48cba3343b2`
 and TapLeaf hash
 `02eb58eda674413a699d2e037ebac47b7fbaa91ebe2ac342a3f766303650f39d`.
-The 8,222-byte depth-one witness supplies 8,793 work units without an
+The 8,222-byte depth-one witness supplies 33,544 work units without an
 annex. Each WOTS+ chain has an 82-byte invariant prefix. A nonempty
 chain pays once for the first full SHA-256 block of its prefix and
 once per round for the remaining compression. For `R` rounds across
@@ -186,18 +186,17 @@ base 16 and require another `45 − digit_sum(C)` rounds. For
 `0 ≤ C ≤ 480`, the total `C + 45 − digit_sum(C)` reaches 510 at
 `C = 480` (`0x1e0`). The seven layers therefore use at most 3,570
 rounds across 245 chains. Verification costs at most 7,701 units,
-leaving at least 1,092 units in the witness budget.
+leaving at least 25,843 units in the witness budget.
 [Register work accounting](register-script.md#work-accounting)
 
 | Signed example | Rounds | Nonempty chains | Work units | Annex payload | Serialized witness |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Listed key, existing funded spend | 1,755 | 227 | 5,868 | 6,689 B | 14,914 B |
-| Second key, unpadded spend | 1,770 | 224 | 5,880 | 0 B | 8,222 B |
+| Listed key, existing funded spend | 1,830 | 234 | 5,950 | 6,689 B | 14,914 B |
+| Second key, unpadded spend | 1,770 | 228 | 5,884 | 0 B | 8,222 B |
 
-The listed key's signer chose its annex under the earlier tariff. Its
-signed transaction retains those bytes. The second key uses the same
+The listed key's spend uses the same annex size as the earlier vector. The second key uses the same
 199-byte template with its key commitment substituted at bytes 12–43.
-Its signature on the annex-free transaction leaves 2,913 units in the
+Its signature on the annex-free transaction leaves 27,660 units in the
 budget.
 [Signed vector](demo/vectors/fips205_scalar_199_spend.json) ·
 [Test transaction](demo/fips205_spend.py) · [Compiler](demo/register_fips205.py) ·

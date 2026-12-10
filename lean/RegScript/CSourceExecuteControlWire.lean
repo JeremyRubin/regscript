@@ -101,11 +101,11 @@ private theorem native_control (ctx : Context) (wire : Bytes) (s : Native.Execut
     | none => rfl
     | some paid =>
       simp only [bind, Option.bind_some, FrameControl.proceed, lower]
-      by_cases ok : loops s.frames < 4 ∧ 2 ≤ count.toNat ∧ 0 < body.length
-      · simp only [ok.1, ok.2.1, ok.2.2, decide_true, Bool.and_self, guard, ↓reduceIte, pure,
+      by_cases ok : loops s.frames < 4 ∧ 0 < body.length
+      · simp only [ok.1, ok.2, decide_true, Bool.and_self, guard, ↓reduceIte, pure,
           Option.bind_some]
         cases paid.debit (units body.length) <;> rfl
-      · simp [guard, failure, and_assoc, ok]
+      · simp [guard, failure, ok]
 
 /-- A physical control header, including both debit sites and frame setup,
 agrees with one iteration of the native executor on the same wire bytes. -/

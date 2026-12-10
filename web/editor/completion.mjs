@@ -70,7 +70,7 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
-  pathMode:"mode:depth", count:"count", lockMode:"mode", curveField:"hex", site:"site"};
+  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -81,7 +81,7 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {REPEAT:["count"], IF:["src"], ELSE:[], END:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {REPEAT:["lastOrdinal"], IF:["src"], ELSE:[], END:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
@@ -121,6 +121,7 @@ function argumentOptions(field, insideLoop, prefix, room) {
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
     case "count": return ["2", "16", "35"];
+    case "lastOrdinal": return ["0", "1", "255"];
     case "widths": return ["1:16", "4:16", "1:32", "4:32"];
     case "pathMode": return ["leaf:1", "node:1"];
     case "lockMode": return timelocks;
@@ -143,7 +144,8 @@ function operandHelp(field, name, arg) {
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
-    case "count": return "Enter a loop count from 2 to 255.";
+    case "count": return "Enter a digit count.";
+    case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";
     case "widths": return "Use counterBytes:digestBytes, with widths of 1–8 and 1–32.";
     case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
     case "lockMode": return descriptions.TIMELOCK;

@@ -35,7 +35,7 @@ private theorem unit_fits (p : Prop) [Decidable p] :
 
 private theorem repeat_fits (count : UInt8) (ords : List UInt8) (inner : SiteLayout)
     (limit : Nat) (h : Fits inner limit) :
-    Fits ⟨count.toNat * inner.width, do
+    Fits ⟨(count.toNat + 1) * inner.width, do
       let i ← inner.index
       let j ← (ords.map UInt8.toNat).head?
       return j * inner.width + i⟩ (256 * limit) := by
@@ -159,13 +159,13 @@ theorem siteLayout_fits_uint64 (wire : Bytes) (code : List Instr)
 /-- Close a measured REPEAT body or add the copies before the selected
 ordinal. The multiplication is shared by the two native layout counters. -/
 @[export regscript_add_layout_copies]
-def addLayoutCopies (start body : UInt64) (copies : UInt8) : UInt64 :=
+def addLayoutCopies (start body : UInt64) (copies : UInt16) : UInt64 :=
   start + body * copies.toUInt64
 
-theorem addLayoutCopies_exact (start body : UInt64) (copies : UInt8)
-    (whole : start.toNat ≤ 4000000 * 256^4) (nested : body.toNat ≤ 4000000 * 256^3) :
+theorem addLayoutCopies_exact (start body : UInt64) (copies : UInt16)
+    (whole : start.toNat ≤ 4000000 * 256^4) (nested : body.toNat ≤ 4000000 * 256^3)
+    (count : copies.toNat ≤ 256) :
     (addLayoutCopies start body copies).toNat = start.toNat + body.toNat * copies.toNat := by
-  have count : copies.toNat ≤ 255 := by have := copies.toNat_lt; omega
   have bound := Nat.mul_le_mul nested count
   have product : body.toNat * copies.toNat < 2^64 := by omega
   have sum : start.toNat + body.toNat * copies.toNat < 2^64 := by omega

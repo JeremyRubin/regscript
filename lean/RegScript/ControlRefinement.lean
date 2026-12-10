@@ -23,9 +23,9 @@ structure ControlLaws (R : σ → Machine → Prop) (step : Step σ) where
   loop : ∀ ctx frame (count : UInt8) len body s t, R s t →
     step ctx frame (.loop count len body) s = (do
     let paid ← debit s 1
-    guard (count.toNat ≥ 2 && len > 0)
+    guard (len > 0)
     let ready ← debit paid (units len)
-    (List.range count.toNat).foldlM (fun state i => execCode step ctx (frame.enter i) body state) ready)
+    (List.range (count.toNat + 1)).foldlM (fun state i => execCode step ctx (frame.enter i) body state) ready)
 
 private theorem foldlM_related (R : α → β → Prop) (left : α → ι → Option α)
     (right : β → ι → Option β)
@@ -80,12 +80,12 @@ mutual
       rw [laws.loop ctx frame count len body s t st, VM.execInstr]
       apply bind_related (laws.debit_related s t 1 st)
       intro a b ab
-      by_cases valid : count.toNat ≥ 2 && len > 0
+      by_cases valid : len > 0
       · simp only [guard, valid, if_true, pure, bind, Option.bind, repeatBody]
         apply bind_related (laws.debit_related a b (units len) ab)
         intro a' b' ab'
         exact foldlM_related R _ _ (fun i => code_related_of_control R step laws ctx
-          (frame.enter i) body) (List.range count.toNat) ab'
+          (frame.enter i) body) (List.range (count.toNat + 1)) ab'
       · simp [guard, valid, failure, Alternative.failure]
 end
 

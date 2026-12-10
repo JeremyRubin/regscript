@@ -142,7 +142,7 @@ class FastSpendTest(TestCase):
         metrics = record["measurements"]
         self.assertEqual((len(signature), metrics["transaction_bytes"], metrics["remaining_work"]),
                          (3962, 4342, 13608))
-        self.assertEqual(metrics["cold_sign_compressions"], 3_725_488)
+        self.assertEqual(metrics["cold_sign_compressions"], 3_663_729)
 
     def test_invalid_spends(self):
         def reject(signature, context):

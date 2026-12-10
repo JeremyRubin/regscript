@@ -40,7 +40,7 @@ Every accepting spend through this template yields a standard-valid
 signature on the same digest. Conversely, a standard-valid signature
 supplies an accepting witness when the metadata and signature occupy the single
 stream item in the specified order, the leaf and control path authenticate, and the witness
-funds execution. The 8,222-byte depth-one witness supplies 8,793 units,
+funds execution. The 8,222-byte depth-one witness supplies 33,544 units,
 covering the verifier's upper bound of 7,701 for every valid signature.
 An optional annex must be fixed before signing because it changes the digest. [Application BIP](slh-dsa-sha2-128s-script.md)
 

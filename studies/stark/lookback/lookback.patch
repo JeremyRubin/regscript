@@ -1,6 +1,6 @@
 --- a/interpreter/verify.c
 +++ b/interpreter/verify.c
-@@ -188,7 +188,8 @@
+@@ -188,5 +188,6 @@
  static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
  {
      Reader *r = &s->reader;
@@ -8,27 +8,6 @@
 +    uint8_t header;
 +    if (!rs_byte(r, &header)) return INVALID;
      unsigned op = header >> 4, dst = header & 15;
-     if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst > 1) || header == 0xcf)
-         return SUCCESS_MARKER;
-@@ -213,7 +214,17 @@
-             length = short_length;
-         }
-         if (length > r->bytes.len - r->pos) return INVALID;
--        if (!scan && !charge_repeat(m, count, (uint32_t)length)) return INVALID;
-+        if (!scan) {
-+            if (m->extended_repeat) {
-+                if (!length || !debit(m, units((uint32_t)length, 8))) return INVALID;
-+                if (!count) {
-+                    r->pos += (uint32_t)length;
-+                    return COMPLETE;
-+                }
-+            } else if (!charge_repeat(m, count, (uint32_t)length)) {
-+                return INVALID;
-+            }
-+        }
-         enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], count, (uint32_t)length, scan);
-         if (layout) {
-             layout->repeat_start[s->loops] = layout->next;
 @@ -245,9 +256,9 @@
      return COMPLETE;
  }
@@ -72,7 +51,7 @@
      if (result) *result = (RsResult){0};
      if (w) w->error = RS_WORKSPACE_OK;
      if (!w || !v || !v->authenticate || !items || (count != 3 && count != 4))
-@@ -328,14 +348,28 @@
+@@ -328,14 +348,27 @@
          annex = items[3];
          if (!annex.len || annex.data[0] != 0x50) return false;
      }
@@ -85,8 +64,7 @@
 
      Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
 -                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
-+                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66},
-+                 .extended_repeat = register_version};
++                 .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
      m.result.remaining = 656u + 4u * (uint32_t)physical;
 -    uint8_t *decoded = expand_program(&m, &program);
 -    if (!decoded) return false;
@@ -188,12 +166,11 @@
  typedef struct {
      RsWorkspace *w;
      const RsVerifier *v;
-@@ -40,6 +42,9 @@
+@@ -40,6 +42,8 @@
      uint32_t site;
      uint8_t cached_flags, digests[7][32];
      RsCurve curve;
 +    RsCodeSource *code_source;
-+    bool extended_repeat;
 +    uint8_t curve_descriptor[1 + 6 * 66];
  } Machine;
 

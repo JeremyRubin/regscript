@@ -116,7 +116,7 @@ private theorem chain_step (ctx : Context) (frame : ExecFrame) (s t : Machine)
 private theorem chain_loop (ctx : Context) (frame : ExecFrame) (s t : Machine)
     (pad root node sig : Bytes) (layer tree leaf first : Nat)
     (hs : Chains s pad root node sig layer tree leaf first 0)
-    (run : execInstr {ctx with sha256 := Hash.sha256} frame (.loop 35 15 wotsBody) s = some t) :
+    (run : execInstr {ctx with sha256 := Hash.sha256} frame (.loop 34 15 wotsBody) s = some t) :
     Chains t pad root node sig layer tree leaf first 35 := by
   simp only [execInstr, bind, Option.bind_eq_some_iff, repeatBody] at run
   obtain ⟨paid, debit, _, _, start, ready, steps⟩ := run
@@ -177,12 +177,12 @@ theorem wots_prefix (ctx : Context) : WotsPrefix ctx := by
   intro frame layer tree leaf pad root sig node s t _ _ _ hp _ hn hs run
   let iter := frame.enter layer
   let ctx' := {ctx with sha256 := Hash.sha256}
-  have split : layerBody.take 7 = layerBody.take 5 ++ [.loop 35 15 wotsBody,
+  have split : layerBody.take 7 = layerBody.take 5 ++ [.loop 34 15 wotsBody,
       .op 164 0x1d [16,7,2,0x30,9,0x11,10,0x28,0xa2]] := rfl
   rw [split, execCode_append] at run
   simp only [Option.bind_eq_some_iff] at run
   obtain ⟨a, beginRun, run⟩ := run
-  change (execInstr ctx' iter (.loop 35 15 wotsBody) a).bind
+  change (execInstr ctx' iter (.loop 34 15 wotsBody) a).bind
     (execCode ctx' iter [.op 164 0x1d [16,7,2,0x30,9,0x11,10,0x28,0xa2]]) = some t at run
   obtain ⟨b, loopRun, endRun⟩ := Option.bind_eq_some_iff.mp run
   have start := setup ctx' frame s a pad root node sig layer tree leaf (183+layer*44)

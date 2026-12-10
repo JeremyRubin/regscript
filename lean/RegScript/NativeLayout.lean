@@ -49,7 +49,7 @@ def observe [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) 
     | h :: tail =>
       match CHeader.fromAction h tail with
       | some (.loop count body _) =>
-        ⟨header target s.pc true log.counts, ⟨body.length, log.counts.next, count.toNat⟩ :: log.repeats⟩
+        ⟨header target s.pc true log.counts, ⟨body.length, log.counts.next, count.toNat + 1⟩ :: log.repeats⟩
       | _ => {log with counts := header target s.pc false log.counts}
 
 def run [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) (target : Nat)
@@ -361,11 +361,11 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
             let start := pc+3
             let stop := start+body.length
             let pushed := Scan.Saved.mk true stop hi :: fs
-            let saved := Repeat.mk body.length c.next count.toNat :: rs
+            let saved := Repeat.mk body.length c.next (count.toNat + 1) :: rs
             obtain ⟨cb, pb, tb⟩ := ih start stop pushed body bc (by simpa [start,pushed,Scan.ifs,Scan.loops] using hb)
               (by dsimp [stop]; omega) (Nat.le_trans bh bounded) inside active.tail
               (by simpa [pushed,Scan.loops] using slots.tail) (header t pc true c) saved
-            let closed := closeRepeat t start stop c.next count.toNat (ord (Scan.loops fs)) cb
+            let closed := closeRepeat t start stop c.next (count.toNat + 1) (ord (Scan.loops fs)) cb
             obtain ⟨cr, pr, tr⟩ := ih stop hi fs rest suffix decoded bh bounded afterBody active slots closed rs
             have popped : Path wire t ord ⟨stop,stop,pushed⟩ ⟨cb,saved⟩ ⟨hi,hi,fs⟩ ⟨cr,rs⟩ := by
               refine .cons (mid := ⟨stop,hi,fs⟩) ?_ ?_ ?_
@@ -375,7 +375,7 @@ private theorem range_path (wire : Bytes) (t : Nat) (ord : Nat → Nat)
               · simpa [observe,pushed,saved,closed,stop] using pr
             refine ⟨cr, .cons (mid := ⟨start,stop,pushed⟩) ?_ (ahead _) ?_,
               append (by dsimp [stop,start]; omega) bh
-                (repeatBody t pc start stop count.toNat (ord (Scan.loops fs)) active.head? c cb _
+                (repeatBody t pc start stop (count.toNat + 1) (ord (Scan.loops fs)) active.head? c cb _
                   (by dsimp [start]; omega) (by dsimp [stop]; omega) slots.head tb) tr⟩
             · simp [Scan.step,ne,view,CHeader.fromAction_eq,fr,full,start,stop,pushed]
             · simpa [observe,ne,view,CHeader.fromAction_eq,fr,saved] using pb.trans popped

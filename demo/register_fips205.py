@@ -46,7 +46,7 @@ def emit(op, dest, *operands):
 
 def static_repeat(count, *instructions):
     body = b"".join(instructions)
-    return emit(Op.REPEAT, 0, count, len(body)) + body
+    return emit(Op.REPEAT, 0, count - 1, len(body)) + body
 
 
 def _scalar_wots():

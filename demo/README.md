@@ -43,7 +43,7 @@ python3 demo/finney_spend.py
 
 The unpadded FIPS example should report **199 program bytes, 8,222
 witness bytes, 871 dispatched instructions and 5,880 work units**.
-Its input receives 8,793 units and finishes with 2,913.
+Its input receives 33,544 units and finishes with 27,664.
 The earlier signed example with an annex uses 5,868 work units on its
 14,914-byte witness under the current tariff. The model constructs
 the transaction and spent-output context locally. These spends exercise

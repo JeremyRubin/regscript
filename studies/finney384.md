@@ -30,8 +30,9 @@ limbs under the 64-bit VM. Revisions `eebd1da0`, `94946f18` and
 
 Switching the hash reduced transaction weight by 52.3%. Changing the
 field multiplication then reduced it another 39.0%. The work
-allowance for the six-limb verifier is 571 plus serialized input
-witness bytes. The first three columns use their original framing and tariffs. The
+allowance used for the six-limb measurement was 571 plus serialized
+input witness bytes. The first three columns use their original framing
+and tariffs. The
 six-limb spend retains its signed annex and uses one stream element. Re-signing the transaction
 without the annex produces a valid Schnorr signature and a matching proof
 that exhausts the input budget. The annex is part of the signature
@@ -39,7 +40,8 @@ digest, so the generator signs again after choosing its length. Its
 1,538 spare work units apply to this signature. Annex size and work
 in the table are measurements for these signed transactions.
 [Transaction generator and replay](../demo/finney_spend.py) ·
-[Budget and signature-binding tests](../demo/test_finney_spend.py)
+[Budget and signature-binding tests](../demo/test_finney_spend.py) ·
+[Current work accounting](../register-script.md#work-accounting)
 
 ## What the leaf verifies
 

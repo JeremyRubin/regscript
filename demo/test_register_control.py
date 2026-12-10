@@ -356,6 +356,18 @@ class RegisterControlTests(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "oversized signature site"):
             run_program(policy_op(PolicyOp.SIGSITE, 0, zeros(5)), b"")
 
+    def test_repeat_last_ordinal(self):
+        for last in (0, 1, 255):
+            with self.subTest(last=last):
+                # READ r0 1; VERIFY_EQUAL r0 i
+                code = bytes([0x50, last, 4, 0, 1, 0xc0, 0x30])
+                stream = bytes(range(last + 1))
+                self.assertEqual(run_program(code, stream).budget_spent, 2 + 3 * (last + 1))
+                with self.assertRaises(ScriptFailure):
+                    run_program(code, stream[:-1])
+                with self.assertRaises(ScriptFailure):
+                    run_program(code, stream + b"\x00")
+
     def test_sigsite_here_uses_its_own_index(self):
         code = static_repeat(2, policy_op(PolicyOp.SIGSITE, 0, 0xff),
                              emit(Op.SIGHASH, 0, 0), emit(Op.READ, 1, 32),
@@ -367,6 +379,15 @@ class RegisterControlTests(unittest.TestCase):
             run_program(code, first * 2)
         with self.assertRaises(ScriptFailure):
             run_program(policy_op(PolicyOp.SIGSITE, 0), b"")
+
+    def test_sigsite_after_full_repeat(self):
+        code = static_repeat(256, emit(Op.VERIFY_EQUAL, 0, 0))
+        code += policy_op(PolicyOp.SIGSITE, 0, 0xff)
+        code += emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION)
+        run_program(code, tx.context.digest(code, 256))
+        with self.assertRaises(ScriptFailure):
+            run_program(code, tx.context.digest(code, 255))
 
     def test_sigsite_save_can_restore_the_same_digest(self):
         check = emit(Op.SIGHASH, 0, 0) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)

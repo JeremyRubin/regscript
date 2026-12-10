@@ -83,7 +83,7 @@ TAPBRANCH = f"""\
 # from the front, converting each to a nonnegative Script number.
 MOVE r9 z0
 MOVE r10 z0
-REPEAT 8
+REPEAT 7
   IF r9
   ELSE
     SLICE r11 bytes[i] r7 0 4 5

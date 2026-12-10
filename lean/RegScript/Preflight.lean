@@ -115,7 +115,7 @@ private def rank : List Range → Nat
   | r :: rs => weight r.fuel + 1 + rank rs
 
 /-- Visit pending bounded ranges in wire order. IF schedules both arms and
-REPEAT schedules its body once, even for count zero. -/
+REPEAT schedules its body once, regardless of its last ordinal. -/
 private def visit : List Range → PreflightResult
   | [] => .complete
   | ⟨_, _, _, []⟩ :: pending => visit pending

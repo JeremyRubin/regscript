@@ -13,7 +13,7 @@ mutual
   def instrBound : Instr → Nat
     | .op .. => 1
     | .branch _ yes no => 1 + max (codeBound yes) (codeBound no)
-    | .loop count _ body => 1 + count.toNat * codeBound body
+    | .loop count _ body => 1 + (count.toNat + 1) * codeBound body
 end
 
 private abbrev Counted := Option (Machine × Nat)
@@ -52,10 +52,10 @@ mutual
       return (final, 1 + n)
     | .loop cnt len body =>
       let paid ← st.debit 1
-      guard (cnt.toNat ≥ 2 && len > 0)
+      guard (len > 0)
       let ready ← paid.debit (units len)
       let (final, n) ← iterations (fun i => countCode ctx (frame.enter i) body)
-        (List.range cnt.toNat) ready
+        (List.range (cnt.toNat + 1)) ready
       return (final, 1 + n)
 end
 
@@ -136,7 +136,7 @@ mutual
       cases h : s.debit 1 with
       | none => simp [Agrees]
       | some paid =>
-        by_cases ok : cnt.toNat ≥ 2 && len > 0
+        by_cases ok : len > 0
         · cases hpaid : paid.debit (units len) with
           | none => simp [ok,guard,hpaid,Agrees]
           | some ready =>
@@ -144,7 +144,7 @@ mutual
             apply agrees_charge _ (Nat.le_refl _)
             simpa only [List.length_range] using
               agrees_loop _ _ (codeBound body) (fun i => agreeCode ctx (frame.enter i) body)
-                (List.range cnt.toNat) ready
+                (List.range (cnt.toNat + 1)) ready
         · simp [ok, guard, failure, Alternative.failure, Agrees]
 end
 

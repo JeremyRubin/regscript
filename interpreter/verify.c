@@ -6,7 +6,8 @@ enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
 
 typedef struct {
     uint32_t parent_end, resume;
-    uint8_t outer_ordinal, repeat_len, visits_left; /* Zero visits_left denotes IF. */
+    uint8_t outer_ordinal, repeat_len;
+    uint16_t visits_left; /* Zero visits_left denotes IF. */
 } Frame;
 
 typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
@@ -14,9 +15,9 @@ typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
 typedef struct {
     uint32_t offset;
     const uint8_t *ordinals;
-    /* The physical byte limit times 255^4 bounds the expanded count. */
+    /* The physical byte limit times 256^4 bounds the expanded count. */
     uint64_t next, result, repeat_start[MAX_REPEAT];
-    uint8_t count[MAX_REPEAT];
+    uint8_t last_ordinal[MAX_REPEAT];
 } Layout;
 
 static bool skip_literal(Reader *r, uint64_t len)
@@ -124,19 +125,19 @@ static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offse
     return true;
 }
 
-static bool charge_repeat(Machine *m, uint8_t count, uint8_t length)
+static bool charge_repeat(Machine *m, uint8_t length)
 {
-    return count >= 2 && length && debit(m, units(length, 8));
+    return length && debit(m, units(length, 8));
 }
 
 /* The caller has bounded the body and charged an executing REPEAT. */
 static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
-                         uint8_t count, uint8_t length, bool scan)
+                         uint8_t last_ordinal, uint8_t length, bool scan)
 {
     uint32_t end = (uint32_t)(r->pos + length);
     *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end,
                  .outer_ordinal = m->ordinal, .repeat_len = length,
-                 .visits_left = scan ? 1 : count};
+                 .visits_left = scan ? 1 : (uint16_t)last_ordinal + 1};
     if (!scan) {
         *ordinal = 0;
         m->in_loop = true;
@@ -202,14 +203,14 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         ++m->result.dispatches;
     }
     if (op == OP_REPEAT) {
-        uint8_t count, length;
-        if (s->loops >= MAX_REPEAT || !rs_byte(r, &count) || !rs_byte(r, &length) ||
+        uint8_t last_ordinal, length;
+        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
             length > r->bytes.len - r->pos) return INVALID;
-        if (!scan && !charge_repeat(m, count, length)) return INVALID;
-        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], count, length, scan);
+        if (!scan && !charge_repeat(m, length)) return INVALID;
+        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
         if (layout) {
             layout->repeat_start[s->loops] = layout->next;
-            layout->count[s->loops] = count;
+            layout->last_ordinal[s->loops] = last_ordinal;
         }
         ++s->depth;
         ++s->loops;
@@ -272,7 +273,7 @@ static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *l
              * preceding copies for each loop containing the target. */
             if (layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume)
                 layout->result += body * layout->ordinals[s->loops];
-            layout->next = start + body * layout->count[s->loops];
+            layout->next = start + body * (layout->last_ordinal[s->loops] + 1);
         } else if (!scan) {
             m->in_loop = s->loops != 0;
             m->ordinal = f->outer_ordinal;

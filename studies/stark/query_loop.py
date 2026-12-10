@@ -45,7 +45,7 @@ def query_blocks(profile, steps):
     starts = {chunk: trace for trace, (chunk, offset, _, _) in
               zip(profile["hint_traces"], profile["hint_layout"], strict=True) if offset == 0}
     boundaries = [starts[chunk] for name, chunk, _ in profile["sections"] if name.startswith("query_")]
-    if not 2 <= len(boundaries) <= 255 or boundaries != sorted(set(boundaries)):
+    if not 2 <= len(boundaries) <= 256 or boundaries != sorted(set(boundaries)):
         raise ValueError("profile has no consecutive query blocks")
     boundaries.append(profile["stage_trace_ends"][-1])
     if steps[-1].trace >= boundaries[-1]:
@@ -124,8 +124,8 @@ def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=Fa
     if wide_queries and STACK_LEAF_VERSION not in (
             WIDE_REPEAT_LEAF_VERSION, COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION):
         raise ValueError("wide query folding requires the experimental VM")
-    if not 2 <= minimum_repeat <= 256:
-        raise ValueError("minimum repeat count must be between 2 and 256")
+    if not 2 <= minimum_repeat <= 257:
+        raise ValueError("minimum repeat count must be between 2 and 257")
     prefix, groups = query_blocks(compiled, optimize(lift(compiled)))
     body, columns = match_queries(groups)
     exported = {value for values in columns.values() for value in values}
@@ -152,7 +152,7 @@ def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=Fa
         length = len(loop.code)
         if length <= 255:
             raise ValueError("query loop fits the ordinary REPEAT encoding")
-        before.code.extend(emit(Op.REPEAT, 1, count) + compact_size(length) + loop.code)
+        before.code.extend(emit(Op.REPEAT, 1, count - 1) + compact_size(length) + loop.code)
         bodies = [loop]
     else:
         bodies = [compile_body(ordinal) for ordinal in range(count)]

@@ -25,9 +25,9 @@ mutual
       | [] => execCode ctx frame no paid
       | _ => none
     | .loop count length body =>
-      guard (count.toNat ≥ 2 && length > 0)
+      guard (length > 0)
       let paid ← paid.debit (units length)
-      repeatBody (fun i => execCode ctx (frame.enter i) body) count.toNat paid
+      repeatBody (fun i => execCode ctx (frame.enter i) body) (count.toNat + 1) paid
 
   def execCode (ctx : Context) (frame : ExecFrame) (code : List Instr) (st : Machine) :
       Option Machine :=

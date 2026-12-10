@@ -346,11 +346,11 @@ annex of 918 bytes (plus its three-byte CompactSize) brings the
 ```text
 b00010
 <s>
-0110d200132004100001023403982a086d02000450054a38436409023a430014
-039a0a0405041611031d0d3069031b060850040f3cca0001010b10ef0b0c1f0f
+0110d200132004100001023403982a086d02000450044a38436409023a430014
+039a0a0405041611031d0d3069031b060850030f3cca0001010b10ef0b0c1f0f
 020930ac0a1f01bc050c160b10ef0b0c1f0f0209141710031109847f0608092f
-071710031c0d8450024b38042b15033404002b081611041e0030046903140608
-0c041a11041309070c9a0a000616ac0a0002ccff02044850160f3cca0001010b
+071710031c0d8450014b38042b15033404002b081611041e0030046903140608
+0c041a11041309070c9a0a000616ac0a0002ccff02044850150f3cca0001010b
 10ef0b0c3f0f020930171003150995770608154f07c7ff10
 <top_root>
 ```
@@ -360,7 +360,7 @@ bytes in addition to the profile's public seed and top root.
 
 | Zero-based byte offset | 159 | 160 | 168 | 169 | 171 | 183 | 193 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Radix-128 byte (hex) | 07 | 13 | 06 | db | 13 | 7f | 92 |
+| Radix-128 byte (hex) | 07 | 13 | 06 | db | 12 | 7f | 92 |
 
 The WCT5, FORS and guarded-graph program prefixes are shown below. Append
 the 32-byte public commitment directly to the chosen prefix. The final
@@ -369,11 +369,11 @@ three prefix bytes introduce the literal for the equality check.
 **WCT5**
 
 ```text
-00100110d200132004100001023403982a086d02000450054c38436409023a43
-0014039a0a04050466020d3069031b060850040f3cca0001010b10ef0b0c1f0f
+00100110d200132004100001023403982a086d02000450044c38436409023a43
+0014039a0a04050466020d3069031b060850030f3cca0001010b10ef0b0c1f0f
 020930ac0a1f01bc050c160b10ef0b0c1f0f020914171003110984650212067f
-0508092f071710031c0d8450034d3804320e0234040032086603003004690314
-06080c041a11041309070c9a0a00051aac0a0002ccff02026c501a0f3cca0001
+0508092f071710031c0d8450024d3804320e0234040032086603003004690314
+06080c041a11041309070c9a0a00051aac0a0002ccff02026c50190f3cca0001
 010b10ef0b0c1f0f020930171003150999650216067705080e2f071720031700
 07c7ff20
 ```
@@ -381,9 +381,9 @@ three prefix bytes introduce the literal for the equality check.
 **FORS**
 
 ```text
-00100110d2001320041000010234831105086503110004500a103643000d0246
-30060d037f05068d4fff1710041200048950044d3804360a0234040036086503
-003004690205080c041a11041309070c9a0a000616ac0a0002ccff0204285016
+00100110d20013200410000102348311050865031100045009103643000d0246
+30060d037f05068d4fff1710041200048950034d3804360a0234040036086503
+003004690205080c041a11041309070c9a0a000616ac0a0002ccff0204285015
 103cca0001010b10ef0b0c3f0f03140930171003150995650216057705080a2f
 07172003170007c7ff20
 ```
@@ -391,15 +391,15 @@ three prefix bytes introduce the literal for the equality check.
 **Guarded graph**
 
 ```text
-00100110d2001320041000010234831105083d03e00501500c1d3843b0040139
+00100110d2001320041000010234831105083d03e00501500b1d3843b0040139
 c30001016504300d0809b019053d0d0404014d0d080401b70010000000000000
-00000000000000000000500c77b51a3685000202660300040638850201019905
-180204aa0903010b10eb0b0a0c0f031b06081710051c06080b075004473ac900
+00000000000000000000500b77b51a3685000202660300040638850201019905
+180204aa0903010b10eb0b0a0c0f031b06081710051c06080b075003473ac900
 01013c08070101bc0a0c3d080007014e0d0c0101e70710030f041d0630080b10
 eb0b0a030f041d06300eb0140c09091710061e06300d070b1710061e06300d0b
-07b8150d3803e0050166031f0004770608050f0750044d3804360a0234040036
+07b8150d3803e0050166031f0004770608050f0750034d3804360a0234040036
 086503003004690205080c041a11041309070c9a0a000616ac0a0002ccff0204
-285016103cca0001010b10ef0b0c3f0f03140930171003150995650216057705
+285015103cca0001010b10ef0b0c3f0f03140930171003150995650216057705
 080a2f07172003170007c7ff20
 ```
 
@@ -570,7 +570,7 @@ SHRINCSPL-US verifier to a Register Script leaf is a separate requirement.
 [Accepted submission](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09)
 
 A 3,891-byte self-transfer with 96 bytes outside the witness funds
-`3,891 − 96 + 571 = 4,366` register work units. With SHA-256 over the
+`656 + 4 × (3,891 − 96) = 15,836` register work units. With SHA-256 over the
 exact request bytes, issuing a separate `HASH` for each request costs
 at least 4,644 units for compression alone. The scalar `CHAIN` tariff
 charges the common prefix once when the same prepared state can be used
@@ -692,18 +692,18 @@ pay back to the spent P2MR scriptPubKey. [Transaction inputs](demo/fips205_spend
 
 | Vector | TapSighash | SHA-256 of serialized input witness |
 | --- | --- | --- |
-| [Compact WCT, radix 128](demo/vectors/wct_compact_radix128_spend.json) | `d854f845763c97c7603b337a82010a08d9d9c7b1834569d0a1a4cb02e07145ee` | `fba98a00d72920a340345a134a21bb3ec017f15c3e28c68182bddb712f6248cc` |
-| [Compact WCT, radix 64](demo/vectors/wct_compact_spend.json) | `62a77b5c6aeb437fd8c54306df0b24a89d803d51be9e0131229835af90a620ad` | `f97a32edca69569fd4cc0fb0308b04d0008638fce324fe1f8ffc33642ded41c4` |
-| [WCT5](demo/vectors/yukon_wct_spend.json) | `9e8a45df0ce9a5397b416599f105d23a6f047656e73f89ce5a80a16254acbf89` | `6c478cd278f7483ac8db9100192bce2f6335d541b07519b6fba2abe4501bb674` |
-| [FORS](demo/vectors/yukon_portable_spend.json) | `5546df0594dbedcddd671474f7abf33f10ec4765d8dee6c291a2f50988e2b0fe` | `b7b8b6b25fae81839f946bc2118e1f24f1664d350bec4c7061ad0a2108c493e9` |
-| [Guarded graph](demo/vectors/yukon_register_spend.json) | `7d069d01812ae495df349a212848d2591090388430f184f564b9d31ed0318ace` | `096a04e5409d31c3bc11f3a9b05395d47a48ddc32657148eb897f64d93106ad2` |
+| [Compact WCT, radix 128](demo/vectors/wct_compact_radix128_spend.json) | `b11d0597c7525943468ade19a366795821ca1a2d05b51f79ee09cb97f3ee3a71` | `59b5fcbb857f7a937a45c0e000ef31b030f11dcfe42071b5fc45cbea56c0a1ee` |
+| [Compact WCT, radix 64](demo/vectors/wct_compact_spend.json) | `353dac2d897a12860a18ed6b9281c583846a4218cf6c6be8f5bfe70a3327936d` | `d04aa47d3eba3f52846039ceca866c55f825e264e4b0ca6a7ba020dc21d7382c` |
+| [WCT5](demo/vectors/yukon_wct_spend.json) | `6ad3a059eeaf474c79d004a8ddbfa6711580bb885707c4957c5d9bd3b77c25ac` | `36d0c4fcfa2291f4033d4605eca6c966204308c4b3384f182855e47ed659059a` |
+| [FORS](demo/vectors/yukon_portable_spend.json) | `1faf2618f56f0993c47d9b716135d2b753e1e8a92ab673b586a7bc04eda61b1a` | `ab9f80255d26f5524b4cf0999c120b4953b38288db45571882dfb291f3d0d384` |
+| [Guarded graph](demo/vectors/yukon_register_spend.json) | `6c910d5f2099d49af09b2ad46034828139886f60e7025bd44c57b8e0c126fca6` | `de73273e3423741a472c3a89cafa68e29affe8d247490397201a136603aeb92f` |
 
 For WCT5 the stream carries 3,084 bytes of seed and signature. Add its
 three-byte length, the one-byte item count, the 229-byte framed program and
 the 34-byte framed control block to obtain 3,351 witness bytes. The
 transaction has 94 stripped bytes and two SegWit marker/flag bytes. Its
 weight is 3,729 WU (933 vB), and its wtxid in display order is
-`886aaff44da6bd05669a9ebef48e65329be72dccdfc1b3932e99fcbe8ed36a80`. Additional
+`03ca904f2af683adf0f644382878cd09e7f92404c63953924a5a42a88d9e50b6`. Additional
 inputs, outputs or control-path levels change the transaction size.
 
 For radix-64 compact WCT the witness contains 2,520 signature bytes,
@@ -712,16 +712,16 @@ the three-byte stream length, the one-byte item count, the
 2,778 bytes. The same 94 stripped transaction bytes and two SegWit
 marker/flag bytes bring the full transaction to 2,874 bytes, a weight
 of 3,156 WU (789 vB). Its wtxid in display order is
-`9a07ba772c051f71f9695c04e7a41a57e3acd559716b6bf73fdc482855034a0b`.
+`f2e3144590363fbe2722e9ce8064fe81772a5af1978b68f721307e02364d8134`.
 Relative to WCT5, the difference is 548 signature bytes, 16 seed bytes
 removed from the stream and nine program bytes.
-Generation took 27,908 forest salt trials and 64,746,074 and 30,643,384
+Generation took 135,686 forest salt trials and 13,790,564 and 13,195,955
 upper counter trials, counting the successful candidates.
 
-The radix-128 vector uses 88,716 forest salt trials and 168,636 and
-6,084 upper trials. Its 2,682-byte witness and 96 additional bytes
+The radix-128 vector uses 70,487 forest salt trials and 56,371 and
+218,155 upper trials. Its 2,682-byte witness and 96 additional bytes
 produce a 2,778-byte self-transfer weighing 3,060 WU (765 vB). Its
-wtxid is `7402ae1ca876d6a6a976b487a16e0b179e474a885265ab785bd0165f11b99af5`.
+wtxid is `5df5d8ec9750dafc43a53efe24309d1862f18ff2cbc65ff6a73530091d1c3be0`.
 
 Execute the published vectors offline. The WCT5, FORS and guarded-graph
 programs accept `--generate` to regenerate their test keys and signatures.

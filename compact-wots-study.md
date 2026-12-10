@@ -238,9 +238,11 @@ The number of verification rounds for every valid signature is
 and 16-byte state. Each step costs one SHA-256 compression block. The
 scalar chain setup covers its source segments. Script dispatch, digest extraction,
 the sum check and endpoint compression account for the
-remaining work. An input with a serialized witness of `W` bytes has
-`571 + W` work units. A fixed round count lets the signer select the
-minimum funding annex before using the one-time key.
+remaining work. The funding figures and parameter scan below used the
+earlier allowance of `571 + W` for a serialized witness of `W` bytes.
+A fixed round count lets the signer select the minimum funding annex
+before using the one-time key.
+[Current work accounting](register-script.md#work-accounting)
 
 For the 93-byte radix-16 program, the fixed charge is 393 units. Its
 676-byte witness funds 1,247 units, enough for all 480 possible

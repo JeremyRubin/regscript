@@ -20,7 +20,8 @@ class CompactSlhTests(unittest.TestCase):
         cls.compact = bytes.fromhex(cls.fixture["compact_signature_hex"])
         cls.certificate = bytes.fromhex(cls.fixture["top_certificate_hex"])
         cls.message = bytes.fromhex(cls.fixture["sighash_hex"])
-        cls.annex = b"\x50" + bytes(cls.fixture["annex_bytes"] - 1)
+        length = cls.fixture["annex_bytes"]
+        cls.annex = b"\x50" + bytes(length - 1) if length else None
         raw = (VECTOR_DIR / "compact_slh_catalog.bin").read_bytes()
         record_bytes = 16 + CERT_BYTES
         cls.records = tuple((raw[i:i+16], raw[i+16:i+record_bytes])
@@ -34,8 +35,8 @@ class CompactSlhTests(unittest.TestCase):
         result = replay(self.fixture)
         self.assertEqual((result["program_bytes"], result["signature_bytes"],
                           result["expanded_signature_bytes"], result["witness_bytes"]),
-                         (239, 7440, 7856, 12923))
-        self.assertEqual(result["work"], 5375)
+                         (239, 7440, 7856, 7846))
+        self.assertEqual(result["work"], 3473 + result["rounds"] + result["active_chains"])
         self.assertLessEqual(result["max_work"], register_work_budget(result["natural_witness_bytes"]))
 
     def test_all_certificates_and_exact_round_trip(self):

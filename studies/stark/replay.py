@@ -128,7 +128,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
     staged_leaf = STACK_LEAF_VERSION in (COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION)
     if compressed != staged_leaf or (compressed and STACK_LEAF_VERSION != compression_leaf):
         raise ValueError("compression requires the dedicated experimental VM")
-    repeat_floor = 256 if repeat_mode == "flat" else minimum_repeat
+    repeat_floor = 257 if repeat_mode == "flat" else minimum_repeat
 
     def encode(program):
         return pack(program, long_matches=long_matches, copy_records=copy_records) if compressed else program
@@ -202,11 +202,11 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
         body = b"\xb0\x15\x20"  # MOVE r0, empty. The stream stays empty.
         if repeat_mode == "flat" or minimum_repeat > 2:
             below_minimum = 2 if repeat_mode == "flat" else minimum_repeat - 1
-            mutated = encode(bytes((0x50, below_minimum, len(body))) + body)
+            mutated = encode(bytes((0x50, below_minimum - 1, len(body))) + body)
             name = "decoded REPEAT in flat leaf" if repeat_mode == "flat" else "REPEAT below the minimum count"
             rejected.append(require_rejection(execute, name, mutated, b"", make_spend(mutated)))
             if repeat_mode != "flat":
-                at_minimum = encode(bytes((0x50, minimum_repeat, len(body))) + body)
+                at_minimum = encode(bytes((0x50, minimum_repeat - 1, len(body))) + body)
                 loop_spend = make_spend(at_minimum)
                 execute(at_minimum, [b""], loop_spend.control_block, sighash_context=loop_spend.context)
 

@@ -6,9 +6,9 @@ namespace RegScript.CSource.ScanPass
 open Native Wire Driver Step
 
 private theorem enter_repeat_body : cFunctionLines! "enter_repeat" = [
-  "static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal, uint8_t count, uint8_t length, _Bool scan) {",
+  "static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal, uint8_t last_ordinal, uint8_t length, _Bool scan) {",
   "    uint32_t end = (uint32_t)(r->pos + length);",
-  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end, .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : count};",
+  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end, .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : (uint16_t)last_ordinal + 1};",
   "    if (!scan) {",
   "        *ordinal = 0;",
   "        m->in_loop = 1;",

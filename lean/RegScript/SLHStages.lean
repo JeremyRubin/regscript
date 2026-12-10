@@ -13,9 +13,9 @@ structure VerificationStages (ctx : Context) (k w msg : Bytes) (funds : Nat) whe
     (messageDigest (w.take 16) ((w.drop 64).take 64) ((w.drop 128).take 16) msg)
   preludeRun : execCode ctx (.start (program k) (code k)) (prelude k)
     {stream := w, work := funds} = some pre
-  forsRun : execCode ctx (.start (program k) (code k)) [.loop 14 16 forsBody, forsCompress]
+  forsRun : execCode ctx (.start (program k) (code k)) [.loop 13 16 forsBody, forsCompress]
     pre = some fors
-  treeRun : execInstr ctx (.start (program k) (code k)) (.loop 7 77 layerBody) fors = some tree
+  treeRun : execInstr ctx (.start (program k) (code k)) (.loop 6 77 layerBody) fors = some tree
   comparison : tree.registers 13 = tree.registers 5
 
 private theorem compared_roots (ctx : Context) (frame : ExecFrame) (s t : Machine)
@@ -38,19 +38,19 @@ theorem accepted_stages (ctx : Context) (k w : Bytes) (hk : k.length = 32) (fund
   let f := ExecFrame.start (program k) (code k)
   rw [evalLeaf, scan_program k hk] at accepted
   change ((execCode c f (code k) {stream := w, work := funds}).bind finish).isSome at accepted
-  have splitCode : code k = prelude k ++ ([.loop 14 16 forsBody, forsCompress] ++
-      [.loop 7 77 layerBody, compareRoot]) := rfl
+  have splitCode : code k = prelude k ++ ([.loop 13 16 forsBody, forsCompress] ++
+      [.loop 6 77 layerBody, compareRoot]) := rfl
   rw [splitCode, execCode_append] at accepted
   cases preRun : execCode c f (prelude k) {stream := w, work := funds} with
   | none => simp [preRun] at accepted
   | some pre =>
     rw [preRun, Option.bind_some, execCode_append] at accepted
-    cases forsRun : execCode c f [.loop 14 16 forsBody, forsCompress] pre with
+    cases forsRun : execCode c f [.loop 13 16 forsBody, forsCompress] pre with
     | none => simp [forsRun] at accepted
     | some fors =>
       rw [forsRun, Option.bind_some] at accepted
       simp only [execCode] at accepted
-      cases treeRun : execInstr c f (.loop 7 77 layerBody) fors with
+      cases treeRun : execInstr c f (.loop 6 77 layerBody) fors with
       | none => simp [treeRun] at accepted
       | some tree =>
         cases cmp : execInstr c f compareRoot tree with

@@ -9,7 +9,7 @@ open VM Wire Proof
 def digestCode (k : Bytes) : List Instr := (prelude k).take 10
 
 def digestTail (k : Bytes) : List Instr :=
-  (prelude k).drop 10 ++ [.loop 14 16 forsBody, forsCompress, .loop 7 77 layerBody, compareRoot]
+  (prelude k).drop 10 ++ [.loop 13 16 forsBody, forsCompress, .loop 6 77 layerBody, compareRoot]
 
 set_option maxHeartbeats 1200000 in
 private theorem digest_prefix (ctx : Context) (frame : ExecFrame) (k w : Bytes)

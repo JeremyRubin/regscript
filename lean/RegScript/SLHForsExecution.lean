@@ -155,7 +155,7 @@ produces the independent FIPS 205 root and positions the stream at XMSS. -/
 theorem fors_execution (ctx : Context) (frame : ExecFrame) (s t : Machine)
     (pad header sig digest : Bytes) (size : pad.length = 64) (hs : sig.length = 7856)
     (hd : digest.length = 30) (entry : ForsEntry s pad header sig digest)
-    (run : execCode {ctx with sha256 := Hash.sha256} frame [.loop 14 16 forsBody, forsCompress] s = some t) :
+    (run : execCode {ctx with sha256 := Hash.sha256} frame [.loop 13 16 forsBody, forsCompress] s = some t) :
     let tree := bits digest 170 54
     let leaf := bits digest 231 9
     LayerState pad ((header.drop 16).take 16) sig 183 tree leaf (forsRoot pad digest sig tree leaf) t := by
