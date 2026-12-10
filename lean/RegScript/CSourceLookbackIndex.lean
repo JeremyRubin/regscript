@@ -341,6 +341,43 @@ def index (wire : Bytes) (capacity work : Nat) : Option (List FrameRecord × Nat
     else meteredRecords width length (frameCount length width) 5 work tail
   | _ => none
 
+/-- Decoded length and frame shift in the compression envelope. An index
+is published only if both fields are in range and all records fit. -/
+def envelopeGeometry : Bytes → Option (Nat × Nat)
+  | a :: b :: c :: d :: shift :: _ => some (word a b c d, shift.toNat)
+  | _ => none
+
+theorem index_geometry (wire : Bytes) (capacity work : Nat) (frames : List FrameRecord)
+    (remaining : Nat) (indexed : index wire capacity work = some (frames, remaining)) :
+    ∃ length shift, envelopeGeometry wire = some (length, shift) ∧
+      length ≤ 4000000 ∧ 14 ≤ shift ∧ shift ≤ 16 ∧ 2^shift ≤ capacity ∧
+      frames.length = frameCount length (2^shift) := by
+  match wire with
+  | a :: b :: c :: d :: shift :: tail =>
+    let length := word a b c d
+    let exponent := shift.toNat
+    let width := 2^exponent
+    change (if length > 4000000 ∨ exponent < 14 ∨ 16 < exponent then none
+      else if capacity < width then none
+      else meteredRecords width length (frameCount length width) 5 work tail) =
+        some (frames, remaining) at indexed
+    split at indexed
+    · contradiction
+    · rename_i geometry
+      split at indexed
+      · contradiction
+      · rename_i cache
+        refine ⟨length, exponent, rfl, by omega, by omega, by omega, by omega, ?_⟩
+        rw [meteredRecords_eq] at indexed
+        split at indexed
+        · cases parsed : records width length (frameCount length width) 5 tail with
+          | none => simp [parsed] at indexed
+          | some fs =>
+            simp only [parsed, Option.map_some, Option.some.injEq, Prod.mk.injEq] at indexed
+            exact indexed.1 ▸ (records_bounds _ _ _ _ _ _ parsed).1
+        · contradiction
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] => simp [index] at indexed
+
 /-- An admitted index fits the fixed offset array, charges exactly one
 unit per record, and each indexed payload is backed by the wire bytes.
 The admitted witness size ensures each offset fits its C uint32_t slot. -/
