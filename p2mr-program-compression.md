@@ -141,10 +141,95 @@ Reject invalid sizes or distances, truncated records, unknown codecs,
 and any trailing bytes. The total decoded size must equal `D`.
 [LZ4 block format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md)
 
-A validator can feed each frame to the digest as it decodes, using a
-reusable buffer and incremental hash state. An interpreter that needs
-random access can retain the decoded bytes. The resource bound below
-covers one full decode per input, including inputs that fail late.
+### Fixed-memory decoding
+
+After checking the size bound, read frame records in order and derive
+each frame's decoded length from `D` and `s`. Feed raw frame bytes
+directly to the hash. For a compressed frame, the reference decoder
+below feeds the same hash through a single 16 KiB history ring. The
+caller supplies `ring` as a writable 16,384-byte memory view and reuses
+it for every frame, including 32 and 64 KiB frames. `consume` uses each
+view before returning. It can update the hash directly or make the
+bytes available to a forward parser. The caller checks the exact frame
+count and the end of the encoded item before accepting its digest.
+
+```python
+def decode_lz4_block(payload, size, ring, consume):
+    window = 16_384
+    cursor = produced = 0
+    matched = False
+
+    def read_byte():
+        nonlocal cursor
+        if cursor == len(payload):
+            raise ValueError("truncated LZ4 block")
+        value = payload[cursor]
+        cursor += 1
+        return value
+
+    def read_length(code, base, limit):
+        length = base + code
+        if length > limit:
+            raise ValueError("LZ4 output overrun")
+        if code == 15:
+            while True:
+                extra = read_byte()
+                length += extra
+                if length > limit:
+                    raise ValueError("LZ4 output overrun")
+                if extra != 255:
+                    break
+        return length
+
+    def emit(byte):
+        nonlocal produced
+        ring[produced % window] = byte
+        produced += 1
+        if produced % window == 0:
+            consume(ring)
+
+    while cursor < len(payload):
+        token = read_byte()
+        literals = read_length(token >> 4, 0, size - produced)
+        if literals > len(payload) - cursor:
+            raise ValueError("truncated LZ4 literals")
+        for _ in range(literals):
+            emit(read_byte())
+
+        if cursor == len(payload):
+            if produced != size or (matched and literals < 5):
+                raise ValueError("invalid final LZ4 literals")
+            tail = produced % window
+            if tail:
+                consume(ring[:tail])
+            return
+
+        remaining = size - produced
+        if remaining < 12:
+            raise ValueError("LZ4 match starts too close to the end")
+        distance = read_byte() | (read_byte() << 8)
+        if not 1 <= distance <= min(window, produced):
+            raise ValueError("invalid LZ4 distance")
+        length = read_length(token & 15, 4, remaining - 5)
+        for _ in range(length):
+            emit(ring[(produced - distance) % window])
+        matched = True
+
+    raise ValueError("missing final LZ4 literal sequence")
+```
+
+A streaming Tapscript implementation can scan for `OP_SUCCESSx` during
+authentication and use the scan result after the entire leaf
+authenticates. If execution is required, it can replay the frames once
+in order. Implementations that retain the decoded script can reuse it
+for both steps. The memory bound above covers decoding scratch; the
+interpreter still owns its stack and operand storage.
+
+For a leaf with backward reads, a reader can index up to 245 frame
+offsets and use one `2^s`-byte decoded frame as both the resident cache
+and match history. A leaf that uses repeated refills during execution
+needs work accounting for those refills. The P2MR size bound covers
+one forward decode and holds independently of the reader's cache.
 
 ### Resource limits
 
@@ -210,9 +295,10 @@ reconstruction use the mined witness and the consensus encoding rules.
 
 ### Decompression and execution costs
 
-The per-input ratio and BIP 141's block weight limit together cap
-decoded output from compressed leaves at 64 MB per block. A 4 MB
-per-program cap alone can admit many decompressions in one block.
+The per-input ratio and BIP 141's block weight limit together cap the
+sum of decoded program lengths at 64 MB per block. A forward replay
+for execution can decompress up to that volume again. A 4 MB per-program
+cap alone can admit many decompressions in one block.
 Tapscript charges signature operations with non-empty signatures,
 while ordinary opcodes and parsing incur no per-operation debit.
 An unassigned leaf version can also succeed without execution charges.
