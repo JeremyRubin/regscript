@@ -1,8 +1,8 @@
 # Proposal website and WebAssembly playground
 
-The homepage walks through a three-instruction hashlock. Open the
-playground to edit it, or browse the proposal drafts and optional
-compression extension.
+The homepage introduces Register Script's post-quantum signature
+framework and links to two signed paths for the same output. The
+playground also has a three-instruction hashlock you can edit.
 Resources collects the verifier proof, the signed key-hash walkthrough,
 the transaction introspection guide and the language comparison.
 [Browse resources](https://jeremyrubin.github.io/regscript/posts/index.html)
