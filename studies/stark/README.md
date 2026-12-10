@@ -2,19 +2,25 @@
 
 ## Summary
 
-RegScript verifies the proof and hints from the mined GSR Recursive Stwo
-spend. A wider inline `REPEAT` body and LZ4 compression bring the spend
-to **284,293 WU**, 23.2% below GSR. The previous native timing round measured
-**12.40 ms versus 56.35 ms** for GSR on the same machine.
-GSR uses 37.8% of its allowance, while
-the compressed RegScript spend needs about 3.95 work units per witness
-byte after the fixed credit. The draft funds four units per byte
-plus a 656-unit base credit.
+**For bounded-memory validation, we chose 16 KiB frames with
+`WIDEREPEAT`.** This configuration uses one quarter of the 64 KiB
+frame cache, with nearly the same measured validation time (19.9 ms
+versus 19.7 ms in the prior timing round) and a funded spend of
+354,555 WU versus 349,173 WU.
+[Frame-cache comparison](lookback/README.md#stwo-results)
 
-Independently compressed blocks cut the wide-loop decode buffer from
-882,309 to 94,904 bytes. The 64 KiB one-pass build weighs 299,542 WU
-and validates in 7.96 ms with one replayable body for the eight queries.
-A two-pass build preserves the draft's whole-program `SUCCESS` scan.
+RegScript verifies the proof and hints from the mined GSR Recursive Stwo
+spend. When keeping the entire 882,309-byte decoded program in memory
+is acceptable, whole-leaf LZ4 with `WIDEREPEAT` gives the lightest
+measured spend at **284,293 WU**, 23.2% below GSR. The prior timing
+round measured 12.40 ms for whole-leaf LZ4 and 56.35 ms for GSR on
+the same machine. The whole-leaf spend needs about 3.95 work units per
+witness byte after the 656-unit base credit. The draft funds four.
+
+The separate 64 KiB-target streaming experiment retains one replayable
+query body and needs a 94,904-byte decode buffer. Its one-pass build
+weighs 299,542 WU. The two-pass build preserves the draft's
+whole-program `SUCCESS` scan.
 [Native timing](#native-timing-against-gsr) ·
 [Streaming measurements](#streaming-benchmark)
 

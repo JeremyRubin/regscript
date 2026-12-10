@@ -90,7 +90,7 @@ query loop, a verifier using only ordinary loops and a fully unrolled
 verifier. Whole-leaf compression is a separate alternative when the
 validator can keep the decoded program in memory. The study also tests
 65,536 visits to a small body using two ordinary nested loops.
-[STARK and GSR comparison](https://github.com/JeremyRubin/regscript/blob/regscript-stark-comparison/studies/stark/lookback/README.md#repeat-body-length-and-visit-count)
+[STARK and GSR comparison](studies/stark/lookback/README.md#repeat-body-length-and-visit-count)
 
 ## Reference implementation and proof
 
@@ -104,7 +104,7 @@ walker with wide bodies.
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·
-[Experimental walker patch](https://github.com/JeremyRubin/regscript/blob/regscript-stark-comparison/studies/stark/wide-repeat.patch)
+[Experimental walker patch](studies/stark/wide-repeat.patch)
 
 ```sh
 (cd lean && lake build RegScript.CSourceWideRepeat)

@@ -1,7 +1,9 @@
 # LZ4 with a 16 KiB lookback and WIDEREPEAT
 
-The 16 KiB-frame implementation with a wide loop verifies the Recursive
-Stwo proof at **354,555 WU** with the inclusive last-ordinal encoding.
+We chose 16 KiB frames with a wide loop for bounded-memory validation.
+The 16 KiB cache is one quarter the size of the 64 KiB cache, with
+nearly the same measured validation time and a funded spend of
+**354,555 WU**.
 The mined GSR spend weighs 370,387 WU. The whole-leaf LZ4 prototype
 uses 284,293 WU and keeps the 882,309-byte decoded leaf in memory.
 [Stwo comparison](../README.md)
