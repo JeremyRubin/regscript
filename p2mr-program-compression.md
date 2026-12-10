@@ -61,6 +61,8 @@ block and `X` the supplied leaf item.
    the decoded program `P` into the ordinary TapLeaf hash using `v`
    and check the same path. Fail if decoding or authentication fails.
 3. Apply the leaf-version rules for `v` to the authenticated `P`.
+   Pass the validated encoding form, raw or compressed, to those
+   rules along with `P`.
 
 ```text
 tapleaf_hash = TaggedHash("TapLeaf", v || CompactSize(len(P)) || P)
@@ -198,36 +200,51 @@ framing, counts as one weight unit under BIP 141.
 
 Let `W` be the actual serialized size of this input's witness, including
 the item count, length prefixes and annex. Before decoding a compressed
-item, require `D <= min(4,000,000, 16 * W)`. The factor 16 is provisional.
+item, require `D <= min(4,000,000, 16 * W)`. The factor 16 is provisional
+and can be adjusted before this BIP is adopted based on validation
+benchmarks.
 
-Each leaf pays for execution under its own rules. With compression
-before leaf-version dispatch, Tapscript retains the `50 + W` budget
-derived from the actual witness. For the separate opt-in hash leaf,
-calculate execution credit from the witness serialized with `X`
-replaced by an empty item.
+Each leaf version defines its own execution rules and budget. A future
+leaf version may require the program to arrive in compressed form for
+execution. Tapscript retains its `50 + W` budget derived from the actual
+witness.
 [BIP 342 signature-operation budget](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
 
 ### Deterministic relay
 
 Relayers normalize each input covered by the encoding rules to one
 program item while preserving the rest of the transaction and witness.
-Build a framed candidate at exponent 14 using this deterministic encoder.
+First construct the framed candidate below. Use it only if the full
+item, including its framing, is shorter than `P` and the spend passes
+consensus checks with that witness. Otherwise try `P` verbatim. Relay
+requires the selected form to pass validation, including the decoded
+size and execution budgets at its own witness size.
 
-1. Reset the match table for each frame. Read each four-byte word as
-   little-endian and use the high 13 bits of
-   `word * 2654435761 mod 2^32` as its bucket.
-2. At each legal match start, examine the eight most recent earlier
-   positions in that bucket, newest first. Choose the longest legal
-   match with an equal four-byte word, breaking ties in favor of the
-   closest position. Emit the match with the pending literals and index
-   the skipped positions in order. If there is no match, index the
-   current position and advance one byte. Set the final literal
-   sequence's unused match nibble to zero.
-3. Use a raw frame if the compressed payload is at least as long as the
-   frame. Choose the complete framed candidate only if it is shorter
-   than `P` and the input passes consensus checks at the candidate's
-   own witness size, including the decoded size and execution budgets.
-   Otherwise choose `P` verbatim and validate that form.
+#### Framed candidate
+
+Split `P` into 16 KiB frames (`s = 14`). Compress each frame separately
+with the algorithm below. Store a compressed frame only when its LZ4
+payload is shorter than the raw frame. Write the selected frame records
+in order after the codec header.
+
+Start each frame with empty buckets. At offset `p`, let `word` be the
+four-byte little-endian value at `p`. The bucket number is
+`(word * 2654435761 mod 2^32) >> 19`. A bucket holds its eight most
+recent offsets, newest first.
+
+1. Start at offset zero. Where at least 12 bytes remain, try the
+   offsets in the current bucket as match starts. A candidate must
+   have the same four-byte word and be within 16 KiB. Extend each
+   match as far as the bytes agree, leaving at least five bytes at the
+   end of the frame. Choose the longest match, with the closest offset
+   winning ties.
+2. With a match, emit the pending literals followed by the match.
+   Insert every offset covered by the match into its own bucket, in
+   increasing order, then resume at the first byte after the match.
+   Without a match, insert the current offset, keep the byte as a
+   pending literal, and advance one byte.
+3. Emit the bytes from the first pending literal to the end of the
+   frame as the final literal-only sequence, using a zero match nibble.
 
 During the ordered decode, a relayer can feed the same decoded bytes to
 the hash and to the canonical encoder in 16 KiB ranges. A larger incoming
@@ -254,10 +271,18 @@ reconstruction use the mined witness and the consensus encoding rules.
 
 ### Decompression and execution costs
 
-The per-input ratio and BIP 141's block weight limit together cap the
-sum of decoded program lengths at 64 MB per block. A forward replay
-for execution can decompress up to that volume again. A 4 MB per-program
-cap alone can admit many decompressions in one block.
+For the compressed inputs `i` in a block, let `D_i` be each declared
+decoded length and `W_i` its serialized witness size. Those witnesses
+are disjoint, and each of their bytes contributes one weight unit.
+[BIP 141 block weight](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#block-size)
+
+```text
+sum_i D_i <= 16 * sum_i W_i <= 16 * block_weight
+          <= 16 * 4,000,000 = 64,000,000 bytes
+```
+
+A forward replay for execution can decompress up to that volume again.
+A 4 MB per-program cap alone can admit many decompressions in one block.
 Tapscript charges signature operations with non-empty signatures,
 while ordinary opcodes and parsing incur no per-operation debit.
 An unassigned leaf version can also succeed without execution charges.
@@ -363,15 +388,17 @@ Only the preceding arguments form the execution stack.
 
 After authenticating the leaf item, hash `X`. If `SHA256(X) == H`,
 use `X` verbatim, regardless of its first byte. On a mismatch, try the
-compressed program format and stream its output into SHA256. Require the
-decoded digest to equal `H` and the decoder to finish successfully
-before applying the rules for `v`, including any early-success rules.
-A malformed encoding or a second digest mismatch fails the input.
+[compressed program format](#compressed-program-format) and stream its
+output into SHA256. Require the decoded digest to equal `H` and the
+decoder to finish successfully before applying the rules for `v`,
+including any early-success rules. A malformed encoding or a second
+digest mismatch fails the input.
 
 Initially, `v = 0xc0` selects Tapscript. For an unassigned inner
 version, validation succeeds after the commitment and decoding checks,
 following the P2MR upgrade convention. Script positions refer to the
-decoded program.
+decoded program. For a witness-derived execution budget, use the
+serialized size of the witness with `X` replaced by an empty item.
 For Tapscript signatures, the sighash extension uses the outer
 `tapleaf_hash` above and the code separator position in `P`. The same
 signature therefore authorizes every valid transport encoding of `P`.
