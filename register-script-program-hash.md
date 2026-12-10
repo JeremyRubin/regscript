@@ -73,9 +73,10 @@ frames, along with the frame index, interpreter scratch and SHA256 state.
 ## Deterministic relay encoding
 
 Consensus accepts any allowed encoding that verifies and fits its own
-work balance. Standard relay selects a single `encoded_program` for
-each `P`, with the rest of the witness held fixed. The proposed profile
-builds a framed candidate at exponent 14 as follows.
+work balance. Relayers normalize each `V_REGISTER_HASH` input to a
+single `encoded_program` for its `P`, preserving all other transaction
+and witness bytes. The proposed profile builds a framed candidate at
+exponent 14 as follows.
 
 1. Reset the match table for each frame. Read each four-byte word as
    little-endian and map it to a 13-bit bucket using the high bits of
@@ -92,24 +93,43 @@ builds a framed candidate at exponent 14 as follows.
    frame. Select the complete framed item only if it is shorter than
    `00 || P`. The raw item wins a tie.
 
-This is the match search already used by the experiment's
-`rs_lookback_frame` encoder. An implementation can compare the canonical
-item after validating the received witness. Relay policy admits the
-canonical form only if it passes consensus and ordinary policy checks.
+### Relay normalization
+
+After authenticating the received TapLeaf, a relayer can feed the same
+forward decode to SHA256 and the canonical encoder. Meter that decode
+against the received witness's work balance. The encoder takes
+successive 16 KiB ranges of decoded bytes, with a short final range if
+needed. A larger incoming frame supplies several such ranges. The
+relayer can discard the framed candidate as soon as it reaches the raw
+item's size. If raw wins, the relayer can borrow the original raw bytes
+or replay the incoming framed decode once to write the outgoing raw
+item. This uses frame and encoder scratch plus storage for the outgoing
+witness. Finish checking the received framing and digest before using
+the result.
 [Reference frame encoder](studies/stark/lookback/lz4.c)
 
-A relayer or miner can replace the program item and revalidate the
-result without a new signature. This preserves the txid, TapLeaf and
-signature digests. It changes the wtxid, and may change weight, feerate,
-the starting work balance and refill charges. A shorter encoding can
-leave too little work even if the original encoding verifies. Wallets
-fund the canonical form before signing, including any required annex.
-Re-encoders keep the signed annex byte-for-byte. Relayers announce the
-resulting wtxid, and miners use the selected witness in the block's
-witness commitment. Using a different encoding from the one in peers'
-mempools can reduce compact-block reconstruction hits.
+Run consensus and ordinary policy checks on the normalized transaction
+before mempool admission. Normalization preserves the txid, TapLeaf and
+signature digests. It can change weight, feerate, the starting work
+balance and refill charges. A shorter encoding can leave too little work
+even if the original encoding verifies. Wallets fund the canonical form
+before signing, including any required annex. If the normalized
+transaction fails validation, it is ineligible for standard relay.
+
+Store, announce and serve the normalized transaction under its actual
+wtxid. This gives participating relayers one wtxid across alternate
+program encodings when the rest of the transaction and witness match.
+Standard wtxid relay identifies the exact serialization in each
+announcement and response. [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
+
+### Block assembly
+
+Miners can try other allowed encodings when assembling a block. They
+revalidate the selected variant and use its witness in the block's
+witness commitment. An optimized variant with a different wtxid can
+reduce compact-block reconstruction hits at peers that hold the
+canonical transaction.
 [BIP 141](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki) ·
-[BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki) ·
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
 
 ## BIP 360 deployment
