@@ -137,10 +137,10 @@ one resident frame.
 64 KiB of scratch per verifier can hold four 16 KiB frames and keep both
 sides of this boundary resident. That cache layout has yet to be tested.
 The wire frame size and the consensus debit schedule can be specified
-independently of the memory a verifier uses. A proof of the frame
-reader would need to establish that it returns the same bytes within
-the same scope boundaries as the flat reader and charges each refill
-according to the specified debit schedule.
+independently of the memory a verifier uses. The Lean reader proof
+equates bounded framed reads with contiguous program slices and
+accounts for the refills charged by the single-slot cache.
+[Reader and meter proofs](../../../register-script-compression.md#verification)
 
 ## Block-scale validation
 

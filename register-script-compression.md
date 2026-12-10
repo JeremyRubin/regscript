@@ -273,10 +273,14 @@ has the work and cache effects of one ordered frame sweep. The proof
 of the layout `SIGSITE` charge covers operand reads, the decoded-length
 debit, and the ordered sweep through the final frame. The framed loop
 proof accounts for header and body-length charges and carries the cache
-and meter through every ordinal. It takes the loop body's execution as
-an input. The receipt theorem takes the complete execution trace as an
-input. Replay tests exercise the cache and walker together, including
-malformed frames.
+and meter through every ordinal of a supplied body. The IF proof covers
+the CompactSize operands and entry into the selected range. The
+`LOADCURVE` proof covers copying the descriptor to a machine-owned
+buffer and passing its bytes to a provider that satisfies the base
+contract. The execution bound uses the dispatch debit and nonempty loop
+bodies to account for range exits and back edges. The receipt theorem
+takes the complete execution trace as an input. Replay tests exercise
+the cache and walker together, including malformed frames.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
 [Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
@@ -285,6 +289,9 @@ malformed frames.
 [Structural scanner and frame sweep](lean/RegScript/CSourceLookbackScan.lean) ·
 [Signature-site meter](lean/RegScript/CSourceLookbackSigSite.lean) ·
 [Metered loop and visits](lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
+[Branch entry](lean/RegScript/CSourceLookbackIf.lean) ·
+[Curve descriptor](lean/RegScript/CSourceLookbackCurve.lean) ·
+[Execution bound](lean/RegScript/CSourceLookbackExecution.lean) ·
 [Layout and receipt projection](lean/RegScript/CSourceLookbackPasses.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 

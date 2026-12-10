@@ -214,6 +214,37 @@ def ScanRead.trace (program : Bytes) (width limit : Nat) (preflight : Bool) :
       pure (value, final, events ++ more)
     else none
 
+theorem ScanRead.trace_bind (program : Bytes) (width limit : Nat) (preflight : Bool)
+    (script : ScanRead α) (next : α → ScanRead β) (pos : ScanPosition) :
+    (script.bind next).trace program width limit preflight pos = (do
+      let (value, middle, first) ← script.trace program width limit preflight pos
+      let (result, final, last) ← (next value).trace program width limit preflight middle
+      pure (result, final, first ++ last)) := by
+  induction script generalizing pos with
+  | done value =>
+    simp only [bind, trace, Bind.bind, Option.bind_some, List.nil_append]
+    cases (next value).trace program width limit preflight pos <;> rfl
+  | reject => rfl
+  | skip count rest ih =>
+    by_cases fits : count ≤ limit - pos.pos
+    · simp only [bind, trace, if_pos fits]
+      exact ih _
+    · simp [bind, trace, fits]
+  | take count rest ih =>
+    by_cases fits : count ≤ limit - pos.pos ∧ count ≤ 520
+    · let bytes := (program.drop pos.pos).take count
+      let read := readEvents program width pos.pos count preflight pos.visited
+      let middle : ScanPosition := ⟨pos.pos + count, read.2⟩
+      simp only [bind, trace, if_pos fits, ih]
+      cases (rest bytes).trace program width limit preflight middle with
+      | none =>
+        simp only [Bind.bind, Option.bind_none]
+      | some parsed =>
+        obtain ⟨value, n, first⟩ := parsed
+        simp only [Bind.bind, Option.bind_some, pure]
+        cases (next value).trace program width limit preflight n <;> simp [Option.bind, List.append_assoc]
+    · simp [bind, trace, fits]
+
 /-- For a successful contiguous parse, the same reads through the frame
 source succeed exactly when their trace is affordable and all requested
 frames are available. The two readers return the same operand values. -/
