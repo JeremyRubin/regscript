@@ -186,6 +186,24 @@ version. Future assignments may restrict a reserved curve ID by soft fork.
 Changing an already assigned tariff or increasing an active starting
 allowance requires separate consensus analysis. [Deployment](register-script.md#backward-compatibility-and-deployment)
 
+## Verification
+
+Lean checks the source-linked `LOADCURVE` and `BIP340SCHNORR`
+handlers against the VM rules, including operand lengths, work debits,
+curve selection, and destination writes. The handler proof assumes
+the host curve provider satisfies its contract. The native adapter
+proof checks how the verifier routes a request and leaves the
+signature equation verdict to the selected backend.
+[C handler proofs](lean/RegScript/CSourceCurves.lean) ·
+[Native provider contract](lean/README.md#curve-provider-assumption)
+
+The extracted arithmetic proofs cover explicit-domain descriptors
+with one- through four-byte fields, P-521 coordinate range and
+even-y selection, and individual Montgomery limb operations. Wider
+domain and signature verdicts rely on the native drivers and their
+differential tests.
+[Fixed-width curve extraction](lean/README.md#fixed-width-curve-extraction)
+
 ## Reference implementation and test vectors
 
 | Signed depth-one spend | Program bytes | Signature bytes | Work | Annex bytes | Transaction weight |

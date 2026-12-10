@@ -678,6 +678,29 @@ assigning a leading `f4` program byte to `OP_DECOMPRESS` in a separate
 deployment. The base rules interpret it as `SUCCESS` and require no
 compression support.
 
+## Verification
+
+The executable Lean specification covers witness framing, TapLeaf
+authentication, structural scanning, VM execution, and the work meter.
+`CSource.ProgramReceipt.verifier_eq` proves that the source model of
+the handwritten C `rs_verify` agrees with that specification on
+acceptance, work spent, and work remaining for every transaction, input
+index, and witness-item list. The proof assumes backed input spans,
+a fully resident workspace, successful cleanup, matching host
+services, and a 32- or 64-bit `size_t`.
+[Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
+[Implementation boundary](lean/README.md#handwritten-rs_verify)
+
+The Lean opcode and layout proofs cover the ordinary instructions,
+control flow, and expanded signature-site indices. Wallet authors
+can also prove acceptance properties about a specific leaf. For
+example, the signed key-hash template requires a matching public key
+and a signature over the authenticated input digest for any chosen
+20-byte key hash. Bitcoin's surrounding validation supplies spent
+outputs and checks transaction and block validity.
+[Opcode coverage](interpreter/proofs/README.md#opcode-coverage) ·
+[Wallet safety theorems](lean/README.md#what-the-theorems-establish)
+
 ## Reference Implementation and Test Vectors
 
 The reference interpreter authenticates and scans the leaf, executes

@@ -101,15 +101,15 @@ the existing depth limit, while a wider length lets one loop hold a
 long instruction sequence. Both forms still pay for each executed
 body instruction.
 
-## Reference implementation and proof
+## Verification
 
 The experimental walker uses the C reader below. The Lean module
 pins its Clang declarations, proves the three-byte arithmetic matches
 the wire value, proves the length round trip and range admission, and
-connects a decoded loop to the base execution rule. The C harness
-checks the reader's bounds and exact acceptance condition for
-symbolic header bytes. The experimental replay checks the complete
-walker with wide bodies.
+connects a decoded loop to the base execution and expanded layout
+rules. The C harness checks the reader's bounds and exact acceptance
+condition for symbolic header bytes. The experimental replay checks
+the complete walker with wide bodies.
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·

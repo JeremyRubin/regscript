@@ -232,6 +232,20 @@ the selected public certificate. On-chain validation requires P2MR
 and the proposed register leaf. The experimental leaf byte and work
 tariff are provisional.
 
+## Verification
+
+The general Register Script verifier equivalence theorem applies to
+execution of the 239-byte directory program. The Lean spend replay
+checks acceptance and work accounting for the published compact spend.
+The application tests check all 512 certificates in the published
+directory, expand the example signature to the standard format, and
+exercise corrupted openings and paths. A formal theorem relating
+arbitrary accepted compact witnesses to standard SLH-DSA verification
+remains open.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) ·
+[Directory and expansion tests](demo/test_compact_slh_signatures.py)
+
 ## Test Vectors and Reference Implementation
 
 | Depth-one spend | Standard scalar template | Directory template |

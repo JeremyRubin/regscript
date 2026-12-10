@@ -433,6 +433,18 @@ Activation of the host rules suffices for scripts using the specified
 instructions and work tariff. Wallets select this profile and its key
 derivation domain when constructing and spending an output.
 
+## Verification
+
+The Register Script equivalence theorem applies to both the grouped
+and cold-sign verifier programs. Lean checks acceptance and work
+accounting for the published spend of each profile. The application
+tests independently reconstruct selected roots and verify witness
+binding for those examples. The signing-cost estimates and
+security arguments concern the signature scheme and remain separate
+from the interpreter proof.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) · [Grouped and cold-sign tests](demo/test_wct_fast.py)
+
 ## Reference Implementation and Test Vectors
 
 The deterministic vector spends a 100,000-satoshi P2MR input and pays

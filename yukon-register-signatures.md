@@ -681,6 +681,18 @@ commitment when creating the output. Each template uses its own opening
 format and dedicated keys. A pre-activation node may accept an unrecognized
 leaf without enforcing its conditions.
 
+## Verification
+
+The Register Script equivalence theorem applies to the compiled
+leaves. The Lean replay checks the signed radix-64 and radix-128
+compact WCT spends, WCT5, FORS, and guarded-graph spends for
+acceptance and exact work accounting. The application tests also
+exercise signature or transaction mutations. The scheme's security
+arguments and the behavior of the signers have their own proof
+obligations.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) · [Compact WCT tests](demo/test_wct_compact.py)
+
 ## Test vectors
 
 The public test fixtures contain the complete program, signature,

@@ -162,6 +162,17 @@ This application requires P2MR and the Register Script leaf version.
 Wallets relying on these spending conditions must wait for both to be
 enforced.
 
+## Verification
+
+The Register Script equivalence theorem applies to both published
+leaf templates. Lean checks acceptance and work accounting for the
+two signed spends. The application tests check the specified byte
+templates and exercise leaf-proof and transaction binding for those
+spends. The underlying SHRINCS security proof and the wallet's
+stateful position management are separate obligations.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) · [Two-leaf tests](demo/test_shrincs_spend.py)
+
 ## Reference Implementation and Test Vectors
 
 The signed vectors spend the same 100,000-satoshi P2MR prevout and pay

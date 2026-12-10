@@ -194,6 +194,18 @@ register leaf. The leaf version and work tariff used here are provisional.
 The template defines an application of that leaf with its own signing
 format.
 
+## Verification
+
+The general Register Script verifier equivalence theorem applies to
+the 93-byte Winternitz program. Lean replays the published signed
+spends and checks their work receipts. The application tests also
+reconstruct the commitment independently and check rejection of
+altered witnesses and an incorrect digit sum. The one-time security
+argument assumes the wallet retires each key after use. The
+interpreter theorem covers validation of individual spends.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) · [Winternitz tests](demo/test_compact_wots.py)
+
 ## Test Vector and Reference Implementation
 
 The `"13"` entry of the signed-vector file uses the program and commitment

@@ -323,6 +323,17 @@ provisional. This application introduces a signature format and an
 ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Register Script](register-script.md)
 
+## Verification
+
+The Register Script equivalence theorem applies to execution of the
+589-byte RING program. Lean checks the published spend's acceptance
+and work receipt. The application tests check the ring offsets,
+compiled template, and signed witness, and exercise rejection of
+altered openings. The ring and Winternitz security arguments are
+separate from these implementation checks.
+[Interpreter theorem](register-script.md#verification) ·
+[Lean spend replay](lean/check_spends.py) · [RING tests](demo/test_layered_ring.py)
+
 ## Test Vector and Reference Implementation
 
 The signed depth-one vector uses ring seed

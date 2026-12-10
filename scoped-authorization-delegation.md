@@ -251,6 +251,16 @@ non-P2MR inputs' spending rules and transaction weight as defined by
 their respective BIPs. Source matching takes place entirely within the
 spending transaction.
 
+## Verification
+
+The reference test suite checks the signed two-input transaction,
+its signature and witness mutations, and the scope-resolution vectors.
+The RegScript verifier proof concerns an individual register leaf.
+The transaction-wide delegation scan, including source order and
+scope propagation, remains open for formal verification.
+[Signed vector and scope tests](demo/test_delegation.py) ·
+[Register leaf proof boundary](register-script.md#verification)
+
 ## Test Vectors
 
 This vector uses `ea` as a **test-only** delegation leaf version.

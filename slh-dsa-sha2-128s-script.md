@@ -169,6 +169,24 @@ Spending according to this template requires activation of P2MR and
 the register leaf. The leaf version and work tariff used for the test
 vector are experimental.
 
+## Verification
+
+Lean follows the exact 199-byte program from the authenticated
+input's default TapSighash through all fourteen FORS trees and seven
+XMSS layers to the final root comparison. For every 32-byte public
+key, `SLH.accepted_verifies` proves that an accepted witness verifies
+under the independent Pure SHA2-128s specification on that digest, or
+exhibits two distinct openings of the committed key header.
+[Transaction digest proof](lean/RegScript/SLHTransaction.lean) ·
+[Verifier and key-opening theorem](lean/RegScript/SLHAuthorization.lean)
+
+The two-spend theorem compares accepted spends using the same public
+key and signature bytes. It proves that their signed messages agree
+or exhibits a concrete exceptional event in the key commitment,
+message hash, FORS or hypertree computation.
+[Two-spend theorem](lean/RegScript/SLHSpends.lean) ·
+[Exceptional events and assumptions](lean/README.md#does-the-slh-dsa-signature-bind-the-transaction-digest)
+
 ## Test Vector and Reference Implementation
 
 The listed program has SHA256 digest

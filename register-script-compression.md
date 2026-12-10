@@ -236,6 +236,26 @@ late rejection and other hardware still need validation measurements.
 [Block-scale refill measurements](studies/stark/lookback/README.md#block-scale-validation) ·
 [Base pricing calibration](studies/pricing/README.md#block-scale-measurements)
 
+## Verification
+
+The total Lean LZ4 block decoder either rejects or returns exactly
+the declared output length within the block limit. A valid encoder
+match plan round-trips to the original bytes within its sequence
+budget, including overlapping copies. The round-trip theorem assumes
+the plan describes the input at each chosen offset. The heuristic C
+match search has a separate obligation to produce such a plan.
+[Block decoder and round-trip proof](lean/RegScript/LZ4Block.lean)
+
+`CSource.LZ4.decode_refines` connects the incremental C decoder's
+source model to the block decoder for backed, disjoint buffers and
+every schedule of positive pull limits. The proof checks termination,
+output or rejection, and that match copies read initialized history.
+Lean pins the modeled C functions to their Clang declarations.
+Envelope traversal, cache refills, and integration with the VM are
+exercised by the experimental replay and its malformed-frame cases.
+[Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
+[Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
+
 ## Copyright
 
 This document is licensed under BSD-3-Clause.
