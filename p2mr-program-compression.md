@@ -1,9 +1,24 @@
-# Hash-committed program compression for P2MR
+```
+  BIP: ?
+  Layer: Consensus (soft fork)
+  Title: Hash-Committed Program Compression for P2MR
+  Authors: Jeremy Rubin <j@rubin.io>
+  Status: Draft
+  Type: Specification
+  Assigned: ?
+  License: BSD-3-Clause
+  Requires: 360
+```
 
-Draft consensus and relay proposal. Applying the encoding rule in
-BIP 360's common authentication step makes it available to every P2MR
-leaf version. A separate hash-in-leaf version provides a deployment
-path after BIP 360 activation.
+## Abstract
+
+This proposal allows Pay-to-Merkle-Root (P2MR) spends to carry leaf
+programs as raw bytes or in independently decodable LZ4 frames.
+The leaf commits to the decoded program, so relayers and miners can
+change its encoding without changing the signature digest. Applying
+the encoding rule in BIP 360's common authentication step makes it
+available to every P2MR leaf version. A separate hash-in-leaf version
+provides a deployment path after BIP 360 activation.
 
 **Deployment disclaimer. This is a proposed extension to BIP 360. The
 hash-in-leaf construction requires activation of the new leaf rules.
@@ -13,18 +28,39 @@ Merkle authentication and requires coordination before BIP 360
 activates.**
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
-## Common encoding rule for BIP 360
+## Copyright
+
+This document is licensed under the BSD-3-Clause license.
+
+## Motivation
+
+P2MR ordinarily reveals the exact bytes of the executed leaf. Large
+verifier scripts can contain repeated instruction sequences that
+compress well, but committing to a particular encoding would fix
+those bytes when the output is created. Committing to the decoded
+program lets relay converge on a standard witness encoding and lets
+miners choose among encodings when constructing a block. Small or
+incompressible programs can travel verbatim.
+
+## Specification
+
+### Encoding before leaf-version dispatch
 
 **This construction requires a change to BIP 360 before activation.
-Once a literal-leaf rule is active, accepting witnesses that open the
-root only after decompression would expand consensus validity.**
+See [Backward Compatibility](#backward-compatibility).**
 
-The witness keeps the ordinary BIP 360 shape. Let `v` be the leaf
-version from the control block and `X` the supplied leaf item. First
-try the ordinary TapLeaf hash of `X`. If its Merkle path authenticates,
-use `X` verbatim. Otherwise, apply the size bound and try the compressed
-format below. Stream the decoded program `P` into the ordinary TapLeaf
-hash and authenticate the same path again.
+The witness keeps the ordinary BIP 360 shape. Apply the BIP 360 annex
+and control-block checks. Let `v` be the leaf version from the control
+block and `X` the supplied leaf item.
+
+1. Compute the ordinary TapLeaf hash of `X` using `v` and check its
+   Merkle path. If the path authenticates, set `P = X`.
+2. If the path fails to authenticate, apply the
+   [resource limits](#resource-limits) and decode `X` using the
+   [compressed program format](#compressed-program-format). Stream
+   the decoded program `P` into the ordinary TapLeaf hash using `v`
+   and check the same path. Fail if decoding or authentication fails.
+3. Apply the leaf-version rules for `v` to the authenticated `P`.
 
 ```text
 tapleaf_hash = TaggedHash("TapLeaf", v || CompactSize(len(P)) || P)
@@ -32,15 +68,13 @@ witness = [arguments..., X, control_block, optional annex]
 ```
 
 The compressed header provides the decoded length before hashing.
-Interpret the authenticated `P` under the usual rules for `v`. This
-step precedes dispatch for every leaf version, including unassigned
-versions. The signature digest, control block and output commitment
-are identical across encodings of the same leaf. A successful raw
-opening takes precedence, and every compressed opening must authenticate
-before any leaf rule can succeed, including at depth zero.
+Authentication precedes dispatch for every leaf version, including
+unassigned versions and depth-zero spends. The signature digest,
+control block and output commitment are identical across encodings of
+the same leaf.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
-## Opt-in hash leaf for separate activation
+### Opt-in hash leaf
 
 A wallet opts in by choosing a new P2MR leaf version, `V_PROGRAM_HASH`.
 Ordinary P2MR leaves continue to carry their script bytes. An opted-in
@@ -81,7 +115,7 @@ signature therefore authorizes every valid transport encoding of `P`.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
 [BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#common-signature-message-extension)
 
-## Compressed program format
+### Compressed program format
 
 This framing applies only after the direct hash check misses.
 
@@ -112,47 +146,24 @@ reusable buffer and incremental hash state. An interpreter that needs
 random access can retain the decoded bytes. The resource bound below
 covers one full decode per input, including inputs that fail late.
 
-## Weight and validation cost
+### Resource limits
 
-**Charge the encoded bytes ordinary witness weight. Bound decoding
-separately.** Each physical witness byte, including the compressed
-payload and its framing, counts as one weight unit under BIP 141.
-The actual serialized witness determines weight. Encoding is local to
-wallets, relayers and block assemblers.
+Each physical witness byte, including the compressed payload and its
+framing, counts as one weight unit under BIP 141.
 [BIP 141](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#block-size)
 
 Let `W` be the actual serialized size of this input's witness, including
-the item count, length prefixes and annex. Allow up to 4,000,000 decoded
-bytes per program. The draft also checks `D <= 16 * W` before decoding
-to limit aggregate decoded output to 64 MB per block. The factor 16 is
-a provisional validation parameter. The STARK smoke test and a nearly
-4 MB mainnet Tapscript fit it even when measured against their encoded
-program bytes alone. [Compression measurements](studies/stark/lookback/README.md#p2mr-program-encoding)
+the item count, length prefixes and annex. Before decoding a compressed
+item, require `D <= min(4,000,000, 16 * W)`. The factor 16 is provisional.
 
-Each leaf pays for execution under its own rules. Tapscript debits
-signature operations with non-empty signatures from its `50 + W`
-budget. Parsing, ordinary opcodes, and work before an `OP_SUCCESSx`
-can authorize the spend draw no per-operation debit from that budget.
-Unassigned versions also have no execution charges. A 4 MB per-program
-cap and those execution rules can therefore admit many essentially
-unmetered decompressions in one block. A block-wide budget for decoded
-bytes is an alternative to the per-input ratio. It would allow any
-compression ratio for a 4 MB program when sufficient block budget
-remains. The ratio and the aggregate budget are ways to account for
-decompression, hashing and script scanning separately from execution.
-[BIP 342 resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
-
-With the common BIP 360 rule, Tapscript retains the budget derived from
-the actual witness, so a compressed item can leave fewer signature
-operations funded than its raw form. Relayers can fall back to the raw
-item if the compressed form fails that budget. Crediting the decoded
-length would instead allow more signature operations per unit of block
-weight. In the separate opt-in hash leaf, calculate execution credit
-from the witness serialized with `X` replaced by an empty item. That
-new leaf can use an encoding-independent budget from activation.
+Each leaf pays for execution under its own rules. With compression
+before leaf-version dispatch, Tapscript retains the `50 + W` budget
+derived from the actual witness. For the separate opt-in hash leaf,
+calculate execution credit from the witness serialized with `X`
+replaced by an empty item.
 [BIP 342 signature-operation budget](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
 
-## Deterministic relay
+### Deterministic relay
 
 Relayers normalize each input covered by the encoding rules to one
 program item while preserving the rest of the transaction and witness.
@@ -182,12 +193,59 @@ forward decode once to write the outgoing item. Finish checking the
 received framing and hash before using the result.
 
 Run consensus and policy checks on the normalized transaction before
-admission. Store, announce and serve it under its actual wtxid. Alternate
-program encodings then converge on one relay wtxid when all other
-transaction and witness fields match. Miners can try other encodings
-during block assembly and revalidate the selected witness. Mining a
-different wtxid can reduce compact-block reconstruction hits at peers
-that hold the canonical variant.
+admission. Store, announce and serve it under its actual wtxid.
+[BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
+
+## Rationale
+
+### Decompression and execution costs
+
+The per-input ratio and BIP 141's block weight limit together cap
+decoded output from compressed leaves at 64 MB per block. A 4 MB
+per-program cap alone can admit many decompressions in one block.
+Tapscript charges signature operations with non-empty signatures,
+while ordinary opcodes and parsing incur no per-operation debit.
+An unassigned leaf version can also succeed without execution charges.
+A block-wide decoded-byte budget could replace the per-input ratio
+and permit higher compression ratios when sufficient block budget
+remains.
+[BIP 342 resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
+
+The common encoding rule uses actual witness size to preserve the
+Tapscript signature-operation budget on raw spends. Compression can
+leave fewer signature operations funded, so canonical relay falls
+back to raw when the compressed input fails that budget. Crediting
+the decoded size would increase the number of signature operations
+available per unit of block weight. The separate hash leaf has an
+encoding-independent execution budget from activation.
+
+### Compression measurements
+
+The proposed relay encoder produced the following program item sizes,
+including the codec header and frame records. All items round-tripped
+through the decoder. Ratios here compare decoded and encoded program
+bytes. Consensus uses the entire input witness as the denominator.
+
+| Program | Decoded bytes | Encoded bytes | Expansion |
+| --- | ---: | ---: | ---: |
+| Recursive Stwo regtest leaf | 144,905 | 45,342 | 3.20× |
+| Recursive Stwo smoke test | 882,309 | 123,677 | 7.13× |
+| BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 10.71× |
+| Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 207.20× |
+
+The synthetic program has zero signature operations. The regtest
+leaf and mainnet Tapscript use the original bytes from the published
+witnesses.
+[Recursive Stwo regtest spend](https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex) ·
+[BitVM2 mainnet validation](https://www.usenix.org/system/files/conference/usenixsecurity26/sec26_prepub_woll.pdf#page=17)
+
+### Witness malleability
+
+Alternate program encodings converge on one relay wtxid when all
+other transaction and witness fields match. Miners can try other
+encodings during block assembly and revalidate the selected witness.
+Mining a different wtxid can reduce compact-block reconstruction hits
+at peers that hold the canonical variant.
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki) ·
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
 
@@ -198,7 +256,22 @@ different wtxid and leaves the original transaction available for relay.
 [BIP 141 transaction IDs](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#transaction-id) ·
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
 
-## Encoding example
+## Backward Compatibility
+
+Raw P2MR spends retain their leaf commitment and execution rules under
+the common encoding rule. Once literal-leaf authentication is active,
+accepting a witness that opens the committed root only after
+decompression expands consensus validity. Co-deployment with BIP 360
+is therefore required for the common encoding rule.
+
+The separate hash leaf uses ordinary BIP 360 Merkle authentication.
+Assigning its execution rules to an unused leaf version can be
+activated as a subsequent soft fork. Wallets must wait for those rules
+to activate before funding a leaf of that version. `V_PROGRAM_HASH`
+has no assigned value in this draft.
+[BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
+
+## Test Vectors
 
 Let `P` be 31 `OP_NOP` bytes (`61`) followed by `OP_TRUE` (`51`).
 The raw item is exactly `P`. The compressed item is
