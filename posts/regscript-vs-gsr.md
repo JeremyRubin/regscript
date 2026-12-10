@@ -6,11 +6,16 @@ Restoration prototype needs 336 bytes. Both verify the signature. Where
 does the difference come from?
 
 Register Script gives the verifier named registers, counted loops and
-instructions for hashing. Great Script Restoration (GSR) extends Bitcoin’s
-existing stack language with reusable code, wider arithmetic and access
-to transaction fields. Both are draft proposals. We can compare them on
-signed transactions prepared for each prototype.
+instructions for hashing. Great Script Restoration (GSR) proposes restoring
+wider arithmetic and byte operations to Bitcoin’s stack language. The
+GSR prototypes we tested also support code reuse and transaction inspection.
 [RegScript draft][regscript] · [GSR proposal overview][gsr]
+
+We measured signed SHRINCS spends and replayed the same Recursive Stwo
+proof in both interpreters. A wider `REPEAT` and compression made the
+tuned RegScript proof spend 23.2% lighter and roughly 4.9 times as fast
+as the GSR spend. GSR has a different advantage when code is reused at
+distant sites or an operation needs wide values.
 
 ## A measured comparison with SHRINCS
 
@@ -55,6 +60,46 @@ code in branches execution skips. RegScript’s counted loops reuse one
 body in place. Code used at two separate sites may have to appear twice.
 [Macro expansion measurements][comparison]
 
+## A measured comparison with Recursive Stwo
+
+The GSR project mined its Recursive Stwo spend on an activated regtest
+node. We took its original 224,896 bytes of proof and hints and replayed
+them in RegScript. Each build made 9,491 SHA-256 calls. We timed parsed
+transactions on one Apple M4 using the same Core ARM SHA-256 backend.
+The timed path includes script-path commitment checking, metering and
+RegScript decompression. RegScript reused a preallocated workspace.
+Peak decode storage is the additional buffer for decoded instructions.
+[GSR verifier and measurements][stwo-source] · [RegScript study][stwo-study]
+
+| Verifier | Transaction weight | Median validation | Peak decode buffer |
+| --- | ---: | ---: | ---: |
+| GSR regtest spend | 370,387 WU | 39.06 ms | — |
+| RegScript, whole-leaf LZ4 | 284,295 WU | 7.96 ms | 882,311 B |
+| RegScript, 64 KiB blocks, one pass | 299,544 WU | 7.96 ms | 94,906 B |
+| RegScript, 24 KiB blocks, two passes | 320,338 WU | 8.18 ms | 94,906 B |
+
+The eight query iterations have the same operation schedule. A wider
+inline `REPEAT` holds one copy of their body. Independent compressed
+blocks let the interpreter decode that body once for execution and
+replay it in place. Several encodings can produce the same bytecode.
+The spender picks the encoding and commits to its bytes. The chosen
+encoding determines its weight and expansion cost.
+
+The one-pass leaf rejects `SUCCESS` markers. The two-pass leaf preserves
+the whole-program `SUCCESS` scan and decodes blocks again for execution.
+Both experimental leaves omit `SIGSITE`. The timing runs used five work
+units per witness byte for streaming. The 24 KiB two-pass build also
+passed at four units per byte with 10,756 units left.
+
+The pinned GSR verifier reuses 128 bodies across 26,625 calls. A function
+can be called from unrelated parts of the script, even when their data
+dependencies and witness reads prevent combining them into a loop.
+Flattening Stwo and compressing independent blocks raised the RegScript
+spend to 408,237 WU. Block boundaries cut off the long matches between
+query bodies. The pinned GSR interpreter also copies and scans the body
+on each `OP_INVOKE`, so a faster call path could change the timing gap.
+[GSR function compiler][stwo-functions] · [Pinned interpreter][gsr-invoke]
+
 ## What else can the language express?
 
 A Falcon verifier needs a polynomial product. The GSR prototype computes
@@ -62,6 +107,13 @@ one with a single multiplication of two 2,560-byte operands. A RegScript
 value holds up to 520 bytes, and arithmetic operates on 64-bit words. To
 do wide arithmetic there, an author has to split the operands and manage
 the carries. [Falcon prototype][falcon] · [Restored opcodes][441] · [RegScript limits][regscript]
+
+The large-value difference also shows up in proof verification. The GSR
+project has a full RISC Zero succinct receipt spend. In a RegScript
+experiment, we tried a chained commitment to handle a 10,544-byte
+coefficient message with the draft’s 1,024-byte `HASH` input limit.
+That change needs agreement between the prover and verifier.
+[GSR RISC Zero verifier][risc0] · [Register Script hashing][hash]
 
 A vault has a different need. It must check where the money goes next.
 GSR’s `OP_TX` lets a script read a transaction field directly. In the
@@ -88,6 +140,14 @@ prices draw on native benchmarks across 14 systems. RegScript still
 needs comparable measurements to calibrate its prices.
 [GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
 
+The Stwo spend uses 37.8% of the pinned GSR node’s allowance. The
+tuned whole-leaf RegScript build needs about 3.95 work units per
+witness byte after the fixed credit. The draft gives it one. Four
+units fund the compressed spend in the experiment. Those figures
+describe headroom on one proof. A comparison of consensus limits
+would price both designs against the same worst-case block validation
+target. [GSR cost report][stwo-cost]
+
 ## Why the starting allowance is 571
 
 One P-521 Schnorr check costs 769 units under the draft price. Revealing
@@ -101,14 +161,22 @@ inputs can claim it thousands of times. Choosing the starting allowance takes tw
 spending paths need to avoid padding? How long does a full block of the
 most demanding inputs take to verify? [Block-wide work bound][block-work] · [Open measurements][audit]
 
-For the SHRINCS wallet, RegScript makes the hash-based verifiers smaller
-and gives the wallet a budget it can calculate per input. For a wallet built around
-Falcon or a covenant, the more telling comparison is the cost of its
-wide multiplication or its output checks. Those operations draw on
-different strengths of the two proposals.
-[Implementation comparison][comparison]
+## Conclusion
+
+RegScript makes the tested SHRINCS spends smaller and gives the wallet
+a budget it can calculate per input. For Recursive Stwo, wide loops and
+compression deliver a smaller spend and faster validation on the same
+proof. The streaming build shows that the verifier can keep the hot loop
+body in place with a 94,906-byte decode buffer.
+
+GSR's case is strongest when code reuse crosses unrelated callsites or
+when a program needs wide arithmetic, large values or direct transaction
+inspection. The Stwo result gives us a concrete reason to pursue tuned
+RegScript for regular, hash-heavy verifiers. Choosing its work allowance
+still depends on how much validation work a full block can impose.
 
 [regscript]: ../register-script.md
+[hash]: ../register-script.md#hashing-and-merkle-paths
 [work]: ../register-script.md#work-accounting
 [curves]: ../register-curves.md#registry-and-work
 [p521]: ../studies/custom-curve/README.md#signed-spends
@@ -118,6 +186,12 @@ different strengths of the two proposals.
 [comparison]: ../studies/gsr.md
 [audit]: ../validation-dos-audit.md
 [shrincs]: ../shrincs-signatures.md
+[stwo-study]: ../studies/stark/README.md
+[stwo-source]: https://github.com/zkpinbtc/gsr-stark-verifier/tree/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo
+[stwo-functions]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/README.md#script-implementation
+[stwo-cost]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/cost-report.json
+[gsr-invoke]: https://github.com/jmoik/bitcoin/blob/d2799052604eb138c5a79acf88514a0c8b07f4ef/src/script/interpreter.cpp#L2376-L2427
+[risc0]: https://github.com/zkpinbtc/gsr-stark-verifier/tree/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/risc0-succinct
 [gsr]: https://mirror.b10c.me/lists/bitcoindev/34b14b4f-7dce-466e-9d80-1af3b465c40fn@googlegroups.com/
 [440]: https://github.com/bitcoin/bips/blob/503939b53d032d8d623eb3367cb0aae68c481947/bip-0440.mediawiki
 [441]: https://github.com/bitcoin/bips/blob/3a13d60ff202b94b9e02e7c58d6a7e87a94f3899/bip-0441.mediawiki
