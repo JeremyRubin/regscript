@@ -119,14 +119,61 @@ visit to every decoded frame through the same logical slot. Charge the
 base signature-site debit using the decoded program length. The
 signature-site index follows the base bytecode rules.
 
-## Calibration and limitations
+## Resource usage
 
-The base block ceiling of 16,000,000 work units also bounds compressed
-expansion to 128,000,000 charged decoded bytes per block. Indexing,
-encoded bytes, sequences and VM execution reduce the reachable total.
-A smaller wire encoding also supplies less initial credit. Wallets can
-compare fully funded spends including any annex before committing to a
-leaf. Small leaves can grow from the frame headers alone.
+A validator can borrow the encoded bytes from the witness, index frame
+starts, and decode into a single reusable buffer of `2^s` bytes. The
+buffer also provides the match history, so a separate history buffer is
+unnecessary. At the 4,000,000-byte decoded program limit, the smallest
+frame size gives at most 245 index entries. The prototype uses a 16,
+32, or 64 KiB decoded-frame buffer plus about 1.6 KiB of metadata and
+scratch space, including storage for operands that cross a frame
+boundary. These figures exclude the witness and ordinary interpreter
+workspace. [Reference frame reader](studies/stark/lookback/lookback_vm.inc)
+
+The consensus rules fix the decoded bytes, rejection conditions, and
+the work debited for each logical frame visit. In particular, the one
+logical resident frame determines when a miss incurs a charge. A
+validator can retain several decoded frames or the full program in
+memory and still has to charge each logical refill at the same point.
+This keeps acceptance independent of the validator's physical cache.
+Independent frames give a bounded-memory implementation a place to
+restart decoding when control flow revisits an evicted frame.
+
+In the matched Apple M4 comparison, the 16 KiB-frame prototype took
+about 1.6 times as long as whole-leaf LZ4 and about 36–37% as long as the
+GSR verifier. The whole-leaf prototype held about 882 kB of decoded
+program bytes. The frame-cache prototype traded some validation time
+for bounded decode storage. The 16 KiB cache also used one quarter of
+the storage of the 64 KiB cache, at nearly the same measured latency
+and a cost of 5,382 additional funded weight units. Frame resets can
+reduce compression, and refill debits can require more witness funding.
+Wallets can compare
+fully funded spends, including any annex, before committing to a leaf.
+Small programs can grow from the frame headers alone.
+[Matched memory, timing and weight measurements](studies/stark/lookback/README.md#stwo-results)
+
+## Denial of service
+
+The encoded and decoded size limits bound the size of the input and
+the range addressed by the interpreter. A frame has a fresh history,
+a declared output size, and a maximum backward distance of 16 KiB.
+Validate lengths against the remaining input and output before copying,
+and check each match distance against the history already produced.
+The structural pass validates every frame payload, including frames
+after a `SUCCESS` marker. These checks keep a malformed frame from
+supplying bytes to the interpreter or bypassing validation.
+
+A small encoded program can expand into many more bytes. A loop or
+signature-site scan can also cause the same compressed frame to expand
+repeatedly. The logical refill charges account for both effects. Every
+compressed expansion pays for its encoded bytes and declared output
+before decoding, and every sequence draws from the remaining budget.
+The block ceiling of 16,000,000 work units therefore bounds compressed
+output across all charged expansions to 128,000,000 bytes per block.
+Indexing, encoded-byte charges, sequence charges, and VM execution all
+reduce the reachable total. A smaller wire encoding supplies less
+initial credit. [Base work budget](register-script.md#work-accounting)
 
 On an Apple M4, the experimental one-frame implementation exercised
 refills between 16, 32 and 64 KiB frames. Near-budget workloads with
@@ -136,6 +183,7 @@ These are medians of five prototype checks including fixture setup and
 commitment checking. The prototype used wider loop bodies for the
 stress test. The figures cover those workloads. Mixed operations,
 late rejection and other hardware still need validation measurements.
+[Block-scale refill measurements](studies/stark/lookback/README.md#block-scale-validation) ·
 [Base pricing calibration](studies/pricing/README.md#block-scale-measurements)
 
 ## Copyright

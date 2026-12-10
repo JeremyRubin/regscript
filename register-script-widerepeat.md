@@ -67,7 +67,7 @@ levels and 256 visits per level still bound the layout below
 | --- | --- |
 | `51 00 00 01 00` | One visit over a 256-byte body |
 | `51 ff 00 01 00` | 256 visits over a 256-byte body |
-| `51 07 b3 72 01` | Eight visits over a 94,899-byte body |
+| `51 07 00 00 01` | Eight visits over a 65,536-byte body |
 | `51 00 ff 00 00` | Fails because the declared body is 255 bytes |
 | `51 00 00 01` followed by end of range | Fails because the length is truncated |
 
@@ -84,13 +84,22 @@ header. Keeping the last ordinal in its own byte permits all 256 visit
 counts at every valid body length. Changing the length has no effect
 on the ordinal representation or the `SIGSITE` multiplication bound.
 
-In the Recursive Stwo study, the repeated query body is about 95 kB
-and runs eight times. The small-memory framed comparison tests a wide
-query loop, a verifier using only ordinary loops and a fully unrolled
-verifier. Whole-leaf compression is a separate alternative when the
-validator can keep the decoded program in memory. The study also tests
-65,536 visits to a small body using two ordinary nested loops.
-[STARK and GSR comparison](studies/stark/lookback/README.md#repeat-body-length-and-visit-count)
+A program can need to repeat an instruction sequence whose decoded
+length exceeds 255 bytes even when it needs only a few visits. Inlining
+the sequence duplicates the decoded body. Splitting it into adjacent
+short loops changes the order in which instructions run across visits.
+That transformation must preserve data dependencies, witness reads,
+and the effects of executed instructions.
+A wide body preserves the instruction order and the state passed
+between visits. Compression can reduce the size of repeated bytes on
+the wire. A loop also avoids duplicating those bytes in the decoded
+program.
+
+The body-length field and the visit count address different needs.
+Nested ordinary loops can express many visits to a short body within
+the existing depth limit, while a wider length lets one loop hold a
+long instruction sequence. Both forms still pay for each executed
+body instruction.
 
 ## Reference implementation and proof
 
@@ -112,3 +121,7 @@ cbmc --64 --z3 --bounds-check --pointer-check --unsigned-overflow-check \
   --slice-formula --drop-unused-functions \
   interpreter/proofs/widerepeat.c interpreter/memory.c
 ```
+
+## References
+
+[Comparative benchmarks of repeat loop efficiency gains](studies/stark/lookback/README.md#repeat-body-length-and-visit-count)
