@@ -256,6 +256,9 @@ or reaches `DONE` in one call with the decoded bytes in the cache.
 The source-linked index model checks the offset array bound, exact
 payload slices and one unit of work per indexed frame. The compressed
 refill proof composes the byte debit, single pull and sequence debit.
+A validated block yields the same bytes and sequence charge whenever a
+later refill can afford it. For a given trace of frame requests and VM
+charges, the meter proof accounts for hits, evictions and rewinds.
 Given the decoded frames, the reader proof equates a bounded read with
 the corresponding contiguous program slice. The preflight model proves
 that splitting a validation pass into ordered intervals preserves its
@@ -264,6 +267,7 @@ malformed-frame cases.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
 [Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
+[Refill tariff and trace meter proofs](lean/RegScript/LookbackMeter.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
 ## Copyright

@@ -41,4 +41,6 @@ import RegScript.CSourceLZ4
 import RegScript.CSourceLZ4Pull
 import RegScript.CSourceLookbackIndex
 import RegScript.CSourceLookbackRead
+import RegScript.LookbackMeter
+import RegScript.CSourceLookbackRepeat
 import RegScript.CSourceWideRepeat

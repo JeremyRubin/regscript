@@ -7,8 +7,11 @@ namespace RegScript.CSource.Lookback
 
 open LZ4Block (Bytes)
 
-private def indexSources (file : String) :
-    IO ((String × String × String × (String × String × String)) × (String × String)) := do
+private abbrev ExperimentalSources :=
+  (String × String × String × (String × String × String)) ×
+    (String × String) × (String × String × String)
+
+private def indexSources (file : String) : IO ExperimentalSources := do
   let root := (← IO.FS.realPath file).parent.get!.parent.get!.parent.get!
   let study := root / "studies" / "stark"
   IO.FS.withTempDir fun staged => do
@@ -25,20 +28,22 @@ private def indexSources (file : String) :
     let read name := clangDefinition name file unit #["-D_FORTIFY_SOURCE=0"]
     return ((← read "lookback_u32", ← read "lookback_index", ← read "lookback_load",
       (← read "lookback_debit", ← read "debit", ← read "units")),
-      (← read "rs_code_read", ← read "lookback_through"))
+      (← read "rs_code_read", ← read "lookback_through"),
+      (← read "Frame", ← read "enter_repeat", ← read "next_repeat"))
 
 local elab "lookbackIndexSources!" : term => do
   let declarations ← indexSources (← Lean.getFileName)
   return Lean.toExpr declarations
 
-private def declarations : (String × String × String × (String × String × String)) × (String × String) :=
-  lookbackIndexSources!
+private def declarations : ExperimentalSources := lookbackIndexSources!
 
 private def source := declarations.1
 
-def readSource := declarations.2.1
+def readSource := declarations.2.1.1
 
-def throughSource := declarations.2.2
+def throughSource := declarations.2.1.2
+
+def repeatSources := declarations.2.2
 
 /-- Check the full functions in the same patched translation unit as the
 experimental replay. The proofs below model the index's successful path

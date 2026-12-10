@@ -111,10 +111,13 @@ rules. The C harness checks the reader's bounds and exact acceptance
 condition for symbolic header bytes. The experimental replay checks
 the complete walker with wide bodies. For the compression extension,
 Lean also proves that the three length bytes obtained from decoded
-frames are the same as those in a contiguous program read.
+frames are the same as those in a contiguous program read. The patched
+C frame model proves that each continuing visit restores the exact
+entry cursor and advances the ordinal without wraparound.
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
 [Framed length proof](lean/RegScript/CSourceLookbackRead.lean) ·
+[Wide frame and rewind proof](lean/RegScript/CSourceLookbackRepeat.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·
 [Experimental walker patch](studies/stark/wide-repeat.patch)
 
