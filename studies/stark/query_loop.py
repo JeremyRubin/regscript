@@ -7,7 +7,6 @@ from stwo import (
     Step, Value, lift, optimize, unsigned_le, vector,
 )
 from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION
-from inline_repeat import compact_size
 from register_fips205 import emit
 from register_vm import STACK_LEAF_VERSION, Op, PolicyOp, policy_op
 from script_vm import encode_script_num
@@ -152,7 +151,7 @@ def compile_query_loop(compiled, *, page_bytes=DEFAULT_PAGE_BYTES, read_loops=Fa
         length = len(loop.code)
         if length <= 255:
             raise ValueError("query loop fits the ordinary REPEAT encoding")
-        before.code.extend(emit(Op.REPEAT, 1, count - 1) + compact_size(length) + loop.code)
+        before.code.extend(emit(Op.REPEAT, 1, count - 1) + length.to_bytes(3, "little") + loop.code)
         bodies = [loop]
     else:
         bodies = [compile_body(ordinal) for ordinal in range(count)]

@@ -29,7 +29,6 @@ def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
     from conformance import Authenticate, Differential, Digest, Domain, Host, Result, Schnorr, Sighash, Span
     from conformance import Verifier, python_digest
     from fips205_spend import make_p2mr_transaction
-    from inline_repeat import compact_size
     from query_loop import compile_query_loop
     from register_fips205 import ITERATION, emit, static_repeat
     from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, _scan_success, policy_const, policy_if, policy_op
@@ -168,12 +167,20 @@ def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
                  eq_literal(1, b"z"), b"z")
         body = read + move * 5500
         def wide(count, length):
-            return b"\x51" + bytes([count - 1]) + compact_size(length)
+            return b"\x51" + bytes([count - 1]) + length.to_bytes(3, "little")
 
         for count in (1, 2):
             suffix = eq_literal(1, b"bc"[count-1:count])
-            verified(f"wide REPEAT {count}", prefix + wide(count, len(body)) + body + suffix, b"bc"[:count])
+            verified(f"WIDEREPEAT {count}", prefix + wide(count, len(body)) + body + suffix, b"bc"[:count])
             verified(f"short REPEAT {count}", static_repeat(count, read) + suffix, b"bc"[:count])
+        min_body = emit(Op.VERIFY_EQUAL, 0, 0x20) * 128
+        save_site = policy_op(PolicyOp.SIGSITE, 0, 0xfe, 3)
+        verified("WIDEREPEAT length split across frames", move * 5460 + wide(1, 256) + min_body)
+        verified("256 visits of the minimum wide body",
+                 wide(256, len(min_body)) + min_body + save_site + eq_literal(3, b"\x00\x00\x80\x00"))
+        rejected("body shorter than WIDEREPEAT minimum", frame(wide(1, 255) + b"\xf0" + bytes(254), 14))
+        rejected("wide body exceeds enclosing IF arm",
+                 frame(policy_if(0x11, wide(1, 256) + min_body[:-1], move), 14))
         from curves.run import descriptor
         # The descriptor starts in one frame, spans the next, and remains
         # selected after another frame evicts that bytecode.
@@ -189,7 +196,7 @@ def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
             raise ValueError("the structural pass allowed execution before SUCCESS")
         verified("SUCCESS in a single-visit body", static_repeat(1, b"\xf0"))
         verified("SUCCESS in an unselected IF arm", prefix + policy_if(0x11, failure, b"\xf0"))
-        verified("four-million-byte stream", b"\xf0" + bytes(3_999_999))
+        verified("four-million-byte program", wide(1, 3_999_995) + b"\xf0" + bytes(3_999_994))
         rejected("over decoded cap", frame_header(4_000_001, 14))
         tag = bytes([OP_DECOMPRESS])
         if execute(tag, b"", framed=False) is not None:
@@ -209,7 +216,7 @@ def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
                  frame(b"\xf0" + bytes(16384), 14)[:-5] + struct.pack("<I", 1) + b"\x10")
         rejected("truncated instruction", frame(prefix + b"\xc0", 14))
         rejected("operand crosses an IF arm's end", frame(prefix + policy_if(0x11, b"\xc0", move), 14))
-        rejected("truncated wide body length", frame(prefix + b"\x51\x02\xfd\x01", 14))
+        rejected("truncated wide body length", frame(prefix + b"\x51\x00\x00\x01", 14))
 
         # Many sequential controls should reuse the same bounded stack.
         checked_read = read + eq_literal(1, b"x")

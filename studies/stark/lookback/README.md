@@ -1,9 +1,9 @@
-# LZ4 with a 16 KiB lookback and wide REPEAT
+# LZ4 with a 16 KiB lookback and WIDEREPEAT
 
 The 16 KiB-frame implementation with a wide loop verifies the Recursive
-Stwo proof at **354,559 WU** with the inclusive last-ordinal encoding.
+Stwo proof at **354,555 WU** with the inclusive last-ordinal encoding.
 The mined GSR spend weighs 370,387 WU. The whole-leaf LZ4 prototype
-uses 284,295 WU and keeps the 882,311-byte decoded leaf in memory.
+uses 284,293 WU and keeps the 882,309-byte decoded leaf in memory.
 [Stwo comparison](../README.md)
 
 ## Codec and framing
@@ -175,28 +175,31 @@ hardware. [Signature calibration](../../pricing/README.md#block-scale-measuremen
 
 All rows carry the same 224,896 unframed proof and hint bytes. Overhead
 subtracts that payload from the transaction weight. Annex bytes include
-the annex tag. The timed runs include script-path commitment checking
-and use the same Core ARM SHA-256 implementation. The median is across
-nine batches of sixteen verifications.
+the annex tag. The weight and work figures use the five-byte
+`WIDEREPEAT` header. The native rerun also matched the work counts
+against the mined GSR verifier. The latency column retains the earlier
+timing round, which used the same Core ARM SHA-256 implementation and
+included script-path commitment checking across nine batches of sixteen
+verifications.
 
-| Verifier | Program bytes | Annex bytes | Total WU | Overhead WU | Median ms |
+| Verifier | Program bytes | Annex bytes | Total WU | Overhead WU | Prior median ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Mined GSR | 144,905 | 0 | 370,387 | 145,491 | 56.349 |
-| Whole-leaf LZ4-HC | 59,010 | 0 | 284,295 | 59,399 | 12.396 |
-| 16 KiB frames | 123,681 | 5,588 | 354,559 | 129,663 | 19.865 |
-| 32 KiB frames | 99,498 | 25,997 | 350,785 | 125,889 | 19.693 |
-| 64 KiB frames | 87,276 | 36,607 | 349,173 | 124,277 | 19.714 |
+| Whole-leaf LZ4-HC | 59,008 | 0 | 284,293 | 59,397 | 12.396 |
+| 16 KiB frames | 123,677 | 5,588 | 354,555 | 129,659 | 19.865 |
+| 32 KiB frames | 99,496 | 25,997 | 350,783 | 125,887 | 19.693 |
+| 64 KiB frames | 87,274 | 36,609 | 349,173 | 124,277 | 19.714 |
 
 Each frame size did the same 990,263 units of VM execution work as the
-whole-leaf run. Frame loads produced 2,435,775 total bytes, including
+whole-leaf run. Frame loads produced 2,435,757 total bytes, including
 re-expanding frames for the eight visits to the 94,899-byte query loop.
-Source work ranged from 405,573 to 427,116 units. Larger frames reduced
+Source work ranged from 405,573 to 427,098 units. Larger frames reduced
 the encoded weight and the work funded by the witness bytes, increasing
-the annex padding. The 16 KiB frames used 5,386 WU more than
+the annex padding. The 16 KiB frames used 5,382 WU more than
 the 64 KiB frames after funding and one quarter of the frame-cache
 space. [Pricing](../../pricing/README.md)
 
-The same eight-probe encoder produced 75,750 bytes, including the
+The same eight-probe encoder produced 75,748 bytes, including the
 length prefix, when it used one uninterrupted 16 KiB history over the
 same program. That isolates part of the cost of resetting history for
 seeking. The earlier single-candidate encoder produced 98,654 bytes
@@ -213,8 +216,8 @@ for execution and frame refills.
 
 | Frame size | Wide query loop WU | Short loops WU | Fully unrolled WU |
 | --- | ---: | ---: | ---: |
-| 16 KiB | 354,559 | 496,540 | 501,471 |
-| 32 KiB | 350,785 | 456,537 | 455,446 |
+| 16 KiB | 354,555 | 496,540 | 501,471 |
+| 32 KiB | 350,783 | 456,537 | 455,446 |
 | 64 KiB | 349,173 | 434,985 | 435,353 |
 
 The shared body spans 94,899 decoded bytes. At 64 KiB, widening the

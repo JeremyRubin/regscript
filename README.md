@@ -99,6 +99,8 @@ control paths. The signed delegation example uses a depth-zero source. [Depth-ze
 The separate [framed program compression draft](register-script-compression.md)
 proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
 frame refill charge.
+The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
+three-byte body length for loops that need more than 255 body bytes.
 
 ## Measured sizes
 

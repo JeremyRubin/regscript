@@ -59,9 +59,10 @@ either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
 the full vault path and sizes the trigger and withdrawal for hypothetical
 CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 
-**Assembly** is editable. **Bytecode** shows the exact hex that
-the output commits to. Use **Save file** to download either view. Expand **Witness stream** to edit the bytes the
-program reads. **Run script** or Ctrl/Command+Enter executes it in a
+**Assembly** is editable. **Bytecode** shows the exact hex for the
+current assembly. Use **Save file** to download either view. Expand
+**Witness stream** to edit the bytes the program reads. **Run script** or
+Ctrl/Command+Enter executes it in a
 local worker. The results show acceptance, instruction dispatches, hash
 work and the per-input budget. Assembly errors identify the source line.
 
@@ -81,12 +82,14 @@ arrow keys and press **Tab** to insert it. **Escape** dismisses suggestions.
 The [SHA-256 hashlock](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock)
 is a three-instruction example to try first.
 
-**Published transaction** authenticates the selected program and control block
-against the fixture's spent output. Altering the program usually fails
-that commitment check. **Local test output** builds a one-input,
-one-output transaction that commits to the edited program. Its new
-signature digest can require a new signature. The SHA-256 hashlock gives
-a short policy to modify without signing. The curve examples show the
+**Replay example transaction** checks the program against the original
+spent output. You can edit the witness stream in this mode. If an assembly
+edit changes the bytecode, the playground explains why replay stops before
+execution and offers to switch to a **Local test transaction**. In that
+mode the playground builds a one-input, one-output transaction whose spent
+output commits to the edited program. Signatures and checks that depend on
+the original transaction may fail. The SHA-256 hashlock gives a short
+policy to modify without signing. The curve examples show the
 registered secp256k1 and P-521 paths and the generic tariff when loading
 explicit parameters. Finney-384 uses an explicit descriptor with no
 registered ID. The adapter bundles a pinned Noble library for hashes and

@@ -5,6 +5,7 @@ import {createDebugger} from "./debugger.mjs";
 const el = id => document.getElementById(id);
 const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
 const runButton = el("run"), info = el("diagnostic");
+const contextHelp = el("context-help"), useLocal = el("use-local");
 const presets = new Map();
 const scriptPanel = el("script-panel"), delegationPanel = el("delegation-panel");
 const pretty = new Intl.NumberFormat("en-US");
@@ -99,8 +100,10 @@ function validate() {
   let error = "";
   try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value)); }
   catch (e) { program = sourceLineAt = null; error = e.message; }
+  const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B encoded` : "Assembly error";
-  el("bytecode").value = program ? hex(program).match(/.{1,64}/g)?.join("\n") || "" : "";
+  el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
+  updateContext(programHex);
   info.textContent = error; info.hidden = !error;
   source.setAttribute("aria-invalid", String(Boolean(error)));
   let streamError = "";
@@ -114,18 +117,30 @@ function validate() {
   return !runButton.disabled;
 }
 
-function modeHelp() {
-  el("context-help").textContent = context.value === "fixed"
-    ? "Checks the program against the published spent output and computes its transaction digest."
-    : "Builds a local one-input transaction with a new output commitment for this program. Edits can change the digest.";
+function updateContext(programHex) {
+  let help = "";
+  let commitmentChanged = false;
+  if (fixture && context.value === "fixed") {
+    commitmentChanged = programHex !== null && programHex !== fixture.programHex;
+    help = commitmentChanged
+      ? "Your edit changes the bytecode. The example’s spent output commits to the original bytecode, so verification will stop before the script runs."
+      : "The example’s spent output commits to the original bytecode. You can edit the witness stream here, or use a local test transaction to try script changes.";
+  } else if (fixture) {
+    help = "The playground builds a one-input, one-output transaction whose spent output commits to your current bytecode.";
+    if (fixture.context) help += " Example signatures and transaction checks may fail in this context.";
+  }
+  if (contextHelp.textContent !== help) contextHelp.textContent = help;
+  useLocal.hidden = !commitmentChanged;
 }
 
-function edited() {
+function edited({immediate = false} = {}) {
+  clearTimeout(pendingEdit);
   inspector.close();
   cancel();
   resultView("ready", "Ready to run", "Run the edited program to update the result.");
   el("debug-start").disabled = runButton.disabled = true;
-  pendingEdit = setTimeout(validate, 100);
+  if (immediate) validate();
+  else pendingEdit = setTimeout(validate, 100);
 }
 
 function runInput() {
@@ -156,8 +171,8 @@ function run() {
     } else if (r.successMarker) {
       resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
     } else resultView("accepted", "Accepted", context.value === "fixed"
-      ? "The program verified against the published transaction context."
-      : "The program verified against the local test output.", r);
+      ? "The program and witness verified against the example transaction."
+      : "The program and witness verified against the local test transaction.", r);
   };
   current.onerror = event => {
     if (worker !== current) return;
@@ -181,7 +196,7 @@ function loadInputs(draft) {
   context.value = draft?.context ?? (fixture.context ? "fixed" : "local");
   context.disabled = !fixture.context; context.options[0].disabled = !fixture.context;
   source.scrollTop = source.scrollLeft = 0; source.setSelectionRange(0, 0);
-  modeHelp(); editorMark(); editorView(false);
+  editorMark(); editorView(false);
   resultView("ready", "Ready to run", "Run the script to verify the witness.");
   if (validate() && !draft) run();
 }
@@ -195,6 +210,7 @@ async function loadExample(id) {
   }
   const request = ++loading;
   selected = id; fixture = null; example.value = id;
+  updateContext(null);
   clearTimeout(pendingEdit); cancel(); inspector.close(); completion.close();
   el("debug-start").disabled = el("complete").disabled = runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
   info.hidden = true;
@@ -238,9 +254,14 @@ async function loadExample(id) {
   }
 }
 
-source.addEventListener("input", () => { clearTimeout(pendingEdit); editorMark(); edited(); });
-stream.addEventListener("input", () => { clearTimeout(pendingEdit); edited(); });
-context.addEventListener("change", () => { clearTimeout(pendingEdit); modeHelp(); edited(); });
+source.addEventListener("input", () => { editorMark(); edited(); });
+stream.addEventListener("input", () => edited());
+context.addEventListener("change", () => edited({immediate: true}));
+useLocal.onclick = () => {
+  context.value = "local";
+  edited({immediate: true});
+  context.focus();
+};
 source.addEventListener("scroll", syncScroll);
 for (const event of ["keyup", "click", "select"]) source.addEventListener(event, cursor);
 document.addEventListener("keydown", event => {

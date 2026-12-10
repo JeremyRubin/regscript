@@ -83,6 +83,10 @@ path = "../studies/stark/lookback/lz4.h"
 name = "lookbackLZ4Kernels"
 path = "../studies/stark/lookback/lz4_window.h"
 
+[[input_file]]
+name = "wideRepeatHeader"
+path = "../interpreter/widerepeat.h"
+
 [[lean_lib]]
 name = "RegScript"
 
@@ -144,10 +148,11 @@ roots = [
   "RegScript.CSourceStep",
   "RegScript.CSourceVerify",
   "RegScript.CSourceVerifyEqual",
+  "RegScript.CSourceWideRepeat",
   "RegScript.CSourceWorkspaceFinish",
   "RegScript.CSourceWrite",
 ]
-needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader", "wideRepeatHeader"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]

@@ -4,7 +4,7 @@
 
 RegScript verifies the proof and hints from the mined GSR Recursive Stwo
 spend. A wider inline `REPEAT` body and LZ4 compression bring the spend
-to **284,295 WU**, 23.2% below GSR. The last-ordinal replay measured
+to **284,293 WU**, 23.2% below GSR. The previous native timing round measured
 **12.40 ms versus 56.35 ms** for GSR on the same machine.
 GSR uses 37.8% of its allowance, while
 the compressed RegScript spend needs about 3.95 work units per witness
@@ -12,7 +12,7 @@ byte after the fixed credit. The draft funds four units per byte
 plus a 656-unit base credit.
 
 Independently compressed blocks cut the wide-loop decode buffer from
-882,311 to 94,906 bytes. The 64 KiB one-pass build weighs 299,544 WU
+882,309 to 94,904 bytes. The 64 KiB one-pass build weighs 299,542 WU
 and validates in 7.96 ms with one replayable body for the eight queries.
 A two-pass build preserves the draft's whole-program `SUCCESS` scan.
 [Native timing](#native-timing-against-gsr) ·
@@ -24,7 +24,7 @@ decoder needs a wide query body to fit under 400,000 WU in the three
 tested frame sizes. The matched comparison separates that 94,899-byte
 body from the eight-visit count. [Framed REPEAT measurements](lookback/README.md#repeat-body-length-and-visit-count)
 
-## Draft baseline
+## Historical draft baseline
 
 The prototype verifies the proof bundle from the upstream mined Recursive
 Stwo spend. It carries the same 224,896 proof and hint bytes in one
@@ -32,8 +32,8 @@ Register Script stream. The compiler takes the frozen GSR profile as
 input and generates bytecode independently of the proof. The leaf checks
 the original transcript, Merkle paths, arithmetic and delegated
 obligations. The RegScript measurement uses a one-input, one-output,
-depth-zero P2MR transaction and the draft's published instructions and
-tariff. [Frozen GSR profile][profile] · [Mined GSR spend][spend] ·
+depth-zero P2MR transaction and the earlier draft instructions and
+one-unit-per-byte allowance. [Frozen GSR profile][profile] · [Mined GSR spend][spend] ·
 [Register Script draft](../../register-script.md)
 
 | Measurement | GSR | RegScript, 256-byte spill cells | RegScript, 32-byte spill cells |
@@ -93,8 +93,8 @@ The ordinary replay extracts the proof and hint bytes from its checked-in
 the local C interpreter library.
 
 The tables record the work allowance used for each measurement. Current
-replays use a base credit of 656. The 284,295 WU compressed spend still
-costs 1,120,761 work units and now leaves 15,563.
+replays use a base credit of 656. The 284,293 WU compressed spend
+costs 1,120,760 work units and leaves 15,556.
 [Current work schedule](../pricing/README.md)
 
 ```sh
@@ -130,29 +130,28 @@ same order and uses the same 9,491 SHA-256 calls over the complete spend.
 
 The shared query body is 94,899 bytes with 128-byte spill cells. The draft
 `REPEAT` encodes an inline body length in one byte. The local experiment
-uses `0x51` with a CompactSize body length and a separate experimental
+uses `0x51` with a three-byte little-endian body length and a separate experimental
 leaf version, `0xea`. Both use a one-byte inclusive last ordinal and
 the same nesting limit and tariff. Each query executes earlier checks
 before later ones, and every iteration begins with the same read-only
 prefix stack layout.
 The experimental Python and C interpreters are built in a temporary
-tree. [Experimental encoding](wide-repeat.patch)
+tree. [Wide REPEAT draft](../../register-script-widerepeat.md) · [Experimental encoding](wide-repeat.patch)
 
 | Build | Spill cell B | Program B | Transaction WU | Work units used |
 | --- | ---: | ---: | ---: | ---: |
 | Original RegScript port | 256 | 1,604,249 | 1,829,536 | 1,277,879 |
 | Draft VM with read loops | 256 | 1,524,052 | 1,749,339 | 1,111,672 |
 | Draft VM with read loops | 128 | 1,546,106 | 1,771,393 | 983,006 |
-| Experimental VM with read and query loops | 128 | 882,311 | 1,107,598 | 990,263 |
-| Experimental VM with read and query loops | 224 | 870,960 | 1,096,247 | 1,090,299 |
-| Experimental VM with read and query loops | 32 | 931,794 | 1,157,081 | 929,468 |
+| Experimental VM with read and query loops | 128 | 882,309 | 1,107,596 | 990,263 |
+| Experimental VM with read and query loops | 224 | 870,958 | 1,096,245 | 1,090,299 |
+| Experimental VM with read and query loops | 32 | 931,792 | 1,157,079 | 929,468 |
 
 At matched spill widths, the query loop removes 43% of the program
 bytes and adds about 0.7% to execution work. The lightest experimental
-transaction is 2.96× the GSR weight and has 6,141 work units left. The
-128-byte default has 117,528 work units left. A loop pays for the same
-arithmetic and hash executions on every visit, so working within
-standard weight also needs a cheaper execution schedule.
+transaction is 2.96× the GSR weight and has 3,293,825 work units left
+under the current schedule. The 128-byte default has 3,439,265 work
+units left. Compression brings the weight down in the next comparison.
 
 A macro body can become a loop when the compiler can group its uses
 into a common ordered schedule, including any varying inputs. The final
@@ -178,44 +177,39 @@ python3 -B studies/stark/wide_replay.py /path/to/gsr-stark-verifier \
 
 ## A compressed leaf below the GSR weight
 
-The experimental compressed RegScript spend weighs **284,295 WU**. It
-saves **86,092 WU (23.2%)** against the mined GSR transaction with the
+The experimental compressed RegScript spend weighs **284,293 WU**. It
+saves **86,094 WU (23.2%)** against the mined GSR transaction with the
 same 224,896 proof and hint bytes and no annex. It expands to exactly
-the 882,311-byte wide-loop program from the 128-byte spill-cell build.
+the 882,309-byte wide-loop program from the 128-byte spill-cell build.
 The repeated query is still one counted loop. [GSR measurements][cost]
 
 | Measurement | GSR | Compressed RegScript experiment |
 | --- | ---: | ---: |
-| Program carried by the transaction | 144,905 B | 59,010 B |
-| Whole transaction weight | 370,387 WU | 284,295 WU |
-| Validation allowance | 3,703,870,000 varops | 1,136,239 RegScript work units |
-| Metered validation | 1,399,895,948 varops | 1,120,761 RegScript work units |
-| Unused allowance | 2,303,974,052 varops | 15,478 RegScript work units |
+| Program carried by the transaction | 144,905 B | 59,008 B |
+| Whole transaction weight | 370,387 WU | 284,293 WU |
+| Validation allowance | 3,703,870,000 varops | 1,136,316 RegScript work units |
+| Metered validation | 1,399,895,948 varops | 1,120,760 RegScript work units |
+| Unused allowance | 2,303,974,052 varops | 15,556 RegScript work units |
 
 The leaf uses the wide counted-loop encoding, a length-prefixed LZ4
-block and an experimental allowance of `571 + 4 × serialized witness bytes`.
+block and an experimental allowance of `656 + 4 × serialized witness bytes`.
 The P2MR commitment authenticates the encoded program. The decoder
 bounds expansion to 4,000,000 bytes, charges for input and output before
 allocating, and charges each sequence before decoding it. The debit is
 `ceil(encoded bytes/8) + ceil(decoded bytes/8) + sequences`.
-The measured expansion costs 130,498 units and the original execution
+The measured expansion costs 130,497 units and the original execution
 costs 990,263. Back-references copy bytes before the instruction scan. The VM
 executes the decoded program.
 [Experimental decoder](compressed_vm.inc) · [Compressed leaf patch](compressed.patch)
 
-With the draft allowance this exact transaction funds 284,488 units.
-Even a transaction just below the GSR weight funds at most 370,579 units
-with the same one-input, one-output base size. At the measured work
-this means a roughly 67% reduction to stay below the GSR weight with
-the existing allowance. The measured execution has 363,247 dispatches
-and 16,278 SHA-256 compression blocks. Those two charges already total
-379,525 units. Compact encoding alone leaves both charges in place.
-The four-unit allowance is a trial parameter that needs block-level
-validation calibration.
+The adopted schedule funds four units per serialized witness byte plus
+the base credit. This execution dispatches 363,247 instructions and
+performs 16,278 SHA-256 compression blocks.
+[Work schedule and block-scale calibration](../pricing/README.md)
 
 The Python and C experimental interpreters pass the original fixture,
 17 negative cases and the separate 31,605 native intermediate checks.
-The 284,295 WU is a measurement of the serialized fixture against the
+The 284,293 WU is a measurement of the serialized fixture against the
 weight limit. The compressed leaf and allowance are local prototype
 rules.
 
@@ -244,8 +238,8 @@ and the same experimental four-unit allowance per witness byte.
 
 | Decoded control flow | Matches | Spill cell B | Program B carried | Transaction WU | Decode + execute work |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Wide, minimum 2 | LZ4 | 128 | 59,010 | 284,295 | 1,120,761 |
-| Wide, minimum 8 | LZ4 | 128 | 59,029 | 284,314 | 1,117,770 |
+| Wide, minimum 2 | LZ4 | 128 | 59,008 | 284,293 | 1,120,760 |
+| Wide, minimum 8 | LZ4 | 128 | 59,027 | 284,312 | 1,117,769 |
 | Short, minimum 8 | LZ4 | 96 | 139,648 | 364,935 | 1,208,120 |
 | Flat | LZ4 | 96 | 141,159 | 366,446 | 1,213,273 |
 | Short, minimum 8 | Long | 128 | 73,653 | 298,940 | 1,189,714 |
@@ -257,7 +251,7 @@ LZ4's 65,535-byte match window. The long codec reserves an otherwise
 invalid zero distance to introduce a 24-bit back-reference distance.
 The same 4,000,000-byte decoded size cap bounds the new distances.
 The flat version with long matches decodes 1,606,449 bytes and
-finishes with 2,046 work units to spare. Its byte copies execute in
+finishes with 2,131 work units to spare under the current credit. Its byte copies execute in
 the decoder, before the VM sees the linear program.
 
 Requiring eight visits reduces the wide build's ordinary repeat sites
@@ -304,8 +298,8 @@ encoder uses the same greedy match search as the long-match experiment.
 
 | Decoded control flow | Program B carried | Transaction WU | Decode + execute work | Work left |
 | --- | ---: | ---: | ---: | ---: |
-| Wide | 89,992 | 315,279 | 1,129,107 | 131,068 |
-| Flat | 92,202 | 317,489 | 1,202,531 | 66,484 |
+| Wide | 89,990 | 315,277 | 1,129,107 | 131,145 |
+| Flat | 92,202 | 317,489 | 1,202,531 | 66,569 |
 
 The flat spend is 14.3% lighter than the mined GSR spend and costs
 18,172 WU more than the flat long-match experiment. It uses the same
@@ -381,37 +375,38 @@ Both experimental leaves omit `SIGSITE`, whose layout calculation
 can reference the entire program.
 [Streaming decoder](streaming_vm.inc) · [Replay](streaming_replay.py)
 
-All variants ran in the same interleaved batches on the Apple M4 with
-the shared ARM SHA-256 backend. Times are medians per input. The work
-column gives surplus or shortfall under the four-unit allowance.
+The earlier timing round used interleaved batches on an Apple M4
+with the shared ARM SHA-256 backend. The work column reports surplus
+or shortfall under the current four-unit allowance and 656-unit credit.
 
-| Design | Target block KiB | Transaction WU | Peak decode B | Median ms | Work left at four |
+| Design | Target block KiB | Transaction WU | Peak decode B | Prior median ms | Work left at four |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Mined GSR | — | 370,387 | — | 39.059 | — |
-| Whole-leaf LZ4, wide loop | — | 284,295 | 882,311 | 7.960 | 15,478 |
-| Whole-leaf long-match, flat | — | 299,317 | 1,606,449 | 9.177 | 2,046 |
-| One pass, wide loop | 64 | 299,544 | 94,906 | 7.963 | 72,538 |
-| One pass, wide loop | 32 | 313,497 | 94,906 | 7.982 | 124,733 |
-| Two passes, wide loop | 64 | 299,544 | 94,906 | 8.094 | −61,896 |
-| Two passes, wide loop | 24 | 320,338 | 94,906 | 8.180 | 10,756 |
-| One pass, raw wide loop | 64 | 379,729 | 65,536 | 7.940 | 409,999 |
-| One pass, flat | 64 | 408,237 | 65,536 | 9.416 | 399,171 |
+| Whole-leaf LZ4, wide loop | — | 284,293 | 882,309 | 7.960 | 15,556 |
+| Whole-leaf long-match, flat | — | 299,317 | 1,606,449 | 9.177 | 2,131 |
+| One pass, wide loop | 64 | 299,542 | 94,904 | 7.963 | 72,617 |
+| One pass, wide loop | 32 | 313,495 | 94,904 | 7.982 | 124,812 |
+| Two passes, wide loop | 64 | 299,542 | 94,904 | 8.094 | −61,815 |
+| Two passes, wide loop | 24 | 320,336 | 94,904 | 8.180 | 10,837 |
+| One pass, raw wide loop | 64 | 379,727 | 65,536 | 7.940 | 410,076 |
+| One pass, flat | 64 | 408,237 | 65,536 | 9.416 | 399,256 |
 
 At the 64 KiB target, the extra decode for the whole-program scan leaves
-the two-pass build 61,896 work units short at four units per witness
+the two-pass build 61,815 work units short at four units per witness
 byte. A 24 KiB target carries 20,794 WU more and funds both passes at
 that rate. Smaller blocks trade compression for witness-funded work.
 The one-pass build at 32 KiB also grew in weight, and the indivisible
-query loop kept the peak buffer at 94,906 bytes.
+query loop kept the peak buffer at 94,904 bytes.
 
 Keeping the wide loop raw reduces peak decode storage to 65,536 bytes
-and increases weight to 379,729 WU. Making the program flat with 64 KiB
+and increases weight to 379,727 WU. Making the program flat with 64 KiB
 blocks weighs 408,237 WU. The copies between distant query bodies that
 benefited the earlier flat long-match codec are unavailable across
 these block boundaries.
 
-Both Python and C pass the original proof and the 31,605 separate
-intermediate checks for every streaming build. Negative cases cover
+Both Python and C pass the original proof for every streaming build.
+The earlier streaming run also passed the 31,605 intermediate checks.
+Negative cases cover
 split instructions, malformed framing, and the one-pass `SUCCESS`
 rule. The streaming runs use five work units per witness byte so the
 same allowance admits every variant.
@@ -427,7 +422,7 @@ python3 -B studies/stark/native_bench.py \
 
 ## Native timing against GSR
 
-The saved spends were timed on one Apple M4 using the GSR interpreter
+The earlier CompactSize-body spends were timed on one Apple M4 using the GSR interpreter
 at the mined revision `d2799052604eb138c5a79acf88514a0c8b07f4ef`
 and the C RegScript prototype. Both used Core's ARM SHA-256 backend.
 The timed section starts from a parsed transaction and includes

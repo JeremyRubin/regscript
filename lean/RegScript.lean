@@ -39,3 +39,4 @@ import RegScript.LZ4Incremental
 import RegScript.LZ4Snapshots
 import RegScript.CSourceLZ4
 import RegScript.CSourceLZ4Pull
+import RegScript.CSourceWideRepeat
