@@ -11,7 +11,9 @@ private abbrev ExperimentalSources :=
   (String × String × String × (String × String × String)) ×
     (String × String) × (String × String × String) × (String × String × String) × (String × String)
 
-private def indexSources (file : String) : IO ExperimentalSources := do
+/-- Prepare the same patched tree used by the replay, then expose its
+translation units to a source check. -/
+def withExperimentalInterpreter (file : String) (use : System.FilePath → IO α) : IO α := do
   let root := (← IO.FS.realPath file).parent.get!.parent.get!.parent.get!
   let study := root / "studies" / "stark"
   IO.FS.withTempDir fun staged => do
@@ -24,9 +26,13 @@ private def indexSources (file : String) : IO ExperimentalSources := do
     }
     unless process.exitCode == 0 do
       throw <| IO.userError s!"Experimental verifier staging failed: {process.stderr}"
-    let unit := (staged / "interpreter" / "verify.c").toString
+    use (staged / "interpreter")
+
+private def indexSources (file : String) : IO ExperimentalSources :=
+  withExperimentalInterpreter file fun interpreter => do
+    let unit := (interpreter / "verify.c").toString
     let read name := clangDefinition name file unit #["-D_FORTIFY_SOURCE=0"]
-    let memory := (staged / "interpreter" / "memory.c").toString
+    let memory := (interpreter / "memory.c").toString
     let readMemory name := clangDefinition name file memory #["-D_FORTIFY_SOURCE=0"]
     return ((← read "lookback_u32", ← read "lookback_index", ← read "lookback_load",
       (← read "lookback_debit", ← read "debit", ← read "units")),

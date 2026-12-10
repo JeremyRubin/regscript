@@ -266,15 +266,19 @@ later refill can afford it. For a given trace of frame requests and VM
 charges, the meter proof accounts for hits, evictions and rewinds.
 Given the decoded frames, the reader proof equates a bounded read with
 the corresponding contiguous program slice and derives its meter events
-for structural scans and execution. The pass model proves that finishing
-the unvisited layout suffix is equivalent to a full ordered sweep. Its
-receipt theorem uses a supplied walker trace. Replay tests exercise
-the cache and walker together, including malformed-frame cases.
+for structural scans and execution. The structural proof covers the
+patched scanner's opcode classification, read limits, nesting guards
+and termination. In the source model, a successful structural scan
+has the work and cache effects of one ordered frame sweep, including
+the final layout suffix. The receipt theorem takes the execution trace
+as an input. Replay tests exercise the cache and walker together,
+including malformed frames.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
 [Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
 [Refill tariff and trace meter proofs](lean/RegScript/LookbackMeter.lean) ·
 [Metered reader and operand trace](lean/RegScript/CSourceLookbackSchedule.lean) ·
+[Structural scanner and frame sweep](lean/RegScript/CSourceLookbackScan.lean) ·
 [Layout and receipt projection](lean/RegScript/CSourceLookbackPasses.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
