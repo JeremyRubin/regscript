@@ -274,7 +274,8 @@ of the layout `SIGSITE` charge covers operand reads, the decoded-length
 debit, and the ordered sweep through the final frame. The framed loop
 proof accounts for header and body-length charges and carries the cache
 and meter through every ordinal of a supplied body. The IF proof covers
-the CompactSize operands and entry into the selected range. The
+the CompactSize operands and entry into the selected range. The `CONST`
+proof covers materializing a literal after paying its decoded size. The
 `LOADCURVE` proof covers copying the descriptor to a machine-owned
 buffer and passing its bytes to a provider that satisfies the base
 contract. The execution bound uses the dispatch debit and nonempty loop
@@ -294,6 +295,7 @@ including malformed frames.
 [Signature-site meter](lean/RegScript/CSourceLookbackSigSite.lean) ·
 [Metered loop and visits](lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
 [Branch entry](lean/RegScript/CSourceLookbackIf.lean) ·
+[Literal reads and charges](lean/RegScript/CSourceLookbackConst.lean) ·
 [Curve descriptor](lean/RegScript/CSourceLookbackCurve.lean) ·
 [Execution bound](lean/RegScript/CSourceLookbackExecution.lean) ·
 [Framed admission and receipt](lean/RegScript/CSourceLookbackAdmission.lean) ·
