@@ -16,6 +16,10 @@ with deployed tapscript's double-hash opcode. Whether any register
 workload takes longer than the slowest deployed tapscript workload on
 the same hardware remains unmeasured.
 
+The separate pricing trial tests a four-unit allowance per witness byte,
+a weight-backed base credit and revised curve and RIPEMD-160 charges.
+[Pricing trial and block-scale measurements](studies/pricing/README.md)
+
 ## Worst case against deployed tapscript
 
 Each column gives a whole 4,000,000-WU block to arbitrary programs of

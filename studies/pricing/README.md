@@ -1,0 +1,115 @@
+# Register Script work pricing trial
+
+Fund each executing input with four work units per serialized witness byte
+and a base credit of 656. Reprice Schnorr verification and RIPEMD-160 at
+that funding rate. Keep the existing explicit curve load and SHA-256
+charges. The candidate changes both the Python and native meters in an
+isolated build. [Candidate patch](candidate.patch) · [Replay](replay.py)
+
+## Funding and charges
+
+Each RegScript input carries at least 41 base bytes (164 WU) in its
+outpoint, empty scriptSig length and sequence. If its serialized witness
+is `W` bytes, the credit `656 + 4W = 4(164 + W)` is backed by the weight
+of that input. The sum of the allowances for any subset of inputs in a
+4,000,000 WU block is at most 16,000,000 work units. Spend framing, outputs
+and other block contents tighten the bound. It holds with mixed input
+types and counts annex padding at its actual weight.
+[Existing block accounting](../../validation-dos-audit.md#where-the-register-bound-comes-from)
+
+| Operation | Draft charge | Trial charge |
+| --- | ---: | ---: |
+| Named secp256k1 signature | 51 | 200 |
+| Named or initial P-521 signature | 769 | 3,000 |
+| Explicit signature, width `w` bytes | `1 + (10w + 4)k²` | `max(1 + (10w + 4)k², 200 + w(50 + 4l²))` |
+| Explicit curve load | `1 + ceil(descriptor bytes/8) + 4k²` | Same |
+| RIPEMD-160 | `2 + R` | `2 + R + ceil(R/4)` |
+| HASH160 | Existing charge | Existing charge plus 1 |
+
+The table includes dispatch. `k = ceil(w/8)`, `l = ceil(w/4)` and `R`
+counts padded 64-byte RIPEMD-160 blocks. The explicit signature charge
+accounts for the number of 32-bit limbs in a product and the number of
+scalar bits in the verification. The named charges alone cap a block at
+80,000 secp256k1 checks or 5,333 P-521 checks before other debits.
+[Curve rules](../../register-curves.md) · [Fixed-capacity arithmetic](../../interpreter/explicit_curve.c)
+
+## Block-scale measurements
+
+Feeding nearly 16 million units to the draft tariffs and their previous
+curve backend took 4.87 s for named secp256k1, 4.78 s for named P-521 and
+9.47 s for 8-byte explicit signatures on an Apple M4. Funding at four
+units per witness byte needs to ship together with the new signature
+tariffs.
+
+The fixed-capacity backend removed the OpenSSL setup cost for explicit
+loads. At 5 bytes the load fell from 3.08 to 0.13 µs and at 8 bytes from
+3.30 to 0.11 µs. Across all 66 widths the largest observed load time per
+charged unit was about 14.5 ns, leaving room under the existing charge.
+An 8-byte signature check fell from 58 to 21 µs. The 32-byte check rose
+from 0.18 to 0.79 ms and the 66-byte check from 1.05 to 5.30 ms. Those
+wider checks drive the new explicit signature charge. The arithmetic
+accepts explicit descriptors under the same residue-ring rules, including
+odd composite moduli. [Proof and extraction scope](../../lean/README.md#fixed-width-curve-extraction)
+
+The following workloads each use a 3,998,000-byte witness with a
+preauthenticated leaf. They spend about 15.8 million units on repeated
+instructions. The timer runs the native VM with a preallocated workspace
+and reports medians of three runs. The build uses Apple Clang 16, OpenSSL
+3.6.2 and libsecp256k1 0.6.0.
+
+| Repeated operation | Calls | Median |
+| --- | ---: | ---: |
+| Named secp256k1 check | 79,163 | 1.223 s |
+| Initial P-521 check | 5,277 | 1.228 s |
+| Explicit 8-byte check | 21,748 | 0.468 s |
+| Explicit 32-byte check | 1,584 | 1.181 s |
+| Explicit 48-byte check | 523 | 1.143 s |
+| Explicit 66-byte check | 198 | 0.963 s |
+| Explicit 8-byte load | 1,319,394 | 0.156 s |
+| RIPEMD-160 on 520 bytes | 1,130,904 | 1.178 s |
+| HASH160 on 520 bytes | 1,130,904 | 0.345 s |
+| SHA-256 on an empty value | 7,916,364 | 0.259 s |
+
+The same Apple M4 took 1.71 s for a near-full-block deployed tapscript
+RIPEMD-160 workload and 1.23 s for 80,000 libsecp256k1 verifications in
+Bitcoin Core. Those are calibration workloads. GSR funds 10,000 varops
+per eligible WU under its own tariff, giving a nominal ceiling of 40
+billion varops. The Stwo timing comparison measures a particular proof.
+Establishing a validation envelope requires mixed and late-reject
+workloads, compressed decoding, commitment and sighash processing, and
+measurements on x86 and slower ARM cores.
+[Tapscript calibration](../../validation-dos-audit.md#worst-case-against-deployed-tapscript) · [GSR comparison](../stark/README.md#native-timing-against-gsr)
+
+## Signed spends and Stwo
+
+| Signed spend | Draft weight | Trial weight | Trial work |
+| --- | ---: | ---: | ---: |
+| Named secp256k1 | 530 WU | 530 WU | 235 |
+| Initial P-521 | 628 WU | 974 WU | 3,039 |
+| Named P-521 | 632 WU | 974 WU | 3,040 |
+| Explicit secp256k1 | 5,116 WU | 2,743 WU | 10,116 |
+| Explicit Finney-384 | 17,450 WU | 7,831 WU | 30,466 |
+| Explicit P-521 | 54,006 WU | 20,267 WU | 80,210 |
+
+The default P-521 fixture grows from 250 to 596 serialized witness bytes,
+including a 343-byte annex. Keeping that exact spend annex-free with a
+larger global credit would require 2,039 units per input. Under the same
+weight bound, that change would raise the aggregate ceiling to about
+48.73 million units. The trial keeps the 656-unit credit and has the
+P-521 spender fund the extra work. [Draft signed receipts](../custom-curve/README.md#signed-spends)
+
+The compressed Stwo proof still verifies at 284,295 WU with 1,120,761
+units spent and 15,563 left. The 370,387 WU GSR transaction uses the same
+224,896 unframed proof and hint bytes. Subtracting that shared payload
+leaves 59,399 WU of overhead for RegScript and 145,491 WU for GSR. The
+trial matches the 31,605 upstream trace checks and rejects all 17 negative
+cases in Python and C.
+[Compressed Stwo fixture](../stark/README.md#a-compressed-leaf-below-the-gsr-weight)
+
+From the repository root, replay the six signed transactions and check
+the hash charges at padding boundaries. With `--bench`, also run the
+native block-scale workloads above.
+
+```sh
+python3 -B studies/pricing/replay.py --bench
+```
