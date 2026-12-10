@@ -26,7 +26,7 @@ def compare(upstream, library, out, diagnostic):
     from fips205_spend import make_p2mr_transaction
     from inline_repeat import compact_size
     from query_loop import compile_query_loop
-    from register_fips205 import emit, static_repeat
+    from register_fips205 import ITERATION, emit, static_repeat
     from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, _scan_success, policy_const, policy_if, policy_op
     from register_vm import register_witness_for_work
     from replay import ROOTS, altered_streams, upstream_fixture
@@ -99,12 +99,12 @@ def compare(upstream, library, out, diagnostic):
                 raise ValueError("lookback workspace error")
             return (result.report(), stats) if valid else None
 
-        def funded(program, stream):
+        def funded(program, stream, probe_annex=PROBE_ANNEX):
             tx = spend_for(program, LOOKBACK_LEAF)
             natural = execute(program, stream)
             if natural is not None:
                 return tx, *natural
-            probe = execute(program, stream, PROBE_ANNEX)
+            probe = execute(program, stream, probe_annex)
             if probe is None:
                 raise ValueError("lookback verifier failed with a funded budget")
             annex = funding_annex([stream, program, tx.control_block], register_witness_for_work(probe[0].budget_spent))
@@ -127,6 +127,26 @@ def compare(upstream, library, out, diagnostic):
 
         def eq_literal(reg, value):
             return emit(Op.VERIFY_EQUAL, reg, 0xff, len(value), *value)
+
+        def execution_counters(result, expansion):
+            return (result.budget_spent - expansion, result.decoded_positions, result.hash_calls,
+                    result.hash_compression_blocks)
+
+        def whole_counters(code, stream):
+            whole = pack(code)
+            tx = spend_for(whole, STACK_LEAF_VERSION, PROBE_ANNEX)
+            result = vm.execute(whole, [stream], tx.control_block, sighash_context=tx.context,
+                                annex=PROBE_ANNEX)
+            _, expansion = unpack(whole, result.budget_spent)
+            return execution_counters(result, expansion)
+
+        def compare_control(label, code, stream):
+            expected = whole_counters(code, stream)
+            for shift in BLOCK_SHIFTS:
+                value = execute(frame(code, shift), stream, PROBE_ANNEX)
+                if value is None or execution_counters(value[0], value[1].work) != expected:
+                    raise ValueError(f"{label} disagreed with the flat verifier at shift {shift}")
+            return expected[1]
 
         move = policy_op(PolicyOp.MOVE, 0, 0x20)
         prefix = move * 5461  # The next instruction starts one byte before a frame boundary.
@@ -160,13 +180,69 @@ def compare(upstream, library, out, diagnostic):
         if marker.decoded_positions:
             raise ValueError("the structural pass allowed execution before SUCCESS")
         verified("SUCCESS in a zero-count body", static_repeat(0, b"\xf0"))
+        verified("SUCCESS in an unselected IF arm", prefix + policy_if(0x11, failure, b"\xf0"))
         verified("four-million-byte stream", b"\xf0" + bytes(3_999_999))
         rejected("over decoded cap", struct.pack("<IB", 4_000_001, 14))
         rejected("truncated frame after SUCCESS", frame(b"\xf0" + bytes(16384), 14)[:-1])
         rejected("invalid compressed frame after SUCCESS",
                  frame(b"\xf0" + bytes(16384), 14)[:-5] + struct.pack("<I", 1) + b"\x10")
         rejected("truncated instruction", frame(prefix + b"\xc0", 14))
+        rejected("operand crosses an IF arm's end", frame(prefix + policy_if(0x11, b"\xc0", move), 14))
         rejected("truncated wide body length", frame(prefix + b"\x51\x02\xfd\x01", 14))
+
+        # Many sequential controls should reuse the same bounded stack.
+        checked_read = read + eq_literal(1, b"x")
+        take_true = policy_if(0x11, checked_read, failure) + static_repeat(2, checked_read)
+        take_false = policy_if(0x20, failure, checked_read) + static_repeat(2, checked_read)
+        sequential = compare_control("10,000 IFs and 10,000 REPEATs",
+                                     (take_true + take_false) * 5_000, b"x" * 30_000)
+
+        # At maximum nesting, check the current ordinal before and after
+        # every inner loop and select both kinds of IF arm.
+        frame_end = 1 << max(BLOCK_SHIFTS)
+        ordinal = read + emit(Op.VERIFY_EQUAL, 1, ITERATION)
+        nested, nested_stream = move * 6_000, b""
+        for _ in range(16):
+            nested = policy_if(0x11, policy_if(0x20, failure, nested), failure)
+        extra_if = policy_if(0x11, nested, failure)
+        for _ in range(4):
+            nested = ordinal + nested + ordinal
+            nested = wide(2, len(nested)) + nested
+            nested_stream = b"".join(bytes([i]) + nested_stream + bytes([i]) for i in range(2))
+        max_depth = compare_control("32 IFs inside 4 wide REPEATs",
+                                    move * ((frame_end - 1) // len(move)) + nested, nested_stream)
+        exhausted = move
+        for _ in range(4):
+            exhausted = static_repeat(255, exhausted)
+        for shift in BLOCK_SHIFTS:
+            rejected("33 nested IFs", frame(extra_if, shift))
+            rejected("5 nested REPEATs", frame(wide(2, len(nested)) + nested, shift), nested_stream * 2)
+            rejected("nested REPEAT exceeds budget", frame(exhausted, shift))
+
+        # Place a six-byte body across a boundary common to all three
+        # frame sizes to measure repeated evictions on one program.
+        def padding(length):
+            # Two- and three-byte instructions let us hit the exact offset.
+            pairs = emit(Op.VERIFY_EQUAL, 0, 0x20) * ((2 * length) % 3)
+            return move * ((length - len(pairs)) // len(move)) + pairs
+
+        boundary_code = padding(frame_end - 6) + static_repeat(255, move, move) + padding(frame_end - 3)
+        boundary_expected = whole_counters(boundary_code, b"")
+        boundary_annex = b"\x50" + bytes(1_310_719)
+        boundary_results = []
+        for shift in BLOCK_SHIFTS:
+            tx, result, stats = funded(frame(boundary_code, shift), b"", boundary_annex)
+            frame_size = 1 << shift
+            expected_decodes = 2 * (len(boundary_code) // frame_size) + 2 * 254
+            if execution_counters(result, stats.work) != boundary_expected:
+                raise ValueError(f"boundary REPEAT disagreed with the flat verifier at shift {shift}")
+            if stats.decodes != expected_decodes or stats.decoded_bytes != expected_decodes * frame_size:
+                raise ValueError(f"boundary REPEAT at shift {shift} got {stats.decodes} decodes of "
+                                 f"{stats.decoded_bytes} bytes, expected {expected_decodes} of "
+                                 f"{expected_decodes * frame_size}")
+            boundary_results.append({"frame_bytes": frame_size, "frame_decodes": stats.decodes,
+                                     "decoded_on_frame_loads": stats.decoded_bytes, "source_work": stats.work,
+                                     "annex_bytes": len(tx.context.annex or b"")})
 
         profile, chunks, baseline = upstream_fixture(upstream)
         stream = b"".join(chunks)
@@ -201,7 +277,9 @@ def compare(upstream, library, out, diagnostic):
                                                            **whole_report}, indent=2) + "\n")
         continuous = encode(lib.rs_lz4_encode, program, len(program) + len(program) // 255 + 16)
         report = {"whole_lz": whole_report, "whole_16k_program_bytes": len(continuous) + 4,
-                  "decoded_bytes": len(program), "wide_loop": loops, "variants": {}}
+                  "decoded_bytes": len(program), "wide_loop": loops, "variants": {},
+                  "control_flow": {"sequential_positions": sequential, "max_depth_positions": max_depth,
+                                   "boundary_repeat": boundary_results}}
         for shift in BLOCK_SHIFTS:
             samples = []
             for _ in range(5):
@@ -211,9 +289,7 @@ def compare(upstream, library, out, diagnostic):
             unfunded_tx = spend_for(encoded, LOOKBACK_LEAF)
             natural = serialize_witness([stream, encoded, unfunded_tx.control_block])
             tx, result, stats = funded(encoded, stream)
-            if (result.budget_spent - stats.work, result.decoded_positions, result.hash_calls,
-                result.hash_compression_blocks) != (execution_work, expected.decoded_positions,
-                                                     hashes, expected.hash_compression_blocks):
+            if execution_counters(result, stats.work) != execution_counters(expected, expansion):
                 raise ValueError("lookback execution counters differ from the Python and C reference")
             name = ("lookback_small", "lookback_medium", "lookback_large")[shift - min(BLOCK_SHIFTS)]
             directory, numbers = save(name, tx, encoded, result)

@@ -69,6 +69,41 @@ cache. The convenience wrapper used in the timing run reserves 64 KiB
 on the stack and selects how much of it to use from the leaf header.
 [Caller-owned cache API](lookback.h)
 
+## Branch and loop stress tests
+
+The walker caps simultaneous nesting at 32 IFs and four REPEATs. The
+number of sequential controls needs no extra stack space. A control
+entry keeps offsets into the decoded program, and its active range
+bounds operand reads. A REPEAT back edge consumes one remaining visit.
+Each executed instruction and compressed frame refill is metered, so
+even four loops of 255 iterations stop when they run out of work.
+
+All three frame sizes matched the flat Python and C verifiers for
+10,000 sequential IFs and 10,000 REPEATs, and for 32 nested IFs inside
+four wide REPEATs. The latter test checks that each inner loop restores
+its parent's ordinal. The replay also rejects one more level of either
+control, a branch-local operand reaching past its arm and an
+underfunded four-deep loop.
+
+A six-byte body with 255 visits was placed on a boundary shared by all
+three frame sizes. Each visit accessed both adjacent frames. The same
+program and execution counters produced different decoding costs with
+one resident frame.
+
+| Frame size | Frame decodes | Decoded bytes | Source work |
+| --- | ---: | ---: | ---: |
+| 16 KiB | 524 | 8,585,216 | 1,079,704 |
+| 32 KiB | 516 | 16,908,288 | 2,124,116 |
+| 64 KiB | 512 | 33,554,432 | 4,212,994 |
+
+64 KiB of scratch per verifier can hold four 16 KiB frames and keep both
+sides of this boundary resident. That cache layout has yet to be tested.
+The wire frame size and the consensus debit schedule can be specified
+independently of the memory a verifier uses. A proof of the frame
+reader would need to establish that it returns the same bytes within
+the same scope boundaries as the flat reader and charges each refill
+according to the specified debit schedule.
+
 ## Stwo results
 
 All rows carry the same 224,896 unframed proof and hint bytes. Overhead
