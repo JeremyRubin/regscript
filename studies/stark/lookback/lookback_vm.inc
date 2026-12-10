@@ -35,7 +35,7 @@ static bool lookback_index(RsCodeSource *code, size_t capacity)
     code->shift = code->input.data[4];
     if (code->length > RS_LZ4_PROGRAM_LIMIT || code->shift < RS_LOOKBACK_MIN_SHIFT ||
         code->shift > RS_LOOKBACK_MAX_SHIFT) return false;
-    const uint32_t bytes = UINT32_C(1) << code->shift;
+    const uint32_t bytes = 1U << code->shift;
     if (!code->cache || capacity < bytes) return false;
     code->frames = (code->length + bytes - 1) >> code->shift;
     size_t pos = 5;

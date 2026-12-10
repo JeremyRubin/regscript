@@ -34,8 +34,10 @@ jobs:
           } > "$RUNNER_TEMP/proof-tools"
           git ls-files --stage --full-name -- '*.lean' lean-toolchain \
             lakefile.toml lake-manifest.json '../interpreter/*.c' \
-            '../interpreter/*.h' '../studies/stark/lookback/lz4.c' \
-            '../studies/stark/lookback/lz4*.h' ../.github/workflows/pages.yml > "$RUNNER_TEMP/proof-sources"
+            '../interpreter/*.h' ../interpreter/Makefile '../studies/stark/lookback/*' \
+            '../studies/stark/*.patch' ../studies/stark/compressed_vm.inc \
+            ../studies/stark/wide_replay.py ../demo/register_vm.py \
+            ../.github/workflows/pages.yml > "$RUNNER_TEMP/proof-sources"
           # Hash what the source importer sees, including libc and crypto headers.
           pkg-config --cflags libcrypto libsecp256k1 > "$RUNNER_TEMP/curve-flags"
           pkg-config --cflags libcrypto > "$RUNNER_TEMP/hash-flags"

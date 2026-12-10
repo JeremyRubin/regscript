@@ -252,9 +252,14 @@ every schedule of positive pull limits. The proof checks termination,
 output or rejection, and that match copies read initialized history.
 Lean checks that the full C function bodies printed by Clang match the
 source definitions used in the proof.
-Envelope traversal, cache refills, and integration with the VM are
-exercised by the experimental replay and its malformed-frame cases.
+The source-linked index model checks the offset array bound, the exact
+payload slices and one unit of work per indexed frame. It connects an
+indexed payload to the block decoder refinement. A split-copy lemma
+checks the returned bytes when both decoded spans are available.
+The replay exercises cache refills and integration with the VM,
+including malformed-frame cases.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
+[Frame index and split-copy proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
 ## Copyright

@@ -8,6 +8,10 @@ name = "verifierC"
 path = "../interpreter/verify.c"
 
 [[input_file]]
+name = "verifierMakefile"
+path = "../interpreter/Makefile"
+
+[[input_file]]
 name = "vmMemoryC"
 path = "../interpreter/memory.c"
 
@@ -84,6 +88,38 @@ name = "lookbackLZ4Kernels"
 path = "../studies/stark/lookback/lz4_window.h"
 
 [[input_file]]
+name = "lookbackWalker"
+path = "../studies/stark/lookback/lookback_vm.inc"
+
+[[input_file]]
+name = "lookbackHeader"
+path = "../studies/stark/lookback/lookback.h"
+
+[[input_file]]
+name = "lookbackPatch"
+path = "../studies/stark/lookback/lookback.patch"
+
+[[input_file]]
+name = "wideRepeatPatch"
+path = "../studies/stark/wide-repeat.patch"
+
+[[input_file]]
+name = "compressedPatch"
+path = "../studies/stark/compressed.patch"
+
+[[input_file]]
+name = "compressedWalker"
+path = "../studies/stark/compressed_vm.inc"
+
+[[input_file]]
+name = "experimentalStaging"
+path = "../studies/stark/wide_replay.py"
+
+[[input_file]]
+name = "referenceWalker"
+path = "../demo/register_vm.py"
+
+[[input_file]]
 name = "wideRepeatHeader"
 path = "../interpreter/widerepeat.h"
 
@@ -92,8 +128,11 @@ name = "RegScript"
 
 [[lean_lib]]
 name = "RegScriptLookback"
-roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull"]
-needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader"]
+roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull", "RegScript.CSourceLookbackIndex"]
+needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader",
+  "lookbackWalker", "lookbackHeader", "lookbackPatch", "wideRepeatPatch", "compressedPatch",
+  "compressedWalker", "experimentalStaging", "referenceWalker", "verifierC", "vmMemoryC",
+  "vmInternalHeader", "policyC", "policyHeader", "wideRepeatHeader", "verifierMakefile"]
 
 # These modules quote Clang declarations from the production sources.
 [[lean_lib]]
