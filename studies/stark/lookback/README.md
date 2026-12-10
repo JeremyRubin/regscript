@@ -69,6 +69,38 @@ cache. The convenience wrapper used in the timing run reserves 64 KiB
 on the stack and selects how much of it to use from the leaf header.
 [Caller-owned cache API](lookback.h)
 
+## Small leaves
+
+The native verifier accepted all these spends without an annex. Each
+column gives transmitted program bytes and the extra work charged by
+the encoding. The SLH-DSA-SHA2-128s variants use the published 199-byte
+template with the same test key, signed separately for each encoding.
+The replay subtracts the work that varies with the signature.
+
+| Leaf | Raw bytes / extra work | Whole LZ4 bytes / extra work | Framed LZ4 bytes / extra work |
+| --- | ---: | ---: | ---: |
+| SLH-DSA-SHA2-128s | 199 / 0 | 205 / 53 | 208 / 1 |
+| One VERIFY | 3 / 0 | 8 / 3 | 12 / 1 |
+| Six VERIFYs | 18 / 0 | 16 / 7 | 21 / 8 |
+| 32 VERIFYs | 96 / 0 | 17 / 17 | 22 / 17 |
+
+Each byte difference here is also the transaction weight difference.
+The SLH-DSA spend weighed 8,468 WU raw, 8,474 WU with whole LZ4 and
+8,477 WU with framed LZ4. Framing used a raw record for SLH-DSA and the
+single VERIFY, adding nine bytes of headers and one unit of index work
+in each case. For six VERIFYs the compressed payload shrank from 18 to
+12 bytes, but the framed leaf still grew by three bytes.
+
+Compression can use a distinct leaf version as an opt-in. That uses
+the existing version field in the control block, so raw programs need
+no extra marker. A format with one version could define a leading marker
+and recognize it before any instruction or `SUCCESS` scan. Wallets can
+choose the lightest fully funded encoding before committing to the
+leaf. A shorter witness also reduces the available work budget.
+
+`python3 -B studies/stark/compression_tradeoff.py` runs the comparison.
+[Published SLH-DSA layout](../../../slh-dsa-sha2-128s-script.md)
+
 ## Branch and loop stress tests
 
 The walker caps simultaneous nesting at 32 IFs and four REPEATs. The
