@@ -50,5 +50,6 @@ import RegScript.CSourceLookbackIf
 import RegScript.CSourceLookbackExecution
 import RegScript.CSourceLookbackCurve
 import RegScript.CSourceLookbackAdmission
+import RegScript.CSourceLookbackImage
 import RegScript.CSourceLookbackRepeatEntry
 import RegScript.CSourceWideRepeat

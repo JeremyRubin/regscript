@@ -279,9 +279,12 @@ the CompactSize operands and entry into the selected range. The
 buffer and passing its bytes to a provider that satisfies the base
 contract. The execution bound uses the dispatch debit and nonempty loop
 bodies to account for range exits and back edges. The receipt proof
-connects witness admission and the index debit to the structural sweep.
-It takes execution as an input when the scan completes normally. Replay
-tests exercise the cache and walker together, including malformed frames.
+connects witness admission, the index debit, and a logical decoded view
+built from the original frame payloads. A missing frame prevents the
+structural sweep from completing, including after a `SUCCESS` marker.
+When the scan completes normally, the receipt proof takes execution as
+an input. Replay tests exercise the cache and walker together,
+including malformed frames.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
 [Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
@@ -294,6 +297,7 @@ tests exercise the cache and walker together, including malformed frames.
 [Curve descriptor](lean/RegScript/CSourceLookbackCurve.lean) ·
 [Execution bound](lean/RegScript/CSourceLookbackExecution.lean) ·
 [Framed admission and receipt](lean/RegScript/CSourceLookbackAdmission.lean) ·
+[Frame images and marker receipt](lean/RegScript/CSourceLookbackImage.lean) ·
 [Layout and receipt projection](lean/RegScript/CSourceLookbackPasses.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
