@@ -48,12 +48,13 @@ separate nonce domain for fixture signing.
 The ID 0 backend uses libsecp256k1 x-only parsing and Schnorr signature
 verification. ID 1 lifts the public x coordinate by exponentiation,
 checks that squaring recovers the curve equation, and uses the OpenSSL
-named P-521 group for joint multiplication. Explicit parameters use bounded
-modular exponentiation and the specified Jacobian formulas, including
-for a literal copy of a registered curve. The replay compares each signed
-result against the Python VM. [Native verifier](../../interpreter/native_curve.c) · [Conformance cases](../../demo/curves/check_native_cases.py)
+named P-521 group for joint multiplication. Explicit parameters use a
+fixed-capacity implementation of modular exponentiation, inversion and
+the specified Jacobian formulas, including for a literal copy of a
+registered curve. The replay compares each signed result against the Python
+VM. [Native verifier](../../interpreter/native_curve.c) · [Explicit arithmetic](../../interpreter/explicit_curve.c) · [Conformance cases](../../demo/curves/check_native_cases.py)
 
-Before extraction into the C interpreter backend, the timing harness used
+In the earlier OpenSSL experiment, the timing harness used
 OpenSSL’s compressed-point decoder for P-521. On an Apple M4 with Clang
 21, libsecp256k1 0.6.0 and OpenSSL 3.6.2,
 the named secp256k1 check took 15.6 µs and the named P-521 check
@@ -113,7 +114,10 @@ compares native and Python results on arithmetic and signature vectors.
 Pass `--time` to the replay to measure verification on the signed fixtures.
 
 ```sh
-cc -std=c11 -O3 curves/equation.c ../interpreter/native_curve.c $(pkg-config --cflags --libs libcrypto libsecp256k1) -o /tmp/custom-schnorr
+cc -std=c11 -O3 curves/equation.c ../interpreter/native_curve.c \
+  ../interpreter/explicit_curve.c ../interpreter/sha256.c \
+  ../interpreter/generated/curve_kernels.c \
+  $(pkg-config --cflags --libs libcrypto libsecp256k1) -o /tmp/custom-schnorr
 python3 -B -m curves.native_replay /tmp/custom-schnorr
 python3 -B -m curves.check_native_cases /tmp/custom-schnorr
 ```

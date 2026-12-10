@@ -1,6 +1,8 @@
 #include "../curve_kernels.h"
 
 #ifndef REGSCRIPT_CURVE_ABI_ONLY
+#include "../explicit_curve.h"
+#include "../generated/curve_limb.h"
 #include "../native_curve.h"
 
 #include <assert.h>
@@ -100,6 +102,24 @@ static void p521_limbs(const uint64_t words[9], const BIGNUM *p)
 
 int main(void)
 {
+    assert(regscript_limb_mul_add(UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX) == UINT64_MAX);
+    assert(regscript_limb_sub(0, UINT32_MAX, 1) == 0);
+    assert(regscript_limb_sub(0, 0, 0) == (UINT64_C(1) << 32));
+    assert(regscript_limb_cancel(UINT32_MAX, UINT32_MAX) == 1);
+    for (unsigned w = 1; w <= RS_CURVE_MAX_BYTES; ++w) {
+        uint8_t wire[1 + 6 * RS_CURVE_MAX_BYTES] = {w};
+        memset(wire + 1, 0xff, w);  /* Exercise the full radix and composite moduli. */
+        wire[3*w] = 1;
+        wire[5*w] = 1;
+        wire[6*w] = 2;
+        RsSpan descriptor = {wire, 1 + 6*w};
+        assert(rs_explicit_domain(descriptor));
+        assert(rs_native_domain(NULL, descriptor));
+        assert(!rs_native_domain(NULL, (RsSpan){wire, descriptor.len - 1}));
+        wire[3*w] = 2;
+        assert(!rs_explicit_domain(descriptor));
+        assert(!rs_native_domain(NULL, descriptor));
+    }
     BN_CTX *ctx = BN_CTX_new();
     assert(ctx);
     assert(check(ctx, (Domain){1, 17, 2, 2, 5, 1, 19}));

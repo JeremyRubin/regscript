@@ -67,6 +67,10 @@ path = "../interpreter/native_curve.h"
 name = "curveKernelsHeader"
 path = "../interpreter/curve_kernels.h"
 
+[[input_file]]
+name = "explicitCurveHeader"
+path = "../interpreter/explicit_curve.h"
+
 [[lean_lib]]
 name = "RegScript"
 
@@ -132,7 +136,7 @@ needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC", "hashCel
 [[lean_lib]]
 name = "RegScriptNativeCurves"
 roots = ["RegScript.CNativeCurveAdapter", "RegScript.CNativeResidentCurves"]
-needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader", "policyC", "policyHeader", "vmInternalHeader"]
+needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader", "explicitCurveHeader", "policyC", "policyHeader", "vmInternalHeader"]
 
 [[lean_lib]]
 name = "RegScriptNativeHash"
