@@ -119,6 +119,24 @@ visit to every decoded frame through the same logical slot. Charge the
 base signature-site debit using the decoded program length. The
 signature-site index follows the base bytecode rules.
 
+## Rationale
+
+The declared decoded size `D` lets a validator enforce the program
+limit up front and compute the exact output size of each frame,
+including the last one. It can debit the output charge before decoding
+and reject any frame that produces a different number of bytes. A
+decoder could discover the size as it runs, but it would need another
+rule for charging output as it is produced.
+
+The exponent `s` lets the reader map a decoded offset `pc` to
+frame `pc >> s`. It can then jump to that frame's indexed record and
+restart with fresh history. Fixing a single frame size would save one
+header byte. Carrying the exponent lets the spender choose among the
+supported sizes to trade compression for decoder memory and refill
+work. Each record still carries its encoded payload length so the
+reader can find the next independent block without decoding the current
+one.
+
 ## Resource usage
 
 A validator can borrow the encoded bytes from the witness, index frame
@@ -148,10 +166,55 @@ for bounded decode storage. The 16 KiB cache also used one quarter of
 the storage of the 64 KiB cache, at nearly the same measured latency
 and a cost of 5,382 additional funded weight units. Frame resets can
 reduce compression, and refill debits can require more witness funding.
-Wallets can compare
-fully funded spends, including any annex, before committing to a leaf.
+Wallets can compare fully funded spends, including any annex, before
+committing to a leaf.
 Small programs can grow from the frame headers alone.
 [Matched memory, timing and weight measurements](studies/stark/lookback/README.md#stwo-results)
+
+### Rewindable frame reader
+
+This Python sketch shows the frame reader after envelope indexing.
+Indexing checks the record boundaries and raw lengths, charges each
+record once, and stores a borrowed witness view and a raw flag for each
+record. `decode_block_into` applies the LZ4 rules above, uses the output
+buffer as its match history, and calls the supplied debit before each
+sequence. It raises on malformed input or a decoded length mismatch.
+
+```python
+def frame_reader(records, D, s, debit, decode_block_into):
+    capacity = 1 << s
+    scratch = memoryview(bytearray(capacity))
+    resident_index = None
+    resident = None
+
+    def frame_at(pc):
+        nonlocal resident_index, resident
+        if not 0 <= pc < D:
+            raise ValueError("offset outside decoded program")
+        i = pc >> s
+        if i != resident_index:
+            payload, raw = records[i]
+            if raw:
+                resident = payload
+            else:
+                n = min(capacity, D - (i << s))
+                debit((len(payload) + 7) // 8 + (n + 7) // 8)
+                target = scratch[:n]
+                decode_block_into(payload, target, lambda: debit(1))
+                resident = target
+            resident_index = i
+        return resident, pc - (i << s)
+
+    return frame_at
+```
+
+The walker uses the same reader for the scan and execution. Passing an
+earlier offset to `frame_at` reuses the resident frame or refills the
+same buffer from that frame's record. Consume the returned view before
+another frame access. If an operand straddles two frames, copy its
+first fragment to operand scratch before fetching the next frame.
+[Complete C reader](studies/stark/lookback/lookback_vm.inc) ·
+[Incremental LZ4 decoder](studies/stark/lookback/lz4.c)
 
 ## Denial of service
 
