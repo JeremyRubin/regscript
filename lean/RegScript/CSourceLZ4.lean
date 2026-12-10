@@ -12,6 +12,38 @@ theorem constants_eq :
     (cLZ4EnumValue! "LZ4_LAST_LITERALS") = 5 ∧
     (cLZ4EnumValue! "LZ4_MATCH_MARGIN") = 12 := by decide +kernel
 
+theorem decoder_type :
+    cLZ4Function! "RsLz4Decoder" = r#"struct {
+    RsSpan input;
+    uint8_t *history;
+    uint32_t capacity;
+    uint32_t size;
+    uint32_t produced;
+    uint32_t pending;
+    uint32_t literal_size;
+    uint32_t distance;
+    uint32_t sequences;
+    uint32_t sequence_limit;
+    size_t cursor;
+    uint8_t match_code;
+    RsLz4Phase phase;
+}"# := rfl
+
+theorem span_type :
+    cLZ4Function! "RsSpan" = r#"struct {
+    const uint8_t *data;
+    size_t len;
+}"# := rfl
+
+theorem phase_type :
+    cLZ4Function! "RsLz4Phase" = r#"enum {
+    RS_LZ4_TOKEN,
+    RS_LZ4_LITERAL,
+    RS_LZ4_MATCH,
+    RS_LZ4_DONE,
+    RS_LZ4_BAD
+}"# := rfl
+
 /-- The control phases stored by the native incremental decoder. -/
 inductive Phase where
   | token | literal | match | done | bad

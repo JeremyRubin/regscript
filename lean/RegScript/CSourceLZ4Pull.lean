@@ -148,6 +148,32 @@ theorem sequence_debit (used limit : UInt32) (within : used ≤ limit) :
     have live : used + 1 ≤ limit := UInt32.le_iff_toNat_le.mpr (by omega)
     exact ⟨next, by rw [UInt32.toNat_sub_of_le _ _ live, left, next]; omega⟩
 
+theorem first_sequence {s : Logical} {total code pending : Nat} {first : Bool}
+    (used limit : UInt32) (within : used ≤ limit)
+    (fuel : s.fuel = (limit - used).toNat) (counts : s.Counts limit.toNat)
+    (phase : s.phase = .literals pending total code first) :
+    first = decide (used ≤ 1) := by
+  have seq : s.fuel < limit.toNat ∧ first = decide (s.fuel + 1 = limit.toNat) := by
+    simpa only [phase] using counts.2
+  have left := UInt32.toNat_sub_of_le _ _ within
+  have bound := UInt32.le_iff_toNat_le.mp within
+  have usedBefore := seq.1
+  rw [fuel, left] at usedBefore
+  have sum := Nat.sub_add_cancel bound
+  have guard : s.fuel + 1 = limit.toNat ↔ used ≤ 1 := by
+    simp only [UInt32.le_iff_toNat_le, UInt32.reduceToNat, fuel, left]
+    omega
+  simp [seq.2, guard]
+
+/-- A suffix of a backed input span has an exact size_t cursor. A copy
+bounded by the suffix is also bounded by the original input object. -/
+theorem input_cursor {wire source : Bytes} (suffix : source <:+ wire) :
+    wire.drop (wire.length - source.length) = source ∧
+      ∀ n ≤ source.length, wire.length - source.length + n ≤ wire.length := by
+  obtain ⟨prefixBytes, rfl⟩ := suffix
+  simp only [List.length_append, Nat.add_sub_cancel]
+  exact ⟨List.drop_left, fun n hn => by omega⟩
+
 /-- The returned span is contiguous and lies within the part of history
 written during this pull. It can be read before the next pull overwrites it. -/
 theorem borrow_output {cap start : Nat} {s t : Logical} {memory : Ring.Memory}
@@ -305,36 +331,111 @@ private theorem administrative_history {s t : Logical} {enabled : Bool}
   | «match» n distance =>
     cases n <;> simp [stage, advance, phase, copyMatch, Option.bind] at ok <;> subst t <;> rfl
 
+/-- Use the C parser's word arithmetic at the prepared token. The
+remaining sequence allowance is the view of the two native counters. -/
+def prepareToken (s : Logical) : Option Logical := do
+  match s.phase with
+  | .token first =>
+    match s.fuel with
+    | 0 => none
+    | fuel + 1 =>
+      let lits ← beginLiterals s.source s.room.toUInt32
+      some ⟨lits.source, s.room, s.history, fuel,
+        .literals lits.count lits.count lits.matchCode first⟩
+  | _ => some s
+
+theorem prepareToken_eq (s : Logical) (bound : s.room ≤ 4000000) :
+    prepareToken s = stage s.phase.isToken 0 s := by
+  cases phase : s.phase with
+  | token first =>
+    have exactRoom : s.room.toUInt32.toNat = s.room :=
+      UInt32.toNat_ofNat_of_lt' (by change s.room < 2^32; omega)
+    have read := beginLiterals_eq s.source s.room.toUInt32 (by simpa [exactRoom] using bound)
+    cases fuel : s.fuel <;> simp [prepareToken, phase, stage, Phase.isToken, advance, fuel, read, exactRoom]
+  | literals | «match» | done => simp [prepareToken, phase, stage, Phase.isToken]
+
+/-- The imported trailer uses the sequence count only to distinguish
+the first sequence. The view uses a representative of each case. -/
+def closeCopy (s : Logical) : Option Logical := do
+  match s.phase with
+  | .literals 0 total code first =>
+    let sequences : UInt32 := if first then 1 else 2
+    let out ← afterLiterals s.source s.room.toUInt32 s.history.length.toUInt32
+      total.toUInt32 code.toUInt32 sequences
+    match out with
+    | .done => some {s with phase := .done}
+    | .match rest distance count => some {s with source := rest, phase := .match count distance}
+  | .match 0 _ => some {s with phase := .token false}
+  | _ => some s
+
+theorem closeCopy_eq (s : Logical) (size : Nat) (valid : s.Valid size) (bounded : size ≤ 4000000) :
+    closeCopy s = stage s.phase.canClose 0 s := by
+  cases phase : s.phase with
+  | literals n total code first =>
+    cases n with
+    | zero =>
+      have fields : 0 ≤ s.room ∧ 0 ≤ s.source.length ∧ 0 ≤ total ∧ total ≤ size ∧ code ≤ 15 := by
+        simpa only [phase] using valid.2
+      have sizeEq := valid.1
+      have room : s.room.toUInt32.toNat = s.room :=
+        UInt32.toNat_ofNat_of_lt' (by change s.room < 2^32; omega)
+      have pos : s.history.length.toUInt32.toNat = s.history.length :=
+        UInt32.toNat_ofNat_of_lt' (by change s.history.length < 2^32; omega)
+      have totalEq : total.toUInt32.toNat = total :=
+        UInt32.toNat_ofNat_of_lt' (by change total < 2^32; omega)
+      have nibble : code.toUInt32.toNat = code :=
+        UInt32.toNat_ofNat_of_lt' (by change code < 2^32; omega)
+      have left : s.room.toUInt32.toNat ≤ 4000000 := by omega
+      have small : code.toUInt32.toNat ≤ 15 := by omega
+      cases first <;>
+        simp [closeCopy, phase, stage, Phase.canClose, advance, afterLiterals_eq _ _ _ _ _ _ left small,
+          room, pos, totalEq, nibble] <;> rfl
+    | succ n => simp [closeCopy, phase, stage, Phase.canClose]
+  | «match» n distance =>
+    cases n <;> simp [closeCopy, phase, stage, Phase.canClose, advance]
+  | token | done => simp [closeCopy, phase, stage, Phase.canClose]
+
 /-- A source loop iteration has only two rejecting parser calls. If the
 first succeeds, all copies are defined before trying the second. -/
 inductive Iterates (cap space : Nat) (s : Logical) (memory : Ring.Memory) :
     Option Logical → Ring.Memory → Prop where
-  | badToken (rejected : stage s.phase.isToken 0 s = none) :
+  | badToken (bound : s.room ≤ 4000000) (rejected : prepareToken s = none) :
       Iterates cap space s memory none memory
-  | copy {p q : Logical} {out : Option Logical} {next : Ring.Memory}
-      (pre : stage s.phase.isToken 0 s = some p)
+  | copy {size : Nat} {p q : Logical} {out : Option Logical} {next : Ring.Memory}
+      (bound : size ≤ 4000000) (valid : s.Valid size)
+      (pre : prepareToken s = some p)
       (ran : stage (p.phase.pending > 0) space p = some q)
       (writes : Copies cap p memory (min space p.phase.pending) q.history next)
-      (after : stage q.phase.canClose 0 q = out) :
+      (breaks : q.phase.pending > 0 → q.history.length = s.history.length + space)
+      (after : closeCopy q = out) :
       Iterates cap space s memory out next
 
 theorem iteration_realized {cap space size : Nat} {s : Logical} {memory : Ring.Memory}
-    (valid : s.Valid size) (live : Ring.Represents cap s.history.reverse memory)
+    (valid : s.Valid size) (bounded : size ≤ 4000000)
+    (live : Ring.Represents cap s.history.reverse memory)
     (supported : 16384 ≤ cap) (fit : s.history.length % cap + space ≤ cap) :
     ∃ next, Iterates cap space s memory (iteration space s) next ∧
       ∀ t, iteration space s = some t → Ring.Represents cap t.history.reverse next := by
+  have roomBound : s.room ≤ 4000000 := by have := valid.1; omega
+  have cPre := prepareToken_eq s roomBound
   cases pre : stage s.phase.isToken 0 s with
   | none =>
     rw [show iteration space s = none by simp [iteration, pre]]
-    exact ⟨_, .badToken pre, by simp⟩
+    exact ⟨_, .badToken roomBound (cPre.trans pre), by simp⟩
   | some p =>
     have same := administrative_history pre
+    have pValid := stage_valid valid pre
     obtain ⟨q, next, copied, trace, keep⟩ :=
       copyStage cap space p memory (by simpa [same] using live) supported
-        (by simpa [same] using fit) size (stage_valid valid pre)
+        (by simpa [same] using fit) size pValid
     have result : iteration space s = stage q.phase.canClose 0 q := by
       simp [iteration, pre, copied]
-    refine ⟨next, result ▸ .copy pre copied trace rfl, fun t ok => ?_⟩
+    have cAfter := closeCopy_eq q size (stage_valid pValid copied) bounded
+    have breaks (left : q.phase.pending > 0) : q.history.length = s.history.length + space := by
+      rw [← same]
+      exact LZ4Block.Incremental.pending_fills_span pValid copied left
+    refine ⟨next,
+      .copy bounded valid (cPre.trans pre) copied trace breaks (cAfter.trans result.symm), fun t ok => ?_⟩
     rw [result] at ok
     simpa [← administrative_history ok] using keep
 
@@ -359,8 +460,12 @@ theorem Iterates.eq_iteration {cap space : Nat} {s : Logical} {memory next : Rin
     {out : Option Logical} (ran : Iterates cap space s memory out next) :
     iteration space s = out := by
   cases ran with
-  | badToken pre => simp [iteration, pre]
-  | copy pre copied _ after => simp [iteration, pre, copied, after]
+  | badToken bound pre => simp [iteration, ← prepareToken_eq s bound, pre]
+  | @copy size p q _ _ bound valid pre copied _ _ after =>
+    have roomBound : s.room ≤ 4000000 := by have := valid.1; omega
+    have prep := (prepareToken_eq s roomBound).symm.trans pre
+    have qValid := stage_valid (stage_valid valid prep) copied
+    simp [iteration, prep, copied, ← closeCopy_eq q size qValid bound, after]
 
 theorem Calls.projects {cap target : Nat} {s : Logical} {memory : Ring.Memory}
     {out : Option (Logical × Ring.Memory)} (ran : Calls cap target s memory out) :
@@ -369,6 +474,18 @@ theorem Calls.projects {cap target : Nat} {s : Logical} {memory : Ring.Memory}
   | stop finished => exact .stop finished
   | reject active room ran => exact .reject active room ran.eq_iteration
   | more active room ran _ ih => exact .more active room ran.eq_iteration ih
+
+theorem Calls.cursor_counts {cap target limit : Nat} {s t : Logical} {memory final : Ring.Memory}
+    {out : Option (Logical × Ring.Memory)} (ran : Calls cap target s memory out)
+    (ok : out = some (t, final)) (counts : s.Counts limit) :
+    t.source <:+ s.source ∧ t.Counts limit := by
+  induction ran with
+  | stop => cases ok; exact ⟨List.suffix_rfl, counts⟩
+  | reject => contradiction
+  | more _ _ ran _ ih =>
+    have eq := ran.eq_iteration
+    obtain ⟨suffix, counted⟩ := ih ok (LZ4Block.Incremental.iteration_counts counts eq)
+    exact ⟨suffix.trans (LZ4Block.Incremental.iteration_suffix eq), counted⟩
 
 private theorem spanFits {cap target : Nat} {before after : Logical}
     (positive : 0 < cap)
@@ -387,7 +504,7 @@ private theorem spanFits {cap target : Nat} {before after : Logical}
     omega
 
 theorem pull_realized {cap target size : Nat} {s : Logical} {out : Option Logical}
-    (run : Pulls target s out) (valid : s.Valid size)
+    (run : Pulls target s out) (valid : s.Valid size) (bounded : size ≤ 4000000)
     (supported : 16384 ≤ cap) (memory : Ring.Memory)
     (live : Ring.Represents cap s.history.reverse memory)
     (fit : s.history.length % cap + (target - s.history.length) ≤ cap) :
@@ -397,16 +514,183 @@ theorem pull_realized {cap target size : Nat} {s : Logical} {out : Option Logica
   | stop finished =>
     exact ⟨some (_, _), .stop finished, rfl, fun _ _ eq => by cases eq; exact live⟩
   | reject active room failed =>
-    obtain ⟨next, ran, _⟩ := iteration_realized valid live supported fit
+    obtain ⟨next, ran, _⟩ := iteration_realized valid bounded live supported fit
     rw [failed] at ran
     exact ⟨none, .reject active room ran, rfl, by simp⟩
   | @more s t out active room advanced _ ih =>
-    obtain ⟨next, ran, writes⟩ := iteration_realized valid live supported fit
+    obtain ⟨next, ran, writes⟩ := iteration_realized valid bounded live supported fit
     rw [advanced] at ran
     have grew := LZ4Block.Incremental.iteration_growth valid advanced
     have nextFit := spanFits (by omega) grew.1 fit (by omega)
     obtain ⟨result, rest, projected, keep⟩ :=
       ih (LZ4Block.Incremental.iteration_valid valid advanced) next (writes t advanced) nextFit
     exact ⟨result, .more active room ran rest, projected, keep⟩
+
+private theorem Copies.suffix {cap n : Nat} {s : Logical} {memory next : Ring.Memory} {out : Bytes}
+    (ran : Copies cap s memory n out next) : s.history <:+ out := by
+  cases ran with
+  | skip => exact List.suffix_rfl
+  | literal => exact List.suffix_append _ _
+  | fill _ _ history _ _ => rw [history]; exact List.suffix_append _ _
+  | «match» _ _ _ trace => exact LZ4Block.copyMatch_suffix trace.copy_eq
+
+private theorem Iterates.suffix {cap space : Nat} {s t : Logical} {memory next : Ring.Memory}
+    {out : Option Logical} (ran : Iterates cap space s memory out next) (ok : out = some t) :
+    s.history <:+ t.history := by
+  cases ran with
+  | badToken => contradiction
+  | @copy size p q _ _ bound valid pre copied trace _ after =>
+    have roomBound : s.room ≤ 4000000 := by have := valid.1; omega
+    have prep := (prepareToken_eq s roomBound).symm.trans pre
+    have qValid := stage_valid (stage_valid valid prep) copied
+    have before := administrative_history prep
+    have after := administrative_history ((closeCopy_eq q size qValid bound).symm.trans (after.trans ok))
+    rw [after, ← before]
+    exact trace.suffix
+
+theorem Calls.prefix {cap target : Nat} {s t : Logical} {memory final : Ring.Memory}
+    {out : Option (Logical × Ring.Memory)} (ran : Calls cap target s memory out)
+    (ok : out = some (t, final)) : s.history.reverse <+: t.history.reverse := by
+  induction ran with
+  | stop => cases ok; exact List.prefix_rfl
+  | reject => contradiction
+  | more _ _ ran _ ih => exact (ran.suffix rfl).reverse.trans (ih ok)
+
+private theorem Calls.progress {cap size target : Nat} {s t : Logical} {memory final : Ring.Memory}
+    {out : Option (Logical × Ring.Memory)} (ran : Calls cap target s memory out)
+    (ok : out = some (t, final)) (valid : s.Valid size) :
+    t.rank ≤ s.rank ∧ (s.phase ≠ .done → s.history.length < target → t.rank < s.rank) := by
+  induction ran with
+  | stop finished =>
+    cases ok
+    exact ⟨Nat.le_refl _, fun live fit => False.elim
+      (finished.elim live (fun h => (Nat.not_le_of_gt fit) h))⟩
+  | reject => contradiction
+  | more active room ran _ ih =>
+    have eq := ran.eq_iteration
+    have drop := LZ4Block.Incremental.iteration_rank valid active (by omega) eq
+    have rest := (ih ok (LZ4Block.Incremental.iteration_valid valid eq)).1
+    exact ⟨by omega, fun _ _ => by omega⟩
+
+private def target (cap : Nat) (limit : UInt32) (s : Logical) : Nat :=
+  s.history.length + min limit.toNat (cap - s.history.length % cap)
+
+theorem target_eq (capacity produced limit : UInt32) (s : Logical)
+    (position : produced.toNat = s.history.length) (bounded : produced.toNat ≤ 4000000)
+    (power : capacity.toNat.isPowerOfTwo) (positive : 0 < limit.toNat) :
+    let start := ringIndex produced capacity
+    (produced + spanLength start limit capacity).toNat = target capacity.toNat limit s := by
+  dsimp
+  obtain ⟨atStart, fit, _, _, _, exactTarget⟩ := pull_geometry produced capacity limit power bounded positive
+  have inside := UInt32.le_iff_toNat_le.mpr (Nat.le_of_lt fit)
+  rw [exactTarget, spanLength_exact _ _ _ inside, atStart, position]
+  rfl
+
+/-- Completed calls with their borrowed spans consumed before the next
+call. The caller supplies any positive limit for each suspension. -/
+inductive BlockCalls (cap : Nat) (limit : Logical → UInt32) :
+    Logical → Ring.Memory → Option Bytes → Prop where
+  | done {s : Logical} {memory : Ring.Memory} (finished : s.phase = .done) :
+      BlockCalls cap limit s memory (some [])
+  | reject {s : Logical} {memory : Ring.Memory}
+      (ran : Calls cap (target cap (limit s) s) s memory none) :
+      BlockCalls cap limit s memory none
+  | more {s t : Logical} {memory final : Ring.Memory} {out : Option Bytes} {part : Bytes}
+      (ran : Calls cap (target cap (limit s) s) s memory (some (t, final)))
+      (checkedSize : part.length = t.history.length - s.history.length)
+      (read : ∀ j < part.length, final (s.history.length % cap + j) = part[j]?)
+      (partEq : part = t.history.reverse.drop s.history.length)
+      (rest : BlockCalls cap limit t final out) :
+      BlockCalls cap limit s memory (out.map (part ++ ·))
+
+theorem BlockCalls.eq_finish {cap : Nat} {limit : Logical → UInt32}
+    {s : Logical} {memory : Ring.Memory} {out : Option Bytes}
+    (run : BlockCalls cap limit s memory out) :
+    out.map (s.history.reverse ++ ·) = (finish s).map List.reverse := by
+  induction run with
+  | done done => simp [finish, done]
+  | reject ran =>
+    have eq := ran.projects.eq_finish
+    simpa using congrArg (Option.map List.reverse) eq
+  | @more s t memory final out part ran _ _ partEq _ ih =>
+    have reference : finish t = finish s := ran.projects.eq_finish
+    have whole : s.history.reverse ++ part = t.history.reverse := by
+      obtain ⟨tail, eq⟩ := ran.prefix rfl
+      rw [partEq, ← eq, ← List.length_reverse (as := s.history), List.drop_left]
+    rw [← reference, ← ih, Option.map_map]
+    simp only [Function.comp_def, ← List.append_assoc, whole]
+
+theorem block_calls (cap size : Nat) (limit : Logical → UInt32)
+    (supported : 16384 ≤ cap) (bounded : size ≤ 4000000) (positive : ∀ s, 0 < (limit s).toNat)
+    (s : Logical) (memory : Ring.Memory) (valid : s.Valid size)
+    (live : Ring.Represents cap s.history.reverse memory) :
+    ∃ out, BlockCalls cap limit s memory out := by
+  if done : s.phase = .done then exact ⟨_, .done done⟩ else
+    let endPos := target cap (limit s) s
+    have capPos : 0 < cap := by omega
+    have startInside := Nat.mod_lt s.history.length capPos
+    have startLt : s.history.length < endPos := by
+      have funded := positive s
+      dsimp [endPos, target]
+      omega
+    have fits : s.history.length % cap + (endPos - s.history.length) ≤ cap := by
+      dsimp [endPos, target]
+      omega
+    obtain ⟨output, trace⟩ := LZ4Block.Incremental.pulls endPos size s valid
+    obtain ⟨result, ran, eq, keep⟩ := pull_realized trace valid bounded supported memory live fits
+    cases result with
+    | none => exact ⟨none, .reject ran⟩
+    | some entry =>
+      obtain ⟨t, final⟩ := entry
+      have projected : Pulls endPos s (some t) := ran.projects
+      obtain ⟨tValid, grew, atMost, _⟩ := projected.bounds rfl valid (by omega)
+      have less := (ran.progress rfl valid).2 done startLt
+      have liveNext := keep t final rfl
+      obtain ⟨out, rest⟩ := block_calls cap size limit supported bounded positive t final tValid liveNext
+      let part := t.history.reverse.drop s.history.length
+      have partSize : part.length = t.history.length - s.history.length := by simp [part]
+      have read (j : Nat) (inside : j < part.length) :
+          final (s.history.length % cap + j) = part[j]? := by
+        rw [List.getElem?_drop]
+        exact borrow_output rfl grew (by omega) liveNext j (by omega)
+      exact ⟨_, .more ran partSize read rfl rest⟩
+termination_by s.rank
+
+/-- On backed buffers admitted by begin, every schedule of positive pull
+limits has a finite source trace. Its observed output, or rejection,
+is exactly the total block decoder result for the same wire bytes. -/
+theorem decode_refines (a : BeginArgs) (wire : Bytes)
+    (admitted : (begin {a with inputLength := wire.length}).1 = true)
+    (limit : Logical → UInt32) (positive : ∀ s, 0 < (limit s).toNat)
+    (memory : Ring.Memory) :
+    ∃ out, BlockCalls a.capacity.toNat limit
+        (LZ4Block.Incremental.start wire a.size.toNat a.sequenceLimit.toNat) memory out ∧
+      out = LZ4Block.decode wire a.size.toNat a.sequenceLimit.toNat := by
+  obtain ⟨supported, bounded⟩ := begin_success_bounds _ admitted
+  let s := LZ4Block.Incremental.start wire a.size.toNat a.sequenceLimit.toNat
+  have live : Ring.Represents a.capacity.toNat s.history.reverse memory := by
+    simp [s, LZ4Block.Incremental.start, Ring.Represents]
+  obtain ⟨out, ran⟩ := block_calls a.capacity.toNat a.size.toNat limit supported bounded positive s memory
+    (LZ4Block.Incremental.start_valid ..) live
+  refine ⟨out, ran, ?_⟩
+  have eq := ran.eq_finish
+  rw [LZ4Block.Incremental.start_eq wire a.size.toNat a.sequenceLimit.toNat bounded] at eq
+  simpa [s, LZ4Block.Incremental.start] using eq
+
+/-- The decoder also inherits the exact block-model round trip for
+every certified encoder plan. The heuristic match search has its own
+obligation to produce a certificate of this kind. -/
+theorem decode_plan (a : BeginArgs) {bytes : Bytes} {plan : LZ4Block.Plan}
+    (admitted : (begin {a with inputLength := (LZ4Block.encode plan).length}).1 = true)
+    (valid : LZ4Block.Valid [] bytes.length true plan bytes)
+    (size : a.size.toNat = bytes.length) (budget : LZ4Block.sequences plan ≤ a.sequenceLimit.toNat)
+    (limit : Logical → UInt32) (positive : ∀ s, 0 < (limit s).toNat) (memory : Ring.Memory) :
+    BlockCalls a.capacity.toNat limit
+      (LZ4Block.Incremental.start (LZ4Block.encode plan) a.size.toNat a.sequenceLimit.toNat) memory
+      (some bytes) := by
+  obtain ⟨out, ran, eq⟩ := decode_refines a (LZ4Block.encode plan) admitted limit positive memory
+  have bounded := (begin_success_bounds _ admitted).2
+  rw [size, LZ4Block.decode_encode valid (size ▸ bounded) budget] at eq
+  exact eq ▸ ran
 
 end RegScript.CSource.LZ4
