@@ -13,9 +13,10 @@ GSR prototypes we tested also support code reuse and transaction inspection.
 
 We measured signed SHRINCS spends and replayed the same Recursive Stwo
 proof in both interpreters. A wider `REPEAT` and compression made the
-tuned RegScript proof spend 23.2% lighter and roughly 4.9 times as fast
-as the GSR spend. GSR has a different advantage when code is reused at
-distant sites or an operation needs wide values.
+tuned RegScript spend 23.2% lighter overall and roughly 4.9 times as
+fast as the GSR spend. After subtracting the common proof and hints,
+the remaining weight fell by 59.2%. GSR has a different advantage
+when code is reused at distant sites or an operation needs wide values.
 
 ## A measured comparison with SHRINCS
 
@@ -71,12 +72,24 @@ RegScript decompression. RegScript reused a preallocated workspace.
 Peak decode storage is the additional buffer for decoded instructions.
 [GSR verifier and measurements][stwo-source] · [RegScript study][stwo-study]
 
-| Verifier | Transaction weight | Median validation | Peak decode buffer |
-| --- | ---: | ---: | ---: |
-| GSR regtest spend | 370,387 WU | 39.06 ms | — |
-| RegScript, whole-leaf LZ4 | 284,295 WU | 7.96 ms | 882,311 B |
-| RegScript, 64 KiB blocks, one pass | 299,544 WU | 7.96 ms | 94,906 B |
-| RegScript, 24 KiB blocks, two passes | 320,338 WU | 8.18 ms | 94,906 B |
+| Verifier | Transaction weight | Weight beyond proof and hints | Median validation | Peak decode buffer |
+| --- | ---: | ---: | ---: | ---: |
+| GSR regtest spend | 370,387 WU | 145,491 WU | 39.06 ms | — |
+| RegScript, whole-leaf LZ4 | 284,295 WU | 59,399 WU | 7.96 ms | 882,311 B |
+| RegScript, 64 KiB blocks, one pass | 299,544 WU | 74,648 WU | 7.96 ms | 94,906 B |
+| RegScript, 24 KiB blocks, two passes | 320,338 WU | 95,442 WU | 8.18 ms | 94,906 B |
+
+The full weight includes the same 224,896 unframed proof-and-hint
+bytes in every spend. Subtracting that payload leaves the verifier
+program, witness framing, control block, and base transaction. The
+whole-leaf build saves 86,092 WU, or **23.2% of the GSR transaction
+weight and 59.2% of its weight beyond the shared payload**.
+
+The two original proof files total 183,756 bytes. Using their file
+sizes as the baseline also counts the size difference from preparing
+the on-chain proof and hints. On that basis, the whole-leaf build
+reduces the remaining weight from 186,631 to 100,539 WU, a 46.1% saving.
+[Original proof fixtures][stwo-fixtures]
 
 The eight query iterations have the same operation schedule. A wider
 inline `REPEAT` holds one copy of their body. Independent compressed
@@ -190,6 +203,7 @@ still depends on how much validation work a full block can impose.
 [stwo-source]: https://github.com/zkpinbtc/gsr-stark-verifier/tree/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo
 [stwo-functions]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/README.md#script-implementation
 [stwo-cost]: https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/cost-report.json
+[stwo-fixtures]: https://github.com/zkpinbtc/gsr-stark-verifier/tree/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/vendor/bws-bitcoin/data
 [gsr-invoke]: https://github.com/jmoik/bitcoin/blob/d2799052604eb138c5a79acf88514a0c8b07f4ef/src/script/interpreter.cpp#L2376-L2427
 [risc0]: https://github.com/zkpinbtc/gsr-stark-verifier/tree/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/risc0-succinct
 [gsr]: https://mirror.b10c.me/lists/bitcoindev/34b14b4f-7dce-466e-9d80-1af3b465c40fn@googlegroups.com/
