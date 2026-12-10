@@ -3,75 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Run signed Bitcoin spending examples with Register Script's C and WebAssembly VM. Explore native benchmarks, Lean proofs, and the draft BIPs.">
-  <title>Register Script · A working Script VM for Bitcoin</title>
+  <meta name="description" content="Register Script is a proposed Bitcoin upgrade for the PQAI era. Wallets can choose and combine post-quantum signature schemes under shared consensus rules.">
+  <title>Register Script · Bitcoin signatures for the PQAI era</title>
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="site-shell.mjs"></script>
-  <script type="module" src="execution-trace.mjs"></script>
 </head>
 <body>
   <rs-header active="overview"></rs-header>
   <main id="main" class="shell home">
     <section class="intro" aria-labelledby="overview-title">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="status-tag">Runnable VM</span> Draft BIPs</p>
-        <h1 id="overview-title">A working Script VM for <em>Bitcoin.</em></h1>
-        <p class="lead">Register Script runs wallet-chosen spending programs in native C and in your browser. Try a standard post-quantum signature, a vault withdrawal, or a Lightning HTLC with a signed transaction and a step-by-step debugger.</p>
-        <div class="actions"><a class="button primary" href="playground.html?example=fips"><span class="terminal-icon" aria-hidden="true">›_</span>Run a signed spend</a><a class="button" href="guide/index.html">Read the BIP drafts</a></div>
-        <p class="availability">Use the VM today for testing and integration. Deployment on Bitcoin requires activation of the P2MR and Register Script rules.</p>
+        <p class="eyebrow">Draft Bitcoin upgrade</p>
+        <h1 id="overview-title">Bitcoin signatures for the <em>PQAI era.</em></h1>
+        <p class="lead">Advances in quantum computing or AI-assisted cryptanalysis could break Bitcoin’s elliptic-curve signatures. Register Script lets wallets choose and combine post-quantum schemes. Wallets can adopt new verifiers that fit the same instruction set and work budget.</p>
+        <div class="actions"><a class="button primary" href="playground.html?example=fips">Run a post-quantum spend</a><a class="button" href="guide/index.html#signatures">Explore signature schemes</a></div>
+        <p class="availability">Deployment on Bitcoin requires activation of <a href="https://bitcoin.org/bip/360/">P2MR (BIP 360)</a> and Register Script.</p>
       </div>
-      <figure class="trace-panel" aria-labelledby="trace-title">
-        <div class="trace-head">
-          <span id="trace-title">SHA-256 hashlock</span>
-          <span id="trace-state">0 / 3 steps</span>
-        </div>
-        <div class="trace-body">
-          <div class="trace-stream">
-            <div class="trace-label"><span>Witness stream</span><span id="trace-cursor">0 / 7 bytes read</span></div>
-            <ol class="trace-bytes" aria-label="Witness bytes in hexadecimal">
-              <li>62</li><li>69</li><li>74</li><li>63</li><li>6f</li><li>69</li><li>6e</li>
-            </ol>
-          </div>
-          <div class="trace-machine">
-            <div>
-              <div class="trace-label">Program</div>
-              <ol class="trace-program" aria-label="Instructions">
-                <li aria-current="step"><code><b>READ</b> r0 7</code></li>
-                <li><code><b>HASH</b> r1 32 r0</code></li>
-                <li><code><b>VERIFY_EQUAL</b> r1 <span class="trace-literal">0x6b88c087…</span></code></li>
-              </ol>
-            </div>
-            <div>
-              <div class="trace-label">Registers</div>
-              <dl class="trace-registers">
-                <div><dt><code>r0</code></dt><dd><code>empty</code></dd></div>
-                <div><dt><code>r1</code></dt><dd><code>empty</code></dd></div>
-              </dl>
-            </div>
-          </div>
-        </div>
-        <figcaption>
-          <p id="trace-caption" role="status">Can the spender reveal the seven bytes behind this hash? Follow the three instructions.</p>
-          <div class="trace-actions">
-            <button id="trace-step" type="button" hidden><span>Step</span> <span aria-hidden="true">→</span></button>
-            <a href="playground.html?example=hashlock">Open in playground</a>
-          </div>
-        </figcaption>
-      </figure>
+      <section class="policy-panel" aria-labelledby="policy-title">
+        <header>
+          <h2 id="policy-title">One output, two ways to spend</h2>
+          <p>Choose a path to replay its signed spend.</p>
+        </header>
+        <ul class="policy-paths">
+          <li>
+            <a href="playground.html?example=hybrid-wots">
+              <span><strong>One-time Winternitz</strong><span>Use a fresh key for a compact spend.</span></span>
+              <span class="policy-size">580 B<small>witness</small></span>
+            </a>
+          </li>
+          <li>
+            <a href="playground.html?example=hybrid-fips">
+              <span><strong>Standard SLH-DSA</strong><span>Use a reusable key for wallet recovery or transaction replacement.</span></span>
+              <span class="policy-size">8,222 B<small>witness</small></span>
+            </a>
+          </li>
+        </ul>
+        <footer>
+          <p>The compact path’s concrete multi-key quantum security bound remains open.</p>
+          <a href="guide/text/p2mr-hybrid-signatures.html">Read the two-branch draft</a>
+        </footer>
+      </section>
     </section>
     <section class="spend-section" aria-labelledby="spend-title">
-      <div class="section-head"><h2 id="spend-title">Size, performance, and verification</h2></div>
+      <div class="section-head"><h2 id="spend-title">Verification and migration</h2></div>
       <div class="numbers">
-        <div><div class="metric-name">Standard SLH-DSA verifier</div><strong>199 <small>B</small></strong><p>The program checks a 7,856-byte FIPS 205 signature. The complete 8,222-byte witness funds every valid signature without an annex.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
-        <div><div class="metric-name">Recursive Stwo benchmark</div><strong>23.2<small>% lighter</small></strong><p>With experimental compression and wide loops, the same proof and hints cost 284,293 WU in RegScript and 370,387 WU in GSR.</p><a class="text-link" href="guide/text/studies/stark/README.html">Compare the benchmark results</a></div>
+        <div><div class="metric-name">Standard signature verifier</div><strong>199 <small>B</small></strong><p>The program verifies a 7,856-byte FIPS 205 signature over the transaction digest. Its 8,222-byte witness pays for the maximum verification work.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
+        <div><div class="metric-name">Migration batch example</div><strong>39<small>% less weight</small></strong><p>Deferring individual payouts makes the funding transaction for 800 legacy inputs lighter than a direct batch.</p><a class="text-link" href="posts/pq-migration-congestion-control.html">See the migration tradeoffs</a></div>
         <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>The proof connects the handwritten C verifier’s source model to the specification for arbitrary program and witness bytes, under stated memory and host assumptions.</p><a class="text-link" href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a></div>
       </div>
     </section>
     <section class="walkthrough" aria-labelledby="walk-title">
       <div>
-        <h2 id="walk-title">Build with RegScript</h2>
-        <p>Start with a signed example in the browser, then take the same bytecode into the native verifier.</p>
+        <h2 id="walk-title">Try the implementation</h2>
+        <p>Replay signed transactions in the browser debugger or run the same bytecode in the native C verifier.</p>
         <p><a class="text-link" href="https://github.com/JeremyRubin/regscript/tree/main/interpreter#embedding-the-vm">Embed the C verifier</a></p>
       </div>
       <ul class="process-list">
