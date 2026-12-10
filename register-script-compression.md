@@ -250,7 +250,8 @@ match search has a separate obligation to produce such a plan.
 source model to the block decoder for backed, disjoint buffers and
 every schedule of positive pull limits. The proof checks termination,
 output or rejection, and that match copies read initialized history.
-Lean pins the modeled C functions to their Clang declarations.
+Lean checks that the full C function bodies printed by Clang match the
+source definitions used in the proof.
 Envelope traversal, cache refills, and integration with the VM are
 exercised by the experimental replay and its malformed-frame cases.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
