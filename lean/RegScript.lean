@@ -45,4 +45,5 @@ import RegScript.LookbackMeter
 import RegScript.CSourceLookbackRepeat
 import RegScript.CSourceLookbackPasses
 import RegScript.CSourceLookbackScan
+import RegScript.CSourceLookbackRepeatEntry
 import RegScript.CSourceWideRepeat

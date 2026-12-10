@@ -133,7 +133,8 @@ roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull", "RegScript.CSourceL
   "RegScript.CSourceLookbackRepeat", "RegScript.CSourceLookbackSchedule",
   "RegScript.CSourceLookbackPasses", "RegScript.CSourceLookbackSweep",
   "RegScript.CSourceLookbackScanReader", "RegScript.CSourceLookbackScanHeader",
-  "RegScript.CSourceLookbackScan"]
+  "RegScript.CSourceLookbackScan", "RegScript.LookbackExecutionMeter",
+  "RegScript.CSourceLookbackExecutionRead", "RegScript.CSourceLookbackRepeatEntry"]
 needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader",
   "lookbackWalker", "lookbackHeader", "lookbackPatch", "wideRepeatPatch", "compressedPatch",
   "compressedWalker", "experimentalStaging", "referenceWalker", "verifierC", "vmMemoryC",
