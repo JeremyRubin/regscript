@@ -40,4 +40,5 @@ import RegScript.LZ4Snapshots
 import RegScript.CSourceLZ4
 import RegScript.CSourceLZ4Pull
 import RegScript.CSourceLookbackIndex
+import RegScript.CSourceLookbackRead
 import RegScript.CSourceWideRepeat
