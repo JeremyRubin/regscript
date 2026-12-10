@@ -23,7 +23,7 @@ def frame_header(length, shift):
     return struct.pack("<BIB", OP_DECOMPRESS, length, shift)
 
 
-def compare(upstream, library, out, diagnostic):
+def compare(upstream, library, out, diagnostic, refill_bench):
     from compare_fips205 import funding_annex
     from compressed_vm import pack, unpack
     from conformance import Authenticate, Differential, Digest, Domain, Host, Result, Schnorr, Sighash, Span
@@ -265,6 +265,59 @@ def compare(upstream, library, out, diagnostic):
                                      "decoded_on_frame_loads": stats.decoded_bytes, "source_work": stats.work,
                                      "annex_bytes": len(tx.context.annex or b"")})
 
+        def measure_refills():
+            # The overlapping match performs a two-byte copy at a time.
+            # The two VERIFY_EQUAL instructions in the innermost body
+            # land on opposite sides of the cache boundary.
+            check = emit(Op.VERIFY_EQUAL, 0, 0x20)
+
+            def record(size, suffix, short_matches):
+                if short_matches:
+                    # Leave ten final literals, maintaining a multiple of
+                    # four matched bytes after the first two literals.
+                    matches = (size - len(check) - 10) // 4
+                    block = b"\x20" + check + b"\x02\x00" + b"\x00\x02\x00" * (matches - 1)
+                    suffix = check * ((10 - len(suffix)) // 2) + suffix
+                else:
+                    extension = size - len(check) - len(suffix) - 4 - 15
+                    runs, remainder = divmod(extension, 255)
+                    block = b"\x2f" + check + b"\x02\x00" + b"\xff" * runs + bytes([remainder])
+                block += bytes([len(suffix) << 4]) + suffix
+                return struct.pack("<I", len(block)) + block
+
+            def measure(shift, outer, inner, short_matches):
+                frame_size = 1 << shift
+                loop = static_repeat(outer, static_repeat(inner, check, check))
+                code = frame_header(2 * frame_size, shift) + record(frame_size, loop[:-2], short_matches)
+                code += record(frame_size, check * 3, short_matches)
+                probe = b"\x50" + bytes(3_999_499 - len(code))
+                tx, expected, stats = funded(code, b"", probe)
+                witness = serialize_witness([b"", code, tx.control_block, tx.context.annex])
+                weight = 3 * len(tx.serialize()) + len(tx.serialize(witness))
+                if not 15_500_000 <= expected.budget_spent <= 16_000_000 or weight > 4_000_000:
+                    raise ValueError("refill workload missed the block-scale target")
+                if stats.decoded_bytes != 2 * (outer * inner + 1) * frame_size:
+                    raise ValueError("refill workload did not replay both frames")
+                samples = []
+                for _ in range(5):
+                    start = perf_counter_ns()
+                    result, actual = execute(code, b"", tx.context.annex)
+                    samples.append((perf_counter_ns() - start) / 1e6)
+                    if result != expected or actual.work != stats.work:
+                        raise ValueError("refill workload changed during timing")
+                return {"matches": "four_bytes" if short_matches else "one_per_frame",
+                        "frame_bytes": frame_size, "transaction_weight": weight,
+                        "decoded_on_frame_loads": stats.decoded_bytes, "frame_decodes": stats.decodes,
+                        "source_work": stats.work, "work": expected.budget_spent,
+                        "median_ms": median(samples)}
+
+            reports = []
+            for short_matches, counts in ((False, ((15, 255), (8, 239), (4, 240))),
+                                           (True, ((5, 205), (4, 128), (2, 128)))):
+                for shift, (outer, inner) in zip(BLOCK_SHIFTS, counts, strict=True):
+                    reports.append(measure(shift, outer, inner, short_matches))
+            return reports
+
         profile, chunks, baseline = upstream_fixture(upstream)
         stream = b"".join(chunks)
         program, _, _, loops, _ = compile_query_loop(profile, page_bytes=128, read_loops=True)
@@ -301,6 +354,8 @@ def compare(upstream, library, out, diagnostic):
                   "decoded_bytes": len(program), "wide_loop": loops, "variants": {},
                   "control_flow": {"sequential_positions": sequential, "max_depth_positions": max_depth,
                                    "boundary_repeat": boundary_results}}
+        if refill_bench:
+            report["block_scale_refills"] = measure_refills()
         for shift in BLOCK_SHIFTS:
             samples = []
             for _ in range(5):
@@ -354,13 +409,14 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--diagnostic", type=Path)
+    parser.add_argument("--refill-bench", action="store_true", help="time block-scale overlapping frame refills")
     args = parser.parse_args()
     study = Path(__file__).resolve().parent
     with TemporaryDirectory(prefix="regscript-lookback-") as directory:
         workspace = Path(directory)
         library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True, lookback=True)
         sys.path[:0] = [str(workspace / "demo"), str(workspace / "interpreter"), str(study.parents[1] / "demo")]
-        compare(args.upstream, library, args.out, args.diagnostic)
+        compare(args.upstream, library, args.out, args.diagnostic, args.refill_bench)
 
 
 if __name__ == "__main__":

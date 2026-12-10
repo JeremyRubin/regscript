@@ -140,6 +140,37 @@ reader would need to establish that it returns the same bytes within
 the same scope boundaries as the flat reader and charges each refill
 according to the specified debit schedule.
 
+## Block-scale validation
+
+The four-work-units-per-witness-byte schedule and the weight-backed
+per-input credit fund at most 16,000,000 work units per block. The
+reader debits input and output byte charges before expanding a frame
+and checks the sequence budget as it decodes. Compressed refills can
+therefore produce at most 128,000,000 bytes per block. Compressed
+input, sequence charges, indexing and VM execution use the same
+budget and lower the attainable ceiling. [Work funding](../../pricing/README.md)
+
+The stress spend fills almost a block with annex funding. Its nested
+REPEAT alternates between two compressed frames, using distance-two
+matches to make the current decoder copy two bytes at a time. The
+experiment also tests many four-byte matches to exercise token parsing
+near the work limit. All spends verify at their minimum funding and fail
+with a one-byte-shorter annex. Times are medians of five checks on an
+Apple M4, including fixture setup and commitment checking by the replay.
+
+| Frame size | Long matches, decoded MB | Long matches, ms | Four-byte matches, decoded MB | Four-byte matches, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 16 KiB | 125.37 | 96.3 | 33.62 | 56.3 |
+| 32 KiB | 125.37 | 96.6 | 33.62 | 56.5 |
+| 64 KiB | 125.96 | 97.8 | 33.69 | 57.7 |
+
+These spends use 15.78–15.88 million work units. In the separate pricing
+calibration, the named P-521 signature workload used nearly the same
+budget and took 1.228 s on the M4. The figures characterize those
+workloads. Establishing a wall-clock worst case still requires timing
+mixed and late-reject blocks through the full validator on supported
+hardware. [Signature calibration](../../pricing/README.md#block-scale-measurements)
+
 ## Stwo results
 
 All rows carry the same 224,896 unframed proof and hint bytes. Overhead
@@ -192,7 +223,7 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -I interpreter \
   studies/stark/lookback/lz4.c studies/stark/lookback/codec_test.c -o build/lz4-test
 build/lz4-test
 python3 -B studies/stark/lookback_replay.py /path/to/gsr-stark-verifier \
-  --diagnostic /path/to/differential.json --out build/stwo-lookback
+  --diagnostic /path/to/differential.json --refill-bench --out build/stwo-lookback
 python3 -B studies/stark/native_bench.py \
   /path/to/gsr-stark-verifier /path/to/gsr-source /path/to/gsr-build \
   --lookback build/stwo-lookback --out build/stwo-lookback/native.json
