@@ -173,46 +173,33 @@ Small programs can grow from the frame headers alone.
 
 ### Rewindable frame reader
 
-This Python sketch shows the frame reader after envelope indexing.
-Indexing checks the record boundaries and raw lengths, charges each
-record once, and stores a borrowed witness view and a raw flag for each
-record. `decode_block_into` applies the LZ4 rules above, uses the output
-buffer as its match history, and calls the supplied debit before each
-sequence. It raises on malformed input or a decoded length mismatch.
+The runnable Python reader indexes the envelope, borrows payload views
+from the witness, and decodes into a single reusable buffer. Run the
+two-frame example from the repository root. It gives the reader a
+starting work balance of 5,000 units and accesses a compressed frame
+twice, then a raw frame, then the first frame again.
+[Python reader and LZ4 decoder](studies/stark/lookback/frame_reader.py)
 
-```python
-def frame_reader(records, D, s, debit, decode_block_into):
-    capacity = 1 << s
-    scratch = memoryview(bytearray(capacity))
-    resident_index = None
-    resident = None
-
-    def frame_at(pc):
-        nonlocal resident_index, resident
-        if not 0 <= pc < D:
-            raise ValueError("offset outside decoded program")
-        i = pc >> s
-        if i != resident_index:
-            payload, raw = records[i]
-            if raw:
-                resident = payload
-            else:
-                n = min(capacity, D - (i << s))
-                debit((len(payload) + 7) // 8 + (n + 7) // 8)
-                target = scratch[:n]
-                decode_block_into(payload, target, lambda: debit(1))
-                resident = target
-            resident_index = i
-        return resident, pc - (i << s)
-
-    return frame_at
+```sh
+python3 -B studies/stark/lookback/frame_reader.py
 ```
 
-The walker uses the same reader for the scan and execution. Passing an
-earlier offset to `frame_at` reuses the resident frame or refills the
-same buffer from that frame's record. Consume the returned view before
-another frame access. If an operand straddles two frames, copy its
-first fragment to operand scratch before fetching the next frame.
+```text
+Indexing charged 2 work units.
+first read: A, 2060 work units
+cache hit: A, 0 work units
+raw frame: B, 0 work units
+rewind: A, 2060 work units
+```
+
+The example implements the frame reader. The full verifier also
+authenticates the witness, derives the work balance, and walks the
+program. Its walker uses the same reader for the scan and execution.
+Passing an earlier offset to `frame_at` reuses the resident frame or
+refills the same buffer from that frame's record. Consume the returned
+view before another frame access. If an operand straddles two frames,
+copy its first fragment to operand scratch before fetching the next
+frame.
 [Complete C reader](studies/stark/lookback/lookback_vm.inc) ·
 [Incremental LZ4 decoder](studies/stark/lookback/lz4.c)
 
