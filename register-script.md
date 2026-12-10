@@ -204,6 +204,7 @@ The one-byte `last_ordinal` encodes exactly `last_ordinal + 1` visits.
 `00` visits once, `01` visits twice, and `ff` visits 256 times. Exit
 after the visit at `last_ordinal` without incrementing the ordinal.
 The structural scan visits the body once.
+[Optional wide body extension](register-script-widerepeat.md)
 
 Both ranges of an `IF` must fit even when one will be skipped. Only the
 selected body executes. Empty bodies are permitted. On completion,

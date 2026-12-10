@@ -34,3 +34,4 @@ import RegScript.NativeCoverage
 import RegScript.NativeLayoutBounds
 import RegScript.ReadSequence
 import RegScript.NativeSpends
+import RegScript.CSourceWideRepeat
