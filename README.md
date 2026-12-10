@@ -109,7 +109,9 @@ control paths. The signed delegation example uses a depth-zero source. [Depth-ze
 
 The separate [framed program compression draft](register-script-compression.md)
 proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
-frame refill charge.
+frame refill charge. The [hash-committed alternative](register-script-program-hash.md)
+lets relayers and miners re-encode a program without changing its leaf or
+signature digest.
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
 three-byte body length for loops that need more than 255 body bytes.
 
