@@ -59,7 +59,7 @@ def stepFramed (tariff : Nat → Option FrameTariff) (program : Bytes) (width : 
     (s : StructuralState) (meterState : ReadMeter) : Option (ScanMove × ReadMeter) :=
   if s.reader.pos = s.limit then some (atRangeEnd s, meterState)
   else do
-    let (header, pos, next) ← (readHeader s).framed tariff program width s.limit s.reader meterState
+    let (header, pos, next) ← (readHeader s).framed tariff program width s.limit true s.reader meterState
     let move ← afterHeader s header pos
     pure (move, next)
 

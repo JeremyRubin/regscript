@@ -46,5 +46,6 @@ import RegScript.CSourceLookbackRepeat
 import RegScript.CSourceLookbackPasses
 import RegScript.CSourceLookbackScan
 import RegScript.CSourceLookbackSigSite
+import RegScript.CSourceLookbackIf
 import RegScript.CSourceLookbackRepeatEntry
 import RegScript.CSourceWideRepeat

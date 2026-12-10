@@ -128,18 +128,24 @@ inductive ScannerHeader where
   | loop (last : UInt8) (length : Nat)
   deriving Repr
 
-private def byteRead : ScanRead UInt8 :=
+def byteRead : ScanRead UInt8 :=
   .take 1 fun
     | [b] => pure b
     | _ => .reject
 
-private def compactRead : ScanRead Nat := do
+def compactRead : ScanRead Nat := do
   let marker ← byteRead
   if marker < 253 then return marker.toNat
   let payload ← .take (Wire.CPolicyFrame.fieldWidth marker).toNat pure
   match VM.readCompact (marker :: payload) with
   | some (n, []) => pure n
   | _ => .reject
+
+def ifOperands (output : UInt8 → Nat → Nat → α) : ScanRead α := do
+  let selector ← byteRead
+  let yes ← compactRead
+  let no ← compactRead
+  return output selector yes no
 
 private def baseRead (family : Nat) : ScanRead ScannerHeader :=
   match BaseScan.selected family with
@@ -157,11 +163,7 @@ private def policyRead (dst depth : Nat) : ScanRead ScannerHeader := do
   let kind ← byteRead
   if dst != 0 && requiresZero kind then return .marker
   if kind.toNat = ifKind then
-    if 32 ≤ depth then .reject else do
-      let selector ← byteRead
-      let yes ← compactRead
-      let no ← compactRead
-      return .branch selector yes no
+    if 32 ≤ depth then .reject else ifOperands ScannerHeader.branch
   else
     match (scanPolicyFormat kind).toNat with
     | 4 => do
@@ -258,6 +260,7 @@ private theorem policy_permitted (dst ifs loops : Nat) :
   · split
     · trivial
     · rename_i allowed
+      unfold ifOperands
       apply ScanRead.all_bind
       intro selector
       apply ScanRead.all_bind
@@ -360,7 +363,8 @@ private theorem policy_bounded (dst depth : Nat) : (policyRead dst depth).Bounde
   split
   · split
     · trivial
-    · apply ScanRead.bounded_bind _ _ _ byte_bounded
+    · unfold ifOperands
+      apply ScanRead.bounded_bind _ _ _ byte_bounded
       intro selector
       apply ScanRead.bounded_bind _ _ _ compact_bounded
       intro yes
