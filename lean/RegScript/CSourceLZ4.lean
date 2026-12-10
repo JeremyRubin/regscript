@@ -81,7 +81,7 @@ private def renderBegin := r#"_Bool rs_lz4_begin(RsLz4Decoder *d, RsSpan input, 
 def beginSource : String := cLZ4Function! "rs_lz4_begin"
 def pullSource : String := cLZ4Function! "rs_lz4_pull"
 
-theorem begin_source_eq : beginSource = renderBegin := by decide +kernel
+theorem begin_source_eq : beginSource = renderBegin := rfl
 
 private def powerOfTwoCapacity (capacity : UInt32) : Bool :=
   capacity &&& (capacity - 1) == 0
@@ -148,7 +148,7 @@ theorem decode_length_source :
     }
     *length = len;
     return 1;
-}"# := by decide +kernel
+}"# := rfl
 
 /-- The input argument is the suffix at the C cursor. The reload guard
 checks for an empty suffix before reading or advancing the cursor. -/
@@ -224,7 +224,7 @@ theorem begin_literals_source :
     d->literal_size = d->pending;
     d->phase = RS_LZ4_LITERAL;
     return 1;
-}"# := by decide +kernel
+}"# := rfl
 
 theorem after_literals_source :
     cLZ4Function! "after_literals" = r#"static _Bool after_literals(RsLz4Decoder *d) {
@@ -244,7 +244,7 @@ theorem after_literals_source :
         return 0;
     d->phase = RS_LZ4_MATCH;
     return 1;
-}"# := by decide +kernel
+}"# := rfl
 
 /-- Suffix and remaining-room view of the imported token parser. The
 sequence guard and advance are handled at the token transition. -/
@@ -272,13 +272,15 @@ private def offset (lo hi : UInt8) : UInt32 := lo.toUInt32 ||| (hi.toUInt32 <<< 
 
 private theorem offset_eq (lo hi : UInt8) :
     (offset lo hi).toNat = lo.toNat + 256 * hi.toNat := by
-  have same : offset lo hi = lo.toUInt32 + 256 * hi.toUInt32 := by
-    unfold offset
-    bv_decide
-  rw [same]
-  have hlo := lo.toNat_lt
   have hhi := hi.toNat_lt
-  simp only [UInt32.toNat_add, UInt32.toNat_mul, UInt32.reduceToNat, UInt8.toNat_toUInt32]
+  have shifted : (hi.toUInt32 <<< (8 : UInt32)).toNat = hi.toNat <<< 8 := by
+    simp only [UInt32.toNat_shiftLeft, UInt8.toNat_toUInt32, UInt32.reduceToNat]
+    apply Nat.mod_eq_of_lt
+    rw [Nat.shiftLeft_eq]
+    change hi.toNat * 256 < 2^32
+    omega
+  rw [offset, UInt32.toNat_or, UInt8.toNat_toUInt32, shifted, Nat.or_comm,
+    ← Nat.shiftLeft_add_eq_or_of_lt lo.toNat_lt, Nat.shiftLeft_eq]
   omega
 
 /-- The trailer checks apply after all pending literals have been copied. -/

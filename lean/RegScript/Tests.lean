@@ -33,6 +33,7 @@ import RegScript.CSpan
 import RegScript.ResidentReceipt
 import RegScript.CSourceExecutionProof
 import RegScript.CSourceProgramReceiptDemo
+import RegScript.CSourceLZ4Pull
 
 /-- info: 'RegScript.Native.Resident.checkInput_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -53,3 +54,11 @@ import RegScript.CSourceProgramReceiptDemo
 /-- info: 'RegScript.CSource.ProgramReceipt.callsWalk' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms RegScript.CSource.ProgramReceipt.callsWalk
+
+/-- info: 'RegScript.CSource.LZ4.decode_refines' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms RegScript.CSource.LZ4.decode_refines
+
+/-- info: 'RegScript.CSource.LZ4.decode_plan' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms RegScript.CSource.LZ4.decode_plan
