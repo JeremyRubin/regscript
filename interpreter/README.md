@@ -32,10 +32,11 @@ make -C interpreter check-native
 ```
 
 The native backend compiles its checked-in curve kernels as ordinary C11.
-The exported functions take fixed-width integers, including nine 64-bit
-limbs for P-521. Consumers need a C compiler. Maintainers use the pinned
-Lean toolchain to regenerate the C after changing a kernel.
-[Public header](curve_kernels.h) · [Generated C](generated/curve_kernels.c)
+They cover small explicit-domain validation, fixed-width P-521 checks,
+and the digit operations for Montgomery multiplication and subtraction.
+Maintainers use the pinned Lean toolchain to regenerate the C after
+changing a kernel.
+[Public header](curve_kernels.h) · [Generated C](generated/curve_kernels.c) · [Generated limb operations](generated/curve_limb.h)
 
 From the repository root, regenerate, verify the checked-in file, or run
 the C-only differential tests with the native cryptographic libraries.
@@ -112,9 +113,10 @@ boolean authorization result. A host that distinguishes a backend outage
 from an invalid spend must preserve its operational error separately.
 
 The optional hash backend processes segments directly and snapshots a
-SHA256 context after the common chain prefix. The optional curve backend
-uses libsecp256k1 for registered ID 0 and OpenSSL for P-521 and explicit
-parameters. It can allocate cryptographic scratch. A host verifying many
+SHA256 context after the common chain prefix. The curve backend uses
+libsecp256k1 for ID 0 and OpenSSL for named P-521. Explicit-domain validation
+and signature verification use fixed-capacity arithmetic for widths 1–66,
+with stack scratch and a portable SHA-256 challenge. A host verifying many
 signatures on the same curve can reuse an `RsNativeCurve` on a worker.
 Explicit descriptors retain the explicit-domain rules and tariff even if
 their bytes match a registered curve.

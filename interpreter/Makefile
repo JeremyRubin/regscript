@@ -11,7 +11,9 @@ HEADERS = register_script.h internal.h policy.h
 OBJECTS = $(CORE:%.c=$(BUILD)/%.o)
 HASH_CELLS = $(BUILD)/hash_cells.o
 CURVE_KERNELS = generated/curve_kernels.c
-NATIVE = openssl_hash.c native_curve.c $(CURVE_KERNELS)
+CURVE = native_curve.c explicit_curve.c sha256.c $(CURVE_KERNELS)
+CURVE_HEADERS = native_curve.h explicit_curve.h sha256.h curve_kernels.h generated/curve_limb.h
+NATIVE = openssl_hash.c $(CURVE)
 CRYPTO = libcrypto libsecp256k1
 
 ifneq ($(filter --off-device,$(CONFORMANCE_FLAGS)),)
@@ -46,11 +48,11 @@ $(BUILD)/libregister_hash_cells.so: $(OBJECTS) $(HASH_CELLS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -shared -o "$@" $(OBJECTS) $(HASH_CELLS)
 
 $(BUILD)/libregister_native_hash_cells.so: $(HASH_CELLS)
-$(BUILD)/libregister_native.so $(BUILD)/libregister_native_hash_cells.so: $(OBJECTS) $(NATIVE) openssl_hash.h native_curve.h curve_kernels.h Makefile
+$(BUILD)/libregister_native.so $(BUILD)/libregister_native_hash_cells.so: $(OBJECTS) $(NATIVE) openssl_hash.h $(CURVE_HEADERS) Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -shared $(LDFLAGS) \
 	    $(filter %.o %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-$(BUILD)/regscript_bench: benchmark.c $(NATIVE) $(BUILD)/libregister_script.a openssl_hash.h native_curve.h curve_kernels.h
+$(BUILD)/regscript_bench: benchmark.c $(NATIVE) $(BUILD)/libregister_script.a openssl_hash.h $(CURVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) benchmark.c $(NATIVE) \
 	    "$(BUILD)/libregister_script.a" $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
@@ -63,11 +65,15 @@ check-workspace: $(BUILD)/workspace_test
 check: $(CHECK_LIBRARY) check-workspace
 	$(PYTHON) -B conformance.py "$<" $(CONFORMANCE_FLAGS)
 
-$(BUILD)/curve_kernel_test: proofs/curve_extraction.c native_curve.c $(CURVE_KERNELS) curve_kernels.h native_curve.h register_script.h | $(BUILD)
+$(BUILD)/curve_kernel_test: proofs/curve_extraction.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
 check-curve-kernels: $(BUILD)/curve_kernel_test
 	"$<"
 
-check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-curve-kernels
+$(BUILD)/curve_equation: ../demo/curves/equation.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
+
+check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-curve-kernels $(BUILD)/curve_equation
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
+	cd ../demo && $(PYTHON) -B -m curves.check_native_cases "$(abspath $(BUILD)/curve_equation)"

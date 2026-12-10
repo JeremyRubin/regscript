@@ -406,9 +406,9 @@ helpers interpreted by their VM operations. For a small explicit domain,
 `NativeResidentCurves.pair_word_eq` reads both instructions from one
 program span, carries the selected descriptor into the native verifier
 and writes the Boolean verdict back to the resident workspace. It proves
-the domain verdict from the generated kernel. Signature verification
-assumes successful preparation and the correct equation verdict only for the
-selected valid domain.
+the domain verdict from the generated kernel. For the selected valid
+domain, the signature proof assumes successful preparation and the
+correct equation verdict.
 [Physical curve-pair proof](RegScript/CNativeResidentCurves.lean)
 
 The optional `NativeHashChain.faithful` theorem verifies the
@@ -432,6 +432,14 @@ and additions fit in 64 bits before each modular reduction. Two further exports 
 coordinates using nine 64-bit limbs. They test the field range and select
 the even representative of a canonical y coordinate, one limb per call.
 [Word-sized domain proof](RegScript/CurveWord.lean) · [Source decoder](RegScript/CNativeCurveAdapter.lean) · [P-521 range proof](RegScript/CurveP521.lean) · [P-521 even-y proof](RegScript/CurveP521Limb.lean)
+
+For wide explicit loads and all explicit signature checks, the C driver
+uses up to seventeen 32-bit limbs. The extracted kernels prove the exact
+multiply-add, biased subtraction and low-digit Montgomery cancellation
+operations. The C driver manages the limb arrays, modular reduction,
+exponentiation, inversion and Jacobian equation. The adapter theorem
+treats the verdicts of that driver as hypotheses.
+[Limb proofs](RegScript/CurveLimb.lean) · [Fixed-capacity driver](../interpreter/explicit_curve.c)
 
 The runtime arguments and results are `UInt8`, `UInt32` and `UInt64`.
 The mathematical specifications use unbounded integers and byte lists.

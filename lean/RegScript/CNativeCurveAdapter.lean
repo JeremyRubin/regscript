@@ -33,6 +33,7 @@ structure Prepared (H : Type) where
 
 structure Backend (H : Type) where
   openCurve : Option CurveArg → Option (Prepared H)
+  explicitDomain : Bytes → Bool
   secp : Bytes → Bytes → Bytes → Bool
   p521 : H → H → H → H → Bytes → Bytes → Bytes → Int
   equation : H → Nat → Bytes → Bytes → Bytes → Int
@@ -74,15 +75,16 @@ private def Check.lines (b : Check) : List String := [
   "        return 0;", "    int result;", "    if (c->id == " ++ toString b.secpId ++ ") {",
   "        result = secp_verify(" ++ b.secpArgs.args "" ++ ");",
   "    } else if (c->id == " ++ toString b.p521Id ++ ") {",
-  "        result = p521_verify(c->p521, c->public, c->nonce, c->field.ctx, " ++ b.p521Args.args ".data" ++ ");",
-  "    } else {", "        result = equation(&c->field, (int)c->width, " ++ b.equationArgs.args ".data" ++ ");",
+  "        result = p521_verify(c->p521, c->public, c->nonce, c->ctx, " ++ b.p521Args.args ".data" ++ ");",
+  "    } else {", "        result = explicit_verdict(&c->explicit_curve, " ++ b.equationArgs.args "" ++ ");",
   "    }", s!"    if (result < {b.failBelow})", "        return 0;", "    *valid = result != 0;", "    return 1;", "}"]
 
 private structure CheckBody where
   code : Check
   source : nativeCurveLines! "rs_native_curve_check" = code.lines
   prepared : nativeCurveLines! "RsNativeCurve" = [
-    "struct RsNativeCurve {", "    int id;", "    unsigned int width;", "    Curve field;",
+    "struct RsNativeCurve {", "    int id;", "    unsigned int width;", "    BN_CTX *ctx;",
+    "    RsExplicitCurve explicit_curve;",
     "    EC_GROUP *p521;", "    EC_POINT *public;", "    EC_POINT *nonce;", "}"]
   descriptor : nativeCurveLines! "RsCurve" = [
     "struct {", "    int id;", "    unsigned int width;", "    RsSpan descriptor;", "}"]
@@ -95,7 +97,9 @@ private structure Direct where
   keyWidth : Nat
   sigWidth : Nat
   msgWidth : Nat
+  explicitId : Int
   fastArgs : Order
+  explicitArgs : Order
   fallbackArgs : Order
 
 private def Direct.lines (b : Direct) : List String := [
@@ -103,12 +107,18 @@ private def Direct.lines (b : Direct) : List String := [
   "    (void)user;", "    if (desc && desc->id == " ++ toString b.id ++ ") {",
   s!"        if (desc->width != {b.keyWidth} || key.len != {b.keyWidth} || sig.len != {b.sigWidth} || msg.len != {b.msgWidth} || !valid)",
   "            return 0;", "        *valid = secp_verify(" ++ b.fastArgs.args "" ++ ");",
-  "        return 1;", "    }", "    RsNativeCurve *c = rs_native_curve_open(desc);",
+  "        return 1;", "    }",
+  "    if (desc && desc->id == " ++ toString b.explicitId ++ ") {",
+  "        RsExplicitCurve curve;",
+  "        if (!rs_explicit_prepare(&curve, desc->descriptor) || curve.width != desc->width)",
+  "            return 0;",
+  "        return rs_explicit_check(&curve, " ++ b.explicitArgs.args "" ++ ", valid);",
+  "    }", "    RsNativeCurve *c = rs_native_curve_open(desc);",
   "    if (!c)", "        return 0;", "    _Bool ok = rs_native_curve_check(c, " ++ b.fallbackArgs.args "" ++ ", valid);",
   "    rs_native_curve_close(c);", "    return ok;", "}"]
 
 private def direct : { b : Direct // nativeCurveLines! "rs_native_schnorr" = b.lines } :=
-  ⟨⟨0, 32, 64, 32, usual, usual⟩, by decide +kernel⟩
+  ⟨⟨0, 32, 64, 32, -1, usual, usual, usual⟩, by decide +kernel⟩
 
 private structure Decoder where
   radix : UInt32
@@ -124,7 +134,6 @@ private def decoding : { d : Decoder // nativeCurveLines! "field_word" = d.lines
   ⟨⟨256, 0⟩, by decide +kernel⟩
 
 private structure DomainBody where
-  explicitId : Int
   wordLimit : Nat
   fieldCount : Nat
   p : Fin 6
@@ -142,12 +151,10 @@ private def DomainBody.lines (b : DomainBody) : List String :=
   s!"        if (descriptor.len != 1U + {b.fieldCount}U * width)", "            return 0;",
   "        const uint8_t *fields = descriptor.data + 1;",
   "        return regscript_word_valid_domain(width, " ++ String.intercalate ", " args ++ ");", "    }",
-  "    RsCurve desc = {" ++ toString b.explicitId ++ ", width, descriptor};",
-  "    RsNativeCurve *c = rs_native_curve_open(&desc);", "    if (!c)", "        return 0;",
-  "    rs_native_curve_close(c);", "    return 1;", "}"]
+  "    return rs_explicit_domain(descriptor);", "}"]
 
 private def domainBody : { b : DomainBody // nativeCurveLines! "rs_native_domain" = b.lines } :=
-  ⟨⟨-1, 4, 6, 0, 1, 2, 3, 4, 5⟩, by decide +kernel⟩
+  ⟨⟨4, 6, 0, 1, 2, 3, 4, 5⟩, by decide +kernel⟩
 
 private def word (width : Nat) (fields : Bytes) (index : Fin 6) : UInt32 :=
   ((fields.drop (index.val * width)).take width).foldl
@@ -197,6 +204,11 @@ def schnorr (b : Backend H) (desc : Option CurveArg) (outPresent : Bool) (key si
     guard (d.width == code.keyWidth && key.length == code.keyWidth && sig.length == code.sigWidth &&
       msg.length == code.msgWidth && outPresent)
     return code.fastArgs.call b.secp key sig msg
+  else if desc.any (fun d => d.id == code.explicitId) then do
+    let d ← desc
+    let c ← b.openCurve (some d)
+    guard (c.width == d.width)
+    code.explicitArgs.call (check b (some c) outPresent) key sig msg
   else code.fallbackArgs.call (check b (b.openCurve desc) outPresent) key sig msg
 
 /-- The provider's byte arrays denote valid borrowed spans. A missing data
@@ -209,7 +221,7 @@ def domain (b : Backend H) : Option Bytes → Bool
         CurveWord.validDomain w (word w.toNat fields code.p) (word w.toNat fields code.a)
           (word w.toNat fields code.b) (word w.toNat fields code.x) (word w.toNat fields code.y)
           (word w.toNat fields code.n)
-    else (b.openCurve (some ⟨code.explicitId, w.toNat, w :: fields⟩)).isSome
+    else b.explicitDomain (w :: fields)
   | _ => false
 
 /-- Small explicit descriptors are validated by the standalone extracted
@@ -241,9 +253,11 @@ storage and complete without allocation or backend failure. -/
 structure Arithmetic (b : Backend H) (ctx : Context) : Prop where
   namedOpen : (b.openCurve (some (curveArg (.named 1)))).map Prepared.geometry = some (1, 66)
   explicitOpen : ∀ (w : UInt8) fields, w.toNat ≠ 0 → w.toNat ≤ 66 → fields.length = 6*w.toNat →
-    fields.head? ≠ some 0 → (4 < w.toNat ∨ validDomain w.toNat fields = true) →
+    fields.head? ≠ some 0 →
     (b.openCurve (some ⟨-1, w.toNat, w :: fields⟩)).map Prepared.geometry =
       (if validDomain w.toNat fields then some (-1, w.toNat) else none)
+  explicitDomain : ∀ (w : UInt8) fields, 4 < w.toNat → w.toNat ≤ 66 → fields.length = 6*w.toNat →
+    b.explicitDomain (w :: fields) = validDomain w.toNat fields
   secp : ∀ k s m, k.length = 32 → s.length = 64 → m.length = 32 →
     b.secp k s m = ctx.schnorr (.named 0) k s m
   p521 : ∀ c k s m, b.openCurve (some (curveArg (.named 1))) = some c →
@@ -287,11 +301,8 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
   · intro w fields nz bound len lead
     by_cases small : w.toNat ≤ 4
     · simp [provider, domain_word b w fields (Nat.pos_of_ne_zero nz) small, len]
-    · have opened := host.explicitOpen w fields nz bound len lead (.inl (Nat.lt_of_not_ge small))
-      change domain b (some (w :: fields)) = _
-      simp only [domain, domainBody, small, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-      cases valid : validDomain w.toNat fields <;>
-        cases setup : b.openCurve (some ⟨-1, w.toNat, w :: fields⟩) <;> simp_all
+    · simpa [provider, domain, domainBody, small] using
+        host.explicitDomain w fields (Nat.lt_of_not_ge small) bound len
   · intro d k s m live pk sig msg
     cases d with
     | named id =>
@@ -323,7 +334,7 @@ theorem implements (b : Backend H) (ctx : Context) (host : Arithmetic b ctx) :
         rw [CCrypto.zeroLeadingField_rejected] at valid
         contradiction
       have preparation := host.explicitOpen w.toUInt8 fields (by rw [small]; omega)
-        (by rwa [small]) (by rwa [small]) lead (.inr (by rwa [small]))
+        (by rwa [small]) (by rwa [small]) lead
       simp only [small, valid, if_true] at preparation
       obtain ⟨c, opened, tag, width⟩ := exists_prepared preparation
       have verified := explicit_verifies b ctx w fields c opened (Prod.ext tag width)

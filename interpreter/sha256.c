@@ -1,4 +1,4 @@
-/* Portable SHA-256 for the browser's synchronous verifier callbacks. */
+/* Portable SHA-256 for synchronous verifier callbacks. */
 #include "sha256.h"
 #include <string.h>
 
