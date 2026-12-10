@@ -96,4 +96,85 @@ theorem nextFrame_rewind (pos limit length : UInt32) (outer last ordinal : UInt8
   · change (ordinal + 1).toNat + (f.visits - 1).toNat = last.toNat + 1
     omega
 
+structure RepeatExit (α : Type) where
+  pos : UInt32
+  limit : UInt32
+  ordinal : UInt8
+  payload : α
+
+/-- Execute the visits of an active C frame. A successful body ends at
+`resume`. Each following visit uses the cursor returned by `next_repeat`.
+Popping the frame restores the enclosing range and ordinal. -/
+def repeatVisits (body : UInt32 → UInt32 → UInt8 → α → Option α) :
+    Nat → UInt32 → WideFrame → UInt8 → α → Option (RepeatExit α)
+  | 0, _, _, _, _ => none
+  | fuel + 1, pos, frame, ordinal, state => do
+    let after ← body pos frame.resume ordinal state
+    let (next, advance) := nextFrame frame ordinal
+    match advance with
+    | none => pure ⟨frame.resume, frame.parentEnd, frame.outerOrdinal, after⟩
+    | some (rewind, following) => repeatVisits body fuel rewind next following after
+
+private theorem repeat_visits_from (body : UInt32 → UInt32 → UInt8 → α → Option α)
+    (pos limit length : UInt32) (outer last : UInt8)
+    (fits : pos.toNat + length.toNat ≤ limit.toNat) (cap : limit.toNat ≤ 4000000)
+    (count fuel : Nat) (f : WideFrame) (ordinal : UInt8) (state : α)
+    (shape : f = {enterFrame pos limit length outer last false with visits := f.visits})
+    (remaining : f.visits.toNat = count + 1)
+    (order : ordinal.toNat + f.visits.toNat = last.toNat + 1) (enough : count < fuel) :
+    repeatVisits body fuel pos f ordinal state =
+      ((List.range' ordinal.toNat (count + 1)).foldlM
+        (fun s i => body pos (pos + length) i.toUInt8 s) state).map
+          fun after => ⟨pos + length, limit, outer, after⟩ := by
+  induction count generalizing f ordinal fuel state with
+  | zero =>
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have resume : f.resume = pos + length := congrArg WideFrame.resume shape
+      have parent : f.parentEnd = limit := congrArg WideFrame.parentEnd shape
+      have outside : f.outerOrdinal = outer := congrArg WideFrame.outerOrdinal shape
+      have terminal : f.visits = 1 := UInt16.toNat_inj.mp remaining
+      simp only [repeatVisits, nextFrame_last f ordinal terminal, List.range', List.foldlM_cons,
+        List.foldlM_nil, Nat.toUInt8, UInt8.ofNat_toNat, resume, parent, outside]
+      cases body pos (pos + length) ordinal state <;> rfl
+  | succ count ih =>
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have resume : f.resume = pos + length := congrArg WideFrame.resume shape
+      obtain ⟨next, rewind, following, step, start, index, invariant⟩ :=
+        nextFrame_rewind pos limit length outer last ordinal fits cap f shape (by omega) order
+      have nextShape : next = {enterFrame pos limit length outer last false with visits := next.visits} := by
+        unfold nextFrame at step
+        have nextWord := (congrArg Prod.fst step).symm
+        dsimp only at nextWord
+        rw [nextWord]
+        cases f
+        cases shape
+        rfl
+      have nextCount : next.visits.toNat = count + 1 := by omega
+      rw [List.range'_succ]
+      simp only [repeatVisits, step, start, resume, List.foldlM_cons, Nat.toUInt8, UInt8.ofNat_toNat]
+      cases run : body pos (pos + length) ordinal state with
+      | none => rfl
+      | some after =>
+        simp only [Bind.bind, Option.bind_some]
+        rw [ih fuel next following after nextShape nextCount invariant (by omega), index]
+
+/-- A framed REPEAT executes exactly the ordinals 0 through `last`.
+The whole body state, including the resident frame and remaining work
+in a metered execution, is passed from one visit to the next. -/
+theorem repeat_visits (body : UInt32 → UInt32 → UInt8 → α → Option α)
+    (pos limit length : UInt32) (outer last : UInt8) (state : α)
+    (fits : pos.toNat + length.toNat ≤ limit.toNat) (cap : limit.toNat ≤ 4000000) :
+    repeatVisits body (last.toNat + 1) pos (enterFrame pos limit length outer last false) 0 state =
+      ((List.range (last.toNat + 1)).foldlM
+        (fun s i => body pos (pos + length) i.toUInt8 s) state).map
+          fun after => ⟨pos + length, limit, outer, after⟩ := by
+  have admitted := (enterFrame_exact pos limit length outer last false fits cap).2
+  rw [List.range_eq_range']
+  exact repeat_visits_from body _ _ _ _ _ fits cap _ _ _ _ state rfl admitted
+    (by simpa using admitted) (by omega)
+
 end RegScript.CSource.Lookback

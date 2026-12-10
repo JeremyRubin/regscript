@@ -103,26 +103,28 @@ body instruction.
 
 ## Verification
 
-The experimental walker uses the C reader below. The Lean module
-pins its Clang declarations, proves the three-byte arithmetic matches
-the wire value, proves the length round trip and range admission, and
-connects a decoded loop to the base execution and expanded layout
-rules. The C harness checks the reader's bounds and exact acceptance
-condition for symbolic header bytes. The experimental replay checks
-the complete walker with wide bodies. For the compression extension,
-Lean also proves that the three length bytes obtained from decoded
-frames are the same as those in a contiguous program read. The patched
-C frame model proves that each continuing visit restores the exact
-entry cursor and advances the ordinal without wraparound.
+Lean checks the C reader's function bodies with Clang. It proves that
+the three-byte arithmetic matches the wire value, proves the length
+round trip and range admission, and connects a decoded loop to the base
+execution and expanded layout rules. The C harness checks the reader's
+bounds and exact acceptance condition for symbolic header bytes. The
+experimental replay checks the complete walker with wide bodies.
+
+For the compression extension, Lean proves that reads across a frame
+boundary return the same length bytes as a contiguous read. The framed
+loop theorem accounts for the header loads and charges. It proves that
+the loop model invokes the supplied body for ordinals zero through the
+encoded last ordinal, carries the cache and work balance between visits,
+and restores the enclosing range and ordinal on exit.
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
 [Framed length proof](lean/RegScript/CSourceLookbackRead.lean) ·
-[Wide frame and rewind proof](lean/RegScript/CSourceLookbackRepeat.lean) ·
+[Framed loop proof](lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·
 [Experimental walker patch](studies/stark/wide-repeat.patch)
 
 ```sh
-(cd lean && lake build RegScript.CSourceWideRepeat)
+(cd lean && lake build RegScript.CSourceLookbackRepeatEntry)
 cbmc --64 --z3 --bounds-check --pointer-check --unsigned-overflow-check \
   --slice-formula --drop-unused-functions \
   interpreter/proofs/widerepeat.c interpreter/memory.c

@@ -187,4 +187,64 @@ theorem repeat_entry_meter (tariff : Nat → Option FrameTariff) (program : Byte
       [1, 1, repeatWidth wide] paid minimum
     cases wide <;> simp_all [repeatWidth] <;> omega
 
+/-- Execute the charged header and all visits. A body receives the
+logical decoded bounds, the current ordinal, and the incoming cache and
+meter. Its result is the starting state of the next visit. -/
+def repeatInstruction (abi : Charge.SizeABI) (tariff : Nat → Option FrameTariff)
+    (program : Bytes) (width pos limit loops cursor : Nat) (outer : UInt8)
+    (body : UInt32 → UInt32 → UInt8 → ReadMeter → Option ReadMeter) (state : ReadMeter) :
+    Option (RepeatExit ReadMeter) := do
+  let (start, frame, paid) ← repeatEntry abi tariff program width pos limit loops cursor outer state
+  repeatVisits body frame.visits.toNat start.toUInt32 frame 0 paid
+
+/-- A single C repeat is its metered entry followed by the ordinal fold.
+The frame and meter are carried between visits, so the body can pay for
+a refill whenever the previous visit evicts its next frame. -/
+theorem repeat_instruction (abi : Charge.SizeABI) (tariff : Nat → Option FrameTariff)
+    (program : Bytes) (width pos limit loops cursor : Nat) (wide : Bool)
+    (last outer : UInt8) (length : UInt32) (state : ReadMeter)
+    (body : UInt32 → UInt32 → UInt8 → ReadMeter → Option ReadMeter)
+    (minimum : 520 ≤ width) (depth : loops < 4)
+    (inside : limit ≤ program.length) (cap : limit ≤ 4000000)
+    (opcode : repeatOpcode ((program.drop pos).take 1) = some wide)
+    (ordinal : (program.drop (pos + 1)).take 1 = [last])
+    (field : repeatOperand wide ((program.drop (pos + 2)).take (repeatWidth wide)) = some length)
+    (nonempty : (if wide then 256 else 1) ≤ length.toNat)
+    (fits : pos + 2 + repeatWidth wide + length.toNat ≤ limit) :
+    let start := (pos + 2 + repeatWidth wide).toUInt32
+    repeatInstruction abi tariff program width pos limit loops cursor outer body state = (do
+      let paid ← runMeter tariff [.vm (1 + VM.units length.toNat)] state
+      let ready ← through (loadFrame tariff) (frameCount (pos + 2 + repeatWidth wide) width)
+        (pos / width) paid
+      let done ← (List.range (last.toNat + 1)).foldlM
+        (fun s i => body start (start + length) i.toUInt8 s) ready
+      pure ⟨start + length, limit.toUInt32, outer, done⟩) := by
+  dsimp only
+  have range : (pos + 2 + repeatWidth wide).toUInt32.toNat + length.toNat ≤ limit.toUInt32.toNat := by
+    rw [UInt32.toNat_ofNat_of_lt' (by change pos + 2 + repeatWidth wide < 2^32; omega),
+      UInt32.toNat_ofNat_of_lt' (by change limit < 2^32; omega)]
+    exact fits
+  have limitBound : limit.toUInt32.toNat ≤ 4000000 := by
+    rw [UInt32.toNat_ofNat_of_lt' (by change limit < 2^32; omega)]
+    exact cap
+  unfold repeatInstruction
+  rw [repeat_entry_trace abi tariff program width pos limit loops cursor wide last outer length state
+    minimum depth inside cap opcode ordinal field nonempty fits,
+    repeat_entry_meter tariff program width pos cursor length.toNat wide state minimum (by omega)]
+  cases runMeter tariff [.vm (1 + VM.units length.toNat)] state with
+  | none => rfl
+  | some paid =>
+    simp only [Bind.bind, Option.bind_some]
+    cases through (loadFrame tariff) (frameCount (pos + 2 + repeatWidth wide) width)
+        (pos / width) paid with
+    | none => rfl
+    | some ready =>
+      simp only [Option.map_some, Option.bind_some]
+      rw [(enterFrame_exact _ _ _ outer last false range limitBound).2,
+        if_neg Bool.false_ne_true,
+        repeat_visits body _ _ _ outer last ready range limitBound]
+      let start := (pos + 2 + repeatWidth wide).toUInt32
+      cases (List.range (last.toNat + 1)).foldlM
+          (fun s i => body start (start + length) i.toUInt8 s) ready <;> rfl
+
 end RegScript.CSource.Lookback
