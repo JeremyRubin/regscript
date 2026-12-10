@@ -8,6 +8,7 @@
 static inline uint32_t lean_uint32_add(uint32_t a1, uint32_t a2) { return a1+a2; }
 static inline uint8_t lean_uint32_dec_eq(uint32_t a1, uint32_t a2) { return a1 == a2; }
 static inline uint8_t lean_uint32_dec_le(uint32_t a1, uint32_t a2) { return a1 <= a2; }
+static inline uint32_t lean_uint32_land(uint32_t a, uint32_t b) { return a & b; }
 static inline uint32_t lean_uint32_shift_left(uint32_t a, uint32_t b) { return a << (b % 32); }
 static inline uint32_t lean_uint32_sub(uint32_t a1, uint32_t a2) { return a1-a2; }
 static inline uint8_t lean_uint32_to_uint8(uint32_t a) { return ((uint8_t)a); }
@@ -154,6 +155,51 @@ uint8_t v___x_67_;
 v___x_67_ = 0;
 return v___x_67_;
 }
+}
+}
+
+static inline uint32_t regscript_lz4_span_length(uint32_t v_pos_74_, uint32_t v_count_75_, uint32_t v_endPos_76_) {
+{
+uint32_t v_room_77_; uint8_t v___x_78_;
+v_room_77_ = lean_uint32_sub(v_endPos_76_, v_pos_74_);
+v___x_78_ = lean_uint32_dec_le(v_count_75_, v_room_77_);
+if (v___x_78_ == 0)
+{
+return v_room_77_;
+}
+else
+{
+return v_count_75_;
+}
+}
+}
+
+static inline uint32_t regscript_lz4_match_piece(uint32_t v_src_87_, uint32_t v_count_88_, uint32_t v_distance_89_, uint32_t v_capacity_90_) {
+{
+uint8_t v___x_91_;
+v___x_91_ = lean_uint32_dec_le(v_count_88_, v_distance_89_);
+if (v___x_91_ == 0)
+{
+uint32_t v___x_92_;
+v___x_92_ = regscript_lz4_span_length(v_src_87_, v_distance_89_, v_capacity_90_);
+return v___x_92_;
+}
+else
+{
+uint32_t v___x_93_;
+v___x_93_ = regscript_lz4_span_length(v_src_87_, v_count_88_, v_capacity_90_);
+return v___x_93_;
+}
+}
+}
+
+static inline uint32_t regscript_lz4_ring_index(uint32_t v_pos_104_, uint32_t v_capacity_105_) {
+{
+uint32_t v___x_106_; uint32_t v___x_107_; uint32_t v___x_108_;
+v___x_106_ = 1;
+v___x_107_ = lean_uint32_sub(v_capacity_105_, v___x_106_);
+v___x_108_ = lean_uint32_land(v_pos_104_, v___x_107_);
+return v___x_108_;
 }
 }
 

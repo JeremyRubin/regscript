@@ -204,24 +204,47 @@ under the same condition. The eight-probe encoder took about 1.6–1.7 ms
 to encode the framed program. A continuous history can improve size if
 the VM can retain a loop body or resume from a saved decoder state.
 
-Lean proves the token packing, length accumulation and distance
-conditions used by the generated scalar C kernels. C manages buffers,
-match search, frame indexing and VM control flow. The codec round-trip
-tests passed with address and undefined-behavior sanitizers. The
-lookback replay checks malformed frames, split operands, cross-frame IF
-and REPEAT, and the four-million-byte cap. The Stwo run matches the
-Python and C whole-leaf execution counters and checks 31,605 upstream
-trace assertions.
-[Lean proofs](../../../lean/RegScript/LZ4Window.lean) · [Codec tests](codec_test.c)
+## Codec proofs and tests
+
+The total Lean block decoder either rejects or returns exactly the
+declared number of bytes, within the four-million-byte block limit.
+It checks the sequence budget, and each nonfinal sequence decreases
+both the unread input and the remaining output room. A valid encoder
+match plan round-trips to the original bytes, including when a match
+reads bytes it just copied. The match-plan proof assumes each match
+describes the input bytes at its chosen offset.
+[Block proof](../../../lean/RegScript/LZ4Block.lean)
+
+The native decoder uses generated Lean kernels for token fields,
+length extension, the distance check, and ring indexing and copy
+lengths. Lean proves that a clipped match piece fits both sides of the
+copy and uses only initialized history. The encoder's match search
+and the native decoder's state machine still need a refinement proof
+against the Lean block model.
+[Generated kernels](../../../lean/RegScript/LZ4Window.lean)
+
+The C codec passed 300,000 libFuzzer cases with address and
+undefined-behavior sanitizers. The harness feeds arbitrary compressed
+bytes, varies the output size, chunk size and sequence budget, and
+independently round-trips each input through the native encoder.
+The lookback replay covers malformed frames, split operands,
+cross-frame IF and REPEAT, and the four-million-byte cap. The Stwo run
+matches the Python and C whole-leaf execution counters and checks
+31,605 upstream trace assertions.
+[Codec tests](codec_test.c) · [Fuzz harness](codec_fuzz.c)
 
 ## Reproduce
 
 ```sh
 python3 -B lean/generate_lz4_window.py --check
+(cd lean && lake build +RegScript.LZ4Block)
 mkdir -p build
 cc -std=c11 -O2 -Wall -Wextra -Werror -I interpreter \
   studies/stark/lookback/lz4.c studies/stark/lookback/codec_test.c -o build/lz4-test
 build/lz4-test
+clang -std=c11 -O1 -g -fsanitize=fuzzer,address,undefined -I interpreter \
+  studies/stark/lookback/lz4.c studies/stark/lookback/codec_fuzz.c -o build/lz4-fuzz
+build/lz4-fuzz -runs=300000 -max_len=65536
 python3 -B studies/stark/lookback_replay.py /path/to/gsr-stark-verifier \
   --diagnostic /path/to/differential.json --refill-bench --out build/stwo-lookback
 python3 -B studies/stark/native_bench.py \

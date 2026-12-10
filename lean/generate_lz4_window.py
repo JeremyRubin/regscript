@@ -14,6 +14,8 @@ def main():
     exports = {module: (
         "regscript_lz4_literal_code", "regscript_lz4_match_code", "regscript_lz4_token",
         "regscript_lz4_extend", "regscript_lz4_valid_distance",
+        "regscript_lz4_span_length", "regscript_lz4_match_piece",
+        "regscript_lz4_ring_index",
     )}
     subprocess.run(["lake", "build", f"+RegScript.{module}:c"], cwd=PROJECT, check=True)
     prefix = Path(subprocess.check_output(["lean", "--print-prefix"], cwd=PROJECT, text=True).strip())

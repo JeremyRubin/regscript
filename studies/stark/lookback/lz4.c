@@ -5,8 +5,6 @@
 
 enum { LZ4_MIN_MATCH = 4, LZ4_LAST_LITERALS = 5, LZ4_MATCH_MARGIN = 12, LZ4_PROBES = 8 };
 
-static uint32_t lesser(uint32_t a, uint32_t b) { return a < b ? a : b; }
-
 static uint32_t word(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -187,8 +185,7 @@ static bool after_literals(RsLz4Decoder *d)
 static void copy_match(RsLz4Decoder *d, uint32_t dst, uint32_t count)
 {
     uint8_t *history = d->history;
-    const uint32_t mask = d->capacity - 1;
-    uint32_t src = (dst - d->distance) & mask;
+    uint32_t src = regscript_lz4_ring_index(d->produced - d->distance, d->capacity);
     if (d->distance == 1) {
         memset(history + dst, history[src], count);
         return;
@@ -196,10 +193,10 @@ static void copy_match(RsLz4Decoder *d, uint32_t dst, uint32_t count)
     while (count) {
         /* Within this piece the source precedes the destination logically.
          * A ring wrap can still make their physical addresses overlap. */
-        uint32_t piece = lesser(lesser(count, d->distance), d->capacity - src);
+        uint32_t piece = regscript_lz4_match_piece(src, count, d->distance, d->capacity);
         memmove(history + dst, history + src, piece);
         dst += piece;
-        src = (src + piece) & mask;
+        src = regscript_lz4_ring_index(src + piece, d->capacity);
         count -= piece;
     }
 }
@@ -207,12 +204,12 @@ static void copy_match(RsLz4Decoder *d, uint32_t dst, uint32_t count)
 bool rs_lz4_pull(RsLz4Decoder *d, uint32_t limit, RsSpan *output)
 {
     if (!d || !output || !limit || d->phase == RS_LZ4_BAD) return false;
-    const uint32_t start = d->produced & (d->capacity - 1);
-    const uint32_t target = d->produced + lesser(limit, d->capacity - start);
+    const uint32_t start = regscript_lz4_ring_index(d->produced, d->capacity);
+    const uint32_t target = d->produced + regscript_lz4_span_length(start, limit, d->capacity);
     uint32_t write = start;
     while (d->phase != RS_LZ4_DONE) {
         if (d->phase == RS_LZ4_TOKEN && !begin_literals(d)) goto invalid;
-        const uint32_t count = lesser(target - d->produced, d->pending);
+        const uint32_t count = regscript_lz4_span_length(d->produced, d->pending, target);
         if (count) {
             if (d->phase == RS_LZ4_LITERAL) {
                 memcpy(d->history + write, d->input.data + d->cursor, count);

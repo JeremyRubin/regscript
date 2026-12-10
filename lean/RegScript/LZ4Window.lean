@@ -60,4 +60,79 @@ theorem validDistance_iff (distance produced : UInt32) :
   have zero : distance = 0 ↔ distance.toNat = 0 := by exact UInt32.toNat_inj.symm
   simp [validDistance, UInt32.le_iff_toNat_le, zero, Nat.pos_iff_ne_zero]
 
+/-- Clip an operation to the part of a buffer following the cursor. -/
+@[export regscript_lz4_span_length]
+def spanLength (pos count endPos : UInt32) : UInt32 :=
+  let room := endPos - pos
+  if count ≤ room then count else room
+
+theorem spanLength_exact (pos count endPos : UInt32) (inside : pos ≤ endPos) :
+    (spanLength pos count endPos).toNat = min count.toNat (endPos.toNat - pos.toNat) := by
+  have room := UInt32.toNat_sub_of_le _ _ inside
+  simp only [spanLength, UInt32.le_iff_toNat_le, room, Nat.min_def]
+  split <;> omega
+
+theorem spanLength_bounded (pos count endPos : UInt32) (inside : pos ≤ endPos) :
+    (spanLength pos count endPos).toNat ≤ count.toNat ∧
+    pos.toNat + (spanLength pos count endPos).toNat ≤ endPos.toNat := by
+  rw [spanLength_exact _ _ _ inside]
+  have := UInt32.le_iff_toNat_le.mp inside
+  omega
+
+/-- The C decoder copies a snapshot of at most one distance at a time.
+Clipping at the source end keeps that snapshot contiguous in the ring. -/
+@[export regscript_lz4_match_piece]
+def matchPiece (src count distance capacity : UInt32) : UInt32 :=
+  spanLength src (if count ≤ distance then count else distance) capacity
+
+theorem matchPiece_bounded (src dst count distance capacity : UInt32)
+    (srcInside : src.toNat < capacity.toNat) (dstRoom : dst.toNat + count.toNat ≤ capacity.toNat)
+    (nonempty : 0 < count.toNat) (back : 0 < distance.toNat) :
+    let piece := (matchPiece src count distance capacity).toNat
+    0 < piece ∧ piece ≤ count.toNat ∧ piece ≤ distance.toNat ∧
+      src.toNat + piece ≤ capacity.toNat ∧ dst.toNat + piece ≤ capacity.toNat := by
+  have inside : src ≤ capacity := UInt32.le_iff_toNat_le.mpr (by omega)
+  have cap : (if count ≤ distance then count else distance).toNat = min count.toNat distance.toNat := by
+    rw [Nat.min_def]
+    simp only [UInt32.le_iff_toNat_le]
+    split <;> rfl
+  simp only [matchPiece, spanLength_exact _ _ _ inside, cap]
+  omega
+
+/-- Every byte in a match piece comes from the already initialized
+history. This also covers a distance equal to the ring capacity. -/
+theorem matchPiece_initialized {produced distance capacity offset count : Nat}
+    (initialized : distance ≤ produced) (window : distance ≤ capacity)
+    (within : offset < count) (snapshot : count ≤ distance) :
+    produced - distance + offset < produced ∧
+      produced ≤ produced - distance + offset + capacity := by
+  omega
+
+@[export regscript_lz4_ring_index]
+def ringIndex (pos capacity : UInt32) : UInt32 :=
+  pos &&& (capacity - 1)
+
+theorem ringIndex_exact (pos capacity : UInt32) {shift : Nat}
+    (powerOfTwo : capacity.toNat = 2^shift) :
+    (ringIndex pos capacity).toNat = pos.toNat % capacity.toNat := by
+  have positive : 1 ≤ capacity.toNat := by
+    rw [powerOfTwo]
+    exact Nat.two_pow_pos shift
+  have inside : (1 : UInt32) ≤ capacity := UInt32.le_iff_toNat_le.mpr positive
+  rw [ringIndex, UInt32.toNat_and, UInt32.toNat_sub_of_le _ _ inside]
+  simp [powerOfTwo]
+
+theorem matchAddress_exact (produced distance capacity : UInt32) {shift : Nat}
+    (powerOfTwo : capacity.toNat = 2^shift) (initialized : distance ≤ produced) :
+    (ringIndex (produced - distance) capacity).toNat =
+      (produced.toNat - distance.toNat) % capacity.toNat := by
+  rw [ringIndex_exact _ _ powerOfTwo, UInt32.toNat_sub_of_le _ _ initialized]
+
+theorem pullTarget_noOverflow (produced start limit capacity : UInt32)
+    (inside : start ≤ capacity) (blockSize : produced.toNat ≤ 4000000)
+    (bufferSize : capacity.toNat ≤ 2^31) :
+    produced.toNat + (spanLength start limit capacity).toNat < 2^32 := by
+  have bound := (spanLength_bounded start limit capacity inside).2
+  omega
+
 end RegScript.LZ4Window
