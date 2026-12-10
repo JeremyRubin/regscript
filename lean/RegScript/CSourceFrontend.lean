@@ -39,6 +39,11 @@ elab "cFunction!" name:str : term => do
 elab "cMemoryFunction!" name:str : term => do
   return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName) "memory.c")
 
+/-- Quote a definition from the experimental incremental LZ4 codec. -/
+elab "cLZ4Function!" name:str : term => do
+  return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName)
+    "../studies/stark/lookback/lz4.c" #["-I", "../interpreter"])
+
 /-- Quote the same complete declaration one line at a time. This keeps long
 switches practical to compare in the kernel without allocating a single
 concatenated string in the proof. -/

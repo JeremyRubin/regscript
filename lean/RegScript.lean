@@ -35,3 +35,4 @@ import RegScript.NativeLayoutBounds
 import RegScript.ReadSequence
 import RegScript.NativeSpends
 import RegScript.LZ4Block
+import RegScript.CSourceLZ4

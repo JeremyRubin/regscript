@@ -71,6 +71,14 @@ path = "../interpreter/curve_kernels.h"
 name = "explicitCurveHeader"
 path = "../interpreter/explicit_curve.h"
 
+[[input_file]]
+name = "lookbackLZ4C"
+path = "../studies/stark/lookback/lz4.c"
+
+[[input_file]]
+name = "lookbackLZ4Header"
+path = "../studies/stark/lookback/lz4.h"
+
 [[lean_lib]]
 name = "RegScript"
 
