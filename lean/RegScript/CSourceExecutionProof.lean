@@ -157,12 +157,12 @@ theorem checkInput_eq (engine : Engine μ) (slots : Driver.Scratch) (scratch : V
     (live : ∀ b ∈ items, b.length ≠ 0 → dataPresent b = true)
     (localProof : ∀ e ctx, admitEnvelope (authenticate tx idx) items = some (e, ctx) →
       ∀ code, Wire.scan e.program = .program code →
-      let budget := (571 : UInt32) + (witnessSize items).toUInt32
+      let budget := workBudget32 (witnessSize items).toUInt32
       Nonempty (Simulation engine slots ctx e.program
         (Verify.clearRegisters (scratch.start e.stream budget)) budget)) :
     Verify.run (VerifiedPasses.walks slots (execute engine slots)) scratch bits dataPresent
       (Verify.transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (workBudget (witnessSize items)) (Host.checkInput tx idx items) := by
   apply VerifiedPasses.checkInput_eq _ _ _ _ abi _ _ _ _ live
   intro e ctx admitted code parsed
   obtain ⟨sim⟩ := localProof e ctx admitted code parsed
@@ -177,12 +177,12 @@ theorem verifier_eq (engine : Engine μ) (slots : Driver.Scratch) (scratch : Ver
     (localProof : ∀ (tx : Tx) (idx : UInt32) (items : List Bytes) e ctx,
       admitEnvelope (authenticate tx idx) items = some (e, ctx) →
       ∀ code, Wire.scan e.program = .program code →
-      let budget := (571 : UInt32) + (witnessSize items).toUInt32
+      let budget := workBudget32 (witnessSize items).toUInt32
       Nonempty (Simulation engine slots ctx e.program
         (Verify.clearRegisters (scratch.start e.stream budget)) budget)) :
     (fun tx idx items => Verify.run (VerifiedPasses.walks slots (execute engine slots)) scratch
         bits (fun _ => true) (Verify.transactionAuth tx idx) items true) =
-      (fun tx idx items => Receipt.ofLeaf (571 + witnessSize items) (Host.checkInput tx idx items)) := by
+      (fun tx idx items => Receipt.ofLeaf (workBudget (witnessSize items)) (Host.checkInput tx idx items)) := by
   funext tx idx items
   exact checkInput_eq engine slots scratch bits abi _ tx idx items (by simp) (localProof tx idx items)
 

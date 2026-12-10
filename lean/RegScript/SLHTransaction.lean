@@ -15,7 +15,7 @@ structure SLHMessageTrace (tx : Tx) (idx : UInt32) (k stream siblings : Bytes)
   executed : ∃ input mid, tx.inputs[idx.toNat]? = some input ∧
     VM.execCode (leafContext tx input idx (SLH.program k) payload)
       (.start (SLH.program k) (SLH.code k)) (SLH.digestCode k)
-      { stream := stream, work := 571 + witnessSize (leafWitness (SLH.program k) stream siblings payload) }
+      { stream := stream, work := workBudget (witnessSize (leafWitness (SLH.program k) stream siblings payload)) }
       = some mid ∧
     mid.registers 7 = msg ∧
     mid.registers 1 = Hash.sha256 ((stream.drop 128).take 16 ++ (stream.drop 64).take 64 ++ msg) ∧

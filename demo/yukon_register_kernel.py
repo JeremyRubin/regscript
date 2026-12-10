@@ -12,7 +12,7 @@ from fips205_spend import make_p2mr_transaction
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, byte, emit, static_repeat, zeros
 from register_policy import PolicyOp
 from register_vm import (
-    REGISTER_WORK_ALLOWANCE, Op, STACK_LEAF_VERSION, execute_register, hash_widths,
+    register_witness_for_work, Op, STACK_LEAF_VERSION, execute_register, hash_widths,
     policy_const, policy_if, policy_op,
 )
 from script_vm import witness_size
@@ -110,7 +110,7 @@ def measure(code, data):
     arguments = pack_stream(data)
     result, control = _execute(code, arguments, b'\x50' + bytes(32_767))
     items = [*arguments, code, control]
-    annex = funding_annex(items, result.budget_spent - REGISTER_WORK_ALLOWANCE)
+    annex = funding_annex(items, register_witness_for_work(result.budget_spent))
     result, _ = _execute(code, arguments, annex)
     return {
         'script_bytes': len(code), 'unfunded_witness_bytes': witness_size(items),

@@ -169,13 +169,13 @@ theorem checkInput_eq (rs : List Read) (tx : Host.Tx) (idx : UInt32) (input : Ho
     let size := Host.witnessSize witness
     Host.checkInput tx idx witness =
       if size ≤ 4000000 ∧ rs.all (fun r => r.count != 0) ∧ stream.length = byteCount rs
-      then some (.normal (571 + size - rs.length)) else none := by
+      then some (.normal (Host.workBudget size - rs.length)) else none := by
   dsimp only
   rw [Host.checkInput_eq_leaf tx idx input _ _ _ _ hi depth commitment]
   let size := Host.witnessSize (Host.leafWitness (wire rs) stream path payload)
   have code_size := wire_length rs
-  have funded : rs.length ≤ 571 + size := by
-    simp only [size, Host.leafWitness, Host.witnessSize, List.cons_append, List.map_cons,
+  have funded : rs.length ≤ Host.workBudget size := by
+    simp only [size, Host.workBudget, Host.leafWitness, Host.witnessSize, List.cons_append, List.map_cons,
       List.sum_cons]
     omega
   by_cases cap : size ≤ 4000000

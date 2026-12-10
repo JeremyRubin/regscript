@@ -1,10 +1,10 @@
-# Register Script work pricing trial
+# Register Script work pricing
 
 Fund each executing input with four work units per serialized witness byte
 and a base credit of 656. Reprice Schnorr verification and RIPEMD-160 at
 that funding rate. Keep the existing explicit curve load and SHA-256
-charges. The candidate changes both the Python and native meters in an
-isolated build. [Candidate patch](candidate.patch) · [Replay](replay.py)
+charges. The Python, native and Lean models use this schedule. The replay builds and
+checks it in a temporary directory. [Replay](replay.py)
 
 ## Funding and charges
 

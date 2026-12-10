@@ -3,10 +3,10 @@ open RegScript RegScript.Proof
 
 example (ctx : VM.Context) (h : Vector UInt8 20) (funds : Bytes → Nat)
     (honest : Bytes → Prop) (availableAfter : Bytes → Bytes → Prop)
-    (funded : ∀ w, 91 ≤ funds w)
+    (funded : ∀ w, 241 ≤ funds w)
     (access : KeyHashAvailability ctx h.toArray.toList honest availableAfter) :
     StandardMiniscriptSafety .schnorr (keyHashContext ctx) (encodeKeyHashSignature h.toArray.toList)
-      funds (keyHashPolicy ctx h.toArray.toList) honest availableAfter 96 91 := by
+      funds (keyHashPolicy ctx h.toArray.toList) honest availableAfter 96 241 := by
   exact keyHash_standardMiniscriptSafety ctx h funds honest availableAfter funded access
 
 -- A consumer of the certificate can use any program that proves it.

@@ -32,10 +32,10 @@ theorem leaf_iff (ctx : Context) (x y : UInt8) (stream : Bytes) (work remaining 
       grind
 
 /-- Public receipt oracle for the handwritten verifier at depths zero and one.
-The additional sibling contributes 32 bytes of witness funding. -/
+The additional sibling contributes 128 work units of witness funding. -/
 @[export regscript_literal_remaining]
 def receipt (len : UInt64) (x y a b : UInt8) (depthOne : Bool) : UInt32 :=
-  if len == 2 && a == x && b == y then (if depthOne then 614 else 582) else 0
+  if len == 2 && a == x && b == y then (if depthOne then 837 else 709) else 0
 
 def siblings : Bytes := List.replicate 32 0
 
@@ -58,9 +58,9 @@ theorem checkInput_eq (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
     obtain rfl := hb rfl
     simp only [receipt, BEq.rfl, Bool.and_self, ↓reduceIte]
     cases depthOne
-    · change evalLeaf ctx (program a b) [a,b] 585 = some (.normal 582)
+    · change evalLeaf ctx (program a b) [a,b] 712 = some (.normal 709)
       exact (leaf_iff ..).mpr ⟨rfl, rfl⟩
-    · change evalLeaf ctx (program a b) [a,b] 617 = some (.normal 614)
+    · change evalLeaf ctx (program a b) [a,b] 840 = some (.normal 837)
       exact (leaf_iff ..).mpr ⟨rfl, rfl⟩
   · have wrong : receipt len x y a b depthOne = 0 := by
       cases depthOne <;> simpa [receipt, and_assoc] using matchWitness

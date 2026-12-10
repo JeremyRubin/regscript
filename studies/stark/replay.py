@@ -11,7 +11,7 @@ from stwo import DEFAULT_PAGE_BYTES, P, compile_profile
 from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import MAX_BLOCK_WEIGHT, read_compact_size
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _scan_success, execute_register
+from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _scan_success, execute_register, register_work_budget
 from script_vm import ScriptFailure, serialize_witness
 
 UPSTREAM_COMMIT = "a10f734e3df355d4db4c45fb9c42f25bc0b50c9c"
@@ -283,7 +283,7 @@ def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             execution_work=result.budget_spent - expansion_work,
             work_per_witness_byte=WORK_PER_WITNESS_BYTE,
             minimum_work_per_byte=(chargeable_work + len(witness) - 1) // len(witness),
-            draft_work_budget=REGISTER_WORK_ALLOWANCE + len(witness),
+            base_leaf_work_budget=register_work_budget(len(witness)),
         )
     if diagnostic_checks:
         report["diagnostic_spill_page_bytes"] = diagnostic_page_bytes

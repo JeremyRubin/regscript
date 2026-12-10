@@ -8,11 +8,12 @@ open Host Native VM Driver
 private structure Tail where
   streamItem : Nat
   initialWork : Nat
+  workPerByte : Nat
 
 private def Tail.lines (b : Tail) (clear max32 max16 : String) : List String := [
   "    Machine m = {.w = w, .v = v, .stream = {items[" ++ toString b.streamItem ++
     "], 0}, .site = " ++ max32 ++ ", .free_head = " ++ max16 ++ ", .curve = {.id = 1, .width = 66}};",
-  "    m.result.remaining = " ++ toString b.initialWork ++ "U + (uint32_t)physical;",
+  "    m.result.remaining = " ++ toString b.initialWork ++ "U + " ++ toString b.workPerByte ++ "U * (uint32_t)physical;",
   "    Outcome status = walk(&m, program, 1, ((void *)0));",
   "    _Bool valid = status == SUCCESS_MARKER;", "    if (status == COMPLETE) {", clear,
   "        valid = walk(&m, program, 0, ((void *)0)) == COMPLETE && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;",
@@ -28,7 +29,7 @@ private def imported : { b : Tail //
     clearForms.any (fun clear => ["4294967295U", "(4294967295U)"].any fun max32 =>
       ["65535", "(65535)"].any fun max16 =>
         (cFunctionLines! "rs_verify").drop 24 == b.lines clear max32 max16) = true } :=
-  ⟨⟨0, 571⟩, by decide +kernel⟩
+  ⟨⟨0, 656, 4⟩, by decide +kernel⟩
 
 /-- Inactive workspace cells can contain arbitrary bytes left by a previous
 call. Named registers become empty only after the scan returns COMPLETE. -/
@@ -83,7 +84,7 @@ def run (walks : Walks) (scratch : Scratch) (bits : Nat) (dataPresent : Bytes �
   match Admission.prepareCall bits dataPresent auth items with
   | none => reject
   | some (physical, ctx) =>
-    let work := imported.val.initialWork.toUInt32 + physical.toUInt32
+    let work := imported.val.initialWork.toUInt32 + imported.val.workPerByte.toUInt32 * physical.toUInt32
     let m := scratch.start (items[imported.val.streamItem]?.getD []) work
     let result := walked walks ctx (items[1]?.getD []) m
     if finalized then result else reject
@@ -136,7 +137,7 @@ theorem run_eq (walks : Walks) (scratch : Scratch)
     (auth : Admission.Args → Option Context) (items : List Bytes)
     (live : ∀ b ∈ items, b.length ≠ 0 → dataPresent b = true)
     (passes : ∀ e ctx, admitEnvelope (fun e => auth (.ofEnvelope e)) items = some (e, ctx) →
-      Agrees walks scratch ctx e ((571 : UInt32) + (witnessSize items).toUInt32)) :
+      Agrees walks scratch ctx e (workBudget32 (witnessSize items).toUInt32)) :
     run walks scratch bits dataPresent auth items true =
       verifyEnvelope (fun e => auth (.ofEnvelope e)) items := by
   unfold run verifyEnvelope
@@ -149,19 +150,12 @@ theorem run_eq (walks : Walks) (scratch : Scratch)
     obtain ⟨same, cap⟩ := admitted prepared
     subst items
     let n := witnessSize e.items
-    let budget := (571 : UInt32) + n.toUInt32
-    have exactWork : budget.toNat = 571 + n := by
-      change (((571 : UInt32) + UInt32.ofNat n).toNat = _)
-      have bound : n < 4294967296 := Nat.lt_of_le_of_lt cap (by decide)
-      rw [UInt32.toNat_add, UInt32.toNat_ofNat_of_lt' bound]
-      change (571 + n) % 4294967296 = 571 + n
-      apply Nat.mod_eq_of_lt
-      dsimp [n]
-      omega
+    let budget := workBudget32 n.toUInt32
+    have exactWork : budget.toNat = workBudget n := workBudget32_nat n cap
     have room := Nat.le_trans e.program_le_size cap
     have ⟨stream, program⟩ := item_views e
     change walked walks ctx (e.items[1]?.getD []) (scratch.start (e.items[0]?.getD []) budget) =
-      Receipt.ofLeaf (571 + n) (Execute.evalLeaf ctx e.program e.stream (571 + n))
+      Receipt.ofLeaf (workBudget n) (Execute.evalLeaf ctx e.program e.stream (workBudget n))
     rw [program, stream, walked, agree.scan, Execute.evalLeaf_eq _ _ _ _ room]
     unfold VM.evalLeaf
     cases parsed : Wire.scan e.program with
@@ -201,9 +195,9 @@ theorem checkInput_eq (walks : Walks) (scratch : Scratch)
     (tx : Tx) (idx : UInt32) (items : List Bytes)
     (live : ∀ b ∈ items, b.length ≠ 0 → dataPresent b = true)
     (passes : ∀ e ctx, admitEnvelope (authenticate tx idx) items = some (e, ctx) →
-      Agrees walks scratch ctx e ((571 : UInt32) + (witnessSize items).toUInt32)) :
+      Agrees walks scratch ctx e (workBudget32 (witnessSize items).toUInt32)) :
     run walks scratch bits dataPresent (transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (workBudget (witnessSize items)) (Host.checkInput tx idx items) := by
   have authEq : (fun e => transactionAuth tx idx (.ofEnvelope e)) = authenticate tx idx :=
     funext (transactionAuth_eq tx idx)
   rw [run_eq walks scratch bits abi dataPresent _ items live (by rwa [authEq]), authEq, verifyEnvelope_eq]

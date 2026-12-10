@@ -82,6 +82,16 @@ def witnessSize (items : List Bytes) : Nat :=
   (compact items.length).length +
     (items.map (fun b => (compact b.length).length + b.length)).sum
 
+/-- Four work units per unit of input weight, including its 164 base WU. -/
+abbrev workBudget (physical : Nat) : Nat := 656 + 4 * physical
+
+abbrev workBudget32 (physical : UInt32) : UInt32 := 656 + 4 * physical
+
+theorem workBudget32_nat (physical : Nat) (cap : physical ≤ 4000000) :
+    (workBudget32 physical.toUInt32).toNat = workBudget physical := by
+  simp [workBudget32, workBudget, UInt32.toNat_add, UInt32.toNat_mul]
+  omega
+
 def merkleRoot (sha : Bytes → Bytes) (siblings : Bytes) (leaf : Bytes) : Bytes :=
   ((List.range (siblings.length / 32)).foldl (fun (root, rest) _ =>
       let sibling := rest.take 32
@@ -107,6 +117,6 @@ def prepare (crypto : Crypto) (tx : Tx) (index : UInt32) (witness : List Bytes) 
     sha256 := crypto.sha256, sha1 := crypto.sha1, ripemd160 := crypto.ripemd160
     schnorr := crypto.schnorr, sighash := sighash crypto.sha256 tx index leaf annex
     lockTime := tx.lockTime, sequence := input.sequence, version := tx.version.toNat }
-  return ⟨ctx, program, stream, 571 + size⟩
+  return ⟨ctx, program, stream, workBudget size⟩
 
 end RegScript.Host

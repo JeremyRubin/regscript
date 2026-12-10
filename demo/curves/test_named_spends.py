@@ -6,7 +6,7 @@ import unittest
 
 from curves.curve_registry import REGISTRY
 from curves.fixture_signer import bip340
-from register_vm import REGISTER_WORK_ALLOWANCE, execute_register
+from register_vm import register_work_budget, execute_register
 from script_vm import ScriptFailure
 from curves.run import HERE, compile_program, inputs, make_spend, measure
 
@@ -19,7 +19,7 @@ class NamedSpendTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 self.assertEqual(measure(profile, record), record)
                 self.assertEqual(record["work"] + record["remaining_work"],
-                                 REGISTER_WORK_ALLOWANCE + record["witness_bytes"])
+                                 register_work_budget(record["witness_bytes"]))
         pairs = (
             ("named-secp256k1", named["explicit-secp256k1"], 0),
             ("named-p521", custom["p521"], 1),
@@ -39,9 +39,9 @@ class NamedSpendTests(unittest.TestCase):
 
     def test_funded_named_spends_and_signature_binding(self):
         records = json.loads((HERE / "named_receipts.json").read_text())
-        for profile, shape in (("named-secp256k1", (51, 86, 0, 530)),
-                               ("default-p521", (81, 808, 0, 628)),
-                               ("named-p521", (85, 809, 0, 632))):
+        for profile, shape in (("named-secp256k1", (51, 235, 0, 530)),
+                               ("default-p521", (81, 3039, 343, 974)),
+                               ("named-p521", (85, 3040, 339, 974))):
             record = records[profile]
             with self.subTest(profile=profile):
                 fields = ("program_bytes", "work", "annex_bytes", "transaction_weight")

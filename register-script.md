@@ -478,7 +478,9 @@ use only assigned modes when constructing spending policies.
 ### Work accounting
 
 Let `W` be the physical serialized byte length of this input witness, as
-defined above. Initialize an integer balance to `571 + W`. Debit one unit
+defined above. Initialize an integer balance to `656 + 4W`. The base credit
+uses the 164 weight units of the input's outpoint, sequence and empty
+scriptSig framing. Debit one unit
 for each executed instruction, including `REPEAT` and `IF` on every visit. An execution that would make
 the balance negative fails. The structural scan incurs no dispatch or
 other work-unit debit. Its single pass is bounded by the physical program
@@ -511,11 +513,13 @@ length `L` of those segments.
 | `TAKE` | `U(value bytes) + i` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
-| `RIPEMD160`, `SHA1` | `1 + B(input bytes)` |
-| `HASH256`, `HASH160` | `1 + B(input bytes) + 1 + B(32)` |
+| `RIPEMD160` | `1 + B(input bytes) + ceil(B(input bytes)/4)` |
+| `SHA1` | `1 + B(input bytes)` |
+| `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
+| `HASH160` | `1 + B(input bytes) + 1 + B(32) + 1` |
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
-| `BIP340SCHNORR` | 50 for ID 0, 768 for ID 1 or the initial selection, and `(10w + 4) × U(w)²` for explicit parameters. |
+| `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
 For **CHAIN**, charge the following in addition to its vector and
@@ -596,8 +600,8 @@ This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
 future leaf versions. Enforcing the new rules requires a soft fork.
 The example version and tariff are proposed parameters. Activation and a
-final assignment require separate coordination. The curve instructions,
-571-unit starting allowance and 64-bit numeric rules are part of the
+final assignment require separate coordination. The curve instructions, the
+weight-backed starting allowance and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
 admit spends that failed the active work limit. A network that had
 already activated the earlier four-byte operand limit would need a new

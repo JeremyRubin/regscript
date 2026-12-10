@@ -172,7 +172,7 @@ theorem checkInput_eq (r : Resources σ) (scratch : Verify.Scratch) (ops : List 
       ∀ site flag, (r.host ctx site flag).map Subtype.val = ctx.sighash site.toNat flag) :
     Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits dataPresent
         (Verify.transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (Host.workBudget (Host.witnessSize items)) (Host.checkInput tx idx items) := by
   apply VerifiedPasses.checkInput_eq _ _ _ _ abi _ _ _ _ live
   intro e ctx admitted
   obtain ⟨same, cap⟩ := Verify.admitted admitted
@@ -221,7 +221,7 @@ theorem transaction_eq (resources : Resources σ) (scratch : Verify.Scratch) (op
     let r := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
     Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits dataPresent
         (Verify.transactionAuth tx idx) items true =
-      Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items) := by
+      Receipt.ofLeaf (Host.workBudget (Host.witnessSize items)) (Host.checkInput tx idx items) := by
   intro r
   apply checkInput_eq r scratch ops tx idx items program bits abi dataPresent live resident
   intro e ctx ok site flag
@@ -248,7 +248,7 @@ theorem verifier_eq (resources : Resources σ) (scratch : Verify.Scratch)
       Verify.run (VerifiedPasses.walks r.scratch (execute r)) scratch bits (fun _ => true)
         (Verify.transactionAuth tx idx) w.val true) =
     (fun tx idx (w : Subtype Covered) =>
-      Receipt.ofLeaf (571 + Host.witnessSize w.val) (Host.checkInput tx idx w.val)) := by
+      Receipt.ofLeaf (Host.workBudget (Host.witnessSize w.val)) (Host.checkInput tx idx w.val)) := by
   funext tx idx w
   by_cases found : ∃ ops, w.val[1]? = some (wire ops)
   · obtain ⟨ops, raw⟩ := found

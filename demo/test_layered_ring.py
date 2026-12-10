@@ -9,7 +9,7 @@ from fixtures import load_vector
 from layered_ring import PROFILES, VECTOR, replay
 from layered_ring_program import CHALLENGE_DOMAIN, DEPTH, RING_OFFSETS, WIDTH, program, ring_domain
 from layered_ring_signer import _decode_challenge
-from register_vm import REGISTER_WORK_ALLOWANCE
+from register_vm import register_work_budget
 from script_vm import ScriptFailure
 
 
@@ -44,7 +44,7 @@ class LayeredRingTest(TestCase):
         self.assertEqual(result, {key: record[key] for key in result})
         measured = result["measurements"]
         self.assertEqual((measured["program_bytes"], measured["signature_bytes"], measured["witness_bytes"],
-                          measured["consumed_work"], measured["remaining_work"]), (589, 2526, 3156, 3137, 590))
+                          measured["consumed_work"], measured["remaining_work"]), (589, 2526, 3156, 3137, 10143))
         # The terminal hint, challenge randomizer and both upper openings are independently bound.
         for offset in (20, 0, 966, 1754):
             with self.subTest(offset=offset):
@@ -79,7 +79,7 @@ class LayeredRingTest(TestCase):
                     parent = (parent + direction * offset) % WIDTH
                 measured = result["measurements"]
                 self.assertEqual((measured["witness_bytes"], measured["consumed_work"]), (witness_size, work))
-                self.assertLessEqual(fixed_work + DEPTH, REGISTER_WORK_ALLOWANCE + witness_size)
+                self.assertLessEqual(fixed_work + DEPTH, register_work_budget(witness_size))
 
                 # The final Merkle sibling must bind the opening to the committed root.
                 corrupted = signature[:-1] + bytes([signature[-1] ^ 1])

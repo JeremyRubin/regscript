@@ -11,7 +11,7 @@
     "dispatches": 871,
     "rounds": 1755,
     "work": 5868,
-    "remaining": 9617,
+    "remaining": 54444,
     "active_chains": 227,
     "stream_bytes": 7984
   },
@@ -27,7 +27,7 @@
     "rounds": 1770,
     "active_chains": 224,
     "work": 5880,
-    "remaining": 2913,
+    "remaining": 27664,
     "stream_bytes": 7984
   }
 }

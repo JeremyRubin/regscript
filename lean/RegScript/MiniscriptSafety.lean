@@ -122,12 +122,12 @@ structure KeyHashAvailability (ctx : Context) (digest : Bytes)
 private theorem keyHash_normal (ctx : Context) (digest stream : Bytes)
     (hd : digest.length = 20) (budget rem : Nat) :
     evalLeaf (keyHashContext ctx) (encodeKeyHashSignature digest) stream budget =
-      some (.normal rem) ↔ keyHashPolicy ctx digest stream ∧ budget = rem + 91 := by
+      some (.normal rem) ↔ keyHashPolicy ctx digest stream ∧ budget = rem + 241 := by
   rw [signed_iff _ _ _ hd]
   simp [keyHashContext, keyHashPolicy, and_assoc, and_left_comm, and_comm]
 
 theorem keyHash_implements (ctx : Context) (digest : Bytes) (hd : digest.length = 20)
-    (funds : Bytes → Nat) (funded : ∀ w, 91 ≤ funds w) :
+    (funds : Bytes → Nat) (funded : ∀ w, 241 ≤ funds w) :
     Implements (keyHashContext ctx) (encodeKeyHashSignature digest) funds
       (keyHashPolicy ctx digest) := by
   intro w
@@ -141,7 +141,7 @@ theorem keyHash_implements (ctx : Context) (digest : Bytes) (hd : digest.length 
       | normal rem => exact ((keyHash_normal ctx digest w hd _ rem).mp he).1
   · intro policy
     have enough := funded w
-    have run := (keyHash_normal ctx digest w hd (funds w) (funds w - 91)).mpr
+    have run := (keyHash_normal ctx digest w hd (funds w) (funds w - 241)).mpr
       ⟨policy, by omega⟩
     simp [run]
 
@@ -172,10 +172,10 @@ private theorem keyHash_signed (ctx : Context) (digest : Bytes) (hd : digest.len
 20-byte commitment. Only the non-malleability field uses availability. -/
 theorem keyHash_standardMiniscriptSafety (ctx : Context) (digest : Vector UInt8 20)
     (funds : Bytes → Nat) (honest : Bytes → Prop) (availableAfter : Bytes → Bytes → Prop)
-    (funded : ∀ w, 91 ≤ funds w)
+    (funded : ∀ w, 241 ≤ funds w)
     (access : KeyHashAvailability ctx digest.toArray.toList honest availableAfter) :
     StandardMiniscriptSafety .schnorr (keyHashContext ctx) (encodeKeyHashSignature digest.toArray.toList)
-      funds (keyHashPolicy ctx digest.toArray.toList) honest availableAfter 96 91 := by
+      funds (keyHashPolicy ctx digest.toArray.toList) honest availableAfter 96 241 := by
   let d := digest.toArray.toList
   have hd : d.length = 20 := by simp [d]
   have exactPolicy := keyHash_implements ctx d hd funds funded

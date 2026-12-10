@@ -43,7 +43,7 @@ class RegisterAuthTest(unittest.TestCase):
                 sig = bip340.schnorr_sign(digest, secret, bytes(32))
                 result = execute_register(code, [sig], tx.control_block, sighash_context=tx.context,
                                           annex=self.annex)
-                self.assertEqual(result.budget_spent, 87)
+                self.assertEqual(result.budget_spent, 236)
                 if sibling is None:
                     self.assertEqual(tx.control_block, b"\xe9")
                     self.assertEqual(tx.output_program, tx.context.tapleaf_hash(code))

@@ -31,7 +31,7 @@ class CurveRegistryTests(unittest.TestCase):
                 public = bytes.fromhex(vector["public key"])
                 message = bytes.fromhex(vector["message"])
                 signature = bytes.fromhex(vector["signature"])
-                for domain, cost in ((named, 50), (explicit, 5_184)):
+                for domain, cost in ((named, 199), (explicit, 9_991)):
                     with self.subTest(index=vector["index"], curve_id=domain.curve_id):
                         charges = []
                         if len(message) != 32:
@@ -56,5 +56,5 @@ class CurveRegistryTests(unittest.TestCase):
 
     def test_p521_tariff_distinguishes_source(self):
         explicit = decode_domain(REGISTRY[P521], lambda _: None)
-        self.assertEqual(equation_cost(explicit), 53_784)
-        self.assertEqual(equation_cost(NAMED_DOMAINS[P521]), 768)
+        self.assertEqual(equation_cost(explicit), 79_795)
+        self.assertEqual(equation_cost(NAMED_DOMAINS[P521]), 2999)

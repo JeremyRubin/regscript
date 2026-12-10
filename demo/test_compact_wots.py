@@ -13,7 +13,7 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import WOTS_VECTOR_RECOVERY_KEY, load_vector
 from p2mr_hybrid_signatures import tapleaf
 from register_fips205 import stack_program
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, execute_register
+from register_vm import register_work_budget, STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure, serialize_witness
 from witness_stream import pack_stream
 
@@ -106,12 +106,12 @@ class CompactWotsTests(unittest.TestCase):
                 result = execute_register(code, args, tx.control_block,
                                           sighash_context=tx.context, annex=annex)
                 self.assertEqual(result.budget_spent, wots.required_work(profile))
-                self.assertLessEqual(result.budget_spent, REGISTER_WORK_ALLOWANCE + len(witness))
+                self.assertLessEqual(result.budget_spent, register_work_budget(len(witness)))
                 self.assertEqual(wots.replay(v), v["measurements"])
                 self.assertEqual(annex is None, profile in (12, 13, 14))
                 fresh = wots.funded_transaction(profile, bytes.fromhex(v["commitment_hex"]),
                                                 bytes.fromhex(v["sibling_hex"]))
-                self.assertEqual(len(fresh.context.annex or b""), 1259 if profile == 8 else 0)
+                self.assertIsNone(fresh.context.annex)
 
     def test_vm_binds_signature_seed_and_transaction(self):
         for profile in PROFILES:
@@ -160,41 +160,36 @@ class CompactWotsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already retired"):
             futures[1 - i].result()
 
-    def test_fixed_sum_and_exact_funding_are_independent_checks(self):
+    def test_rejects_wrong_digit_sum_with_ample_funding(self):
         for profile, (width, lanes, target) in PROFILES.items():
-            for invalid_sum in ((False, True) if profile == 8 else (True,)):
-                with self.subTest(profile=profile, invalid_sum=invalid_sum):
-                    # Each case gets a distinct, disposable key and signs its own annex.
-                    salt = bytes((profile, invalid_sum))
-                    seed = sha256(b"test public seed" + salt).digest()[:16]
-                    stop = (1 << width) - 1
-                    secrets = [sha256(b"test secret" + salt + bytes([i])).digest()[:16]
-                               for i in range(lanes)]
-                    ends = [chain(profile, seed, i, x, 0, stop) for i, x in enumerate(secrets)]
-                    key = commitment(profile, seed, ends)
-                    code = wots.program(profile, key)
-                    v = self.vectors[str(profile)]
-                    # One byte below the valid boundary, or ample work for a malformed sum.
-                    funded = wots.funded_transaction(profile, key, bytes.fromhex(v["sibling_hex"]))
-                    length = 8192 if invalid_sum else len(funded.context.annex) - 1
-                    annex = b"\x50" + bytes(length - 1)
-                    tx = transaction(code, annex, v)
-                    digest = tx.context.digest(code, 0xffffffff)
-                    for counter in range(1 << 16):
-                        randomizer = counter.to_bytes(16, "big")
-                        starts = digits(profile, seed, randomizer, digest)
-                        if (sum(starts) != target) == invalid_sum:
-                            break
-                    else:
-                        self.fail("no matching test representative")
-                    # Both signatures reconstruct Q; only one has admissible digits.
-                    sig = randomizer + b"".join(chain(profile, seed, i, x, 0, d)
-                                                for i, (x, d) in enumerate(zip(secrets, starts)))
-                    self.assertEqual(wots.verify(profile, seed, key, digest, sig), not invalid_sum)
-                    message = "equality" if invalid_sum else "work budget exhausted"
-                    with self.assertRaisesRegex(ScriptFailure, message):
-                        execute_register(code, pack_stream(seed + sig), tx.control_block,
-                                         sighash_context=tx.context, annex=annex)
+            with self.subTest(profile=profile):
+                # Each case gets a distinct, disposable key and signs its own annex.
+                salt = bytes([profile])
+                seed = sha256(b"test public seed" + salt).digest()[:16]
+                stop = (1 << width) - 1
+                secrets = [sha256(b"test secret" + salt + bytes([i])).digest()[:16]
+                           for i in range(lanes)]
+                ends = [chain(profile, seed, i, x, 0, stop) for i, x in enumerate(secrets)]
+                key = commitment(profile, seed, ends)
+                code = wots.program(profile, key)
+                v = self.vectors[str(profile)]
+                annex = b"\x50" + bytes(8191)
+                tx = transaction(code, annex, v)
+                digest = tx.context.digest(code, 0xffffffff)
+                for counter in range(1 << 16):
+                    randomizer = counter.to_bytes(16, "big")
+                    starts = digits(profile, seed, randomizer, digest)
+                    if sum(starts) != target:
+                        break
+                else:
+                    self.fail("no matching test representative")
+                # The chain states reconstruct Q but have an inadmissible digit sum.
+                sig = randomizer + b"".join(chain(profile, seed, i, x, 0, d)
+                                            for i, (x, d) in enumerate(zip(secrets, starts)))
+                self.assertFalse(wots.verify(profile, seed, key, digest, sig))
+                with self.assertRaisesRegex(ScriptFailure, "equality"):
+                    execute_register(code, pack_stream(seed + sig), tx.control_block,
+                                     sighash_context=tx.context, annex=annex)
 
 
 if __name__ == "__main__":

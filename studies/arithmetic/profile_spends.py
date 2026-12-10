@@ -85,7 +85,7 @@ def profile(command, labels):
         def finish(self):
             super().finish()
             # The curve runner also quotes work with an artificial 2^63-unit budget.
-            if self.initial_work <= vm.MAX_BLOCK_WEIGHT + vm.REGISTER_WORK_ALLOWANCE:
+            if self.initial_work <= vm.register_work_budget(vm.MAX_BLOCK_WEIGHT):
                 reports.append(self)
 
     script, *args = command.split()

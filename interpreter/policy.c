@@ -123,8 +123,11 @@ static bool schnorr(Machine *m, Reader *r, unsigned dst)
     if (pk.len != w || sig.len != 2 * w || msg.len != 32) return false;
     size_t limbs = units(w, 8);
     size_t price = (10 * w + 4) * limbs * limbs;
-    if (m->curve.id == 0) price = 50;
-    if (m->curve.id == 1) price = 768;
+    size_t fixed_limbs = units(w, 4);
+    size_t measured = 199 + w * (50 + 4 * fixed_limbs * fixed_limbs);
+    if (price < measured) price = measured;
+    if (m->curve.id == 0) price = 199;
+    if (m->curve.id == 1) price = 2999;
     return debit(m, price) && m->v->schnorr &&
            m->v->schnorr(m->v->user, &m->curve, pk, sig, msg, &valid) &&
            put_word(m, dst, valid);

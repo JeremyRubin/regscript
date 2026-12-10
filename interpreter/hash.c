@@ -190,7 +190,8 @@ bool rs_policy_hash(Machine *m, unsigned kind, RsSpan value, unsigned dst)
     unsigned calls = first == RS_SHA256 ? 2 : 1;
     size_t logical_blocks = blocks(value.len) + calls - 1;
     uint8_t out[32], inner[32];
-    if (!debit(m, calls + logical_blocks)) return false;
+    size_t ripemd_blocks = first == RS_RIPEMD160 ? logical_blocks : last == RS_RIPEMD160;
+    if (!debit(m, calls + logical_blocks + units(ripemd_blocks, 4))) return false;
     if (calls == 2) {
         if (!digest(m, first, &value, 1, inner)) return false;
         value = (RsSpan){inner, 32};

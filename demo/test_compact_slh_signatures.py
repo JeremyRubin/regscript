@@ -7,7 +7,7 @@ from compact_slh_signatures import (
     BODY_BYTES, CERT_BYTES, COMPACT_BYTES, Directory, execute_compact, expand_signature, replay,
 )
 from fixtures import VECTOR_DIR, load_vector
-from register_vm import REGISTER_WORK_ALLOWANCE
+from register_vm import register_work_budget
 from script_vm import ScriptFailure
 
 
@@ -36,7 +36,7 @@ class CompactSlhTests(unittest.TestCase):
                           result["expanded_signature_bytes"], result["witness_bytes"]),
                          (239, 7440, 7856, 12923))
         self.assertEqual(result["work"], 5375)
-        self.assertLessEqual(result["max_work"], REGISTER_WORK_ALLOWANCE + result["natural_witness_bytes"])
+        self.assertLessEqual(result["max_work"], register_work_budget(result["natural_witness_bytes"]))
 
     def test_all_certificates_and_exact_round_trip(self):
         directory = Directory.checked(self.pk, self.records)

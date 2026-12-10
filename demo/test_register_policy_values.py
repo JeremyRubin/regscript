@@ -81,7 +81,8 @@ class RegisterPolicyValuesTest(unittest.TestCase):
             (PolicyOp.HASH256, "4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358", 2),
         ):
             with self.subTest(op=op):
-                self.check(op, (b"abc",), bytes.fromhex(expected), 2 * calls)
+                premium = op in (PolicyOp.RIPEMD160, PolicyOp.HASH160)
+                self.check(op, (b"abc",), bytes.fromhex(expected), 2 * calls + premium)
                 self.assertEqual(hash_work(op, 55), (calls, calls))
                 self.assertEqual(hash_work(op, 56), (calls, calls + 1))
                 self.assertEqual(hash_work(op, 520), (calls, calls + 8))

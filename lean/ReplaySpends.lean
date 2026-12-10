@@ -42,7 +42,7 @@ private def expectSpend (r : Receipt) (tx : Tx) (expected : Option VM.Result)
   unless walker == expected do
     throw <| IO.userError s!"{r.name}: wire walker expected {repr expected}, got {repr walker}"
   let receipt := Native.verifyEnvelope (Native.authenticate tx 0) witness
-  let expectedReceipt := Native.Receipt.ofLeaf (571 + witnessSize witness) expected
+  let expectedReceipt := Native.Receipt.ofLeaf (workBudget (witnessSize witness)) expected
   unless receipt == expectedReceipt do
     throw <| IO.userError s!"{r.name}: native receipt expected {repr expectedReceipt}, got {repr receipt}"
 

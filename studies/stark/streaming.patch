@@ -13,7 +13,7 @@
  MAP_LEAF_VERSION = 0xE6
  STACK_LEAF_VERSION = COMPRESSED_LEAF_VERSION
 +STACK_LEAF_VERSIONS = (STACK_LEAF_VERSION, *STREAM_LEAVES)
- REGISTER_WORK_ALLOWANCE = 571
+ REGISTER_WORK_ALLOWANCE = 656
  MAX_IF_DEPTH = 32
  MAX_REPEAT_DEPTH = 4
 @@ -200,7 +202,8 @@
@@ -201,7 +201,7 @@
 
      Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                   .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
--    m.result.remaining = 571u + 4u * (uint32_t)physical;
+-    m.result.remaining = 656u + 4u * (uint32_t)physical;
 -    uint8_t *decoded = expand_program(&m, &program);
 -    if (!decoded) return false;
 -    Outcome status = walk(&m, program, true, NULL);
@@ -214,7 +214,7 @@
 -    free(decoded);
 +    bool valid;
 +    if (control.data[0] == 0xed) {
-+        m.result.remaining = 571u + 4u * (uint32_t)physical;
++        m.result.remaining = 656u + 4u * (uint32_t)physical;
 +        uint8_t *decoded = expand_program(&m, &program);
 +        if (!decoded) return false;
 +        Outcome status = walk(&m, program, true, NULL);
@@ -227,7 +227,7 @@
 +        free(decoded);
 +    } else {
 +        m.streaming = true;
-+        m.result.remaining = 571u + STREAM_WORK_RATE * (uint32_t)physical;
++        m.result.remaining = 656u + STREAM_WORK_RATE * (uint32_t)physical;
 +        valid = verify_stream(&m, program, control.data[0] == 0xf1);
 +    }
      if (!rs_workspace_finish(w) || !valid) return false;

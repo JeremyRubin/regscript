@@ -42,7 +42,7 @@ private theorem prepareLeaf (tx : Tx) (idx : UInt32) (input : Input)
     (hw : witnessSize (leafWitness program stream siblings payload) ≤ 4000000) :
     prepare crypto tx idx (leafWitness program stream siblings payload) =
       some ⟨leafContext tx input idx program payload, program, stream,
-        571 + witnessSize (leafWitness program stream siblings payload)⟩ := by
+        workBudget (witnessSize (leafWitness program stream siblings payload))⟩ := by
   obtain ⟨hmultiple, hdepth⟩ := hd
   cases payload <;> simp [leafWitness] at hw <;>
     simp [leafWitness, prepare, hi, crypto, leafContext, hc, hmultiple, hdepth,
@@ -60,7 +60,7 @@ theorem checkInput_eq_leaf (tx : Tx) (idx : UInt32) (input : Input)
     checkInput tx idx witness =
       if witnessSize witness ≤ 4000000 then
         (VM.evalLeaf (leafContext tx input idx program payload) program stream
-          (571 + witnessSize witness))
+          (workBudget (witnessSize witness)))
       else none := by
   dsimp only
   by_cases hw : witnessSize (leafWitness program stream siblings payload) ≤ 4000000
@@ -70,11 +70,11 @@ theorem checkInput_eq_leaf (tx : Tx) (idx : UInt32) (input : Input)
   · simp [checkInput, validate, prepare, hi, hw, guard, failure, Alternative.failure]
 
 /-- With a one-byte control block the empty program executes and checks
-that its stream was consumed. The matching empty witness starts with 576 work. -/
+that its stream was consumed. The matching empty witness starts with 676 work. -/
 theorem checkInput_depthZero_empty (tx : Tx) (idx : UInt32) (input : Input)
     (hi : tx.inputs[idx.toNat]? = some input)
     (hc : input.spent.script = [0x52, 0x20] ++ leafHash Hash.sha256 []) :
-    checkInput tx idx [[], [], [0xe9]] = some (.normal 576) ∧
+    checkInput tx idx [[], [], [0xe9]] = some (.normal 676) ∧
     ∀ b : UInt8, checkInput tx idx [[b], [], [0xe9]] = none := by
   constructor
   · change checkInput tx idx (leafWitness [] [] [] none) = _
@@ -92,7 +92,7 @@ theorem eval_of_checkInput {tx : Tx} {idx : UInt32} {program stream siblings : B
     (accepted : (checkInput tx idx (leafWitness program stream siblings payload)).isSome) :
     ∃ input, tx.inputs[idx.toNat]? = some input ∧
       (VM.evalLeaf (leafContext tx input idx program payload) program stream
-        (571 + witnessSize (leafWitness program stream siblings payload))).isSome := by
+        (workBudget (witnessSize (leafWitness program stream siblings payload)))).isSome := by
   cases hi : tx.inputs[idx.toNat]? with
   | none => simp [checkInput, validate, prepare, hi] at accepted
   | some input =>

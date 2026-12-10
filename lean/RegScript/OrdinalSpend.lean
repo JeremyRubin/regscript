@@ -68,33 +68,33 @@ theorem ordinalProgram_input (tx : Tx) (idx : UInt32) (input : Input)
     let size := witnessSize witness
     checkInput tx idx witness =
       if size ≤ 4000000 ∧ 2 ≤ count.toNat ∧ stream = (List.range count.toNat).map UInt8.ofNat
-      then some (.normal (571 + size - (2 + 3 * count.toNat)))
+      then some (.normal (workBudget size - (2 + 3 * count.toNat)))
       else none := by
   let program := ordinalProgram count
   let size := witnessSize (leafWitness program stream siblings payload)
   let ctx := leafContext tx input idx program payload
   change checkInput tx idx (leafWitness program stream siblings payload) = _
   rw [checkInput_eq_leaf tx idx input program stream siblings payload hi hd hc]
-  change (if size ≤ 4000000 then (VM.evalLeaf ctx program stream (571 + size))
+  change (if size ≤ 4000000 then (VM.evalLeaf ctx program stream (workBudget size))
     else none) = _
   by_cases small : size ≤ 4000000
   · rw [if_pos small]
     by_cases good : 2 ≤ count.toNat ∧ stream = (List.range count.toNat).map UInt8.ofNat
-    · have funded : 2 + 3 * count.toNat ≤ 571 + size := by
+    · have funded : 2 + 3 * count.toNat ≤ workBudget size := by
         have span : stream.length ≤ size := by
           simp only [size, leafWitness, List.cons_append, witnessSize, List.map_cons, List.sum_cons]
           omega
         rw [good.2, List.length_map, List.length_range] at span
-        have := count.toNat_lt
+        dsimp [workBudget]
         omega
-      have run := (ordinalProgram_iff ctx count stream (571 + size)
-        (571 + size - (2 + 3 * count.toNat))).mpr ⟨good.1, good.2, by omega⟩
-      change VM.evalLeaf ctx program stream (571 + size) = _ at run
+      have run := (ordinalProgram_iff ctx count stream (workBudget size)
+        (workBudget size - (2 + 3 * count.toNat))).mpr ⟨good.1, good.2, by omega⟩
+      change VM.evalLeaf ctx program stream (workBudget size) = _ at run
       rw [run, if_pos ⟨small, good⟩]
     · rw [if_neg (fun h => good h.2)]
-      have noMarker := VM.evalLeaf_ne_marker_of_program ctx stream (571 + size)
+      have noMarker := VM.evalLeaf_ne_marker_of_program ctx stream (workBudget size)
         (scan_ordinalProgram count)
-      cases run : VM.evalLeaf ctx program stream (571 + size) with
+      cases run : VM.evalLeaf ctx program stream (workBudget size) with
       | none => rfl
       | some result =>
         cases result with
@@ -115,11 +115,10 @@ theorem ordinals_input (tx : Tx) (idx : UInt32) (input : Input)
     let witness := leafWitness ordinals stream siblings payload
     checkInput tx idx witness =
       if witnessSize witness ≤ 4000000 ∧ stream = [0,1]
-      then some (.normal (563 + witnessSize witness))
+      then some (.normal (workBudget (witnessSize witness) - 8))
       else none := by
   have run := ordinalProgram_input tx idx input 2 stream siblings payload hi hd hc
-  have funds (n : Nat) : 571 + n - 8 = 563 + n := by omega
   simpa [show ordinalProgram 2 = ordinals from rfl, show (2 : UInt8).toNat = 2 from rfl,
-    show (List.range 2).map UInt8.ofNat = [0, 1] from rfl, funds] using run
+    show (List.range 2).map UInt8.ofNat = [0, 1] from rfl] using run
 
 end RegScript.Host

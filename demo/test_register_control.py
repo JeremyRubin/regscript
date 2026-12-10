@@ -40,7 +40,7 @@ class RegisterControlTests(unittest.TestCase):
         self.assertEqual(tx.control_block, b"\xe9")
         self.assertEqual(tx.output_program, tx.context.tapleaf_hash(code))
         result = execute_register(code, [b"ab"], tx.control_block, sighash_context=tx.context)
-        self.assertEqual((result.budget_spent, result.budget_remaining), (3, 582))
+        self.assertEqual((result.budget_spent, result.budget_remaining), (3, 709))
         with self.assertRaises(ScriptFailure):
             execute_register(code, [b"ac"], tx.control_block, sighash_context=tx.context)
         with self.assertRaises(ScriptFailure):
@@ -281,11 +281,11 @@ class RegisterControlTests(unittest.TestCase):
             run_program(push * 64 + emit(Op.JOIN, 0, 2, 0, stack_items(64)))
 
     def test_rounded_vector_funding_boundary(self):
-        loop = static_repeat(64, emit(Op.JOIN, 0, 4, 0, 0, 0, 0) * 4)
-        # Each of the 256 joins costs three units. REPEAT costs four.
-        annex = b"\x50" + bytes(135)
+        loop = static_repeat(96, emit(Op.JOIN, 0, 4, 0, 0, 0, 0) * 4)
+        # Each of the 384 joins costs three units. REPEAT costs four.
+        annex = b"\x50" + bytes(59)
         result = run_program(loop, annex=annex)
-        self.assertEqual((result.budget_spent, result.budget_remaining), (772, 0))
+        self.assertEqual((result.budget_spent, result.budget_remaining), (1156, 0))
         with self.assertRaisesRegex(ScriptFailure, "budget"):
             run_program(loop, annex=annex[:-1])
 
@@ -391,7 +391,7 @@ class RegisterControlTests(unittest.TestCase):
             run_program(policy_if(zeros(0), truncated) + b"\xf0")
 
     def test_branches_and_repeats_share_one_meter(self):
-        loop = static_repeat(65, emit(Op.VERIFY_EQUAL, 0, 0) * 5)
+        loop = static_repeat(100, emit(Op.VERIFY_EQUAL, 0, 0) * 5)
         branch = policy_if(byte(1), loop, b"")
         run_program(loop)
         run_program(branch)

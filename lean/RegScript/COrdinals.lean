@@ -7,7 +7,7 @@ namespace RegScript.COrdinals
 def controlBlock : Bytes := 0xe9 :: List.replicate 32 0
 def acceptedStream : Bytes := [0, 1]
 def spent : Nat := 8
-def budget (stream : Bytes) := 571 + Host.witnessSize [stream, ordinals, controlBlock]
+def budget (stream : Bytes) := Host.workBudget (Host.witnessSize [stream, ordinals, controlBlock])
 def remaining := budget acceptedStream - spent
 
 /-- Exact leaf outcome with this envelope's funding, for every stream. -/

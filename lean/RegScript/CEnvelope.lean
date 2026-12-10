@@ -11,7 +11,7 @@ private def fieldSize (n : UInt64) : UInt64 :=
 def envelopeBudget (stream program control annex : UInt64) (hasAnnex : Bool) : UInt32 :=
   let total := 1 + fieldSize stream + fieldSize program + fieldSize control +
     (if hasAnnex then fieldSize annex else 0)
-  if total ≤ 4000000 then total.toUInt32 + 571 else 0
+  if total ≤ 4000000 then workBudget32 total.toUInt32 else 0
 
 private def serialized (n : Nat) := (compact n).length + n
 
@@ -37,7 +37,7 @@ private theorem envelopeBudget_nat (s p c a : UInt64) (annex : Bool) :
     (envelopeBudget s p c a annex).toNat =
       let total := 1 + serialized s.toNat + serialized p.toNat + serialized c.toNat +
         (if annex then serialized a.toNat else 0)
-      if total ≤ 4000000 then 571 + total else 0 := by
+      if total ≤ 4000000 then workBudget total else 0 := by
   have hs := fieldSize_le s
   have hp := fieldSize_le p
   have hc := fieldSize_le c
@@ -59,7 +59,7 @@ private theorem envelopeBudget_nat (s p c a : UInt64) (annex : Bool) :
     · exact Or.inl rfl
   cases annex <;> simp only [Bool.false_eq_true, if_false, if_true, Nat.add_zero] at *
   all_goals
-    split <;> split <;> simp only [UInt32.toNat_add, UInt64.toNat_toUInt32, exactSum,
+    split <;> split <;> simp only [workBudget, workBudget32, UInt32.toNat_add, UInt32.toNat_mul, UInt64.toNat_toUInt32, exactSum,
       UInt32.reduceToNat]
     all_goals have := size s; have := size p; have := size c; have := size a; omega
 
@@ -70,7 +70,7 @@ theorem envelopeBudget_correct (stream program control : Bytes) (annex : Option 
     (hc : c.toNat = control.length) (ha : ∀ data, annex = some data → a.toNat = data.length) :
     (envelopeBudget s p c a annex.isSome).toNat =
       let size := witnessSize ([stream, program, control] ++ annex.toList)
-      if size ≤ 4000000 then 571 + size else 0 := by
+      if size ≤ 4000000 then workBudget size else 0 := by
   rw [envelopeBudget_nat]
   cases annex with
   | none => simp [witnessSize, serialized, hs, hp, hc, Nat.add_assoc, compact, le]

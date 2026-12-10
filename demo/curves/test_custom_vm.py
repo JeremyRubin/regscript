@@ -10,7 +10,7 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from register_fips205 import ITERATION, byte, stack_program, static_repeat, zeros
 from register_stream import _replay_program
-from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, PolicyOp, _scan_success, execute_register, policy_const, policy_if, policy_op
+from register_vm import register_work_budget, STACK_LEAF_VERSION, PolicyOp, _scan_success, execute_register, policy_const, policy_if, policy_op
 from curves.run import HERE, WIDE_SIGNERS, compile_program, descriptor, measure
 from curves.schnorr import challenge_scalar, check_bip340schnorr
 from script_vm import ScriptFailure
@@ -29,7 +29,7 @@ class CustomVMTests(unittest.TestCase):
         public = bytes.fromhex(sample["public_key_hex"])
         result = _replay_program(public, stack_program(public), sample, STACK_LEAF_VERSION)
         self.assertEqual(result, {field: sample[field] for field in result})
-        self.assertEqual(result["work"] + result["remaining"], REGISTER_WORK_ALLOWANCE + sample["witness_bytes"])
+        self.assertEqual(result["work"] + result["remaining"], register_work_budget(sample["witness_bytes"]))
 
     def test_two_p521_cosigners_pay_full_price_across_reload(self):
         signer = WIDE_SIGNERS["p521"]
@@ -43,11 +43,11 @@ class CustomVMTests(unittest.TestCase):
             signatures = b"".join(signer.sign(secret, digest) for secret in secrets)
             return execute(code, signatures, annex)
 
-        single_work = signed(first, (3,)).budget_spent
+        single_work = signed(first, (3,), b"\x50" + bytes(342)).budget_spent
         with self.assertRaisesRegex(ScriptFailure, "work budget exhausted"):
             signed(both, (3, 11))
-        both_work = signed(both, (3, 11), b"\x50" + bytes(800)).budget_spent
-        self.assertEqual(single_work, 808)
+        both_work = signed(both, (3, 11), b"\x50" + bytes(1000)).budget_spent
+        self.assertEqual(single_work, 3039)
         # Two complete checks plus one numbered load.
         self.assertEqual(both_work, 2 * single_work + 1)
 
@@ -95,7 +95,7 @@ class CustomVMTests(unittest.TestCase):
                 charges = []
                 self.assertEqual(check_bip340schnorr(domain, bytes([px]), signature,
                                                      bytes(32), debit=charges.append), valid)
-                self.assertEqual(charges, [14])
+                self.assertEqual(charges, [253])
         for key, signature in ((b"", bytes(2)), (b"\x00", bytes(1)), (b"\x00", bytes(3))):
             with self.subTest(key=key, sig=signature), self.assertRaisesRegex(ScriptFailure, "operand length"):
                 check_bip340schnorr(ring, key, signature, bytes(32), debit=lambda _: None)

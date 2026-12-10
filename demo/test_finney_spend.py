@@ -39,10 +39,10 @@ class FinneySpendTests(unittest.TestCase):
                     execute_register(self.code, (bytes(changed),), self.tx.control_block,
                                      sighash_context=self.tx.context, annex=self.tx.context.annex)
 
-    def test_unpadded_spend_exhausts_budget(self):
+    def test_unpadded_spend_is_funded(self):
         # Removing the annex changes the sighash. Produce a fresh, independently
         # verified signature and a matching arithmetic trace for that transaction.
         tx, digest, _, stream_items = _signed(self.tables, self.code, None)
         self.assertNotEqual(digest, self.digest)
-        with self.assertRaisesRegex(ScriptFailure, "register work budget exhausted"):
-            execute_register(self.code, stream_items, tx.control_block, sighash_context=tx.context)
+        result = execute_register(self.code, stream_items, tx.control_block, sighash_context=tx.context)
+        self.assertGreater(result.budget_remaining, 0)

@@ -323,7 +323,7 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
-    m.result.remaining = 571u + (uint32_t)physical;
+    m.result.remaining = 656u + 4u * (uint32_t)physical;
     Outcome status = walk(&m, program, true, NULL);
     bool valid = status == SUCCESS_MARKER;
     if (status == COMPLETE) {

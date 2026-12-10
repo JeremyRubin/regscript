@@ -56,7 +56,7 @@ def spillWitness : List Bytes :=
 
 theorem cleanup_receipts (ctx : Context) (walks : Walks) (scratch : Scratch) :
     Admission.prepareCall 64 (fun _ => true) (fun _ => some ctx) spillWitness = some (75, ctx) ∧
-    verifyEnvelope (fun _ => some ctx) spillWitness = ⟨true, 7, 639⟩ ∧
+    verifyEnvelope (fun _ => some ctx) spillWitness = ⟨true, 7, 949⟩ ∧
     run walks scratch 64 (fun _ => true) (fun _ => some ctx) spillWitness
         (finishWorkspace (some (finishHashCells true false)) true) = ⟨false, 0, 0⟩ := by
   constructor
@@ -66,7 +66,7 @@ theorem cleanup_receipts (ctx : Context) (walks : Walks) (scratch : Scratch) :
   have admitted : admitEnvelope (fun _ => some ctx) spillWitness = some (e, ctx) := rfl
   unfold verifyEnvelope
   rw [admitted]
-  change Receipt.ofLeaf 646 (Execute.evalLeaf ctx e.program e.stream 646) = _
+  change Receipt.ofLeaf 956 (Execute.evalLeaf ctx e.program e.stream 956) = _
   rw [Execute.evalLeaf_eq _ _ _ _ (by decide +kernel)]
   have parsed : Wire.scan e.program = .program [.op 0 0 [33], .op 2 0xb0 [0x13, 0]] := rfl
   rw [VM.evalLeaf, parsed]

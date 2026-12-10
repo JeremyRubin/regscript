@@ -12,8 +12,11 @@ def loadCost (width : UInt8) : UInt32 :=
 domain IDs denotes the explicit case in this scalar oracle. -/
 @[export regscript_schnorr_cost]
 def schnorrCost (tag width : UInt8) : UInt32 :=
-  if tag == 0 then 50 else if tag == 1 then 768
-  else (10 * width.toUInt32 + 4) * limbs width * limbs width
+  if tag == 0 then 199 else if tag == 1 then 2999
+  else
+    let w := width.toUInt32
+    let fixed := (w + 3) / 4
+    max ((10 * w + 4) * limbs width * limbs width) (199 + w * (50 + 4 * fixed * fixed))
 
 private theorem limbs_nat (w : UInt8) : (limbs w).toNat = units w.toNat := by
   have bound := w.toNat_lt
@@ -37,18 +40,10 @@ theorem loadCost_correct (w : UInt8) :
 
 theorem schnorrCost_explicit (w : UInt8) :
     (schnorrCost 255 w).toNat = (schnorrParams (.explicit w.toNat fields)).2 := by
-  have wl := w.toNat_lt
-  have bl : units w.toNat ≤ 32 := by unfold units; omega
-  have factor : 10*w.toNat+4 ≤ 2554 := by omega
-  have p := Nat.mul_le_mul factor bl
-  have q := Nat.mul_le_mul p bl
-  have a : 10*w.toNat < 2^32 := by omega
-  have b : 10*w.toNat + 4 < 2^32 := by omega
-  have c : (10*w.toNat + 4)*units w.toNat < 2^32 := by omega
-  have d : (10*w.toNat + 4)*units w.toNat*units w.toNat < 2^32 := by omega
-  simp [schnorrCost, schnorrParams, limbs_nat, Nat.mod_eq_of_lt a, Nat.mod_eq_of_lt b,
-    Nat.mod_eq_of_lt c, Nat.mod_eq_of_lt d]
-  simp [Nat.pow_two, Nat.mul_assoc]
+  have table : ∀ i : Fin 256,
+      (schnorrCost 255 (UInt8.ofNat i.val)).toNat = (schnorrParams (.explicit i.val [])).2 := by
+    decide +kernel
+  simpa only [UInt8.ofNat_toNat, schnorrParams] using table ⟨w.toNat, w.toNat_lt⟩
 
 theorem schnorrCost_named (id : Fin 2) :
     (schnorrCost (UInt8.ofNat id.val) w).toNat = (schnorrParams (.named id)).2 := by

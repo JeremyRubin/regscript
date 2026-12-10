@@ -65,7 +65,7 @@ private def readCase : IO Case := do
     sha256 := Host.crypto.sha256, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
     schnorr := Host.crypto.schnorr, version := version.toNat, lockTime, sequence
     sighash := fun site flag => if site == 0xffffffff && flag == 0 then some digest else none }
-  return { context, program, stream, budget := 571 + size, expected }
+  return { context, program, stream, budget := Host.workBudget size, expected }
 
 private def runOnce (input : IO.Ref Case) : IO Unit := do
   -- Fetch the operands inside each iteration so the native compiler cannot

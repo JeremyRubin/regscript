@@ -10,7 +10,7 @@ from fixtures import load_vector
 from register_fips205 import LITERAL, emit, stack_program, static_repeat
 from register_stream import FIPS_MAX_WORK, replay, replay_bip, witness_stream
 from register_vm import (
-    REGISTER_WORK_ALLOWANCE, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
+    register_work_budget, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
     execute_register, indexed_byte, stack_items,
 )
 from script_vm import ScriptFailure
@@ -74,8 +74,8 @@ class RegisterStackTests(unittest.TestCase):
         result = replay_bip(vector, "unpadded")
         self.assertEqual(result["witness_bytes"], 8222)
         self.assertEqual(result["work"], 3886 + result["rounds"] + result["active_chains"])
-        self.assertEqual(result["remaining"], 8793 - result["work"])
-        self.assertLessEqual(FIPS_MAX_WORK, result["witness_bytes"] + REGISTER_WORK_ALLOWANCE)
+        self.assertEqual(result["remaining"], register_work_budget(result["witness_bytes"]) - result["work"])
+        self.assertLessEqual(FIPS_MAX_WORK, register_work_budget(result["witness_bytes"]))
 
     def test_candidate_excludes_archived_instruction_sets(self):
         code = emit(Op.READ, 0, 2) + static_repeat(2, emit(Op.HASH, 1, 16, 1, indexed_byte(0)))

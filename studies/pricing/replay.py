@@ -1,10 +1,8 @@
-"""Stage the candidate prices and replay signed spends in both interpreters."""
+"""Replay signed spends and time the weight-backed work schedule."""
 from argparse import ArgumentParser
 from hashlib import new, sha256
 import json
-import os
 from pathlib import Path
-from shutil import copytree, ignore_patterns
 from statistics import median
 import subprocess
 import sys
@@ -20,7 +18,7 @@ def benchmark(binary):
     from inline_repeat import compact_size
     from register_fips205 import emit, static_repeat
     from register_policy import hash_work
-    from register_vm import REGISTER_WORK_ALLOWANCE, Op, PolicyOp, policy_const, policy_op
+    from register_vm import Op, PolicyOp, policy_const, policy_op, register_work_budget
     from script_vm import witness_size
 
     def words(size):
@@ -37,7 +35,7 @@ def benchmark(binary):
         return prefix + suffix, prefix_work + suffix_work
 
     witness = 3_998_000
-    budget = REGISTER_WORK_ALLOWANCE + 4 * witness
+    budget = register_work_budget(witness)
     results = {}
 
     def measure(name, body, price, *, setup=b"", setup_work=0, suffix=b"", suffix_work=0):
@@ -103,7 +101,9 @@ def replay(library):
     from curves.run import inputs, make_spend
     from finney_spend import _work_quote
     from fips205_spend import make_p2mr_transaction
-    from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, PolicyOp, policy_const, policy_op
+    from register_vm import (
+        STACK_LEAF_VERSION, PolicyOp, policy_const, policy_op, register_witness_for_work, register_work_budget,
+    )
     from script_vm import ScriptFailure, witness_size
 
     vm = Differential(library, use_openssl=True, native_curve=True)
@@ -119,7 +119,7 @@ def replay(library):
             natural, _, _, args = make_spend(curve, public, code, None, secret=secret)
             items = [*args, code, natural.control_block]
             work = _work_quote(code, args, natural)
-            target = (work - REGISTER_WORK_ALLOWANCE + 3) // 4
+            target = register_witness_for_work(work)
             annex = funding_annex(items, target)
             if annex:
                 # Re-sign with a shorter annex to isolate exhaustion of work.
@@ -138,7 +138,7 @@ def replay(library):
                 funded_items.append(annex)
             physical = witness_size(funded_items)
             if (checked.budget_spent != work
-                    or checked.budget_remaining != REGISTER_WORK_ALLOWANCE + 4 * physical - work):
+                    or checked.budget_remaining != register_work_budget(physical) - work):
                 raise ValueError(f"{name} disagrees with its work quote")
             results[name] = {
                 "work": work,
@@ -172,28 +172,18 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--bench", action="store_true", help="also time near-full-block workloads")
     args = parser.parse_args()
-    study = Path(__file__).resolve().parent
-    repository = study.parents[1]
+    repository = Path(__file__).resolve().parents[2]
+    interpreter = repository / "interpreter"
+    sys.path[:0] = [str(repository / "demo"), str(interpreter)]
     with TemporaryDirectory(prefix="regscript-pricing-") as directory:
-        workspace = Path(directory)
-        demo, interpreter = workspace / "demo", workspace / "interpreter"
-        for target in (demo, interpreter):
-            copytree(repository / target.name, target, ignore=ignore_patterns("build", "__pycache__"))
-        subprocess.run(["patch", "-s", "-p1", "-i", str(study / "candidate.patch")],
-                       cwd=workspace, check=True)
+        build = Path(directory)
         targets = ["native", "bench"] if args.bench else ["native"]
-        subprocess.run(["make", "-C", str(interpreter), *targets], stdout=sys.stderr, check=True)
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (demo, interpreter, study))))
-        subprocess.run([sys.executable, "-B", "-c",
-                        "import sys, json\n"
-                        "from pathlib import Path\n"
-                        "from replay import benchmark, replay\n"
-                        "build = Path(sys.argv[1])\n"
-                        "result = {'signed_spends': replay(build / 'libregister_native.so')}\n"
-                        "if sys.argv[2] == 'bench':\n"
-                        "    result['benchmarks'] = benchmark(build / 'regscript_bench')\n"
-                        "print(json.dumps(result, indent=2))",
-                        str(interpreter / "build"), targets[-1]], env=env, check=True)
+        subprocess.run(["make", "-C", str(interpreter), f"BUILD={build}", *targets],
+                       stdout=sys.stderr, check=True)
+        result = {"signed_spends": replay(build / "libregister_native.so")}
+        if args.bench:
+            result["benchmarks"] = benchmark(build / "regscript_bench")
+        print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

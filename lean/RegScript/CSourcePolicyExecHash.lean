@@ -26,7 +26,8 @@ private def SwitchLines (table : List Branch) : List String := [
   "    unsigned int calls = first == RS_SHA256 ? 2 : 1;",
   "    size_t logical_blocks = blocks(value.len) + calls - 1;",
   "    uint8_t out[32], inner[32];",
-  "    if (!debit(m, calls + logical_blocks))",
+  "    size_t ripemd_blocks = first == RS_RIPEMD160 ? logical_blocks : last == RS_RIPEMD160;",
+  "    if (!debit(m, calls + logical_blocks + units(ripemd_blocks, 4)))",
   "        return 0;",
   "    if (calls == 2) {",
   "        if (!digest(m, first, &value, 1, inner))",
@@ -58,7 +59,8 @@ def call (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (op : UInt
     let (first,last) ← plan op
     let calls := if first == .sha256 then 2 else 1
     let logical := Digest.blocks e.abi (borrowLen value) + calls - 1
-    let w ← pay (calls + logical) next.work
+    let ripemd := if first == .ripemd160 then logical else if last == .ripemd160 then 1 else 0
+    let w ← pay (calls + logical + (ripemd + 3) / 4) next.work
     let out ← compute e.ctx first last (calls == 2) (value.bytes next.cells.memory)
     writeBytes e {next with work := w} dst out
 
@@ -95,7 +97,7 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (k 
       (policy e.ctx frame offset dst [k.code,a] (view e s)) := by
   have step : policy e.ctx frame offset dst [k.code,a] (view e s) = (do
       let bs ← (view e s).source (ord.map UInt8.toNat) a
-      let vm ← (view e s).debit (1 + (bs.length + 72) / 64 + (if k.code ≥ 0x0e then 2 else 0))
+      let vm ← (view e s).debit (policyHashWork k.code bs.length)
       vm.write dst (← hashValue e.ctx k.code bs)) := by rw [ordinal]; cases k <;> rfl
   rw [step]
   apply withOperand_eq e.fetch e s ord e.sized good wire
@@ -103,9 +105,12 @@ theorem call_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (k 
   have select : plan k.code = some (k.first,k.last) := by cases k <;> rfl
   simp only [select, bind, Option.bind_some, borrowLen_eq iv, ex, Digest.blocks_eq e.abi bs.length (by omega)]
   generalize nEq : ((bs.length + 72) / 64) = n
-  have cost : (if k.first == .sha256 then 2 else 1) + (n + (if k.first == .sha256 then 2 else 1) - 1)
-      = 1 + n + (if k.code ≥ 0x0e then 2 else 0) := by cases k <;>
-    simp [Kind.first, Kind.code] <;> omega
+  have cost :
+      let calls := if k.first == .sha256 then 2 else 1
+      let logical := n + calls - 1
+      let ripemd := if k.first == .ripemd160 then logical else if k.last == .ripemd160 then 1 else 0
+      calls + logical + (ripemd + 3) / 4 = policyHashWork k.code bs.length := by
+    cases k <;> simp [Kind.first, Kind.last, Kind.code, policyHashWork, nEq] <;> omega
   have twice : (((if k.first == .sha256 then 2 else 1) : Nat) == 2) = (k.first == .sha256) := by
     cases k <;> rfl
   rw [cost, twice, compute_eq]

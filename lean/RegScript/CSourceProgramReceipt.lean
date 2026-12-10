@@ -75,7 +75,7 @@ cleanup succeeds and the cryptographic callbacks use the transaction context. -/
 theorem verifier_eq (resources : Resources σ) (scratch : Verify.Scratch) (bits : Nat)
     (abi : bits = 32 ∨ bits = 64) (resident : Dest.Resident resources.layout resources.memory) :
     verifyInput resources scratch bits =
-      (fun tx idx items => Receipt.ofLeaf (571 + Host.witnessSize items) (Host.checkInput tx idx items)) := by
+      (fun tx idx items => Receipt.ofLeaf (Host.workBudget (Host.witnessSize items)) (Host.checkInput tx idx items)) := by
   let r : Resources σ := {resources with host := digest, abi := if bits = 32 then .word32 else .word64}
   funext tx idx items
   apply VerifiedPasses.checkInput_eq r.scratch (execute r) scratch bits abi _ tx idx items (by simp)

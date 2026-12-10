@@ -17,6 +17,7 @@ extern bool nondet_bool(void);
 extern Machine nondet_machine(void);
 extern uint8_t regscript_hash_pre(uint8_t);
 extern uint8_t regscript_hash_last(uint8_t);
+extern uint32_t regscript_hash_blocks(uint8_t, uint16_t);
 extern uint32_t regscript_hash_cost(uint8_t, uint16_t);
 extern uint8_t regscript_sighash_slot(uint8_t);
 
@@ -123,7 +124,7 @@ int main(void)
         unsigned plan_calls = regscript_hash_pre(kind) == 3 ? 1 : 2;
         expected_len = regscript_hash_last(kind) == RS_SHA256 ? 32 : 20;
         uint32_t extra = regscript_hash_cost(kind, (uint16_t)len);
-        uint32_t blocks = extra - plan_calls;
+        uint32_t blocks = regscript_hash_blocks(kind, (uint16_t)len);
         uint32_t old_calls = m.result.hash_calls, old_blocks = m.result.hash_blocks;
         __CPROVER_assume(old_calls <= UINT32_MAX - plan_calls && old_blocks <= UINT32_MAX - blocks);
         frame = observe_machine(&m);
