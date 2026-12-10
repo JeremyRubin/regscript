@@ -34,7 +34,8 @@ jobs:
           } > "$RUNNER_TEMP/proof-tools"
           git ls-files --stage --full-name -- '*.lean' lean-toolchain \
             lakefile.toml lake-manifest.json '../interpreter/*.c' \
-            '../interpreter/*.h' ../.github/workflows/pages.yml > "$RUNNER_TEMP/proof-sources"
+            '../interpreter/*.h' '../studies/stark/lookback/lz4.c' \
+            '../studies/stark/lookback/lz4*.h' ../.github/workflows/pages.yml > "$RUNNER_TEMP/proof-sources"
           # Hash what the source importer sees, including libc and crypto headers.
           pkg-config --cflags libcrypto libsecp256k1 > "$RUNNER_TEMP/curve-flags"
           pkg-config --cflags libcrypto > "$RUNNER_TEMP/hash-flags"
@@ -42,6 +43,7 @@ jobs:
             /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,memory,policy,values,verify,workspace}.c
             /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/curve-flags" ../interpreter/native_curve.c
             /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/hash-flags" ../interpreter/openssl_hash.c
+            /usr/bin/clang -std=c11 -E -P -I ../interpreter -D_FORTIFY_SOURCE=0 ../studies/stark/lookback/lz4.c
           } > "$RUNNER_TEMP/proof-c"
           cd "$RUNNER_TEMP"
           sha256sum proof-tools proof-sources proof-c | tee proof-inputs
@@ -58,6 +60,7 @@ jobs:
           lake build
           lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain
           python3 -B generate_curve_kernels.py --check
+          python3 -B generate_lz4_window.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py
       - name: Check the standalone curve kernels

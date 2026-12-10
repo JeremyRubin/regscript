@@ -215,12 +215,21 @@ reads bytes it just copied. The match-plan proof assumes each match
 describes the input bytes at its chosen offset.
 [Block proof](../../../lean/RegScript/LZ4Block.lean)
 
-The native decoder uses generated Lean kernels for token fields,
-length extension, the distance check, and ring indexing and copy
-lengths. Lean proves that a clipped match piece fits both sides of the
-copy and uses only initialized history. The encoder's match search
-and the native decoder's state machine still need a refinement proof
-against the Lean block model.
+For backed, disjoint decoder, input, history, and result objects, the
+incremental decoder model terminates for every sequence of positive
+pull limits. Its success bytes match the block decoder, and malformed
+wire bytes lead to rejection. Literal copies stay in the input span.
+Match copies read only initialized history, even when a memmove crosses
+an overlap in the physical ring. Each successful call returns a
+contiguous span that the caller consumes before the next call.
+[Decoder refinement](../../../lean/RegScript/CSourceLZ4Pull.lean)
+
+Lean checks the Clang declarations against the codec bodies modeled by
+the proof. The model uses the C integer widths and the specified
+effects of `memcpy`, `memmove`, and `memset`. The build checks that the
+scalar kernels match their generated header. The encoder's heuristic
+match search still needs a proof that every successful encode produces
+a valid plan.
 [Generated kernels](../../../lean/RegScript/LZ4Window.lean)
 
 The C codec passed 300,000 libFuzzer cases with address and
@@ -237,7 +246,8 @@ matches the Python and C whole-leaf execution counters and checks
 
 ```sh
 python3 -B lean/generate_lz4_window.py --check
-(cd lean && lake build +RegScript.LZ4Block)
+(cd lean && lake build RegScript.CSourceLZ4Pull && \
+  lake env leanchecker --fresh RegScript.CSourceLZ4Pull)
 mkdir -p build
 cc -std=c11 -O2 -Wall -Wextra -Werror -I interpreter \
   studies/stark/lookback/lz4.c studies/stark/lookback/codec_test.c -o build/lz4-test
