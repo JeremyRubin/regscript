@@ -118,6 +118,22 @@ bool rs_code_read(RsCodeSource *code, size_t pos, size_t length, RsSpan *out)
     return true;
 }
 
+static Outcome walk_layout(Machine *m, RsSpan program, Layout *layout)
+{
+    RsCodeSource *code = m->code_source;
+    if (!code) return walk(m, program, true, layout);
+
+    /* Layout runs during execution. Keep the resident slot, but visit the
+     * entire frame range in order, including skipped trailing operands. */
+    code->decoded_through = 0;
+    code->preflight = true;
+    Outcome status = walk(m, program, true, layout);
+    if (status == COMPLETE && !lookback_through(code, code->frames)) status = INVALID;
+    code->decoded_through = code->frames;
+    code->preflight = false;
+    return status;
+}
+
 static bool walk_lookback(Machine *m, RsSpan program, uint8_t *cache, size_t capacity,
                           RsLookbackStats *stats)
 {

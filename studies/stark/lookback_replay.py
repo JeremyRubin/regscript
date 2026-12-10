@@ -254,6 +254,13 @@ def compare(upstream, library, out, diagnostic, refill_bench, repeat_tradeoff):
             pairs = emit(Op.VERIFY_EQUAL, 0, 0x20) * ((2 * length) % 3)
             return move * ((length - len(pairs)) // len(move)) + pairs
 
+        site_scan = save_site + padding((1 << 14) - 32 - len(save_site)) + policy_const(1, b"x" * 520)
+        site_result = execute(frame(site_scan, 14), b"", PROBE_ANNEX)
+        # Both frames are compressed. Preflight loads two, then execution,
+        # layout and resumed execution load frames 0, 1, 0, 1 respectively.
+        if site_result is None or site_result[1].decodes != 6:
+            raise ValueError("SIGSITE layout did not visit the trailing operand frame")
+
         boundary_code = padding(frame_end - 6) + static_repeat(256, move, move) + padding(frame_end - 3)
         boundary_expected = whole_counters(boundary_code, b"")
         boundary_annex = b"\x50" + bytes(1_310_719)
