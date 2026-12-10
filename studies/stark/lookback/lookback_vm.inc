@@ -138,7 +138,7 @@ static bool walk_lookback(Machine *m, RsSpan program, uint8_t *cache, size_t cap
                           RsLookbackStats *stats)
 {
     RsCodeSource code = {.machine = m, .input = program, .cache = cache,
-                         .resident_index = UINT32_MAX, .preflight = true};
+                         .resident_index = 0xffffffffU, .preflight = true};
     if (!lookback_index(&code, capacity)) return false;
     m->code_source = &code;
     RsSpan decoded = {NULL, code.length};

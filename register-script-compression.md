@@ -225,6 +225,11 @@ Indexing, encoded-byte charges, sequence charges, and VM execution all
 reduce the reachable total. A smaller wire encoding supplies less
 initial credit. [Base work budget](register-script.md#work-accounting)
 
+The bounds count only actual expansions. The required layout sweep
+still visits trailing frames whose operand bytes the signature-site
+scanner can skip. Those visits determine the same work debit and
+resident frame across implementations.
+
 On an Apple M4, the experimental one-frame implementation exercised
 refills between 16, 32 and 64 KiB frames. Near-budget workloads with
 long distance-two matches decoded about 125–126 MB in 96–98 ms.
@@ -260,14 +265,17 @@ A validated block yields the same bytes and sequence charge whenever a
 later refill can afford it. For a given trace of frame requests and VM
 charges, the meter proof accounts for hits, evictions and rewinds.
 Given the decoded frames, the reader proof equates a bounded read with
-the corresponding contiguous program slice. The preflight model proves
-that splitting a validation pass into ordered intervals preserves its
-effect. Replay tests exercise the cache and walker together, including
-malformed-frame cases.
+the corresponding contiguous program slice and derives its meter events
+for structural scans and execution. The pass model proves that finishing
+the unvisited layout suffix is equivalent to a full ordered sweep. Its
+receipt theorem uses a supplied walker trace. Replay tests exercise
+the cache and walker together, including malformed-frame cases.
 [Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
 [Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
 [Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
 [Refill tariff and trace meter proofs](lean/RegScript/LookbackMeter.lean) ·
+[Metered reader and operand trace](lean/RegScript/CSourceLookbackSchedule.lean) ·
+[Layout and receipt projection](lean/RegScript/CSourceLookbackPasses.lean) ·
 [Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
 
 ## Copyright
