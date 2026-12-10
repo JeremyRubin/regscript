@@ -48,6 +48,19 @@ private theorem readExtra_bounds {room acc : Nat} {input rest : Bytes} {length :
       · obtain ⟨rfl, rfl⟩ := Option.some.inj ok
         exact ⟨by omega, by omega, by simp⟩
 
+private theorem readExtra_suffix {room acc : Nat} {input rest : Bytes} {length : Nat}
+    (ok : readExtra room acc input = some (length, rest)) : rest <:+ input := by
+  induction input generalizing acc with
+  | nil => simp [readExtra] at ok
+  | cons b input ih =>
+    simp only [readExtra] at ok
+    split at ok
+    · contradiction
+    · split at ok
+      · exact (ih ok).trans (List.suffix_cons b input)
+      · cases ok
+        exact List.suffix_cons b _
+
 private def emitLength (n : Nat) : Bytes :=
   if n < 15 then [] else emitExtra (n - 15)
 
@@ -81,6 +94,16 @@ theorem readLength_bounds {code base room length : Nat} {input rest : Bytes}
     · obtain ⟨rfl, rfl⟩ := Option.some.inj ok
       exact ⟨by omega, by omega, Nat.le_refl _⟩
 
+theorem readLength_suffix {code base room length : Nat} {input rest : Bytes}
+    (ok : readLength code base room input = some (length, rest)) : rest <:+ input := by
+  simp only [readLength] at ok
+  split at ok
+  · contradiction
+  · split at ok
+    · exact readExtra_suffix ok
+    · cases ok
+      exact List.suffix_rfl
+
 /-- The produced produced is stored newest byte first. Reading it again after
 each copied byte gives the LZ4 semantics for overlapping matches. -/
 def copyMatch (distance : Nat) : Nat → Bytes → Option Bytes
@@ -103,6 +126,18 @@ theorem copyMatch_length {distance length : Nat} {history output : Bytes}
       have := ih ok
       simp only [List.length_cons] at this
       omega
+
+theorem copyMatch_suffix {distance length : Nat} {history output : Bytes}
+    (ok : copyMatch distance length history = some output) :
+    history <:+ output := by
+  induction length generalizing history with
+  | zero => cases ok; exact List.suffix_rfl
+  | succ n ih =>
+    cases eq : history[distance - 1]? with
+    | none => simp [copyMatch, eq, Option.bind] at ok
+    | some byte =>
+      simp [copyMatch, eq, Option.bind] at ok
+      exact (List.suffix_cons byte history).trans (ih ok)
 
 /-- A certificate states exactly which original bytes a match represents.
 The source byte is selected from the produced already produced at that step. -/
@@ -176,6 +211,21 @@ theorem openLiterals_bounds {source : Bytes} {room : Nat} {lits : Literals}
         simp [LZ4Window.matchCode]
         omega
 
+theorem openLiterals_suffix {source : Bytes} {room : Nat} {lits : Literals}
+    (ok : openLiterals source room = some lits) : lits.source <:+ source := by
+  cases source with
+  | nil => simp [openLiterals] at ok
+  | cons token rest =>
+    cases read : readLength (LZ4Window.literalCode token).toNat 0 room rest with
+    | none => simp [openLiterals, read, Option.bind] at ok
+    | some fields =>
+      obtain ⟨_, _⟩ := fields
+      simp only [openLiterals, read, Bind.bind, Option.bind] at ok
+      split at ok
+      · contradiction
+      · cases ok
+        exact (readLength_suffix read).trans (List.suffix_cons token rest)
+
 theorem closeLiterals_match_bounds {source rest : Bytes} {room produced total code distance count : Nat}
     {first : Bool} (ok : closeLiterals source room produced total code first =
       some (.match rest distance count)) :
@@ -198,6 +248,27 @@ theorem closeLiterals_match_bounds {source rest : Bytes} {room produced total co
           obtain ⟨rfl, rfl, rfl⟩ := ok
           simp at limits
           exact ⟨by omega, limits.1.1.2, limits.1.2, limits.2⟩
+      · contradiction
+
+theorem closeLiterals_suffix {source rest : Bytes} {room produced total code distance count : Nat}
+    {first : Bool} (ok : closeLiterals source room produced total code first =
+      some (.match rest distance count)) : rest <:+ source := by
+  cases source with
+  | nil => simp [closeLiterals] at ok
+  | cons lo next =>
+    cases next with
+    | nil => simp [closeLiterals] at ok
+    | cons hi bytes =>
+      simp only [closeLiterals] at ok
+      split at ok
+      · cases read : readLength code 4 (room - 5) bytes with
+        | none => simp [read, Option.bind] at ok
+        | some fields =>
+          obtain ⟨_, tail⟩ := fields
+          simp [read, Option.bind] at ok
+          obtain ⟨rfl, _, _⟩ := ok
+          exact (readLength_suffix read).trans
+            ((List.suffix_cons hi bytes).trans (List.suffix_cons lo (hi :: bytes)))
       · contradiction
 
 private def step (source : Bytes) (room : Nat) (history : Bytes) (first : Bool) : Option Step := do

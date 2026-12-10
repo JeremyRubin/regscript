@@ -380,6 +380,126 @@ theorem stage_valid {s t : State} {space size : Nat} {enabled : Bool}
     exact valid
   · exact advance_valid valid ok
 
+theorem stage_suffix {s t : State} {space : Nat} {enabled : Bool}
+    (ok : stage enabled space s = some t) : t.source <:+ s.source := by
+  cases enabled
+  · cases ok
+    exact List.suffix_rfl
+  · dsimp [stage] at ok
+    cases phase : s.phase with
+    | done =>
+      simp [advance, phase] at ok
+      subst t
+      exact List.suffix_rfl
+    | token first =>
+      cases fuel : s.fuel with
+      | zero => simp [advance, phase, fuel] at ok
+      | succ fuel =>
+        cases read : openLiterals s.source s.room with
+        | none => simp [advance, phase, fuel, read, Option.bind] at ok
+        | some l =>
+          simp [advance, phase, fuel, read, Option.bind] at ok
+          subst t
+          exact openLiterals_suffix read
+    | literals n total code first =>
+      cases n with
+      | zero =>
+        cases closed : closeLiterals s.source s.room s.history.length total code first with
+        | none => simp [advance, phase, closed, Option.bind] at ok
+        | some tail =>
+          cases tail with
+          | done =>
+            simp [advance, phase, closed, Option.bind] at ok
+            subst t
+            exact List.suffix_rfl
+          | «match» rest distance count =>
+            simp [advance, phase, closed, Option.bind] at ok
+            subst t
+            exact closeLiterals_suffix closed
+      | succ n =>
+        simp [advance, phase] at ok
+        subst t
+        exact ⟨_, List.take_append_drop _ _⟩
+    | «match» n distance =>
+      cases n with
+      | zero =>
+        simp [advance, phase] at ok
+        subst t
+        exact List.suffix_rfl
+      | succ n =>
+        cases copy : copyMatch distance (min space (n + 1)) s.history with
+        | none => simp [advance, phase, copy, Option.bind] at ok
+        | some bytes =>
+          simp [advance, phase, copy, Option.bind] at ok
+          subst t
+          exact List.suffix_rfl
+
+/-- Relate the abstract remaining budget and first-sequence flag to the
+native counter `sequenceLimit - fuel`. -/
+def State.Counts (limit : Nat) (s : State) : Prop :=
+  s.fuel ≤ limit ∧
+    match s.phase with
+    | .token first => first = decide (s.fuel = limit)
+    | .literals _ _ _ first => s.fuel < limit ∧ first = decide (s.fuel + 1 = limit)
+    | .match .. | .done => s.fuel < limit
+
+theorem start_counts (wire : Bytes) (size fuel : Nat) : (start wire size fuel).Counts fuel := by
+  simp [start, State.Counts]
+
+theorem stage_counts {s t : State} {space limit : Nat} {enabled : Bool}
+    (counts : s.Counts limit) (ok : stage enabled space s = some t) : t.Counts limit := by
+  cases enabled
+  · cases ok
+    exact counts
+  · dsimp [stage] at ok
+    cases phase : s.phase with
+    | done =>
+      simp [advance, phase] at ok
+      subst t
+      exact counts
+    | token first =>
+      cases fEq : s.fuel with
+      | zero => simp [advance, phase, fEq] at ok
+      | succ fuel =>
+        cases read : openLiterals s.source s.room with
+        | none => simp [advance, phase, fEq, read, Option.bind] at ok
+        | some l =>
+          simp [advance, phase, fEq, read, Option.bind] at ok
+          subst t
+          obtain ⟨bound, firstSequence⟩ := counts
+          rw [fEq] at bound
+          simp only [phase, fEq] at firstSequence
+          change fuel ≤ limit ∧ fuel < limit ∧ first = decide (fuel + 1 = limit)
+          exact ⟨by omega, by omega, firstSequence⟩
+    | literals n total code first =>
+      have seq : s.fuel < limit ∧ first = decide (s.fuel + 1 = limit) := by
+        simpa only [phase] using counts.2
+      cases n with
+      | zero =>
+        cases closed : closeLiterals s.source s.room s.history.length total code first with
+        | none => simp [advance, phase, closed, Option.bind] at ok
+        | some tail =>
+          cases tail <;> simp [advance, phase, closed, Option.bind] at ok <;> subst t <;>
+            exact ⟨counts.1, seq.1⟩
+      | succ n =>
+        simp [advance, phase] at ok
+        subst t
+        exact ⟨counts.1, seq⟩
+    | «match» n distance =>
+      have used : s.fuel < limit := by simpa only [phase] using counts.2
+      cases n with
+      | zero =>
+        simp [advance, phase] at ok
+        subst t
+        exact ⟨counts.1, by simp [Nat.ne_of_lt used]⟩
+      | succ n =>
+        cases copy : copyMatch distance (min space (n + 1)) s.history with
+        | none => simp [advance, phase, copy, Option.bind] at ok
+        | some bytes =>
+          simp [advance, phase, copy, Option.bind] at ok
+          subst t
+          exact ⟨counts.1, used⟩
+
 theorem iteration_valid {s t : State} {space size : Nat} (valid : s.Valid size)
     (ok : iteration space s = some t) : t.Valid size := by
   simp only [iteration, Bind.bind] at ok
@@ -391,6 +511,30 @@ theorem iteration_valid {s t : State} {space size : Nat} (valid : s.Valid size)
     | some q =>
       simp [pre, copy] at ok
       exact stage_valid (stage_valid (stage_valid valid pre) copy) ok
+
+theorem iteration_suffix {s t : State} {space : Nat} (ok : iteration space s = some t) :
+    t.source <:+ s.source := by
+  simp only [iteration, Bind.bind] at ok
+  cases pre : stage s.phase.isToken 0 s with
+  | none => simp [pre] at ok
+  | some p =>
+    cases copy : stage (p.phase.pending > 0) space p with
+    | none => simp [pre, copy] at ok
+    | some q =>
+      simp [pre, copy] at ok
+      exact ((stage_suffix ok).trans (stage_suffix copy)).trans (stage_suffix pre)
+
+theorem iteration_counts {s t : State} {space limit : Nat} (counts : s.Counts limit)
+    (ok : iteration space s = some t) : t.Counts limit := by
+  simp only [iteration, Bind.bind] at ok
+  cases pre : stage s.phase.isToken 0 s with
+  | none => simp [pre] at ok
+  | some p =>
+    cases copy : stage (p.phase.pending > 0) space p with
+    | none => simp [pre, copy] at ok
+    | some q =>
+      simp [pre, copy] at ok
+      exact stage_counts (stage_counts (stage_counts counts pre) copy) ok
 
 /-- An administrative action has the same rank decrease even though
 it needs no room in the current output span. -/
@@ -503,6 +647,36 @@ theorem stage_growth {s t : State} {space size : Nat} {enabled : Bool}
         simp [advance, moved, Option.bind] at ok
         subst t
         exact copyMatch_length moved
+
+/-- The C break on a nonzero remainder before closing a phase occurs
+only when the current pull has used all its output space. -/
+theorem pending_fills_span {s t : State} {space size : Nat} (valid : s.Valid size)
+    (ok : stage (s.phase.pending > 0) space s = some t) (pending : 0 < t.phase.pending) :
+    t.history.length = s.history.length + space := by
+  have grew := stage_growth valid ok
+  cases phase : s.phase with
+  | token | done => simp [phase, stage, Phase.pending] at ok; subst t; simp [phase, Phase.pending] at pending
+  | literals n total code first =>
+    cases n with
+    | zero => simp [phase, stage, Phase.pending] at ok; subst t; simp [phase, Phase.pending] at pending
+    | succ n =>
+      simp [phase, stage, Phase.pending, advance] at ok
+      subst t
+      simp [Phase.pending] at pending
+      have exhausted : min space (n + 1) = space := by omega
+      simpa [phase, Phase.pending, exhausted] using grew
+  | «match» n distance =>
+    cases n with
+    | zero => simp [phase, stage, Phase.pending] at ok; subst t; simp [phase, Phase.pending] at pending
+    | succ n =>
+      cases copied : copyMatch distance (min space (n + 1)) s.history with
+      | none => simp [phase, stage, Phase.pending, advance, copied, Option.bind] at ok
+      | some bytes =>
+        simp [phase, stage, Phase.pending, advance, copied, Option.bind] at ok
+        subst t
+        simp [Phase.pending] at pending
+        have exhausted : min space (n + 1) = space := by omega
+        simpa [phase, Phase.pending, exhausted] using grew
 
 theorem iteration_growth {s t : State} {space size : Nat} (valid : s.Valid size)
     (ok : iteration space s = some t) :
