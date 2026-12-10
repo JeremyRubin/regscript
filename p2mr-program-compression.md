@@ -74,47 +74,6 @@ control block and output commitment are identical across encodings of
 the same leaf.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
-### Opt-in hash leaf
-
-A wallet opts in by choosing a new P2MR leaf version, `V_PROGRAM_HASH`.
-Ordinary P2MR leaves continue to carry their script bytes. An opted-in
-leaf commits to the script's execution version `v` and to the hash `H`
-of its exact uncompressed bytes `P`. The spender can still supply `P`
-verbatim, with zero encoding overhead inside the program item.
-An ordinary leaf saves the extra commitment item for scripts that gain
-little from compression.
-
-```text
-H = SHA256(P)
-leaf_item = v || H
-tapleaf_hash = TaggedHash("TapLeaf", V_PROGRAM_HASH || 0x21 || leaf_item)
-witness = [arguments..., X, leaf_item, control_block, optional annex]
-```
-
-`0x21` encodes the 33-byte leaf item length. `X` is the supplied
-program item. After annex removal, require at least three witness items
-and a 33-byte leaf item. Apply the ordinary BIP 360 control-block and
-Merkle-path rules to authenticate it at every depth. The authenticated
-`v` must be even and distinct from `0x50` and `V_PROGRAM_HASH`.
-Only the preceding arguments form the execution stack.
-
-After authenticating the leaf item, hash `X`. If `SHA256(X) == H`,
-use `X` verbatim, regardless of its first byte. On a mismatch, try the
-compressed format below and stream its output into SHA256. Require the
-decoded digest to equal `H` and the decoder to finish successfully
-before applying the rules for `v`, including any early-success rules.
-A malformed encoding or a second digest mismatch fails the input.
-
-Initially, `v = 0xc0` selects Tapscript. For an unassigned inner
-version, validation succeeds after the commitment and decoding checks,
-following the P2MR upgrade convention. Script positions refer to the
-decoded program.
-For Tapscript signatures, the sighash extension uses the outer
-`tapleaf_hash` above and the code separator position in `P`. The same
-signature therefore authorizes every valid transport encoding of `P`.
-[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
-[BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#common-signature-message-extension)
-
 ### Compressed program format
 
 This framing applies only after the direct hash check misses.
@@ -373,6 +332,51 @@ activated as a subsequent soft fork. Wallets must wait for those rules
 to activate before funding a leaf of that version. `V_PROGRAM_HASH`
 has no assigned value in this draft.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
+
+## Alternatives
+
+### Opt-in hash leaf
+
+As an alternative to changing BIP 360 before activation, assign a new
+P2MR leaf version, `V_PROGRAM_HASH`. A wallet opts in by choosing this
+version.
+Ordinary P2MR leaves continue to carry their script bytes. An opted-in
+leaf commits to the script's execution version `v` and to the hash `H`
+of its exact uncompressed bytes `P`. The spender can still supply `P`
+verbatim, with zero encoding overhead inside the program item.
+An ordinary leaf saves the extra commitment item for scripts that gain
+little from compression.
+
+```text
+H = SHA256(P)
+leaf_item = v || H
+tapleaf_hash = TaggedHash("TapLeaf", V_PROGRAM_HASH || 0x21 || leaf_item)
+witness = [arguments..., X, leaf_item, control_block, optional annex]
+```
+
+`0x21` encodes the 33-byte leaf item length. `X` is the supplied
+program item. After annex removal, require at least three witness items
+and a 33-byte leaf item. Apply the ordinary BIP 360 control-block and
+Merkle-path rules to authenticate it at every depth. The authenticated
+`v` must be even and distinct from `0x50` and `V_PROGRAM_HASH`.
+Only the preceding arguments form the execution stack.
+
+After authenticating the leaf item, hash `X`. If `SHA256(X) == H`,
+use `X` verbatim, regardless of its first byte. On a mismatch, try the
+compressed program format and stream its output into SHA256. Require the
+decoded digest to equal `H` and the decoder to finish successfully
+before applying the rules for `v`, including any early-success rules.
+A malformed encoding or a second digest mismatch fails the input.
+
+Initially, `v = 0xc0` selects Tapscript. For an unassigned inner
+version, validation succeeds after the commitment and decoding checks,
+following the P2MR upgrade convention. Script positions refer to the
+decoded program.
+For Tapscript signatures, the sighash extension uses the outer
+`tapleaf_hash` above and the code separator position in `P`. The same
+signature therefore authorizes every valid transport encoding of `P`.
+[BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
+[BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#common-signature-message-extension)
 
 ## Test Vectors
 
