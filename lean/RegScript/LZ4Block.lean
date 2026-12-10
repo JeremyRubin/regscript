@@ -156,6 +156,50 @@ def closeLiterals (source : Bytes) (room produced total matchCode : Nat)
     else none
   | [_] => none
 
+theorem openLiterals_bounds {source : Bytes} {room : Nat} {lits : Literals}
+    (ok : openLiterals source room = some lits) :
+    lits.count ≤ room ∧ lits.count ≤ lits.source.length ∧ lits.matchCode ≤ 15 := by
+  cases source with
+  | nil => simp [openLiterals] at ok
+  | cons token rest =>
+    cases read : readLength (LZ4Window.literalCode token).toNat 0 room rest with
+    | none => simp [openLiterals, read, Option.bind] at ok
+    | some fields =>
+      obtain ⟨count, tail⟩ := fields
+      have bound := (readLength_bounds read).2.1
+      simp only [openLiterals, read, Bind.bind, Option.bind] at ok
+      split at ok
+      · contradiction
+      · rename_i fits
+        cases ok
+        refine ⟨bound, Nat.le_of_not_gt fits, ?_⟩
+        simp [LZ4Window.matchCode]
+        omega
+
+theorem closeLiterals_match_bounds {source rest : Bytes} {room produced total code distance count : Nat}
+    {first : Bool} (ok : closeLiterals source room produced total code first =
+      some (.match rest distance count)) :
+    count ≤ room ∧ 0 < distance ∧ distance ≤ 16384 ∧ distance ≤ produced := by
+  cases source with
+  | nil => simp [closeLiterals] at ok
+  | cons lo next =>
+    cases next with
+    | nil => simp [closeLiterals] at ok
+    | cons hi bytes =>
+      simp only [closeLiterals] at ok
+      split at ok
+      · rename_i limits
+        cases read : readLength code 4 (room - 5) bytes with
+        | none => simp [read, Option.bind] at ok
+        | some fields =>
+          obtain ⟨n, tail⟩ := fields
+          have bound := (readLength_bounds read).2.1
+          simp [read, Option.bind] at ok
+          obtain ⟨rfl, rfl, rfl⟩ := ok
+          simp at limits
+          exact ⟨by omega, limits.1.1.2, limits.1.2, limits.2⟩
+      · contradiction
+
 private def step (source : Bytes) (room : Nat) (history : Bytes) (first : Bool) : Option Step := do
   let lits ← openLiterals source room
   let produced := (lits.source.take lits.count).reverse ++ history

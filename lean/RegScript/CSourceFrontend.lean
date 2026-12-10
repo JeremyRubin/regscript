@@ -40,9 +40,13 @@ elab "cMemoryFunction!" name:str : term => do
   return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName) "memory.c")
 
 /-- Quote a definition from the experimental incremental LZ4 codec. -/
+private def lz4Unit := "../studies/stark/lookback/lz4.c"
+
+-- Give libc calls the same spelling across host Clang installations.
+private def lz4Flags := #["-I", "../interpreter", "-D_FORTIFY_SOURCE=0"]
+
 elab "cLZ4Function!" name:str : term => do
-  return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName)
-    "../studies/stark/lookback/lz4.c" #["-I", "../interpreter"])
+  return Lean.mkStrLit (← clangDefinition name.getString (← Lean.getFileName) lz4Unit lz4Flags)
 
 /-- Quote the same complete declaration one line at a time. This keeps long
 switches practical to compare in the kernel without allocating a single
@@ -58,13 +62,18 @@ elab "cHandlerLines!" unit:str name:str : term => do
   let body ← clangDefinition name.getString (← Lean.getFileName) unit.getString
   return Lean.toExpr (body.splitOn "\n")
 
-/-- Import an explicit nonnegative decimal enumeration constant. Other
-initializer expressions require their own translation. -/
-elab "cEnumValue!" name:str : term => do
-  let name := name.getString
-  let [decl] ← declarations name (← Lean.getFileName) | throwError "expected one definition of {name}"
+private def enumValue (name : String) (unit : String := "verify.c")
+    (flags : Array String := #[]) : Lean.Elab.Term.TermElabM Lean.Expr := do
+  let [decl] ← declarations name (← Lean.getFileName) unit flags
+    | throwError "expected one definition of {name}"
   let some val := (decl.dropPrefix? (name ++ " = ")).bind (·.toString.toNat?)
     | throwError "expected a decimal enumeration value for {name}"
   return Lean.mkNatLit val
+
+/-- Import an explicit nonnegative decimal enumeration constant. Other
+initializer expressions require their own translation. -/
+elab "cEnumValue!" name:str : term => enumValue name.getString
+
+elab "cLZ4EnumValue!" name:str : term => enumValue name.getString lz4Unit lz4Flags
 
 end RegScript.CSource

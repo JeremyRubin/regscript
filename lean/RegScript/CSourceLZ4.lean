@@ -5,6 +5,13 @@ namespace RegScript.CSource.LZ4
 
 open LZ4Block (Bytes)
 
+theorem constants_eq :
+    (cLZ4EnumValue! "RS_LZ4_WINDOW") = 16384 ∧
+    (cLZ4EnumValue! "RS_LZ4_PROGRAM_LIMIT") = 4000000 ∧
+    (cLZ4EnumValue! "LZ4_MIN_MATCH") = 4 ∧
+    (cLZ4EnumValue! "LZ4_LAST_LITERALS") = 5 ∧
+    (cLZ4EnumValue! "LZ4_MATCH_MARGIN") = 12 := by decide +kernel
+
 /-- The control phases stored by the native incremental decoder. -/
 inductive Phase where
   | token | literal | match | done | bad
@@ -161,5 +168,131 @@ theorem decodeLength_eq (code base room : UInt32) (suffix : Bytes)
   · split
     · rw [extendLength_eq room (code + base) suffix bound, sum]
     · simp [lengthView, sum]
+
+theorem begin_literals_source :
+    cLZ4Function! "begin_literals" = r#"static _Bool begin_literals(RsLz4Decoder *d) {
+    if (d->cursor == d->input.len || d->sequences == d->sequence_limit)
+        return 0;
+    ++d->sequences;
+    uint8_t token = d->input.data[d->cursor++];
+    d->match_code = (uint8_t)regscript_lz4_match_code(token);
+    if (!decode_length(d, regscript_lz4_literal_code(token), 0, d->size - d->produced, &d->pending) || d->pending > d->input.len - d->cursor)
+        return 0;
+    d->literal_size = d->pending;
+    d->phase = RS_LZ4_LITERAL;
+    return 1;
+}"# := by decide +kernel
+
+theorem after_literals_source :
+    cLZ4Function! "after_literals" = r#"static _Bool after_literals(RsLz4Decoder *d) {
+    if (d->cursor == d->input.len) {
+        if (d->produced != d->size || (d->sequences > 1 && d->literal_size < LZ4_LAST_LITERALS))
+            return 0;
+        d->phase = RS_LZ4_DONE;
+        return 1;
+    }
+    const uint32_t room = d->size - d->produced;
+    if (d->input.len - d->cursor < 2 || room < LZ4_MATCH_MARGIN)
+        return 0;
+    const uint8_t *offset = d->input.data + d->cursor;
+    d->distance = (uint32_t)offset[0] | (uint32_t)offset[1] << 8;
+    d->cursor += 2;
+    if (!regscript_lz4_valid_distance(d->distance, d->produced) || !decode_length(d, d->match_code, LZ4_MIN_MATCH, room - LZ4_LAST_LITERALS, &d->pending))
+        return 0;
+    d->phase = RS_LZ4_MATCH;
+    return 1;
+}"# := by decide +kernel
+
+/-- Suffix and remaining-room view of the imported token parser. The
+sequence guard and advance are handled at the token transition. -/
+def beginLiterals (source : Bytes) (room : UInt32) : Option LZ4Block.Literals :=
+  match source with
+  | [] => none
+  | token :: rest => do
+    let (count, tail) ← lengthView (decodeLength (LZ4Window.literalCode token) 0 room rest)
+    if count > tail.length then none
+    else some ⟨count, tail, (LZ4Window.matchCode token).toUInt8.toNat⟩
+
+theorem beginLiterals_eq (source : Bytes) (room : UInt32) (bounded : room.toNat ≤ 4000000) :
+    beginLiterals source room = LZ4Block.openLiterals source room.toNat := by
+  cases source with
+  | nil => rfl
+  | cons token rest =>
+    have small : (LZ4Window.literalCode token).toNat + (0 : UInt32).toNat < 2^32 := by
+      simpa using (LZ4Window.literalCode token).toNat_lt
+    have code : (LZ4Window.matchCode token).toUInt8.toNat = (LZ4Window.matchCode token).toNat := by
+      simp [LZ4Window.matchCode]
+      omega
+    simp [beginLiterals, LZ4Block.openLiterals, decodeLength_eq _ _ _ _ bounded small, code]
+
+private def offset (lo hi : UInt8) : UInt32 := lo.toUInt32 ||| (hi.toUInt32 <<< 8)
+
+private theorem offset_eq (lo hi : UInt8) :
+    (offset lo hi).toNat = lo.toNat + 256 * hi.toNat := by
+  have same : offset lo hi = lo.toUInt32 + 256 * hi.toUInt32 := by
+    unfold offset
+    bv_decide
+  rw [same]
+  have hlo := lo.toNat_lt
+  have hhi := hi.toNat_lt
+  simp only [UInt32.toNat_add, UInt32.toNat_mul, UInt32.reduceToNat, UInt8.toNat_toUInt32]
+  omega
+
+/-- The trailer checks apply after all pending literals have been copied. -/
+def afterLiterals (source : Bytes) (room produced total code sequences : UInt32) :
+    Option LZ4Block.AfterLiterals :=
+  match source with
+  | [] =>
+    if room ≠ 0 || (sequences > 1 && total < 5) then none else some .done
+  | lo :: hi :: rest =>
+    if room < 12 then none else
+    let distance := offset lo hi
+    if LZ4Window.validDistance distance produced ≠ 1 then none else do
+    let (count, tail) ← lengthView (decodeLength code 4 (room - 5) rest)
+    some (.match tail distance.toNat count)
+  | [_] => none
+
+theorem afterLiterals_eq (source : Bytes) (room produced total code sequences : UInt32)
+    (bounded : room.toNat ≤ 4000000) (nibble : code.toNat ≤ 15) :
+    afterLiterals source room produced total code sequences =
+      LZ4Block.closeLiterals source room.toNat produced.toNat total.toNat code.toNat
+        (sequences ≤ 1) := by
+  cases source with
+  | nil =>
+    have zero : room = 0 ↔ room.toNat = 0 := by rw [← UInt32.toNat_inj]; rfl
+    have less : total.toNat < 5 ↔ ¬5 ≤ total.toNat := by omega
+    have later : 1 < sequences.toNat ↔ ¬sequences.toNat ≤ 1 := by omega
+    by_cases hz : room.toNat = 0 <;>
+      by_cases hs : sequences.toNat ≤ 1 <;> by_cases ht : 5 ≤ total.toNat <;>
+      simp only [afterLiterals, LZ4Block.closeLiterals, ne_eq, zero, UInt32.lt_iff_toNat_lt,
+        UInt32.le_iff_toNat_le, UInt32.reduceToNat, later, less, hz, hs, ht] <;> rfl
+  | cons lo more =>
+    cases more with
+    | nil => rfl
+    | cons hi rest =>
+      by_cases enough : (12 : Nat) ≤ room.toNat
+      · have room12 : ¬room < 12 := by
+          simpa [UInt32.lt_iff_toNat_lt] using Nat.not_lt.mpr enough
+        have room5 : (5 : UInt32) ≤ room := by
+          simp only [UInt32.le_iff_toNat_le, UInt32.reduceToNat]
+          omega
+        have left : (room - 5).toNat = room.toNat - 5 := by
+          simp [UInt32.toNat_sub_of_le _ _ room5]
+        have read := decodeLength_eq code 4 (room - 5) rest (by omega) (by
+          have h : (4 : UInt32).toNat = 4 := rfl
+          omega)
+        have good := LZ4Window.validDistance_iff (offset lo hi) produced
+        rw [offset_eq] at good
+        by_cases valid : LZ4Window.validDistance (offset lo hi) produced = 1
+        · have bounds := good.mp valid
+          simp [afterLiterals, LZ4Block.closeLiterals, room12, enough, valid,
+            bounds.1, bounds.2.1, bounds.2.2, offset_eq, read, left]
+        · have bad : ¬(0 < lo.toNat + 256 * hi.toNat ∧
+              lo.toNat + 256 * hi.toNat ≤ 16384 ∧ lo.toNat + 256 * hi.toNat ≤ produced.toNat) :=
+            fun h => valid (good.mpr h)
+          simp [afterLiterals, LZ4Block.closeLiterals, room12, valid, enough, bad, and_assoc]
+      · have room12 : room < 12 := by
+          simpa [UInt32.lt_iff_toNat_lt] using Nat.lt_of_not_ge enough
+        simp [afterLiterals, LZ4Block.closeLiterals, room12, enough]
 
 end RegScript.CSource.LZ4
