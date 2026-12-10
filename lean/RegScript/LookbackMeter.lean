@@ -103,6 +103,73 @@ theorem rewind_bill (tariff : Nat → Option FrameTariff) {a b : Nat} (distinct 
       some (some a, first.work + second.work + first.work) := by
   simp [bill, eventCost, atA, atB, distinct, Ne.symm distinct, Option.bind, Nat.add_assoc]
 
+def expandedBytes (tariff : Nat → Option FrameTariff) (resident : Option Nat) : MeterEvent → Nat
+  | .frame index =>
+    if resident = some index then 0
+    else match tariff index with
+      | some (.compressed _ size _) => size
+      | _ => 0
+  | .vm _ => 0
+
+private theorem expansion_le_charge (tariff : Nat → Option FrameTariff)
+    (resident next : Option Nat) (event : MeterEvent) (cost : Nat)
+    (paid : eventCost tariff resident event = some (next, cost)) :
+    expandedBytes tariff resident event ≤ 8 * cost := by
+  cases event with
+  | vm => simp [expandedBytes]
+  | frame index =>
+    by_cases hit : resident = some index
+    · simp [expandedBytes, hit]
+    · cases lookup : tariff index with
+      | none => simp [eventCost, hit, lookup] at paid
+      | some frame =>
+        cases frame with
+        | raw => simp [expandedBytes, hit, lookup]
+        | compressed payload size sequences =>
+          simp [eventCost, hit, lookup, FrameTariff.work] at paid
+          simp [expandedBytes, hit, lookup, ← paid.2, refillByteWork]
+          omega
+
+def totalExpansion (tariff : Nat → Option FrameTariff) : List MeterEvent → Option Nat → Nat
+  | [], _ => 0
+  | event :: rest, resident =>
+    match eventCost tariff resident event with
+    | none => 0
+    | some (next, _) => expandedBytes tariff resident event + totalExpansion tariff rest next
+
+/-- An affordable trace can expand at most eight output bytes per work
+unit. Cache hits, raw frames and VM charges add no expansion bytes. -/
+theorem expansion_bound (tariff : Nat → Option FrameTariff) (events : List MeterEvent)
+    (resident final : Option Nat) (work remaining : Nat)
+    (funded : meter tariff events resident work = some (final, remaining)) :
+    totalExpansion tariff events resident ≤ 8 * (work - remaining) := by
+  induction events generalizing resident work with
+  | nil => simp [totalExpansion]
+  | cons event rest ih =>
+    cases paid : eventCost tariff resident event with
+    | none => simp [meter, paid, Option.bind] at funded
+    | some charge =>
+      obtain ⟨next, cost⟩ := charge
+      simp only [meter, paid, Bind.bind, Option.bind] at funded
+      by_cases enough : cost ≤ work
+      · simp only [if_pos enough] at funded
+        have first := expansion_le_charge tariff resident next event cost paid
+        have later := ih next (work - cost) funded
+        have left : remaining ≤ work - cost := by
+          rw [meter_eq_bill] at funded
+          cases tail : bill tariff rest next with
+          | none => simp [tail, Option.bind] at funded
+          | some account =>
+            obtain ⟨slot, amount⟩ := account
+            simp only [tail, Bind.bind, Option.bind] at funded
+            split at funded
+            · cases funded
+              exact Nat.sub_le _ _
+            · contradiction
+        simp only [totalExpansion, paid]
+        omega
+      · simp [enough] at funded
+
 open LZ4Block.Incremental in
 /-- After the byte debit, a previously validated compressed frame has a
 fixed tariff. Even a different source memory and remaining budget cannot
