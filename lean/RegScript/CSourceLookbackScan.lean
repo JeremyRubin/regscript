@@ -299,6 +299,21 @@ theorem FlatScan.bounds {program : Bytes} {width : Nat} {s : StructuralState} {o
     obtain ⟨prior, bounded⟩ := ih live tag pos h
     exact ⟨Nat.le_trans visited prior, bounded⟩
 
+theorem FlatScan.deterministic {program : Bytes} {width : Nat} {s : StructuralState}
+    {left right} (first : FlatScan program width s left) (second : FlatScan program width s right) :
+    left = right := by
+  induction first generalizing right with
+  | reject bad => cases second <;> simp_all
+  | done ended => cases second <;> simp_all
+  | more moved _ ih =>
+    cases second with
+    | reject bad => rw [bad] at moved; contradiction
+    | done ended => rw [ended] at moved; cases moved
+    | more moved' rest =>
+      rw [moved] at moved'
+      cases moved'
+      exact ih rest
+
 inductive FramedScan (tariff : Nat → Option FrameTariff) (program : Bytes) (width : Nat) :
     StructuralState → ReadMeter → Option (Wire.PreflightResult × ScanPosition × ReadMeter) → Prop where
   | reject {s state} (failed : stepFramed tariff program width s state = none) :
