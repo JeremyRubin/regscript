@@ -68,6 +68,7 @@ def main():
     mode.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
     mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
     mode.add_argument("--transport", type=Path, help="time the spends from transport_replay.py")
+    mode.add_argument("--routines", type=Path, help="time the spends from routines/replay.py")
     args = parser.parse_args()
 
     nodes = (MACRO_NODE, MACRO_OPT_NODE) if args.macro_reference else (GSR_COMMIT,)
@@ -81,14 +82,17 @@ def main():
         if not streaming:
             raise ValueError("streaming directory contains no replay reports")
         fixtures.update(streaming)
-    saved = args.lookback or args.transport
+    saved = args.lookback or args.transport or args.routines
     if saved:
         fixtures = {path.parent.name: path.parent for path in sorted(saved.glob("*/report.json"))}
         if not fixtures:
             raise ValueError(f"{saved} contains no replay reports")
     with TemporaryDirectory(prefix="stwo-native-bench-") as directory:
         workspace = Path(directory)
-        if args.transport:
+        if args.routines:
+            from routines.build import build_routines
+            library = build_routines(study, workspace)
+        elif args.transport:
             library = build_transport(study, workspace)
         else:
             library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
