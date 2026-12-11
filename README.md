@@ -128,7 +128,7 @@ all outputs using the same key.
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Standard SLH-DSA-SHA2-128s (scalar draft) | 199 | 7,856 | 8,222 | 8,222 | Up to 2^64 | — |
 | [SHRINCS, BXMSS-8](shrincs-signatures.md) | 224 | 660 | 923 | 923 | 256 leaf indices per key§ | — |
-| [SHRINCS, stateless fallback](shrincs-signatures.md) | 231 | 5,777 | 6,047 | 6,047 | Proof open§ | — |
+| [SHRINCS, stateless fallback](shrincs-signatures.md) | 231 | 5,777 | 6,047 | 6,047 | 2⁴⁰ in draft analysis§ | — |
 | Compact Winternitz code trees, radix 128 | 219 | 2,424 | **2,682** | **2,682** | Proof open | 2⁴⁰ |
 | Compact Winternitz code trees, radix 64 | 219 | 2,520 | 2,778 | 2,778 | Proof open | 2⁴⁰ |
 | [Layered ring (RING)](layered-ring-signatures.md) | 589 | 2,526 | 3,156 | 3,156 | Proof open | Unestablished‡ |
@@ -153,9 +153,12 @@ an adversary requires a full-scheme proof. [Assumptions, calculations and reprod
 under an approximate model. A bound meeting the criterion above remains open
 for RING. [RING security considerations](layered-ring-signatures.md#security-considerations)
 
-§ BXMSS-8 permits one signature per leaf index. The upstream security
-analysis models up to 2⁴⁰ stateless signatures per public key. Its security
-proof remains open. [SHRINCS security considerations](shrincs-signatures.md#security-considerations)
+§ BXMSS-8 permits one signature per leaf index. The upstream draft
+security analysis models up to 2⁴⁰ stateless signatures per public key.
+Its reductions and bounds are published but await sufficient independent
+review; full-scheme machine checking is in progress.
+[SHRINCS security considerations](shrincs-signatures.md#security-considerations) ·
+[Draft analysis](https://github.com/SHRINCS/Security-Analysis)
 
 FIPS 205 gives its forgery-resistance claim for up to 2^64 signed messages.
 The certified-directory reduction reserves 65,536 signing calls from that

@@ -149,11 +149,19 @@ a receiving policy should verify both templates and all 48 public key
 bytes.
 
 The pinned SHRINCS draft targets NIST security category 1 and gives its
-stateless parameter set a budget of 2⁴⁰ signatures per public key. Its
-formal security proof is pending. The budget describes the signing volume assumed in the parameter
+stateless parameter set a budget of 2⁴⁰ signatures per public key. A
+draft security analysis gives reductions and concrete bounds for the
+scheme. It has not yet been sufficiently peer reviewed or independently
+audited. A Lean formalization of those proofs is also a draft; the
+published machine-checked libshrincs result covers WOTS+C under a
+specified known-message experiment, not the complete SHRINCS scheme.
+The budget describes the signing volume assumed in the parameter
 selection. SHRINCS uses a custom
 SLH-DSA parameter set. Standard SLH-DSA-SHA2-128s has a separate
 verifier in this suite. [SHRINCS security target and parameters][scheme] ·
+[Draft security analysis](https://github.com/SHRINCS/Security-Analysis) ·
+[Lean draft](https://github.com/SHRINCS/Security-Analysis/pull/1) ·
+[WOTS+C formalization](https://github.com/SHRINCS/libshrincs) ·
 [Standard FIPS 205 verifier](slh-dsa-sha2-128s-script.md)
 
 ## Backward Compatibility
