@@ -88,17 +88,13 @@ Caching the first complete block across hashes brings the unchanged
 238.7 to 225.3 µs. This control performs the same bytecode and work
 debits in each pair.
 
-## ISA tradeoff
+## ISA decision
 
-For this verifier, expressing `PATH` as library code costs less
-verification time than expressing `CHAIN` that way. If reducing the
-consensus instruction set is the priority, `PATH` is the first removal
-to consider. A bounded loop over the actual starting digit is the
-general-purpose alternative to evaluate for `CHAIN`. Even with that
-loop, the shared program still pays for managing addresses, ordering
-siblings, and dispatching each hash in the interpreter. The timings
-measure these implementations on one signature and backend. They do
-not bound an optimizing interpreter or price all supported signatures.
+RegScript retains both `CHAIN` and `PATH` for their measured performance.
+On the same FIPS signature, the dedicated opcodes used 31% of the
+verification time of the compact shared routine with a SHA-256 midstate
+(82.3 vs 263.6 µs). Even with the experimental dynamic-start loop,
+that shared routine took 162.8 µs on the tested Apple M4.
 
 ## Reproduce
 

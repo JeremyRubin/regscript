@@ -95,10 +95,10 @@ above include those costs.
 The original expansion and hash-only experiments established the costs
 of ordinary loops and the opportunity for prefix reuse. A subsequent
 full-verifier experiment executes the routine table and explicit hash
-continuation together. It verifies the signature with both opcodes
-removed and measures the two deletions independently. In this workload
-`PATH` is the cheaper deletion. A bounded dynamic-start loop narrows
-the measured cost of replacing `CHAIN`. [Combined study and fresh signed spend](hash-routines.md)
+continuation together. On the same FIPS signature, the dedicated
+opcodes cut native verification time by 69% relative to the compact
+shared routine. RegScript retains both `CHAIN` and `PATH` for that
+performance benefit. [Combined study and fresh signed spend](hash-routines.md)
 
 A possible instruction interface would export a block-aligned state as eight big-endian state words and
 the checked count of bytes already absorbed. An empty starting context
