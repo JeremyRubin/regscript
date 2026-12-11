@@ -5,13 +5,35 @@ import unittest
 
 from indexed_hash import merkle_path
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat, zeros
-from register_policy import PolicyOp, VALUE_ARITY, value_op
+from register_policy import PolicyOp, VALUE_ARITY, WordFormat, value_op, word
+from inline_repeat import compact_size
 from register_vm import Op, STACK_DEST, hash_widths, policy_const, policy_if, policy_op, stack_items
 from script_vm import ScriptFailure, encode_script_num
 from test_register_control import expected, run_program
 
 
 class InstructionCases(unittest.TestCase):
+    def test_word_marshalling(self):
+        for n in (0, 128, 252, 253, 65535, 65536, (1 << 32) - 1, 1 << 32, (1 << 64) - 1):
+            encoded = compact_size(n)
+            load = policy_op(PolicyOp.LOADCOMPACT, 0)
+            pack = policy_op(PolicyOp.PACKCOMPACT, 0, 0)
+            run_program(load + expected(0, word(n)) + pack + expected(0, encoded), encoded)
+        for wire in (b"\xfd", b"\xfd\xfc\0", b"\xfe\xff\xff\0\0", b"\xff" + bytes(8)):
+            with self.subTest(wire=wire), self.assertRaises(ScriptFailure):
+                run_program(policy_op(PolicyOp.LOADCOMPACT, 0), wire)
+        run_program(policy_op(PolicyOp.LOAD32, 0) + expected(0, word(0xfedcba98)), bytes.fromhex("98badcfe"))
+        for fmt, n, encoded in ((WordFormat.SCRIPTNUM, -(1 << 63), bytes(7) + b"\x80\x80"),
+                                (WordFormat.SCRIPTNUM, 128, b"\x80\0"),
+                                (WordFormat.UNSIGNED_BE, 0, b""),
+                                (WordFormat.UNSIGNED_LE, 256, b"\0\1")):
+            unpack = policy_op(PolicyOp.UNPACK, 0, 0, fmt)
+            pack = policy_op(PolicyOp.PACK, 0, 0, fmt)
+            run_program(policy_const(0, encoded) + unpack + expected(0, word(n)) + pack + expected(0, encoded))
+        for data, fmt in ((b"\x80", 0), (b"\0", 0), (bytes(9), 1), (b"", 3)):
+            with self.subTest(data=data, fmt=fmt), self.assertRaises(ScriptFailure):
+                run_program(policy_const(0, data) + policy_op(PolicyOp.UNPACK, 0, 0, fmt))
+
     def test_resume_after_arm_larger_than_64k(self):
         skipped = policy_const(0, bytes(512)) * 128
         read = emit(Op.READ, 0, 1)

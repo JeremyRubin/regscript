@@ -11,7 +11,8 @@ from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
 from register_policy import (
-    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, register_number, value_op,
+    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word, register_number,
+    unpack_word, value_op, word, word_value,
 )
 from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
 from vector_hash import map_chains, map_hashes
@@ -108,6 +109,8 @@ _POLICY_OPERAND_BYTES = {
     **dict.fromkeys((PolicyOp.MOVE, PolicyOp.PEEK, PolicyOp.TAKE), 1),
     PolicyOp.BIP340SCHNORR: 3,
     PolicyOp.MUL: 3,
+    PolicyOp.LOAD32: 0, PolicyOp.LOADCOMPACT: 0, PolicyOp.PACKCOMPACT: 1,
+    PolicyOp.UNPACK: 2, PolicyOp.PACK: 2,
 }
 
 
@@ -406,6 +409,23 @@ class _Machine:
         """Effect-only instructions return None; value instructions write dst."""
         def operand():
             return self.raw(reader.byte(), iteration)
+
+        if kind == PolicyOp.LOAD32:
+            self.debit(1)
+            return word(int.from_bytes(self.next_item(4), "little"))
+        if kind == PolicyOp.LOADCOMPACT:
+            value = self.stream.compact_word()
+            self.debit(1 + (value >= 1 << 32))
+            return word(value)
+        if kind == PolicyOp.PACKCOMPACT:
+            result = compact_size(word_value(operand()))
+            self.debit(_units(len(result), 8))
+            return result
+        if kind in (PolicyOp.UNPACK, PolicyOp.PACK):
+            value, fmt = operand(), reader.byte()
+            result = unpack_word(value, fmt) if kind == PolicyOp.UNPACK else pack_word(value, fmt)
+            self.debit(_units(max(len(result), len(value)), 8))
+            return result
 
         if kind in VALUE_ARITY:
             inputs = [operand() for _ in range(VALUE_ARITY[kind])]

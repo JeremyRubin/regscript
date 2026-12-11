@@ -42,6 +42,17 @@ class PolicyOp(IntEnum):
     OR = 0x27
     INVERT = 0x28
     BYTEREV = 0x29
+    LOAD32 = 0x2a
+    LOADCOMPACT = 0x2b
+    PACKCOMPACT = 0x2c
+    UNPACK = 0x2d
+    PACK = 0x2e
+
+
+class WordFormat(IntEnum):
+    SCRIPTNUM = 0
+    UNSIGNED_LE = 1
+    UNSIGNED_BE = 2
 
 
 class TimelockMode(IntEnum):
@@ -58,6 +69,37 @@ _INVERT_BYTES = bytes(reversed(range(256)))
 _HASH_CALLS = {PolicyOp.RIPEMD160: 1, PolicyOp.SHA1: 1, PolicyOp.HASH256: 2, PolicyOp.HASH160: 2}
 _WORD_MODULUS = 1 << 64
 _SIGN_BIT = 1 << 63
+
+
+def word(value: int) -> bytes:
+    """The register representation of a 64-bit word, modulo 2^64."""
+    return (value % _WORD_MODULUS).to_bytes(8, "big")
+
+
+def word_value(data: bytes, *, signed=False) -> int:
+    if len(data) != 8:
+        raise ScriptFailure("expected an eight-byte word")
+    return int.from_bytes(data, "big", signed=signed)
+
+
+def unpack_word(data: bytes, fmt: int) -> bytes:
+    if fmt == WordFormat.SCRIPTNUM:
+        value = decode_script_num(data, 9)
+        if not -_SIGN_BIT <= value < _SIGN_BIT:
+            raise ScriptFailure("Script number exceeds signed word range")
+        return word(value)
+    if fmt not in (WordFormat.UNSIGNED_LE, WordFormat.UNSIGNED_BE) or len(data) > 8:
+        raise ScriptFailure("invalid unsigned word encoding")
+    return word(int.from_bytes(data, "little" if fmt == WordFormat.UNSIGNED_LE else "big"))
+
+
+def pack_word(data: bytes, fmt: int) -> bytes:
+    if fmt == WordFormat.SCRIPTNUM:
+        return encode_script_num(word_value(data, signed=True))
+    if fmt not in (WordFormat.UNSIGNED_LE, WordFormat.UNSIGNED_BE):
+        raise ScriptFailure("unknown word format")
+    value = word_value(data)
+    return value.to_bytes((value.bit_length() + 7) // 8, "little" if fmt == WordFormat.UNSIGNED_LE else "big")
 
 VALUE_ARITY = {
     **dict.fromkeys(_NUMERIC, 2),

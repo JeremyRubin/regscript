@@ -77,14 +77,14 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_SIGSITE:
         return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, NULL))
             ? COMPLETE : INVALID;
-    case P_ARG: case P_DEPTH: case P_FROMALT: arity = 0; break;
+    case P_ARG: case P_DEPTH: case P_FROMALT: case P_LOAD32: case P_LOADCOMPACT: arity = 0; break;
     case P_TRUTH: case P_NOT: case P_SIZE: case P_RIPEMD160: case P_SHA1:
     case P_HASH256: case P_HASH160: case P_VERIFY: case P_MOVE: case P_PEEK:
     case P_TAKE: case P_TOALT: case P_ABS_HEIGHT: case P_REL_BLOCKS:
     case P_ABS_TIME: case P_REL_TIME512: case P_RES1: case P_RES2:
-    case P_INVERT: case P_BYTEREV: arity = 1; break;
+    case P_INVERT: case P_BYTEREV: case P_PACKCOMPACT: arity = 1; break;
     case P_EQUAL: case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_BOOLAND:
-    case P_BOOLOR: case P_XOR: case P_OR: case P_AND: arity = 2; break;
+    case P_BOOLOR: case P_XOR: case P_OR: case P_AND: case P_PACK: case P_UNPACK: arity = 2; break;
     case P_BIP340SCHNORR: case P_MUL: arity = 3; break;
     default: return SUCCESS_MARKER;
     }

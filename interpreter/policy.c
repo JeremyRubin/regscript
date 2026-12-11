@@ -20,16 +20,95 @@ static bool word(RsSpan v, uint64_t *out)
     return true;
 }
 
-static bool put_word(Machine *m, unsigned dst, uint64_t bits)
+static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
 {
-    uint8_t encoded[9];
     size_t n = 0;
     bool negative = (bits & SIGN_BIT) != 0;
     uint64_t magnitude = negative ? 0 - bits : bits;
     for (; magnitude; magnitude >>= 8) encoded[n++] = (uint8_t)magnitude;
     if (n && (encoded[n - 1] & 0x80)) encoded[n++] = negative ? 0x80 : 0;
     else if (negative) encoded[n - 1] |= 0x80;
+    return n;
+}
+
+static bool put_word(Machine *m, unsigned dst, uint64_t bits)
+{
+    uint8_t encoded[9];
+    size_t n = encode_script_number(encoded, bits);
     return rs_write_value(m, dst, (RsSpan){encoded, n});
+}
+
+static uint64_t read_unsigned(RsSpan data, bool little)
+{
+    uint64_t value = 0;
+    for (size_t i = 0; i < data.len; ++i)
+        value = (value << 8) | data.data[little ? data.len - 1 - i : i];
+    return value;
+}
+
+static void encode_unsigned(uint8_t *out, uint64_t value, size_t width, bool little)
+{
+    for (size_t i = 0; i < width; ++i) {
+        out[little ? i : width - 1 - i] = (uint8_t)value;
+        value >>= 8;
+    }
+}
+
+static bool write_word(Machine *m, unsigned dst, uint64_t value)
+{
+    uint8_t out[8];
+    encode_unsigned(out, value, sizeof(out), false);
+    return rs_write_value(m, dst, (RsSpan){out, sizeof(out)});
+}
+
+static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
+{
+    RsSpan input;
+    uint64_t value;
+    uint8_t out[9], format;
+    size_t size;
+    if (kind == P_LOAD32)
+        return debit(m, 1) && rs_take(&m->stream, 4, &input) &&
+               write_word(m, dst, read_unsigned(input, true));
+    if (kind == P_LOADCOMPACT)
+        return rs_compact(&m->stream, &value) && debit(m, 1 + (value > UINT32_MAX)) &&
+               write_word(m, dst, value);
+    if (!rs_operand(m, r, &input)) return false;
+    if (kind == P_PACKCOMPACT) {
+        if (input.len != 8) return false;
+        value = read_unsigned(input, false);
+        if (value < 253) {
+            size = 1;
+            out[0] = (uint8_t)value;
+        } else {
+            size = value <= UINT16_MAX ? 3 : value <= UINT32_MAX ? 5 : 9;
+            out[0] = size == 3 ? 253 : size == 5 ? 254 : 255;
+            encode_unsigned(out + 1, value, size - 1, true);
+        }
+        return debit(m, units(size, 8)) && rs_write_value(m, dst, (RsSpan){out, size});
+    }
+    if (!rs_byte(r, &format) || format > 2) return false;
+    if (kind == P_UNPACK) {
+        if (format == 0) {
+            if (!word(input, &value)) return false;
+            size = encode_script_number(out, value);
+            if (size != input.len || (size && memcmp(out, input.data, size))) return false;
+        } else {
+            if (input.len > 8) return false;
+            value = read_unsigned(input, format == 1);
+        }
+        return debit(m, 1 + (input.len > 8)) && write_word(m, dst, value);
+    }
+    if (input.len != 8) return false;
+    value = read_unsigned(input, false);
+    if (format == 0) {
+        size = encode_script_number(out, value);
+    } else {
+        size = 0;
+        for (uint64_t remaining = value; remaining; remaining >>= 8) ++size;
+        encode_unsigned(out, value, size, format == 1);
+    }
+    return debit(m, 1 + (size > 8)) && rs_write_value(m, dst, (RsSpan){out, size});
 }
 
 /* High half of an unsigned full product. Each intermediate fits 64 bits. */
@@ -168,6 +247,8 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return rs_compact(input, &n) && n <= 520 && debit(m, units((size_t)n, 8)) &&
                rs_take(input, (size_t)n, &a) && rs_write_value(m, dst, a);
     }
+    case P_LOAD32: case P_LOADCOMPACT: case P_PACKCOMPACT: case P_PACK: case P_UNPACK:
+        return word_boundary(m, r, kind, dst);
     case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_MUL:
         return arithmetic(m, r, kind, dst);
     case P_XOR: case P_AND: case P_OR: case P_INVERT: case P_BYTEREV:

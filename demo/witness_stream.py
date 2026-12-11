@@ -65,6 +65,17 @@ class WitnessStream:
                 return size
         raise WitnessStreamError("invalid register argument length")
 
+    def compact_word(self) -> int:
+        """Consume one canonical Bitcoin CompactSize integer over the full uint64 range."""
+        first = self.read(1)[0]
+        if first < 253:
+            return first
+        width = 2 << (first - 253)
+        value = int.from_bytes(self.read(width), "little")
+        if value < {2: 253, 4: 1 << 16, 8: 1 << 32}[width]:
+            raise WitnessStreamError("nonminimal CompactSize integer")
+        return value
+
     def finish(self) -> None:
         if self._position != len(self._data):
             raise WitnessStreamError("unconsumed witness stream bytes")

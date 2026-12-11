@@ -58,7 +58,7 @@ class RegisterControlTests(unittest.TestCase):
                 self.assertEqual((result.decoded_positions, result.budget_spent), (0, 0))
 
     def test_unassigned_policy_operations_succeed_at_every_destination(self):
-        for operation in (0x21, 0x22, *range(0x2a, 0x100)):
+        for operation in (0x21, 0x22, *range(0x2f, 0x100)):
             # Cycle through all 16 destination nibbles across the operation numbers.
             header = 0xb0 | (operation & 0x0f)
             with self.subTest(header=hex(header), operation=hex(operation)):
