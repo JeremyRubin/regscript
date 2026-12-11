@@ -42,36 +42,36 @@ requires no search.
 
 ### Comparison with SHRINCS
 
-The SHRINCS draft at revision `0dc3bf3` specifies a 548-byte minimum stateful
-signature and a 48-byte public key. In the authors' proposed
-`0xc2` leaf, a single-signature Script can push `0x01 || pubkey` and
-execute `CHECKSIG`, for 51 Script bytes. Assuming a default sighash,
-one signature item and no annex, the depth-one witness serializes to
-**638 bytes**. This is a layout calculation. The integration draft
-leaves its signature-operation budget unfinished.
-[SHRINCS sizes](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md#overview) ·
-[Proposed CHECKSIG leaf and signature format](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/leaf-version-0xC2.mediawiki#public-key-format)
+The submitted SHRINCS draft specifies a 548-byte minimum stateful
+signature and a 48-byte public key. It does not specify a Bitcoin
+opcode. For a size comparison, a dedicated SHRINCS check could use a
+50-byte leaf: one byte to push the public key, the 48-byte key and
+one check opcode. Assuming a default sighash, one signature item and
+no annex, the depth-one witness serializes to **637 bytes**. This is
+a hypothetical layout, not a proposed consensus or fee rule. The
+32-byte P2MR root belongs to the output scriptPubKey, not this leaf.
+[Submitted SHRINCS draft](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#overview)
 
 | Serialized field | SHRINCS at depth one | 27-chain zero-suffix spend | 26-chain draft spend |
 | --- | ---: | ---: | ---: |
 | Encoded witness item count (bytes) | 1 | 1 | 1 |
 | Signature and public data, with item lengths | 551 | 467 | 451 |
-| Leaf Script, with length | 52 | 80 | 94 |
+| Leaf Script, with length | 51 | 80 | 94 |
 | Control block, with length | 34 | 34 | 34 |
-| Total bytes | **638** | **582** | **580** |
+| Total bytes | **637** | **582** | **580** |
 
-The 26-chain draft saves **58 witness bytes** on the first stateful spend.
+The 26-chain draft saves **57 witness bytes** on the first stateful spend.
 SHRINCS also supports many stateful authorizations under one key and
 has a stateless fallback inside the same signature algorithm. Under
 the proposed restoration of executable depth-zero P2MR leaves, that
-single SHRINCS Script could use a one-byte control block, yielding
-**606 bytes**, or **26 bytes more** than the draft depth-one spend. Our output
+modeled SHRINCS leaf could use a one-byte control block, yielding
+**605 bytes**, or **25 bytes more** than the draft depth-one spend. Our output
 has one compact signing opportunity and a separate standard FIPS leaf.
 The 8,222-byte unpadded witness funds every valid round count of the standard
 FIPS fallback under the scalar chain tariff.
 With the same depth-one layout and no annex, the 5,777-byte stateless
-SHRINCS signature would occupy a 5,867-byte input witness. Both SHRINCS
-witness sizes are calculated from the proposed native leaf. Its stateless
+SHRINCS signature would occupy a 5,866-byte input witness. Both SHRINCS
+witness sizes are calculated from the modeled native leaf. Its stateless
 parameter set has a signing budget of `2^40` signatures per key. The
 standard FIPS profile's claim covers up to `2^64`.
 [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·

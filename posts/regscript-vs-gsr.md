@@ -24,6 +24,13 @@ draft pinned by GSR; the current RegScript signed examples use the
 submitted draft, which changes the stateful grind hash without changing
 these sizes. [Method and replay][comparison] · [Signed examples][shrincs]
 
+The submitted SHRINCS BIP specifies a 48-byte public key and the
+signature algorithm, but no Bitcoin opcode. A hypothetical dedicated
+check with the key in its leaf would take 50 script bytes: one push,
+48 key bytes and one opcode. The 32-byte P2MR root lives in the output,
+not in the revealed verifier leaf. [SHRINCS draft][submitted-shrincs] ·
+[Native layout model][comparison]
+
 | Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Stateful (BXMSS-8) | 660 B | 336 B | 224 B | 1,447 WU | 1,301 WU |
@@ -122,6 +129,7 @@ different strengths of the two proposals.
 [comparison]: ../studies/gsr.md
 [audit]: ../validation-dos-audit.md
 [shrincs]: ../shrincs-signatures.md
+[submitted-shrincs]: https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md
 [gsr]: https://mirror.b10c.me/lists/bitcoindev/34b14b4f-7dce-466e-9d80-1af3b465c40fn@googlegroups.com/
 [440]: https://github.com/bitcoin/bips/blob/503939b53d032d8d623eb3367cb0aae68c481947/bip-0440.mediawiki
 [441]: https://github.com/bitcoin/bips/blob/3a13d60ff202b94b9e02e7c58d6a7e87a94f3899/bip-0441.mediawiki
