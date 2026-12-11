@@ -2,7 +2,15 @@
 
 ## Summary
 
-**For bounded-memory validation, we chose 16 KiB frames with
+**A byte grammar brings the same recursive Stwo proof to 268,298 WU
+and 9.074 ms, against 269,825 WU and 12.550 ms for optimized macro
+GSR on the same Apple M4.** This experiment uses the common P2MR
+decoded-program commitment, runs both TapLeaf checks and retains the
+decoded program for execution. Applying the grammar to the GSR macro
+script as well would give GSR the smaller projected P2MR spend.
+[Wire format, matched native runs and common-transport comparison](transport/README.md)
+
+**For the earlier bounded-memory `OP_DECOMPRESS` leaf, we chose 16 KiB frames with
 `WIDEREPEAT`.** This configuration uses one quarter of the 64 KiB
 frame cache, with nearly the same measured validation time (19.9 ms
 versus 19.7 ms in the prior timing round) and a funded spend of
@@ -11,8 +19,8 @@ versus 19.7 ms in the prior timing round) and a funded spend of
 
 RegScript verifies the proof and hints from the mined GSR Recursive Stwo
 spend. When keeping the entire 882,309-byte decoded program in memory
-is acceptable, whole-leaf LZ4 with `WIDEREPEAT` gives the lightest
-measured spend at **284,293 WU**, 23.2% below GSR. The prior timing
+is acceptable, whole-leaf LZ4 with `WIDEREPEAT` gives a spend of
+**284,293 WU**, 23.2% below mined GSR. The prior timing
 round measured 12.40 ms for whole-leaf LZ4 and 56.35 ms for GSR on
 the same machine. The whole-leaf spend needs about 3.95 work units per
 witness byte after the 656-unit base credit. The draft funds four.
