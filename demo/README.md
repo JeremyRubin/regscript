@@ -35,8 +35,8 @@ python3 demo/finney_spend.py
 | `yukon_wct.py` | Executes a 3,351-byte witness with no annex and reproduces the full 3,447-byte P2MR self-transfer and its wtxid |
 | `yukon_portable.py` | Verifies a 4,545-byte FORS and fixed-sum hypertree spend using 3,073 work units |
 | `yukon_register.py` | Replays the original 7,410-byte guarded graph spend, including its 3,897-byte annex |
-| `layered_ring.py` | Replays the RING BIP's 589-byte verifier, 2,526-byte signature and 3,156-byte annex-free witness. Add `--generate` to regenerate the signed transaction. |
-| `layered_ring.py --profile two-layer` | Replays the earlier 696-byte verifier. The study also includes the three-layer `radix16` and `reference` profiles. |
+| `layered_ring.py` | Replays the RING BIP's 590-byte verifier, 2,526-byte signature and 3,157-byte annex-free witness. Add `--generate` to regenerate the signed transaction. |
+| `layered_ring.py --profile two-layer` | Replays the 692-byte study verifier. The study also includes the three-layer `radix16` and `reference` profiles. |
 | `shrincs_spend.py` | Verifies both signed SHRINCS spending paths against the same P2MR output and checks the serialized transactions against the offline vectors. [SHRINCS BIP](../shrincs-signatures.md) |
 | `python3 -m curves.run default-p521` (from `demo`) | Verifies the 628-WU P-521 spend on the default curve. [Named and explicit curve spends](../register-curves.md#reference-implementation-and-test-vectors) |
 | `finney_spend.py` | Rebuilds the key-specific tables and verifies a Finney-384 Schnorr self-transfer with two tagged SHA-256 challenge hashes. Add `--generate` to regenerate the signature and annex. [Signature profile and spend measurements](../studies/finney384.md) |

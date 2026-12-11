@@ -135,8 +135,8 @@ outpoint commitment to authenticate the parent transaction's state.
 With the existing two-byte `SIGHASH` encoding, either sketch would use a
 40-byte withdrawal program and 37 other witness bytes for the empty stream,
 depth-one control block and framing, for 77 bytes combined. The current
-withdrawal fixture uses 181 program bytes and 148 other witness bytes,
-for 329 bytes combined. In the CTV sketch, committing
+withdrawal fixture uses 184 program bytes and 148 other witness bytes,
+for 332 bytes combined. In the CTV sketch, committing
 to version 2 and sequence 6 already gives the six-block delay under
 BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 [BIP 68](https://bitcoin.org/bip/68/) ·
@@ -145,7 +145,7 @@ BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 ### Sizing the trigger and recovery
 
 The redesigned triggers keep the current trigger's `DEFAULT` checks,
-hot-key signature and recovery sibling. They replace the 202-byte block
+hot-key signature and recovery sibling. They replace the 205-byte block
 that constructs the withdrawal leaf. The new block starts with the pending
 value in `r6` and the fee in `r7`. It subtracts the second fee, requires
 a positive payout and hashes the serialized payout chosen by the hot key.
@@ -153,11 +153,11 @@ a positive payout and hashes the serialized payout chosen by the hot key.
 
 ```text
 READ r10 32
-LT r8 r7 r6
-VERIFY r8
-SUB r8 r6 r7
-JOIN r8 r8 z8
-SLICE r8 bytes r8 0 8 8
+BYTEREV r8 r6
+LT r11 r7 r8
+VERIFY r11
+SUB r8 r8 r7
+BYTEREV r8 r8
 CONST r9 0x225120
 HASH r8 32 r8 r9 r10
 ```
@@ -165,11 +165,9 @@ HASH r8 32 r8 r9 r10
 The trigger uses that output hash to calculate the CTV or APOAS digest
 above. It hashes the encoded leaf prefix and the digest together under
 `TapLeaf`, then checks the pending output with the existing remainder of
-the trigger. The replacement encodes to 130 bytes for CTV and 158 for
-APOAS. The Python and Wasm verifiers both accepted the resulting trigger
-and recovery spends. For sizing, the trigger commits to the future
-two-byte `SIGHASH` instruction as data. The playback exercises today's
-`DEFAULT` rules on the trigger and recovery paths.
+the trigger. The replacement encodes to 127 bytes for CTV and 155 for
+APOAS. These are byte estimates. The trigger commits to the proposed
+two-byte `SIGHASH` instruction as data.
 
 The same recovery leaf can compute the cold payout from the actual spent
 amount. Its 148 other witness bytes open the new pending outpoint and
@@ -183,8 +181,8 @@ the transaction fee in this one-input, one-output design.
 ### Sizing the P2MR path operations
 
 The CTV trigger's 35-byte `CONST` supplies the recovery leaf hash. Its
-100-byte branch-hashing block sorts the replacement and recovery hashes
-using `SLICE`, `BYTEREV` and `LT`, then hashes them with the `TapBranch`
+94-byte branch-hashing block sorts the replacement and recovery hashes
+using `SLICE` and `LT`, then hashes them with the `TapBranch`
 tag. `PATH` adds height and parent-index fields and orders siblings by
 index. A P2MR branch hashes only the two children sorted by byte value.
 [Trigger assembly](../wasm/introspection_samples.py) ·
@@ -202,8 +200,8 @@ TAPBRANCH r7 r7 r8       # Tagged hash of the lexicographically sorted children.
 
 `GETP2MRPATH` reads the authenticated control block, so the 246 other
 witness bytes stay the same for this fixture. Replacing the literal with
-the four-byte accessor saves 31 program bytes. Replacing the 100-byte
-scripted branch hash with the four-byte `TAPBRANCH` saves 96 more. In
+the four-byte accessor saves 31 program bytes. Replacing the 94-byte
+scripted branch hash with the four-byte `TAPBRANCH` saves 90 more. In
 these estimates the 77-byte withdrawal stays the same, and the shortened
 trigger stays above the CompactSize threshold of 253 bytes. These are
 byte estimates for hypothetical encodings.
@@ -229,7 +227,7 @@ REPLACERELATIVEATDEPTH r7 b0 r7
 ```
 
 At four bytes, this replaces the 35-byte sibling literal and the
-100-byte scripted branch hash with a single instruction. The trigger
+94-byte scripted branch hash with a single instruction. The trigger
 uses 326 program bytes and 246 other witness bytes, or 572 total.
 Its 77-byte withdrawal brings the combined path to 649 bytes.
 
@@ -257,7 +255,7 @@ read three program bytes and an indexed read four.
 | Indexed input | `INPUT_PREVOUT`, `INPUT_SEQUENCE`, `INPUT_AMOUNT`, `INPUT_SCRIPT` | Wire outpoint, four-byte sequence, eight-byte amount, or raw spent scriptPubKey |
 | Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |
 
-Indexed reads take a nonnegative Script number and fail if it is out of
+Indexed reads take a nonnegative word and fail if it is out of
 bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
 script read returns the script bytes without a length prefix and fails
 if they exceed the VM's 520-byte limit. `INPUT_AMOUNT` and `INPUT_SCRIPT`
@@ -296,12 +294,11 @@ outputs or account for the sum allocated to a shared output, as
 The trigger still reads the 32-byte payout key and 64-byte hot-key
 signature. `SIGHASH DEFAULT` supplies the message for that signature
 check. Its 290-byte program and 135 other witness bytes total 425 bytes.
-Recovery's 129-byte program reads all transaction data from the host,
+Recovery's 132-byte program reads all transaction data from the host,
 so its empty stream, control block and framing cost 37 bytes. Together
-they total 166 bytes. The CTV withdrawal stays at 77 bytes for a
+they total 169 bytes. The CTV withdrawal stays at 77 bytes for a
 502-byte trigger-and-withdraw path. These figures assume the proposed
-encodings. The field and payout checks were replayed with modeled getter
-values in the current VM.
+encodings.
 
 ## Script size and cost
 
@@ -316,23 +313,23 @@ the draft VM budget. Transaction weight measures block space and fees.
 
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM work units |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 529 + 246 = 775 | 1,153 / 289 | 56 | 243 |
-| Trigger constructing CTV withdrawal | 457 + 246 = 703 | 1,081 / 271 | 67 | 258 |
-| Trigger constructing APOAS withdrawal | 485 + 246 = 731 | 1,109 / 278 | 66 | 257 |
+| Vault trigger | 529 + 246 = 775 | 1,153 / 289 | 54 | 385 |
+| Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
+| Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
-| Delayed withdrawal | 181 + 148 = 329 | 707 / 177 | 25 | 105 |
+| Delayed withdrawal | 184 + 148 = 332 | 710 / 178 | 25 | 102 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
-| Vault recovery | 178 + 148 = 326 | 704 / 176 | 24 | 104 |
-| Vault recovery with indexed transaction reads (sketch) | 129 + 37 = 166 | 544 / 136 | — | — |
-| Counter with P2MR state leaf | 490 + 116 = 606 | 984 / 246 | 83 | 243 |
-| Counter with `OP_RETURN` caboose | 213 + 149 = 362 | 788 / 197 | 35 | 150 |
+| Vault recovery | 181 + 148 = 329 | 707 / 177 | 24 | 101 |
+| Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
+| Counter with P2MR state leaf | 478 + 116 = 594 | 972 / 243 | 79 | 227 |
+| Counter with `OP_RETURN` caboose | 213 + 149 = 362 | 788 / 197 | 35 | 144 |
 
-In the RegScript counters, the caboose saves 244 bytes across the program
+In the RegScript counters, the caboose saves 232 bytes across the program
 and other witness by reusing the contract script and checking one parent TXID. The P2MR
 state leaf variant reconstructs two sorted Merkle roots. Adding the
 12-byte `OP_RETURN` output costs 48 weight units, so the caboose saves
-196 weight units overall for this transition.
+184 weight units overall for this transition.
 
 ### OP_VAULT and CTV
 
@@ -349,7 +346,7 @@ Tapscript withdrawal.
 
 These totals include item counts and length prefixes in the
 published transactions. The trigger uses one Schnorr check in both
-implementations. The 529-byte RegScript trigger also carries 146 bytes
+implementations. The 529-byte RegScript trigger also carries 149 bytes
 of the withdrawal program as a literal so it can construct the next
 leaf at spend time. `OP_VAULT` builds the leaf, verifies the updated
 Taproot key and accounts for the vault value inside the opcode. The

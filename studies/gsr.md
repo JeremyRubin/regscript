@@ -164,7 +164,7 @@ valid signature of their respective profile without an annex.
 * **One-time, succinct and hybrid schemes.** Our 580-byte hot path retires
   the key after one signature. GSR's measured 1,069-byte SHRINCS hot path
   belongs to a 256-use stateful key with an authentication path. Our
-  2,682-byte stateless WCT witness, fast WCT variants and 3,156-byte RING
+  2,682-byte stateless WCT witness, fast WCT variants and 3,157-byte RING
   witness make different signing-cost and security assumptions. Directory
   enrollment and scoped delegation change the key-management and
   multi-input costs independently of the choice of VM. [Suite sizes and lifetimes](../README.md#measured-sizes) ·

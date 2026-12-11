@@ -41,7 +41,7 @@ selector list denotes either one scalar source or a stack group.
 
 | Operation | Assembly |
 | --- | --- |
-| Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed) |
+| Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE dst mode src start length outBytes` |
@@ -53,11 +53,19 @@ selector list denotes either one scalar source or a stack group.
 | Stacks | `DEPTH dst`, `PEEK dst depth`, `TAKE dst depth`, `TOALT src`, `FROMALT dst` |
 | Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
+| Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Policy hashes | `RIPEMD160`, `SHA1`, `HASH256`, `HASH160` take `dst src`. |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
 | Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
+
+Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
+also accepts the numerical values of the byte, zero and ordinal selectors.
+`LOAD32` and `LOADCOMPACT` produce words. `PACK` and `UNPACK` name the
+external encoding with `scriptnum` (minimal signed Script number), `ule`
+(unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
+writes CompactSize bytes to its destination.
 
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
 indexed forms the start advances by `i × length`. For `PATH`, use
