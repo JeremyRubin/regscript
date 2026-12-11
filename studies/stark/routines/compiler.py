@@ -92,19 +92,21 @@ class Calls:
                     # The sum, difference or product is local to this call.
                     # Run both existing lowerings, including the reduction's
                     # conditional check. Its result may overwrite the temporary.
-                    inputs = (*step.inputs, reduction.inputs[1])
-                    dest = len(inputs)
-                    code = lower(step, list(range(len(step.inputs))), [dest])
-                    code += lower(reduction, [dest, dest - 1], [dest])
-                    self.call(code, inputs, reduction.outputs)
+                    dest = len(step.inputs)
+                    code = lower(step, list(range(dest)), [dest])
+                    code += lower(reduction, [dest], [dest])
+                    self.call(code, step.inputs, reduction.outputs)
                     i += 1
                     continue
-            arity = len(step.inputs)
+            # The reduction's literal modulus selects its instruction body
+            # at compile time. Only the dividend is a runtime argument.
+            inputs = step.inputs[:1] if step.op == "mod" else step.inputs
+            arity = len(inputs)
             end = arity + len(step.outputs)
             if end > AUX:
                 raise ValueError("routine arguments or results overlap scratch registers")
             code = lower(step, list(range(arity)), list(range(arity, end)))
-            self.call(code, step.inputs, step.outputs)
+            self.call(code, inputs, step.outputs)
 
     def repeat(self, count, columns):
         if not 1 <= count <= 256:
