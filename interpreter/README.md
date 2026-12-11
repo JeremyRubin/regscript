@@ -63,8 +63,8 @@ are the stream (including an empty one), program, control block and optional
 annex. The host parses canonical transaction serialization and selects the
 leaf version. The VM checks the witness shape, physical size, control
 header, path length and annex marker before calling the authenticator.
-A one-byte `e9` control block selects a depth-zero leaf under the
-assumed BIP 360 rule. The authenticator checks the TapLeaf hash directly
+The provisional control headers are `e9` for flat bytecode and `f7` for
+routines. With a one-byte control block, the authenticator checks the TapLeaf hash directly
 against the output's root. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 For example, a host using the bundled crypto providers can initialize its
@@ -136,7 +136,10 @@ zero, a program that uses only registers needs no stack-cell allocation.
 Routine leaves allocate an additional result tape bounded by the smaller
 of 4,000,000 bytes and 16 times the serialized witness length. Every
 returned value occupies its payload size plus four bytes until the
-schedule discards the loop iteration or execution ends.
+schedule discards the loop iteration or execution ends. The schedule
+also uses fixed-size native stack arrays for up to 255 definitions
+and 3,825 four-byte argument-distance predictors. Calling a body uses
+one ordinary walker, with its original loop and branch bounds.
 
 The interpreter addresses named registers and reserved stack cells
 directly. Payload storage determines the size of each workspace.

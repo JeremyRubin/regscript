@@ -56,16 +56,19 @@ static bool append_result(Machine *m, ResultTape *tape, RsSpan value)
         !debit(m, units(value.len, 8))) return false;
     tape->used += (uint32_t)value.len;
     if (value.len) memcpy(tape->bytes + tape->capacity - tape->used, value.data, value.len);
-    ((uint32_t *)tape->bytes)[tape->count++] = tape->used;
+    memcpy(tape->bytes + sizeof(uint32_t) * tape->count, &tape->used, sizeof(tape->used));
+    ++tape->count;
     return true;
 }
 
 static RsSpan earlier_result(const ResultTape *tape, uint32_t distance)
 {
     uint32_t index = tape->count - distance;
-    const uint32_t *ends = (const uint32_t *)tape->bytes;
-    uint32_t start = index ? ends[index - 1] : 0;
-    return (RsSpan){tape->bytes + tape->capacity - ends[index], ends[index] - start};
+    const uint8_t *offset = tape->bytes + sizeof(uint32_t) * index;
+    uint32_t start = 0, end;
+    if (index) memcpy(&start, offset - sizeof(start), sizeof(start));
+    memcpy(&end, offset, sizeof(end));
+    return (RsSpan){tape->bytes + tape->capacity - end, end - start};
 }
 
 static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration,
