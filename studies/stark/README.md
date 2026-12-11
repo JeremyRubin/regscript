@@ -2,12 +2,12 @@
 
 ## Summary
 
-**RegScript routines verify the original recursive Stwo proof in an
-13,412-byte program item.** Optimized macro GSR takes 24,619 bytes
+**RegScript routines verify the original recursive Stwo proof in a
+7,740-byte program item.** Optimized macro GSR takes 24,619 bytes
 with the same P2MR byte grammar. The corresponding transactions weigh
-238,697 and 250,067 WU. Both carry the original 224,896 bytes of
-proof and hints. The RegScript result tape peaks at 490,613 bytes.
-[Compiler, memory costs and matched native runs](routines/README.md)
+233,025 and 250,067 WU. Both carry the original 224,896 bytes of
+proof and hints. The RegScript result tape peaks at 380,105 bytes.
+[Compiler, memory costs and matched native runs](routines/schedules.md)
 
 **Applying the byte grammar to the earlier RegScript compilation
 brings the same recursive Stwo proof to 268,298 WU

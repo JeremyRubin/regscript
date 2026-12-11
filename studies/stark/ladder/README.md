@@ -1,13 +1,14 @@
 # Stage 4h on the Recursive Stwo verifier
 
-With the same 4h encoder, the current RegScript routines occupy
-**11,732 bytes**. RegScript saves **3,590 bytes** against GSR with
-its function macros (15,322 bytes), and **4,808 bytes** against the
+With the same 4h encoder, the outlined RegScript routines with separate
+operand-distance predictors occupy **6,112 bytes**. RegScript saves
+**9,210 bytes** against GSR with its function macros (15,322 bytes)
+and **10,428 bytes** against the
 inline GSR program eligible under Moik's proposed wrapper (16,540
 bytes). The change is in the compiler. Both the 4h encoder and the
-provisional RegScript work schedule are the same as in the previous
-16,408-byte measurement.
-[Routine compiler](../routines/compiler.py) · [RegScript spend replay](../routines/README.md)
+provisional RegScript work schedule are the same as for the scalar
+compiler's 11,732-byte stream.
+[Compiler comparison and proof replay](../routines/schedules.md)
 
 Julian Moik published the 4h wire specification, a Python decoder and
 a 20-byte worked example. The local encoder reproduces the example
@@ -21,7 +22,8 @@ gist. Its attachments contain the specification and Python decoder.
 
 | Decoded program | Decoded bytes | Moik's encoder | Local encoder |
 | --- | ---: | ---: | ---: |
-| Stwo, current RegScript routines | 105,861 | — | **11,732** |
+| Stwo, outlined RegScript routines with separate predictors | 65,374 | — | **6,112** |
+| Stwo, scalar RegScript routines | 105,861 | — | 11,732 |
 | Stwo, inline GSR | 1,054,095 | 16,877 | **16,540** |
 | Stwo, GSR function macros | 139,129 | 15,374 | **15,322** |
 | Stwo, GSR with extra macros | 44,345 | — | 16,684 |
@@ -32,9 +34,9 @@ gist. Its attachments contain the specification and Python decoder.
 Sizes include the entire 4h stream. The original ladder lists the
 earlier RegScript item at 36,359 bytes including its one-byte P2MR
 selector, giving 36,358 codec bytes. Different encoders can produce
-different valid streams for the same program. All seven local results
+different valid streams for the same program. All eight local results
 match the original decoder byte-for-byte on decompression.
-[Input, stream and decoder hashes](sizes.json) · [Original ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
+[Seven baseline streams](sizes.json) · [Outlined program and stream hashes](../routines/schedules.md) · [Original ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
 
 Depth-zero study transactions under a common P2MR transport for 4h
 carry the same one-byte outer selector and the original 224,896 bytes
@@ -43,13 +45,13 @@ the proof as one stream.
 
 | Stwo program | Serialized transaction weight | RegScript saving |
 | --- | ---: | ---: |
-| RegScript routines | **237,018 WU** | — |
-| GSR function macros | 240,771 WU | **3,753 WU** |
-| Inline GSR | 241,989 WU | **4,971 WU** |
+| Outlined RegScript with separate predictors | **231,398 WU** | — |
+| GSR function macros | 240,771 WU | **9,373 WU** |
+| Inline GSR | 241,989 WU | **10,591 WU** |
 
 We checked the decoded TapLeaf commitments and replayed the original
-proof through the native evaluators. RegScript used 760,176 of its
-947,216 available work units and made 9,491 verifier SHA-256 calls.
+proof through the native evaluators. RegScript used 700,488 of its
+924,736 available work units and made 9,491 verifier SHA-256 calls.
 Moik reports 0.12 ms to decode Stwo with his C implementation on an
 Apple M4 Pro. Full native 4h spend latency remains unmeasured in this
 comparison.
@@ -113,7 +115,7 @@ offset. Equal-cost long match lengths share an interval in the
 shortest-path search. An earlier search-depth sweep used the previous
 172,305-byte routine program. Its lead over inline GSR was 167 bytes at
 half the default depths and 122 bytes at twice the default depths. The
-current 11,732-byte result uses the default depths.
+11,732-byte scalar and 6,112-byte outlined results use the default depths.
 [Bitstream writer](wire.py) · [Offline parser](parse.cpp) · [Encoder](parse.py)
 
 ## Which GSR program is eligible
@@ -151,7 +153,8 @@ python3 -B -m unittest studies.stark.ladder.test_wire studies.stark.ladder.test_
 python3 -B -m studies.stark.ladder.measure path/to/first.bin path/to/second.bin
 ```
 
-To reconstruct the table, set `GSR` to the checkout at
+For the outlined row, use the [schedule comparison](../routines/schedules.md#reproduce).
+To reconstruct the other seven rows, set `GSR` to the checkout at
 `8ce0bde7b91d6b32aefb1bedc515356b8fe41c2a` and run from this
 repository's root. The compiler inputs are the frozen Stwo profile and
 the fixed RISC Zero receipt and circuit.

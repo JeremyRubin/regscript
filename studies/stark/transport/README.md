@@ -1,13 +1,13 @@
 # A byte grammar for P2MR program compression
 
 The RegScript routine experiment brings the recursive Stwo program
-item to **13,412 bytes**, below the **24,619
+item to **7,740 bytes**, below the **24,619
 bytes** for optimized macro GSR using this same byte grammar. Its full
-spend weighs **238,697 WU**, against **250,067 WU** for GSR.
-[Matched native spend comparison](../routines/README.md)
+spend weighs **233,025 WU**, against **250,067 WU** for GSR.
+[Matched native spend comparison](../routines/schedules.md)
 
-With Moik's published 4h format and the same encoder, the current
-routines use **11,732 codec bytes**, compared with 15,322 for GSR
+With Moik's published 4h format and the same encoder, the outlined
+routines use **6,112 codec bytes**, compared with 15,322 for GSR
 with function macros and 16,540 for the inline GSR program eligible
 under Moik's proposed wrapper.
 [Reference-checked streams and spend weights](../ladder/README.md)
