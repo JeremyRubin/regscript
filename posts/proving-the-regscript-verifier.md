@@ -112,7 +112,7 @@ The Lean specification itself must express the intended draft rules.
 items and valid, disjoint storage as required by the C API. The machine
 has a 32- or 64-bit `size_t` and 1,015 cells backed at 520 bytes each
 (15 registers and 1,000 shared stack slots). Cleanup must succeed. In a
-checked example, a spend that would report 7 units spent and 639 remaining
+checked example, a spend that would report 7 units spent and 949 remaining
 instead rejects with zero counters if external storage cleanup fails.
 [Workspace contract][resident] · [Cleanup example][cleanup]
 
