@@ -85,7 +85,7 @@ transport decode through the P2MR size rule. The older
 charge alone, `ceil(D/8) = 110,289`, exceeds this spend's 82,073
 remaining VM units.
 [P2MR resource limits](../../../p2mr-program-compression.md#resource-limits) ·
-[Prior RegScript tariff](../../../register-script-compression.md#work-accounting)
+[Prior RegScript tariff](../lookback/compression.md#work-accounting)
 
 A native decode into preallocated storage took a median 0.198 ms for
 Stwo alone. A 250,008-byte item that emits 4,000,000 bytes almost

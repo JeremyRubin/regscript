@@ -17,13 +17,10 @@ limits. [Base Register Script draft](register-script.md)
 
 ## Deployment
 
-This extension can activate separately from Register Script and
-framed program compression. The base rules treat `51` at an instruction
-boundary as a `SUCCESS` marker. After this extension activates, `51`
-is `WIDEREPEAT` at every instruction boundary in a Register Script
-program. If framed compression is also active, apply this rule to the
-decoded program. The outer compression envelope retains its own
-framing rules. [Framed program compression](register-script-compression.md)
+This extension can activate separately from Register Script. The base
+rules treat `51` at an instruction boundary as a `SUCCESS` marker. After
+this extension activates, `51` is `WIDEREPEAT` at every instruction
+boundary in a Register Script program.
 
 The extension restricts a subset of spends accepted by the base rules.
 An otherwise well-framed program that reaches a `51` instruction during
@@ -73,8 +70,7 @@ levels and 256 visits per level still bound the layout below
 
 For the first two examples, a body of 128 repetitions of `c0 20`
 compares the initially empty `r0` to the empty string. Execution costs
-161 and 32,801 work units respectively, before any source charges for
-compressed frames.
+161 and 32,801 work units respectively.
 
 ## Rationale
 
@@ -110,21 +106,13 @@ execution and expanded layout rules. The C harness checks the reader's
 bounds and exact acceptance condition for symbolic header bytes. The
 experimental replay checks the complete walker with wide bodies.
 
-For the compression extension, Lean proves that reads across a frame
-boundary return the same length bytes as a contiguous read. The framed
-loop theorem accounts for the header loads and charges. It proves that
-the loop model invokes the supplied body for ordinals zero through the
-encoded last ordinal, carries the cache and work balance between visits,
-and restores the enclosing range and ordinal on exit.
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
-[Framed length proof](lean/RegScript/CSourceLookbackRead.lean) ·
-[Framed loop proof](lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·
 [Experimental walker patch](studies/stark/wide-repeat.patch)
 
 ```sh
-(cd lean && lake build RegScript.CSourceLookbackRepeatEntry)
+(cd lean && lake build RegScript.CSourceWideRepeat)
 cbmc --64 --z3 --bounds-check --pointer-check --unsigned-overflow-check \
   --slice-formula --drop-unused-functions \
   interpreter/proofs/widerepeat.c interpreter/memory.c

@@ -671,12 +671,13 @@ be reassembled and signed for the new program commitment.
 An earlier revision assigned `2a` to a standalone index instruction.
 This revision returns `2a` to the `SUCCESS` range in family `b`.
 
-### Optional extensions
+### Program transport
 
-[Framed program compression](register-script-compression.md) proposes
-assigning a leading `f4` program byte to `OP_DECOMPRESS` in a separate
-deployment. The base rules interpret it as `SUCCESS` and require no
-compression support.
+The separate BIP 360 compression proposal lets a spender present an
+encoded P2MR leaf. Under that proposal, P2MR authenticates the decoded
+program before dispatching to the leaf interpreter. Register Script
+applies its ordinary instruction and work rules to those program bytes.
+[P2MR program compression](p2mr-program-compression.md)
 
 ## Verification
 

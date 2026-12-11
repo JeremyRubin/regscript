@@ -109,10 +109,9 @@ spending rules. The published register size comparisons use depth-one
 control paths. The signed delegation example uses a depth-zero source. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
-The separate [framed program compression draft](register-script-compression.md)
-proposes an optional deployment for `OP_DECOMPRESS` and a deterministic
-frame refill charge. A generic P2MR proposal uses opt-in program hashes
-and lets relayers normalize witnesses before announcing them.
+The separate BIP 360 compression proposal lets relayers re-encode
+witness programs while preserving the P2MR commitment to their decoded
+bytes. Register Script executes the authenticated program.
 [P2MR program compression draft](p2mr-program-compression.md)
 
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a

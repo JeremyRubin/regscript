@@ -1,38 +1,23 @@
-```
-  BIP: ?
-  Layer: Consensus (soft fork)
-  Title: Framed Program Compression for P2MR Register Script
-  Authors: Jeremy Rubin <j@rubin.io>
-  Status: Draft
-  Type: Specification
-  Assigned: ?
-  License: BSD-3-Clause
-  Requires: P2MR Register Script
-```
+# Framed program compression in the RegScript prototype
 
-## Abstract
+The retired `OP_DECOMPRESS` experiment carried a Register Script program
+in independently decodable LZ4 frames. Its TapLeaf committed to the
+encoded bytes. Indexing and expanding frames used the input's VM work
+balance. The rules below document the verifier used in the historical
+benchmarks and proofs.
+[Stwo replay](README.md) · [Prototype implementation](lookback.patch)
 
-This optional extension lets a Register Script leaf carry its program in
-independently decodable LZ4 frames. The wire representation determines
-the TapLeaf hash and witness weight. The decoded representation determines
-the instructions. Frame indexing and expansion draw from the input's
-existing work balance.
-[Base Register Script draft](register-script.md)
+The current compression proposal puts decoding in BIP 360's P2MR
+authentication step and commits to the decoded program.
+[P2MR program compression proposal](../../../p2mr-program-compression.md)
 
-## Deployment
+## Experimental leaf dispatch
 
-This extension can be activated separately from Register Script. Under
-the base rules, `f4` at an instruction boundary is a `SUCCESS` marker.
-After extension activation, a leading `f4` in an authenticated
-`V_REGISTER` program item selects `OP_DECOMPRESS`. A malformed envelope
-fails the input. Other outer program items follow the base rules.
-The decoded bytes are ordinary bytecode. In that bytecode, `f4` at an
-instruction boundary retains its `SUCCESS` meaning.
-
-The extension restricts a subset of spends the base rules accept.
-Wallets must wait for extension activation before relying on compressed
-leaves for authorization. After activation, all validators enforcing
-the extension apply the same rules. Wallets may still use raw leaves.
+After authenticating the program item, the prototype interprets a
+leading `f4` as `OP_DECOMPRESS`. A malformed envelope fails the input.
+Other program items follow the base rules. Inside the decoded program,
+`f4` at an instruction boundary retains its `SUCCESS` meaning.
+[Base Register Script draft](../../../register-script.md)
 
 ## Wire format
 
@@ -147,7 +132,7 @@ frame size gives at most 245 index entries. The prototype uses a 16,
 32, or 64 KiB decoded-frame buffer plus about 1.6 KiB of metadata and
 scratch space, including storage for operands that cross a frame
 boundary. These figures exclude the witness and ordinary interpreter
-workspace. [Reference frame reader](studies/stark/lookback/lookback_vm.inc)
+workspace. [Reference frame reader](lookback_vm.inc)
 
 The consensus rules fix the decoded bytes, rejection conditions, and
 the work debited for each logical frame visit. In particular, the one
@@ -169,7 +154,7 @@ reduce compression, and refill debits can require more witness funding.
 Wallets can compare fully funded spends, including any annex, before
 committing to a leaf.
 Small programs can grow from the frame headers alone.
-[Matched memory, timing and weight measurements](studies/stark/lookback/README.md#stwo-results)
+[Matched memory, timing and weight measurements](README.md#stwo-results)
 
 ### Rewindable frame reader
 
@@ -178,7 +163,7 @@ from the witness, and decodes into a single reusable buffer. Run the
 two-frame example from the repository root. It gives the reader a
 starting work balance of 5,000 units and accesses a compressed frame
 twice, then a raw frame, then the first frame again.
-[Python reader and LZ4 decoder](studies/stark/lookback/frame_reader.py)
+[Python reader and LZ4 decoder](frame_reader.py)
 
 ```sh
 python3 -B studies/stark/lookback/frame_reader.py
@@ -200,8 +185,8 @@ refills the same buffer from that frame's record. Consume the returned
 view before another frame access. If an operand straddles two frames,
 copy its first fragment to operand scratch before fetching the next
 frame.
-[Complete C reader](studies/stark/lookback/lookback_vm.inc) ·
-[Incremental LZ4 decoder](studies/stark/lookback/lz4.c)
+[Complete C reader](lookback_vm.inc) ·
+[Incremental LZ4 decoder](lz4.c)
 
 ## Denial of service
 
@@ -223,14 +208,14 @@ The block ceiling of 16,000,000 work units therefore bounds compressed
 output across all charged expansions to 128,000,000 bytes per block.
 Indexing, encoded-byte charges, sequence charges, and VM execution all
 reduce the reachable total. A smaller wire encoding supplies less
-initial credit. [Base work budget](register-script.md#work-accounting)
+initial credit. [Base work budget](../../../register-script.md#work-accounting)
 
 Each layout query pays `ceil(decoded length / 8)` before scanning. This
 bounds the structural scanning done by repeated queries, including a
 query that eventually rejects. The layout sweep also visits trailing
 frames whose operand bytes the signature-site scanner skips. Those
 visits determine the work debit and resident frame across
-implementations. [Layout work proof](lean/RegScript/CSourceLookbackSigSite.lean)
+implementations. [Layout work proof](../../../lean/RegScript/CSourceLookbackSigSite.lean)
 
 On an Apple M4, the experimental one-frame implementation exercised
 refills between 16, 32 and 64 KiB frames. Near-budget workloads with
@@ -240,8 +225,8 @@ These are medians of five prototype checks including fixture setup and
 commitment checking. The prototype used wider loop bodies for the
 stress test. The figures cover those workloads. Mixed operations,
 late rejection and other hardware still need validation measurements.
-[Block-scale refill measurements](studies/stark/lookback/README.md#block-scale-validation) ·
-[Base pricing calibration](studies/pricing/README.md#block-scale-measurements)
+[Block-scale refill measurements](README.md#block-scale-validation) ·
+[Base pricing calibration](../../pricing/README.md#block-scale-measurements)
 
 ## Verification
 
@@ -251,7 +236,7 @@ match plan round-trips to the original bytes within its sequence
 budget, including overlapping copies. The round-trip theorem assumes
 the plan describes the input at each chosen offset. The heuristic C
 match search has a separate obligation to produce such a plan.
-[Block decoder and round-trip proof](lean/RegScript/LZ4Block.lean)
+[Block decoder and round-trip proof](../../../lean/RegScript/LZ4Block.lean)
 
 `CSource.LZ4.decode_refines` connects the incremental C decoder's
 source model to the block decoder for backed, disjoint buffers and
@@ -288,22 +273,22 @@ structural sweep from completing, including after a `SUCCESS` marker.
 When the scan completes normally, the receipt proof takes execution as
 an input. Replay tests exercise the cache and walker together,
 including malformed frames.
-[Incremental C refinement](lean/RegScript/CSourceLZ4Pull.lean) ·
-[Frame index and refill proofs](lean/RegScript/CSourceLookbackIndex.lean) ·
-[Reader and preflight traversal proofs](lean/RegScript/CSourceLookbackRead.lean) ·
-[Refill tariff and trace meter proofs](lean/RegScript/LookbackMeter.lean) ·
-[Metered reader and operand trace](lean/RegScript/CSourceLookbackSchedule.lean) ·
-[Structural scanner and frame sweep](lean/RegScript/CSourceLookbackScan.lean) ·
-[Signature-site meter](lean/RegScript/CSourceLookbackSigSite.lean) ·
-[Metered loop and visits](lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
-[Branch entry](lean/RegScript/CSourceLookbackIf.lean) ·
-[Literal reads and charges](lean/RegScript/CSourceLookbackConst.lean) ·
-[Curve descriptor](lean/RegScript/CSourceLookbackCurve.lean) ·
-[Execution bound](lean/RegScript/CSourceLookbackExecution.lean) ·
-[Framed admission and receipt](lean/RegScript/CSourceLookbackAdmission.lean) ·
-[Frame images and marker receipt](lean/RegScript/CSourceLookbackImage.lean) ·
-[Layout and receipt projection](lean/RegScript/CSourceLookbackPasses.lean) ·
-[Codec checks and reproduction commands](studies/stark/lookback/README.md#codec-proofs-and-tests)
+[Incremental C refinement](../../../lean/RegScript/CSourceLZ4Pull.lean) ·
+[Frame index and refill proofs](../../../lean/RegScript/CSourceLookbackIndex.lean) ·
+[Reader and preflight traversal proofs](../../../lean/RegScript/CSourceLookbackRead.lean) ·
+[Refill tariff and trace meter proofs](../../../lean/RegScript/LookbackMeter.lean) ·
+[Metered reader and operand trace](../../../lean/RegScript/CSourceLookbackSchedule.lean) ·
+[Structural scanner and frame sweep](../../../lean/RegScript/CSourceLookbackScan.lean) ·
+[Signature-site meter](../../../lean/RegScript/CSourceLookbackSigSite.lean) ·
+[Metered loop and visits](../../../lean/RegScript/CSourceLookbackRepeatEntry.lean) ·
+[Branch entry](../../../lean/RegScript/CSourceLookbackIf.lean) ·
+[Literal reads and charges](../../../lean/RegScript/CSourceLookbackConst.lean) ·
+[Curve descriptor](../../../lean/RegScript/CSourceLookbackCurve.lean) ·
+[Execution bound](../../../lean/RegScript/CSourceLookbackExecution.lean) ·
+[Framed admission and receipt](../../../lean/RegScript/CSourceLookbackAdmission.lean) ·
+[Frame images and marker receipt](../../../lean/RegScript/CSourceLookbackImage.lean) ·
+[Layout and receipt projection](../../../lean/RegScript/CSourceLookbackPasses.lean) ·
+[Codec checks and reproduction commands](README.md#codec-proofs-and-tests)
 
 ## Copyright
 

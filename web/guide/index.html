@@ -39,9 +39,9 @@
             <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
             <p>To require a conventional transaction signature, a program can obtain the 32-byte message with <code>SIGHASH</code> and check an x-only Schnorr signature with <code>BIP340SCHNORR</code>. <code>LOADCURVE</code> selects secp256k1, P-521 or explicit curve parameters. A wallet can put this classical check in one leaf and a hash-based verifier in another.</p>
           </article>
-          <article id="register-script-compression">
-            <h3><a href="text/register-script-compression.html">Framed program compression</a></h3>
-            <p>A separately activated extension uses <code>OP_DECOMPRESS</code> to carry a program in independent LZ4 frames. Indexing and expansion share the input’s work balance.</p>
+          <article id="p2mr-program-compression">
+            <h3><a href="text/p2mr-program-compression.html">P2MR program compression</a></h3>
+            <p>A proposed BIP 360 change lets P2MR authenticate a program by its decoded bytes. Different encodings can open the same leaf and preserve its signature digest.</p>
           </article>
           <article id="register-script-widerepeat">
             <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>

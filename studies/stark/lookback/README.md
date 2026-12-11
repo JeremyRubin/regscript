@@ -140,7 +140,7 @@ The wire frame size and the consensus debit schedule can be specified
 independently of the memory a verifier uses. The Lean reader proof
 equates bounded framed reads with contiguous program slices and
 accounts for the refills charged by the single-slot cache.
-[Reader and meter proofs](../../../register-script-compression.md#verification)
+[Reader and meter proofs](compression.md#verification)
 
 ## Block-scale validation
 
