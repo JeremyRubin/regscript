@@ -320,6 +320,28 @@ has no assigned value in this draft.
 
 ## Alternatives
 
+### Byte grammar
+
+A replacement for the framed LZ4 encoding can describe the program
+as literals, pairs and references to previously completed pairs.
+Each reference identifies a contiguous earlier span of the decoded
+program. A verifier retaining the program can copy that span once
+and use the result for authentication, scanning and execution. A
+streaming verifier can retain the bounded rule table and traverse it
+to hash the decoded program. The experiment applies the same raw-first
+authentication and physical-witness expansion limit as this draft.
+
+On the recursive Stwo proof, its 43,013-byte item gave a 268,298-WU
+spend, compared with 269,825 WU for optimized macro GSR. On the
+BitVM2 Disprove script the most compressed grammar fails the expansion
+limit at the original argument size. Limiting the encoder's rule count
+yields a larger, admissible item. The study identifier has no wire
+assignment here. Selecting this alternative would require specifying
+its relay encoder and calibrating its validation costs. Adding an
+encoding after activation would expand the set of witnesses accepted
+for existing commitments.
+[Format, resource bounds, code and measurements](studies/stark/transport/README.md)
+
 ### Opt-in hash leaf
 
 As an alternative to changing BIP 360 before activation, assign a new
