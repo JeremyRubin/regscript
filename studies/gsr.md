@@ -12,6 +12,12 @@ verifier measured a different implementation. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 
+This comparison pins SHRINCS commit `4cd63a6`. Its stateful `H_grind`
+uses four zero bytes; SHRINCS BIP draft 0.2.0 uses eight. The byte-size
+comparison remains representative, but these historical stateful
+signatures do not verify under the submitted BIP. The current P2MR
+application and signed vectors use draft 0.2.0.
+
 ## What the SHRINCS transactions measure
 
 All rows use the same SHRINCS draft, 48-byte public key, signature
@@ -170,9 +176,9 @@ valid signature of their respective profile without an annex.
 
 ## Reproduce the comparison
 
-The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies both
-committed Register Script witnesses offline. To reproduce the external
-comparison and regenerate those signatures, use Python 3.11 or later.
+The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies the
+current committed Register Script witnesses offline. To reproduce the
+historical external comparison, use Python 3.11 or later.
 From this repository, supply a local clone
 of the public fixture repository pinned below. The replay uses its
 unmodified reference signer, verifier and recorded GSR transaction hex.

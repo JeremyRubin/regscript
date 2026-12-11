@@ -1,4 +1,4 @@
-"""Replay SHRINCS-GSR's published transactions and sign both register leaves."""
+"""Replay the historical SHRINCS-GSR comparison with its pinned draft."""
 
 import argparse
 import json
@@ -8,12 +8,11 @@ import struct
 import sys
 
 from fips205_spend import make_p2mr_transaction
-from fixtures import load_vector
 from inline_repeat import compact_size, read_compact_size
+from p2mr_hybrid_signatures import tapleaf
 from register_vm import STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure, serialize_witness, tagged_hash
 from shrincs_gsr import CONTEXT, stateful_program, stateless_program, wots_program
-from shrincs_spend import branches, signed_case
 from witness_stream import pack_stream
 
 
@@ -80,25 +79,25 @@ def replay(checkout):
         sig, message = read_gsr_fixture(rows[label])
         if label == "1b":
             assert shrincs.wots_c_pubkey_from_sig(sig, message, public_seed, address.copy()) == wots_key
-            code = wots_program(public_seed, address[:9], wots_key)
+            code = wots_program(public_seed, address[:9], wots_key, grind_padding=4)
         else:
             assert shrincs.shrincs_verify(message, sig, CONTEXT, public)
-            compiler = stateful_program if label in ("3b", "5a") else stateless_program
-            code = compiler(public, witness_message=True)
+            code = (stateful_program(public, witness_message=True, grind_padding=4)
+                    if label in ("3b", "5a") else stateless_program(public, witness_message=True))
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, output_scriptpubkey=None)
         measure(label + " supplied", code, tx, message + sig)
 
-    # Both spending paths belong to the same P2MR output. Each signs its own
-    # TapSighash. The public stateful fixture uses a different leaf index.
-    vector = load_vector("shrincs_spend.json")
-    assert public.hex() == vector["public_key_hex"]
-    for name, code, tx in branches(public):
-        assert tx.context.input_scriptpubkey.hex() == vector["script_pubkey_hex"]
+    # Keep the transaction-bound comparison on its pinned SHRINCS draft.
+    stateful = stateful_program(public, grind_padding=4)
+    stateless = stateless_program(public)
+    for name, code, sibling in (("stateful", stateful, stateless),
+                                ("stateless", stateless, stateful)):
+        tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION,
+                                   sibling_hash=tapleaf(sibling), output_scriptpubkey=None)
         msg = tx.context.digest(code, 0xffffffff)
         counter = 143 if name == "stateful" else None
         sig = shrincs.shrincs_sign(msg, CONTEXT, secret, counter, bytes(16))
         assert shrincs.shrincs_verify(msg, sig, CONTEXT, public)
-        assert signed_case(code, tx, sig) == vector[name]
         work = measure(name + " bound", code, tx, sig)
         assert work <= (896 if name == "stateful" else 5567)
         # Reuse the signature on a changed payment and require Script failure.

@@ -113,7 +113,7 @@ signing opportunity. A wallet can use a standard FIPS 205 signer for
 the other branch. Additional one-time branches require a different
 tree. Each extra level traversed adds 32 control-block bytes and may
 also increase the length prefix of the control block.
-[SHRINCS specification](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md)
+[SHRINCS specification](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md)
 
 ## Security Considerations
 

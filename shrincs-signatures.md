@@ -42,8 +42,8 @@ program for the chosen signature.
 
 ### Keys and output
 
-Use the key generation and signature algorithms of the pinned SHRINCS
-specification, with the two-byte stateful structure `01 08` (balanced,
+Use the key generation and signature algorithms of SHRINCS BIP draft
+version 0.2.0, with the two-byte stateful structure `01 08` (balanced,
 depth eight). Parse the 48-byte public key as `seed || sl_root || sf_root`,
 three 16-byte strings in wire order. The nested trees authenticated by
 these roots use SHRINCS addressing and child ordering. [SHRINCS algorithms][scheme]
@@ -74,7 +74,7 @@ with its 16-byte public key component verbatim. Whitespace adds no bytes.
 ```text
 b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
 6105002f2f2f23d4000501c5ff01f70610070168030527071d20060600020803
-041d200406000d08680201080a02bc0001161d1005080c0d240a9d0d000420ae
+041d200406000d08680201080a02bc0001161d1005080c0d280a9d0d000420ae
 0d0001ceff01f0bc0001106903080c27501f0f3ecd0001010b10ef0b0e0f6f02
 0930bc0001111b1004080c2c9fbc000112ba00011f500721bf150b0f103e0707
 0101bf180e3707000701450a3003011b1007010527070c2c81cb02
@@ -177,7 +177,7 @@ stateful position management are separate obligations.
 
 The signed vectors spend the same 100,000-satoshi P2MR prevout and pay
 90,000 satoshis back to the same scriptPubKey,
-`5220e6d86a57cfa6d1bfe5bad151a06cf8b60962998b81395455716509d7f11b3a96`.
+`522003ad24cb09713df7dff9c3b48c50555934892b5ffb5ac785c0db5677bb020930`.
 They include the public key, unsigned transaction, programs, complete
 proofs, digests and signatures. They are alternative spends of this
 prevout. Their signing key derives from the published SHRINCS-GSR
@@ -189,8 +189,8 @@ the upstream signer's optional 16 bytes of all-zero randomness.
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Work used | Work bound | Work available |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 224 | 660 | 923 | 1,301 | 890 | 896 | 4,348 |
-| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,277 | 5,567 | 24,844 |
+| Stateful | 224 | 660 | 923 | 1,301 | 891 | 896 | 4,348 |
+| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,416 | 5,567 | 24,844 |
 
 Both transactions omit the annex. The available work is `656 + 4W`,
 where `W` is the serialized input witness length. On the stateful path
@@ -201,11 +201,19 @@ and each set bit in the eight-bit leaf index. The stateless bound is
 hypertree layer. Each bound covers every valid signature for its branch. [Work derivation](studies/gsr.md#language-and-cost-model) ·
 [Register Script tariff](register-script.md#work-accounting)
 
-Run `python3 demo/shrincs_spend.py` from the repository
-root to verify both transactions offline. The comparison replay also
-regenerates both signatures with the pinned upstream reference signer
-and checks them byte for byte. [Offline replay](demo/shrincs_spend.py) ·
-[Independent regeneration](studies/gsr.md#reproduce-the-comparison)
+Run `python3 demo/shrincs_spend.py` from the repository root to verify
+both transactions offline. Supply the reference implementation from
+SHRINCS BIP draft version 0.2.0 with `--reference` to regenerate the JSON
+vector and independently verify both signatures:
+
+```sh
+python3 demo/shrincs_spend.py --reference /path/to/bip-XXXX/impl/shrincs.py > /tmp/shrincs_spend.json
+cmp /tmp/shrincs_spend.json demo/vectors/shrincs_spend.json
+```
+
+The historical GSR
+comparison uses an earlier SHRINCS draft. [Offline replay](demo/shrincs_spend.py) ·
+[Historical comparison](studies/gsr.md#reproduce-the-comparison)
 
 ## Acknowledgments
 
@@ -216,7 +224,7 @@ transaction comparison, the public test key and the choice of
 `bitcoin-tx` context. [SHRINCS specification][scheme] ·
 [SHRINCS-GSR fixtures][gsr-fixtures]
 
-[scheme]: https://github.com/SHRINCS/shrincs-bip/blob/4cd63a6497a0ba7c5e99699b94d33973546d9e37/SHRINCS.md
-[state]: https://github.com/SHRINCS/shrincs-bip/blob/4cd63a6497a0ba7c5e99699b94d33973546d9e37/SHRINCS.md#on-managing-state
-[upstream-license]: https://github.com/SHRINCS/shrincs-bip/blob/4cd63a6497a0ba7c5e99699b94d33973546d9e37/SHRINCS.md#copyright
+[scheme]: https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md
+[state]: https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX/docs/state.md
+[upstream-license]: https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#copyright
 [gsr-fixtures]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/gsr/fixtures.py

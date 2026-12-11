@@ -14,6 +14,9 @@ WOTS_PK = 17
 FXMSS_TREE = 18
 WOTS_GRIND = 22
 
+# The submitted SHRINCS BIP uses eight zero bytes in H_grind. The pinned
+# historical GSR fixtures use four and request that width explicitly.
+
 
 def _constant_sum(digits, total):
     """The 16-byte grind hash selects 32 radix-16 digits summing to 240."""
@@ -34,7 +37,7 @@ def _recover_tips(digits, digit, state, chain_prefix):
              2, chain_prefix, ITERATION))
 
 
-def wots_program(public_seed, address_prefix, commitment):
+def wots_program(public_seed, address_prefix, commitment, *, grind_padding=8):
     """Check stage 1 on the supplied message. Stream is message32 || signature514."""
     if len(public_seed) != 16 or len(address_prefix) != 9 or len(commitment) != 16:
         raise ValueError("invalid SHRINCS WOTS+C key, address or commitment size")
@@ -49,7 +52,7 @@ def wots_program(public_seed, address_prefix, commitment):
         policy_const(pk_type, bytes([WOTS_PK])),
         emit(Op.READ, msg, 32),
         emit(Op.READ, counter, 2),
-        emit(Op.HASH, digits, 16, 5, prefix, grind_type, msg, zeros(4), counter),
+        emit(Op.HASH, digits, 16, 5, prefix, grind_type, msg, zeros(grind_padding), counter),
         _constant_sum(digits, total),
         emit(Op.JOIN, chain_prefix, 3, prefix, chain_prefix, zeros(7)),
         _recover_tips(digits, digit, state, chain_prefix),
@@ -58,7 +61,7 @@ def wots_program(public_seed, address_prefix, commitment):
     ))
 
 
-def stateful_program(public_key, *, witness_message=False):
+def stateful_program(public_key, *, witness_message=False, grind_padding=8):
     """Check stateful BXMSS-8 on a 32-byte message, supplied or derived via SIGHASH_DEFAULT."""
     if len(public_key) != 48:
         raise ValueError("invalid SHRINCS public key size")
@@ -83,7 +86,7 @@ def stateful_program(public_key, *, witness_message=False):
         emit(Op.JOIN, prefix, 2, padded, prefix),
         emit(Op.READ, counter, 2),
         policy_const(domain, bytes([WOTS_GRIND])),
-        emit(Op.HASH, digits, 16, 5, prefix, domain, digits, zeros(4), counter),
+        emit(Op.HASH, digits, 16, 5, prefix, domain, digits, zeros(grind_padding), counter),
         _constant_sum(digits, digit),
         policy_const(domain, bytes([WOTS_CHAIN])),
         emit(Op.JOIN, chain_prefix, 3, prefix, domain, zeros(7)),

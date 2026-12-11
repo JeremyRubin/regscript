@@ -1,7 +1,11 @@
-"""Replay the two SHRINCS spending paths from their signed P2MR vectors."""
+"""Replay or regenerate the two signed SHRINCS P2MR spends."""
 
+import argparse
 from hashlib import sha256
+import importlib.util
 import json
+from pathlib import Path
+import sys
 
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
@@ -59,5 +63,40 @@ def replay(vector):
     return report
 
 
+def generate(reference):
+    seed = (sha256(b"SHRINCS GSR secret key").digest()
+            + sha256(b"SHRINCS GSR seed 2").digest()[:16])
+    keypair = reference.shrincs_keygen(seed, bytes([1, 8]))
+    if isinstance(keypair, reference.Err):
+        raise ValueError("SHRINCS reference key generation failed")
+    secret, public = keypair
+    vector = {"public_key_hex": public.hex(), "spent_amount_sat": 100000}
+    for name, code, tx in branches(public):
+        vector.setdefault("script_pubkey_hex", tx.context.input_scriptpubkey.hex())
+        vector.setdefault("unsigned_transaction_hex", tx.serialize().hex())
+        if tx.context.input_scriptpubkey.hex() != vector["script_pubkey_hex"]:
+            raise ValueError("SHRINCS leaves do not share one P2MR output")
+        message = tx.context.digest(code, 0xffffffff)
+        position = 143 if name == "stateful" else None
+        signature = reference.shrincs_sign(message, b"bitcoin-tx", secret, position, bytes(16))
+        if isinstance(signature, reference.Err) or not reference.shrincs_verify(
+                message, signature, b"bitcoin-tx", public):
+            raise ValueError(f"SHRINCS reference rejected the {name} signature")
+        vector[name] = signed_case(code, tx, signature)
+    return vector
+
+
 if __name__ == "__main__":
-    print(json.dumps(replay(load_vector("shrincs_spend.json")), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", type=Path, help="SHRINCS BIP reference shrincs.py")
+    args = parser.parse_args()
+    if args.reference is None:
+        print(json.dumps(replay(load_vector("shrincs_spend.json")), indent=2))
+    else:
+        spec = importlib.util.spec_from_file_location("shrincs_reference", args.reference)
+        if spec is None or spec.loader is None:
+            raise ValueError("cannot load SHRINCS reference")
+        reference = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = reference
+        spec.loader.exec_module(reference)
+        print(json.dumps(generate(reference), indent=2))

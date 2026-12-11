@@ -192,7 +192,7 @@ minimum stateful signature. Each of those figures uses the authors'
 signature format. The minimum funded column includes the Bitcoin Script,
 proof, witness framing and any padding required by this register tariff.
 [Original SHRINCS proposal](https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158) ·
-[Current SHRINCS specification](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md#stateful-constants)
+[Current SHRINCS specification](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#stateful-constants)
 
 ## Construction
 

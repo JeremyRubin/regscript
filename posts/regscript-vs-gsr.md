@@ -19,7 +19,10 @@ two spending paths. The wallet normally signs with one of 256
 one-time keys. It can use a larger stateless signature as a fallback. We
 compared one-input, one-output transactions for both paths. Each verifier
 checks a signature over its own transaction digest. Changing the payment
-invalidates the signature. [Method and replay][comparison] · [Signed examples][shrincs]
+invalidates the signature. The size comparison uses the earlier SHRINCS
+draft pinned by GSR; the current RegScript signed examples use the
+submitted draft, which changes the stateful grind hash without changing
+these sizes. [Method and replay][comparison] · [Signed examples][shrincs]
 
 | Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
