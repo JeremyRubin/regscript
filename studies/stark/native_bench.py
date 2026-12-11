@@ -35,12 +35,12 @@ def check_commit(source, *allowed):
     return actual
 
 
-def macro_spend(mined_spend, comparison, node, out):
+def macro_spend(mined_spend, comparison, node, out, p2mr=None):
     check_commit(comparison, MACRO_COMPARISON)
     sys.path[:0] = [str(comparison / "risc0-succinct/tools"), str(node / "test/functional")]
     from compress import compress
     from test_framework.messages import tx_from_hex
-    from test_framework.script import CScript, taproot_construct
+    from test_framework.script import CScript, OP_2, taproot_construct
 
     profile = json.loads((comparison / "recursive-stwo/profiles/bws-v1.json").read_bytes())
     script, _ = compress(bytes.fromhex(profile["compiled"]["script"]))
@@ -54,6 +54,14 @@ def macro_spend(mined_spend, comparison, node, out):
     if tx.get_weight() != 269_825:
         raise ValueError("unexpected macro STWO transaction weight")
     out.write_text(tx.serialize().hex() + "\n")
+    if p2mr:
+        from routines.replay import build_encoder, encode_program
+        wire = encode_program(script, build_encoder(out.parent), out.parent)
+        tx.vout[0].scriptPubKey = CScript([OP_2, output.merkle_root])
+        witness[-2:] = [wire, b"\xc3"]
+        if tx.get_weight() != 250_067:
+            raise ValueError("unexpected P2MR macro STWO transaction weight")
+        p2mr.write_text(tx.serialize().hex() + "\n")
 
 
 def main():
@@ -64,6 +72,8 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--macro-reference", type=Path,
                         help="use the public macro GSR node and its pinned regscript-comparison checkout")
+    parser.add_argument("--gsr-p2mr", action="store_true",
+                        help="also verify the macro GSR proof under the same experimental P2MR transport")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
     mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
@@ -73,6 +83,8 @@ def main():
 
     nodes = (MACRO_NODE, MACRO_OPT_NODE) if args.macro_reference else (GSR_COMMIT,)
     commit = check_commit(args.gsr_source, *nodes)
+    if args.gsr_p2mr and (not args.routines or commit != MACRO_OPT_NODE):
+        parser.error("--gsr-p2mr requires --routines and --macro-reference with the optimized GSR pin")
     study = Path(__file__).resolve().parent
     repository = study.parents[1]
     build = repository / "build"
@@ -100,18 +112,21 @@ def main():
         includes = (repository / "interpreter", args.gsr_source / "src", args.gsr_build / "src",
                     args.gsr_source / "src/univalue/include")
         linker = ["-ldl"] if sys.platform.startswith("linux") else []
+        defines = ["-DRS_BENCH_GSR_P2MR"] if args.gsr_p2mr else []
         binary = workspace / "native_bench"
         subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++20", "-O2",
-                        *(f"-I{path}" for path in includes),
+                        *shlex.split(os.environ.get("CXXFLAGS", "")),
+                        *defines, *(f"-I{path}" for path in includes),
                         str(study / "native_bench.cpp"),
                         *(str(args.gsr_build / path) for path in CORE_LIBRARIES),
                         *linker, *shlex.split(os.environ.get("LDFLAGS", "")), "-o", str(binary)], check=True)
         spend = args.upstream / "recursive-stwo/reports/spend.hex"
+        p2mr = workspace / "macro-p2mr.hex" if args.gsr_p2mr else None
         if args.macro_reference:
             macro = workspace / "macro.hex"
-            macro_spend(spend, args.macro_reference, args.gsr_source, macro)
+            macro_spend(spend, args.macro_reference, args.gsr_source, macro, p2mr)
             spend = macro
-        output = subprocess.check_output([str(binary), str(spend), str(library),
+        output = subprocess.check_output([str(binary), str(spend), str(library), *([str(p2mr)] if p2mr else []),
                                          *(arg for name, path in fixtures.items()
                                            for arg in (name, str(path / "spend.hex")))], text=True)
         report = json.loads(output)
@@ -120,6 +135,8 @@ def main():
     if args.macro_reference:
         report["gsr_macro"] = report.pop("gsr")
         report["gsr_comparison_commit"] = MACRO_COMPARISON
+    if args.gsr_p2mr and report["gsr_p2mr"]["work"] != report["gsr_macro"]["work"]:
+        raise ValueError("P2MR changed the GSR macro verifier's varops")
     for name, fixture in fixtures.items():
         expected = json.loads((fixture / "report.json").read_text())["regscript"]["budget_spent"]
         if report[name]["work"] != expected:
