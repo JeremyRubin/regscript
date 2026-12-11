@@ -76,7 +76,7 @@ cursor, signature site, curve register and budget of the enclosing program.
 During execution, a failed check, stack underflow, invalid operand or
 unaffordable work charge fails the input. At normal exit
 the stream must be exhausted and both stacks empty. Named registers
-may retain any value. An empty program with an empty stream therefore succeeds
+may retain any value. An empty flat program with an empty stream succeeds
 after commitment authentication. At depth zero this witness serializes as
 `03 00 00 01 e9`, spends zero work units and leaves 676. A depth-zero leaf
 committing to `00 01` (`READ r0 1`) fails on an empty stream.
@@ -754,6 +754,9 @@ The separate BIP 360 compression proposal lets a spender present an
 encoded P2MR leaf. Under that proposal, P2MR authenticates the decoded
 program before dispatching to the leaf interpreter. Register Script
 applies its ordinary instruction and work rules to those program bytes.
+Any integration must retain the physical input witness length for the
+budget and routine result limit. The standalone RegScript verifier
+accepts the raw program witness.
 [P2MR program compression](p2mr-program-compression.md)
 
 ## Verification
@@ -769,8 +772,9 @@ services, and a 32- or 64-bit `size_t`.
 [Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
 [Implementation boundary](lean/README.md#handwritten-rs_verify)
 
-The fixed-word arithmetic, marshalling and routine schedule in this
-revision are covered by C/Python differential tests. Extending the
+Lean proves encode/decode properties of the current word, `LOAD32`, and
+CompactSize representations. C/Python differential tests cover arithmetic,
+marshalling and routine execution in this revision. Extending the
 full source-equivalence proof to this revision is open.
 
 The earlier Lean opcode and layout proofs cover the ordinary instructions,

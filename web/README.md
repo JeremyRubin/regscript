@@ -50,6 +50,9 @@ the exact bytes from the Register Script BIP, including malformed
 encodings. The delegation example checks the signed two-input
 transaction and shows each step of the authorization scan. It also
 replays the draft's witness mutations and scope cases.
+The two-signature routine example calls one shared body twice with different
+committed public keys. The debugger shows each executed instruction at its
+byte offset in the authenticated table.
 The Lightning examples follow a signed HTLC from its commitment output
 through the timeout transaction and its delayed or revocation spend.
 [Lightning spending paths](editor/lightning.md)
