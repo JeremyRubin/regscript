@@ -79,6 +79,7 @@ reverses bytes to recover the high half before testing whether to
 subtract the prime. These operations also serve other tasks, including
 query-index extraction. The opcode counts alone cannot price a new
 arithmetic instruction or establish how much time one would save.
+[Word representation and measured shift control](words.md) ·
 [M31 lowering](../stwo.py) · [Bit-slice semantics](../../../register-script.md)
 
 To reproduce the inventory, set `STWO` to the pinned checkout in the
