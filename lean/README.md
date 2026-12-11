@@ -1,5 +1,34 @@
 # Proving RegScript spending policies in Lean 4
 
+## Coverage of the current draft
+
+`lake build` in this directory proves that every 64-bit word survives
+big-endian register serialization, that `LOAD32` zero-extends all four-byte
+little-endian inputs, and that canonical CompactSize encoding and decoding
+round-trip every unsigned 64-bit value. These are theorems about the
+encoding functions. The native and Python conformance suite checks their
+integration with the instruction parser, stream, registers and work rules.
+An end-to-end C-source equivalence theorem for the fixed-word and routine
+ISA remains open. [Word encoding theorems](RegScript/WordEncoding.lean) ·
+[Native conformance](../interpreter/conformance.py)
+
+## Reproduce the previous complete C-source theorem
+
+The proof and spending-policy walkthroughs below describe revision
+`e93dc658`, which precedes the fixed-word and routine ISA changes.
+The historical proof job checks out this entire revision, including its
+verifier source, proof modules, signed examples and toolchain. Run the
+following commands at the repository root to reproduce its source
+theorem in a separate directory.
+
+```sh
+mkdir -p build/proof-e93dc658
+git archive e93dc658776461b385918cf1ee5e535a7bd10746 | tar -x -C build/proof-e93dc658
+cd build/proof-e93dc658/lean
+lake build RegScript.CSourceProgramReceipt RegScript.Tests
+lake env leanchecker --fresh RegScript.CSourceProgramReceipt
+```
+
 Suppose a wallet will accept a spend only if it carries a signature from
 a key with a particular hash. In Lean you can prove that rule for the
 program once, with the hash still a variable. The wallet then chooses a

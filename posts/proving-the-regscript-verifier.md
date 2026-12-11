@@ -1,5 +1,10 @@
 # What Lean proves about the RegScript verifier
 
+The source theorem in this article covers revision `e93dc658`. The
+fixed-word and routine ISA has separate word-encoding theorems and native
+conformance tests. Extending the complete verifier theorem to that ISA
+remains open. [Current proof scope and historical build](../lean/README.md)
+
 Suppose you’re writing a wallet that locks a coin to a public-key hash.
 You want to know that anyone who spends it must supply a matching key
 and sign the transaction. In Lean you can prove that rule once for every
@@ -141,8 +146,10 @@ To check the universal theorem locally, start at the repository root
 with the pinned Lean toolchain and a C11 Clang installed.
 
 ```sh
-cd lean
-lake build
+mkdir -p build/proof-e93dc658
+git archive e93dc658776461b385918cf1ee5e535a7bd10746 | tar -x -C build/proof-e93dc658
+cd build/proof-e93dc658/lean
+lake build RegScript.CSourceProgramReceipt RegScript.Tests
 lake env leanchecker --fresh RegScript.CSourceProgramReceipt
 ```
 

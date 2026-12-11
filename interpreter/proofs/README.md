@@ -1,5 +1,13 @@
 # Comparing the C interpreter with the Lean VM
 
+The full opcode and C-source comparisons in this document target revision
+`e93dc658`. Run the commands below from a checkout of that revision.
+For the current fixed-word and routine interpreter, CI builds the word
+encoding theorems and executes the native conformance suite. The revised
+interpreter still needs a complete C-source theorem.
+[Historical reproduction and current coverage](../../lean/README.md)
+
+
 ## Opcode coverage
 
 Run the cross-interpreter examples and all symbolic checks from the repository

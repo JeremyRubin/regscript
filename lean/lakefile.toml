@@ -1,7 +1,7 @@
 name = "regscript"
 version = "0.1.0"
 leanOptions = { warningAsError = true }
-defaultTargets = ["RegScript", "RegScript.Tests"]
+defaultTargets = ["RegScript.WordEncoding"]
 
 [[input_file]]
 name = "verifierC"

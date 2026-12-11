@@ -196,15 +196,12 @@ format.
 
 ## Verification
 
-The general Register Script verifier equivalence theorem applies to
-the 93-byte Winternitz program. Lean replays the published signed
-spends and checks their work receipts. The application tests also
-reconstruct the commitment independently and check rejection of
-altered witnesses and an incorrect digit sum. The one-time security
-argument assumes the wallet retires each key after use. The
-interpreter theorem covers validation of individual spends.
-[Interpreter theorem](register-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) · [Winternitz tests](demo/test_compact_wots.py)
+The native and reference tests reconstruct the commitment and reject
+altered witnesses and incorrect digit sums. At revision `e93dc658`, Lean
+also replays the 93-byte template's signed spends and connects their
+receipts to the C-source verifier. The signature scheme assumes the
+wallet retires each one-time key. [Current interpreter proof scope](lean/README.md) ·
+[Winternitz tests](demo/test_compact_wots.py)
 
 ## Test Vector and Reference Implementation
 

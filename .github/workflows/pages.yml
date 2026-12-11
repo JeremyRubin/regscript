@@ -12,16 +12,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  historical-proof:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - name: Install site build tools
+        with:
+          ref: e93dc658776461b385918cf1ee5e535a7bd10746
+      - name: Install historical proof tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang elan lld llvm ruby libssl-dev libsecp256k1-dev pkg-config
-          gem install --user-install --no-document kramdown -v 2.5.2
-          gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+          sudo apt-get install -y clang elan libssl-dev libsecp256k1-dev pkg-config
       - name: Identify the Lean build inputs
         id: proof-inputs
         working-directory: lean
@@ -60,14 +60,32 @@ jobs:
         working-directory: lean
         run: |
           lake build
+          lake env leanchecker --fresh RegScript.CSourceProgramReceipt
           lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain
           python3 -B generate_curve_kernels.py --check
           python3 -B generate_lz4_window.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py
-      - name: Check the standalone curve kernels
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install site and verification tools
         run: |
-          make -C interpreter check-curve-kernels
+          sudo apt-get update
+          sudo apt-get install -y clang elan lld llvm ruby libssl-dev libsecp256k1-dev pkg-config
+          gem install --user-install --no-document kramdown -v 2.5.2
+          gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+      - name: Check current word encoding proofs
+        working-directory: lean
+        run: |
+          lake build
+          lake env leanchecker --fresh RegScript.WordEncoding
+      - name: Compare the current native and reference interpreters
+        run: make -C interpreter check-native
+      - name: Check current curve kernel extraction
+        run: |
+          python3 -B lean/generate_curve_kernels.py --check
           sh interpreter/proofs/check_curve_extraction.sh
       - name: Build the static site
         run: python3 -B web/build.py
@@ -81,7 +99,7 @@ jobs:
           path: build/pages
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: build
+    needs: [build, historical-proof]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

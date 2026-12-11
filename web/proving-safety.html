@@ -16,7 +16,7 @@
   <main id="main" class="shell safety">
     <header class="safety-intro">
       <div>
-        <p class="eyebrow">Lean 4 walkthrough</p>
+        <p class="eyebrow">Lean 4 walkthrough · revision e93dc658</p>
         <h1>Proving Safety</h1>
         <p class="lead">A wallet wants to know who can spend its coins. For the signed key-hash template, Lean proves that every spend requires a matching key and a signature on this transaction. The wallet can fill in any 20-byte key hash and use the same proof.</p>
         <div class="proof-actions"><a class="button primary" href="#certificate">Read the safety theorem</a><a href="posts/proving-the-regscript-verifier.html">Read the universal verifier proof</a><a href="playground.html?example=signed-key-hash">Run the signed spend</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
@@ -128,7 +128,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
 
     <section class="proof-section" id="handwritten-verifier" aria-labelledby="native-title">
       <h2 id="native-title">From a wallet proof to the optimized C verifier</h2>
-      <p>Suppose you have proved that your script rejects every unsigned spend. To use that result with a fast verifier, you need to know it makes the same decision. Lean proves this once for every program and witness stream. The source-level model of handwritten <code>rs_verify</code> and the specification agree on acceptance, work spent and work remaining.</p>
+      <p>Suppose you have proved that your script rejects every unsigned spend. To use that result with a fast verifier, you need to know it makes the same decision. At revision <code>e93dc658</code>, Lean proves this once for every program and witness stream. The source-level model of handwritten <code>rs_verify</code> and the specification agree on acceptance, work spent and work remaining.</p>
       <p>The theorem covers both arms of an <code>IF</code>, nested loops, signature sites and malformed inputs. Applying it to a binary relies on valid input buffers, a fully backed workspace on a 32- or 64-bit target, successful cleanup, matching host and cryptographic services, and the C toolchain. <a href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a> · <a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/CSourceProgramReceipt.lean">Read the Lean theorem</a></p>
       <p>A depth-zero example exercises both stacks and saves the signature site on each loop iteration. Its 24 instruction dispatches include final checks for site 23 and the witness byte <code>0x78</code>. Lean and the compiled verifier report 61 work units spent and 554 left. Change that byte to <code>0x79</code> and both reject with zero counters. <a href="https://github.com/JeremyRubin/regscript/blob/main/lean/RegScript/CSourceProgramReceiptDemo.lean">Read the example</a></p>
       <details><summary>Independent C checks for two templates</summary>

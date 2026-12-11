@@ -171,7 +171,7 @@ vector are experimental.
 
 ## Verification
 
-Lean follows the exact 199-byte program from the authenticated
+At revision `e93dc658`, Lean follows the exact 199-byte program from the authenticated
 input's default TapSighash through all fourteen FORS trees and seven
 XMSS layers to the final root comparison. For every 32-byte public
 key, `SLH.accepted_verifies` proves that an accepted witness verifies

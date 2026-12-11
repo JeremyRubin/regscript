@@ -142,15 +142,13 @@ additional opcode, leaf version or sighash mode.
 
 ## Verification
 
-The Register Script equivalence theorem covers execution of either
-authenticated leaf. The standard SLH-DSA transaction-binding theorem
-applies to the unchanged stateless template. Lean checks both signed
-paths in the published output, and the application tests check that
-each proof and signature binds to its own leaf. One-time key
-retirement remains a wallet requirement.
-[Interpreter theorem](register-script.md#verification) ·
+The tests check that each proof and signature binds to its own leaf.
+The complete interpreter equivalence and standard SLH-DSA transaction-binding
+proofs apply to revision `e93dc658`, where Lean also replays both
+signed paths. One-time key retirement remains a wallet requirement.
+[Current interpreter proof scope](lean/README.md) ·
 [Stateless leaf proofs](slh-dsa-sha2-128s-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) · [Branch tests](demo/test_p2mr_hybrid_signatures.py)
+[Branch tests](demo/test_p2mr_hybrid_signatures.py)
 
 ## Reference Implementation and Test Vectors
 
