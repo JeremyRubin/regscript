@@ -92,11 +92,13 @@ above include those costs.
 
 ## Interface choice
 
-Keep CHAIN and PATH for the pre-release ISA. A reusable prefix can
-reduce compression work on the seeded schemes while CHAIN retains its
-advantage in program bytes and VM dispatches. Measuring a complete
-program with explicit context creation, storage and finalization would
-give the end-to-end cost of adding these operations.
+The original expansion and hash-only experiments established the costs
+of ordinary loops and the opportunity for prefix reuse. A subsequent
+full-verifier experiment executes the routine table and explicit hash
+continuation together. It verifies the signature with both opcodes
+removed and measures the two deletions independently. In this workload
+`PATH` is the cheaper deletion. A bounded dynamic-start loop narrows
+the measured cost of replacing `CHAIN`. [Combined study and fresh signed spend](hash-routines.md)
 
 A possible instruction interface would export a block-aligned state as eight big-endian state words and
 the checked count of bytes already absorbed. An empty starting context
