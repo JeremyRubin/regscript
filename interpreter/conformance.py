@@ -135,7 +135,7 @@ class Host:
         return prototype(checked)
 
     def authenticate(self, _, program, control, annex):
-        if self.context.leaf_version != register_vm.STACK_LEAF_VERSION:
+        if self.context.leaf_version not in register_vm.REGISTER_LEAF_VERSIONS:
             return False
         if self.context.annex != (annex.bytes() or None):
             return False

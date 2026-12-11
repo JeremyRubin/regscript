@@ -34,6 +34,8 @@ $(BUILD):
 $(BUILD)/%.o: %.c $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -c $< -o "$@"
 
+$(BUILD)/verify.o: routines.inc
+
 $(HASH_CELLS): hash_cells.h
 
 $(BUILD)/libregister_script.a: $(OBJECTS) Makefile

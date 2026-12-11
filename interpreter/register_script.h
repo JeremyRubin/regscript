@@ -51,6 +51,8 @@ typedef struct {
     uint32_t spent, remaining, dispatches, hash_calls, hash_blocks;
 } RsResult;
 
+/* Private leaf versions used by the draft vectors. */
+enum { RS_REGISTER_LEAF_VERSION = 0xe8, RS_ROUTINE_LEAF_VERSION = 0xf6 };
 enum { RS_VALUE_BYTES = 520, RS_REGISTERS = 15, RS_STACK_LIMIT = 1000 };
 
 typedef struct RsWorkspace RsWorkspace;
@@ -60,7 +62,8 @@ typedef enum {
 
 /* Reserve space for the registers and prealloc stack cells (0..1000).
  * Additional cells are allocated on demand and freed when rs_verify returns.
- * With a full reserve, the VM performs no allocations during verification.
+ * A full reserve covers ordinary VM execution. Routine schedules also
+ * allocate a result tape of at most 4,000,000 bytes.
  * Returns NULL for invalid arguments or allocation failure. Allocate one
  * workspace per concurrent or nested verification. */
 RsWorkspace *rs_workspace_create_memory(size_t prealloc);
@@ -70,7 +73,7 @@ void rs_workspace_destroy(RsWorkspace *); /* Accepts NULL. */
  * callbacks report operational failures through their own context. */
 RsWorkspaceError rs_workspace_error(const RsWorkspace *);
 
-/* Execute the V_REGISTER rules on a parsed input witness in wire
+/* Execute the ordinary or routine Register Script rules on a parsed input witness in wire
  * order. Its bytes must stay immutable throughout this call. Workspace and
  * result must be disjoint from each other, the verifier, and all input storage.
  * Pass NULL result to omit counters. A failed execution leaves zero counters. */

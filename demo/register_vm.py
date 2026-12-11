@@ -25,6 +25,8 @@ PAGE_PRICED_LEAF_VERSION = 0xE2
 SCALAR_LEAF_VERSION = 0xE4
 MAP_LEAF_VERSION = 0xE6
 STACK_LEAF_VERSION = 0xE8
+ROUTINE_LEAF_VERSION = 0xF6
+REGISTER_LEAF_VERSIONS = (STACK_LEAF_VERSION, ROUTINE_LEAF_VERSION)
 REGISTER_WORK_ALLOWANCE = 656
 REGISTER_WORK_PER_WITNESS_BYTE = 4
 MAX_IF_DEPTH = 32
@@ -200,6 +202,19 @@ class _Reader:
             raise ScriptFailure(str(error)) from error
         return value
 
+    def routine_uint(self):
+        n = 0
+        for shift in range(0, 35, 7):
+            b = self.byte()
+            if shift == 28 and b > 15:
+                break
+            n |= (b & 127) << shift
+            if b < 128:
+                if not b and shift:
+                    break
+                return n
+        raise ScriptFailure("invalid routine ULEB128")
+
     def branches(self):
         yes_size, no_size = self.size(), self.size()
         return self.span(yes_size), self.span(no_size)
@@ -213,7 +228,16 @@ class _InstructionLayout:
     result: int = 0
 
 
-def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
+@dataclass
+class _Routine:
+    arity: int
+    returns: int
+    start: int
+    end: int
+    repeat_depth: int = 0
+
+
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, routine=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
@@ -241,7 +265,9 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
             count = reader.byte() + 1
             body = reader.span(reader.byte())
             begin_index = layout.next_index if layout is not None else 0
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout):
+            if routine is not None:
+                routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout, routine):
                 return True
             if layout is not None:
                 body_count = layout.next_index - begin_index
@@ -261,6 +287,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
             elif kind == PolicyOp.CONST:
                 reader.skip(reader.size())
             elif kind == PolicyOp.SIGSITE:
+                if routine is not None:
+                    raise ScriptFailure("SIGSITE in routine definition")
                 if reader.byte() == SIGSITE_SAVE:
                     reader.skip(1)
             elif kind == PolicyOp.IF:
@@ -268,7 +296,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None):
                     raise ScriptFailure("conditional nesting limit exceeded")
                 reader.byte()  # Condition selector.
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout, routine):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -291,7 +319,7 @@ class _Machine:
         self.context = context
         self.auth = RegisterAuth(context, leaf_hash, annex_hash)
         self.registers = [b""] * 16
-        self.stack = [] if context.leaf_version == STACK_LEAF_VERSION else None
+        self.stack = [] if context.leaf_version in REGISTER_LEAF_VERSIONS else None
         self.research = research
         self.curve_register = DEFAULT_DOMAIN
         self.altstack = []
@@ -664,14 +692,14 @@ class _Machine:
                 result = b"".join(parts)
             elif op in (Op.CHAINS, Op.PATH, Op.MAP):
                 if op == Op.CHAINS and self.context.leaf_version in (
-                    SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
+                    SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *REGISTER_LEAF_VERSIONS,
                 ):
                     raise ScriptFailure("batched chains unavailable in this leaf")
                 if op == Op.MAP and self.context.leaf_version != MAP_LEAF_VERSION:
                     raise ScriptFailure("map unavailable in this leaf")
                 result = self.index_hash(op, r, iteration)
             elif op == Op.CHAIN and self.context.leaf_version in (
-                SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, STACK_LEAF_VERSION,
+                SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *REGISTER_LEAF_VERSIONS,
             ):
                 state = self.raw(r.byte(), iteration)
                 start = self.raw(r.byte(), iteration)
@@ -683,7 +711,7 @@ class _Machine:
                 try:
                     hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
                                    width, size, debit=self.debit,
-                                   prepared_prefix=(self.context.leaf_version == STACK_LEAF_VERSION
+                                   prepared_prefix=(self.context.leaf_version in REGISTER_LEAF_VERSIONS
                                                     and not self.research))
                 except IndexedHashError as error:
                     raise ScriptFailure(str(error)) from error
@@ -732,11 +760,105 @@ class _Machine:
             self.write(dst, result)
 
 
+def _run_routines(vm, program, physical):
+    reader = _Reader(program, 0, len(program))
+    count = reader.routine_uint()
+    if not 1 <= count <= 255:
+        raise ScriptFailure("invalid routine table size")
+    routines = []
+    for _ in range(count):
+        vm.debit(1)
+        arity, returns = reader.byte(), reader.byte()
+        start, end = reader.span(reader.routine_uint())
+        routine = _Routine(arity, returns, start, end)
+        if (start == end or arity + returns > STACK_DEST
+                or _scan_success(program, start, end, routine=routine)):
+            raise ScriptFailure("invalid routine definition")
+        routines.append(routine)
+
+    reset_work = _units(4 * sum(routine.arity for routine in routines), 8)
+    vm.debit(reset_work)
+    previous = {}
+    tape = []
+    used = 0
+    capacity = min(MAX_BLOCK_WEIGHT, 16 * physical)
+    visits = ordinal = 0
+
+    def earlier(distance):
+        if not 1 <= distance <= len(tape):
+            raise ScriptFailure("reference outside routine result tape")
+        return tape[-distance]
+
+    def append(value):
+        nonlocal used
+        used += 4 + len(value)
+        if used > capacity:
+            raise ScriptFailure("routine result tape exhausted")
+        vm.debit(_units(len(value), 8))
+        tape.append(value)
+
+    while reader.pos < reader.end:
+        vm.debit(1)
+        token = reader.routine_uint()
+        if token == 0:
+            if visits:
+                raise ScriptFailure("nested schedule loop")
+            visits = reader.routine_uint()
+            if not 1 <= visits <= 256 or reader.pos == reader.end:
+                raise ScriptFailure("invalid schedule loop")
+            loop_start = reader.pos
+            prefix_count, prefix_used = len(tape), used
+        elif token == 1:
+            if not visits:
+                raise ScriptFailure("selection outside schedule loop")
+            vm.debit(visits)
+            for i in range(visits):
+                candidate = earlier(reader.routine_uint())
+                if i == ordinal:
+                    selected = candidate
+            append(selected)
+        else:
+            if token - 2 >= len(routines):
+                raise ScriptFailure("undefined routine")
+            routine = routines[token - 2]
+            ordinals = (ordinal,) if visits else ()
+            if len(ordinals) + routine.repeat_depth > MAX_REPEAT_DEPTH:
+                raise ScriptFailure("routine call exceeds repeat depth")
+            for i in range(routine.arity):
+                selector = reader.routine_uint()
+                if selector == 0:
+                    size = reader.routine_uint()
+                    if size > MAX_ITEM:
+                        raise ScriptFailure("oversize routine literal")
+                    value = reader.take(size)
+                else:
+                    key = (token, i)
+                    delta = selector // 2 if selector & 1 else -(selector // 2)
+                    distance = previous.get(key, 0) + delta
+                    value = earlier(distance)
+                    previous[key] = distance
+                vm.debit(_units(len(value), 8))
+                vm.registers[i] = value
+            vm.run(program, routine.start, routine.end, ordinals)
+            for value in vm.registers[routine.arity:routine.arity + routine.returns]:
+                append(value)
+        if visits and reader.pos == reader.end and ordinal + 1 < visits:
+            ordinal += 1
+            del tape[prefix_count:]
+            used = prefix_used
+            reader.pos = loop_start
+        if visits and reader.pos == loop_start:
+            previous.clear()
+            vm.debit(reset_work)
+
+
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False):
     """Run the candidate rules. Archived interpreters require an explicit research replay."""
     c = control_block
     version = sighash_context.leaf_version
-    if version != STACK_LEAF_VERSION and not (research and version in (
+    if version == ROUTINE_LEAF_VERSION and research:
+        raise ScriptFailure("routine programs require the current witness format")
+    if version not in REGISTER_LEAF_VERSIONS and not (research and version in (
         LEAF_VERSION, STREAM_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION,
     )):
         raise ScriptFailure("invalid register leaf version")
@@ -759,9 +881,10 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     budget = physical + 50 if research else register_work_budget(physical)
     try:
         machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
-        success = (version == STACK_LEAF_VERSION and not research
-                   and _scan_success(program, 0, len(program)))
-        if not success:
+        if version == ROUTINE_LEAF_VERSION:
+            _run_routines(machine, program, physical)
+            machine.finish()
+        elif research or not _scan_success(program, 0, len(program)):
             machine.run(program, 0, len(program))
             machine.finish()
     except WitnessStreamError as error:

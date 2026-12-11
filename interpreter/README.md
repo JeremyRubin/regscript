@@ -130,8 +130,13 @@ The reserve accepts 0 through 1,000. During a verification, pushes reuse
 freed cells first. A new peak above the reserve allocates a payload whose
 address stays stable until verification returns. The interpreter frees
 those payloads and their pointer index after success or failure. At a
-reserve of 1,000, creating the workspace is its sole VM allocation. At
+reserve of 1,000, ordinary bytecode execution needs no further allocation. At
 zero, a program that uses only registers needs no stack-cell allocation.
+
+Routine leaves allocate an additional result tape bounded by the smaller
+of 4,000,000 bytes and 16 times the serialized witness length. Every
+returned value occupies its payload size plus four bytes until the
+schedule discards the loop iteration or execution ends.
 
 The interpreter addresses named registers and reserved stack cells
 directly. Payload storage determines the size of each workspace.

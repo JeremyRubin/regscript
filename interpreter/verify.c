@@ -300,6 +300,8 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
     return outcome;
 }
 
+#include "routines.inc"
+
 bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
                size_t count, RsResult *result)
 {
@@ -320,16 +322,20 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
         if (!annex.len || annex.data[0] != 0x50) return false;
     }
     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
-        control.data[0] != 0xe9 || !v->authenticate(v->user, program, control, annex)) return false;
+        (control.data[0] != (RS_REGISTER_LEAF_VERSION | 1) &&
+         control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1)) ||
+        !v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
     m.result.remaining = 656u + 4u * (uint32_t)physical;
-    Outcome status = walk(&m, program, true, NULL);
+    bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
+    Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
     bool valid = status == SUCCESS_MARKER;
     if (status == COMPLETE) {
         memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-        valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
+        valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false, NULL) == COMPLETE)
+                && !m.main_count && !m.alt_count &&
                 m.stream.pos == m.stream.bytes.len;
     }
     if (!rs_workspace_finish(w) || !valid) return false;

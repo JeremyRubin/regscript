@@ -53,6 +53,8 @@ void rs_debug_exit(const Machine *m);
 struct RsExternalCells {
     bool (*fetch)(Machine *, const uint8_t *handle, size_t length, RsSpan *out);
     bool (*store)(Machine *, uint8_t *handle, RsSpan value);
+    /* All temporary reads have been consumed by the current instruction. */
+    void (*release_reads)(RsWorkspace *);
     void (*finish)(RsWorkspace *);
 };
 
