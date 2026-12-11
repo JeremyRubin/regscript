@@ -45,11 +45,60 @@ prefix blocks within each chain. These counts concern one valid
 signature per scheme. They give neither worst-case costs nor a proposed
 work tariff.
 
+## Native SHA-256 continuation
+
+The table counts padded compression blocks for four ways to hash the
+same ordered messages. The per-chain case prepares the complete address
+prefix once per executed CHAIN and copies it for each round. The shared
+block case absorbs each repeated 64-byte first block once per signature
+and resumes SHA-256 from that context for each matching message. The
+combined case uses the saved context to initialize the chain prefix as
+well as individual hashes. Each continuation retains the absorbed byte
+count so finalization pads the full message length. All four cases
+matched Python's ordinary SHA-256 digest for every preimage, including
+all 32 digest bytes before protocol truncation.
+
+| Frozen spend | SHA-256 messages | Full blocks | Per-chain blocks | Shared blocks | Combined blocks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SLH-DSA-SHA2-128s | 2,026 | 4,119 | 2,577 | 2,096 | 2,096 |
+| Stateful SHRINCS | 252 | 512 | 302 | 263 | 263 |
+| Stateless SHRINCS | 1,603 | 3,253 | 2,007 | 1,653 | 1,653 |
+| Layered RING | 665 | 773 | 773 | 773 | 773 |
+| Radix-64 WCT | 870 | 887 | 887 | 887 | 887 |
+
+The first three spends each have exactly one repeated first block,
+`public_seed || 48 zero bytes`. Sharing it saves a further 481, 39
+and 354 compressions respectively after per-chain prefix reuse. WCT
+and RING use shorter addresses and have no repeated first block.
+Reusing a partial CHAIN prefix can still save address copying.
+
+The following times cover the OpenSSL hash loop in microseconds of CPU
+time per transcript. The benchmark includes preparing and copying the
+contexts, hashing the fixed message tails and final padding. It finds
+matching prefixes and records the chain boundaries before timing. This
+models explicit context selection by a compiler. The inputs are
+contiguous recorded messages, so the timings exclude VM dispatch,
+preimage construction, segment traversal and the dependency from one
+computed chain digest to the next. The full-interpreter measurements
+above include those costs.
+
+| Frozen spend | Full μs | Per-chain μs | Shared μs | Combined μs |
+| --- | ---: | ---: | ---: | ---: |
+| SLH-DSA-SHA2-128s | 124.3 | 93.5 | 81.6 | 81.1 |
+| Stateful SHRINCS | 17.1 | 11.3 | 10.5 | 10.3 |
+| Stateless SHRINCS | 100.1 | 69.8 | 61.1 | 63.9 |
+| Layered RING | 27.4 | 28.1 | 28.4 | 28.3 |
+| Radix-64 WCT | 36.0 | 33.1 | 36.3 | 34.2 |
+
 ## Interface choice
 
-Keep CHAIN and PATH for the pre-release ISA on this evidence. Test a
-general SHA-256 prefix operation independently. A small initial design
-would export a block-aligned state as eight big-endian state words and
+Keep CHAIN and PATH for the pre-release ISA. A reusable prefix can
+reduce compression work on the seeded schemes while CHAIN retains its
+advantage in program bytes and VM dispatches. Measuring a complete
+program with explicit context creation, storage and finalization would
+give the end-to-end cost of adding these operations.
+
+A possible instruction interface would export a block-aligned state as eight big-endian state words and
 the checked count of bytes already absorbed. An empty starting context
 would denote the ordinary SHA-256 IV. An absorb instruction could
 process complete 64-byte blocks into another context. Finalization
@@ -78,3 +127,10 @@ transaction digest. Its timer covers script execution and structural
 scanning, including the OpenSSL hash callbacks. It excludes transaction
 authentication and fresh signing. The reported figures use this fixed
 proof control.
+
+Pass `--prefix-iterations 1000` to run the independent continuation
+comparison. The harness builds a C helper against libcrypto using
+`cc` and `pkg-config`. It reports the median of nine rotating batches
+per mode, with one complete transcript per iteration. The table uses
+an Apple M4 and OpenSSL 3.6.2.
+[OpenSSL continuation replay](hash_midstate_bench.c)
