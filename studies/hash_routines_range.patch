@@ -1,0 +1,50 @@
+--- a/verify.c
++++ b/verify.c
+@@ -185,2 +185,3 @@
+     unsigned depth, loops;
++    bool routine;
+ } WalkState;
+@@ -194,3 +195,4 @@
+     unsigned op = header >> 4, dst = header & 15;
+-    if (op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
++    bool range = header == 0x51 && s->routine;
++    if (op == 15 || (op == OP_REPEAT && dst && !range) || header == 0xcf)
+         return SUCCESS_MARKER;
+@@ -208,6 +210,22 @@
+         uint8_t last_ordinal, length;
+-        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) ||
++        uint8_t selector = 0, start = 0;
++        if (s->loops >= MAX_REPEAT || (range && !rs_byte(r, &selector)) ||
++            !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) || (range && !length) ||
+             length > r->bytes.len - r->pos) return INVALID;
+         if (!scan && !charge_repeat(m, length)) return INVALID;
++        if (range && !scan) {
++            RsSpan v;
++            if (!rs_source(m, selector, &v) || (selector < RS_REGISTERS && v.len != 8)) return INVALID;
++            for (size_t i = 1; i < v.len; ++i) if (v.data[i - 1]) return INVALID;
++            start = v.len ? v.data[v.len - 1] : 0;
++            /* In this encoding the bound is exclusive, even on an empty range. */
++            if (start > last_ordinal) return INVALID;
++            if (start == last_ordinal) {
++                r->pos += length;
++                return COMPLETE;
++            }
++            last_ordinal = (uint8_t)(last_ordinal - start - 1);
++        }
+         enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);
++        if (range && !scan) s->ordinals[s->loops] = m->ordinal = start;
+         if (layout) {
+@@ -246,2 +264,3 @@
+     s->depth = s->loops = 0;
++    s->routine = false;
+ }
+--- a/routines.inc
++++ b/routines.inc
+@@ -38,2 +38,3 @@
+     start_walk(&s, def->body);
++    s.routine = true;
+     def->repeat_depth = 0;
+@@ -97,2 +98,3 @@
+     start_walk(&s, def->body);
++    s.routine = true;
+     /* Reserve the enclosing schedule loop's depth and ordinal. The walk
