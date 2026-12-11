@@ -1,6 +1,24 @@
 # Recursive Stwo in Register Script
 
-## Summary
+The fixed-word routine compiler verifies the original 224,896-byte proof
+and hints in both public RegScript interpreters. Its **74,720-byte raw
+program** produces a **6,054-byte external 4h stream**, giving serialized
+spends of 300,007 and 231,340 WU, respectively. Native execution timings
+use the authenticated raw program. [Release replay and measurements](routines/release.md)
+
+## Historical measurements
+
+The remaining tables and commands use the earlier ScriptNum ISA. The
+flat compiler and its compressed, streaming and WIDEREPEAT variants
+are preserved at the revision where these experiments ran. From the
+current repository root, create a separate checkout once and run the
+historical commands from its root. Use an absolute path to the
+upstream GSR fixture when working across the two checkouts.
+
+```sh
+git worktree add --detach build/stwo-archive e93dc658776461b385918cf1ee5e535a7bd10746
+cd build/stwo-archive
+```
 
 **RegScript routines verify the original recursive Stwo proof in a
 7,740-byte program item.** Optimized macro GSR takes 24,619 bytes
@@ -114,8 +132,8 @@ The ordinary replay extracts the proof and hint bytes from its checked-in
 `reports/spend.hex`. It requires Python and, for differential execution,
 the local C interpreter library.
 
-The tables record the work allowance used for each measurement. Current
-replays use a base credit of 656. The 284,293 WU compressed spend
+The tables record the work allowance used for each measurement. The
+archived replay uses a base credit of 656. The 284,293 WU compressed spend
 costs 1,120,760 work units and leaves 15,556.
 [Current work schedule](../pricing/README.md)
 

@@ -1,5 +1,9 @@
 # Stage 4h on the Recursive Stwo verifier
 
+The fixed-word RegScript release produces **6,054 codec bytes** on this
+proof. The comparisons below use the ScriptNum compiler at `e93dc658`
+with the same 4h format. [Release compiler and proofs](../routines/release.md)
+
 With the same 4h encoder, the outlined RegScript routines with separate
 operand-distance predictors occupy **6,112 bytes**. RegScript saves
 **9,210 bytes** against GSR with its function macros (15,322 bytes)
@@ -154,10 +158,10 @@ python3 -B -m studies.stark.ladder.measure path/to/first.bin path/to/second.bin
 ```
 
 For the outlined row, use the [schedule comparison](../routines/schedules.md#reproduce).
-To reconstruct the other seven rows, set `GSR` to the checkout at
+To reconstruct the other seven historical rows, set `GSR` to the checkout at
 `8ce0bde7b91d6b32aefb1bedc515356b8fe41c2a` and run from this
-repository's root. The compiler inputs are the frozen Stwo profile and
-the fixed RISC Zero receipt and circuit.
+repository's root at `e93dc658`. The compiler inputs are the frozen Stwo
+profile and the fixed RISC Zero receipt and circuit. [Create the pinned checkout](../README.md#historical-measurements)
 
 ```sh
 mkdir -p build/ladder

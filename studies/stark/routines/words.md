@@ -1,8 +1,13 @@
 # Keeping Stwo arithmetic in 64-bit words
 
-RegScript already computes wrapping 64-bit sums and differences and
-both halves of a 64-bit multiplication. Today its arithmetic reads
-ScriptNums and writes minimal ScriptNums. On the pinned proof, the
+This model and its native controls use the pre-release ScriptNum ISA
+at `e93dc658`. Reproduce them in the historical checkout. The
+fixed-word routine program now runs through both release verifiers.
+[Create the pinned checkout](../README.md#historical-measurements) · [Release measurements](release.md)
+
+The ScriptNum ISA computed wrapping 64-bit sums and differences and
+both halves of a 64-bit multiplication. Its arithmetic read and wrote
+minimal ScriptNums. On the pinned proof, the
 native arithmetic handler decodes 228,466 operands across `ADD`,
 `SUB`, `MUL`, `LT` and `NUMEQUAL`. An explicit word representation
 could keep intermediates numeric until a byte consumer needs them.

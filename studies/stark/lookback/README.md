@@ -1,5 +1,10 @@
 # LZ4 with a 16 KiB lookback and WIDEREPEAT
 
+This archived experiment uses RegScript at `e93dc658`. Run its
+reproduction commands from the historical checkout. The fixed-word
+release uses an external transport. [Create the pinned checkout](../README.md#historical-measurements) ·
+[Release Stwo replay](../routines/release.md)
+
 We chose 16 KiB frames with a wide loop for bounded-memory validation.
 The 16 KiB cache is one quarter the size of the 64 KiB cache, with
 nearly the same measured validation time and a funded spend of

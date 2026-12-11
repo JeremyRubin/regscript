@@ -1,6 +1,11 @@
 # A byte grammar for P2MR program compression
 
-The RegScript routine experiment brings the recursive Stwo program
+This experiment measures the private `02` byte grammar on the historical
+ScriptNum programs. The current fixed-word program has a separate
+external 4h measurement of **6,054 codec bytes** and **231,340 WU**.
+[Release program, replay and measurements](../routines/release.md)
+
+The ScriptNum routine experiment brings the recursive Stwo program
 item to **7,740 bytes**, below the **24,619
 bytes** for optimized macro GSR using this same byte grammar. Its full
 spend weighs **233,025 WU**, against **250,067 WU** for GSR.
@@ -180,11 +185,12 @@ evaluation before selecting this format for the draft.
 
 Use the frozen upstream Stwo checkout at
 `a10f734e3df355d4db4c45fb9c42f25bc0b50c9c` as `$STWO`. Run from
-the repository root. The offline Re-Pair encoder combines frequent
+the archived RegScript repository root at `e93dc658`. The offline Re-Pair encoder combines frequent
 adjacent symbols without reading instruction boundaries. It checks
 its own output against the input. The default rule limit produces
 the Stwo item with SHA-256
 `dadd7fed3bfa699eedab874d1f23fe4a56e961be3fbfecfc2a6e5e7c78eeb25a`.
+[Create the pinned checkout](../README.md#historical-measurements)
 
 ```sh
 mkdir -p build/grammar
