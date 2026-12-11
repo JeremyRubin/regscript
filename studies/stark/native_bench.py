@@ -9,10 +9,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from wide_replay import build_interpreter
-from transport_replay import build_transport
-
-
 GSR_COMMIT = "d2799052604eb138c5a79acf88514a0c8b07f4ef"
 MACRO_NODE = "1ef816318a879fa3ef0746ad89460789c658d9e2"
 MACRO_OPT_NODE = "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
@@ -79,6 +75,7 @@ def main():
     mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
     mode.add_argument("--transport", type=Path, help="time the spends from transport_replay.py")
     mode.add_argument("--routines", type=Path, help="time the spends from routines/replay.py")
+    mode.add_argument("--release", type=Path, help="time the routine spend from routines/release_replay.py")
     args = parser.parse_args()
 
     nodes = (MACRO_NODE, MACRO_OPT_NODE) if args.macro_reference else (GSR_COMMIT,)
@@ -95,18 +92,26 @@ def main():
             raise ValueError("streaming directory contains no replay reports")
         fixtures.update(streaming)
     saved = args.lookback or args.transport or args.routines
-    if saved:
+    if args.release:
+        fixtures = {"routine_release": args.release}
+    elif saved:
         fixtures = {path.parent.name: path.parent for path in sorted(saved.glob("*/report.json"))}
         if not fixtures:
             raise ValueError(f"{saved} contains no replay reports")
     with TemporaryDirectory(prefix="stwo-native-bench-") as directory:
         workspace = Path(directory)
-        if args.routines:
+        if args.release:
+            library = workspace / "libregister.so"
+            subprocess.run(["make", "-C", str(repository / "interpreter"), f"BUILD={workspace}", str(library)],
+                           check=True)
+        elif args.routines:
             from routines.build import build_routines
             library = build_routines(study, workspace)
         elif args.transport:
+            from transport_replay import build_transport
             library = build_transport(study, workspace)
         else:
+            from wide_replay import build_interpreter
             library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
                                         streaming=args.streaming is not None, lookback=args.lookback is not None)
         includes = (repository / "interpreter", args.gsr_source / "src", args.gsr_build / "src",
@@ -143,7 +148,8 @@ def main():
         if encoded["program_bytes"] >= macro["program_bytes"] or encoded["transaction_weight"] >= macro["transaction_weight"]:
             raise ValueError("routine spend missed its program size or transaction weight target")
     for name, fixture in fixtures.items():
-        expected = json.loads((fixture / "report.json").read_text())["regscript"]["budget_spent"]
+        metrics = json.loads((fixture / "report.json").read_text())
+        expected = metrics["work"] if args.release else metrics["regscript"]["budget_spent"]
         if report[name]["work"] != expected:
             raise ValueError(f"{name} replay does not match its work count")
     report["gsr_commit"] = commit

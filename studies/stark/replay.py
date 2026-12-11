@@ -8,7 +8,6 @@ from pathlib import Path
 import sys
 
 from stwo import DEFAULT_PAGE_BYTES, P, compile_profile
-from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import MAX_BLOCK_WEIGHT, read_compact_size
 from register_vm import REGISTER_WORK_ALLOWANCE, STACK_LEAF_VERSION, _scan_success, execute_register, register_work_budget
@@ -122,6 +121,8 @@ def require_rejection(execute, name, program, stream, spend):
 def measure(execute, profile, chunks, baseline, *, page_bytes, read_loops=False,
             query_loop=False, compressed=False, diagnostic=None, repeat_mode="wide",
             minimum_repeat=2, long_matches=False, copy_records=False):
+    from compressed_vm import COMPRESSED_LEAF_VERSION, COPY_LEAF_VERSION, WORK_PER_WITNESS_BYTE, pack, unpack
+
     if (long_matches or copy_records) and not compressed:
         raise ValueError("selecting a compression format requires the compressed leaf")
     compression_leaf = COPY_LEAF_VERSION if copy_records else COMPRESSED_LEAF_VERSION

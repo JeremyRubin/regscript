@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from routines.compiler import compile_program
 from replay import upstream_fixture
 from fips205_spend import make_p2mr_transaction
-from register_vm import MAX_ITEM, STACK_DEST, STACK_LEAF_VERSION, _Machine, _scan_success, register_work_budget
+from register_vm import MAX_ITEM, ROUTINE_LEAF_VERSION, STACK_DEST, _Machine, _scan_success, register_work_budget
 from script_vm import serialize_witness
 
 
@@ -54,7 +54,7 @@ def evaluate(program, proof):
 
     # The STWO bodies use the existing register and hash semantics. They
     # neither inspect the transaction nor perform signature operations.
-    tx = make_p2mr_transaction(program, leaf_version=STACK_LEAF_VERSION, sibling_hash=None)
+    tx = make_p2mr_transaction(program, leaf_version=ROUTINE_LEAF_VERSION, sibling_hash=None)
     physical = len(serialize_witness([proof, program, tx.control_block]))
     arena_limit = min(4_000_000, 16 * physical)
     budget = register_work_budget(physical)

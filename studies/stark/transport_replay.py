@@ -12,13 +12,12 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from wide_replay import stage_interpreter
-
-
 PROGRAM_HASH = "76c5c0b742f9f982a9c696fae4691a7bd1e1cac68dc92c891ae241e78cc83839"
 
 
 def build_transport(study, workspace):
+    from wide_replay import stage_interpreter
+
     staged = stage_interpreter(study, workspace, repeat_mode="wide", compressed=False)
     copy2(study / "transport/codec.h", staged)
     subprocess.run(["patch", "-s", "-p1", "-i", str(study / "transport/auth.patch")],
