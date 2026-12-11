@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from wide_replay import build_interpreter
+from transport_replay import build_transport
 
 
 GSR_COMMIT = "d2799052604eb138c5a79acf88514a0c8b07f4ef"
@@ -30,6 +31,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
     mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
+    mode.add_argument("--transport", type=Path, help="time the spends from transport_replay.py")
     args = parser.parse_args()
 
     commit = subprocess.check_output(["git", "-C", str(args.gsr_source), "rev-parse", "HEAD"],
@@ -45,14 +47,18 @@ def main():
         if not streaming:
             raise ValueError("streaming directory contains no replay reports")
         fixtures.update(streaming)
-    if args.lookback:
-        fixtures = {path.parent.name: path.parent for path in sorted(args.lookback.glob("*/report.json"))}
+    saved = args.lookback or args.transport
+    if saved:
+        fixtures = {path.parent.name: path.parent for path in sorted(saved.glob("*/report.json"))}
         if not fixtures:
-            raise ValueError("lookback directory contains no replay reports")
+            raise ValueError(f"{saved} contains no replay reports")
     with TemporaryDirectory(prefix="stwo-native-bench-") as directory:
         workspace = Path(directory)
-        library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
-                                    streaming=args.streaming is not None, lookback=args.lookback is not None)
+        if args.transport:
+            library = build_transport(study, workspace)
+        else:
+            library = build_interpreter(study, workspace, repeat_mode="wide", compressed=True,
+                                        streaming=args.streaming is not None, lookback=args.lookback is not None)
         includes = (repository / "interpreter", args.gsr_source / "src", args.gsr_build / "src",
                     args.gsr_source / "src/univalue/include")
         linker = ["-ldl"] if sys.platform.startswith("linux") else []

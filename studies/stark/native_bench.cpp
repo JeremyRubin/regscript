@@ -183,7 +183,12 @@ int main(int argc, char** argv)
         const auto [minimum, maximum] = std::minmax_element(times[i].begin(), times[i].end());
         std::cout << ",\n \"" << names[i] << "\": {\"median_ms\": " << median(times[i])
                   << ", \"min_ms\": " << *minimum << ", \"max_ms\": " << *maximum
-                  << ", \"work\": " << costs[i] << '}';
+                  << ", \"work\": " << costs[i] << ", \"batch_ms\": [";
+        for (size_t j = 0; j < times[i].size(); ++j) {
+            if (j) std::cout << ", ";
+            std::cout << times[i][j];
+        }
+        std::cout << "]}";
     }
     std::cout << "}\n";
 
