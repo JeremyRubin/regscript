@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from register_policy import PolicyOp, hash_work, value_op
-from script_vm import ScriptFailure, encode_script_num
+from register_policy import PolicyOp, hash_work, value_op, word
+from script_vm import ScriptFailure
 
 
 class RegisterPolicyValuesTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class RegisterPolicyValuesTest(unittest.TestCase):
     def test_bytes_and_booleans(self):
         self.check(PolicyOp.EQUAL, (b"", b"\0"), b"", 1)
         self.check(PolicyOp.EQUAL, (bytes(520), bytes(520)), b"\x01", 65)
-        self.check(PolicyOp.SIZE, (bytes(520),), encode_script_num(520), 0)
+        self.check(PolicyOp.SIZE, (bytes(520),), word(520), 0)
         self.check(PolicyOp.TRUTH, (b"",), b"", 0)
         self.check(PolicyOp.TRUTH, (bytes(9),), b"", 2)
         self.check(PolicyOp.TRUTH, (b"\x80",), b"", 1)
@@ -25,11 +25,10 @@ class RegisterPolicyValuesTest(unittest.TestCase):
         self.check(PolicyOp.BOOLOR, (b"\0", bytes(8) + b"x"), b"\x01", 2)
 
     def test_numeric_operations(self):
-        self.check(PolicyOp.NUMEQUAL, (b"\x80", b""), b"\x01", 0)
-        self.check(PolicyOp.LT, (b"\x81", b""), b"\x01", 0)
-        self.check(PolicyOp.SUB, (b"\x01\x00", b"\x02"), b"\x81", 0)
-        limit = bytes.fromhex("ffffff7f")
-        self.check(PolicyOp.ADD, (limit, b"\x01"), bytes.fromhex("0000008000"), 0)
+        self.check(PolicyOp.NUMEQUAL, (word(128), word(0)), b"", 0)
+        self.check(PolicyOp.LT, (word(-1), word(0)), b"\x01", 0)
+        self.check(PolicyOp.SUB, (word(1), word(2)), word(-1), 0)
+        self.check(PolicyOp.ADD, (word(0x7fffffff), word(1)), word(0x80000000), 0)
 
     def test_binary_byte_operations_preserve_width_and_alignment(self):
         # Three plus five bytes costs one unit in either operand order.
@@ -57,21 +56,20 @@ class RegisterPolicyValuesTest(unittest.TestCase):
         self.check(PolicyOp.BYTEREV, (bytes(519) + b"\x01",), b"\x01" + bytes(519), 65)
 
     def test_signed_word_boundaries(self):
-        maximum = bytes.fromhex("ff ff ff ff ff ff ff 7f")
-        minimum = bytes.fromhex("00 00 00 00 00 00 00 80 80")
-        self.check(PolicyOp.ADD, (maximum, b"\x01"), minimum, 0)
-        self.check(PolicyOp.SUB, (minimum, b"\x01"), maximum, 0)
-        self.check(PolicyOp.ADD, (minimum, minimum), b"", 0)
+        maximum = word((1 << 63) - 1)
+        minimum = word(-(1 << 63))
+        self.check(PolicyOp.ADD, (maximum, word(1)), minimum, 0)
+        self.check(PolicyOp.SUB, (minimum, word(1)), maximum, 0)
+        self.check(PolicyOp.ADD, (minimum, minimum), word(0), 0)
         self.check(PolicyOp.LT, (minimum, maximum), b"\x01", 0)
         self.check(PolicyOp.LT, (maximum, minimum), b"", 0)
-        self.check(PolicyOp.NUMEQUAL, (maximum, maximum + b"\x00"), b"\x01", 0)
-        self.check(PolicyOp.ADD, (bytes(8) + b"\x80", bytes(9)), b"", 0)
+        self.check(PolicyOp.NUMEQUAL, (maximum, maximum), b"\x01", 0)
 
-    def test_numeric_input_out_of_range(self):
-        for value in (encode_script_num(1 << 63), encode_script_num(-(1 << 63) - 1), bytes(10)):
+    def test_numeric_input_width(self):
+        for value in (b"", b"\x01", bytes(7), bytes(9)):
             for op in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.NUMEQUAL, PolicyOp.LT):
-                with self.subTest(op=op, value=value.hex()), self.assertRaises(ScriptFailure):
-                    value_op(op, (b"", value), lambda n: None)
+                with self.subTest(op=op, value=value), self.assertRaises(ScriptFailure):
+                    value_op(op, (word(0), value), lambda n: None)
 
     def test_hashes_and_funding(self):
         for op, expected, calls in (

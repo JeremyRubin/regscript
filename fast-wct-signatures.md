@@ -22,7 +22,7 @@ signatures authenticate that group. Key generation builds only the top
 tree. A signer constructing all trees for a fresh spend performs about
 71 million compressions. A five-layer alternative uses a 3,962-byte
 signature and has much lower cold signing cost. Its signed example
-uses 235,017 compressions to derive the public key and 3,663,729
+uses 235,017 compressions to derive the public key and 3,208,761
 to sign from the secret. Both profiles have open security bounds.
 [Register Script](register-script.md) · [Signed transaction](demo/vectors/wct_fast_spend.json)
 
@@ -173,7 +173,7 @@ Replace `<public_key>` with the 16 raw bytes of `pk` in the following
 ```text
 00100110d200132004100001023403982d086d02000450044a38436409023a43
 0014039a0a0405041611031d0d3069031b060850030f3cca0001010b10ef0b0c
-1f0f020930ac0a1f01bc050c160b10ef0b0c1f0f0209141710031109847f0608
+1f0f020930ac0a1f08bc050c160b10ef0b0c1f0f0209141710031109847f0608
 092f071710031c0d8438043a06023404003a081611031f0004770608062f0750
 025a3804310f0234040031081611041e00300469031406080c041a1104130907
 0c9a0a000421ac0a0002ccff02010450200f3cca0001010b10ef0b0c0f0f0209
@@ -271,16 +271,16 @@ per layer is `2^132 / [x^260](1 + x + … + x^15)^33`, about 74.4
 trials, where `[x^t]` denotes the coefficient of degree `t`. Each
 forest trial adds two compressions and each upper trial adds one. The
 resulting mean is about **71.48 million** compressions for cold signing.
-The vector takes 50,424 forest trials and 23, 18 and 114 upper trials,
+The vector takes 65,218 forest trials and 64, 175 and 24 upper trials,
 including the passing candidates. Its cold signer therefore uses
-**71,339,169** compressions under this accounting. The earlier fast
+**71,368,865** compressions under this accounting. The earlier fast
 vector took **2,292,584** compressions to sign from scratch. The
 fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
 `3 × (33 × 15 − 260) = 705` upper steps. At depth one the 3,752-byte
-witness funds 4,323 work units. Verification charges 2,707, leaving
-1,616. The vector executes 474 instructions and 1,003 hash calls covering
+witness funds 15,664 work units. Verification charges 2,707, leaving
+12,957. The vector executes 474 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
 digest.
 [Work accounting](register-script.md#work-accounting)
@@ -293,7 +293,7 @@ discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,246-byte witness funds 4,817 units. Verification uses 4,032.
+The 4,246-byte witness funds 17,640 units. Verification uses 4,032.
 The earlier tariff charged 6,109 for the same program and signature
 with per-selector rounding and a separate per-round charge. [Register tariff](register-script.md#work-accounting)
 
@@ -302,8 +302,8 @@ one height-eight top tree. At the reference implementation's prices,
 this costs 3,030,060 fixed compressions including key derivations and
 the disclosed starting states. Add two compressions for each forest
 salt trial and one for each upper trial. The signed vector needed
-346,564 forest trials and 2,300 upper trials in total, giving
-3,663,729 compressions. The 3,891-byte transaction target remains
+89,003 forest trials and 695 upper trials in total, giving
+3,208,761 compressions. The 3,891-byte transaction target remains
 451 bytes below this transaction.
 
 For a distributional comparison, model successive challenges as
@@ -435,15 +435,12 @@ derivation domain when constructing and spending an output.
 
 ## Verification
 
-The Register Script equivalence theorem applies to both the grouped
-and cold-sign verifier programs. Lean checks acceptance and work
-accounting for the published spend of each profile. The application
-tests independently reconstruct selected roots and verify witness
-binding for those examples. The signing-cost estimates and
-security arguments concern the signature scheme and remain separate
-from the interpreter proof.
-[Interpreter theorem](register-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) · [Grouped and cold-sign tests](demo/test_wct_fast.py)
+The grouped and cold-sign application tests reconstruct selected roots,
+check transaction binding and replay the signed leaves for acceptance
+and work. The interpreter documentation states the scope of the Lean
+model. The signing-cost estimates and security arguments concern the
+signature scheme. [Interpreter verification](register-script.md#verification) ·
+[Grouped and cold-sign tests](demo/test_wct_fast.py)
 
 ## Reference Implementation and Test Vectors
 
@@ -454,7 +451,7 @@ serialized transaction and verification costs are recorded together.
 The 94 stripped bytes and two SegWit marker/flag bytes contribute
 96 bytes in addition to the 3,752-byte witness. The full transaction
 is 3,848 bytes, 4,130 weight units or 1,033 vB. Its wtxid is
-`d0ecc007a27bc3fdfaa40366951bd64170a19279796895ba57b197c08f233879`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
+`93f8c16edd7f5f00088203e3fd7177677e6580d30a8ca122aa749bc168867922`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
 
 ```sh
 python3 demo/wct_fast.py

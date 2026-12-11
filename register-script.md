@@ -16,7 +16,8 @@ This proposal defines a Pay-to-Merkle-Root (P2MR) leaf that executes a
 bytecode program with fifteen registers, bounded loops, forward witness
 reads and a per-input work budget. It can express hash-based signature
 verification and ordinary spending conditions in the same program. The
-reference vectors use the provisional value `0xe8` for `V_REGISTER`.
+draft assigns provisional leaf versions `0xe8` to a flat program and
+`0xf6` to a program with a table of shared routines.
 
 ## Copyright
 
@@ -45,8 +46,8 @@ root is the TapLeaf hash itself. [Proposed BIP 360 change](https://github.com/bi
 For a register leaf the witness elements, in order, are one **witness
 stream**, the **program**, the **control block**, and an optional **annex**.
 The control block has a one-byte header followed by 0 through 128 sibling
-hashes of 32 bytes each. The header is `V_REGISTER | 1` (`0xe9` in the
-vectors), so a depth-zero control block is exactly `e9`. The TapLeaf hash
+hashes of 32 bytes each. The header is the leaf version OR 1. A
+depth-zero control block is exactly `e9` or `f7`, respectively. The TapLeaf hash
 commits to the leaf version, the CompactSize length of the program and
 the exact program bytes.
 
@@ -58,9 +59,10 @@ itself is bounded by the physical serialized input witness limit of
 4,000,000 bytes, including the item count and all element length prefixes.
 
 After authenticating the commitment and checking witness framing, scan
-the selected program as described below. If the scan finds
+a flat program as described below. If its scan finds
 `SUCCESS`, this input's Register Script validation succeeds immediately.
-Otherwise, execute the program from byte zero.
+Otherwise, execute the flat program from byte zero. For a routine leaf,
+read its definitions and execute its schedule as specified below.
 
 Each input starts with empty byte strings in registers `r0` through
 `r14`, empty result and alternate stacks, and signature site `0xffffffff`.
@@ -109,7 +111,8 @@ A scalar source is a one-byte selector.
 
 An ordinal requires an active loop. Selector `10` returns the single
 byte `00` and selector `20` returns the empty string. Unlisted scalar
-selectors fail. The 199-byte SLH-DSA profile uses an explicit `SLICE`
+selectors fail. Numeric positions interpret these selectors as described
+in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 199-byte SLH-DSA profile uses an explicit `SLICE`
 for its Winternitz digits.
 
 A **vector** is a count `q` from 0 to 64 followed by `q` selectors.
@@ -136,7 +139,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, or `2a–ff` | 217 operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `10`, `21–22`, or `2f–ff` | 212 operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
 
 On reading a complete marker, stop scanning immediately. The remaining
@@ -168,6 +171,58 @@ the scan consumes it as an operand. The scan checks framing. Operand
 values, register and stack contents, witness reads, and other execution
 requirements are checked only when an instruction executes.
 
+### Routine programs
+
+The authenticated `f6` program begins with a definition table. Its
+schedule occupies all bytes after the table. Every integer in this
+outer encoding uses shortest-form unsigned LEB128 in the uint32 range,
+except the two one-byte counts in each definition. Ordinary instruction
+bodies retain their own wire encoding.
+
+1. Read the number of definitions in 1–255. For each, read an argument
+   count `A`, a result count `R`, a nonzero byte length and exactly that
+   many body bytes. Require `A + R ≤ 15`. Structurally scan each body,
+   including unused definitions and both arms of every `IF`. Any
+   `SUCCESS` marker or `SIGSITE` instruction fails the leaf. Record the
+   greatest number of simultaneously enclosing `REPEAT` instructions
+   in each definition. The ordinary nesting limits apply.
+2. Begin with an empty ordered list of saved results. A schedule token
+   `2 + i` calls zero-based definition `i`, which must exist. Read one
+   argument selector per argument. Selector zero introduces a length
+   in 0–520 and that many literal bytes. For selector `u > 0`, decode
+   `u − 1` using zigzag (`0, 1, 2, 3, …` mean `0, −1, +1, −2, …`).
+   Add the signed delta to the previous distance for this definition and
+   argument position. Require the new distance in 1 through the current
+   result count, with 1 naming the newest result. Save that distance.
+   Literal arguments leave their distance unchanged.
+3. At each call require the enclosing schedule loop depth plus the
+   definition's maximum repeat depth to be at most four. Copy the
+   arguments into `r0` through `r(A−1)`, execute the body, then append
+   copies of `rA` through `r(A+R−1)` in order. All registers, the
+   ordinary stacks, the stream cursor, curve selection and work balance
+   persist across calls. Only the schedule can call routines. Bodies
+   cannot call other bodies, and return addresses take no VM storage.
+4. Token `0` followed by a count in 1–256 repeats the entire remaining
+   nonempty schedule that many times. At most one such token may occur.
+   Each visit starts with the saved results that existed at loop entry.
+   Reset every distance to zero at program entry and at the beginning
+   of each visit. Ordinary VM state persists between visits. The
+   schedule loop exposes its zero-based ordinal to the body. An inner
+   `REPEAT` exposes its own ordinal and restores the enclosing one on
+   exit.
+5. Token `1` is valid only inside the schedule loop. Read one direct
+   backward distance per visit. Validate every distance against the
+   current list, then append a copy of the value indexed by the current
+   visit's distance. A malformed token, argument or selection fails
+   the entire input. The ordinary final stack and stream checks apply.
+
+For physical input witness size `W`, the sum of saved payload lengths
+plus **four bytes per saved result** must never exceed
+`min(4,000,000, 16 × W)`. Rewinding at the start of a visit discards
+that visit's local results. A routine body's length is bounded by its
+enclosing authenticated program and the physical witness limit. Each
+ordinary short `REPEAT` inside it retains its one-byte body length.
+
 ### Instructions
 
 [Constants and witness reads](#constants-and-witness-reads) ·
@@ -191,6 +246,20 @@ bytes unless specified otherwise.
 | `b? 00` | `CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
 | `0?` | `READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
 | `b? 01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
+| `b? 2a` | `LOAD32` | Consume four stream bytes as an unsigned little-endian integer and return its eight-byte word. |
+| `b? 2b` | `LOADCOMPACT` | Consume one shortest-form Bitcoin CompactSize integer from the stream and return its eight-byte word. All uint64 values are allowed. |
+| `b? 2c` | `PACKCOMPACT a` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
+| `b? 2d` | `UNPACK a format` | Decode bytes in the selected format and return an eight-byte word. |
+| `b? 2e` | `PACK a format` | Require an eight-byte value and serialize it in the selected format. |
+
+Format `00` is a minimal little-endian signed-magnitude Script number
+in the signed int64 range. The nine-byte encoding of the minimum is
+`00 00 00 00 00 00 00 80 80`. Formats `01` and `02` are unsigned
+little-endian and unsigned big-endian respectively. For both, `UNPACK`
+accepts zero through eight bytes including padding. `PACK` emits the
+shortest representation, with an empty string for zero. Other format
+bytes fail on execution. These three serialization instructions use
+ordinary byte-string selectors.
 
 #### Control flow
 
@@ -219,7 +288,7 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `b? 15` | `MOVE a` | Return a copy of the value. |
-| `b? 16` | `DEPTH` | Return the number of result-stack entries as a Script number. |
+| `b? 16` | `DEPTH` | Return the number of result-stack entries as an eight-byte word. |
 | `b? 17`, `b? 18` | `PEEK i`, `TAKE i` | Return the result-stack value at numerical depth `i`, with zero at the top. Require `0 ≤ i < DEPTH`. `TAKE` removes the entry. |
 | `b0 19` | `TOALT a` | Push the value on the alternate stack. |
 | `b? 1a` | `FROMALT` | Remove and return the top value of the alternate stack. |
@@ -228,7 +297,7 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `b? 0b` | `SIZE a` | Return the byte length as a Script number. |
+| `b? 0b` | `SIZE a` | Return the byte length as an eight-byte word. |
 | `6?` | `JOIN vector` | Return the concatenated segments. Require at most 520 output bytes. |
 | `3?` | `SLICE flags start length out` | Use bits 0–5 of `flags` as a scalar selector. If bit 6 is set, add the innermost loop ordinal times `length` to `start`. Bit 7 selects byte units when set and bit units otherwise. Extract the unsigned field at `start` with the given `length`, in those units, and return it in `out` big-endian bytes. Require that the range fits the source, `out ≥ 1`, and the field width fits `out`. |
 | `4?` | `JOIN_BITS high low shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
@@ -254,25 +323,21 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 #### Arithmetic and comparisons
 
-`ADD`, `SUB`, `MUL`, `NUMEQUAL`, `LT`, `PEEK` and `TAKE` decode
-integer operands as Bitcoin Script numbers (little-endian signed
-magnitude, with the sign bit in the final byte). Fail if the encoding
-exceeds nine bytes or the decoded value is outside $[-2^{63},2^{63}-1]$.
-Nonminimal encodings and negative zero are accepted. Numeric results
-use the minimal Script number encoding, including the empty string for
-zero. The nine-byte encoding of $-2^{63}$ is `00 00 00 00 00 00 00 80 80`.
-
-For an integer $x$, let `word(x)` be its least nonnegative residue modulo
-$2^{64}$. To return a word $w$, encode $w$ if $w<2^{63}$, or
-$w-2^{64}$ otherwise, as a minimal Script number. The word is an
-intermediate arithmetic value. `JOIN_BITS` reads unsigned big-endian
-fields and `DIGITS` reads bits starting at the most significant bit.
-Both consume the actual register bytes. Comparisons by `LT` and
-`NUMEQUAL` use decoded signed values.
+`ADD`, `SUB`, `MUL`, `NUMEQUAL`, `LT`, `PEEK` and `TAKE` have
+numeric source positions. A named register in such a position must
+contain exactly eight big-endian bytes. Selectors `10–1f` supply the
+numbers 0–15, `20–2f` supply zero and `30` supplies the active loop
+ordinal. Each of these immediate values is zero-extended to a word.
+For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
+hashes consume these eight bytes directly. `LT` interprets its words
+as signed two's-complement values. `MUL` uses the unsigned bit patterns.
 
 Boolean conversion regards the empty string, all-zero strings and
 strings of zero bytes followed by `80` as false. All other strings are
 true. Boolean results are the empty string or the single byte `01`.
+For a numerical nonzero test use `NUMEQUAL` against zero followed by
+`NOT`. For example the word for 128 ends in `80` and its byte-string
+boolean conversion is false.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
@@ -298,10 +363,9 @@ on top.
 
 For example, multiplying the word represented by $-1$ by the word
 represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
-$2$ returns high $1$ (`01`) and low $-2$ (`82`). Either half can
-immediately serve as an operand of `ADD`, `SUB`, or another `MUL`.
-An unsigned field reader sees `82` as 130. The eight-byte big-endian
-encoding of the low word is `ff ff ff ff ff ff ff fe`.
+$2$ returns high `00 00 00 00 00 00 00 01` and low
+`ff ff ff ff ff ff ff fe`. Either half can immediately serve as an
+operand of arithmetic or bit slicing.
 
 #### Hashing and Merkle paths
 
@@ -517,6 +581,9 @@ length `L` of those segments.
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded program bytes)` |
 | `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
 | `TAKE` | `U(value bytes) + i` |
+| `LOAD32` | 1 |
+| `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
+| `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
 | `RIPEMD160` | `1 + B(input bytes) + ceil(B(input bytes)/4)` |
@@ -527,6 +594,13 @@ length `L` of those segments.
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
+
+For a routine program, debit one unit per definition and per executed
+schedule token. Each bound argument and each appended result costs
+`U(value bytes)`. A selection additionally costs one unit per candidate.
+Each reset of all distance predictors costs `U(4 × sum of argument
+counts)`. Body instructions pay their ordinary charges. These rates
+and the result storage bound are draft parameters.
 
 For **CHAIN**, charge the following in addition to its vector and
 dispatch charges. Let `p` be the number of expanded prefix segments,
@@ -668,8 +742,11 @@ by soft fork.
 
 Programs assembled for the earlier operandless `SIGSITE` format must
 be reassembled and signed for the new program commitment.
-An earlier revision assigned `2a` to a standalone index instruction.
-This revision returns `2a` to the `SUCCESS` range in family `b`.
+Earlier drafts used Script numbers for arithmetic inputs and results.
+Recompile affected programs, rebuild their output commitments, and
+regenerate signatures. Format `00` preserves signed-magnitude fields at
+an application boundary. Operation byte `2a`, previously experimental,
+now encodes `LOAD32`. Both leaf identifiers are provisional.
 
 ### Program transport
 
@@ -681,7 +758,7 @@ applies its ordinary instruction and work rules to those program bytes.
 
 ## Verification
 
-The executable Lean specification covers witness framing, TapLeaf
+At revision `e93dc658`, the executable Lean specification covers witness framing, TapLeaf
 authentication, structural scanning, VM execution, and the work meter.
 `CSource.ProgramReceipt.verifier_eq` proves that the source model of
 the handwritten C `rs_verify` agrees with that specification on
@@ -692,7 +769,11 @@ services, and a 32- or 64-bit `size_t`.
 [Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
 [Implementation boundary](lean/README.md#handwritten-rs_verify)
 
-The Lean opcode and layout proofs cover the ordinary instructions,
+The fixed-word arithmetic, marshalling and routine schedule in this
+revision are covered by C/Python differential tests. Extending the
+full source-equivalence proof to this revision is open.
+
+The earlier Lean opcode and layout proofs cover the ordinary instructions,
 control flow, and expanded signature-site indices. Wallet authors
 can also prove acceptance properties about a specific leaf. For
 example, the signed key-hash template requires a matching public key

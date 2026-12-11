@@ -6,7 +6,7 @@
 
 /* Return the two's-complement word for a little-endian signed magnitude.
  * Nine-byte encodings may contain a sign byte but no ninth magnitude byte. */
-static bool word(RsSpan v, uint64_t *out)
+static bool script_number(RsSpan v, uint64_t *out)
 {
     if (v.len > 9 || (v.len == 9 && (v.data[8] & 0x7f))) return false;
     bool negative = v.len && (v.data[v.len - 1] & 0x80);
@@ -31,11 +31,10 @@ static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
     return n;
 }
 
-static bool put_word(Machine *m, unsigned dst, uint64_t bits)
+static bool put_bool(Machine *m, unsigned dst, bool value)
 {
-    uint8_t encoded[9];
-    size_t n = encode_script_number(encoded, bits);
-    return rs_write_value(m, dst, (RsSpan){encoded, n});
+    uint8_t one = 1;
+    return rs_write_value(m, dst, (RsSpan){&one, value ? 1u : 0u});
 }
 
 static uint64_t read_unsigned(RsSpan data, bool little)
@@ -90,7 +89,7 @@ static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
     if (!rs_byte(r, &format) || format > 2) return false;
     if (kind == P_UNPACK) {
         if (format == 0) {
-            if (!word(input, &value)) return false;
+            if (!script_number(input, &value)) return false;
             size = encode_script_number(out, value);
             if (size != input.len || (size && memcmp(out, input.data, size))) return false;
         } else {
@@ -120,19 +119,28 @@ static uint64_t product_high(uint64_t a, uint64_t b)
     return ah * bh + (mid >> 32) + ((al * bh + (uint32_t)mid) >> 32);
 }
 
+static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
+{
+    uint8_t selector;
+    RsSpan bytes;
+    if (!rs_byte(r, &selector) || !rs_source(m, selector, &bytes)) return false;
+    if (selector < RS_REGISTERS && bytes.len != 8) return false;
+    *out = selector >= 0x20 && selector < 0x30 ? 0 : read_unsigned(bytes, false);
+    return true;
+}
+
 static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 {
-    RsSpan a, b;
     uint64_t x, y;
     uint8_t high = 0;
     if (kind == P_MUL && (!rs_byte(r, &high) || high > 15 || !debit(m, 1))) return false;
-    if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !word(a, &x) || !word(b, &y)) return false;
+    if (!numeric_operand(m, r, &x) || !numeric_operand(m, r, &y)) return false;
     switch (kind) {
-    case P_ADD:      return put_word(m, dst, x + y);
-    case P_SUB:      return put_word(m, dst, x - y);
-    case P_NUMEQUAL: return put_word(m, dst, x == y);
-    case P_LT:       return put_word(m, dst, (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
-    case P_MUL:      return put_word(m, high, product_high(x, y)) && put_word(m, dst, x * y);
+    case P_ADD:      return write_word(m, dst, x + y);
+    case P_SUB:      return write_word(m, dst, x - y);
+    case P_NUMEQUAL: return put_bool(m, dst, x == y);
+    case P_LT:       return put_bool(m, dst, (x ^ SIGN_BIT) < (y ^ SIGN_BIT));
+    case P_MUL:      return write_word(m, high, product_high(x, y)) && write_word(m, dst, x * y);
     default:         return false;
     }
 }
@@ -209,7 +217,7 @@ static bool schnorr(Machine *m, Reader *r, unsigned dst)
     if (m->curve.id == 1) price = 2999;
     return debit(m, price) && m->v->schnorr &&
            m->v->schnorr(m->v->user, &m->curve, pk, sig, msg, &valid) &&
-           put_word(m, dst, valid);
+           put_bool(m, dst, valid);
 }
 
 static bool timelock(const RsVerifier *v, unsigned mode, RsSpan param)
@@ -218,7 +226,7 @@ static bool timelock(const RsVerifier *v, unsigned mode, RsSpan param)
     if (param.len > 5) return false;
     if (param.len && (param.data[param.len - 1] & 0x7f) == 0 &&
         (param.len == 1 || !(param.data[param.len - 2] & 0x80))) return false;
-    if (!word(param, &amount) || (amount & SIGN_BIT)) return false;
+    if (!script_number(param, &amount) || (amount & SIGN_BIT)) return false;
     uint32_t s = v->sequence;
     const uint32_t threshold = 500000000;
     switch (mode) {
@@ -258,24 +266,24 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_EQUAL:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b)) return false;
         if (!debit(m, units(a.len > b.len ? a.len : b.len, 8))) return false;
-        return put_word(m, dst, a.len == b.len && (!a.len || !memcmp(a.data, b.data, a.len)));
+        return put_bool(m, dst, a.len == b.len && (!a.len || !memcmp(a.data, b.data, a.len)));
     case P_BOOLAND: case P_BOOLOR:
         if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len, 8))) return false;
         value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
-        return put_word(m, dst, value);
+        return put_bool(m, dst, value);
     case P_TRUTH: case P_NOT: case P_VERIFY:
         if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
         value = truth(a);
         if (kind == P_VERIFY) return value;
-        return put_word(m, dst, kind == P_NOT ? !value : value);
+        return put_bool(m, dst, kind == P_NOT ? !value : value);
     case P_SIZE:
-        return rs_operand(m, r, &a) && put_word(m, dst, a.len);
+        return rs_operand(m, r, &a) && write_word(m, dst, a.len);
     case P_MOVE:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
     case P_DEPTH:
-        return put_word(m, dst, m->main_count);
+        return write_word(m, dst, m->main_count);
     case P_PEEK: case P_TAKE:
-        if (!rs_operand(m, r, &a) || !word(a, &n) || n >= m->main_count) return false;
+        if (!numeric_operand(m, r, &n) || n >= m->main_count) return false;
         return rs_stack_at(m, (size_t)n, kind == P_TAKE, &b) && rs_write_value(m, dst, b);
     case P_TOALT:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_alt_push(m, a);

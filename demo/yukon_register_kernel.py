@@ -10,7 +10,7 @@ from hashlib import sha256
 from compare_fips205 import funding_annex
 from fips205_spend import make_p2mr_transaction
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, byte, emit, static_repeat, zeros
-from register_policy import PolicyOp
+from register_policy import PolicyOp, WordFormat
 from register_vm import (
     register_witness_for_work, Op, STACK_LEAF_VERSION, execute_register, hash_widths,
     policy_const, policy_if, policy_op,
@@ -34,46 +34,38 @@ def register_chain(endpoint=ENDPOINT):
     # 16-byte binary field, 16 zero bytes, 1-byte radix digit, 15 zero bytes.
     address, step, suffix, low, digit = range(5)
     digest, value, part, threshold, below, thresholds = range(5, 11)
-    buffer, high, last = range(11, 14)
+    high, step_byte = 11, 12
     setup = b''.join((
         emit(Op.READ, address, 4), emit(Op.READ, step, 1), emit(Op.READ, suffix, 11),
         emit(Op.READ, low, 16), emit(Op.READ, digit, 1),
-        policy_const(thresholds, b''.join((35 << bit).to_bytes(2, 'little') for bit in reversed(range(8)))),
+        policy_op(PolicyOp.UNPACK, step, step, WordFormat.UNSIGNED_BE),
+        policy_const(thresholds, b''.join((35 << bit).to_bytes(2, 'big') for bit in reversed(range(8)))),
     ))
-    # Since 2^24 = 1 modulo 35, five unsigned little-endian 24-bit limbs
-    # and the last byte give a sum at most 5*(2^24-1)+255. Append a
-    # zero sign byte before arithmetic on each limb.
+    # As 2^24 = 1 modulo 35, the sum of five unsigned LE24 limbs
+    # and the final byte is at most 5*(2^24-1)+255.
     fold_limbs = static_repeat(5,
         emit(Op.SLICE, part, BYTE_UNITS | INDEX_BY_ITERATION | digest, 16, 3, 3),
-        emit(Op.JOIN, part, 2, part, byte(0)),
+        policy_op(PolicyOp.UNPACK, part, part, WordFormat.UNSIGNED_LE),
         policy_op(PolicyOp.ADD, value, value, part))
-    # Fold the sum once more at bit 12: low12 + mid12 + high3 < 8,196.
-    # Script number input is little-endian; SLICE and JOIN_BITS are big-endian.
+    # 2^12 is also 1 modulo 35. Add the low 12, middle 12 and high bits.
     fold_sum = b''.join((
-        emit(Op.JOIN, buffer, 2, value, zeros(4)),
-        emit(Op.SLICE, part, BYTE_UNITS | buffer, 0, 1, 1),
-        emit(Op.SLICE, high, buffer, 12, 4, 1),
-        emit(Op.JOIN, value, 2, part, high),
-        emit(Op.SLICE, part, buffer, 8, 4, 1),
-        emit(Op.SLICE, high, buffer, 20, 4, 1),
-        emit(Op.JOIN_BITS, part, high, part, 4, 1),
-        emit(Op.SLICE, high, buffer, 16, 4, 1),
-        emit(Op.JOIN, part, 2, part, high),
+        emit(Op.SLICE, high, value, 0, 40, 8),
+        emit(Op.SLICE, part, value, 40, 12, 8),
+        emit(Op.SLICE, value, value, 52, 12, 8),
         policy_op(PolicyOp.ADD, value, value, part),
-        emit(Op.SLICE, last, BYTE_UNITS | buffer, 3, 1, 1),
-        policy_op(PolicyOp.ADD, value, value, last),
+        policy_op(PolicyOp.ADD, value, value, high),
     ))
     reduce_sum = static_repeat(8,
-        emit(Op.SLICE, threshold, BYTE_UNITS | INDEX_BY_ITERATION | thresholds, 0, 2, 2),
+        emit(Op.SLICE, threshold, BYTE_UNITS | INDEX_BY_ITERATION | thresholds, 0, 2, 8),
         policy_op(PolicyOp.LT, below, value, threshold),
         policy_if(below, b'', policy_op(PolicyOp.SUB, value, value, threshold)))
     rounds = static_repeat(STEPS,
-        emit(Op.HASH, digest, 32, 8, address, step, suffix, low, zeros(15), byte(0), digit, zeros(15)),
+        emit(Op.SLICE, step_byte, BYTE_UNITS | step, 7, 1, 1),
+        emit(Op.HASH, digest, 32, 8, address, step_byte, suffix, low, zeros(15), byte(0), digit, zeros(15)),
         emit(Op.SLICE, low, BYTE_UNITS | digest, 0, 15, 15),
         emit(Op.SLICE, part, digest, 125, 3, 1),
         emit(Op.JOIN, low, 2, low, part),
-        emit(Op.SLICE, part, BYTE_UNITS | digest, 31, 1, 1),
-        emit(Op.JOIN, value, 2, part, byte(0)),
+        emit(Op.SLICE, value, BYTE_UNITS | digest, 31, 1, 8),
         fold_limbs, fold_sum, reduce_sum,
         emit(Op.JOIN_BITS, digit, zeros(0), value, 8, 1),
         policy_op(PolicyOp.ADD, step, step, byte(1)))

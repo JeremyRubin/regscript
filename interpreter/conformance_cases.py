@@ -60,6 +60,8 @@ class InstructionCases(unittest.TestCase):
         for op, arity in VALUE_ARITY.items():
             for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81")):
                 with self.subTest(op=op, a=a, b=b):
+                    if op in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.NUMEQUAL, PolicyOp.LT):
+                        a, b = word(int.from_bytes(a, "big")), word(int.from_bytes(b, "big"))
                     inputs = (a, b)[:arity]
                     code = policy_const(0, a) + policy_const(1, b)
                     value = value_op(op, inputs, lambda _: None)
@@ -82,22 +84,17 @@ class InstructionCases(unittest.TestCase):
         modulus = 1 << 64
         sign = 1 << 63
 
-        def encoded(bits):
-            bits %= modulus
-            return encode_script_num(bits - modulus if bits >= sign else bits)
-
-        # Read both operands before writing aliased destinations. Check the
-        # 32-bit partial-product carries as well as the nine-byte signed limit.
+        # Read both operands before writing aliased destinations.
         for x, y in ((sign, sign), (sign - 1, 2), (modulus - 1, modulus - 1),
                      (0xffffffff00000001, 0x00000001ffffffff)):
             with self.subTest(x=x, y=y):
-                inputs = policy_const(0, encoded(x)) + policy_const(1, encoded(y))
+                inputs = policy_const(0, word(x)) + policy_const(1, word(y))
                 product = policy_op(PolicyOp.MUL, 0, 1, 0, 1)
-                run_program(inputs + product + expected(1, encoded(x * y >> 64))
-                            + expected(0, encoded(x * y)))
+                run_program(inputs + product + expected(1, word(x * y >> 64))
+                            + expected(0, word(x * y)))
         add = policy_op(PolicyOp.ADD, 0, 0, byte(1))
-        run_program(policy_const(0, encoded(sign - 1)) + add + expected(0, encoded(sign)))
-        run_program(policy_const(0, bytes(8) + b"\x80") + add + expected(0, b"\x01"))
+        run_program(policy_const(0, word(sign - 1)) + add + expected(0, word(sign)))
+        run_program(policy_const(0, word(0)) + add + expected(0, word(1)))
         for invalid in (encode_script_num(sign), encode_script_num(-sign - 1), bytes(10)):
             with self.subTest(invalid=invalid), self.assertRaises(ScriptFailure):
                 run_program(policy_const(0, invalid) + add)

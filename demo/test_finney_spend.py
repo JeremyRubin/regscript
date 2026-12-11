@@ -16,7 +16,8 @@ class FinneySpendTests(unittest.TestCase):
         cls.record = json.loads(VECTOR.read_text())
         cls.tables = PublicTables(bytes.fromhex(cls.record["public_key"]), cls.record["window_bits"])
         cls.code = program(cls.tables)
-        annex = b"\x50" + bytes(cls.record["annex_bytes"] - 1)
+        length = cls.record["annex_bytes"]
+        annex = b"\x50" + bytes(length - 1) if length else None
         cls.tx, cls.digest, cls.signature, cls.stream_items = _signed(
             cls.tables, cls.code, annex, bytes.fromhex(cls.record["signature"]),
         )
@@ -39,10 +40,12 @@ class FinneySpendTests(unittest.TestCase):
                     execute_register(self.code, (bytes(changed),), self.tx.control_block,
                                      sighash_context=self.tx.context, annex=self.tx.context.annex)
 
-    def test_unpadded_spend_is_funded(self):
-        # Removing the annex changes the sighash. Produce a fresh, independently
-        # verified signature and a matching arithmetic trace for that transaction.
-        tx, digest, _, stream_items = _signed(self.tables, self.code, None)
+    def test_annex_binds_the_signature(self):
+        annex = b"\x50\x01"
+        tx, digest, _, stream_items = _signed(self.tables, self.code, annex)
         self.assertNotEqual(digest, self.digest)
-        result = execute_register(self.code, stream_items, tx.control_block, sighash_context=tx.context)
-        self.assertGreater(result.budget_remaining, 0)
+        execute_register(self.code, stream_items, tx.control_block,
+                         sighash_context=tx.context, annex=annex)
+        with self.assertRaises(ScriptFailure):
+            execute_register(self.code, self.stream_items, tx.control_block,
+                             sighash_context=tx.context, annex=annex)

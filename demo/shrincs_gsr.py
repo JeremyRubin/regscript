@@ -101,7 +101,7 @@ def stateful_program(public_key, *, witness_message=False, grind_padding=8):
         static_repeat(8,
             policy_op(PolicyOp.MOVE, STACK_DEST, node),
             emit(Op.READ, STACK_DEST, 16),
-            emit(Op.SLICE, digit, index, 7, 1, 1),
+            emit(Op.SLICE, digit, index, 7, 1, 8),
             policy_op(PolicyOp.TAKE, STACK_DEST, digit),
             emit(Op.SLICE, index, index, 0, 7, 1),
             emit(Op.JOIN_BITS, height, counter, ITERATION, 3, 1),

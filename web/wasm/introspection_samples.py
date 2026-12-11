@@ -51,12 +51,12 @@ READ r4 32
 
 DEDUCT_FEE = f"""\
 # Deduct {FEE:,} sats, enforce a positive remainder and serialize the amount as LE64.
-CONST r7 0x{FEE.to_bytes(2, 'little').hex()}
-LT r6 r7 r1
-VERIFY r6
-SUB r6 r1 r7
-JOIN r6 r6 z8
-SLICE r6 bytes r6 0 8 8
+CONST r7 0x{FEE.to_bytes(8, 'big').hex()}
+BYTEREV r6 r1
+LT r11 r7 r6
+VERIFY r11
+SUB r6 r6 r7
+BYTEREV r6 r6
 """
 
 
@@ -80,19 +80,17 @@ VERIFY_EQUAL r14 r13
 
 TAPBRANCH = f"""\
 # TapBranch sorts its children lexicographically. Compare 4-byte chunks
-# from the front, converting each to a nonnegative Script number.
+# from the front, zero-extending each to a nonnegative big-endian word.
 MOVE r9 z0
 MOVE r10 z0
 REPEAT 7
   IF r9
   ELSE
-    SLICE r11 bytes[i] r7 0 4 5
-    SLICE r12 bytes[i] r8 0 4 5
+    SLICE r11 bytes[i] r7 0 4 8
+    SLICE r12 bytes[i] r8 0 4 8
     EQUAL r13 r11 r12
     IF r13
     ELSE
-      BYTEREV r11 r11
-      BYTEREV r12 r12
       LT r10 r11 r12
       MOVE r9 b1
     END
@@ -107,13 +105,13 @@ END
 """
 
 INCREMENT = """\
-# The counter is an unsigned byte. Reject 255 instead of wrapping to zero.
-JOIN r3 r3 b0
-CONST r12 0xff00
-LT r13 r3 r12
-VERIFY r13
+# The successor of a one-byte counter must still fit in one byte.
+UNPACK r3 r3 ube
 ADD r3 r3 b1
-SLICE r3 bytes r3 0 1 1
+PACK r3 r3 ube
+SIZE r12 r3
+NUMEQUAL r13 r12 b1
+VERIFY r13
 """
 
 P2MR_TXOUT = """\

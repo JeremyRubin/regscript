@@ -2,8 +2,8 @@
 
 from finney384 import P, WIDTH
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat, zeros
-from register_vm import Op, PolicyOp, STACK_DEST, policy_const, policy_op, stack_items
-from script_vm import encode_script_num
+from register_policy import PolicyOp, WordFormat, word
+from register_vm import Op, STACK_DEST, policy_const, policy_op
 
 
 LIMBS = 6
@@ -14,7 +14,7 @@ CARRY_BIAS = 1 << 28
 
 
 def _constant(dst, value):
-    return policy_const(dst, encode_script_num(value))
+    return policy_const(dst, word(value))
 
 
 def _mul(lo, hi, left, right):
@@ -30,24 +30,14 @@ def _sub(dst, left, right):
 
 
 def _be_word(dst, src, offset, size, *, indexed=False):
-    """Decode one through four big-endian bytes as an unsigned numeric operand."""
-    parts = []
-    if indexed:
-        parts.append(emit(Op.SLICE, 14, BYTE_UNITS | INDEX_BY_ITERATION | src, offset, size, size))
-        src, offset = 14, 0
-    for i in reversed(range(offset, offset + size)):
-        parts.append(emit(Op.SLICE, STACK_DEST, BYTE_UNITS | src, i, 1, 1))
-    parts.append(emit(Op.JOIN, dst, 2, stack_items(size), zeros(1)))
-    return b"".join(parts)
+    """Read a big-endian limb, zero-extended to one arithmetic word."""
+    flags = BYTE_UNITS | src | (INDEX_BY_ITERATION if indexed else 0)
+    return emit(Op.SLICE, dst, flags, offset, size, 8)
 
 
 def slope_limbs():
     """Retain six full 64-bit words on the stack with the low word on top."""
-    return _constant(8, RADIX) + static_repeat(
-        LIMBS, emit(Op.SLICE, 14, BYTE_UNITS | INDEX_BY_ITERATION | 6, 0, 8, 8),
-        _be_word(9, 14, 0, 4), _mul(9, 9, 9, 8),
-        _be_word(10, 14, 4, 4), _add(STACK_DEST, 9, 10),
-    )
+    return static_repeat(LIMBS, _be_word(STACK_DEST, 6, 0, 8, indexed=True))
 
 
 def drop_limbs():
@@ -68,6 +58,7 @@ def _difference(positive, negative):
         return b"".join((
             policy_op(PolicyOp.FROMALT, diff), _sub(diff, diff, borrow),
             policy_op(PolicyOp.LT, borrow, diff, zeros(0)),
+            policy_op(PolicyOp.UNPACK, borrow, borrow, WordFormat.UNSIGNED_BE),
             _mul(sign, sign, borrow, radix), _add(dst, diff, sign),
         ))
     return b"".join((
@@ -130,8 +121,10 @@ def _product_words(square, limbs=LIMBS):
         policy_op(PolicyOp.PEEK, x, byte(limbs - 1) if square else last_source),
         _mul(lo, hi, x, y),
         _add(total, lo, a), policy_op(PolicyOp.LT, overflow, total, a),
+        policy_op(PolicyOp.UNPACK, overflow, overflow, WordFormat.UNSIGNED_BE),
         _add(hi, hi, overflow),
         _add(a, total, carry), policy_op(PolicyOp.LT, overflow, a, total),
+        policy_op(PolicyOp.UNPACK, overflow, overflow, WordFormat.UNSIGNED_BE),
         _add(carry, hi, overflow), policy_op(PolicyOp.TOALT, 0, a),
     ))
     # m_i*y_j + a_i + carry <= (2^64-1)^2 + 2*(2^64-1)
@@ -158,7 +151,7 @@ def _verify_columns():
         return b"".join((
             policy_op(PolicyOp.FROMALT, total), _add(total, total, digit),
             _add(total, total, carry), _add(total, total, bias),
-            _mul(total, carry, total, scale), emit(Op.VERIFY_EQUAL, total, zeros(0)),
+            _mul(total, carry, total, scale), emit(Op.VERIFY_EQUAL, total, zeros(8)),
         ))
     # Even with arbitrary 49-byte Q, each correction lies between -5*2^32
     # and (c+3)*2^32 < 2^60, including the signed linear terms.

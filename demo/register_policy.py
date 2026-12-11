@@ -116,25 +116,12 @@ VALUE_ARITY = {
 }
 
 
-def register_number(data: bytes) -> int:
-    """Read a signed 64-bit value encoded as a little-endian Script number."""
-    value = decode_script_num(data, 9, require_minimal=False)
-    if not -_SIGN_BIT <= value < _SIGN_BIT:
-        raise ScriptFailure("register number outside signed 64-bit range")
-    return value
-
-
-def _encoded_word(value: int) -> bytes:
-    word = value % _WORD_MODULUS
-    return encode_script_num(word - _WORD_MODULUS if word >= _SIGN_BIT else word)
-
-
 def multiply_words(left: bytes, right: bytes) -> tuple[bytes, bytes]:
     """Multiply unsigned word patterns and return numerical high and low halves."""
-    a = register_number(left) % _WORD_MODULUS
-    b = register_number(right) % _WORD_MODULUS
+    a = word_value(left)
+    b = word_value(right)
     high, low = divmod(a * b, _WORD_MODULUS)
-    return _encoded_word(high), _encoded_word(low)
+    return word(high), word(low)
 
 
 def hash_work(op: PolicyOp, size: int) -> tuple[int, int]:
@@ -152,7 +139,7 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
         raise ScriptFailure("invalid register policy value operation or arity")
     value = inputs[0]
     if op == PolicyOp.SIZE:
-        return encode_script_num(len(value))
+        return word(len(value))
     if op in _HASH_CALLS:
         calls, blocks = hash_work(op, len(value))
         ripemd_blocks = blocks if op == PolicyOp.RIPEMD160 else int(op == PolicyOp.HASH160)
@@ -166,9 +153,10 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
             return sha256(digest).digest()
         return new_hash("ripemd160", digest).digest()
     if op in _NUMERIC:
-        left = register_number(value)
-        right = register_number(inputs[1])
-        return _encoded_word(_NUMERIC[op](left, right))
+        left = word_value(value, signed=True)
+        right = word_value(inputs[1], signed=True)
+        result = _NUMERIC[op](left, right)
+        return encode_script_num(result) if op in (PolicyOp.LT, PolicyOp.NUMEQUAL) else word(result)
     if op == PolicyOp.EQUAL:
         debit((max(len(value), len(inputs[1])) + 7) // 8)
         return encode_script_num(value == inputs[1])

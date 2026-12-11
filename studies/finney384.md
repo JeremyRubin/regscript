@@ -2,7 +2,7 @@
 
 A 96-byte Schnorr signature on the Finney-384 curve authorizes a P2MR
 self-transfer using a pair of tagged SHA-256 hashes. The signed
-transaction weighs 380,654 WU including its annex. Ten transactions of
+transaction weighs 130,788 WU without an annex. Thirty transactions of
 that size fit in a block. The curve, x-only key encoding and verification
 equation come from the upstream classical signature scheme. This
 experiment changes the hash used by the signer and verifier.
@@ -10,6 +10,30 @@ experiment changes the hash used by the signer and verifier.
 [Upstream Schnorr scheme at the tested revision](https://github.com/Roasbeef/finneycurves/blob/41a059df945280752bc9578a394bfcdfa5e3d534/schnorr.go)
 
 ## Measured spend
+
+The current signer produces an 86,427-byte verifier and a 43,940-byte
+witness stream. It needs no annex. The program reads 64-bit field limbs
+directly with big-endian slices and widens carry predicates before adding
+them to a word. Its 49 affine additions occupy 82,467 bytes, or 95.4%
+of the verifier.
+
+| Current signed self-transfer | Measurement |
+| --- | ---: |
+| Serialized input witness | 130,410 B |
+| Complete transaction | 130,506 B |
+| Transaction weight | 130,788 WU |
+| Dispatched instructions | 147,718 |
+| Work spent / available | 260,394 / 522,296 |
+
+The six-limb verifier previously occupied 117,487 bytes. Its signed vector
+included a 218,801-byte annex selected under an earlier work tariff.
+The bytecode saving is 31,060 bytes. The transaction-weight change also
+reflects the funding tariff and a fresh signature over the new leaf.
+[Transaction generator and replay](../demo/finney_spend.py) ·
+[Budget and signature-binding tests](../demo/test_finney_spend.py) ·
+[Current work accounting](../register-script.md#work-accounting)
+
+### Historical compiler and tariff comparisons
 
 The spends use the same 48-byte x-only key, 96-byte signature format
 and 16-bit lookup windows. The middle two use the same 24-bit field
@@ -33,9 +57,9 @@ field multiplication then reduced it another 39.0%. The work
 allowance used for the six-limb measurement was 571 plus serialized
 input witness bytes. The first three columns use their original framing
 and tariffs. The
-six-limb spend retains its signed annex and uses one stream element. Re-signing the transaction
-without the annex produces a valid Schnorr signature and a matching proof
-that exhausts the input budget. The annex is part of the signature
+historical six-limb spend retained its signed annex and used one stream element. Re-signing the transaction
+without the annex produced a valid Schnorr signature and a matching proof
+that exhausted the input budget at that tariff. The annex is part of the signature
 digest, so the generator signs again after choosing its length. Its
 1,538 spare work units apply to this signature. Annex size and work
 in the table are measurements for these signed transactions.
@@ -154,9 +178,9 @@ the embedded public key and tag digests. It costs 68 work units including
 `SIGHASH_DEFAULT`. Each `HASH` covers a 64-byte tag prefix and the full
 128-byte transcript, for eight SHA-256 compression blocks across the two
 calls. The SHA-384 challenge previously occupied 285,662 program bytes
-and cost 683,823 units. The 49 affine point additions now account for
-112,406 bytes, or 95.7% of the verifier. Each addition takes 2,294
-encoded bytes, down from 6,092. [Carry and instruction experiments](finney-carries.md)
+and cost 683,823 units. In the historical six-limb implementation, the 49 affine point additions accounted for
+112,406 bytes, or 95.7% of the verifier. Each addition took 2,294
+encoded bytes, down from 6,092. The current fixed-word addition takes 1,683 bytes. [Carry and instruction experiments](finney-carries.md)
 
 Eight-bit windows reduce each public table to 256 entries and require
 97 additions. The four-byte arithmetic version exceeded both physical
@@ -172,7 +196,7 @@ From the repository root, run the following command. It reconstructs
 the public tables, program and witness from the compact fixture, then
 checks the wtxid, witness hash and VM counters. Add `--generate` to
 sign from the public fixture secret and calculate the annex again. Add
-`--generate --window-bits 8` to reproduce the eight-bit comparison.
+`--generate --window-bits 8` to measure eight-bit windows with the current compiler and tariff.
 
 ```sh
 python3 -B demo/finney_spend.py

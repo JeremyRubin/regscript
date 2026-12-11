@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 
 from fips205_spend import make_p2mr_transaction
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, emit, static_repeat, zeros
+from register_policy import WordFormat
 from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, execute_register, policy_if, policy_op
 from script_vm import ScriptFailure
 
@@ -22,18 +23,11 @@ def slice_bytes(dst, src, offset, length):
     return emit(Op.SLICE, dst, BYTE_UNITS | src, offset, length, length)
 
 
-def unsigned_number(dst, src, size):
-    # Reverse a BE field and clear the sign bit for positive ScriptNum arithmetic.
-    if size == 1:
-        return emit(Op.JOIN, dst, 2, src, zeros(1))
-    return policy_op(PolicyOp.BYTEREV, dst, src) + emit(Op.JOIN, dst, 2, dst, zeros(1))
-
-
 def partial_product(left, right, width, use_mul):
     if use_mul:
         return policy_op(PolicyOp.MUL, PRODUCT, TEMP, left, right)
     # right holds wire bytes here. Horner evaluation visits bits MSB first.
-    return policy_op(PolicyOp.MOVE, PRODUCT, zeros(0)) + static_repeat(
+    return policy_op(PolicyOp.MOVE, PRODUCT, zeros(8)) + static_repeat(
         8 * width,
         policy_op(PolicyOp.ADD, PRODUCT, PRODUCT, PRODUCT),
         emit(Op.SLICE, BIT, INDEX_BY_ITERATION | right, 0, 1, 1),
@@ -48,11 +42,11 @@ def compile_product(width, use_mul):
         raise ValueError("expected 1- or 3-byte limbs")
     code = bytearray(emit(Op.READ, LEFT, 3) + emit(Op.READ, RIGHT, 3) + emit(Op.READ, CLAIM, 6))
     if width == 3:
-        code += unsigned_number(LEFT, LEFT, width)
+        code += policy_op(PolicyOp.UNPACK, LEFT, LEFT, WordFormat.UNSIGNED_BE)
         if use_mul:
-            code += unsigned_number(RIGHT, RIGHT, width)
+            code += policy_op(PolicyOp.UNPACK, RIGHT, RIGHT, WordFormat.UNSIGNED_BE)
         code += partial_product(LEFT, RIGHT, width, use_mul)
-        code += unsigned_number(EXPECTED, CLAIM, 6)
+        code += policy_op(PolicyOp.UNPACK, EXPECTED, CLAIM, WordFormat.UNSIGNED_BE)
         code += policy_op(PolicyOp.NUMEQUAL, BIT, PRODUCT, EXPECTED)
         code += policy_op(PolicyOp.VERIFY, 0, BIT)
         return bytes(code)
@@ -63,20 +57,19 @@ def compile_product(width, use_mul):
     for index in range(count):
         left, right = index, count + index
         code += slice_bytes(left, LEFT, count - 1 - index, 1)
-        code += unsigned_number(left, left, 1)
+        code += policy_op(PolicyOp.UNPACK, left, left, WordFormat.UNSIGNED_BE)
         code += slice_bytes(right, RIGHT, count - 1 - index, 1)
         if use_mul:
-            code += unsigned_number(right, right, 1)
-    code += policy_op(PolicyOp.MOVE, ACC, zeros(0))
+            code += policy_op(PolicyOp.UNPACK, right, right, WordFormat.UNSIGNED_BE)
+    code += policy_op(PolicyOp.MOVE, ACC, zeros(8))
     for column in range(2 * count):
         for left in range(count):
             right = column - left
             if 0 <= right < count:
                 code += partial_product(left, count + right, width, use_mul)
                 code += policy_op(PolicyOp.ADD, ACC, ACC, PRODUCT)
-        code += emit(Op.JOIN, TEMP, 2, ACC, zeros(3))
-        code += slice_bytes(BIT, TEMP, 0, 1)
-        code += slice_bytes(ACC, TEMP, 1, 2)
+        code += slice_bytes(BIT, ACC, 7, 1)
+        code += emit(Op.SLICE, ACC, BYTE_UNITS | ACC, 0, 7, 8)
         code += slice_bytes(EXPECTED, CLAIM, 5 - column, 1)
         code += emit(Op.VERIFY_EQUAL, BIT, EXPECTED)
     return bytes(code)

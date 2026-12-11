@@ -44,7 +44,7 @@ class LayeredRingTest(TestCase):
         self.assertEqual(result, {key: record[key] for key in result})
         measured = result["measurements"]
         self.assertEqual((measured["program_bytes"], measured["signature_bytes"], measured["witness_bytes"],
-                          measured["consumed_work"], measured["remaining_work"]), (589, 2526, 3156, 3133, 10147))
+                          measured["consumed_work"], measured["remaining_work"]), (590, 2526, 3157, 3262, 10022))
         # The terminal hint, challenge randomizer and both upper openings are independently bound.
         for offset in (20, 0, 966, 1754):
             with self.subTest(offset=offset):
@@ -60,8 +60,8 @@ class LayeredRingTest(TestCase):
         self.assertEqual(result, {key: record[key] for key in result})
 
     def test_annex_free_profiles_fund_all_routes(self):
-        for name, fixed_work, witness_size in (("bip", 3114, 3156), ("radix16", 3747, 3764),
-                                               ("two-layer", 3263, 3263)):
+        for name, fixed_work, witness_size in (("bip", 3242, 3157), ("radix16", 3858, 3760),
+                                               ("two-layer", 3374, 3259)):
             with self.subTest(profile=name):
                 tree, vector, _ = PROFILES[name]
                 record = load_vector(vector)

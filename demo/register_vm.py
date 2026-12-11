@@ -11,7 +11,7 @@ from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
 from register_policy import (
-    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word, register_number,
+    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
 )
 from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
@@ -433,10 +433,17 @@ class _Machine:
         else:
             self.registers[dst] = result
 
+    def numeric_source(self, selector, iteration):
+        value = self.raw(selector, iteration)
+        return word(int.from_bytes(value, "big")) if selector >= 0x10 else value
+
     def policy_value(self, kind, dst, reader, iteration):
         """Effect-only instructions return None; value instructions write dst."""
         def operand():
             return self.raw(reader.byte(), iteration)
+
+        def numeric_operand():
+            return self.numeric_source(reader.byte(), iteration)
 
         if kind == PolicyOp.LOAD32:
             self.debit(1)
@@ -456,7 +463,8 @@ class _Machine:
             return result
 
         if kind in VALUE_ARITY:
-            inputs = [operand() for _ in range(VALUE_ARITY[kind])]
+            take = numeric_operand if kind in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.LT, PolicyOp.NUMEQUAL) else operand
+            inputs = [take() for _ in range(VALUE_ARITY[kind])]
             result = value_op(kind, inputs, self.debit)
             calls, blocks = hash_work(kind, len(inputs[0]))
             self.calls += calls
@@ -490,7 +498,7 @@ class _Machine:
             if high_dst > STACK_DEST:
                 raise ScriptFailure("invalid multiply destination")
             self.debit(1)
-            high, low = multiply_words(operand(), operand())
+            high, low = multiply_words(numeric_operand(), numeric_operand())
             self.write(high_dst, high)
             return low
         if kind == PolicyOp.CONST:
@@ -508,9 +516,9 @@ class _Machine:
             self.debit(_units(len(value), 8))
             return value
         if kind == PolicyOp.DEPTH:
-            return encode_script_num(len(self.stack))
+            return word(len(self.stack))
         if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
-            index = register_number(operand())
+            index = word_value(numeric_operand())
             if not 0 <= index < len(self.stack):
                 raise ScriptFailure("register stack index out of range")
             value = self.stack[-1 - index]

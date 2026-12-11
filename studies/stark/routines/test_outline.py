@@ -5,6 +5,7 @@ import unittest
 
 from .outline import Calls, P, PRIME, PRIME_BYTES, emit_region, outline
 from .reference import evaluate
+from register_policy import word
 from stwo import Step, Value, encode_script_num, policy_const
 
 
@@ -44,7 +45,7 @@ class OutlineTest(unittest.TestCase):
         for values in cases:
             with self.subTest(values=values):
                 builder = Calls()
-                builder.call(policy_const(PRIME, PRIME_BYTES), (), ())
+                builder.call(policy_const(PRIME, word(P)), (), ())
                 emit_region(builder, [*reads, *scheduled], outputs)
                 products = [values[a] * values[b] for a, b in pairs]
                 checks = []

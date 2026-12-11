@@ -12,11 +12,11 @@
 
 ## Abstract
 
-This document specifies a 589-byte P2MR Register Script that verifies a
+This document specifies a 590-byte P2MR Register Script that verifies a
 2,526-byte layered-ring hash-based signature. A transaction challenge
 selects a route through one of `2^33` bottom keys. Two Winternitz
 layers authenticate the selected ring root. At depth one, the
-3,156-byte witness funds every valid route without an annex.
+3,157-byte witness funds every valid route without an annex.
 [Register Script](register-script.md)
 
 ## Copyright
@@ -208,31 +208,31 @@ require `child = Q`. Verification only tests the supplied counters.
 Place this exact program at depth 0 through 128 in the P2MR tree.
 Replace the four placeholders below with the corresponding raw 16-byte
 values. Their zero-based starting offsets are 19 for `<ring_seed>`
-(`S`), 169 for `<ring_domain>` (`B`), 461 for `<upper_seed>`
-(`U`) and 573 for `<upper_root>` (`Q`). Decode the other lines
+(`S`), 165 for `<ring_domain>` (`B`), 462 for `<upper_seed>`
+(`U`) and 574 for `<upper_root>` (`Q`). Decode the other lines
 as hexadecimal in order. The provisional Register Script version is
 `e8` and its TapLeaf hash is
-`TaggedHash("TapLeaf", e8 || fd4d02 || program)`, where `fd4d02`
-is the CompactSize encoding of 589. [Register entry and exit](register-script.md#entry-and-exit)
+`TaggedHash("TapLeaf", e8 || fd4e02 || program)`, where `fd4e02`
+is the CompactSize encoding of 590. [Register entry and exit](register-script.md#entry-and-exit)
 
 ```text
 b100204c52382f6368616c6c656e67652f7631
 <ring_seed>
-02100304d400102004010203043200180401c2103200002004b50004cc28ba0c
-b2070205b0130231002021053600410801370049060144070608024a06070802
-33004f300650040bbc15305004054f0c30080250110c36407b0501b6040630bf
-17066c019150081238cc000404ab080001bb051c0b4f080b08056d0188620198
-b01901b00010
+02100304d400102004010203043200002004b22d0201b50008000000000cba28
+ccb2070205b01302310020210536004108013700490601440706080833004f30
+0650040bbc15305004054f0c30080250110c36407b0508b6040630bf17066c01
+9150081238cc000404ab080008bb051c0b4f080b08056d0188620198b01901b0
+0010
 <ring_domain>
-600200010502b10002fd3f3705080101c710b5040510b7070501b01307b20058
-25144a2897102e215f02be047c09f812f025e30bc6178c2f1b1f363e6f3ce138
-c5318d231d073a0e741ce838d331a9235507aa0e541da83a5335a92a5515aa2a
-5715ae2a5f15be2a7f15fe2aff15fe2bff17fe2fff1f01000b103e8d000101eb
-0b0e040f031100051b10041200050b502b6c3743000101b7071007eb0b10040f
-04130030050c103ecd01010136c2000202b014072424b5050506b8070510b014
-080400b5040501ec0c0e040f04130030051b1006140030050c0bb9040506b807
-0901b014080004b9050901ec0c0e040f04130030091b1006140030050b0cb706
-050ab01307600215007b00040e2f0bb11ab00010
+600200010502b52d0501b100080000000000003ffdb7070501b01307b82e0500
+b200581425284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c
+6f38e131c5238d071d0e3a1c7438e831d323a907550eaa1d543aa835532aa915
+552aaa15572aae155f2abe157f2afe15ff2bfe17ff2ffe1fff00010b103e8d00
+0101eb0b0e040f031100081b10041200080b502b733743000101b70307eb0b10
+040f04130030080c103ecd01010136c2000208b014072828b5050506b7070510
+b014070400b5040501b82e0500ec0c0e040f04130030081b1006140030080c0b
+b9040506b7070901b014070004b9050901b92e0900ec0c0e040f04130030091b
+1006140030080b0cc504600215007b00040e2f0bb11ab00010
 <upper_seed>
 50015a3201171103310100170563051e00302301640314030205041610041304
 0b059606000420a7060002c7ff020140501f0f38c60001010910ef09080f0f02
@@ -256,8 +256,8 @@ repeated field, elements appear in the order specified above.
 | | **Total** | **2,526** |
 
 The first witness item contains the complete 2,526-byte signature.
-The depth-one witness without an annex occupies 3,156 bytes, comprising
-one count byte, 2,529 serialized stream bytes, 592 serialized program
+The depth-one witness without an annex occupies 3,157 bytes, comprising
+one count byte, 2,529 serialized stream bytes, 593 serialized program
 bytes and 34 serialized control-block bytes. The signer must fix any
 optional annex before signing because the transaction digest covers it.
 
@@ -268,8 +268,8 @@ For the listed program, let `W` count heights at which an index addition
 or subtraction wraps modulo `m`, and let `Z` count ring parents at
 index zero. A wrap executes one extra instruction. The empty
 `SN(0)` saves one SHA-256 compression block in the parent hash.
-Accepted executions cost `3,114 + W − Z ≤ 3,158` work units.
-The depth-one witness funds 3,727 units, leaving at least 569.
+Accepted executions cost `3,242 + W − Z ≤ 3,286` work units.
+The depth-one witness funds 13,284 units, leaving at least 9,998.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale
@@ -325,30 +325,29 @@ ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bip
 
 ## Verification
 
-The Register Script equivalence theorem applies to execution of the
-589-byte RING program. Lean checks the published spend's acceptance
-and work receipt. The application tests check the ring offsets,
-compiled template, and signed witness, and exercise rejection of
-altered openings. The ring and Winternitz security arguments are
-separate from these implementation checks.
+The application tests check the ring offsets, compiled template,
+signed witness and work receipt, and exercise rejection of altered
+openings. The Lean equivalence and spend replay cover the earlier
+Register Script revision. The fixed-word compiler and verifier have
+executable vectors for the revised ISA.
 [Interpreter theorem](register-script.md#verification) ·
 [Lean spend replay](lean/check_spends.py) · [RING tests](demo/test_layered_ring.py)
 
 ## Test Vector and Reference Implementation
 
 The signed depth-one vector uses ring seed
-`3dd33a8f0cc5857307d61f905d120b6a`, upper seed
-`ddf2ad956e10ff7e39beec204fa39bc2` and upper root
-`4fa32106109a8f81561f5997e80ffab2`. Its TapLeaf hash is
-`08a3ba490363d761600f6c1be5ea31736275cba20274976e40742301746b8529`.
+`a237a359d0dbfadd99b7f3cd6e8def67`, upper seed
+`6a4baf3152878f872733bf862a1c7a47` and upper root
+`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is
+`d5e62452f00b585aeca22e932b9467ca2ab29d8886d9f2403ed6481344abb1b6`.
 The transaction digest is
-`78c29bf8d8655124e0b8d1478156d4630ed3b16c794b94319a1e5648495c98bb`.
-Ring counter 333,686 selects position 1,710,342,250 and top index
-13,912. Its terminal index is 9,523 and the recovered ring root is
-`7ffd8777ca743a841e5656ccaf6a236d`. The upper counters are 466
-and 3,174. The route wraps 19 times and has no zero-index parent.
-Verification costs 3,133 units. The wtxid is
-`3affd69d9dfa17231d388579f926b8039d32ad9139a577a48fe7f073f5d13fa7`.
+`796ede5d19b565428a1d888620dc8eb5957a3a7da84d9aeef77b488a10545afa`.
+Ring counter 426,495 selects position 2,231,290,909 and top index
+5,455. Its terminal index is 950 and the recovered ring root is
+`64ffce65378a1bd49f6238abfb565137`. The upper counters are 4,973
+and 12,951. The route wraps 20 times and has no zero-index parent.
+Verification costs 3,262 units. The wtxid is
+`5160fbb1b83eee485a3e4fc99c86cc337ed15ddae653de9790385f060d37f3a2`.
 
 Run `python3 demo/layered_ring.py --profile bip` from
 the repository root to replay the signed spend. Add `--generate` to

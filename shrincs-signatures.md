@@ -82,7 +82,7 @@ b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
 041d200406000d08680201080a02bc0001161d1005080c0d280a9d0d000420ae
 0d0001ceff01f0bc0001106903080c27501f0f3ecd0001010b10ef0b0e0f6f02
 0930bc0001111b1004080c2c9fbc000112ba00011f500721bf150b0f103e0707
-0101bf180e3707000701450a3003011b1007010527070c2c81cb02
+0108bf180e3707000701450a3003011b1007010527070c2c81cb02
 ```
 
 **Stateless program F (231 bytes)**
@@ -177,20 +177,19 @@ enforced.
 
 ## Verification
 
-The Register Script equivalence theorem applies to both published
-leaf templates. Lean checks acceptance and work accounting for the
-two signed spends. The application tests check the specified byte
-templates and exercise leaf-proof and transaction binding for those
-spends. The underlying SHRINCS security proof and the wallet's
-stateful position management are separate obligations.
-[Interpreter theorem](register-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) · [Two-leaf tests](demo/test_shrincs_spend.py)
+The reference signer verifies each signature before the generator records
+the signed leaf's work. The application tests reproduce both byte templates
+and exercise leaf-proof and transaction binding for the same P2MR output.
+The interpreter documentation states the scope of the Lean model. The
+underlying SHRINCS security proof and the wallet's stateful position
+management are separate obligations. [Interpreter verification](register-script.md#verification) ·
+[Two-leaf tests](demo/test_shrincs_spend.py)
 
 ## Reference Implementation and Test Vectors
 
 The signed vectors spend the same 100,000-satoshi P2MR prevout and pay
 90,000 satoshis back to the same scriptPubKey,
-`522003ad24cb09713df7dff9c3b48c50555934892b5ffb5ac785c0db5677bb020930`.
+`52206e0e543a8faa45f5111bf71554b7cf63532c5c0af01f4210915c478ae64b08e3`.
 They include the public key, unsigned transaction, programs, complete
 proofs, digests and signatures. They are alternative spends of this
 prevout. Their signing key derives from the published SHRINCS-GSR
@@ -202,8 +201,8 @@ the upstream signer's optional 16 bytes of all-zero randomness.
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Work used | Work bound | Work available |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 224 | 660 | 923 | 1,301 | 891 | 896 | 4,348 |
-| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,416 | 5,567 | 24,844 |
+| Stateful | 224 | 660 | 923 | 1,301 | 892 | 896 | 4,348 |
+| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,478 | 5,567 | 24,844 |
 
 Both transactions omit the annex. The available work is `656 + 4W`,
 where `W` is the serialized input witness length. On the stateful path

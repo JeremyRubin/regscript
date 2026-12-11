@@ -44,7 +44,7 @@ def threshold_2_of_3(public_keys):
     return b"".join((
         LOAD_SECP256K1,
         emit(Op.SIGHASH, digest, 0),
-        policy_const(total, b""),
+        policy_op(PolicyOp.MOVE, total, zeros(8)),
         *(policy_const(STACK_DEST, public) for public in reversed(public_keys)),
         static_repeat(3,
             policy_op(PolicyOp.TAKE, key, byte(0)),

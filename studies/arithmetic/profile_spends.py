@@ -18,7 +18,7 @@ DEMO = Path(__file__).resolve().parents[2] / "demo"
 sys.path.insert(0, str(DEMO))
 
 import register_vm as vm
-from register_policy import PolicyOp, register_number
+from register_policy import PolicyOp, word_value
 
 
 ARITHMETIC = (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.LT, PolicyOp.NUMEQUAL, PolicyOp.MUL)
@@ -54,17 +54,17 @@ def profile(command, labels):
             return super().run(code, *args, **kwargs)
 
         def sample(self, data):
-            value = register_number(data)
+            value = word_value(data, signed=True)
             self.low = value if self.low is None else min(self.low, value)
             self.high = value if self.high is None else max(self.high, value)
             self.word_bytes = max(self.word_bytes, len(data))
 
-        def raw(self, selector, iteration):
-            data = super().raw(selector, iteration)
+        def numeric_source(self, selector, iteration):
+            data = super().numeric_source(selector, iteration)
             if self.operation in ARITHMETIC:
                 self.sample(data)
             elif self.operation in INDICES:
-                self.index_max = max(self.index_max, register_number(data))
+                self.index_max = max(self.index_max, word_value(data))
             return data
 
         def write(self, destination, result):
@@ -77,7 +77,7 @@ def profile(command, labels):
             self.operation = kind
             self.counts[kind] += 1
             result = super().policy_value(kind, *args)
-            if kind in ARITHMETIC:
+            if kind in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.MUL):
                 self.sample(result)
             self.operation = None
             return result

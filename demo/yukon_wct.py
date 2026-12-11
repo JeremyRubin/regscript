@@ -163,7 +163,7 @@ def sign(key, seed, message):
 def checksum_chain(digits, state, value, address):
     """Enforce the admissible codeword and advance lane four to its endpoint."""
     return b"".join((
-        emit(Op.SUM_ABS, value, digits, 31, 1),
+        emit(Op.SUM_ABS, value, digits, 31, 8),
         policy_op(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
         emit(Op.READ, state, N),
         emit(Op.CHAIN, STACK_DEST, state, value, 31, hash_widths(1, N), 2, address, byte(4))))

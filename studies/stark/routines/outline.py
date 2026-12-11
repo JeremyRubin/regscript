@@ -2,10 +2,12 @@
 from itertools import groupby
 
 from .compiler import Calls, share_results
+from .field_words import call_operands, lower
+from register_policy import word
 from query_loop import match_queries, query_blocks
 from stwo import (
     AUX, CACHED_PAGE, EMPTY, P, PRIME, STACK, STACK_LIMIT, TMP, PolicyOp, Step,
-    encode_script_num, lift, lower, optimize, policy_const, policy_op,
+    encode_script_num, lift, optimize, policy_const, policy_op,
 )
 
 
@@ -62,7 +64,7 @@ def field_routine(steps, outputs):
         depth = len(saved) - 1 - saved[value]
         selector = 0x10 + depth
         if depth > 15:
-            code.extend(policy_const(TMP, encode_script_num(depth)))
+            code.extend(policy_const(TMP, word(depth)))
             selector = TMP
         code.extend(policy_op(PolicyOp.PEEK, reg, selector))
 
@@ -129,7 +131,7 @@ def emit_region(builder, steps, exports=()):
         if outlined:
             for _, step in group:
                 body, = step.param
-                builder.call(body, step.inputs, step.outputs)
+                builder.call(body, call_operands(step, step.inputs), step.outputs)
         else:
             span = list(group)
             end = span[-1][0]
@@ -145,7 +147,7 @@ def compile_program(profile):
     columns = {slot: tuple(aliases.get(v, v) for v in values) for slot, values in columns.items()}
     body, _ = outline(body, ())
     builder = Calls()
-    builder.call(policy_const(PRIME, PRIME_BYTES), (), ())
+    builder.call(policy_const(PRIME, word(P)), (), ())
     emit_region(builder, prefix, (v for values in columns.values() for v in values))
     builder.repeat(len(queries), columns)
     emit_region(builder, body)

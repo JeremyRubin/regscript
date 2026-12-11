@@ -9,7 +9,7 @@ const decode = hex => disassemble(Buffer.from(hex, "hex"));
 test("published signature programs round-trip through named assembly", async () => {
     const vectors = [
         ["fips205_scalar_199_spend", null, 199],
-        ["layered_ring_spend", null, 589],
+        ["layered_ring_spend", null, 590],
         ["compact_wots_spends", "5", 93],
         ["wct_compact_radix128_spend", null, 219],
         ["shrincs_spend", "stateful", 224],

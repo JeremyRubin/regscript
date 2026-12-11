@@ -8,7 +8,9 @@ import sys
 
 STUDY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(STUDY))
-from stwo import AUX, P, PRIME, lift, lower, optimize, slice_bytes
+from stwo import AUX, P, PRIME, lift, optimize, slice_bytes
+from routines.field_words import call_operands, lower
+from register_policy import word
 from query_loop import match_queries, query_blocks
 from replay import upstream_fixture
 from register_vm import MAX_ITEM, STACK_DEST, PolicyOp, policy_const, policy_op
@@ -67,6 +69,8 @@ class Calls:
 
     def literal_column(self, step):
         values = step.param
+        if step.outputs[0].kind == "num":
+            values = tuple(word(int.from_bytes(value, "little")) for value in values)
         width = len(values[0])
         if 0 < width <= 255 and width * len(values) <= MAX_ITEM and all(len(v) == width for v in values):
             # Put the table in the call's literal operand so distinct tables
@@ -74,7 +78,7 @@ class Calls:
             code = slice_bytes(1, 0, 0, width, indexed=True)
             self.call(code, (b"".join(values),), step.outputs)
         else:
-            self.call(lower(step, [], [0]), (), step.outputs)
+            self.call(lower(replace(step, param=values), [], [0]), (), step.outputs)
 
     def steps(self, steps, exports=()):
         uses = Counter(value for step in steps for value in step.inputs)
@@ -105,6 +109,7 @@ class Calls:
                 if end > AUX:
                     raise ValueError("routine arguments or results overlap scratch registers")
                 code = lower(step, list(range(arity)), list(range(arity, end)))
+            inputs = call_operands(step, inputs)
             if step.op in ("add", "sub", "mul") and i < len(steps):
                 reduction = steps[i]
                 result, = step.outputs
@@ -178,7 +183,7 @@ def compile_program(profile):
                for slot, values in columns.items()}
     body, _ = share_results(body)
     builder = Calls()
-    builder.call(policy_const(PRIME, encode_script_num(P)), (), ())
+    builder.call(policy_const(PRIME, word(P)), (), ())
     builder.steps(prefix, (value for values in columns.values() for value in set(values)))
     builder.repeat(len(queries), columns)
     builder.steps(body)
