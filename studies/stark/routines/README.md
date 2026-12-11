@@ -70,6 +70,12 @@ outputs. The spend comparisons above use the implemented P2MR
 grammar and include its full envelope.
 [RegScript compiler](compiler.py) · [GSR macro extraction](../transport/README.md#reproduce)
 
+A reconstruction of Moik's stage 4h gives 16,480 codec bytes for
+these routines and 15,687 for GSR with its original function macros.
+Moik reports 15,374 for that GSR input. His published RegScript row
+uses the earlier wide-loop compiler.
+[Reconstruction, controls and wire assumptions](../ladder/README.md)
+
 ## Study leaf format
 
 The study uses private leaf version `f6` and a depth-zero control byte
