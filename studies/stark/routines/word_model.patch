@@ -1,0 +1,136 @@
+--- a/word_compiler.py
++++ b/word_compiler.py
+@@ -11 +11,5 @@
+-from stwo import AUX, P, PRIME, lift, lower, optimize, slice_bytes
++from stwo import (
++    AUX, P, PRIME, TMP, Op, emit, lift, lower as byte_lower, optimize, policy_if,
++    slice_bits, slice_bytes, unsigned_le,
++)
++from word_vm import FROM_LE, LOAD_LE, PACK, word
+@@ -14,0 +19 @@
++from register_policy import register_number
+@@ -15,0 +21,43 @@
++
++
++fused_read = False
++
++
++def lower(step, args, dsts):
++    op = step.op
++    dst = dsts[0] if dsts else None
++    a = args[0] if args else None
++    if op == "read_num":
++        read = (policy_op(LOAD_LE, dst, 4) if fused_read else
++                emit(Op.READ, dst, 4) + policy_op(FROM_LE, dst, dst))
++        return read + policy_op(PolicyOp.LT, TMP, dst, PRIME) + policy_op(PolicyOp.VERIFY, 0, TMP)
++    if op == "uint_le":
++        return policy_op(FROM_LE, dst, a)
++    if op in ("hash_field", "unsigned_bytes"):
++        return policy_op(PACK, dst, a, int(op == "unsigned_bytes"))
++    if op == "bit_window":
++        return policy_op(PolicyOp.MOVE, dst, a)
++    if op == "bit":
++        return slice_bits(dst, a, 63 - step.param, 1, 8)
++    if op == "low_bits":
++        return slice_bits(dst, a, 64 - step.param, step.param, 8)
++    if op == "mod":
++        value, modulus = step.inputs
++        m = unsigned_le(modulus.literal)
++        limit = value.limit if value.literal is None else unsigned_le(value.literal)
++        copy = b"" if a == dst else policy_op(PolicyOp.MOVE, dst, a)
++        if limit < m:
++            return copy
++        if m != P:
++            if m <= 0 or m.bit_count() != 1:
++                raise ValueError("expected a power-of-two modulus")
++            bits = m.bit_length() - 1
++            return slice_bits(dst, a, 64 - bits, bits, 8)
++        if limit >= 1 << 62:
++            raise ValueError("M31 fold exceeds proven range")
++        if limit >= 2 * P:
++            copy = (slice_bits(TMP, a, 2, 31, 8) + policy_op(PolicyOp.AND, dst, a, PRIME)
++                    + policy_op(PolicyOp.ADD, dst, dst, TMP))
++        return (copy + policy_op(PolicyOp.LT, AUX, dst, PRIME)
++                + policy_if(AUX, b"", policy_op(PolicyOp.SUB, dst, dst, PRIME)))
++    return byte_lower(step, args, dsts)
+@@ -115,0 +164,3 @@
++            if step.op in ("add", "sub", "mul", "mod", "num_equal", "ge", "le", "not",
++                           "subtract_if_ge", "verify"):
++                inputs = tuple(word(register_number(v.literal)) if v.literal is not None else v for v in inputs)
+@@ -181 +232 @@
+-    builder.call(policy_const(PRIME, encode_script_num(P)), (), ())
++    builder.call(policy_const(PRIME, word(P)), (), ())
+--- a/word_vm.py
++++ b/word_vm.py
+@@ -103,0 +104,22 @@
++LOAD_LE, FROM_LE, PACK = 0x2a, 0x2b, 0x2c
++
++
++def word(value):
++    return (value & ((1 << 64) - 1)).to_bytes(8, "big")
++
++
++def integer(value, *, signed=False):
++    if len(value) != 8:
++        raise ScriptFailure("expected an eight-byte word")
++    return int.from_bytes(value, "big", signed=signed)
++
++
++def pack_word(value, mode):
++    if mode == 0:
++        return encode_script_num(integer(value, signed=True))
++    if mode == 1:
++        n = integer(value)
++        return n.to_bytes((n.bit_length() + 7) // 8, "little")
++    raise ScriptFailure("unknown packing mode")
++
++
+@@ -104,0 +127 @@
++    LOAD_LE: 1, FROM_LE: 1, PACK: 2,
+@@ -409,0 +433,40 @@
++        if kind == LOAD_LE:
++            width = reader.byte()
++            if not 1 <= width <= 8:
++                raise ScriptFailure("invalid unsigned field width")
++            return word(int.from_bytes(self.next_item(width), "little"))
++        if kind == FROM_LE:
++            data = operand()
++            if len(data) > 8:
++                raise ScriptFailure("unsigned field exceeds a word")
++            return word(int.from_bytes(data, "little"))
++        if kind == PACK:
++            return pack_word(operand(), reader.byte())
++        if kind == PolicyOp.MUL:
++            hi = reader.byte()
++            if hi > STACK_DEST:
++                raise ScriptFailure("invalid multiply destination")
++            product = integer(operand()) * integer(operand())
++            self.write(hi, word(product >> 64))
++            return word(product)
++        if kind == PolicyOp.LT:
++            return word(integer(operand(), signed=True) < integer(operand(), signed=True))
++        if kind in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.NUMEQUAL):
++            left, right = integer(operand()), integer(operand())
++            if kind == PolicyOp.ADD:
++                return word(left + right)
++            if kind == PolicyOp.SUB:
++                return word(left - right)
++            return word(left == right)
++        if kind == PolicyOp.EQUAL:
++            return word(operand() == operand())
++        if kind == PolicyOp.TRUTH:
++            return word(integer(operand()) != 0)
++        if kind == PolicyOp.NOT:
++            return word(integer(operand()) == 0)
++        if kind == PolicyOp.VERIFY:
++            if dst or not integer(operand()):
++                raise ScriptFailure("word VERIFY failed")
++            return None
++        if kind not in (PolicyOp.AND, PolicyOp.BYTEREV, PolicyOp.CONST, PolicyOp.MOVE):
++            raise ScriptFailure("operation outside the Stwo word model")
+@@ -580 +643 @@
+-                    if condition not in (b"", b"\x01"):
++                    if condition not in (word(0), word(1)):
+@@ -583 +646 @@
+-                    branch = yes if condition else no
++                    branch = yes if integer(condition) else no
