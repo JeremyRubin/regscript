@@ -215,7 +215,17 @@ int main(int argc, char** argv)
         std::cout << "]";
 #ifdef RS_BENCH_GSR_P2MR
         if (i == names.size() - 1) {
-            std::cout << ", \"transaction_weight\": " << p2mr.weight << ", \"varops_budget\": " << p2mr.funded;
+            const auto& items = p2mr.transaction.vin[0].scriptWitness.stack;
+            std::cout << ", \"program_bytes\": " << items[items.size() - 2].size()
+                      << ", \"transaction_weight\": " << p2mr.weight << ", \"varops_budget\": " << p2mr.funded;
+        } else if (i == 0) {
+            const auto& items = gsr.vin[0].scriptWitness.stack;
+            std::cout << ", \"program_bytes\": " << items[items.size() - 2].size()
+                      << ", \"transaction_weight\": " << GetTransactionWeight(gsr);
+        } else {
+            const RegisterInput& input = inputs[i - 1];
+            std::cout << ", \"program_bytes\": " << input.witness[1].len
+                      << ", \"transaction_weight\": " << GetTransactionWeight(input.transaction);
         }
 #endif
         std::cout << "}";

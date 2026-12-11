@@ -92,8 +92,7 @@ def replay(vm, upstream, encoder, workspace, out, diagnostic):
     for label, body in (("unused SUCCESS", b"\xf0"), ("unused SIGSITE", bytes.fromhex("b0 1b ff"))):
         illegal = two_routines(body)
         reject(label, illegal, b"", transport_spend(illegal))
-    controls = {"rejected": rejected, "funding_annex_bytes": len(annex or b""),
-                "wu_below_projected_macro_gsr": 250_067 - reports["encoded"]["transaction_weight"]}
+    controls = {"rejected": rejected, "funding_annex_bytes": len(annex or b"")}
     if diagnostic:
         trace = json.loads(diagnostic.read_bytes())
         if (trace["hint_layout"] != profile["hint_layout"] or trace["diagnostic_checks"] != 31_605 or

@@ -135,8 +135,13 @@ def main():
     if args.macro_reference:
         report["gsr_macro"] = report.pop("gsr")
         report["gsr_comparison_commit"] = MACRO_COMPARISON
-    if args.gsr_p2mr and report["gsr_p2mr"]["work"] != report["gsr_macro"]["work"]:
-        raise ValueError("P2MR changed the GSR macro verifier's varops")
+    if args.gsr_p2mr:
+        macro = report["gsr_p2mr"]
+        if macro["work"] != report["gsr_macro"]["work"] or macro["program_bytes"] != 24_619:
+            raise ValueError("P2MR macro GSR differs from the pinned comparison")
+        encoded = report["encoded"]
+        if encoded["program_bytes"] >= macro["program_bytes"] or encoded["transaction_weight"] >= macro["transaction_weight"]:
+            raise ValueError("routine spend missed its program size or transaction weight target")
     for name, fixture in fixtures.items():
         expected = json.loads((fixture / "report.json").read_text())["regscript"]["budget_spent"]
         if report[name]["work"] != expected:
