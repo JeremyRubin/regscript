@@ -1,7 +1,10 @@
 """Time the saved Stwo spends in the two native interpreters on one machine."""
 from argparse import ArgumentParser
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -11,6 +14,9 @@ from transport_replay import build_transport
 
 
 GSR_COMMIT = "d2799052604eb138c5a79acf88514a0c8b07f4ef"
+MACRO_NODE = "1ef816318a879fa3ef0746ad89460789c658d9e2"
+MACRO_OPT_NODE = "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+MACRO_COMPARISON = "25e9c3d67e4e99d47406d2f9e215657fa7353718"
 CORE_LIBRARIES = (
     "lib/libbitcoin_common.a",
     "lib/libbitcoin_consensus.a",
@@ -22,22 +28,50 @@ CORE_LIBRARIES = (
 )
 
 
+def check_commit(source, *allowed):
+    actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    if actual not in allowed:
+        raise ValueError(f"expected {source} at one of {allowed}")
+    return actual
+
+
+def macro_spend(mined_spend, comparison, node, out):
+    check_commit(comparison, MACRO_COMPARISON)
+    sys.path[:0] = [str(comparison / "risc0-succinct/tools"), str(node / "test/functional")]
+    from compress import compress
+    from test_framework.messages import tx_from_hex
+    from test_framework.script import CScript, taproot_construct
+
+    profile = json.loads((comparison / "recursive-stwo/profiles/bws-v1.json").read_bytes())
+    script, _ = compress(bytes.fromhex(profile["compiled"]["script"]))
+    if sha256(script).hexdigest() != "52c2294a60dd9309036e0c448fd33e8832605eadd391546a03918b34bd40b950":
+        raise ValueError("unexpected macro STWO program")
+    tx = tx_from_hex(mined_spend.read_text().strip())
+    witness = tx.wit.vtxinwit[0].scriptWitness.stack
+    internal_key = witness[-1][1:]
+    output = taproot_construct(internal_key, [("verifier", CScript(script), 0xc2)])
+    witness[-2:] = [script, bytes([0xc2 | output.negflag]) + internal_key]
+    if tx.get_weight() != 269_825:
+        raise ValueError("unexpected macro STWO transaction weight")
+    out.write_text(tx.serialize().hex() + "\n")
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="checkout containing the GSR Stwo spend")
     parser.add_argument("gsr_source", type=Path, help="pinned GSR Bitcoin source")
     parser.add_argument("gsr_build", type=Path, help="CMake build with bitcoin-util built")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--macro-reference", type=Path,
+                        help="use the public macro GSR node and its pinned regscript-comparison checkout")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--streaming", type=Path, help="include the spends from streaming_replay.py")
     mode.add_argument("--lookback", type=Path, help="time the spends from lookback_replay.py")
     mode.add_argument("--transport", type=Path, help="time the spends from transport_replay.py")
     args = parser.parse_args()
 
-    commit = subprocess.check_output(["git", "-C", str(args.gsr_source), "rev-parse", "HEAD"],
-                                     text=True).strip()
-    if commit != GSR_COMMIT:
-        raise ValueError(f"expected GSR Bitcoin at {GSR_COMMIT}")
+    nodes = (MACRO_NODE, MACRO_OPT_NODE) if args.macro_reference else (GSR_COMMIT,)
+    commit = check_commit(args.gsr_source, *nodes)
     study = Path(__file__).resolve().parent
     repository = study.parents[1]
     build = repository / "build"
@@ -63,18 +97,25 @@ def main():
                     args.gsr_source / "src/univalue/include")
         linker = ["-ldl"] if sys.platform.startswith("linux") else []
         binary = workspace / "native_bench"
-        subprocess.run(["c++", "-std=c++20", "-O2", *(f"-I{path}" for path in includes),
+        subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++20", "-O2",
+                        *(f"-I{path}" for path in includes),
                         str(study / "native_bench.cpp"),
                         *(str(args.gsr_build / path) for path in CORE_LIBRARIES),
-                        *linker, "-o", str(binary)], check=True)
-        output = subprocess.check_output([str(binary),
-                                         str(args.upstream / "recursive-stwo/reports/spend.hex"),
-                                         str(library),
+                        *linker, *shlex.split(os.environ.get("LDFLAGS", "")), "-o", str(binary)], check=True)
+        spend = args.upstream / "recursive-stwo/reports/spend.hex"
+        if args.macro_reference:
+            macro = workspace / "macro.hex"
+            macro_spend(spend, args.macro_reference, args.gsr_source, macro)
+            spend = macro
+        output = subprocess.check_output([str(binary), str(spend), str(library),
                                          *(arg for name, path in fixtures.items()
                                            for arg in (name, str(path / "spend.hex")))], text=True)
         report = json.loads(output)
-    if report["gsr"]["work"] != 1_399_895_948:
+    if report["gsr"]["work"] != (1_327_381_156 if args.macro_reference else 1_399_895_948):
         raise ValueError("GSR replay does not match the published varops count")
+    if args.macro_reference:
+        report["gsr_macro"] = report.pop("gsr")
+        report["gsr_comparison_commit"] = MACRO_COMPARISON
     for name, fixture in fixtures.items():
         expected = json.loads((fixture / "report.json").read_text())["regscript"]["budget_spent"]
         if report[name]["work"] != expected:

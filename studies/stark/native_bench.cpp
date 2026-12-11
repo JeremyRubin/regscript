@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -129,7 +130,8 @@ int main(int argc, char** argv)
                           STANDARD_SCRIPT_VERIFY_FLAGS, checker, &error, budget)) {
             require(false, ScriptErrorString(error));
         }
-        return gsr_budget - budget.Remaining().value();
+        // The mined and macro revisions return optional and scalar balances.
+        return gsr_budget - std::optional<uint64_t>{budget.Remaining()}.value();
     };
 
     void* library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
