@@ -1,6 +1,7 @@
 """Compile the frozen Recursive Stwo verifier into calls to RegScript routines."""
 from argparse import ArgumentParser
 from collections import Counter
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -140,9 +141,36 @@ class Calls:
         return bytes(wire)
 
 
+def share_results(steps):
+    """Reuse immutable results within one straight-line part of the schedule."""
+    aliases = {}
+    results = {}
+    kept = []
+    for step in steps:
+        inputs = tuple(aliases.get(value, value) for value in step.inputs)
+        if inputs != step.inputs:
+            step = replace(step, inputs=inputs)
+        # Reads advance the proof cursor. Assertions have no result and
+        # stay in place. Every other lifted result is a function of its
+        # inputs, parameters and the ordinal (fixed within this region).
+        if step.outputs and step.op not in ("read", "read_num"):
+            shape = tuple((value.kind, value.limit) for value in step.outputs)
+            key = step.op, inputs, step.param, shape
+            if key in results:
+                aliases.update(zip(step.outputs, results[key], strict=True))
+                continue
+            results[key] = step.outputs
+        kept.append(step)
+    return kept, aliases
+
+
 def compile_program(profile):
     prefix, queries = query_blocks(profile, optimize(lift(profile)))
     body, columns = match_queries(queries)
+    prefix, aliases = share_results(prefix)
+    columns = {slot: tuple(aliases.get(value, value) for value in values)
+               for slot, values in columns.items()}
+    body, _ = share_results(body)
     builder = Calls()
     builder.call(policy_const(PRIME, encode_script_num(P)), (), ())
     builder.steps(prefix, (value for values in columns.values() for value in set(values)))
