@@ -1,4 +1,4 @@
-import {instructionNames, operandGrammar, sighashNames, sliceModes} from "./assembly.mjs";
+import {instructionNames, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 
 const descriptions = {
   READ: "Read the next bytes from the witness stream into the destination.",
@@ -16,10 +16,15 @@ const descriptions = {
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
   TRUTH: "Convert the source value to a Script boolean.",
-  ADD: "Add two Script numbers with 64-bit wrapping.",
-  SUB: "Subtract the second Script number from the first with 64-bit wrapping.",
-  NUMEQUAL: "Return true if the two Script numbers are equal.",
-  LT: "Return true if the first Script number is smaller than the second.",
+  ADD: "Add two 64-bit words with wrapping.",
+  SUB: "Subtract the second 64-bit word from the first with wrapping.",
+  NUMEQUAL: "Return true if the two 64-bit words are equal.",
+  LT: "Compare two signed 64-bit words, returning true if the first is smaller.",
+  LOAD32: "Read four little-endian witness bytes into a 64-bit word.",
+  LOADCOMPACT: "Read a canonical Bitcoin CompactSize integer into a 64-bit word.",
+  PACKCOMPACT: "Write the canonical CompactSize encoding of the source word.",
+  UNPACK: "Decode source bytes into an eight-byte big-endian word.",
+  PACK: "Encode a word as a minimal Script number or unsigned integer.",
   BOOLAND: "Return true if both values are true.",
   BOOLOR: "Return true if either value is true.",
   NOT: "Return the opposite of the source’s boolean value.",
@@ -70,7 +75,8 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
-  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site"};
+  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
+  wordFormat:"format"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -128,6 +134,7 @@ function argumentOptions(field, insideLoop, prefix, room) {
     case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
     case "hashType": return sighashNames;
     case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
+    case "wordFormat": return wordFormats;
     default: return [];
   }
 }
@@ -152,6 +159,7 @@ function operandHelp(field, name, arg) {
     case "curve": return "Choose a registered curve or supply an explicit domain.";
     case "hashType": return "Choose the transaction signature hash mode.";
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
+    case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return "Type 0x followed by pairs of hexadecimal digits.";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;

@@ -27,7 +27,9 @@ for (const [number, name, fields] of [
     [21, "MOVE", "src"], [22, "DEPTH", ""], [23, "PEEK", "src"], [24, "TAKE", "src"],
     [26, "FROMALT", ""], [32, "MUL", "dest src src"], [36, "BIP340SCHNORR", "src src src"],
     [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
-    [40, "INVERT", "src"], [41, "BYTEREV", "src"]
+    [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "LOAD32", ""],
+    [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
+    [45, "UNPACK", "src wordFormat"], [46, "PACK", "src wordFormat"]
 ]) define(11, number, name, "destination", fields);
 
 for (const [number, name, fields] of [
@@ -49,6 +51,7 @@ export function operandGrammar(name) {
 }
 export const sighashNames = [...SIGHASH.values()];
 export const sliceModes = [...SLICE];
+export const wordFormats = ["scriptnum", "ule", "ube"];
 
 export class AssemblyError extends Error {
     constructor(line, detail) {
@@ -144,6 +147,12 @@ function encodeField(type, tokens, looping, out) {
         else out.push(255);
         break;
     case "immediate": out.push(integer(token)); break;
+    case "wordFormat": {
+        const format = wordFormats.indexOf(token.toLowerCase());
+        if (format < 0) invalid("Word format must be scriptnum, ule, or ube.");
+        out.push(format);
+        break;
+    }
     case "readLength": out.push(integer(token, 1, 255)); break;
     case "digestWidth": out.push(integer(token, 1, 32)); break;
     case "node": out.push(token.toLowerCase() === "witness" ? 255 : source(token, looping)); break;
@@ -369,6 +378,9 @@ function decodeField(type, reader, loops, offset) {
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? "stack" : `r${value}`;
     case "immediate": return String(value);
+    case "wordFormat":
+        if (value >= wordFormats.length) reader.fail("Unknown word format.");
+        return wordFormats[value];
     case "readLength":
         if (!value) reader.fail("READ requires a positive width.");
         return String(value);

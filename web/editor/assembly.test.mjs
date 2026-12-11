@@ -46,6 +46,16 @@ test("comments, empty literals and CompactSize lengths", () => {
     assert.equal(decode(encode(source)), source);
 });
 
+test("word loads and conversions round-trip with explicit encodings", () => {
+    const source = ["LOAD32 r1", "LOADCOMPACT stack", "PACKCOMPACT r2 r1",
+        "UNPACK r3 r2 scriptnum", "PACK r4 r3 ule", "UNPACK r5 b3 ube"].join("\n");
+    const bytes = "b12abf2bb22c01b32d0200b42e0301b52d1302";
+    assert.equal(encode(source), bytes);
+    assert.equal(decode(bytes), source);
+    assert.throws(() => assemble("UNPACK r0 r1 typo"), AssemblyError);
+    assert.throws(() => decode("b02e0003"), /word format/i);
+});
+
 test("accidental success markers and malformed assembly get source line diagnostics", () => {
     for (const [source, line] of [
         ["READ r15 4", 1], ["VERIFY r0 r1", 1], ["VERIFY_EQUAL stack z0", 1],
@@ -101,6 +111,5 @@ test("scalar, current and saved signature sites round-trip", () => {
     assert.equal(decode("b01bff"), "SIGSITE here");
     assert.throws(() => assemble("SIGSITE here stack"), /Expected r0 through r14/);
     assert.throws(() => decode("b01bfe"), /Truncated/);
-    assert.match(decode("b02a"), /RAW/);
     assert.throws(() => assemble("SIGSITE"), /Missing site/);
 });
