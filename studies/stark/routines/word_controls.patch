@@ -1,0 +1,33 @@
+--- a/interpreter/policy.h
++++ b/interpreter/policy.h
+@@ -13,3 +13,4 @@
+     P_LOADCURVE = 0x23, P_BIP340SCHNORR = 0x24, P_XOR = 0x25, P_AND = 0x26,
+-    P_OR = 0x27, P_INVERT = 0x28, P_BYTEREV = 0x29
++    P_OR = 0x27, P_INVERT = 0x28, P_BYTEREV = 0x29,
++    P_SHR_IMM = 0x2a, P_READ_LE32 = 0x2b
+ };
+--- a/interpreter/verify.c
++++ b/interpreter/verify.c
+@@ -79,2 +79,3 @@
+             ? COMPLETE : INVALID;
++    case P_READ_LE32:
+     case P_ARG: case P_DEPTH: case P_FROMALT: arity = 0; break;
+@@ -85,2 +86,3 @@
+     case P_INVERT: case P_BYTEREV: arity = 1; break;
++    case P_SHR_IMM:
+     case P_EQUAL: case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_BOOLAND:
+--- a/interpreter/policy.c
++++ b/interpreter/policy.c
+@@ -164,2 +164,12 @@
+     switch (kind) {
++    case P_SHR_IMM: {
++        uint8_t shift;
++        return rs_operand(m, r, &a) && rs_byte(r, &shift) && shift < 64 &&
++               word(a, &n) && put_word(m, dst, n >> shift);
++    }
++    case P_READ_LE32:
++        if (!rs_take(&m->stream, 4, &a)) return false;
++        n = 0;
++        for (size_t i = 0; i < 4; ++i) n |= (uint64_t)a.data[i] << (8 * i);
++        return put_word(m, dst, n);
+     case P_CONST:
