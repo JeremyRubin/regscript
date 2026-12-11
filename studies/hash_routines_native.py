@@ -1,10 +1,12 @@
 """Run the routine and prefix trial in a disposable build of the C verifier."""
+from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path
 from shutil import copy, copytree, ignore_patterns
 from statistics import median
 from subprocess import check_output, run
 from tempfile import TemporaryDirectory
+import json
 import os
 import sys
 
@@ -137,8 +139,28 @@ def check_encodings(binary):
         check_output([str(binary), "1"], input=fixture)
 
 
+def benchmark_fips(iterations, batches):
+    from hash_routines import measurements
+    rows, fixtures = measurements()
+    cached = ("flat_baseline", "table_baseline", "both_shared_plain")
+    contexts = tuple(name for name in ("table_baseline_midstate", "both_guard", "both_inline", "both_shared",
+                                   "shared_schedule", "chain_range", "both_range", "range_schedule")
+                     if name in fixtures)
+    times = native_bench(fixtures, iterations, batches, cached_names=cached,
+                         context_names=contexts, range_loop=True, signature_controls=True)
+    return {"iterations": iterations, "batches": batches, "programs": rows, "timings": times}
+
+
 if __name__ == "__main__":
-    with TemporaryDirectory() as tmp:
-        binary = build_bench(stage(Path(tmp) / "interpreter"))
-        check_encodings(binary)
-        print("Prefix contexts matched SHA-256 across padding boundaries and rejected malformed inputs.")
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--benchmark", action="store_true", help="time the FIPS compiler variants")
+    parser.add_argument("--iterations", type=int, default=256)
+    parser.add_argument("--batches", type=int, default=9)
+    args = parser.parse_args()
+    if args.benchmark:
+        print(json.dumps(benchmark_fips(args.iterations, args.batches), indent=2))
+    else:
+        with TemporaryDirectory() as tmp:
+            binary = build_bench(stage(Path(tmp) / "interpreter"))
+            check_encodings(binary)
+            print("Prefix contexts matched SHA-256 across padding boundaries and rejected malformed inputs.")
