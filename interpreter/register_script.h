@@ -53,7 +53,7 @@ typedef struct {
 
 /* Private leaf versions used by the draft vectors. */
 enum { RS_REGISTER_LEAF_VERSION = 0xe8, RS_ROUTINE_LEAF_VERSION = 0xf6 };
-enum { RS_VALUE_BYTES = 520, RS_REGISTERS = 15, RS_STACK_LIMIT = 1000 };
+enum { RS_VALUE_BYTES = 520, RS_REGISTERS = 15, RS_STACK_LIMIT = 1000, RS_MAX_WITNESS = 4000000 };
 
 typedef struct RsWorkspace RsWorkspace;
 typedef enum {

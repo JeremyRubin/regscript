@@ -11,7 +11,7 @@ from curves.fixture_signer import bip340
 from curves.run import compile_program, descriptor
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_fips205 import byte, emit, static_repeat
-from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, policy_const, policy_op
+from register_vm import Op, PolicyOp, ROUTINE_LEAF_VERSION, STACK_LEAF_VERSION, policy_const, policy_op
 
 
 def samples():
@@ -37,6 +37,26 @@ def samples():
     def verify_signature(reg):
         return (emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, reg, 3)
                 + policy_op(PolicyOp.VERIFY, 0, 4))
+
+    # Both committed keys use the same body and the default signature site.
+    body = (policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1)
+            + emit(Op.READ, 2, 64) + verify_signature(2))
+    table = bytes([1, 1, 0, len(body)])
+    secrets = [(n).to_bytes(32, "big") for n in (1, 3)]
+    calls = [bytes([2, 0, 32]) + bip340.pubkey_gen(sk) for sk in secrets]
+    program = table + body + b"".join(calls)
+    tx = make_p2mr_transaction(program, leaf_version=ROUTINE_LEAF_VERSION, sibling_hash=None)
+    digest = tx.context.digest(program, 0xffffffff)
+    stream = b"".join(bip340.schnorr_sign(digest, sk, bytes(32)) for sk in secrets)
+    data = signed_sample({}, program, stream, tx, None)
+    data["assembly"] = "\n".join([
+        "# One definition taking a key in r0 and returning no saved results.",
+        f"RAW 0x{table.hex()}", "LOADCURVE secp256k1", "READ r2 64", "SIGHASH r3 DEFAULT",
+        "BIP340SCHNORR r4 r0 r2 r3", "VERIFY r4",
+        "# Call the definition once for each committed public key.",
+        *(f"RAW 0x{call.hex()}" for call in calls),
+    ])
+    yield "routine-two-signatures", data
 
     loop = static_repeat(2, policy_op(PolicyOp.SIGSITE, 0, 0xff),
                          emit(Op.READ, 2, 64), verify_signature(2))

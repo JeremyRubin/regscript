@@ -63,7 +63,7 @@ function readSnapshot(vm, memory) {
     });
   }
   const nullable = value => value === 0xffffffff ? null : value;
-  const phase = ["entry", "scan", "execute", "exit", "execute"][stage];
+  const phase = ["entry", "scan", "execute", "exit", "execute", "schedule"][stage];
   return {phase, paused: stage === 4, offset: nullable(offset), previousOffset: nullable(previousOffset),
     step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset, mainDepth, altDepth,
     ordinal: nullable(ordinal), registers: stage >= 3 ? values(0, 15) : [],
@@ -93,6 +93,8 @@ function debugBoundary(execute, read, target, witnessBytes, streamLength) {
     if (point.mainDepth) pending.push("values on the main stack");
     if (point.altDepth) pending.push("values on the alternate stack");
     if (pending.length) reason = "Program ended with " + pending.join(" and ") + ".";
+  } else if (point.phase === "schedule") {
+    reason = "The routine schedule failed at the highlighted token.";
   } else if (point.phase === "scan") {
     reason = "The structural scan rejected the encoding before execution.";
   } else if (status === 0) {
@@ -114,7 +116,7 @@ export async function createRunner({wasmBytes} = {}) {
   const vm = instance.exports;
   memory = new Uint8Array(vm.memory.buffer);
 
-  function verify({program, stream, context}, step) {
+  function verify({program, stream, context, leafVersion = 0xe8}, step) {
     if (!(program instanceof Uint8Array) || !(stream instanceof Uint8Array))
       throw new Error("Program and stream must be byte arrays.");
     const isSynthetic = context == null;
@@ -128,6 +130,10 @@ export async function createRunner({wasmBytes} = {}) {
       throw new Error("Input amount must be a decimal uint64 string.");
     new DataView(amount.buffer).setBigUint64(0, BigInt(tx.inputAmount), true);
     const control = fromHex(tx.controlHex, "Control block");
+    if (isSynthetic) {
+      if (leafVersion !== 0xe8 && leafVersion !== 0xf6) throw new Error("Unknown RegScript leaf version.");
+      control[0] = leafVersion | 1;
+    }
     const annex = fromHex(tx.annexHex ?? "", "Annex");
     const outpoint = fromHex(tx.outpointHex, "Outpoint");
     const spentScript = fromHex(tx.spentScriptHex, "Spent scriptPubKey");
@@ -161,7 +167,7 @@ export async function createRunner({wasmBytes} = {}) {
     const [spent, remaining, dispatches, hashCalls, hashBlocks] =
       Array.from({length: 5}, (_, i) => ok ? counters.getUint32(i * 4, true) : 0);
     // An ordinary nonempty program dispatches at least one instruction.
-    const successMarker = ok && program.length !== 0 && dispatches === 0;
+    const successMarker = ok && control[0] === 0xe9 && program.length !== 0 && dispatches === 0;
     return {ok, reason: reasons[status], spent, remaining, dispatches, hashCalls, hashBlocks,
             witnessBytes, successMarker};
   }

@@ -45,7 +45,8 @@ typedef struct {
 #ifdef RS_STEP_DEBUG
 /* The playground can stop immediately before an instruction. Returning true
  * interrupts this replay; rs_verify still performs its ordinary cleanup. */
-bool rs_debug_before(const Machine *m, bool scan, uint32_t offset);
+bool rs_debug_before(const Machine *m, bool scan, const uint8_t *instruction);
+void rs_debug_schedule(const Machine *m, const uint8_t *token);
 void rs_debug_exit(const Machine *m);
 #endif
 

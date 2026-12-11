@@ -19,6 +19,7 @@ GROUPS = [
     ("Getting started", [
         ("register-script", [
             ("signed-key-hash", "Signed key-hash proof", "Run the 96-byte witness from the Proving Safety walkthrough and inspect its signature check."),
+            ("routine-two-signatures", "Two signatures, one routine", "Step through the same routine twice as it checks signatures for two different public keys."),
             ("signed-key-hash-depth-zero", "Single-leaf signed key hash", "Verify the same spending rule with a one-byte control block and a signature for the single-leaf output."),
         ]),
     ]),

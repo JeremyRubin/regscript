@@ -121,6 +121,9 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
     if (!debit(m, units(predictor_bytes, 8))) return false;
     memset(predictors, 0, predictor_bytes);
     while (r.pos < r.bytes.len) {
+#ifdef RS_STEP_DEBUG
+        rs_debug_schedule(m, r.bytes.data + r.pos);
+#endif
         uint32_t token;
         if (!debit(m, 1) || !routine_uint(&r, &token)) return false;
         if (!token) {
@@ -176,13 +179,16 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
         def->first_predictor = slots;
         slots += arity;
     }
-    uint32_t capacity = (uint32_t)(physical < MAX_WITNESS / 16 ? 16 * physical : MAX_WITNESS);
+    uint32_t capacity = (uint32_t)(physical < RS_MAX_WITNESS / 16 ? 16 * physical : RS_MAX_WITNESS);
     ResultTape tape = {.bytes = malloc(capacity), .capacity = capacity};
     if (!tape.bytes) {
         m->w->error = RS_WORKSPACE_ALLOCATION;
         return false;
     }
     bool ok = run_schedule(m, r, defs, count, slots, &tape);
+#ifdef RS_STEP_DEBUG
+    if (ok) rs_debug_exit(m);
+#endif
     free(tape.bytes);
     return ok;
 }

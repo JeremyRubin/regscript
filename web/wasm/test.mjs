@@ -26,7 +26,7 @@ const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
-  assert.deepEqual(assemble(disassemble(program)), program, name + " assembly round-trip");
+  assert.deepEqual(assemble(fixture.assembly ?? disassemble(program)), program, name + " assembly round-trip");
   const stream = hex(fixture.streamHex);
   const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
   const result = execute();
@@ -106,6 +106,27 @@ const tagged = (tag, ...parts) => {
   const prefix = hash(tag);
   return hash(Buffer.concat([prefix, prefix, ...parts]));
 };
+
+// One routine consumes a LE32 witness, returns its eight-byte word and
+// compares it to the literal at its second instruction.
+const routine = hex("0100010db02ac0ff08000000000000010202");
+const routineRoot = tagged("TapLeaf", Uint8Array.of(0xf6, routine.length), routine);
+const routineInput = {program: routine, stream: hex("02010000"),
+  context: {...delayed.context, controlHex: "f7", spentScriptHex: "5220" + routineRoot.toString("hex")}};
+assert.ok(runner.run(routineInput).ok);
+assert.ok(runner.run({...routineInput, context: undefined, leafVersion: 0xf6}).ok);
+assert.equal(runner.debug(routineInput, 1).offset, 6);
+assert.equal(runner.debug(routineInput, "end").state, "accepted");
+assert.equal(runner.run({...routineInput, stream: hex("02000000")}).ok, false);
+assert.equal(runner.run({...routineInput, context: {...routineInput.context, controlHex: "e9"}}).ok, false);
+
+const unused = hex("01000002b02a");
+const unusedRoot = tagged("TapLeaf", Uint8Array.of(0xf6, unused.length), unused);
+const idleRoutine = runner.run({program: unused, stream: hex(""),
+  context: {...delayed.context, controlHex: "f7", spentScriptHex: "5220" + unusedRoot.toString("hex")}});
+assert.ok(idleRoutine.ok);
+assert.equal(idleRoutine.dispatches, 0);
+assert.equal(idleRoutine.successMarker, false);
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
 const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE");

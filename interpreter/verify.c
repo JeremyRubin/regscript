@@ -1,7 +1,7 @@
 #include "internal.h"
 #include "policy.h"
 
-enum { MAX_REPEAT = 4, MAX_IF = 32, MAX_WITNESS = 4000000 };
+enum { MAX_REPEAT = 4, MAX_IF = 32 };
 enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
 
 typedef struct {
@@ -251,7 +251,7 @@ static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *l
     Reader *r = &s->reader;
     if (r->pos != r->bytes.len) {
 #ifdef RS_STEP_DEBUG
-        if (!layout && rs_debug_before(m, scan, (uint32_t)r->pos)) return INVALID;
+        if (!layout && rs_debug_before(m, scan, r->bytes.data + r->pos)) return INVALID;
 #endif
         Outcome outcome = walk_header(m, program, scan, layout, s);
         return outcome == COMPLETE ? WALK_MORE : outcome;
@@ -312,9 +312,9 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     size_t physical = 1; /* The item count fits in one CompactSize byte. */
     for (size_t i = 0; i < count; ++i) {
         size_t n = items[i].len;
-        if (n > MAX_WITNESS || (n && !items[i].data)) return false;
+        if (n > RS_MAX_WITNESS || (n && !items[i].data)) return false;
         physical += n + (n < 253 ? 1u : n <= UINT16_MAX ? 3u : 5u);
-        if (physical > MAX_WITNESS) return false;
+        if (physical > RS_MAX_WITNESS) return false;
     }
     RsSpan program = items[1], control = items[2], annex = {0};
     if (count == 4) {

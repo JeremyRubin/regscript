@@ -144,7 +144,8 @@ function edited({immediate = false} = {}) {
 }
 
 function runInput() {
-  return {program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined};
+  return {program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined,
+    leafVersion: fixture?.context ? parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe : 0xe8};
 }
 
 function run() {

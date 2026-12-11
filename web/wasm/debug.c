@@ -1,7 +1,7 @@
 /* Debug snapshots for the playground's full-reserve, in-memory workspace. */
 #include "internal.h"
 
-enum { ENTRY, SCAN, EXECUTE, EXIT, PAUSED };
+enum { ENTRY, SCAN, EXECUTE, EXIT, PAUSED, SCHEDULE };
 enum { STACK_PREVIEW = 3 };
 typedef struct {
     uint32_t phase, offset, previous_offset, step;
@@ -16,8 +16,11 @@ _Static_assert(sizeof(RsSpan) == 2 * sizeof(uint32_t), "wasm32 span ABI");
 static Snapshot snapshot;
 static int32_t stop_at = -1;
 
-void play_debug_start(int32_t stop)
+static const uint8_t *program_start;
+
+void play_debug_start(int32_t stop, const uint8_t *program)
 {
+    program_start = program;
     stop_at = stop;
     if (stop >= 0)
         snapshot = (Snapshot){.phase = ENTRY, .offset = UINT32_MAX,
@@ -49,11 +52,11 @@ static void capture(const Machine *m)
         snapshot.alt_top[i] = cell(w, RS_REGISTERS + w->order[RS_STACK_LIMIT - m->alt_count + i]);
 }
 
-bool rs_debug_before(const Machine *m, bool scan, uint32_t offset)
+bool rs_debug_before(const Machine *m, bool scan, const uint8_t *instruction)
 {
     if (stop_at < 0) return false;
     if (snapshot.phase == EXECUTE) snapshot.previous_offset = snapshot.offset;
-    snapshot.offset = offset;
+    snapshot.offset = (uint32_t)(instruction - program_start);
     snapshot.step = m->result.dispatches;
     if (scan) {
         snapshot.phase = SCAN;
@@ -65,6 +68,16 @@ bool rs_debug_before(const Machine *m, bool scan, uint32_t offset)
     capture(m);
     snapshot.phase = PAUSED;
     return true;
+}
+
+void rs_debug_schedule(const Machine *m, const uint8_t *token)
+{
+    if (stop_at < 0) return;
+    if (snapshot.phase == EXECUTE) snapshot.previous_offset = snapshot.offset;
+    snapshot.phase = SCHEDULE;
+    snapshot.offset = (uint32_t)(token - program_start);
+    snapshot.step = m->result.dispatches;
+    capture(m);
 }
 
 void rs_debug_exit(const Machine *m)
