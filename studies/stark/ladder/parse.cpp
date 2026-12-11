@@ -11,7 +11,8 @@
 using Bytes = std::vector<uint8_t>;
 using Recent = std::array<uint32_t, 3>;
 constexpr uint32_t NONE = std::numeric_limits<uint32_t>::max();
-constexpr unsigned MAX_MATCH = 258;
+constexpr unsigned MAX_MATCH = 65538;
+constexpr unsigned LENGTH_SLOTS = 36;
 
 struct Step {
     uint32_t cost = NONE;
@@ -26,8 +27,8 @@ static_assert(sizeof(Token) == 2 * sizeof(uint32_t));
 
 struct Prices {
     std::array<uint8_t, 256> literals{};
-    std::array<uint8_t, MAX_MATCH + 1> lengths{};
-    std::array<uint8_t, 3> recent{};
+    std::array<uint32_t, LENGTH_SLOTS> base{};
+    std::array<std::array<uint8_t, LENGTH_SLOTS>, 4> copy{};
     Bytes distances;
 };
 
@@ -73,20 +74,65 @@ static void relax(Step& target, uint32_t cost, unsigned length, uint32_t distanc
     }
 }
 
+// A long length code has one bit price for an entire interval. Relax all
+// its endpoints in a segment tree, reading the best offer at each offset.
+struct Offer {
+    uint32_t cost = NONE, from = 0, distance = 0;
+};
+
+class LongMatches {
+    size_t leaves = 1;
+    std::vector<Offer> tree;
+
+    void offer(size_t node, const Offer& edge)
+    {
+        if (edge.cost < tree[node].cost) tree[node] = edge;
+    }
+
+public:
+    explicit LongMatches(size_t size)
+    {
+        while (leaves < size) leaves *= 2;
+        tree.resize(2 * leaves);
+    }
+
+    void add(size_t first, size_t last, const Offer& edge)
+    {
+        size_t left = first + leaves, right = last + leaves + 1;
+        while (left < right) {
+            if (left & 1) offer(left++, edge);
+            if (right & 1) offer(--right, edge);
+            left /= 2;
+            right /= 2;
+        }
+    }
+
+    void apply(uint32_t i, Step& step) const
+    {
+        for (size_t node = i + leaves; node; node /= 2) {
+            const auto& edge = tree[node];
+            relax(step, edge.cost, i - edge.from, edge.distance);
+        }
+    }
+};
+
 static std::vector<Token> parse(const Bytes& data, const Prices& prices)
 {
     const uint32_t n = data.size();
     std::vector<Step> steps(n + 1);
     steps[0].cost = 0;
+    steps[0].recent = {1, 2, 3};
+    LongMatches long_matches(n + 1);
     std::vector<uint64_t> hashes(n + 1, 0);
     for (uint32_t i = 0; i < n; ++i) hashes[i + 1] = 257 * hashes[i] + data[i];
     size_t buckets = 1;
     while (buckets < n && buckets < (1U << 20)) buckets *= 2;
     std::array chains{Chain(3, 48, n, buckets), Chain(8, 16, n, buckets),
                       Chain(32, 8, n, buckets), Chain(128, 4, n, buckets)};
-    std::vector<uint32_t> seen(n, NONE);
+    std::vector<uint32_t> seen(n, NONE), match_end(n + 1, 0);
     for (uint32_t i = 0; i < n; ++i) {
         Step& step = steps[i];
+        long_matches.apply(i, step);
         if (i) {
             step.recent = steps[i - step.length].recent;
             if (step.distance) {
@@ -99,45 +145,64 @@ static std::vector<Token> parse(const Bytes& data, const Prices& prices)
         relax(steps[i + 1], step.cost + prices.literals[data[i]], 1, 0);
         const unsigned limit = std::min<uint32_t>(MAX_MATCH, n - i);
         if (limit < 3) continue;
-        std::array<uint8_t, MAX_MATCH + 1> cost;
-        cost.fill(255);
-        std::array<uint32_t, MAX_MATCH + 1> distance;
-        unsigned longest = 0;
-        auto consider = [&](uint32_t source, uint8_t price) {
-            if (seen[source] == i) return;
+
+        // Each cached end proves equality from the current offset to that
+        // end at this distance: offsets are visited in increasing order.
+        auto match = [&](uint32_t source) -> unsigned {
+            if (seen[source] == i) return 0;
             seen[source] = i;
-            const unsigned length = common(data.data() + i, data.data() + source, limit);
-            if (length < 3) return;
-            if (price < cost[length]) {
-                cost[length] = price;
-                distance[length] = i - source;
+            auto& end = match_end[i - source];
+            unsigned len = end > i ? std::min(end - i, limit) : 0;
+            if (len < limit) {
+                len += common(data.data() + i + len, data.data() + source + len, limit - len);
+                end = i + len;
             }
-            longest = std::max(longest, length);
+            return len;
+        };
+
+        auto offer = [&](unsigned first, unsigned last, unsigned mode, unsigned distance_cost, uint32_t d) {
+            for (unsigned slot = 0; slot < LENGTH_SLOTS && prices.base[slot] <= last; ++slot) {
+                const unsigned lo = std::max(first, prices.base[slot]);
+                const unsigned next = slot + 1 < LENGTH_SLOTS ? prices.base[slot + 1] : MAX_MATCH + 1;
+                const unsigned hi = std::min(last, next - 1);
+                if (lo > hi) continue;
+                const unsigned cost = step.cost + prices.copy[mode][slot] + distance_cost;
+                if (slot < 28) {
+                    for (unsigned len = lo; len <= hi; ++len) relax(steps[i + len], cost, len, d);
+                } else {
+                    long_matches.add(i + lo, i + hi, {cost, i, d});
+                }
+            }
         };
         for (unsigned k = 0; k < step.recent.size(); ++k) {
             const uint32_t d = step.recent[k];
-            if (d) consider(i - d, prices.recent[k]);
+            if (d <= i) offer(3, match(i - d), k + 1, 0, d);
         }
+        // At a given new-distance price, its longest match subsumes all
+        // shorter hits. More expensive distances need only extend that reach.
+        struct Hit { unsigned length = 0; uint32_t distance = 0; };
+        std::array<Hit, 37> hits{}; // Maximum 15 Huffman bits + 21 extra bits.
         for (auto& chain : chains) {
             if (limit < chain.width) continue;
             auto source = chain.insert(hashes, i);
             for (unsigned k = 0; source != NONE && k < chain.depth; ++k) {
-                consider(source, prices.distances[i - source]);
+                const uint32_t d = i - source;
+                const unsigned len = match(source);
+                Hit& hit = hits[prices.distances[d]];
+                if (len > hit.length) hit = {len, d};
                 source = chain.previous[source];
             }
         }
-        // Each match is also valid at every shorter length down to 3.
-        // At each length use the cheapest distance among the eligible hits.
-        unsigned cheapest = 255;
-        uint32_t d = 0;
-        for (unsigned len = longest; len >= 3; --len) {
-            if (cost[len] < cheapest) {
-                cheapest = cost[len];
-                d = distance[len];
+        unsigned first = 3;
+        for (unsigned price = 0; price < hits.size(); ++price) {
+            const auto [last, d] = hits[price];
+            if (last >= first) {
+                offer(first, last, 0, price, d);
+                first = last + 1;
             }
-            relax(steps[i + len], step.cost + prices.lengths[len] + cheapest, len, d);
         }
     }
+    long_matches.apply(n, steps[n]);
     std::vector<Token> tokens;
     for (uint32_t i = n; i > 0;) {
         const Step& step = steps[i];
@@ -158,8 +223,12 @@ int main()
     auto read = [](auto& bytes) {
         return std::fread(bytes.data(), 1, bytes.size(), stdin) == bytes.size();
     };
-    if (!read(prices.literals) || !read(prices.lengths) || !read(prices.recent) ||
-        !read(prices.distances) || !read(data) || std::fgetc(stdin) != EOF) return 1;
+    if (!read(prices.literals) ||
+        std::fread(prices.base.data(), sizeof(uint32_t), LENGTH_SLOTS, stdin) != LENGTH_SLOTS) return 1;
+    for (auto& mode : prices.copy) if (!read(mode)) return 1;
+    if (!read(prices.distances) || !read(data) || std::fgetc(stdin) != EOF) return 1;
+    if (std::any_of(prices.distances.begin(), prices.distances.end(), [](auto bits) { return bits > 36; })) return 1;
+
     const auto tokens = parse(data, prices);
     return std::fwrite(tokens.data(), sizeof(Token), tokens.size(), stdout) != tokens.size();
 }

@@ -1,4 +1,4 @@
-"""Offline match search and iterated Huffman-cost parsing for the 4h reconstruction."""
+"""Offline match search and iterated Huffman-cost parsing for 4h."""
 
 import os
 from pathlib import Path
@@ -23,18 +23,18 @@ def parse(data, parser, literal_widths, distance_widths):
     # price; the chosen token stream is always emitted with its actual tree.
     literals = [width or 15 for width in literal_widths]
     distances = [width or 15 for width in distance_widths]
-    lengths = bytearray(259)
-    for length in range(3, len(lengths)):
-        symbol, extra = wire.length_code(length)
-        lengths[length] = literals[symbol] + extra
+    prices = bytearray(literals[:256])
+    prices.extend(pack("=36I", *wire.LENGTH_BASE))
+    for mode in range(4):
+        for slot, extra in enumerate(wire.LENGTH_BITS):
+            prices.append(literals[256 + mode * 36 + slot] + extra)
     absolute = bytearray(len(data) + 1)
-    start = 1
-    while start < len(absolute):
-        symbol, extra = wire.distance_code(start)
+    for symbol, (start, extra) in enumerate(zip(wire.DISTANCE_BASE, wire.DISTANCE_BITS)):
+        if start >= len(absolute):
+            break
         end = min(start + (1 << extra), len(absolute))
         absolute[start:end] = bytes([distances[symbol] + extra]) * (end - start)
-        start = end
-    prices = bytes(literals[:256]) + lengths + bytes(distances[:3]) + absolute
+    prices.extend(absolute)
     result = subprocess.run([str(parser)], input=pack("=I", len(data)) + prices + data,
                             stdout=subprocess.PIPE, check=True)
     return [value if length == 1 else (length, value)
@@ -43,17 +43,16 @@ def parse(data, parser, literal_widths, distance_widths):
 
 def encode(data, parser=None):
     if len(data) > wire.MAX_OUTPUT:
-        raise ValueError("input exceeds the reconstruction's output limit")
+        raise ValueError("input exceeds the 4h output limit")
     if parser is None:
         with TemporaryDirectory(prefix="ladder-parse-") as directory:
             return encode(data, build_parser(directory))
 
-    # Start from DEFLATE's fixed literal/length prices. The next three
+    # Start with fixed exploratory prices for all symbols. The next three
     # parses use the tree induced by the preceding parse. A bounded hash
     # search and one surviving recent-distance history per byte keep the
     # search practical; candidate selection is an encoder heuristic.
-    widths = ([8] * 144 + [9] * 112 + [7] * 24 + [8] * 6,
-              [2, 3, 3] + [5] * (wire.DISTANCE_COUNT - 3))
+    widths = ([8] * 256 + [7] * (wire.LITERAL_COUNT - 256), [5] * wire.DISTANCE_COUNT)
     best = None
     for _ in range(4):
         tokens = parse(data, parser, *widths)

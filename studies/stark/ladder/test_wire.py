@@ -1,36 +1,44 @@
-"""Wire vectors for the independently specified 4h reconstruction."""
+"""Conformance vectors for the published stage 4h wire format."""
 
 import unittest
 
-from .wire import MAX_OUTPUT, Reject, decode, encode_tokens
+from .wire import MAX_OUTPUT, Reject, decode, encode_tokens, huffman_widths
 
 
 class WireTest(unittest.TestCase):
-    # Hand-built stream. Symbols 0 and 1 of the header alphabet have width 1.
-    # Its 333 individual code lengths are all zero except for literal A,
-    # end-of-block, and the first (unused) distance. The body bits are 0, 1.
-    SINGLE_A = bytes.fromhex(
-        "01 00 00 00 0e 20 00 00 00 00 80 00 00 00 00 00 "
-        "00 00 00 08 00 00 00 00 00 00 00 00 00 00 00 00 "
-        "00 00 00 00 00 00 00 00 00 00 00 04 00 00 00 01 "
-        "00 00 00 00 00 01"
-    )
+    EXAMPLE = bytes.fromhex("290080630100000000618cc974e68f18d606630f")
 
-    def test_hand_encoded_literal(self):
-        self.assertEqual(decode(self.SINGLE_A), b"A")
+    def test_published_example(self):
+        expected = bytes.fromhex("767e") * 20 + b"\x51"
+        self.assertEqual(decode(self.EXAMPLE), expected)
+        self.assertEqual(encode_tokens(41, [0x76, 0x7e, (38, 2), 0x51]), self.EXAMPLE)
 
-    def test_exact_consumption(self):
-        data = self.SINGLE_A
-        for invalid in (data[:-1], data + b"\x00", data[:-1] + b"\x81",
-                        b"\x00" + data[1:], b"\x02" + data[1:],
-                        (MAX_OUTPUT + 1).to_bytes(4, "little") + data[4:]):
-            with self.subTest(invalid=invalid.hex()), self.assertRaises(Reject):
-                decode(invalid)
+    def test_explicit_duplicate_distance(self):
+        # X, Y, new(3, 1), X, Y, rep3(3). Inserting 1 explicitly changes
+        # [1, 2, 3] to [1, 1, 2], so the third slot copies from two back.
+        data = bytes.fromhex("0a0080030100000000419aef2f32f0300583c101")
+        self.assertEqual(decode(data), b"XYYYYXYXYX")
+
+    def test_rejection_order(self):
+        data = self.EXAMPLE
+        invalid = (
+            (data[:2], "truncated"),
+            (data[:-1], "truncated"),
+            ((MAX_OUTPUT + 1).to_bytes(3, "little"), "output-limit"),
+            (bytes(8), "incomplete-code"),
+            (bytes([39]) + data[1:], "overrun"),
+            (data + b"\x00", "trailing"),
+            (data[:-1] + b"\x8f\x00", "padding"),
+        )
+        for stream, reason in invalid:
+            with self.subTest(reason=reason), self.assertRaises(Reject) as error:
+                decode(stream)
+            self.assertEqual(str(error.exception), reason)
 
     def test_history_and_length_slots(self):
         tokens = list(b"abcd") + [(3, 4), (7, 3), (9, 2), (11, 4), (67, 2)]
-        tokens += [(258, 1)] * 127
-        tokens += [(227, 32769), (257, 32770), (258, 32769)]
+        tokens += [(258, 1), (259, 1), (514, 2), (515, 3), (65538, 4)]
+        tokens += [(227, 32769), (257, 65536), (258, 65537)]
         expected = bytearray()
         for token in tokens:
             if isinstance(token, int):
@@ -44,6 +52,9 @@ class WireTest(unittest.TestCase):
     def test_empty_and_literal_only(self):
         for data in (b"", b"x", bytes(range(256))):
             self.assertEqual(decode(encode_tokens(len(data), data)), data)
+
+    def test_bounded_huffman(self):
+        self.assertEqual(huffman_widths([1, 1, 2, 3, 5, 8], 3), [3, 3, 3, 3, 2, 2])
 
     def test_encoder_validates_parse(self):
         for size, tokens in ((0, [65]), (3, [(3, 1)]), (4, [65, (3, 0)]),
