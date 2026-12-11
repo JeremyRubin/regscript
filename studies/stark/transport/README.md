@@ -6,9 +6,11 @@ bytes** for optimized macro GSR using this same byte grammar. Its full
 spend weighs **243,479 WU**, against **250,067 WU** for GSR.
 [Matched native spend comparison](../routines/README.md)
 
-A separate study compares the current routines and GSR under a
-reconstruction of the stage 4h compressor.
-[Encoder, decoder and measurements](../ladder/README.md)
+With Moik's published 4h format and the same encoder, the current
+routines use 16,408 codec bytes and inline GSR uses 16,540.
+The GSR function-macro form uses 15,322 bytes. Moik's proposed
+4h wrapper requires the inline form.
+[Reference-checked streams and spend weights](../ladder/README.md)
 
 With the original 882,309-byte RegScript program, the recursive Stwo
 verifier fits in a **43,013-byte program item**.

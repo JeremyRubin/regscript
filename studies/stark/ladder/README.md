@@ -1,107 +1,104 @@
-# Reconstructing stage 4h
+# Stage 4h on the Recursive Stwo verifier
 
-An independent reconstruction of Julian Moik's stage 4h compresses
-the current Recursive Stwo **RegScript routines to 16,480 bytes** and
-**GSR with its original function macros to 15,687 bytes**. GSR leads
-by 793 bytes with identical encoder settings. Julian reports 15,374 bytes
-for that GSR input. The exact 4h size for the current RegScript program
-remains open.
+With the same 4h encoder, the current RegScript routines occupy
+**16,408 bytes**, and the inline GSR program eligible under Moik's
+proposed wrapper occupies **16,540 bytes**. RegScript saves 132 codec
+bytes. If a common transport also allows GSR's original function
+macros, GSR occupies **15,322 bytes** and saves 1,086 bytes against
+RegScript.
 
-All three revisions of the linked gist contain only the README. It names
-the decoder, encoder and per-stage specifications. Those files were also
-absent from the public histories checked for `gsr-stark-verifier` and
-`gsr-tooling`. Reconstructing the design from the description requires
-choices about both the wire format and the encoder. Checking compatibility
-would require an original encoded stream, a complete specification or
-the implementation.
-[Pinned ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
+Julian Moik published the 4h wire specification, a Python decoder and
+a 20-byte worked example. The local encoder reproduces the example
+bit-for-bit. The measurements below use our encoder and check each
+stream with both the local decoder and Julian's published decoder.
+Julian's measured encoder and native C decoder are described in the
+gist. Its attachments contain the specification and Python decoder.
+[Pinned 4h specification and worked example][spec] · [Published Python decoder][decoder]
 
-## Comparison with published sizes
+## Measured streams
 
-Each local result includes the declared output size, Huffman header,
-body, end code and padding. The counts exclude an outer codec selector.
-Every reconstructed stream decoded byte-for-byte to the source. Stwo
-uses the frozen verifier profile. For RISC Zero the original generator
-also reproduces the report's 101,393-byte macro baseline.
-[Input and stream hashes](sizes.json) · [GSR generator](https://github.com/jmoik/gsr-stark-verifier/blob/8ce0bde7b91d6b32aefb1bedc515356b8fe41c2a/risc0-succinct/tools/check_compression.py#L302-L309)
+| Decoded program | Decoded bytes | Moik's encoder | Local encoder |
+| --- | ---: | ---: | ---: |
+| Stwo, current RegScript routines | 172,305 | — | **16,408** |
+| Stwo, inline GSR | 1,054,095 | 16,877 | **16,540** |
+| Stwo, GSR function macros | 139,129 | 15,374 | **15,322** |
+| Stwo, GSR with extra macros | 44,345 | — | 16,684 |
+| Stwo, earlier RegScript wide loop | 882,309 | 36,358 | 35,832 |
+| RISC Zero, inline GSR | 3,361,215 | 45,818 | 44,952 |
+| RISC Zero, GSR function macros | 160,600 | 39,278 | 39,207 |
 
-| Input | Decoded bytes | Julian's 4h stream | Reconstruction | Difference |
-| --- | ---: | ---: | ---: | ---: |
-| Stwo, current RegScript routines | 172,305 | — | **16,480** | — |
-| Stwo, GSR function macros | 139,129 | **15,374** | **15,687** | +313 |
-| Stwo, GSR inline | 1,054,095 | 16,877 | 17,931 | +1,054 |
-| Stwo, GSR with extra macros | 44,345 | — | 16,831 | — |
-| Stwo, earlier RegScript wide loop | 882,309 | 36,358 | 37,114 | +756 |
-| RISC Zero, GSR function macros | 160,600 | 39,278 | 39,358 | +80 |
-| RISC Zero, GSR inline | 3,361,215 | 45,818 | 49,529 | +3,711 |
+Sizes include the entire 4h stream. The original ladder lists the
+earlier RegScript item at 36,359 bytes including its one-byte P2MR
+selector, giving 36,358 codec bytes. Different encoders can produce
+different valid streams for the same program. All seven local results
+match the original decoder byte-for-byte on decompression.
+[Input, stream and decoder hashes](sizes.json) · [Original ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
 
-Julian lists the earlier RegScript item at 36,359 bytes including a
-one-byte P2MR selector, hence 36,358 codec bytes above. The closest and
-furthest controls both come from RISC Zero, under different ways of
-representing the same verifier. These deviations do not give a reliable
-error bound for the current RegScript program. Halving every match-search
-depth leaves GSR ahead of the routines by 804 bytes. Doubling them gives
-a 799-byte lead.
+Depth-zero P2MR study transactions with the same one-byte outer selector
+and original 224,896 bytes of proof and hints serialize to **241,694 WU**
+for RegScript and **241,989 WU** for inline GSR. RegScript saves another
+163 WU by serializing the proof as one stream, giving a 295 WU lead.
+Allowing GSR function macros would give **240,771 WU**. These weights
+assume a common P2MR transport for 4h. We checked the decoded TapLeaf
+commitments and replayed the original proof through the native evaluators.
+RegScript used 860,824 work units and made 9,491 verifier SHA-256 calls.
+Moik reports 0.12 ms to decode Stwo with his C implementation on an
+Apple M4 Pro. Full native 4h spend latency remains unmeasured in this
+comparison.
+[Transaction construction and proof framing](../routines/README.md) · [Published decode timing][spec]
 
-The published routine spend under the earlier byte grammar uses an
-18,194-byte item. Adding one selector byte to each reconstructed stream
-would give a 16,481-byte RegScript item and a 15,688-byte GSR item.
-Keeping the same proof bytes and depth-zero witnesses gives projected
-weights of 241,766 and 241,136 WU, respectively. The 163 WU difference
-in proof framing reduces the GSR lead to 630 WU. These projections assume
-the corresponding transport is accepted. The measurements here cover
-compression and decoding on the committed programs.
-[Original executed spends and witness framing](../routines/README.md)
+## Wire format
 
-## What the description specifies
+The stream starts with a 22-bit decoded length capped at 4,000,000
+bytes. A single run-length-coded header describes complete canonical
+Huffman trees with 400 literal/length symbols and 37 distance symbols.
+The decoder starts with recent distances `[1, 2, 3]`. A copy symbol
+encodes both its length class and whether to use a new distance or one
+of the three recent slots. Only new distances consume a distance symbol.
+Matches can be 3 through 65,538 bytes and can overlap their source.
+Decoding ends at the declared output length, followed by zero padding
+to the byte boundary and end of input.
+[Wire implementation](wire.py) · [Wire tests](test_wire.py) · [Specification][spec]
 
-Stage 4h builds on a DEFLATE-like LZ77 stream. The declared output limit
-is 4,000,000 bytes, earlier output is available across the entire program,
-and three recent match distances receive short codes. Stage 4 changes
-encoder parsing without changing the stage 3 decoder. Stage 4h replaces
-the fixed header with a run-length encoding of the Huffman code lengths.
-Separate blocks and instruction-aware coding appear later in the ladder.
-[Ladder description and results](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
+The earlier reconstruction assumed a four-byte length, an end symbol,
+a 258-byte match cap and different Huffman alphabets. Its 16,480-byte
+result for the RegScript routines belongs to that earlier format.
+The source and measurements of that experiment are preserved at
+repository commit `708ac5bf`.
 
-**Wire choices made for this reconstruction**
+Our offline encoder builds length-limited Huffman trees with
+package-merge. It tries up to four parses, updating symbol prices
+from the preceding parse, and chooses the smallest complete stream.
+Its match search keeps a single recent-distance history at each byte
+offset. Equal-cost long match lengths share an interval in the
+shortest-path search. Halving the default match-search depths gives a
+167-byte RegScript lead over inline GSR. Doubling them gives 122 bytes.
+These results compare the tested encoder settings.
+[Bitstream writer](wire.py) · [Offline parser](parse.cpp) · [Encoder](parse.py)
 
-1. A four-byte little-endian length precedes one Huffman-coded block.
-   The literal/length alphabet has the 286 RFC 1951 symbols, including
-   end-of-block and lengths 3 through 258. The distance alphabet has 47
-   symbols. The first three refer to recent distances. The other 44
-   extend the RFC distance ranges to cover the full output limit.
-2. The recent-distance list starts empty. Every match moves its distance
-   to the front and retains the two most recent distinct alternatives.
-   A match can overlap its source. The source must begin in prior output.
-3. The header describes all 333 code lengths in order. It uses the
-   RFC 1951 code-length alphabet and repeat symbols 16–18. A four-bit
-   field gives the number of transmitted meta-code lengths minus four.
-   The three-bit meta-code lengths follow the RFC's prescribed order.
-   Canonical Huffman codes are transmitted
-   most-significant bit first within a least-significant-bit-first
-   byte stream. Body codes have maximum length 15 and header codes 7.
-4. Require well-formed Huffman trees and an end code. A single-symbol
-   tree uses one bit. At end-of-block, require exactly the declared
-   output length, zero residual padding bits and the end of the input.
-   Reject out-of-range matches and reads of unset recent distances.
+## Which GSR program is eligible
 
-The published 219-byte fixed header for the previous stage and the
-reported size ranges for 4h's headers do not uniquely determine these
-choices. The decoder and a hand-built literal vector make this
-reconstruction's interpretation explicit.
-[Decoder and writer](wire.py) · [Wire tests](test_wire.py) · [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951)
+Moik's proposed wrapper requires the decoded Tapleaf 0xc2 script to
+contain no macro declarations. For Stwo, the eligible GSR input is
+the **1,054,095-byte inline script**. Its published 4h stream is
+**16,877 bytes** and its projected Taproot spend weighs **242,357 WU**.
+The 139,129-byte input retains 128 function-macro declarations. Its
+published **15,374-byte** stream is a valid compression control. The
+same distinction applies to RISC Zero. RegScript's routines belong to
+a separate experimental leaf. Applying 4h to it assumes the P2MR
+transport can carry 4h for that leaf.
+[Proposed wrapper and published sizes][spec] · [RegScript routine leaf](../routines/README.md)
 
-**Encoder choices** also affect the measured sizes even with a given
-wire format. The offline parser searches whole-output match chains
-keyed on 3, 8, 32 and 128 bytes, with depths 48, 16, 8 and 4. At
-each input position it considers a literal, its three recent distances
-and all lengths from three through each discovered match length. It
-retains one lowest-cost path per byte offset. Paths reaching the same
-offset with different recent distances can have different future
-costs, so this pruning is a heuristic. The encoder starts with fixed
-prices, makes up to three further passes using the preceding parse's
-Huffman widths, and keeps the smallest complete stream across passes.
-[Offline parser](parse.cpp) · [Price refinement](parse.py)
+The wrapper charges `WRITE(N)` and 300 varops per decoded instruction
+before evaluation. The inline Stwo program has 743,137 instructions,
+so these charges are 7,379,472 and 222,941,100 varops. The optimized
+GSR evaluator consumes another 1,085,613,484 on the original proof.
+Together that is 1,315,934,056 varops, or 54.3% of the budget at the
+published 242,357 WU. RegScript's work schedule uses different units.
+[Proposed charges][spec] · [Optimized GSR source](https://github.com/jmoik/bitcoin/tree/8d5890cc87ea4fa5cf28d080e87f9c1a91232883)
+
+[spec]: https://gist.github.com/jmoik/cd5afdebf111c76b868802fc37c719f4/bd9c93784f80b702fe3e52e247cece12091fdfdd
+[decoder]: https://gist.githubusercontent.com/jmoik/cd5afdebf111c76b868802fc37c719f4/raw/0cbbed589f6999746f178786e2201c61d8a69dca/s4h_header.py
 
 ## Reproduce
 
@@ -110,7 +107,7 @@ any set of decoded binary programs with the commands below. The driver
 builds its offline parser in a temporary directory.
 
 ```sh
-python3 -B -m unittest studies.stark.ladder.test_wire
+python3 -B -m unittest studies.stark.ladder.test_wire studies.stark.ladder.test_parse
 python3 -B -m studies.stark.ladder.measure path/to/first.bin path/to/second.bin
 ```
 
@@ -121,6 +118,7 @@ the fixed RISC Zero receipt and circuit.
 
 ```sh
 mkdir -p build/ladder
+curl -fLsS https://gist.githubusercontent.com/jmoik/cd5afdebf111c76b868802fc37c719f4/raw/0cbbed589f6999746f178786e2201c61d8a69dca/s4h_header.py -o build/ladder/s4h_header.py
 python3 -B studies/stark/wide_replay.py "$GSR" --out build/ladder/wide
 cp build/ladder/wide/program.bin build/ladder/stwo-regscript-wide.bin
 python3 -B studies/stark/routines/compiler.py "$GSR" build/ladder/stwo-regscript-routines.bin
@@ -147,5 +145,5 @@ risc0 = bytes(gen.generate(plan["accesses"], plan["pool"])[0].code)
 (out / "risc0-gsr-plain.bin").write_bytes(risc0)
 (out / "risc0-gsr-inline.bin").write_bytes(unroll(risc0))
 PY
-python3 -B -m studies.stark.ladder.measure build/ladder/*.bin
+python3 -B -m studies.stark.ladder.measure --reference-decoder build/ladder/s4h_header.py build/ladder/*.bin
 ```
