@@ -1,6 +1,13 @@
 # A byte grammar for P2MR program compression
 
-The recursive Stwo verifier fits in a **43,013-byte program item**.
+The RegScript routine experiment brings the recursive Stwo program
+item to **18,194 bytes**, below the **24,619
+bytes** for optimized macro GSR using this same byte grammar. Its full
+spend weighs **243,479 WU**, against **250,067 WU** for GSR.
+[Matched native spend comparison](../routines/README.md)
+
+With the original 882,309-byte RegScript program, the recursive Stwo
+verifier fits in a **43,013-byte program item**.
 Its depth-zero P2MR spend weighs **268,298 WU**, 1,527 WU below the
 269,825-WU macro GSR spend. Both carry the original 224,896 bytes of
 proof and hints. The RegScript compiler emits the same 882,309 bytes
@@ -119,8 +126,10 @@ The same encoder reduces the 44,345-byte GSR macro program to 24,619
 bytes. Keeping its arguments and projecting a depth-zero P2MR control
 block gives `269,825 - 44,345 + 24,619 - 32 = 250,067` WU, 18,231 WU
 below RegScript. Both CompactSize lengths stay three bytes. This is a
-serialization projection. The executed GSR spend uses its native
-Taproot rules.
+serialization projection. The executed GSR spend in the table above
+uses its native Taproot rules. The later routine experiment also
+serialized and executed the 250,067-WU GSR spend.
+[Matched P2MR execution](../routines/README.md#matched-native-validation)
 
 ## Codec and corpus controls
 

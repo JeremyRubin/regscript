@@ -1,0 +1,403 @@
+{
+  "machine": "Apple M4 MacBook Air",
+  "compiler": "Homebrew LLVM 21.1.8",
+  "vm_and_driver_flags": "-O2 -g -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-all -mbranch-protection=bti",
+  "proof_and_hint_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+  "grammar_item_sha256": {
+    "regscript": "8aa077b6f1f5c09176a113e1ac2b1d311cb17e3796522348960e3d7d11a0eabe",
+    "macro_gsr": "d19fcbe6df1fdb49db08eab64434f3d76ff5ec2bfa9489b6c588f31f763dafc1"
+  },
+  "regscript_raw": {
+    "regscript": {
+      "budget_spent": 860824,
+      "budget_remaining": 728688,
+      "decoded_positions": 274148,
+      "hash_calls": 9491,
+      "hash_compression_blocks": 16278
+    },
+    "program_bytes": 172305,
+    "proof_and_hint_bytes": 224896,
+    "serialized_witness_bytes": 397214,
+    "transaction_weight": 397592,
+    "authenticated_program_sha256": "e616c6ca51875d0541138b9c026ce30053c4e7bff5902dd210d2f2dcc5d35a39",
+    "output_program": "df287feaf2a60d99a3bdae5c1a532193c056a08ab3dd441c0ab2310f7496df32",
+    "sighash_default": "ea6a18b422e51401421c9ed739be95738ff4b946a85909c34a8704bcd9ee6fc5",
+    "authentication_input_lengths": [
+      172305
+    ]
+  },
+  "regscript_encoded": {
+    "regscript": {
+      "budget_spent": 860824,
+      "budget_remaining": 112236,
+      "decoded_positions": 274148,
+      "hash_calls": 9491,
+      "hash_compression_blocks": 16278
+    },
+    "program_bytes": 18194,
+    "proof_and_hint_bytes": 224896,
+    "serialized_witness_bytes": 243101,
+    "transaction_weight": 243479,
+    "authenticated_program_sha256": "e616c6ca51875d0541138b9c026ce30053c4e7bff5902dd210d2f2dcc5d35a39",
+    "output_program": "df287feaf2a60d99a3bdae5c1a532193c056a08ab3dd441c0ab2310f7496df32",
+    "sighash_default": "ea6a18b422e51401421c9ed739be95738ff4b946a85909c34a8704bcd9ee6fc5",
+    "authentication_input_lengths": [
+      18194,
+      172305
+    ],
+    "grammar_rules": 2391
+  },
+  "regscript_controls": {
+    "rejected": [
+      "commitment",
+      "inverse_hint",
+      "last_layer_poly",
+      "delegated_decommit_preprocessed_input_",
+      "grinding nonce 0",
+      "grinding nonce 1",
+      "last query opening",
+      "field word equals modulus",
+      "field word exceeds signed range",
+      "truncated stream",
+      "surplus stream byte",
+      "incorrect hybrid circuit commitment",
+      "incorrect final circuit commitment",
+      "truncated grammar",
+      "trailing grammar data",
+      "incorrect decoded commitment",
+      "unused SUCCESS",
+      "unused SIGSITE"
+    ],
+    "funding_annex_bytes": 0,
+    "diagnostic": {
+      "intermediate_assertions": 31605,
+      "program_bytes": 527354,
+      "program_sha256": "79fa637707a4cb256998d078444d1c0dac76520515bf308142d2d3d521e02582",
+      "work": 1424902
+    }
+  },
+  "runs": [
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "encoded": {
+        "median_ms": 6.441,
+        "min_ms": 6.405,
+        "max_ms": 6.523,
+        "work": 860824,
+        "batch_ms": [
+          6.405,
+          6.451,
+          6.427,
+          6.428,
+          6.439,
+          6.471,
+          6.441,
+          6.477,
+          6.523
+        ]
+      },
+      "raw": {
+        "median_ms": 6.357,
+        "min_ms": 6.295,
+        "max_ms": 6.641,
+        "work": 860824,
+        "batch_ms": [
+          6.394,
+          6.462,
+          6.328,
+          6.295,
+          6.385,
+          6.357,
+          6.349,
+          6.327,
+          6.641
+        ]
+      },
+      "gsr_p2mr": {
+        "median_ms": 12.302,
+        "min_ms": 12.212,
+        "max_ms": 13.731,
+        "work": 1327381156,
+        "batch_ms": [
+          12.329,
+          13.731,
+          12.215,
+          12.333,
+          12.277,
+          12.302,
+          12.246,
+          12.212,
+          12.512
+        ],
+        "transaction_weight": 250067,
+        "varops_budget": 2500670000
+      },
+      "gsr_macro": {
+        "median_ms": 12.127,
+        "min_ms": 12.069,
+        "max_ms": 12.241,
+        "work": 1327381156,
+        "batch_ms": [
+          12.069,
+          12.241,
+          12.113,
+          12.127,
+          12.196,
+          12.109,
+          12.12,
+          12.155,
+          12.155
+        ]
+      },
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+    },
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "encoded": {
+        "median_ms": 6.472,
+        "min_ms": 6.413,
+        "max_ms": 9.988,
+        "work": 860824,
+        "batch_ms": [
+          6.416,
+          6.453,
+          6.413,
+          6.462,
+          9.988,
+          6.472,
+          6.493,
+          6.712,
+          6.875
+        ]
+      },
+      "raw": {
+        "median_ms": 6.345,
+        "min_ms": 6.276,
+        "max_ms": 7.242,
+        "work": 860824,
+        "batch_ms": [
+          6.339,
+          6.4,
+          6.345,
+          6.276,
+          6.402,
+          6.305,
+          7.242,
+          6.311,
+          6.768
+        ]
+      },
+      "gsr_p2mr": {
+        "median_ms": 12.4,
+        "min_ms": 12.249,
+        "max_ms": 14.927,
+        "work": 1327381156,
+        "batch_ms": [
+          12.419,
+          12.278,
+          12.318,
+          12.335,
+          12.249,
+          13.313,
+          13.339,
+          12.4,
+          14.927
+        ],
+        "transaction_weight": 250067,
+        "varops_budget": 2500670000
+      },
+      "gsr_macro": {
+        "median_ms": 12.197,
+        "min_ms": 12.119,
+        "max_ms": 16.562,
+        "work": 1327381156,
+        "batch_ms": [
+          12.197,
+          12.119,
+          12.148,
+          12.151,
+          12.143,
+          16.562,
+          12.883,
+          12.885,
+          12.79
+        ]
+      },
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+    },
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "encoded": {
+        "median_ms": 6.767,
+        "min_ms": 6.437,
+        "max_ms": 9.454,
+        "work": 860824,
+        "batch_ms": [
+          6.527,
+          6.561,
+          6.646,
+          6.767,
+          8.242,
+          9.454,
+          6.437,
+          7.017,
+          7.049
+        ],
+        "program_bytes": 18194,
+        "transaction_weight": 243479
+      },
+      "raw": {
+        "median_ms": 6.599,
+        "min_ms": 6.362,
+        "max_ms": 6.956,
+        "work": 860824,
+        "batch_ms": [
+          6.385,
+          6.514,
+          6.715,
+          6.374,
+          6.956,
+          6.599,
+          6.362,
+          6.825,
+          6.754
+        ],
+        "program_bytes": 172305,
+        "transaction_weight": 397592
+      },
+      "gsr_p2mr": {
+        "median_ms": 12.694,
+        "min_ms": 12.411,
+        "max_ms": 15.937,
+        "work": 1327381156,
+        "batch_ms": [
+          12.416,
+          12.686,
+          15.183,
+          12.609,
+          15.937,
+          13.107,
+          12.694,
+          12.411,
+          13.146
+        ],
+        "program_bytes": 24619,
+        "transaction_weight": 250067,
+        "varops_budget": 2500670000
+      },
+      "gsr_macro": {
+        "median_ms": 12.971,
+        "min_ms": 12.325,
+        "max_ms": 17.105,
+        "work": 1327381156,
+        "batch_ms": [
+          12.516,
+          17.105,
+          13.226,
+          13.299,
+          12.325,
+          12.971,
+          12.448,
+          12.582,
+          13.322
+        ],
+        "program_bytes": 44345,
+        "transaction_weight": 269825
+      },
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+    },
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "encoded": {
+        "median_ms": 6.67,
+        "min_ms": 6.453,
+        "max_ms": 6.971,
+        "work": 860824,
+        "batch_ms": [
+          6.897,
+          6.494,
+          6.453,
+          6.539,
+          6.67,
+          6.888,
+          6.971,
+          6.829,
+          6.546
+        ],
+        "program_bytes": 18194,
+        "transaction_weight": 243479
+      },
+      "raw": {
+        "median_ms": 6.695,
+        "min_ms": 6.354,
+        "max_ms": 6.961,
+        "work": 860824,
+        "batch_ms": [
+          6.622,
+          6.441,
+          6.354,
+          6.709,
+          6.736,
+          6.75,
+          6.961,
+          6.695,
+          6.411
+        ],
+        "program_bytes": 172305,
+        "transaction_weight": 397592
+      },
+      "gsr_p2mr": {
+        "median_ms": 13.263,
+        "min_ms": 12.242,
+        "max_ms": 17.596,
+        "work": 1327381156,
+        "batch_ms": [
+          12.465,
+          12.422,
+          12.364,
+          12.242,
+          13.421,
+          13.268,
+          17.596,
+          13.263,
+          13.727
+        ],
+        "program_bytes": 24619,
+        "transaction_weight": 250067,
+        "varops_budget": 2500670000
+      },
+      "gsr_macro": {
+        "median_ms": 12.604,
+        "min_ms": 12.135,
+        "max_ms": 14.548,
+        "work": 1327381156,
+        "batch_ms": [
+          12.947,
+          12.156,
+          12.135,
+          12.166,
+          12.583,
+          14.548,
+          12.758,
+          12.604,
+          12.631
+        ],
+        "program_bytes": 44345,
+        "transaction_weight": 269825
+      },
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 @@ -196,6 +196,8 @@
      if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst > 1) || header == 0xcf)
          return SUCCESS_MARKER;
- 
+
 +    if (op == OP_REPEAT) return INVALID;
 +
      uint32_t position = (uint32_t)(r->pos - 1);
@@ -21,7 +21,7 @@
 @@ -309,6 +311,8 @@
      return outcome;
  }
- 
+
 +#include "invoke.inc"
 +
  bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,

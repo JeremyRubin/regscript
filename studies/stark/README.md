@@ -2,12 +2,20 @@
 
 ## Summary
 
-**A byte grammar brings the same recursive Stwo proof to 268,298 WU
+**RegScript routines verify the original recursive Stwo proof in an
+18,194-byte program item.** Optimized macro GSR takes 24,619 bytes
+with the same P2MR byte grammar. The corresponding transactions weigh
+243,479 and 250,067 WU. Both carry the original 224,896 bytes of
+proof and hints. The RegScript result tape peaks at 575,280 bytes.
+[Compiler, memory costs and matched native runs](routines/README.md)
+
+**Applying the byte grammar to the earlier RegScript compilation
+brings the same recursive Stwo proof to 268,298 WU
 and 9.074 ms, against 269,825 WU and 12.550 ms for optimized macro
 GSR on the same Apple M4.** This experiment uses the common P2MR
 decoded-program commitment, runs both TapLeaf checks and retains the
-decoded program for execution. Applying the grammar to the GSR macro
-script as well would give GSR the smaller projected P2MR spend.
+decoded program for execution. With the grammar on both sides, the
+250,067-WU GSR spend is 18,231 WU lighter than this earlier compilation.
 [Wire format, matched native runs and common-transport comparison](transport/README.md)
 
 **For the earlier bounded-memory `OP_DECOMPRESS` leaf, we chose 16 KiB frames with

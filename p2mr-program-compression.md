@@ -331,9 +331,14 @@ streaming verifier can retain the bounded rule table and traverse it
 to hash the decoded program. The experiment applies the same raw-first
 authentication and physical-witness expansion limit as this draft.
 
-On the recursive Stwo proof, its 43,013-byte item gave a 268,298-WU
-spend, compared with 269,825 WU for optimized macro GSR. On the
-BitVM2 Disprove script the most compressed grammar fails the expansion
+On the recursive Stwo proof, the grammar yields a 43,013-byte item
+for the original wide-loop RegScript program. A separate experimental
+RegScript leaf with reusable routines yields an 18,194-byte item and a
+243,479-WU spend. Applying the same grammar to optimized macro GSR
+yields a 24,619-byte item and a 250,067-WU spend.
+[Matched Stwo spends](studies/stark/routines/README.md)
+
+On the BitVM2 Disprove script the most compressed grammar fails the expansion
 limit at the original argument size. Limiting the encoder's rule count
 yields a larger, admissible item. The study identifier has no wire
 assignment here. Selecting this alternative would require specifying
