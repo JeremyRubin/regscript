@@ -1,11 +1,13 @@
 # Stage 4h on the Recursive Stwo verifier
 
 With the same 4h encoder, the current RegScript routines occupy
-**16,408 bytes**, and the inline GSR program eligible under Moik's
-proposed wrapper occupies **16,540 bytes**. RegScript saves 132 codec
-bytes. If a common transport also allows GSR's original function
-macros, GSR occupies **15,322 bytes** and saves 1,086 bytes against
-RegScript.
+**11,732 bytes**. RegScript saves **3,590 bytes** against GSR with
+its function macros (15,322 bytes), and **4,808 bytes** against the
+inline GSR program eligible under Moik's proposed wrapper (16,540
+bytes). The change is in the compiler. Both the 4h encoder and the
+provisional RegScript work schedule are the same as in the previous
+16,408-byte measurement.
+[Routine compiler](../routines/compiler.py) · [RegScript spend replay](../routines/README.md)
 
 Julian Moik published the 4h wire specification, a Python decoder and
 a 20-byte worked example. The local encoder reproduces the example
@@ -19,7 +21,7 @@ gist. Its attachments contain the specification and Python decoder.
 
 | Decoded program | Decoded bytes | Moik's encoder | Local encoder |
 | --- | ---: | ---: | ---: |
-| Stwo, current RegScript routines | 172,305 | — | **16,408** |
+| Stwo, current RegScript routines | 105,861 | — | **11,732** |
 | Stwo, inline GSR | 1,054,095 | 16,877 | **16,540** |
 | Stwo, GSR function macros | 139,129 | 15,374 | **15,322** |
 | Stwo, GSR with extra macros | 44,345 | — | 16,684 |
@@ -34,18 +36,55 @@ different valid streams for the same program. All seven local results
 match the original decoder byte-for-byte on decompression.
 [Input, stream and decoder hashes](sizes.json) · [Original ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
 
-Depth-zero P2MR study transactions with the same one-byte outer selector
-and original 224,896 bytes of proof and hints serialize to **241,694 WU**
-for RegScript and **241,989 WU** for inline GSR. RegScript saves another
-163 WU by serializing the proof as one stream, giving a 295 WU lead.
-Allowing GSR function macros would give **240,771 WU**. These weights
-assume a common P2MR transport for 4h. We checked the decoded TapLeaf
-commitments and replayed the original proof through the native evaluators.
-RegScript used 860,824 work units and made 9,491 verifier SHA-256 calls.
+Depth-zero study transactions under a common P2MR transport for 4h
+carry the same one-byte outer selector and the original 224,896 bytes
+of proof and hints. RegScript saves another 163 WU by serializing
+the proof as one stream.
+
+| Stwo program | Serialized transaction weight | RegScript saving |
+| --- | ---: | ---: |
+| RegScript routines | **237,018 WU** | — |
+| GSR function macros | 240,771 WU | **3,753 WU** |
+| Inline GSR | 241,989 WU | **4,971 WU** |
+
+We checked the decoded TapLeaf commitments and replayed the original
+proof through the native evaluators. RegScript used 760,176 of its
+947,216 available work units and made 9,491 verifier SHA-256 calls.
 Moik reports 0.12 ms to decode Stwo with his C implementation on an
 Apple M4 Pro. Full native 4h spend latency remains unmeasured in this
 comparison.
 [Transaction construction and proof framing](../routines/README.md) · [Published decode timing][spec]
+
+## What changed the compressed size
+
+Each row compiles the same lifted verifier and compresses the entire
+result with the default 4h encoder. Result sharing reuses a previously
+computed value within the straight-line prefix or within one query
+iteration. Proof reads and verification checks retain their order.
+
+| RegScript compiler variant | Decoded bytes | 4h bytes |
+| --- | ---: | ---: |
+| Previous routine compiler | 172,305 | 16,408 |
+| Share identical additions | 171,445 | 15,657 |
+| Share identical additions and reductions | 167,983 | 12,524 |
+| Share all identical pure results | 159,127 | 12,335 |
+| Also keep a single-use `x + P` in the subtraction routine | **105,861** | **11,732** |
+
+Sharing additions makes their results identical inputs to subsequent
+reductions. Sharing both cuts another 3,133 compressed bytes compared
+with sharing additions alone. The last row keeps the field arithmetic
+in its original order. The routine reads the modulus from register 14,
+adds it to `x`, and consumes the result locally. Avoiding the separate
+calls, modulus literals and tape references saves 603 more compressed
+bytes.
+
+The previous compiler passed the four-byte modulus `P = 2³¹ − 1` as
+a literal 6,849 times. As a separate control, using register 14 for all
+of those literals took the previous program down to **131,238 decoded
+bytes** and **16,204 compressed bytes**. Removing 41,067 decoded bytes
+saved only 204 compressed bytes because 4h already encodes repeated
+literal sequences cheaply.
+[Result sharing and arithmetic lowering](../routines/compiler.py)
 
 ## Wire format
 
@@ -61,8 +100,8 @@ to the byte boundary and end of input.
 [Wire implementation](wire.py) · [Wire tests](test_wire.py) · [Specification][spec]
 
 The earlier reconstruction assumed a four-byte length, an end symbol,
-a 258-byte match cap and different Huffman alphabets. Its 16,480-byte
-result for the RegScript routines belongs to that earlier format.
+a 258-byte match cap and different Huffman alphabets. It encoded the
+previous 172,305-byte RegScript routine program in 16,480 bytes.
 The source and measurements of that experiment are preserved at
 repository commit `708ac5bf`.
 
@@ -71,9 +110,10 @@ package-merge. It tries up to four parses, updating symbol prices
 from the preceding parse, and chooses the smallest complete stream.
 Its match search keeps a single recent-distance history at each byte
 offset. Equal-cost long match lengths share an interval in the
-shortest-path search. Halving the default match-search depths gives a
-167-byte RegScript lead over inline GSR. Doubling them gives 122 bytes.
-These results compare the tested encoder settings.
+shortest-path search. An earlier search-depth sweep used the previous
+172,305-byte routine program. Its lead over inline GSR was 167 bytes at
+half the default depths and 122 bytes at twice the default depths. The
+current 11,732-byte result uses the default depths.
 [Bitstream writer](wire.py) · [Offline parser](parse.cpp) · [Encoder](parse.py)
 
 ## Which GSR program is eligible

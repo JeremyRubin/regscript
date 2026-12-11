@@ -41,10 +41,10 @@
   },
   {
     "file": "stwo-regscript-routines.bin",
-    "decoded_bytes": 172305,
-    "decoded_sha256": "e616c6ca51875d0541138b9c026ce30053c4e7bff5902dd210d2f2dcc5d35a39",
-    "stream_bytes": 16408,
-    "stream_sha256": "d65f0a11c35e59b5233cdb823bc628d16c7585c6ba0082a50b3e6d80077d2988",
+    "decoded_bytes": 105861,
+    "decoded_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "stream_bytes": 11732,
+    "stream_sha256": "44b65fd43919b6161302201827a1b9a7bef2e8f3b5344601a82ff6165d77cc0d",
     "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
   },
   {

@@ -9,9 +9,9 @@ specify the bytecode, witness format, work meter, and execution rules.
 
 A **199-byte program** verifies a standard SLH-DSA signature on the
 transaction digest. In the Recursive Stwo experiment, RegScript
-routines use an **18,194-byte program item** compared with 24,619 bytes
+routines use a **13,412-byte program item** compared with 24,619 bytes
 for optimized macro GSR with the same compression. The full spends
-weigh 243,479 and 250,067 WU for the same proof and hints.
+weigh 238,697 and 250,067 WU for the same proof and hints.
 Lean connects the handwritten C verifier’s source
 model to the executable specification under stated assumptions.
 [Exact verifier bytes](slh-dsa-sha2-128s-script.md#script) ·

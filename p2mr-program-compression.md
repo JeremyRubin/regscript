@@ -333,8 +333,8 @@ authentication and physical-witness expansion limit as this draft.
 
 On the recursive Stwo proof, the grammar yields a 43,013-byte item
 for the original wide-loop RegScript program. A separate experimental
-RegScript leaf with reusable routines yields an 18,194-byte item and a
-243,479-WU spend. Applying the same grammar to optimized macro GSR
+RegScript leaf with reusable routines yields a 13,412-byte item and a
+238,697-WU spend. Applying the same grammar to optimized macro GSR
 yields a 24,619-byte item and a 250,067-WU spend.
 [Matched Stwo spends](studies/stark/routines/README.md)
 

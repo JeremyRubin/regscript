@@ -1,27 +1,28 @@
 # Reusable RegScript routines for Recursive Stwo
 
-RegScript verifies the pinned Recursive Stwo proof with an **18,194-byte
+RegScript verifies the pinned Recursive Stwo proof with a **13,412-byte
 program item**. Optimized macro GSR takes **24,619 bytes** with the same
-P2MR byte grammar. The complete depth-zero spends weigh **243,479 WU**
+P2MR byte grammar. The complete depth-zero spends weigh **238,697 WU**
 and **250,067 WU**, respectively. Both carry all 224,896 bytes of the
-original proof and hints. RegScript saves 6,425 program bytes (26.1%)
-and 6,588 transaction WU (2.63%). GSR serializes 56 proof and hint
+original proof and hints. RegScript saves 11,207 program bytes (45.5%)
+and 11,370 transaction WU (4.55%). GSR serializes 56 proof and hint
 items, each with a three-byte length. RegScript serializes the same
 bytes as one stream with a five-byte length, saving the other 163 WU.
 [Frozen proof and profile](../replay.py) · [P2MR byte grammar](../transport/README.md)
 
 ## Matched native validation
 
-| Spend | Full program item | Transaction WU | Median ms per validation in four runs |
-| --- | ---: | ---: | --- |
-| RegScript routines, grammar P2MR | **18,194** | **243,479** | **6.441 / 6.472 / 6.767 / 6.670** |
-| Optimized macro GSR, grammar P2MR | 24,619 | 250,067 | 12.302 / 12.400 / 12.694 / 13.263 |
-| RegScript routines, raw P2MR | 172,305 | 397,592 | 6.357 / 6.345 / 6.599 / 6.695 |
-| Optimized macro GSR, original Taproot presentation | 44,345 | 269,825 | 12.127 / 12.197 / 12.971 / 12.604 |
+| Spend | Full program item | Transaction WU | Median ms per validation | Batch range ms |
+| --- | ---: | ---: | ---: | ---: |
+| RegScript routines, grammar P2MR | **13,412** | **238,697** | **5.663** | 5.636–5.694 |
+| Optimized macro GSR, grammar P2MR | 24,619 | 250,067 | 12.187 | 12.161–12.236 |
+| RegScript routines, raw P2MR | 105,861 | 331,148 | 5.600 | 5.551–5.629 |
+| Optimized macro GSR, original Taproot presentation | 44,345 | 269,825 | 12.093 | 12.063–12.227 |
 
-Each run used one Apple M4 and one executable with Core's ARM SHA-256
-backend. Each median covers nine rotating batches of sixteen validations.
-Timing begins with a parsed transaction and prepared transaction context.
+All four spends ran on one Apple M4 in one executable with Core's ARM
+SHA-256 backend. Each median covers nine rotating batches of sixteen
+validations. Timing begins with a parsed transaction and prepared
+transaction context.
 Both compressed P2MR rows hash the supplied item, check the expansion
 bound, decode with the same C grammar decoder, authenticate the decoded
 leaf and execute the proof. The GSR adapter sets the depth-zero P2MR
@@ -47,34 +48,44 @@ with the call. SHA-256 and all field arithmetic use existing VM
 instructions. The evaluator has no Stwo parameters.
 [Compiler](compiler.py) · [Ordinary instruction lowering](../stwo.py)
 
-This verifier needs 67 definitions occupying 952 bytes, including
-their headers. There are 47,183 call sites and 83,786 executed calls
-because the query loop visits its body eight times. The wire operand
-records the change in backward result distance since the previous
-use of the same argument position in the same routine. Repeated
-computations often have similar operand distances. The unchanged byte
-grammar then compresses the whole 172,305-byte program into the
-18,194-byte item, including its five-byte envelope. The authenticated
-program is a new compilation with its own TapLeaf commitment. The raw
-and compressed presentations of that compilation open the same root
-and give the same default signature digest.
-[Reader](reader.h) · [Native replay](replay.py)
+The compiler reuses an earlier result when the same operation sees the
+same inputs, parameters and output shape. It applies this rule separately
+to the prefix and the repeated query body. Proof reads still advance the
+cursor, and assertions execute in their original order. A field
+subtraction formerly passed the literal `P = 2³¹ − 1` to a call that
+computed `x + P`, saved the result, and called a second routine to
+subtract `y`. When that sum has one consumer, the two operations now
+share a routine. The addition takes `P` from its existing register.
 
-The size ranking depends on the codec. Running
-`zstd -cq -19 --single-thread --no-check` on the two decoded files
-gave 15,858 bytes for RegScript and 16,174 for GSR. With
-`xz -c --format=raw --lzma2=preset=9,dict=1MiB,lc=3,lp=0,pb=0`,
-GSR was smaller at 13,453 bytes versus RegScript's 14,142. Both
-controls round-tripped byte-for-byte. These are standalone codec
-outputs. The spend comparisons above use the implemented P2MR
-grammar and include its full envelope.
+The definition table occupies 976 bytes including its count and all 68
+headers and bodies. The schedule has 31,764 call sites before the query
+loop and 4,096 in its body. Eight visits give 64,532 executed calls.
+Each nonliteral call operand records the change in backward result
+distance since the same argument position in the same routine was last
+used. The byte grammar reduces the 105,861-byte decoded program to a
+13,412-byte item including its five-byte envelope. Its raw and compressed
+presentations open the same TapLeaf and give the same default signature
+digest.
+[Opcode inventory and byte breakdown](opcodes.md) · [Reader](reader.h) · [Native replay](replay.py)
+
+On the published 4h format, reusing results took the RegScript stream
+from 16,408 to 12,335 bytes. Keeping the field subtraction in one
+routine brought it to **11,732 bytes**. With the same encoder, GSR
+uses **15,322 bytes** with function macros and **16,540 bytes** with
+all macros inlined. Moik's proposed GSR wrapper permits the inline
+form. The same experimental depth-zero P2MR transport gives 237,018 WU
+for RegScript, 240,771 WU for GSR with function macros and 241,989 WU
+for inline GSR.
+The native timings above use the byte grammar.
+[4h streams, reference decoder and spend comparison](../ladder/README.md)
+
+Two other codecs also reduced the current programs. Running
+`zstd -cq -19 --single-thread --no-check` on each decoded file produced
+11,521 bytes for RegScript and 16,174 for the 44,345-byte optimized GSR
+macro program. Running
+`xz -c --format=raw --lzma2=preset=9,dict=1MiB,lc=3,lp=0,pb=0`
+gave 10,336 and 13,453 bytes. Both controls round-tripped byte-for-byte.
 [RegScript compiler](compiler.py) · [GSR macro extraction](../transport/README.md#reproduce)
-
-With the published 4h wire format, our encoder gives 16,408 codec bytes
-for these routines and 16,540 for inline GSR. Its 15,322-byte GSR
-function-macro stream decodes correctly. Moik's proposed GSR wrapper
-requires the decoded script to contain no macro declarations.
-[Published-decoder checks and comparison](../ladder/README.md)
 
 ## Study leaf format
 
@@ -125,9 +136,9 @@ The implementation reserves one result arena of
 input witness size. Each result occupies its payload length plus one
 four-byte end offset. Both ends of the arena are checked before every
 append. A loop visit discards its local values by restoring the two
-counters. This spend reserves **3,889,616 bytes** and reaches
-**575,280 bytes** of occupied result storage. During execution the
-172,305-byte decoded program and the ordinary VM workspace are also
+counters. This spend reserves **3,813,104 bytes** and reaches
+**490,613 bytes** of occupied result storage. During execution the
+105,861-byte decoded program and the ordinary VM workspace are also
 resident. The earlier 16 KiB frame experiment serves a different
 memory target.
 [Independent occupancy calculation](reference.py) · [Earlier frame costs](../lookback/README.md#stwo-results)
@@ -137,8 +148,8 @@ one unit per definition and schedule token, one per candidate for a
 selection, and `ceil(length / 8)` for each argument and appended
 value. Clearing the distance predictors costs one unit per eight
 bytes, rounded up. The definition scan and the single transport
-decode are bounded by the program-size rule. With `W = 243,101`, the
-spend uses **860,824 of 973,060** available units (`656 + 4W`) with
+decode are bounded by the program-size rule. With `W = 238,319`, the
+spend uses **760,176 of 953,932** available units (`656 + 4W`) with
 no funding annex. These rates are provisional. This proof measures
 one mix of operand widths, reference distances and hash operations
 on one CPU. It cannot establish a deployment price or memory limit.
@@ -165,12 +176,12 @@ The replay compiles from the frozen verifier profile, applies the
 same offline grammar encoder used for GSR, and writes both serialized
 transactions. The diagnostic compilation adds all 31,605 intermediate
 assertions from the upstream Rust trace. The measured compilation
-executes 274,148 ordinary instruction dispatches, 9,491 verifier
+executes 254,569 ordinary instruction dispatches, 9,491 verifier
 SHA-256 calls and 16,278 compression blocks. The native replay
 also rejects changes to the proof, hints, both circuit commitments
 and the encoded witness. The wrong-proof controls run with excess
 funding. The complete encoded item's SHA-256 is
-`8aa077b6f1f5c09176a113e1ac2b1d311cb17e3796522348960e3d7d11a0eabe`.
+`40ad31f5798964bea23bacfbab2de1fb94f55b8832c84e5b274da60353113cb0`.
 [Independent reference](reference.py) · [Native replay and controls](replay.py)
 
 For matched timings, build the optimized Bitcoin checkout at

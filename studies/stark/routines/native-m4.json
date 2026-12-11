@@ -4,48 +4,48 @@
   "vm_and_driver_flags": "-O2 -g -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-all -mbranch-protection=bti",
   "proof_and_hint_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
   "grammar_item_sha256": {
-    "regscript": "8aa077b6f1f5c09176a113e1ac2b1d311cb17e3796522348960e3d7d11a0eabe",
+    "regscript": "40ad31f5798964bea23bacfbab2de1fb94f55b8832c84e5b274da60353113cb0",
     "macro_gsr": "d19fcbe6df1fdb49db08eab64434f3d76ff5ec2bfa9489b6c588f31f763dafc1"
   },
   "regscript_raw": {
     "regscript": {
-      "budget_spent": 860824,
-      "budget_remaining": 728688,
-      "decoded_positions": 274148,
+      "budget_spent": 760176,
+      "budget_remaining": 563560,
+      "decoded_positions": 254569,
       "hash_calls": 9491,
       "hash_compression_blocks": 16278
     },
-    "program_bytes": 172305,
+    "program_bytes": 105861,
     "proof_and_hint_bytes": 224896,
-    "serialized_witness_bytes": 397214,
-    "transaction_weight": 397592,
-    "authenticated_program_sha256": "e616c6ca51875d0541138b9c026ce30053c4e7bff5902dd210d2f2dcc5d35a39",
-    "output_program": "df287feaf2a60d99a3bdae5c1a532193c056a08ab3dd441c0ab2310f7496df32",
-    "sighash_default": "ea6a18b422e51401421c9ed739be95738ff4b946a85909c34a8704bcd9ee6fc5",
+    "serialized_witness_bytes": 330770,
+    "transaction_weight": 331148,
+    "authenticated_program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "output_program": "1c4b3eba4eb8e749d1ffb59e2abf9fef14da0431e80a31e14d43b8ee0531fe12",
+    "sighash_default": "0d9010ebe26e6bc79b0bd0de0a87fb5afd6201618c9ddcfcf853c1131d1ca4b3",
     "authentication_input_lengths": [
-      172305
+      105861
     ]
   },
   "regscript_encoded": {
     "regscript": {
-      "budget_spent": 860824,
-      "budget_remaining": 112236,
-      "decoded_positions": 274148,
+      "budget_spent": 760176,
+      "budget_remaining": 193756,
+      "decoded_positions": 254569,
       "hash_calls": 9491,
       "hash_compression_blocks": 16278
     },
-    "program_bytes": 18194,
+    "program_bytes": 13412,
     "proof_and_hint_bytes": 224896,
-    "serialized_witness_bytes": 243101,
-    "transaction_weight": 243479,
-    "authenticated_program_sha256": "e616c6ca51875d0541138b9c026ce30053c4e7bff5902dd210d2f2dcc5d35a39",
-    "output_program": "df287feaf2a60d99a3bdae5c1a532193c056a08ab3dd441c0ab2310f7496df32",
-    "sighash_default": "ea6a18b422e51401421c9ed739be95738ff4b946a85909c34a8704bcd9ee6fc5",
+    "serialized_witness_bytes": 238319,
+    "transaction_weight": 238697,
+    "authenticated_program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "output_program": "1c4b3eba4eb8e749d1ffb59e2abf9fef14da0431e80a31e14d43b8ee0531fe12",
+    "sighash_default": "0d9010ebe26e6bc79b0bd0de0a87fb5afd6201618c9ddcfcf853c1131d1ca4b3",
     "authentication_input_lengths": [
-      18194,
-      172305
+      13412,
+      105861
     ],
-    "grammar_rules": 2391
+    "grammar_rules": 1983
   },
   "regscript_controls": {
     "rejected": [
@@ -71,9 +71,9 @@
     "funding_annex_bytes": 0,
     "diagnostic": {
       "intermediate_assertions": 31605,
-      "program_bytes": 527354,
-      "program_sha256": "79fa637707a4cb256998d078444d1c0dac76520515bf308142d2d3d521e02582",
-      "work": 1424902
+      "program_bytes": 451718,
+      "program_sha256": "e5d3aba41a3cb2eed5a13ab90824fc01a3ca3fdc53d69ab2c1185ff43ba4dfcd",
+      "work": 1285319
     }
   },
   "runs": [
@@ -82,316 +82,78 @@
       "batches": 9,
       "iterations_per_batch": 16,
       "encoded": {
-        "median_ms": 6.441,
-        "min_ms": 6.405,
-        "max_ms": 6.523,
-        "work": 860824,
+        "median_ms": 5.663,
+        "min_ms": 5.636,
+        "max_ms": 5.694,
+        "work": 760176,
         "batch_ms": [
-          6.405,
-          6.451,
-          6.427,
-          6.428,
-          6.439,
-          6.471,
-          6.441,
-          6.477,
-          6.523
-        ]
+          5.663,
+          5.636,
+          5.66,
+          5.653,
+          5.644,
+          5.668,
+          5.685,
+          5.683,
+          5.694
+        ],
+        "program_bytes": 13412,
+        "transaction_weight": 238697
       },
       "raw": {
-        "median_ms": 6.357,
-        "min_ms": 6.295,
-        "max_ms": 6.641,
-        "work": 860824,
+        "median_ms": 5.6,
+        "min_ms": 5.551,
+        "max_ms": 5.629,
+        "work": 760176,
         "batch_ms": [
-          6.394,
-          6.462,
-          6.328,
-          6.295,
-          6.385,
-          6.357,
-          6.349,
-          6.327,
-          6.641
-        ]
+          5.6,
+          5.551,
+          5.559,
+          5.595,
+          5.56,
+          5.601,
+          5.603,
+          5.629,
+          5.619
+        ],
+        "program_bytes": 105861,
+        "transaction_weight": 331148
       },
       "gsr_p2mr": {
-        "median_ms": 12.302,
-        "min_ms": 12.212,
-        "max_ms": 13.731,
+        "median_ms": 12.187,
+        "min_ms": 12.161,
+        "max_ms": 12.236,
         "work": 1327381156,
         "batch_ms": [
-          12.329,
-          13.731,
-          12.215,
-          12.333,
-          12.277,
-          12.302,
-          12.246,
-          12.212,
-          12.512
-        ],
-        "transaction_weight": 250067,
-        "varops_budget": 2500670000
-      },
-      "gsr_macro": {
-        "median_ms": 12.127,
-        "min_ms": 12.069,
-        "max_ms": 12.241,
-        "work": 1327381156,
-        "batch_ms": [
-          12.069,
-          12.241,
-          12.113,
-          12.127,
-          12.196,
-          12.109,
-          12.12,
-          12.155,
-          12.155
-        ]
-      },
-      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
-      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
-    },
-    {
-      "sha256": "arm_shani(1way;2way)",
-      "batches": 9,
-      "iterations_per_batch": 16,
-      "encoded": {
-        "median_ms": 6.472,
-        "min_ms": 6.413,
-        "max_ms": 9.988,
-        "work": 860824,
-        "batch_ms": [
-          6.416,
-          6.453,
-          6.413,
-          6.462,
-          9.988,
-          6.472,
-          6.493,
-          6.712,
-          6.875
-        ]
-      },
-      "raw": {
-        "median_ms": 6.345,
-        "min_ms": 6.276,
-        "max_ms": 7.242,
-        "work": 860824,
-        "batch_ms": [
-          6.339,
-          6.4,
-          6.345,
-          6.276,
-          6.402,
-          6.305,
-          7.242,
-          6.311,
-          6.768
-        ]
-      },
-      "gsr_p2mr": {
-        "median_ms": 12.4,
-        "min_ms": 12.249,
-        "max_ms": 14.927,
-        "work": 1327381156,
-        "batch_ms": [
-          12.419,
-          12.278,
-          12.318,
-          12.335,
-          12.249,
-          13.313,
-          13.339,
-          12.4,
-          14.927
-        ],
-        "transaction_weight": 250067,
-        "varops_budget": 2500670000
-      },
-      "gsr_macro": {
-        "median_ms": 12.197,
-        "min_ms": 12.119,
-        "max_ms": 16.562,
-        "work": 1327381156,
-        "batch_ms": [
+          12.186,
           12.197,
-          12.119,
-          12.148,
-          12.151,
-          12.143,
-          16.562,
-          12.883,
-          12.885,
-          12.79
-        ]
-      },
-      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
-      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
-    },
-    {
-      "sha256": "arm_shani(1way;2way)",
-      "batches": 9,
-      "iterations_per_batch": 16,
-      "encoded": {
-        "median_ms": 6.767,
-        "min_ms": 6.437,
-        "max_ms": 9.454,
-        "work": 860824,
-        "batch_ms": [
-          6.527,
-          6.561,
-          6.646,
-          6.767,
-          8.242,
-          9.454,
-          6.437,
-          7.017,
-          7.049
-        ],
-        "program_bytes": 18194,
-        "transaction_weight": 243479
-      },
-      "raw": {
-        "median_ms": 6.599,
-        "min_ms": 6.362,
-        "max_ms": 6.956,
-        "work": 860824,
-        "batch_ms": [
-          6.385,
-          6.514,
-          6.715,
-          6.374,
-          6.956,
-          6.599,
-          6.362,
-          6.825,
-          6.754
-        ],
-        "program_bytes": 172305,
-        "transaction_weight": 397592
-      },
-      "gsr_p2mr": {
-        "median_ms": 12.694,
-        "min_ms": 12.411,
-        "max_ms": 15.937,
-        "work": 1327381156,
-        "batch_ms": [
-          12.416,
-          12.686,
-          15.183,
-          12.609,
-          15.937,
-          13.107,
-          12.694,
-          12.411,
-          13.146
+          12.161,
+          12.192,
+          12.185,
+          12.207,
+          12.181,
+          12.187,
+          12.236
         ],
         "program_bytes": 24619,
         "transaction_weight": 250067,
         "varops_budget": 2500670000
       },
       "gsr_macro": {
-        "median_ms": 12.971,
-        "min_ms": 12.325,
-        "max_ms": 17.105,
+        "median_ms": 12.093,
+        "min_ms": 12.063,
+        "max_ms": 12.227,
         "work": 1327381156,
         "batch_ms": [
-          12.516,
-          17.105,
-          13.226,
-          13.299,
-          12.325,
-          12.971,
-          12.448,
-          12.582,
-          13.322
-        ],
-        "program_bytes": 44345,
-        "transaction_weight": 269825
-      },
-      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
-      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
-    },
-    {
-      "sha256": "arm_shani(1way;2way)",
-      "batches": 9,
-      "iterations_per_batch": 16,
-      "encoded": {
-        "median_ms": 6.67,
-        "min_ms": 6.453,
-        "max_ms": 6.971,
-        "work": 860824,
-        "batch_ms": [
-          6.897,
-          6.494,
-          6.453,
-          6.539,
-          6.67,
-          6.888,
-          6.971,
-          6.829,
-          6.546
-        ],
-        "program_bytes": 18194,
-        "transaction_weight": 243479
-      },
-      "raw": {
-        "median_ms": 6.695,
-        "min_ms": 6.354,
-        "max_ms": 6.961,
-        "work": 860824,
-        "batch_ms": [
-          6.622,
-          6.441,
-          6.354,
-          6.709,
-          6.736,
-          6.75,
-          6.961,
-          6.695,
-          6.411
-        ],
-        "program_bytes": 172305,
-        "transaction_weight": 397592
-      },
-      "gsr_p2mr": {
-        "median_ms": 13.263,
-        "min_ms": 12.242,
-        "max_ms": 17.596,
-        "work": 1327381156,
-        "batch_ms": [
-          12.465,
-          12.422,
-          12.364,
-          12.242,
-          13.421,
-          13.268,
-          17.596,
-          13.263,
-          13.727
-        ],
-        "program_bytes": 24619,
-        "transaction_weight": 250067,
-        "varops_budget": 2500670000
-      },
-      "gsr_macro": {
-        "median_ms": 12.604,
-        "min_ms": 12.135,
-        "max_ms": 14.548,
-        "work": 1327381156,
-        "batch_ms": [
-          12.947,
-          12.156,
-          12.135,
-          12.166,
-          12.583,
-          14.548,
-          12.758,
-          12.604,
-          12.631
+          12.068,
+          12.114,
+          12.093,
+          12.087,
+          12.077,
+          12.063,
+          12.108,
+          12.227,
+          12.127
         ],
         "program_bytes": 44345,
         "transaction_weight": 269825
@@ -399,5 +161,46 @@
       "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
       "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
     }
-  ]
+  ],
+  "regscript_reference": {
+    "program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "program_bytes": 105861,
+    "routine_definitions": 68,
+    "routine_calls": 64532,
+    "work": 760176,
+    "body_dispatches": 254569,
+    "hash_calls": 9491,
+    "hash_compression_blocks": 16278,
+    "peak_result_arena_bytes": 490613
+  },
+  "stage_4h_replay": {
+    "regscript-routines": {
+      "stream_bytes": 11732,
+      "stream_sha256": "44b65fd43919b6161302201827a1b9a7bef2e8f3b5344601a82ff6165d77cc0d",
+      "serialized_witness_bytes": 236640,
+      "weight": 237018,
+      "proof_and_hints": 224896,
+      "work": 760176,
+      "hash_calls": 9491,
+      "hash_blocks": 16278
+    },
+    "gsr-inline": {
+      "stream_bytes": 16540,
+      "stream_sha256": "dc5f5771af6e8bb55d19ce9b174750e2e2bf8ecad7fa90123062f3533ffe5450",
+      "serialized_witness_bytes": 241611,
+      "weight": 241989,
+      "proof_and_hints": 224896,
+      "evaluation_varops": 1085613484,
+      "eligible": true
+    },
+    "gsr-plain": {
+      "stream_bytes": 15322,
+      "stream_sha256": "6be3a76d478196e88b3ca3675759c3c0b1fcd808bedde325fc73ed45c9a6bcd9",
+      "serialized_witness_bytes": 240393,
+      "weight": 240771,
+      "proof_and_hints": 224896,
+      "evaluation_varops": 1306473856,
+      "eligible": false
+    }
+  }
 }
