@@ -3,10 +3,12 @@
 #include "codec.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <queue>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -66,12 +68,12 @@ public:
         publish_pairs();
     }
 
-    void build()
+    void build(unsigned rule_limit)
     {
         // Counts of existing pairs can only decline. All new pairs
         // contain the fresh symbol, so only those need fresh queue entries.
         // Break frequency ties by the numeric pair for reproducible output.
-        while (!queue.empty() && rules.size() < RS_TRANSPORT_MAX_RULES) {
+        while (!queue.empty() && rules.size() < rule_limit) {
             const auto [count, key] = queue.top();
             queue.pop();
             if (count < 2) break;
@@ -178,9 +180,19 @@ private:
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) {
-        std::cerr << "usage: grammar_encode INPUT OUTPUT\n";
+    if (argc < 3 || argc > 4) {
+        std::cerr << "usage: grammar_encode INPUT OUTPUT [MAX_RULES]\n";
         return 1;
+    }
+    unsigned rule_limit = RS_TRANSPORT_MAX_RULES;
+    if (argc == 4) {
+        const std::string_view arg(argv[3]);
+        const auto end = arg.data() + arg.size();
+        const auto parsed = std::from_chars(arg.data(), end, rule_limit);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || rule_limit > RS_TRANSPORT_MAX_RULES) {
+            std::cerr << "MAX_RULES must be an integer from 0 to " << RS_TRANSPORT_MAX_RULES << '\n';
+            return 1;
+        }
     }
     std::ifstream in(argv[1], std::ios::binary | std::ios::ate);
     const auto size = in.tellg();
@@ -193,7 +205,7 @@ int main(int argc, char** argv)
     if (!in.read(reinterpret_cast<char*>(data.data()), size)) return 1;
 
     Grammar grammar(data);
-    grammar.build();
+    grammar.build(rule_limit);
     const auto wire = grammar.encode(static_cast<uint32_t>(size));
     std::vector<uint8_t> decoded(data.size());
     if (!rs_transport_decode(wire.data() + 5, wire.size() - 5, decoded.data(), decoded.size()) ||
