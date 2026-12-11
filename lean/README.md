@@ -122,7 +122,7 @@ committed headers and needs no key-opening exception.
 
 ## Build and try a symbolic proof
 
-Run `lake build` in this directory with the pinned Lean toolchain. The library
+In the historical checkout above, run `lake build` in its `lean/` directory. The library
 uses Lean's standard distribution. In a Lean file, import `RegScript`. For
 example, this proves the policy for **every four-byte commitment**. The witness
 is 32 bytes and the hash comparison uses the first four bytes of SHA-256.
@@ -479,7 +479,10 @@ OpenSSL. Run it from the repository root with
 `sh interpreter/proofs/check_curve_extraction.sh`.
 [C artifact and regeneration commands](../interpreter/README.md#building-and-testing)
 
-## Reproduce the checks
+## Reproduce the historical signed-spend checks
+
+Run these in the `lean/` directory of revision `e93dc658`, after
+extracting it as shown above.
 
 ```sh
 lake build
@@ -544,7 +547,7 @@ covers nine batches with a 300 ms calibration target.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Nested ordinal reads and comparisons | 273 | 418 | 71.74 µs | 4.82 µs | 14.9× |
 | SHA-256 hashlock | 3 | 8 | 6.12 µs | 0.151 µs | 40.6× |
-| Signed Schnorr key hash | 8 | 91 | 4.405 ms | 29.51 µs | 149× |
+| Signed Schnorr key hash, earlier signature tariff | 8 | 91 | 4.405 ms | 29.51 µs | 149× |
 | Unpadded SLH-DSA-SHA2-128s | 871 | 5,880 | 39.84 ms | 197.88 µs | 201× |
 
 The nested loops perform 128 reads and ordinal comparisons without a
