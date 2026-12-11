@@ -46,8 +46,10 @@ The submitted SHRINCS draft specifies a 548-byte minimum stateful
 signature and a 48-byte public key. It does not specify a Bitcoin
 opcode. For a size comparison, a dedicated SHRINCS check could use a
 50-byte leaf: one byte to push the public key, the 48-byte key and
-one check opcode. Assuming a default sighash, one signature item and
-no annex, the depth-one witness serializes to **637 bytes**. This is
+one check opcode. This assumes that the check fixes the `bitcoin-tx`
+context, which the RegScript verifier instead embeds as 12 bytes.
+Assuming a default sighash, one signature item and no annex, the
+depth-one witness serializes to **637 bytes**. This is
 a hypothetical layout, not a proposed consensus or fee rule. The
 32-byte P2MR root belongs to the output scriptPubKey, not this leaf.
 [Submitted SHRINCS draft](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#overview)

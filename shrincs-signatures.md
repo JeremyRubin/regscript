@@ -68,6 +68,11 @@ leaf, the control block is the single byte `v | 1` followed by the
 
 Concatenate the hexadecimal octets below, replacing each bracketed name
 with its 16-byte public key component verbatim. Whitespace adds no bytes.
+The programs embed all 48 public key bytes plus the 12-byte encoded
+context `000a || "bitcoin-tx"`. In the stateful program, the third
+constant combines that context with `sl_root` into a 28-byte payload.
+Its three `CONST` payloads therefore total 60 bytes, or 69 bytes with
+their instruction headers.
 
 **Stateful program S (224 bytes)**
 

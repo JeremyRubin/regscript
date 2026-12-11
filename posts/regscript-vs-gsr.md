@@ -27,7 +27,9 @@ these sizes. [Method and replay][comparison] · [Signed examples][shrincs]
 The submitted SHRINCS BIP specifies a 48-byte public key and the
 signature algorithm, but no Bitcoin opcode. A hypothetical dedicated
 check with the key in its leaf would take 50 script bytes: one push,
-48 key bytes and one opcode. The 32-byte P2MR root lives in the output,
+48 key bytes and one opcode, if the check fixes the `bitcoin-tx`
+context. The RegScript programs embed all 48 key bytes and 12 bytes
+of encoded context. The 32-byte P2MR root lives in the output,
 not in the revealed verifier leaf. [SHRINCS draft][submitted-shrincs] ·
 [Native layout model][comparison]
 

@@ -28,9 +28,12 @@ one input back to an output with a 34-byte scriptPubKey. Whole-transaction
 weight is therefore 378 WU plus the serialized input witness. The
 native comparison below models a dedicated SHRINCS check with a
 48-byte public key: one push byte, the key, and one opcode make a
-50-byte leaf. The SHRINCS BIP specifies the key and signature scheme,
-not this Bitcoin opcode. The 32-byte P2MR root is committed in the
-34-byte output scriptPubKey; it is not the revealed leaf script.
+50-byte leaf. This assumes that the check fixes the `bitcoin-tx`
+context in its semantics. The register programs embed its 12-byte
+encoding alongside the 48-byte key. The SHRINCS BIP specifies the key
+and signature scheme, not this Bitcoin opcode. The 32-byte P2MR root
+is committed in the 34-byte output scriptPubKey; it is not the revealed
+leaf script.
 [Submitted SHRINCS draft][submitted-scheme]
 
 | SHRINCS spending path | Program B | Signature B | Witness B | Transaction WU | vB |
