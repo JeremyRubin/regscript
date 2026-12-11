@@ -11,7 +11,7 @@ sys.path.insert(0, str(STUDY))
 from stwo import AUX, P, PRIME, lift, lower, optimize, slice_bytes
 from query_loop import match_queries, query_blocks
 from replay import upstream_fixture
-from register_vm import MAX_ITEM, STACK_DEST, policy_const
+from register_vm import MAX_ITEM, STACK_DEST, PolicyOp, policy_const, policy_op
 from script_vm import encode_script_num
 
 
@@ -79,6 +79,7 @@ class Calls:
     def steps(self, steps, exports=()):
         uses = Counter(value for step in steps for value in step.inputs)
         uses.update(exports)
+        prime = encode_script_num(P)
         i = 0
         while i < len(steps):
             step = steps[i]
@@ -86,27 +87,32 @@ class Calls:
             if step.op == "loop_literal":
                 self.literal_column(step)
                 continue
+            # The reduction's literal modulus selects its instruction body
+            # at compile time. Only the dividend is a runtime argument.
+            inputs = step.inputs[:1] if step.op == "mod" else step.inputs
+            if (step.op == "add" and step.inputs[1].literal == prime and i < len(steps)
+                    and steps[i].op == "sub" and steps[i].inputs[0] == step.outputs[0]
+                    and uses[step.outputs[0]] == 1):
+                # Keep x + P in the destination register until SUB consumes
+                # it. The prime already lives in r14 for the reduction.
+                inputs = (step.inputs[0], steps[i].inputs[1])
+                step = steps[i]
+                i += 1
+                code = policy_op(PolicyOp.ADD, 2, 0, PRIME) + lower(step, [2, 1], [2])
+            else:
+                arity = len(inputs)
+                end = arity + len(step.outputs)
+                if end > AUX:
+                    raise ValueError("routine arguments or results overlap scratch registers")
+                code = lower(step, list(range(arity)), list(range(arity, end)))
             if step.op in ("add", "sub", "mul") and i < len(steps):
                 reduction = steps[i]
                 result, = step.outputs
                 if reduction.op == "mod" and reduction.inputs[0] == result and uses[result] == 1:
-                    # The sum, difference or product is local to this call.
-                    # Run both existing lowerings, including the reduction's
-                    # conditional check. Its result may overwrite the temporary.
-                    dest = len(step.inputs)
-                    code = lower(step, list(range(dest)), [dest])
+                    dest = len(inputs)
                     code += lower(reduction, [dest], [dest])
-                    self.call(code, step.inputs, reduction.outputs)
+                    step = reduction
                     i += 1
-                    continue
-            # The reduction's literal modulus selects its instruction body
-            # at compile time. Only the dividend is a runtime argument.
-            inputs = step.inputs[:1] if step.op == "mod" else step.inputs
-            arity = len(inputs)
-            end = arity + len(step.outputs)
-            if end > AUX:
-                raise ValueError("routine arguments or results overlap scratch registers")
-            code = lower(step, list(range(arity)), list(range(arity, end)))
             self.call(code, inputs, step.outputs)
 
     def repeat(self, count, columns):
