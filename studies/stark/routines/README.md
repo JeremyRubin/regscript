@@ -1,5 +1,11 @@
 # Reusable RegScript routines for Recursive Stwo
 
+The release fixed-word compiler produces a **6,054-byte 4h stream**.
+The original proof runs through both public RegScript entry points at
+private leaf version `f6`. The following measurements use the earlier
+ScriptNum ISA at commit `e93dc658`.
+[Release compiler, replay and timings](release.md)
+
 Keeping extension-field products in shared routines and specializing
 operand-distance predictors gives a **7,740-byte program item** under
 the P2MR byte grammar and a **6,113-byte item** under 4h. The following
@@ -166,8 +172,9 @@ Use the frozen Stwo checkout at
 `a10f734e3df355d4db4c45fb9c42f25bc0b50c9c` as `$STWO`.
 From its `recursive-stwo` directory run
 `cargo run --locked -- differential-reference` with the pinned
-toolchain to generate `build/differential.json`. From this
-repository's root run the following commands.
+toolchain to generate `build/differential.json`. For the historical
+replay, run the following commands from the root of this repository
+at `e93dc658`.
 
 ```sh
 mkdir -p build/stwo-routines

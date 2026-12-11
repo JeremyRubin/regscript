@@ -1,0 +1,126 @@
+{
+  "program_sha256": "841a315b8840da5804657f1aa261e8f80ce64fa4025fd81007ecac05e26a538c",
+  "program_bytes": 74720,
+  "routine_definitions": 99,
+  "routine_calls": 43210,
+  "work": 594720,
+  "body_dispatches": 225324,
+  "hash_calls": 9491,
+  "hash_compression_blocks": 16278,
+  "peak_result_arena_bytes": 425986,
+  "proof_bytes": 224896,
+  "proof_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+  "transcript_sha256": "3fc62c1f540cf3eb3681e7c3943ab8adc905e2fb1fc8c4f9a0f179328a96af44",
+  "raw_weight": 300007,
+  "raw_budget": 1199172,
+  "stream_bytes": 6054,
+  "stream_sha256": "39c7d7f6588da5d759795f13773f2002d857e19f803d5dd3d24605f2af5074dc",
+  "item_bytes": 6055,
+  "external_weight": 231340,
+  "external_budget": 924504,
+  "rejected": [
+    "commitment",
+    "inverse_hint",
+    "last_layer_poly",
+    "delegated_decommit_preprocessed_input_",
+    "grinding nonce 0",
+    "grinding nonce 1",
+    "last query opening",
+    "field word equals modulus",
+    "field word exceeds signed range",
+    "truncated stream",
+    "surplus stream byte",
+    "hybrid circuit commitment",
+    "final circuit commitment"
+  ],
+  "diagnostic": {
+    "assertions": 31605,
+    "program_bytes": 515717,
+    "program_sha256": "b55eed09f274116b8db6aaae32cd7f8b6050ea4d54284f4e93eba4ad9b48c3ee",
+    "work": 1180124
+  },
+  "native_raw_m4": [
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "routine_release": {
+        "median_ms": 5.379,
+        "min_ms": 5.291,
+        "max_ms": 6.447,
+        "work": 594720,
+        "batch_ms": [
+          5.291,
+          5.339,
+          6.447,
+          5.709,
+          6.355,
+          5.32,
+          5.375,
+          5.379,
+          5.792
+        ]
+      },
+      "gsr_macro": {
+        "median_ms": 12.499,
+        "min_ms": 12.332,
+        "max_ms": 17.149,
+        "work": 1327381156,
+        "batch_ms": [
+          12.395,
+          12.332,
+          12.332,
+          12.643,
+          12.499,
+          12.388,
+          13.449,
+          17.149,
+          15.338
+        ]
+      },
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883",
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718"
+    },
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "routine_release": {
+        "median_ms": 6.523,
+        "min_ms": 6.274,
+        "max_ms": 6.73,
+        "work": 594720,
+        "batch_ms": [
+          6.571,
+          6.5,
+          6.367,
+          6.274,
+          6.73,
+          6.554,
+          6.539,
+          6.523,
+          6.483
+        ]
+      },
+      "gsr_macro": {
+        "median_ms": 15.441,
+        "min_ms": 15.148,
+        "max_ms": 17.729,
+        "work": 1327381156,
+        "batch_ms": [
+          17.623,
+          15.169,
+          16.502,
+          16.477,
+          17.729,
+          15.251,
+          15.149,
+          15.148,
+          15.441
+        ]
+      },
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883",
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718"
+    }
+  ]
+}

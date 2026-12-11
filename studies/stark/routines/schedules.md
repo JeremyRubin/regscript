@@ -1,5 +1,9 @@
 # Compressing the Stwo routine call schedule
 
+This experiment uses the ScriptNum ISA at commit `e93dc658`. The
+[fixed-word release replay](release.md) compiles the same proof for
+the current routine leaf.
+
 The pinned Recursive Stwo verifier fits in a **6,113-byte P2MR program
 item** with 4h and a **7,740-byte item** with the native byte grammar.
 Both decode to the same 65,374-byte routine program. The compiler keeps
@@ -105,7 +109,7 @@ Its 4h stream's SHA-256 is
 
 Use the [pinned Stwo checkout and diagnostic trace](README.md#reproduce)
 and the [published 4h decoder](../ladder/README.md#reproduce). From
-the repository root, run the following commands.
+the root of a checkout at `e93dc658`, run the following commands.
 
 ```sh
 python3 -B -m unittest studies.stark.routines.test_predictors studies.stark.routines.test_outline
