@@ -140,7 +140,10 @@ lookups using end offsets. Copying a value still depends on its length,
 and hashing a group still processes its inputs. The measurements support
 using declared histories for Stwo, inferring flat histories when possible,
 and retaining bounded LIFO access for programs such as Finney.
-End-to-end native timing and work-unit calibration remain open.
+On the Apple M4, native release-proof verification including 4h is 5.8%
+slower with rings. Finney’s two bounded stacks also run faster than its
+six histories. Work-unit calibration is a separate experiment.
+[Native runtime measurements](circular-buffers-runtime.md) ·
 [Release result lookup](../interpreter/routines.inc)
 
 The CSV reports actual 4h stream lengths before any transport tag.
