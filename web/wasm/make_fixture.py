@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
+from sample_common import DEQUE_LEAF_VERSION
+
 import introspection_samples
 import lightning_samples
 import policy_samples
@@ -18,17 +20,18 @@ from delegation_fixture import export as delegation_vector
 GROUPS = [
     ("Getting started", [
         ("register-script", [
-            ("signed-key-hash", "Signed key-hash proof", "Run the 96-byte witness from the Proving Safety walkthrough and inspect its signature check."),
+            ("signed-key-hash", "Signed key-hash proof", "Inspect the hash commitment and signature check for a 96-byte key and signature stream."),
+            ("routine-two-signatures", "Two signatures, one routine", "Step through the same routine twice as it checks signatures for two different public keys."),
             ("signed-key-hash-depth-zero", "Single-leaf signed key hash", "Verify the same spending rule with a one-byte control block and a signature for the single-leaf output."),
         ]),
     ]),
     ("SLH-DSA and certified directories", [
         ("slh-dsa-sha2-128s-script", [
             ("fips", "SLH-DSA-SHA2-128s", "Standard 7,856-byte signature with an unpadded witness."),
-            ("fips-funded", "SLH-DSA-SHA2-128s with annex", "The original signed spend uses the key in the draft’s bytecode listing."),
+            ("fips-funded", "SLH-DSA-SHA2-128s with annex", "Verify the same spending rule with a signed annex."),
         ]),
         ("compact-slh-signatures", [
-            ("compact-slh", "Certified SLH-DSA directory", "Check an enrolled directory entry and its shortened signature using the original signed annex."),
+            ("compact-slh", "Certified SLH-DSA directory", "Check an enrolled directory entry and its shortened signature."),
         ]),
     ]),
     ("One-time and two-path policies", [
@@ -50,7 +53,7 @@ GROUPS = [
             ("wct-radix64", "Compact WCT · radix 64", "Verify the radix-64 profile’s 2,520-byte signature."),
             ("wct5", "WCT5", "Verify five Winternitz code trees and their hypertree."),
             ("yukon-fors", "Yukon-inspired FORS", "Authenticate the FORS opening with the fixed-sum hypertree."),
-            ("yukon-graph", "Yukon-inspired guarded graph", "Replay the original signed graph opening with its 3,897-byte annex."),
+            ("yukon-graph", "Yukon-inspired guarded graph", "Verify a signed graph opening and its fixed-sum hypertree."),
         ]),
         ("fast-wct-signatures", [
             ("wct-fast", "Grouped WCT · three layers", "Verify the 3,468-byte grouped code-tree signature."),
@@ -135,8 +138,8 @@ def build(directory):
             fixtures[key] = data
     fixtures["delegation"] = delegation_vector()
     write_json(directory / "hashlock.json", dict(
-        streamHex="626974636f696e",
-        assembly="# Hash the seven-byte preimage from the stream.\n"
+        streamHex="626974636f696e", leafVersion=DEQUE_LEAF_VERSION,
+        assembly="BANKS\nMAIN\n# Hash the seven-byte preimage from the stream.\n"
                  "READ r0 7\n"
                  "HASH r1 32 r0\n"
                  "VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b",

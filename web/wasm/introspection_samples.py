@@ -9,7 +9,7 @@ from sample_common import branch, signed_sample, spending_tx, txout
 from curves.fixture_signer import bip340
 from inline_repeat import compact_size
 from p2mr_hybrid_signatures import tapleaf
-from register_vm import STACK_LEAF_VERSION
+from register_vm import DEQUE_LEAF_VERSION
 
 
 FEE = 1_000
@@ -30,14 +30,17 @@ def tag_prefix(tag):
     return sha256(tag).digest().hex()
 
 
+HEADER = "BANKS\nMAIN\n"
+
+
 def assemble(source):
     """Use the same assembly grammar as the browser editor."""
     compiler = """
         import {readFileSync} from 'node:fs';
         import {assemble} from './editor/assembly.mjs';
-        process.stdout.write(assemble(readFileSync(0, 'utf8')));
+        process.stdout.write(assemble(readFileSync(0, 'utf8'), 0xda));
     """
-    return subprocess.run(["node", "--input-type=module", "-e", compiler], input=source.encode(),
+    return subprocess.run(["node", "--input-type=module", "-e", compiler], input=(HEADER + source).encode(),
                           stdout=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1], check=True).stdout
 
 
@@ -51,12 +54,12 @@ READ r4 32
 
 DEDUCT_FEE = f"""\
 # Deduct {FEE:,} sats, enforce a positive remainder and serialize the amount as LE64.
-CONST r7 0x{FEE.to_bytes(2, 'little').hex()}
-LT r6 r7 r1
-VERIFY r6
-SUB r6 r1 r7
-JOIN r6 r6 z8
-SLICE r6 bytes r6 0 8 8
+CONST r7 0x{FEE.to_bytes(8, 'big').hex()}
+BYTEREV r6 r1
+LT r11 r7 r6
+VERIFY r11
+SUB r6 r6 r7
+BYTEREV r6 r6
 """
 
 
@@ -80,19 +83,17 @@ VERIFY_EQUAL r14 r13
 
 TAPBRANCH = f"""\
 # TapBranch sorts its children lexicographically. Compare 4-byte chunks
-# from the front, converting each to a nonnegative Script number.
+# from the front, zero-extending each to a nonnegative big-endian word.
 MOVE r9 z0
 MOVE r10 z0
 REPEAT 7
   IF r9
   ELSE
-    SLICE r11 bytes[i] r7 0 4 5
-    SLICE r12 bytes[i] r8 0 4 5
+    SLICE r11 bytes[i] r7 0 4 8
+    SLICE r12 bytes[i] r8 0 4 8
     EQUAL r13 r11 r12
     IF r13
     ELSE
-      BYTEREV r11 r11
-      BYTEREV r12 r12
       LT r10 r11 r12
       MOVE r9 b1
     END
@@ -107,13 +108,13 @@ END
 """
 
 INCREMENT = """\
-# The counter is an unsigned byte. Reject 255 instead of wrapping to zero.
-JOIN r3 r3 b0
-CONST r12 0xff00
-LT r13 r3 r12
-VERIFY r13
+# The successor of a one-byte counter must still fit in one byte.
+UNPACK r3 r3 ube
 ADD r3 r3 b1
-SLICE r3 bytes r3 0 1 1
+PACK r3 r3 ube
+SIZE r12 r3
+NUMEQUAL r13 r12 b1
+VERIFY r13
 """
 
 P2MR_TXOUT = """\
@@ -125,7 +126,7 @@ HASH r5 32 r6 r9 r7
 
 def sample(source, program, tx, stream):
     data = signed_sample({}, program, stream, tx, None)
-    return dict(data, assembly=source)
+    return dict(data, assembly=HEADER + source)
 
 
 def input_opening(program, tx):
@@ -157,14 +158,14 @@ HASH r5 32 r6 r9 r8
     withdraw_source = payout_source(payout, DELAY)
     withdraw = assemble(withdraw_source)
     # The first instruction is CONST r8 followed by the 32-byte payout key.
-    assert withdraw.startswith(bytes.fromhex("b80020") + payout)
-    leaf_header = bytes([STACK_LEAF_VERSION]) + compact_size(len(withdraw)) + withdraw[:3]
+    assert withdraw.startswith(bytes.fromhex("0000b80020") + payout)
+    leaf_header = bytes([DEQUE_LEAF_VERSION]) + compact_size(len(withdraw)) + withdraw[:5]
     trigger_source = READ_INPUT + DEDUCT_FEE + f"""\
 # Read the chosen payout key and insert it into the delayed leaf template.
 READ r10 32
 CONST r11 0x{tag_prefix(b'TapLeaf')}
 CONST r12 0x{leaf_header.hex()}
-CONST r13 0x{withdraw[35:].hex()}
+CONST r13 0x{withdraw[37:].hex()}
 HASH r7 32 r11 r11 r12 r10 r13
 # Keep the same recovery leaf in the new tree.
 CONST r8 0x{recovery_leaf.hex()}
@@ -195,8 +196,8 @@ VERIFY r10
 
 def matt_counter():
     # VERIFY b0 always fails. A following CONST commits to the one-byte state.
-    state_program_prefix = bytes.fromhex("b01310b00001")
-    state_leaf_prefix = bytes([STACK_LEAF_VERSION, len(state_program_prefix) + 1]) + state_program_prefix
+    state_program_prefix = bytes.fromhex("0000b01310b00001")
+    state_leaf_prefix = bytes([DEQUE_LEAF_VERSION, len(state_program_prefix) + 1]) + state_program_prefix
     hash_state = f"""\
 CONST r11 0x{tag_prefix(b'TapLeaf')}
 CONST r12 0x{state_leaf_prefix.hex()}
@@ -242,7 +243,7 @@ JOIN r0 r0 z4
 HASH r5 32 r6 r2 r8 r3
 """ + bind_transaction()
     program = assemble(source)
-    sibling = tapleaf(bytes.fromhex("b01310"))  # A second, always-failing leaf.
+    sibling = tapleaf(bytes.fromhex("0000b01310"))  # A second, always-failing leaf.
     contract = b"\x52\x20" + branch(tapleaf(program), sibling)
     parent = spending_tx(program, (sibling,), FUNDING_OUTPOINT, AMOUNT + FEE, txout(AMOUNT, contract),
                          additional_outputs=(txout(0, b"\x6a\x01\x29"),))

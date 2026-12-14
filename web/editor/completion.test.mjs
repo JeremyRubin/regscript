@@ -26,7 +26,7 @@ test("the entire token is replaced; whitespace, commas and inline comments stay 
   const {start, end} = completionAt(text, caret);
   const completed = text.slice(0, start) + "stack" + text.slice(end);
   assert.equal(completed, " # previous line\r\n  READ stack,32 # comment");
-  assert.deepEqual(assemble(completed), Uint8Array.of(15, 32));
+  assert.deepEqual(assemble(completed, 0xe8), Uint8Array.of(15, 32));
   assert.equal(context("READ r0 7 # ha¦"), null);
   assert.equal(context("CONST r0 0x11 ¦# HA"), null);
   assert.deepEqual([completionAt("\nREAD", 0).start, completionAt("\nREAD", 0).end], [0,0]);
@@ -68,4 +68,15 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
   assert.equal(insertionKey({key:"Enter"}, 1, true), true);
   assert.equal(insertionKey({key:"Enter"}, 1, false), false);
   assert.equal(insertionKey({key:"Enter", metaKey:true}, 1, true), false);
+});
+
+test("deque completion follows the directory, section and inherited ordinal", () => {
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANKS", "RAW"]);
+  assert.deepEqual(words(context("brea¦")), []);
+  assert.deepEqual(words(context("BANKS 8:6 var32:2\nma¦")), ["MAIN"]);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\ncal¦")), []);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 q0[i¦")), ["q0[i]"]);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 i\nMAIN\nCALL ¦")), ["0"]);
+  assert.deepEqual(words(context("BANKS 8:6 var32:2\nMAIN\nPUSH ¦")), ["0", "1"]);
+  assert.deepEqual(words(context("BANKS 8:6\nMAIN\nSLICE r0 bytes q¦")), []);
 });

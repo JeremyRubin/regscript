@@ -17,13 +17,10 @@ limits. [Base Register Script draft](register-script.md)
 
 ## Deployment
 
-This extension can activate separately from Register Script and
-framed program compression. The base rules treat `51` at an instruction
-boundary as a `SUCCESS` marker. After this extension activates, `51`
-is `WIDEREPEAT` at every instruction boundary in a Register Script
-program. If framed compression is also active, apply this rule to the
-decoded program. The outer compression envelope retains its own
-framing rules. [Framed program compression](register-script-compression.md)
+This extension can activate separately from Register Script. The base
+rules treat `51` at an instruction boundary as a `SUCCESS` marker. After
+this extension activates, `51` is `WIDEREPEAT` at every instruction
+boundary in a Register Script program.
 
 The extension restricts a subset of spends accepted by the base rules.
 An otherwise well-framed program that reaches a `51` instruction during
@@ -73,8 +70,7 @@ levels and 256 visits per level still bound the layout below
 
 For the first two examples, a body of 128 repetitions of `c0 20`
 compares the initially empty `r0` to the empty string. Execution costs
-161 and 32,801 work units respectively, before any source charges for
-compressed frames.
+161 and 32,801 work units respectively.
 
 ## Rationale
 
@@ -103,13 +99,13 @@ body instruction.
 
 ## Verification
 
-The experimental walker uses the C reader below. The Lean module
-pins its Clang declarations, proves the three-byte arithmetic matches
-the wire value, proves the length round trip and range admission, and
-connects a decoded loop to the base execution and expanded layout
-rules. The C harness checks the reader's bounds and exact acceptance
-condition for symbolic header bytes. The experimental replay checks
-the complete walker with wide bodies.
+Lean checks the C reader's function bodies with Clang. It proves that
+the three-byte arithmetic matches the wire value, proves the length
+round trip and range admission, and connects a decoded loop to the base
+execution and expanded layout rules. The C harness checks the reader's
+bounds and exact acceptance condition for symbolic header bytes. The
+experimental replay checks the complete walker with wide bodies.
+
 [C reader](interpreter/widerepeat.h) ·
 [Lean refinement](lean/RegScript/CSourceWideRepeat.lean) ·
 [C harness](interpreter/proofs/widerepeat.c) ·

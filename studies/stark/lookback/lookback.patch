@@ -1,6 +1,23 @@
 --- a/interpreter/verify.c
 +++ b/interpreter/verify.c
-@@ -188,5 +188,6 @@
+@@ -97,6 +97,7 @@
+  * end of the active body. Each saved frame restores the enclosing range.
+  * rs_verify bounds the full program size before either walk. */
+ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout);
++static Outcome walk_layout(Machine *m, RsSpan program, Layout *layout);
+
+ static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offset,
+                            const uint8_t ordinals[MAX_REPEAT])
+@@ -110,7 +111,7 @@
+         if (save && (!rs_byte(r, &dst) || dst >= RS_REGISTERS)) return false;
+         if (!debit(m, units(program.len, 8))) return false;
+         Layout layout = {.offset = offset, .ordinals = ordinals};
+-        if (walk(m, program, true, &layout) != COMPLETE || layout.result >= UINT32_MAX)
++        if (walk_layout(m, program, &layout) != COMPLETE || layout.result >= UINT32_MAX)
+             return false;
+         site = (uint32_t)layout.result;
+         if (save) {
+@@ -188,5 +189,6 @@
  static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
  {
      Reader *r = &s->reader;

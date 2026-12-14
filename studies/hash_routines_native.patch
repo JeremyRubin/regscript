@@ -1,0 +1,68 @@
+--- a/internal.h
++++ b/internal.h
+@@ -27 +27 @@
+-    OP_JOIN = 6, OP_PATH = 7, OP_DIGITS = 9, OP_SUM_ABS = 10, OP_POLICY = 11,
++    OP_MIDSTATE = 2, OP_FINAL = 8, OP_JOIN = 6, OP_PATH = 7, OP_DIGITS = 9, OP_SUM_ABS = 10, OP_POLICY = 11,
+--- a/verify.c
++++ b/verify.c
+@@ -42,0 +43,2 @@
++    case OP_MIDSTATE: ok = skip_vector(r, 0); break;
++    case OP_FINAL: ok = skip_vector(r, 2); break;
+@@ -193 +195 @@
+-    if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
++    if (op == 15 || (op == OP_REPEAT && dst) || header == 0xcf)
+--- a/values.c
++++ b/values.c
+@@ -153,0 +154 @@
++    case OP_MIDSTATE: case OP_FINAL:
+--- a/hash.c
++++ b/hash.c
+@@ -169,0 +170,2 @@
++#include "hash_routines_native.inc"
++
+@@ -172,0 +175 @@
++    case OP_MIDSTATE: case OP_FINAL: return hash_prefix_trial(m, r, dst, op == OP_FINAL);
+--- a/openssl_hash.c
++++ b/openssl_hash.c
+@@ -9,0 +10,9 @@
++#ifdef RS_TRIAL_PREFIX_CACHE
++/* The first eligible first block is retained for this one verification. */
++static bool prefix_cached;
++static unsigned char prefix_bytes[SHA256_CBLOCK];
++static SHA256_CTX prefix_ctx;
++
++void rs_trial_reset_cache(void) { prefix_cached = false; }
++#endif
++
+@@ -13,2 +22,18 @@
+-    for (size_t i = 0; i < count; ++i)
+-        if (parts[i].len && !SHA256_Update(ctx, parts[i].data, parts[i].len)) return false;
++    size_t skip = 0;
++#ifdef RS_TRIAL_PREFIX_CACHE
++    if (count && parts[0].len >= sizeof(prefix_bytes)) {
++        if (!prefix_cached) {
++            prefix_ctx = *ctx;
++            if (!SHA256_Update(&prefix_ctx, parts[0].data, sizeof(prefix_bytes))) return false;
++            memcpy(prefix_bytes, parts[0].data, sizeof(prefix_bytes));
++            prefix_cached = true;
++        }
++        if (memcmp(prefix_bytes, parts[0].data, sizeof(prefix_bytes)) == 0) {
++            *ctx = prefix_ctx;
++            skip = sizeof(prefix_bytes);
++        }
++    }
++#endif
++    for (size_t i = 0; i < count; ++i, skip = 0)
++        if (parts[i].len > skip && !SHA256_Update(ctx, parts[i].data + skip, parts[i].len - skip))
++            return false;
+--- a/benchmark.c
++++ b/benchmark.c
+@@ -77,0 +78,8 @@
++#ifdef RS_TRIAL_PREFIX_CACHE
++    extern void rs_trial_reset_cache(void);
++    rs_trial_reset_cache();
++#endif
++#ifdef RS_TRIAL_CONTEXT_CACHE
++    extern void rs_trial_reset_context(void);
++    rs_trial_reset_context();
++#endif

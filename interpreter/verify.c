@@ -1,7 +1,7 @@
 #include "internal.h"
 #include "policy.h"
 
-enum { MAX_REPEAT = 4, MAX_IF = 32, MAX_WITNESS = 4000000 };
+enum { MAX_REPEAT = 4, MAX_IF = 32 };
 enum { SIGSITE_SAVE = 0xfe, SIGSITE_HERE = 0xff };
 
 typedef struct {
@@ -77,14 +77,14 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_SIGSITE:
         return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, NULL))
             ? COMPLETE : INVALID;
-    case P_ARG: case P_DEPTH: case P_FROMALT: arity = 0; break;
+    case P_ARG: case P_DEPTH: case P_FROMALT: case P_LOAD32: case P_LOADCOMPACT: arity = 0; break;
     case P_TRUTH: case P_NOT: case P_SIZE: case P_RIPEMD160: case P_SHA1:
     case P_HASH256: case P_HASH160: case P_VERIFY: case P_MOVE: case P_PEEK:
     case P_TAKE: case P_TOALT: case P_ABS_HEIGHT: case P_REL_BLOCKS:
     case P_ABS_TIME: case P_REL_TIME512: case P_RES1: case P_RES2:
-    case P_INVERT: case P_BYTEREV: arity = 1; break;
+    case P_INVERT: case P_BYTEREV: case P_PACKCOMPACT: arity = 1; break;
     case P_EQUAL: case P_ADD: case P_SUB: case P_NUMEQUAL: case P_LT: case P_BOOLAND:
-    case P_BOOLOR: case P_XOR: case P_OR: case P_AND: arity = 2; break;
+    case P_BOOLOR: case P_XOR: case P_OR: case P_AND: case P_PACK: case P_UNPACK: arity = 2; break;
     case P_BIP340SCHNORR: case P_MUL: arity = 3; break;
     default: return SUCCESS_MARKER;
     }
@@ -181,7 +181,20 @@ typedef struct {
     Frame frames[MAX_IF + MAX_REPEAT];
     uint8_t ordinals[MAX_REPEAT];
     unsigned depth, loops;
+    bool definition;
 } WalkState;
+
+static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops);
+static bool deque_batch(Machine *m, WalkState *s, bool scan);
+
+static bool scan_deque_op(Reader *r, unsigned kind)
+{
+    if (kind >= 0xa0 && !rs_take(r, 1, NULL)) return false; /* explicit bank ID */
+    if ((kind >> 4) != 4 && kind != 0xa0) return true;
+    uint8_t age;
+    uint32_t distance;
+    return rs_byte(r, &age) && (age != 0xff || rs_uleb32(r, &distance));
+}
 
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
@@ -217,6 +230,22 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
     } else if (op == OP_POLICY) {
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
+        if (m->deques) {
+            if (kind == RS_DEQUE_BATCH)
+                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
+                    ? COMPLETE : INVALID;
+            if (kind == RS_DEQUE_CALL) {
+                uint32_t id;
+                if (dst || s->definition || !rs_uleb32(r, &id) || id >= m->deques->routine_count)
+                    return INVALID;
+                return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;
+            }
+            if (kind >= 0x40 && kind <= 0xa5) {
+                if (dst == RS_REGISTERS) return INVALID;
+                return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
+            }
+            if (s->definition && kind == P_SIGSITE) return INVALID;
+        }
         if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
         if (kind == P_IF) {
             uint8_t selector;
@@ -242,6 +271,7 @@ static inline void start_walk(WalkState *s, RsSpan program)
 {
     s->reader = (Reader){program, 0};
     s->depth = s->loops = 0;
+    s->definition = false;
 }
 
 /* One transition either consumes a header, resumes a saved range, or
@@ -251,7 +281,7 @@ static inline Outcome walk_step(Machine *m, RsSpan program, bool scan, Layout *l
     Reader *r = &s->reader;
     if (r->pos != r->bytes.len) {
 #ifdef RS_STEP_DEBUG
-        if (!layout && rs_debug_before(m, scan, (uint32_t)r->pos)) return INVALID;
+        if (!layout && rs_debug_before(m, scan, r->bytes.data + r->pos)) return INVALID;
 #endif
         Outcome outcome = walk_header(m, program, scan, layout, s);
         return outcome == COMPLETE ? WALK_MORE : outcome;
@@ -300,6 +330,9 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
     return outcome;
 }
 
+#include "routines.inc"
+#include "deque_program.inc"
+
 bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
                size_t count, RsResult *result)
 {
@@ -310,9 +343,9 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     size_t physical = 1; /* The item count fits in one CompactSize byte. */
     for (size_t i = 0; i < count; ++i) {
         size_t n = items[i].len;
-        if (n > MAX_WITNESS || (n && !items[i].data)) return false;
+        if (n > RS_MAX_WITNESS || (n && !items[i].data)) return false;
         physical += n + (n < 253 ? 1u : n <= UINT16_MAX ? 3u : 5u);
-        if (physical > MAX_WITNESS) return false;
+        if (physical > RS_MAX_WITNESS) return false;
     }
     RsSpan program = items[1], control = items[2], annex = {0};
     if (count == 4) {
@@ -320,17 +353,27 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
         if (!annex.len || annex.data[0] != 0x50) return false;
     }
     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
-        control.data[0] != 0xe9 || !v->authenticate(v->user, program, control, annex)) return false;
+        (control.data[0] != (RS_FLAT_LEAF_VERSION | 1) &&
+         control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) &&
+         control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)) ||
+        !v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
     m.result.remaining = 656u + 4u * (uint32_t)physical;
-    Outcome status = walk(&m, program, true, NULL);
-    bool valid = status == SUCCESS_MARKER;
-    if (status == COMPLETE) {
-        memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-        valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
-                m.stream.pos == m.stream.bytes.len;
+    bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
+    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
+    bool valid;
+    if (declared) {
+        valid = run_deque_program(&m, program);
+    } else {
+        Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
+        valid = status == SUCCESS_MARKER;
+        if (status == COMPLETE) {
+            memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false, NULL) == COMPLETE)
+                    && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
+        }
     }
     if (!rs_workspace_finish(w) || !valid) return false;
     if (result) *result = m.result;

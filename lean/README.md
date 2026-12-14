@@ -1,5 +1,34 @@
 # Proving RegScript spending policies in Lean 4
 
+## Coverage of the current draft
+
+`lake build` in this directory proves that every 64-bit word survives
+big-endian register serialization, that `LOAD32` zero-extends all four-byte
+little-endian inputs, and that canonical CompactSize encoding and decoding
+round-trip every unsigned 64-bit value. These are theorems about the
+encoding functions. The native and Python conformance suite checks their
+integration with the instruction parser, stream, registers and work rules.
+An end-to-end C-source equivalence theorem for the fixed-word and routine
+ISA remains open. [Word encoding theorems](RegScript/WordEncoding.lean) ·
+[Native conformance](../interpreter/conformance.py)
+
+## Reproduce the previous complete C-source theorem
+
+The proof and spending-policy walkthroughs below describe revision
+`e93dc658`, which precedes the fixed-word and routine ISA changes.
+The historical proof job checks out this entire revision, including its
+verifier source, proof modules, signed examples and toolchain. Run the
+following commands at the repository root to reproduce its source
+theorem in a separate directory.
+
+```sh
+mkdir -p build/proof-e93dc658
+git archive e93dc658776461b385918cf1ee5e535a7bd10746 | tar -x -C build/proof-e93dc658
+cd build/proof-e93dc658/lean
+lake build RegScript.CSourceProgramReceipt RegScript.Tests
+lake env leanchecker --fresh RegScript.CSourceProgramReceipt
+```
+
 Suppose a wallet will accept a spend only if it carries a signature from
 a key with a particular hash. In Lean you can prove that rule for the
 program once, with the hash still a variable. The wallet then chooses a
@@ -93,7 +122,7 @@ committed headers and needs no key-opening exception.
 
 ## Build and try a symbolic proof
 
-Run `lake build` in this directory with the pinned Lean toolchain. The library
+In the historical checkout above, run `lake build` in its `lean/` directory. The library
 uses Lean's standard distribution. In a Lean file, import `RegScript`. For
 example, this proves the policy for **every four-byte commitment**. The witness
 is 32 bytes and the hash comparison uses the first four bytes of SHA-256.
@@ -450,7 +479,10 @@ OpenSSL. Run it from the repository root with
 `sh interpreter/proofs/check_curve_extraction.sh`.
 [C artifact and regeneration commands](../interpreter/README.md#building-and-testing)
 
-## Reproduce the checks
+## Reproduce the historical signed-spend checks
+
+Run these in the `lean/` directory of revision `e93dc658`, after
+extracting it as shown above.
 
 ```sh
 lake build
@@ -515,7 +547,7 @@ covers nine batches with a 300 ms calibration target.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Nested ordinal reads and comparisons | 273 | 418 | 71.74 µs | 4.82 µs | 14.9× |
 | SHA-256 hashlock | 3 | 8 | 6.12 µs | 0.151 µs | 40.6× |
-| Signed Schnorr key hash | 8 | 91 | 4.405 ms | 29.51 µs | 149× |
+| Signed Schnorr key hash, earlier signature tariff | 8 | 91 | 4.405 ms | 29.51 µs | 149× |
 | Unpadded SLH-DSA-SHA2-128s | 871 | 5,880 | 39.84 ms | 197.88 µs | 201× |
 
 The nested loops perform 128 reads and ordinal comparisons without a

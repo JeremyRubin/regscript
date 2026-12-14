@@ -1,8 +1,47 @@
 # Recursive Stwo in Register Script
 
-## Summary
+The declared-deque compiler verifies the original 224,896-byte proof and
+hints in both interpreters. Its 107,333-byte program encodes to **5,866
+bytes under external 4h**, against 15,322 bytes for macro GSR. The
+execution reserves 36,451 bytes for banks and cursors. [Release and diagnostic replays, timings and memory](../declared-deque-results.md)
 
-**For bounded-memory validation, we chose 16 KiB frames with
+The earlier result-tape compiler verifies the original 224,896-byte proof
+and hints in both public RegScript interpreters. Its **74,720-byte raw
+program** produces a **6,054-byte external 4h stream**, giving serialized
+spends of 300,007 and 231,340 WU, respectively. Native execution timings
+use the authenticated raw program. [Release replay and measurements](routines/release.md)
+
+## Historical measurements
+
+The remaining tables and commands use the earlier ScriptNum ISA. The
+flat compiler and its compressed, streaming and WIDEREPEAT variants
+are preserved at the revision where these experiments ran. From the
+current repository root, create a separate checkout once and run the
+historical commands from its root. Use an absolute path to the
+upstream GSR fixture when working across the two checkouts.
+
+```sh
+git worktree add --detach build/stwo-archive e93dc658776461b385918cf1ee5e535a7bd10746
+cd build/stwo-archive
+```
+
+**RegScript routines verify the original recursive Stwo proof in a
+7,740-byte program item.** Optimized macro GSR takes 24,619 bytes
+with the same P2MR byte grammar. The corresponding transactions weigh
+233,025 and 250,067 WU. Both carry the original 224,896 bytes of
+proof and hints. The RegScript result tape peaks at 380,105 bytes.
+[Compiler, memory costs and matched native runs](routines/schedules.md)
+
+**Applying the byte grammar to the earlier RegScript compilation
+brings the same recursive Stwo proof to 268,298 WU
+and 9.074 ms, against 269,825 WU and 12.550 ms for optimized macro
+GSR on the same Apple M4.** This experiment uses the common P2MR
+decoded-program commitment, runs both TapLeaf checks and retains the
+decoded program for execution. With the grammar on both sides, the
+250,067-WU GSR spend is 18,231 WU lighter than this earlier compilation.
+[Wire format, matched native runs and common-transport comparison](transport/README.md)
+
+**For the earlier bounded-memory `OP_DECOMPRESS` leaf, we chose 16 KiB frames with
 `WIDEREPEAT`.** This configuration uses one quarter of the 64 KiB
 frame cache, with nearly the same measured validation time (19.9 ms
 versus 19.7 ms in the prior timing round) and a funded spend of
@@ -11,8 +50,8 @@ versus 19.7 ms in the prior timing round) and a funded spend of
 
 RegScript verifies the proof and hints from the mined GSR Recursive Stwo
 spend. When keeping the entire 882,309-byte decoded program in memory
-is acceptable, whole-leaf LZ4 with `WIDEREPEAT` gives the lightest
-measured spend at **284,293 WU**, 23.2% below GSR. The prior timing
+is acceptable, whole-leaf LZ4 with `WIDEREPEAT` gives a spend of
+**284,293 WU**, 23.2% below mined GSR. The prior timing
 round measured 12.40 ms for whole-leaf LZ4 and 56.35 ms for GSR on
 the same machine. The whole-leaf spend needs about 3.95 work units per
 witness byte after the 656-unit base credit. The draft funds four.
@@ -98,8 +137,8 @@ The ordinary replay extracts the proof and hint bytes from its checked-in
 `reports/spend.hex`. It requires Python and, for differential execution,
 the local C interpreter library.
 
-The tables record the work allowance used for each measurement. Current
-replays use a base credit of 656. The 284,293 WU compressed spend
+The tables record the work allowance used for each measurement. The
+archived replay uses a base credit of 656. The 284,293 WU compressed spend
 costs 1,120,760 work units and leaves 15,556.
 [Current work schedule](../pricing/README.md)
 

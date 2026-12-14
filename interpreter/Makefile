@@ -34,6 +34,9 @@ $(BUILD):
 $(BUILD)/%.o: %.c $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -c $< -o "$@"
 
+$(BUILD)/verify.o: routines.inc deque_program.inc
+$(BUILD)/memory.o: deques.inc
+
 $(HASH_CELLS): hash_cells.h
 
 $(BUILD)/libregister_script.a: $(OBJECTS) Makefile

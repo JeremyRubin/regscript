@@ -7,6 +7,7 @@ from sample_common import branch, signed_sample, spending_tx, txout
 from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
 from p2mr_hybrid_signatures import tapleaf
+from register_deque import deque_program
 from register_fips205 import LITERAL, emit
 from register_policy import TimelockMode
 from register_vm import Op, PolicyOp, policy_const, policy_op, timelock
@@ -55,6 +56,8 @@ def samples():
     timeout = with_timelock(TimelockMode.ABS_HEIGHT, EXPIRY, signature_checks(REMOTE_HTLC, LOCAL_HTLC))
     revoke = signature_checks(REVOCATION)
     delayed = with_timelock(TimelockMode.REL_BLOCKS, SELF_DELAY, signature_checks(LOCAL_DELAYED))
+
+    success, timeout, revoke, delayed = (deque_program([], body) for body in (success, timeout, revoke, delayed))
 
     # BOLT 3's offered HTLC paths share one commitment output. In this
     # Register Script adaptation the absolute lock is enforced in the leaf

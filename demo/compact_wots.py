@@ -5,14 +5,16 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from secrets import token_bytes
+import subprocess
 from threading import Lock
 
 from compare_fips205 import funding_annex
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from fixtures import load_vector
+from register_deque import deque_program
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat
 from register_vm import (
-    register_witness_for_work, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
+    register_witness_for_work, DEQUE_LEAF_VERSION, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
     hash_widths, stack_items,
 )
 from script_vm import serialize_witness
@@ -98,7 +100,7 @@ class CompactKey:
             for i, state in enumerate(self._secrets)
         ])
 
-    def sign_once(self, digest):
+    def sign_once(self, digest, *, nonce_search=None):
         if len(digest) != 32:
             raise ValueError("expected a 32-byte TapSighash")
         with self._lock:
@@ -107,11 +109,19 @@ class CompactKey:
             secrets = tuple(self._secrets)
             self._secrets.clear()
         target = target_sum(self.profile)
-        while True:
-            nonce = token_bytes(N)
+        if nonce_search is not None and self.profile == 14:
+            result = subprocess.run([nonce_search, "compact-14"], input=self.public_seed + digest,
+                                    stdout=subprocess.PIPE, check=True)
+            nonce = result.stdout
             digits = _digits(self.profile, self.public_seed, nonce, digest)
-            if sum(digits) == target:
-                break
+            if len(nonce) != N or sum(digits) != target:
+                raise ValueError("native randomizer search returned an invalid candidate")
+        else:
+            while True:
+                nonce = token_bytes(N)
+                digits = _digits(self.profile, self.public_seed, nonce, digest)
+                if sum(digits) == target:
+                    break
         return nonce + b"".join(
             _advance(self.profile, self.public_seed, i, state, 0, digit)
             for i, (state, digit) in enumerate(zip(secrets, digits))
@@ -160,29 +170,33 @@ def program(profile, commitment):
     ))
 
 
+def deque_verifier(profile, commitment):
+    """Each chain contributes one fixed-size endpoint to the commitment hash."""
+    return deque_program([(N, _parameters(profile).lanes)], program(profile, commitment))
+
+
 def witness_stream(profile, public_seed, signature):
     if len(public_seed) != N or len(signature) != signature_bytes(profile):
         raise ValueError("invalid compact WOTS witness field length")
     return public_seed + signature
 
 
-def required_work(profile):
+def required_work(profile, *, leaf_version=DEQUE_LEAF_VERSION):
     # Fixed work includes digit extraction, per-lane
     # dispatch, and the endpoint commitment. Each 36-byte round uses one block.
-    return _parameters(profile).fixed_work + verification_rounds(profile)
+    return _parameters(profile).fixed_work + verification_rounds(profile) + (leaf_version == DEQUE_LEAF_VERSION)
 
 
 def funded_transaction(profile, commitment, sibling_hash):
-    code = program(profile, commitment)
+    code = deque_verifier(profile, commitment)
     args = pack_stream(witness_stream(profile, bytes(N), bytes(signature_bytes(profile))))
-    tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION, sibling_hash=sibling_hash)
+    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=sibling_hash)
     annex = funding_annex([*args, code, tx.control_block], register_witness_for_work(required_work(profile)))
-    return make_p2mr_transaction(code, annex, leaf_version=STACK_LEAF_VERSION,
+    return make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION,
                                  sibling_hash=sibling_hash)
 
 
-def _spend(profile, seed, commitment, signature, tx):
-    code = program(profile, commitment)
+def _spend(profile, seed, commitment, signature, tx, code):
     digest = tx.context.digest(code, 0xffffffff)
     if not verify(profile, seed, commitment, digest, signature):
         raise ValueError("compact WOTS signature failed independent verification")
@@ -210,21 +224,22 @@ def _spend(profile, seed, commitment, signature, tx):
 
 def make_vector(profile, sibling_hash=SIBLING_HASH):
     key = CompactKey(profile)
-    code = program(profile, key.commitment)
+    code = deque_verifier(profile, key.commitment)
     tx = funded_transaction(profile, key.commitment, sibling_hash)
     signature = key.sign_once(tx.context.digest(code, 0xffffffff))
-    return _spend(profile, key.public_seed, key.commitment, signature, tx)
+    return _spend(profile, key.public_seed, key.commitment, signature, tx, code)
 
 
-def replay(vector):
+def replay(vector, *, leaf_version=DEQUE_LEAF_VERSION):
     profile = vector["profile"]
     commitment = bytes.fromhex(vector["commitment_hex"])
     size = vector["annex_bytes"]
     annex = b"\x50" + bytes(size - 1) if size else None
-    tx = make_p2mr_transaction(program(profile, commitment), annex, leaf_version=STACK_LEAF_VERSION,
+    code = (program if leaf_version == STACK_LEAF_VERSION else deque_verifier)(profile, commitment)
+    tx = make_p2mr_transaction(code, annex, leaf_version=leaf_version,
                                sibling_hash=bytes.fromhex(vector["sibling_hex"]))
     actual = _spend(profile, bytes.fromhex(vector["public_seed_hex"]), commitment,
-                    bytes.fromhex(vector["signature_hex"]), tx)
+                    bytes.fromhex(vector["signature_hex"]), tx, code)
     if actual != vector:
         raise ValueError("compact WOTS spend differs from vector")
     return actual["measurements"]
@@ -234,9 +249,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study", action="store_true", help="also replay the study parameter sets")
     args = parser.parse_args()
-    vectors = load_vector("compact_wots_spends.json")
     if args.study:
-        result = {profile: replay(v) for profile, v in vectors.items()}
+        vectors = load_vector("compact_wots_spends.json")
+        result = {profile: replay(v, leaf_version=STACK_LEAF_VERSION) for profile, v in vectors.items()}
     else:
-        result = replay(vectors[str(P2MR_PROFILE)])
+        result = replay(load_vector("compact_wots_deque_spend.json"))
     print(json.dumps(result, indent=2))

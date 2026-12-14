@@ -11,22 +11,21 @@ import finney_mul
 from finney384 import G, WIDTH, add, encoded
 from finney_spend import generate
 from fips205_spend import make_p2mr_transaction
-from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, emit, zeros
+from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, emit
+from register_policy import WordFormat
 from register_vm import Op, PolicyOp, STACK_LEAF_VERSION, execute_register, policy_op
 from witness_stream import pack_stream
 
 
-def reversed_limb(dst, src, offset, size, *, indexed=False):
-    """Produce the published compiler's identical, zero-extended ScriptNum bytes."""
-    if not 1 <= size <= 4:
-        raise ValueError("expected a one- to four-byte Finney limb")
-    flags = BYTE_UNITS | src
-    if indexed:
-        flags |= INDEX_BY_ITERATION
-    code = emit(Op.SLICE, dst, flags, offset, size, size)
-    if size > 1:
-        code += policy_op(PolicyOp.BYTEREV, dst, dst)
-    return code + emit(Op.JOIN, dst, 2, dst, zeros(1))
+def unpack_limb(dst, src, offset, size, *, indexed=False):
+    """Split the fused slice and zero-extension into two instructions."""
+    flags = BYTE_UNITS | src | (INDEX_BY_ITERATION if indexed else 0)
+    # A stack destination cannot feed the conversion by named register.
+    # Leave this case as one SLICE, as in the release compiler.
+    if dst == 15:
+        return emit(Op.SLICE, dst, flags, offset, size, 8)
+    return (emit(Op.SLICE, dst, flags, offset, size, size)
+            + policy_op(PolicyOp.UNPACK, dst, dst, WordFormat.UNSIGNED_BE))
 
 
 def measure(label):
@@ -46,7 +45,6 @@ def measure(label):
 
 if __name__ == "__main__":
     print("limb encoding   chord B   work  spend B     work    tx WU")
-    measure("byte slices")
-    with (patch.object(finney_mul, "_be_word", reversed_limb),
-          patch.object(finney_field, "_unsigned_word", reversed_limb)):
-        measure("BYTEREV")
+    measure("word slice")
+    with patch.object(finney_mul, "_be_word", unpack_limb):
+        measure("slice + unpack")

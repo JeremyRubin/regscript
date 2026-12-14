@@ -650,7 +650,7 @@ def read_field(dst):
             + policy_op(PolicyOp.VERIFY, 0, TMP))
 
 
-def indexed_literal(dst, values):
+def indexed_literal(dst, values, index_constant=encode_script_num):
     """Read an expected value selected by the enclosing query ordinal."""
     width = len(values[0])
     if width and all(len(value) == width for value in values) and width * len(values) <= MAX_ITEM:
@@ -661,7 +661,7 @@ def indexed_literal(dst, values):
         if end - start == 1:
             return policy_const(dst, values[start])
         middle = (start + end) // 2
-        return (policy_const(AUX, encode_script_num(middle))
+        return (policy_const(AUX, index_constant(middle))
                 + policy_op(PolicyOp.LT, AUX, 0x30, AUX)
                 + policy_if(AUX, branch(start, middle), branch(middle, end)))
 

@@ -65,11 +65,26 @@ def generate_keypair() -> tuple[bytes, bytes]:
     return private_key_pem, public_key_from_private(private_key_pem)
 
 
+def randomizer_key(private_key_pem: bytes, public_key: bytes) -> bytes:
+    """Extract SK.prf from the OpenSSL PKCS#8 encoding of this SHA2-128s key."""
+    der = subprocess.run(["openssl", "pkey", "-outform", "DER"], input=private_key_pem,
+                         capture_output=True, check=True).stdout
+    prefix = bytes.fromhex("3052020100300b06096086480165030403140440")
+    if len(der) != len(prefix) + 64 or not der.startswith(prefix) or der[-32:] != public_key:
+        raise ValueError("invalid OpenSSL SHA2-128s private key")
+    return der[-48:-32]
+
+
 def sign(
     private_key_pem: bytes, message: bytes, *, context: bytes = CONTEXT,
+    additional_randomness: bytes | None = None,
 ) -> bytes:
     """Sign a message using FIPS 205's pure external interface."""
     options = _context_option(context)
+    if additional_randomness is not None:
+        if len(additional_randomness) != 16:
+            raise ValueError("SHA2-128s additional randomness must be 16 bytes")
+        options += ["-pkeyopt", "hextest-entropy:" + additional_randomness.hex()]
     with TemporaryDirectory() as directory:
         path = Path(directory)
         (path / "private.pem").write_bytes(private_key_pem)

@@ -159,13 +159,13 @@ static bool schnorr(void *user, const RsCurve *c, RsSpan pk, RsSpan sig, RsSpan 
     return true;
 }
 
-void play_debug_start(int32_t stop);
+void play_debug_start(int32_t stop, const uint8_t *program);
 
 static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, bool synthetic,
                        int32_t stop)
 {
-    play_debug_start(stop);
     Tx tx = {.synthetic = synthetic, .version = version, .lock_time = lock_time, .sequence = sequence};
+    play_debug_start(stop, input + (lengths[STREAM] <= MAX_INPUT ? lengths[STREAM] : 0));
     size_t used = 0;
     for (size_t i = 0; i < FIELDS; ++i) {
         if (lengths[i] > MAX_INPUT - used) return HOST_ERROR;

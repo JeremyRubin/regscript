@@ -131,6 +131,21 @@ static void expect_failure(RsWorkspace *w, const RsVerifier *v, RsSpan code, RsS
     CHECK(!r.spent && !r.remaining && !r.hash_calls && !r.hash_blocks && !r.dispatches);
 }
 
+static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
+{
+    static const uint8_t program[] = {
+        1, 1, 0xbc, 0xde, 0x1f,       /* 519,996 one-byte entries, leaving one cursor. */
+        1, 4, 0xc0, 0xff, 1, 0x21,    /* Verify the byte supplied in r0. */
+        0x00, 1, 0xb0, 0x50, 0x01, 1, 0xb1, 0x50,
+        0xb0, 0x3e, 1, 3, 1, 1, 0,   /* Two visits, arity one, cursor on bank zero. */
+        0, 1, 2                       /* Routine zero, cursor zero, age delta +1. */
+    };
+    static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
+    static const uint8_t input[] = {0x21, 0xff};
+    const RsSpan items[] = {SPAN(input), SPAN(program), SPAN(control)};
+    CHECK(rs_verify(w, verifier, items, 3, NULL));
+}
+
 int main(void)
 {
     memset(stream, 0x11, 33);
@@ -156,6 +171,7 @@ int main(void)
                                         : rs_workspace_create_memory(reserves[i]);
             CHECK(w);
             expect_failure(w, &v, SPAN(dirty_stack), blobs[0].value, RS_WORKSPACE_OK);
+            check_deque_workspace(w, &v);
             RsResult r;
             CHECK(execute(w, &v, SPAN(join_program), SPAN(stream), &r));
             if (!off_device && !i) baseline = r;

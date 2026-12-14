@@ -1,0 +1,58 @@
+[
+  {
+    "file": "risc0-gsr-inline.bin",
+    "decoded_bytes": 3361215,
+    "decoded_sha256": "3458904c521f592e3c67c449f08035fabfd66636548a2516cb44057139f6ab7d",
+    "stream_bytes": 44952,
+    "stream_sha256": "c1781ebfaa63a94fda7879c3a1ad9a4fc087927d4aaa7ee2b0c0910356904fe3",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "risc0-gsr-plain.bin",
+    "decoded_bytes": 160600,
+    "decoded_sha256": "fd172a8c73d8850e63ed8a65c7a59e353d53b23c76a5cd8ebcf89413e46f4794",
+    "stream_bytes": 39207,
+    "stream_sha256": "07ec1b0600253618ab6ca6a4793549e966d5fd873cbde95ef2175e92c87488b5",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "stwo-gsr-extra-macros.bin",
+    "decoded_bytes": 44345,
+    "decoded_sha256": "52c2294a60dd9309036e0c448fd33e8832605eadd391546a03918b34bd40b950",
+    "stream_bytes": 16684,
+    "stream_sha256": "cb7d3773e2c8370b13152ad09eb1c2b7a33425c6bdc42431b8c89484dc926eb3",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "stwo-gsr-inline.bin",
+    "decoded_bytes": 1054095,
+    "decoded_sha256": "d1935baa9ac2b4cf3fa7e5d7f63bfe37c23b2896991591ae5004ec0f2fdb45c1",
+    "stream_bytes": 16540,
+    "stream_sha256": "dc5f5771af6e8bb55d19ce9b174750e2e2bf8ecad7fa90123062f3533ffe5450",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "stwo-gsr-plain.bin",
+    "decoded_bytes": 139129,
+    "decoded_sha256": "4099a5da3358e3f21c78481596778efa2d4d9613a3200b44805ac31fa58b82bf",
+    "stream_bytes": 15322,
+    "stream_sha256": "6be3a76d478196e88b3ca3675759c3c0b1fcd808bedde325fc73ed45c9a6bcd9",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "stwo-regscript-routines.bin",
+    "decoded_bytes": 105861,
+    "decoded_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "stream_bytes": 11732,
+    "stream_sha256": "44b65fd43919b6161302201827a1b9a7bef2e8f3b5344601a82ff6165d77cc0d",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  },
+  {
+    "file": "stwo-regscript-wide.bin",
+    "decoded_bytes": 882309,
+    "decoded_sha256": "76c5c0b742f9f982a9c696fae4691a7bd1e1cac68dc92c891ae241e78cc83839",
+    "stream_bytes": 35832,
+    "stream_sha256": "56673dc916e85e8330d7ff9ea5dd22a8c270d5de1569e90f6bd2d925730fe5cd",
+    "reference_decoder_sha256": "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce981d"
+  }
+]

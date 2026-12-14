@@ -1,0 +1,165 @@
+"""Bytecode construction and bounded value storage for the deque leaf."""
+
+from enum import IntEnum
+
+from script_vm import ScriptFailure
+
+
+MAX_BANKS = 64
+ARENA_BYTES = 520_000
+MAX_WIDTH = 520
+BATCH = 0x3e
+CALL = 0x3f
+EXTENDED = 0xa0
+
+
+class BankOp(IntEnum):
+    READ = 0x40
+    WRITE = 0x50
+    PUSH = 0x60
+    POP = 0x70
+    POPFRONT = 0x80
+    COUNT = 0x90
+
+
+def uint(value):
+    """Encode a shortest unsigned 32-bit LEB128."""
+    if not 0 <= value <= 0xffffffff:
+        raise ValueError("integer outside uint32")
+    result = bytearray()
+    while value >= 128:
+        result.append(128 | (value & 127))
+        value >>= 7
+    result.append(value)
+    return bytes(result)
+
+
+def deque_program(banks, main, *, routines=()):
+    """Encode (width code, slot count) declarations and the routine size vector."""
+    banks, routines = tuple(banks), tuple(routines)
+    if len(banks) > MAX_BANKS or len(routines) > 255 or any(not body for body in routines):
+        raise ValueError("invalid deque program directory")
+    total = 0
+    prefix = bytearray(uint(len(banks)))
+    for code, capacity in banks:
+        if not 1 <= code <= 2 * MAX_WIDTH or capacity < 1:
+            raise ValueError("invalid deque declaration")
+        stride = code if code <= MAX_WIDTH else code - MAX_WIDTH + 2
+        total += stride * capacity
+        prefix.extend(uint(code) + uint(capacity))
+    if total > ARENA_BYTES:
+        raise ValueError("deque declarations exceed arena")
+    sizes = b"".join(uint(len(body)) for body in routines)
+    return bytes(prefix) + uint(len(routines)) + sizes + b"".join(routines) + main
+
+
+def bank_op(operation, bank, register, age=None, *, literal_age=None):
+    """For READ, give an age-mode byte or a literal age of arbitrary uint32 size."""
+    operation = BankOp(operation)
+    if not 0 <= bank < MAX_BANKS or not 0 <= register < 15:
+        raise ValueError("invalid deque bank or register")
+    if age is not None and not 0 <= age < 0xff:
+        raise ValueError("invalid short age operand")
+    if operation == BankOp.READ:
+        if (age is None) == (literal_age is None):
+            raise ValueError("READ takes one age")
+    elif age is not None or literal_age is not None:
+        raise ValueError("only READ carries an age")
+    code = (operation + bank,) if bank < 16 else (EXTENDED + (operation - BankOp.READ) // 16, bank)
+    result = bytes((0xb0 + register, *code))
+    if literal_age is not None:
+        return result + b"\xff" + uint(literal_age)
+    return result + bytes([age]) if age is not None else result
+
+
+def bank_source(bank, mode):
+    if not 0 <= bank < 8 or not 0 <= mode < 8:
+        raise ValueError("invalid inline deque source")
+    return 0x40 + 8 * bank + mode
+
+
+def call_routine(number):
+    return bytes([0xb0, CALL]) + uint(number)
+
+
+def batch(visits, arities, cursor_banks, records):
+    """Encode routine IDs and operands (literal bytes or (cursor index, signed delta))."""
+    arities, cursor_banks = bytes(arities), bytes(cursor_banks)
+    if (not 1 <= visits <= 256 or len(arities) > 255 or any(a > 15 for a in arities)
+            or len(cursor_banks) > 255 or any(b >= MAX_BANKS for b in cursor_banks)):
+        raise ValueError("invalid batch directory")
+    payload = bytearray()
+    for routine_id, operands in records:
+        if not 0 <= routine_id < len(arities) or len(operands) != arities[routine_id]:
+            raise ValueError("invalid batch call")
+        payload.extend(uint(routine_id))
+        for operand in operands:
+            if isinstance(operand, bytes):
+                if len(operand) > MAX_WIDTH:
+                    raise ValueError("oversize batch literal")
+                payload.extend(b"\0" + uint(len(operand)) + operand)
+            else:
+                cursor, delta = operand
+                if not 0 <= cursor < len(cursor_banks):
+                    raise ValueError("undefined batch cursor")
+                payload.extend(bytes((cursor + 1,)) + uint((delta << 1) ^ (delta >> 31)))
+    if not payload:
+        raise ValueError("empty batch payload")
+    return (bytes((0xb0, BATCH, visits - 1)) + uint(len(payload)) + arities
+            + uint(len(cursor_banks)) + cursor_banks + payload)
+
+
+class DequeBank:
+    """Slots use fixed strides; age zero always names the newest live value."""
+
+    def __init__(self, width, capacity, *, variable):
+        self.width = width
+        self.capacity = capacity
+        self.variable = variable
+        self.stride = width + (2 if variable else 0)
+        self.storage = bytearray(self.stride * capacity)
+        self.head = 0
+        self.count = 0
+
+    def push(self, value, *, overwrite=False):
+        size = len(value)
+        if size > self.width or (not self.variable and size != self.width):
+            raise ScriptFailure("deque value has wrong width")
+        slot = (self.head + self.count) % self.capacity
+        if self.count == self.capacity:
+            if not overwrite:
+                raise ScriptFailure("deque is full")
+            self.head = (self.head + 1) % self.capacity
+        else:
+            self.count += 1
+        offset = slot * self.stride
+        if self.variable:
+            self.storage[offset:offset + 2] = size.to_bytes(2, "little")
+            offset += 2
+        self.storage[offset:offset + size] = value
+
+    def _offset(self, age):
+        return ((self.head + self.count - 1 - age) % self.capacity) * self.stride
+
+    def peek(self, age):
+        if not 0 <= age < self.count:
+            raise ScriptFailure("deque age out of range")
+        offset, size = self._offset(age), self.width
+        if self.variable:
+            size = int.from_bytes(self.storage[offset:offset + 2], "little")
+            offset += 2
+        return bytes(self.storage[offset:offset + size])
+
+    def pop(self, *, oldest=False):
+        value = self.peek(self.count - 1 if oldest else 0)
+        if oldest:
+            self.head = (self.head + 1) % self.capacity
+        self.count -= 1
+        return value
+
+    def remove(self, age):
+        """Close the hole towards the newest end, moving exactly age slots."""
+        for i in range(age, 0, -1):
+            dst, src = self._offset(i), self._offset(i - 1)
+            self.storage[dst:dst + self.stride] = self.storage[src:src + self.stride]
+        self.count -= 1

@@ -135,7 +135,7 @@ class Host:
         return prototype(checked)
 
     def authenticate(self, _, program, control, annex):
-        if self.context.leaf_version != register_vm.STACK_LEAF_VERSION:
+        if self.context.leaf_version not in register_vm.REGISTER_LEAF_VERSIONS:
             return False
         if self.context.annex != (annex.bytes() or None):
             return False
@@ -311,6 +311,25 @@ def host_contract_tests(vm):
                 accepted = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)
                 self.assertEqual((accepted, result.spent, result.remaining, result.dispatches), expected)
+
+        def test_declared_deque_example_and_workspace_reuse(self):
+            from fips205_spend import make_p2mr_transaction
+
+            program = bytes.fromhex("01 01 02 01 02 b0 50 "
+                                    "b0 15 11 b0 3f 00 b0 15 12 b0 3f 00 b0 15 13 b0 3f 00 "
+                                    "b1 80 c1 ff 01 02")
+            tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION, sibling_hash=None)
+            host = Host(tx.context)
+            verifier = Verifier()
+            verifier.authenticate = host.callback(Authenticate, host.authenticate)
+            verifier.digest = vm.digest or Digest(python_digest)
+            result = Result()
+            for data, expected in ((b"", (True, 21, 779, 11)), (b"x", (False, 0, 0, 0)),
+                                   (b"", (True, 21, 779, 11))):
+                wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
+                ok = vm.verify(verifier, wire, C.byref(result))
+                self.assertIsNone(host.error)
+                self.assertEqual((ok, result.spent, result.remaining, result.dispatches), expected)
 
         def test_repeated_verification_with_full_cell_operands(self):
             program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)

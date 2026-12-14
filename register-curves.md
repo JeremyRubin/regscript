@@ -16,7 +16,7 @@ This proposal defines two instructions for P2MR Register Script. `LOADCURVE`
 selects a named curve or a committed set of explicit parameters.
 `BIP340SCHNORR` checks an x-only signature on the selected curve over a
 32-byte message. The initial assignments are secp256k1 and NIST P-521.
-A fixed-key P-521 spend needs an 81-byte program and a 132-byte signature.
+A fixed-key P-521 spend needs an 83-byte program and a 132-byte signature.
 
 ## Copyright
 
@@ -33,7 +33,7 @@ without allocating a registry entry. [Signed implementation comparisons](studies
 
 ## Specification
 
-These instructions are part of the initial Register Script leaf. All
+These instructions execute in the declared-deque Register Script leaf (`0xda`). All
 bytecode below is hexadecimal. Scalar source selectors, destination
 encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 [Register Script](register-script.md#encoding-and-operands)
@@ -46,14 +46,16 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
-and loop iterations. The three signature operands are scalar source
+and loop iterations, including across routine calls. The three signature operands are scalar source
 selectors. The header destination receives the boolean result.
 
 ### Load and structural scan
 
 For a numbered load, parse a minimally encoded unsigned 64-bit
 CompactSize. During the pre-execution scan, an unassigned ID immediately
-succeeds the leaf, including in an unselected branch or a loop body.
+succeeds the leaf when encountered in main, including in an unselected branch or a loop body.
+Every routine definition must pass its own structural scan. A success
+marker, including an unassigned curve ID, invalidates a routine definition.
 A malformed CompactSize encountered before a success marker fails.
 An executed load of an assigned ID selects that entry and its charge.
 The complete headers `b1 23` through `bf 23` are themselves success
@@ -208,18 +210,24 @@ differential tests.
 
 | Signed depth-one spend | Program bytes | Signature bytes | Work | Annex bytes | Transaction weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 51 | 64 | 235 | 0 | 530 WU |
-| secp256k1, explicit parameters | 242 | 64 | 10,116 | 2,019 | 2,743 WU |
-| P-521, initial selection | 81 | 132 | 3,039 | 343 | 974 WU |
-| P-521, ID 1 | 85 | 132 | 3,040 | 339 | 974 WU |
-| P-521, explicit parameters | 480 | 132 | 80,210 | 19,235 | 20,267 WU |
-| Finney-384, explicit parameters | 354 | 96 | 30,466 | 6,961 | 7,831 WU |
+| secp256k1, ID 0 | 53 | 64 | 235 | 0 | 532 WU |
+| secp256k1, explicit parameters | 244 | 64 | 10,116 | 2,019 | 2,745 WU |
+| P-521, initial selection | 83 | 132 | 3,039 | 343 | 976 WU |
+| P-521, ID 1 | 87 | 132 | 3,040 | 339 | 976 WU |
+| P-521, explicit parameters | 482 | 132 | 80,210 | 19,235 | 20,269 WU |
+| Finney-384, explicit parameters | 356 | 96 | 30,466 | 6,961 | 7,833 WU |
 
-The default P-521 spend's funded 596-byte witness provides 3,040 units
-and leaves one.
-The fixtures record the public key, signature, transaction digest, program
-and witness hashes, wtxid and work counters. From `demo`, run
-`python3 -B -m curves.run default-p521` to reconstruct the spend and check
-those values. The normal suite exercises registered and
-explicit loads, malformed encodings, false signatures and work exhaustion.
-[Named and default spends](demo/curves/named_receipts.json) · [Explicit spends](demo/curves/receipts.json) · [Reference verifier](demo/curves/schnorr.py) · [Reproduction](studies/custom-curve/README.md#reproduction)
+Each program starts with `00 00`, declaring zero banks and zero routines.
+The initial P-521 example has a 598-byte witness. It receives 3,048 work
+units, spends 3,039, and finishes with nine. The examples preserve the
+annex sizes used for the original pricing comparison. From `demo`, run
+`python3 -B -m curves.run default-p521` to sign the current depth-one
+self-transfer and replay its signature, transaction digest, program and
+witness. The same generator supplies all six signed browser examples.
+[Curve spend runner](demo/curves/run.py) · [Browser examples](web/wasm/policy_samples.py) · [Reference verifier](demo/curves/schnorr.py)
+
+For the historical `0xe8` calibration, run
+`python3 -B -m curves.run default-p521 --flat-pricing`. Its 81-byte
+program and 596-byte witness produced the original timing and funding
+controls. Replay the published pricing receipts with this flag.
+[Named and default pricing receipts](demo/curves/named_receipts.json) · [Explicit pricing receipts](demo/curves/receipts.json) · [Pricing study](studies/custom-curve/README.md#reproduction)

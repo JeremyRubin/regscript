@@ -1,4 +1,4 @@
-import {instructionNames, operandGrammar, sighashNames, sliceModes} from "./assembly.mjs";
+import {dequeInstructions, instructionNames, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 
 const descriptions = {
   READ: "Read the next bytes from the witness stream into the destination.",
@@ -16,10 +16,15 @@ const descriptions = {
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
   TRUTH: "Convert the source value to a Script boolean.",
-  ADD: "Add two Script numbers with 64-bit wrapping.",
-  SUB: "Subtract the second Script number from the first with 64-bit wrapping.",
-  NUMEQUAL: "Return true if the two Script numbers are equal.",
-  LT: "Return true if the first Script number is smaller than the second.",
+  ADD: "Add two 64-bit words with wrapping.",
+  SUB: "Subtract the second 64-bit word from the first with wrapping.",
+  NUMEQUAL: "Return true if the two 64-bit words are equal.",
+  LT: "Compare two signed 64-bit words, returning true if the first is smaller.",
+  LOAD32: "Read four little-endian witness bytes into a 64-bit word.",
+  LOADCOMPACT: "Read a canonical Bitcoin CompactSize integer into a 64-bit word.",
+  PACKCOMPACT: "Write the canonical CompactSize encoding of the source word.",
+  UNPACK: "Decode source bytes into an eight-byte big-endian word.",
+  PACK: "Encode a word as a minimal Script number or unsigned integer.",
   BOOLAND: "Return true if both values are true.",
   BOOLOR: "Return true if either value is true.",
   NOT: "Return the opposite of the source’s boolean value.",
@@ -53,6 +58,18 @@ const descriptions = {
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
   END: "Close the innermost IF or REPEAT block.",
+  BANKS: "Declare bounded storage in bank ID order, using width:capacity or varWidth:capacity.",
+  ROUTINE: "Begin the next shared instruction body. Its position gives its zero-based CALL ID.",
+  MAIN: "Begin execution after all routine definitions.",
+  BATCH: "Repeat a list of routine calls. Each cursor tracks an age in its declared bank.",
+  INVOKE: "Load the listed literal or cursor arguments into registers and run the routine.",
+  CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
+  BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
+  WRITE: "Append the register, evicting the oldest entry if the bank is full.",
+  PUSH: "Append the register. A full bank fails execution.",
+  POP: "Remove the newest bank entry and write it into the register.",
+  POPFRONT: "Remove the oldest bank entry and write it into the register.",
+  COUNT: "Write the number of live bank entries into the register as a 64-bit word.",
   RAW: "Insert the given bytes directly into the encoded program.",
 };
 
@@ -70,7 +87,8 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`),
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
-  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site"};
+  pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", declaration:"[width:capacity…]", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -97,7 +115,7 @@ function signature(name) {
 
 function blockContext(text) {
   const frames = [];
-  for (const match of text.matchAll(/^[^\S\n]*(REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
+  for (const match of text.matchAll(/^[^\S\n]*(BATCH|REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
     const keyword = match[1].toUpperCase();
     if (keyword === "END") frames.pop();
     else if (keyword === "ELSE") {
@@ -107,9 +125,19 @@ function blockContext(text) {
   return frames;
 }
 
-function argumentOptions(field, insideLoop, prefix, room) {
-  const scalar = insideLoop ? [...sources, "i"] : sources;
+function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankSources) {
+  const scalar = insideLoop ? [...sources, "i"] : [...sources];
+  if (bankSources && /^q/i.test(prefix)) {
+    for (let id = 0; id < Math.min(banks, 8); ++id) {
+      const ages = insideLoop ? [0, 1, 2, 3, 4, 5, "i", "oldest+i"] : [0, 1, 2, 3, 4, 5];
+      for (const age of ages) scalar.push(`q${id}[${age}]`);
+    }
+  }
   switch (field) {
+    case "bank": return Array.from({length:banks}, (_, i) => String(i));
+    case "routine": return Array.from({length:routines}, (_, i) => String(i));
+    case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
+    case "declaration": return ["8:1", "var32:1"];
     case "register": return registers;
     case "siteRegister": return registers;
     case "dest": case "destination": return [...registers, "stack"];
@@ -128,6 +156,7 @@ function argumentOptions(field, insideLoop, prefix, room) {
     case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
     case "hashType": return sighashNames;
     case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
+    case "wordFormat": return wordFormats;
     default: return [];
   }
 }
@@ -135,7 +164,14 @@ function argumentOptions(field, insideLoop, prefix, room) {
 function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
-    case "register": return "Choose the register whose bytes will be compared.";
+    case "register": return "Choose a named register from r0 through r14.";
+    case "arityTable": return "Enter one hex byte per routine giving its argument count from 0 to 15.";
+    case "cursorTable": return "Enter one bank ID byte per cursor, starting with cursor c0.";
+    case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
+    case "bank": return "Choose a declared bank by its zero-based ID.";
+    case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
+    case "routine": return "Choose a declared routine by its zero-based ID.";
+    case "declaration": return "Enter width:capacity for fixed entries or varWidth:capacity for variable entries.";
     case "site": return "Choose an unsigned source or here for this instruction’s index.";
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
@@ -152,6 +188,7 @@ function operandHelp(field, name, arg) {
     case "curve": return "Choose a registered curve or supply an explicit domain.";
     case "hashType": return "Choose the transaction signature hash mode.";
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
+    case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return "Type 0x followed by pairs of hexadecimal digits.";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
@@ -172,7 +209,7 @@ function valueHelp(word, field) {
 }
 
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
-export function completionAt(text, caret) {
+export function completionAt(text, caret, leafVersion) {
   const lineStart = caret ? text.lastIndexOf("\n", caret - 1) + 1 : 0;
   const before = text.slice(lineStart, caret);
   if (before.includes("#") || text[caret] === "#") return null;
@@ -180,18 +217,35 @@ export function completionAt(text, caret) {
   const start = caret - prefix.length;
   const end = caret + (text.slice(caret).match(/^[^\s,#]*/)[0].length);
   const words = text.slice(lineStart, start).trim().split(/[\s,]+/).filter(Boolean);
-  const frames = blockContext(text.slice(0, lineStart));
+  const earlier = text.slice(0, lineStart);
+  const frames = blockContext(earlier);
+  const directory = /^[^\S\n]*BANKS\b([^#\n]*)/im.exec(earlier);
+  const deque = leafVersion === undefined ? !!directory || /^\s*BANKS\b/i.test(before) : leafVersion === 0xda;
+  const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(Boolean).length ?? 0);
+  const routines = deque ? Math.min(255, (earlier.match(/^[^\S\n]*ROUTINE\b/gim) ?? []).length) : 0;
+  const inMain = deque && /^[^\S\n]*MAIN\b/im.test(earlier);
+  const inRoutine = routines > 0 && !inMain;
+  function available(name) {
+    if (!deque) return !dequeInstructions.includes(name);
+    if (!directory) return name === "BANKS" || name === "RAW";
+    if (name === "BANKS") return false;
+    if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";
+    if (name === "INVOKE") return false;
+    if (name === "MAIN" || name === "ROUTINE") return !inMain && !frames.length;
+    if (!inMain && !inRoutine) return false;
+    return !inRoutine || (name !== "CALL" && name !== "SIGSITE" && name !== "BATCH");
+  }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
   if (!words.length) {
-    const allowed = mnemonics.filter(name => (name !== "ELSE" || frames.at(-1) === "IF") &&
+    const allowed = mnemonics.filter(name => available(name) && (name !== "ELSE" || frames.at(-1) === "IF") &&
       (name !== "END" || frames.length));
     return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
       options:choices(allowed, instructionHelp)};
   }
   let name = words[0].toUpperCase();
-  if (!mnemonics.includes(name)) return null;
+  if (!mnemonics.includes(name) || !available(name)) return null;
   let arg = words.length - 1;
   if (name === "TIMELOCK" && arg > 0) {
     name += " " + words[1].toUpperCase();
@@ -208,7 +262,7 @@ export function completionAt(text, caret) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
-  const field = fields[arg] ?? (fields.at(-1) === "vector" ? "vector" : undefined);
+  const field = fields[arg] ?? (["vector", "declaration", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {
@@ -217,7 +271,7 @@ export function completionAt(text, caret) {
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  const options = argumentOptions(field, frames.includes("REPEAT"), prefix, room);
+  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
   return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
 }
 
@@ -227,7 +281,7 @@ export function insertionKey(event, optionCount, explicitSelection) {
   return event.key === "Tab" || (event.key === "Enter" && explicitSelection);
 }
 
-export function attachCompletion(source, trigger, panel) {
+export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const title = document.createElement("code"), hint = document.createElement("p");
   const form = document.createElement("p"), list = document.createElement("ul");
   const keys = document.createElement("small");
@@ -272,7 +326,7 @@ export function attachCompletion(source, trigger, panel) {
   function show(explicit = false) {
     if (source.disabled) { close(); return; }
     chooseWithEnter = explicit;
-    model = source.selectionStart === source.selectionEnd ? completionAt(source.value, source.selectionStart) : null;
+    model = source.selectionStart === source.selectionEnd ? completionAt(source.value, source.selectionStart, getLeafVersion?.()) : null;
     if (!model && explicit) {
       model = {signature:"Assembly help", options:[], hint:"Place the caret on an instruction, an operand, or a new line to request suggestions."};
     }

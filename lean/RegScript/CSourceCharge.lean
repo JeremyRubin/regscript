@@ -25,16 +25,29 @@ def spanUnits (abi : SizeABI) (length width : Nat) : Nat :=
   let w := BitVec.ofNat abi.bits width
   ((n + w - BitVec.ofNat abi.bits unitsBody.body).udiv w).toNat
 
-/-- C size_t addition, subtraction and division give the reference cost
-for every permitted value length on both supported ABIs. -/
-theorem spanUnits_eq (abi : SizeABI) (n : Nat) (bound : n ≤ 520) :
+/-- The byte-charge arithmetic is exact on both supported size_t widths
+through the verifier's program and witness size limit. -/
+theorem spanUnits_eq_bounded (abi : SizeABI) (n : Nat) (bound : n ≤ 4000000) :
     spanUnits abi n 8 = VM.units n := by
-  have table : ∀ i : Fin 521, spanUnits .word32 i.val 8 = VM.units i.val ∧
-      spanUnits .word64 i.val 8 = VM.units i.val := by decide +kernel
-  have both := table ⟨n, by omega⟩
-  cases abi
-  · exact both.1
-  · exact both.2
+  have fits : 4000008 < 2^abi.bits := by cases abi <;> decide
+  let bytes := BitVec.ofNat abi.bits n
+  let eight := BitVec.ofNat abi.bits 8
+  let one := BitVec.ofNat abi.bits 1
+  have bytesNat : bytes.toNat = n := Nat.mod_eq_of_lt (by omega)
+  have eightNat : eight.toNat = 8 := Nat.mod_eq_of_lt (by omega)
+  have oneNat : one.toNat = 1 := Nat.mod_eq_of_lt (by omega)
+  have sum : (bytes + eight).toNat = n + 8 := by
+    rw [BitVec.toNat_add, bytesNat, eightNat, Nat.mod_eq_of_lt (by omega)]
+  have oneFits : one ≤ bytes + eight := by
+    rw [BitVec.le_def, oneNat, sum]
+    omega
+  change ((bytes + eight - one) / eight).toNat = (n + 7) / 8
+  rw [BitVec.toNat_udiv, BitVec.toNat_sub_of_le oneFits, sum, oneNat, eightNat]
+  congr 1
+
+theorem spanUnits_eq (abi : SizeABI) (n : Nat) (bound : n ≤ 520) :
+    spanUnits abi n 8 = VM.units n :=
+  spanUnits_eq_bounded abi n (by omega)
 
 structure Work where
   spent : UInt32

@@ -1,0 +1,69 @@
+suite,example,layout,raw,candidate_raw,four_h,candidate_4h,storage_bytes,inferred_history,writes,stale_groups,stack_ops
+playground,compact-slh,history 35x16,239,241,268,269,560,35x16,224,0,
+playground,wots-04,history 32x16,93,95,127,128,512,32x16,32,0,
+playground,wots-05,history 26x16,93,95,126,127,416,26x16,26,0,
+playground,wots-08,history 16x16,88,90,120,121,256,16x16,16,0,
+playground,wots-0c,history 32x16,93,95,125,126,512,32x16,32,0,
+playground,wots,history 26x16,93,95,126,128,416,26x16,26,0,
+playground,wots-0e,history 22x16,93,95,125,127,352,22x16,22,0,
+playground,wots-27,history 27x16,79,81,105,106,432,27x16,27,0,
+playground,wots-28,history 28x16,79,81,106,108,448,28x16,28,0,
+playground,wots-29,history 29x16,85,87,115,118,464,29x16,29,0,
+playground,hybrid-wots,history 26x16,93,95,119,122,416,26x16,26,0,
+playground,hybrid-fips,history 35x16,199,201,217,218,560,35x16,259,0,
+playground,shrincs-stateful,bounded stacks,224,226,251,253,512,,56,3,TAKE=8
+playground,shrincs-stateless,history 35x16,231,233,254,256,560,35x16,185,0,
+playground,fips,history 35x16,199,201,220,221,560,35x16,259,0,
+playground,fips-funded,history 35x16,199,201,221,222,560,35x16,259,0,
+playground,ring,bounded stacks,590,594,553,562,736,,116,1,FROMALT=1 PEEK=18 TOALT=1
+playground,wct,bounded stacks,219,221,224,226,304,,68,1,
+playground,wct-radix64,bounded stacks,219,221,226,229,352,,74,1,
+playground,wct5,bounded stacks,228,230,225,228,416,,108,1,
+playground,yukon-fors,history 22x16,170,172,187,189,352,22x16,98,0,
+playground,yukon-graph,bounded stacks,333,337,304,305,400,,88,0,FROMALT=12 TOALT=12
+playground,wct-fast,bounded stacks,245,247,228,231,528,,129,1,
+playground,wct-cold,bounded stacks,245,247,225,228,416,,160,1,
+playground,signed-key-hash,none,44,44,73,73,0,,0,0,
+playground,signed-key-hash-depth-zero,none,44,44,73,73,0,,0,0,
+playground,routine-two-signatures,none,90,90,133,133,0,,0,0,
+playground,signature-sites,none,57,57,85,85,0,,0,0,
+playground,signature-site-restore,none,83,83,95,95,0,,0,0,
+playground,fips-abs-height,history 35x16,202,204,222,224,560,35x16,259,0,
+playground,fips-abs-time,history 35x16,209,211,230,231,560,35x16,259,0,
+playground,wots-2-of-3,bounded stacks,246,249,287,290,858,,29,0,TAKE=3
+playground,wots-rel-blocks,history 26x16,188,190,226,228,416,26x16,26,0,
+playground,recovery-rel-blocks,history 26x16,188,190,226,228,416,26x16,0,0,
+playground,wots-rel-time512,history 26x16,188,190,225,227,416,26x16,26,0,
+playground,recovery-rel-time512,history 26x16,188,190,225,227,416,26x16,0,0,
+playground,p521,none,81,81,114,114,0,,0,0,
+playground,p521-named,none,85,85,122,122,0,,0,0,
+playground,secp256k1,none,51,51,85,85,0,,0,0,
+playground,secp256k1-explicit,none,242,242,192,192,0,,0,0,
+playground,p521-explicit,none,480,480,379,379,0,,0,0,
+playground,finney384-explicit,none,354,354,201,201,0,,0,0,
+playground,lightning-htlc-success,none,92,92,133,133,0,,0,0,
+playground,lightning-htlc-timeout,none,105,105,140,140,0,,0,0,
+playground,lightning-htlc-revocation,none,51,51,83,83,0,,0,0,
+playground,lightning-delayed-sweep,none,59,59,86,86,0,,0,0,
+playground,lightning-timeout-penalty,none,51,51,83,83,0,,0,0,
+playground,introspection-vault-trigger,none,529,529,420,420,0,,0,0,
+playground,introspection-vault-withdraw,none,184,184,200,200,0,,0,0,
+playground,introspection-vault-recover,none,181,181,197,197,0,,0,0,
+playground,introspection-matt-counter,none,478,478,329,329,0,,0,0,
+playground,introspection-caboose-counter,none,213,213,208,208,0,,0,0,
+playground,hashlock,none,41,41,73,73,0,,0,0,
+FIPS routine study,flat_baseline,history 35x16,199,201,220,221,560,,259,0,
+FIPS routine study,table_baseline,history 35x16,205,207,225,226,560,,259,0,
+FIPS routine study,table_baseline_midstate,history 35x16,211,213,229,230,560,,259,0,
+FIPS routine study,path_inline,bounded stacks,296,300,274,277,576,,952,114,FROMALT=1 TAKE=231 TOALT=1
+FIPS routine study,path_shared,bounded stacks,371,373,288,290,595,,966,114,TAKE=245
+FIPS routine study,chain_guard,history 35x16,229,231,245,247,560,,259,0,
+FIPS routine study,chain_chunks,history 35x16,311,313,271,273,560,,259,0,
+FIPS routine study,both_guard,bounded stacks,315,319,291,294,576,,952,114,FROMALT=1 TAKE=231 TOALT=1
+FIPS routine study,both_inline,bounded stacks,396,400,313,316,576,,952,114,FROMALT=1 TAKE=231 TOALT=1
+FIPS routine study,both_shared,bounded stacks,471,473,328,331,595,,966,114,TAKE=245
+FIPS routine study,shared_schedule,bounded stacks,333,335,317,319,560,,952,114,TAKE=231
+FIPS routine study,chain_range,history 35x16,221,223,241,242,560,,259,0,
+FIPS routine study,both_range,bounded stacks,306,310,284,287,576,,952,114,FROMALT=1 TAKE=231 TOALT=1
+FIPS routine study,range_schedule,bounded stacks,325,327,314,316,560,,952,114,TAKE=231
+FIPS routine study,both_shared_plain,bounded stacks,468,470,323,325,595,,966,114,TAKE=245

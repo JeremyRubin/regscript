@@ -15,6 +15,7 @@ int main(void)
     uint8_t ordinals[MAX_REPEAT] = {nondet_byte(), nondet_byte()};
 #if SITE_MODE == 0
     Machine m = nondet_machine();
+    m.deques = NULL;
     m.w = rs_workspace_create_memory(0);
     assert(m.w);
     const uint32_t old_site = m.site, balance = m.result.remaining, spent = m.result.spent;
@@ -50,12 +51,13 @@ int main(void)
     const bool save = SITE_MODE == 2;
     uint8_t dst = nondet_byte();
     const uint8_t outer = nondet_byte(), inner = nondet_byte();
-    __CPROVER_assume(ordinals[0] < outer && ordinals[1] < inner && outer >= 2 && inner >= 2);
+    __CPROVER_assume(ordinals[0] <= outer && ordinals[1] <= inner);
     uint8_t wire[] = {0x50, outer, 14 + save, 0x50, inner, 11 + save,
         0xb0, P_IF, 0, 3, 3 + save, 0xb0, P_RES1, 0,
         0xb0, P_SIGSITE, save ? SIGSITE_SAVE : SIGSITE_HERE, dst};
     RsSpan program = {wire, 17u + save};
     Machine m = nondet_machine();
+    m.deques = NULL;
     MachineFrame frame = observe_machine(&m);
     uint32_t work = m.result.remaining, spent = m.result.spent;
     Layout layout = {.offset = 14, .ordinals = ordinals};
@@ -63,6 +65,6 @@ int main(void)
     check_machine(frame);
     assert(m.result.remaining == work && m.result.spent == spent);
     assert(layout.result == regscript_nested_site(inner, ordinals[0], ordinals[1]));
-    assert(layout.next == UINT64_C(3) * inner * outer);
+    assert(layout.next == UINT64_C(3) * (inner + 1) * (outer + 1));
 #endif
 }

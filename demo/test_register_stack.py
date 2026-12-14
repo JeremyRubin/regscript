@@ -7,10 +7,10 @@ import unittest
 
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
-from register_fips205 import LITERAL, emit, stack_program, static_repeat
+from register_fips205 import LITERAL, deque_verifier, emit, stack_program, static_repeat
 from register_stream import FIPS_MAX_WORK, replay, replay_bip, witness_stream
 from register_vm import (
-    register_work_budget, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
+    register_work_budget, DEQUE_LEAF_VERSION, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
     execute_register, indexed_byte, stack_items,
 )
 from script_vm import ScriptFailure
@@ -40,27 +40,40 @@ class RegisterStackTests(unittest.TestCase):
 
     def test_exact_bip_script_and_key_substitution(self):
         directory = Path(__file__).parent
-        vector = load_vector("fips205_scalar_199_spend.json")
+        vector = load_vector("fips205_deque_spend.json")
         draft = (directory.parent / "slh-dsa-sha2-128s-script.md").read_text()
         _, section = draft.split("\n### Script\n")
         section = re.split(r"(?m)^#{2,3} ", section, maxsplit=1)[0]
         listing, = re.findall(r"(?ms)^```text\n(.*?)^```$", section)
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
         self.assertEqual(code, bytes.fromhex(vector["program_hex"]))
-        self.assertEqual(replay_bip(vector)["program_bytes"], 199)
+        self.assertEqual(replay_bip(vector)["program_bytes"], 197)
 
         other_key = bytes(range(32))
         preimage = other_key[:16] + bytes(48) + other_key + b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s"
-        expected = code[:12] + sha256(preimage).digest() + code[44:]
-        self.assertEqual(stack_program(other_key, indexed_digits=False), expected)
+        expected = code[:22] + sha256(preimage).digest() + code[54:]
+        self.assertEqual(deque_verifier(other_key), expected)
+
+    def test_key_fields_are_checked_before_the_signature(self):
+        key = self.key
+        code = deque_verifier(key)
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        metadata = witness_stream(key, bytes(7856))[:128]
+        with self.assertRaisesRegex(ScriptFailure, "stream exhausted"):
+            execute_register(code, [metadata], tx.control_block, sighash_context=tx.context)
+        for offset in (0, 16, 64, 80, 96, 127):
+            changed = bytearray(metadata)
+            changed[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaisesRegex(ScriptFailure, "equality"):
+                execute_register(code, [bytes(changed)], tx.control_block, sighash_context=tx.context)
 
     def test_corrupt_wots_element_fails_in_script(self):
-        fixture = load_vector("fips205_scalar_199_spend.json")
+        fixture = load_vector("fips205_deque_spend.json")
         key = bytes.fromhex(fixture["public_key_hex"])
-        code = stack_program(key)
+        code = deque_verifier(key)
         sample = fixture["funded"]
         annex = b"\x50" + bytes(sample["annex_bytes"] - 1)
-        tx = make_p2mr_transaction(code, annex, leaf_version=STACK_LEAF_VERSION)
+        tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
         sig = bytearray.fromhex(sample["signature_hex"])
         # Skip R and the 14 FORS openings of one secret and 12 siblings.
         sig[16 * (1 + 14 * 13)] ^= 1
@@ -69,11 +82,11 @@ class RegisterStackTests(unittest.TestCase):
                              sighash_context=tx.context, annex=annex)
 
     def test_unpadded_standard_signature(self):
-        vector = load_vector("fips205_scalar_199_spend.json")
+        vector = load_vector("fips205_deque_spend.json")
         self.assertEqual(vector["unpadded"]["annex_bytes"], 0)
         result = replay_bip(vector, "unpadded")
-        self.assertEqual(result["witness_bytes"], 8222)
-        self.assertEqual(result["work"], 3886 + result["rounds"] + result["active_chains"])
+        self.assertEqual(result["witness_bytes"], 8220)
+        self.assertEqual(result["work"], 3869 + result["rounds"] + result["active_chains"])
         self.assertEqual(result["remaining"], register_work_budget(result["witness_bytes"]) - result["work"])
         self.assertLessEqual(FIPS_MAX_WORK, register_work_budget(result["witness_bytes"]))
 

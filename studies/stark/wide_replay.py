@@ -15,7 +15,7 @@ def change(path, original, replacement):
     path.write_text(source.replace(original, replacement))
 
 
-def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2,
+def stage_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repeat=2,
                       copy_records=False, streaming=False, lookback=False):
     if streaming and (repeat_mode != "wide" or not compressed or copy_records):
         raise ValueError("the streaming study requires the wide LZ4 interpreter")
@@ -77,6 +77,11 @@ def build_interpreter(study, workspace, *, repeat_mode, compressed, minimum_repe
         change(interpreter / "verify.c", ".stream = {items[0], 0}", ".stream = {items[0], 0, NULL}")
         inc = interpreter / "compressed_vm.inc"
         inc.write_text(inc.read_text().replace("Reader input = {encoded, 4}", "Reader input = {encoded, 4, NULL}"))
+    return interpreter
+
+
+def build_interpreter(study, workspace, **options):
+    interpreter = stage_interpreter(study, workspace, **options)
     subprocess.run(["make", "-C", str(interpreter), "build/libregister.so"], check=True)
     return interpreter / "build/libregister.so"
 

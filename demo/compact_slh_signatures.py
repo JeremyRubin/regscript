@@ -1,12 +1,15 @@
 """Abbreviate an ordinary SHA2-128s signature using a certified subtree directory."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from hashlib import sha256
+import hmac
 import json
+from secrets import token_bytes
 
 from compact_fips205 import key_fields
-from fips205_adapter import generate_keypair, sign, verify
+from fips205_adapter import generate_keypair, randomizer_key, sign, verify
 from fips205_reference import (
     SIGNATURE_BYTES, _address, _base_2b, trace_standard, trace_verify,
 )
@@ -111,6 +114,37 @@ class Directory:
                 if missing == 0:
                     return cls.checked(public_key, records)
         raise ValueError("directory enrollment limit reached")
+
+    @classmethod
+    def enroll_screened(cls, private, public_key):
+        """Select one hedged signing randomizer per top index before signing."""
+        prf = randomizer_key(private, public_key)
+        message = bytes((0, len(SETUP_CONTEXT))) + SETUP_CONTEXT + SETUP_MESSAGE
+        selected = {}
+        for _ in range(SETUP_LIMIT):
+            entropy = token_bytes(16)
+            r = hmac.digest(prf, entropy + message, "sha256")[:16]
+            inner = sha256(r + public_key + message).digest()
+            digest = sha256(r + public_key[:16] + inner + bytes(4)).digest()
+            # The top XMSS leaf uses bits 45..53 of the 54-bit tree index.
+            index = (int.from_bytes(digest[21:28], "big") >> 45) & 511
+            selected.setdefault(index, entropy)
+            if len(selected) == ENTRIES:
+                break
+        else:
+            raise ValueError("directory screening limit reached")
+
+        def certificate(index):
+            signature = sign(private, SETUP_MESSAGE, context=SETUP_CONTEXT,
+                             additional_randomness=selected[index])
+            trace = trace_standard(public_key, SETUP_MESSAGE, signature, context=SETUP_CONTEXT)
+            actual_index, child = top_record(trace)
+            if not trace.valid or actual_index != index:
+                raise ValueError("invalid screened enrollment signature")
+            return child, signature[-CERT_BYTES:]
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            return cls.checked(public_key, workers.map(certificate, range(ENTRIES)))
 
     @property
     def root(self):

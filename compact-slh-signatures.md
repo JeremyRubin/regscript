@@ -87,7 +87,7 @@ standard-signature reconstruction.
 ### Signing, signature encoding and verification
 
 Use the transaction digest, Pure signing context, metadata fields
-and depth limits of the 199-byte base template. The register Script
+and depth limits of the 197-byte base template. The register Script
 draft specifies the leaf version, execution and work accounting.
 [Base template](slh-dsa-sha2-128s-script.md) · [Register Script](register-script.md)
 
@@ -111,20 +111,22 @@ signed digest. Equivalently, `j` comprises the high nine bits of the
 current index is even, put the sibling first if odd, shift the index
 right one bit and apply the directory parent hash at that height and
 shifted index. The resulting root MUST equal the committed `D`.
-Require exact consumption of the witness stream and empty result and
-alternate stacks. Place `seedpad || header || compact_signature` in one
+Require exact consumption of the witness stream. Both ordered hash groups consume their bank entries. Place `seedpad || header || compact_signature` in one
 7,568-byte witness item, followed by the
 program, control block and optional annex.
 
 ### Exact program
 
-Let `B` be the base template instantiated with `PK`. Using zero-based,
-half-open byte ranges, serialize `B[0:49] || B[54:117] || 50 06 4d ||
+Let `B` be the earlier 199-byte flat instruction body for `PK` produced by
+`stack_program(PK, indexed_digits=False)`. Its byte offsets are fixed for
+this directory template. [Body constructor](demo/register_fips205.py)
+
+The 243-byte program uses leaf version `0xda`. Using zero-based half-open byte ranges, serialize `01 10 23 00 || B[0:49] || B[54:117] || 50 05 4d ||
 B[120:197] || 1d 20 03 10 0a 0d 7d 11 0a 09 7f 0d cd ff 20 || D`.
 This removes the unused public-root slice, runs six lower hypertree
 layers, hashes the directory leaf with its computed index and child
 root, and folds a nine-level SHA256 directory path with the existing
-serial `PATH`. The complete 239-byte Script for the signed vector is:
+serial `PATH`. The four-byte directory declares 35 fixed 16-byte values in bank 0. The following 239-byte body uses the historical vector’s key and directory root.
 
 ```text
 024003401120020203c1ff20ced759e99597edadb1f9f5046b08f77fd2bc6e76
@@ -183,8 +185,8 @@ format and makes no strong-unforgeability claim.
 
 The standard and directory templates now both fund every valid
 signature without an annex. The directory saves 416 signature bytes
-and adds 40 program bytes. Both streams have a three-byte length
-prefix, giving a net saving of **376 witness bytes per depth-one spend**.
+and adds 46 program bytes. Both streams have a three-byte length
+prefix, giving a net saving of **370 witness bytes per depth-one spend**.
 The earlier tariff rounded
 per selector and charged separately for handling each round. Funding
 every valid signature then took 11,620 and 10,102 witness bytes
@@ -234,16 +236,13 @@ tariff are provisional.
 
 ## Verification
 
-The general Register Script verifier equivalence theorem applies to
-execution of the 239-byte directory program. The Lean spend replay
-checks acceptance and work accounting for the published compact spend.
-The application tests check all 512 certificates in the published
-directory, expand the example signature to the standard format, and
-exercise corrupted openings and paths. A formal theorem relating
-arbitrary accepted compact witnesses to standard SLH-DSA verification
-remains open.
-[Interpreter theorem](register-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) ·
+At revision `e93dc658`, Lean replays the historical 239-byte flat program and
+checks the signed spend's receipt against the C-source model. The current
+application tests check all 512 certificates in that published directory,
+expand the example signature to standard format, and exercise corrupted
+openings and paths. A formal theorem relating arbitrary accepted compact
+witnesses to standard SLH-DSA verification remains open.
+[Current interpreter proof scope](lean/README.md) ·
 [Directory and expansion tests](demo/test_compact_slh_signatures.py)
 
 ## Test Vectors and Reference Implementation
@@ -251,22 +250,16 @@ remains open.
 | Depth-one spend | Standard scalar template | Directory template |
 | --- | ---: | ---: |
 | Signature on wire | 7,856 B | 7,440 B |
-| Program | 199 B | 239 B |
-| Witness funding all round counts, without annex | 8,222 B | 7,846 B |
+| Program | 197 B | 243 B |
+| Witness funding all round counts, without annex | 8,220 B | 7,850 B |
 
 For the directory template, let `R` count WOTS+ rounds in the six
 lower layers and `A` count chains with at least one round. The scalar
-verifier charges `3,473 + R + A` work units. At most 3,060 rounds
-and 210 active chains cost 6,743 units. The 7,846-byte witness
-supplies 32,040 units, leaving at least 25,297 units without an annex.
+verifier charges `3,474 + R + A` work units. At most 3,060 rounds
+and 210 active chains cost 6,744 units. The 7,850-byte witness
+supplies 32,056 units, leaving at least 25,312 units without an annex.
 
-The signed vector opens subtree 156 and uses no annex.
-Verification costs `3,473 + 1,545 + 198 = 5,216` units.
-The test verifies the standard expansion, all 512 enrollment
-certificates, and rejection of corrupted lower-layer and directory
-openings. The demo replays the signed vector by default. The
-`--sign` option enrolls a fresh key and signs an annex-free spend.
-[Implementation](demo/compact_slh_signatures.py) ·
-[Signed spend](demo/vectors/compact_slh_spend.json) ·
-[Public archive](demo/vectors/compact_slh_catalog.bin) ·
-[Tests](demo/test_compact_slh_signatures.py)
+The signed vector opens subtree 118 without an annex. The six lower layers execute 1,545 rounds on 200 nonempty chains, consuming 5,219 work units. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
+[Signed spend and selected certificate](demo/vectors/deque/compact-slh.json) ·
+[Historical full public archive](demo/vectors/compact_slh_catalog.bin) ·
+[Directory verification](demo/compact_slh_signatures.py)

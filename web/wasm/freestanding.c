@@ -1,17 +1,22 @@
-/* The browser always reserves the entire stack. workspace.c makes one
- * allocation per instance and never takes its overflow allocation path. */
+/* The browser keeps its fully resident VM workspace and reuses one auxiliary arena
+ * for the active leaf (declared banks or the historical result tape). */
 #include "internal.h"
 #include <stdlib.h>
 
 _Alignas(max_align_t) static uint8_t workspace[sizeof(RsWorkspace)
     + (RS_REGISTERS + RS_STACK_LIMIT) * RS_VALUE_BYTES];
-static bool in_use;
+_Alignas(max_align_t) static uint8_t arena[RS_MAX_WITNESS];
+static bool workspace_in_use, arena_in_use;
 
 void *malloc(size_t n)
 {
-    if (in_use || n > sizeof(workspace)) return NULL;
-    in_use = true;
-    return workspace;
+    if (!workspace_in_use && n == sizeof(workspace)) {
+        workspace_in_use = true;
+        return workspace;
+    }
+    if (arena_in_use || n > sizeof(arena)) return NULL;
+    arena_in_use = true;
+    return arena;
 }
 
 void *realloc(void *p, size_t n)
@@ -22,7 +27,8 @@ void *realloc(void *p, size_t n)
 
 void free(void *p)
 {
-    if (p == workspace) in_use = false;
+    if (p == workspace) workspace_in_use = false;
+    if (p == arena) arena_in_use = false;
 }
 
 void *memmove(void *dst, const void *src, size_t n)

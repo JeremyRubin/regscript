@@ -12,6 +12,12 @@ verifier measured a different implementation. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 
+This comparison pins SHRINCS commit `4cd63a6`. Its stateful `H_grind`
+uses four zero bytes; SHRINCS BIP draft 0.2.0 uses eight. The byte-size
+comparison remains representative, but these historical stateful
+signatures do not verify under the submitted BIP. The current P2MR
+application and signed vectors use draft 0.2.0.
+
 ## What the SHRINCS transactions measure
 
 All rows use the same SHRINCS draft, 48-byte public key, signature
@@ -20,26 +26,38 @@ signing leaves (BXMSS-8). Both GSR and Register Script commit to the
 stateful and stateless programs in one output. The transaction spends
 one input back to an output with a 34-byte scriptPubKey. Whole-transaction
 weight is therefore 378 WU plus the serialized input witness. The
-native comparison uses the GSR authors' single-leaf model.
+native comparison below models a dedicated SHRINCS check with a
+48-byte public key: one push byte, the key, and one opcode make a
+50-byte leaf. This assumes that the check fixes the `bitcoin-tx`
+context in its semantics. The register programs embed its 12-byte
+encoding alongside the 48-byte key. The SHRINCS BIP specifies the key
+and signature scheme, not this Bitcoin opcode. The 32-byte P2MR root
+is committed in the 34-byte output scriptPubKey; it is not the revealed
+leaf script.
+[Submitted SHRINCS draft][submitted-scheme]
 
 | SHRINCS spending path | Program B | Signature B | Witness B | Transaction WU | vB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Stateful, modeled native opcode | 51 | 660 | 750 | 1,128 | 282 |
+| Stateful, modeled dedicated SHRINCS check | 50 | 660 | 749 | 1,127 | 282 |
 | Stateful, GSR macros and `OP_TX` | 336 | 660 | 1,069 | 1,447 | 362 |
 | Stateful, Register Script and `SIGHASH` | 224 | 660 | 923 | 1,301 | 326 |
-| Stateless, modeled native opcode | 51 | 5,777 | 5,867 | 6,245 | 1,562 |
+| Stateless, modeled dedicated SHRINCS check | 50 | 5,777 | 5,866 | 6,244 | 1,561 |
 | Stateless, GSR macros and `OP_TX` | 514 | 5,777 | 6,364 | 6,742 | 1,686 |
 | Stateless, Register Script and `SIGHASH` | 231 | 5,777 | 6,047 | 6,425 | 1,607 |
 
-Julian's December 6 post compares GSR to the modeled native opcode.
-The differences are 319/1,128 = **28.3%** and 497/6,245 = **8.0%**.
-The native model includes a 51-byte leaf and assumes a 33-byte control
-block. The two-leaf GSR spend has a 65-byte P2TR control block. On the
-same two-leaf P2MR framing as ours, GSR would occupy 1,415 and 6,710 WU,
+Julian's December 6 post modeled a 51-byte native leaf, one byte
+larger than the dedicated check modeled here. Its published comparison
+uses 1,128 and 6,245 WU; the 50-byte model gives GSR differences of
+320/1,127 = **28.4%** and 498/6,244 = **8.0%**. The dedicated-check
+model assumes a 33-byte control block. The two-leaf GSR spend has a
+65-byte P2TR control block. On the same two-leaf P2MR framing as ours,
+GSR would occupy 1,415 and 6,710 WU,
 respectively. That leaves **114 and 285 WU** attributable to program
 encoding and witness framing in these implementations. The GSR prototype
 ran on P2TR and assumes P2MR for protection against a quantum key-path
-spend. Its native figures model serialization only. [December 6 post][day6] ·
+spend. Both native figures model serialization only. Compared with the
+50-byte leaf, the register programs add 174 and 181 bytes, respectively.
+[December 6 post][day6] ·
 [Upstream transaction comparison][native]
 
 We decoded the upstream transactions and checked both signatures against
@@ -146,7 +164,7 @@ valid signature of their respective profile without an annex.
 * **One-time, succinct and hybrid schemes.** Our 580-byte hot path retires
   the key after one signature. GSR's measured 1,069-byte SHRINCS hot path
   belongs to a 256-use stateful key with an authentication path. Our
-  2,682-byte stateless WCT witness, fast WCT variants and 3,156-byte RING
+  2,682-byte stateless WCT witness, fast WCT variants and 3,157-byte RING
   witness make different signing-cost and security assumptions. Directory
   enrollment and scoped delegation change the key-management and
   multi-input costs independently of the choice of VM. [Suite sizes and lifetimes](../README.md#measured-sizes) ·
@@ -170,9 +188,9 @@ valid signature of their respective profile without an annex.
 
 ## Reproduce the comparison
 
-The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies both
-committed Register Script witnesses offline. To reproduce the external
-comparison and regenerate those signatures, use Python 3.11 or later.
+The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies the
+current committed Register Script witnesses offline. To reproduce the
+historical external comparison, use Python 3.11 or later.
 From this repository, supply a local clone
 of the public fixture repository pinned below. The replay uses its
 unmodified reference signer, verifier and recorded GSR transaction hex.
@@ -195,6 +213,7 @@ python3 demo/compare_gsr.py /tmp/shrincs-gsr
 [rounds]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/README.md#L267-L318
 [fixtures]: https://github.com/bitcoin-gsr/shrincs-gsr/blob/83ec6cc7f2028736796c44b8cb67019930792ebb/gsr/fixtures.py
 [scheme]: https://github.com/SHRINCS/shrincs-bip/blob/4cd63a6497a0ba7c5e99699b94d33973546d9e37/SHRINCS.md
+[submitted-scheme]: https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md
 [day5]: https://x.com/_julian256_/status/2129251868723347703
 [day6]: https://x.com/_julian256_/status/2129555863232819692
 [day7]: https://x.com/_julian256_/status/2129986440666755549

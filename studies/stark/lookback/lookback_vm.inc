@@ -35,7 +35,7 @@ static bool lookback_index(RsCodeSource *code, size_t capacity)
     code->shift = code->input.data[4];
     if (code->length > RS_LZ4_PROGRAM_LIMIT || code->shift < RS_LOOKBACK_MIN_SHIFT ||
         code->shift > RS_LOOKBACK_MAX_SHIFT) return false;
-    const uint32_t bytes = UINT32_C(1) << code->shift;
+    const uint32_t bytes = 1U << code->shift;
     if (!code->cache || capacity < bytes) return false;
     code->frames = (code->length + bytes - 1) >> code->shift;
     size_t pos = 5;
@@ -65,7 +65,7 @@ static bool lookback_load(RsCodeSource *code, uint32_t index)
         code->resident = payload;
     } else {
         const uint32_t left = code->length - (index << code->shift);
-        const uint32_t capacity = UINT32_C(1) << code->shift;
+        const uint32_t capacity = 1U << code->shift;
         const uint32_t size = left < capacity ? left : capacity;
         if (!lookback_debit(code, units(payload.len, 8) + units(size, 8))) return false;
         RsLz4Decoder decoder;
@@ -118,11 +118,27 @@ bool rs_code_read(RsCodeSource *code, size_t pos, size_t length, RsSpan *out)
     return true;
 }
 
+static Outcome walk_layout(Machine *m, RsSpan program, Layout *layout)
+{
+    RsCodeSource *code = m->code_source;
+    if (!code) return walk(m, program, true, layout);
+
+    /* Layout runs during execution. Keep the resident slot, but visit the
+     * entire frame range in order, including skipped trailing operands. */
+    code->decoded_through = 0;
+    code->preflight = true;
+    Outcome status = walk(m, program, true, layout);
+    if (status == COMPLETE && !lookback_through(code, code->frames)) status = INVALID;
+    code->decoded_through = code->frames;
+    code->preflight = false;
+    return status;
+}
+
 static bool walk_lookback(Machine *m, RsSpan program, uint8_t *cache, size_t capacity,
                           RsLookbackStats *stats)
 {
     RsCodeSource code = {.machine = m, .input = program, .cache = cache,
-                         .resident_index = UINT32_MAX, .preflight = true};
+                         .resident_index = 0xffffffffU, .preflight = true};
     if (!lookback_index(&code, capacity)) return false;
     m->code_source = &code;
     RsSpan decoded = {NULL, code.length};

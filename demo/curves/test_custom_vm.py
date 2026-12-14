@@ -8,9 +8,9 @@ import p521
 from curves.custom_domain import decode_domain
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
-from register_fips205 import ITERATION, byte, stack_program, static_repeat, zeros
+from register_fips205 import ITERATION, byte, deque_verifier, static_repeat, zeros
 from register_stream import _replay_program
-from register_vm import register_work_budget, STACK_LEAF_VERSION, PolicyOp, _scan_success, execute_register, policy_const, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, register_work_budget, STACK_LEAF_VERSION, PolicyOp, _scan_success, execute_register, policy_const, policy_if, policy_op
 from curves.run import HERE, WIDE_SIGNERS, compile_program, descriptor, measure
 from curves.schnorr import challenge_scalar, check_bip340schnorr
 from script_vm import ScriptFailure
@@ -25,9 +25,10 @@ def execute(code, signature=b"", annex=None):
 
 class CustomVMTests(unittest.TestCase):
     def test_published_fips_spend_uses_general_starting_allowance(self):
-        sample = load_vector("fips205_scalar_199_spend.json")["unpadded"]
-        public = bytes.fromhex(sample["public_key_hex"])
-        result = _replay_program(public, stack_program(public), sample, STACK_LEAF_VERSION)
+        fixture = load_vector("fips205_deque_spend.json")
+        sample = fixture["unpadded"]
+        public = bytes.fromhex(fixture["public_key_hex"])
+        result = _replay_program(public, deque_verifier(public), sample, DEQUE_LEAF_VERSION)
         self.assertEqual(result, {field: sample[field] for field in result})
         self.assertEqual(result["work"] + result["remaining"], register_work_budget(sample["witness_bytes"]))
 

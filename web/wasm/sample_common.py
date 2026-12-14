@@ -11,7 +11,7 @@ sys.path.insert(0, str(DEMO))
 from fips205_spend import P2mrTransaction
 from inline_repeat import compact_size
 from p2mr_hybrid_signatures import tapleaf
-from register_vm import STACK_LEAF_VERSION, execute_register
+from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import SighashContext, serialize_witness, tagged_hash
 
 
@@ -36,12 +36,12 @@ def spending_tx(code, path, outpoint, amount, output, *, additional_outputs=(), 
     for sibling in path:
         root = branch(root, sibling)
     spent = b"\x52\x20" + root
-    control = bytes([STACK_LEAF_VERSION | 1]) + b"".join(path)
+    control = bytes([DEQUE_LEAF_VERSION | 1]) + b"".join(path)
     seq = sequence.to_bytes(4, "little")
     context = SighashContext(
         2, lock_time, sha256(outpoint).digest(), sha256(amount.to_bytes(8, "little")).digest(),
         sha256(compact_size(len(spent)) + spent).digest(), sha256(seq).digest(),
-        sha256(output + b"".join(additional_outputs)).digest(), 0, STACK_LEAF_VERSION,
+        sha256(output + b"".join(additional_outputs)).digest(), 0, DEQUE_LEAF_VERSION,
         input_outpoint=outpoint, input_amount=amount, input_scriptpubkey=spent,
         input_sequence=seq, sha_single_output=sha256(output).digest(),
     )

@@ -29,6 +29,24 @@ enum {
 };
 
 typedef struct { RsSpan bytes; size_t pos; } Reader;
+enum { RS_DEQUE_BANKS = 64, RS_DEQUE_BYTES = 520000, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
+typedef struct {
+    uint32_t offset, capacity, first, count;
+    unsigned width, stride;
+} DequeBank;
+typedef struct {
+    RsSpan body;
+    unsigned repeats, conditionals;
+} DequeRoutine;
+typedef struct {
+    DequeBank banks[RS_DEQUE_BANKS];
+    unsigned count, routine_count, bank_bytes, max_cursors;
+    uint8_t *ages;
+    const DequeRoutine *routines;
+    uint8_t *arena;
+    /* TAKE can shift newer slots over the removed slot before returning it. */
+    uint8_t removed[RS_VALUE_BYTES];
+} Deques;
 typedef struct {
     RsWorkspace *w;
     const RsVerifier *v;
@@ -40,12 +58,14 @@ typedef struct {
     uint32_t site;
     uint8_t cached_flags, digests[7][32];
     RsCurve curve;
+    Deques *deques;
 } Machine;
 
 #ifdef RS_STEP_DEBUG
 /* The playground can stop immediately before an instruction. Returning true
  * interrupts this replay; rs_verify still performs its ordinary cleanup. */
-bool rs_debug_before(const Machine *m, bool scan, uint32_t offset);
+bool rs_debug_before(const Machine *m, bool scan, const uint8_t *instruction);
+void rs_debug_schedule(const Machine *m, const uint8_t *token);
 void rs_debug_exit(const Machine *m);
 #endif
 
@@ -53,6 +73,8 @@ void rs_debug_exit(const Machine *m);
 struct RsExternalCells {
     bool (*fetch)(Machine *, const uint8_t *handle, size_t length, RsSpan *out);
     bool (*store)(Machine *, uint8_t *handle, RsSpan value);
+    /* All temporary reads have been consumed by the current instruction. */
+    void (*release_reads)(RsWorkspace *);
     void (*finish)(RsWorkspace *);
 };
 
@@ -65,6 +87,7 @@ static inline bool debit(Machine *m, size_t n) {
 }
 bool rs_take(Reader *r, size_t n, RsSpan *out);
 bool rs_byte(Reader *r, uint8_t *out);
+bool rs_uleb32(Reader *r, uint32_t *out);
 bool rs_compact(Reader *r, uint64_t *out);
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out);
 bool rs_operand(Machine *m, Reader *r, RsSpan *out);
@@ -73,6 +96,9 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count);
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out);
 bool rs_alt_push(Machine *m, RsSpan value);
 bool rs_alt_pop(Machine *m, RsSpan *out);
+bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg);
+/* The returned span is borrowed until the next deque mutation or VM exit. */
+bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
 void rs_select_site(Machine *m, uint32_t position);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);

@@ -1,6 +1,7 @@
 import RegScript.CSourceLZ4
 import RegScript.LZ4Incremental
 import RegScript.LZ4Snapshots
+import RegScript.LZ4FullPull
 
 namespace RegScript.CSource.LZ4
 
@@ -676,6 +677,66 @@ theorem decode_refines (a : BeginArgs) (wire : Bytes)
   have eq := ran.eq_finish
   rw [LZ4Block.Incremental.start_eq wire a.size.toNat a.sequenceLimit.toNat bounded] at eq
   simpa [s, LZ4Block.Incremental.start] using eq
+
+/-- A frame refill requests the whole block in one call. Every successful
+return is in DONE, fills the cache prefix, and has a funded sequence count. -/
+theorem full_pull_refines (a : BeginArgs) (wire : Bytes)
+    (admitted : (begin {a with inputLength := wire.length}).1 = true)
+    (positive : 0 < a.size.toNat) (fits : a.size.toNat ≤ a.capacity.toNat)
+    (memory : Ring.Memory) :
+    let s := LZ4Block.Incremental.start wire a.size.toNat a.sequenceLimit.toNat
+    ∃ result, Calls a.capacity.toNat a.size.toNat s memory result ∧
+      result.map (fun p => p.1.history.reverse) =
+        LZ4Block.decode wire a.size.toNat a.sequenceLimit.toNat ∧
+      ∀ t final, result = some (t, final) →
+        t.phase = .done ∧ t.history.length = a.size.toNat ∧ t.Counts a.sequenceLimit.toNat ∧
+          ∀ j < a.size.toNat, final j = t.history.reverse[j]? := by
+  obtain ⟨supported, bounded⟩ := begin_success_bounds _ admitted
+  let s := LZ4Block.Incremental.start wire a.size.toNat a.sequenceLimit.toNat
+  have valid : s.Valid a.size.toNat := LZ4Block.Incremental.start_valid ..
+  have live : Ring.Represents a.capacity.toNat s.history.reverse memory := by
+    simp [s, LZ4Block.Incremental.start, Ring.Represents]
+  have span : s.history.length % a.capacity.toNat + (a.size.toNat - s.history.length) ≤
+      a.capacity.toNat := by simpa [s, LZ4Block.Incremental.start] using fits
+  obtain ⟨out, pulls⟩ := LZ4Block.Incremental.pulls a.size.toNat a.size.toNat s valid
+  obtain ⟨result, ran, projected, keeps⟩ :=
+    pull_realized pulls valid bounded supported memory live span
+  have exactBlock := congrArg (Option.map List.reverse) pulls.eq_finish
+  rw [LZ4Block.Incremental.start_eq wire a.size.toNat a.sequenceLimit.toNat bounded] at exactBlock
+  cases result with
+  | none =>
+    have rejected : out = none := projected.symm
+    rw [rejected] at exactBlock
+    exact ⟨none, ran, exactBlock, fun _ _ h => by contradiction⟩
+  | some result =>
+    obtain ⟨t, final⟩ := result
+    have returned : out = some t := projected.symm
+    have done : t.phase = .done :=
+      LZ4Block.Incremental.Pulls.full_done positive (returned ▸ pulls)
+    have startFits : s.history.length ≤ a.size.toNat := Nat.zero_le _
+    have finalValid := (pulls.bounds returned valid startFits).1
+    have length := finalValid.1
+    have noRoom : t.room = 0 := by simpa only [LZ4Block.Incremental.State.Valid, done] using finalValid.2
+    have exactLength : t.history.length = a.size.toNat := by omega
+    have counts := (ran.cursor_counts rfl (LZ4Block.Incremental.start_counts ..)).2
+    rw [returned] at exactBlock
+    simp only [Option.bind_some, finish, done, Option.map_some] at exactBlock
+    refine ⟨some (t, final), ran, exactBlock, ?_⟩
+    intro t' final' same
+    cases same
+    refine ⟨done, exactLength, counts, fun j hj => ?_⟩
+    have accessible := keeps t final rfl j (by simpa [exactLength] using hj)
+      (by simp only [List.length_reverse, exactLength]; omega)
+    simpa [Nat.mod_eq_of_lt (show j < a.capacity.toNat by omega)] using accessible
+
+/-- The C pull target from an empty cache is exactly the declared frame
+size. This connects the single-call trace to the C limit and ring fields. -/
+theorem full_pull_target (capacity size : UInt32) (power : capacity.toNat.isPowerOfTwo)
+    (positive : 0 < size.toNat) (fits : size.toNat ≤ capacity.toNat) (wire : Bytes) (fuel : Nat) :
+    ((0 : UInt32) + spanLength (ringIndex 0 capacity) size capacity).toNat = size.toNat := by
+  let s := LZ4Block.Incremental.start wire size.toNat fuel
+  rw [target_eq capacity 0 size s rfl (by decide) power positive]
+  simp [target, s, LZ4Block.Incremental.start, Nat.min_eq_left fits]
 
 /-- The decoder also inherits the exact block-model round trip for
 every certified encoder plan. The heuristic match search has its own

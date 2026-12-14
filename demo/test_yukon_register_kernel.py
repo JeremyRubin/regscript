@@ -20,7 +20,7 @@ class YukonRegisterKernelTest(TestCase):
         for name, metrics in compare().items():
             with self.subTest(kernel=name):
                 self.assertEqual((metrics['sha256_calls'], metrics['sha256_blocks']), (17, 34))
-                self.assertEqual(metrics['work_units'], {'yukon_wots_step': 2222, 'ordinary_chain': 45}[name])
+                self.assertEqual(metrics['work_units'], {'yukon_wots_step': 1693, 'ordinary_chain': 45}[name])
 
     def test_endpoint_and_budget(self):
         arguments = pack_stream(FIRST_REQUEST[:32] + FIRST_REQUEST[48:49])

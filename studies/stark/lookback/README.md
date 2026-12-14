@@ -1,5 +1,10 @@
 # LZ4 with a 16 KiB lookback and WIDEREPEAT
 
+This archived experiment uses RegScript at `e93dc658`. Run its
+reproduction commands from the historical checkout. The fixed-word
+release uses an external transport. [Create the pinned checkout](../README.md#historical-measurements) ·
+[Release Stwo replay](../routines/release.md)
+
 We chose 16 KiB frames with a wide loop for bounded-memory validation.
 The 16 KiB cache is one quarter the size of the 64 KiB cache, with
 nearly the same measured validation time and a funded spend of
@@ -137,10 +142,10 @@ one resident frame.
 64 KiB of scratch per verifier can hold four 16 KiB frames and keep both
 sides of this boundary resident. That cache layout has yet to be tested.
 The wire frame size and the consensus debit schedule can be specified
-independently of the memory a verifier uses. A proof of the frame
-reader would need to establish that it returns the same bytes within
-the same scope boundaries as the flat reader and charges each refill
-according to the specified debit schedule.
+independently of the memory a verifier uses. The Lean reader proof
+equates bounded framed reads with contiguous program slices and
+accounts for the refills charged by the single-slot cache.
+[Reader and meter proofs](compression.md#verification)
 
 ## Block-scale validation
 
@@ -243,6 +248,44 @@ Unrolling 65,536 operations transmits 978 program bytes. The decoded
 program is 196,608 bytes, and frame refills across both passes use
 49,452 work units.
 The nested loop uses a single raw frame and one unit of source work.
+
+## P2MR program encoding
+
+These are program-item sizes from `rs_lookback_frame`, including the
+frame records and six-byte header. Each encoded item round-tripped
+through the bounded decoder. The 16 KiB column uses the proposed
+canonical relay encoder. [P2MR compression draft](../../../p2mr-program-compression.md)
+
+| Script | Decoded bytes | 16 KiB frames | 32 KiB frames | 64 KiB frames |
+| --- | ---: | ---: | ---: | ---: |
+| Recursive Stwo regtest leaf | 144,905 | 45,342 | 38,522 | 34,950 |
+| Recursive Stwo smoke-test program | 882,309 | 123,677 | 99,496 | 87,274 |
+| BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 316,059 | 290,362 |
+| Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 17,475 | 16,560 |
+
+The STARK smoke test expands 7.13× from canonical 16 KiB frames. The
+prior whole-leaf LZ4-HC item was smaller at 59,008 bytes, giving 14.95×
+against the program item and 3.11× against the complete 283,915-byte
+input witness. The proposed 16× rule uses the latter denominator.
+The BitVM2 script expands 10.71× with canonical frames and 13.58× with
+64 KiB frames. These script-size measurements use the original
+program bytes. [Stwo smoke-test results](#stwo-results) ·
+[BitVM2 mainnet validation](https://www.usenix.org/system/files/conference/usenixsecurity26/sec26_prepub_woll.pdf#page=17)
+
+The synthetic script expands 207× with canonical frames and uses no
+signature operations. A block weight limit applied only to its encoded
+bytes could fund hundreds of such decodes even with a 4 MB limit per
+program. This motivates a separate decode bound for leaf versions with
+a signature-only execution budget. [Tapscript resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
+
+For the published transactions, extract the penultimate witness item
+from input zero. For the smoke test, unpack the corresponding item
+from the whole-leaf spend generated below. To reproduce each column,
+feed consecutive decoded slices of the indicated size through
+`rs_lookback_frame` and sum the record sizes plus six bytes.
+[Stwo regtest transaction](https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex) ·
+[BitVM2 Disprove transaction](https://mempool.space/tx/8ecfefd438a229c7cea10f6973f49d8bbe3a620fd557f7f2cb3658ac59510249) ·
+[Frame encoder](lz4.c)
 
 ## Codec proofs and tests
 

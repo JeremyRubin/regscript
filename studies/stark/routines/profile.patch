@@ -1,0 +1,39 @@
+--- a/register_vm.py
++++ b/register_vm.py
+@@ -3,3 +3,4 @@
+ from dataclasses import dataclass
++from collections import Counter
+ from enum import IntEnum
+ from hashlib import sha256
+@@ -39,4 +40,14 @@
+ MAX_ITEM = 520
+ STACK_DEST = 15
++
++
++definition_counts = Counter()
++execution_counts = Counter()
++
++
++def opcode_key(op, code, offset):
++    return op, code[offset + 1] if op == Op.POLICY else None
++
++
+ INDEXED_BYTE_BASE = 0x40
+ STACK_ITEMS_BASE = 0x80
+@@ -217,6 +228,8 @@
+         offset = reader.pos
+         header = reader.byte()
+         op = header >> 4
++        if layout is None:
++            definition_counts[opcode_key(op, code, offset)] += 1
+         if layout is not None:
+             if offset == layout.offset:
+                 layout.result = layout.next_index
+@@ -566,6 +579,7 @@
+             self.dispatched += 1
+             position = r.pos
+             op, dst = divmod(r.byte(), 16)
++            execution_counts[opcode_key(op, code, position)] += 1
+             if op == Op.READ:
+                 result = self.next_item(r.byte())
+             elif op == Op.SIGHASH:

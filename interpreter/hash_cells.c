@@ -60,6 +60,12 @@ static bool store_cell(Machine *m, uint8_t key[32], RsSpan value)
     return false;
 }
 
+static void release_reads(RsWorkspace *w)
+{
+    HashCells *cells = w->external_state;
+    cells->used = 0;
+}
+
 static void finish(RsWorkspace *w)
 {
     HashCells *cells = w->external_state;
@@ -73,7 +79,7 @@ static void finish(RsWorkspace *w)
 
 RsWorkspace *rs_workspace_create_hash_cells(size_t prealloc, const RsCellStore *store)
 {
-    static const RsExternalCells external = {fetch_cell, store_cell, finish};
+    static const RsExternalCells external = {fetch_cell, store_cell, release_reads, finish};
     if (!store || !store->put || !store->get || !store->clear) return NULL;
     RsWorkspace *w = rs_workspace_alloc(prealloc, INLINE_BYTES, &external, sizeof(HashCells));
     if (w) {

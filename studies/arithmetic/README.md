@@ -12,8 +12,8 @@ general arithmetic width and the `MUL` instruction. [FIPS assembler](../../demo/
 
 These counts come from executing signed spends under the draft VM.
 The arithmetic columns cover `ADD`, `SUB`, `LT`, `NUMEQUAL` and
-`MUL`. Byte width is the largest actual ScriptNum operand or result for
-those instructions, including both halves of a product. Stack indices
+`MUL`. Byte width is the size of a numerical operand or result, including both
+halves of a product. Predicates return a canonical byte-string boolean. Stack indices
 are counted separately. Dedicated operations such as `JOIN_BITS`,
 `DIGITS`, `SUM_ABS`, `CHAIN`, `PATH` and the internals of
 `BIP340SCHNORR` have their own operand rules. [Trace runner](profile_spends.py) · [Operand rules](../../register-script.md#encoding-and-operands)
@@ -22,10 +22,10 @@ are counted separately. Dedicated operations such as `JOIN_BITS`,
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Standard SLH-DSA-SHA2-128s, both signed witnesses | 0 | 0 | 0 | 0 | 0 | — |
 | WOTS-26, certified directory, SHRINCS (both paths), FORS hypertree, guarded graph | 0 | 0 | 0 | 0 | 0 | — |
-| Compact WCT radix 64/128, grouped WCT, cold WCT, WCT5 (each) | 0 | 5 | 0 | 0 | 0 | 1 B |
-| RING | 53 | 42 | 90 | 3 | 0 | 4 B |
+| Compact WCT radix 64/128, grouped WCT, cold WCT, WCT5 (each) | 0 | 5 | 0 | 0 | 0 | 8 B |
+| RING | 51 | 40 | 46 | 2 | 0 | 8 B |
 | P-521 using the curve instruction | 0 | 0 | 0 | 0 | 0 | — |
-| Finney-384 using field arithmetic in Script | 37,779 | 9,702 | 11,808 | 0 | 17,640 | 9 B |
+| Finney-384 using field arithmetic in Script | 37,485 | 9,702 | 11,772 | 0 | 17,346 | 8 B |
 
 RING's largest arithmetic operand in this run is the retry threshold
 213,526,732. Its 33-bit position stays in byte fields. Its ring index
@@ -44,104 +44,51 @@ The matched test checks a 24-bit limb product, the operand size used by
 an earlier Finney field multiplier. Every program reads the same 12 bytes
 (`BE3(a) || BE3(b) || BE6(claim)`) and enforces `claim = a × b`.
 One implementation splits the operands into three byte limbs and checks
-six product columns. All intermediate arithmetic fits a four-byte
-ScriptNum. The other keeps each operand in one limb and checks the full
+six product columns. Its column sums fit in 18 bits. The other keeps each operand in one limb and checks the full
 48-bit result. Each implementation uses either `MUL` or binary
 double-and-add. [Matched programs and checks](field_cost.py)
 
-| Limb layout | Partial product | Program bytes | Executed instructions | Work units | Python VM µs |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Three 8-bit limbs | Double-and-add | 456 | 430 | 658 | 727 |
-| Three 8-bit limbs | `MUL` | 270 | 64 | 139 | 114 |
-| One 24-bit limb | Double-and-add | 54 | 131 | 191 | 235 |
-| One 24-bit limb | `MUL` | 39 | 12 | 26 | 26 |
+| Limb layout | Partial product | Program bytes | Executed instructions | Draft work units |
+| --- | --- | ---: | ---: | ---: |
+| Three 8-bit limbs | Double-and-add | 432 | 424 | 638 |
+| Three 8-bit limbs | `MUL` | 246 | 58 | 104 |
+| One 24-bit limb | Double-and-add | 48 | 129 | 184 |
+| One 24-bit limb | `MUL` | 30 | 9 | 14 |
 
-At fixed width, `MUL` saves 519 units for the byte-limb program and 165
-for the single-limb program. At fixed multiplication method, a wider
-accumulator saves 467 units with double-and-add and 113 with `MUL`.
-The measured input uses `a = b = 0xffffff`, so the fallback executes
-every conditional add. The narrow program also pays for assembling and
-checking more columns. Prices include executed dispatches.
-All four runs use the same 2,048-byte annex for headroom. Timings are
-medians of seven batches of 100 authenticated executions on CPython
-3.14.2, Darwin 24.6.0 arm64. They include the structural scan and work
-meter and reuse a prepared transaction context. Native tariff calibration
-requires a separate implementation and measurements.
-
-The 24-bit experiment uses only the low product half. The software
-Finney-384 and P-521 verifiers use 36 and 81 full word products per
-field product, respectively, including the high halves. Their historical
-end-to-end transaction weights also depend on lookup proofs, carry layout
-and annex funding. The P-521 named-curve spend needs 808 work units and
-zero VM multiplications. [Full software verifiers](../p521.md) · [Curve instruction receipts](../../register-curves.md#reference-implementation-and-test-vectors)
+The measured input uses `a = b = 0xffffff`, so the double-and-add
+implementations execute every conditional add. The runner also verifies
+the zero case, sign boundaries, and mismatches at both ends of the
+48-bit claimed result. All four spends use a 2,048-byte annex for
+measurement headroom. The 30-byte program reads the two operands and
+the claimed result, zero-extends all three, multiplies and verifies
+equality. [Matched programs and checks](field_cost.py)
 
 ## What does moving between representations cost?
 
-The Finney compiler reads big-endian field coordinates in one- through
-four-byte pieces. The published compiler reconstructs each piece in reverse order
-using one `SLICE` per byte, then appended a zero sign byte. A compiler
-can emit one whole-limb `SLICE`, `BYTEREV` for multi-byte limbs, and
-the same `JOIN` with `00`. Both sequences produce identical bytes,
-including leading magnitude zeros. The study replaces only those
-compiler routines and verifies both spends with the ordinary VM.
-[Compiler comparison](finney_encoding.py)
+The release Finney-384 compiler reads big-endian coordinates and
+uses `SLICE` with an eight-byte destination to extract a limb and
+zero-extend it in one instruction. A second compiler emits a slice at
+the field's original width followed by `UNPACK unsigned_be` for named
+destinations. Both verify the same point addition and produce signed
+spends using the same key and 16-bit lookup windows. Each spend signs
+its own program commitment. [Compiler comparison](finney_encoding.py)
 
-| Finney-384 conversion | Point-addition code | Work for the same G + 2G | Full program | Signed spend work | Transaction weight |
+| Finney-384 conversion | Point-addition code | Work for G + 2G | Full program | Signed spend work | Transaction weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Individual byte slices | 2,294 B | 7,643 | 117,487 B | 379,299 | 380,130 WU |
-| Whole-limb slice and byte reversal | 1,875 B | 6,192 | 96,956 B | 308,197 | 309,029 WU |
+| Eight-byte slice | 1,683 B | 5,228 | 86,427 B | 260,394 | 130,788 WU |
+| Slice then unpack | 1,803 B | 5,706 | 92,307 B | 283,816 | 136,668 WU |
 
-The addition compares identical coordinates and proof bytes. Each full
-spend uses the same key, 16-bit lookup windows and current annex funding
-rule. Changing the program changes the TapLeaf and signed digest, so
-each variant signs its own transaction. The 380,654-WU reference
-spend was signed with an annex sized under the previous starting
-allowance. [Historical receipt](../finney384.md#replay)
+RING crosses a different boundary. Its hash preimages contain minimal
+signed-magnitude indices, so the verifier uses `PACK scriptnum` on the
+eight-byte word at that boundary. Stwo reads four-byte little-endian
+field elements with `LOAD32`. Neither workload needs a variable-width
+arithmetic result. [RING encoding](../../layered-ring-signatures.md#encodings-and-keys) ·
+[Stwo word compiler](../stark/routines/release.md)
 
-## Representation and deployment choices
-
-**Keep the existing encodings.** Numeric instructions can consume
-nonminimal ScriptNums and emit minimal ones. After reversing a field
-of up to seven bytes, appending `00` makes it a nonnegative ScriptNum.
-For a full eight-byte field at or above $2^{63}$ this would exceed the
-signed range. For the low word representing $-2$, arithmetic emits
-`82`. A protocol expecting the exact eight-byte word needs
-`ff ff ff ff ff ff ff fe`.
-[Arithmetic specification](../../register-script.md#arithmetic-and-comparisons)
-
-**Add explicit conversions if applications need the boundary often.**
-A consistent pair would decode zero through eight big-endian bytes,
-zero-extend them to 64 bits, and return the minimal ScriptNum for the
-signed representative of that bit pattern. Its inverse would accept a
-bounded ScriptNum and return its residue as exactly eight big-endian
-bytes. Thus a one-byte field `80` decodes to ScriptNum `80 00`
-(+128), and the eight-byte field `80 00 00 00 00 00 00 00` decodes
-to the nine-byte ScriptNum for $-2^{63}$. Encoding either positive or
-negative zero yields eight zero bytes. A narrower output field still
-requires a range check before truncation. The earlier one-way `WORD`
-trial saved five units in the measured RING spend and 204 in a Yukon
-endpoint calculation. Those trial prices and programs are documented
-separately. [Conversion experiments](../finney-carries.md#which-general-instructions-help)
-
-**Make machine words canonical.** Fixed eight-byte big-endian results
-would compose directly with bit operations. The change would also
-affect any byte comparison, hash or branch consuming a numeric result.
-For example, RING commits to `01` for index one and to the empty string
-for zero. Using eight bytes instead would produce different roots and
-public keys unless the verifier explicitly re-encodes these indices.
-A design using fixed words must specify how small literals, stack
-indices, boolean results, the exact `IF` condition and minimal timelock
-amounts cross that boundary. [RING signing algorithm](../../layered-ring-signatures.md#specification) · [Timelock encodings](../../register-script.md#timelocks)
-
-For a PQ-focused deployment, the 199-byte FIPS program supplies no
-reason to require a general multiplier. The strongest measured case
-for it is software multiword arithmetic. Keep the current encodings in
-the draft, use whole-limb reversal as the baseline for future conversion
-experiments, and evaluate inclusion and pricing of the full product on
-its own merits before activation. The profiled hash-based programs
-could execute with the multiplier unassigned. Any
-template that contains `MUL` would have to wait for its activation,
-because unassigned policy operations are whole-leaf success markers.
+The previous revision's ScriptNum operand widths, per-byte Finney
+lowering and signed receipts are reproducible from the complete tree
+at `e93dc658776461b385918cf1ee5e535a7bd10746`.
+[Earlier arithmetic study](https://github.com/jeremyrubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/studies/arithmetic/README.md)
 
 ## Reproduce
 

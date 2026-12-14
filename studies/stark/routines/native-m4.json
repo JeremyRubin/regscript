@@ -1,0 +1,206 @@
+{
+  "machine": "Apple M4 MacBook Air",
+  "compiler": "Homebrew LLVM 21.1.8",
+  "vm_and_driver_flags": "-O2 -g -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-all -mbranch-protection=bti",
+  "proof_and_hint_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+  "grammar_item_sha256": {
+    "regscript": "40ad31f5798964bea23bacfbab2de1fb94f55b8832c84e5b274da60353113cb0",
+    "macro_gsr": "d19fcbe6df1fdb49db08eab64434f3d76ff5ec2bfa9489b6c588f31f763dafc1"
+  },
+  "regscript_raw": {
+    "regscript": {
+      "budget_spent": 760176,
+      "budget_remaining": 563560,
+      "decoded_positions": 254569,
+      "hash_calls": 9491,
+      "hash_compression_blocks": 16278
+    },
+    "program_bytes": 105861,
+    "proof_and_hint_bytes": 224896,
+    "serialized_witness_bytes": 330770,
+    "transaction_weight": 331148,
+    "authenticated_program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "output_program": "1c4b3eba4eb8e749d1ffb59e2abf9fef14da0431e80a31e14d43b8ee0531fe12",
+    "sighash_default": "0d9010ebe26e6bc79b0bd0de0a87fb5afd6201618c9ddcfcf853c1131d1ca4b3",
+    "authentication_input_lengths": [
+      105861
+    ]
+  },
+  "regscript_encoded": {
+    "regscript": {
+      "budget_spent": 760176,
+      "budget_remaining": 193756,
+      "decoded_positions": 254569,
+      "hash_calls": 9491,
+      "hash_compression_blocks": 16278
+    },
+    "program_bytes": 13412,
+    "proof_and_hint_bytes": 224896,
+    "serialized_witness_bytes": 238319,
+    "transaction_weight": 238697,
+    "authenticated_program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "output_program": "1c4b3eba4eb8e749d1ffb59e2abf9fef14da0431e80a31e14d43b8ee0531fe12",
+    "sighash_default": "0d9010ebe26e6bc79b0bd0de0a87fb5afd6201618c9ddcfcf853c1131d1ca4b3",
+    "authentication_input_lengths": [
+      13412,
+      105861
+    ],
+    "grammar_rules": 1983
+  },
+  "regscript_controls": {
+    "rejected": [
+      "commitment",
+      "inverse_hint",
+      "last_layer_poly",
+      "delegated_decommit_preprocessed_input_",
+      "grinding nonce 0",
+      "grinding nonce 1",
+      "last query opening",
+      "field word equals modulus",
+      "field word exceeds signed range",
+      "truncated stream",
+      "surplus stream byte",
+      "incorrect hybrid circuit commitment",
+      "incorrect final circuit commitment",
+      "truncated grammar",
+      "trailing grammar data",
+      "incorrect decoded commitment",
+      "unused SUCCESS",
+      "unused SIGSITE"
+    ],
+    "funding_annex_bytes": 0,
+    "diagnostic": {
+      "intermediate_assertions": 31605,
+      "program_bytes": 451718,
+      "program_sha256": "e5d3aba41a3cb2eed5a13ab90824fc01a3ca3fdc53d69ab2c1185ff43ba4dfcd",
+      "work": 1285319
+    }
+  },
+  "runs": [
+    {
+      "sha256": "arm_shani(1way;2way)",
+      "batches": 9,
+      "iterations_per_batch": 16,
+      "encoded": {
+        "median_ms": 5.663,
+        "min_ms": 5.636,
+        "max_ms": 5.694,
+        "work": 760176,
+        "batch_ms": [
+          5.663,
+          5.636,
+          5.66,
+          5.653,
+          5.644,
+          5.668,
+          5.685,
+          5.683,
+          5.694
+        ],
+        "program_bytes": 13412,
+        "transaction_weight": 238697
+      },
+      "raw": {
+        "median_ms": 5.6,
+        "min_ms": 5.551,
+        "max_ms": 5.629,
+        "work": 760176,
+        "batch_ms": [
+          5.6,
+          5.551,
+          5.559,
+          5.595,
+          5.56,
+          5.601,
+          5.603,
+          5.629,
+          5.619
+        ],
+        "program_bytes": 105861,
+        "transaction_weight": 331148
+      },
+      "gsr_p2mr": {
+        "median_ms": 12.187,
+        "min_ms": 12.161,
+        "max_ms": 12.236,
+        "work": 1327381156,
+        "batch_ms": [
+          12.186,
+          12.197,
+          12.161,
+          12.192,
+          12.185,
+          12.207,
+          12.181,
+          12.187,
+          12.236
+        ],
+        "program_bytes": 24619,
+        "transaction_weight": 250067,
+        "varops_budget": 2500670000
+      },
+      "gsr_macro": {
+        "median_ms": 12.093,
+        "min_ms": 12.063,
+        "max_ms": 12.227,
+        "work": 1327381156,
+        "batch_ms": [
+          12.068,
+          12.114,
+          12.093,
+          12.087,
+          12.077,
+          12.063,
+          12.108,
+          12.227,
+          12.127
+        ],
+        "program_bytes": 44345,
+        "transaction_weight": 269825
+      },
+      "gsr_comparison_commit": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+      "gsr_commit": "8d5890cc87ea4fa5cf28d080e87f9c1a91232883"
+    }
+  ],
+  "regscript_reference": {
+    "program_sha256": "6a9fd911894d76ca975b0c75a70f1a77fbb500f5348838aab9f21fc2ca5e4f66",
+    "program_bytes": 105861,
+    "routine_definitions": 68,
+    "routine_calls": 64532,
+    "work": 760176,
+    "body_dispatches": 254569,
+    "hash_calls": 9491,
+    "hash_compression_blocks": 16278,
+    "peak_result_arena_bytes": 490613
+  },
+  "stage_4h_replay": {
+    "regscript-routines": {
+      "stream_bytes": 11732,
+      "stream_sha256": "44b65fd43919b6161302201827a1b9a7bef2e8f3b5344601a82ff6165d77cc0d",
+      "serialized_witness_bytes": 236640,
+      "weight": 237018,
+      "proof_and_hints": 224896,
+      "work": 760176,
+      "hash_calls": 9491,
+      "hash_blocks": 16278
+    },
+    "gsr-inline": {
+      "stream_bytes": 16540,
+      "stream_sha256": "dc5f5771af6e8bb55d19ce9b174750e2e2bf8ecad7fa90123062f3533ffe5450",
+      "serialized_witness_bytes": 241611,
+      "weight": 241989,
+      "proof_and_hints": 224896,
+      "evaluation_varops": 1085613484,
+      "eligible": true
+    },
+    "gsr-plain": {
+      "stream_bytes": 15322,
+      "stream_sha256": "6be3a76d478196e88b3ca3675759c3c0b1fcd808bedde325fc73ed45c9a6bcd9",
+      "serialized_witness_bytes": 240393,
+      "weight": 240771,
+      "proof_and_hints": 224896,
+      "evaluation_varops": 1306473856,
+      "eligible": false
+    }
+  }
+}

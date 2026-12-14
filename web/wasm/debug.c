@@ -1,7 +1,7 @@
 /* Debug snapshots for the playground's full-reserve, in-memory workspace. */
 #include "internal.h"
 
-enum { ENTRY, SCAN, EXECUTE, EXIT, PAUSED };
+enum { ENTRY, SCAN, EXECUTE, EXIT, PAUSED, SCHEDULE };
 enum { STACK_PREVIEW = 3 };
 typedef struct {
     uint32_t phase, offset, previous_offset, step;
@@ -15,16 +15,23 @@ _Static_assert(sizeof(RsSpan) == 2 * sizeof(uint32_t), "wasm32 span ABI");
 
 static Snapshot snapshot;
 static int32_t stop_at = -1;
+static bool normal_exit;
+static uint8_t bank_preview[2][STACK_PREVIEW][RS_VALUE_BYTES];
 
-void play_debug_start(int32_t stop)
+static const uint8_t *program_start;
+
+void play_debug_start(int32_t stop, const uint8_t *program)
 {
+    program_start = program;
     stop_at = stop;
+    normal_exit = false;
     if (stop >= 0)
         snapshot = (Snapshot){.phase = ENTRY, .offset = UINT32_MAX,
                               .previous_offset = UINT32_MAX, .ordinal = UINT32_MAX};
 }
 
 const Snapshot *play_snapshot(void) { return &snapshot; }
+bool play_normal_exit(void) { return normal_exit; }
 
 static RsSpan cell(const RsWorkspace *w, unsigned index)
 {
@@ -43,17 +50,33 @@ static void capture(const Machine *m)
     snapshot.ordinal = m->in_loop ? m->ordinal : UINT32_MAX;
     for (unsigned i = 0; i < RS_REGISTERS; ++i)
         snapshot.registers[i] = cell(w, i);
+    if (m->deques) {
+        for (unsigned bank = 0; bank < 2; ++bank) {
+            unsigned depth = bank < m->deques->count ? m->deques->banks[bank].count : 0;
+            if (bank == 0) snapshot.main_depth = depth;
+            else snapshot.alt_depth = depth;
+            RsSpan *top = bank == 0 ? snapshot.main_top : snapshot.alt_top;
+            for (unsigned i = 0; i < STACK_PREVIEW && i < depth; ++i) {
+                RsSpan value;
+                if (!rs_deque_peek(m->deques, bank, i, &value)) break;
+                /* The verifier releases the arena before control returns to JS. */
+                memcpy(bank_preview[bank][i], value.data, value.len);
+                top[i] = (RsSpan){bank_preview[bank][i], value.len};
+            }
+        }
+        return;
+    }
     for (unsigned i = 0; i < STACK_PREVIEW && i < m->main_count; ++i)
         snapshot.main_top[i] = cell(w, RS_REGISTERS + w->order[m->main_count - 1u - i]);
     for (unsigned i = 0; i < STACK_PREVIEW && i < m->alt_count; ++i)
         snapshot.alt_top[i] = cell(w, RS_REGISTERS + w->order[RS_STACK_LIMIT - m->alt_count + i]);
 }
 
-bool rs_debug_before(const Machine *m, bool scan, uint32_t offset)
+bool rs_debug_before(const Machine *m, bool scan, const uint8_t *instruction)
 {
     if (stop_at < 0) return false;
     if (snapshot.phase == EXECUTE) snapshot.previous_offset = snapshot.offset;
-    snapshot.offset = offset;
+    snapshot.offset = (uint32_t)(instruction - program_start);
     snapshot.step = m->result.dispatches;
     if (scan) {
         snapshot.phase = SCAN;
@@ -67,8 +90,19 @@ bool rs_debug_before(const Machine *m, bool scan, uint32_t offset)
     return true;
 }
 
+void rs_debug_schedule(const Machine *m, const uint8_t *token)
+{
+    if (stop_at < 0) return;
+    if (snapshot.phase == EXECUTE) snapshot.previous_offset = snapshot.offset;
+    snapshot.phase = SCHEDULE;
+    snapshot.offset = (uint32_t)(token - program_start);
+    snapshot.step = m->result.dispatches;
+    capture(m);
+}
+
 void rs_debug_exit(const Machine *m)
 {
+    normal_exit = true;
     if (stop_at < 0) return;
     if (snapshot.phase == EXECUTE) snapshot.previous_offset = snapshot.offset;
     snapshot.phase = EXIT;

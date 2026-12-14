@@ -9,17 +9,19 @@ from fips205_adapter import generate_keypair, sign, verify
 from fips205_reference import WOTS_CHAINS, XMSS_LAYERS, trace_verify
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
-from register_fips205 import initial_stack, program, stack_program
+from register_fips205 import deque_verifier, initial_stack, program, stack_program
 from register_vm import (
-    MAP_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, STACK_LEAF_VERSION,
+    DEQUE_LEAF_VERSION, MAP_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, STACK_LEAF_VERSION,
     STREAM_LEAF_VERSION, Op, execute_register,
 )
 from script_vm import ScriptFailure, serialize_witness, witness_size
 from witness_stream import pack_pages, pack_stream
 
 
-FIPS_FIXED_WORK = 3_886
-FIPS_MAX_WORK = FIPS_FIXED_WORK + 3_570 + XMSS_LAYERS * WOTS_CHAINS
+FLAT_FIPS_FIXED_WORK = 3_886
+FIPS_FIXED_WORK = 3_869  # Includes the 35-slot bank declaration.
+FIPS_WOTS_MAX_WORK = 3_570 + XMSS_LAYERS * WOTS_CHAINS
+FIPS_MAX_WORK = FIPS_FIXED_WORK + FIPS_WOTS_MAX_WORK
 
 
 def witness_stream(public_key, signature):
@@ -79,19 +81,33 @@ def _replay_program(public_key, code, sample, leaf_version, *, research=False):
 
 
 def replay_bip(vector, name="funded"):
-    """Execute a signed example of the published 199-byte template."""
+    """Execute a signed example of the published verifier."""
     public_key = bytes.fromhex(vector["public_key_hex"])
-    code = bytes.fromhex(vector["program_hex"])
-    if len(code) != 199 or code != stack_program(public_key):
-        raise ValueError("BIP program differs from explicit-slice compiler output")
+    code = deque_verifier(public_key)
+    if code.hex() != vector["program_hex"]:
+        raise ValueError("BIP program differs from the declared-bank verifier")
     sample = vector[name]
-    if "public_key_hex" in sample:
-        public_key = bytes.fromhex(sample["public_key_hex"])
-        code = stack_program(public_key)
-    measurements = _replay_program(public_key, code, sample, STACK_LEAF_VERSION)
+    measurements = _replay_program(public_key, code, sample, DEQUE_LEAF_VERSION)
     if any(value != sample[field] for field, value in measurements.items()):
         raise ValueError("BIP spend measurements differ from the signed vector")
     return measurements
+
+
+def make_bip_vector():
+    private, key = generate_keypair()
+    code = deque_verifier(key)
+    vector = {"public_key_hex": key.hex(), "program_hex": code.hex()}
+    for name, size in (("funded", 6689), ("unpadded", 0)):
+        annex = b"\x50" + bytes(size - 1) if size else None
+        tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
+        digest = tx.context.digest(code, 0xffffffff)
+        signature = sign(private, digest)
+        if not verify(key, digest, signature):
+            raise ValueError("OpenSSL signature verification failed")
+        measurements, _, witness_hash = _measure(key, code, tx, signature)
+        vector[name] = dict(annex_bytes=size, sighash_hex=digest.hex(),
+                            signature_hex=signature.hex(), witness_sha256=witness_hash, **measurements)
+    return vector
 
 
 def _sign_stack(private, key, code, annex, *, research):
@@ -116,8 +132,8 @@ def compare_stack():
             max_work = fixed + 3 * 3570
             annex = funding_annex(items, max_work - 50)
         else:
-            fixed = FIPS_FIXED_WORK
-            max_work = FIPS_MAX_WORK
+            fixed = FLAT_FIPS_FIXED_WORK
+            max_work = fixed + FIPS_WOTS_MAX_WORK
             annex = None
         report, items = _sign_stack(private, key, code, annex, research=indexed)
         variable = 3 * report["rounds"] if indexed else report["rounds"] + report["active_chains"]
@@ -159,7 +175,7 @@ def sample_page_pricing(count):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--bip", action="store_true", help="replay the 199-byte BIP example (default)")
+    mode.add_argument("--bip", action="store_true", help="replay the published BIP example (default)")
     mode.add_argument("--stream", action="store_true", help="replay the earlier stream-priced experiment")
     mode.add_argument("--per-page", action="store_true", help="replay the one-unit-per-page tariff")
     mode.add_argument("--map", action="store_true", help="replay MAP(CHAIN) with page-priced reads")
@@ -186,6 +202,6 @@ if __name__ == "__main__":
         names = ("funded",) if args.stack else ("natural", "funded")
         report = {name: replay(key, vector[name], leaf_version=version) for name in names}
     else:
-        vector = load_vector("fips205_scalar_199_spend.json")
+        vector = load_vector("fips205_deque_spend.json")
         report = {name: replay_bip(vector, name) for name in ("funded", "unpadded")}
     print(json.dumps(report, indent=2))

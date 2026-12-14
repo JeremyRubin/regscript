@@ -20,7 +20,7 @@ from fips205_reference import XMSS_LAYERS, trace_verify
 from fips205_spend import make_p2mr_transaction
 from lookback_replay import frame_header
 from register_fips205 import stack_program
-from register_stream import FIPS_FIXED_WORK, witness_stream
+from register_stream import FLAT_FIPS_FIXED_WORK, witness_stream
 from register_vm import STACK_LEAF_VERSION, PolicyOp, policy_op
 from script_vm import ScriptFailure, serialize_witness
 
@@ -98,7 +98,7 @@ def compare(library):
                 if mode == "raw":
                     execution_work = work
                     positions = result.decoded_positions
-                    if signature_work and execution_work != FIPS_FIXED_WORK:
+                    if signature_work and execution_work != FLAT_FIPS_FIXED_WORK:
                         raise ValueError("raw SLH-DSA work differs from the published leaf")
                 elif result.decoded_positions != positions or work < execution_work:
                     raise ValueError(f"{name} execution differs in {mode}")

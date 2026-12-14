@@ -14,10 +14,10 @@ from yukon_wct import SIBLING, replay_spend
 
 VECTOR = "layered_ring_spend.json"
 PROFILES = {
-    "bip": (None, VECTOR, b"layered-ring shorter verifier study v1"),
-    "reference": (REFERENCE, "studies/layered_ring_spend.json", b"layered-ring feasibility vector"),
-    "radix16": (RADIX16, "studies/layered_ring_radix16_spend.json", b"layered-ring annex-free nibble v1"),
-    "two-layer": (TWO_LAYER, "studies/layered_ring_two_layer_spend.json", b"layered-ring two-layer v1"),
+    "bip": (None, VECTOR, b"layered-ring shorter verifier study v1 / word ISA"),
+    "reference": (REFERENCE, "studies/layered_ring_spend.json", b"layered-ring feasibility vector / word ISA"),
+    "radix16": (RADIX16, "studies/layered_ring_radix16_spend.json", b"layered-ring annex-free nibble v1 / word ISA"),
+    "two-layer": (TWO_LAYER, "studies/layered_ring_two_layer_spend.json", b"layered-ring two-layer v1 / word ISA"),
 }
 
 

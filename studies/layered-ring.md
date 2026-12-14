@@ -1,9 +1,9 @@
 # Annex-free layered-ring signatures
 
 The [RING application draft](../layered-ring-signatures.md) uses a
-**3,156-byte depth-one witness**. The earlier two-layer prototype used
-3,263 bytes for the same graph and signature parameters. A three-layer
-alternative uses a 3,764-byte witness and takes one thirty-second as many
+**3,157-byte depth-one witness**. The earlier two-layer prototype used
+3,259 bytes for the same graph and signature parameters. A three-layer
+alternative uses a 3,760-byte witness and takes one thirty-second as many
 upper-tree chain rounds during cold signing.
 
 ## Signed spends
@@ -14,10 +14,10 @@ program, control block, framing and any annex.
 
 | Upper Winternitz profile | Program | Signature | Annex payload | Signed witness | Work used | SHA-256 blocks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Radix 64, three height-11 layers | 685 B | 2,562 B | 1,411 B | 4,702 B | 4,239 | 1,660 |
-| Radix 16, three height-11 layers | 681 B | 3,042 B | 0 B | 3,764 B | 3,769 | 895 |
-| Radix 16, heights 17 and 16, earlier verifier | 696 B | 2,526 B | 0 B | 3,263 B | 3,282 | 773 |
-| RING draft, heights 17 and 16 | 589 B | 2,526 B | 0 B | **3,156 B** | 3,133 | 773 |
+| Radix 64, three height-11 layers | 681 B | 2,562 B | 1,411 B | 4,698 B | 4,354 | 1,660 |
+| Radix 16, three height-11 layers | 677 B | 3,042 B | 0 B | 3,760 B | 3,876 | 895 |
+| Radix 16, heights 17 and 16, earlier verifier | 692 B | 2,526 B | 0 B | 3,259 B | 3,400 | 773 |
+| RING draft, heights 17 and 16 | 590 B | 2,526 B | 0 B | **3,157 B** | 3,262 | 773 |
 
 ### Three Winternitz layers
 
@@ -32,16 +32,16 @@ about 68,766 counter trials per layer. The exact mean is
 `16^32 / [x^336](1 + x + … + x^15)^32`, where `[x^336]` denotes
 the coefficient of that power.
 
-The three-layer radix-16 witness funds **4,335 work units**. Its 45 depth digits
+The three-layer radix-16 witness funds **15,696 work units**. Its 45 depth digits
 form nine blocks of sum eight, so finishing the disclosed ring chains
 always takes 72 rounds. The verifier also runs four rounds on its own
 node at each of the 44 steps. Only two charges depend on the route.
 Wrapping an index modulo 16,381 costs one extra instruction per step.
 A parent index of zero serializes to the empty ScriptNum, shortening
 the parent hash preimage to 55 bytes and saving one SHA-256 block.
-The signed radix-16 example wraps 22 times and visits no zero-index
+The signed radix-16 example wraps 18 times and visits no zero-index
 parent. At most 44 steps can wrap, so every route costs at most
-`3,769 − 22 + 44 = 3,791` units, leaving at least **544 units**
+`3,876 − 18 + 44 = 3,902` units, leaving at least **11,794 units**
 without an annex.
 
 ### Two Winternitz layers
@@ -53,13 +53,13 @@ signature bytes (32 chain states and a four-byte counter). All
 exactly `2 × (32 × 15 − 320) = 320` upper chain rounds. The expected
 counter search is about 7,667 trials per layer.
 
-The earlier two-layer example wraps 19 times and visits no zero-index
-parent. Its upper bound is `3,282 − 19 + 44 = 3,307` work units.
+The earlier two-layer example wraps 26 times and visits no zero-index
+parent. Its upper bound is `3,400 − 26 + 44 = 3,418` work units.
 The draft generates the 25 base-five digit pairs with two loops,
 combines fixed-width fields directly and uses the existing chain
-and index checks. Its signed route wraps 19 times and visits no
-zero-index parent. The upper bound is `3,133 − 19 + 44 = 3,158`
-of the 3,727 units funded by the witness. Starting at node 16,380 and always taking
+and index checks. Its signed route wraps 20 times and visits no
+zero-index parent. The upper bound is `3,262 − 20 + 44 = 3,286`
+of the 13,284 units funded by the witness. Starting at node 16,380 and always taking
 the left child keeps the parent at 16,380. Every sibling calculation
 wraps, and every parent hash uses two compression blocks.
 
@@ -74,7 +74,7 @@ Winternitz openings, counter searches and the bottom ring.
 Replay the draft with `python3 demo/layered_ring.py`.
 Replay the three-layer study spend from the repository root with
 `python3 demo/layered_ring.py --profile radix16`. Select
-`--profile two-layer` for the earlier 696-byte program. Adding
+`--profile two-layer` for the 692-byte study program. Adding
 `--generate` derives the public root and signs the example using the
 deterministic test key. [Signed three-layer spend](../demo/vectors/studies/layered_ring_radix16_spend.json) · [Signed two-layer spend](../demo/vectors/studies/layered_ring_two_layer_spend.json) · [Verifier](../demo/layered_ring_program.py) ·
 [Signer](../demo/layered_ring_signer.py)
@@ -104,7 +104,7 @@ The signing-heavy (8×) layered-ring profile has 44 steps and 16,381
 nodes per layer. At layer `i` the right child is offset from the left
 by `2^(-i) mod 16381`. The verifier walks from layer 43 back to layer
 zero. These offsets depend only on the profile. The program commits to
-all 44 as two-byte little-endian values and reads one with an indexed
+all 44 as two-byte big-endian values and reads one with an indexed
 `SLICE` in each loop iteration. The signer still follows the
 message-selected path and supplies a two-byte terminal-index hint. The
 program checks the hint by recovering the start selected by TapSighash.
@@ -113,7 +113,7 @@ and witness order. A signing key uses one fixed pair of public seeds so
 that each upper Winternitz address signs a single child root.
 [Original paper, §3](https://github.com/bramcohen/layered-ring-hash-signatures/blob/a7f50dd6cb7350d2795037260483747396971be1/paper/ring-fts.tex)
 
-Holding the challenge, route, hash inputs and other program choices
+On the earlier ScriptNum ISA, holding the challenge, route, hash inputs and other program choices
 fixed, substituting the table for modular doubling **adds 74 program
 bytes and saves 58 work units**. The literal data takes 88 bytes.
 Replacing the initial offset and the instructions that compute the next
@@ -132,8 +132,9 @@ examples below follow different routes.
 | Historical prototype, runtime doubling (original framing) | 579 | 2,562 | 3,190 | 5,181 | 4,587 | 1,660 |
 | Precomputed offsets, revised walk and decoder | 685 | 2,562 | 3,288 | 4,702 | 4,239 | 1,660 |
 
-The second spend includes a 1,411-byte annex and finishes with 1,032 work
-units available. Replay the published vector with
+These measurements used the earlier ScriptNum ISA and its work tariff.
+The fixed-word reference spend above retains the 1,411-byte annex.
+Replay its published vector with
 `python3 demo/layered_ring.py --profile reference` or add `--generate` to
 derive the key, sign the transaction and emit the complete vector.
 [Program](../demo/layered_ring_program.py) · [Signer](../demo/layered_ring_signer.py) ·
@@ -152,7 +153,7 @@ and other operations.
 | Vector traversal rule | Four register selectors | Work for the radix-64 reference spend |
 | --- | ---: | ---: |
 | Earlier per-selector rule, `U(q) + sum(U(k_i))` | 1 + 4 = 5 | 4,729 |
-| Current draft, `U(q) + U(m)` per instruction | 1 + 1 = 2 | 4,239 |
+| Study tariff, `U(q) + U(m)` per instruction | 1 + 1 = 2 | 4,239 |
 | Keep the rounded selector fee and charge exact eighths for pieces, `U(q) + m/8` | 1 + ½ = 1½ | 4,087¾ |
 | Charge exact eighths for selectors and pieces, `(q + m)/8` | ½ + ½ = 1 | 3,932⅝ |
 
@@ -160,7 +161,8 @@ The draft keeps a whole-unit balance. As each selector is expanded,
 the interpreter can debit `U(m_after) − U(m_before)` before moving
 the selected pieces. The count starts at zero for each instruction.
 
-The unpadded witness funds 3,859 units. The draft saves 488 units on
+Under the historical tariff the unpadded witness funded 3,859 units.
+The study saved 488 units on
 this signed trace, leaving a 382-unit shortfall at that witness size.
 The last two rows show what fractional accounting across instructions
 would have cost on the same trace.

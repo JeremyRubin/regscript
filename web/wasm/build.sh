@@ -17,4 +17,4 @@ mkdir -p "$(dirname -- "$out")"
     "$core/verify.c" "$core/workspace.c" "$core/memory.c" "$core/values.c" \
     "$core/policy.c" "$core/hash.c" -Wl,--no-entry -Wl,--strip-all \
     -Wl,--export-memory -Wl,--export=play_run -Wl,--export=play_result \
-    -Wl,--export=play_debug -Wl,--export=play_snapshot -Wl,--export=play_input -Wl,--export=play_lengths -o "$out"
+    -Wl,--export=play_debug -Wl,--export=play_normal_exit -Wl,--export=play_snapshot -Wl,--export=play_input -Wl,--export=play_lengths -o "$out"

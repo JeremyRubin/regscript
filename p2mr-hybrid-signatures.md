@@ -38,15 +38,15 @@ one-time key.
 
 Obtain independent signing material for the two branches. Generate a
 fresh one-time key for each newly issued address. Let `W` be the
-93-byte compact Winternitz program for its public commitment (profile
-`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 199-byte
-explicit-`SLICE` program for the FIPS 205 public key and context specified
+97-byte compact Winternitz program for its public commitment (profile
+`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 197-byte
+program for the FIPS 205 public key and context specified
 in the companion BIP. A wallet may reuse the stateless key within the
 signature scheme's usage bounds. [One-time key and program](one-time-wots.md) ·
 [Exact FIPS program](slh-dsa-sha2-128s-script.md#script)
 
 Use the register leaf version `v` for both leaves. The vectors use the
-provisional value `0xe8`. In the following formulas, `||` means
+provisional value `0xda`. In the following formulas, `||` means
 concatenation, `CS` is Bitcoin CompactSize, and `lo` and `hi` sort
 the two 32-byte strings in unsigned lexicographic order.
 
@@ -113,7 +113,7 @@ signing opportunity. A wallet can use a standard FIPS 205 signer for
 the other branch. Additional one-time branches require a different
 tree. Each extra level traversed adds 32 control-block bytes and may
 also increase the length prefix of the control block.
-[SHRINCS specification](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md)
+[SHRINCS specification](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md)
 
 ## Security Considerations
 
@@ -142,15 +142,12 @@ additional opcode, leaf version or sighash mode.
 
 ## Verification
 
-The Register Script equivalence theorem covers execution of either
-authenticated leaf. The standard SLH-DSA transaction-binding theorem
-applies to the unchanged stateless template. Lean checks both signed
-paths in the published output, and the application tests check that
-each proof and signature binds to its own leaf. One-time key
-retirement remains a wallet requirement.
-[Interpreter theorem](register-script.md#verification) ·
+The tests check that each proof and signature binds to its own leaf.
+The complete interpreter equivalence and standard SLH-DSA transaction-binding
+proofs apply to revision `e93dc658`, where Lean replays both historical flat-leaf spends. One-time key retirement remains a wallet requirement.
+[Current interpreter proof scope](lean/README.md) ·
 [Stateless leaf proofs](slh-dsa-sha2-128s-script.md#verification) ·
-[Lean spend replay](lean/check_spends.py) · [Branch tests](demo/test_p2mr_hybrid_signatures.py)
+[Branch tests](demo/test_p2mr_hybrid_signatures.py)
 
 ## Reference Implementation and Test Vectors
 
@@ -158,18 +155,18 @@ The [reference demo](demo/p2mr_hybrid_signatures.py) and
 [tests](demo/test_p2mr_hybrid_signatures.py) construct both scripts and
 verify alternative witnesses for the same transaction spending the same
 output. Its scriptPubKey is
-`5220b3a77b9b8ca10497492b35378f02a65d85323decc1562eeae6b1a5a69f98169f`.
+`5220568378eb12ffce2feee3f0591fb8efdab4c269ae1e13bdb72f03ed119e273e72`.
 The control block for either leaf discloses its sibling's hash, so the
 33-byte proof already included in each measurement covers both choices.
-[Signed spend vectors](demo/vectors/p2mr_hybrid_spend.json)
+[Signed spend vectors](demo/vectors/p2mr_hybrid_deque_spend.json)
 
 | Path | Script bytes | Signature bytes | Witness bytes, no annex | Work units in vector | Work units available |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compact one-time Winternitz | 93 | 432 | 580 | 592 | 2,976 |
-| Pure SLH-DSA-SHA2-128s | 199 | 7,856 | 8,222 | 5,971 | 33,544 |
+| Compact one-time Winternitz | 97 | 432 | 584 | 593 | 2,992 |
+| Pure SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 5,989 | 33,536 |
 
-The 8,222-byte FIPS witness supplies 33,544 units without an annex,
-covering the 7,701-unit upper bound. The recorded FIPS signature takes
-1,920 rounds across 233 nonempty chains. Every valid one-time signature
+The 8,220-byte FIPS witness supplies 33,536 units without an annex,
+covering the 7,684-unit upper bound. The recorded FIPS signature takes
+1,890 rounds across 230 nonempty chains. Every valid one-time signature
 takes `26 × 31 − 543 = 263` verification rounds.
 [One-time verifier](one-time-wots.md) · [Hybrid spend tests](demo/test_p2mr_hybrid_signatures.py)

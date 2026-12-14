@@ -1,5 +1,10 @@
 # What Lean proves about the RegScript verifier
 
+The source theorem in this article covers revision `e93dc658`. The
+fixed-word and routine ISA has separate word-encoding theorems and native
+conformance tests. Extending the complete verifier theorem to that ISA
+remains open. [Current proof scope and historical build](../lean/README.md)
+
 Suppose you’re writing a wallet that locks a coin to a public-key hash.
 You want to know that anyone who spends it must supply a matching key
 and sign the transaction. In Lean you can prove that rule once for every
@@ -63,8 +68,8 @@ record 5, 11, 17 and **23**. Counting only the instructions in the chosen
 arm would give the wrong final number.
 
 The program checks that register 2 holds 23 and register 1 holds `0x78`.
-Give it `0x78` and it accepts after 24 dispatches, spending 61 of its 615
-units and leaving 554. Give it `0x79` and it reaches the last comparison,
+Give it `0x78` and it accepts after 24 dispatches, spending 61 of its 832
+units and leaving 771. Give it `0x79` and it reaches the last comparison,
 fails, and reports zero for both work counters. Lean proves those exact
 receipts. The native test runs both cases against the compiled C verifier.
 [Lean proof][demo] · [Native test][native-test]
@@ -107,7 +112,7 @@ The Lean specification itself must express the intended draft rules.
 items and valid, disjoint storage as required by the C API. The machine
 has a 32- or 64-bit `size_t` and 1,015 cells backed at 520 bytes each
 (15 registers and 1,000 shared stack slots). Cleanup must succeed. In a
-checked example, a spend that would report 7 units spent and 639 remaining
+checked example, a spend that would report 7 units spent and 949 remaining
 instead rejects with zero counters if external storage cleanup fails.
 [Workspace contract][resident] · [Cleanup example][cleanup]
 
@@ -141,8 +146,10 @@ To check the universal theorem locally, start at the repository root
 with the pinned Lean toolchain and a C11 Clang installed.
 
 ```sh
-cd lean
-lake build
+mkdir -p build/proof-e93dc658
+git archive e93dc658776461b385918cf1ee5e535a7bd10746 | tar -x -C build/proof-e93dc658
+cd build/proof-e93dc658/lean
+lake build RegScript.CSourceProgramReceipt RegScript.Tests
 lake env leanchecker --fresh RegScript.CSourceProgramReceipt
 ```
 
@@ -150,26 +157,26 @@ The build also checks the theorem’s axiom report. It lists the three
 standard Lean axioms `propext`, `Classical.choice`, and `Quot.sound`.
 [Build guide][guide] · [Axiom checks][checks]
 
-[theorem]: ../lean/RegScript/CSourceProgramReceipt.lean
-[entry]: ../register-script.md#entry-and-exit
-[leaf-witness]: ../lean/RegScript/HostLeaf.lean
-[native-test]: ../interpreter/conformance.py
-[receipt]: ../lean/RegScript/NativeReceipt.lean
-[api]: ../interpreter/register_script.h
-[preflight]: ../lean/RegScript/CSourceScanPass.lean
-[take]: ../lean/RegScript/CSourcePolicyStackAt.lean
-[coverage]: ../lean/RegScript/CSourceProgramCoverage.lean
-[simulation]: ../lean/RegScript/CSourceProgramSimulation.lean
-[demo]: ../lean/RegScript/CSourceProgramReceiptDemo.lean
-[draft]: ../register-script.md#transaction-signatures
-[resident]: ../lean/RegScript/CSourceDest.lean
-[cleanup]: ../lean/RegScript/CSourceWorkspaceFinish.lean
-[crypto]: ../lean/RegScript/Concrete.lean
-[curves]: ../lean/RegScript/CNativeCurveAdapter.lean
-[chain]: ../lean/RegScript/CNativeHashChain.lean
-[frontend]: ../lean/RegScript/CSourceFrontend.lean
-[charge]: ../lean/RegScript/CSourceCharge.lean
+[theorem]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceipt.lean
+[entry]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/register-script.md#entry-and-exit
+[leaf-witness]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/HostLeaf.lean
+[native-test]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/interpreter/conformance.py
+[receipt]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/NativeReceipt.lean
+[api]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/interpreter/register_script.h
+[preflight]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceScanPass.lean
+[take]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourcePolicyStackAt.lean
+[coverage]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramCoverage.lean
+[simulation]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramSimulation.lean
+[demo]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceiptDemo.lean
+[draft]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/register-script.md#transaction-signatures
+[resident]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceDest.lean
+[cleanup]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceWorkspaceFinish.lean
+[crypto]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/Concrete.lean
+[curves]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeCurveAdapter.lean
+[chain]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeHashChain.lean
+[frontend]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceFrontend.lean
+[charge]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceCharge.lean
 [wallet]: ../web/proving-safety.html#certificate
-[safety]: ../lean/RegScript/MiniscriptSafety.lean
+[safety]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/MiniscriptSafety.lean
 [guide]: https://github.com/JeremyRubin/regscript/blob/main/lean/README.md
-[checks]: ../lean/RegScript/Tests.lean
+[checks]: https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/Tests.lean

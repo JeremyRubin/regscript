@@ -12,8 +12,8 @@ import compact_wots as wots
 from fips205_spend import make_p2mr_transaction
 from fixtures import WOTS_VECTOR_RECOVERY_KEY, load_vector
 from p2mr_hybrid_signatures import tapleaf
-from register_fips205 import stack_program
-from register_vm import register_work_budget, STACK_LEAF_VERSION, execute_register
+from register_fips205 import deque_verifier, stack_program
+from register_vm import register_work_budget, DEQUE_LEAF_VERSION, STACK_LEAF_VERSION, execute_register
 from script_vm import ScriptFailure, serialize_witness
 from witness_stream import pack_stream
 
@@ -46,8 +46,8 @@ def vector_annex(vector):
     return b"\x50" + bytes(size - 1) if size else None
 
 
-def transaction(code, annex, vector):
-    return make_p2mr_transaction(code, annex, leaf_version=STACK_LEAF_VERSION,
+def transaction(code, annex, vector, *, leaf_version):
+    return make_p2mr_transaction(code, annex, leaf_version=leaf_version,
                                  sibling_hash=bytes.fromhex(vector["sibling_hex"]))
 
 
@@ -61,17 +61,18 @@ class CompactWotsTests(unittest.TestCase):
         section = draft.split("\n### Script\n", 1)[1].split("\n### ", 1)[0]
         listing, = re.findall(r"(?ms)^```text\n(.*?)^```$", section)
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
-        v = self.vectors[str(wots.P2MR_PROFILE)]
+        v = load_vector("compact_wots_deque_spend.json")
         self.assertEqual(code.hex(), v["program_hex"])
-        self.assertEqual(code[61:], bytes.fromhex(v["commitment_hex"]))
-        self.assertEqual(wots.program(wots.P2MR_PROFILE, bytes(32)), code[:61] + bytes(32))
+        self.assertEqual(code[65:], bytes.fromhex(v["commitment_hex"]))
+        self.assertEqual(wots.deque_verifier(wots.P2MR_PROFILE, bytes(32)), code[:65] + bytes(32))
         for field in ("public_seed_hex", "sighash_hex", "witness_sha256"):
             self.assertIn(v[field], draft)
         self.assertIn(WOTS_VECTOR_RECOVERY_KEY.hex(), draft)
+        self.assertEqual(tapleaf(deque_verifier(WOTS_VECTOR_RECOVERY_KEY)).hex(), v["sibling_hex"])
         result = wots.replay(v)
         self.assertEqual((result["program_bytes"], result["signature_bytes"], result["witness_bytes"],
                           result["annex_bytes"], result["work"], result["rounds"]),
-                         (93, 432, 580, 0, 592, 263))
+                         (97, 432, 584, 0, 593, 263))
 
     def test_single_leaf_vector_round_trip(self):
         vector = wots.make_vector(4, sibling_hash=None)
@@ -80,7 +81,7 @@ class CompactWotsTests(unittest.TestCase):
 
     def test_signed_spends_and_chain_encoding(self):
         fips = stack_program(WOTS_VECTOR_RECOVERY_KEY)
-        sibling = tapleaf(fips)
+        sibling = tapleaf(fips, leaf_version=STACK_LEAF_VERSION)
         for profile, (width, lanes, target) in PROFILES.items():
             with self.subTest(profile=profile):
                 v = self.vectors[str(profile)]
@@ -89,7 +90,7 @@ class CompactWotsTests(unittest.TestCase):
                 sig = bytes.fromhex(v["signature_hex"])
                 code = bytes.fromhex(v["program_hex"])
                 annex = vector_annex(v)
-                tx = transaction(code, annex, v)
+                tx = transaction(code, annex, v, leaf_version=STACK_LEAF_VERSION)
                 digest = tx.context.digest(code, 0xffffffff)
                 self.assertEqual(digest.hex(), v["sighash_hex"])
                 starts = digits(profile, seed, sig[:16], digest)
@@ -105,22 +106,24 @@ class CompactWotsTests(unittest.TestCase):
                 self.assertEqual(sha256(witness).hexdigest(), v["witness_sha256"])
                 result = execute_register(code, args, tx.control_block,
                                           sighash_context=tx.context, annex=annex)
-                self.assertEqual(result.budget_spent, wots.required_work(profile))
+                self.assertEqual(result.budget_spent, wots.required_work(profile, leaf_version=STACK_LEAF_VERSION))
                 self.assertLessEqual(result.budget_spent, register_work_budget(len(witness)))
-                self.assertEqual(wots.replay(v), v["measurements"])
+                self.assertEqual(wots.replay(v, leaf_version=STACK_LEAF_VERSION), v["measurements"])
                 self.assertEqual(annex is None, profile in (12, 13, 14))
                 fresh = wots.funded_transaction(profile, bytes.fromhex(v["commitment_hex"]),
                                                 bytes.fromhex(v["sibling_hex"]))
                 self.assertIsNone(fresh.context.annex)
 
     def test_vm_binds_signature_seed_and_transaction(self):
-        for profile in PROFILES:
-            v = self.vectors[str(profile)]
+        historical = ((v, STACK_LEAF_VERSION) for v in self.vectors.values())
+        current = (load_vector("compact_wots_deque_spend.json"), DEQUE_LEAF_VERSION)
+        for v, leaf_version in (current, *historical):
+            profile = v["profile"]
             seed = bytes.fromhex(v["public_seed_hex"])
             sig = bytes.fromhex(v["signature_hex"])
             code = bytes.fromhex(v["program_hex"])
             annex = vector_annex(v)
-            tx = transaction(code, annex, v)
+            tx = transaction(code, annex, v, leaf_version=leaf_version)
             for name, index in (("seed", 0), ("randomizer", 16), ("first state", 32),
                                 ("last state", len(seed + sig) - 1)):
                 with self.subTest(profile=profile, field=name):
@@ -171,10 +174,10 @@ class CompactWotsTests(unittest.TestCase):
                            for i in range(lanes)]
                 ends = [chain(profile, seed, i, x, 0, stop) for i, x in enumerate(secrets)]
                 key = commitment(profile, seed, ends)
-                code = wots.program(profile, key)
+                code = wots.deque_verifier(profile, key)
                 v = self.vectors[str(profile)]
                 annex = b"\x50" + bytes(8191)
-                tx = transaction(code, annex, v)
+                tx = transaction(code, annex, v, leaf_version=DEQUE_LEAF_VERSION)
                 digest = tx.context.digest(code, 0xffffffff)
                 for counter in range(1 << 16):
                     randomizer = counter.to_bytes(16, "big")

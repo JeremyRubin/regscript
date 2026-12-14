@@ -15,6 +15,22 @@ bool rs_byte(Reader *r, uint8_t *out)
     return true;
 }
 
+bool rs_uleb32(Reader *r, uint32_t *out)
+{
+    uint32_t value = 0;
+    for (unsigned shift = 0; shift <= 28; shift += 7) {
+        uint8_t byte;
+        if (!rs_byte(r, &byte) || (shift == 28 && byte > 15)) return false;
+        value |= (uint32_t)(byte & 127) << shift;
+        if (byte < 128) {
+            if (shift && !byte) return false;
+            *out = value;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool rs_compact(Reader *r, uint64_t *out)
 {
     uint8_t marker;
@@ -51,6 +67,8 @@ static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
     return true;
 }
 
+#include "deques.inc"
+
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     static const uint8_t small[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
@@ -59,6 +77,7 @@ bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
     if (selector >= 0x10 && selector <= 0x1f) *out = (RsSpan){small + (selector - 0x10), 1};
     else if (selector >= 0x20 && selector <= 0x2f) *out = (RsSpan){zeros, selector - 0x20u};
     else if (selector == 0x30 && m->in_loop) *out = (RsSpan){&m->ordinal, 1};
+    else if (selector >= 0x40 && selector <= 0x7f && m->deques) return deque_source(m, selector, out);
     else return false;
     return true;
 }
@@ -107,6 +126,7 @@ static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 
 static bool push(Machine *m, bool alt, RsSpan value)
 {
+    if (m->deques) return deque_push(m->deques, alt ? 1 : 0, value, false);
     if (value.len > RS_VALUE_BYTES || m->main_count + m->alt_count == RS_STACK_LIMIT) return false;
     uint16_t id = alloc_cell(m);
     size_t pos = alt ? RS_STACK_LIMIT - 1 - m->alt_count++ : m->main_count++;
@@ -128,6 +148,7 @@ bool rs_alt_push(Machine *m, RsSpan value)
 
 bool rs_alt_pop(Machine *m, RsSpan *out)
 {
+    if (m->deques) return deque_pop(m->deques, 1, false, out);
     if (!m->alt_count) return false;
     uint16_t id = m->w->order[RS_STACK_LIMIT - m->alt_count--];
     if (!read_cell(m, RS_REGISTERS + id, out)) return false;
@@ -137,6 +158,7 @@ bool rs_alt_pop(Machine *m, RsSpan *out)
 
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
 {
+    if (m->deques) return deque_stack_at(m, index, remove, out);
     if (index >= m->main_count) return false;
     size_t pos = m->main_count - 1 - index;
     uint16_t *order = m->w->order;
@@ -157,6 +179,15 @@ static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_
 {
     if (selector >= 0x80 && selector <= 0xbf) {
         unsigned k = selector - 0x80 + 1;
+        if (m->deques) {
+            if (!m->deques->count || *used + k > 64) return false;
+            DequeBank *bank = &m->deques->banks[0];
+            if (k > bank->count) return false;
+            bank->count -= k;
+            for (unsigned i = 0; i < k; ++i)
+                parts[(*used)++] = deque_value(m->deques, bank, bank->count + i);
+            return true;
+        }
         if (k > m->main_count || *used + k > 64) return false;
         m->main_count -= (uint16_t)k;
         for (unsigned j = 0; j < k; ++j) {

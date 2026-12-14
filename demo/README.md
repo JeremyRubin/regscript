@@ -8,53 +8,44 @@ and fixed transaction parameters in this checkout. [Transaction fixture](fips205
 
 ```sh
 python3 demo/register_stream.py --bip
-python3 demo/compact_slh_signatures.py
 python3 demo/compact_wots.py
 python3 demo/p2mr_hybrid_signatures.py
-python3 demo/wct_compact.py
-python3 demo/wct_compact.py --radix128
-python3 demo/wct_fast.py
-python3 demo/wct_fast.py --cold-sign
-python3 demo/yukon_wct.py
-python3 demo/yukon_portable.py
-python3 demo/yukon_register.py
-python3 demo/layered_ring.py
-python3 demo/finney_spend.py
+python3 demo/deque_signatures.py
 ```
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 199 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
-| `compact_slh_signatures.py` | Executes the certified-directory verifier and expands the 7,440-byte signature with its selected certificate into a valid 7,856-byte standard signature |
-| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 93-byte verifier on the 580-byte spend. Add `--study` to replay the 516-byte radix-64 spend. |
+| `register_stream.py --bip` | Compiles the committed 197 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 97-byte verifier on the 584-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
-| `wct_compact.py` | Checks the 2,520-byte signature in a 2,874-byte P2MR self-transfer and reproduces its wtxid and validation cost |
-| `wct_compact.py --radix128` | Checks the 2,424-byte signature in the 2,778-byte self-transfer |
-| `wct_fast.py` | Checks the 3,468-byte signature against its 16-byte key and reproduces the 3,848-byte P2MR self-transfer |
-| `wct_fast.py --cold-sign` | Replays the 4,342-byte radix-32 transaction and checks the key generation and signing counts. Add `--generate` to rebuild it from the public test master. |
-| `yukon_wct.py` | Executes a 3,351-byte witness with no annex and reproduces the full 3,447-byte P2MR self-transfer and its wtxid |
-| `yukon_portable.py` | Verifies a 4,545-byte FORS and fixed-sum hypertree spend using 3,073 work units |
-| `yukon_register.py` | Replays the original 7,410-byte guarded graph spend, including its 3,897-byte annex |
-| `layered_ring.py` | Replays the RING BIP's 589-byte verifier, 2,526-byte signature and 3,156-byte annex-free witness. Add `--generate` to regenerate the signed transaction. |
-| `layered_ring.py --profile two-layer` | Replays the earlier 696-byte verifier. The study also includes the three-layer `radix16` and `reference` profiles. |
-| `shrincs_spend.py` | Verifies both signed SHRINCS spending paths against the same P2MR output and checks the serialized transactions against the offline vectors. [SHRINCS BIP](../shrincs-signatures.md) |
-| `python3 -m curves.run default-p521` (from `demo`) | Verifies the 628-WU P-521 spend on the default curve. [Named and explicit curve spends](../register-curves.md#reference-implementation-and-test-vectors) |
-| `finney_spend.py` | Rebuilds the key-specific tables and verifies a Finney-384 Schnorr self-transfer with two tagged SHA-256 challenge hashes. Add `--generate` to regenerate the signature and annex. [Signature profile and spend measurements](../studies/finney384.md) |
+| `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
-The unpadded FIPS example should report **199 program bytes, 8,222
-witness bytes, 871 dispatched instructions and 5,880 work units**.
-Its input receives 33,544 units and finishes with 27,664.
-The earlier signed example with an annex uses 5,868 work units on its
-14,914-byte witness under the current tariff. The model constructs
-the transaction and spent-output context locally. These spends exercise
-the proposed leaf in the Python interpreter. [Published vector](vectors/fips205_scalar_199_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
+Pass one or more fixture names to select examples, such as
+`python3 demo/deque_signatures.py yukon-graph yukon-fors`.
 
-Recorded application spends and conformance samples are in [vectors](vectors/).
-The signed annexes in earlier vectors remain part of their transaction
-digests. For example, the guarded graph's archived spend has a
-7,410-byte witness. A newly signed spend needs only 4,431 bytes under
-the current allowance. Earlier verifier layouts have their own
-[study vectors](vectors/studies/).
+| Fixture names | Signed examples |
+| --- | --- |
+| `compact-slh` | The VM verifies the 7,440-byte certified-directory signature. The replay also reconstructs and verifies the 7,856-byte standard signature using its certificate. |
+| `wots-04`, `wots-05`, `wots-08`, `wots-0c`, `wots-0e`, `wots-27`, `wots-28`, `wots-29` | Eight compact and short Winternitz profiles. |
+| `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
+| `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,516 bytes and spends 5,004 work units. The FORS witness occupies 4,549 bytes and spends 3,074 units. |
+| `ring` | The 597-byte RING verifier checks a 2,526-byte signature in a 3,164-byte witness. |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 927 and 6,051 bytes. |
+
+The unpadded FIPS example reports **197 program bytes, 8,220 witness
+bytes, 871 dispatched instructions and 5,959 work units**. Its input
+receives 33,536 units and finishes with 27,577. The example signed
+with a 6,689-byte annex uses 5,944 units on its 14,912-byte witness.
+Both transactions use the same public key and declared bank of 35 endpoints.
+[Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
+
+The application fixtures commit to the declared-bank leaf version `0xda`.
+The original per-scheme drivers reproduce archived spends with their own
+commitments and signatures. For example, `python3 demo/yukon_register.py`
+replays the 7,410-byte graph witness signed with a 3,897-byte annex.
+`python3 demo/finney_spend.py` runs the earlier Finney-384 spend. The
+Finney ring study replays the declared-bank layouts.
+[Application vectors](vectors/deque/) · [Historical study vectors](vectors/studies/) · [Finney ring replay](../studies/finney-ring/deque_replay.py)
 
 ## Tests and interoperability
 
@@ -131,6 +122,7 @@ complete request transcript for this fixture. [Bitcoin fixture test](test_yukon_
 
 ## Regenerating the fast WCT vector
 
+These commands reproduce the historical flat-leaf signing benchmark.
 The grouped WCT signer builds the funding key, a group of 64 forests, and all
 three upper authentication paths from the fixture master. The
 key-generation test counts every padded SHA-256 block, including the two
@@ -157,7 +149,7 @@ WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s demo -p 'test_wct_fast.py
 
 ## Regenerating the two-layer WCT vector
 
-To derive the funding key and sign the transaction again, build the offline
+To derive the funding key and sign the historical flat-leaf transaction again, build the offline
 tree generator with a C11 compiler, pthreads and OpenSSL libcrypto. Each
 full height-21 tree computes 2,906,652,672 chain steps. The signer
 constructs two such trees and searches for each signature counter. Replay
@@ -176,7 +168,7 @@ WCT_TREE=/tmp/wct_tree python3 -m unittest discover -s demo -p test_wct_compact.
 
 ## Further experiments
 
-`compact_wots.py --study` and `golf_wots.py` replay the compact Winternitz study's
+`compact_wots.py --study` and `golf_wots.py` replay the historical compact Winternitz study's
 signed spends. `time_signed_validation.py` times the published inputs in
 the Python VM. `compare_*` and the earlier stack, register and vector
 layouts reproduce the design comparisons. [Compact Winternitz results](../compact-wots-study.md) · [Validation measurements](../validation-dos-audit.md) · [Design studies](../studies/README.md)

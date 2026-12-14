@@ -29,6 +29,7 @@ int main(void)
     RsWorkspace *w = rs_workspace_create_memory(RS_STACK_LIMIT);
     assert(w != NULL);
     Machine m = nondet_machine();
+    m.deques = NULL;
     m.w = w;
     m.stream = (Reader){{stream, len}, pos};
     uint32_t work = m.result.remaining, spent = m.result.spent;

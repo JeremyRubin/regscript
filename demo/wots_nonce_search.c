@@ -1,9 +1,11 @@
-/* Search private randomizers for the 27-, 28- and 29-chain WOTS profiles.
+/* Search private randomizers for the omitted-zero and radix-64 WOTS profiles.
  * Input: 32-byte TapSighash followed by a private, uniform 16-byte start.
+ * For compact-14, input is the 16-byte public seed and 32-byte TapSighash.
  * Output: one accepted 16-byte randomizer, written only on success.
  */
 #define OPENSSL_API_COMPAT 0x10101000L
 #include <openssl/sha.h>
+#include <openssl/rand.h>
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -73,11 +75,52 @@ static void *search(void *arg)
     return NULL;
 }
 
+/* Profile 0e hashes 02 || 0e || seed || nonce || digest, and checks
+ * the first 22 big-endian six-bit digits. Candidate draws are independent. */
+static void *compact_search(void *arg)
+{
+    struct worker *w = arg;
+    unsigned char message[66] = {2, 14}, candidates[1024][16], hash[32];
+    memcpy(message + 2, w->digest, 16);
+    memcpy(message + 34, w->digest + 16, 32);
+    while (!atomic_load(w->stop)) {
+        if (RAND_bytes((unsigned char *)candidates, sizeof(candidates)) != 1) {
+            w->failed = true;
+            atomic_store(w->stop, true);
+            return NULL;
+        }
+        for (unsigned n = 0; n < 1024; ++n) {
+            memcpy(message + 18, candidates[n], 16);
+            SHA256_CTX ctx;
+            if (!SHA256_Init(&ctx) || !SHA256_Update(&ctx, message, sizeof(message)) ||
+                !SHA256_Final(hash, &ctx)) {
+                w->failed = true;
+                atomic_store(w->stop, true);
+                return NULL;
+            }
+            unsigned sum = 0;
+            for (unsigned i = 0; i < 15; i += 3) {
+                unsigned bits = ((unsigned)hash[i] << 16) | (hash[i + 1] << 8) | hash[i + 2];
+                sum += (bits >> 18) + ((bits >> 12) & 63) + ((bits >> 6) & 63) + (bits & 63);
+            }
+            sum += (hash[15] >> 2) + (((hash[15] & 3) << 4) | (hash[16] >> 4));
+            if (sum == 1141) {
+                memcpy(w->nonce, candidates[n], 16);
+                w->found = true;
+                atomic_store(w->stop, true);
+                return NULL;
+            }
+        }
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2 || (strcmp(argv[1], "27") && strcmp(argv[1], "28") &&
-                      strcmp(argv[1], "29"))) {
-        fputs("usage: wots_nonce_search 27|28|29\n", stderr);
+    bool compact = argc == 2 && !strcmp(argv[1], "compact-14");
+    if (argc != 2 || (!compact && (strcmp(argv[1], "27") && strcmp(argv[1], "28") &&
+                      strcmp(argv[1], "29")))) {
+        fputs("usage: wots_nonce_search 27|28|29|compact-14\n", stderr);
         return 1;
     }
     unsigned lanes = (unsigned)strtoul(argv[1], NULL, 10);
@@ -98,15 +141,16 @@ int main(int argc, char **argv)
         memcpy(w[i].nonce, input + 32, 16);
         w[i].first = first + i;
         w[i].lanes = lanes;
-        w[i].target = targets[lanes - 27];
+        w[i].target = compact ? 1141 : targets[lanes - 27];
         w[i].stop = &stop;
     }
     pthread_t thread;
-    if (pthread_create(&thread, NULL, search, &w[1]) != 0) {
+    void *(*run)(void *) = compact ? compact_search : search;
+    if (pthread_create(&thread, NULL, run, &w[1]) != 0) {
         fputs("could not start search thread\n", stderr);
         return 1;
     }
-    search(&w[0]);
+    run(&w[0]);
     if (pthread_join(thread, NULL) != 0 || w[0].failed || w[1].failed) {
         fputs("randomizer search failed\n", stderr);
         return 1;

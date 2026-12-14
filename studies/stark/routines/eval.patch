@@ -1,0 +1,53 @@
+--- a/interpreter/verify.c
++++ b/interpreter/verify.c
+@@ -196,6 +196,8 @@
+     if (op == 2 || op == 8 || op == 15 || (op == OP_REPEAT && dst > 1) || header == 0xcf)
+         return SUCCESS_MARKER;
+
++    if (op == OP_REPEAT) return INVALID;
++
+     uint32_t position = (uint32_t)(r->pos - 1);
+     if (layout) {
+         if (position == layout->offset) layout->result = layout->next;
+@@ -225,7 +227,7 @@
+         ++s->loops;
+     } else if (op == OP_POLICY) {
+         uint8_t kind;
+-        if (!rs_byte(r, &kind)) return INVALID;
++        if (!rs_byte(r, &kind) || kind == P_SIGSITE) return INVALID;
+         if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
+         if (kind == P_IF) {
+             uint8_t selector;
+@@ -309,6 +311,8 @@
+     return outcome;
+ }
+
++#include "invoke.inc"
++
+ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                size_t count, RsResult *result)
+ {
+@@ -348,7 +352,7 @@
+         }
+         program = leaf;
+     }
+-    if (control.data[0] != 0xeb) {
++    if (control.data[0] != 0xf7) {
+         free(decoded);
+         return false;
+     }
+@@ -356,13 +360,7 @@
+     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
+                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+     m.result.remaining = 656u + 4u * (uint32_t)physical;
+-    Outcome status = walk(&m, program, true, NULL);
+-    bool valid = status == SUCCESS_MARKER;
+-    if (status == COMPLETE) {
+-        memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+-        valid = walk(&m, program, false, NULL) == COMPLETE && !m.main_count && !m.alt_count &&
+-                m.stream.pos == m.stream.bytes.len;
+-    }
++    bool valid = run_routines(&m, program, physical);
+     free(decoded);
+     if (!rs_workspace_finish(w) || !valid) return false;
+     if (result) *result = m.result;

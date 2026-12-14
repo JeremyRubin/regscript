@@ -88,7 +88,7 @@ def generate(bits):
     annex = funding_annex(natural, register_witness_for_work(work))
     if annex is None:
         return _receipt(tables, code, tx, digest, signature, stream_items)
-    # Leave room for data-dependent instruction and ScriptNum costs in the
+    # Leave room for data-dependent branches in the
     # second signature. If it needs more, grow the annex and sign again.
     size = len(annex) + 1024
     natural_size = witness_size(natural)

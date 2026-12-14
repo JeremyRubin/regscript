@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -104,6 +105,10 @@ struct RegisterInput {
     }
 };
 
+#ifdef RS_BENCH_GSR_P2MR
+#include "routines/gsr_p2mr.h"
+#endif
+
 static double median(std::vector<double> values)
 {
     std::sort(values.begin(), values.end());
@@ -112,8 +117,13 @@ static double median(std::vector<double> values)
 
 int main(int argc, char** argv)
 {
-    require(argc >= 5 && argc % 2 == 1,
-            "usage: native_bench GSR_HEX REGISTER_LIB NAME SPEND_HEX [NAME SPEND_HEX ...]");
+#ifdef RS_BENCH_GSR_P2MR
+    constexpr int first_register = 4;
+#else
+    constexpr int first_register = 3;
+#endif
+    require(argc >= first_register + 2 && (argc - first_register) % 2 == 0,
+            "expected GSR_HEX REGISTER_LIB [P2MR_GSR_HEX] and NAME SPEND_HEX pairs");
     const std::string sha_impl = SHA256AutoDetect();
     const auto gsr = read_spend(argv[1]);
     const std::vector<CTxOut> spent{gsr_prevout(gsr)};
@@ -129,7 +139,8 @@ int main(int argc, char** argv)
                           STANDARD_SCRIPT_VERIFY_FLAGS, checker, &error, budget)) {
             require(false, ScriptErrorString(error));
         }
-        return gsr_budget - budget.Remaining().value();
+        // The mined and macro revisions return optional and scalar balances.
+        return gsr_budget - std::optional<uint64_t>{budget.Remaining()}.value();
     };
 
     void* library = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
@@ -141,13 +152,19 @@ int main(int argc, char** argv)
     require(workspace != nullptr, "could not allocate RegScript workspace");
     std::vector<std::string_view> names{"gsr"};
     std::deque<RegisterInput> inputs;
-    for (int arg = 3; arg < argc; arg += 2) {
+    for (int arg = first_register; arg < argc; arg += 2) {
         const std::string_view name = argv[arg];
         require(!name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz_") == name.npos &&
                 std::find(names.begin(), names.end(), name) == names.end(), "invalid fixture name");
         names.push_back(name);
         inputs.emplace_back(argv[arg + 1]);
     }
+#ifdef RS_BENCH_GSR_P2MR
+    const GsrP2mrInput p2mr(argv[3], gsr, spent[0].nValue);
+    p2mr.check_controls(gsr.vin[0].scriptWitness, check_gsr());
+    require(std::find(names.begin(), names.end(), "gsr_p2mr") == names.end(), "duplicate GSR fixture");
+    names.push_back("gsr_p2mr");
+#endif
     const auto check_register = [&](const RegisterInput& input) {
         RsResult result{};
         require(verify(workspace, &input.verifier, input.witness.data(), input.witness.size(), &result)
@@ -157,6 +174,13 @@ int main(int argc, char** argv)
     };
 
     const auto check = [&](size_t which) {
+#ifdef RS_BENCH_GSR_P2MR
+        if (which == names.size() - 1) {
+            const auto work = p2mr.verify(p2mr.transaction.vin[0].scriptWitness);
+            require(work.has_value(), "P2MR GSR validation failed");
+            return *work;
+        }
+#endif
         return which == 0 ? check_gsr() : check_register(inputs[which - 1]);
     };
     constexpr unsigned batches = 9, iterations = 16;
@@ -183,7 +207,28 @@ int main(int argc, char** argv)
         const auto [minimum, maximum] = std::minmax_element(times[i].begin(), times[i].end());
         std::cout << ",\n \"" << names[i] << "\": {\"median_ms\": " << median(times[i])
                   << ", \"min_ms\": " << *minimum << ", \"max_ms\": " << *maximum
-                  << ", \"work\": " << costs[i] << '}';
+                  << ", \"work\": " << costs[i] << ", \"batch_ms\": [";
+        for (size_t j = 0; j < times[i].size(); ++j) {
+            if (j) std::cout << ", ";
+            std::cout << times[i][j];
+        }
+        std::cout << "]";
+#ifdef RS_BENCH_GSR_P2MR
+        if (i == names.size() - 1) {
+            const auto& items = p2mr.transaction.vin[0].scriptWitness.stack;
+            std::cout << ", \"program_bytes\": " << items[items.size() - 2].size()
+                      << ", \"transaction_weight\": " << p2mr.weight << ", \"varops_budget\": " << p2mr.funded;
+        } else if (i == 0) {
+            const auto& items = gsr.vin[0].scriptWitness.stack;
+            std::cout << ", \"program_bytes\": " << items[items.size() - 2].size()
+                      << ", \"transaction_weight\": " << GetTransactionWeight(gsr);
+        } else {
+            const RegisterInput& input = inputs[i - 1];
+            std::cout << ", \"program_bytes\": " << input.witness[1].len
+                      << ", \"transaction_weight\": " << GetTransactionWeight(input.transaction);
+        }
+#endif
+        std::cout << "}";
     }
     std::cout << "}\n";
 

@@ -67,6 +67,7 @@ int main(void)
     bool group = selector >= 128 && selector <= 191;
     k = group ? (unsigned)selector - 127 : 1;
     Machine m = nondet_machine();
+    m.deques = NULL;
     m.w = &ws;
     m.main_count = stack_before;
     m.free_head = original_head;

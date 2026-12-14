@@ -25,7 +25,7 @@ private structure VectorBody (src : List String) where
 private def importedVector : VectorBody (cFunctionLines! "skip_vector") :=
   ⟨[.skipPrefix, .readCount, .skipCount], by decide +kernel⟩
 
-private inductive Arm where
+inductive Arm where
   | vector (leading : Nat)
   | equal (literalTag : UInt8)
 
@@ -77,10 +77,11 @@ private def runVector (ops : Ops σ) (leading : Nat) :
   | .skipCount :: more, some n, r => (ops.take n.toNat r).bind (runVector ops leading more (some n))
   | .skipCount :: _, none, _ => none
 
-private inductive Format where
+inductive Format where
   | fixed (n : Nat) | special (arm : Arm)
 
-private def selected (family : Nat) : Format :=
+/-- Operand reads selected by the checked scan_base switch. -/
+def selected (family : Nat) : Format :=
   match importedBase.cases.find? (fun (l,_) => l.2 == family) with
   | some (_,arm) => .special arm
   | none => .fixed (((importedBase.fixed.find? (fun (l,_) => l.2 == family)).map Prod.snd).getD 0)

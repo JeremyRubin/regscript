@@ -4,6 +4,7 @@ from enum import IntEnum
 from hashlib import sha256
 
 from compact_fips205 import key_fields
+from register_deque import deque_program
 from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
 
 ITERATION = 48
@@ -72,25 +73,48 @@ def program(public_key, *, wots_op=Op.CHAINS):
     return _program(public_key, wots, stack_results=False)
 
 
-def stack_program(public_key, *, indexed_digits=False):
-    """Use a scalar chain per iteration and leave each endpoint on the main stack."""
+def _stack_wots(indexed_digits, chain_prefix):
     r = Reg
     start = indexed_byte(r.INDICES) if indexed_digits else r.METADATA
     load_digit = b"" if indexed_digits else emit(
         Op.SLICE, start, BYTE_UNITS | INDEX_BY_ITERATION | r.INDICES, 0, 1, 1,
     )
-    wots = static_repeat(35,
+    return static_repeat(35,
         load_digit,
         emit(Op.READ, r.R, 16),
-        emit(Op.CHAIN, STACK_DEST, r.R, start, 15, hash_widths(4, 16), 2,
-             r.PREFIX, ITERATION))
+        emit(Op.CHAIN, STACK_DEST, r.R, start, 15, hash_widths(4, 16),
+             len(chain_prefix), *chain_prefix))
+
+
+def stack_program(public_key, *, indexed_digits=False):
+    """Use the original flat-leaf body for its committed study vectors."""
+    wots = _stack_wots(indexed_digits, (Reg.PREFIX, ITERATION))
     return _program(public_key, wots, stack_results=True)
 
 
-def _metadata(public_key, stack_results):
+def deque_verifier(public_key, *, prefix=b""):
+    """Collect at most 35 fixed-size FORS roots or WOTS endpoints at a time."""
+    # Bank 0 holds the roots, freeing r14 for the common layer address.
+    chain_prefix = (Reg.ROOTS, byte(0), Reg.KEYPAIR, zeros(3), ITERATION)
+    wots = _stack_wots(False, chain_prefix)
+    body = _program(public_key, wots, stack_results=True, deque_layout=True)
+    return deque_program([(16, 35)], prefix + body)
+
+
+def _metadata(public_key, stack_results, split_header):
     r = Reg
     commitment = sha256(b"".join(key_fields(public_key))).digest()
     verify = emit(Op.VERIFY_EQUAL, r.INNER, LITERAL, len(commitment)) + commitment
+    if split_header:
+        # These reads reproduce the original two committed fields in order.
+        return b"".join((
+            emit(Op.READ, r.PADDED_SEED, 64),
+            emit(Op.READ, r.SEED, 16),
+            emit(Op.READ, r.PUBLIC_ROOT, 16),
+            emit(Op.READ, r.HEADER, 32),
+            emit(Op.HASH, r.INNER, 32, 4, r.PADDED_SEED, r.SEED, r.PUBLIC_ROOT, r.HEADER),
+            verify,
+        ))
     if stack_results:
         # Read the same commitment preimage in two pieces. The MGF seed
         # and public root still come from their original byte offsets.
@@ -113,7 +137,7 @@ def _metadata(public_key, stack_results):
     ))
 
 
-def _program(public_key, wots, *, stack_results):
+def _program(public_key, wots, *, stack_results, deque_layout=False):
     r = Reg
     if stack_results:
         # Stack-producing loops leave roots in ascending FIPS order.
@@ -129,11 +153,22 @@ def _program(public_key, wots, *, stack_results):
         checksum = r.CHECKSUM
         widths = (4, 16)
         lane_padding = ()
+    address = (r.PADDED_SEED, ITERATION, r.TREE)
+    if deque_layout:
+        # Bank 0 holds the roots. Reuse r14 for the layer's address prefix
+        # before the WOTS loop replaces the outer ordinal with a chain index.
+        prefix = emit(Op.JOIN, r.ROOTS, len(address), *address)
+        address = (r.ROOTS,)
+        header = (r.SEED, r.PUBLIC_ROOT, r.HEADER)
+    else:
+        prefix = emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
+                      *address, byte(0), r.KEYPAIR, *lane_padding)
+        header = (r.HEADER,)
     return b"".join((
-        _metadata(public_key, stack_results),
+        _metadata(public_key, stack_results, split_header=deque_layout),
         emit(Op.READ, r.R, 16),
         emit(Op.SIGHASH, r.SIGHASH, 0),
-        emit(Op.HASH, r.INNER, 32, 3, r.R, r.HEADER, r.SIGHASH),
+        emit(Op.HASH, r.INNER, 32, 2 + len(header), r.R, *header, r.SIGHASH),
         emit(Op.HASH, r.DIGEST, 30, 4, r.R, r.SEED, r.INNER, zeros(4)),
         emit(Op.SLICE, r.TREE, r.DIGEST, 170, 54, 8),
         emit(Op.SLICE, r.KEYPAIR, r.DIGEST, 231, 9, 4),
@@ -146,17 +181,16 @@ def _program(public_key, wots, *, stack_results):
         emit(Op.HASH, r.NODE, 16, 7,
              r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR, zeros(8), fors_roots),
         static_repeat(7,
-            emit(Op.JOIN, r.PREFIX, 5 + len(lane_padding),
-                 r.PADDED_SEED, ITERATION, r.TREE, byte(0), r.KEYPAIR, *lane_padding),
+            prefix,
             # Thirty-two message nibbles and three nibbles of their checksum.
             emit(Op.DIGITS, r.INDICES, r.NODE, 0, 4, 32),
             emit(Op.SUM_ABS, checksum, r.INDICES, 15, 2),
             emit(Op.DIGITS, checksum, checksum, 4, 4, 3),
             emit(Op.JOIN, r.INDICES, 2, r.INDICES, checksum),
             wots,
-            emit(Op.HASH, r.NODE, 16, 7,
-                 r.PADDED_SEED, ITERATION, r.TREE, byte(1), r.KEYPAIR, zeros(8), wots_roots),
-            emit(Op.JOIN, r.PREFIX, 5, r.PADDED_SEED, ITERATION, r.TREE, byte(2), zeros(4)),
+            emit(Op.HASH, r.NODE, 16, len(address) + 4,
+                 *address, byte(1), r.KEYPAIR, zeros(8), wots_roots),
+            emit(Op.JOIN, r.PREFIX, len(address) + 2, *address, byte(2), zeros(4)),
             emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, *widths, r.NODE),
             emit(Op.SLICE, r.KEYPAIR, r.TREE, 55, 9, 4),
             emit(Op.SLICE, r.TREE, r.TREE, 0, 55, 8)),

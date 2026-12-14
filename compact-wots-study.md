@@ -1,16 +1,26 @@
 # Winternitz parameter comparisons in Register Script
 
-The one-time Winternitz draft specifies profile `0x0d`, with 26
-radix-32 chains and digit sum 543. Its 580-byte witness is 96 bytes
-smaller than the earlier 32-chain profile. Its signer needs 10,408
-randomizer trials on average, down from 59,133. Both profiles use
-16-byte chain states, explicit `SLICE` and scalar `CHAIN` in Register
-Script. A separate radix-64 study profile reaches **516 bytes** with
-about 789 million expected trials. The signed comparisons use a standard
-FIPS recovery sibling.
-[One-time signature draft](one-time-wots.md) ·
-[Reference compiler and signer](demo/compact_wots.py) ·
-[Public spend vectors](demo/vectors/compact_wots_spends.json)
+The current one-time draft uses 26 radix-32 chains and digit sum 543. Its depth-one witness is **584 bytes**, including a 97-byte program. Profile `0x0e` reaches **520 bytes** with 22 radix-64 chains, 245 verification steps and about 789 million expected signing trials. The 27-chain zero-suffix verifier uses 586 witness bytes. Each profile stores its fixed 16-byte chain endpoints in one bank and adds four directory bytes to its instruction body. [One-time draft](one-time-wots.md) · [Radix-64 vector](demo/vectors/deque/wots-0e.json) · [27-chain vector](demo/vectors/deque/wots-27.json)
+
+Run `python3 demo/compact_wots.py` for the current draft profile. The remaining current comparisons replay with:
+
+```sh
+python3 demo/deque_signatures.py wots-04 wots-05 wots-08 wots-0c wots-0e wots-27 wots-28 wots-29
+```
+
+| Proposed leaf | Program B | Depth-one witness B, no annex | Work | Signed vector |
+| --- | ---: | ---: | ---: | --- |
+| Profile `0x04` | 97 | 680 | 634 | [Vector](demo/vectors/deque/wots-04.json) |
+| Profile `0x05` | 97 | 584 | 636 | [Vector](demo/vectors/deque/wots-05.json) |
+| Profile `0x08` | 92 | 419 | 2,249 | [Vector](demo/vectors/deque/wots-08.json) |
+| Profile `0x0c` | 97 | 680 | 539 | [Vector](demo/vectors/deque/wots-0c.json) |
+| Profile `0x0d` | 97 | 584 | 593 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
+| Profile `0x0e` | 97 | 520 | 534 | [Vector](demo/vectors/deque/wots-0e.json) |
+| 27 chains | 83 | 586 | 471 | [Vector](demo/vectors/deque/wots-27.json) |
+| 28 chains | 83 | 602 | 482 | [Vector](demo/vectors/deque/wots-28.json) |
+| 29 chains | 89 | 624 | 494 | [Vector](demo/vectors/deque/wots-29.json) |
+
+The comparative study below retains its flat-leaf byte listings, signed spends and original pricing assumptions. The historical 516-byte and 582-byte results use that encoding. [Archived signed comparisons](demo/vectors/compact_wots_spends.json)
 
 ## Omitting zero digits
 
@@ -42,36 +52,38 @@ requires no search.
 
 ### Comparison with SHRINCS
 
-The SHRINCS draft at revision `0dc3bf3` specifies a 548-byte minimum stateful
-signature and a 48-byte public key. In the authors' proposed
-`0xc2` leaf, a single-signature Script can push `0x01 || pubkey` and
-execute `CHECKSIG`, for 51 Script bytes. Assuming a default sighash,
-one signature item and no annex, the depth-one witness serializes to
-**638 bytes**. This is a layout calculation. The integration draft
-leaves its signature-operation budget unfinished.
-[SHRINCS sizes](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md#overview) ·
-[Proposed CHECKSIG leaf and signature format](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/leaf-version-0xC2.mediawiki#public-key-format)
+The submitted SHRINCS draft specifies a 548-byte minimum stateful
+signature and a 48-byte public key. It does not specify a Bitcoin
+opcode. For a size comparison, a dedicated SHRINCS check could use a
+50-byte leaf: one byte to push the public key, the 48-byte key and
+one check opcode. This assumes that the check fixes the `bitcoin-tx`
+context, which the RegScript verifier instead embeds as 12 bytes.
+Assuming a default sighash, one signature item and no annex, the
+depth-one witness serializes to **637 bytes**. This is
+a hypothetical layout, not a proposed consensus or fee rule. The
+32-byte P2MR root belongs to the output scriptPubKey, not this leaf.
+[Submitted SHRINCS draft](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#overview)
 
 | Serialized field | SHRINCS at depth one | 27-chain zero-suffix spend | 26-chain draft spend |
 | --- | ---: | ---: | ---: |
 | Encoded witness item count (bytes) | 1 | 1 | 1 |
 | Signature and public data, with item lengths | 551 | 467 | 451 |
-| Leaf Script, with length | 52 | 80 | 94 |
+| Leaf Script, with length | 51 | 80 | 94 |
 | Control block, with length | 34 | 34 | 34 |
-| Total bytes | **638** | **582** | **580** |
+| Total bytes | **637** | **582** | **580** |
 
-The 26-chain draft saves **58 witness bytes** on the first stateful spend.
+The 26-chain draft saves **57 witness bytes** on the first stateful spend.
 SHRINCS also supports many stateful authorizations under one key and
 has a stateless fallback inside the same signature algorithm. Under
 the proposed restoration of executable depth-zero P2MR leaves, that
-single SHRINCS Script could use a one-byte control block, yielding
-**606 bytes**, or **26 bytes more** than the draft depth-one spend. Our output
+modeled SHRINCS leaf could use a one-byte control block, yielding
+**605 bytes**, or **25 bytes more** than the draft depth-one spend. Our output
 has one compact signing opportunity and a separate standard FIPS leaf.
 The 8,222-byte unpadded witness funds every valid round count of the standard
 FIPS fallback under the scalar chain tariff.
 With the same depth-one layout and no annex, the 5,777-byte stateless
-SHRINCS signature would occupy a 5,867-byte input witness. Both SHRINCS
-witness sizes are calculated from the proposed native leaf. Its stateless
+SHRINCS signature would occupy a 5,866-byte input witness. Both SHRINCS
+witness sizes are calculated from the modeled native leaf. Its stateless
 parameter set has a signing budget of `2^40` signatures per key. The
 standard FIPS profile's claim covers up to `2^64`.
 [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388) ·
@@ -192,7 +204,7 @@ minimum stateful signature. Each of those figures uses the authors'
 signature format. The minimum funded column includes the Bitcoin Script,
 proof, witness framing and any padding required by this register tariff.
 [Original SHRINCS proposal](https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158) ·
-[Current SHRINCS specification](https://github.com/SHRINCS/shrincs-bip/blob/0dc3bf328c2e20527e726a8b09f76b4613740c7e/SHRINCS.md#stateful-constants)
+[Current SHRINCS specification](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#stateful-constants)
 
 ## Construction
 
@@ -328,7 +340,7 @@ SLH-DSA verifier is available as an independently authorized sibling leaf.
 [SPHINCS+C, §3 and Appendix B](https://csrc.nist.gov/csrc/media/Events/2022/fourth-pqc-standardization-conference/documents/papers/sphincs-plus-c-pqc2022.pdf) ·
 [Two-branch P2MR policy](p2mr-hybrid-signatures.md)
 
-## Replay
+## Historical replay
 
 Run these commands from the repository root.
 

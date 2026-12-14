@@ -5,7 +5,7 @@ import unittest
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat, zeros
-from register_policy import PolicyOp
+from register_policy import PolicyOp, word
 from register_vm import (
     Op, STACK_DEST, STACK_LEAF_VERSION, execute_register, policy_arg, policy_const, policy_if, policy_op,
     stack_items,
@@ -58,7 +58,7 @@ class RegisterControlTests(unittest.TestCase):
                 self.assertEqual((result.decoded_positions, result.budget_spent), (0, 0))
 
     def test_unassigned_policy_operations_succeed_at_every_destination(self):
-        for operation in (0x21, 0x22, *range(0x2a, 0x100)):
+        for operation in (0x21, 0x22, *range(0x2f, 0x100)):
             # Cycle through all 16 destination nibbles across the operation numbers.
             header = 0xb0 | (operation & 0x0f)
             with self.subTest(header=hex(header), operation=hex(operation)):
@@ -180,20 +180,20 @@ class RegisterControlTests(unittest.TestCase):
             (1 << 32, 1 << 32, 1, 0),
         ):
             with self.subTest(left=left, right=right):
-                code = (policy_const(0, encode_script_num(left)) + policy_const(1, encode_script_num(right))
+                code = (policy_const(0, word(left)) + policy_const(1, word(right))
                         + policy_op(PolicyOp.MUL, 1, 0, 0, 1))
-                run_program(code + expected(0, encode_script_num(high)) + expected(1, encode_script_num(low)))
+                run_program(code + expected(0, word(high)) + expected(1, word(low)))
         for value in (encode_script_num(1 << 63), encode_script_num(minimum - 1), bytes(10)):
             with self.subTest(value=value.hex()), self.assertRaises(ScriptFailure):
                 run_program(policy_const(0, value) + policy_op(PolicyOp.MUL, 0, 1, byte(0), 0))
 
     def test_mul_destination_order(self):
         same = policy_op(PolicyOp.MUL, 0, 0, byte(2), byte(3))
-        run_program(same + expected(0, b"\x06"))
+        run_program(same + expected(0, word(6)))
         both = policy_op(PolicyOp.MUL, STACK_DEST, STACK_DEST, 0, 0)
         pop = policy_op(PolicyOp.TAKE, 0, byte(0))
-        run_program(policy_const(0, encode_script_num(-1)) + both
-                    + pop + expected(0, b"\x01") + pop + expected(0, b"\x82"))
+        run_program(policy_const(0, word(-1)) + both
+                    + pop + expected(0, word(1)) + pop + expected(0, word(-2)))
 
     def test_mul_stack_limit(self):
         push = policy_const(STACK_DEST, b"")
@@ -302,7 +302,7 @@ class RegisterControlTests(unittest.TestCase):
     def test_witness_and_branch_lengths(self):
         for size in (0, 252, 253, 520):
             with self.subTest(size=size):
-                code = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + expected(1, encode_script_num(size))
+                code = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + expected(1, word(size))
                 run_program(code, argument(bytes(size)))
         for payload in (b"", b"\xfd", b"\xfd\x01\x00x", b"\x02x", argument(bytes(521))):
             with self.subTest(length=len(payload)), self.assertRaises(ScriptFailure):
@@ -432,11 +432,11 @@ class RegisterControlTests(unittest.TestCase):
     def test_stack_order_and_alternate_stack(self):
         code = b"".join((
             policy_const(STACK_DEST, b"A"), policy_const(STACK_DEST, b"B"), policy_const(STACK_DEST, b"C"),
-            policy_op(PolicyOp.DEPTH, 0), expected(0, b"\x03"),
+            policy_op(PolicyOp.DEPTH, 0), expected(0, word(3)),
             policy_op(PolicyOp.PEEK, 0, byte(1)), expected(0, b"B"),
             policy_op(PolicyOp.TAKE, 0, byte(2)), expected(0, b"A"),
             policy_op(PolicyOp.TOALT, 0, 0),
-            policy_op(PolicyOp.DEPTH, 0), expected(0, b"\x02"),
+            policy_op(PolicyOp.DEPTH, 0), expected(0, word(2)),
             policy_op(PolicyOp.TAKE, 0, byte(0)), expected(0, b"C"),
             policy_op(PolicyOp.TAKE, 0, byte(0)), expected(0, b"B"),
             policy_op(PolicyOp.FROMALT, 0), expected(0, b"A"),
@@ -452,9 +452,9 @@ class RegisterControlTests(unittest.TestCase):
                 run_program(bad)
 
     def test_wide_stack_index_and_timelock_amount(self):
-        # A nine-byte negative zero indexes the top element. TIMELOCK keeps
+        # An eight-byte word indexes the top element. TIMELOCK keeps
         # its separate minimal, five-byte amount encoding.
-        wide_zero = policy_const(1, bytes(8) + b"\x80")
+        wide_zero = policy_const(1, word(0))
         code = (policy_const(STACK_DEST, b"A") + wide_zero
                 + policy_op(PolicyOp.PEEK, 0, 1) + expected(0, b"A")
                 + policy_op(PolicyOp.TAKE, 0, 1) + expected(0, b"A"))

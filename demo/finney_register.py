@@ -6,8 +6,8 @@ from hashlib import sha256
 from finney384 import G, N, P, WIDTH, add, encoded, lift_x, sha256_tag_digest, tagged_hash
 from finney_field import chord_program, chord_witness
 from register_fips205 import BYTE_UNITS, LITERAL, emit, zeros
-from register_vm import Op, PolicyOp, hash_widths, policy_const, policy_if, policy_op
-from script_vm import encode_script_num
+from register_policy import PolicyOp, word
+from register_vm import Op, hash_widths, policy_const, policy_if, policy_op
 
 
 def _negative(point, modulus=P):
@@ -120,25 +120,26 @@ def _less_than_order(src):
     """Unsigned comparison of a 48-byte big-endian scalar against the fixed order."""
     current, limit, equal, less = 6, 7, 8, 9
     code = bytearray(policy_const(less, b""))
-    for i, value in reversed(list(enumerate(encoded(N)))):
-        code.extend(_byte_slice(current, src, i, 1))
-        code.extend(policy_const(limit, bytes([value])))
+    order = encoded(N)
+    for i in reversed(range(0, WIDTH, 4)):
+        # The highest unequal limb decides. Unsigned 32-bit limbs fit signed LT.
+        code.extend(emit(Op.SLICE, current, BYTE_UNITS | src, i, 4, 8))
+        code.extend(policy_const(limit, word(int.from_bytes(order[i:i + 4], "big"))))
         code.extend(policy_op(PolicyOp.EQUAL, equal, current, limit))
-        # LT takes signed little-endian ScriptNums. Append a zero sign byte.
-        compare = (emit(Op.JOIN, current, 2, current, zeros(1))
-                   + policy_const(limit, encode_script_num(value))
-                   + policy_op(PolicyOp.LT, less, current, limit))
-        code.extend(policy_if(equal, b"", compare))
+        code.extend(policy_if(equal, b"", policy_op(PolicyOp.LT, less, current, limit)))
     code.extend(policy_op(PolicyOp.VERIFY, 0, less))
     return bytes(code)
 
 
-def _opening(root, bits, registers, width=WIDTH):
-    """Use the unsigned index in r6 to authenticate the coordinates read from the stream."""
+def _open_path(bits, registers, width=WIDTH):
+    """Use the unsigned index in r6 and leave the reconstructed root in r7."""
     return (b"".join(emit(Op.READ, reg, width) for reg in registers)
             + emit(Op.HASH, 7, 32, len(registers), *registers)
-            + emit(Op.PATH, 7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7)
-            + _verify_literal(7, root))
+            + emit(Op.PATH, 7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7))
+
+
+def _opening(root, bits, registers, width=WIDTH):
+    return _open_path(bits, registers, width) + _verify_literal(7, root)
 
 
 def challenge_program(public_x):

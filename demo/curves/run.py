@@ -15,10 +15,11 @@ from curves.fixture_signer import WideFixtureSigner, bip340
 from finney_spend import TEST_SECRET, _receipt, _work_quote
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
+from register_deque import deque_program
 from register_fips205 import emit
-from register_vm import register_witness_for_work, register_work_budget, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
+from register_vm import register_witness_for_work, register_work_budget, DEQUE_LEAF_VERSION, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
 from curves.schnorr import equation_cost
-from script_vm import ScriptFailure, witness_size
+from script_vm import ScriptFailure, serialize_witness, witness_size
 from witness_stream import pack_stream
 
 
@@ -58,8 +59,8 @@ def compile_program(domain_or_id, public_x):
     ))
 
 
-def make_spend(curve, public, code, annex, signature=None, *, secret=TEST_SECRET):
-    tx = make_p2mr_transaction(code, annex, leaf_version=STACK_LEAF_VERSION, output_scriptpubkey=None)
+def make_spend(curve, public, code, annex, signature=None, *, secret=TEST_SECRET, leaf_version=STACK_LEAF_VERSION):
+    tx = make_p2mr_transaction(code, annex, leaf_version=leaf_version, output_scriptpubkey=None)
     message = tx.context.digest(code, 0xffffffff)
     if signature is None:
         signature = curve.sign(secret, message)
@@ -112,6 +113,38 @@ def inputs(profile):
     return curve, public, code, selector, secret
 
 
+def flat_receipts():
+    return (json.loads((HERE / "receipts.json").read_text())
+            | json.loads((HERE / "named_receipts.json").read_text()))
+
+
+def deque_spend(profile):
+    """Sign the depth-one browser fixture, preserving its annex and transaction layout."""
+    curve, public, body, _, secret = inputs(profile)
+    code = deque_program([], body)
+    annex_size = flat_receipts()[profile]["annex_bytes"]
+    annex = b"\x50" + bytes(annex_size - 1) if annex_size else None
+    tx, _, signature, _ = make_spend(curve, public, code, annex, secret=secret, leaf_version=DEQUE_LEAF_VERSION)
+    return code, signature, tx
+
+
+def deque_receipt(profile):
+    program, signature, tx = deque_spend(profile)
+    annex = tx.context.annex
+    items = [signature, program, tx.control_block] + ([annex] if annex else [])
+    witness = serialize_witness(items)
+    result = execute_register(program, [signature], tx.control_block, sighash_context=tx.context, annex=annex)
+    raw_tx = tx.serialize(witness)
+    return {
+        "profile": profile, "leaf_version": tx.context.leaf_version, "program": program.hex(),
+        "signature": signature.hex(), "sighash": tx.context.digest(program, 0xffffffff).hex(),
+        "witness_sha256": sha256(witness).hexdigest(), "wtxid": sha256(sha256(raw_tx).digest()).digest()[::-1].hex(),
+        "program_bytes": len(program), "stream_bytes": len(signature), "annex_bytes": len(annex or b""),
+        "witness_bytes": len(witness), "transaction_weight": 3 * len(tx.serialize()) + len(raw_tx),
+        "work": result.budget_spent, "remaining_work": result.budget_remaining,
+    }
+
+
 def measure(profile, record=None):
     curve, public, code, domain, secret = inputs(profile)
     return measure_program(curve, public, code, domain, record, secret=secret)
@@ -162,10 +195,13 @@ def measure_program(curve, public, code, selector, record=None, *, secret=TEST_S
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    receipts = {}
-    for filename in ("receipts.json", "named_receipts.json"):
-        receipts.update(json.loads((HERE / filename).read_text()))
+    receipts = flat_receipts()
     parser.add_argument("profile", choices=receipts)
-    parser.add_argument("--generate", action="store_true")
+    parser.add_argument("--flat-pricing", action="store_true", help="replay the historical 0xe8 pricing receipt")
+    parser.add_argument("--generate", action="store_true", help="sign again when replaying a flat pricing receipt")
     args = parser.parse_args()
-    print(json.dumps(measure(args.profile, None if args.generate else receipts[args.profile]), indent=2))
+    if args.flat_pricing:
+        receipt = measure(args.profile, None if args.generate else receipts[args.profile])
+    else:
+        receipt = deque_receipt(args.profile)
+    print(json.dumps(receipt, indent=2))

@@ -1,5 +1,32 @@
 # Comparing the C interpreter with the Lean VM
 
+The full opcode and C-source comparisons in this document target revision
+`e93dc658`. Run the commands below from a checkout of that revision.
+For the current interpreter, CI builds the word encoding theorems and
+executes the native conformance suite. Harnesses that compare symbolic
+operands, stack state, or instruction headers to the flat-leaf oracle set
+the machine's deque context to null. The wrapper comparison covers the
+flat leaf and invalid control paths. The declared-bank and routine
+profiles require separate correctness statements. A complete C-source
+theorem for the current interpreter remains open.
+Run the current flat-storage and call-boundary checks from the repository root.
+
+```sh
+for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
+do
+    sh "interpreter/proofs/check_${family}.sh" || exit 1
+done
+```
+
+The historical preflight oracle in `check_scan_header.sh` treats policy kinds
+`0x2a..0x2e` as success markers. They now encode word loads and
+conversions. The historical `check_policy_scalar.sh` oracle expects
+ScriptNum bytes for SIZE and DEPTH. Those instructions now return
+eight-byte big-endian words. Rerun the two historical comparisons at
+`e93dc658` to check the instruction set their Lean models describe.
+[Historical reproduction and current coverage](../../lean/README.md)
+
+
 ## Opcode coverage
 
 Run the cross-interpreter examples and all symbolic checks from the repository

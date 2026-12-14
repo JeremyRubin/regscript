@@ -2,10 +2,9 @@
 
 import finney_mul as mul
 from finney384 import P, WIDTH
-from register_fips205 import BYTE_UNITS, emit, zeros
-from register_policy import PolicyOp
-from register_vm import Op, STACK_DEST, policy_const, policy_if, policy_op, stack_items
-from script_vm import encode_script_num
+from register_fips205 import BYTE_UNITS, emit
+from register_policy import PolicyOp, word
+from register_vm import Op, policy_const, policy_if, policy_op
 
 
 FIELD_BYTES = P.to_bytes(WIDTH, "big")
@@ -15,25 +14,12 @@ def _slice(dst, src, offset, length):
     return emit(Op.SLICE, dst, BYTE_UNITS | src, offset, length, length)
 
 
-def _unsigned_word(dst, src, offset, width):
-    """Convert a fixed 1..3-byte big-endian field limb to a positive ScriptNum."""
-    return b"".join(
-        [_slice(STACK_DEST, src, i, 1) for i in reversed(range(offset, offset + width))]
-        + [emit(Op.JOIN, dst, 2, stack_items(width), zeros(1))]
-    )
-
-
 def _canonical(src):
     # All values with one of the high 352 bits clear are less than p.
     high, limit, equal, valid = 8, 9, 10, 11
     check_low = b"".join((
-        _unsigned_word(high, src, 44, 2),
-        policy_const(limit, encode_script_num(int.from_bytes(FIELD_BYTES[44:46], "big"))),
-        policy_op(PolicyOp.NUMEQUAL, equal, high, limit),
-        policy_if(equal, b"".join((
-            _unsigned_word(high, src, 46, 2),
-            policy_const(limit, encode_script_num(int.from_bytes(FIELD_BYTES[46:48], "big"))),
-        ))),
+        emit(Op.SLICE, high, BYTE_UNITS | src, 44, 4, 8),
+        policy_const(limit, word(int.from_bytes(FIELD_BYTES[44:], "big"))),
         policy_op(PolicyOp.LT, valid, high, limit),
         policy_op(PolicyOp.VERIFY, 0, valid),
     ))

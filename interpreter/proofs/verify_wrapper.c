@@ -69,6 +69,21 @@ Outcome observe_walk(Machine *m, RsSpan program, bool scan, Layout *layout)
     return execute_out;
 }
 
+/* The two other leaf runners are unreachable for this theorem's control
+   bytes. Check the dispatch boundary without expanding their interpreters. */
+bool unexpected_register_profile(Machine *m, RsSpan program)
+{
+    (void)m; (void)program;
+    assert(false);
+    return false;
+}
+
+bool unexpected_routine_profile(Machine *m, RsSpan program, size_t physical)
+{
+    (void)physical;
+    return unexpected_register_profile(m, program);
+}
+
 bool rs_workspace_finish(RsWorkspace *w)
 {
     assert(w == &workspace && scanned && !finished);
@@ -95,10 +110,16 @@ int main(void)
     initial_work = regscript_envelope_budget(witness[0].len, witness[1].len, witness[2].len,
                                              witness[3].len, has_annex);
     RsSpan path = witness[2], annex = witness[3];
+    /* This oracle models the flat leaf and invalid paths. The other
+       assigned leaf versions have their own admission and exit rules. */
+    if (path.len && path.data) {
+        __CPROVER_assume(path.data[0] != (RS_REGISTER_LEAF_VERSION | 1));
+        __CPROVER_assume(path.data[0] != (RS_ROUTINE_LEAF_VERSION | 1));
+    }
     const bool eligible = has_workspace && has_verifier && has_auth && has_items &&
         (count == 3 || count == 4) && initial_work && valid_pointers &&
         (!has_annex || (annex.len && annex.data[0] == 0x50)) &&
-        path.len && path.len <= 4097 && (path.len - 1) % 32 == 0 && path.data[0] == 0xe9;
+        path.len && path.len <= 4097 && (path.len - 1) % 32 == 0 && path.data[0] == (RS_FLAT_LEAF_VERSION | 1);
 
     __CPROVER_havoc_object(&workspace);
     verifier.user = &witness;
