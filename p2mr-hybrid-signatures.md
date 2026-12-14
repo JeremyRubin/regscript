@@ -39,8 +39,8 @@ one-time key.
 Obtain independent signing material for the two branches. Generate a
 fresh one-time key for each newly issued address. Let `W` be the
 97-byte compact Winternitz program for its public commitment (profile
-`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 203-byte
-explicit-`SLICE` program for the FIPS 205 public key and context specified
+`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 197-byte
+program for the FIPS 205 public key and context specified
 in the companion BIP. A wallet may reuse the stateless key within the
 signature scheme's usage bounds. [One-time key and program](one-time-wots.md) ·
 [Exact FIPS program](slh-dsa-sha2-128s-script.md#script)
@@ -155,7 +155,7 @@ The [reference demo](demo/p2mr_hybrid_signatures.py) and
 [tests](demo/test_p2mr_hybrid_signatures.py) construct both scripts and
 verify alternative witnesses for the same transaction spending the same
 output. Its scriptPubKey is
-`52204113432a6693025a4847f8145c79b4ac679b76cc4c31b5487d2da2e45f8b8dbb`.
+`5220568378eb12ffce2feee3f0591fb8efdab4c269ae1e13bdb72f03ed119e273e72`.
 The control block for either leaf discloses its sibling's hash, so the
 33-byte proof already included in each measurement covers both choices.
 [Signed spend vectors](demo/vectors/p2mr_hybrid_deque_spend.json)
@@ -163,10 +163,10 @@ The control block for either leaf discloses its sibling's hash, so the
 | Path | Script bytes | Signature bytes | Witness bytes, no annex | Work units in vector | Work units available |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Compact one-time Winternitz | 97 | 432 | 584 | 593 | 2,992 |
-| Pure SLH-DSA-SHA2-128s | 203 | 7,856 | 8,226 | 6,035 | 33,560 |
+| Pure SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 5,989 | 33,536 |
 
-The 8,226-byte FIPS witness supplies 33,560 units without an annex,
-covering the 7,702-unit upper bound. The recorded FIPS signature takes
-1,920 rounds across 228 nonempty chains. Every valid one-time signature
+The 8,220-byte FIPS witness supplies 33,536 units without an annex,
+covering the 7,684-unit upper bound. The recorded FIPS signature takes
+1,890 rounds across 230 nonempty chains. Every valid one-time signature
 takes `26 × 31 − 543 = 263` verification rounds.
 [One-time verifier](one-time-wots.md) · [Hybrid spend tests](demo/test_p2mr_hybrid_signatures.py)

@@ -11,7 +11,7 @@ import fips205_adapter
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, LITERAL, byte, emit, stack_program, static_repeat, zeros
+from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, LITERAL, byte, deque_verifier, emit, static_repeat, zeros
 from register_policy import TimelockMode
 from register_stream import witness_stream as fips_stream
 from register_vm import (DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg, policy_const,
@@ -83,7 +83,7 @@ def threshold_program(key, public_keys):
 def fips_program(public, mode, amount):
     prefix = (timelock(mode, byte(amount)) if 1 <= amount < 16
               else policy_const(0, encode_script_num(amount)) + timelock(mode, 0))
-    return deque_program([(16, 35)], prefix + stack_program(public, indexed_digits=False))
+    return deque_verifier(public, prefix=prefix)
 
 
 def transaction(program, lock_time, sequence):

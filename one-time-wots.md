@@ -105,8 +105,8 @@ c4 ff 02 02 1f           # VERIFY_EQUAL r4, 543
 ef 07 06 1f 0f 02 05 30  #   CHAIN to step 31 with prefix r5 || i, push endpoint
 17 20 04 11 1d 00 99     # HASH r7, H(01 || p || P || 26 endpoints)
 c7 ff 20                 # VERIFY_EQUAL r7, following 32-byte Q
-10 3e 4c ee 06 a4 be f7 fd eb e1 be 1c 35 77 84
-1a 99 f7 dc b0 fb e8 52 8c 28 6f fb af 10 bb 1d
+13 54 d3 78 d7 27 0c 76 d0 25 cf 30 9c b9 9d 2c
+28 a9 27 8f d2 cb 2d b3 27 7b 04 25 72 fe 6a b5
 ```
 
 ### Witness and work
@@ -207,13 +207,13 @@ wallet retires each one-time key. [Current interpreter proof scope](lean/README.
 ## Test Vector and Reference Implementation
 
 The signed vector uses the program and commitment
-printed above. Its public seed is `79d4f6f449c2e6be41e4a32413aaabae`.
-The sibling of the selected leaf is the standard 203-byte verifier for
+printed above. Its public seed is `931237c50bc6a0c724c31a65314eca99`.
+The sibling of the selected leaf is the standard 197-byte verifier for
 FIPS public key `66fa1856f6acfdf29fbe2db6daa20c4a54da294848e6acb00e438458615eae25`.
 The transaction digest is
-`dd65d9072fa7ede3490502ad74a0ffbb7e857fb152d70c46fd5f3918affb9def`.
+`42e8c1844dbfc99db9a5162095ba3ddef660db4368f9da8e4d9ffddb7808c255`.
 The witness serializes to 584 bytes with SHA-256 digest
-`4506d07a6d0c36fc51077bfcc28028fe0962123c2869186eefdafbe719926d74`.
+`ecc9ffce6face7d757fe516a223a8b3974486747b8b79171b3b5e6c0f4db671e`.
 
 Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in

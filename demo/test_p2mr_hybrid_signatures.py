@@ -19,9 +19,9 @@ class HybridSignatureTests(unittest.TestCase):
         report = replay(self.vector)
         self.assertEqual(report["one_time"], dict(program_bytes=97, signature_bytes=432,
                                                   annex_bytes=0, witness_bytes=584, work=593))
-        self.assertEqual(report["stateless"]["program_bytes"], 203)
+        self.assertEqual(report["stateless"]["program_bytes"], 197)
         self.assertEqual(report["stateless"]["annex_bytes"], 0)
-        self.assertEqual(report["stateless"]["witness_bytes"], 8226)
+        self.assertEqual(report["stateless"]["witness_bytes"], 8220)
         draft = (Path(__file__).resolve().parents[1] / "p2mr-hybrid-signatures.md").read_text()
         self.assertIn(self.vector["script_pubkey_hex"], draft)
 

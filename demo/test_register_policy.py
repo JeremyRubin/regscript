@@ -9,14 +9,13 @@ from compare_fips205 import funding_annex
 from curves.fixture_signer import bip340
 import fips205_adapter
 from fips205_spend import make_p2mr_transaction
-from register_fips205 import byte, stack_program
-from policy_spends import argument, recovery_program, threshold_program
+from policy_spends import argument, fips_program, recovery_program, threshold_program
 from register_deque import deque_program
 from register_policy import TimelockMode
 from register_stream import FIPS_MAX_WORK, witness_stream as fips_stream
 from register_vm import (
     register_witness_for_work, DEQUE_LEAF_VERSION, execute_register,
-    policy_arg, policy_const, timelock,
+    policy_arg, timelock,
 )
 from script_vm import ScriptFailure, encode_script_num, witness_size
 from witness_stream import pack_stream
@@ -51,17 +50,14 @@ class RegisterPolicyTest(unittest.TestCase):
         if not fips205_adapter.has_slh_dsa():
             self.skipTest("OpenSSL with SLH-DSA-SHA2-128s is required")
         private, public = fips205_adapter.generate_keypair()
-        verifier = stack_program(public, indexed_digits=False)
         timestamp = 1_700_000_000
-        height_lock = timelock(TimelockMode.ABS_HEIGHT, byte(1))
-        time_lock = policy_const(0, encode_script_num(timestamp)) + timelock(TimelockMode.ABS_TIME, 0)
         # TIMELOCK costs one dispatch. Loading the four timestamp bytes costs two more units.
-        for prefix, threshold, prefix_work, code_bytes, witness_bytes in (
-            (height_lock, 1, 1, 206, 8229),
-            (time_lock, timestamp, 3, 213, 8236),
+        for mode, threshold, prefix_work, code_bytes, witness_bytes in (
+            (TimelockMode.ABS_HEIGHT, 1, 1, 200, 8223),
+            (TimelockMode.ABS_TIME, timestamp, 3, 207, 8230),
         ):
             with self.subTest(threshold=threshold):
-                code = deque_program([(16, 35)], prefix + verifier)
+                code = fips_program(public, mode, threshold)
                 self.assertEqual(len(code), code_bytes)
                 ctx, control = signing_context(code, None, threshold)
                 items = pack_stream(fips_stream(public, bytes(fips205_adapter.SIG_BYTES)))

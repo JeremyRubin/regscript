@@ -19,8 +19,9 @@ from witness_stream import pack_pages, pack_stream
 
 
 FLAT_FIPS_FIXED_WORK = 3_886
-FIPS_FIXED_WORK = FLAT_FIPS_FIXED_WORK + 1  # One bank declaration.
-FIPS_MAX_WORK = FIPS_FIXED_WORK + 3_570 + XMSS_LAYERS * WOTS_CHAINS
+FIPS_FIXED_WORK = 3_869  # Includes the 35-slot bank declaration.
+FIPS_WOTS_MAX_WORK = 3_570 + XMSS_LAYERS * WOTS_CHAINS
+FIPS_MAX_WORK = FIPS_FIXED_WORK + FIPS_WOTS_MAX_WORK
 
 
 def witness_stream(public_key, signature):
@@ -80,7 +81,7 @@ def _replay_program(public_key, code, sample, leaf_version, *, research=False):
 
 
 def replay_bip(vector, name="funded"):
-    """Execute a signed example of the published 203-byte template."""
+    """Execute a signed example of the published verifier."""
     public_key = bytes.fromhex(vector["public_key_hex"])
     code = deque_verifier(public_key)
     if code.hex() != vector["program_hex"]:
@@ -132,7 +133,7 @@ def compare_stack():
             annex = funding_annex(items, max_work - 50)
         else:
             fixed = FLAT_FIPS_FIXED_WORK
-            max_work = FIPS_MAX_WORK - 1
+            max_work = fixed + FIPS_WOTS_MAX_WORK
             annex = None
         report, items = _sign_stack(private, key, code, annex, research=indexed)
         variable = 3 * report["rounds"] if indexed else report["rounds"] + report["active_chains"]
@@ -174,7 +175,7 @@ def sample_page_pricing(count):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--bip", action="store_true", help="replay the 203-byte BIP example (default)")
+    mode.add_argument("--bip", action="store_true", help="replay the published BIP example (default)")
     mode.add_argument("--stream", action="store_true", help="replay the earlier stream-priced experiment")
     mode.add_argument("--per-page", action="store_true", help="replay the one-unit-per-page tariff")
     mode.add_argument("--map", action="store_true", help="replay MAP(CHAIN) with page-priced reads")
