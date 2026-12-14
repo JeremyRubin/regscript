@@ -17,7 +17,7 @@ Register Script leaves verify the balanced depth-eight stateful signature
 (BXMSS-8) and the stateless SHRINCS signature. A key has 256 distinct
 stateful signing positions. A wallet can spend using the stateless path
 after exhausting those positions or losing its signing state. The full
-witness is 923 bytes on the stateful path and 6,047 bytes on the stateless
+witness is 927 bytes on the stateful path and 6,051 bytes on the stateless
 path, in each case without an annex. [SHRINCS specification][scheme] ·
 [Register Script](register-script.md)
 
@@ -49,7 +49,7 @@ three 16-byte strings in wire order. The nested trees authenticated by
 these roots use SHRINCS addressing and child ordering. [SHRINCS algorithms][scheme]
 
 Let `S` and `F` be the exact programs below and `v` be the Register
-Script leaf version (provisionally `0xe8`). In these formulas, `CS` is
+Script leaf version (provisionally `0xda`). In these formulas, `CS` is
 Bitcoin CompactSize and `||` is byte concatenation. Sort the two leaf
 hashes lexicographically as unsigned byte strings.
 
@@ -66,7 +66,7 @@ leaf, the control block is the single byte `v | 1` followed by the
 
 ### Encoded programs
 
-Concatenate the hexadecimal octets below, replacing each bracketed name
+Prepend `01 10 20 00` to the stateful instruction body and `01 10 23 00` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in bank 0. Concatenate the hexadecimal octets below, replacing each bracketed name
 with its 16-byte public key component verbatim. Whitespace adds no bytes.
 The programs embed all 48 public key bytes plus the 12-byte encoded
 context `000a || "bitcoin-tx"`. In the stateful program, the third
@@ -74,7 +74,7 @@ constant combines that context with `sl_root` into a 28-byte payload.
 Its three `CONST` payloads therefore total 60 bytes, or 69 bytes with
 their instruction headers.
 
-**Stateful program S (224 bytes)**
+**Stateful program S (224-byte body, 228 bytes with directory)**
 
 ```text
 b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
@@ -85,7 +85,7 @@ b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
 0108bf180e3707000701450a3003011b1007010527070c2c81cb02
 ```
 
-**Stateless program F (231 bytes)**
+**Stateless program F (231-byte body, 235 bytes with directory)**
 
 ```text
 b3003c <seed> <sl_root> 000a626974636f696e2d7478 <sf_root>
@@ -187,45 +187,30 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-The signed vectors spend the same 100,000-satoshi P2MR prevout and pay
-90,000 satoshis back to the same scriptPubKey,
-`52206e0e543a8faa45f5111bf71554b7cf63532c5c0af01f4210915c478ae64b08e3`.
-They include the public key, unsigned transaction, programs, complete
-proofs, digests and signatures. They are alternative spends of this
-prevout. Their signing key derives from the published SHRINCS-GSR
-fixture seed and is public test material. The stateful vector uses
-index 143. The stateless vector uses
-the upstream signer's optional 16 bytes of all-zero randomness.
-[Signed vectors](demo/vectors/shrincs_spend.json) ·
-[Program assembler](demo/shrincs_gsr.py)
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220421d5eb72f6f3eea6fd77a8951c00373f23bcf20be05227ff10ab00aeac0fa81`. The reproducible test key is specific to the declared-bank vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+[Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Work used | Work bound | Work available |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 224 | 660 | 923 | 1,301 | 892 | 896 | 4,348 |
-| Stateless | 231 | 5,777 | 6,047 | 6,425 | 4,478 | 5,567 | 24,844 |
+| Stateful | 228 | 660 | 927 | 1,305 | 896 | 897 | 4,364 |
+| Stateless | 235 | 5,777 | 6,051 | 6,429 | 4,250 | 5,568 | 24,860 |
 
 Both transactions omit the annex. The available work is `656 + 4W`,
 where `W` is the serialized input witness length. On the stateful path
 the 32 radix-16 digits sum to 240, leaving exactly 240 chain rounds.
-The verifier spends 856 fixed units plus one for each nonempty chain
+The verifier spends 857 fixed units plus one for each nonempty chain
 and each set bit in the eight-bit leaf index. The stateless bound is
-2,842 fixed units plus at most 510 rounds and 35 nonempty chains per
+2,843 fixed units plus at most 510 rounds and 35 nonempty chains per
 hypertree layer. Each bound covers every valid signature for its branch. [Work derivation](studies/gsr.md#language-and-cost-model) ·
 [Register Script tariff](register-script.md#work-accounting)
 
-Run `python3 demo/shrincs_spend.py` from the repository root to verify
-both transactions offline. Supply the reference implementation from
-SHRINCS BIP draft version 0.2.0 with `--reference` to regenerate the JSON
-vector and independently verify both signatures:
+Run `python3 demo/deque_signatures.py shrincs-stateful shrincs-stateless` to replay both alternatives. To regenerate them with the SHRINCS draft 0.2.0 reference signer, run:
 
 ```sh
-python3 demo/shrincs_spend.py --reference /path/to/bip-XXXX/impl/shrincs.py > /tmp/shrincs_spend.json
-cmp /tmp/shrincs_spend.json demo/vectors/shrincs_spend.json
+python3 demo/deque_signatures.py --generate shrincs --shrincs-reference /path/to/bip-XXXX/impl/shrincs.py
 ```
 
-The historical GSR
-comparison uses an earlier SHRINCS draft. [Offline replay](demo/shrincs_spend.py) ·
-[Historical comparison](studies/gsr.md#reproduce-the-comparison)
+The earlier flat-leaf spends and the pinned GSR comparison remain reproducible. [Flat-leaf replay](demo/shrincs_spend.py) · [GSR comparison](studies/gsr.md#reproduce-the-comparison)
 
 ## Acknowledgments
 

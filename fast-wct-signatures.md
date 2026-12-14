@@ -16,15 +16,15 @@ This specification defines a stateless hash-based signature for P2MR
 Register Script. A wallet derives its 16-byte verification key in
 **326,153 SHA-256 compressions**. The complete signature occupies
 **3,468 bytes**, including the public seed. The recorded one-input,
-one-output P2MR transaction occupies **3,848 bytes**. A six-level Merkle
+one-output P2MR transaction occupies **3,852 bytes**. A six-level Merkle
 path binds the selected forest to a group of 64 forests. Three Winternitz
 signatures authenticate that group. Key generation builds only the top
 tree. A signer constructing all trees for a fresh spend performs about
 71 million compressions. A five-layer alternative uses a 3,962-byte
 signature and has much lower cold signing cost. Its signed example
-uses 235,017 compressions to derive the public key and 3,208,761
+uses 235,017 compressions to derive the public key. It uses 3,038,524 compressions
 to sign from the secret. Both profiles have open security bounds.
-[Register Script](register-script.md) · [Signed transaction](demo/vectors/wct_fast_spend.json)
+[Register Script](register-script.md) · [Signed transaction](demo/vectors/deque/wct-fast.json)
 
 ## Motivation
 
@@ -41,8 +41,8 @@ experiment. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-
 | Profile | Public key | Signature | Depth-one witness | Full P2MR self-transfer |
 | --- | ---: | ---: | ---: | ---: |
 | Succinct WCT, radix 128 | 32 B | 2,424 B | 2,682 B | 2,778 B |
-| This profile | 16 B | 3,468 B | 3,752 B | 3,848 B |
-| Five-layer radix-32 profile | 16 B | 3,962 B | 4,246 B | 4,342 B |
+| This profile | 16 B | 3,468 B | 3,756 B | 3,852 B |
+| Five-layer radix-32 profile | 16 B | 3,962 B | 4,250 B | 4,346 B |
 | Earlier five-layer fast prototype, as published | 16 B | 4,532 B | 4,795 B | 4,891 B |
 
 ## Specification
@@ -167,8 +167,7 @@ Concatenate the fields in order to form the first witness item. The
 program, control block and optional annex follow.
 Normal register exit enforces consumption of the entire signature.
 
-Replace `<public_key>` with the 16 raw bytes of `pk` in the following
-245-byte program.
+Replace `<public_key>` with the 16 raw bytes of `pk` in the following 245-byte instruction body. Prepend `01 10 21 00` for the 249-byte `0xda` program. Bank 0 holds 33 fixed 16-byte endpoints.
 
 ```text
 00100110d200132004100001023403982d086d02000450044a38436409023a43
@@ -202,8 +201,7 @@ counters in ascending order and fails on exhaustion. Advance each state
 from its digit to step 31, hash the 26 endpoints in order, then fold the
 Merkle path as above. The highest layer has index four. This gives
 `32 + 1,120 + 16 + 5 × (2 + 26 × 16) + 44 × 16 = 3,962` signature
-bytes. The vector gives the exact 245-byte verifier and signed
-self-transfer. [Five-layer vector](demo/vectors/wct_cold_sign_spend.json)
+bytes. Its 249-byte program starts with `01 10 1a 00`, reserving 26 fixed 16-byte endpoints. [Five-layer vector](demo/vectors/deque/wct-cold.json)
 
 ## Rationale
 
@@ -251,9 +249,9 @@ same chain states on subsequent visits.
 The earlier five-layer profile (repository revision `51bc7f6a`)
 carried 165 upper chain states and five counters. This profile carries 99 states and three counters. Both carry
 45 Merkle siblings above the selected forest. This saves 1,064 signature
-bytes. The verifier grows by 37 bytes. With both signatures in a single
-stream item, the depth-one self-transfer saves **1,027 bytes**. The
-recorded prototype used separate stream items and was **1,043 bytes**
+bytes. The declared-bank verifier grows by 41 bytes. With both signatures in a single
+stream item, the depth-one self-transfer saves **1,023 bytes**. The
+recorded prototype used separate stream items and was **1,039 bytes**
 larger than the current transaction.
 
 A cold signer builds 64 forests of five height-nine trees, the 63
@@ -271,16 +269,16 @@ per layer is `2^132 / [x^260](1 + x + … + x^15)^33`, about 74.4
 trials, where `[x^t]` denotes the coefficient of degree `t`. Each
 forest trial adds two compressions and each upper trial adds one. The
 resulting mean is about **71.48 million** compressions for cold signing.
-The vector takes 65,218 forest trials and 64, 175 and 24 upper trials,
+The signed vector took 63,991 forest trials and 860 upper trials,
 including the passing candidates. Its cold signer therefore uses
-**71,368,865** compressions under this accounting. The earlier fast
+**71,367,008** compressions under this accounting. The earlier fast
 vector took **2,292,584** compressions to sign from scratch. The
 fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
-`3 × (33 × 15 − 260) = 705` upper steps. At depth one the 3,752-byte
-witness funds 15,664 work units. Verification charges 2,707, leaving
-12,957. The vector executes 474 instructions and 1,003 hash calls covering
+`3 × (33 × 15 − 260) = 705` upper steps. At depth one the 3,756-byte
+witness funds 15,680 work units. Verification charges 2,708, leaving
+12,972. The declared-bank vector executes 474 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
 digest.
 [Work accounting](register-script.md#work-accounting)
@@ -293,8 +291,8 @@ discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,246-byte witness funds 17,640 units. Verification uses 4,032.
-The earlier tariff charged 6,109 for the same program and signature
+The 4,250-byte witness funds 17,656 units. Verification uses 4,033.
+The archived flat vector cost 6,109 under the earlier tariff
 with per-selector rounding and a separate per-round charge. [Register tariff](register-script.md#work-accounting)
 
 The cold signer builds two forests, four height-nine upper trees and
@@ -302,9 +300,9 @@ one height-eight top tree. At the reference implementation's prices,
 this costs 3,030,060 fixed compressions including key derivations and
 the disclosed starting states. Add two compressions for each forest
 salt trial and one for each upper trial. The signed vector needed
-89,003 forest trials and 695 upper trials in total, giving
-3,208,761 compressions. The 3,891-byte transaction target remains
-451 bytes below this transaction.
+2,807 forest trials and 2,850 upper trials in total, giving
+3,038,524 compressions. The 3,891-byte transaction target remains
+455 bytes below this transaction.
 
 For a distributional comparison, model successive challenges as
 independent uniform digests. Let `p_f = (100640/2^20)^5` and let
@@ -444,24 +442,13 @@ signature scheme. [Interpreter verification](register-script.md#verification) ·
 
 ## Reference Implementation and Test Vectors
 
-The deterministic vector spends a 100,000-satoshi P2MR input and pays
-90,000 satoshis back to the same scriptPubKey, using a depth-one control
-block and no annex. Its program, signature, transaction digest, full
-serialized transaction and verification costs are recorded together.
-The 94 stripped bytes and two SegWit marker/flag bytes contribute
-96 bytes in addition to the 3,752-byte witness. The full transaction
-is 3,848 bytes, 4,130 weight units or 1,033 vB. Its wtxid is
-`93f8c16edd7f5f00088203e3fd7177677e6580d30a8ca122aa749bc168867922`. [Signer and replay](demo/wct_fast.py) · [Signed vector](demo/vectors/wct_fast_spend.json)
+Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshis back to the same P2MR scriptPubKey with no annex. The grouped profile's transaction is 3,852 bytes and 4,134 WU. Its wtxid is `038651b94900506b625ae1ac712f608cafa3eafabf62f37e4af079e7f60aba7c`. The five-layer transaction is 4,346 bytes and 4,628 WU. Replay both using:
 
 ```sh
-python3 demo/wct_fast.py
-python3 demo/wct_fast.py --generate
-python3 demo/wct_fast.py --cold-sign
-python3 demo/wct_fast.py --cold-sign --generate
+python3 demo/deque_signatures.py wct-fast wct-cold
 ```
 
-The optional native tree builder derives the same signed bytes from the
-master secret. [Build and regeneration instructions](demo/README.md#regenerating-the-fast-wct-vector)
+[Grouped-profile signed spend](demo/vectors/deque/wct-fast.json) · [Five-layer signed spend](demo/vectors/deque/wct-cold.json) · [Historical signer benchmarks](demo/README.md#regenerating-the-fast-wct-vector)
 
 ## Copyright
 

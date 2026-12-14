@@ -13,9 +13,9 @@
 ## Abstract
 
 A compact stateless Winternitz code tree signature spends a depth-one
-P2MR input with a **2,682-byte witness and no annex**. The complete
+P2MR input with a **2,686-byte witness and no annex**. The complete
 one-input transaction paying a 34-byte P2MR scriptPubKey occupies
-**2,778 bytes**. Its 219-byte Register Script verifies a 2,424-byte
+**2,782 bytes**. Its 223-byte Register Script verifies a 2,424-byte
 signature. Five small one-time signatures carry message bits in their
 hash-chain positions. A two-layer hypertree authenticates the resulting
 forest. A companion grouped profile uses 326,153 SHA-256 compressions
@@ -43,14 +43,14 @@ compare those objectives under the same validation tariff.
 
 | Depth-one verifier | Program | Signature | Witness before annex | Minimum funded witness | VM work |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 199 B | 7,856 B | 8,222 B | 8,222 B | 5,880 on its unpadded vector |
-| Compact WCT, radix 128 | 219 B | **2,424 B** | 2,682 B | **2,682 B** | 2,609 |
-| Compact WCT, radix 64 | 219 B | 2,520 B | 2,778 B | 2,778 B | 1,933 |
-| Winternitz code trees (WCT5) | 228 B | 3,068 B | 3,351 B | 3,351 B | 2,479 |
-| Fixed-sum hypertree with FORS | 170 B | 4,320 B | 4,545 B | **4,545 B** | 3,073 |
-| Fixed-sum hypertree with guarded graph | 333 B | 3,120 B | 3,510 B | **4,431 B** | 5,002 |
+| Standard SLH-DSA-SHA2-128s | 203 B | 7,856 B | 8,226 B | 8,226 B | 5,979 on its unpadded vector |
+| Compact WCT, radix 128 | 223 B | **2,424 B** | 2,686 B | **2,686 B** | 2,610 |
+| Compact WCT, radix 64 | 223 B | 2,520 B | 2,782 B | 2,782 B | 1,934 |
+| Winternitz code trees (WCT5) | 232 B | 3,068 B | 3,355 B | 3,355 B | 2,480 |
+| Fixed-sum hypertree with FORS | 174 B | 4,320 B | 4,549 B | **4,549 B** | 3,074 |
+| Fixed-sum hypertree with guarded graph | 339 B | 3,120 B | 3,516 B | **3,516 B** | 5,004 |
 
-The standard row funds its upper bound of 7,701 units. For each of
+The standard row funds its upper bound of 7,702 units. For each of
 the fixed-sum templates, the table gives the cost of an accepting
 execution. The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.
@@ -332,16 +332,23 @@ graph the first witness item is `s || signature`. For compact WCT it
 contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
-annex. For the graph vector the annex is `50` in hex followed by
-3,896 zero bytes, selected before computing the transaction digest.
-This signed witness occupies 7,410 bytes. For a new graph spend, an
-annex of 918 bytes (plus its three-byte CompactSize) brings the
-3,510-byte natural witness to the 4,431 bytes required at depth one.
+annex. The signed graph witness occupies 3,516 bytes. Its natural allowance
+covers all 5,004 work units without an annex.
+
+Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the bank directory from this table. All offsets in the body listings count from the first instruction after that directory.
+
+| Profile | Directory hex | Fixed slots in bank order |
+| --- | --- | --- |
+| Compact WCT, radix 128 | `01 10 13 00` | 19 × 16 bytes |
+| Compact WCT, radix 64 | `01 10 16 00` | 22 × 16 bytes |
+| WCT5 | `01 10 1a 00` | 26 × 16 bytes |
+| FORS | `01 10 16 00` | 22 × 16 bytes |
+| Guarded graph | `02 10 16 04 0c 00` | 22 × 16 bytes and 12 × 4 bytes |
 
 **Compact WCT.** Concatenate the following fields, substituting the raw
 16-byte public seed for `<s>` and the raw 16-byte root for
 `<top_root>`. The seed starts at byte offset 3 and the root at offset
-203 of the 219-byte program.
+203 of the 219-byte instruction body.
 
 ```text
 b00010
@@ -412,8 +419,8 @@ shifted leaf index and opening partially advanced siblings. The fixed
 digit sum trades signing time for predictable verification work.
 Register Script can implement both with `DIGITS`, `SUM_ABS`, `CHAIN`,
 `PATH` and `REPEAT`. The graph saves 1,200 signature bytes over FORS in the bottom opening.
-After paying for the larger program and its annex, the graph saves
-**114 funded witness bytes** at depth one. WCT5 reduces the funded
+After paying for its larger program, the graph saves
+**1,033 funded witness bytes** at depth one. WCT5 reduces the funded
 witness by 1,194 bytes relative to FORS.
 
 For the four-layer FORS and graph profiles a power-of-two radix permits
@@ -421,7 +428,7 @@ direct digit extraction. Every accepted layer performs `22 × 63 − 1064 = 322`
 chain steps. For uniform hash outputs the probability that one counter
 works is the coefficient of `x^1064` in `(1 + x + … + x^63)^22`
 divided by `2^132`. That is one success per **3,922,134 trials** on
-average, per layer, before accounting for tree construction. The FORS
+average, per layer, before accounting for tree construction. The historical flat-leaf FORS
 vector took 17,945,144 counter trials across four layers. Caching the
 upper tree and its signatures can reduce repeat signing work. A signer
 that exhausts the specified counter space returns failure.
@@ -474,8 +481,8 @@ upper counter is the coefficient of `x^1096` in
 29.1 million trials per upper opening. The forest salt search is the
 same as in WCT5. Verification completes 185 forest steps and
 `2 × (22 × 63 − 1096) = 580` upper steps on every accepted opening.
-At depth one the 2,778-byte witness funds 11,768 work units. The program
-spends 1,933, leaving 9,835. The signed vector executes 286 instructions
+At depth one the 2,782-byte witness funds 11,784 work units. The program
+spends 1,934, leaving 9,850. The signed vector executes 286 instructions
 and 870 hash calls totaling 887 SHA-256 compression blocks, excluding
 the separately charged transaction digest.
 
@@ -485,8 +492,8 @@ Six fewer 16-byte upper states save 96 bytes across the two radix-128
 openings. Verification uses
 185 forest rounds and `2 × (19 × 127 − 1,755) = 1,316` upper rounds.
 Their preimages each fit one padded SHA-256 block. The VM charges
-1,108 other units and 1,501 units for those rounds, leaving 8,775
-of the 11,384 units funded by the witness. Lowering the sum by one
+1,109 other units and 1,501 units for those rounds, leaving 8,790
+of the 11,400 units funded by the witness. Lowering the sum by one
 costs two more units. The earlier tariff with per-selector rounding
 and a separate per-round charge would have cost 4,240 in total.
 
@@ -506,8 +513,8 @@ Replacing the exponent `2^32` by `2^24` bounds the probability of
 any upper-counter exhaustion by `2^-106` under the same hash model.
 
 Each earlier profile can keep its geometry and four-byte upper counters
-while using the most probable upper digit sum. The following projections
-change only that sum. For positive integer radix `b`, lane count
+while using the most probable upper digit sum. The following historical projections use the flat encoding and its original tariff. They
+change only the sum. For positive integer radix `b`, lane count
 `n` and sum `s`, the mean counter search is
 `b^n / [x^s](1+x+…+x^(b−1))^n`. Lowering the sum by one adds one
 verification unit per upper layer.
@@ -691,6 +698,17 @@ own proof obligations. [Interpreter verification](register-script.md#verificatio
 [Compact WCT tests](demo/test_wct_compact.py)
 
 ## Test vectors
+
+Run the signed examples with the reference interpreter:
+
+```sh
+python3 demo/deque_signatures.py wct wct-radix64 wct5 yukon-fors yukon-graph
+```
+
+The two compact WCT self-transfers occupy 2,782 bytes (radix 128) and 2,878 bytes (radix 64). WCT5 occupies 3,451 bytes. The two remaining examples pay to the fixture’s one-byte output script. The historical table below retains the original transaction digests and signer measurements for the flat programs.
+[Radix 128](demo/vectors/deque/wct.json) · [Radix 64](demo/vectors/deque/wct-radix64.json) · [WCT5](demo/vectors/deque/wct5.json) · [FORS](demo/vectors/deque/yukon-fors.json) · [Guarded graph](demo/vectors/deque/yukon-graph.json)
+
+### Historical flat-leaf vectors
 
 The public test fixtures contain the complete program, signature,
 control block, spent scriptPubKey and serialized witness hash. The
