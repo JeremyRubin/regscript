@@ -20,6 +20,7 @@ int main(void)
     assert(w);
     w->length[slot] = len;
     Machine m = nondet_machine();
+    m.deques = NULL;
     m.w = w;
     size_t wi = nondet_size(), mi = nondet_size();
     __CPROVER_assume(wi < sizeof(*w) + RS_REGISTERS * RS_VALUE_BYTES && mi < sizeof(m));

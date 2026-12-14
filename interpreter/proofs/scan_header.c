@@ -108,7 +108,7 @@ static Outcome expected(const uint8_t *data, uint32_t pos, uint32_t end, uint8_t
 int main(void)
 {
     uint32_t end = nondet_u32(), start = nondet_u32();
-    __CPROVER_assume(start < end && end <= MAX_WITNESS);
+    __CPROVER_assume(start < end && end <= RS_MAX_WITNESS);
     uint8_t *data = malloc(end);
     assert(data);
     __CPROVER_havoc_object(data);
@@ -131,6 +131,7 @@ int main(void)
     input_end = end;
     Machine m;
     __CPROVER_havoc_object(&m);
+    m.deques = NULL;
     unsigned field = nondet_u32();
     __CPROVER_assume(field < sizeof(m));
     uint8_t saved = ((const uint8_t *)&m)[field];

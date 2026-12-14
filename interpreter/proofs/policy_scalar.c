@@ -87,6 +87,7 @@ int main(void)
         ? left_len == right_len && (!left_len || equal_bytes)
         : regscript_policy_truth_result(CHECK_OP, left_true, right_true);
     Machine m = nondet_machine();
+    m.deques = NULL;
     __CPROVER_assume((unsigned)m.main_count + m.alt_count <= RS_STACK_LIMIT);
     uint32_t remaining = m.result.remaining, spent = m.result.spent;
     __CPROVER_assume((uint64_t)remaining + spent <= UINT32_MAX);

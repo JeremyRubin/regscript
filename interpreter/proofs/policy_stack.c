@@ -37,10 +37,11 @@ static RsSpan expected;
 static uint64_t index_bits;
 static bool index_valid;
 
-/* Replaced at the signed decoder boundary for PEEK and TAKE. */
-bool decoded_index(RsSpan span, uint64_t *out)
+/* Isolate the decoded word from the stack mechanics for PEEK and TAKE. */
+bool decoded_index(Machine *m, Reader *r, uint64_t *out)
 {
-    assert(span.data == input && span.len == input_len);
+    RsSpan value;
+    if (!rs_operand(m, r, &value)) return false;
     *out = index_bits;
     return index_valid;
 }
@@ -94,6 +95,7 @@ int main(void)
     __CPROVER_assume(destination < 16);
     wrote = false;
     Machine m = nondet_machine();
+    m.deques = NULL;
     RsWorkspace *w = rs_workspace_create_memory(RS_STACK_LIMIT);
     assert(w);
     m.w = w;

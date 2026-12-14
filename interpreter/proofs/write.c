@@ -14,6 +14,7 @@ int main(void)
 {
     const unsigned slots = RS_REGISTERS + RS_STACK_LIMIT;
     Machine m = nondet_machine();
+    m.deques = NULL;
     m.w = rs_workspace_create_memory(RS_STACK_LIMIT);
     assert(m.w);
     RsWorkspace *w = m.w;

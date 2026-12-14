@@ -10,7 +10,7 @@ for kind in P_PEEK P_TAKE P_TOALT P_FROMALT; do
     if [ "$kind" = P_TAKE ]; then shift_flag=-DINDEXED_TAKE; fi
     goto-cc -DCHECK_OP="$kind" $shift_flag -I "$lean_include" ../interpreter/proofs/policy_stack.c \
         ../interpreter/workspace.c .lake/build/ir/RegScript/CPolicyStack.c -o "$proof_dir/handler"
-    goto-instrument --replace-calls word:decoded_index "$proof_dir/handler" "$proof_dir/checked"
+    goto-instrument --replace-calls numeric_operand:decoded_index "$proof_dir/handler" "$proof_dir/checked"
     cbmc --64 --z3 --no-malloc-may-fail --unwind 4 --unwinding-assertions \
         --slice-formula --drop-unused-functions "$proof_dir/checked"
 done

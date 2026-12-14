@@ -76,7 +76,7 @@ int main(void)
     uint32_t size = nondet_u32();
     pc = nondet_u32();
     end = nondet_u32();
-    __CPROVER_assume(pc < end && end <= size && size <= MAX_WITNESS);
+    __CPROVER_assume(pc < end && end <= size && size <= RS_MAX_WITNESS);
     uint8_t *bytes = malloc(size);
     assert(bytes);
     __CPROVER_havoc_object(bytes);
@@ -99,6 +99,7 @@ int main(void)
     workspace = malloc(ws);
     assert(workspace);
     machine = nondet_machine();
+    machine.deques = NULL;
     machine.w = workspace;
     work = machine.result.remaining;
     spent = machine.result.spent;

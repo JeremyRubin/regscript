@@ -19,6 +19,7 @@ int main(void)
     }
     Reader reader = {{program, end}, start};
     Machine m = nondet_machine();
+    m.deques = NULL;
     const unsigned width = PROOF_INLINE_WIDTH;
     const size_t workspace_size = nondet_size();
     __CPROVER_assume(workspace_size >= sizeof(RsWorkspace) + RS_REGISTERS * width);
