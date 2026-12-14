@@ -1,0 +1,326 @@
+{
+  "fixtures": {
+    "fips": {
+      "blocks": {
+        "sha256": 4299,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 4299,
+      "reserved_hash_work": 7929,
+      "reserved_normalized_ops": 4791
+    },
+    "compact-slh": {
+      "blocks": {
+        "sha256": 3659,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 3659,
+      "reserved_hash_work": 6869,
+      "reserved_normalized_ops": 4151
+    },
+    "ring": {
+      "blocks": {
+        "sha256": 773,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 773,
+      "reserved_hash_work": 1523,
+      "reserved_normalized_ops": 2368
+    },
+    "shrincs-stateful": {
+      "blocks": {
+        "sha256": 512,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 512,
+      "reserved_hash_work": 992,
+      "reserved_normalized_ops": 908
+    },
+    "shrincs-stateless": {
+      "blocks": {
+        "sha256": 2923,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 2923,
+      "reserved_hash_work": 5683,
+      "reserved_normalized_ops": 3437
+    },
+    "wct-cold": {
+      "blocks": {
+        "sha256": 1971,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1971,
+      "reserved_hash_work": 4962,
+      "reserved_normalized_ops": 5491
+    },
+    "wct-fast": {
+      "blocks": {
+        "sha256": 1034,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1034,
+      "reserved_hash_work": 2410,
+      "reserved_normalized_ops": 2830
+    },
+    "wct-radix64": {
+      "blocks": {
+        "sha256": 887,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 887,
+      "reserved_hash_work": 3669,
+      "reserved_normalized_ops": 3920
+    },
+    "wct": {
+      "blocks": {
+        "sha256": 1623,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1623,
+      "reserved_hash_work": 5723,
+      "reserved_normalized_ops": 5956
+    },
+    "wct5": {
+      "blocks": {
+        "sha256": 959,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 959,
+      "reserved_hash_work": 3409,
+      "reserved_normalized_ops": 3689
+    },
+    "wots-04": {
+      "blocks": {
+        "sha256": 251,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 251,
+      "reserved_hash_work": 491,
+      "reserved_normalized_ops": 587
+    },
+    "wots-05": {
+      "blocks": {
+        "sha256": 315,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 315,
+      "reserved_hash_work": 815,
+      "reserved_normalized_ops": 895
+    },
+    "wots-08": {
+      "blocks": {
+        "sha256": 2047,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 2047,
+      "reserved_hash_work": 4087,
+      "reserved_normalized_ops": 4138
+    },
+    "wots-0c": {
+      "blocks": {
+        "sha256": 156,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 156,
+      "reserved_hash_work": 491,
+      "reserved_normalized_ops": 587
+    },
+    "wots-0e": {
+      "blocks": {
+        "sha256": 253,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 253,
+      "reserved_hash_work": 1394,
+      "reserved_normalized_ops": 1463
+    },
+    "wots-27": {
+      "blocks": {
+        "sha256": 138,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 138,
+      "reserved_hash_work": 414,
+      "reserved_normalized_ops": 495
+    },
+    "wots-28": {
+      "blocks": {
+        "sha256": 141,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 141,
+      "reserved_hash_work": 429,
+      "reserved_normalized_ops": 513
+    },
+    "wots-29": {
+      "blocks": {
+        "sha256": 149,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 149,
+      "reserved_hash_work": 444,
+      "reserved_normalized_ops": 532
+    },
+    "yukon-fors": {
+      "blocks": {
+        "sha256": 1677,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1677,
+      "reserved_hash_work": 5933,
+      "reserved_normalized_ops": 6081
+    },
+    "yukon-graph": {
+      "blocks": {
+        "sha256": 1821,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1821,
+      "reserved_hash_work": 6221,
+      "reserved_normalized_ops": 7072
+    },
+    "stwo": {
+      "blocks": {
+        "sha256": 16278,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 16278,
+      "reserved_hash_work": 16278,
+      "reserved_normalized_ops": 400588
+    },
+    "stwo-plain_call": {
+      "blocks": {
+        "sha256": 16278,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 16278,
+      "reserved_hash_work": 16278,
+      "reserved_normalized_ops": 374529
+    },
+    "stwo-batch_diagnostic": {
+      "blocks": {
+        "sha256": 16278,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 16278,
+      "reserved_hash_work": 16278,
+      "reserved_normalized_ops": 627377
+    },
+    "finney": {
+      "blocks": {
+        "sha256": 1660,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1660,
+      "reserved_hash_work": 1660,
+      "reserved_normalized_ops": 135518
+    }
+  },
+  "controls": {
+    "SHA1-55": {
+      "blocks": {
+        "sha256": 0,
+        "sha1": 1,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 1,
+      "reserved_hash_work": 1,
+      "reserved_normalized_ops": 2
+    },
+    "SHA1-56": {
+      "blocks": {
+        "sha256": 0,
+        "sha1": 2,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 2,
+      "reserved_hash_work": 2,
+      "reserved_normalized_ops": 2
+    },
+    "RIPEMD160-55": {
+      "blocks": {
+        "sha256": 0,
+        "sha1": 0,
+        "ripemd160": 1
+      },
+      "observed_hash_work": 7,
+      "reserved_hash_work": 7,
+      "reserved_normalized_ops": 2
+    },
+    "RIPEMD160-56": {
+      "blocks": {
+        "sha256": 0,
+        "sha1": 0,
+        "ripemd160": 2
+      },
+      "observed_hash_work": 14,
+      "reserved_hash_work": 14,
+      "reserved_normalized_ops": 2
+    },
+    "HASH256-55": {
+      "blocks": {
+        "sha256": 2,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 2,
+      "reserved_hash_work": 2,
+      "reserved_normalized_ops": 2
+    },
+    "HASH256-56": {
+      "blocks": {
+        "sha256": 3,
+        "sha1": 0,
+        "ripemd160": 0
+      },
+      "observed_hash_work": 3,
+      "reserved_hash_work": 3,
+      "reserved_normalized_ops": 2
+    },
+    "HASH160-55": {
+      "blocks": {
+        "sha256": 1,
+        "sha1": 0,
+        "ripemd160": 1
+      },
+      "observed_hash_work": 8,
+      "reserved_hash_work": 8,
+      "reserved_normalized_ops": 2
+    },
+    "HASH160-56": {
+      "blocks": {
+        "sha256": 2,
+        "sha1": 0,
+        "ripemd160": 1
+      },
+      "observed_hash_work": 9,
+      "reserved_hash_work": 9,
+      "reserved_normalized_ops": 2
+    }
+  }
+}

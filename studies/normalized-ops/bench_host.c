@@ -93,3 +93,14 @@ bool study_scan_batch(Scan scan, RsSpan program, uint32_t expected, unsigned ite
     }
     return true;
 }
+
+typedef bool (*HashScan)(const uint8_t *, size_t, uint32_t *, uint32_t *);
+
+bool study_hash_scan_batch(HashScan scan, RsSpan program, uint32_t ops, uint32_t hashes, unsigned iterations)
+{
+    for (unsigned i = 0; i < iterations; ++i) {
+        uint32_t a, b;
+        if (!scan(program.data, program.len, &a, &b) || a != ops || b != hashes) return false;
+    }
+    return true;
+}

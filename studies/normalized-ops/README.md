@@ -103,6 +103,80 @@ as SHA-256 at the same normalized count. These measurements give a CPU
 calibration for the proposed unit. A worst-case end-to-end validation
 time across programs or machines remains unestablished.
 
+## One-pass digest reservation
+
+The native study can return two reservations in the same forward traversal
+of decoded bytecode. The first is the normalized operation count above.
+The second sums padded message blocks for the script's digest operations.
+Each SHA-256 or SHA-1 block counts as one and each RIPEMD-160 block as seven.
+Seven is an experimental integer weight based on the M4 measurements above.
+A 32-byte SHA-256 message scores one, a 520-byte SHA-1 scores nine, and a
+520-byte RIPEMD-160 scores 63. A two-stage hash pays for both padded
+messages. Each `CHAIN` round counts its full logical preimage, including
+prefix bytes the native backend can reuse. TapLeaf authentication, transaction
+sighashes and EC operations are outside the digest score. The score saturates
+at `UINT32_MAX`, which signals that the ceiling reached the reporting limit.
+
+The scanner tracks the maximum byte length of each of the 15 registers.
+A fixed read, constant, word operation or bank declaration often determines
+the input size at a later digest. An unknown branch takes the greater cost
+for each counter and merges register ceilings by taking their maxima.
+For a repeat, the scanner computes two estimates alongside one another.
+One starts with the incoming widths, the other allows the full 520 bytes.
+The first estimate applies on every visit if each register read before a
+definite write can finish the body within its incoming ceiling. Otherwise
+the scanner uses the general estimate. Both multiply the selected body
+cost by the encoded visit count. This checks nested loops without unrolling
+them or storing their instructions. [Width analysis](digest_bounds.inc)
+
+Each routine has a fixed-size summary. When every path performs one SHA-256
+of the same set of distinct, unmodified input registers, the summary
+records a 15-bit mask. For example, Stwo hashes two Merkle children in
+either order. Their order changes the digest but both orders have the same
+preimage length. The caller knows the children occupy two 32-byte bank
+slots, so it reserves exactly two padded blocks. Other routine shapes
+use their conservative body cost. The pass visits each batch record once
+and computes its callee cost from the summary. Scanner storage depends on
+the bank and routine directory limits and nesting depth. The experimental
+API takes resident decoded bytes. A production verifier could fold this
+calculation into its required structural scan. [Routine summaries](digest_recipe.inc)
+· [Native scanner](static_scan.c)
+
+| Signed input | Normalized reservation | Digest reservation | Observed digest units |
+|---|---:|---:|---:|
+| Stwo, batched | 400,588 | 16,278 | 16,278 |
+| Finney-384, fused 16-bit | 135,518 | 1,660 | 1,660 |
+| FIPS 205, unpadded | 4,791 | 7,929 | 4,299 |
+| Stateful SHRINCS | 908 | 992 | 512 |
+| WOTS-0e | 1,463 | 1,394 | 253 |
+
+All 24 signed fixtures fit both reservations, including three Stwo encodings
+with identical digest counts. Their script digests all used SHA-256. Eight
+additional native controls checked the other algorithms and two-stage hashes
+at the 55/56-byte padding boundary. The reference replay counted the digest
+algorithm and preimage length on each call and checked the release receipt.
+For FIPS the bound is 579 other blocks plus two per round for at most
+3,675 rounds. Its known checksum relation reduces this to at most 3,570
+rounds, or 7,719 total blocks. [Corpus](hash-corpus.json) ·
+[Replay](hash_corpus.py) · [FIPS checksum bound](../../slh-dsa-sha2-128s-script.md)
+
+On an Apple M4, both counters together took 0.68 µs per FIPS scan,
+335 µs for Finney and 264 µs for batched Stwo. The operation-only mode
+of the same build took 0.31, 178 and 249 µs respectively. These are
+medians of 12 warm batches in alternating order on resident program bytes.
+They exclude decompression and execution. [Timing driver](time_hash_scan.py)
+
+For a block rule the two reservations can be summed across inputs and
+limited independently. For scale, a hypothetical 4,000,000-unit digest
+budget admits at most 63,492 full 520-byte RIPEMD-160 calls. The M4 digest
+measurement projects 68 ms for that component at capacity. This projection
+excludes VM overhead and other block work. A single weighted score can price each arm
+before taking the branch maximum. Its coefficients and block ceiling still
+need calibration. A fuller CPU model also needs bounds for bytes moved by
+`TAKE` (age times the declared slot stride), batch argument copies and
+cursor resets, and decoding or traversing skipped code for signature-site
+numbering. Physical weight and the separate EC charge still apply.
+
 ## Reproduce
 
 From the repository root, build with the native interpreter's C compiler,
@@ -112,6 +186,9 @@ From the repository root, build with the native interpreter's C compiler,
 python3 -B studies/normalized-ops/build.py build/normalized-ops
 python3 -B studies/normalized-ops/check_candidate.py build/normalized-ops
 python3 -B studies/normalized-ops/corpus.py build/normalized-ops/candidate.so
+python3 -B studies/normalized-ops/test_digest_reserve.py build/normalized-ops/candidate.so
+python3 -B studies/normalized-ops/hash_corpus.py build/normalized-ops
+python3 -B studies/normalized-ops/time_hash_scan.py build/normalized-ops/candidate.so
 ```
 
 For Stwo, generate the release batch, plain-call and diagnostic proof
@@ -121,7 +198,9 @@ example output paths, run the comparison below. The Finney fixture can
 be rebuilt from the public test key. When available, passing
 `--finney-file build/unified-deque/blocks-fused.bin` uses the previously
 derived, hash-checked 16-bit fixture. Supply that option to the corpus
-command as well to include the Finney row.
+command as well to include the Finney row. The digest corpus accepts the
+same four fixture options. The scan timer accepts `--finney-file` and
+`--stwo-batch`.
 
 Pass `--reverse` to the native benchmark to repeat with the opposite fixture order.
 
