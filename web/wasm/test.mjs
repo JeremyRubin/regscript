@@ -19,14 +19,16 @@ const readFixture = async name => JSON.parse(await readFile(join(directory, name
 const examples = await readFixture("examples");
 
 const hashlock = await readFixture("hashlock");
-assert.ok(runner.run({program: assemble(hashlock.assembly), stream: hex(hashlock.streamHex)}).ok,
+assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
 
 const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
-  assert.deepEqual(assemble(fixture.assembly ?? disassemble(program)), program, name + " assembly round-trip");
+  const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
+  assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
+  assert.deepEqual(assemble(fixture.assembly ?? disassemble(program, leafVersion), leafVersion), program, name + " assembly round-trip");
   const stream = hex(fixture.streamHex);
   const execute = (updates = {}) => runner.run({program, stream, context: fixture.context, ...updates});
   const result = execute();
@@ -49,7 +51,7 @@ for (const {id: name} of signed) {
   const changedSequence = (fixture.context.sequence ^ 1) >>> 0;
   assert.equal(execute({context: {...fixture.context, sequence: changedSequence}}).ok, false, name + " sighash binds tx");
   if (name === "signed-key-hash-depth-zero") {
-    assert.equal(fixture.context.controlHex, "e9");
+    assert.equal(fixture.context.controlHex, "db");
     assert.equal(execute({stream: stream.slice(0, 32)}).ok, false, "the single leaf requires its signature");
   }
   if (name === "p521" || name === "secp256k1") {
@@ -73,13 +75,13 @@ for (const {id: name} of signed) {
 
 const scan = examples.filter(example => example.kind === "scan");
 for (const {id} of scan) {
-  const {programHex, streamHex, expectedState} = await readFixture(id);
+  const {programHex, streamHex, expectedState, leafVersion} = await readFixture(id);
   const program = hex(programHex);
   let source;
-  try { source = disassemble(program); }
+  try { source = disassemble(program, leafVersion); }
   catch { source = "RAW 0x" + programHex; }
-  assert.deepEqual(assemble(source), program, id + " assembly round-trip");
-  const input = {program, stream:hex(streamHex)};
+  assert.deepEqual(assemble(source, leafVersion), program, id + " assembly round-trip");
+  const input = {program, stream:hex(streamHex), leafVersion};
   const result = runner.run(input);
   const state = !result.ok ? "rejected" : result.successMarker ? "reserved" : "accepted";
   assert.equal(state, expectedState, id);
@@ -128,8 +130,33 @@ assert.ok(idleRoutine.ok);
 assert.equal(idleRoutine.dispatches, 0);
 assert.equal(idleRoutine.successMarker, false);
 
+// Replay the complete program in the draft through the default leaf entry.
+const wrapped = hex("0101020102b050b01511b03f00b01512b03f00b01513b03f00b180c1ff0102");
+const deque = {program: wrapped, stream: hex("")};
+const receipt = runner.run(deque);
+assert.ok(receipt.ok);
+assert.equal(receipt.dispatches, 11);
+assert.equal(receipt.spent, 21);
+assert.equal(receipt.successMarker, false);
+const after = runner.debug(deque, "end");
+assert.deepEqual(after.mainTop, ["03"]);
+assert.equal(after.registers[1], "02");
+assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program ended with unread witness bytes.");
+assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
+assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
+
+const batched = assemble("BANKS\nROUTINE\n  CONST r1 0x\nMAIN\n  BATCH 1 0x01 0x\n    INVOKE 0 0x78\n  END", 0xda);
+const batchInput = {program: batched, stream: hex("")};
+const batchReceipt = runner.run(batchInput);
+assert.ok(batchReceipt.ok);
+assert.equal(batchReceipt.dispatches, 5);
+assert.equal(batchReceipt.spent, 11);
+const secondCall = runner.debug(batchInput, 3);
+assert.equal(secondCall.ordinal, 1);
+assert.equal(secondCall.registers[0], "78");
+
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
-const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE");
+const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE", 0xe8);
 const leaf = tagged("TapLeaf", Uint8Array.of(0xe8, scopes.length), scopes);
 const sibling = Buffer.alloc(32);
 const scopesContext = {...delayed.context, controlHex: "e9" + sibling.toString("hex"),
@@ -186,7 +213,7 @@ const introspection = new Map();
 for (const {id} of examples.filter(example => example.kind === "introspection")) {
   const fixture = await readFixture(id);
   const input = {program: hex(fixture.programHex), stream: hex(fixture.streamHex), context: fixture.context};
-  assert.deepEqual(assemble(fixture.assembly), input.program, id + " published assembly");
+  assert.deepEqual(assemble(fixture.assembly, 0xda), input.program, id + " published assembly");
   const result = runner.run(input);
   assert.ok(result.ok && !result.successMarker, id);
   for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
@@ -234,7 +261,7 @@ for (const [i, sample] of delegation.scopeCases.entries())
   assert.equal(verifyDelegation(delegation, i).ok, sample.valid, sample.notation);
 
 function local(program, stream = "") {
-  return runner.run({program: hex(program), stream: hex(stream)});
+  return runner.run({program: hex(program), stream: hex(stream), leafVersion: 0xe8});
 }
 
 assert.equal(local("").ok, true);
@@ -283,7 +310,7 @@ const sighashes = [
 ];
 for (const [flag, digest] of sighashes) {
   const code = Uint8Array.of(0xb0, 0x1b, 0x10, 0xd0, flag, 0x01, 0x20, 0xc0, 0x01);
-  assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
+  assert.ok(runner.run({program: code, stream: hex(digest), leafVersion: 0xe8}).ok);
 }
 console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);
 console.log(`WASM matched ${introspection.size} transaction introspection spends and rejected the altered vault and counter spends.`);
@@ -292,7 +319,7 @@ console.log(`Delegation verified the signed transaction, ${mutations.size} mutat
 // Each step is a boundary in actual execution. Repeated loop body visits
 // have the same byte offset but distinct ordinals, stream positions and data.
 function debug(program, stream, step) {
-  return runner.debug({program: hex(program), stream: hex(stream)}, step);
+  return runner.debug({program: hex(program), stream: hex(stream), leafVersion: 0xe8}, step);
 }
 const loop = "5001020f01b01911b00000b01a";
 const start = debug(loop, "abcd", 0);

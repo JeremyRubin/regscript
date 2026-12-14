@@ -1,12 +1,12 @@
-/* The browser keeps its fully resident VM workspace and reuses a separate
- * bounded result tape for each routine verification. */
+/* The browser keeps its fully resident VM workspace and reuses one auxiliary arena
+ * for the active leaf (declared banks or the historical result tape). */
 #include "internal.h"
 #include <stdlib.h>
 
 _Alignas(max_align_t) static uint8_t workspace[sizeof(RsWorkspace)
     + (RS_REGISTERS + RS_STACK_LIMIT) * RS_VALUE_BYTES];
-_Alignas(max_align_t) static uint8_t tape[RS_MAX_WITNESS];
-static bool workspace_in_use, tape_in_use;
+_Alignas(max_align_t) static uint8_t arena[RS_MAX_WITNESS];
+static bool workspace_in_use, arena_in_use;
 
 void *malloc(size_t n)
 {
@@ -14,9 +14,9 @@ void *malloc(size_t n)
         workspace_in_use = true;
         return workspace;
     }
-    if (tape_in_use || n > sizeof(tape)) return NULL;
-    tape_in_use = true;
-    return tape;
+    if (arena_in_use || n > sizeof(arena)) return NULL;
+    arena_in_use = true;
+    return arena;
 }
 
 void *realloc(void *p, size_t n)
@@ -28,7 +28,7 @@ void *realloc(void *p, size_t n)
 void free(void *p)
 {
     if (p == workspace) workspace_in_use = false;
-    if (p == tape) tape_in_use = false;
+    if (p == arena) arena_in_use = false;
 }
 
 void *memmove(void *dst, const void *src, size_t n)

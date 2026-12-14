@@ -14,7 +14,7 @@ const drafts = new Map();
 let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
 let program = null, witness = null, sourceLineAt = null;
 let debugLine = null;
-const completion = attachCompletion(source, el("complete"), el("completion"));
+const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
 const inspector = createDebugger(showDebugLine);
 const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 
@@ -98,7 +98,7 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value)); }
+  try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceLineAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B encoded` : "Assembly error";
@@ -143,9 +143,13 @@ function edited({immediate = false} = {}) {
   else pendingEdit = setTimeout(validate, 100);
 }
 
+function exampleVersion(data) {
+  return data?.context ? parseInt(data.context.controlHex.slice(0, 2), 16) & 0xfe : data?.leafVersion ?? 0xda;
+}
+
 function runInput() {
   return {program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined,
-    leafVersion: fixture?.context ? parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe : 0xe8};
+    leafVersion: exampleVersion(fixture)};
 }
 
 function run() {
@@ -239,7 +243,7 @@ async function loadExample(id) {
       }
       const bytes = parseStream(data.programHex);
       let assembly;
-      try { assembly = data.assembly ?? disassemble(bytes); }
+      try { assembly = data.assembly ?? disassemble(bytes, exampleVersion(data)); }
       catch (error) {
         if (preset.kind !== "scan") throw error;
         assembly = `RAW 0x${data.programHex}`;

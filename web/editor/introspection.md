@@ -3,7 +3,7 @@
 A vault only works if the spending program can check where the money
 goes. The current RegScript draft gives the program a hash of the
 transaction. That is enough to build a working vault. The cost shows up in
-the witness. Triggering the vault and then withdrawing takes **1,107 bytes** across the two contract inputs. A proposed
+the witness. Triggering the vault and then withdrawing takes **1,113 bytes** across the two contract inputs. A proposed
 Tapscript design does the same job in **316 bytes**.
 
 ## What RegScript can do today
@@ -34,13 +34,13 @@ outside this comparison.
 
 | Vault design | Trigger | Delayed withdrawal | Recovery | Trigger + withdrawal total |
 | --- | ---: | ---: | ---: | ---: |
-| RegScript today (`SIGHASH DEFAULT`) | 529 + 246 = 775 | 184 + 148 = 332 | 181 + 148 = 329 | 713 + 394 = **1,107** |
+| RegScript today (`SIGHASH DEFAULT`) | 533 + 246 = 779 | 186 + 148 = 334 | 183 + 148 = 331 | 719 + 394 = **1,113** |
 | Tapscript with proposed `OP_VAULT` and CTV | 41 + 170 = 211 | 37 + 68 = 105 | 34 + 69 = 103 | 78 + 238 = **316** |
 | RegScript with `SIGHASH CTV` withdrawal | 451 + 246 = 697 | 40 + 37 = **77** | 181 + 148 = 329, same leaf | 491 + 283 = **774** |
 | RegScript with `ANYPREVOUTANYSCRIPT` withdrawal | 479 + 246 = 725 | 40 + 37 = 77 before the input-count check | 181 + 148 = 329, same leaf | 519 + 283 = 802 before the input-count check |
 
 The last two rows size redesigned triggers and hypothetical withdrawal
-modes. The triggers build the shorter leaf and still use `DEFAULT` to
+modes in the earlier flat encoding. The triggers build the shorter leaf and still use `DEFAULT` to
 check the pending output's amount and script. P2MR's shorter control
 block gives the CTV withdrawal a smaller total than Tapscript's.
 [Sizing details](introspection-notes.md#script-size-and-cost) ·
@@ -133,8 +133,8 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 
 ## Two ways to carry state
 
-- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 594 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
-- **State in a caboose.** RegScript reads the old counter through the parent TXID and writes the new counter to `OP_RETURN`. The example is 197 vB. The published 309 vB `OP_CAT` example uses a P2WSH state output and a Schnorr check to bind the transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
+- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 600 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
+- **State in a caboose.** RegScript reads the old counter through the parent TXID and writes the new counter to `OP_RETURN`. The example is 198 vB. The published 309 vB `OP_CAT` example uses a P2WSH state output and a Schnorr check to bind the transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 
 ## What OP_VAULT charges for the extra work
 

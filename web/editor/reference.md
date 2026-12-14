@@ -1,10 +1,12 @@
 # Register Script assembly
 
-A three-line hashlock is enough to learn the playground’s assembly.
+A three-instruction hashlock is enough to learn the playground’s assembly.
 The spender must supply the bytes `61 62 63` (“abc”) or another
 three-byte input with the same SHA-256 digest.
 
 ```text
+BANKS
+MAIN
 READ r0 3
 HASH r1 32 r0
 VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
@@ -14,7 +16,46 @@ Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a
 hash in a register would enforce nothing by itself. At normal exit the
-witness stream and both stacks must be empty.
+witness stream must be exhausted. The empty `BANKS` line reserves no slots.
+
+## Banks and shared code
+
+Declare each bank as `width:capacity` for fixed-width values or
+`varMax:capacity` for values up to the stated width. Banks are numbered
+from zero. A `ROUTINE` line introduces a shared body. `MAIN` starts the
+entry point. The assembler computes the size vector and body offsets.
+
+```text
+BANKS 1:2
+ROUTINE
+  WRITE 0 r0
+MAIN
+  MOVE r0 b1
+  CALL 0
+  MOVE r0 b2
+  CALL 0
+  MOVE r0 b3
+  CALL 0
+  POPFRONT r1 0
+  VERIFY_EQUAL r1 b2
+```
+
+The third write evicts `01`. Popping the oldest entry returns `02` and leaves
+`03` live at exit. `PUSH 0 r0` would instead fail when the bank is full.
+`POP r1 0` takes the newest entry, `BREAD r1 0 2` copies the third newest,
+and `COUNT r1 0` writes the live count as a word. Bank 0 supplies the
+ordinary stack instructions and bank 1 the alternate-stack instructions.
+The debugger shows the newest live entries from those banks.
+
+For repeated calls carrying different arguments, `BATCH last arities banks`
+begins a block of `INVOKE routine operands…` lines terminated by `END`.
+Both tables are hex byte strings. The first gives one arity per routine.
+The second names one bank per cursor. `0x` means an empty table.
+For example, `BATCH 1 0x01 0x00` runs two visits using one routine
+with a single argument and one cursor on bank 0. In its body,
+`INVOKE 0 c0+2` advances cursor 0 by two ages and copies the selected
+value into r0. `INVOKE 0 0xab` passes a literal. Cursors restart at age
+zero each visit.
 
 ## Operands
 
@@ -25,6 +66,8 @@ witness stream and both stacks must be empty.
 | `b0` through `b15` | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
+| `qN[0]` through `qN[5]` | Read a recent value directly from bank 0–7. |
+| `qN[i]`, `qN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
 | `pop:N` | In a segment list, consume the last N stack entries, oldest first. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |

@@ -29,13 +29,13 @@
           <li>
             <a href="playground.html?example=hybrid-wots">
               <span><strong>One-time Winternitz</strong><span>Use a fresh key for a compact spend.</span></span>
-              <span class="policy-size">580 B<small>witness</small></span>
+              <span class="policy-size">584 B<small>witness</small></span>
             </a>
           </li>
           <li>
             <a href="playground.html?example=hybrid-fips">
               <span><strong>Standard SLH-DSA</strong><span>Use a reusable key for wallet recovery or transaction replacement.</span></span>
-              <span class="policy-size">8,222 B<small>witness</small></span>
+              <span class="policy-size">8,226 B<small>witness</small></span>
             </a>
           </li>
         </ul>
@@ -48,7 +48,7 @@
     <section class="spend-section" aria-labelledby="spend-title">
       <div class="section-head"><h2 id="spend-title">Verification and migration</h2></div>
       <div class="numbers">
-        <div><div class="metric-name">Standard signature verifier</div><strong>199 <small>B</small></strong><p>The program verifies a 7,856-byte FIPS 205 signature over the transaction digest. Its 8,222-byte witness pays for the maximum verification work.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
+        <div><div class="metric-name">Standard signature verifier</div><strong>203 <small>B</small></strong><p>The program verifies a 7,856-byte FIPS 205 signature over the transaction digest. Its 8,226-byte witness pays for the maximum verification work.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
         <div><div class="metric-name">Migration batch example</div><strong>39<small>% less weight</small></strong><p>Deferring individual payouts makes the funding transaction for 800 legacy inputs lighter than a direct batch.</p><a class="text-link" href="posts/pq-migration-congestion-control.html">See the migration tradeoffs</a></div>
         <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>The previous ISA has a complete C-source proof at revision e93dc658. The current draft has word-encoding proofs and native conformance tests.</p><a class="text-link" href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a></div>
       </div>

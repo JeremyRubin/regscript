@@ -70,7 +70,7 @@ function readSnapshot(vm, memory) {
     mainTop: values(15, Math.min(3, mainDepth)), altTop: values(18, Math.min(3, altDepth))};
 }
 
-function debugBoundary(execute, read, target, witnessBytes, streamLength) {
+function debugBoundary(execute, read, target, witnessBytes, streamLength, deque) {
   const status = execute(target);
   let point = read();
   let state = "rejected", reason = reasons[status];
@@ -90,8 +90,8 @@ function debugBoundary(execute, read, target, witnessBytes, streamLength) {
   } else if (point.phase === "exit") {
     const pending = [];
     if (point.streamOffset !== streamLength) pending.push("unread witness bytes");
-    if (point.mainDepth) pending.push("values on the main stack");
-    if (point.altDepth) pending.push("values on the alternate stack");
+    if (!deque && point.mainDepth) pending.push("values on the main stack");
+    if (!deque && point.altDepth) pending.push("values on the alternate stack");
     if (pending.length) reason = "Program ended with " + pending.join(" and ") + ".";
   } else if (point.phase === "schedule") {
     reason = "The routine schedule failed at the highlighted token.";
@@ -116,7 +116,7 @@ export async function createRunner({wasmBytes} = {}) {
   const vm = instance.exports;
   memory = new Uint8Array(vm.memory.buffer);
 
-  function verify({program, stream, context, leafVersion = 0xe8}, step) {
+  function verify({program, stream, context, leafVersion = 0xda}, step) {
     if (!(program instanceof Uint8Array) || !(stream instanceof Uint8Array))
       throw new Error("Program and stream must be byte arrays.");
     const isSynthetic = context == null;
@@ -131,7 +131,7 @@ export async function createRunner({wasmBytes} = {}) {
     new DataView(amount.buffer).setBigUint64(0, BigInt(tx.inputAmount), true);
     const control = fromHex(tx.controlHex, "Control block");
     if (isSynthetic) {
-      if (leafVersion !== 0xe8 && leafVersion !== 0xf6) throw new Error("Unknown RegScript leaf version.");
+      if (![0xda, 0xe8, 0xf6].includes(leafVersion)) throw new Error("Unknown RegScript leaf version.");
       control[0] = leafVersion | 1;
     }
     const annex = fromHex(tx.annexHex ?? "", "Annex");
@@ -159,15 +159,15 @@ export async function createRunner({wasmBytes} = {}) {
       const target = step === "end" ? 0x7fffffff : step;
       if (!Number.isInteger(target) || target < 0 || target > 0x7fffffff)
         throw new Error("Debug step must be a nonnegative 31-bit integer or end.");
-      return debugBoundary(execute, () => readSnapshot(vm, memory), target, witnessBytes, stream.length);
+      return debugBoundary(execute, () => readSnapshot(vm, memory), target, witnessBytes, stream.length, control[0] === 0xdb);
     }
     const status = vm.play_run(version, lockTime, sequence, isSynthetic);
     const ok = status === 1;
     const counters = new DataView(vm.memory.buffer, vm.play_result(), 20);
     const [spent, remaining, dispatches, hashCalls, hashBlocks] =
       Array.from({length: 5}, (_, i) => ok ? counters.getUint32(i * 4, true) : 0);
-    // An ordinary nonempty program dispatches at least one instruction.
-    const successMarker = ok && control[0] === 0xe9 && program.length !== 0 && dispatches === 0;
+    // The older tape schedule can finish without entering an ordinary body.
+    const successMarker = ok && control[0] !== 0xf7 && !vm.play_normal_exit();
     return {ok, reason: reasons[status], spent, remaining, dispatches, hashCalls, hashBlocks,
             witnessBytes, successMarker};
   }

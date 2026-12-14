@@ -56,7 +56,7 @@ async function run() {
     // Wire template from RegScript.VM.hashlock, specialized to READ 32 / HASH 4.
     const program = Uint8Array.of(0, 32, 0x10, 4, 1, 0, 0xc0, 0xff, 4, ...bytes(expected));
     const witness = bytes(hex);
-    const result = vm.debug({program, stream: witness}, "end");
+    const result = vm.debug({program, stream: witness, leafVersion: 0xe8}, "end");
     display(result.state, describe(result, expected, witness.length));
   } catch (error) {
     if (current === revision)

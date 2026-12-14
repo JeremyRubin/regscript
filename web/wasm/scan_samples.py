@@ -2,7 +2,7 @@
 
 import re
 
-from sample_common import DEMO
+from sample_common import DEMO, DEQUE_LEAF_VERSION
 
 
 LABELS = (
@@ -33,5 +33,6 @@ def samples():
         state = ("rejected" if description.startswith("Fail") else
                  "accepted" if description.startswith("Succeed after execution") else "reserved")
         key = "scan-" + program.replace(" ", "")
-        yield key, dict(programHex=program.replace(" ", ""), streamHex="", expectedState=state,
+        yield key, dict(programHex="0000" + program.replace(" ", ""), leafVersion=DEQUE_LEAF_VERSION,
+                        streamHex="", expectedState=state,
                         label=label, description=description.replace("`", ""))
