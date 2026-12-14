@@ -114,7 +114,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
 
     <section class="proof-section" id="slh-message" aria-labelledby="slh-title">
       <h2 id="slh-title">Who chooses the message in an SLH-DSA spend?</h2>
-      <p>The 199-byte SLH-DSA-SHA2-128s program checks a signature using hashes and register operations. How can a wallet tell that it checks a signature on <em>this transaction</em>? Lean traces the signed message from the transaction into the hash calculation for every 32-byte key commitment.</p>
+      <p>This proof covers the 199-byte SLH-DSA-SHA2-128s program at revision <code>e93dc658</code>. How can a wallet tell that it checks a signature on <em>this transaction</em>? Lean traces the signed message from the transaction into the hash calculation for every 32-byte key commitment.</p>
       <ol class="proof-steps">
         <li><h3>The transaction supplies the message.</h3><p>Every accepted spend executes <code>SIGHASH r7 0</code> at byte 56. Register 7 receives the default 32-byte digest for the input, its authenticated leaf and its optional annex, at the initial signature site <code>0xffffffff</code>. Other sites and modes can return different digests without affecting this run.</p></li>
         <li><h3>The program hashes that message.</h3><p>The witness supplies a public seed, a committed header and the signature randomizer <code>R</code>. At byte 58, <code>r1</code> receives <code>SHA256(R || header || r7)</code>. At byte 64, <code>r8</code> receives the first 30 bytes of <code>SHA256(R || seed || r1 || 00000000)</code>. That value selects the leaves and tree used to verify the signature.</p></li>
