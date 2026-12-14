@@ -15,7 +15,7 @@ python3 demo/deque_signatures.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 203 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `register_stream.py --bip` | Compiles the committed 197 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 97-byte verifier on the 584-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
@@ -32,10 +32,10 @@ Pass one or more fixture names to select examples, such as
 | `ring` | The 597-byte RING verifier checks a 2,526-byte signature in a 3,164-byte witness. |
 | `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 927 and 6,051 bytes. |
 
-The unpadded FIPS example reports **203 program bytes, 8,226 witness
-bytes, 871 dispatched instructions and 5,979 work units**. Its input
-receives 33,560 units and finishes with 27,581. The example signed
-with a 6,689-byte annex uses 5,852 units on its 14,918-byte witness.
+The unpadded FIPS example reports **197 program bytes, 8,220 witness
+bytes, 871 dispatched instructions and 5,959 work units**. Its input
+receives 33,536 units and finishes with 27,577. The example signed
+with a 6,689-byte annex uses 5,944 units on its 14,912-byte witness.
 Both transactions use the same public key and declared bank of 35 endpoints.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 

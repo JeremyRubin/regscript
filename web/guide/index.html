@@ -54,17 +54,17 @@
           <p>How many bytes go on chain, and how much work falls to the signer? Start with the standard FIPS 205 signature. The other drafts explore what it takes to shorten a spend. Witness sizes include the program, a one-sibling control path, framing and all stream data.</p>
           <article id="standard-slh">
             <h3><a href="text/slh-dsa-sha2-128s-script.html">Standard SLH-DSA-SHA2-128s</a></h3>
-            <p>A 203-byte program verifies a standard signature on the input’s transaction digest using the FIPS 205 Pure interface and a fixed application context. It declares 35 slots for 16-byte hash-chain endpoints, rebuilds the signature’s hash trees and checks the resulting root against the public key. A wallet changes one 32-byte commitment to use a different key.</p>
+            <p>A 197-byte program verifies a standard signature on the input’s transaction digest using the FIPS 205 Pure interface and a fixed application context. It declares 35 slots for 16-byte hash-chain endpoints, rebuilds the signature’s hash trees and checks the resulting root against the public key. A wallet changes one 32-byte commitment to use a different key.</p>
             <div class="guide-example">
               <h4>Inside the signed FIPS witness</h4>
               <dl class="witness-sizes">
                 <div><dt>Witness stream</dt><dd>7,984 B</dd></div>
-                <div><dt>Program</dt><dd>203 B</dd></div>
+                <div><dt>Program</dt><dd>197 B</dd></div>
                 <div><dt>Control block</dt><dd>33 B</dd></div>
                 <div><dt>Framing</dt><dd>6 B</dd></div>
-                <div><dt>Total</dt><dd>8,226 B</dd></div>
+                <div><dt>Total</dt><dd>8,220 B</dd></div>
               </dl>
-              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 5,979 of its 33,560 work units.</p>
+              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 5,959 of its 33,536 work units.</p>
               <a href="../playground.html?example=fips">Run the verifier in the playground</a>
             </div>
           </article>
@@ -94,7 +94,7 @@
           <p>Restoring an old backup can leave a wallet unsure which keys it has used. Both policies give the coin a second spending path for exactly that case.</p>
           <article id="two-branch">
             <h3><a href="text/p2mr-hybrid-signatures.html">One-time spend with SLH-DSA recovery</a></h3>
-            <p>One leaf commits to a fresh Winternitz key for a 584-byte witness. The other commits to a reusable SLH-DSA key for an 8,226-byte witness. The second path lets the wallet replace a signed transaction or recover from a backup without having to sign again with a possibly used one-time key.</p>
+            <p>One leaf commits to a fresh Winternitz key for a 584-byte witness. The other commits to a reusable SLH-DSA key for an 8,220-byte witness. The second path lets the wallet replace a signed transaction or recover from a backup without having to sign again with a possibly used one-time key.</p>
           </article>
           <article id="shrincs">
             <h3><a href="text/shrincs-signatures.html">Two-path SHRINCS</a></h3>

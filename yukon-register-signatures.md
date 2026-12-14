@@ -43,14 +43,14 @@ compare those objectives under the same validation tariff.
 
 | Depth-one verifier | Program | Signature | Witness before annex | Minimum funded witness | VM work |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 203 B | 7,856 B | 8,226 B | 8,226 B | 5,979 on its unpadded vector |
+| Standard SLH-DSA-SHA2-128s | 197 B | 7,856 B | 8,220 B | 8,220 B | 5,959 on its unpadded vector |
 | Compact WCT, radix 128 | 223 B | **2,424 B** | 2,686 B | **2,686 B** | 2,610 |
 | Compact WCT, radix 64 | 223 B | 2,520 B | 2,782 B | 2,782 B | 1,934 |
 | Winternitz code trees (WCT5) | 232 B | 3,068 B | 3,355 B | 3,355 B | 2,480 |
 | Fixed-sum hypertree with FORS | 174 B | 4,320 B | 4,549 B | **4,549 B** | 3,074 |
 | Fixed-sum hypertree with guarded graph | 339 B | 3,120 B | 3,516 B | **3,516 B** | 5,004 |
 
-The standard row funds its upper bound of 7,702 units. For each of
+The standard row funds its upper bound of 7,684 units. For each of
 the fixed-sum templates, the table gives the cost of an accepting
 execution. The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.

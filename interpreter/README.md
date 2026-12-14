@@ -19,7 +19,7 @@ make -C interpreter check
 The first command builds the in-memory library `build/libregister_script.a`.
 The second compares the C interpreter with the Python reference on
 acceptance and all five result counters for successful spends, including
-the signed 203-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
+the signed 197-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
 success markers in unselected arms, aliased operands and stack-slot reuse
 at the 1,000-value limit. The C verifier also replays the earlier flat and result-tape profiles. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
 

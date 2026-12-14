@@ -87,7 +87,7 @@ standard-signature reconstruction.
 ### Signing, signature encoding and verification
 
 Use the transaction digest, Pure signing context, metadata fields
-and depth limits of the 203-byte base template. The register Script
+and depth limits of the 197-byte base template. The register Script
 draft specifies the leaf version, execution and work accounting.
 [Base template](slh-dsa-sha2-128s-script.md) · [Register Script](register-script.md)
 
@@ -117,7 +117,11 @@ program, control block and optional annex.
 
 ### Exact program
 
-Let `B` be the 199-byte instruction body of the standard template for `PK`, after its four-byte directory. The 243-byte program uses leaf version `0xda`. Using zero-based half-open byte ranges, serialize `01 10 23 00 || B[0:49] || B[54:117] || 50 05 4d ||
+Let `B` be the earlier 199-byte flat instruction body for `PK` produced by
+`stack_program(PK, indexed_digits=False)`. Its byte offsets are fixed for
+this directory template. [Body constructor](demo/register_fips205.py)
+
+The 243-byte program uses leaf version `0xda`. Using zero-based half-open byte ranges, serialize `01 10 23 00 || B[0:49] || B[54:117] || 50 05 4d ||
 B[120:197] || 1d 20 03 10 0a 0d 7d 11 0a 09 7f 0d cd ff 20 || D`.
 This removes the unused public-root slice, runs six lower hypertree
 layers, hashes the directory leaf with its computed index and child
@@ -181,8 +185,8 @@ format and makes no strong-unforgeability claim.
 
 The standard and directory templates now both fund every valid
 signature without an annex. The directory saves 416 signature bytes
-and adds 40 program bytes. Both streams have a three-byte length
-prefix, giving a net saving of **376 witness bytes per depth-one spend**.
+and adds 46 program bytes. Both streams have a three-byte length
+prefix, giving a net saving of **370 witness bytes per depth-one spend**.
 The earlier tariff rounded
 per selector and charged separately for handling each round. Funding
 every valid signature then took 11,620 and 10,102 witness bytes
@@ -246,8 +250,8 @@ witnesses to standard SLH-DSA verification remains open.
 | Depth-one spend | Standard scalar template | Directory template |
 | --- | ---: | ---: |
 | Signature on wire | 7,856 B | 7,440 B |
-| Program | 203 B | 243 B |
-| Witness funding all round counts, without annex | 8,226 B | 7,850 B |
+| Program | 197 B | 243 B |
+| Witness funding all round counts, without annex | 8,220 B | 7,850 B |
 
 For the directory template, let `R` count WOTS+ rounds in the six
 lower layers and `A` count chains with at least one round. The scalar

@@ -31,7 +31,7 @@ Verifying a hash-based signature requires many applications of the same
 small operation. A counted loop lets the output commit to that operation
 once. Registers can hold the public seed, current address and intermediate
 roots while the verifier consumes the signature in wire order. A standard
-SLH-DSA-SHA2-128s verifier occupies 203 bytes and reserves 560 bytes
+SLH-DSA-SHA2-128s verifier occupies 197 bytes and reserves 560 bytes
 for 35 chain tips. Ordinary
 transaction signatures, timelocks and hashlocks can share the same
 execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
@@ -104,7 +104,7 @@ A scalar source is a one-byte selector.
 An ordinal requires an active loop. Selector `10` returns the single
 byte `00` and selector `20` returns the empty string. Unlisted scalar
 selectors fail. Numeric positions interpret these selectors as described
-in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 203-byte SLH-DSA profile uses an explicit `SLICE`
+in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 197-byte SLH-DSA profile uses an explicit `SLICE`
 for its Winternitz digits.
 
 A **vector** is a count `q` from 0 to 64 followed by `q` selectors.
@@ -820,7 +820,7 @@ Wrapping addition and subtraction let a program perform arithmetic on
 machine words using the existing numeric instructions. A program that
 requires an exact signed sum must bound its operands or check for signed
 overflow. The full product lets a program propagate carries when
-multiplying multiword field elements. The standard 203-byte SLH-DSA
+multiplying multiword field elements. The standard 197-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -956,10 +956,10 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b1 13` | Succeed at the two-byte marker. The assigned `VERIFY` encoding uses destination zero. |
 | `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
 
-From the repository root, replay the 203-byte verifier with
+From the repository root, replay the 197-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,226-byte witness. Its 871 instructions spend 5,979 units and
-leave 27,581. The annex-funded example spends 5,852.
+uses an 8,220-byte witness. Its 871 instructions spend 5,959 units and
+leave 27,577. The annex-funded example spends 5,944.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated bank and routine cases](demo/test_register_deque.py)
 
@@ -974,9 +974,9 @@ without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 203 | 8,226 |
-| `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 206 | 8,229 |
-| `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 213 | 8,236 |
+| Standard SLH-DSA-SHA2-128s | 197 | 8,220 |
+| `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 200 | 8,223 |
+| `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 207 | 8,230 |
 | `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 246 | 864 |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
@@ -984,8 +984,8 @@ without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 Starting main with `b0 11 11` adds `TIMELOCK ABS_HEIGHT 1`.
 The first `11` selects the absolute height mode and the second selects
 the one-byte constant with value 1. The extra dispatch raises the
-maximum work for a valid signature to 7,703 units. The 8,229-byte witness funds
-33,572 units.
+maximum work for a valid signature to 7,685 units. The 8,223-byte witness funds
+33,548 units.
 
 The absolute-time example starts main with
 `b0 00 04 00 f1 53 65 b0 1c 00`. The first seven bytes load the
