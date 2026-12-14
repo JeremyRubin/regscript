@@ -22,6 +22,10 @@ The 5,866-byte stream plus the one-byte external transport selector projects to 
 
 ### Native verification time
 
+The [normalized-operation study](normalized-ops/README.md) measures both
+Stwo layouts under a proposed block cap and compares the time to check
+each proof with the operations reserved before execution.
+
 | Raw authenticated program | Median ms, first pass | Median ms, reversed RegScript order |
 | --- | ---: | ---: |
 | GSR macro | 28.66 | 26.92 |
