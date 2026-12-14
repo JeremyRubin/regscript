@@ -45,6 +45,18 @@ def summarize(lib, fixture):
                 spends_by_both=min(by_ops, by_weight))
 
 
+def signed_fixtures(stwo_batch, stwo_plain_call, stwo_diagnostic, finney_file):
+    yield fips_fixture()
+    for path in sorted((ROOT / "demo/vectors/deque").glob("*.json")):
+        yield application_fixture(path)
+    for variant, folder in (("batch", stwo_batch), ("plain_call", stwo_plain_call),
+                            ("batch_diagnostic", stwo_diagnostic)):
+        if folder:
+            yield stwo_fixture(folder, variant)
+    if finney_file:
+        yield finney_fixture(finney_file)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path, help="candidate.so produced by build.py")
@@ -57,14 +69,7 @@ def main():
         parser.error("run with assertions enabled")
     lib = CDLL(str(args.library.resolve()))
     check_runtime_age(lib)
-    cases = [fips_fixture()]
-    cases.extend(application_fixture(p) for p in sorted((ROOT / "demo/vectors/deque").glob("*.json")))
-    for variant, folder in (("batch", args.stwo_batch), ("plain_call", args.stwo_plain_call),
-                            ("batch_diagnostic", args.stwo_diagnostic)):
-        if folder:
-            cases.append(stwo_fixture(folder, variant))
-    if args.finney_file:
-        cases.append(finney_fixture(args.finney_file))
+    cases = signed_fixtures(args.stwo_batch, args.stwo_plain_call, args.stwo_diagnostic, args.finney_file)
     report = {f.name: summarize(lib, f) for f in cases}
     assert report["shrincs-stateful"]["observed"]["shifted_slots"] == 5
     print(json.dumps(dict(normalized_cap=LIMIT, reserved_block_overhead_wu=BLOCK_OVERHEAD_WU,
