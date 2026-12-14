@@ -118,6 +118,18 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "routine call"):
             run(deque_program([], policy_if(0x20, call_routine(0))))
 
+    def test_call_and_batch_combined_if_depth(self):
+        body = policy_if(0x20, policy_const(0, b""))
+        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
+            with self.subTest(invoke=invoke.hex()):
+                main = invoke
+                for _ in range(31):
+                    main = policy_if(0x11, main)
+                run(deque_program([], main, routines=[body]))
+                # The callee's second IF counts even inside its skipped arm.
+                with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
+                    run(deque_program([], main, routines=[policy_if(0x20, body)]))
+
     def test_batch_cursors_and_visits(self):
         # Both calls read r0 then r1. Each visit restarts cursor 0 at newest.
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
@@ -129,11 +141,12 @@ class RegisterDequeTest(unittest.TestCase):
         run(code, b"ab")
         with self.assertRaisesRegex(ScriptFailure, "out of range"):
             run(deque_program([(1, 2)], push + calls, routines=checks), b"a")
-        # Nullary routine 0 overwrites only r0. r1 observes the inner ordinal.
+    def test_batch_restores_outer_ordinal(self):
         get_ordinal = policy_op(P.MOVE, 1, 48)
         schedule = batch(2, [0], [], [(0, [])])
-        run(deque_program([], static_repeat(1, schedule) + verify(1, b"\x01"),
-                          routines=[get_ordinal]))
+        check_outer = emit(Op.READ, 0, 1) + emit(Op.VERIFY_EQUAL, 0, 0x30)
+        main = static_repeat(2, schedule + verify(1, b"\x01") + check_outer)
+        run(deque_program([], main, routines=[get_ordinal]), b"\x00\x01")
 
     def test_batch_single_instruction_index_and_work(self):
         schedule = batch(2, [1], [], [(0, [b"x"])])
