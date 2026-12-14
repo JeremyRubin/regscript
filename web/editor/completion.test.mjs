@@ -69,3 +69,14 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
   assert.equal(insertionKey({key:"Enter"}, 1, false), false);
   assert.equal(insertionKey({key:"Enter", metaKey:true}, 1, true), false);
 });
+
+test("deque completion follows the directory, section and inherited ordinal", () => {
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANKS", "RAW"]);
+  assert.deepEqual(words(context("brea¦")), []);
+  assert.deepEqual(words(context("BANKS 8:6 var32:2\nma¦")), ["MAIN"]);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\ncal¦")), []);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 q0[i¦")), ["q0[i]"]);
+  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 i\nMAIN\nCALL ¦")), ["0"]);
+  assert.deepEqual(words(context("BANKS 8:6 var32:2\nMAIN\nPUSH ¦")), ["0", "1"]);
+  assert.deepEqual(words(context("BANKS 8:6\nMAIN\nSLICE r0 bytes q¦")), []);
+});

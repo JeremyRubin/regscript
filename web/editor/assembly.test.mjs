@@ -113,3 +113,58 @@ test("scalar, current and saved signature sites round-trip", () => {
     assert.throws(() => decode("b01bfe"), /Truncated/);
     assert.throws(() => assemble("SIGSITE"), /Missing site/);
 });
+
+const deque = 0xda;
+
+test("declared bank operations, shared routine ordinal and fused selectors round-trip", () => {
+    const source = [
+        "BANKS 8:6 var32:3", "ROUTINE", "  MOVE r0 i", "  BREAD r4 0 2i+7",
+        "MAIN", "  PUSH 0 r1", "  WRITE 1 r0", "  BREAD r1 long:0 long:5",
+        "  BREAD r2 17 330", "  POP r2 0", "  POPFRONT r3 0", "  COUNT r4 0",
+        "  REPEAT 5", "    CALL 0", "    ADD r5 q0[i] q1[oldest+i]", "  END",
+        "  JOIN r1 q1[0] q0[5]", "  BREAD r0 1 r3"
+    ].join("\n");
+    const bytes = Buffer.from("020806a804030106b01530b440d7" +
+        "b160b051b1a000ff05b2a011ffca02b270b380b490" +
+        "500507b03f00b504464f61024845b041c3", "hex");
+    assert.equal(disassemble(bytes, deque), source);
+    const result = assembleWithMap(source, deque);
+    assert.deepEqual(Buffer.from(result.bytes), bytes);
+    assert.deepEqual([0, 6, 7, 8, 10, 11, 13, 14, 15, bytes.length-1].map(result.sourceLineAt),
+                     [1, 1, 1, 3, 3, 4, 4, 6, 6, 18]);
+    assert.throws(() => assemble("PUSH 0 r1"), /requires a deque leaf/);
+    assert.throws(() => assemble("MOVE r0 q0[0]"), /requires a deque leaf/);
+});
+
+test("deque directory, routine and selector diagnostics retain line and byte context", () => {
+    for (const [source, line] of [
+        ["MAIN", 1], ["BANKS 0:1\nMAIN", 1], ["BANKS var520:1000\nMAIN", 1],
+        ["BANKS\nROUTINE\nMAIN", 2], ["BANKS\nROUTINE\nSIGSITE here\nMAIN", 3],
+        ["BANKS\nROUTINE\nCALL 0\nMAIN", 3], ["BANKS\nMAIN\nCALL 0", 3],
+        ["BANKS\nIF r0\nEND\nMAIN", 2], ["BANKS\nMAIN\nROUTINE", 3],
+        ["BANKS\nMAIN\nSLICE r0 bits q0[0] 0 4 1", 3],
+        ["BANKS\nMAIN\nBREAD stack 0 0", 3], ["BANKS\nMAIN\nBREAD r0 0 i+4", 3],
+        ["BANKS\nMAIN\nMOVE r0 q8[0]", 3], ["BANKS\nMAIN\nMOVE r0 q0[6]", 3],
+        ["RAW 0x01\nMAIN", 2]
+    ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
+    for (const [hex, reason] of [
+        ["800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
+        ["000100", /Empty routine/], ["000101f0", /routine contains a SUCCESS/],
+        ["0000b03f00", /undeclared routine/], ["000103b03f0000", /Invalid CALL/],
+        ["000103b01bff", /SIGSITE is forbidden/], ["0000bf60", /named register/],
+        ["0000b014100500b040ff8000", /Nonminimal ULEB128/]
+    ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
+    assert.doesNotThrow(() => assemble("BANKS 520:1000\nMAIN", deque));
+    assert.doesNotThrow(() => assemble("BANKS var518:1000\nMAIN", deque));
+});
+
+test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", () => {
+    const malformed = "# invalid directory\nRAW 0x80";
+    const {bytes, sourceLineAt} = assembleWithMap(malformed, deque);
+    assert.deepEqual([...bytes], [128]);
+    assert.equal(sourceLineAt(0), 2);
+    const marker = Buffer.from("000103b01500b014110101f0ff", "hex");
+    const source = disassemble(marker, deque);
+    assert.match(source, /^BANKS\nROUTINE\n  MOVE r0 r0\nMAIN\n  RAW /);
+    assert.deepEqual(Buffer.from(assemble(source, deque)), marker);
+});
