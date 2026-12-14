@@ -99,6 +99,12 @@ throughput advantage.
 
 ## Finney-384
 
+The measurements below preserve the original arithmetic program. A
+subsequent matched compilation for bounded stacks and direct ring
+arithmetic found that fused ring operands cut verification time by
+7.5–8.8% on the four-root-block version, at a cost of four 4h bytes.
+[Recompiled Finney verification](finney-ring/README.md)
+
 The 16-bit verifier was signed for each candidate program. A second
 control ran the original stack semantics on each candidate's own signing
 digest and proof. All five modes used one native binary. Timing included

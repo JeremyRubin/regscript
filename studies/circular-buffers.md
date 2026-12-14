@@ -108,7 +108,14 @@ These are overlapping controls on the same signature schemes.
 
 ## Finney-384 arithmetic
 
-The 16-bit-window verifier makes 6,174 indexed main-stack reads, 7,938
+These measurements keep the original stack-oriented compiler. A later
+compiler targets rings directly and improves the bounded-stack compiler
+as a matching control. With individually checked roots grouped four at
+a time, the fused ring version takes 2,486 bytes under 4h versus 2,482
+for bounded stacks and verifies 7.5–8.8% faster on an Apple M4.
+[Direct compilation and timing](finney-ring/README.md)
+
+The original 16-bit-window verifier makes 6,174 indexed main-stack reads, 7,938
 top removals and 11,225 alternate-stack pops. One alternate value is
 needed after 10,996 newer alternate writes. Keeping that history in
 uniform 48-byte slots takes 527,856 bytes for that stack alone. Separating
@@ -139,10 +146,11 @@ when values expire. The release routine tape also provides constant-time
 lookups using end offsets. Copying a value still depends on its length,
 and hashing a group still processes its inputs. The measurements support
 using declared histories for Stwo, inferring flat histories when possible,
-and retaining bounded LIFO access for programs such as Finney.
+and retaining bounded LIFO access for stack-oriented programs.
 On the Apple M4, native release-proof verification including 4h is 5.8%
-slower with rings. Finney’s two bounded stacks also run faster than its
-six histories. Work-unit calibration is a separate experiment.
+slower with rings. On Finney, bounded stacks beat the six histories
+that consume an explicit routing stream. Direct ring arithmetic reverses
+that timing result. [Finney compiler comparison](finney-ring/README.md)
 [Native runtime measurements](circular-buffers-runtime.md) ·
 [Release result lookup](../interpreter/routines.inc)
 
