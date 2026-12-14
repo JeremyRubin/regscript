@@ -1,18 +1,98 @@
 /* Definitions share the caller's registers, banks and innermost ordinal.
  * Calls occur only in main. Callee frames start above the enclosing frames
  * and unwind only their own range. */
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, const WalkState *caller)
+static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops)
 {
-    if (def->repeats + caller->loops > MAX_REPEAT ||
-        def->conditionals + (caller->depth - caller->loops) > MAX_IF) return false;
+    if (def->repeats + loops > MAX_REPEAT ||
+        def->conditionals + (depth - loops) > MAX_IF) return false;
     WalkState s;
     start_walk(&s, def->body);
     s.definition = true;
-    s.depth = caller->depth;
-    s.loops = caller->loops;
-    while (s.depth > caller->depth || s.reader.pos < s.reader.bytes.len) {
+    s.depth = depth;
+    s.loops = loops;
+    while (s.depth > depth || s.reader.pos < s.reader.bytes.len) {
         if (walk_step(m, def->body, false, NULL, &s) != WALK_MORE) return false;
     }
+    return true;
+}
+
+/* Each operand names immutable program bytes or a previously written bank
+ * slot. Loading earlier arguments cannot change a later operand's value. */
+static bool batch_argument(Machine *m, Reader *r, RsSpan banks, unsigned reg, bool scan)
+{
+    uint8_t source;
+    uint32_t n;
+    if (!rs_byte(r, &source) || source > banks.len || !rs_uleb32(r, &n)) return false;
+    RsSpan value;
+    if (source == 0) {
+        if (n > RS_VALUE_BYTES || !rs_take(r, n, &value)) return false;
+    } else if (!scan) {
+        unsigned slot = source - 1;
+        int64_t delta = n >> 1;
+        if (n & 1) delta = -delta - 1;
+        int64_t age = m->deques->ages[slot] + delta;
+        if (age < 0 || !rs_deque_peek(m->deques, banks.data[slot], (uint64_t)age, &value)) return false;
+        /* A live slot is always within the 520,000-byte arena. */
+        m->deques->ages[slot] = (uint32_t)age;
+    }
+    return scan || (debit(m, 1 + units(value.len, 8)) && rs_write_value(m, reg, value));
+}
+
+static bool batch_visit(Machine *m, const WalkState *s, RsSpan arities, RsSpan banks,
+                        RsSpan payload, bool scan)
+{
+    Reader r = {payload, 0};
+    while (r.pos < payload.len) {
+        uint32_t id;
+#ifdef RS_STEP_DEBUG
+        if (!scan && rs_debug_before(m, false, payload.data + r.pos)) return false;
+#endif
+        if (!rs_uleb32(&r, &id) || id >= arities.len) return false;
+        if (!scan) {
+            if (!debit(m, 1)) return false;
+            ++m->result.dispatches;
+        }
+        for (unsigned i = 0; i < arities.data[id]; ++i)
+            if (!batch_argument(m, &r, banks, i, scan)) return false;
+        if (!scan && !call_deque_routine(m, &m->deques->routines[id], s->depth + 1, s->loops + 1))
+            return false;
+    }
+    return true;
+}
+
+static bool deque_batch(Machine *m, WalkState *s, bool scan)
+{
+    Deques *d = m->deques;
+    Reader *r = &s->reader;
+    uint32_t length, cursors;
+    uint8_t last;
+    RsSpan arities, banks, payload;
+    if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length ||
+        !rs_take(r, d->routine_count, &arities) || !rs_uleb32(r, &cursors) ||
+        cursors > UINT8_MAX || !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload))
+        return false;
+    if (scan) {
+        if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(*d->ages)) return false;
+        for (size_t i = 0; i < arities.len; ++i)
+            if (arities.data[i] > RS_REGISTERS) return false;
+        for (size_t i = 0; i < banks.len; ++i)
+            if (banks.data[i] >= d->count) return false;
+        if (cursors > d->max_cursors) d->max_cursors = cursors;
+        return batch_visit(m, s, arities, banks, payload, true);
+    }
+    if (!debit(m, units(arities.len + banks.len, 8))) return false;
+    bool in_loop = m->in_loop;
+    uint8_t ordinal = m->ordinal;
+    size_t cursor_bytes = sizeof(*d->ages) * cursors;
+    m->in_loop = true;
+    for (unsigned i = 0; i <= last; ++i) {
+        m->ordinal = (uint8_t)i;
+        if (!debit(m, units(cursor_bytes, 8))) return false;
+        if (cursors) memset(d->ages, 0, cursor_bytes);
+        if (!batch_visit(m, s, arities, banks, payload, false)) return false;
+    }
+    m->in_loop = in_loop;
+    m->ordinal = ordinal;
     return true;
 }
 
@@ -72,24 +152,27 @@ static bool deque_definitions(Machine *m, Reader *r, DequeRoutine defs[MAX_ROUTI
 static bool run_deque_program(Machine *m, RsSpan program)
 {
     Reader reader = {program, 0};
-    Deques d;
+    Deques d = {0};
     DequeRoutine defs[MAX_ROUTINES];
     m->deques = &d;
-    unsigned size;
     RsSpan main;
-    if (!deque_layout(m, &reader, &size) || !deque_definitions(m, &reader, defs) ||
+    if (!deque_layout(m, &reader, &d.bank_bytes) || !deque_definitions(m, &reader, defs) ||
         !rs_take(&reader, program.len - reader.pos, &main)) return false;
     Outcome status = walk(m, main, true, NULL);
     if (status != COMPLETE) return status == SUCCESS_MARKER;
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
     /* No slot is readable before a write. Allocation and release both
      * occur outside the bytecode walk, even on interpreter failure. */
-    d.arena = size ? malloc(size) : NULL;
-    if (size && !d.arena) {
+    size_t cursor_bytes = sizeof(*d.ages) * d.max_cursors;
+    size_t size = cursor_bytes + d.bank_bytes;
+    uint8_t *storage = size ? malloc(size) : NULL;
+    if (size && !storage) {
         m->w->error = RS_WORKSPACE_ALLOCATION;
         return false;
     }
+    d.ages = (uint32_t *)storage;
+    d.arena = storage ? storage + cursor_bytes : NULL;
     bool ok = walk(m, main, false, NULL) == COMPLETE && m->stream.pos == m->stream.bytes.len;
-    free(d.arena);
+    free(storage);
     return ok;
 }

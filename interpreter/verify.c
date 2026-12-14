@@ -184,7 +184,8 @@ typedef struct {
     bool definition;
 } WalkState;
 
-static bool call_deque_routine(Machine *m, const DequeRoutine *def, const WalkState *caller);
+static bool call_deque_routine(Machine *m, const DequeRoutine *def, unsigned depth, unsigned loops);
+static bool deque_batch(Machine *m, WalkState *s, bool scan);
 
 static bool scan_deque_op(Reader *r, unsigned kind)
 {
@@ -230,11 +231,14 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
+            if (kind == RS_DEQUE_BATCH)
+                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
+                    ? COMPLETE : INVALID;
             if (kind == RS_DEQUE_CALL) {
                 uint32_t id;
                 if (dst || s->definition || !rs_uleb32(r, &id) || id >= m->deques->routine_count)
                     return INVALID;
-                return scan || call_deque_routine(m, &m->deques->routines[id], s) ? COMPLETE : INVALID;
+                return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;
             }
             if (kind >= 0x40 && kind <= 0xa5) {
                 if (dst == RS_REGISTERS) return INVALID;

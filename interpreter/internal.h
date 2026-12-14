@@ -29,7 +29,7 @@ enum {
 };
 
 typedef struct { RsSpan bytes; size_t pos; } Reader;
-enum { RS_DEQUE_BANKS = 64, RS_DEQUE_BYTES = 520000, RS_DEQUE_CALL = 0x3f };
+enum { RS_DEQUE_BANKS = 64, RS_DEQUE_BYTES = 520000, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
 typedef struct {
     uint32_t offset, capacity, first, count;
     unsigned width, stride;
@@ -40,7 +40,8 @@ typedef struct {
 } DequeRoutine;
 typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
-    unsigned count, routine_count;
+    unsigned count, routine_count, bank_bytes, max_cursors;
+    uint32_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;
     /* TAKE can shift newer slots over the removed slot before returning it. */

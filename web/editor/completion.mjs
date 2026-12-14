@@ -61,6 +61,8 @@ const descriptions = {
   BANKS: "Declare bounded storage in bank ID order, using width:capacity or varWidth:capacity.",
   ROUTINE: "Begin the next shared instruction body. Its position gives its zero-based CALL ID.",
   MAIN: "Begin execution after all routine definitions.",
+  BATCH: "Repeat a list of routine calls. Each cursor tracks an age in its declared bank.",
+  INVOKE: "Load the listed literal or cursor arguments into registers and run the routine.",
   CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register, evicting the oldest entry if the bank is full.",
@@ -86,7 +88,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", declaration:"[width:capacity…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", declaration:"[width:capacity…]", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -113,7 +115,7 @@ function signature(name) {
 
 function blockContext(text) {
   const frames = [];
-  for (const match of text.matchAll(/^[^\S\n]*(REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
+  for (const match of text.matchAll(/^[^\S\n]*(BATCH|REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
     const keyword = match[1].toUpperCase();
     if (keyword === "END") frames.pop();
     else if (keyword === "ELSE") {
@@ -163,6 +165,9 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
     case "register": return "Choose a named register from r0 through r14.";
+    case "arityTable": return "Enter one hex byte per routine giving its argument count from 0 to 15.";
+    case "cursorTable": return "Enter one bank ID byte per cursor, starting with cursor c0.";
+    case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
     case "bank": return "Choose a declared bank by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
@@ -224,9 +229,11 @@ export function completionAt(text, caret, leafVersion) {
     if (!deque) return !dequeInstructions.includes(name);
     if (!directory) return name === "BANKS" || name === "RAW";
     if (name === "BANKS") return false;
+    if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";
+    if (name === "INVOKE") return false;
     if (name === "MAIN" || name === "ROUTINE") return !inMain && !frames.length;
     if (!inMain && !inRoutine) return false;
-    return !inRoutine || (name !== "CALL" && name !== "SIGSITE");
+    return !inRoutine || (name !== "CALL" && name !== "SIGSITE" && name !== "BATCH");
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
@@ -255,7 +262,7 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
-  const field = fields[arg] ?? (["vector", "declaration"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
+  const field = fields[arg] ?? (["vector", "declaration", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {

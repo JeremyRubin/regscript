@@ -40,7 +40,7 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, "BANKS", "ROUTINE", "MAIN", "CALL"];
+export const dequeInstructions = [...BANK_OPS, "BANKS", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "END", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -52,6 +52,8 @@ export function operandGrammar(name) {
     if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
     if (BANK_OPS.includes(name)) return ["register", "bank"];
     if (name === "CALL") return ["routine"];
+    if (name === "BATCH") return ["lastOrdinal", "arityTable", "cursorTable"];
+    if (name === "INVOKE") return ["routine", "argument"];
     if (name === "BANKS") return ["declaration"];
     const spec = NAMES.get(name);
     if (!spec) return [];
@@ -261,7 +263,36 @@ function assembleLines(lines, lineBytes, start = 0, end = lines.length, deque = 
         const frame = frames.at(-1);
         const out = frame.otherwise ?? frame.body;
         try {
-            if (name === "REPEAT" || name === "IF") {
+            if (name === "BATCH") {
+                if (!deque || deque.routine || loops === 4)
+                    invalid("BATCH requires main and an available REPEAT level.");
+                const last = integer(tokens.take("last ordinal"));
+                const arities = literal(tokens.take("arity table"), 255);
+                const banks = literal(tokens.take("cursor bank table"), 255);
+                tokens.end();
+                checkBatchTables(deque, arities, banks);
+                const payload = [], header = i;
+                let closed = false;
+                while (++i < end) {
+                    const line = lines[i].split("#", 1)[0].trim();
+                    if (!line) continue;
+                    const record = new Tokens(line.split(/[\s,]+/));
+                    const op = record.take("INVOKE or END").toUpperCase();
+                    if (op === "END") { record.end(); closed = true; break; }
+                    if (op !== "INVOKE") invalid("Expected INVOKE or END inside BATCH.");
+                    const start = payload.length;
+                    encodeInvocation(record, arities, banks.length, payload);
+                    record.end();
+                    if (lineBytes) lineBytes[i] = payload.length - start;
+                }
+                if (!closed) { i = header; invalid("BATCH is missing its END."); }
+                if (!payload.length) invalid("A BATCH needs at least one INVOKE.");
+                const bytes = [0xb0, 0x3e, last, ...uleb(payload.length), ...arities,
+                               ...uleb(banks.length), ...banks];
+                if (lineBytes) lineBytes[header] = bytes.length;
+                append(out, bytes);
+                append(out, payload);
+            } else if (name === "REPEAT" || name === "IF") {
                 let argument;
                 if (name === "REPEAT") {
                     argument = integer(tokens.take("last repeat ordinal"), 0, 255);
@@ -479,6 +510,11 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         }
         const operation = family === 11 ? reader.byte() : family;
         if (family === 11 && reader.deque) {
+            if (operation === 0x3e) {
+                if (dst || reader.deque.routine || loops === 4) reader.fail("Invalid BATCH context or header.");
+                decodeBatch(reader, lines, indent);
+                continue;
+            }
             if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa5)) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine));
                 continue;
@@ -627,7 +663,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
 }
 
 function assembleDeque(lines, lineBytes) {
-    let directory, headerLine, main;
+    let directory, headerLine, main, bankCount, bankBytes;
     const routines = [];
     let last;
     for (let i = 0; i < lines.length; ++i) {
@@ -645,16 +681,17 @@ function assembleDeque(lines, lineBytes) {
                 }
                 if (name.toUpperCase() !== "BANKS") invalid("Start a deque leaf with BANKS.");
                 if (args.length > 64) invalid("At most 64 banks can be declared.");
-                directory = uleb(args.length);
+                bankCount = args.length;
+                directory = uleb(bankCount);
                 headerLine = i;
-                let total = 0;
+                bankBytes = 0;
                 for (const arg of args) {
                     const match = /^(var)?(\d+):(\d+)$/i.exec(arg);
                     if (!match) invalid("Use width:capacity or varWidth:capacity.");
                     const width = integer(match[2], 1, 520);
                     const capacity = integer(match[3], 1, 520000);
-                    total += (width + (match[1] ? 2 : 0)) * capacity;
-                    if (total > 520000) invalid("Declared banks exceed 520,000 bytes.");
+                    bankBytes += (width + (match[1] ? 2 : 0)) * capacity;
+                    if (bankBytes > 520000) invalid("Declared banks exceed 520,000 bytes.");
                     directory.push(...uleb(width + (match[1] ? 520 : 0)), ...uleb(capacity));
                 }
             } else if (["MAIN", "ROUTINE"].includes(name.toUpperCase())) {
@@ -681,7 +718,7 @@ function assembleDeque(lines, lineBytes) {
     for (const section of [...routines, main]) {
         const routine = section !== main;
         const body = assembleLines(lines, lineBytes, section.start, section.end,
-            {routine, count: routines.length});
+            {routine, count: routines.length, bankCount, bankBytes});
         if (routine) {
             if (!body.length) throw new AssemblyError(section.start, "A routine body must be nonempty.");
             directory.push(...uleb(body.length));
@@ -732,7 +769,7 @@ function disassembleDeque(bytes) {
     lines.push("MAIN");
     const bodyLines = [];
     const start = reader.pos;
-    reader.deque = {routine: false, count};
+    reader.deque = {routine: false, count, bankCount: banks, bankBytes: total};
     try {
         decodeBlock(reader, bodyLines, 1, 0, 0);
     } catch (error) {
@@ -741,4 +778,66 @@ function disassembleDeque(bytes) {
         return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))} # SUCCESS at byte ${error.offset}`;
     }
     return lines.concat(bodyLines).join("\n");
+}
+
+function checkBatchTables(context, arities, cursors) {
+    if (arities.length !== context.count || arities.some(n => n > 15))
+        invalid("The BATCH needs an arity from 0 through 15 for each routine.");
+    if (cursors.length > 255 || cursors.some(bank => bank >= context.bankCount))
+        invalid("BATCH cursors must name declared banks.");
+    if (context.bankBytes + 4 * cursors.length > 520000)
+        invalid("Bank values and BATCH cursors exceed 520,000 bytes.");
+}
+
+function encodeInvocation(tokens, arities, cursors, payload) {
+    const id = integer(tokens.take("routine ID"), 0, 254);
+    if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
+    append(payload, uleb(id));
+    for (let i = 0; i < arities[id]; ++i) {
+        const arg = tokens.take("literal or cursor");
+        if (arg.toLowerCase().startsWith("0x")) {
+            const value = literal(arg, 520);
+            append(payload, [0, ...uleb(value.length), ...value]);
+        } else {
+            const match = /^c(\d+)(?:([+-])(\d+))?$/i.exec(arg);
+            if (!match) invalid("Use a literal or a cursor with a signed age delta, such as c0-1.");
+            const cursor = integer(match[1], 0, 254);
+            if (cursor >= cursors) invalid("INVOKE references an undeclared cursor.");
+            const negative = match[2] === "-";
+            const distance = integer(match[3] ?? "0", 0, negative ? 2147483648 : 2147483647);
+            const delta = distance && negative ? distance * 2 - 1 : distance * 2;
+            append(payload, [cursor + 1, ...uleb(delta)]);
+        }
+    }
+}
+
+function decodeBatch(reader, lines, indent) {
+    const last = reader.byte(), size = readUleb(reader);
+    const arities = reader.take(reader.deque.count);
+    const cursors = reader.take(readUleb(reader));
+    try {
+        checkBatchTables(reader.deque, arities, cursors);
+    } catch (error) { reader.fail(error.message); }
+    if (!size) reader.fail("Empty BATCH payload.");
+    const data = reader.child(size);
+    const pad = "  ".repeat(indent);
+    lines.push(`${pad}BATCH ${last} ${hex(arities)} ${hex(cursors)}`);
+    while (data.pos < data.end) {
+        const id = readUleb(data);
+        if (id >= arities.length) data.fail("INVOKE references an undeclared routine.");
+        const args = [];
+        for (let j = 0; j < arities[id]; ++j) {
+            const cursor = data.byte(), n = readUleb(data);
+            if (!cursor) {
+                if (n > 520) data.fail("INVOKE literal exceeds 520 bytes.");
+                args.push(hex(data.take(n)));
+            } else {
+                if (cursor > cursors.length) data.fail("INVOKE references an undeclared cursor.");
+                const delta = n % 2 ? "-" + (Math.floor(n / 2) + 1) : "+" + n / 2;
+                args.push(`c${cursor - 1}${n ? delta : ""}`);
+            }
+        }
+        lines.push(pad + "  " + ["INVOKE", id, ...args].join(" "));
+    }
+    lines.push(pad + "END");
 }

@@ -168,3 +168,27 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
     assert.match(source, /^BANKS\nROUTINE\n  MOVE r0 r0\nMAIN\n  RAW /);
     assert.deepEqual(Buffer.from(assemble(source, deque)), marker);
 });
+
+test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
+    const source = ["BANKS 8:4", "ROUTINE", "  PUSH 0 r0", "MAIN", "  BATCH 1 0x01 0x00",
+        "    INVOKE 0 0x0000000000000001", "    INVOKE 0 c0+2", "    INVOKE 0 c0-1",
+        "    INVOKE 0 c0", "  END"].join("\n");
+    const raw = Buffer.from("0108040102b060b03e0114010100" + "0000080000000000000001" +
+                            "000104000101000100", "hex");
+    const {bytes, sourceLineAt} = assembleWithMap(source, deque);
+    assert.deepEqual(Buffer.from(bytes), raw);
+    assert.equal(disassemble(raw, deque), source);
+    assert.deepEqual([5, 7, 13, 14, 24, 25, 28, 31].map(sourceLineAt), [3, 5, 5, 6, 6, 7, 8, 9]);
+    for (const delta of ["+2147483647", "-2147483648"]) {
+        const edge = source.replace("c0+2", "c0" + delta);
+        assert.equal(disassemble(assemble(edge, deque), deque), edge);
+    }
+    for (const [original, replacement] of [
+        ["BANKS 8:4", "BANKS 520:1000"], ["0x01 0x00", "0x10 0x00"],
+        ["0x01 0x00", "0x0101 0x00"], ["0x01 0x00", "0x01 0x01"],
+        ["INVOKE 0 c0-1", "INVOKE 0 c1"], ["INVOKE 0 c0", "INVOKE 1 c0"],
+        ["INVOKE 0 c0-1", "INVOKE 0 c0-2147483649"], ["  END", ""]
+    ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
+    assert.throws(() => disassemble(Buffer.from("000101f0", "hex"), deque), /routine/);
+    assert.throws(() => disassemble(Buffer.from("000102b016b03e00030100000080", "hex"), deque), /Truncated/);
+});

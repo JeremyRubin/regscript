@@ -4,7 +4,7 @@ import unittest
 from hashlib import sha256
 
 from fips205_spend import make_p2mr_transaction
-from register_deque import BankOp, bank_op, bank_source, call_routine, deque_program, uint
+from register_deque import BankOp, bank_op, bank_source, batch, call_routine, deque_program, uint
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
 from register_vm import (
@@ -117,6 +117,59 @@ class RegisterDequeTest(unittest.TestCase):
                 run(deque_program([], b"\xf0", routines=[policy_if(0x20, invalid)]))
         with self.assertRaisesRegex(ScriptFailure, "routine call"):
             run(deque_program([], policy_if(0x20, call_routine(0))))
+
+    def test_batch_cursors_and_visits(self):
+        # Both calls read r0 then r1. Each visit restarts cursor 0 at newest.
+        push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
+        checks = [verify(0, b"a") + verify(1, b"b"), verify(0, b"x")]
+        calls = batch(3, [2, 1], [0], [
+            (0, [(0, 1), (0, -1)]), (1, [b"x"]),
+        ])
+        code = deque_program([(1, 2)], static_repeat(2, push) + calls, routines=checks)
+        run(code, b"ab")
+        with self.assertRaisesRegex(ScriptFailure, "out of range"):
+            run(deque_program([(1, 2)], push + calls, routines=checks), b"a")
+        # Nullary routine 0 overwrites only r0. r1 observes the inner ordinal.
+        get_ordinal = policy_op(P.MOVE, 1, 48)
+        schedule = batch(2, [0], [], [(0, [])])
+        run(deque_program([], static_repeat(1, schedule) + verify(1, b"\x01"),
+                          routines=[get_ordinal]))
+
+    def test_batch_single_instruction_index_and_work(self):
+        schedule = batch(2, [1], [], [(0, [b"x"])])
+        body = policy_const(1, b"")
+        report = run(deque_program([], schedule, routines=[body]))
+        self.assertEqual((report.decoded_positions, report.budget_spent), (5, 11))
+        site = policy_op(P.SIGSITE, 0, 0xfe, 1) + verify(1, (1).to_bytes(4, "big"))
+        run(deque_program([], schedule + site, routines=[body]))
+
+    def test_batch_structural_validation_in_skipped_branches(self):
+        # Any malformed operand or undeclared cursor is rejected before execution.
+        for bad in ("b1 3e 00 01 00 00 00", "b0 3e 00 00 00 00",
+                    "b0 3e 00 01 10 00 00", "b0 3e 00 01 00 00 01",
+                    "b0 3e 00 01 00 01 01 00", "b0 3e 00 03 01 00 00 01 00",
+                    "b0 3e 00 04 01 00 00 00 80 00", "b0 3e 00 04 01 00 00 00 89 04"):
+            with self.subTest(bad=bad), self.assertRaises(ScriptFailure):
+                run(deque_program([(1, 1)], policy_if(0x20, bytes.fromhex(bad)),
+                                  routines=[policy_const(0, b"")]))
+        calls = batch(1, [0], [0], [(0, [])])
+        fits = deque_program([(1, 519996)], calls, routines=[policy_const(0, b"")])
+        run(fits)
+        with self.assertRaisesRegex(ScriptFailure, "cursors exceed arena"):
+            run(deque_program([(1, 519997)], policy_if(0x20, calls),
+                              routines=[policy_const(0, b"")]))
+        with self.assertRaisesRegex(ScriptFailure, "invalid batch position"):
+            run(deque_program([], b"\xf0", routines=[calls]))
+        nested = batch(1, [0], [], [(0, [])])
+        for _ in range(4):
+            nested = static_repeat(1, nested)
+        with self.assertRaisesRegex(ScriptFailure, "invalid batch position"):
+            run(deque_program([], nested, routines=[policy_const(0, b"")]))
+        deep = policy_const(0, b"")
+        for _ in range(4):
+            deep = static_repeat(1, deep)
+        with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
+            run(deque_program([], batch(1, [0], [], [(0, [])]), routines=[deep]))
 
     def test_signature_site_counts_main_only(self):
         code = deque_program([], call_routine(0) + policy_op(P.SIGSITE, 0, 0xfe, 1)

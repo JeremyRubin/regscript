@@ -8,6 +8,7 @@ from script_vm import ScriptFailure
 MAX_BANKS = 64
 ARENA_BYTES = 520_000
 MAX_WIDTH = 520
+BATCH = 0x3e
 CALL = 0x3f
 EXTENDED = 0xa0
 
@@ -79,6 +80,33 @@ def bank_source(bank, mode):
 
 def call_routine(number):
     return bytes([0xb0, CALL]) + uint(number)
+
+
+def batch(visits, arities, cursor_banks, records):
+    """Encode routine IDs and operands (literal bytes or (cursor index, signed delta))."""
+    arities, cursor_banks = bytes(arities), bytes(cursor_banks)
+    if (not 1 <= visits <= 256 or len(arities) > 255 or any(a > 15 for a in arities)
+            or len(cursor_banks) > 255 or any(b >= MAX_BANKS for b in cursor_banks)):
+        raise ValueError("invalid batch directory")
+    payload = bytearray()
+    for routine_id, operands in records:
+        if not 0 <= routine_id < len(arities) or len(operands) != arities[routine_id]:
+            raise ValueError("invalid batch call")
+        payload.extend(uint(routine_id))
+        for operand in operands:
+            if isinstance(operand, bytes):
+                if len(operand) > MAX_WIDTH:
+                    raise ValueError("oversize batch literal")
+                payload.extend(b"\0" + uint(len(operand)) + operand)
+            else:
+                cursor, delta = operand
+                if not 0 <= cursor < len(cursor_banks):
+                    raise ValueError("undefined batch cursor")
+                payload.extend(bytes((cursor + 1,)) + uint((delta << 1) ^ (delta >> 31)))
+    if not payload:
+        raise ValueError("empty batch payload")
+    return (bytes((0xb0, BATCH, visits - 1)) + uint(len(payload)) + arities
+            + uint(len(cursor_banks)) + cursor_banks + payload)
 
 
 class DequeBank:
