@@ -2,7 +2,7 @@
 
 The interpreter validates P2MR Register Script spends at depths 0 through 128. It
 implements the encoded success scan, all assigned instructions, stream and
-stack rules, curve selection, and the witness-funded work meter. The core
+declared-bank and routine rules, curve selection, and the witness-funded work meter. The core
 builds with the C standard library. Bitcoin transaction data and cryptographic
 primitives enter through a per-input `RsVerifier`.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
@@ -19,10 +19,9 @@ make -C interpreter check
 The first command builds the in-memory library `build/libregister_script.a`.
 The second compares the C interpreter with the Python reference on
 acceptance and all five result counters for successful spends, including
-the signed 199-byte FIPS verifier. It also checks malformed framing,
+the signed 203-byte FIPS verifier and earlier flat vector. It also checks malformed framing,
 success markers in unselected arms, aliased operands and stack-slot reuse
-at the 1,000-value limit. The historical research leaf versions run in
-Python only. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
+at the 1,000-value limit. The C verifier also replays the earlier flat and result-tape profiles. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
 
 To exercise the supplied cryptographic backends, install OpenSSL libcrypto,
 libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with native cryptography.
@@ -63,8 +62,8 @@ are the stream (including an empty one), program, control block and optional
 annex. The host parses canonical transaction serialization and selects the
 leaf version. The VM checks the witness shape, physical size, control
 header, path length and annex marker before calling the authenticator.
-The provisional control headers are `e9` for flat bytecode and `f7` for
-routines. With a one-byte control block, the authenticator checks the TapLeaf hash directly
+The provisional declared-bank control header is `db`. Historical flat
+and result-tape fixtures use `e9` and `f7` respectively. With a one-byte control block, the authenticator checks the TapLeaf hash directly
 against the output's root. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
 
 For example, a host using the bundled crypto providers can initialize its
@@ -124,7 +123,23 @@ their bytes match a registered curve.
 
 ## Memory bound
 
-`rs_workspace_create_memory(prealloc)` reserves all 15 registers and
+A declared-bank program may use at most **520,000 bytes** for its
+bank slots and batch cursors combined. A fixed-width slot costs its
+width, a variable-width slot costs two bytes plus its maximum width,
+and a cursor costs four bytes. The largest batch determines the cursor
+reserve. Bank descriptors, routine spans, the register workspace and
+bounded control frames are additional.
+
+With `rs_workspace_create_memory(1000)`, the interpreter reuses the
+520,000-byte resident stack reserve as the deque arena. After workspace
+creation, validating a declared-bank input requires **zero heap
+allocations in the core interpreter**. With `rs_workspace_create_memory(0)`
+the interpreter allocates the declared byte count once after the scan
+and releases it when the input ends. A smaller resident reserve also
+suffices when the full declaration fits. Both ends and indexed reads
+take a constant number of slot accesses.
+
+For the archived flat profile, `rs_workspace_create_memory(prealloc)` reserves all 15 registers and
 `prealloc` of the 1,000 cells shared by the main and alternate stacks.
 The reserve accepts 0 through 1,000. During a verification, pushes reuse
 freed cells first. A new peak above the reserve allocates a payload whose
@@ -133,7 +148,7 @@ those payloads and their pointer index after success or failure. At a
 reserve of 1,000, ordinary bytecode execution needs no further allocation. At
 zero, a program that uses only registers needs no stack-cell allocation.
 
-Routine leaves allocate an additional result tape bounded by the smaller
+Historical `f6` routine leaves allocate an additional result tape bounded by the smaller
 of 4,000,000 bytes and 16 times the serialized witness length. Every
 returned value occupies its payload size plus four bytes until the
 schedule discards the loop iteration or execution ends. The schedule

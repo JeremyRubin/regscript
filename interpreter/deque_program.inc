@@ -28,12 +28,16 @@ static bool batch_argument(Machine *m, Reader *r, RsSpan banks, unsigned reg, bo
         if (n > RS_VALUE_BYTES || !rs_take(r, n, &value)) return false;
     } else if (!scan) {
         unsigned slot = source - 1;
+        uint8_t *cursor = m->deques->ages + sizeof(uint32_t) * slot;
+        uint32_t previous;
+        memcpy(&previous, cursor, sizeof(previous));
         int64_t delta = n >> 1;
         if (n & 1) delta = -delta - 1;
-        int64_t age = m->deques->ages[slot] + delta;
+        int64_t age = previous + delta;
         if (age < 0 || !rs_deque_peek(m->deques, banks.data[slot], (uint64_t)age, &value)) return false;
         /* A live slot is always within the 520,000-byte arena. */
-        m->deques->ages[slot] = (uint32_t)age;
+        previous = (uint32_t)age;
+        memcpy(cursor, &previous, sizeof(previous));
     }
     return scan || (debit(m, 1 + units(value.len, 8)) && rs_write_value(m, reg, value));
 }
@@ -72,7 +76,7 @@ static bool deque_batch(Machine *m, WalkState *s, bool scan)
         cursors > UINT8_MAX || !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload))
         return false;
     if (scan) {
-        if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(*d->ages)) return false;
+        if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(uint32_t)) return false;
         for (size_t i = 0; i < arities.len; ++i)
             if (arities.data[i] > RS_REGISTERS) return false;
         for (size_t i = 0; i < banks.len; ++i)
@@ -83,7 +87,7 @@ static bool deque_batch(Machine *m, WalkState *s, bool scan)
     if (!debit(m, units(arities.len + banks.len, 8))) return false;
     bool in_loop = m->in_loop;
     uint8_t ordinal = m->ordinal;
-    size_t cursor_bytes = sizeof(*d->ages) * cursors;
+    size_t cursor_bytes = sizeof(uint32_t) * cursors;
     m->in_loop = true;
     for (unsigned i = 0; i <= last; ++i) {
         m->ordinal = (uint8_t)i;
@@ -161,18 +165,25 @@ static bool run_deque_program(Machine *m, RsSpan program)
     Outcome status = walk(m, main, true, NULL);
     if (status != COMPLETE) return status == SUCCESS_MARKER;
     memset(m->w->length, 0, RS_REGISTERS * sizeof(m->w->length[0]));
-    /* No slot is readable before a write. Allocation and release both
-     * occur outside the bytecode walk, even on interpreter failure. */
-    size_t cursor_bytes = sizeof(*d.ages) * d.max_cursors;
+    /* Banks replace the stacks for this entire leaf. Reuse the resident
+     * stack cells after the named registers whenever the arena fits. */
+    size_t cursor_bytes = sizeof(uint32_t) * d.max_cursors;
     size_t size = cursor_bytes + d.bank_bytes;
-    uint8_t *storage = size ? malloc(size) : NULL;
-    if (size && !storage) {
-        m->w->error = RS_WORKSPACE_ALLOCATION;
-        return false;
+    RsWorkspace *w = m->w;
+    size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
+    uint8_t *owned = NULL;
+    uint8_t *storage = w->payload + RS_REGISTERS * w->cell_width;
+    if (size > reserve) {
+        owned = malloc(size);
+        if (!owned) {
+            w->error = RS_WORKSPACE_ALLOCATION;
+            return false;
+        }
+        storage = owned;
     }
-    d.ages = (uint32_t *)storage;
-    d.arena = storage ? storage + cursor_bytes : NULL;
+    d.ages = storage;
+    d.arena = storage + cursor_bytes;
     bool ok = walk(m, main, false, NULL) == COMPLETE && m->stream.pos == m->stream.bytes.len;
-    free(storage);
+    free(owned);
     return ok;
 }

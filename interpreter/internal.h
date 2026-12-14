@@ -41,7 +41,7 @@ typedef struct {
 typedef struct {
     DequeBank banks[RS_DEQUE_BANKS];
     unsigned count, routine_count, bank_bytes, max_cursors;
-    uint32_t *ages;
+    uint8_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;
     /* TAKE can shift newer slots over the removed slot before returning it. */

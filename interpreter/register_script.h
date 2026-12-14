@@ -64,7 +64,8 @@ typedef enum {
  * Additional cells are allocated on demand and freed when rs_verify returns.
  * A full reserve covers ordinary VM execution. Routine schedules also
  * allocate a result tape of at most 4,000,000 bytes. Deque leaves
- * preallocate their declared bank arena of at most 520,000 bytes.
+ * reuse the reserved stack cells for their declared bank/cursor arena,
+ * or allocate the arena once if it exceeds the reserve (520,000 B max).
  * Returns NULL for invalid arguments or allocation failure. Allocate one
  * workspace per concurrent or nested verification. */
 RsWorkspace *rs_workspace_create_memory(size_t prealloc);
