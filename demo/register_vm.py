@@ -10,6 +10,7 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
+from register_deque import ARENA_BYTES, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -26,7 +27,8 @@ SCALAR_LEAF_VERSION = 0xE4
 MAP_LEAF_VERSION = 0xE6
 STACK_LEAF_VERSION = 0xE8
 ROUTINE_LEAF_VERSION = 0xF6
-REGISTER_LEAF_VERSIONS = (STACK_LEAF_VERSION, ROUTINE_LEAF_VERSION)
+DEQUE_LEAF_VERSION = 0xDA
+REGISTER_LEAF_VERSIONS = (STACK_LEAF_VERSION, ROUTINE_LEAF_VERSION, DEQUE_LEAF_VERSION)
 REGISTER_WORK_ALLOWANCE = 656
 REGISTER_WORK_PER_WITNESS_BYTE = 4
 MAX_IF_DEPTH = 32
@@ -235,9 +237,11 @@ class _Routine:
     start: int
     end: int
     repeat_depth: int = 0
+    if_depth: int = 0
 
 
-def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, routine=None):
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, routine=None,
+                  deque_routines=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
@@ -267,7 +271,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
             begin_index = layout.next_index if layout is not None else 0
             if routine is not None:
                 routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout, routine):
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, layout, routine, deque_routines):
                 return True
             if layout is not None:
                 body_count = layout.next_index - begin_index
@@ -276,6 +280,18 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
+            if deque_routines is not None and kind == CALL:
+                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_routines:
+                    raise ScriptFailure("invalid deque routine call")
+                continue
+            if deque_routines is not None and BankOp.READ <= kind <= EXTENDED + 5:
+                if header == 0xbf:
+                    raise ScriptFailure("deque operation requires a named register")
+                if kind >= EXTENDED:
+                    reader.byte()
+                if (kind >> 4 == 4 or kind == EXTENDED) and reader.byte() == 0xff:
+                    reader.routine_uint()
+                continue
             if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
                 return True
             if kind == PolicyOp.LOADCURVE:
@@ -295,8 +311,10 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 if if_depth >= MAX_IF_DEPTH:
                     raise ScriptFailure("conditional nesting limit exceeded")
                 reader.byte()  # Condition selector.
+                if routine is not None:
+                    routine.if_depth = max(routine.if_depth, if_depth + 1)
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout, routine):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, layout, routine, deque_routines):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -394,8 +412,6 @@ class _Machine:
                           and STACK_ITEMS_BASE <= selector < STACK_ITEMS_BASE + MAX_SEGMENTS)
             if from_stack:
                 take = selector - STACK_ITEMS_BASE + 1
-                if len(self.stack) < take:
-                    raise ScriptFailure("register stack underflow")
             else:
                 value = self.source(selector, iteration)
                 if isinstance(value, bytes):
@@ -410,11 +426,17 @@ class _Machine:
                 # Pay for each eight-segment group as soon as it is needed.
                 self.debit(_units(expanded, 8) - _units(len(parts), 8))
             if from_stack:
-                parts.extend(self.stack[-take:])
-                del self.stack[-take:]
+                parts.extend(self.remove_segments(take))
             else:
                 parts.extend(value)
         return parts
+
+    def remove_segments(self, count):
+        if len(self.stack) < count:
+            raise ScriptFailure("register stack underflow")
+        segments = self.stack[-count:]
+        del self.stack[-count:]
+        return segments
 
     def read_hash_widths(self, reader):
         if self.stack is not None:
@@ -561,9 +583,11 @@ class _Machine:
             if dst is not None and dst >= STACK_DEST:
                 raise ScriptFailure("invalid signature site destination")
             code = reader.data
-            self.debit(_units(len(code), 8))
+            main = self.main_start if self.context.leaf_version == DEQUE_LEAF_VERSION else 0
+            routines = len(self.routines) if self.context.leaf_version == DEQUE_LEAF_VERSION else None
+            self.debit(_units(len(code) - main, 8))
             layout = _InstructionLayout(position, ordinals)
-            if _scan_success(code, 0, len(code), layout=layout) or layout.result >= 0xffffffff:
+            if _scan_success(code, main, len(code), layout=layout, deque_routines=routines) or layout.result >= 0xffffffff:
                 raise ScriptFailure("instruction index is unavailable")
             if dst is not None:
                 self.write(dst, layout.result.to_bytes(4, "big"))
@@ -629,6 +653,13 @@ class _Machine:
                 result = self.auth.digest(r.byte())
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
+                if kind == CALL and self.context.leaf_version == DEQUE_LEAF_VERSION:
+                    routine = self.routines[r.routine_uint()]
+                    if (routine.repeat_depth + len(ordinals) > MAX_REPEAT_DEPTH
+                            or routine.if_depth + if_depth > MAX_IF_DEPTH):
+                        raise ScriptFailure("deque routine call exceeds nesting limit")
+                    self.run(code, routine.start, routine.end, ordinals, if_depth)
+                    continue
                 if kind == PolicyOp.IF:
                     if dst or if_depth >= MAX_IF_DEPTH:
                         raise ScriptFailure("invalid register conditional")
@@ -768,6 +799,150 @@ class _Machine:
             self.write(dst, result)
 
 
+class _DequeMachine(_Machine):
+    def execute(self, code):
+        reader = _Reader(code, 0, len(code))
+        count = reader.routine_uint()
+        if count > MAX_BANKS:
+            raise ScriptFailure("too many deque banks")
+        self.debit(count)
+        self.banks = []
+        used = 0
+        for _ in range(count):
+            width, capacity = reader.routine_uint(), reader.routine_uint()
+            variable = width > MAX_ITEM
+            if variable:
+                width -= MAX_ITEM
+            if not 1 <= width <= MAX_ITEM or not capacity:
+                raise ScriptFailure("invalid deque declaration")
+            used += (width + 2 * variable) * capacity
+            if used > ARENA_BYTES:
+                raise ScriptFailure("deque declarations exceed arena")
+            self.banks.append(DequeBank(width, capacity, variable=variable))
+
+        count = reader.routine_uint()
+        if count > 255:
+            raise ScriptFailure("too many deque routines")
+        self.debit(count)
+        sizes = [reader.routine_uint() for _ in range(count)]
+        self.routines = []
+        for size in sizes:
+            start, end = reader.span(size)
+            routine = _Routine(0, 0, start, end)
+            if not size or _scan_success(code, start, end, routine=routine, deque_routines=count):
+                raise ScriptFailure("invalid deque routine definition")
+            self.routines.append(routine)
+        self.main_start = reader.pos
+        if not _scan_success(code, self.main_start, len(code), deque_routines=count):
+            self.run(code, self.main_start, len(code))
+            self.finish()
+
+    def bank(self, number):
+        if number >= len(self.banks):
+            raise ScriptFailure("undeclared deque bank")
+        return self.banks[number]
+
+    def source(self, selector, iteration):
+        if not 0x40 <= selector < 0x80:
+            return super().source(selector, iteration)
+        number, mode = divmod(selector - 0x40, 8)
+        bank = self.bank(number)
+        if mode < 6:
+            age = mode
+        elif iteration is None:
+            raise ScriptFailure("indexed deque source outside repeat")
+        else:
+            age = iteration if mode == 6 else bank.count - 1 - iteration
+        value = bank.peek(age)
+        self.debit(_units(len(value), 8))
+        return value
+
+    def numeric_source(self, selector, iteration):
+        if 0x40 <= selector < 0x80:
+            value = self.source(selector, iteration)
+            if len(value) != 8:
+                raise ScriptFailure("expected an eight-byte word")
+            return value
+        return super().numeric_source(selector, iteration)
+
+    def age(self, reader, iteration):
+        mode = reader.byte()
+        if mode < 0x40:
+            return mode
+        if mode == 0xff:
+            return reader.routine_uint()
+        if 0xc0 <= mode < 0xcf:
+            return word_value(self.registers[mode - 0xc0])
+        if iteration is None:
+            raise ScriptFailure("indexed deque age outside repeat")
+        if mode < 0x80:
+            return mode - 0x40 + iteration
+        if mode < 0xc0:
+            return mode - 0x80 - iteration
+        if 0xd0 <= mode < 0xf0:
+            return mode - 0xd0 + 2 * iteration
+        raise ScriptFailure("invalid deque age")
+
+    def write(self, dst, result):
+        if dst == STACK_DEST:
+            self.bank(0).push(result)
+        else:
+            self.registers[dst] = result
+
+    def remove_segments(self, count):
+        bank = self.bank(0)
+        if count > bank.count:
+            raise ScriptFailure("deque group underflow")
+        values = [bank.peek(age) for age in reversed(range(count))]
+        bank.count -= count
+        return values
+
+    def policy_value(self, kind, dst, reader, iteration):
+        if BankOp.READ <= kind <= EXTENDED + 5:
+            if kind >= EXTENDED:
+                number = reader.byte()
+                kind = BankOp.READ + 16 * (kind - EXTENDED)
+            else:
+                number = kind & 15
+                kind &= 0xf0
+            bank = self.bank(number)
+            if kind == BankOp.COUNT:
+                return word(bank.count)
+            if kind in (BankOp.WRITE, BankOp.PUSH):
+                value = self.registers[dst]
+                self.debit(_units(len(value), 8))
+                bank.push(value, overwrite=kind == BankOp.WRITE)
+                return None
+            if kind == BankOp.READ:
+                value = bank.peek(self.age(reader, iteration))
+            else:
+                value = bank.pop(oldest=kind == BankOp.POPFRONT)
+            self.debit(_units(len(value), 8))
+            return value
+
+        if kind == PolicyOp.DEPTH:
+            return word(self.bank(0).count)
+        if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
+            bank = self.bank(0)
+            age = word_value(self.numeric_source(reader.byte(), iteration))
+            value = bank.peek(age)
+            self.debit(_units(len(value), 8))
+            if kind == PolicyOp.TAKE:
+                self.debit(age * _units(bank.stride, 8))
+                bank.remove(age)
+            return value
+        if kind == PolicyOp.TOALT:
+            value = self.raw(reader.byte(), iteration)
+            self.debit(_units(len(value), 8))
+            self.bank(1).push(value)
+            return None
+        if kind == PolicyOp.FROMALT:
+            value = self.bank(1).pop()
+            self.debit(_units(len(value), 8))
+            return value
+        return super().policy_value(kind, dst, reader, iteration)
+
+
 def _run_routines(vm, program, physical):
     reader = _Reader(program, 0, len(program))
     count = reader.routine_uint()
@@ -864,8 +1039,8 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     """Run the candidate rules. Archived interpreters require an explicit research replay."""
     c = control_block
     version = sighash_context.leaf_version
-    if version == ROUTINE_LEAF_VERSION and research:
-        raise ScriptFailure("routine programs require the current witness format")
+    if version in (ROUTINE_LEAF_VERSION, DEQUE_LEAF_VERSION) and research:
+        raise ScriptFailure("this leaf requires the current witness format")
     if version not in REGISTER_LEAF_VERSIONS and not (research and version in (
         LEAF_VERSION, STREAM_LEAF_VERSION, PAGE_PRICED_LEAF_VERSION, SCALAR_LEAF_VERSION, MAP_LEAF_VERSION,
     )):
@@ -888,8 +1063,11 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
     budget = physical + 50 if research else register_work_budget(physical)
     try:
-        machine = _Machine(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
-        if version == ROUTINE_LEAF_VERSION:
+        machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
+        machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
+        if version == DEQUE_LEAF_VERSION:
+            machine.execute(program)
+        elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()
         elif research or not _scan_success(program, 0, len(program)):
