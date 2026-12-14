@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from secrets import token_bytes
+import subprocess
 from threading import Lock
 
 from compare_fips205 import funding_annex
@@ -99,7 +100,7 @@ class CompactKey:
             for i, state in enumerate(self._secrets)
         ])
 
-    def sign_once(self, digest):
+    def sign_once(self, digest, *, nonce_search=None):
         if len(digest) != 32:
             raise ValueError("expected a 32-byte TapSighash")
         with self._lock:
@@ -108,11 +109,19 @@ class CompactKey:
             secrets = tuple(self._secrets)
             self._secrets.clear()
         target = target_sum(self.profile)
-        while True:
-            nonce = token_bytes(N)
+        if nonce_search is not None and self.profile == 14:
+            result = subprocess.run([nonce_search, "compact-14"], input=self.public_seed + digest,
+                                    stdout=subprocess.PIPE, check=True)
+            nonce = result.stdout
             digits = _digits(self.profile, self.public_seed, nonce, digest)
-            if sum(digits) == target:
-                break
+            if len(nonce) != N or sum(digits) != target:
+                raise ValueError("native randomizer search returned an invalid candidate")
+        else:
+            while True:
+                nonce = token_bytes(N)
+                digits = _digits(self.profile, self.public_seed, nonce, digest)
+                if sum(digits) == target:
+                    break
         return nonce + b"".join(
             _advance(self.profile, self.public_seed, i, state, 0, digit)
             for i, (state, digit) in enumerate(zip(secrets, digits))
