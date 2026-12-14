@@ -40,8 +40,8 @@ def slope_limbs():
     return static_repeat(LIMBS, _be_word(STACK_DEST, 6, 0, 8, indexed=True))
 
 
-def drop_limbs():
-    return static_repeat(LIMBS, policy_op(PolicyOp.TAKE, 14, byte(0)))
+def drop_limbs(dst=14):
+    return static_repeat(LIMBS, policy_op(PolicyOp.TAKE, dst, byte(0)))
 
 
 def _difference(positive, negative):
@@ -68,11 +68,12 @@ def _difference(positive, negative):
     ))
 
 
-def _corrections(square, linear):
+def _corrections(square, linear, *, save=None):
     """Push high column first the coefficients of cQ-RQ+R²-cR-L-borrow*mR."""
     quotient, constant, total, term, slope_digit = range(7, 12)
     borrow = 13
-    save = policy_op(PolicyOp.TOALT, 0, total)
+    if save is None:
+        save = policy_op(PolicyOp.TOALT, 0, total)
     top = _be_word(term, quotient, 0, 1)
     q = _be_word(term, quotient, 1, 4, indexed=True)
 
@@ -97,7 +98,7 @@ def _corrections(square, linear):
     ))
 
 
-def _product_words(square, limbs=LIMBS):
+def _product_words(square, limbs=LIMBS, *, registers=range(11)):
     """Push the full product as twice the input limb count, low word on top.
 
     Each row consumes and returns one accumulator word per limb. Its first
@@ -107,7 +108,7 @@ def _product_words(square, limbs=LIMBS):
     """
     if not 3 <= limbs <= 15:
         raise ValueError("row multiplier requires 3..15 limbs")
-    y, a, x, lo, hi, total, overflow, carry, sign, index, last_reg = range(11)
+    y, a, x, lo, hi, total, overflow, carry, sign, index, last_reg = registers
     last = 2 * limbs - 1
     init_last = _constant(last_reg, last) if last > 15 else b""
     last_source = last_reg if last > 15 else byte(last)
@@ -143,9 +144,9 @@ def _product_words(square, limbs=LIMBS):
     ))
 
 
-def _verify_columns():
+def _verify_columns(*, registers=range(8)):
     """Check the field identity from the twelve unsigned product words."""
-    word, low, high, scale, carry, bias, sign, total = range(8)
+    word, low, high, scale, carry, bias, sign, total = registers
 
     def check(digit):
         return b"".join((

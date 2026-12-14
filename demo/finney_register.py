@@ -131,12 +131,15 @@ def _less_than_order(src):
     return bytes(code)
 
 
-def _opening(root, bits, registers, width=WIDTH):
-    """Use the unsigned index in r6 to authenticate the coordinates read from the stream."""
+def _open_path(bits, registers, width=WIDTH):
+    """Use the unsigned index in r6 and leave the reconstructed root in r7."""
     return (b"".join(emit(Op.READ, reg, width) for reg in registers)
             + emit(Op.HASH, 7, 32, len(registers), *registers)
-            + emit(Op.PATH, 7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7)
-            + _verify_literal(7, root))
+            + emit(Op.PATH, 7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7))
+
+
+def _opening(root, bits, registers, width=WIDTH):
+    return _open_path(bits, registers, width) + _verify_literal(7, root)
 
 
 def challenge_program(public_x):
