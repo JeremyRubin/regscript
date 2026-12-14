@@ -1,0 +1,1243 @@
+{
+  "gsr_upstream": "a10f734e3df355d4db4c45fb9c42f25bc0b50c9c",
+  "gsr_macro_reference": "25e9c3d67e4e99d47406d2f9e215657fa7353718",
+  "stwo": {
+    "plain_call": {
+      "raw_weight": 449793,
+      "external_weight": 244187,
+      "program_bytes": 224506,
+      "stream_bytes": 18901,
+      "banks": [
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          32,
+          111
+        ],
+        [
+          32,
+          344
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          8,
+          692
+        ],
+        [
+          8,
+          1104
+        ],
+        [
+          529,
+          1
+        ],
+        [
+          521,
+          400
+        ],
+        [
+          521,
+          1
+        ],
+        [
+          528,
+          1
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          8,
+          320
+        ],
+        [
+          8,
+          193
+        ],
+        [
+          529,
+          2
+        ],
+        [
+          32,
+          46
+        ],
+        [
+          521,
+          53
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          593,
+          1
+        ],
+        [
+          602,
+          1
+        ],
+        [
+          521,
+          25
+        ]
+      ],
+      "peak_cursor_bytes": 0,
+      "declared_bytes": 36379,
+      "program_sha256": "0978f9f71718d0251fac0249e387800c5417347b3d379c6020c15a15e5cbd21e",
+      "stream_sha256": "eaf1cdb7d27dd9572f91bc0750f78874c7f32aebee52dbf629a12bac4aa114b5",
+      "proof_bytes": 224896,
+      "proof_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+      "work": 681284,
+      "external_budget": 975892,
+      "dispatches": 355805,
+      "hashes": 9491,
+      "sha256_blocks": 16278,
+      "transcript_sha256": "3fc62c1f540cf3eb3681e7c3943ab8adc905e2fb1fc8c4f9a0f179328a96af44",
+      "rejected": [
+        "commitment",
+        "inverse_hint",
+        "last_layer_poly",
+        "delegated_decommit_preprocessed_input_",
+        "grinding nonce 0",
+        "grinding nonce 1",
+        "last query opening",
+        "field word equals modulus",
+        "field word exceeds signed range",
+        "truncated stream",
+        "surplus stream byte",
+        "hybrid circuit commitment",
+        "final circuit commitment"
+      ]
+    },
+    "batch": {
+      "raw_weight": 332620,
+      "external_weight": 231152,
+      "program_bytes": 107333,
+      "stream_bytes": 5866,
+      "banks": [
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          32,
+          111
+        ],
+        [
+          32,
+          344
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          8,
+          692
+        ],
+        [
+          8,
+          1104
+        ],
+        [
+          529,
+          1
+        ],
+        [
+          521,
+          400
+        ],
+        [
+          521,
+          1
+        ],
+        [
+          528,
+          1
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          8,
+          320
+        ],
+        [
+          8,
+          193
+        ],
+        [
+          529,
+          2
+        ],
+        [
+          32,
+          46
+        ],
+        [
+          521,
+          53
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          593,
+          1
+        ],
+        [
+          602,
+          1
+        ],
+        [
+          521,
+          25
+        ]
+      ],
+      "peak_cursor_bytes": 72,
+      "declared_bytes": 36379,
+      "program_sha256": "b360aa152d99f1ca9f7a6a56bdee2211d7315180f35c7b31a3a5df31c77704b6",
+      "stream_sha256": "1fae43a9f99f1902109400cd58d0165a11460284b2da652143b9a04d4e775429",
+      "proof_bytes": 224896,
+      "proof_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+      "work": 707401,
+      "external_budget": 923752,
+      "dispatches": 311509,
+      "hashes": 9491,
+      "sha256_blocks": 16278,
+      "transcript_sha256": "3fc62c1f540cf3eb3681e7c3943ab8adc905e2fb1fc8c4f9a0f179328a96af44",
+      "rejected": [
+        "commitment",
+        "inverse_hint",
+        "last_layer_poly",
+        "delegated_decommit_preprocessed_input_",
+        "grinding nonce 0",
+        "grinding nonce 1",
+        "last query opening",
+        "field word equals modulus",
+        "field word exceeds signed range",
+        "truncated stream",
+        "surplus stream byte",
+        "hybrid circuit commitment",
+        "final circuit commitment"
+      ]
+    },
+    "batch_diagnostic": {
+      "raw_weight": 790768,
+      "external_weight": 486168,
+      "program_bytes": 565481,
+      "stream_bytes": 260880,
+      "banks": [
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          32,
+          1204
+        ],
+        [
+          32,
+          217
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          8,
+          326
+        ],
+        [
+          8,
+          1096
+        ],
+        [
+          529,
+          1
+        ],
+        [
+          521,
+          400
+        ],
+        [
+          521,
+          1
+        ],
+        [
+          528,
+          1
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          8,
+          240
+        ],
+        [
+          529,
+          2
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          538,
+          1
+        ],
+        [
+          8,
+          276
+        ],
+        [
+          32,
+          79
+        ],
+        [
+          521,
+          78
+        ],
+        [
+          64,
+          2
+        ],
+        [
+          593,
+          1
+        ],
+        [
+          68,
+          1
+        ],
+        [
+          602,
+          1
+        ],
+        [
+          72,
+          1
+        ],
+        [
+          611,
+          1
+        ],
+        [
+          76,
+          1
+        ],
+        [
+          524,
+          1
+        ],
+        [
+          588,
+          1
+        ],
+        [
+          521,
+          1
+        ]
+      ],
+      "peak_cursor_bytes": 108,
+      "declared_bytes": 65855,
+      "program_sha256": "8e96ea0b868050532a55765397a75684a3bf486a1b4a2aaf5c853b6891e72e23",
+      "stream_sha256": "8571017953105086e85889890a60e820770e2c088879e0833f124d9a5c1890d2",
+      "proof_bytes": 224896,
+      "proof_sha256": "ef538d521bf5070b9a3286cf39565b42049e0bf3337b8403e9d2ba4413fdcb55",
+      "work": 1385321,
+      "external_budget": 1943816,
+      "dispatches": 460509,
+      "hashes": 9491,
+      "sha256_blocks": 16278,
+      "transcript_sha256": "3fc62c1f540cf3eb3681e7c3943ab8adc905e2fb1fc8c4f9a0f179328a96af44",
+      "rejected": [
+        "commitment",
+        "inverse_hint",
+        "last_layer_poly",
+        "delegated_decommit_preprocessed_input_",
+        "grinding nonce 0",
+        "grinding nonce 1",
+        "last query opening",
+        "field word equals modulus",
+        "field word exceeds signed range",
+        "truncated stream",
+        "surplus stream byte",
+        "hybrid circuit commitment",
+        "final circuit commitment"
+      ],
+      "assertions": 31605
+    }
+  },
+  "archived_history_encoding_ablation": {
+    "explicit_bank_absolute_age": 16332,
+    "explicit_bank_predicted_age": 5663,
+    "schema_bank_predicted_age": 5579,
+    "schema_bank_fixed_or_predicted_age": 5456
+  },
+  "stwo_native": {
+    "timed_input": "decoded",
+    "wall_time_ms": [
+      {
+        "sha256": "arm_shani(1way;2way)",
+        "batches": 9,
+        "iterations_per_batch": 16,
+        "gsr": {
+          "median_ms": 28.655,
+          "min_ms": 27.27,
+          "max_ms": 41.753,
+          "work": 1327381156,
+          "batch_ms": [
+            34.075,
+            41.753,
+            27.992,
+            39.802,
+            32.816,
+            27.727,
+            28.655,
+            27.451,
+            27.27
+          ]
+        },
+        "tape": {
+          "median_ms": 10.922,
+          "min_ms": 10.109,
+          "max_ms": 20.247,
+          "work": 594720,
+          "batch_ms": [
+            18.365,
+            11.168,
+            10.237,
+            12.002,
+            10.822,
+            10.152,
+            20.247,
+            10.109,
+            10.922
+          ]
+        },
+        "plain": {
+          "median_ms": 14.626,
+          "min_ms": 12.523,
+          "max_ms": 28.716,
+          "work": 681284,
+          "batch_ms": [
+            28.716,
+            19.334,
+            14.889,
+            14.626,
+            12.891,
+            12.523,
+            12.59,
+            12.573,
+            15.565
+          ]
+        },
+        "batch": {
+          "median_ms": 12.048,
+          "min_ms": 11.483,
+          "max_ms": 20.545,
+          "work": 707401,
+          "batch_ms": [
+            18.28,
+            20.545,
+            11.563,
+            11.663,
+            11.912,
+            11.483,
+            12.472,
+            12.048,
+            13.673
+          ]
+        }
+      },
+      {
+        "sha256": "arm_shani(1way;2way)",
+        "batches": 9,
+        "iterations_per_batch": 16,
+        "gsr": {
+          "median_ms": 26.923,
+          "min_ms": 24.015,
+          "max_ms": 34.577,
+          "work": 1327381156,
+          "batch_ms": [
+            34.577,
+            26.566,
+            30.592,
+            30.266,
+            31.957,
+            26.591,
+            26.307,
+            26.923,
+            24.015
+          ]
+        },
+        "batch": {
+          "median_ms": 11.477,
+          "min_ms": 11.169,
+          "max_ms": 19.245,
+          "work": 707401,
+          "batch_ms": [
+            11.477,
+            14.316,
+            11.331,
+            11.78,
+            11.239,
+            11.264,
+            12.693,
+            11.169,
+            19.245
+          ]
+        },
+        "plain": {
+          "median_ms": 13.402,
+          "min_ms": 12.367,
+          "max_ms": 16.999,
+          "work": 681284,
+          "batch_ms": [
+            15.113,
+            15.02,
+            13.52,
+            13.402,
+            12.367,
+            12.738,
+            12.381,
+            12.515,
+            16.999
+          ]
+        },
+        "tape": {
+          "median_ms": 10.889,
+          "min_ms": 9.758,
+          "max_ms": 16.698,
+          "work": 594720,
+          "batch_ms": [
+            16.698,
+            12.67,
+            11.294,
+            9.974,
+            9.758,
+            10.288,
+            10.889,
+            9.863,
+            13.339
+          ]
+        }
+      }
+    ]
+  },
+  "finney": {
+    "8": [
+      {
+        "roots": "individual",
+        "layout": "stacks",
+        "raw_bytes": 160390,
+        "stream_bytes": 4166,
+        "declared_bytes": 2142,
+        "dispatches": 288170,
+        "work": 485216,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267552,
+        "program_sha256": "12a439f6d9553535a2fe79561c3b6500b6b5de04d46b6d706c5f7f6f104f5d29"
+      },
+      {
+        "roots": "individual",
+        "layout": "rings",
+        "raw_bytes": 175139,
+        "stream_bytes": 4176,
+        "declared_bytes": 488,
+        "dispatches": 279149,
+        "work": 470960,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267592,
+        "program_sha256": "ea65ef8bda7d3eec28c8952018128e483872bd3645527e48b3b510bb6e54c9cb"
+      },
+      {
+        "roots": "individual",
+        "layout": "fused",
+        "raw_bytes": 172520,
+        "stream_bytes": 4172,
+        "declared_bytes": 488,
+        "dispatches": 265181,
+        "work": 456701,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267576,
+        "program_sha256": "225a512de406e722b8ee22af8d6597978b5166d13b8c2c8eaf194ce213e2a4ea"
+      },
+      {
+        "roots": "blocks",
+        "layout": "stacks",
+        "raw_bytes": 161331,
+        "stream_bytes": 4064,
+        "declared_bytes": 4112,
+        "dispatches": 288484,
+        "work": 488626,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267144,
+        "program_sha256": "f677fdb54f97ac4fa113d76d2694311afb12d5e9951874c652f5e94f2c880afd"
+      },
+      {
+        "roots": "blocks",
+        "layout": "rings",
+        "raw_bytes": 176079,
+        "stream_bytes": 4077,
+        "declared_bytes": 584,
+        "dispatches": 279462,
+        "work": 474358,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267196,
+        "program_sha256": "b1cce2bad22e0667679cbc77661f0b7d4f61b5543d54a76e003bd32a19ba4241"
+      },
+      {
+        "roots": "blocks",
+        "layout": "fused",
+        "raw_bytes": 173460,
+        "stream_bytes": 4074,
+        "declared_bytes": 584,
+        "dispatches": 265494,
+        "work": 460099,
+        "hash_calls": 875,
+        "sha256_blocks": 1756,
+        "compact_budget": 267184,
+        "program_sha256": "eb978cc4b4fb39b61d69978b84b6f453d1bd9e4bda7916164d9474f2be1c53c3"
+      },
+      {
+        "roots": "folded",
+        "layout": "stacks",
+        "raw_bytes": 158033,
+        "stream_bytes": 865,
+        "declared_bytes": 4112,
+        "dispatches": 288366,
+        "work": 487839,
+        "hash_calls": 971,
+        "sha256_blocks": 1947,
+        "compact_budget": 254348,
+        "program_sha256": "332adf76142c1e479c4fdbad041f12e390d01ef0470bb2dbe1d241114a3b83db"
+      },
+      {
+        "roots": "folded",
+        "layout": "rings",
+        "raw_bytes": 172781,
+        "stream_bytes": 880,
+        "declared_bytes": 584,
+        "dispatches": 279344,
+        "work": 473571,
+        "hash_calls": 971,
+        "sha256_blocks": 1947,
+        "compact_budget": 254408,
+        "program_sha256": "8e387ca71e72a28012942abc0e7e9e96563bf8c8b44666a6399aaceca0b587b9"
+      },
+      {
+        "roots": "folded",
+        "layout": "fused",
+        "raw_bytes": 170162,
+        "stream_bytes": 875,
+        "declared_bytes": 584,
+        "dispatches": 265376,
+        "work": 459312,
+        "hash_calls": 971,
+        "sha256_blocks": 1947,
+        "compact_budget": 254388,
+        "program_sha256": "36b13a64f7ca81408b64c728f85b3d7e1fd3f810cd350d3ddc23c97f323fbc29"
+      }
+    ],
+    "16": [
+      {
+        "roots": "individual",
+        "layout": "stacks",
+        "raw_bytes": 81286,
+        "stream_bytes": 2514,
+        "declared_bytes": 2142,
+        "dispatches": 145610,
+        "work": 246416,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186640,
+        "program_sha256": "3088e1fd952b896d79b9f11543917a13bb87188dff8177f7503be39769fee6f4"
+      },
+      {
+        "roots": "individual",
+        "layout": "rings",
+        "raw_bytes": 88739,
+        "stream_bytes": 2524,
+        "declared_bytes": 488,
+        "dispatches": 141053,
+        "work": 239216,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186680,
+        "program_sha256": "472be685adead60da9c0ddec2a1717252821f1e2bcf743b1b295569715d8a979"
+      },
+      {
+        "roots": "individual",
+        "layout": "fused",
+        "raw_bytes": 87416,
+        "stream_bytes": 2522,
+        "declared_bytes": 488,
+        "dispatches": 133997,
+        "work": 232013,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186672,
+        "program_sha256": "2df9a446f64b652e8bf2e3e158e3f18b57e6501404d3bd9994c8caf7df47992e"
+      },
+      {
+        "roots": "blocks",
+        "layout": "stacks",
+        "raw_bytes": 81759,
+        "stream_bytes": 2484,
+        "declared_bytes": 4112,
+        "dispatches": 145768,
+        "work": 248134,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186520,
+        "program_sha256": "432c239546c6816f2a575d10504a7a2c996a66c74ab5223c9ca30635f3dde35a"
+      },
+      {
+        "roots": "blocks",
+        "layout": "rings",
+        "raw_bytes": 89211,
+        "stream_bytes": 2494,
+        "declared_bytes": 584,
+        "dispatches": 141210,
+        "work": 240922,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186560,
+        "program_sha256": "3823c3d998b9f4b1ec809d1cbf8e88b8852dd3abe616a197fa7a84e3b3073f2f"
+      },
+      {
+        "roots": "blocks",
+        "layout": "fused",
+        "raw_bytes": 87888,
+        "stream_bytes": 2488,
+        "declared_bytes": 584,
+        "dispatches": 134154,
+        "work": 233719,
+        "hash_calls": 827,
+        "sha256_blocks": 1660,
+        "compact_budget": 186536,
+        "program_sha256": "4cec4e11a46912934b4d9003b1275853822b8b02228f189c0a457b21020b229d"
+      },
+      {
+        "roots": "folded",
+        "layout": "stacks",
+        "raw_bytes": 80129,
+        "stream_bytes": 871,
+        "declared_bytes": 4112,
+        "dispatches": 145710,
+        "work": 247743,
+        "hash_calls": 875,
+        "sha256_blocks": 1755,
+        "compact_budget": 180068,
+        "program_sha256": "9aad7f23957aa57c364373110847e8daa026a8c4eba882a43fd1d5b7ec4178af"
+      },
+      {
+        "roots": "folded",
+        "layout": "rings",
+        "raw_bytes": 87581,
+        "stream_bytes": 889,
+        "declared_bytes": 584,
+        "dispatches": 141152,
+        "work": 240531,
+        "hash_calls": 875,
+        "sha256_blocks": 1755,
+        "compact_budget": 180140,
+        "program_sha256": "be26b6989f02b7ebab4a9f02be18eeb7d1322c18ad7c80626fdbb762f9ad8b5b"
+      },
+      {
+        "roots": "folded",
+        "layout": "fused",
+        "raw_bytes": 86258,
+        "stream_bytes": 883,
+        "declared_bytes": 584,
+        "dispatches": 134096,
+        "work": 233328,
+        "hash_calls": 875,
+        "sha256_blocks": 1755,
+        "compact_budget": 180116,
+        "program_sha256": "979b72df546a6fdecd6e0403a88b49fbc0fe91e1cfa41ca6b5a927508eac2930"
+      }
+    ]
+  },
+  "finney_native": {
+    "bits": 16,
+    "roots": "blocks",
+    "timed_input": "4h decode plus authenticated raw verification",
+    "layouts": [
+      "stacks",
+      "rings",
+      "fused"
+    ],
+    "columns": [
+      "wall_ms",
+      "thread_cpu_ms"
+    ],
+    "warmup_batches": 6,
+    "iterations_per_batch": 4,
+    "samples": [
+      [
+        [
+          18.71375,
+          6.07976
+        ],
+        [
+          9.5725,
+          5.693
+        ],
+        [
+          5.77675,
+          5.521896
+        ]
+      ],
+      [
+        [
+          6.5755,
+          6.190979
+        ],
+        [
+          5.953,
+          5.685479
+        ],
+        [
+          5.86975,
+          5.725084
+        ]
+      ],
+      [
+        [
+          6.37225,
+          6.172177
+        ],
+        [
+          6.74625,
+          6.268802
+        ],
+        [
+          5.83775,
+          5.656562
+        ]
+      ],
+      [
+        [
+          6.12575,
+          6.085562
+        ],
+        [
+          6.51675,
+          6.019344
+        ],
+        [
+          6.50575,
+          5.994927
+        ]
+      ],
+      [
+        [
+          6.233,
+          6.181427
+        ],
+        [
+          6.45425,
+          6.269094
+        ],
+        [
+          6.60875,
+          6.1345
+        ]
+      ],
+      [
+        [
+          6.633,
+          6.444583
+        ],
+        [
+          6.1955,
+          6.048729
+        ],
+        [
+          6.70175,
+          6.162719
+        ]
+      ],
+      [
+        [
+          6.322,
+          6.254688
+        ],
+        [
+          6.048,
+          6.011083
+        ],
+        [
+          7.4455,
+          5.91599
+        ]
+      ],
+      [
+        [
+          6.878,
+          5.820823
+        ],
+        [
+          27.96825,
+          6.035135
+        ],
+        [
+          6.35675,
+          5.463448
+        ]
+      ],
+      [
+        [
+          6.53075,
+          5.991614
+        ],
+        [
+          5.64825,
+          5.609948
+        ],
+        [
+          5.607,
+          5.474729
+        ]
+      ],
+      [
+        [
+          7.18825,
+          6.529312
+        ],
+        [
+          6.85975,
+          6.252375
+        ],
+        [
+          5.6975,
+          5.608458
+        ]
+      ],
+      [
+        [
+          6.41975,
+          6.256375
+        ],
+        [
+          6.35325,
+          5.933239
+        ],
+        [
+          5.6035,
+          5.590427
+        ]
+      ],
+      [
+        [
+          5.98175,
+          5.949406
+        ],
+        [
+          5.88975,
+          5.736146
+        ],
+        [
+          5.66375,
+          5.543896
+        ]
+      ],
+      [
+        [
+          6.84675,
+          6.265292
+        ],
+        [
+          5.9395,
+          5.888885
+        ],
+        [
+          5.99225,
+          5.787187
+        ]
+      ],
+      [
+        [
+          8.81175,
+          6.706583
+        ],
+        [
+          7.83875,
+          6.259729
+        ],
+        [
+          7.06,
+          5.576323
+        ]
+      ],
+      [
+        [
+          6.76625,
+          6.218875
+        ],
+        [
+          6.2305,
+          6.094656
+        ],
+        [
+          5.90275,
+          5.494031
+        ]
+      ],
+      [
+        [
+          6.37075,
+          6.253656
+        ],
+        [
+          6.52875,
+          6.060937
+        ],
+        [
+          6.125,
+          5.898708
+        ]
+      ],
+      [
+        [
+          6.45725,
+          6.269656
+        ],
+        [
+          8.5395,
+          5.963594
+        ],
+        [
+          6.08475,
+          5.974927
+        ]
+      ],
+      [
+        [
+          10.28225,
+          6.431458
+        ],
+        [
+          13.11725,
+          6.188156
+        ],
+        [
+          8.11125,
+          5.891365
+        ]
+      ],
+      [
+        [
+          11.3115,
+          6.515042
+        ],
+        [
+          5.84725,
+          5.703198
+        ],
+        [
+          6.1115,
+          5.544302
+        ]
+      ],
+      [
+        [
+          6.14575,
+          5.995531
+        ],
+        [
+          5.88775,
+          5.661448
+        ],
+        [
+          6.18575,
+          5.647437
+        ]
+      ],
+      [
+        [
+          6.25675,
+          5.967729
+        ],
+        [
+          5.77175,
+          5.613688
+        ],
+        [
+          6.03825,
+          5.492542
+        ]
+      ],
+      [
+        [
+          6.36,
+          6.212677
+        ],
+        [
+          6.106,
+          5.933083
+        ],
+        [
+          5.64825,
+          5.484114
+        ]
+      ],
+      [
+        [
+          6.5215,
+          6.431448
+        ],
+        [
+          6.284,
+          5.866521
+        ],
+        [
+          6.251,
+          6.045677
+        ]
+      ],
+      [
+        [
+          6.72325,
+          6.485437
+        ],
+        [
+          5.7265,
+          5.659063
+        ],
+        [
+          6.509,
+          6.016792
+        ]
+      ],
+      [
+        [
+          18.2875,
+          6.609187
+        ],
+        [
+          7.20425,
+          5.728604
+        ],
+        [
+          29.30475,
+          6.121823
+        ]
+      ],
+      [
+        [
+          9.14075,
+          5.86451
+        ],
+        [
+          19.20625,
+          5.875938
+        ],
+        [
+          8.0985,
+          5.444646
+        ]
+      ],
+      [
+        [
+          7.025,
+          5.964615
+        ],
+        [
+          6.03525,
+          5.670281
+        ],
+        [
+          6.47675,
+          5.328729
+        ]
+      ],
+      [
+        [
+          7.0565,
+          6.145146
+        ],
+        [
+          5.92775,
+          5.682979
+        ],
+        [
+          6.11925,
+          5.695094
+        ]
+      ],
+      [
+        [
+          10.44825,
+          6.049604
+        ],
+        [
+          5.77825,
+          5.616802
+        ],
+        [
+          5.92625,
+          5.496917
+        ]
+      ],
+      [
+        [
+          7.54225,
+          5.936636
+        ],
+        [
+          6.296,
+          5.693333
+        ],
+        [
+          6.296,
+          5.469302
+        ]
+      ]
+    ]
+  }
+}

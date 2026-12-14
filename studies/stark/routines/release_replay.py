@@ -39,10 +39,10 @@ def spend(program, annex=None):
                                  sibling_hash=None, output_scriptpubkey=None)
 
 
-def check_invalid(vm, profile, program, chunks):
+def check_invalid(vm, profile, program, chunks, make_spend=spend):
     proof = b"".join(chunks)
     annex = b"\x50" + bytes(131_071)
-    funded = spend(program, annex)
+    funded = make_spend(program, annex)
     if not check_spend(vm, funded, program, proof)[0]:
         raise ValueError("funded control rejected the original proof")
 
@@ -66,15 +66,11 @@ def check_invalid(vm, profile, program, chunks):
         if root not in program:
             raise ValueError(f"missing {label}")
         changed = program.replace(root, bytes([root[0] ^ 1]) + root[1:])
-        rejected.append(reject(label, changed, proof, spend(changed, annex)))
+        rejected.append(reject(label, changed, proof, make_spend(changed, annex)))
     return rejected
 
 
-def replay(vm, upstream, out, reference_decoder, diagnostic):
-    profile, chunks, _ = upstream_fixture(upstream)
-    proof = b"".join(chunks)
-    program = build(profile)
-    tx = spend(program)
+def check_transcript(vm, program, proof, tx):
     python_transcript, native_transcript = sha256(), sha256()
 
     def record(transcript, message):
@@ -98,6 +94,15 @@ def replay(vm, upstream, out, reference_decoder, diagnostic):
     if ((python_transcript.hexdigest(), native_transcript.hexdigest()) != (TRANSCRIPT, TRANSCRIPT)
             or (raw.hash_calls, raw.hash_compression_blocks) != (9491, 16278)):
         raise ValueError("Stwo hash transcript differs from the original verifier")
+    return raw
+
+
+def replay(vm, upstream, out, reference_decoder, diagnostic):
+    profile, chunks, _ = upstream_fixture(upstream)
+    proof = b"".join(chunks)
+    program = build(profile)
+    tx = spend(program)
+    raw = check_transcript(vm, program, proof, tx)
     counters = evaluate(program, proof)
     if counters["body_dispatches"] != raw.decoded_positions or counters["work"] != raw.budget_spent:
         raise ValueError("routine schedule instrumentation disagrees with release execution")
@@ -124,7 +129,7 @@ def replay(vm, upstream, out, reference_decoder, diagnostic):
     raw_tx, wire_tx = tx.serialize(raw_witness), tx.serialize(wire_witness)
     base_weight = 3 * len(tx.serialize())
     report = {**counters, "proof_bytes": len(proof), "proof_sha256": sha256(proof).hexdigest(),
-              "transcript_sha256": python_transcript.hexdigest(), "raw_weight": base_weight + len(raw_tx),
+              "transcript_sha256": TRANSCRIPT, "raw_weight": base_weight + len(raw_tx),
               "raw_budget": raw.budget_spent + raw.budget_remaining, "stream_bytes": len(stream),
               "stream_sha256": sha256(stream).hexdigest(), "item_bytes": len(item),
               "external_weight": base_weight + len(wire_tx), "external_budget": wire_budget,
