@@ -26,7 +26,7 @@ class GolfWotsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.vector = load_vector("golf_wots_spend.json")
-        cls.sibling = tapleaf(stack_program(WOTS_VECTOR_RECOVERY_KEY))
+        cls.sibling = tapleaf(stack_program(WOTS_VECTOR_RECOVERY_KEY), leaf_version=STACK_LEAF_VERSION)
 
     def test_invalid_helper_candidate_burns_reserved_key(self):
         key = wots.OneTimeKey(wots.FULL_SUM_27)

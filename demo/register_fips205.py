@@ -4,6 +4,7 @@ from enum import IntEnum
 from hashlib import sha256
 
 from compact_fips205 import key_fields
+from register_deque import deque_program
 from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
 
 ITERATION = 48
@@ -85,6 +86,11 @@ def stack_program(public_key, *, indexed_digits=False):
         emit(Op.CHAIN, STACK_DEST, r.R, start, 15, hash_widths(4, 16), 2,
              r.PREFIX, ITERATION))
     return _program(public_key, wots, stack_results=True)
+
+
+def deque_verifier(public_key):
+    """Collect at most 35 fixed-size FORS roots or WOTS endpoints at a time."""
+    return deque_program([(16, 35)], stack_program(public_key))
 
 
 def _metadata(public_key, stack_results):

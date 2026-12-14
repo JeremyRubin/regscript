@@ -40,8 +40,8 @@ Every accepting spend through this template yields a standard-valid
 signature on the same digest. Conversely, a standard-valid signature
 supplies an accepting witness when the metadata and signature occupy the single
 stream item in the specified order, the leaf and control path authenticate, and the witness
-funds execution. The 8,222-byte depth-one witness supplies 33,544 units,
-covering the verifier's upper bound of 7,701 for every valid signature.
+funds execution. The 8,226-byte depth-one witness supplies 33,560 units,
+covering the verifier's upper bound of 7,702 for every valid signature.
 An optional annex must be fixed before signing because it changes the digest. [Application BIP](slh-dsa-sha2-128s-script.md)
 
 ## Conditional reduction game
@@ -122,7 +122,7 @@ give those limits.
 
 ## Compact Script instantiation
 
-The 199-byte scalar template reads the two committed metadata fields
+The 203-byte scalar template reads the two committed metadata fields
 followed by the standard signature in FIPS order. It computes `H_msg`,
 the FORS indices, the WOTS+ digits and checksums, and the XMSS addresses
 from authenticated inputs. For each hypertree layer a bounded loop uses

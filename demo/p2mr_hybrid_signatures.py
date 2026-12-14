@@ -9,19 +9,19 @@ from fips205_reference import trace_verify
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from inline_repeat import compact_size
-from register_fips205 import stack_program
+from register_fips205 import deque_verifier
 from register_stream import witness_stream as fips_stream
-from register_vm import STACK_LEAF_VERSION, execute_register
+from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import serialize_witness, tagged_hash
 from witness_stream import pack_stream
 
 
-def tapleaf(program):
-    return tagged_hash(b"TapLeaf", bytes([STACK_LEAF_VERSION]) + compact_size(len(program)) + program)
+def tapleaf(program, *, leaf_version=DEQUE_LEAF_VERSION):
+    return tagged_hash(b"TapLeaf", bytes([leaf_version]) + compact_size(len(program)) + program)
 
 
 def branch_transaction(program, sibling_program, annex):
-    return make_p2mr_transaction(program, annex, leaf_version=STACK_LEAF_VERSION,
+    return make_p2mr_transaction(program, annex, leaf_version=DEQUE_LEAF_VERSION,
                                  sibling_hash=tapleaf(sibling_program))
 
 
@@ -51,8 +51,8 @@ def _spend(tx, code, stream, signature):
 def make_vector():
     private, public_key = generate_keypair()
     one_time = wots.CompactKey(wots.P2MR_PROFILE)
-    f = stack_program(public_key)
-    w = wots.program(wots.P2MR_PROFILE, one_time.commitment)
+    f = deque_verifier(public_key)
+    w = wots.deque_verifier(wots.P2MR_PROFILE, one_time.commitment)
     tx_w = branch_transaction(w, f, None)
     tx_f = branch_transaction(f, w, None)
     sig_w = one_time.sign_once(tx_w.context.digest(w, 0xffffffff))
@@ -76,8 +76,8 @@ def replay(vector):
     public_key = bytes.fromhex(vector["fips_public_key_hex"])
     public_seed = bytes.fromhex(vector["wots_public_seed_hex"])
     commitment = bytes.fromhex(vector["wots_commitment_hex"])
-    f = stack_program(public_key)
-    w = wots.program(wots.P2MR_PROFILE, commitment)
+    f = deque_verifier(public_key)
+    w = wots.deque_verifier(wots.P2MR_PROFILE, commitment)
     report = {}
     for name, code, sibling in (("one_time", w, f), ("stateless", f, w)):
         record = vector[name]
@@ -107,5 +107,5 @@ def replay(vector):
 
 
 if __name__ == "__main__":
-    saved = load_vector("p2mr_hybrid_spend.json")
+    saved = load_vector("p2mr_hybrid_deque_spend.json")
     print(json.dumps(replay(saved), indent=2))

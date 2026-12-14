@@ -6,28 +6,28 @@ import unittest
 import compact_wots as wots
 from fixtures import load_vector
 from p2mr_hybrid_signatures import branch_transaction, replay, tapleaf
-from register_fips205 import stack_program
+from register_fips205 import deque_verifier
 from script_vm import ScriptFailure
 
 
 class HybridSignatureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.vector = load_vector("p2mr_hybrid_spend.json")
+        cls.vector = load_vector("p2mr_hybrid_deque_spend.json")
 
     def test_real_spends_share_one_scriptpubkey(self):
         report = replay(self.vector)
-        self.assertEqual(report["one_time"], dict(program_bytes=93, signature_bytes=432,
-                                                  annex_bytes=0, witness_bytes=580, work=592))
-        self.assertEqual(report["stateless"]["program_bytes"], 199)
+        self.assertEqual(report["one_time"], dict(program_bytes=97, signature_bytes=432,
+                                                  annex_bytes=0, witness_bytes=584, work=593))
+        self.assertEqual(report["stateless"]["program_bytes"], 203)
         self.assertEqual(report["stateless"]["annex_bytes"], 0)
-        self.assertEqual(report["stateless"]["witness_bytes"], 8222)
+        self.assertEqual(report["stateless"]["witness_bytes"], 8226)
         draft = (Path(__file__).resolve().parents[1] / "p2mr-hybrid-signatures.md").read_text()
         self.assertIn(self.vector["script_pubkey_hex"], draft)
 
     def test_proofs_and_sighashes_are_branch_specific(self):
-        f = stack_program(bytes.fromhex(self.vector["fips_public_key_hex"]))
-        w = wots.program(wots.P2MR_PROFILE, bytes.fromhex(self.vector["wots_commitment_hex"]))
+        f = deque_verifier(bytes.fromhex(self.vector["fips_public_key_hex"]))
+        w = wots.deque_verifier(wots.P2MR_PROFILE, bytes.fromhex(self.vector["wots_commitment_hex"]))
         # Equal annexes isolate the signing-message change due to the selected leaf.
         tx_f = branch_transaction(f, w, None)
         tx_w = branch_transaction(w, f, None)

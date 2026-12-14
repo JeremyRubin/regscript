@@ -24,9 +24,9 @@ python3 demo/finney_spend.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 199 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `register_stream.py --bip` | Compiles the committed 203 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_slh_signatures.py` | Executes the certified-directory verifier and expands the 7,440-byte signature with its selected certificate into a valid 7,856-byte standard signature |
-| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 93-byte verifier on the 580-byte spend. Add `--study` to replay the 516-byte radix-64 spend. |
+| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 97-byte verifier on the 584-byte spend. Add `--study` to replay the historical flat-leaf parameter study. |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `wct_compact.py` | Checks the 2,520-byte signature in a 2,874-byte P2MR self-transfer and reproduces its wtxid and validation cost |
 | `wct_compact.py --radix128` | Checks the 2,424-byte signature in the 2,778-byte self-transfer |
@@ -41,13 +41,12 @@ python3 demo/finney_spend.py
 | `python3 -m curves.run default-p521` (from `demo`) | Verifies the 628-WU P-521 spend on the default curve. [Named and explicit curve spends](../register-curves.md#reference-implementation-and-test-vectors) |
 | `finney_spend.py` | Rebuilds the key-specific tables and verifies a Finney-384 Schnorr self-transfer with two tagged SHA-256 challenge hashes. Add `--generate` to regenerate the signature and annex. [Signature profile and spend measurements](../studies/finney384.md) |
 
-The unpadded FIPS example should report **199 program bytes, 8,222
-witness bytes, 871 dispatched instructions and 5,880 work units**.
-Its input receives 33,544 units and finishes with 27,664.
-The earlier signed example with an annex uses 5,868 work units on its
-14,914-byte witness under the current tariff. The model constructs
-the transaction and spent-output context locally. These spends exercise
-the proposed leaf in the Python interpreter. [Published vector](vectors/fips205_scalar_199_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
+The unpadded FIPS example reports **203 program bytes, 8,226 witness
+bytes, 871 dispatched instructions and 5,979 work units**. Its input
+receives 33,560 units and finishes with 27,581. The example signed
+with a 6,689-byte annex uses 5,852 units on its 14,918-byte witness.
+Both transactions use the same public key and declared bank of 35 endpoints.
+[Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
 Recorded application spends and conformance samples are in [vectors](vectors/).
 The signed annexes in earlier vectors remain part of their transaction

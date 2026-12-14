@@ -22,7 +22,8 @@ def branches(public_key):
     stateless = stateless_program(public_key)
     for name, code, sibling in (("stateful", stateful, stateless), ("stateless", stateless, stateful)):
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION,
-                                   sibling_hash=tapleaf(sibling), output_scriptpubkey=None)
+                                   sibling_hash=tapleaf(sibling, leaf_version=STACK_LEAF_VERSION),
+                                   output_scriptpubkey=None)
         yield name, code, tx
 
 

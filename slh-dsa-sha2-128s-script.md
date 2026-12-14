@@ -12,7 +12,7 @@
 
 ## Abstract
 
-This document specifies a 199-byte P2MR leaf program that verifies a
+This document specifies a 203-byte P2MR leaf program that verifies a
 Pure SLH-DSA-SHA2-128s signature on the spending input's TapSighash.
 Every public key uses the same program except for one 32-byte literal.
 The program operates on the standard 7,856-byte signature in wire order.
@@ -38,9 +38,9 @@ strings, `seedpad = PK.seed || zero(48)` and
 `header = PK || 0x00 || 0x1e || C`. Here `zero(n)` denotes `n` zero
 bytes. Set `K = SHA256(seedpad || header)`.
 
-To construct the Script for `PK`, replace bytes **12 through 43
+To construct the Script for `PK`, replace bytes **16 through 47
 inclusive** of the listing below with the raw 32 bytes of `K`. Offsets
-start at zero. The program is always 199 bytes, including the literal.
+start at zero. The program is always 203 bytes, including the literal.
 The register leaf executes these bytes directly. Its native
 `REPEAT` instruction reads a count and the byte length of a body stored
 once in the program. The register VM executes and charges that body on
@@ -48,27 +48,28 @@ each iteration. The register Script draft specifies instruction decoding,
 witness reads, failure conditions and charges. [Register Script](register-script.md)
 
 The register leaf's version
-`0xe8` is provisional. With that version the TapLeaf hash is
-`TaggedHash("TapLeaf", 0xe8 || 0xc7 || program)`, where `0xc7` is the
-CompactSize encoding of 199. Place the leaf at depth 0 through 128 in
+`0xda` is provisional. With that version the TapLeaf hash is
+`TaggedHash("TapLeaf", 0xda || 0xcb || program)`, where `0xcb` is the
+CompactSize encoding of 203. Place the leaf at depth 0 through 128 in
 the P2MR tree. [Register leaf entry](register-script.md#entry-and-exit)
 
 ### Script
 
 The listing is the complete Script for public key
-`fc063526ea0aaf65b6527dcb8735035104c49b6c674b2b438d1dcd61d8fe9fb5`.
+`aae617de2003787bdb27a441b24d750c3fb51b6a8334c0a2365030a1cc5e63c8`.
 Read the hex bytes in order, omitting whitespace and comments beginning
 with `#`. Each `REPEAT` gives its last zero-based ordinal and its body's byte
 length. In the comments, `i` is the innermost loop index, `r0` through
-`r14` are byte-string registers, and `stack` is the result destination.
+`r14` are byte-string registers, and `stack` selects bank 0.
 
 ```text
+01 10 23 00                       # bank 0: 35 fixed 16-byte slots, zero routines
 02 40                             # READ r2, 64 bytes (seedpad)
 03 40                             # READ r3, 64 bytes (header)
 11 20 02 02 03                    # HASH r1, 32 bytes, from r2 || r3
 c1 ff 20                          # VERIFY_EQUAL r1, following 32-byte literal K
-04 d8 fa f8 b1 ab 31 cc c5 65 24 c1 53 95 1d f5
-53 55 d1 7e a1 26 34 a7 ca 98 ab fd 38 82 fb 34
+45 0f 93 fc da 82 a6 22 22 f0 dd ff 38 ca 49 16
+83 3c bf f6 b3 e8 c1 73 fc d2 f2 54 aa a1 d5 d5
 34 82 00 10 10                    # SLICE r4, bytes 0..15 of r2 (PK.seed)
 35 83 10 10 10                    # SLICE r5, bytes 16..31 of r3 (PK.root)
 06 10                             # READ r6, 16 bytes (R)
@@ -119,7 +120,7 @@ it orders the current node and sibling by the low bit of the index
 (current node first for zero), shifts the index right one bit, and hashes
 `prefix || height || shifted_index || left || right`. Execution succeeds
 when all checks pass, the work budget suffices, the witness stream is
-exhausted and both temporary stacks are empty. [Register interpreter](demo/register_vm.py)
+exhausted and the final root equals the committed public root. [Register interpreter](demo/register_vm.py)
 
 ### Signing and witness
 
@@ -131,15 +132,15 @@ code-separator position to its default. Choose any annex before signing.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#common-signature-message) · [BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#signature-validation)
 
 Serialize `seedpad || header || signature` as one 7,984-byte
-witness item. Append the 199-byte program,
+witness item. Append the 203-byte program,
 the P2MR control block, and the annex if present. The signature is in
 FIPS 205 order: `R`, 14 FORS openings, then seven layers each containing
 35 WOTS+ states and nine XMSS siblings. With a depth-one control block
-and no annex, the serialized input witness is 8,222 bytes. Lengths
+and no annex, the serialized input witness is 8,226 bytes. Lengths
 and the witness item count below are hexadecimal CompactSize encodings.
 
 ```text
-03  fd301f <7984-byte stream>  c7 <199-byte program>  21 <33-byte control block>
+03  fd301f <7984-byte stream>  cb <203-byte program>  21 <33-byte control block>
 ```
 
 ## Rationale
@@ -171,12 +172,13 @@ vector are experimental.
 
 ## Verification
 
-At revision `e93dc658`, Lean follows the exact 199-byte program from the authenticated
+At revision `e93dc658`, Lean follows the historical flat 199-byte program from the authenticated
 input's default TapSighash through all fourteen FORS trees and seven
 XMSS layers to the final root comparison. For every 32-byte public
 key, `SLH.accepted_verifies` proves that an accepted witness verifies
 under the independent Pure SHA2-128s specification on that digest, or
 exhibits two distinct openings of the committed key header.
+The current four-byte bank directory and the declared-bank interpreter fall outside that proof.
 [Transaction digest proof](lean/RegScript/SLHTransaction.lean) ·
 [Verifier and key-opening theorem](lean/RegScript/SLHAuthorization.lean)
 
@@ -190,32 +192,29 @@ message hash, FORS or hypertree computation.
 ## Test Vector and Reference Implementation
 
 The listed program has SHA256 digest
-`84b4b8a9f432df0d91b87869ba69fc8f751e5dba958dd9f229a9c48cba3343b2`
+`250884f8b316106d52ca002fa94073d88d138be035775dcb726a301893b7513f`
 and TapLeaf hash
-`02eb58eda674413a699d2e037ebac47b7fbaa91ebe2ac342a3f766303650f39d`.
-The 8,222-byte depth-one witness supplies 33,544 work units without an
+`92f4fe20736a81ec56425a112c0ccf75174c4a9011dee28dacbcf88895c8b8de`.
+The 8,226-byte depth-one witness supplies 33,560 work units without an
 annex. Each WOTS+ chain has an 82-byte invariant prefix. A nonempty
 chain pays once for the first full SHA-256 block of its prefix and
 once per round for the remaining compression. For `R` rounds across
-`A` nonempty chains, the verifier costs `3,886 + R + A` units.
+`A` nonempty chains, the verifier costs `3,887 + R + A` units.
 For one WOTS+ signature, let `C` be the sum of the 32 message
 digits' remaining rounds. Its three checksum digits encode `C` in
 base 16 and require another `45 − digit_sum(C)` rounds. For
 `0 ≤ C ≤ 480`, the total `C + 45 − digit_sum(C)` reaches 510 at
 `C = 480` (`0x1e0`). The seven layers therefore use at most 3,570
-rounds across 245 chains. Verification costs at most 7,701 units,
-leaving at least 25,843 units in the witness budget.
+rounds across 245 chains. Verification costs at most 7,702 units,
+leaving at least 25,858 units in the witness budget.
 [Register work accounting](register-script.md#work-accounting)
 
 | Signed example | Rounds | Nonempty chains | Work units | Annex payload | Serialized witness |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Listed key, existing funded spend | 1,830 | 234 | 5,950 | 6,689 B | 14,914 B |
-| Second key, unpadded spend | 1,770 | 228 | 5,884 | 0 B | 8,222 B |
+| With annex | 1,740 | 225 | 5,852 | 6,689 B | 14,918 B |
+| Without annex | 1,860 | 232 | 5,979 | 0 B | 8,226 B |
 
-The listed key's spend uses the same annex size as the earlier vector. The second key uses the same
-199-byte template with its key commitment substituted at bytes 12–43.
-Its signature on the annex-free transaction leaves 27,660 units in the
-budget.
-[Signed vector](demo/vectors/fips205_scalar_199_spend.json) ·
+Both signatures use the listed key. The unpadded spend leaves 27,581 units in its budget.
+[Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Test transaction](demo/fips205_spend.py) · [Compiler](demo/register_fips205.py) ·
 [Spend tests](demo/test_register_stack.py)

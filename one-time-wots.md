@@ -12,12 +12,12 @@
 
 ## Abstract
 
-This document specifies a 93-byte P2MR Register Script for a one-time
+This document specifies a 97-byte P2MR Register Script for a one-time
 Winternitz signature. A signer searches for a randomizer that encodes the
 transaction digest as 26 radix-32 digits summing to 543. A signature
 contains the 16-byte randomizer and 26 chain states, totaling 432 bytes.
 Every valid signature takes 263 chain steps to verify. The complete
-depth-one input witness occupies 580 bytes. [Register Script](register-script.md)
+depth-one input witness occupies 584 bytes. [Register Script](register-script.md)
 
 ## Copyright
 
@@ -83,13 +83,14 @@ as in key generation and require the resulting commitment to equal `Q`.
 ### Script
 
 Place the program at depth 0 through 128 in the P2MR tree. For the
-provisional register leaf version `e8`, its TapLeaf hash is
-`TaggedHash("TapLeaf", 0xe8 || 0x5d || program)`. Replace byte
-offsets **61 through 92 inclusive** in the listing with the raw
+provisional register leaf version `da`, its TapLeaf hash is
+`TaggedHash("TapLeaf", 0xda || 0x61 || program)`. Replace byte
+offsets **65 through 96 inclusive** in the listing with the raw
 32-byte `Q` for the output. Offsets start at zero. All other bytes
 are fixed.
 
 ```text
+01 10 1a 00              # bank 0: 26 fixed 16-byte slots, zero routines
 00 10                    # READ r0, 16-byte public seed
 01 10                    # READ r1, 16-byte randomizer
 d2 00                    # SIGHASH r2, DEFAULT
@@ -104,8 +105,8 @@ c4 ff 02 02 1f           # VERIFY_EQUAL r4, 543
 ef 07 06 1f 0f 02 05 30  #   CHAIN to step 31 with prefix r5 || i, push endpoint
 17 20 04 11 1d 00 99     # HASH r7, H(01 || p || P || 26 endpoints)
 c7 ff 20                 # VERIFY_EQUAL r7, following 32-byte Q
-3b 54 37 cf f0 26 8b d4 7e b6 96 ca 22 e4 c9 63
-ee e4 8d 6f db 78 a0 c5 d8 dd ed f3 f4 c1 22 c8
+10 3e 4c ee 06 a4 be f7 fd eb e1 be 1c 35 77 84
+1a 99 f7 dc b0 fb e8 52 8c 28 6f fb af 10 bb 1d
 ```
 
 ### Witness and work
@@ -118,14 +119,14 @@ control block and optional annex as specified by Register Script.
 | --- | ---: |
 | Witness element count | 1 |
 | Stream item, including its three-byte length | 451 |
-| Program, including its length prefix | 94 |
+| Program, including its length prefix | 98 |
 | Control block, including its length prefix | 34 |
-| Total without annex | **580** |
+| Total without annex | **584** |
 
-The fixed charge is 329 work units under the proposed register tariff.
+The fixed charge is 330 work units under the proposed register tariff.
 Each 36-byte chain-step preimage occupies one padded SHA-256 block.
 Every accepting spend executes `26 × 31 − 543 = 263` steps and consumes
-592 units. The depth-one witness funds `656 + 4 × 580 = 2,976` units.
+593 units. The depth-one witness funds `656 + 4 × 584 = 2,992` units.
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement
@@ -152,7 +153,7 @@ recovery branch can spend a still-unspent output after key retirement.
 Two distinct accepted digit strings have the same sum. At least one
 component must decrease to get from the first string to the second.
 This gives the verifier a fixed number of steps and lets the signature
-omit separate checksum chains. The specified sum of 543 leaves 559 work
+omit separate checksum chains. The specified sum of 543 leaves 2,399 work
 units available. Even the maximum of 806 rounds would fit the
 depth-one witness. Raising the target sum above the midpoint of 403
 saves one verification unit per increment and increases expected
@@ -198,26 +199,26 @@ format.
 
 The native and reference tests reconstruct the commitment and reject
 altered witnesses and incorrect digit sums. At revision `e93dc658`, Lean
-also replays the 93-byte template's signed spends and connects their
+also replays the historical flat 93-byte template's signed spends and connects their
 receipts to the C-source verifier. The signature scheme assumes the
 wallet retires each one-time key. [Current interpreter proof scope](lean/README.md) ·
 [Winternitz tests](demo/test_compact_wots.py)
 
 ## Test Vector and Reference Implementation
 
-The `"13"` entry of the signed-vector file uses the program and commitment
-printed above. Its public seed is `1cd94f73fd3aca398d8014a35a919c4d`.
-The sibling of the selected leaf is the standard 199-byte verifier for
+The signed vector uses the program and commitment
+printed above. Its public seed is `79d4f6f449c2e6be41e4a32413aaabae`.
+The sibling of the selected leaf is the standard 203-byte verifier for
 FIPS public key `66fa1856f6acfdf29fbe2db6daa20c4a54da294848e6acb00e438458615eae25`.
 The transaction digest is
-`ba6b67cc2c0754e5dcd7ef42daa4046d86b279ab74f8578677dd10fc06c8f732`.
-The witness serializes to 580 bytes with SHA-256 digest
-`0acb81ef72a013265711f364ab11e95910e56723b36813de63e8d7ef659a5e18`.
+`dd65d9072fa7ede3490502ad74a0ffbb7e857fb152d70c46fd5f3918affb9def`.
+The witness serializes to 584 bytes with SHA-256 digest
+`4506d07a6d0c36fc51077bfcc28028fe0962123c2869186eefdafbe719926d74`.
 
 Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in
 memory for the lifetime of one process. Wallets implementing this
 draft need durable retirement across restarts.
-[Signed vector](demo/vectors/compact_wots_spends.json) ·
+[Signed vector](demo/vectors/compact_wots_deque_spend.json) ·
 [Signer, compiler and verifier](demo/compact_wots.py) ·
 [Script listing and spend tests](demo/test_compact_wots.py)

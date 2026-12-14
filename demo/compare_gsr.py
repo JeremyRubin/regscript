@@ -93,7 +93,8 @@ def replay(checkout):
     for name, code, sibling in (("stateful", stateful, stateless),
                                 ("stateless", stateless, stateful)):
         tx = make_p2mr_transaction(code, leaf_version=STACK_LEAF_VERSION,
-                                   sibling_hash=tapleaf(sibling), output_scriptpubkey=None)
+                                   sibling_hash=tapleaf(sibling, leaf_version=STACK_LEAF_VERSION),
+                                   output_scriptpubkey=None)
         msg = tx.context.digest(code, 0xffffffff)
         counter = 143 if name == "stateful" else None
         sig = shrincs.shrincs_sign(msg, CONTEXT, secret, counter, bytes(16))
