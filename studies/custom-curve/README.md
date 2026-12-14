@@ -2,8 +2,9 @@
 
 The Register Script curve BIP specifies `LOADCURVE`, `BIP340SCHNORR`,
 the initial P-521 curve register and the charges for explicit and
-registered parameters. The signed transactions below run directly on
-the reference interpreter. [Curve BIP](../../register-curves.md) · [Register Script](../../register-script.md) · [Explicit test domains](domain.md)
+registered parameters. This study records the historical `0xe8` pricing
+fixtures and their native timings. The curve BIP gives the signed
+`0xda` declared-deque examples. [Curve BIP](../../register-curves.md) · [Register Script](../../register-script.md) · [Explicit test domains](domain.md)
 
 ## Signed spends
 
@@ -96,9 +97,9 @@ the ordinary demo test discovery. [Fixture runner](../../demo/curves/run.py)
 
 ```sh
 cd demo
-python3 -B -m curves.run default-p521
-python3 -B -m curves.run named-secp256k1
-python3 -B -m curves.run finney384
+python3 -B -m curves.run default-p521 --flat-pricing
+python3 -B -m curves.run named-secp256k1 --flat-pricing
+python3 -B -m curves.run finney384 --flat-pricing
 python3 -B -m unittest discover -s curves -t .
 ```
 
@@ -113,6 +114,6 @@ cc -std=c11 -O3 curves/equation.c ../interpreter/native_curve.c \
   ../interpreter/explicit_curve.c ../interpreter/sha256.c \
   ../interpreter/generated/curve_kernels.c \
   $(pkg-config --cflags --libs libcrypto libsecp256k1) -o /tmp/custom-schnorr
-python3 -B -m curves.native_replay /tmp/custom-schnorr
+python3 -B -m curves.native_replay /tmp/custom-schnorr --flat-pricing
 python3 -B -m curves.check_native_cases /tmp/custom-schnorr
 ```

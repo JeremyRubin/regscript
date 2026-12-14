@@ -1,13 +1,12 @@
 """Replay each signed path in the Register Script and curve BIP tables."""
 
 from hashlib import new as new_hash, sha256
-import json
 
-from sample_common import DEMO, recorded_annex, signed_sample, vector
+from sample_common import signed_sample, vector
 
 from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
-from curves.run import inputs
+from curves.run import deque_spend
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from policy_spends import transaction
 from register_deque import BankOp, bank_op, call_routine, deque_program
@@ -74,17 +73,8 @@ def samples():
         assert data["expected"]["witnessBytes"] == record["witness_bytes"]
         yield name, data
 
-    receipts = {}
-    for filename in ("receipts.json", "named_receipts.json"):
-        receipts.update(json.loads((DEMO / "curves" / filename).read_text()))
     for name, profile in (("p521", "default-p521"), ("p521-named", "named-p521"),
                           ("secp256k1", "named-secp256k1"), ("secp256k1-explicit", "explicit-secp256k1"),
                           ("p521-explicit", "p521"), ("finney384-explicit", "finney384")):
-        curve, public, body, _, secret = inputs(profile)
-        program = deque_program([], body)
-        tx = make_p2mr_transaction(program, recorded_annex(receipts[profile]), leaf_version=DEQUE_LEAF_VERSION,
-                                   output_scriptpubkey=None)
-        digest = tx.context.digest(program, 0xffffffff)
-        signature = curve.sign(secret, digest)
-        assert curve.verify(public, digest, signature)
+        program, signature, tx = deque_spend(profile)
         yield name, signed_sample({}, program, signature, tx, None)
