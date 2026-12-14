@@ -26,7 +26,7 @@ test("the entire token is replaced; whitespace, commas and inline comments stay 
   const {start, end} = completionAt(text, caret);
   const completed = text.slice(0, start) + "stack" + text.slice(end);
   assert.equal(completed, " # previous line\r\n  READ stack,32 # comment");
-  assert.deepEqual(assemble(completed), Uint8Array.of(15, 32));
+  assert.deepEqual(assemble(completed, 0xe8), Uint8Array.of(15, 32));
   assert.equal(context("READ r0 7 # ha¦"), null);
   assert.equal(context("CONST r0 0x11 ¦# HA"), null);
   assert.deepEqual([completionAt("\nREAD", 0).start, completionAt("\nREAD", 0).end], [0,0]);

@@ -3,8 +3,9 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {assemble, assembleWithMap, AssemblyError, disassemble} from "./assembly.mjs";
 
-const encode = source => Buffer.from(assemble(source)).toString("hex");
-const decode = hex => disassemble(Buffer.from(hex, "hex"));
+const flat = 0xe8;
+const encode = source => Buffer.from(assemble(source, flat)).toString("hex");
+const decode = hex => disassemble(Buffer.from(hex, "hex"), flat);
 
 test("published signature programs round-trip through named assembly", async () => {
     const vectors = [
@@ -52,7 +53,7 @@ test("word loads and conversions round-trip with explicit encodings", () => {
     const bytes = "b12abf2bb22c01b32d0200b42e0301b52d1302";
     assert.equal(encode(source), bytes);
     assert.equal(decode(bytes), source);
-    assert.throws(() => assemble("UNPACK r0 r1 typo"), AssemblyError);
+    assert.throws(() => assemble("UNPACK r0 r1 typo", flat), AssemblyError);
     assert.throws(() => decode("b02e0003"), /word format/i);
 });
 
@@ -63,7 +64,7 @@ test("accidental success markers and malformed assembly get source line diagnost
         ["LOADCURVE 2", 1], ["TIMELOCK RESERVED1 b0", 1], ["MOVE r0 i", 1],
         ["REPEAT 256\nEND", 1], ["IF r0\nRAW 0x00", 1],
         ["IF b1\nELSE\nELSE\nEND", 3], ["REPEAT 2\nEND", 2]
-    ]) assert.throws(() => assemble(source), e => e instanceof AssemblyError && e.line === line, source);
+    ]) assert.throws(() => assemble(source, flat), e => e instanceof AssemblyError && e.line === line, source);
     assert.throws(() => decode("b0"), /Truncated/);
     assert.throws(() => decode("b000fd0000"), /Nonminimal/);
     assert.throws(() => decode("b014110104f0"), /Truncated/);
@@ -77,13 +78,13 @@ test("accidental success markers and malformed assembly get source line diagnost
 test("byte offsets map to original source lines through both arms and counted loops", () => {
     const source = ["# program", "", "IF b1", "  REPEAT 3", "    READ r1 7", "  END",
         "ELSE", "  # alternate", "  RAW 0x0001d200", "END", "SIGSITE b0", "# done"].join("\r\n");
-    const {bytes, sourceLineAt} = assembleWithMap(source);
-    assert.deepEqual(bytes, assemble(source));
+    const {bytes, sourceLineAt} = assembleWithMap(source, flat);
+    assert.deepEqual(bytes, assemble(source, flat));
     const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)), expected);
     for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
         assert.equal(sourceLineAt(invalid), null);
-    assert.equal(assembleWithMap("# empty\nRAW 0x").sourceLineAt(0), null);
+    assert.equal(assembleWithMap("# empty\nRAW 0x", flat).sourceLineAt(0), null);
 });
 
 test("REPEAT stores the last ordinal", () => {
@@ -97,8 +98,8 @@ test("REPEAT stores the last ordinal", () => {
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
     const yes = "00".repeat(253);
     const source = ["IF r1", "RAW 0x" + yes, "ELSE", "RAW 0x", "SIGSITE b0", "END", "READ r0 16"].join("\n");
-    const {bytes, sourceLineAt} = assembleWithMap(source);
-    assert.deepEqual(bytes, assemble(source));
+    const {bytes, sourceLineAt} = assembleWithMap(source, flat);
+    assert.deepEqual(bytes, assemble(source, flat));
     assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264, 265].map(sourceLineAt),
                      [1, 1, 2, 2, 5, 5, 5, 7, 7, null]);
 });
@@ -109,12 +110,19 @@ test("scalar, current and saved signature sites round-trip", () => {
     assert.equal(decode(encode(source)), source);
     assert.equal(encode("SIGSITE here"), "b01bff");
     assert.equal(decode("b01bff"), "SIGSITE here");
-    assert.throws(() => assemble("SIGSITE here stack"), /Expected r0 through r14/);
+    assert.throws(() => assemble("SIGSITE here stack", flat), /Expected r0 through r14/);
     assert.throws(() => decode("b01bfe"), /Truncated/);
-    assert.throws(() => assemble("SIGSITE"), /Missing site/);
+    assert.throws(() => assemble("SIGSITE", flat), /Missing site/);
 });
 
 const deque = 0xda;
+
+test("the default register leaf has a bank and routine directory", () => {
+    assert.deepEqual([...assemble("BANKS\nMAIN")], [0, 0]);
+    assert.equal(disassemble(Uint8Array.of(0, 0)), "BANKS\nMAIN");
+    assert.equal(assembleWithMap("BANKS\nMAIN").sourceLineAt(1), 1);
+    assert.throws(() => assemble("READ r0 1"), /Start a deque leaf with BANKS/);
+});
 
 test("declared bank operations, shared routine ordinal and fused selectors round-trip", () => {
     const source = [
@@ -132,8 +140,8 @@ test("declared bank operations, shared routine ordinal and fused selectors round
     assert.deepEqual(Buffer.from(result.bytes), bytes);
     assert.deepEqual([0, 6, 7, 8, 10, 11, 13, 14, 15, bytes.length-1].map(result.sourceLineAt),
                      [1, 1, 1, 3, 3, 4, 4, 6, 6, 18]);
-    assert.throws(() => assemble("PUSH 0 r1"), /requires a deque leaf/);
-    assert.throws(() => assemble("MOVE r0 q0[0]"), /requires a deque leaf/);
+    assert.throws(() => assemble("PUSH 0 r1", flat), /requires a deque leaf/);
+    assert.throws(() => assemble("MOVE r0 q0[0]", flat), /requires a deque leaf/);
 });
 
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {

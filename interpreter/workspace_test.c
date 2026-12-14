@@ -140,7 +140,7 @@ static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
         0xb0, 0x3e, 1, 3, 1, 1, 0,   /* Two visits, arity one, cursor on bank zero. */
         0, 1, 2                       /* Routine zero, cursor zero, age delta +1. */
     };
-    static const uint8_t control[] = {RS_DEQUE_LEAF_VERSION | 1};
+    static const uint8_t control[] = {RS_REGISTER_LEAF_VERSION | 1};
     static const uint8_t input[] = {0x21, 0xff};
     const RsSpan items[] = {SPAN(input), SPAN(program), SPAN(control)};
     CHECK(rs_verify(w, verifier, items, 3, NULL));

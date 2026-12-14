@@ -353,16 +353,16 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
         if (!annex.len || annex.data[0] != 0x50) return false;
     }
     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
-        (control.data[0] != (RS_REGISTER_LEAF_VERSION | 1) &&
+        (control.data[0] != (RS_FLAT_LEAF_VERSION | 1) &&
          control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) &&
-         control.data[0] != (RS_DEQUE_LEAF_VERSION | 1)) ||
+         control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)) ||
         !v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
     m.result.remaining = 656u + 4u * (uint32_t)physical;
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
-    bool declared = control.data[0] == (RS_DEQUE_LEAF_VERSION | 1);
+    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
     bool valid;
     if (declared) {
         valid = run_deque_program(&m, program);

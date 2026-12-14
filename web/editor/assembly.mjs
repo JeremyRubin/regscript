@@ -1,6 +1,6 @@
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
-const DEQUE_LEAF = 0xda;
+const REGISTER_LEAF = 0xda;
 const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT"];
 const BASE = new Map();
 const POLICY = new Map();
@@ -342,15 +342,15 @@ function assembleLines(lines, lineBytes, start = 0, end = lines.length, deque = 
     return Uint8Array.from(top.body);
 }
 
-export function assemble(sourceText, leafVersion = 0xe8) {
+export function assemble(sourceText, leafVersion = REGISTER_LEAF) {
     const lines = sourceText.split(/\r?\n/);
-    return leafVersion === DEQUE_LEAF ? assembleDeque(lines) : assembleLines(lines);
+    return leafVersion === REGISTER_LEAF ? assembleDeque(lines) : assembleLines(lines);
 }
 
-export function assembleWithMap(sourceText, leafVersion = 0xe8) {
+export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
     const lines = sourceText.split(/\r?\n/);
     const ends = new Uint32Array(lines.length);
-    const bytes = leafVersion === DEQUE_LEAF ? assembleDeque(lines, ends) : assembleLines(lines, ends);
+    const bytes = leafVersion === REGISTER_LEAF ? assembleDeque(lines, ends) : assembleLines(lines, ends);
     // Block headers precede their arms in both source and encoded order.
     // ELSE, END, comments and blank lines contribute zero bytes.
     for (let i = 1; i < ends.length; i++) ends[i] += ends[i - 1];
@@ -555,10 +555,10 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
     }
 }
 
-export function disassemble(bytes, leafVersion = 0xe8) {
+export function disassemble(bytes, leafVersion = REGISTER_LEAF) {
     if (!(bytes instanceof Uint8Array)) throw new TypeError("Expected a Uint8Array.");
     if (bytes.length > MAX_PROGRAM) invalid("Program exceeds the physical witness limit.");
-    if (leafVersion === DEQUE_LEAF) return disassembleDeque(bytes);
+    if (leafVersion === REGISTER_LEAF) return disassembleDeque(bytes);
     const lines = [];
     try {
         decodeBlock(new Reader(bytes), lines, 0, 0, 0);
