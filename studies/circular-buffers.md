@@ -1,5 +1,9 @@
 # Circular buffers across the RegScript examples
 
+These measurements use the prototype and fixtures at `b5947f6d`.
+For the current declared-bank format, see the [Stwo replay](stark/deque_replay.py)
+and [Finney replay](finney-ring/deque_replay.py).
+
 The release Stwo verifier saves 598 bytes under 4h with fixed circular
 buffers for routine results. The Finney-384 arithmetic verifier adds 616
 bytes under 4h when its stack accesses carry explicit history operands.
@@ -165,9 +169,11 @@ sizes. Positive-path storage peaks measure the listed witnesses. The
 static analyzer independently checks the inferred layouts across
 control flow.
 
-Run the comparisons from the repository root with Python, Node.js and a C++17 compiler.
+Use the archived example generators at `b5947f6d` to reproduce the published comparison. The commands require Python, Node.js and a C++17 compiler.
 
 ```sh
+git worktree add --detach /tmp/regscript-circular-baseline b5947f6d
+cd /tmp/regscript-circular-baseline
 python3 -B studies/circular_buffers.py > /tmp/regscript-circular-buffers.csv
 diff -u studies/circular-buffers.csv /tmp/regscript-circular-buffers.csv
 PYTHONPATH=demo:studies python3 -B -m unittest studies/test_flat_history_layout.py

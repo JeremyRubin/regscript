@@ -347,6 +347,18 @@ encoding after activation would expand the set of witnesses accepted
 for existing commitments.
 [Format, resource bounds, code and measurements](studies/stark/transport/README.md)
 
+### Stage 4h
+
+The Stwo study also presents the decoded program using Julian Moik's
+4h format. The same encoder gives 5,866 stream bytes for declared-deque
+RegScript and 15,322 for GSR with function macros on the same proof.
+Two independent decoders recover the committed programs. The study
+charges the physical witness size, including a one-byte experimental
+selector. This draft specifies framed LZ4. Adopting 4h here would
+require a wire assignment, decoder bounds and validation pricing.
+[4h wire format and decoders](studies/stark/ladder/README.md) ·
+[Stwo comparison](studies/declared-deque-results.md)
+
 ### Opt-in hash leaf
 
 As an alternative to changing BIP 360 before activation, assign a new

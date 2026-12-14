@@ -1,5 +1,9 @@
 # Native runtime of bounded RegScript storage
 
+These measurements use the prototype and fixtures at `b5947f6d`.
+For the current declared-bank format, see the [Stwo replay](stark/deque_replay.py)
+and [Finney replay](finney-ring/deque_replay.py).
+
 On an Apple M4, the release Stwo proof took **9.59 ms with the tape and
 10.08 ms with the fixed rings**, including 4h decoding and TapLeaf
 authentication. The median within-batch cost of the rings was **0.55 ms

@@ -16,7 +16,7 @@ fixture must be replayed using the rules under which it was created.
 | How much do the ring verifier layout and upper tree heights cost? | [RING application draft](../layered-ring-signatures.md) · [Signed design comparisons](layered-ring.md) |
 | How does curve selection compare with field arithmetic in Script? | [Curve BIP and signed spends](../register-curves.md) · [Native measurements](custom-curve/README.md) · [Finney-384 arithmetic](finney384.md) |
 | Which signed programs need wide arithmetic, and what does conversion between Script numbers and wire bytes cost? | [Arithmetic use, matched multiplication costs and encoding alternatives](arithmetic/README.md) |
-| Which examples benefit from a fixed circular buffer, and which need stack ordering? | [Circular buffers across the RegScript examples](circular-buffers.md) · [Compiling Finney directly for rings](finney-ring/README.md) |
+| How do bounded stacks, circular histories and batched routine calls compare on the main leaf? | [Stwo and signed Finney results, including GSR and tape controls](declared-deque-results.md) · [Earlier circular-buffer experiments across the corpus](circular-buffers.md) |
 | How do the same SHRINCS signatures compare under Register Script and GSR? | [SHRINCS application BIP](../shrincs-signatures.md) · [Matched two-leaf spends](gsr.md) |
 | How do loop encoding and compression affect STARK validation memory, work, and weight? | [Recursive Stwo and GSR comparison](stark/README.md) |
 | Which GSR byte-string operations does Register Script use? | [Byte operations and work charges](../register-script.md#byte-strings-and-bitwise-operations) |

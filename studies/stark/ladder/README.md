@@ -1,6 +1,9 @@
 # Stage 4h on the Recursive Stwo verifier
 
-The fixed-word RegScript release produces **6,054 codec bytes** on this
+The main declared-deque RegScript leaf produces **5,866 codec bytes**
+on this proof. [C and Python replay and matched timings](../../declared-deque-results.md)
+
+The earlier fixed-word tape release produces **6,054 codec bytes** on this
 proof. The comparisons below use the ScriptNum compiler at `e93dc658`
 with the same 4h format. [Release compiler and proofs](../routines/release.md)
 

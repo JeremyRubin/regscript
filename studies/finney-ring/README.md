@@ -1,5 +1,11 @@
 # Finney-384 compiled for circular histories
 
+The current declared-bank leaf uses the same storage instructions for
+bounded stacks and rings. Its signed four-root, 16-bit verifier takes
+2,484 bytes under 4h with LIFO ordering or 2,488 bytes with fused ring
+reads. The measurements below cover the preceding experimental formats.
+[Current signed replays and native timings](../declared-deque-results.md#finney-384)
+
 Compiling the multiplier directly for rings reverses the earlier Finney
 timing result. With the same 16-bit windows and an immediate check of
 each Merkle root, the bounded-stack program fits in **2,482 bytes under

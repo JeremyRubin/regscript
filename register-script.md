@@ -16,8 +16,10 @@ This proposal defines a Pay-to-Merkle-Root (P2MR) leaf that executes a
 bytecode program with fifteen registers, bounded loops, forward witness
 reads and a per-input work budget. It can express hash-based signature
 verification and ordinary spending conditions in the same program. The
-draft assigns provisional leaf versions `0xe8` to a flat program and
-`0xf6` to a program with a table of shared routines.
+unified leaf, provisionally `0xda`, declares a bounded arena of named
+deques and an optional table of shared code. The same bank supports
+stack, queue and recent-result access. The earlier flat and result-tape
+profiles use `0xe8` and `0xf6` respectively.
 
 ## Copyright
 
@@ -29,7 +31,8 @@ Verifying a hash-based signature requires many applications of the same
 small operation. A counted loop lets the output commit to that operation
 once. Registers can hold the public seed, current address and intermediate
 roots while the verifier consumes the signature in wire order. A standard
-SLH-DSA-SHA2-128s verifier occupies 199 program bytes. Ordinary
+SLH-DSA-SHA2-128s verifier occupies 203 bytes and reserves 560 bytes
+for 35 chain tips. Ordinary
 transaction signatures, timelocks and hashlocks can share the same
 execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
 [Signed spending policy examples](#signed-spending-policy-examples)
@@ -47,7 +50,7 @@ For a register leaf the witness elements, in order, are one **witness
 stream**, the **program**, the **control block**, and an optional **annex**.
 The control block has a one-byte header followed by 0 through 128 sibling
 hashes of 32 bytes each. The header is the leaf version OR 1. A
-depth-zero control block is exactly `e9` or `f7`, respectively. The TapLeaf hash
+depth-zero control block is exactly `db`. The TapLeaf hash
 commits to the leaf version, the CompactSize length of the program and
 the exact program bytes.
 
@@ -58,30 +61,18 @@ The 520-byte value limit applies to values read into the VM. The stream
 itself is bounded by the physical serialized input witness limit of
 4,000,000 bytes, including the item count and all element length prefixes.
 
-After authenticating the commitment and checking witness framing, scan
-a flat program as described below. If its scan finds
-`SUCCESS`, this input's Register Script validation succeeds immediately.
-Otherwise, execute the flat program from byte zero. For a routine leaf,
-read its definitions and execute its schedule as specified below.
+After authentication, parse the bank declarations and routine sizes, then
+scan the routine bodies and main. A SUCCESS marker in main completes
+validation immediately. Otherwise execute main. A failed check, invalid
+operand, unavailable value or unaffordable charge fails the input.
+Normal exit requires the witness cursor to reach the end of the stream.
+Registers and declared banks may retain values. Enforce computed
+authorization predicates with an instruction such as `VERIFY`.
 
-Each input starts with empty byte strings in registers `r0` through
-`r14`, empty result and alternate stacks, and signature site `0xffffffff`.
-Its curve register `C` initially selects registered P-521 (ID 1).
-The two stacks together may hold at most 1,000 values. A value is at
-most 520 bytes. A result is assigned after its operands have been read
-and any stack operands removed. A push exceeding the combined limit
-fails. Each branch and loop body shares the registers, stacks, stream
-cursor, signature site, curve register and budget of the enclosing program.
-
-During execution, a failed check, stack underflow, invalid operand or
-unaffordable work charge fails the input. At normal exit
-the stream must be exhausted and both stacks empty. Named registers
-may retain any value. An empty flat program with an empty stream succeeds
-after commitment authentication. At depth zero this witness serializes as
-`03 00 00 01 e9`, spends zero work units and leaves 676. A depth-zero leaf
-committing to `00 01` (`READ r0 1`) fails on an empty stream.
-A program that requires a computed
-authorization predicate must enforce it, for example with `VERIFY`.
+An empty directory and main encode as `00 00`. With an empty stream at
+depth zero the complete witness is `03 00 02 00 00 01 db`. It spends
+zero units and leaves 684. The two earlier leaf formats used different
+entry and exit rules. [Historical profiles](#historical-profiles)
 
 ### Encoding and operands
 
@@ -93,7 +84,7 @@ byte and the other digits are hexadecimal. When a row lists several
 encodings, they correspond to the instructions in the order shown.
 Family `b` uses a second byte to select an operation. In that family,
 instructions with a fixed header use low nibble zero. Their encodings
-with a nonzero low nibble are `SUCCESS` markers. Instructions that
+with a nonzero low nibble follow the structural scan table. Instructions that
 return a byte string write it to the selected destination. Each
 operand occupies one byte unless designated as a byte string,
 CompactSize or vector.
@@ -108,11 +99,12 @@ A scalar source is a one-byte selector.
 | `10–1f` | One byte whose unsigned value is the selector minus `0x10` |
 | `20–2f` | A string of zero bytes of length selector minus `0x20` |
 | `30` | Innermost active loop ordinal as one unsigned byte |
+| `40–7f` | Indexed value from bank 0–7, as defined in [Bank instructions and operands](#bank-instructions-and-operands) |
 
 An ordinal requires an active loop. Selector `10` returns the single
 byte `00` and selector `20` returns the empty string. Unlisted scalar
 selectors fail. Numeric positions interpret these selectors as described
-in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 199-byte SLH-DSA profile uses an explicit `SLICE`
+in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 203-byte SLH-DSA profile uses an explicit `SLICE`
 for its Winternitz digits.
 
 A **vector** is a count `q` from 0 to 64 followed by `q` selectors.
@@ -131,7 +123,7 @@ lengths, widths, counts, and work balances is exact.
 
 ### Scan for SUCCESS
 
-Starting at the first byte of the program, read instructions in wire
+Starting at the first byte of each code body, read instructions in wire
 order. The following encodings at an instruction boundary are reserved
 as `SUCCESS`. All ranges are inclusive and hexadecimal.
 
@@ -139,10 +131,11 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, or `2f–ff` | 212 operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `10`, `21–22`, `2f–3d`, or `a6–ff` | Unassigned operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
 
-On reading a complete marker, stop scanning immediately. The remaining
+A marker in a routine definition fails validation. On reading a complete
+marker in main, stop scanning immediately. The remaining
 bytes may have any value. No instructions execute, and the normal exit
 checks do not apply. An unassigned curve ID in `b0 23 00 CompactSize(id)`
 is also a complete marker, including in an unselected body. A nonzero
@@ -171,57 +164,192 @@ the scan consumes it as an operand. The scan checks framing. Operand
 values, register and stack contents, witness reads, and other execution
 requirements are checked only when an instruction executes.
 
-### Routine programs
+### Declared deques and shared code
 
-The authenticated `f6` program begins with a definition table. Its
-schedule occupies all bytes after the table. Every integer in this
-outer encoding uses shortest-form unsigned LEB128 in the uint32 range,
-except the two one-byte counts in each definition. Ordinary instruction
-bodies retain their own wire encoding.
+The unified leaf uses the ordinary witness framing, register file, stream,
+signature context, hash functions and work balance. It starts with empty
+registers and banks, curve P-521 and signature site `ffffffff`. Its program
+has the following wire layout. All directory integers are shortest-form
+unsigned LEB128 in the uint32 range, including capacities and body sizes.
 
-1. Read the number of definitions in 1–255. For each, read an argument
-   count `A`, a result count `R`, a nonzero byte length and exactly that
-   many body bytes. Require `A + R ≤ 15`. Structurally scan each body,
-   including unused definitions and both arms of every `IF`. Any
-   `SUCCESS` marker or `SIGSITE` instruction fails the leaf. Record the
-   greatest number of simultaneously enclosing `REPEAT` instructions
-   in each definition. The ordinary nesting limits apply.
-2. Begin with an empty ordered list of saved results. A schedule token
-   `2 + i` calls zero-based definition `i`, which must exist. Read one
-   argument selector per argument. Selector zero introduces a length
-   in 0–520 and that many literal bytes. For selector `u > 0`, decode
-   `u − 1` using zigzag (`0, 1, 2, 3, …` mean `0, −1, +1, −2, …`).
-   Add the signed delta to the previous distance for this definition and
-   argument position. Require the new distance in 1 through the current
-   result count, with 1 naming the newest result. Save that distance.
-   Literal arguments leave their distance unchanged.
-3. At each call require the enclosing schedule loop depth plus the
-   definition's maximum repeat depth to be at most four. Copy the
-   arguments into `r0` through `r(A−1)`, execute the body, then append
-   copies of `rA` through `r(A+R−1)` in order. All registers, the
-   ordinary stacks, the stream cursor, curve selection and work balance
-   persist across calls. Only the schedule can call routines. Bodies
-   cannot call other bodies, and return addresses take no VM storage.
-4. Token `0` followed by a count in 1–256 repeats the entire remaining
-   nonempty schedule that many times. At most one such token may occur.
-   Each visit starts with the saved results that existed at loop entry.
-   Reset every distance to zero at program entry and at the beginning
-   of each visit. Ordinary VM state persists between visits. The
-   schedule loop exposes its zero-based ordinal to the body. An inner
-   `REPEAT` exposes its own ordinal and restores the enclosing one on
-   exit.
-5. Token `1` is valid only inside the schedule loop. Read one direct
-   backward distance per visit. Validate every distance against the
-   current list, then append a copy of the value indexed by the current
-   visit's distance. A malformed token, argument or selection fails
-   the entire input. The ordinary final stack and stream checks apply.
+```text
+bank_count
+    (width_code, slot_count) × bank_count
+routine_count
+    body_size × routine_count
+    raw bodies in directory order
+main instruction bytes through end of program
+```
 
-For physical input witness size `W`, the sum of saved payload lengths
-plus **four bytes per saved result** must never exceed
-`min(4,000,000, 16 × W)`. Rewinding at the start of a visit discards
-that visit's local results. A routine body's length is bounded by its
-enclosing authenticated program and the physical witness limit. Each
-ordinary short `REPEAT` inside it retains its one-byte body length.
+Bank IDs and routine IDs start at zero, in declaration order. Accept
+0–64 banks and 0–255 routines. Require every body size and slot count to
+be positive, and the sum of all body sizes to fit the bytes remaining
+after the size vector. Consecutive body ranges are obtained by prefix
+summing the sizes. Main may be empty. Program `00 00` is an empty
+unified program. Debit one unit per declared bank and per routine.
+
+| Width code | Accepted value lengths | Bytes reserved per slot |
+| --- | --- | ---: |
+| 1–520 | Exactly the width code | width code |
+| 521–1040 | 0 through `width_code − 520` | `width_code − 520 + 2` |
+
+Other width codes fail. The total of `slot_count × bytes_per_slot`
+across all banks must be at most **520,000 bytes**. Each variable-length
+slot reserves a two-byte length and space for its maximum value. A bank
+cannot borrow spare capacity from another bank. Descriptors, the fifteen
+ordinary registers and bounded control state are additional fixed costs.
+Only live entries are readable. No initialization of unused payload bytes
+is required. Successful ordinary exit requires an exhausted witness stream.
+Banks and registers can retain values at exit.
+
+#### Bank instructions and operands
+
+Each bank holds an ordered sequence. Age zero denotes the newest live
+entry. `PUSH` appends and fails at capacity. `WRITE` appends, first
+discarding the oldest entry if full. `POP` removes and returns the
+newest, and `POPFRONT` removes and returns the oldest. Both fail on an
+empty bank. An eviction is permanent, including after a subsequent pop.
+`BREAD` returns a copy at the requested age. `COUNT` returns the live
+count as an eight-byte word.
+
+| Short encoding | Extended encoding | Operation |
+| --- | --- | --- |
+| `bR (40+b) age` | `bR a0 bank age` | `BREAD R, bank, age` |
+| `bR (50+b)` | `bR a1 bank` | `WRITE bank, R` |
+| `bR (60+b)` | `bR a2 bank` | `PUSH bank, R` |
+| `bR (70+b)` | `bR a3 bank` | `POP R, bank` |
+| `bR (80+b)` | `bR a4 bank` | `POPFRONT R, bank` |
+| `bR (90+b)` | `bR a5 bank` | `COUNT R, bank` |
+
+Hexadecimal `R` is a named register number 0–14. Short forms encode a
+bank number 0–15 in the operation byte. Extended forms take one
+unsigned bank-ID byte. In both forms the selected bank must exist at
+execution. Each explicit read, append or pop charges `U(actual value
+length)` in addition to dispatch. COUNT charges dispatch only. All
+width, fullness and age checks apply before exposing a result.
+
+| Explicit age byte (hex) | Zero-based age |
+| --- | --- |
+| `00–3f` | The immediate byte |
+| `40–7f` | `(byte − 40h) + i` |
+| `80–bf` | `(byte − 80h) − i` |
+| `c0–ce` | Unsigned eight-byte word in register `byte − c0h` |
+| `d0–ef` | `(byte − d0h) + 2i` |
+| `ff` followed by ULEB128 | The following canonical uint32 |
+
+Here `i` is the innermost active loop ordinal. An indexed form outside
+a loop fails. An unlisted age byte or an age outside `[0, count)`
+fails on execution. The scanner consumes the extended age integer as
+part of the instruction, even in skipped code.
+
+In scalar source positions, selectors `40–7f` encode a bank and mode.
+Let `bank = (selector − 40h) div 8` and `mode = selector mod 8`.
+Modes 0–5 read the corresponding constant age. Mode 6 reads age `i`.
+Mode 7 reads age `count − 1 − i`, so ordinal zero selects the oldest
+**live** value even in a partially filled bank. These sources charge
+`U(actual length)` on every read. Numeric positions require an
+eight-byte bank value. A source field that encodes only six selector
+bits, such as SLICE, can use BREAD into a register first.
+
+The ordinary stack instructions give short encodings for common bank
+operations. Result destination `f` strictly pushes to bank 0. DEPTH,
+PEEK, TAKE and the vector stack groups use bank 0. TOALT and FROMALT
+strictly push to and pop from bank 1. Referencing an undeclared bank
+fails. TAKE can remove an interior item, preserving order. Its additional
+charge is `U(value length) + age × U(bytes_per_slot)`. The other aliases
+retain their ordinary charges. All source values are consumed before
+assigning a result, including when a vector removes values from the
+same bank that receives the result.
+
+#### Shared code
+
+Scan all declared bodies before scanning main. Every body must be
+structurally valid. A body containing a SUCCESS marker, SIGSITE, CALL or BATCH
+fails the input, including in an unselected branch. Record its maximum
+REPEAT depth and IF depth. In main, `b0 3f id` calls the body named by its
+ID. The ID is a canonical uint32 ULEB128 and must name a definition when
+scanned. A call costs one dispatch. At invocation require that the
+caller's active depths plus the callee's respective maximum depths fit
+four REPEATs and 32 IFs. The callee inherits the active ordinal. It
+shares registers, banks, stream, signature site, curve and work balance.
+On reaching the end of the body, resume main immediately after CALL with
+the caller's loop context restored. The program supplies arguments and
+results through the shared registers and banks. No per-call local arena
+or result tape is allocated.
+
+The unified scanner recognizes the bank instructions, their extended
+operands, CALL and BATCH before applying the ordinary SUCCESS table. A bank
+operation with register nibble `f`, or a CALL or BATCH with a nonzero
+nibble, is a structural error. A SUCCESS encountered in main succeeds the authenticated
+input during its scan. For SIGSITE HERE/SAVE, number main starting at zero,
+expanding its loops as usual. Each CALL or BATCH occupies one instruction index.
+The directory and definitions contribute no indices. The rescan costs
+`U(main byte length)`.
+
+For example, this complete program declares one two-slot bank of
+one-byte values. Its only routine overwrites the oldest value with r0.
+Main calls it three times and pops the oldest surviving value into r1.
+
+```text
+01 01 02  01 02  b0 50             # one bank, one two-byte body
+b0 15 11  b0 3f 00                # r0 = 01, call
+b0 15 12  b0 3f 00                # r0 = 02, call
+b0 15 13  b0 3f 00                # r0 = 03, call
+b1 80  c1 ff 01 02                # pop front, verify r1 == 02
+```
+
+#### Batched calls
+
+`BATCH` encodes a sequence of calls that supply arguments to the first
+registers of each routine. It is permitted only in main and can appear
+inside an IF or REPEAT. Integers marked `uint` use shortest-form uint32
+ULEB128. A byte is an unsigned octet.
+
+```text
+b0 3e
+last_ordinal:byte  payload_length:uint
+arity:byte × routine_count
+cursor_count:uint  bank_id:byte × cursor_count
+payload[payload_length]
+```
+
+Require a nonempty payload, arities in 0–15, at most 255 cursors, and
+a declared bank for every cursor. Multiple cursors can refer to the
+same bank. Each cursor stores an unsigned four-byte age. For every
+BATCH reached during the structural scan require
+`bank_slot_bytes + 4 × cursor_count ≤ 520,000`. Cursors are private
+to a batch visit and reusable across batches. The largest cursor table
+in the scanned main determines the reservation.
+
+Scan exactly to the end of the payload as a sequence of records. Each
+record starts with a routine ID (`uint`) and has one operand per
+declared arity for that ID. Reject an unknown routine or cursor,
+an oversized literal, truncation or a noncanonical integer during the
+scan, including in an unselected branch. Record bytes are operands
+and cannot introduce a SUCCESS marker.
+
+| Selector byte | Operand |
+| --- | --- |
+| `00` | Read a `uint` length in 0–520 and that many literal bytes. |
+| `01–ff` | Select cursor `selector − 1` and read a `uint` zigzag delta. Even `n` means `n / 2`. Odd `n` means `−(n + 1) / 2`. |
+
+BATCH executes the payload once per ordinal from zero to `last_ordinal`,
+inclusive. It counts as one level of REPEAT nesting, including the
+structural limit of four. At the start of every visit, set all its ages
+to zero. Process the operands left to right. For a cursor operand, add the
+signed delta to its previous age with exact arithmetic. Require a live
+entry at the resulting age, copy its value, and retain the age for that
+cursor. Assign the operands to `r0`, `r1`, … before entering the routine.
+Later records see the routine's writes. Registers and banks persist
+between visits. A callee inherits the batch ordinal and the usual
+combined control-depth checks. On exit restore the caller's ordinal.
+
+In addition to dispatch, BATCH costs `U(routine_count + cursor_count)`
+at entry and `U(4 × cursor_count)` per visit. Debit one unit per invoked
+record and `1 + U(value bytes)` per operand. Each record counts as a
+dispatch for execution counters. Body instructions pay their usual
+charges. For SIGSITE numbering, the batch header and all its records
+together count as one main instruction.
 
 ### Instructions
 
@@ -284,6 +412,9 @@ conditionals may be active, independently of the loop limit.
 use `TRUTH` to get the canonical boolean required by `IF`.
 
 #### Registers and stacks
+
+Bank 0 is the result stack and bank 1 the alternate stack. Declare each
+bank that the program uses. Stack groups remove their entries.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
@@ -487,13 +618,14 @@ a second at site 9, and the first signature again after restoring site 2.
 
 To require a Schnorr transaction signature, supply this digest as the
 message operand of `BIP340SCHNORR` and enforce the returned boolean
-with `VERIFY`. For secp256k1, select curve ID 0. The signed 51-byte
+with `VERIFY`. For secp256k1, select curve ID 0. The signed 53-byte
 program below commits to a 32-byte x-only key and reads a raw 64-byte
 signature from the witness stream. The hash type is the immediate byte
 of `SIGHASH`. Programs may reuse its digest across multiple keys.
 
 | Program bytes (hex) | Operation |
 | --- | --- |
+| `00 00` | No banks or routines |
 | `b0 23 00 00` | `LOADCURVE` ID 0 (secp256k1) |
 | `b0 00 20 <32-byte key>` | `CONST` key into `r0` |
 | `01 40` | `READ` 64 signature bytes into `r1` |
@@ -505,7 +637,7 @@ A well-framed invalid signature returns false. An incorrect operand
 length fails execution. A policy that allows an absent signature must
 decide how to handle its empty slot before executing the check.
 [Curve verification](register-curves.md#signature-verification) ·
-[Signed secp256k1 vector](demo/curves/named_receipts.json)
+[Signed secp256k1 example](web/wasm/policy_samples.py)
 
 #### Timelocks
 
@@ -552,8 +684,8 @@ defined above. Count the witness item count and each item's length
 prefix and bytes, including an annex when present. Initialize the work
 balance to `656 + 4W`. Debit one unit for each executed instruction,
 including `REPEAT` and `IF` on every visit. A debit that would make the
-balance negative fails the input. The structural scan incurs no work
-debit. Its single pass is bounded by the physical program size. Skipped
+balance negative fails the input. Debit one unit per bank and one per routine at directory entry. The
+structural scan itself incurs no debit and visits each code body once. Skipped
 code incurs no instruction charges.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
@@ -578,9 +710,11 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `SIGSITE here`, `SIGSITE here register` | `U(encoded program bytes)` |
+| `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
 | `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
-| `TAKE` | `U(value bytes) + i` |
+| `BREAD`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
+| `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
+| `TAKE` | `U(value bytes) + i × U(bank 0 slot stride)` |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
@@ -595,12 +729,9 @@ length `L` of those segments.
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
-For a routine program, debit one unit per definition and per executed
-schedule token. Each bound argument and each appended result costs
-`U(value bytes)`. A selection additionally costs one unit per candidate.
-Each reset of all distance predictors costs `U(4 × sum of argument
-counts)`. Body instructions pay their ordinary charges. These rates
-and the result storage bound are draft parameters.
+A bank-0 result destination and a stack-group selector pay the containing
+instruction's charges. The stack aliases pay the charges listed for their
+own opcodes.
 
 For **CHAIN**, charge the following in addition to its vector and
 dispatch charges. Let `p` be the number of expanded prefix segments,
@@ -665,8 +796,8 @@ Median native VM times across the calibration and publication replay
 were 1.22–1.25 s for secp256k1, 1.22–1.23 s for P-521, and 1.17–1.18 s
 for RIPEMD-160. The benchmark uses preauthenticated leaves
 and a preallocated workspace. Mixed operations, late rejection, and full
-validation across CPUs still need measurement. The signed secp256k1
-example remains annex-free at 530 WU. The default P-521 example uses a
+validation across CPUs still need measurement. In that flat-leaf study,
+the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 example uses a
 343-byte annex, including the tag, at 974 WU to fund its 3,039 units.
 [Block workloads and signed spends](studies/pricing/README.md#block-scale-measurements)
 
@@ -679,8 +810,7 @@ can serve multiple signature and commitment schemes. Distinct fixed-size
 and length-prefixed reads let standard signatures keep their wire layout
 and ordinary policies distinguish an empty signature from a present one.
 A historical research extension used selectors `40–4e` to read one byte
-of a register at the loop ordinal. The proposed source table leaves those
-values undefined.
+of a register at the loop ordinal. Leaf `da` assigns that range to bank operands.
 
 The stream preserves the wire layout of a signature. Fixed-width fields
 need no internal length prefixes. The per-instruction charges and the
@@ -690,10 +820,15 @@ Wrapping addition and subtraction let a program perform arithmetic on
 machine words using the existing numeric instructions. A program that
 requires an exact signed sum must bound its operands or check for signed
 overflow. The full product lets a program propagate carries when
-multiplying multiword field elements. The standard 199-byte SLH-DSA
+multiplying multiword field elements. The standard 203-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
+
+CHAIN and PATH retain their specialized loops. On an Apple M4, the
+historical flat SLH-DSA verifier took 82 µs on a fixed signature.
+Sharing a routine that resumed SHA-256 from a midstate took 264 µs
+on the same input. [Native hash-routine benchmark](studies/hash-routines.md)
 
 Reserving each unused operation byte lets future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every
@@ -746,7 +881,7 @@ Earlier drafts used Script numbers for arithmetic inputs and results.
 Recompile affected programs, rebuild their output commitments, and
 regenerate signatures. Format `00` preserves signed-magnitude fields at
 an application boundary. Operation byte `2a`, previously experimental,
-now encodes `LOAD32`. Both leaf identifiers are provisional.
+now encodes `LOAD32`. The leaf identifiers are provisional.
 
 ### Program transport
 
@@ -755,9 +890,11 @@ encoded P2MR leaf. Under that proposal, P2MR authenticates the decoded
 program before dispatching to the leaf interpreter. Register Script
 applies its ordinary instruction and work rules to those program bytes.
 Any integration must retain the physical input witness length for the
-budget and routine result limit. The standalone RegScript verifier
-accepts the raw program witness.
-[P2MR program compression](p2mr-program-compression.md)
+work budget. Bank capacities come from the authenticated directory.
+The standalone RegScript verifier accepts the raw program witness.
+The Stwo study round-trips 4h, an alternative to the separate proposal's
+framed LZ4, and checks the budget funded by the resulting physical witness.
+[P2MR program compression](p2mr-program-compression.md) · [Stwo measurements](studies/declared-deque-results.md)
 
 ## Verification
 
@@ -774,7 +911,7 @@ services, and a 32- or 64-bit `size_t`.
 
 Lean proves encode/decode properties of the current word, `LOAD32`, and
 CompactSize representations. C/Python differential tests cover arithmetic,
-marshalling and routine execution in this revision. Extending the
+marshalling, bounded deques, calls and batches in this revision. Extending the
 full source-equivalence proof to this revision is open.
 
 The earlier Lean opcode and layout proofs cover the ordinary instructions,
@@ -797,7 +934,8 @@ aggregates from the caller.
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
-These scan vectors assume an authenticated register leaf and one empty stream item.
+These scan vectors assume an authenticated `da` leaf with one empty stream
+item. Each row gives **main only**. Prefix it with `00 00` for the complete program.
 
 | Program bytes (hex) | Result |
 | --- | --- |
@@ -818,13 +956,12 @@ These scan vectors assume an authenticated register leaf and one empty stream it
 | `b1 13` | Succeed at the two-byte marker. The assigned `VERIFY` encoding uses destination zero. |
 | `b0 1e 80 b0 13 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
 
-From the repository root, replay the 199-byte verifier with
-`python3 demo/register_stream.py --bip`. Its unpadded
-signed example uses an 8,222-byte input witness. Its 871 instructions
-spend 5,884 units, leaving 27,660. The funded example uses the earlier
-annex size and spends 5,950 units under this tariff.
-[Signed vector](demo/vectors/fips205_scalar_199_spend.json) ·
-[Branch and stack tests](demo/test_register_control.py)
+From the repository root, replay the 203-byte verifier with
+`python3 demo/register_stream.py --bip`. Its unpadded signed example
+uses an 8,226-byte witness. Its 871 instructions spend 5,979 units and
+leave 27,581. The annex-funded example spends 5,852.
+[Signed vector](demo/vectors/fips205_deque_spend.json) ·
+[Authenticated bank and routine cases](demo/test_register_deque.py)
 
 ### Signed spending policy examples
 
@@ -837,20 +974,20 @@ without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 199 | 8,222 |
-| `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 202 | 8,225 |
-| `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 209 | 8,232 |
+| Standard SLH-DSA-SHA2-128s | 203 | 8,226 |
+| `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 206 | 8,229 |
+| `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 213 | 8,236 |
 | `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 246 | 864 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 188 | 677 (WOTS), 354 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 188 | 677 (WOTS), 354 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
 
-Prefixing the standard verifier with `b0 11 11` adds `TIMELOCK ABS_HEIGHT 1`.
+Starting main with `b0 11 11` adds `TIMELOCK ABS_HEIGHT 1`.
 The first `11` selects the absolute height mode and the second selects
 the one-byte constant with value 1. The extra dispatch raises the
-maximum work for a valid signature to 7,702 units. The witness funds
-8,796 units.
+maximum work for a valid signature to 7,703 units. The 8,229-byte witness funds
+33,572 units.
 
-The absolute-time example prefixes the verifier with
+The absolute-time example starts main with
 `b0 00 04 00 f1 53 65 b0 1c 00`. The first seven bytes load the
 timestamp 1,700,000,000 into `r0` as a Script number. The final three
 bytes execute `TIMELOCK ABS_TIME r0`. The signed example accepts
@@ -887,3 +1024,75 @@ compiler work. [Miniscript policy fragments](https://github.com/bitcoin/bips/blo
 
 Run the signed spends from the repository root with
 `python3 -m unittest discover -s demo -p test_register_policy.py`.
+
+
+## Historical profiles
+
+The reference implementations replay two earlier experiments. Their
+control headers are `e9` for the flat `e8` leaf and `f7` for the
+result-tape `f6` leaf. Both have fifteen registers and two initially
+empty stacks sharing a 1,000-value limit. They require both stacks
+empty and the stream exhausted at ordinary exit. They have no bank
+directory or inline bank operands. In the ordinary bytecode for these
+profiles the entire family-`b` operation range `2f–ff` is reserved for
+SUCCESS. The flat leaf starts at its first instruction. Its empty
+depth-zero witness is `03 00 00 01 e9` and leaves 676 work units.
+
+### Routine programs
+
+The authenticated `f6` program begins with a definition table. Its
+schedule occupies all bytes after the table. Every integer in this
+outer encoding uses shortest-form unsigned LEB128 in the uint32 range,
+except the two one-byte counts in each definition. Ordinary instruction
+bodies retain their own wire encoding.
+
+1. Read the number of definitions in 1–255. For each, read an argument
+   count `A`, a result count `R`, a nonzero byte length and exactly that
+   many body bytes. Require `A + R ≤ 15`. Structurally scan each body,
+   including unused definitions and both arms of every `IF`. Any
+   `SUCCESS` marker or `SIGSITE` instruction fails the leaf. Record the
+   greatest number of simultaneously enclosing `REPEAT` instructions
+   in each definition. The ordinary nesting limits apply.
+2. Begin with an empty ordered list of saved results. A schedule token
+   `2 + i` calls zero-based definition `i`, which must exist. Read one
+   argument selector per argument. Selector zero introduces a length
+   in 0–520 and that many literal bytes. For selector `u > 0`, decode
+   `u − 1` using zigzag (`0, 1, 2, 3, …` mean `0, −1, +1, −2, …`).
+   Add the signed delta to the previous distance for this definition and
+   argument position. Require the new distance in 1 through the current
+   result count, with 1 naming the newest result. Save that distance.
+   Literal arguments leave their distance unchanged.
+3. At each call require the enclosing schedule loop depth plus the
+   definition's maximum repeat depth to be at most four. Copy the
+   arguments into `r0` through `r(A−1)`, execute the body, then append
+   copies of `rA` through `r(A+R−1)` in order. All registers, the
+   ordinary stacks, the stream cursor, curve selection and work balance
+   persist across calls. Only the schedule can call routines. Bodies
+   cannot call other bodies, and return addresses take no VM storage.
+4. Token `0` followed by a count in 1–256 repeats the entire remaining
+   nonempty schedule that many times. At most one such token may occur.
+   Each visit starts with the saved results that existed at loop entry.
+   Reset every distance to zero at program entry and at the beginning
+   of each visit. Ordinary VM state persists between visits. The
+   schedule loop exposes its zero-based ordinal to the body. An inner
+   `REPEAT` exposes its own ordinal and restores the enclosing one on
+   exit.
+5. Token `1` is valid only inside the schedule loop. Read one direct
+   backward distance per visit. Validate every distance against the
+   current list, then append a copy of the value indexed by the current
+   visit's distance. A malformed token, argument or selection fails
+   the entire input. The ordinary final stack and stream checks apply.
+
+For physical input witness size `W`, the sum of saved payload lengths
+plus **four bytes per saved result** must never exceed
+`min(4,000,000, 16 × W)`. Rewinding at the start of a visit discards
+that visit's local results. A routine body's length is bounded by its
+enclosing authenticated program and the physical witness limit. Each
+ordinary short `REPEAT` inside it retains its one-byte body length.
+
+For the historical result-tape program, debit one unit per definition and per executed
+schedule token. Each bound argument and each appended result costs
+`U(value bytes)`. A selection additionally costs one unit per candidate.
+Each reset of all distance predictors costs `U(4 × sum of argument
+counts)`. Body instructions pay their ordinary charges. These rates
+and the result storage bound are draft parameters.
