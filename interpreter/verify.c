@@ -181,7 +181,19 @@ typedef struct {
     Frame frames[MAX_IF + MAX_REPEAT];
     uint8_t ordinals[MAX_REPEAT];
     unsigned depth, loops;
+    bool definition;
 } WalkState;
+
+static bool call_deque_routine(Machine *m, const DequeRoutine *def, const WalkState *caller);
+
+static bool scan_deque_op(Reader *r, unsigned kind)
+{
+    if (kind >= 0xa0 && !rs_take(r, 1, NULL)) return false; /* explicit bank ID */
+    if ((kind >> 4) != 4 && kind != 0xa0) return true;
+    uint8_t age;
+    uint32_t distance;
+    return rs_byte(r, &age) && (age != 0xff || rs_uleb32(r, &distance));
+}
 
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
@@ -217,6 +229,19 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
     } else if (op == OP_POLICY) {
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
+        if (m->deques) {
+            if (kind == RS_DEQUE_CALL) {
+                uint32_t id;
+                if (dst || s->definition || !rs_uleb32(r, &id) || id >= m->deques->routine_count)
+                    return INVALID;
+                return scan || call_deque_routine(m, &m->deques->routines[id], s) ? COMPLETE : INVALID;
+            }
+            if (kind >= 0x40 && kind <= 0xa5) {
+                if (dst == RS_REGISTERS) return INVALID;
+                return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
+            }
+            if (s->definition && kind == P_SIGSITE) return INVALID;
+        }
         if (dst && requires_zero_destination(kind)) return SUCCESS_MARKER;
         if (kind == P_IF) {
             uint8_t selector;
@@ -242,6 +267,7 @@ static inline void start_walk(WalkState *s, RsSpan program)
 {
     s->reader = (Reader){program, 0};
     s->depth = s->loops = 0;
+    s->definition = false;
 }
 
 /* One transition either consumes a header, resumes a saved range, or
@@ -301,6 +327,7 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
 }
 
 #include "routines.inc"
+#include "deque_program.inc"
 
 bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
                size_t count, RsResult *result)
@@ -323,20 +350,26 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     }
     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
         (control.data[0] != (RS_REGISTER_LEAF_VERSION | 1) &&
-         control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1)) ||
+         control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) &&
+         control.data[0] != (RS_DEQUE_LEAF_VERSION | 1)) ||
         !v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
     m.result.remaining = 656u + 4u * (uint32_t)physical;
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
-    Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
-    bool valid = status == SUCCESS_MARKER;
-    if (status == COMPLETE) {
-        memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
-        valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false, NULL) == COMPLETE)
-                && !m.main_count && !m.alt_count &&
-                m.stream.pos == m.stream.bytes.len;
+    bool declared = control.data[0] == (RS_DEQUE_LEAF_VERSION | 1);
+    bool valid;
+    if (declared) {
+        valid = run_deque_program(&m, program);
+    } else {
+        Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
+        valid = status == SUCCESS_MARKER;
+        if (status == COMPLETE) {
+            memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false, NULL) == COMPLETE)
+                    && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
+        }
     }
     if (!rs_workspace_finish(w) || !valid) return false;
     if (result) *result = m.result;

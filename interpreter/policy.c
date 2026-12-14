@@ -124,7 +124,7 @@ static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
     uint8_t selector;
     RsSpan bytes;
     if (!rs_byte(r, &selector) || !rs_source(m, selector, &bytes)) return false;
-    if (selector < RS_REGISTERS && bytes.len != 8) return false;
+    if ((selector < RS_REGISTERS || (selector >= 0x40 && selector <= 0x7f)) && bytes.len != 8) return false;
     *out = selector >= 0x20 && selector < 0x30 ? 0 : read_unsigned(bytes, false);
     return true;
 }
@@ -281,9 +281,10 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_MOVE:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
     case P_DEPTH:
+        if (m->deques) return m->deques->count && write_word(m, dst, m->deques->banks[0].count);
         return write_word(m, dst, m->main_count);
     case P_PEEK: case P_TAKE:
-        if (!numeric_operand(m, r, &n) || n >= m->main_count) return false;
+        if (!numeric_operand(m, r, &n) || n > SIZE_MAX) return false;
         return rs_stack_at(m, (size_t)n, kind == P_TAKE, &b) && rs_write_value(m, dst, b);
     case P_TOALT:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_alt_push(m, a);

@@ -13,22 +13,6 @@ typedef struct {
     uint32_t capacity, count, used;
 } ResultTape;
 
-static bool routine_uint(Reader *r, uint32_t *out)
-{
-    uint32_t n = 0;
-    for (unsigned shift = 0; shift <= 28; shift += 7) {
-        uint8_t b;
-        if (!rs_byte(r, &b) || (shift == 28 && b > 15)) return false;
-        n |= (uint32_t)(b & 127) << shift;
-        if (b < 128) {
-            if (!b && shift) return false;
-            *out = n;
-            return true;
-        }
-    }
-    return false;
-}
-
 /* Like the ordinary structural walk, this scans both IF arms and each
  * REPEAT body once. Routine bodies must be fully interpretable and cannot
  * select a signature site from their local instruction layout. */
@@ -79,10 +63,10 @@ static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration,
     for (unsigned i = 0; i < def->arity; ++i) {
         uint32_t selector;
         RsSpan value;
-        if (!routine_uint(r, &selector)) return false;
+        if (!rs_uleb32(r, &selector)) return false;
         if (selector == 0) {
             uint32_t size;
-            if (!routine_uint(r, &size) || size > RS_VALUE_BYTES || !rs_take(r, size, &value)) return false;
+            if (!rs_uleb32(r, &size) || size > RS_VALUE_BYTES || !rs_take(r, size, &value)) return false;
         } else {
             int64_t delta = (int64_t)(selector / 2);
             int64_t distance = predictors[i] + (selector & 1 ? delta : -delta);
@@ -128,9 +112,9 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
         rs_debug_schedule(m, r.bytes.data + r.pos);
 #endif
         uint32_t token;
-        if (!debit(m, 1) || !routine_uint(&r, &token)) return false;
+        if (!debit(m, 1) || !rs_uleb32(&r, &token)) return false;
         if (!token) {
-            if (repeat || !routine_uint(&r, &repeat) || !repeat || repeat > 256 || r.pos == r.bytes.len)
+            if (repeat || !rs_uleb32(&r, &repeat) || !repeat || repeat > 256 || r.pos == r.bytes.len)
                 return false;
             loop_start = r.pos;
             prefix_count = tape->count;
@@ -140,7 +124,7 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
             uint32_t selected = 0;
             for (uint32_t i = 0; i < repeat; ++i) {
                 uint32_t distance;
-                if (!routine_uint(&r, &distance) || !distance || distance > tape->count) return false;
+                if (!rs_uleb32(&r, &distance) || !distance || distance > tape->count) return false;
                 if (i == ordinal) selected = distance;
             }
             if (!append_result(m, tape, earlier_result(tape, selected))) return false;
@@ -167,7 +151,7 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
 {
     Reader r = {program, 0};
     uint32_t count;
-    if (!routine_uint(&r, &count) || !count || count > MAX_ROUTINES) return false;
+    if (!rs_uleb32(&r, &count) || !count || count > MAX_ROUTINES) return false;
     Routine defs[MAX_ROUTINES];
     unsigned slots = 0;
     for (uint32_t i = 0; i < count; ++i) {
@@ -175,7 +159,7 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
         uint32_t size;
         Routine *def = &defs[i];
         if (!debit(m, 1) || !rs_byte(&r, &arity) || !rs_byte(&r, &returns) ||
-            arity + returns > RS_REGISTERS || !routine_uint(&r, &size) || !size ||
+            arity + returns > RS_REGISTERS || !rs_uleb32(&r, &size) || !size ||
             !rs_take(&r, size, &def->body) || !scan_routine(m, def)) return false;
         def->arity = arity;
         def->returns = returns;
