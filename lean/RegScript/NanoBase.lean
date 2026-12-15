@@ -1,8 +1,8 @@
-/-! Executable bit-register contexts for the proposed RegScript Base.
+/-! Bit-register contexts for RegScript NanoBase.
 A context receives its inputs in a fixed frame. The caller chooses its
 output registers. Literals, indices and loop bounds belong to the context.
 Failure discards the private frame. -/
-namespace RegScript.BaseContext
+namespace RegScript.NanoBase
 
 abbrev Frame (n : Nat) := Fin n → Bool
 
@@ -34,4 +34,4 @@ theorem xorBit_result (s : Frame 6) :
     (run xorBit s).map (fun out => out 5) = some (xor (s 0) (s 1)) := by
   cases h₀ : s 0 <;> cases h₁ : s 1 <;> simp [xorBit, run, h₀, h₁] <;> decide
 
-end RegScript.BaseContext
+end RegScript.NanoBase

@@ -29,7 +29,7 @@ two executable levels in Lean:
   selects output bits. A checked data-dependent read can be expanded
   into branches over fixed positions. This may be expensive but adds
   no primitive. A six-bit example proves XOR for arbitrary input and
-  scratch bits. [Executable kernel and proof](../lean/RegScript/BaseContext.lean)
+  scratch bits. [Executable kernel and proof](../lean/RegScript/NanoBase.lean)
 
 For a replacement, keep the outer handler's ordered reads, checks,
 debits and writes. At a pure calculation, encode the resolved values
