@@ -170,4 +170,27 @@ theorem scan_eq_frame (d : Directory) (mode : Bool) (bs : Bytes) :
 theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
     scan d mode bs = ReleaseControl.scan d mode bs Scanner.frame := by rw [scan_packed,ProgramTokens.scan_eq]
 
+
+/-- Fill a raw tape and follow a start/length pair supplied by an outer
+directory machine. The two words may use any pins outside the tape. -/
+def windowBody (n : Nat) (root : Layout (width n) m) (pc len : Fin 32 → Fin m) : Body m :=
+  (root.link (body n)).seq (ProgramFrame.windowBody n (root.inside (table n)) pc len)
+
+theorem window_source (bs : Bytes) (d : Directory) (mode : Bool) (root : Layout (width bs.length) m)
+    (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32))
+    (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)
+    (separatePc : ∀ i, root.localPin (start i)=none) (separateLen : ∀ i, root.localPin (len i)=none)
+    (loaded : root.get f=input d mode bs) :
+    ProgramFrame.windowResult bs.length (root.inside (table bs.length)) (source d mode bs) mode pc w
+      (run (windowBody bs.length root start len) f) =
+      if pc.val+w.val≤bs.length then
+        ReleaseControl.scanRange d mode w pc ⟨0,0⟩ ((bs.drop pc.val).take w.val) [] Scanner.frame
+      else .invalid := by
+  rcases body_eq d mode bs with ⟨clean,ran⟩
+  rw [windowBody,run,Layout.link_eq,loaded,ran,Option.map_some,Option.bind_some]
+  apply ProgramFrame.window_source
+  · intro i; simpa [Layout.put,separatePc] using offset i
+  · intro i; simpa [Layout.put,separateLen] using extent i
+  · simp [table,work,state]
+
 end RegScript.NanoBase.RecordTape
