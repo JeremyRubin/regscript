@@ -1,0 +1,164 @@
+import RegScript.CSourceDeclaredWorkspace
+import RegScript.BankMemmove
+
+namespace RegScript.CSource.BatchCursor
+open CellWrite (Pointer)
+open BankMemmove (Memory)
+
+/-- Both byte orders implement memcpy to/from the same native uint32_t. -/
+inductive Order where
+  | little | big
+
+def offset : Order → Nat → Nat
+  | .little, i => i
+  | .big, i => 3-i
+
+def digit (v : UInt32) (i : Nat) : UInt8 := (v >>> (8*i).toUInt32).toUInt8
+
+def word (a b c d : UInt8) : UInt32 :=
+  a.toUInt32 ||| (b.toUInt32 <<< 8) ||| (c.toUInt32 <<< 16) ||| (d.toUInt32 <<< 24)
+
+private theorem word_digits (v : UInt32) : word (digit v 0) (digit v 1) (digit v 2) (digit v 3) = v := by
+  change v.toUInt8.toUInt32 ||| ((v >>> 8).toUInt8.toUInt32 <<< 8) |||
+    ((v >>> 16).toUInt8.toUInt32 <<< 16) ||| ((v >>> 24).toUInt8.toUInt32 <<< 24) = v
+  bv_decide
+
+def get (o : Order) (m : Memory) (p : Pointer) (slot : Nat) : UInt32 :=
+  let byte i := m (p.add (4*slot+offset o i))
+  word (byte 0) (byte 1) (byte 2) (byte 3)
+
+def put (o : Order) (m : Memory) (p : Pointer) (slot : Nat) (v : UInt32) : Memory :=
+  fun q =>
+    let start := p.offset+4*slot
+    if q.block = p.block ∧ start ≤ q.offset ∧ q.offset < start+4 then
+      digit v (offset o (q.offset-start))
+    else m q
+
+def reset (m : Memory) (p : Pointer) (count : Nat) : Memory :=
+  fun q => if q.block = p.block ∧ p.offset ≤ q.offset ∧ q.offset < p.offset+4*count then 0 else m q
+
+private theorem loaded (o : Order) (m : Memory) (p : Pointer) (slot : Nat) (v : UInt32) (i : Nat) (hi : i < 4) :
+    put o m p slot v (p.add (4*slot+offset o i)) = digit v i := by
+  cases o <;> simp only [offset,put,Pointer.add,true_and] <;>
+    rw [if_pos (by omega)] <;> congr 1 <;> omega
+
+theorem get_put (o : Order) (m : Memory) (p : Pointer) (slot : Nat) (v : UInt32) :
+    get o (put o m p slot v) p slot = v := by
+  unfold get
+  simp only [loaded o m p slot v _ (by decide : 0<4), loaded o m p slot v _ (by decide : 1<4),
+    loaded o m p slot v _ (by decide : 2<4), loaded o m p slot v _ (by decide : 3<4)]
+  exact word_digits v
+
+theorem get_other (o : Order) (m : Memory) (p : Pointer) (slot other : Nat) (v : UInt32) (hne : slot ≠ other) :
+    get o (put o m p slot v) p other = get o m p other := by
+  have byte (i : Nat) (hi : i<4) : put o m p slot v (p.add (4*other+offset o i)) = m (p.add (4*other+offset o i)) := by
+    cases o <;> simp only [put,Pointer.add,offset,true_and] <;> rw [if_neg (by omega)]
+  simp only [get,byte _ (by decide : 0<4),byte _ (by decide : 1<4),
+    byte _ (by decide : 2<4),byte _ (by decide : 3<4)]
+
+theorem get_reset (o : Order) (m : Memory) (p : Pointer) (count slot : Nat) (lt : slot < count) :
+    get o (reset m p count) p slot = 0 := by
+  have byte (i : Nat) (hi : i<4) : reset m p count (p.add (4*slot+offset o i)) = 0 := by
+    cases o <;> simp only [reset,Pointer.add,offset,true_and] <;> rw [if_pos (by omega)]
+  simp only [get,byte _ (by decide : 0<4),byte _ (by decide : 1<4),
+    byte _ (by decide : 2<4),byte _ (by decide : 3<4)]
+  rfl
+
+/-- Relative addresses into the bank arena come after all reserved cursor
+slots. Both kinds of write are invisible to every byte in that bank view. -/
+theorem put_bank (o : Order) (m : Memory) (origin : Pointer) (reserve slot : Nat) (v : UInt32)
+    (fits : slot < reserve) : BankMemmove.arena (put o m origin slot v) (origin.add (4*reserve)) =
+      BankMemmove.arena m (origin.add (4*reserve)) := by
+  funext k
+  unfold BankMemmove.arena put
+  simp only [Pointer.add, true_and]
+  rw [if_neg (by omega)]
+
+theorem reset_bank (m : Memory) (origin : Pointer) (reserve used : Nat) (fits : used ≤ reserve) :
+    BankMemmove.arena (reset m origin used) (origin.add (4*reserve)) = BankMemmove.arena m (origin.add (4*reserve)) := by
+  funext k
+  unfold BankMemmove.arena reset
+  simp only [Pointer.add, true_and]
+  rw [if_neg (by omega)]
+
+def image (o : Order) (m : Memory) (p : Pointer) (count : Nat) : List Nat :=
+  (List.range count).map fun i => (get o m p i).toNat
+
+theorem reset_image (o : Order) (m : Memory) (p : Pointer) (count : Nat) :
+    image o (reset m p count) p count = List.replicate count 0 := by
+  apply List.ext_getElem
+  · simp [image]
+  · intro i hi hj
+    have lt : i < count := by simpa [image] using hi
+    simp [image,get_reset o m p count i lt]
+
+theorem put_image (o : Order) (m : Memory) (p : Pointer) (count slot : Nat) (v : UInt32) :
+    image o (put o m p slot v) p count = (image o m p count).set slot v.toNat := by
+  apply List.ext_getElem
+  · simp [image]
+  · intro i hi hj
+    by_cases eq : slot = i
+    · subst slot; simp [image,get_put]
+    · simp [image,eq,get_other o m p slot i v eq]
+
+theorem image_slot (o : Order) (m : Memory) (p : Pointer) (count i : Nat) (hi : i<count) :
+    (image o m p count)[i]? = some (get o m p i).toNat := by
+  simp [image,hi]
+
+/-- One backed allocation with both native views. Different block identities
+distinguish freshly allocated storage from the resident register allocation. -/
+structure Storage where
+  mem : Memory
+  origin : Pointer
+  slots : Nat
+
+def Storage.bank (s : Storage) := BankMemmove.arena s.mem (s.origin.add (4*s.slots))
+
+/-- Replace the bank suffix after an opcode or routine mutates its arena. -/
+def Storage.withBank (s : Storage) (a : BankStorage.Arena) : Storage :=
+  let start := s.origin.offset+4*s.slots
+  {s with mem := fun p =>
+    if p.block = s.origin.block ∧ start ≤ p.offset then a (p.offset-start) else s.mem p}
+
+theorem withBank_view (s : Storage) (a : BankStorage.Arena) : (s.withBank a).bank = a := by
+  funext i
+  simp [Storage.withBank,Storage.bank,BankMemmove.arena,Pointer.add]
+
+theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : Nat) (live : slot<s.slots) :
+    get o (s.withBank a).mem s.origin slot = get o s.mem s.origin slot := by
+  have byte (i : Nat) (hi : i<4) :
+      (s.withBank a).mem (s.origin.add (4*slot+offset o i)) =
+        s.mem (s.origin.add (4*slot+offset o i)) := by
+    cases o <;> simp only [Storage.withBank,Pointer.add,offset,true_and] <;> rw [if_neg (by omega)]
+  simp only [get,byte _ (by decide : 0<4),byte _ (by decide : 1<4),
+    byte _ (by decide : 2<4),byte _ (by decide : 3<4)]
+
+def backed (bytes : BankStorage.Arena) (block base slots : Nat) : Storage :=
+  ⟨fun p => if p.block = block then bytes p.offset else 0, ⟨block,base⟩, slots⟩
+
+def reserve (w : DeclaredWorkspace.Workspace) (slots bankBytes : Nat) : Option Storage :=
+  let n := 4*slots+bankBytes
+  if n > (w.residentSlots-15)*w.cellWidth then
+    (w.malloc n).map fun m => backed m 1 0 slots
+  else some (backed w.resident 0 (15*w.cellWidth) slots)
+
+theorem reserve_bank (w : DeclaredWorkspace.Workspace) (slots bankBytes : Nat) :
+    (reserve w slots bankBytes).map Storage.bank = DeclaredWorkspace.reserve w slots bankBytes := by
+  unfold reserve DeclaredWorkspace.reserve
+  change (reserve w slots bankBytes).map Storage.bank =
+    if 4*slots+bankBytes > (w.residentSlots-15)*w.cellWidth then
+      (w.malloc (4*slots+bankBytes)).map (fun a i => a (4*slots+i))
+    else some (fun i => w.resident (15*w.cellWidth+4*slots+i))
+  simp only [reserve]
+  by_cases h : 4*slots+bankBytes > (w.residentSlots-15)*w.cellWidth
+  · rw [if_pos h,if_pos h]
+    cases w.malloc (4*slots+bankBytes) with
+    | none => rfl
+    | some arena =>
+      apply congrArg some
+      funext i
+      simp [Storage.bank,backed,BankMemmove.arena,Pointer.add]
+  · rw [if_neg h,if_neg h]
+    rfl
+
+end RegScript.CSource.BatchCursor
