@@ -70,6 +70,8 @@ if __name__ == "__main__":
                 raise ValueError("flat transaction digest differs from its receipt")
         else:
             code, signature, tx = deque_spend(profile)
-        # The deque programs declare zero banks and use the same curve instructions.
-        replay(args.binary.resolve(), code, signature, tx, record["work"], timed=args.time)
+        work = record["work"]
+        if not args.flat_pricing:
+            work += (len(code) + 7) // 8
+        replay(args.binary.resolve(), code, signature, tx, work, timed=args.time)
         print(f"{profile}: native x-only signature verified")

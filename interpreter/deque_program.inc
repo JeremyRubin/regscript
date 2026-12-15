@@ -118,8 +118,9 @@ static bool scan_deque_routine(Machine *m, DequeRoutine *def)
 static bool deque_layout(Machine *m, Reader *r, unsigned *size)
 {
     Deques *d = m->deques;
-    uint32_t count;
-    if (!rs_uleb32(r, &count) || count > RS_DEQUE_BANKS || !debit(m, count)) return false;
+    unsigned count;
+    uint32_t contribution;
+    if (!read_deque_header(r, &count, &contribution) || !debit(m, count)) return false;
     d->count = count;
     *size = 0;
     for (uint32_t i = 0; i < count; ++i) {

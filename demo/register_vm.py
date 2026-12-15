@@ -11,7 +11,7 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
-from register_deque import ARENA_BYTES, BATCH, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
+from register_deque import ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -32,6 +32,7 @@ DEQUE_LEAF_VERSION = 0xDA
 REGISTER_LEAF_VERSIONS = (STACK_LEAF_VERSION, ROUTINE_LEAF_VERSION, DEQUE_LEAF_VERSION)
 REGISTER_WORK_ALLOWANCE = 656
 REGISTER_WORK_PER_WITNESS_BYTE = 4
+TICKS_PER_CU = 4
 MAX_IF_DEPTH = 32
 MAX_REPEAT_DEPTH = 4
 MAX_SEGMENTS = 64
@@ -222,6 +223,51 @@ class _Reader:
     def branches(self):
         yes_size, no_size = self.size(), self.size()
         return self.span(yes_size), self.span(no_size)
+
+
+def _deque_header(reader):
+    header = reader.byte()
+    count = header & 127
+    if count > MAX_BANKS:
+        raise ScriptFailure("too many deque banks")
+    contribution = reader.routine_uint() if header & 128 else None
+    if contribution is not None and contribution > BLOCK_COMPUTE_LIMIT:
+        raise ScriptFailure("compute contribution exceeds block limit")
+    if reader.pos == reader.end:
+        raise ScriptFailure("missing deque directory")
+    return count, contribution
+
+
+def transaction_reservation(inputs):
+    """CU reserved by one transaction. Supply (physical witness size, decoded
+    authenticated 0xda program or None) for every input, including siblings."""
+    total = 0
+    participating = False
+    for physical, program in inputs:
+        if type(physical) is not int or not 0 <= physical <= MAX_BLOCK_WEIGHT:
+            raise ScriptFailure("invalid physical witness size")
+        contribution = None
+        if program is not None:
+            if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
+                raise ScriptFailure("invalid decoded register program size")
+            _, contribution = _deque_header(_Reader(program, 0, len(program)))
+            participating = True
+        total += 164 + physical if contribution is None else contribution
+    if not participating:
+        return 0
+    if total > BLOCK_COMPUTE_LIMIT:
+        raise ScriptFailure("transaction compute reservation exceeds block limit")
+    return total
+
+
+def reserve_transaction(inputs, block_remaining_cu):
+    """Return the new block balance (CU) and admitted transaction balance (ticks)."""
+    if type(block_remaining_cu) is not int or not 0 <= block_remaining_cu <= BLOCK_COMPUTE_LIMIT:
+        raise ScriptFailure("invalid block compute balance")
+    reserved = transaction_reservation(inputs)
+    if reserved > block_remaining_cu:
+        raise ScriptFailure("block compute budget exhausted")
+    return block_remaining_cu - reserved, TICKS_PER_CU * reserved
 
 
 @dataclass
@@ -706,6 +752,7 @@ class _Machine:
                 result = merkle_path(
                     (prefix,), int.from_bytes(operand, "big"), node, siblings, width, size,
                     hash_leaf=bool(parameter & 128), debit=self.debit,
+                    declared=self.context.leaf_version == DEQUE_LEAF_VERSION,
                 )
         except IndexedHashError as error:
             raise ScriptFailure(str(error)) from error
@@ -828,7 +875,8 @@ class _Machine:
                     hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
                                    width, size, debit=self.debit,
                                    prepared_prefix=(self.context.leaf_version in REGISTER_LEAF_VERSIONS
-                                                    and not self.research))
+                                                    and not self.research),
+                                   declared=self.context.leaf_version == DEQUE_LEAF_VERSION)
                 except IndexedHashError as error:
                     raise ScriptFailure(str(error)) from error
                 self.calls += hashed.calls
@@ -879,9 +927,8 @@ class _Machine:
 class _DequeMachine(_Machine):
     def execute(self, code):
         reader = _Reader(code, 0, len(code))
-        count = reader.routine_uint()
-        if count > MAX_BANKS:
-            raise ScriptFailure("too many deque banks")
+        self.debit(_units(len(code), 8))
+        count, _ = _deque_header(reader)
         self.debit(count)
         self.banks = []
         used = 0
@@ -1120,8 +1167,15 @@ def _run_routines(vm, program, physical):
             vm.debit(reset_work)
 
 
-def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False):
-    """Run the candidate rules. Archived interpreters require an explicit research replay."""
+def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
+                     compute_ticks=None, physical_program_bytes=None):
+    """Run a single-input spend or one input of an admitted transaction.
+
+    For a pooled 0xda input, the caller passes the remaining transaction
+    ticks and carries budget_remaining to the next input. External transport
+    must validate the transmitted item before substituting its decoded bytes
+    and supplying the original payload length. Any failure rejects the transaction.
+    """
     c = control_block
     version = sighash_context.leaf_version
     if version in (ROUTINE_LEAF_VERSION, DEQUE_LEAF_VERSION) and research:
@@ -1138,15 +1192,29 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
             raise ScriptFailure("register leaf exceeds historical witness argument limit")
     elif len(initial_stack) != 1:
         raise ScriptFailure("register witness requires exactly one stream item")
+    if compute_ticks is not None and (version != DEQUE_LEAF_VERSION or type(compute_ticks) is not int
+                                       or not 0 <= compute_ticks <= BLOCK_COMPUTE_LIMIT * TICKS_PER_CU):
+        raise ScriptFailure("invalid transaction compute balance")
+    if physical_program_bytes is None:
+        physical_program_bytes = len(program)
+    elif compute_ticks is None or type(physical_program_bytes) is not int:
+        raise ScriptFailure("transmitted program length requires a pooled input")
+    if not 0 <= physical_program_bytes <= MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("oversize transmitted program")
     physical = len(compact_size(len(initial_stack) + 2 + (annex is not None)))
-    physical += sum(map(_item_size, initial_stack)) + _item_size(program) + _item_size(c)
+    physical += sum(map(_item_size, initial_stack)) + _item_size(c)
+    physical += len(compact_size(physical_program_bytes)) + physical_program_bytes
     if annex is not None:
         physical += _item_size(annex)
-    if physical > MAX_BLOCK_WEIGHT:
+    if physical > MAX_BLOCK_WEIGHT or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
         raise ScriptFailure("register witness exceeds block weight")
     leaf_hash = sighash_context.authenticate_leaf(program, c)
     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
-    budget = physical + 50 if research else register_work_budget(physical)
+    if version == DEQUE_LEAF_VERSION:
+        budget = (TICKS_PER_CU * transaction_reservation([(physical, program)])
+                  if compute_ticks is None else compute_ticks)
+    else:
+        budget = physical + 50 if research else register_work_budget(physical)
     try:
         machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)

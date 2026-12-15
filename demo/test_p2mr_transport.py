@@ -15,23 +15,28 @@ from script_vm import ScriptFailure, witness_size
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def native_decoder(directory):
+    so = Path(directory) / "four_h.so"
+    subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2",
+                    "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+                    ROOT / "p2mr-program-compression/four_h.cpp", "-o", so], check=True)
+    lib = C.CDLL(str(so))
+    lib.p2mr_4h_size.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]
+    lib.p2mr_4h_size.restype = C.c_bool
+    lib.p2mr_4h_decode.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]
+    lib.p2mr_4h_decode.restype = C.c_bool
+    return lib
+
+
 class TransportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         temp = TemporaryDirectory(prefix="p2mr-4h-test-")
         cls.addClassCleanup(temp.cleanup)
         cls.parser = parse.build_parser(temp.name)
-        so = Path(temp.name) / "four_h.so"
-        subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2",
-                        "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
-                        ROOT / "p2mr-program-compression/four_h.cpp", "-o", so], check=True)
-        lib = C.CDLL(str(so))
+        lib = native_decoder(temp.name)
         cls.size = lib.p2mr_4h_size
-        cls.size.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]
-        cls.size.restype = C.c_bool
         cls.decode = lib.p2mr_4h_decode
-        cls.decode.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]
-        cls.decode.restype = C.c_bool
 
     def check_stream(self, item, physical, expected):
         self.assertEqual(decoded_size(item, physical), len(expected))

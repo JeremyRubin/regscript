@@ -19,9 +19,10 @@ from witness_stream import pack_pages, pack_stream
 
 
 FLAT_FIPS_FIXED_WORK = 3_886
-FIPS_FIXED_WORK = 3_869  # Includes the 35-slot bank declaration.
-FIPS_WOTS_MAX_WORK = 3_570 + XMSS_LAYERS * WOTS_CHAINS
-FIPS_MAX_WORK = FIPS_FIXED_WORK + FIPS_WOTS_MAX_WORK
+MAX_WOTS_ROUNDS = 3_570
+FIPS_FIXED_WORK = 3_894
+# Each 15-round chain adds at most ceil(5 * 14 / 8) fragment ticks.
+FIPS_MAX_WORK = FIPS_FIXED_WORK + 2 * MAX_WOTS_ROUNDS + 9 * XMSS_LAYERS * WOTS_CHAINS
 
 
 def witness_stream(public_key, signature):
@@ -133,7 +134,7 @@ def compare_stack():
             annex = funding_annex(items, max_work - 50)
         else:
             fixed = FLAT_FIPS_FIXED_WORK
-            max_work = fixed + FIPS_WOTS_MAX_WORK
+            max_work = fixed + MAX_WOTS_ROUNDS + XMSS_LAYERS * WOTS_CHAINS
             annex = None
         report, items = _sign_stack(private, key, code, annex, research=indexed)
         variable = 3 * report["rounds"] if indexed else report["rounds"] + report["active_chains"]

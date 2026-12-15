@@ -29,7 +29,7 @@ def samples():
         tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=DEQUE_LEAF_VERSION,
                                    sibling_hash=sibling)
         sig = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), secret, bytes(32))
-        yield name, signed_sample({}, program, key + sig, tx, 240)
+        yield name, signed_sample({}, program, key + sig, tx, 240 + (len(program) + 7) // 8)
 
     secret = (3).to_bytes(32, "big")
     prefix = policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + policy_const(0, bip340.pubkey_gen(secret))

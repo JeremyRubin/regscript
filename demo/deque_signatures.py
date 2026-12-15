@@ -116,20 +116,18 @@ def one_time(name, nonce_search):
         profile = {"wots-27": golf_wots.FULL_SUM_27, "wots-28": golf_wots.FULL_SUM_28,
                    "wots-29": golf_wots.EXPLICIT_TAIL}[name]
         key = golf_wots.OneTimeKey(profile)
-        body = golf_wots.program(key.commitment, profile)
-        lanes = profile.lanes
+        program = deque_program([(16, profile.lanes)], golf_wots.program(key.commitment, profile))
         def sign(message):
             return key.public_seed + key.sign_once(message, nonce_search=nonce_search)
         old = load_vector("golf_wots" + (f"_{lanes}" if lanes != 29 else "") + "_spend.json")
     else:
         profile = int(name[5:], 16)
         key = compact_wots.CompactKey(profile)
-        body = compact_wots.program(profile, key.commitment)
-        lanes = compact_wots.PROFILES[profile].lanes
+        program = compact_wots.deque_verifier(profile, key.commitment)
         def sign(message):
             return key.public_seed + key.sign_once(message, nonce_search=nonce_search)
         old = next(r for r in load_vector("compact_wots_spends.json").values() if r["profile"] == profile)
-    return record_spend(deque_program([(16, lanes)], body), bytes.fromhex(old["sibling_hex"]),
+    return record_spend(program, bytes.fromhex(old["sibling_hex"]),
                         0, False, sign)
 
 

@@ -34,6 +34,10 @@ class Span(C.Structure):
         return C.string_at(self.data, self.len)
 
 
+class ComputeInput(C.Structure):
+    _fields_ = [("physical_witness_bytes", C.c_size_t), ("program", C.POINTER(Span))]
+
+
 class Curve(C.Structure):
     _fields_ = [("id", C.c_int), ("width", C.c_uint), ("descriptor", Span)]
 
@@ -180,6 +184,12 @@ class Differential:
         lib.rs_workspace_error.restype = C.c_int
         lib.rs_verify.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t, C.POINTER(Result)]
         lib.rs_verify.restype = C.c_bool
+        ticks = C.POINTER(C.c_uint32)
+        lib.rs_reserve_transaction.argtypes = [ticks, C.POINTER(ComputeInput), C.c_size_t, ticks]
+        lib.rs_reserve_transaction.restype = C.c_bool
+        lib.rs_verify_pooled.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t,
+                                        C.c_size_t, ticks, C.POINTER(Result)]
+        lib.rs_verify_pooled.restype = C.c_bool
         self.lib = lib
         self.digest = Digest(("rs_openssl_digest", lib)) if use_openssl else None
         self.chain = Chain(("rs_openssl_chain", lib)) if use_openssl else Chain()
@@ -220,7 +230,8 @@ class Differential:
             raise RuntimeError(f"C workspace error {error}")
         return valid
 
-    def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False):
+    def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
+                compute_ticks=None, physical_program_bytes=None):
         context = sighash_context
         if research:
             return self.reference(program, initial_stack, control_block, sighash_context=context,
@@ -238,11 +249,22 @@ class Differential:
                             self.domain or host.callback(Domain, host.domain),
                             self.schnorr or host.callback(Schnorr, host.schnorr))
         result = Result()
-        valid = self.verify(verifier, wire, C.byref(result))
+        if compute_ticks is None:
+            valid = self.verify(verifier, wire, C.byref(result))
+        else:
+            remaining = C.c_uint32(compute_ticks)
+            physical = len(program) if physical_program_bytes is None else physical_program_bytes
+            valid = self.lib.rs_verify_pooled(self.workspace, C.byref(verifier), wire, len(wire),
+                                              physical, C.byref(remaining), C.byref(result))
+            if remaining.value != result.remaining or (not valid and remaining.value):
+                raise AssertionError("C pooled balance differs from its receipt")
+            if self.lib.rs_workspace_error(self.workspace):
+                raise RuntimeError("C pooled verification workspace error")
         if host.error is not None:
             raise host.error
         try:
-            expected = self.reference(program, initial_stack, control_block, sighash_context=context, annex=annex)
+            expected = self.reference(program, initial_stack, control_block, sighash_context=context, annex=annex,
+                                      compute_ticks=compute_ticks, physical_program_bytes=physical_program_bytes)
         except ScriptFailure as error:
             if valid:
                 raise AssertionError(f"C accepted, reference rejected: {error}") from error
@@ -290,6 +312,42 @@ def host_contract_tests(vm):
                     self.assertEqual(digest_calls, [])
             self.assertTrue(execute(prefix, verifier, control=b"\xdb"))
             self.assertEqual(digest_calls, [0, 0])
+
+        def test_chain_and_path_precharge_before_native_callbacks(self):
+            calls = []
+
+            def chain(_, prefix, count, state, start, end, width, out):
+                calls.append("chain")
+                C.memset(out, 0, state.len)
+                return True
+
+            def digest(*args):
+                calls.append("digest")
+                return python_digest(*args)
+
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            verifier.digest = Digest(digest)
+            # READ 16 bytes, then CHAIN three rounds. PATH hashes only a leaf.
+            chain_program = bytes.fromhex("00 00 01 10 e2 01 11 04 0f 00")
+            path_program = bytes.fromhex("00 00 70 20 10 80 1f ff")
+            for program, stream, ticks, backend, expected in (
+                (chain_program, bytes(16), 9, Chain(chain), ["chain"]),
+                (chain_program, bytes(16), 9, Chain(), ["digest"] * 3),
+                (path_program, bytes(32), 7, Chain(), ["digest"]),
+            ):
+                verifier.chain = backend
+                wire = (Span * 3)(Span.of(stream), Span.of(program), Span.of(b"\xdb"))
+                for funded in (False, True):
+                    with self.subTest(program=program.hex(), funded=funded, backend=expected[0]):
+                        calls.clear()
+                        balance = C.c_uint32(ticks if funded else ticks - 1)
+                        result = Result()
+                        ok = vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), wire, len(wire),
+                                                     len(program), C.byref(balance), C.byref(result))
+                        self.assertEqual(ok, funded)
+                        self.assertEqual(calls, expected if funded else [])
+                        self.assertEqual((result.spent, balance.value), (ticks if funded else 0, 0))
 
         def test_authenticate_precedes_success(self):
             verifier = Verifier()
@@ -344,12 +402,64 @@ def host_contract_tests(vm):
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
             verifier.digest = vm.digest or Digest(python_digest)
             result = Result()
-            for data, expected in ((b"", (True, 21, 779, 11)), (b"x", (False, 0, 0, 0)),
-                                   (b"", (True, 21, 779, 11))):
+            for data, expected in ((b"", (True, 25, 775, 11)), (b"x", (False, 0, 0, 0)),
+                                   (b"", (True, 25, 775, 11))):
                 wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
                 ok = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)
                 self.assertEqual((ok, result.spent, result.remaining, result.dispatches), expected)
+
+        def test_four_h_to_authenticated_shared_pool(self):
+            from fips205_spend import make_p2mr_transaction
+            from fixtures import load_vector
+            from p2mr_transport import encode_program, parse
+            from register_stream import witness_stream
+            from script_vm import witness_size
+            from test_p2mr_transport import native_decoder
+
+            vector = load_vector("fips205_deque_spend.json")
+            program = bytes.fromhex(vector["program_hex"])
+            stream = witness_stream(bytes.fromhex(vector["public_key_hex"]),
+                                    bytes.fromhex(vector["unpadded"]["signature_hex"]))
+            tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION)
+            with TemporaryDirectory() as tmp:
+                item = encode_program(program, parse.build_parser(tmp))
+                size = witness_size([stream, item, tx.control_block])
+                decoder = native_decoder(tmp)
+                length = C.c_size_t()
+                self.assertTrue(decoder.p2mr_4h_size(item, len(item), size, C.byref(length)))
+                out = C.create_string_buffer(length.value)
+                self.assertTrue(decoder.p2mr_4h_decode(item, len(item), size, out, length))
+            decoded = Span(C.cast(out, C.c_void_p), length.value)
+            host = Host(tx.context)
+            control = Span.of(tx.control_block)
+            self.assertFalse(host.authenticate(None, Span.of(item), control, Span()))
+            self.assertTrue(host.authenticate(None, decoded, control, Span()))
+            entries = (ComputeInput * 2)(ComputeInput(size, C.pointer(decoded)), ComputeInput(0, None))
+            reservation = size + 2 * 164
+            block, ticks = C.c_uint32(reservation - 1), C.c_uint32(7)
+            self.assertFalse(vm.lib.rs_reserve_transaction(C.byref(block), entries, 2, C.byref(ticks)))
+            self.assertEqual((block.value, ticks.value), (reservation - 1, 7))
+            # An ordinary sibling lends its default base to the shared pool.
+            block.value = reservation
+            self.assertTrue(vm.lib.rs_reserve_transaction(C.byref(block), entries, 2, C.byref(ticks)))
+            self.assertEqual((block.value, ticks.value), (0, 4 * reservation))
+            verifier = Verifier()
+            verifier.authenticate = host.callback(Authenticate, host.authenticate)
+            verifier.sighash = host.callback(Sighash, host.sighash)
+            verifier.digest = vm.digest or Digest(python_digest)
+            verifier.chain = vm.chain
+            items = (Span * 3)(Span.of(stream), decoded, control)
+            result = Result()
+            self.assertTrue(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
+                                                    C.byref(ticks), C.byref(result)))
+            self.assertIsNone(host.error)
+            self.assertEqual((result.spent, result.remaining, ticks.value),
+                             (8731, 4 * reservation - 8731, 4 * reservation - 8731))
+            items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
+            self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
+                                                     C.byref(ticks), C.byref(result)))
+            self.assertEqual((result.spent, result.remaining, ticks.value), (0, 0, 0))
 
         def test_repeated_verification_with_full_cell_operands(self):
             program = policy_const(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)

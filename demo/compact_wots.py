@@ -8,13 +8,12 @@ from secrets import token_bytes
 import subprocess
 from threading import Lock
 
-from compare_fips205 import funding_annex
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from fixtures import load_vector
 from register_deque import deque_program
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat
 from register_vm import (
-    register_witness_for_work, DEQUE_LEAF_VERSION, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
+    DEQUE_LEAF_VERSION, STACK_DEST, STACK_LEAF_VERSION, Op, execute_register,
     hash_widths, stack_items,
 )
 from script_vm import serialize_witness
@@ -172,7 +171,9 @@ def program(profile, commitment):
 
 def deque_verifier(profile, commitment):
     """Each chain contributes one fixed-size endpoint to the commitment hash."""
-    return deque_program([(N, _parameters(profile).lanes)], program(profile, commitment))
+    # The 16-lane radix-256 profile fits 695 CU for every accepted digit sum.
+    return deque_program([(N, _parameters(profile).lanes)], program(profile, commitment),
+                         contribution=695 if profile == 8 else None)
 
 
 def witness_stream(profile, public_seed, signature):
@@ -182,18 +183,19 @@ def witness_stream(profile, public_seed, signature):
 
 
 def required_work(profile, *, leaf_version=DEQUE_LEAF_VERSION):
-    # Fixed work includes digit extraction, per-lane
-    # dispatch, and the endpoint commitment. Each 36-byte round uses one block.
-    return _parameters(profile).fixed_work + verification_rounds(profile) + (leaf_version == DEQUE_LEAF_VERSION)
+    """Upper bound for all accepted digit distributions of this profile."""
+    rounds = verification_rounds(profile)
+    parameters = _parameters(profile)
+    if leaf_version == STACK_LEAF_VERSION:
+        return parameters.fixed_work + rounds
+    size = len(deque_verifier(profile, bytes(32)))
+    # Each lane revisits two segments for r-1 rounds: floor((r+2)/4).
+    return parameters.fixed_work + 1 + (size + 7) // 8 + rounds + (rounds + 2 * parameters.lanes) // 4
 
 
 def funded_transaction(profile, commitment, sibling_hash):
     code = deque_verifier(profile, commitment)
-    args = pack_stream(witness_stream(profile, bytes(N), bytes(signature_bytes(profile))))
-    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=sibling_hash)
-    annex = funding_annex([*args, code, tx.control_block], register_witness_for_work(required_work(profile)))
-    return make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION,
-                                 sibling_hash=sibling_hash)
+    return make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=sibling_hash)
 
 
 def _spend(profile, seed, commitment, signature, tx, code):

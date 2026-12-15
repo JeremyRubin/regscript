@@ -18,6 +18,13 @@ static size_t chain_work(size_t prefix, size_t parts, unsigned width, unsigned s
     return rounds ? setup + prefix / 64 + rounds * blocks(prefix % 64 + width + size) : setup;
 }
 
+static size_t declared_chain_work(size_t prefix, size_t parts, unsigned width, unsigned size, unsigned rounds)
+{
+    size_t revisits = rounds ? rounds - 1 : 0;
+    return 1 + units(parts + 2, 8) + rounds * blocks(prefix + width + size)
+           + units(revisits * parts, 8);
+}
+
 static size_t path_blocks(size_t preimage, unsigned size, unsigned depth, unsigned leaf)
 {
     return depth * blocks(preimage) + leaf * blocks(preimage - size);
@@ -26,6 +33,11 @@ static size_t path_blocks(size_t preimage, unsigned size, unsigned depth, unsign
 static size_t path_work(size_t logical_blocks, unsigned depth, unsigned leaf)
 {
     return 1 + units(2 + depth, 8) + logical_blocks + depth + leaf;
+}
+
+static size_t declared_path_work(size_t preimage, unsigned depth, unsigned leaf)
+{
+    return 1 + units(2 + depth, 8) + (depth + leaf) * (blocks(preimage) + 1);
 }
 
 static size_t total_length(const RsSpan *parts, size_t count)
@@ -106,7 +118,9 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
         return false;
 
     unsigned rounds = end - (unsigned)start;
-    if (!debit(m, chain_work(prefix, count, width, size, rounds))) return false;
+    size_t work = m->deques ? declared_chain_work(prefix, count, width, size, rounds)
+                            : chain_work(prefix, count, width, size, rounds);
+    if (!debit(m, work)) return false;
     if (!rounds) return rs_write_value(m, dst, state);
 
     bool ok = m->v->chain
@@ -140,7 +154,9 @@ static bool path(Machine *m, Reader *r, unsigned dst)
 
     size_t preimage = prefix.len + 2 * width + 2 * size;
     size_t logical_blocks = path_blocks(preimage, size, depth, leaf);
-    if (preimage > 1024 || !debit(m, path_work(logical_blocks, depth, leaf))) return false;
+    size_t work = m->deques ? declared_path_work(preimage, depth, leaf)
+                            : path_work(logical_blocks, depth, leaf);
+    if (preimage > 1024 || !debit(m, work)) return false;
 
     uint8_t height_bytes[8] = {0}, address[8], out[32], current[32];
     RsSpan parts[5] = {prefix, {height_bytes, width}, {address, width}, node, {NULL, 0}};

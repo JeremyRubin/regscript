@@ -5,10 +5,11 @@ from pathlib import Path
 import re
 import unittest
 
+from fips205_reference import trace_verify
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from register_fips205 import LITERAL, deque_verifier, emit, stack_program, static_repeat
-from register_stream import FIPS_MAX_WORK, replay, replay_bip, witness_stream
+from register_stream import FIPS_FIXED_WORK, FIPS_MAX_WORK, replay, replay_bip, witness_stream
 from register_vm import (
     register_work_budget, DEQUE_LEAF_VERSION, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
     execute_register, indexed_byte, stack_items,
@@ -86,7 +87,12 @@ class RegisterStackTests(unittest.TestCase):
         self.assertEqual(vector["unpadded"]["annex_bytes"], 0)
         result = replay_bip(vector, "unpadded")
         self.assertEqual(result["witness_bytes"], 8220)
-        self.assertEqual(result["work"], 3869 + result["rounds"] + result["active_chains"])
+        sample = vector["unpadded"]
+        trace = trace_verify(bytes.fromhex(vector["public_key_hex"]), bytes.fromhex(sample["sighash_hex"]),
+                             bytes.fromhex(sample["signature_hex"]))
+        fragments = sum((5 * max(14 - digit, 0) + 7) // 8
+                        for layer in trace.wots_digits for digit in layer)
+        self.assertEqual(result["work"], FIPS_FIXED_WORK + 2 * result["rounds"] + fragments)
         self.assertEqual(result["remaining"], register_work_budget(result["witness_bytes"]) - result["work"])
         self.assertLessEqual(FIPS_MAX_WORK, register_work_budget(result["witness_bytes"]))
 

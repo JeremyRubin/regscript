@@ -8,6 +8,7 @@ from script_vm import ScriptFailure
 MAX_BANKS = 64
 ARENA_BYTES = 520_000
 MAX_WIDTH = 520
+BLOCK_COMPUTE_LIMIT = 4_000_000
 BATCH = 0x3e
 CALL = 0x3f
 EXTENDED = 0xa0
@@ -34,13 +35,18 @@ def uint(value):
     return bytes(result)
 
 
-def deque_program(banks, main, *, routines=()):
+def deque_program(banks, main, *, routines=(), contribution=None):
     """Encode (width code, slot count) declarations and the routine size vector."""
     banks, routines = tuple(banks), tuple(routines)
     if len(banks) > MAX_BANKS or len(routines) > 255 or any(not body for body in routines):
         raise ValueError("invalid deque program directory")
     total = 0
-    prefix = bytearray(uint(len(banks)))
+    prefix = bytearray([len(banks)])
+    if contribution is not None:
+        if type(contribution) is not int or not 0 <= contribution <= BLOCK_COMPUTE_LIMIT:
+            raise ValueError("invalid compute contribution")
+        prefix[0] |= 128
+        prefix.extend(uint(contribution))
     for code, capacity in banks:
         if not 1 <= code <= 2 * MAX_WIDTH or capacity < 1:
             raise ValueError("invalid deque declaration")
