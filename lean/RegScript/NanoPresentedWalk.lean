@@ -168,6 +168,52 @@ def seed (s : PresentedFrame.Shape) (bs cs extra : Nat) : Body (size s bs cs ext
     ((receipt s bs cs extra).load (counters s bs cs extra)
       (fun i => if h : i.val<32 then .pin ⟨i.val,by omega⟩ else .literal false) (List.finRange 128))
 
+/-- The low 32 admission bits are the remaining budget. The first
+instruction starts with zero dispatches, hash calls and blocks. -/
+def initialCounters (entry : Frame 65) : Frame 128 := fun i =>
+  if low : i.val<32 then entry ⟨i.val,by omega⟩ else false
+
+private theorem keep {m n : Nat} (a : Layout m frame) (b : Layout n frame) (away : before a b)
+    (f : Frame frame) (v : Frame n) : a.get (b.put f v)=a.get f := by
+  funext i; simp only [Layout.get,Layout.put,away i]
+
+theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
+    let st := store s bs cs extra
+    let slots := initialCounters ((receipt s bs cs extra).get f)
+    ∃ g, run (seed s bs cs extra) f=some g ∧
+      (scanned s bs cs extra).get g=(scanned s bs cs extra).get f ∧
+      st.get g=(StoreFrame.counters bs cs).put (st.get f) slots ∧
+      (counters s bs cs extra).get g=slots ∧
+      (streamPosition s bs cs extra).get g=(fun _ => false) ∧ g (zero s bs cs extra)=false := by
+  let sc := scanned s bs cs extra
+  let control := ctrl s bs cs extra
+  let st := store s bs cs extra
+  let money := receipt s bs cs extra
+  let out := counters s bs cs extra
+  have scCtrl : before sc control := outside _ _ _ (adjacent _ _)
+  have ctrlHeap : before control (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
+  have ctrlStore : before control st := outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ ctrlHeap)))
+  have scOut : before sc out := outside _ _ _ (scanned_store s bs cs extra)
+  have ctrlOut : before control out := outside _ _ _ ctrlStore
+  have cashCtrl : before money control := fun i => scCtrl ((PresentedScan.receipt s).pin i)
+  have cashOut : before money out := fun i => scOut ((PresentedScan.receipt s).pin i)
+  let clear := control.put f (fun _ => false)
+  let slots := initialCounters (money.get f)
+  let g := out.put clear slots
+  have unchanged : money.get clear=money.get f := keep _ _ cashCtrl _ _
+  have controls : control.get g=(fun _ => false) := (keep _ _ ctrlOut _ _).trans (Layout.get_put ..)
+  refine ⟨g,?_,(keep _ _ scOut _ _).trans (keep _ _ scCtrl _ _),?_,Layout.get_put ..,?_,?_⟩
+  · rw [seed,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.load_all _ _ cashOut]
+    change some (out.put clear (fun i => (if h : i.val<32 then (Source.pin ⟨i.val,by omega⟩ : Source 65) else .literal false).read (money.get clear)))=some g
+    rw [unchanged]
+    congr 2
+    funext i
+    by_cases low : i.val<32 <;> simp [low,slots,initialCounters,Source.read]
+  · change st.get ((st.inside (StoreFrame.counters bs cs)).put clear slots)=_
+    rw [Layout.inside_put,Layout.get_put,keep st control (before_symm _ _ ctrlStore)]
+  · exact congrArg (Layout.get (Layout.slice 96 (by decide) : Layout 64 controlSize)) controls
+  · exact congrFun controls 161
+
 def execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   TapeWalk.body (pins s bs cs extra) (arms s bs cs extra short a)
     (word s bs cs extra DirectoryMachine.position).pin (word s bs cs extra DirectoryMachine.mainSize).pin
