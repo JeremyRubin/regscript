@@ -1,5 +1,5 @@
 import RegScript.CPolicyFrame
-import RegScript.NanoWire
+import RegScript.NanoBatchWire
 import RegScript.NanoUleb
 import RegScript.NanoAddress
 import RegScript.ReleaseControl
@@ -87,6 +87,26 @@ theorem route_eq (h k : UInt8) :
   unfold route
   rw [decode, finish]
 
+private def bank (dst kind : Nat) (rest : Bytes) : Option ReleaseControl.Frame := do
+  guard (Arithmetic.lt dst 15)
+  let (id, rest) ← if !Arithmetic.lt kind 160 then
+    match rest with
+    | [] => none
+    | i::bs => some (i.toNat, bs)
+    else some (kind % 16, rest)
+  if kind >>> 4 == 4 || kind == 160 then
+    let age :: bs := rest | none
+    if byteEq age 255 then
+      let (distance, bs) ← Uleb.u32 bs
+      return .special (.bank dst kind id (some (age, distance))) bs
+    return .special (.bank dst kind id (some (age, 0))) bs
+  return .special (.bank dst kind id none) rest
+
+private theorem bank_eq (dst kind : Nat) (rest : Bytes) :
+    bank dst kind rest = bankFrame dst kind rest := by
+  simp [bank,bankFrame,byteEq_eq,Uleb.u32_eq,Nat.shiftRight_eq_div_pow]
+  congr 1
+
 /-- Only a policy-family header consumes a kind byte. In particular a
 one-byte SUCCESS marker is complete at the end of the enclosing range. -/
 def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
@@ -100,15 +120,15 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     match next with
     | .ordinary | .invalid => none
     | .batch =>
-      guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
-      let (b, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest Uleb.u32
+      guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
+      let (b, rest) ← BatchWire.read d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
       return .special (.batch b) rest
     | .call =>
       guard (dst = 0 ∧ !definition)
       let (id, rest) ← Uleb.u32 rest
-      guard (id < d.routines.length)
+      guard (Arithmetic.lt id d.routines.length)
       return .special (.call id) rest
-    | .bank => bankFrame dst k.toNat rest Uleb.u32
+    | .bank => bank dst k.toNat rest
     | .policy =>
       guard (!(definition && k.toNat = 0x1b))
       return .ordinary (← Framing.policy h k rest)
@@ -126,7 +146,7 @@ theorem frame_eq : frame = ReleaseControl.frame := by
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard, Uleb.u32_eq, Framing.policy_eq]
+            invalid, batch, call, bank, site, guard, Uleb.u32_eq, Framing.policy_eq, bank_eq, BatchWire.read_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
