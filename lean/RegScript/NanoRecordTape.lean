@@ -1,9 +1,10 @@
 import RegScript.NanoProgramFrame
 import RegScript.NanoAttempt
+import RegScript.NanoCandidateProbe
 import RegScript.NanoWiring
 
 namespace RegScript.NanoBase.RecordTape
-open ReleaseControl ProgramTokens ProgramFrame
+open ReleaseControl ProgramTokens ProgramFrame CandidateProbe
 
 abbrev scratch (n : Nat) := RecordPorts.width n+1
 abbrev width (n : Nat) := RecordPorts.inputs n + (scratch n+ProgramFrame.size n)
@@ -134,7 +135,15 @@ private theorem applied (src rd : Reader) (c : Coord n) (cs : List (Coord n)) (m
       simp [applyRows,replace,diff,ih ((List.mem_cons.mp member).resolve_left same)]
 
 def body (n : Nat) := stages (coordinates n)
+def empty (n : Nat) (mode : Bool) : Frame (width n) :=
+  Product.pack (fun _ : Fin (RecordPorts.inputs n) => false)
+    (Product.pack (blank n) (inputFrame n (fun _ _ _ => .invalid) mode))
+
 def input (d : Directory) (mode : Bool) (bs : Bytes) := state d mode bs (blank bs.length) (fun _ _ _ => .invalid)
+
+theorem empty_put (d : Directory) (mode : Bool) (bs : Bytes) :
+    (raw bs.length).put (empty bs.length mode) (RecordPorts.data d mode bs)=input d mode bs := by
+  simp [raw,empty,input,state]
 
 theorem body_eq (d : Directory) (mode : Bool) (bs : Bytes) :
     ∃ clean, run (body bs.length) (input d mode bs) = some (state d mode bs clean (source d mode bs)) := by
@@ -153,15 +162,54 @@ theorem body_eq (d : Directory) (mode : Bool) (bs : Bytes) :
 
 def scanBody (n : Nat) := (body n).seq ((table n).link (ProgramFrame.body n))
 
+
+
+/-- Bytes used to reconstruct typed instruction operands are read back
+from the immutable program region in the completed physical frame. -/
+def bytePin (n : Nat) (i : Fin n) (j : Fin 8) : Fin (width n) :=
+  (raw n).pin ((Product.left (BatchRecord.raw n) 37).pin ((BatchRecord.ports n).bytes i.val j))
+
+def bytes (n : Nat) (f : Frame (width n)) : Bytes :=
+  List.ofFn fun i : Fin n => octet f (bytePin n i)
+
+theorem bytes_eq (d : Directory) (mode : Bool) (bs : Bytes) (f : Frame (width bs.length))
+    (keep : (raw bs.length).get f = RecordPorts.data d mode bs) : bytes bs.length f = bs := by
+  apply List.ext_getElem
+  · simp [bytes]
+  · intro i hi hj
+    simp only [bytes,List.getElem_ofFn]
+    apply UInt8.toBitVec_inj.mp
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    rw [octet_at _ _ ⟨j,hj⟩]
+    let pin := (Product.left (BatchRecord.raw bs.length) 37).pin ((BatchRecord.ports bs.length).bytes i ⟨j,hj⟩)
+    change (raw bs.length).get f pin=_
+    rw [keep]
+    simp only [pin,RecordPorts.data,Product.pack_left]
+    apply BatchRecord.data_bytes
+
+def observe (n : Nat) (d : Directory) (mode : Bool) : Option (Frame (width n)) → Parsed
+  | none => .invalid
+  | some f => ProgramFrame.result n (source d mode (bytes n f)) mode (some ((table n).get f))
+
 def scan (d : Directory) (mode : Bool) (bs : Bytes) :=
-  ProgramFrame.result bs.length (source d mode bs) mode ((run (scanBody bs.length) (input d mode bs)).map (table bs.length).get)
+  observe bs.length d mode (run (scanBody bs.length) (input d mode bs))
 
 theorem scan_eq_frame (d : Directory) (mode : Bool) (bs : Bytes) :
     scan d mode bs = ProgramFrame.scan d mode bs := by
   rcases body_eq d mode bs with ⟨clean,ran⟩
   simp only [scan,scanBody,run,ran,Option.bind_some,Layout.link_eq,ProgramFrame.scan,ProgramFrame.read]
-  simp only [table,work,state,Layout.inside_get,Product.right_get]
-  cases run (ProgramFrame.body bs.length) (inputFrame bs.length (source d mode bs) mode) <;> simp
+  have src (f : Frame (ProgramFrame.size bs.length)) :
+      bytes bs.length ((table bs.length).put (state d mode bs clean (source d mode bs)) f)=bs := by
+    apply bytes_eq d mode
+    simp [table,work,raw,state]
+  have current : (table bs.length).get (state d mode bs clean (source d mode bs)) =
+      inputFrame bs.length (source d mode bs) mode := by simp [table,work,state]
+  rw [current]
+  cases run (ProgramFrame.body bs.length) (inputFrame bs.length (source d mode bs) mode) with
+  | none => rfl
+  | some f => simp [observe,src]
+
 
 @[csimp] theorem scan_packed : scan = ProgramTokens.scan := by
   funext d mode bs
