@@ -177,6 +177,59 @@ need calibration. A fuller CPU model also needs bounds for bytes moved by
 cursor resets, and decoding or traversing skipped code for signature-site
 numbering. Physical weight and the separate EC charge still apply.
 
+## An optional transaction compute ceiling
+
+One candidate block rule lets a spender declare an **absolute** ceiling
+on pooled transaction work. Omission selects a default. The same field can
+request more compute or release part of the default. For the provisional
+one-unit-per-WU scale, let `W_i` be the physically serialized witness
+bytes for input `i`, including its item count, length prefixes and annex.
+Use zero for an input with no serialized witness field.
+Include each input's witness exactly once and use its transmitted size
+under compression.
+
+```text
+default = 164 × number_of_inputs + sum(W_i over all inputs)
+limit   = declared_limit if present, otherwise default
+
+metered work of all participating inputs in the transaction ≤ limit
+sum(limit once per transaction with a participating input) ≤ 4,000,000
+```
+
+Each input contributes at least 41 stripped bytes, worth 164 WU. Thus
+the defaults fit under physical block weight. Inputs pool their work in
+any order. Reserve the full limit before execution, even for a participating
+leaf that takes an early `SUCCESS`. Debit work before performing it.
+Physical weight, compression limits and EC checks still apply.
+[Weight accounting](../../register-script.md#why-these-work-prices)
+
+**Upgrade invariant.** For the same serialized transaction already using
+the pool, old and upgraded validators must derive the same limit. All
+inputs supply their physical bytes from day one, including inputs whose
+scripts do not use this meter. A newly metered input or opcode can add
+nonnegative work. If only recognized inputs funded the default, a spend
+using 1,100 against a 1,000-unit allowance could become valid merely
+because an upgrade recognized a sibling and credited 500 more units.
+Existing checks continue to apply. A transaction first entering the pool
+after an upgrade adds its reservation to the block then.
+The eventual wire format must identify a single declaration independently
+of which input types or opcodes the validator recognizes. Choosing the
+first recognized metered input as its carrier could select a different
+declaration after an upgrade. Opcode assignments still need compatible
+encodings; the current leaf rejects `SUCCESS` markers in routine definitions.
+[RegScript upgrade rules](../../register-script.md#scan-for-success)
+
+FIPS illustrates when a lower declaration helps. Its 8,220-byte physical
+witness gives the single-input transaction an 8,384-unit default. Under
+the normalized operation tariff the scanner proves a ceiling of 4,791.
+With 5,000 compute units and enough physical weight left in a block, a
+wallet declaring 4,791 can fit a spend the default would exclude. This
+is a packing benefit. Its value to fee-paying users depends on how often
+compute constrains block construction. The figures use the experimental
+normalized tariff. The wire encoding and final prices remain open.
+[FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
+· [Normalized reservations](corpus.json)
+
 ## Reproduce
 
 From the repository root, build with the native interpreter's C compiler,
