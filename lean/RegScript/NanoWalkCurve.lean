@@ -18,7 +18,7 @@ private def load (t : Layout width m) (fee : Nat → Body m) (code : UlebSelect.
     else if ok : w≤66 ∧ len=3+6*w then
       let raw := (List.range (6*w)).map fun j => code (pc+3+j)
       (.action (fee (VM.units (1+6*w) + 4*(VM.units w)^2)) : Plan m).seq
-        (.checked (CurvePorts.domain w raw ((save t code (pc+3) w ok.1).seq (setMode t (1+w))) .reject))
+        ((.checked (CurvePorts.domain w raw .skip .reject) : Plan m).seq (.action ((save t code (pc+3) w ok.1).seq (setMode t (1+w)))))
     else WalkValue.fail
 
 private def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (CandidateProbe.BytePins m) :=
@@ -37,9 +37,11 @@ private def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) 
     if p≠w then WalkValue.fail else .word (rowSize sig.pin) (2*w) fun s =>
     if s≠2*w then WalkValue.fail else .word (rowSize msg.pin) 32 fun mbytes =>
     if mbytes≠32 then WalkValue.fail else
+      let verdict := pk.pin live
       (.action (fee cost) : Plan m).seq ((.checked (CurvePorts.signature sh fields
         (operandPins pk w (by omega)) (operandPins sig (2*w) (by omega)) (operandPins msg 32 (by decide))
-        (boolean pk true) (boolean pk false)) : Plan m).seq (WalkValue.write st pk (by omega) dst))
+        (.literal verdict true) (.literal verdict false)) : Plan m).seq
+          ((.branch verdict (.action (boolean pk true)) (.action (boolean pk false)) : Plan m).seq (WalkValue.write st pk (by omega) dst)))
 
 private def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
