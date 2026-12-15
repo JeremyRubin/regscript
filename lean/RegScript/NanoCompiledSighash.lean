@@ -79,10 +79,10 @@ theorem evaluate_eq : evaluate = Host.sighash Hash.sha256 := by
 
 /-- Packed execution reuses the proved byte and word evaluator. Direct
 Preimage.compute on an accepted plan always runs the scalar gates. -/
-private def packed (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
+def packed (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
     (site : Nat) (t : UInt8) := Auth.sighash sha256 tx idx leaf annex site t
 
-@[csimp] private theorem evaluate_packed : evaluate = packed := by
+@[csimp] theorem evaluate_packed : evaluate = packed := by
   funext tx idx leaf annex site t
   rw [evaluate_eq, packed, sha256_eq, Auth.sighash_eq]
 

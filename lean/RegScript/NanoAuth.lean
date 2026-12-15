@@ -82,12 +82,12 @@ private theorem selectProgram_eq (item path script : Bytes) (physical : Nat) :
   · simp [bounds, guard, failure]
 
 private def selectPacked (item path script : Bytes) (physical : Nat) :=
-  (resolveWith decode (fun p => rawCommitment p path script) item physical).map
+  (resolveWith decode (fun p => packedCommitment p path script) item physical).map
     (fun p => (⟨p,Host.tagged sha256 "TapLeaf" (0xda :: varBytes p)⟩ : Candidate.Selected))
 
 @[csimp] private theorem select_packed : selectProgram = selectPacked := by
   funext item path script physical
-  rw [selectProgram_eq, selectPacked, decode_eq, sha256_eq, varBytes_eq]
+  rw [selectProgram_eq, selectPacked, ← rawCommitment_packed, decode_eq, sha256_eq, varBytes_eq]
   simp only [rawCommitment_eq, Candidate.tapLeaf]
 
 def authenticate (spent : Host.Output) (witness : List Bytes) :

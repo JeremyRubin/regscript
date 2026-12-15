@@ -156,7 +156,7 @@ theorem circuit_eq (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option 
   change (run p.body (p.input (assignment (InputFields.bytes (payload m t))))).map (fun f => result (p.read f)) = _
   rw [← Function.comp_def (f := result), ← Option.map_map, h, Option.map_some, expression_eq, select_eq]
 
-@[csimp] private theorem evaluate_packed : evaluate = CompiledSighash.evaluate := by
-  rw [evaluate_eq, CompiledSighash.evaluate_eq]
+@[csimp] private theorem evaluate_packed : evaluate = CompiledSighash.packed := by
+  rw [← CompiledSighash.evaluate_packed, evaluate_eq, CompiledSighash.evaluate_eq]
 
 end RegScript.NanoBase.AllSighash
