@@ -1,0 +1,120 @@
+import RegScript.NanoMountedRelease
+import RegScript.NanoMountedSeed
+import RegScript.NanoMountedMain
+import RegScript.NanoMountedRoutine
+
+set_option maxRecDepth 8192
+
+namespace RegScript.NanoBase.MountedExecution
+open MountedScan MountedSeed PresentedExecution DirectorySpans TapeWalk TapeRefinement TapeInvocation ReleaseControl OperandFrame
+
+private abbrev cs := RawSpend.cells
+private abbrev M (s : PresentedFrame.Shape) (extra : Nat) := PresentedWalk.size s 64 cs (workspace extra)
+
+private theorem stages {a b : Nat} (sc : Layout a b) (prepare intervals : Body a) (fresh seed walk : Body b)
+    (f : Frame b) :
+    run ((sc.link (prepare.seq intervals)).seq (fresh.seq (seed.seq walk))) f =
+      ((run prepare (sc.get f)).bind (run intervals)).bind (fun t => (run (fresh.seq seed) (sc.put f t)).bind (run walk)) := by
+  simp only [run,Layout.link_eq]
+  cases run prepare (sc.get f) with
+  | none => rfl
+  | some a =>
+    simp only [Option.bind_some]
+    cases run intervals a with
+    | none => rfl
+    | some t => simpa only [Option.map_some,Option.bind_some] using (Option.bind_assoc (run fresh (sc.put f t)) (run seed) (run walk)).symm
+
+theorem rejected (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s extra)) (f : Frame (M s extra))
+    (h : run (PresentedScan.prepare s) ((scan s extra).get f)=none) :
+    run (PresentedExecution.execute s cs extra arms) f=none := by
+  rw [PresentedExecution.execute,PresentedWalk.body,PresentedScan.body,stages,h]
+  rfl
+
+private theorem rejectedOfRel {p : α → β → Prop} {x : Option α} (h : Option.Rel p x none) : x=none := by cases h; rfl
+
+private theorem seeded {P : α → Bool → Prop} {Q : β → γ → Prop} {scanned : Option α}
+    (accepted : Option Bool) (h : Option.Rel P scanned accepted)
+    (start : α → Option β) (out : Option γ)
+    (bad : accepted=none → out=none)
+    (next : ∀ f early, accepted=some early → P f early → Option.Rel Q (start f) out) :
+    Option.Rel Q (scanned.bind start) out := by
+  cases accepted with
+  | none => cases h;rw [bad rfl];exact .none
+  | some b => cases h with | some match_ => exact next _ _ rfl match_
+
+/-- The admitted directory decides which routine and main bytes the raw
+walker sees. The remaining hypotheses are the per-instruction contracts
+on the common frame and its stream-exhaustion and initial-state relation. -/
+theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s extra)) (f : Frame (M s extra))
+    (a : Frame (PresentedAdmission.size s)) (live stream : Bytes) (plan : DirectorySpans.Plan) (cost : Nat)
+    (paid : PooledEntry.Receipt) (entry : Frame (PresentedScan.size s)) (host : ReleaseMachine.Host) (available : Nat)
+    (rel : Relation (M s extra) ReleaseMachine.State)
+    (prepared : run (PresentedScan.prepare s) ((scan s extra).get f)=some entry)
+    (retained : (PresentedScan.retained s).get entry=a)
+    (parsed : DirectoryPosition.parse (live.map UInt8.toFin)=some (plan,cost))
+    (report : DirectoryMachine.Reports (live.map UInt8.toFin) plan.header (registers s a) (plan,cost))
+    (paidOk : EntryProgram.unpack (CandidateProbe.bits ((PresentedAdmission.receipt s).get a))=some paid)
+    (budget : cost≤available) (balance : paid.remaining.toNat=available-cost)
+    (empty : ∀ id j, let cell := ((StoreFrame.store 64 cs).bank id).slots j
+      (store s extra).get f (cell.pin OperandFrame.live)=false)
+    (initialRep : ∀ g early,
+      MountedDirectory.Result s a (plan.materialize (live.map UInt8.toFin)) ((scan s extra).get g) early →
+      Initially s extra plan stream paid g → rel [] [] g (initial plan stream paid))
+    (checks : ∀ g st, rel [] [] g st →
+      (readWord g (PresentedWalk.pins s 64 cs (workspace extra)).streamPosition.pin=s.stream ↔ st.stream.isEmpty=true))
+    (effects : let d := plan.materialize (live.map UInt8.toFin)
+      let e := MountedRelease.effects host d
+      let pins := PresentedWalk.pins s 64 cs (workspace extra)
+      let ops := PresentedWalk.arms s 64 cs (workspace extra) (by decide) (PresentedExecution.handlers s cs extra arms)
+      ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
+        ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
+        EffectsAt pins ops false false (ProgramTokens.source d false (registers s a).bytes.toList) plan.main.start
+          (TapeWalk.invoke pins ops) (relative plan.main.start e) (ReleaseControl.invoke e defs) rel) :
+    Option.Rel (rel [] []) (run (PresentedExecution.execute s cs extra arms) f)
+      (ReleaseInterpreter.run host live stream available) := by
+  let d := plan.materialize (live.map UInt8.toFin)
+  let e := MountedRelease.effects host d
+  rw [←MountedRelease.release host live stream plan cost available parsed budget,←balance]
+  change Option.Rel _ _ (MountedRelease.afterDirectory e d (initial plan stream paid))
+  unfold MountedRelease.afterDirectory
+  let sc := scan s extra
+  let ops := PresentedExecution.handlers s cs extra arms
+  have scanned := MountedDirectory.checked s a live plan cost report parsed entry retained
+  rw [PresentedExecution.execute,PresentedWalk.body,PresentedScan.body,stages,prepared,Option.bind_some]
+  dsimp only at effects ⊢
+  cases found : d.routines.mapM (ReleaseControl.routine d) with
+  | none =>
+    change Option.Rel _ _ ((d.routines.mapM (ReleaseControl.routine d)).bind _) at scanned
+    rw [found] at scanned
+    rw [rejectedOfRel scanned];exact .none
+  | some defs =>
+    change Option.Rel _ _ ((d.routines.mapM (ReleaseControl.routine d)).bind _) at scanned
+    rw [found,Option.bind_some] at scanned
+    simp only [bind,Option.bind_some]
+    apply seeded _ scanned
+    · intro no
+      change ProgramFrame.accepted (ReleaseControl.scan d false d.main)=none at no
+      cases m : ReleaseControl.scan d false d.main <;> simp [m,ProgramFrame.accepted] at no ⊢
+    · intro t early accepted ready
+      let mounted := sc.put f t
+      have load : sc.get mounted=t := Layout.get_put ..
+      have result : MountedDirectory.Result s a d (sc.get mounted) early := load ▸ ready
+      have same : (store s extra).get mounted=(store s extra).get f := by
+        have away := OperandFrame.before_symm _ _ (PresentedWalk.scanned_store s 64 cs (workspace extra))
+        change before (store s extra) sc at away
+        funext i
+        change sc.put f t ((store s extra).pin i)=_
+        simp only [Layout.put,away i,Layout.get]
+      have blank : ∀ id j, let cell := ((StoreFrame.store 64 cs).bank id).slots j
+          (store s extra).get mounted (cell.pin OperandFrame.live)=false := by
+        intro id j
+        exact (congrFun same _).trans (empty id j)
+      obtain ⟨g,ran,proved,liveState⟩ := MountedSeed.start s extra mounted a live plan cost stream paid early
+        result parsed report paidOk blank
+      change Option.Rel _ ((run ((fresh s cs extra).seq _) mounted).bind _) _
+      rw [ran,Option.bind_some]
+      exact MountedMain.execute s 64 cs (workspace extra) (by decide) ops g a live plan cost defs e
+        (fun st => st.stream.isEmpty) rel _ (initialRep g early proved liveState) report parsed early proved accepted checks
+        (fun ordinary => effects defs found (ordinary ▸ accepted))
+
+end RegScript.NanoBase.MountedExecution
