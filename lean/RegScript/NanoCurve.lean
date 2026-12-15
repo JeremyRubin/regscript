@@ -1,5 +1,6 @@
 import RegScript.NanoArithmetic
 import RegScript.Schnorr
+import RegScript.Policy
 
 namespace RegScript.NanoBase
 open VM.Schnorr
@@ -34,5 +35,25 @@ theorem curveArithmetic_eq : curveArithmetic = nativeArithmetic := by
 def schnorr := verifyWith curveArithmetic
 
 theorem schnorr_eq : schnorr = VM.Schnorr.verify := by rw [schnorr, curveArithmetic_eq]
+
+def curveDomain (width : Nat) (fields : Bytes) : Bool :=
+  let get := fun i => VM.unsigned ((fields.drop (i*width)).take width)
+  let p := get 0
+  let a := get 1
+  let b := get 2
+  let x := get 3
+  let y := get 4
+  let n := get 5
+  fields.head? != some 0 && !(Arithmetic.lt p 5) && p % 2 == 1 && !(Arithmetic.lt n 2) &&
+    Arithmetic.lt a p && Arithmetic.lt b p && Arithmetic.lt x p && Arithmetic.lt y p &&
+    (Arithmetic.divMod (Arithmetic.mul y y) p).2 ==
+      (Arithmetic.divMod (Arithmetic.add (Arithmetic.add (Arithmetic.mul (Arithmetic.mul x x) x)
+        (Arithmetic.mul a x)) b) p).2
+
+theorem curveDomain_eq : curveDomain = VM.validDomain := by
+  funext w fields
+  have ge (a b : Nat) : (!decide (a < b)) = decide (b ≤ a) := by
+    by_cases h : a < b <;> simp [h, show (b ≤ a) ↔ ¬a < b by omega]
+  simp [curveDomain, ge, VM.validDomain, Arithmetic.divMod_eq, Nat.pow_succ]
 
 end RegScript.NanoBase
