@@ -223,8 +223,8 @@ bool p2mr_4h_decode(const uint8_t* item, size_t item_size, size_t physical_size,
     size_t size;
     if (!p2mr_4h_size(item, item_size, physical_size, &size) || size != output_len ||
         (size && !output)) return false;
-    Bits bits(item + 1, item_size - 1);
-    bits.skip(22);
+    Bits bits(item, item_size);
+    bits.skip(8 + 22);
     Code literals, distances;
     if (!read_tables(bits, literals, distances)) return false;
 
