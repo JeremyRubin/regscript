@@ -1,6 +1,8 @@
 import RegScript.FourHNativeBits
 import RegScript.FourHNativeWidths
 
+set_option linter.unusedSimpArgs false
+
 /-! Native table assembly. The build and read operations are explicit so
 that the canonical-row and fast-lookup refinements apply to the header,
 literal and distance codebooks at their individual construction sites. -/
@@ -90,5 +92,88 @@ theorem tables_wire : tablesFrom FourHWire.codeTable FourHWire.symbol = FourHWir
   unfold tablesFrom FourHWire.tables
   simp only [field_eq (by decide : 4 ≤ 25), header_eq, widths]
   rfl
+
+/-- The native loop reads at most 19 entries and every permutation value
+is a valid index, including the zero-extended value on a failed get. -/
+theorem order_index (c : Cursor) (i : Nat) (active : i < 4 + peek c 4) :
+    i < FourHWire.order.size ∧ FourHWire.order[i]! < 19 := by
+  have maxCount : peek c 4 < 16 := Nat.mod_lt _ (Nat.two_pow_pos 4)
+  have size : FourHWire.order.size = 19 := rfl
+  have bound : i < FourHWire.order.size := by omega
+  have good : FourHWire.order.all (· < 19) := by decide +kernel
+  refine ⟨bound, ?_⟩
+  simpa [bound] using Array.all_eq_true.mp good i bound
+
+private def runTables (build : Array Nat → Nat → Option α) (read : α → Read Nat)
+    (c : Cursor) : Option ((α × α) × Cursor) := do
+  let (count,c1) ← field 4 c
+  let (widths,c2) ← readHeader 0 (Array.replicate 19 0) (4+count) c1
+  let hdr ← build widths 7
+  let (all,c3) ← nativeWidths (read hdr) #[] c2
+  let lit ← build (all.extract 0 literalSymbols) 15
+  let dist ← build (all.extract literalSymbols (literalSymbols+distanceSymbols)) 15
+  return ((lit,dist),c3)
+
+private theorem lift_bind (x : Option α) (k : α × Cursor → Option β) (c : Cursor) :
+    ((liftM (m := Option) x : Read α) c).bind k = x.bind (fun a => k (a,c)) := by
+  cases x <;> rfl
+
+private theorem tables_run (build : Array Nat → Nat → Option α) (read : α → Read Nat)
+    (c : Cursor) : tablesFrom build read c = runTables build read c := by
+  simp only [tablesFrom, runTables, bind, StateT.bind, Option.bind_eq_bind,
+    pure, StateT.pure, Option.pure_def, lift_bind]
+
+private theorem bind_rel {x : Option α} {y : Option β} {r : α → β → Prop}
+    (h : Option.Rel r x y) (f : α → Option γ) (g : β → Option δ)
+    (next : ∀ a b, r a b → Option.Rel t (f a) (g b)) : Option.Rel t (x.bind f) (y.bind g) := by
+  cases h with
+  | none => exact .none
+  | some rel => exact next _ _ rel
+
+/-- Applying the individual code builder and symbol-reader refinements at
+all three sites preserves failure and relates each successful codebook
+with exactly the same ending cursor. -/
+theorem tables_rel (build : Array Nat → Nat → Option α) (read : α → Read Nat)
+    (r : α → Code → Prop)
+    (make : ∀ w n, (n = 7 ∨ n = 15) → w.size ≤ 400 → (∀ x ∈ w, x ≤ n) →
+      Option.Rel r (build w n) (FourHWire.codeTable w n))
+    (reader : ∀ a b, r a b → read a = FourHWire.symbol b) (c : Cursor) :
+    Option.Rel (fun a b => r a.1.1 b.1.1 ∧ r a.1.2 b.1.2 ∧ a.2 = b.2)
+      (tablesFrom build read c) (FourHWire.tables c) := by
+  rw [←tables_wire, tables_run, tables_run]
+  simp only [runTables, bind, Option.bind_eq_bind]
+  cases start : field 4 c with
+  | none => exact .none
+  | some nc =>
+    obtain ⟨n,c1⟩ := nc
+    simp only [Option.bind_some]
+    cases hdr : readHeader 0 (Array.replicate 19 0) (4+n) c1 with
+    | none => exact .none
+    | some wc =>
+      obtain ⟨w,c2⟩ := wc
+      have ⟨sz,bounded⟩ := header_bounds _ _ _ _ _ _ (by simp) hdr
+      simp only [bind, Option.bind_some]
+      apply bind_rel (make w 7 (Or.inl rfl) (by simp at sz; omega) bounded)
+      intro a b rep
+      rw [reader a b rep]
+      cases expanded : nativeWidths (FourHWire.symbol b) #[] c2 with
+      | none => exact .none
+      | some vc =>
+        obtain ⟨v,c3⟩ := vc
+        have ⟨nv,small⟩ := width_bounds _ _ _ _ _ (by decide) (by simp) expanded
+        have slice (lo hi : Nat) : ∀ x ∈ v.extract lo hi, x ≤ 15 := by
+          intro x hx
+          obtain ⟨i,hi,rfl⟩ := Array.mem_extract_iff_getElem.mp hx
+          exact small _ (Array.getElem_mem _)
+        have ls : (v.extract 0 literalSymbols).size ≤ 400 := by
+          simp [literalSymbols, nv]
+        have ds : (v.extract literalSymbols (literalSymbols+distanceSymbols)).size ≤ 400 := by
+          simp [literalSymbols, distanceSymbols, nv]
+        simp only [Option.bind_some]
+        apply bind_rel (make _ 15 (Or.inr rfl) ls (slice 0 literalSymbols))
+        intro l l' hl
+        apply bind_rel (make _ 15 (Or.inr rfl) ds (slice literalSymbols (literalSymbols+distanceSymbols)))
+        intro d d' hd
+        exact .some ⟨hl,hd,rfl⟩
 
 end RegScript.FourHNative
