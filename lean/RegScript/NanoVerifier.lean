@@ -1,3 +1,4 @@
+import RegScript.NanoShaMessage
 import RegScript.NanoAuth
 import RegScript.NanoPooled
 import RegScript.NanoControl
@@ -7,11 +8,22 @@ import RegScript.BaseMode
 
 namespace RegScript.NanoBase
 
-def crypto : Host.Crypto := ⟨sha256, ripemd160, sha1, schnorr sha256⟩
+/-- The same length-specialized circuit specifies every SHA-256 in a
+spend, including the signature challenge and addressed hash rounds. -/
+def hashMessage (input : Bytes) := ShaMessage.compute input.toArray.toVector
+
+theorem hashMessage_eq : hashMessage = Hash.sha256 := by
+  funext input
+  simpa [hashMessage] using ShaMessage.compute_eq input.toArray.toVector
+
+@[csimp] private theorem hashMessage_packed : hashMessage = sha256 :=
+  hashMessage_eq.trans sha256_eq.symm
+
+def crypto : Host.Crypto := ⟨hashMessage, ripemd160, sha1, schnorr hashMessage⟩
 
 private theorem crypto_eq : crypto =
     ⟨Hash.sha256, Hash.ripemd160, Hash.sha1, VM.Schnorr.verify Hash.sha256⟩ := by
-  rw [crypto, sha256_eq, sha1_eq, ripemd160_eq, schnorr_eq]
+  rw [crypto, hashMessage_eq, sha1_eq, ripemd160_eq, schnorr_eq]
 
 def verify (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :=
   Auth.presented crypto curveDomain
