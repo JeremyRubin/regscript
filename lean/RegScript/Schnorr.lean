@@ -103,7 +103,7 @@ termination_by exponent
 decreasing_by omega
 
 /-- Euclid, retaining the coefficient of the original denominator. -/
-private def inverseAux (ops : Arithmetic) (modulus a b : Nat) (x y : Int) : Option Int :=
+def inverseAux (ops : Arithmetic) (modulus a b : Nat) (x y : Int) : Option Int :=
   letI := ops.modInt
   letI := ops.subInt
   letI := ops.mulInt
@@ -125,7 +125,8 @@ private def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : 
     taggedHash sha "RegisterScript/BIP340SCHNORR/expand" ((i+1).toUInt8 :: payload)
   fromBytes ((first ++ extra).take width)
 
-def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
+def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat → Nat → Option Int)
+    (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
   letI := ops.mulInt
   letI := ops.modInt
   letI := ops.powInt
@@ -155,12 +156,14 @@ def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (sha : Bytes �
                   else if e.testBit bit then negKey else inf
       acc := add ops p a (double ops p a acc) term
     if acc.z = 0 then return false
-    let some iz := inverseAux ops c.p c.p acc.z.toNat 0 1 | return false
+    let some iz := invOf c.p acc.z.toNat | return false
     return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
 
 def rootWith (ops : Arithmetic) (p u : Nat) := powMod ops p u (ops.addNat p 1 / 4)
 
-def verifyWith (ops : Arithmetic) := verifyUsing ops (rootWith ops)
+def invertWith (ops : Arithmetic) (p z : Nat) := inverseAux ops p p z 0 1
+
+def verifyWith (ops : Arithmetic) := verifyUsing ops (rootWith ops) (invertWith ops)
 
 abbrev verify := verifyWith nativeArithmetic
 

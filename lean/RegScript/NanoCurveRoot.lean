@@ -23,11 +23,11 @@ theorem product_eq (p x y : BVExpr w) (a : BVExpr.Assignment) (hp : 0 < (p.eval 
     BitVec.toNat_umod, BitVec.toNat_mul, BitVec.toNat_append, show (0 : BitVec w).toNat = 0 by rfl,
     Nat.zero_shiftLeft, Nat.zero_or, Nat.shiftRight_zero, Nat.mod_eq_of_lt bound, Nat.mod_eq_of_lt small]
 
-private def pick (k : BVExpr 1) (x y : BVExpr w) : BVExpr w :=
+def pick (k : BVExpr 1) (x y : BVExpr w) : BVExpr w :=
   let mask := (.replicate w k (by simp) : BVExpr w)
   .bin (.bin x .and mask) .or (.bin y .and (.un .not mask))
 
-private theorem pick_eq (k : BVExpr 1) (x y : BVExpr w) (a : BVExpr.Assignment) :
+theorem pick_eq (k : BVExpr 1) (x y : BVExpr w) (a : BVExpr.Assignment) :
     (pick k x y).eval a = if (k.eval a).getLsbD 0 then x.eval a else y.eval a := by
   have rep {d : Nat} (h : d = 1*w) : (BVExpr.replicate w k h).eval a = ((k.eval a).replicate w).cast h.symm := by
     subst d; rfl
