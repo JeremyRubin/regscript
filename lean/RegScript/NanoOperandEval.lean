@@ -8,7 +8,7 @@ def evalSource (p : Inputs n cells) (src : Layout n frame) (out : Layout (Width+
   ((selector p (number (src.get f) p.selector)).eval (src.get f)).map (fun q => out.put f fun i => (transfer q i).read (src.get f))
 
 def runSource (p : Inputs n cells) (src : Layout n frame) (out : Layout (Width+64) frame)
-    (apart : ∀ i, out.localPin (src.pin i)=none) (f : Frame frame) := run (source p src out) f
+    (_apart : ∀ i, out.localPin (src.pin i)=none) (f : Frame frame) := run (source p src out) f
 
 private def sourceImpl (p : Inputs n cells) (src : Layout n frame) (out : Layout (Width+64) frame)
     (_ : ∀ i, out.localPin (src.pin i)=none) (f : Frame frame) := evalSource p src out f
@@ -18,8 +18,8 @@ private def sourceImpl (p : Inputs n cells) (src : Layout n frame) (out : Layout
 
 def evalWrite (w : WriteInputs frame cells) (f : Frame frame) := ((destination w).eval f).map (written w f)
 
-def runWrite (w : WriteInputs frame cells) (regOff : ∀ i, before w.value (w.register i))
-    (slotOff : (w.value::(List.finRange cells).map w.slots).Pairwise before) (f : Frame frame) := run (write w) f
+def runWrite (w : WriteInputs frame cells) (_regOff : ∀ i, before w.value (w.register i))
+    (_slotOff : (w.value::(List.finRange cells).map w.slots).Pairwise before) (f : Frame frame) := run (write w) f
 
 private def writeImpl (w : WriteInputs frame cells) (_ : ∀ i, before w.value (w.register i))
     (_ : (w.value::(List.finRange cells).map w.slots).Pairwise before) (f : Frame frame) := evalWrite w f
