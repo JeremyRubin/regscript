@@ -1,3 +1,4 @@
+import RegScript.NanoBankCodec
 import RegScript.NanoRounds
 import RegScript.NanoWire
 import RegScript.NanoPacking
@@ -30,7 +31,7 @@ theorem putBank_eq : putBank = ReleaseMachine.setBank := by
   · simp [ok, List.set_eq_of_length_le (Nat.le_of_not_gt ok)]
 
 specialize_service count from ReleaseMachine.bankCount using getBank_eq
-specialize_service peekService from ReleaseMachine.peek using peek_eq, getBank_eq
+specialize_service peekService from ReleaseMachine.peek using BankProgram.peek_eq, getBank_eq
 specialize_service pushService from ReleaseMachine.push using push_eq, getBank_eq, putBank_eq
 specialize_service popService from ReleaseMachine.pop using pop_eq, getBank_eq, putBank_eq
 specialize_service readBank from ReleaseMachine.readBank using peekService_eq, Registers.debit_eq

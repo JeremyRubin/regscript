@@ -10,13 +10,13 @@ Newest-first order makes a peek age an ordinary addressed load. -/
 def rows (capacity : Nat) := 3 + capacity
 def bits (bytes : Nat) := max 64 (11 + 8*bytes)
 abbrev Code (c b : Nat) := Program (rows c) (bits b)
-private def inp (c : Nat) : Fin (rows c) := ⟨0, by unfold rows; omega⟩
-private def out (c : Nat) : Fin (rows c) := ⟨1, by unfold rows; omega⟩
-private def age (c : Nat) : Fin (rows c) := ⟨2, by unfold rows; omega⟩
-private def slot (i : Fin c) : Fin (rows c) := ⟨3+i.val, by unfold rows; omega⟩
-private def slots (c : Nat) := (List.finRange c).map slot
-private def live {c b} (r : Fin (rows c)) : Bit (rows c) (bits b) := (r, ⟨0, by unfold bits; omega⟩)
-private def lenBit (c b : Nat) (i : Fin 10) : Bit (rows c) (bits b) :=
+def inp (c : Nat) : Fin (rows c) := ⟨0, by unfold rows; omega⟩
+def out (c : Nat) : Fin (rows c) := ⟨1, by unfold rows; omega⟩
+def age (c : Nat) : Fin (rows c) := ⟨2, by unfold rows; omega⟩
+def slot (i : Fin c) : Fin (rows c) := ⟨3+i.val, by unfold rows; omega⟩
+def slots (c : Nat) := (List.finRange c).map slot
+def live {c b} (r : Fin (rows c)) : Bit (rows c) (bits b) := (r, ⟨0, by unfold bits; omega⟩)
+def lenBit (c b : Nat) (i : Fin 10) : Bit (rows c) (bits b) :=
   (inp c, ⟨1+i.val, by unfold bits; omega⟩)
 
 private def lengthTest (c b : Nat) (variableWidth : Bool) : List (Fin 10) → Nat → Code c b
@@ -26,7 +26,7 @@ private def lengthTest (c b : Nat) (variableWidth : Bool) : List (Fin 10) → Na
     else if variableWidth && (n+1)*2^(is.length+1) ≤ b+1 then .skip
     else .branch (lenBit c b i) (lengthTest c b variableWidth is (2*n+1)) (lengthTest c b variableWidth is (2*n))
 
-private def lengthValue {c b} (f : Frame (rows c * bits b)) : List (Fin 10) → Nat → Nat
+def lengthValue {c b} (f : Frame (rows c * bits b)) : List (Fin 10) → Nat → Nat
   | [], acc => acc
   | i::is, acc =>
     let t := lenBit c b i
@@ -135,10 +135,10 @@ theorem compile_eq (c b : Nat) (variableWidth : Bool) (ops : List Op) (f : Frame
     funext state
     exact (congrFun (lower_correct _) state).symm.trans (ih state)
 
-private def writeRow (f : Frame (r*w)) (dst : Fin r) (v : Fin w → Bool) :=
+def writeRow (f : Frame (r*w)) (dst : Fin r) (v : Fin w → Bool) :=
   pack (fun row => if row = dst then v else view f row)
 
-private theorem read_write (f : Frame (r*w)) (d q : Fin r) (v : Fin w → Bool) :
+theorem read_write (f : Frame (r*w)) (d q : Fin r) (v : Fin w → Bool) :
     view (writeRow f d v) q = if q = d then v else view f q := by
   simp [writeRow, view_pack]
 
@@ -214,7 +214,7 @@ theorem removeRows_eq (d : Fin r) (rs : List (Fin r)) (f : Frame (r*w))
       rw [kept _ sep.2]
       simp [mid, read_write, sep.1]
 
-private theorem inputDistinct (c : Nat) : ((inp c)::slots c).Nodup := by
+theorem inputDistinct (c : Nat) : ((inp c)::slots c).Nodup := by
   apply List.nodup_cons.mpr
   constructor
   · intro h
