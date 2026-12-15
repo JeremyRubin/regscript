@@ -8,7 +8,7 @@ namespace RegScript.NanoBase.DirectoryBank
 open Std.Tactic.BVDecide CompiledMerkle
 
 abbrev Word := BVExpr 32
-private def le32 (x : Word) (k : BitVec 32) : Bit :=
+def le32 (x : Word) (k : BitVec 32) : Bit :=
   .un .not (.extract 32 1 (.bin (.append (.const 0#1) x rfl : BVExpr 33) .add
     (.const (BitVec.ofNat 33 (2^32-1-k.toNat)))))
 private def le64 (x : BVExpr 64) (k : BitVec 64) : Bit :=
@@ -16,7 +16,7 @@ private def le64 (x : BVExpr 64) (k : BitVec 64) : Bit :=
     (.const (BitVec.ofNat 65 (2^64-1-k.toNat)))))
 private def ext (x : Word) : BVExpr 64 := .append (.const 0#32) x rfl
 
-private theorem le32_eq (a : BVExpr.Assignment) (x : Word) (k : BitVec 32) :
+theorem le32_eq (a : BVExpr.Assignment) (x : Word) (k : BitVec 32) :
     flag a (le32 x k) = decide ((x.eval a).toNat ≤ k.toNat) := by
   unfold le32 flag
   change _ = (x.eval a).ule k
