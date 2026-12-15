@@ -105,10 +105,10 @@ theorem expr_eq (program path script : List (BytePins n)) (f : Frame n) :
   simp only [bytes,List.map_cons,mux_eq,equal_eq,root_eq,leaf_eq,sourceS,sourceM,sourceP]
   rfl
 
-private def wire (ports : List (BytePins n)) (atom : BVBit) : Source n :=
+def wire (ports : List (BytePins n)) (atom : BVBit) : Source n :=
   if ok : atom.idx.val < 8*ports.length then .pin (lane ports ⟨atom.idx.val,ok⟩) else .literal false
 
-private theorem wire_eq (ports : List (BytePins n)) (f : Frame n) (atom : BVBit) :
+theorem wire_eq (ports : List (BytePins n)) (f : Frame n) (atom : BVBit) :
     (wire ports atom).read f = (assign ports f).toAIGAssignment atom := by
   change _ = (bits (fun i => f (lane ports i))).getLsbD atom.idx.val
   by_cases ok : atom.idx.val < 8*ports.length

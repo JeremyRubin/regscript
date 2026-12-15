@@ -8,10 +8,10 @@ open Std.Tactic.BVDecide ShaMessage VM VM.Schnorr SchnorrCircuit
 /-- One carry bit suffices for p+1. The floor fits the small constants
 in the projective point formulas, including an empty explicit domain. -/
 private def width (bytes : Nat) := max 4 (8*bytes+1)
-private def read (w : Nat) (xs : List ByteExpr) : Word w :=
+def read (w : Nat) (xs : List ByteExpr) : Word w :=
   xs.foldl (fun acc x => .bin (.bin acc .mul (.const 256)) .add (.extract 0 w x)) (.const 0)
 
-private theorem read_eq (w : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment) :
+theorem read_eq (w : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment) :
     ((read w xs).eval a) = BitVec.ofNat w (fromBytes (xs.map (byte a))) := by
   let step := fun (acc : Word w) (x : ByteExpr) => BVExpr.bin (.bin acc .mul (.const 256)) .add (.extract 0 w x)
   have loop (ys : List ByteExpr) (acc : Word w) (n : Nat) (h : acc.eval a = BitVec.ofNat w n) :
@@ -87,7 +87,7 @@ private def coefficients (sh : Shape) (raw : List ByteExpr) (i : Fin 6) : Word (
   | .named id => .const (BitVec.ofNat _ (numeric (parameters (.named id)) i))
   | .explicit n => read (width n) ((raw.drop (i.val*n)).take n)
 
-private def raw : Domain → Bytes
+def raw : Domain → Bytes
   | .named _ => []
   | .explicit _ f => f
 
@@ -110,7 +110,7 @@ private theorem modulus_bound (dom : Domain) :
   | named id => exact named_bound id 0
   | explicit n raw => apply capacity n (raw.drop (0*n) |>.take n) (List.length_take_le ..)
 
-private def expression (sh : Shape) (fields pk sig msg : List ByteExpr) : BVLogicalExpr :=
+def expression (sh : Shape) (fields pk sig msg : List ByteExpr) : BVLogicalExpr :=
   let n := bytes sh
   if pk.length != n || sig.length != 2*n || msg.length != 32 then .const false else
     let params := coefficients sh fields
@@ -119,7 +119,7 @@ private def expression (sh : Shape) (fields pk sig msg : List ByteExpr) : BVLogi
     check ⟨params 0,params 1,params 2,params 3,params 4,params 5,
       read w pk,read w r,read w (sig.drop n),read w (challengeBytes n (r++pk++msg))⟩
 
-private theorem expression_eq (dom : Domain) (fields pk sig msg : List ByteExpr) (a : BVExpr.Assignment)
+theorem expression_eq (dom : Domain) (fields pk sig msg : List ByteExpr) (a : BVExpr.Assignment)
     (binds : fields.map (byte a) = raw dom) :
     (expression (shape dom) fields pk sig msg).eval a =
       VM.Schnorr.verify Hash.sha256 dom (pk.map (byte a)) (sig.map (byte a)) (msg.map (byte a)) := by

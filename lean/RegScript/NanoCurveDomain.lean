@@ -8,7 +8,7 @@ open Std.Tactic.BVDecide
 
 /-- The full cubic numerator, two added fields and the header byte
 fit at this width for every field of at most `bytes` bytes. -/
-private def width (bytes : Nat) := 3 * (8*bytes + 9) + 2
+def width (bytes : Nat) := 3 * (8*bytes + 9) + 2
 private abbrev Slots := Fin 7 → Nat
 private def word (bytes : Nat) (i : Fin 7) : BVExpr (width bytes) := .var i.val
 private def input (bytes : Nat) (x : Slots) : BVExpr.Assignment :=
@@ -23,19 +23,20 @@ private theorem read_word (bytes : Nat) (xs : Slots) (i : Fin 7) :
 private def ult (a b : BVExpr w) : BVLogicalExpr := .literal (.bin a .ult b)
 private def same (a b : BVExpr w) : BVLogicalExpr := .literal (.bin a .eq b)
 
-def check (bytes : Nat) : BVLogicalExpr :=
-  let v := word bytes
+def checkWith (bytes : Nat) (v : Fin 7 → BVExpr (width bytes)) : BVLogicalExpr :=
   let left := BVExpr.bin (.bin (v 4) .mul (v 4)) .umod (v 0)
   let right := BVExpr.bin (.bin (.bin (.bin (.bin (v 3) .mul (v 3)) .add (v 1)) .mul (v 3)) .add (v 2)) .umod (v 0)
   let tests := [ult (.const 0) (v 6), ult (.const 4) (v 0), same (.bin (v 0) .umod (.const 2)) (.const 1),
     ult (.const 1) (v 5), ult (v 1) (v 0), ult (v 2) (v 0), ult (v 3) (v 0), ult (v 4) (v 0)]
   tests.foldl (.gate .and) (same left right)
 
-private def slots (bytes : Nat) (fields : Bytes) : Slots := fun i =>
+def check (bytes : Nat) := checkWith bytes (word bytes)
+
+def slots (bytes : Nat) (fields : Bytes) : Slots := fun i =>
   if i.val = 6 then fields.head?.elim 256 UInt8.toNat
   else VM.unsigned ((fields.drop (i.val*bytes)).take bytes)
 
-private theorem slot_bound (bytes : Nat) (fields : Bytes) (i : Fin 7) :
+theorem slot_bound (bytes : Nat) (fields : Bytes) (i : Fin 7) :
     slots bytes fields i < 2^(8*bytes+9) := by
   have big : 256 < 2^(8*bytes+9) := Nat.lt_of_lt_of_le (by decide : 256 < 2^9)
     (Nat.pow_le_pow_right (by decide) (by omega))
@@ -50,9 +51,10 @@ private theorem slot_bound (bytes : Nat) (fields : Bytes) (i : Fin 7) :
     apply Nat.pow_le_pow_right (by decide)
     simp; omega
 
-private theorem check_eval (bytes : Nat) (xs : Slots)
+theorem checkWith_eval (bytes : Nat) (xs : Slots) (v : Fin 7 → BVExpr (width bytes)) (a : BVExpr.Assignment)
+    (read : ∀ i,(v i).eval a=BitVec.ofNat (width bytes) (xs i))
     (bound : ∀ i, xs i < 2^(8*bytes+9)) :
-    (check bytes).eval (input bytes xs) =
+    (checkWith bytes v).eval a =
       (((xs 4 * xs 4) % xs 0 == ((xs 3 * xs 3 + xs 1)*xs 3 + xs 2) % xs 0) &&
         0 < xs 6 && 4 < xs 0 && xs 0 % 2 == 1 && 1 < xs 5 &&
         xs 1 < xs 0 && xs 2 < xs 0 && xs 3 < xs 0 && xs 4 < xs 0) := by
@@ -80,8 +82,8 @@ private theorem check_eval (bytes : Nat) (xs : Slots)
   have sqSmall : xs 4 * xs 4 < 2^(width bytes) := by
     have := pair 4
     rw [big]; omega
-  simp only [check, List.foldl_cons, List.foldl_nil, BVLogicalExpr.eval, BoolExpr.eval, Gate.eval,
-    same, ult, BVPred.eval, BVBinPred.eval, BVExpr.eval_bin, BVExpr.eval_const, read_word, BVBinOp.eval]
+  simp only [checkWith, List.foldl_cons, List.foldl_nil, BVLogicalExpr.eval, BoolExpr.eval, Gate.eval,
+    same, ult, BVPred.eval, BVBinPred.eval, BVExpr.eval_bin, BVExpr.eval_const, read, BVBinOp.eval]
   simp only [← BitVec.ofNat_mul, ← BitVec.ofNat_add, BitVec.ult]
   apply Bool.eq_iff_iff.mpr
   simp [Bool.and_eq_true, ← BitVec.toNat_inj, BitVec.toNat_umod, BitVec.toNat_ofNat,
@@ -113,10 +115,16 @@ private theorem header_eq (bytes : Nat) (f : Bytes) :
       have diff : (some x : Option UInt8) ≠ some 0 := fun eq => h (Option.some.inj eq)
       simp [Nat.pos_of_ne_zero nonzero, diff]
 
+theorem fields_eq (bytes : Nat) (fields : Bytes) (v : Fin 7 → BVExpr (width bytes)) (a : BVExpr.Assignment)
+    (read : ∀ i,(v i).eval a=BitVec.ofNat (width bytes) (slots bytes fields i)) :
+    (checkWith bytes v).eval a=VM.validDomain bytes fields := by
+  rw [checkWith_eval _ _ _ _ read (slot_bound _ _),header_eq]
+  exact ordered _ _ _ _ _ _ _
+
 theorem valid_eq : valid = VM.validDomain := by
   funext bytes fields
   unfold valid
-  rw [Circuit.predicate_eq, check_eval _ _ (slot_bound _ _), header_eq]
-  exact ordered _ _ _ _ _ _ _
+  rw [Circuit.predicate_eq]
+  exact fields_eq bytes fields _ _ (read_word bytes _)
 
 end RegScript.NanoBase.DomainCircuit
