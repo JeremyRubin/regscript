@@ -3,7 +3,7 @@ import RegScript.CSourceReleaseArithmetic
 import RegScript.CSourceReleaseBoundary
 import RegScript.CSourceReleaseRoute
 import RegScript.CSourceValueOperations
-import RegScript.CTimelock
+import RegScript.CSourceTimelockValue
 
 namespace RegScript.ReleaseMachine
 open VM CSource
@@ -105,6 +105,10 @@ private def hash256 (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   hashCount 2 (blocks a.length + 1)
   write dst bytes
 
+private def lockMode : UInt8 → Option CTimelock.Mode
+  | 0x11 => some .height | 0x12 => some .blocks | 0x1c => some .time
+  | 0x1d => some .intervals | _ => none
+
 private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) :
     ReleaseRoute.Arm → Op Unit
   | .arithmetic =>
@@ -156,7 +160,9 @@ private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (
     if op = 0x13 then guard b else write dst (boolValue (if op = 0x0a then !b else b))
   | .timelock => do
     let a ← input ords
-    liftM (VM.timelock host.context op a)
+    let mode ← liftM (lockMode op)
+    if fromC then liftM (PolicyExec.Timelock.evaluate mode host.context a)
+    else liftM (VM.timelock host.context mode.op a)
   | .reserved => do let _ ← codeByte; pure ()
   | .hash => do guard (op = 0x0e); hash256 host ords dst
   | .loadCurve => curve host
@@ -178,7 +184,7 @@ def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit :=
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
-  cases a <;> simp [runArm, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, tr]
+  cases a <;> simp [runArm, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr]
   cases h : boundKind op with
   | none => rfl
   | some k =>

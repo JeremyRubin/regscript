@@ -1,4 +1,5 @@
 import RegScript.ReleasePolicy
+import RegScript.ReleaseFieldOps
 import RegScript.CSourceCompute
 
 namespace RegScript.ReleaseMachine
@@ -6,50 +7,102 @@ open VM
 
 private def readValue (ord : Option Nat) : Op Bytes := ReleaseWords.operand (effects ord)
 
-private def writeUnsigned (dst n w : Nat) : Op Unit := do
-  guard (1 ≤ w ∧ w ≤ 8 ∧ n < 256^w)
-  write dst (bigEndian n w)
+private def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
+  let unit := if byteMode then 8 else 1
+  let i := start * unit
+  let bits := len * unit
+  guard (out > 0 ∧ bits ≤ 8*out ∧ i+bits ≤ 8*v.length)
+  return if fromC then CSource.ReleaseFieldOps.slice v byteMode start len out
+    else bigEndian (field (unsigned v) (8*v.length) i bits) out
 
-private def slice (ord : Option Nat) (dst : Nat) : Op Unit := do
+private theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
+    sliceOut true v bytes start len out = sliceOut false v bytes start len out := by
+  let u : Nat := if bytes then 8 else 1
+  by_cases good : out > 0 ∧ len*u ≤ 8*out ∧ start*u+len*u ≤ 8*v.length
+  · have ok := CSource.ReleaseFieldOps.slice_eq v bytes start len out
+      (by simpa only [Nat.add_mul] using good.2.2) good.2.1
+    simp only [sliceOut, Bool.false_eq_true, ↓reduceIte, ok]
+  · dsimp [u] at good
+    simp only [sliceOut, guard, good, ↓reduceIte]
+    rfl
+
+private def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let flags ← codeByte
   let v ← source ord (flags &&& 63)
   let start := (← codeByte).toNat
   let len := (← codeByte).toNat
   let out := (← codeByte).toNat
   let iter ← if flags &&& 64 != 0 then liftM ord else pure 0
-  let unit := if flags ≥ 128 then 8 else 1
-  let offset := (start + iter * len) * unit
-  let bits := len * unit
-  guard (out > 0 ∧ bits ≤ 8*out ∧ offset+bits ≤ 8*v.length)
+  let result ← liftM (sliceOut fromC v (flags ≥ 128) (start + iter*len) len out)
   debit (units out)
-  write dst (bigEndian (field (unsigned v) (8*v.length) offset bits) out)
+  write dst result
 
-private def digits (ord : Option Nat) (dst : Nat) : Op Unit := do
+private def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
+  guard (1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ off+w.toNat*n ≤ 8*v.length)
+  return if fromC then CSource.ReleaseFieldOps.digits v off w n else
+    (List.range n).map (fun i => (field (unsigned v) (8*v.length) (off+i*w.toNat) w.toNat).toUInt8)
+
+private theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
+    digitsOut true v off w n = digitsOut false v off w n := by
+  unfold digitsOut
+  simp only [guard, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rename_i h
+    rw [CSource.ReleaseFieldOps.digits_eq _ _ _ _ h.1 h.2.1 h.2.2.2.2]
+  · rfl
+
+private def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let v ← readValue ord
   let offset := (← codeByte).toNat
-  let w := (← codeByte).toNat
+  let w ← codeByte
   let n := (← codeByte).toNat
-  guard (1 ≤ w ∧ w ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ offset+w*n ≤ 8*v.length)
+  let out ← liftM (digitsOut fromC v offset w n)
   debit n
-  write dst ((List.range n).map (fun i => (field (unsigned v) (8*v.length) (offset+i*w) w).toUInt8))
+  write dst out
 
-private def joinBits (ord : Option Nat) (dst : Nat) : Op Unit := do
+private def joinOut (fromC : Bool) (a b : Bytes) (shift width : UInt8) : Option Bytes := do
+  guard (a.length ≤ 8 ∧ b.length ≤ 8)
+  if fromC then CSource.ReleaseFieldOps.joined a b shift width
+  else CSource.ReleaseFieldOps.joinedSpec a b shift.toNat width.toNat
+
+private theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
+    joinOut true a b shift w = joinOut false a b shift w := by
+  unfold joinOut
+  simp only [guard, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rename_i h
+    rw [CSource.ReleaseFieldOps.joined_eq a b shift w h.1 h.2]
+  · rfl
+
+private def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let high ← readValue ord
   let low ← readValue ord
-  guard (high.length ≤ 8 ∧ low.length ≤ 8)
-  let shift := (← codeByte).toNat
-  let w := (← codeByte).toNat
-  guard (shift ≤ 64 ∧ unsigned low < 2^shift)
-  writeUnsigned dst (unsigned high * 2^shift + unsigned low) w
+  let shift ← codeByte
+  let w ← codeByte
+  write dst (← liftM (joinOut fromC high low shift w))
 
-private def sumAbs (ord : Option Nat) (dst : Nat) : Op Unit := do
+private def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
+  guard (v.length ≤ 64)
+  if fromC then CSource.ReleaseFieldOps.sum v pivot w
+  else
+    CSource.ReleaseFieldOps.fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat
+
+private theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
+    sumOut true v pivot w = sumOut false v pivot w := by
+  unfold sumOut
+  simp only [guard, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rename_i h
+    rw [CSource.ReleaseFieldOps.sum_eq v pivot w h]
+  · rfl
+
+private def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let v ← readValue ord
-  let pivot := (← codeByte).toNat
-  let w := (← codeByte).toNat
+  let pivot ← codeByte
+  let w ← codeByte
   guard (v.length ≤ 64)
   debit v.length
-  let total := v.foldl (fun n x => n+(x.toNat-pivot)+(pivot-x.toNat)) 0
-  writeUnsigned dst total w
+  write dst (← liftM (sumOut fromC v pivot w))
 
 private def verifyEqual (ord : Option Nat) (dst : Nat) : Op Unit := do
   let a ← source ord dst.toUInt8
@@ -136,8 +189,8 @@ private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat
     guard (width > 0)
     write dst (← takeStream width)
   | 1 => hashVector host ord dst
-  | 3 => slice ord dst
-  | 4 => joinBits ord dst
+  | 3 => slice fromC ord dst
+  | 4 => joinBits fromC ord dst
   | 6 =>
     let parts ← segments ord
     let bs := parts.flatten
@@ -145,8 +198,8 @@ private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat
     debit (units bs.length)
     write dst bs
   | 7 => path (if fromC then CSource.Compute.path else Compute.path) host ord dst
-  | 9 => digits ord dst
-  | 10 => sumAbs ord dst
+  | 9 => digits fromC ord dst
+  | 10 => sumAbs fromC ord dst
   | 11 => if fromC then sourcePolicy host ords offset dst else policy host ords offset dst
   | 12 => verifyEqual ord dst
   | 13 => sigHash host dst
@@ -172,6 +225,6 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
     funext fun w => funext fun r => CSource.Compute.chain_eq a b n w r
   have p : CSource.Compute.path = Compute.path := funext fun a => funext fun d =>
     funext fun leaf => CSource.Compute.path_eq a d leaf
-  simp [sourceOrdinary, ordinary, execute, sourcePolicy_eq, c, p]
+  simp [sourceOrdinary, ordinary, execute, sourcePolicy_eq, c, p, slice, digits, joinBits, sumAbs, sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq]
 
 end RegScript.ReleaseMachine
