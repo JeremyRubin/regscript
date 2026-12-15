@@ -3,7 +3,7 @@
  * benchmark translation unit. The normal verifier remains the authority for
  * authentication, operand validity and execution. */
 #define rs_verify study_reference_verify
-#include "../../interpreter/verify.c"
+#include "verify.c"
 #undef rs_verify
 
 enum { OVER_BUDGET = 4000001 };

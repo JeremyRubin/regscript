@@ -1,0 +1,18 @@
+--- a/deque_program.inc
++++ b/deque_program.inc
+@@ -119,8 +119,13 @@
+ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
+ {
+     Deques *d = m->deques;
+-    uint32_t count;
+-    if (!rs_uleb32(r, &count) || count > RS_DEQUE_BANKS || !debit(m, count)) return false;
++    uint8_t header;
++    if (!rs_byte(r, &header)) return false;
++    unsigned count = header & 0x7fu;
++    if (count > RS_DEQUE_BANKS) return false;
++    uint32_t contribution;
++    if ((header & 0x80u) && (!rs_uleb32(r, &contribution) || contribution > 4000000)) return false;
++    if (!debit(m, count)) return false;
+     d->count = count;
+     *size = 0;
+     for (uint32_t i = 0; i < count; ++i) {
