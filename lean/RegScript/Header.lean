@@ -181,6 +181,23 @@ private def finish (banks : Nat) (amount : Option Nat) (rest : List Byte) :
     Option (Compute.Header × List Byte) :=
   if rest.isEmpty then none else some (⟨banks, amount⟩, rest)
 
+/-- Result and unread suffix of the C ULEB32 loop on a backed span. -/
+elab "cUleb32!" : term => do
+  let uleb ← RegScript.CSource.clangDefinition "rs_uleb32" (← getFileName) "memory.c"
+  unless uleb == ulebBody do throwError "unsupported rs_uleb32: {uleb}"
+  elabTerm (← `(bounded 5 0 0)) none
+
+def readU32 (wire : List Byte) :=
+  (readUleb 5 wire).filter (fun p => p.1 < 2^32)
+
+theorem read_u32_eq (wire : List Byte) : cUleb32! wire = readU32 wire := by
+  change bounded 5 0 0 wire = _
+  rw [early_width 5 0 0 wire (by decide) (by decide), accumulate_eq 5 0 0 wire (by decide)]
+  unfold readU32
+  cases h : readUleb 5 wire with
+  | none => rfl
+  | some pair => obtain ⟨n, rest⟩ := pair; simp
+
 /-- Cursor effects on failure are discarded by admission. Each successful read
 returns its exact suffix. The C guards and loop are checked in full by Clang. -/
 elab "cReleaseHeader!" : term => do
