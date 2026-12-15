@@ -77,7 +77,7 @@ structure Batch where
   records : List Call
 deriving DecidableEq, Repr
 
-private def readArg (cursors : Nat) : Read Arg
+def readArg (cursors : Nat) : Read Arg
   | [] => none
   | source::tail => do
     guard (source.toNat ≤ cursors)
@@ -250,7 +250,7 @@ def visit (e : Effects σ) (banks : Bytes) (ordinal : Nat)
 
 /-- The native argument loop reads each operand, writes its register and
 advances its bank cursor before decoding the next operand. -/
-private def wireArgs (e : Effects σ) (banks : Bytes) :
+def wireArgs (e : Effects σ) (banks : Bytes) :
     Nat → Nat → Bytes → List Nat → σ → Option (Bytes × List Nat × σ)
   | 0, _, wire, ages, st => some (wire, ages, st)
   | count+1, dest, wire, ages, st => do
