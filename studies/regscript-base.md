@@ -50,13 +50,15 @@ ticks, dispatches, hash calls and compression blocks.
 | Registers and banks | A single grid holds all 15 registers, bank metadata, live lengths and newest-first slots. Operand selectors read that grid and emit the value and its debit. A write can replace a register or push onto bank zero. Its proof preserves the representation for a subsequent write. Compiled deque operations also cover eviction and removal. |
 | Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
 | Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, runs the 4HALF decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
-| Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. A linked circuit computes public spending from entry cost and the initial and final fuel. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
+| Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
 
 The public equivalence theorem is about the **integrated executable**.
 A stronger statement would exhibit one bit-register program for the
 whole transaction, with the raw inputs initially in pins and the receipt
 in its final pins. The existing entry still passes Lean data structures
 between stages. Timings for `--nano` measure that implementation.
+[Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
+[Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
 [Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
 [Register and bank representation](../lean/RegScript/NanoStoreFrame.lean) ·
 [Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
