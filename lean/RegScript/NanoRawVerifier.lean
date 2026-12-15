@@ -47,6 +47,23 @@ theorem spend_program (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes
     spend tx idx stream item control annex ticks = FinalReceipt.observe (run (program t p)
       ((FinalReceipt.input _).put (fun _ => false) (input tx idx stream item control annex ticks work))) := rfl
 
+private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) :=
+  let t := TransactionFields.shape tx
+  let p := PresentedFrame.forWidth 34 stream item control annex
+  ((do
+    let i ← tx.inputs[idx.toNat]?
+    guard (i.spent.script.length=34)
+    let f := input tx idx stream item control annex ticks work
+    let g ← run (init t p) ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
+    let u ← PresentedExecution.evaluate p cells (storage t work) (handlers t p) g
+    return observation (PresentedExecution.receipt p cells (storage t work)) u)).getD CSource.ReleasePublic.zero
+
+@[csimp] private theorem spend_evaluate : spend=evaluate := by
+  funext tx idx stream item control annex ticks
+  unfold spend
+  rw [presented_eq]
+  simp only [evaluate,PresentedExecution.evaluate_eq]
+
 /-- Public raw verifier. The witness's number of items determines its
 input shape. The selected shape authenticates the actual marker bytes. -/
 def verify (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) : Observation :=

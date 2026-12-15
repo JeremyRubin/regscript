@@ -3,7 +3,7 @@ import RegScript.NanoRawSpend
 namespace RegScript.NanoBase.RawSpend
 open CandidateProbe PooledEntry
 
-private def observation (p : FinalReceipt.Ports n) (f : Frame n) :=
+def observation (p : FinalReceipt.Ports n) (f : Frame n) :=
   FinalReceipt.observation (bits (fun i => f (p.entry i))) (bits (fun i => f (p.counters i))) (f p.overflow)
 
 private theorem publish (a b c : Body n) (p : FinalReceipt.Ports n) (f : Frame n) :
