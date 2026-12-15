@@ -52,7 +52,7 @@ including positions in skipped branches. [Static scanner](static_scan.c) ·
 Each timed group serially replays the same signed input with a reused
 workspace. Group size is the smaller of the static operation capacity
 and the physical transaction capacity after reserving 4,000 WU for
-block overhead. The Finney and Stwo weights use their 4h presentations.
+block overhead. The Finney and Stwo weights use their ForHAL presentations.
 These are repeated input validations. A node connecting a block also
 processes distinct transactions and their UTXOs.
 
@@ -76,7 +76,7 @@ Plain Stwo took 6.13 ms (+1.09%), Finney 2.51 ms (+0.87%), SHRINCS
 12.36 µs (+1.57%), and FIPS 88.94 µs (−0.16%). Plain Stwo had the
 largest timing variation. [Reversed-order samples](timings-reversed.json)
 
-These runs use resident decoded programs. Separately, one native 4h
+These runs use resident decoded programs. Separately, one native ForHAL
 decode into a reused buffer took **48.8 µs** for batched Stwo and
 **149.0 µs** for plain calls. The decoder checked the original program
 bytes. Timing a streaming VM with code refills remains open. [Decode samples](decode.json)
@@ -278,13 +278,13 @@ accept the same header. The accounting helper separately computes the
 proposed transaction reservation, including default-only siblings. These
 checks cover wire format, commitments, and reservation arithmetic. All
 24 original signed fixtures replayed with their original receipts. In the
-signed 2,000-unit test, the raw and 4h witnesses were 419 and 197 bytes;
+signed 2,000-unit test, the raw and ForHAL witnesses were 419 and 197 bytes;
 both supplied the committed 2,000 units. Changing the amount failed
 authentication against the original output. This prototype implemented reservation arithmetic separately from execution.
 The contemporary release rejected flagged counts. The current pre-activation
 release accepts them and enforces transaction and block balances through
 its pooled-verification API.
-[Signed header and 4h checks](check_program_header.py)
+[Signed header and ForHAL checks](check_program_header.py)
 
 ## Reproduce
 

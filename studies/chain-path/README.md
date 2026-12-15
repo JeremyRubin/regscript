@@ -2,7 +2,7 @@
 
 Keep both in the declared-deque ISA. Compact FIPS code can express both with ordinary operations for **65 additional serialized witness bytes**. The smallest such verifier takes 283 µs against 88 µs for the published one. Giving the compiler a SHA-256 midstate and spending more bytes on faster code brings that down to 191 µs. The stronger case for removal is `PATH`. Its cost depends heavily on how much of the application is Merkle verification.
 
-These measurements use revision `1540d5c5`. The release selects raw/4h
+These measurements use revision `1540d5c5`. The release selects raw/ForHAL
 transport, pools compute in each transaction and charges a flagged PATH
 leaf at the parent rate. The timings and fixed-digest size comparisons
 below retain their original programs and interpreter. [Release transport](../../p2mr-program-compression.md) · [Release tariff](../../register-script.md#work-accounting)
@@ -26,11 +26,11 @@ The first table selects the smallest program item under the historical raw/frame
 | Use midstate, replace CHAIN | 220 | 8,243 | 10,572 | 5,555 | 236 |
 | Use midstate, replace both | 265 | 8,290 | 12,462 | 6,362 | 262 |
 
-Each timing above uses the ordinary context importer. In the midstate rows the compiler explicitly prepares the seed. A wallet with optional midstate support can take the cheaper 197-, 215-, 242- or 260-byte current encoding under the historical LZ4 comparison. Raw/4h gives a 264-byte item for a different both-replaced midstate schedule. The 260-byte ordinary program still wins on size.
+Each timing above uses the ordinary context importer. In the midstate rows the compiler explicitly prepares the seed. A wallet with optional midstate support can take the cheaper 197-, 215-, 242- or 260-byte current encoding under the historical LZ4 comparison. Raw/ForHAL gives a 264-byte item for a different both-replaced midstate schedule. The 260-byte ordinary program still wins on size.
 
 The next table instead selects the **lowest measured median time** per opcode choice, including the option of caching a decoded midstate per input. The two size columns give the actual physical item under each transport candidate for that same schedule. The search compared guarded loops, grouped rounds with shared or inline bodies, immediate-round decision trees and four Merkle-step layouts. Small timing differences between neighboring schedules are within the variation in individual batches. [All 50 rows and batch samples](fips-results.json)
 
-| Operations available | Opcodes replaced | Raw/LZ4 item B | Raw/4h item B | Study CU | VM µs |
+| Operations available | Opcodes replaced | Raw/LZ4 item B | Raw/ForHAL item B | Study CU | VM µs |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Either ISA | Neither | 197 | 197 | 2,183 | 88 |
 | Current | PATH | 256 | 258 | 3,027 | 114 |
@@ -50,18 +50,18 @@ The next table instead selects the **lowest measured median time** per opcode ch
 
 The authenticated corpus contains 24 fixture/layout combinations. Twenty execute `CHAIN`, twelve execute `PATH`, eleven execute both, and the three Stwo layouts execute neither. These are related applications and multiple layouts of some applications. Four fixtures have addressed prefixes of at least 64 bytes. Compact WOTS uses a 17- or 19-byte prefix, and Finney uses an empty prefix. Neither provides a complete prefix block for the proposed midstate instruction at those sites. [Executed shapes and counts](corpus-usage.csv)
 
-| Other application | Replacement | Raw/LZ4 item B, native → ordinary | Raw/4h item B, native → ordinary | Study CU, native → ordinary | VM µs, native → ordinary |
+| Other application | Replacement | Raw/LZ4 item B, native → ordinary | Raw/ForHAL item B, native → ordinary | Study CU, native → ordinary | VM µs, native → ordinary |
 | --- | --- | ---: | ---: | ---: | ---: |
 | WOTS-04 | Guarded chain | 97 → 113 | 97 → 113 | 179 → 699 | 9.4 → 29.6 |
 | WOTS-08 | Guarded chain | 92 → 108 | 92 → 108 | 694 → 4,675 | 57.7 → 214.8 |
 | WOTS-0e | Guarded chain | 97 → 113 | 97 → 113 | 153 → 1,115 | 8.5 → 54.5 |
 | Finney-384, 16-bit fused | Two Merkle routines | 5,929 → 5,998 | 2,489 → 2,551 | 61,177 → 63,759 | 2,557 → 2,643 |
 
-WOTS-08 also tests whether a better compiler can recover the runtime. Two faster schedules group rounds by the bits of the starting digit or look up counter bytes from fixed banks. In a separate matched run the native verifier took **61 µs**, the guarded loop **231 µs**, the grouped version **147 µs**, and the lookup version **141 µs**. The lookup cuts dispatches from 10,290 to 4,162, with a 581-byte framed or 530-byte 4h program, versus 92 bytes native. All 256 starting digits were checked against independent SHA-256 endpoints. [Schedules](wots_speed.py) · [Paired measurements](wots-speed.json)
+WOTS-08 also tests whether a better compiler can recover the runtime. Two faster schedules group rounds by the bits of the starting digit or look up counter bytes from fixed banks. In a separate matched run the native verifier took **61 µs**, the guarded loop **231 µs**, the grouped version **147 µs**, and the lookup version **141 µs**. The lookup cuts dispatches from 10,290 to 4,162, with a 581-byte framed or 530-byte ForHAL program, versus 92 bytes native. All 256 starting digits were checked against independent SHA-256 endpoints. [Schedules](wots_speed.py) · [Paired measurements](wots-speed.json)
 
-Finney is the clearest case for the original intuition. Replacing 49 call sites with two routines actually reduces the decoded program from 87,888 to 87,847 bytes. External compression already captures much of the repeated native code, so the physical program grows by 69 bytes with framed LZ4 or 62 bytes with 4h. The replacement uses the original 584-byte bank allocation. Its 776 parent hashes account for part of a much larger verifier, and the measured whole-spend slowdown is 3.4%. [Finney lowering and raw results](corpus_ablation.py) · [Paired timings](corpus-ablation.json)
+Finney is the clearest case for the original intuition. Replacing 49 call sites with two routines actually reduces the decoded program from 87,888 to 87,847 bytes. External compression already captures much of the repeated native code, so the physical program grows by 69 bytes with framed LZ4 or 62 bytes with ForHAL. The replacement uses the original 584-byte bank allocation. Its 776 parent hashes account for part of a much larger verifier, and the measured whole-spend slowdown is 3.4%. [Finney lowering and raw results](corpus_ablation.py) · [Paired timings](corpus-ablation.json)
 
-The draft-item sizes above describe the program itself. Funding can dominate the size of a spend. Under the historical `656 + 4W` per-input meter, native WOTS-08 fits its 419-byte witness. Its small guarded replacement needs 4,069 annex payload bytes to fund the same rounds. A fresh signature over the changed program and funded transaction produced a valid 4,507-byte serialized witness. For Finney, applying that historical rule to the 4h items and this fixed execution would require 11,793 and 14,315 annex bytes respectively. Changing an annex also changes the signed message. The current WOTS-08 program declares 695 CU in 94 bytes, with a 421-byte witness. [Funding and fresh WOTS controls](corpus-ablation.json) · [Input declarations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
+The draft-item sizes above describe the program itself. Funding can dominate the size of a spend. Under the historical `656 + 4W` per-input meter, native WOTS-08 fits its 419-byte witness. Its small guarded replacement needs 4,069 annex payload bytes to fund the same rounds. A fresh signature over the changed program and funded transaction produced a valid 4,507-byte serialized witness. For Finney, applying that historical rule to the ForHAL items and this fixed execution would require 11,793 and 14,315 annex bytes respectively. Changing an annex also changes the signed message. The current WOTS-08 program declares 695 CU in 94 bytes, with a 421-byte witness. [Funding and fresh WOTS controls](corpus-ablation.json) · [Input declarations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
 
 ## Measurement and reproduction
 

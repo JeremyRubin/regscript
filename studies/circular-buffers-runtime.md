@@ -5,7 +5,7 @@ For the current declared-bank format, see the [Stwo replay](stark/deque_replay.p
 and [Finney replay](finney-ring/deque_replay.py).
 
 On an Apple M4, the release Stwo proof took **9.59 ms with the tape and
-10.08 ms with the fixed rings**, including 4h decoding and TapLeaf
+10.08 ms with the fixed rings**, including ForHAL decoding and TapLeaf
 authentication. The median within-batch cost of the rings was **0.55 ms
 (+5.8%)**. The rings save 598 bytes on the wire. On this proof, that is
 a wire and memory saving with a measurable CPU cost. The tape already
@@ -27,7 +27,7 @@ VM workspace were already resident. The proof makes no signature checks.
 | Release proof, OpenSSL SHA-256 | Tape median | Ring median | Median paired wall change | Median paired thread CPU change |
 | --- | ---: | ---: | ---: | ---: |
 | Already decoded | 9.407 ms | 9.985 ms | +6.27% | +6.35% |
-| 4h decode and verify | 9.593 ms | 10.083 ms | +5.77% | +5.73% |
+| ForHAL decode and verify | 9.593 ms | 10.083 ms | +5.77% | +5.73% |
 
 The four modes rotated in the same process, with user-initiated thread
 QoS, eight warmup batches and 32 measured batches of four verifications
@@ -41,7 +41,7 @@ Both rejected 11 altered proofs and two incorrect circuit commitments.
 
 The diagnostic verifier adds 31,605 assertions. In two runs with reversed
 dataset order, its paired ring overhead was **6.8% raw** and **4.8% including
-4h**. The packed timings were noisier, with a middle half of paired changes
+ForHAL**. The packed timings were noisier, with a middle half of paired changes
 from −0.6% to +9.2%. The corresponding two-run release-proof changes were
 +5.7% and +4.8%. These runs used 30 paired batches of 16 verifications.
 The optimized ring advances a head cursor and uses a checked wraparound
@@ -49,7 +49,7 @@ subtract for lookups. In a further 17-batch raw control, the cursor version
 took 9.94 ms and the remainder-indexed version took 10.03 ms.
 [Timing data](circular-buffers-runtime-m4.json)
 
-Standalone 4h decoding of the release program took **96.7 µs for the
+Standalone ForHAL decoding of the release program took **96.7 µs for the
 6,054-byte tape stream and 94.2 µs for the 5,456-byte ring stream**.
 The diagnostic streams took 2.97 and 2.99 ms respectively. This timer
 includes reading the header, building the Huffman tables and writing all
@@ -65,7 +65,7 @@ for release RegScript** and **11.22 ms for ring RegScript**. The median
 paired GSR/ring ratio was **2.22**. GSR executed the published macro
 Taproot spend and charged 1,327,381,156 varops. RegScript authenticated
 its depth-zero P2MR spend and ran the same proof. This comparison starts
-from the decoded witness programs. The 4h timings above use OpenSSL and
+from the decoded witness programs. The ForHAL timings above use OpenSSL and
 were obtained in a separate process. [Native comparison harness](stark/native_bench.cpp) ·
 [GSR and release pins](stark/routines/release-m4.json)
 
@@ -106,7 +106,7 @@ throughput advantage.
 The measurements below preserve the original arithmetic program. A
 subsequent matched compilation for bounded stacks and direct ring
 arithmetic found that fused ring operands cut verification time by
-7.5–8.8% on the four-root-block version, at a cost of four 4h bytes.
+7.5–8.8% on the four-root-block version, at a cost of four ForHAL bytes.
 [Recompiled Finney verification](finney-ring/README.md)
 
 The 16-bit verifier was signed for each candidate program. A second

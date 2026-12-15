@@ -1,10 +1,11 @@
 # Reusable RegScript routines for Recursive Stwo
 
-The release fixed-word compiler produces a **6,054-byte 4h stream**.
+The release fixed-word compiler produces a **6,054-byte 4H stream**. The
+current P2MR draft calls this format ForHAL Compression.
 The original proof runs through both public RegScript entry points at
 private leaf version `f6`. The following measurements use the earlier
 ScriptNum ISA at commit `e93dc658`.
-[Release compiler, replay and timings](release.md)
+[Release compiler, replay and timings](release.md) · [ForHAL wire specification](../../../p2mr-program-compression.md)
 
 Keeping extension-field products in shared routines and specializing
 operand-distance predictors gives a **7,740-byte program item** under

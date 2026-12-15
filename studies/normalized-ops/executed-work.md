@@ -174,7 +174,7 @@ Of the 24 application fixtures, 22 fit the default on the recorded input.
 WOTS-08 and Finney would need additional transaction funding or a larger
 declared contribution. These are observed paths. A protocol funding a
 leaf must also cover its most expensive permitted witness. The default
-uses compressed witness lengths where the published fixture uses 4h.
+uses compressed witness lengths where the published fixture uses ForHAL.
 [All 24 tallies](executed-work.json) · [Replay](executed_work.py)
 
 The choice of supported backend has a measurable price. If prefix-state

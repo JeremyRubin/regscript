@@ -1,10 +1,10 @@
 # Declared deques on Recursive Stwo and Finney-384
 
-The Recursive Stwo release verifier fits in **5,866 bytes under 4h**. It checks the original 224,896-byte proof with a declared 36,379-byte bank arena and 72 bytes for 18 live address cursors. The program runs in the Python and C interpreters through the authenticated `0xda` entry point. [Compiler](stark/deque_compiler.py) · [Proof replay](stark/deque_replay.py) · [Measurements and timing samples](declared-deque-results.json)
+The Recursive Stwo release verifier fits in **5,866 bytes under ForHAL**. It checks the original 224,896-byte proof with a declared 36,379-byte bank arena and 72 bytes for 18 live address cursors. The program runs in the Python and C interpreters through the authenticated `0xda` entry point. [Compiler](stark/deque_compiler.py) · [Proof replay](stark/deque_replay.py) · [Measurements and timing samples](declared-deque-results.json)
 
 ## Recursive Stwo
 
-| Verifier for the same proof | Decoded bytes | 4h stream bytes | Value storage in bytes |
+| Verifier for the same proof | Decoded bytes | ForHAL stream bytes | Value storage in bytes |
 | --- | ---: | ---: | ---: |
 | GSR with function macros | 139,129 | 15,322 | — |
 | RegScript result tape | 74,720 | 6,054 | 425,986 peak result storage |
@@ -14,11 +14,11 @@ The Recursive Stwo release verifier fits in **5,866 bytes under 4h**. It checks 
 
 The tape, plain calls and `BATCH` all reproduce the same ordered sequence of 9,491 SHA-256 preimages and 16,278 compression blocks. Both interpreters reject 11 altered proof streams and two freshly committed programs with incorrect circuit roots. In a separate diagnostic verifier with 31,605 extra assertions, `BATCH` grows from the tape's 259,201 to 260,880 compressed bytes. Its bank and cursor payload falls from the tape's 464,366 occupied bytes to 65,963 declared bytes. These storage figures exclude registers, program bytes, evaluator metadata and the witness. [GSR size controls](stark/ladder/README.md) · [Tape and specialized history controls](circular-buffers.md)
 
-A plain call materializes each argument in a register with a constant or a bank read. `BATCH` moves that work into the operand encoding. An input names a cursor and gives the signed change in age since that cursor's previous read. The compiler gives frequently interleaved near and distant reads independent cursors, assigns frequently called routines the shortest IDs, and emits ordinary bank writes at the ends of routine bodies. Cursor state resets at each query visit. The compiler uses zlib to estimate address-stream costs while choosing the cursor partitions. Both published sizes and the externally decoded programs use 4h.
+A plain call materializes each argument in a register with a constant or a bank read. `BATCH` moves that work into the operand encoding. An input names a cursor and gives the signed change in age since that cursor's previous read. The compiler gives frequently interleaved near and distant reads independent cursors, assigns frequently called routines the shortest IDs, and emits ordinary bank writes at the ends of routine bodies. Cursor state resets at each query visit. The compiler uses zlib to estimate address-stream costs while choosing the cursor partitions. Both published sizes and the externally decoded programs use ForHAL.
 
-The earlier specialized experiment isolates the contribution of the deltas. Holding its schedule and output assignments constant, explicit bank IDs plus absolute ages took 16,332 bytes under 4h. Keeping the explicit bank IDs and using signed distance deltas took 5,663. The per-input bank-choice table reduced this to 5,579, and its constant-age entries brought it to 5,456. These four numbers compare encodings of the earlier experiment. The shipping candidate uses explicit bounded cursors and the general bank operations above.
+The earlier specialized experiment isolates the contribution of the deltas. Holding its schedule and output assignments constant, explicit bank IDs plus absolute ages took 16,332 bytes under ForHAL. Keeping the explicit bank IDs and using signed distance deltas took 5,663. The per-input bank-choice table reduced this to 5,579, and its constant-age entries brought it to 5,456. These four numbers compare encodings of the earlier experiment. The shipping candidate uses explicit bounded cursors and the general bank operations above.
 
-The release replay verifies the **5,866-byte 4h stream**, **5,867-byte
+The release replay verifies the **5,866-byte ForHAL stream**, **5,867-byte
 tagged program item** and **230,774-byte physical witness**. The
 transaction weighs 231,152 WU. The pinned upstream decoder and release
 decoder recover the same 107,333-byte program. The release C and Python
@@ -48,11 +48,11 @@ each proof with the operations reserved before execution.
 | Deques with plain calls | 14.63 | 13.40 |
 | Deques with `BATCH` | **12.05** | **11.48** |
 
-Each process rotated all four verifiers through nine batches of 16 validations per verifier, including leaf authentication and all proof hashes. The Apple M4 ran the pinned optimized GSR macro implementation and the same C library for all three RegScript programs, with hardware-accelerated SHA-256 and user-initiated thread priority. These were shared-machine runs with concurrent workloads and variable batch timings. `BATCH` took less wall time than GSR and plain calls in both pass medians. The result tape remained faster. External 4h decoding is outside these times. [Benchmark driver](stark/native_bench.cpp) · [Individual batches](declared-deque-results.json)
+Each process rotated all four verifiers through nine batches of 16 validations per verifier, including leaf authentication and all proof hashes. The Apple M4 ran the pinned optimized GSR macro implementation and the same C library for all three RegScript programs, with hardware-accelerated SHA-256 and user-initiated thread priority. These were shared-machine runs with concurrent workloads and variable batch timings. `BATCH` took less wall time than GSR and plain calls in both pass medians. The result tape remained faster. External ForHAL decoding is outside these times. [Benchmark driver](stark/native_bench.cpp) · [Individual batches](declared-deque-results.json)
 
 ## Finney-384
 
-Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all 18 spends and rejected each modified scalar, early Merkle sibling and late Merkle sibling. The table gives 4h stream bytes for the same root-checking policy across storage layouts. [Finney compiler and replay](finney-ring/deque_replay.py)
+Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all 18 spends and rejected each modified scalar, early Merkle sibling and late Merkle sibling. The table gives ForHAL stream bytes for the same root-checking policy across storage layouts. [Finney compiler and replay](finney-ring/deque_replay.py)
 
 | Digits | Root checks | Bounded LIFO | Explicit ring reads | Fused ring operands |
 | --- | --- | ---: | ---: | ---: |
@@ -65,7 +65,7 @@ Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all
 
 With 16-bit digits and four roots per block, fused operands add four encoded bytes over LIFO and reduce dispatches from 145,768 to 134,154. The fused layout reserves 584 bytes. The straightforward LIFO control uses 4,112 because its alternate bank accommodates a 96-byte shift register and shorter temporaries at a fixed stride. Individual-root LIFO uses 2,142 bytes and the corresponding rings use 488 bytes. A compiler can split heterogeneous LIFO values into separate typed banks.
 
-For the 16-bit four-root case, we decoded 4h, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The new signed four-root release example declares 62,000 CU in an
+For the 16-bit four-root case, we decoded ForHAL, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The new signed four-root release example declares 62,000 CU in an
 87,891-byte program. It retains the 2,488-byte stream size and
 46,470-byte witness. Both VMs verify its signature in 244,706 ticks.
 The historical timings use the original program.
@@ -73,7 +73,7 @@ The historical timings use the original program.
 
 ## Reproduce
 
-For the original measurements use revision `1540d5c5`, a pinned GSR checkout and the published `s4h_header.py` decoder as described in the Stwo ladder. The Python scripts build the local 4h encoder. The Finney script derives the public window tables from the fixture key. [GSR revision and decoder setup](stark/ladder/README.md)
+For the original measurements use revision `1540d5c5`, a pinned GSR checkout and the published `s4h_header.py` decoder as described in the Stwo ladder. The Python scripts build the local ForHAL encoder. The Finney script derives the public window tables from the fixture key. [GSR revision and decoder setup](stark/ladder/README.md)
 
 ```sh
 make -C interpreter native
