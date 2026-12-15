@@ -80,8 +80,8 @@ the same leaf.
 
 After direct TapLeaf authentication misses, the entire item must be
 a single byte `0x04` followed by one ForHAL stream. The selector is
-outside the stream. A [test vector](#worked-forhal-stream)
-gives the bytes for a complete example.
+outside the stream. The [worked stream](#worked-forhal-stream) gives
+bit offsets for a complete example.
 
 #### Bits and decoded size
 
@@ -201,6 +201,27 @@ to be zero. Require the cursor to be at the end of the item. Any extra
 byte, including `00`, fails. For `D = 0` read and validate all three
 tables, then apply the padding and end checks immediately. Return the
 complete output only if decoding succeeds.
+
+#### A literal-only encoder
+
+A simple encoder can emit any program within the size limits without
+searching for matches. Give meta symbols 0, 1 and 8 widths 1, 2 and 2
+respectively, with all other meta widths zero. Write `D`, set
+`N = 18` by writing 14 in the four-bit field, and transmit the
+18 meta widths in the permutation above. Using that table, emit width
+8 exactly 256 times, width 0 exactly 144 times, width 1 twice, and
+width 0 exactly 35 times. The literal code for byte `v` is then its
+eight-bit binary representation. Write each such codeword most
+significant bit first and finish with zero padding. For the single
+program byte `41` this recipe produces the following 99-byte item.
+Here `(xx × n)` means `n` consecutive copies of hex byte `xx`.
+
+```text
+04 0100800388 (00 × 4) 40 (ff × 64) (00 × 18) 05 (00 × 4) 41
+```
+
+The [relay encoder](#deterministic-relay) searches for shorter
+presentations.
 
 ### Fixed-memory decoding
 
@@ -482,8 +503,36 @@ signature therefore authorizes every valid transport encoding of `P`.
 
 ### Worked ForHAL stream
 
-The tagged item `04 290080630100000000618cc974e68f18d606630f`
-decodes to `76 7e` repeated 20 times followed by `51`.
+The following 21-byte P2MR item contains Moik’s 20-byte worked example.
+Offsets start at bit 0 of byte `29`, immediately after the selector.
+Symbol numbers are decimal and program bytes are hexadecimal.
+
+```text
+04 290080630100000000618cc974e68f18d606630f
+```
+
+| Stream bits (inclusive) | Decoded value |
+| --- | --- |
+| 0–21 | `D = 41` |
+| 22–25 | Field value 14, so 18 meta widths follow |
+| 26–79 | Present meta symbols and codewords are 1 → `110`, 2 → `10`, 17 → `111`, 18 → `0` |
+| 80–147 | The resulting literal/match codewords are 81 → `00`, 118 → `01`, 126 → `10`, 344 → `11`. The distance codewords are 0 → `0` and 1 → `1` |
+| 148–151 | `01`, `10` emit literal bytes `76 7e` |
+| 152–156 | `11` gives symbol 344, mode 2, length slot 16. The next three bits `1,1,0` give extra value 3. Copy 35 + 3 bytes from distance 2 |
+| 157–158 | `00` emits literal byte `51` |
+| 159 | One zero padding bit |
+
+The output is `76 7e` repeated 20 times followed by `51`. Replacing
+the final byte `0f` with `8f` sets the padding bit and must fail.
+Appending a zero byte to the original item must also fail.
+
+Two further tagged items exercise empty output and the recent-distance
+update. Item `0400008003010000000020fcff7f1303` produces zero bytes.
+Item `040a0080030100000000419aef2f32f0300583c101` produces the ASCII
+string `XYYYYXYXYX`. After emitting `XY`, its first match explicitly
+selects distance 1, giving recent list `[1, 1, 2]`. After two more
+literals, its last match selects the third entry and copies from
+distance 2.
 
 ### P2MR commitments
 
