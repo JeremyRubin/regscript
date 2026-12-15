@@ -11,7 +11,7 @@ private structure Format where
   shift : Nat
 
 private def Format.lines (f : Format) (one : String) := [
-  "static _Bool word(RsSpan v, uint64_t *out) {",
+  "static _Bool script_number(RsSpan v, uint64_t *out) {",
   s!"    if (v.len > {f.maxWidth} || (v.len == {f.maxWidth} && (v.data[{f.magnitudeBytes}] & {f.sign-1})))",
   "        return 0;",
   s!"    _Bool negative = v.len && (v.data[v.len - 1] & {f.sign});",
@@ -24,7 +24,7 @@ private def Format.lines (f : Format) (one : String) := [
   "        return 0;", "    *out = negative ? 0 - magnitude : magnitude;", "    return 1;", "}"]
 
 private def format : {f : Format // (["(1ULL)", "(1UL)", "1ULL", "1UL"].any (fun lit =>
-    cHandlerLines! "policy.c" "word" == f.lines lit)) = true} :=
+    cHandlerLines! "policy.c" "script_number" == f.lines lit)) = true} :=
   ⟨⟨9,8,128,8⟩, by decide +kernel⟩
 
 /-- Each C iteration deposits an eight-bit digit at its own position. The

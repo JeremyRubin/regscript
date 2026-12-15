@@ -12,25 +12,25 @@ private structure Word where
   byteSign : Nat
 
 private def Word.lines (w : Word) (one : String) := [
-  "static _Bool put_word(Machine *m, unsigned int dst, uint64_t bits) {",
-  s!"    uint8_t encoded[{w.capacity}];", "    size_t n = 0;",
+  s!"static size_t encode_script_number(uint8_t encoded[{w.capacity}], uint64_t bits) " ++ "{",
+  "    size_t n = 0;",
   "    _Bool negative = (bits & (" ++ one ++ " << " ++ toString w.signBit ++ ")) != 0;",
   "    uint64_t magnitude = negative ? 0 - bits : bits;",
   s!"    for (; magnitude; magnitude >>= {w.shift})",
   "        encoded[n++] = (uint8_t)magnitude;",
   s!"    if (n && (encoded[n - 1] & {w.byteSign}))",
   s!"        encoded[n++] = negative ? {w.byteSign} : 0;", "    else if (negative)",
-  s!"        encoded[n - 1] |= {w.byteSign};", "    return rs_write_value(m, dst, (RsSpan){encoded, n});", "}"]
+  s!"        encoded[n - 1] |= {w.byteSign};", "    return n;", "}"]
 
 private def word : {b : Word // ["(1ULL)", "(1UL)", "1ULL", "1UL"].any
-    (fun one => cHandlerLines! "policy.c" "put_word" == b.lines one) = true} :=
+    (fun one => cHandlerLines! "policy.c" "encode_script_number" == b.lines one) = true} :=
   ⟨⟨9, 63, 8, 128⟩, by decide +kernel⟩
 
 private def digits (shift : UInt64) : Nat → UInt64 → Option Bytes
   | 0, m => if m = 0 then some [] else none
   | n+1, m => if m = 0 then some [] else (digits shift n (m >>> shift)).map (m.toUInt8 :: ·)
 
-/-- Reconstruct the bytes passed to rs_write_value by put_word.
+/-- Reconstruct the output prefix and length returned by encode_script_number.
 The loop visits each little-endian magnitude byte in its allocated buffer. -/
 def encode (bits : UInt64) : Option Bytes := do
   let w := word.val
