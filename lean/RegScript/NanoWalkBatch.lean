@@ -1,3 +1,4 @@
+import RegScript.NanoLiteralRow
 import RegScript.NanoBatchAge
 import RegScript.NanoBatchFrame
 import RegScript.NanoControlBranch
@@ -73,28 +74,6 @@ private def bankDelta (p : Ports n m bs cs) (slot : Fin 255) (off w : Nat) : Bod
     ((p.source.load high (fun i => if i.val/7<w then .pin (p.bytes (off+i.val/7) ⟨i.val%7,by omega⟩)
       else .literal false) (List.finRange 32)).seq (BatchAge.body input (work p.scratch) (computed p.scratch)))
 
-private def literalPins (p : Ports n m bs cs) (off count : Nat) (j : Fin Width) : Source n :=
-  if j.val=0 then .literal true else if j.val≤10 then .literal (count.testBit (j.val-1))
-  else if (j.val-11)/8<count then .pin (p.bytes (off+(j.val-11)/8) ⟨(j.val-11)%8,by omega⟩) else .literal false
-
-theorem literal_eq (p : Ports n m bs cs) (f : Frame n) (bytes : List UInt8)
-    (enc : UlebSelect.Encoded p.bytes f bytes) (off count : Nat)
-    (fits : count≤520) (room : off+count≤bytes.length) :
-    (fun i => (literalPins p off count i).read f) = BankProgram.encodeValue 520 ((bytes.drop off).take count) := by
-  have length : ((bytes.drop off).take count).length=count := by simp; omega
-  funext j
-  by_cases live : j.val=0
-  · simp [literalPins,BankProgram.encodeValue,live,length,fits,Source.read]
-  by_cases header : j.val≤10
-  · simp [literalPins,BankProgram.encodeValue,live,header,length,Source.read]
-  by_cases inBody : (j.val-11)/8<count
-  · have atByte : off+(j.val-11)/8<bytes.length := by omega
-    simp only [literalPins,live,header,if_false,inBody,if_true,Source.read,BankProgram.encodeValue,
-      List.getElem?_take_of_lt inBody,List.getElem?_drop,List.getElem?_eq_getElem atByte,Option.getD_some]
-    exact enc _ atByte _
-  · simp [literalPins,BankProgram.encodeValue,live,header,inBody,Source.read,
-      List.getElem?_take_eq_none (Nat.le_of_not_gt inBody)]
-
 private def finishArg (p : Ports n m bs cs) (call : Nat → Layout 8 m → Plan m) (destId count nextPC : Nat) : Plan m :=
   (Plan.action ((set (pc p.scratch) nextPC).seq (set (dest p.scratch) (destId+1)))).seq
     (if destId+1=count then .word (routine p.scratch).pin 254 (fun id => call id (visit p.scratch)) else pass)
@@ -108,7 +87,7 @@ private def argument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call 
         u32 p (off+1) (stopAt-(off+1)) 520 fun len w =>
           let start := off+1+w
           if start+len>stopAt then stop else
-          sequence [.action (fee (1+(len+7)/8) 0),.action (p.source.load dst (literalPins p start len) (List.finRange _)),
+          sequence [.action (fee (1+(len+7)/8) 0),.action (p.source.load dst (LiteralRow.pins p.bytes start len) (List.finRange _)),
             finishArg p call destId argc (start+len)]
       else if room : mode-1<255 then
         let slot : Fin 255 := ⟨mode-1,room⟩
