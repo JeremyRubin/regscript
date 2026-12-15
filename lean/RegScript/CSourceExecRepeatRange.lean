@@ -42,8 +42,9 @@ private theorem enterRepeat {p : Machine σ} (parent : At outer ords ifs pos lim
 
 private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option (Status × Machine σ))
     (transition : Transition σ)
-    (concrete : transition = Step.call ⟨false,false⟩ (Step.withSourceRepeat header))
-    {p : Machine σ} (parent : At outer ords ifs pos lim p)
+    {p : Machine σ} (concrete : ∀ s, p.depth.toNat < s.depth.toNat → transition s =
+      Step.call ⟨false,false⟩ (Step.withSourceRepeat header) s)
+    (parent : At outer ords ifs pos lim p)
     (i : Fin 36) (j : Fin 4) (fi : i.val = p.depth.toNat) (oj : j.val = p.loops.toNat)
     (start size : Nat) (width : size < 256) (fits : start+size ≤ lim) (narrow : lim < 2^32)
     (count : UInt8) (run : Nat → σ → Option σ)
@@ -67,7 +68,7 @@ private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option
       have frame := v.after saved fi oj
       have ended : b.pos = b.limit := UInt64.toNat_inj.mp (endPC.trans frame.limit.symm)
       obtain ⟨t,close,where_,kept,payload⟩ := Repeat.pop frame parent fi oj ended fits narrow header
-      rw [←concrete] at close
+      rw [←concrete b (by rw [frame.depth]; omega)] at close
       have all := path.append (moved.append (.more close (.done t)))
       simpa [List.range'_succ,act,Result] using
         (show ∃ t, Runs transition p (some t) ∧ t.pos.toNat = start+size ∧ Kept p t ∧ t.payload = u from
@@ -86,7 +87,7 @@ private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option
       have ended : b.pos = b.limit := UInt64.toNat_inj.mp (endPC.trans frame.limit.symm)
       obtain ⟨t,move,rewound,next,payload⟩ := Repeat.rewind frame fi oj ended (by omega) width
         (by have := count.toNat_lt; omega) (by have := count.toNat_lt; omega) header
-      rw [←concrete] at move
+      rw [←concrete b (by rw [frame.depth]; omega)] at move
       have nextPath := path.append (moved.append (.more move (.done t)))
       have tail := ih (ord+1) (by omega) t nextPath rewound next
       simpa [payload,val] using tail
@@ -95,21 +96,21 @@ private theorem visits {σ : Type} (header : Step.Mode → Machine σ → Option
 Every body visit can use its own temporary frame and ordinal slots. Each
 revisit and the final pop pass through the imported C dispatch/helper. -/
 theorem repeatInstruction (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
-    (outer : List Nat) (wire : Bytes) {a : Machine σ} (parent : At outer ords ifs pos lim a)
+    (outer : List Nat) (wire : Bytes) {a : Machine σ} (parent : At outer ords ifs pos lim a) (floor : Nat) (base : floor ≤ a.depth.toNat)
     (count : UInt8) (body rest tail : Bytes) (u : σ) (ifsOk : ifs ≤ 32)
     (loopsOk : ords.length < 4) (width : body.length < 256)
     (fits : pos+3+body.length ≤ lim) (narrow : lim < 2^32)
     (move : ∀ c, materialize a tail (.ordinary (.loop count body rest)) (.loop u) = some c →
-      step e call d defn outer wire a = some (.more,c)) (run : Nat → σ → Option σ)
+      guarded floor (step e call d defn outer wire) a = some (.more,c)) (run : Nat → σ → Option σ)
     (child : ∀ ord c, ord ≤ count.toNat →
       At outer (ord::ords) ifs (pos+3) (pos+3+body.length) c →
-      Result (step e call d defn outer wire) c (pos+3+body.length) (run ord c.payload)) :
-    Result (step e call d defn outer wire) a (pos+3+body.length)
+      Result (guarded floor (step e call d defn outer wire)) c (pos+3+body.length) (run ord c.payload)) :
+    Result (guarded floor (step e call d defn outer wire)) a (pos+3+body.length)
       ((List.range (count.toNat+1)).foldlM (fun st ord => run ord st) u) := by
   obtain ⟨i,j,c,fi,oj,entered,v,pc,payload⟩ :=
     enterRepeat parent count body rest tail u ifsOk loopsOk width fits narrow
-  have all := visits (fun _ => header e call d defn outer wire) (step e call d defn outer wire)
-    rfl parent i j fi oj (pos+3) body.length width fits narrow count run child count.toNat 0
+  have all := visits (fun _ => header e call d defn outer wire) (guarded floor (step e call d defn outer wire))
+    (p := a) (fun s above => by rw [guarded, if_pos (Or.inl (by omega))]; rfl) parent i j fi oj (pos+3) body.length width fits narrow count run child count.toNat 0
     (by omega) c (.more (move c entered) (.done c)) pc v
   simpa only [payload, List.range_eq_range'] using all
 

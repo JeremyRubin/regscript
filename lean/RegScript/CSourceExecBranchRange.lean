@@ -14,16 +14,16 @@ its own frame. This also covers empty arms, which still consume a frame. -/
 theorem branchInstruction (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
     (outer ords : List Nat) (ifs pos limit width : Nat) (wire tail yes no rest : Bytes)
     (selector : UInt8) (truth : Bool) (u : σ) (a : Machine σ)
-    (at_ : At outer ords ifs pos limit a) (narrow : limit < 2^32)
+    (at_ : At outer ords ifs pos limit a) (floor : Nat) (base : floor ≤ a.depth.toNat) (narrow : limit < 2^32)
     (fits : pos+width+yes.length+no.length ≤ limit) (ifsRoom : ifs < 32) (loopsRoom : ords.length ≤ 4)
     (first : ∀ c, materialize a tail (.ordinary (.branch selector width yes no rest)) (.branch truth u) = some c →
-      step e call d defn outer wire a = some (.more,c))
+      guarded floor (step e call d defn outer wire) a = some (.more,c))
     (execChild : σ → Option σ)
     (child : ∀ c, At outer ords (ifs+1) (if truth then pos+width else pos+width+yes.length)
       (if truth then pos+width+yes.length else pos+width+yes.length+no.length) c →
-      Result (step e call d defn outer wire) c
+      Result (guarded floor (step e call d defn outer wire)) c
         (if truth then pos+width+yes.length else pos+width+yes.length+no.length) (execChild c.payload)) :
-    Result (step e call d defn outer wire) a (pos+width+yes.length+no.length) (execChild u) := by
+    Result (guarded floor (step e call d defn outer wire)) a (pos+width+yes.length+no.length) (execChild u) := by
   let start := pos+width
   let mid := start+yes.length
   let stop := mid+no.length
@@ -79,7 +79,8 @@ theorem branchInstruction (e : Effects σ) (call : Invoke σ) (d : Directory) (d
       rw [saved.slots.1 i (by change a.depth.toNat < c.depth.toNat; omega)]
       simp [c, ScanStack.push]
     let z := {t with pos := word.resume.toUInt64, limit := word.parentEnd.toUInt64, depth := t.depth-1}
-    have pop : step e call d defn outer wire t = some (.more,z) := by
+    have pop : guarded floor (step e call d defn outer wire) t = some (.more,z) := by
+      rw [guarded, if_pos (Or.inl (by omega))]
       exact Step.call_if ⟨false,false⟩ _ t i word atEnd live top slot rfl
     refine ⟨z, .more move (path.append (.more pop (.done z))), ?_, ?_, val⟩
     · change stop.toUInt32.toUInt64.toNat = stop

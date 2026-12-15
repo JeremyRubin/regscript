@@ -6,6 +6,10 @@ open Driver ReleaseExecHeader
 abbrev Machine (σ : Type) := Step.State σ
 abbrev Transition (σ : Type) := Machine σ → Option (Status × Machine σ)
 
+/-- The callee while-loop checks its baseline before entering walk_step. -/
+def guarded (floor : Nat) (step : Transition σ) (s : Machine σ) :=
+  if floor < s.depth.toNat ∨ s.pos < s.limit then step s else none
+
 /-- A physical fragment stops at the next header chosen by its enclosing
 range driver. INVALID discards the callee's partial payload. -/
 inductive Runs (step : Transition σ) : Machine σ → Option (Machine σ) → Prop where
