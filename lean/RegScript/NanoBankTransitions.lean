@@ -3,14 +3,14 @@ import RegScript.NanoBankCodec
 namespace RegScript.NanoBase.BankProgram
 open Compile
 
-private def occupied (row : Fin (bits b) → Bool) := row ⟨0, by unfold bits; omega⟩
+def occupied (row : Fin (bits b) → Bool) := row ⟨0, by unfold bits; omega⟩
 
 def observeRows (rs : List (Fin (bits b) → Bool)) : List Bytes :=
   ((rs.takeWhile occupied).map (decodeRow b)).reverse
 
 def observe (f : Frame (rows c * bits b)) := observeRows ((slots c).map (view f))
 
-private theorem initialRows (n b : Nat) (v : Bytes) (xs : List Bytes) (idx : UInt64) (room : xs.length ≤ n) :
+theorem initialRows (n b : Nat) (v : Bytes) (xs : List Bytes) (idx : UInt64) (room : xs.length ≤ n) :
     (slots n).map (view (initial n b v xs idx)) =
       xs.map (encodeValue b) ++ List.replicate (n-xs.length) (fun _ => false) := by
   apply List.ext_getElem
@@ -26,7 +26,7 @@ private theorem initialRows (n b : Nat) (v : Bytes) (xs : List Bytes) (idx : UIn
     · simp [r, present]
     · simp [r, present]
 
-private theorem decodedLive (xs : List Bytes) (b : Nat) (sizes : ∀ v ∈ xs, v.length ≤ b ∧ v.length ≤ 520) :
+theorem decodedLive (xs : List Bytes) (b : Nat) (sizes : ∀ v ∈ xs, v.length ≤ b ∧ v.length ≤ 520) :
     (xs.map (encodeValue b)).map (decodeRow b) = xs := by
   rw [List.map_map]
   apply List.map_congr_left (f := _) (g := id) (l := xs) (by

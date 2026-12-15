@@ -112,7 +112,7 @@ private def Address.index (a : Address rows width) (s : State rows width) : Nat 
 
 /-- A whole out-of-range prefix is a single reject instruction. For a
 64-bit address and four rows, the compiler never constructs 2^64 leaves. -/
-private def selectRows (cap : Nat) (entry : Nat → Body n) : List (Fin n) → Nat → Body n
+def selectRows (cap : Nat) (entry : Nat → Body n) : List (Fin n) → Nat → Body n
   | [], base => if base < cap then entry base else .reject
   | r::rest, base =>
     if cap ≤ base * 2^(rest.length+1) then .reject else
@@ -131,7 +131,7 @@ private theorem minAddress (bits : List (Fin n)) (base : Nat) (f : Frame n) :
       _ ≤ _ := Nat.le_add_right _ _
       _ ≤ _ := h
 
-private theorem selectRows_eq (bits : List (Fin n)) (base cap : Nat) (entry : Nat → Body n)
+theorem selectRows_eq (bits : List (Fin n)) (base cap : Nat) (entry : Nat → Body n)
     (f : Frame n) : run (selectRows cap entry bits base) f =
       if address bits base f < cap then run (entry (address bits base f)) f else none := by
   induction bits generalizing base with

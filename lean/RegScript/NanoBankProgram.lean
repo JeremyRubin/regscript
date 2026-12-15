@@ -177,7 +177,7 @@ theorem insertRows_eq (src : Fin r) (rs : List (Fin r)) (f : Frame (r*w))
       have fresh : k ≠ d ∧ k ∉ rest := by simpa using hk
       simp [read_write, fresh.1, kept _ fresh.2]
 
-private theorem clear_eq (f : Frame (r*w)) (d : Fin r) :
+theorem clear_eq (f : Frame (r*w)) (d : Fin r) :
     eval (.set d (.literal 0)) f = some (writeRow f d (fun _ => false)) := by
   simp only [eval, writeRow]
   congr 2
