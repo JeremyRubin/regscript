@@ -1,5 +1,5 @@
 import RegScript.Sha256Frame
-import RegScript.Sha256Core
+import RegScript.Sha256Packed
 import RegScript.Model
 
 /-! SHA-256 and SHA-1 as specified in FIPS 180-4, and RIPEMD-160.
@@ -115,8 +115,18 @@ def sha1 := sha1With nativeWords
   let s := compressAll false input initial compress
   [s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].flatMap (fun v => serialize false v.toNat 4)
 
+private def compressWords (ops : RoundWords) :=
+  Sha256Core.block (blockWords ops)
+
+@[inline] private def compressPacked (ops : RoundWords) :=
+  Sha256Core.wordBlock (blockWords ops)
+
+@[csimp] private theorem compressWords_packed : compressWords = compressPacked := by
+  funext ops s w
+  exact (Sha256Core.wordBlock_eq _ _ _).symm
+
 @[macro_inline] def sha256With (ops : RoundWords) : Bytes → Bytes :=
-  sha256WithBlock (fun s w => Sha256Core.block (blockWords ops) s w.toArray)
+  sha256WithBlock (fun s w => compressWords ops s w.toArray)
 
 /-- The canonical driver agrees with the padded block stream used to
 compile arbitrary fixed-length messages into Boolean circuits. -/

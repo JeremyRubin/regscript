@@ -48,5 +48,6 @@ theorem digest_eq : digest = Hash.sha256 := by
   unfold digest Hash.sha256 Hash.sha256With
   rw [show step = (fun s w => Sha256Core.block (Hash.blockWords Hash.nativeWords) s w.toArray)
       from funext fun s => funext (step_eq s)]
+  rfl
 
 end RegScript.NanoBase.ShaBlock
