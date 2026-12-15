@@ -933,14 +933,18 @@ services, and a 32- or 64-bit `size_t`.
 [Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
 [Implementation boundary](lean/README.md#handwritten-rs_verify)
 
-The release Lean target checks word, CompactSize and CU header encodings, CU admission,
-tick arithmetic, the C hash charge expressions, deque indexing and push
-order, and the call guard's repeat and conditional depth bounds. The
-transport model proves bounds for 4h token expansion, including overlapping
-copies. Lean also reconstructs the authenticated transaction envelopes,
-signature digests and reservations of the published raw examples. C/Python
-differential tests exercise complete programs and physical witnesses. Full C source equivalence for this leaf and refinement
-of the 4h byte parser remain open. [Current proof target](lean/RegScript/Release.lean)
+The release Lean target checks word, CompactSize and CU header encodings,
+transaction admission, hash charges, deque indexing and push order, and
+the call guard’s repeat and conditional depth bounds. Its 4h decoder
+reads the tagged wire bytes and proves that every accepted stream expands
+to its declared length within the physical-witness limit. Lean separately
+reconstructs the authenticated transaction envelopes, signature digests
+and reservations of the published raw examples. The C pooled-entry
+model checks that authentication and the entry debit precede the body.
+Its accounting theorem assumes the scanner and opcode evaluator report
+their own debits faithfully. Differential tests replay whole programs. Universal source equivalence for the release C interpreter
+and native C++ 4h decoder remains open.
+[Current proof target](lean/RegScript/Release.lean)
 
 The earlier Lean opcode and layout proofs cover the ordinary instructions,
 control flow, and expanded signature-site indices. Wallet authors

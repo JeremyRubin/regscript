@@ -140,7 +140,8 @@ path = "../interpreter/routines.inc"
 
 [[lean_lib]]
 name = "RegScriptReleaseSource"
-roots = ["RegScript.Admission", "RegScript.Header", "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
+roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
+  "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
 needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
   "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 

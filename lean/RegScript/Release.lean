@@ -1,6 +1,7 @@
 import RegScript.WordEncoding
 import RegScript.Header
 import RegScript.Admission
+import RegScript.PooledEntry
 import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth

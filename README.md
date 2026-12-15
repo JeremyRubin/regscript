@@ -43,11 +43,13 @@ over the transaction digest for any chosen 20-byte key hash. At revision
 and handwritten C verifier on acceptance and work for every program and
 witness, under the stated workspace, host and toolchain assumptions.
 For the current release, Lean checks fixed-width encodings, compute
-admission and hash charges, deque bounds and order, routine nesting limits,
-and the size and overlap rules for decoded 4h tokens. Lean independently
-authenticates the raw signed examples and recomputes their transaction
-digests and reservations. C/Python tests compare complete executions. An all-program C equivalence proof for the declared-bank
-leaf and a byte-level proof of the 4h decoder remain open.
+admission and hash charges, deque bounds and order, and routine nesting
+limits. Its 4h byte decoder proves the exact output size and expansion
+limit for every accepted tagged stream. Lean also authenticates the raw
+signed examples and recomputes their transaction digests and reservations. A source-linked proof checks authentication and
+the first debit at the C pooled entry, assuming the body reports its own
+debits correctly. Full equivalence between the release C interpreter and its specification,
+and between the native C++ 4h decoder and the Lean decoder, remains open.
 [Universal verifier proof and assumptions](https://jeremyrubin.github.io/regscript/posts/proving-the-regscript-verifier.html) ·
 [Signed template walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
 [Build the model and prove a script property](lean/README.md)

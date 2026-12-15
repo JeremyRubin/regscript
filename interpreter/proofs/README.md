@@ -5,9 +5,9 @@
 CI checks the current `RegScript.Release` Lean target, the generated
 curve kernels and native C/reference conformance. Lean covers word and
 header encodings, pooling of authenticated contributions, the C
-CHAIN/PATH charge formulas, bank indexing, routine frame bounds and 4h
-token expansion. The complete declared-bank interpreter and the 4h byte
-decoder still lack end-to-end equivalence proofs. The current signed
+CHAIN/PATH charge formulas, bank indexing, routine frame bounds and the output
+limits of the 4h byte decoder. Full source equivalence for the declared-bank
+C interpreter and the native C++ 4h decoder remains open. The current signed
 transport and meter examples run through the conformance suite.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) · [Native checks](../README.md#building-and-testing)
 
