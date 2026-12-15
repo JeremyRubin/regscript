@@ -2,6 +2,7 @@ import RegScript.NanoBank
 import RegScript.NanoWire
 import RegScript.NanoUleb
 import RegScript.NanoBatchFrame
+import RegScript.NanoBatchPolicy
 
 namespace RegScript.NanoBase.BatchWire
 open Arithmetic ReleaseBatch
@@ -79,16 +80,20 @@ private theorem calls_eq (arities : Bytes) (cursors n : Nat) (bs : Bytes) :
 def read (routines banks free : Nat) (bs : Bytes) : Option (ReleaseBatch.Batch × Bytes) := do
   let (r, rest) ← BatchFrame.read routines bs
   let batch ← do
-    guard (!lt free (r.banks.length <<< 2))
-    guard (r.arities.all fun b => !lt 15 b.toNat)
-    guard (r.banks.all fun b => lt b.toNat banks)
+    guard (BatchPolicy.check r.arities r.banks banks free)
     let schedule ← calls r.arities r.banks.length r.payload.length r.payload
     pure (ReleaseBatch.Batch.mk r.visits r.banks r.arities schedule)
   return (batch,rest)
 
 theorem read_eq (routines banks free : Nat) (bs : Bytes) :
     read routines banks free bs = ReleaseBatch.read routines banks free bs := by
-  simp [read,ReleaseBatch.read,Raw.decode,BatchFrame.read_eq,calls_eq,Nat.shiftLeft_eq,
-    show 2^2 = 4 by decide, Nat.mul_comm _ 4, Option.bind_assoc]
+  simp only [read,ReleaseBatch.read,BatchFrame.read_eq]
+  congr 1
+  funext pair
+  obtain ⟨r,rest⟩ := pair
+  by_cases size : 4*r.banks.length≤free <;>
+    by_cases arities : r.arities.all (fun b => decide (b.toNat≤15)) <;>
+    by_cases ids : r.banks.all (fun b => decide (b.toNat<banks)) <;>
+    simp [Raw.decode,BatchPolicy.check_eq,size,arities,ids,guard,failure,calls_eq,Option.bind_assoc]
 
 end RegScript.NanoBase.BatchWire
