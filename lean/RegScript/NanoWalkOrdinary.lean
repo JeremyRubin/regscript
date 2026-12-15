@@ -11,11 +11,12 @@ open OperandFrame OrdinaryRow
 def decode : Nat → Option Op
   | 0x02 => some (.logic .equal) | 0x03 => some (.logic .truth)
   | 0x08 => some (.logic .and) | 0x09 => some (.logic .or) | 0x0a => some (.logic .not)
+  | 0x13 => some .verify
   | 0x0b => some .size | 0x15 => some .move
   | 0x25 => some (.bytes .xor) | 0x26 => some (.bytes .and) | 0x27 => some (.bytes .or)
   | 0x28 => some (.bytes .invert) | 0x29 => some (.bytes .reverse) | _ => none
 
-private def all : List Op := [.move,.size,.bytes .xor,.bytes .and,.bytes .or,.bytes .invert,.bytes .reverse,
+private def all : List Op := [.move,.size,.verify,.bytes .xor,.bytes .and,.bytes .or,.bytes .invert,.bytes .reverse,
   .logic .equal,.logic .truth,.logic .not,.logic .and,.logic .or]
 
 /-- Unary and binary leaves reuse the same scratch pins. -/
@@ -37,7 +38,7 @@ private theorem fits (op : Op) : OrdinaryFrame.width op≤width := by
   apply List.mem_map.mpr
   refine ⟨op,?_,rfl⟩
   cases op with
-  | move | size => simp [all]
+  | move | size | verify => simp [all]
   | bytes k => cases k <;> simp [all]
   | logic k => cases k <;> simp [all]
 

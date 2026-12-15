@@ -61,7 +61,7 @@ def body (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (S
     (.seq (if OrdinaryRow.binary op then source p.right store (embedding temp (right op)) else .skip)
     (.seq (copy meter (embedding temp (old op)))
     (.seq (temp.link (calculate op))
-    (.seq (write (writer op bs cs (by omega) store temp)) (copy (embedding temp (next op)) meter)))))
+    (.seq (if OrdinaryRow.writes op then write (writer op bs cs (by omega) store temp) else .skip) (copy (embedding temp (next op)) meter)))))
 
 private def steps (a b c d e g : Frame m → Option (Frame m)) (f : Frame m) :=
   (a f).bind fun x => (b x).bind fun y => (c y).bind fun z => (d z).bind fun u => (e u).bind g
@@ -90,7 +90,7 @@ theorem body_eq (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : La
         (if OrdinaryRow.binary op then evalSource p.right store (embedding temp (right op)) else some)
         (fun g => some ((embedding temp (old op)).put g (meter.get g)))
         (fun g => (run (calculate op) (temp.get g)).map (temp.put g))
-        (evalWrite (writer op bs cs (by omega) store temp))
+        (if OrdinaryRow.writes op then evalWrite (writer op bs cs (by omega) store temp) else some)
         (fun g => some (meter.put g ((embedding temp (next op)).get g))) f := by
   let p := ArithmeticCall.args bs cs short
   let meter := embedding store (StoreFrame.counters bs cs)
@@ -113,7 +113,9 @@ theorem body_eq (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : La
     · rfl
   · exact funext (fun f => copy_eq meter _ f prior)
   · exact funext (fun f => Layout.link_eq temp (calculate op) f)
-  · exact funext (fun f => evalWrite_eq w f apart.valueReg apart.slots)
+  · split
+    · exact funext (fun f => evalWrite_eq w f apart.valueReg apart.slots)
+    · rfl
   · exact funext (fun f => copy_eq _ meter f after_)
 
 private def evaluate (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) m)
@@ -124,7 +126,7 @@ private def evaluate (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store
     (if OrdinaryRow.binary op then evalSource p.right store (embedding temp (right op)) else some)
     (fun g => some ((embedding temp (old op)).put g (meter.get g)))
     (fun g => (OrdinaryRow.execute op ports (args op) (scratch op) (out op) (temp.get g)).map (temp.put g))
-    (evalWrite (writer op bs cs (by omega) store temp))
+    (if OrdinaryRow.writes op then evalWrite (writer op bs cs (by omega) store temp) else some)
     (fun g => some (meter.put g ((embedding temp (next op)).get g))) f
 
 /-- Preserve every produced gate pin while evaluating only the selected

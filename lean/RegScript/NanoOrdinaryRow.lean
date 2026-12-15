@@ -6,7 +6,7 @@ namespace RegScript.NanoBase.OrdinaryRow
 open Std.Tactic.BVDecide ValueProgram VM.CPolicyBytes
 
 inductive Op where
-  | move | size | bytes (k : Kind) | logic (k : LogicRow.Op)
+  | move | size | verify | bytes (k : Kind) | logic (k : LogicRow.Op)
 
 def binary : Op → Bool
   | .bytes k => k.binary
@@ -15,14 +15,14 @@ def binary : Op → Bool
 
 def output (op : Op) (x y : Row) : Row :=
   match op with
-  | .move => x
+  | .move | .verify => x
   | .size => ValueALU.word (.extract 0 64 (length x))
   | .bytes k => ValueBytes.output k x y
   | .logic k => ValueALU.boolean (LogicRow.test k x y)
 
 def result (op : Op) (x y : Bytes) : Bytes :=
   match op with
-  | .move => x
+  | .move | .verify => x
   | .size => ReleaseWords.word x.length
   | .bytes k => k.output x y
   | .logic k => VM.boolValue (LogicRow.value k x y)
@@ -31,7 +31,7 @@ theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
     read ((output op x y).eval a) = result op (read (x.eval a)) (read (y.eval a)) := by
   cases op with
-  | move => rfl
+  | move | verify => rfl
   | bytes k => exact ValueBytes.output_eq k x y a hx hy
   | logic k => rw [output,ValueALU.boolean_eq,LogicRow.test_eq k x y a hx hy,result]
   | size =>
@@ -69,7 +69,7 @@ theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
     ((tariff op x y).eval a).toNat = cost op (read (x.eval a)) (read (y.eval a)) := by
   cases op with
   | size => rfl
-  | move => simp only [tariff,cost,binary,total_eq,length_read];rfl
+  | move | verify => simp only [tariff,cost,binary,total_eq,length_read];rfl
   | bytes k =>
     simp only [tariff,cost,total_eq,length_read,binary]
     by_cases h : k.binary=true <;> simp [h]
@@ -77,6 +77,28 @@ theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
   | logic k =>
     cases k <;> simp only [tariff,cost,binary,LogicRow.binary,total_eq,ValueBytes.longest_eq,length_read]
     all_goals first | rfl | simp
+
+def writes : Op → Bool
+  | .verify => false
+  | _ => true
+
+def validates : Op → Row → BVExpr 129 → BVExpr 129
+  | .verify, x, paid => HeaderFacts.select (RowTruth.truth x) paid (.const 0)
+  | _, _, paid => paid
+
+def valid : Op → Bytes → Bool
+  | .verify, x => scriptTruthy x
+  | _, _ => true
+
+theorem validates_eq (op : Op) (x : Row) (paid : BVExpr 129) (a : BVExpr.Assignment)
+    (fit : (read (x.eval a)).length≤520) :
+    ExecMeter.answer ((validates op x paid).eval a)=
+      if valid op (read (x.eval a)) then ExecMeter.answer (paid.eval a) else none := by
+  cases op <;> try rfl
+  rw [validates,HeaderFacts.select_eq,RowTruth.truth_eq x a fit,valid]
+  split
+  · rfl
+  · simp [ExecMeter.answer]
 
 /-- Apply the two read fees before the instruction tariff. Each update
 checks the full-width sum against the remaining 32-bit meter. -/

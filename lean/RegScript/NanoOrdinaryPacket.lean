@@ -10,7 +10,7 @@ abbrev PacketWidth := ValueProgram.Width+129
 def expression (op : Op) : BVExpr PacketWidth :=
   let y : Row := if binary op then .var 1 else ValueProgram.literal []
   let fee : BVExpr 64 := if binary op then .var 3 else .const 0
-  .append (output op (.var 0) y) (billed (.var 4) (.var 2) fee (tariff op (.var 0) y)) rfl
+  .append (output op (.var 0) y) (validates op (.var 0) (billed (.var 4) (.var 2) fee (tariff op (.var 0) y))) rfl
 
 def circuit (op : Op) := Circuit.wordProgram (expression op)
 
@@ -28,13 +28,16 @@ private def ports (p : Inputs n) : Lean.RArray (PortProgram.Port n) :=
 def observe (v : BitVec PacketWidth) := (ExecMeter.answer (v.extractLsb' 0 129)).map
   (fun counters => (counters,read (v.extractLsb' 129 Width)))
 
-def expected (op : Op) (p : Inputs n) (f : Frame n) := do
+private def funded (op : Op) (p : Inputs n) (f : Frame n) := do
   let x := read (bits fun i => f (p.left i))
   let y := if binary op then read (bits fun i => f (p.right i)) else []
   let r := if binary op then OperandFrame.number f p.rightCost else 0
   let c ← ArithmeticCharge.expected false (ExecMeter.unpack (bits fun i => f (p.counters i))) (OperandFrame.number f p.leftCost) r 0
   let t ← ArithmeticCharge.expected false c (cost op x y) 0 0
   return (t,result op x y)
+
+def expected (op : Op) (p : Inputs n) (f : Frame n) :=
+  if valid op (read (bits fun i => f (p.left i))) then funded op p f else none
 
 theorem eval_eq (op : Op) (p : Inputs n) (f : Frame n)
     (hx : (read (bits fun i => f (p.left i))).length≤520)
@@ -44,7 +47,7 @@ theorem eval_eq (op : Op) (p : Inputs n) (f : Frame n)
   let y : Row := if binary op then .var 1 else ValueProgram.literal []
   let fee : BVExpr 64 := if binary op then .var 3 else .const 0
   let x : Row := .var 0
-  let m := billed (.var 4) (.var 2) fee (tariff op x y)
+  let m := validates op x (billed (.var 4) (.var 2) fee (tariff op x y))
   have xeq : read (x.eval a)=read (bits fun i => f (p.left i)) := rfl
   have yeq : read (y.eval a)=if binary op then read (bits fun i => f (p.right i)) else [] := by
     unfold y
@@ -62,14 +65,19 @@ theorem eval_eq (op : Op) (p : Inputs n) (f : Frame n)
   change (ExecMeter.answer (m.eval a)).map (fun c => (c, read (((output op x y).eval a ++ m.eval a).extractLsb' 129 Width))) = _
   rw [upper,output_eq op x y a (xeq.symm ▸ hx) fits]
   dsimp only [m]
-  rw [billed_eq,tariff_eq,feq,xeq,yeq]
-  dsimp only [expected]
-  have assoc (v : Option ExecMeter.Counters) (pay : ExecMeter.Counters → Option ExecMeter.Counters) (b : Bytes) :
-      (v.bind pay).map (fun c => (c,b)) = (v.bind fun c => (pay c).bind fun d => some (d,b)) := by
-    cases v with
-    | none => rfl
-    | some c => simp only [Option.bind_some]; cases pay c <;> rfl
-  exact assoc _ _ _
+  rw [validates_eq op x _ a (xeq.symm ▸ hx),xeq]
+  unfold expected
+  by_cases ok : valid op (read (bits fun i => f (p.left i)))=true
+  · simp only [ok,if_true]
+    rw [billed_eq,tariff_eq,feq,xeq,yeq]
+    dsimp only [funded]
+    have assoc (v : Option ExecMeter.Counters) (pay : ExecMeter.Counters → Option ExecMeter.Counters) (b : Bytes) :
+        (v.bind pay).map (fun c => (c,b)) = (v.bind fun c => (pay c).bind fun d => some (d,b)) := by
+      cases v with
+      | none => rfl
+      | some c => simp only [Option.bind_some]; cases pay c <;> rfl
+    exact assoc _ _ _
+  · simp [ok]
 
 /-- A call rejects an unpaid result before it can be published. -/
 def call (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
