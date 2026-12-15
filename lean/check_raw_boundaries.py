@@ -1,0 +1,69 @@
+"""Replay authenticated word-encoding and explicit-curve spends in each VM.
+
+Build regscript_bench with Lake and make bench in interpreter first. Pass
+--nano-raw to include the closed scalar program on original spend inputs.
+"""
+
+import argparse
+import os
+import subprocess
+
+from bench_vm import LEAN, ROOT, encode
+from fips205_spend import make_p2mr_transaction
+from inline_repeat import compact_size
+from register_deque import deque_program
+from register_fips205 import LITERAL, emit
+from register_policy import PolicyOp, WordFormat, word
+from register_vm import DEQUE_LEAF_VERSION, Op, policy_op
+from sample_common import signed_sample
+
+
+def cases():
+    value = 1 << 32
+    fmt = WordFormat.UNSIGNED_LE
+    expected = compact_size(value)
+    codec = (emit(Op.READ, 0, 8)
+             + policy_op(PolicyOp.PACK, 1, 0, fmt)
+             + policy_op(PolicyOp.UNPACK, 2, 1, fmt)
+             + policy_op(PolicyOp.PACKCOMPACT, 3, 2)
+             + emit(Op.VERIFY_EQUAL, 3, LITERAL, len(expected), *expected))
+    yield "compact-size-64", codec, word(value), word(value + 1)
+
+    # On this one-byte explicit domain, the witness (r=0,s=1) verifies
+    # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
+    schnorr = (policy_op(PolicyOp.LOADCURVE, 0, 1, 15, 0, 1, 0, 1, 7)
+               + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32)
+               + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
+               + policy_op(PolicyOp.VERIFY, 0, 3))
+    yield "explicit-curve", schnorr, bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nano-raw", action="store_true", help="also replay the complete scalar lowering")
+    args = parser.parse_args()
+    lean = LEAN / ".lake/build/bin/regscript_bench"
+    regular = ROOT / "interpreter" / os.environ.get("BUILD", "build") / "regscript_bench"
+    modes = {"Regular": [regular], "Base": [lean], "Integrated Nano": [lean, "--nano"]}
+    if args.nano_raw:
+        modes["Scalar Nano"] = [lean, "--nano-raw"]
+
+    for name, code, good, changed in cases():
+        program = deque_program([], code)
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        case = signed_sample({}, program, good, tx, None)
+        ctx, expected = case["context"], case["expected"]
+        transaction = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
+                       ctx["spentScriptHex"], ctx["outputHex"], str(expected["spent"] + expected["remaining"])]
+        suffix = ("\n".join(transaction) + "\n").encode("ascii")
+        for label, (binary, *flags) in modes.items():
+            for stream, reject in ((good, False), (changed, True)):
+                data = encode({**case, "streamHex": stream.hex()}, reject=reject) + suffix
+                subprocess.run([binary, "1", "--transaction", *flags], input=data, check=True,
+                               stdout=subprocess.DEVNULL)
+            print(f"{label}: {name} accepted with {expected['remaining']} remaining, "
+                  "changed witness rejected", flush=True)
+
+
+if __name__ == "__main__":
+    main()
