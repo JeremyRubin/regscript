@@ -1,6 +1,6 @@
 import RegScript.NanoBank
 import RegScript.NanoArithmetic
-import RegScript.ReleaseMachine
+import RegScript.NanoExecMeter
 
 namespace RegScript.NanoBase.Registers
 open ReleaseMachine
@@ -112,13 +112,29 @@ theorem transfers_eq (ops : List Transfer) (f : File) (lane : Bytes → Bool) :
 def readState (s : State) (r : Register) := read s.registers r
 theorem readState_eq (s : State) (r : Register) : readState s r = s.registers r := read_eq _ _
 
+/-- Public budgets fit the physical meter. The arbitrary-state refinement
+also covers larger naturals passed to the internal step interface. -/
 def debit (n : Nat) : Op Unit := fun s =>
-  if Arithmetic.lt s.remaining n then none
+  if s.remaining < 2^32 then do
+    guard (n < 2^32)
+    let t ← ExecMeter.evaluate (ExecMeter.ofState s) ⟨n.toUInt32,0,0,0⟩
+    return ((), {s with remaining := t.remaining.toNat})
+  else if Arithmetic.lt s.remaining n then none
   else some ((), {s with remaining := Arithmetic.sub s.remaining n})
 
 theorem debit_eq : debit = ReleaseMachine.debit := by
   funext n s
-  by_cases funded : n ≤ s.remaining <;> simp [debit, ReleaseMachine.debit, funded,
-    show (s.remaining < n) ↔ ¬n ≤ s.remaining by omega]
+  by_cases budget : s.remaining < 2^32
+  · by_cases cost : n < 2^32
+    · have stage := ExecMeter.state_step s n 0 0 0 budget cost
+      change ExecMeter.evaluate (ExecMeter.ofState s) ⟨n.toUInt32,0,0,0⟩ = _ at stage
+      simp only [Nat.add_zero] at stage
+      simp only [debit,budget,if_true,guard,cost,pure,bind,Option.bind_some,stage,ReleaseMachine.debit]
+      split <;> rename_i h
+      · simp [ExecMeter.ofState,UInt32.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.sub_le ..) budget : s.remaining-n < 2^32)]
+      · rfl
+    · simp [debit,budget,cost,guard,failure,ReleaseMachine.debit,show ¬ n ≤ s.remaining by omega]
+  · by_cases funded : n ≤ s.remaining <;> simp [debit,budget,ReleaseMachine.debit,funded,
+      show (s.remaining < n) ↔ ¬n ≤ s.remaining by omega]
 
 end RegScript.NanoBase.Registers
