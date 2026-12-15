@@ -41,7 +41,7 @@ compare those objectives under the same validation tariff.
 [Accepted entry](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09) ·
 [Scoring and security experiment](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md)
 
-| Depth-one verifier | Decoded program B | Signature B | Raw witness B | Raw/4h witness B | Executed ticks |
+| Depth-one verifier | Decoded program B | Signature B | Raw witness B | Raw/ForHAL witness B | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Standard SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 8,220 | 8,731 |
 | Compact WCT, radix 128 | 223 | **2,424** | 2,686 | **2,686** | 3,017 |
@@ -53,7 +53,7 @@ compare those objectives under the same validation tariff.
 The table reports the signed executions. Each fits the default
 `164 + W` CU for its smaller physical witness, at four ticks per CU.
 The standard verifier also funds its 13,239-tick upper bound.
-[4h program presentation](p2mr-program-compression.md) · [Executed examples](demo/deque_signatures.py)
+[ForHAL program presentation](p2mr-program-compression.md) · [Executed examples](demo/deque_signatures.py)
 
 The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.
@@ -336,7 +336,7 @@ contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
 annex. The signed graph witness occupies 3,516 bytes raw or 3,486 bytes
-with the tagged 4h item. The latter contributes 3,650 CU and the
+with the tagged ForHAL item. The latter contributes 3,650 CU and the
 verification spends 5,637 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the bank directory from this table. All offsets in the body listings count from the first instruction after that directory.
@@ -457,7 +457,7 @@ coefficient of `x^620` in `(1 + x + … + x^31)^26` divided by `2^130`,
 or one in about 10.4 million. Forming an uncached upper tree also
 requires generating 16,384 Winternitz public leaves. On the verifier
 side, there are exactly 185 forest chain steps and 558 upper chain
-steps. The 3,353-byte depth-one witness using 4h contributes 3,517 CU.
+steps. The 3,353-byte depth-one witness using ForHAL contributes 3,517 CU.
 The signed WCT5 execution spends 2,709 of the corresponding 14,068
 ticks. The chain round count is fixed. The prefix revisit charge
 depends on their distribution.

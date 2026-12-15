@@ -270,7 +270,7 @@ index adjustments. Entry adds 75 ticks for the 597-byte program. All
 chain prefixes fit within one partial SHA block and use at most four
 segments, so their total revisit charge is at most 568 more ticks. The
 resulting **3,931-tick bound** covers every accepted route. The raw
-witness contributes 3,328 CU. The 559-byte tagged 4h item reduces the
+witness contributes 3,328 CU. The 559-byte tagged ForHAL item reduces the
 witness to 3,126 bytes, contributing 3,290 CU or 13,160 ticks.
 [Register work accounting](register-script.md#work-accounting)
 

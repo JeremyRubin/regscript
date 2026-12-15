@@ -912,8 +912,9 @@ now encodes `LOAD32`. The leaf identifiers are provisional.
 
 ### Program transport
 
-The external BIP 360 proposal permits either a raw program or a selector
-followed by Julian Moik’s 4h stream. P2MR tries to authenticate the raw
+The external BIP 360 proposal permits either a raw program or selector byte
+`0x04` followed by a ForHAL stream. ForHAL Compression is the proposal’s
+name for Julian Moik’s 4H format. P2MR tries to authenticate the raw
 item first. On a commitment miss it decodes the tagged item and
 authenticates the result before leaf dispatch. RegScript reads bank
 capacities and prices entry from the authenticated decoded program.
@@ -931,7 +932,7 @@ A successful pooled spend returns the caller’s original tick balance
 minus the published work spent. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-Julian Moik’s optimized native 4h decoder and the independent bit reader
+The optimized native ForHAL decoder and the independent bit reader
 agree on rejection and decoded bytes for every input and physical witness
 size. The host tries the raw commitment first and carries the original
 item length into pooled verification. The source models assume backed,
