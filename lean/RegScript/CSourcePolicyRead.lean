@@ -1,7 +1,8 @@
-import RegScript.CSourceReader
+import RegScript.CSourceReaderCore
+import RegScript.CSourceReleaseFrame
 
 namespace RegScript.CSource.PolicyRead
-open Wire
+open Wire ReleaseFrame
 
 private structure CompactCode where
   marker : Nat

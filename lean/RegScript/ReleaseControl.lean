@@ -26,7 +26,7 @@ inductive Frame where
   | ordinary (framed : Wire.Frame)
   | special (atom : Atom) (rest : Bytes)
 
-private def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
+def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
   guard (dst < 15)
   let (id, rest) ← if kind ≥ 0xa0 then
     match rest with
@@ -40,6 +40,12 @@ private def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
       return .special (.bank dst kind id (some (age, distance))) bs
     return .special (.bank dst kind id (some (age, 0))) bs
   return .special (.bank dst kind id none) rest
+
+def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
+  if 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e then
+    let n := if kind.toNat ≤ 0x2b then 1 else if kind.toNat = 0x2c then 2 else 3
+    Wire.fixed n (kind::args)
+  else Wire.policyFrame header (kind::args)
 
 def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     (tail : Bytes) : Option Frame := do
@@ -59,10 +65,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     return .special (.call id) rest
   else if 0x40 ≤ kind && kind ≤ 0xa5 then bankFrame dst kind rest
   else if definition && kind = 0x1b then none
-  else if 0x2a ≤ kind && kind ≤ 0x2e then
-    let operands := if kind ≤ 0x2b then 1 else if kind = 0x2c then 2 else 3
-    return .ordinary (← Wire.fixed operands tail)
-  else return .ordinary (← Wire.policyFrame header tail)
+  else return .ordinary (← policy header k rest)
 
 inductive Parsed where
   | invalid
