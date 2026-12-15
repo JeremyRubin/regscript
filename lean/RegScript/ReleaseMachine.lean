@@ -118,23 +118,26 @@ def effects (ord : Option Nat) : ReleaseWords.Effects State where
 
 /-- Plural segment selectors consume a suffix in oldest-to-newest order
 without changing any of its slots before the instruction reads it. -/
+def appendSegment (ord : Option Nat) (parts : List Bytes) (sel : UInt8) : Op (List Bytes) := do
+  let i := sel.toNat
+  if 128 ≤ i ∧ i < 192 then
+    let n := i - 127
+    let b ← bank 0
+    guard (n ≤ b.values.length ∧ parts.length + n ≤ 64)
+    let offset := b.values.length - n
+    setBank 0 {b with values := b.values.take offset}
+    return parts ++ b.values.drop offset
+  else
+    guard (parts.length < 64)
+    return parts ++ [← source ord sel]
+
 def segments (ord : Option Nat) : Op (List Bytes) := do
   let count := (← codeByte).toNat
   guard (count ≤ 64)
   debit (units count)
   let parts ← (List.range count).foldlM (init := []) fun parts _ => do
     let sel ← codeByte
-    let i := sel.toNat
-    if 128 ≤ i ∧ i < 192 then
-      let n := i - 127
-      let b ← bank 0
-      guard (n ≤ b.values.length ∧ parts.length + n ≤ 64)
-      let offset := b.values.length - n
-      setBank 0 {b with values := b.values.take offset}
-      return parts ++ b.values.drop offset
-    else
-      guard (parts.length < 64)
-      return parts ++ [← source ord sel]
+    appendSegment ord parts sel
   debit (units parts.length)
   return parts
 
