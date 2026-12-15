@@ -1,5 +1,5 @@
 import RegScript.CPolicyFrame
-import RegScript.NanoCompact
+import RegScript.NanoWire
 import RegScript.NanoUleb
 import RegScript.NanoAddress
 import RegScript.ReleaseControl
@@ -87,24 +87,13 @@ theorem route_eq (h k : UInt8) :
   unfold route
   rw [decode, finish]
 
-private def readPolicy (h k : UInt8) (args : Bytes) : Option Wire.Frame :=
-  if 0x2a ≤ k.toNat && k.toNat ≤ 0x2e then
-    let n := if k.toNat ≤ 0x2b then 1 else if k.toNat = 0x2c then 2 else 3
-    Wire.fixed n (k::args)
-  else if h != 0xb0 && Wire.CPolicyFrame.requiresZero k then some .success
-  else Wire.CPolicyFrame.framed (Wire.CPolicyFrame.format k).toNat k args Compact.read
-
-private theorem readPolicy_eq : readPolicy = policy := by
-  funext h k args
-  simp [readPolicy, policy, Wire.CPolicyFrame.frame_eq, Compact.read_eq]
-
 /-- Only a policy-family header consumes a kind byte. In particular a
 one-byte SUCCESS marker is complete at the end of the enclosing range. -/
 def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     (tail : Bytes) : Option ReleaseControl.Frame := do
   let k := tail.headD 0
   match route h k with
-  | .ordinary => return .ordinary (← Wire.frame h tail)
+  | .ordinary => return .ordinary (← Framing.ordinary h tail)
   | next =>
     let _ :: rest := tail | none
     let dst := h.toNat % 16
@@ -122,7 +111,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     | .bank => bankFrame dst k.toNat rest Uleb.u32
     | .policy =>
       guard (!(definition && k.toNat = 0x1b))
-      return .ordinary (← readPolicy h k rest)
+      return .ordinary (← Framing.policy h k rest)
 
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
@@ -137,8 +126,8 @@ theorem frame_eq : frame = ReleaseControl.frame := by
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard, Uleb.u32_eq, readPolicy_eq]
-  · simp [frame, route_eq, ReleaseControl.frame, fam]
+            invalid, batch, call, bank, site, guard, Uleb.u32_eq, Framing.policy_eq]
+  · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
   scanRange d definition wire.length 0 ⟨0,0⟩ wire [] frame
