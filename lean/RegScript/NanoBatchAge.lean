@@ -1,5 +1,6 @@
 import RegScript.NanoPinnedWord
 import RegScript.NanoOperandStore
+import RegScript.ReleaseBatch
 
 namespace RegScript.NanoBase.BatchAge
 open Std.Tactic.BVDecide
@@ -25,6 +26,30 @@ theorem expression_eq (x : BitVec 64) : expression.eval (.leaf ⟨x⟩) = expect
   rw [show (BVExpr.var (w := 64) 0).eval (.leaf ⟨x⟩) = x from rfl]
   unfold expected
   bv_decide
+
+/-- Only ages in the machine's uint32 domain can address a live bank
+cell. A negative mathematical result maps above every valid index;
+a positive overflow does the same, without truncating back to zero. -/
+theorem address (old encoded : BitVec 32) (cap : Nat) (bounded : cap<2^32) :
+    let raw := (expected (encoded ++ old)).toNat
+    let age := ReleaseBatch.nextAge old.toNat encoded.toNat
+    (raw≤cap ↔ 0≤age ∧ age≤(cap : Int)) ∧ (raw≤cap → (raw : Int)=age) := by
+  have formula : expected (encoded ++ old) =
+      if encoded.getLsbD 0 then old.setWidth 33-(encoded >>> 1).setWidth 33-1
+      else old.setWidth 33+(encoded >>> 1).setWidth 33 := by unfold expected; bv_decide
+  have parity : encoded.getLsbD 0=decide (encoded.toNat%2=1) := by
+    exact Nat.testBit_zero encoded.toNat
+  have left := old.isLt
+  have right := encoded.isLt
+  dsimp only
+  rw [formula,parity]
+  simp only [ReleaseBatch.nextAge,ReleaseBatch.delta]
+  by_cases even : encoded.toNat%2=0
+  · simp [even,BitVec.toNat_setWidth_of_le (by decide : 32≤33),BitVec.toNat_ushiftRight,
+      Nat.shiftRight_eq_div_pow] <;> omega
+  · have odd : encoded.toNat%2=1 := by omega
+    simp [odd,BitVec.toNat_setWidth_of_le (by decide : 32≤33),BitVec.toNat_ushiftRight,
+      Nat.shiftRight_eq_div_pow] <;> omega
 
 def width := (Circuit.wordProgram expression).size
 
