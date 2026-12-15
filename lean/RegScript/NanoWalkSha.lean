@@ -15,8 +15,12 @@ abbrev width := 768+gates.val
 private def data : Layout 768 width := Product.left 768 gates.val
 private def heap : Layout ShaBlock.circuit.size width :=
   (Product.right 768 gates.val).inside (Layout.slice 0 (by rw [gates.property]; omega))
-private def state : Layout 256 width := data.inside (Product.left 256 512)
-private def chunk : Layout 512 width := data.inside (Product.right 256 512)
+def state : Layout 256 width := data.inside (Product.left 256 512)
+def chunk : Layout 512 width := data.inside (Product.right 256 512)
+
+theorem separateState : before state chunk :=
+  embedding_before data _ _ (fun i => by
+    simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt])
 
 private def pin (word : Fin 24) (bit : Fin 32) : Fin 768 :=
   if word.val<8 then ⟨32*(7-word.val)+bit.val,by have := bit.isLt; omega⟩
@@ -45,6 +49,25 @@ def compress (work : Layout width m) : Checked m where
 def words (f : Frame width) : ShaBlock.Inputs :=
   fun w => ⟨CandidateProbe.bits (fun i => data.get f (pin w i))⟩
 
+theorem stateWord (f : Frame width) (i : Fin 8) :
+    words f (i.castLE (by decide)) =
+      ⟨(CandidateProbe.bits (state.get f)).extractLsb' (32*(7-i.val)) 32⟩ := by
+  apply UInt32.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have bound : 32*(7-i.val)+j<256 := by have := i.isLt; omega
+  rw [BitVec.getLsbD_extractLsb',show decide (j<32)=true from decide_eq_true hj,Bool.true_and,
+    CandidateProbe.bits_at _ ⟨_,bound⟩]
+  change (CandidateProbe.bits _).getLsbD j=_
+  rw [CandidateProbe.bits_at _ ⟨j,hj⟩]
+  simp [pin,state,Layout.get,Layout.inside,Product.left,Layout.slice,i.isLt]
+
+theorem messageBit (f : Frame width) (w : Fin 16) (j : Fin 32) :
+    (words f ⟨8+w.val,by have := w.isLt; omega⟩).toBitVec.getLsbD j.val =
+      chunk.get f ⟨32*w.val+8*(3-j.val/8)+j.val%8,by have := w.isLt; have := j.isLt; omega⟩ := by
+  rw [words,CandidateProbe.bits_at _ j]
+  simp [pin,chunk,Layout.get,Layout.inside,Product.right,Layout.slice,Nat.add_assoc,show ¬8+w.val<8 by omega]
+
 theorem compress_eq (work : Layout width m) (f : Frame m) :
     ∃ g, eval (.checked (compress work)) f=some g ∧
       CandidateProbe.bits ((work.inside state).get g)=ShaBlock.encoding (ShaBlock.compression (words (work.get f))) := by
@@ -61,7 +84,7 @@ theorem compress_eq (work : Layout width m) (f : Frame m) :
     rw [←(compress work).correct,compress,Layout.link_eq,ran]; rfl
   · rw [Layout.inside_get,Layout.get_put,out]
 
-private def padded (wire : Nat → Fin 8 → Source n) (len block : Nat) (i : Fin 512) : Source n :=
+def padded (wire : Nat → Fin 8 → Source n) (len block : Nat) (i : Fin 512) : Source n :=
   let pos := 64*block+i.val/8
   let j : Fin 8 := ⟨i.val%8,by omega⟩
   if pos<len then wire pos j else
@@ -70,13 +93,13 @@ private def padded (wire : Nat → Fin 8 → Source n) (len block : Nat) (i : Fi
 /-- SHA padding is fixed once the live length has been selected. Only
 the original message bits are loaded from the caller. The chaining word
 layout remains in place throughout the compression loop. -/
+def block (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (work : Layout width m) (b : Nat) : Plan m :=
+  (.action (src.load (work.inside chunk) (padded wire len b) (List.finRange 512)) : Plan m).seq (.checked (compress work))
+
 def digest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (work : Layout width m) : Plan m :=
   let initial := (work.inside state).link (Product.constant (fun i =>
     (ShaBlock.encoding Sha256Frame.initial).getLsbD i.val))
-  let step := Plan.checked (compress work)
-  let one := fun block tail => (Plan.action (src.load (work.inside chunk) (padded wire len block) (List.finRange 512))).seq
-    (step.seq tail)
-  (Plan.action initial).seq ((List.range (SizedSha.blocks len)).foldr one (.action .skip))
+  (Plan.action initial).seq ((List.range (SizedSha.blocks len)).foldr (fun b tail => (block src wire len work b).seq tail) (.action .skip))
 
 def digestPin (byte : Nat) (bit : Fin 8) : Source width :=
   if h : byte<32 then .pin (state.pin ⟨8*(31-byte)+bit.val,by have := bit.isLt; omega⟩) else .literal false
