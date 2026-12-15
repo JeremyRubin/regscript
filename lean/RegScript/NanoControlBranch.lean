@@ -1,6 +1,6 @@
 import RegScript.NanoProgramFrame
 import RegScript.NanoCandidateProbe
-import RegScript.NanoUlebSelect
+import RegScript.NanoCompactSelect
 
 namespace RegScript.NanoBase.ControlBranch
 open CandidateProbe
@@ -12,6 +12,8 @@ inductive Plan (m : Nat) where
   | seq (a b : Plan m)
   | branch (pin : Fin m) (yes no : Plan m)
   | uleb (pins : UlebSelect.BytePins m) (available cap : Nat) (next : Nat → Nat → Plan m)
+  | compact (pins : UlebSelect.BytePins m) (available cap : Nat)
+      (hit : Nat → Nat → Plan m) (large : Nat → Plan m)
   | counted (last : Fin 8 → Fin m) (step : Plan m)
   | word {w : Nat} (pins : Fin w → Fin m) (cap : Nat) (next : Nat → Plan m)
 
@@ -21,6 +23,8 @@ def lower : Plan m → Body m
   | .branch i a b => .branch i (lower a) (lower b)
   | .uleb pins available cap k => UlebSelect.compile pins (min available 5) (min cap (2^32-1)) true
       (fun x w => lower (k x w)) 5
+  | .compact p avail cap hit large => CompactSelect.body p (min avail 9) cap
+      (fun v used => lower (hit v used)) (fun used => lower (large used))
   | .counted p step =>
     let one := lower step
     select (byteBits p) 0 (fun last => .repeatN (last+1) one)
@@ -34,11 +38,17 @@ private theorem bytes_ok (p : UlebSelect.BytePins m) (n : Nat) (f : Frame m) :
   simp only [inputBytes,List.getElem_ofFn]
   exact (octet_at _ _ i).symm
 
+private def compactPrefix (p : UlebSelect.BytePins m) (available : Nat) (f : Frame m) : Option (Nat × Nat) :=
+  let data := inputBytes p (min available 9) f
+  (VM.readCompact data).map (fun v => (v.1,data.length-v.2.length))
+
 def eval : Plan m → Frame m → Option (Frame m)
   | .action b, f => run b f
   | .seq a b, f => (eval a f).bind (eval b)
   | .branch i a b, f => if f i then eval a f else eval b f
   | .uleb p avail cap k, f => (UlebSelect.bounded (inputBytes p (min avail 5) f) cap).bind (fun v => eval (k v.1 v.2) f)
+  | .compact p avail cap hit large, f =>
+    (compactPrefix p avail f).bind (fun v => if cap<v.1 then eval (large v.2) f else eval (hit v.1 v.2) f)
   | .counted p step, f => ((octet f p).toNat+1).foldM (fun _ _ s => eval step s) f
   | .word p cap k, f =>
     let v := (bits (fun i => f (p i))).toNat
@@ -56,6 +66,16 @@ theorem correct (p : Plan m) (f : Frame m) : run (lower p) f = eval p f := by
     cases UlebSelect.bounded bs cap with
     | none => rfl
     | some v => exact ih v.1 v.2 f
+  | compact p avail cap hit large small big =>
+    let bs := inputBytes p (min avail 9) f
+    have size : bs.length=min avail 9 := List.length_ofFn
+    rw [lower,←size,CompactSelect.body_eq _ _ _ _ _ _ (bytes_ok p _ f),eval]
+    change _ = (((VM.readCompact bs).map (fun v => (v.1,bs.length-v.2.length))).bind _)
+    cases VM.readCompact bs with
+    | none => rfl
+    | some v =>
+      simp only [Option.bind_some,Option.map_some]
+      split <;> first | apply big | apply small
   | counted p step ih =>
     rw [lower,select_byte p f (octet f p) (fun i => (octet_at _ _ i).symm),run,eval]
     congr 1
@@ -75,6 +95,8 @@ def evalVector : Plan m → Vector Bool m → Option (Vector Bool m)
   | .branch i a b, f => if f[i] then evalVector a f else evalVector b f
   | .uleb p avail cap k, f =>
     (UlebSelect.bounded (inputBytes p (min avail 5) (readVector f)) cap).bind (fun v => evalVector (k v.1 v.2) f)
+  | .compact p avail cap hit large, f =>
+    (compactPrefix p avail (readVector f)).bind (fun v => if cap<v.1 then evalVector (large v.2) f else evalVector (hit v.1 v.2) f)
   | .counted p step, f => ((octet (readVector f) p).toNat+1).foldM (fun _ _ s => evalVector step s) f
   | .word p cap k, f =>
     let v := (bits (fun i => readVector f (p i))).toNat
@@ -95,6 +117,13 @@ theorem evalVector_eq (p : Plan m) (f : Vector Bool m) :
     cases UlebSelect.bounded (inputBytes p (min avail 5) (readVector f)) cap with
     | none => rfl
     | some v => exact ih _ _ f
+  | compact p avail cap hit large small big =>
+    unfold evalVector eval
+    cases compactPrefix p avail (readVector f) with
+    | none => rfl
+    | some v =>
+      simp only [Option.bind_some]
+      split <;> first | apply big | apply small
   | counted p step ih => exact foldM_map readVector _ _ ih _ f
   | word p cap k ih =>
     unfold evalVector eval
