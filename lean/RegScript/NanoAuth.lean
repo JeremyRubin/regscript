@@ -1,5 +1,6 @@
 import RegScript.NanoCompiledBytes
 import RegScript.NanoCompiledMerkle
+import RegScript.NanoCompiledSighash
 import RegScript.NanoHash
 import RegScript.NanoDirectory
 import RegScript.NanoTx
@@ -90,7 +91,7 @@ def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     let stream :: item :: tail := witness | none
     let ctx : VM.Context := {
       sha256 := crypto.sha256, sha1 := crypto.sha1, ripemd160 := crypto.ripemd160
-      schnorr := crypto.schnorr, sighash := sighash crypto.sha256 tx idx e.leaf e.annex
+      schnorr := crypto.schnorr, sighash := CompiledSighash.evaluate tx idx e.leaf e.annex
       lockTime := tx.lockTime, sequence := input.sequence, version := tx.version.toNat }
     let host : ReleaseMachine.Host := {
       context := ctx, domain, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg)
@@ -105,7 +106,7 @@ theorem presented_eq (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     presented crypto domain verify tx idx witness = ReleaseHost.presented FourHWire.decode verify tx idx witness := by
   subst crypto
   subst domain
-  simp only [presented, authenticate_eq, sighash_eq]
+  simp only [presented, authenticate_eq, CompiledSighash.evaluate_eq]
   rfl
 
 end RegScript.NanoBase.Auth
