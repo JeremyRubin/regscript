@@ -24,43 +24,69 @@ structure Pins (n : Nat) where
   cursors : Fin 8 → Fin n
   remaining : Fin 8 → Fin n
 
-private def recEdge (bs tail : Bytes) (arity : UInt8) : Edge :=
+def recEdge (bs tail : Bytes) (arity : UInt8) : Edge :=
   let w := bs.length-tail.length
   ⟨w,arity.toNat,⟨false,w⟩⟩
 
-private def argEdge (tail rest : Bytes) (more left : Nat) : Edge :=
+def argEdge (tail rest : Bytes) (more left : Nat) : Edge :=
   let w := tail.length-rest.length
   ⟨1+w+more,left-1,⟨true,w⟩⟩
 
-def edge (as : Bytes) (cursors left : Nat) (bs : Bytes) : Option Edge := do
+def parseWith (field : Bytes → Option (Nat × Bytes)) (as : Bytes) (cursors left : Nat) (bs : Bytes) : Option Edge := do
   if left=0 then
-    let (id,rest) ← u32 bs
+    let (id,rest) ← field bs
     let ar ← as[id]?
     return recEdge bs rest ar
   else
     let src::tail := bs | none
     guard (src.toNat ≤ cursors)
-    let (v,rest) ← u32 tail
+    let (v,rest) ← field tail
     if src=0 then
       guard (v≤520 ∧ v≤rest.length)
       return argEdge tail rest v left
     return argEdge tail rest 0 left
+
+def edge := parseWith u32
+
+private def packed := parseWith Uleb.Packet.read
+
+@[csimp] private theorem edge_packed : edge = packed := by
+  simp only [edge,packed,Uleb.Packet.read_eq]
 
 private def record (p : Pins n) (ar len : Nat) (next : Edge → Body n) : Body n :=
   if ar=0 then .reject else
   UlebSelect.compile p.bytes len (min (ar-1) (2^32-1)) true (fun id w =>
     select (byteBits (p.arities id)) 0 (fun k => next ⟨w,k,⟨false,w⟩⟩)) 5
 
+private def checkSource (x y : Fin 8 → Fin n) : (k : Nat) → k≤8 → Body n
+  | 0, _ => .skip
+  | k+1, bound =>
+    let next := checkSource x y k (by omega)
+    let i : Fin 8 := ⟨k,by omega⟩
+    .branch (x i) (.branch (y i) next .reject) (.branch (y i) .skip next)
+
+private theorem source_eq (x y : Fin 8 → Fin n) (k : Nat) (bound : k≤8) (f : Frame n)
+    (a b : Nat) (lhs : ∀ i, f (x i) = a.testBit i.val) (rhs : ∀ i, f (y i) = b.testBit i.val) :
+    run (checkSource x y k bound) f = if a%2^k ≤ b%2^k then some f else none := by
+  induction k with
+  | zero => simp [checkSource,run,Nat.mod_one]
+  | succ k ih =>
+    have ha := Nat.mod_lt a (Nat.two_pow_pos k)
+    have hb := Nat.mod_lt b (Nat.two_pow_pos k)
+    rw [checkSource,run]
+    simp only [lhs,rhs,run,ih (by omega),Nat.testBit_eq_decide_div_mod_eq]
+    rw [Nat.mod_pow_succ (x := a),Nat.mod_pow_succ (x := b)]
+    rcases Nat.mod_two_eq_zero_or_one (a/2^k) with ax|ax <;>
+      rcases Nat.mod_two_eq_zero_or_one (b/2^k) with bx|bx <;> simp [ax,bx] <;> omega
+
 private def argument (p : Pins n) (len left : Nat) (next : Edge → Body n) : Body n :=
   if len=0 then .reject else
-  select (byteBits (p.bytes 0)) 0 (fun source =>
-    select (byteBits p.cursors) 0 (fun count =>
-      if source>count then .reject else
-      if source=0 then
-        UlebSelect.compile (fun j => p.bytes (j+1)) (len-1) (min 520 (2^32-1)) true (fun v w =>
-          if 1+w+v ≤ len then next ⟨1+w+v,left-1,⟨true,w⟩⟩ else .reject) 5
-      else UlebWidth.compile (fun j => p.bytes (j+1)) (len-1) 32 true
-        (fun w => next ⟨1+w,left-1,⟨true,w⟩⟩) 5))
+  let literal := UlebSelect.compile (fun j => p.bytes (j+1)) (len-1) (min 520 (2^32-1)) true (fun v w =>
+    if 1+w+v ≤ len then next ⟨1+w+v,left-1,⟨true,w⟩⟩ else .reject) 5
+  let bank := UlebWidth.compile (fun j => p.bytes (j+1)) (len-1) 32 true
+    (fun w => next ⟨1+w,left-1,⟨true,w⟩⟩) 5
+  .seq (checkSource (p.bytes 0) p.cursors 8 (Nat.le_refl _))
+    (select (byteBits (p.bytes 0)) 0 fun source => if source=0 then literal else bank)
 
 def compile (p : Pins n) (ar len : Nat) (next : Edge → Body n) : Body n :=
   select (byteBits p.remaining) 0 fun k =>
@@ -77,7 +103,7 @@ theorem compile_eq (p : Pins n) (f : Frame n) (as bs : Bytes) (count left : UInt
     run (compile p as.length bs.length next) f = (edge as count.toNat left.toNat bs).bind
       (fun e => run (next e) f) := by
   rw [compile,select_byte _ _ _ h.remaining]
-  unfold edge
+  unfold edge parseWith
   by_cases rec : left.toNat=0
   · simp only [rec,if_true,record]
     by_cases empty : as.length=0
@@ -104,10 +130,11 @@ theorem compile_eq (p : Pins n) (f : Frame n) (as bs : Bytes) (count left : UInt
       have head (i) : f (p.bytes 0 i) = b.toBitVec.getLsbD i.val := h.wire 0 (by simp) i
       have tail : Encoded (fun i => p.bytes (i+1)) f bs := fun i hi bit =>
         h.wire (i+1) (by simp [hi]) bit
-      rw [if_neg (by simp : (b::bs).length≠0),select_byte _ _ _ head,select_byte _ _ _ h.cursors]
+      rw [if_neg (by simp : (b::bs).length≠0),run,source_eq _ _ _ _ _ b.toNat count.toNat head h.cursors,
+        Nat.mod_eq_of_lt b.toNat_lt,Nat.mod_eq_of_lt count.toNat_lt]
       by_cases fit : b.toNat≤count.toNat
-      · simp only [show ¬b.toNat>count.toNat by omega,if_false,fit,guard,if_true,pure,bind,
-          Option.bind_some,List.length_cons,Nat.add_sub_cancel]
+      · simp only [fit,guard,if_true,pure,bind,Option.bind_some,List.length_cons,Nat.add_sub_cancel,
+          select_byte _ _ _ head]
         by_cases zero : b=0
         · subst b
           simp only [UInt8.toNat_zero,if_true,UlebSelect.bounded_eq _ _ _ _ _ tail,UlebSelect.bounded]
@@ -123,14 +150,14 @@ theorem compile_eq (p : Pins n) (f : Frame n) (as bs : Bytes) (count left : UInt
           cases hs : u32 bs with
           | none => rfl
           | some pair => obtain ⟨v,r⟩ := pair; rfl
-      · simp [show b.toNat>count.toNat by omega,fit,guard,failure,run]
+      · simp [fit,guard,failure]
 
 /-- The arithmetic proofs for the outer scan use both parts: every live
 edge advances and its destination stays inside the payload. -/
 theorem bounds (as bs : Bytes) (cursors : Nat) (left : UInt8) (e : Edge)
     (ok : edge as cursors left.toNat bs = some e) :
     0<e.used ∧ e.used≤bs.length ∧ e.remaining<256 ∧ 0<e.tag.fieldWidth ∧ e.tag.fieldWidth≤5 := by
-  unfold edge at ok
+  unfold edge parseWith at ok
   split at ok
   · cases hs : u32 bs with
     | none => simp [hs] at ok
