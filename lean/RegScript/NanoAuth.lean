@@ -1,5 +1,5 @@
 import RegScript.NanoCompiledBytes
-import RegScript.NanoEnvelope
+import RegScript.NanoPresentedFrame
 import RegScript.NanoAllSighash
 import RegScript.NanoHash
 import RegScript.NanoHeaderFacts
@@ -114,11 +114,11 @@ private theorem authenticatePacked_eq (spent : Host.Output) (witness : List Byte
     generalize resolveWith _ _ _ _ = resolved
     cases resolved <;> simp [Option.bind_map, Function.comp_def]
 
-def authenticate := CompiledEnvelope.authenticate decode
+def authenticate := PresentedFrame.authenticate
 
 theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
     authenticate spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
-  rw [authenticate, CompiledEnvelope.authenticate_eq, decode_eq]
+  exact PresentedFrame.authenticate_eq spent witness
 
 @[csimp] private theorem authenticate_packed : authenticate = authenticatePacked := by
   funext spent witness
