@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A reader’s guide to Register Script, ForHALF Compression for P2MR programs, and signature, wallet-policy and delegation drafts for Bitcoin.">
+  <meta name="description" content="A reader’s guide to Register Script, 4HALF Compression for P2MR programs, and signature, wallet-policy and delegation drafts for Bitcoin.">
   <title>Proposal drafts · Register Script</title>
   <link rel="icon" href="../icon.png" type="image/png">
   <link rel="stylesheet" href="../style.css">
@@ -41,8 +41,8 @@
             <p>To require a conventional transaction signature, a program can obtain the 32-byte message with <code>SIGHASH</code> and check an x-only Schnorr signature with <code>BIP340SCHNORR</code>. <code>LOADCURVE</code> selects secp256k1, P-521 or explicit curve parameters. A wallet can put this classical check in one leaf and a hash-based verifier in another.</p>
           </article>
           <article id="p2mr-program-compression">
-            <h3><a href="text/p2mr-program-compression.html">ForHALF Compression for P2MR programs</a></h3>
-            <p>ForHALF is this proposal’s name for Julian Moik’s 4H format. It reads as “For Hal Finney” and plays on four successive halvings, (½)⁴ = 1/16. A proposed extension to BIP 360 lets a spender present the same program raw or compressed with the same leaf commitment and signature digest.</p>
+            <h3><a href="text/p2mr-program-compression.html">4HALF Compression for P2MR programs</a></h3>
+            <p>This proposal calls Julian Moik’s 4H format 4HALF. The name reads as “For Hal Finney” and plays on four successive halvings, (½)⁴ = 1/16. A program may compress to more or less than one-sixteenth of its original size. The proposed BIP 360 extension preserves the leaf commitment and signature digest across both forms.</p>
             <p>The 107,333-byte Recursive Stwo verifier compresses to 5,866 bytes. The tagged program item occupies 5,867 bytes including the selector. The proof and hints are separate.</p>
           </article>
           <article id="register-script-widerepeat">
@@ -91,7 +91,7 @@
           </article>
           <article id="layered-ring">
             <h3><a href="text/layered-ring-signatures.html">Layered-ring signatures</a></h3>
-            <p>The transaction determines a route through a 44-layer ring. Two Winternitz layers authenticate its root. The 597-byte program verifies a 2,526-byte signature. Its raw witness takes 3,164 bytes. The same signed spend takes 3,126 bytes with ForHALF Compression. How many signatures one key can safely issue remains open.</p>
+            <p>The transaction determines a route through a 44-layer ring. Two Winternitz layers authenticate its root. The 597-byte program verifies a 2,526-byte signature. Its raw witness takes 3,164 bytes. The same signed spend takes 3,126 bytes with 4HALF Compression. How many signatures one key can safely issue remains open.</p>
           </article>
         </section>
         <section id="wallets" aria-labelledby="wallets-title">
