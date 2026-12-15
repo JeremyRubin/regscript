@@ -11,9 +11,9 @@ structure Parameters where
   gy : Nat
   n : Nat
 
-private def fromBytes (v : Bytes) : Nat := v.foldl (fun n b => n * 256 + b.toNat) 0
+def fromBytes (v : Bytes) : Nat := v.foldl (fun n b => n * 256 + b.toNat) 0
 
-private def parameters : Domain → Parameters
+def parameters : Domain → Parameters
   | .named id =>
     if id.val = 0 then
       ⟨32, 2^256 - 2^32 - 977, 0, 7,
@@ -115,11 +115,11 @@ def inverseAux (ops : Arithmetic) (modulus a b : Nat) (x y : Int) : Option Int :
 termination_by b
 decreasing_by exact ops.remainder_lt a b _h
 
-private def taggedHash (sha : Bytes → Bytes) (tag : String) (payload : Bytes) : Bytes :=
+def taggedHash (sha : Bytes → Bytes) (tag : String) (payload : Bytes) : Bytes :=
   let t := sha tag.toUTF8.data.toList
   sha (t ++ t ++ payload)
 
-private def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : Nat :=
+def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : Nat :=
   let first := taggedHash sha "BIP0340/challenge" payload
   let extra := (List.range ((width - 1) / 32)).flatMap fun i =>
     taggedHash sha "RegisterScript/BIP340SCHNORR/expand" ((i+1).toUInt8 :: payload)
@@ -134,35 +134,41 @@ def multiplyAddWith (ops : Arithmetic) (p a : Int) (g negKey : Point) (s e : Nat
     acc := add ops p a (double ops p a acc) term
   return acc
 
-def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat → Nat → Option Int)
-    (multiplyAdd : Int → Int → Point → Point → Nat → Nat → Point)
-    (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
+def finalWith (ops : Arithmetic) (invOf : Nat → Nat → Option Int) (p : Nat) (r : Int) (q : Point) : Bool :=
   letI := ops.mulInt
   letI := ops.modInt
   letI := ops.powInt
-  Id.run do
-    let c := parameters domain
-    if pk.length != c.width || sig.length != 2*c.width || msg.length != 32 then return false
-    let key := fromBytes pk
-    let rBytes := sig.take c.width
-    let r := fromBytes rBytes
-    let s := fromBytes (sig.drop c.width)
-    if key ≥ c.p || r ≥ c.p || s ≥ c.n || c.p % 4 != 3 then return false
+  if q.z = 0 then false else
+    match invOf p q.z.toNat with
+    | none => false
+    | some iz => q.x * iz^2 % Int.ofNat p == r && (q.y * iz^3 % Int.ofNat p) % 2 == 0
+
+def checkUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat → Nat → Option Int)
+    (multiplyAdd : Int → Int → Point → Point → Nat → Nat → Point)
+    (c : Parameters) (key r s : Nat) (digest : Unit → Nat) : Bool :=
+  if key < c.p ∧ r < c.p ∧ s < c.n ∧ c.p % 4 = 3 then
     let cube := ops.mulNat (ops.mulNat key key) key
     let rhs := ops.addNat (ops.addNat cube (ops.mulNat c.a key)) c.b
     let u := ops.modNat rhs c.p
     let root := rootOf c.p u
-    if ops.modNat (ops.mulNat root root) c.p != u then return false
-    let y := if root % 2 = 1 then ops.subNat c.p root else root
-    let p := Int.ofNat c.p
-    let a := Int.ofNat c.a
-    let negKey := point ops p key (- Int.ofNat y) 1
-    let g := point ops p c.gx c.gy 1
-    let e := ops.modNat (challenge sha c.width (rBytes ++ pk ++ msg)) c.n
-    let acc := multiplyAdd p a g negKey s e
-    if acc.z = 0 then return false
-    let some iz := invOf c.p acc.z.toNat | return false
-    return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
+    if ops.modNat (ops.mulNat root root) c.p = u then
+      let y := if root % 2 = 1 then ops.subNat c.p root else root
+      let p := Int.ofNat c.p
+      let negKey := point ops p key (- Int.ofNat y) 1
+      let g := point ops p c.gx c.gy 1
+      let e := ops.modNat (digest ()) c.n
+      finalWith ops invOf c.p r (multiplyAdd p c.a g negKey s e)
+    else false
+  else false
+
+def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat → Nat → Option Int)
+    (multiplyAdd : Int → Int → Point → Point → Nat → Nat → Point)
+    (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
+  let c := parameters domain
+  if pk.length != c.width || sig.length != 2*c.width || msg.length != 32 then false else
+    let r := sig.take c.width
+    checkUsing ops rootOf invOf multiplyAdd c (fromBytes pk) (fromBytes r) (fromBytes (sig.drop c.width))
+      (fun _ => challenge sha c.width (r ++ pk ++ msg))
 
 def rootWith (ops : Arithmetic) (p u : Nat) := powMod ops p u (ops.addNat p 1 / 4)
 
