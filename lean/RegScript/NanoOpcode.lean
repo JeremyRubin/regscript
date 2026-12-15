@@ -1,3 +1,4 @@
+import RegScript.NanoCircuit
 import RegScript.NanoArithmetic
 import RegScript.NanoBytes
 import RegScript.ReleaseWords
@@ -40,11 +41,19 @@ theorem truth_eq : truth = scriptTruthy := by
     · subst x; rfl
     · simp [h, beq_eq_false_iff_ne.mpr h]
 
+open Std.Tactic.BVDecide
+
+private def signedLess : BVLogicalExpr :=
+  let bias : BVExpr 64 := .const 0x8000000000000000
+  .literal (.bin (.bin (.var 0) .xor bias) .ult (.bin (.var 1) .xor bias))
+
 private def signedLt (x y : UInt64) :=
-  Arithmetic.lt (x ^^^ 0x8000000000000000).toNat (y ^^^ 0x8000000000000000).toNat
+  Circuit.predicate signedLess (.branch 1 (.leaf ⟨x.toBitVec⟩) (.leaf ⟨y.toBitVec⟩))
 
 private theorem signedLt_eq (x y : UInt64) : signedLt x y = decide (x.toInt64 < y.toInt64) := by
-  simp only [signedLt, Arithmetic.lt_eq, ← UInt64.lt_iff_toNat_lt]
+  unfold signedLt
+  rw [Circuit.predicate_eq]
+  change ((x.toBitVec ^^^ 0x8000000000000000).ult (y.toBitVec ^^^ 0x8000000000000000)) = _
   bv_decide
 
 private def subWord (x y : UInt64) :=
