@@ -69,14 +69,30 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
-The same executable accepts `--nano-hash` with the identical JSON input
-and receipt format. This selects packed NanoBase NAND operations for the
-SHA-256 round functions, including word addition. The selected digest
-also authenticates the leaf and supplies transaction and Schnorr challenge
-hashes. Bank effects, structural scanning, curve arithmetic and the other
-opcode bodies use the release evaluator. For every request, Lean proves
-that selecting this digest preserves the entire public receipt.
-[Mode equivalence](RegScript/BaseMode.lean) · [Hash proof](RegScript/NanoHash.lean)
+Pass `--nano` to run the integrated Nano verifier on the same JSON
+request. It authenticates the presented transaction and executes the
+program with Nano services for scanning, registers and banks, control
+and instruction effects, hashing, curve arithmetic, and tick accounting.
+`NanoBase.verify_eq` proves equality of the public observation for every
+transaction, witness, input index and incoming tick balance. The C-source
+theorem adds the resident workspace and host-finalization assumptions.
+[Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+
+A compiled NanoBase body has fixed bit registers, literals, NAND,
+sequencing, branching, bounded repetition and rejection. The executable
+uses packed implementations where Lean proves they agree with the bit
+computation. It also uses Lean lists for variable-length data and a
+structured interpreter to schedule instructions. The single-frame
+proofs identify which computations can already run independently on
+pins. For example, a SHA-256 compression takes 24 input words and
+returns all eight output words through a single circuit.
+[Bit evaluator](RegScript/NanoMachine.lean) · [SHA-256 circuit](RegScript/NanoShaBlock.lean) ·
+[Bank frame](RegScript/NanoBankProgram.lean) · [Lowering coverage](../studies/regscript-base.md)
+
+From this directory, run `python3 -B bench_modes.py` for the authenticated
+Nano, Base and regular C comparison. Use `--nano-hash` or `--nano-frame`
+to isolate earlier partial substitutions. Each timing includes
+authentication and execution. [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
 ### Replay current spend fixtures
 

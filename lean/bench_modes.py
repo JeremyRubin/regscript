@@ -32,8 +32,8 @@ def main():
     cases = dict(policy_samples())
     cases.update(wct_samples())
     label = {"--nano": "Integrated Nano", "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
-    print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for name in ("signed-key-hash", "shrincs-stateful", "fips"):
         case = cases[name]
         ctx = case["context"]
@@ -67,7 +67,7 @@ def main():
                 times[i].append(elapsed(modes[i], data, counts[i]) / counts[i] / 1000)
         nano, base, regular = map(median, times)
         print(f"| {name} | {nano:,.2f} | {base:,.2f} | {regular:,.2f} | "
-              f"{nano/base:.2f}× | {base/regular:.2f}× |", flush=True)
+              f"{nano/base:.2f}× | {base/regular:.2f}× | {nano/regular:.2f}× |", flush=True)
 
 
 if __name__ == "__main__":

@@ -33,8 +33,13 @@ A corresponding Simplicity signature fixture is pending.
 [Simplicity implementation and semantics](https://github.com/BlockstreamResearch/simplicity) ·
 [GSR signature measurements](regscript-vs-gsr.md)
 
-RegScript Base gives the declared-bank leaf an executable reference
-entry. CHAIN and PATH share a private bounded loop, and their round
-proofs connect it to the C source model while preserving the public
-instruction tariff. [Running the specification of a RegScript spend](running-regscript-base.md) ·
+A RegScript implementer can run the same authenticated spend in the
+regular C verifier, RegScript Base and the integrated Nano verifier.
+A Lean theorem equates the public receipt, including the work charged
+when a CHAIN or PATH instruction performs many private hash rounds.
+For a closer look at the computation inside one round, the SHA-256
+lowering gives an executable NAND circuit for the full compression
+function. An implementer can check both the output bits and the public work
+charged to the spend after an optimization.
+[Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)

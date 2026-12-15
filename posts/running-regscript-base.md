@@ -61,48 +61,42 @@ digest at the verifier entry preserves acceptance and every receipt field.
 
 ## How fast are the executable paths?
 
-Each measurement starts with the same parsed one-input transaction, raw
-witness and incoming tick balance. Each verifier authenticates the leaf
-and computes the signature message during the timed call. The regular C
-verifier uses its native OpenSSL and libsecp256k1 providers, including the
-CHAIN accelerator. Base uses the executable Lean specification compiled
-to native code. **Base with Nano SHA** replaces SHA-256 round arithmetic
-throughout authentication and execution. The scanner, bank storage and
-curve arithmetic in that column run in Base.
+The table reports median wall time per authenticated spend. Every column
+starts with the same parsed transaction, spent output, raw witness and
+tick balance. The timed call checks the commitment, constructs the
+signature message, executes the program and returns the receipt. The C
+column uses OpenSSL, libsecp256k1 and the CHAIN accelerator. The two Lean
+columns are native executables.
 
-| Authenticated spend | Base with Nano SHA | Base | Regular C |
-| --- | ---: | ---: | ---: |
-| Signed key hash | 2.13 ms | 2.08 ms | 0.0185 ms |
-| SHRINCS stateful | 2.18 ms | 1.61 ms | 0.0156 ms |
-| SLH-DSA FIPS 205 | 17.56 ms | 12.60 ms | 0.0927 ms |
+| Spend | Integrated Nano | Base | Regular C | Nano / Base | Base / C | Nano / C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Signed key hash | 3,408.06 ms | 5.440 ms | 34.49 µs | 627× | 158× | 98,807× |
+| SHRINCS stateful | 8.960 ms | 3.493 ms | 23.17 µs | 2.56× | 151× | 387× |
+| SLH-DSA FIPS 205 | 73.821 ms | 19.465 ms | 134.80 µs | 3.79× | 144× | 548× |
 
-On the FIPS spend, the Nano hash backend took 1.39 times the Base
-latency. Base took 136 times the regular C latency. All three verified
-the same signature. Each also rejected a changed prevout commitment and
-a budget one tick below the measured cost.
+The signed key-hash example runs a curve signature in all three modes.
+Nano evaluates the point formulas with limb arithmetic. The C verifier
+calls its optimized curve provider. The two hash-based signatures instead
+spend most of their time in repeated SHA-256 rounds. These three workloads
+give markedly different answers to how expensive the smaller model is.
 
-These are median times per verification over seven interleaved, warmed
-batches on arm64 macOS (Darwin 24.6.0), with Lean 4.33.1, Apple Clang 16,
-OpenSSL 3.6.2 and libsecp256k1 0.6.0. Fixture generation, process startup
-and I/O occur outside the timer. From `lean/`, run
-`python3 -B bench_modes.py` to reproduce the comparison. A full NanoBase
-latency requires an executable lowering of the scanner, storage,
-transaction framing, control flow and remaining opcode bodies.
-[Benchmark](../lean/bench_modes.py) · [Lowering coverage](../studies/regscript-base.md)
+The Nano column uses the public `--nano` runner. It checks the complete
+spend and uses proved packed implementations for several circuits. Lean
+also provides direct gate evaluators for individual programs, including
+SHA-256, the Merkle commitment and signature-message construction. The
+whole-spend scheduler still carries structured state between circuits.
+[Verifier and equivalence proof](../lean/RegScript/NanoVerifier.lean) ·
+[Physical lowering coverage](../studies/regscript-base.md#from-base-to-bit-registers)
 
-With `--nano-frame`, the verifier also runs frame dispatch, splits CALL and extended bank
-distance digits, and checks spent-script bytes in NanoBase. The same seven-batch benchmark produced these median
-latencies. Reproduce this run with `python3 -B bench_modes.py --nano-frame`.
-
-| Authenticated spend | Partial Nano | Base | Regular C |
-| --- | ---: | ---: | ---: |
-| Signed key hash | 2.343 ms | 2.292 ms | 0.01979 ms |
-| SHRINCS stateful | 2.304 ms | 1.707 ms | 0.01588 ms |
-| SLH-DSA FIPS 205 | 19.045 ms | 13.827 ms | 0.09700 ms |
-
-The first column still includes Base operand decoding, scan traversal, bank
-storage, transaction framing, control flow and curve verification.
-[Frame dispatch and its refinement proof](../lean/RegScript/NanoFrame.lean)
+To reproduce the comparison, run `python3 -B bench_modes.py` in `lean/`.
+The harness warms and calibrates each executable, rotates execution
+order over seven batches, and checks the result on every iteration.
+It also checks rejection with a changed prevout commitment and a budget
+one tick short. Fixture construction and process startup occur outside
+the timer. This run used revision `3c40e62c` on arm64 macOS (Darwin
+24.6.0), Lean 4.33.1, Apple Clang 16, OpenSSL 3.6.2 and libsecp256k1
+0.6.0. The `--nano-hash` and `--nano-frame` flags time the earlier
+partial substitutions. [Benchmark harness](../lean/bench_modes.py)
 
 ## What this buys a wallet author
 

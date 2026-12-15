@@ -32,41 +32,38 @@ REPEAT also changes the public ordinal and dispatch accounting.
 [Base round bodies](../lean/RegScript/BaseRounds.lean) ·
 [Executable SHA-256](../lean/RegScript/Hash.lean)
 
-**NanoBase** gives a smaller vocabulary for local proofs. To justify a
-word operation from NAND, lower that Base operation into NanoBase and
-prove that evaluating the circuit gives the same word. The resulting
-lemma can then be used upward in a Base proof and finally a full-opcode
-proof. For XOR this chain reaches the full byte-string calculation. At every
-output byte and bit, including the zero-extended tail of unequal inputs,
-the Base output agrees with four NAND writes for arbitrary scratch bits.
-[XOR refinement](../lean/RegScript/NanoBaseXor.lean) The Nano hash runner now uses 32 packed bit lanes for each SHA-256
-round. A carry network implements word addition and separate gate
-networks implement XOR, choice and majority. Rotations and shifts
-select the source wires. The proof substitutes the resulting digest
-through the authenticated verifier entry. [Word circuits](../lean/RegScript/NanoWord.lean) ·
-[Whole-digest equivalence](../lean/RegScript/NanoHash.lean)
+## From Base to bit registers
 
-A whole-verifier lowering also needs code for dynamic reads and writes.
-A checked address can be expressed by branching on address bits until
-the selected instruction or cell is known. The NanoBase address proof
-covers all byte values for instruction dispatch, an unmapped address,
-and a destination that aliases an address bit. The authenticated runner accepts
-`--nano-frame` to execute SHA-256 and frame dispatch together. Main and
-routine scans select among six framing actions by branching on the
-instruction header and policy byte. CALL identifiers and extended bank
-distances split each integer byte into continuation and payload bits in
-NanoBase. Authentication compares the expected and supplied spent scripts
-using NanoBase bit comparisons for each byte. Lean proves that these
-substitutions preserve the entire public receipt on every input. Other
-operand readers, scan traversal, the arena protocol,
-control-flow interpreter, transaction framing and curve operations still
-need NanoBase bodies and an integrated refinement proof.
-[Integer digits](../lean/RegScript/NanoUleb.lean) ·
-[Commitment comparison](../lean/RegScript/NanoBytes.lean) ·
-[Frame dispatch](../lean/RegScript/NanoFrame.lean) ·
-[Addressed access](../lean/RegScript/NanoAddress.lean) ·
+`regscript_base --nano` starts with the transaction and its physical
+witness. It checks the leaf commitment, handles raw and 4HALF programs,
+scans and executes the admitted program, and publishes the receipt.
+`NanoBase.verify_eq` equates this executable with Base for every input.
+The observation includes failure, the final balance, spent and remaining
+ticks, dispatches, hash calls and compression blocks.
+[Transaction entry](../lean/RegScript/NanoVerifier.lean) ·
+[Equivalence to the C-source model](../lean/RegScript/BaseModeProof.lean)
+
+| Part of verification | What runs and what Lean establishes |
+| --- | --- |
+| Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. The bit-register scanner proves boundary outcomes for bounded intervals. The public evaluator carries the parsed instruction tree, ordinals, cursors and routine stack through execution. |
+| Registers and banks | Fixed addresses, payload bits, lengths and live bits have explicit frame encodings. Compiled deque operations implement width and capacity checks, eviction and removal. Packed execution can use the equality theorem for the same result and live contents. |
+| Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
+| Authentication and curves | The envelope circuit checks the raw or decoded candidate against the spent script and emits the selected bytes and leaf. The sighash circuit handles all 256 flag values. Point addition, doubling, joint multiplication, root extraction and Euclidean inversion have scalar implementations that retain the specified behavior for composite moduli. |
+| Receipt | A linked circuit computes public spending from entry cost and the initial and final fuel. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
+
+The public equivalence theorem is about the **integrated executable**.
+A stronger statement would exhibit one bit-register program for the
+whole transaction, with the raw inputs initially in pins and the receipt
+in its final pins. The existing entry still passes Lean data structures
+between stages. Timings for `--nano` measure that implementation.
+[Scanner](../lean/RegScript/NanoCompiledScan.lean) ·
+[Bank program](../lean/RegScript/NanoBankProgram.lean) ·
+[SHA-256](../lean/RegScript/NanoShaMessage.lean) ·
+[Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
+[Joint multiplication](../lean/RegScript/NanoLadder.lean) ·
+[Modular inverse](../lean/RegScript/NanoInverse.lean) ·
+[Linked calls](../lean/RegScript/NanoCall.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
-[NanoBase](../lean/RegScript/NanoBase.lean)
 
 ## Operation inventory
 
