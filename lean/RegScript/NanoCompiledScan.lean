@@ -1216,6 +1216,263 @@ private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
 
 end Interval
 
+/-- Header geometry independent of directory state. Only the operand
+constructor is used here. Markers and frames needing a context have
+already been separated by the compiled header tag. -/
+private def geometry (h : UInt8) (bs : List UInt8) : Option Wire.Frame :=
+  if h.toNat/16=11 then
+    match bs with
+    | [] => none
+    | k::_ => match policyAction (decide (h.toNat%16=0)) k with
+      | .fixed w => Wire.fixed w bs
+      | _ => none
+  else Wire.frame h bs
+
+private theorem isOp {f : Option Wire.Frame} (eq : tagOf f = 1) :
+    ∃ a r, f = some (.op a r) := by
+  cases f with
+  | none => contradiction
+  | some f => cases f <;> simp_all [tagOf]
+
+private theorem hasGeometry (h : UInt8) (bs : List UInt8) (tag : headerTag h bs = 1) :
+    ∃ a r, geometry h bs = some (.op a r) := by
+  unfold headerTag at tag
+  unfold geometry
+  split
+  · rename_i family
+    simp only [family,if_true] at tag
+    cases bs with
+    | nil => simp [tagPolicy] at tag
+    | cons k rest =>
+      cases act : policyAction (decide (h.toNat%16=0)) k <;>
+        simp only [tagPolicy,act] at tag ⊢ <;> first | contradiction | exact isOp tag
+  · rename_i family
+    simp only [family,if_false] at tag
+    split at tag <;> first | contradiction | exact isOp tag
+
+private theorem parts (h : UInt8) (bs a r : List UInt8) (p : geometry h bs = some (.op a r)) :
+    bs = a++r := by
+  unfold geometry at p
+  split at p
+  · cases bs with
+    | nil => contradiction
+    | cons k rest =>
+      dsimp only at p
+      split at p <;> first | contradiction | skip
+      rw [Wire.CPolicyFrame.fixed_prefix] at p
+      split at p <;> first | contradiction | skip
+      cases p
+      exact (List.take_append_drop ..).symm
+  · exact Wire.frame_partitions h bs _ p
+
+private def maskFile (h : UInt8) (bs : List UInt8) (k : Nat) : File (2*(bs.length+1)+1) := fun r =>
+  if r.val ≤ bs.length then headFile h bs r else
+  ((bs.length - (r.val-(bs.length+1))).testBit k).toNat.toUInt8
+
+private theorem mask_encoded (h : UInt8) (bs : List UInt8) (k : Nat) :
+    Encoded (maskFile h bs k) (headIndex bs.length) bs := by
+  intro j hj
+  have first := head_encoded h bs j hj
+  change bs[j]? = some (if bs.length-j-1 ≤ bs.length then _ else _)
+  rw [if_pos (by omega)]
+  exact first
+
+private theorem mask_head (h : UInt8) (bs : List UInt8) (k : Nat) :
+    maskFile h bs k (inRow (bs.length+1) (headIndex bs.length)) = h := by
+  simp [maskFile,inRow,headIndex,headFile]
+
+private theorem mask_value (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geometry h bs = some (.op a r)) :
+    framed (maskFile h bs k) (headIndex bs.length) h bs = (a.length.testBit k).toNat.toUInt8 := by
+  have shape := parts h bs a r op
+  have fits : a.length ≤ bs.length := by simp [shape]
+  have follow : outcome (maskFile h bs k) (headIndex bs.length) (some (.op a r)) =
+      (a.length.testBit k).toNat.toUInt8 := by
+    change (if h : a.length ≤ bs.length then maskFile _ _ _ (outRow _ (bs.length-a.length) _) else 0) = _
+    rw [dif_pos fits]
+    simp [maskFile,outRow,show ¬bs.length+1+(bs.length-a.length) ≤ bs.length by omega,show bs.length-(bs.length-a.length) = a.length by omega]
+  unfold geometry at op
+  unfold framed
+  split
+  · rename_i family
+    simp only [family,if_true] at op
+    cases bs with
+    | nil => contradiction
+    | cons kind rest =>
+      dsimp only [framedPolicy] at *
+      split at op <;> first | contradiction | skip
+      rename_i act
+      simpa only [act,op] using follow
+  · rename_i family
+    simp only [family,if_false] at op
+    by_cases nested : h = 80
+    · subst h
+      cases bs with
+      | nil => contradiction
+      | cons count left =>
+        cases left with
+        | nil => contradiction
+        | cons size body =>
+          change ((Wire.span size.toNat body).bind (fun p => some (Wire.Frame.loop count p.1 p.2))) = _ at op
+          cases e : Wire.span size.toNat body <;> simp [e] at op
+    · simp [nested,op,follow]
+
+private def widthBit (h : UInt8) (bs : List UInt8) (k : Nat) : Bool :=
+  ((run (headerBody bs.length) (pack (bits (maskFile h bs k)))).map
+    (fun f => f (wire (outRow (bs.length+1) (bs.length+1) (by omega)) (0 : Fin 8)))).getD false
+
+private theorem widthBit_eq (h : UInt8) (bs a r : List UInt8) (k : Nat) (op : geometry h bs = some (.op a r)) :
+    widthBit h bs k = a.length.testBit k := by
+  unfold widthBit headerBody
+  rw [lower_correct,emit_eq,step_eq _ _ bs rfl (mask_encoded h bs k),mask_head,mask_value h bs a r k op]
+  simp only [Option.map_some,Option.getD_some]
+  change view (pack _) _ (0 : Fin 8) = _
+  rw [view_pack]
+  simp only [bits,put,if_true]
+  cases a.length.testBit k <;> decide
+
+private def operandWidth (h : UInt8) (bs : List UInt8) : Nat :=
+  if classify h bs = 1 then Interval.readBits (widthBit h bs) (bs.length.log2+1) else 0
+
+private theorem operandWidth_eq (h : UInt8) (bs a r : List UInt8) (tag : headerTag h bs = 1)
+    (op : geometry h bs = some (.op a r)) : operandWidth h bs = a.length := by
+  have w : widthBit h bs = a.length.testBit := funext fun i => widthBit_eq h bs a r i op
+  have fit : a.length ≤ bs.length := by simp [parts h bs a r op]
+  simp [operandWidth,classify_eq,tag,w,Interval.readBits_eq,Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt fit Nat.lt_log2_self)]
+
+private def selectedWidth (h : UInt8) (bs : List UInt8) : Nat :=
+  if h.toNat/16 = 11 then
+    match bs with
+    | [] => 0
+    | k::_ => match policyAction (decide (h.toNat%16=0)) k with
+      | .fixed n => n
+      | _ => 0
+  else (Wire.CScanBase.operandWidth (h.toNat/16).toUInt8 (bs[0]?.getD 0) (bs[1]?.getD 0) (bs[4]?.getD 0)).toNat
+
+private theorem fixedWidth (w : Nat) (bs a r : List UInt8) (op : Wire.fixed w bs = some (.op a r)) : w = a.length := by
+  rw [Wire.CPolicyFrame.fixed_prefix] at op
+  split at op <;> first | contradiction | skip
+  rename_i fit
+  cases op
+  simp [Nat.min_eq_left fit]
+
+private theorem selectedWidth_eq (h : UInt8) (bs a r : List UInt8) (op : geometry h bs = some (.op a r)) :
+    selectedWidth h bs = a.length := by
+  unfold geometry at op
+  unfold selectedWidth
+  split at op
+  · rename_i pol
+    simp only [pol,if_true]
+    cases bs with
+    | nil => contradiction
+    | cons k rest =>
+      cases act : policyAction (decide (h.toNat%16=0)) k <;>
+        simp only [act] at op ⊢ <;> first | contradiction | exact fixedWidth _ _ _ _ op
+  · rename_i ordinary
+    rw [← Wire.decodeFrame_eq] at op
+    simp only [ordinary,if_false]
+    have notMark : h ≠ 207 := by intro eq; subst h; cases op
+    simp only [Wire.decodeFrame,notMark,if_false] at op
+    have byteBound := h.toNat_lt
+    have families : h.toNat/16=0 ∨ h.toNat/16=1 ∨ h.toNat/16=2 ∨ h.toNat/16=3 ∨
+        h.toNat/16=4 ∨ h.toNat/16=5 ∨ h.toNat/16=6 ∨ h.toNat/16=7 ∨ h.toNat/16=8 ∨
+        h.toNat/16=9 ∨ h.toNat/16=10 ∨ h.toNat/16=12 ∨ h.toNat/16=13 ∨ h.toNat/16=14 ∨ h.toNat/16=15 := by omega
+    rcases families with hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf|hf
+    all_goals rw [hf] at op ⊢
+    all_goals first | (solve | cases op) | exact fixedWidth _ _ _ _ op | skip
+    by_cases loop : h = 80
+    · subst h
+      cases bs with
+      | nil => cases op
+      | cons count rest =>
+        cases rest with
+        | nil => cases op
+        | cons size body =>
+          change ((Wire.span size.toNat body).bind (fun p => some (Wire.Frame.loop count p.1 p.2))) = _ at op
+          cases e : Wire.span size.toNat body <;> simp [e] at op
+    · simp [loop] at op
+
+private def packedWidth (h : UInt8) (bs : List UInt8) : Nat :=
+  if classifyPacked h bs = 1 then selectedWidth h bs else 0
+
+@[csimp] theorem operandWidth_packed : operandWidth = packedWidth := by
+  funext h bs
+  by_cases tag : headerTag h bs = 1
+  · obtain ⟨a,r,op⟩ := hasGeometry h bs tag
+    simp [packedWidth,← classify_packed,classify_eq,tag,operandWidth_eq h bs a r tag op,selectedWidth_eq h bs a r op]
+  · simp [packedWidth,operandWidth,← classify_packed,classify_eq,tag]
+
+private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8)
+    (bs a r : List UInt8) (op : geometry h bs = some (.op a r)) :
+    ReleaseControl.frame d mode loops h bs = some (.ordinary (.op a r)) := by
+  by_cases pol : h.toNat/16 = 11
+  · cases bs with
+    | nil => simp [geometry,pol] at op
+    | cons k rest =>
+      simp only [geometry,pol,if_true] at op
+      split at op <;> first | contradiction | skip
+      rename_i w act
+      have zero : (h.toNat%16=0) ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
+      by_cases invalid : k.toNat=12 ∨ k.toNat=13 ∨ k.toNat=15
+      · simp [policyAction,invalid,or_assoc] at act
+      · by_cases extra : k.toNat=27 ∨ k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 165
+        · simp [policyAction,invalid,extra,or_assoc] at act
+        · have ni : ¬(k.toNat=12 ∨ k.toNat=13) := by omega
+          have nc : ¬k.toNat=62 := by omega
+          have nid : ¬k.toNat=63 := by omega
+          have nb : ¬(64 ≤ k.toNat ∧ k.toNat ≤ 165) := by omega
+          have nd : ¬k.toNat=27 := by omega
+          have n15 : ¬k.toNat=15 := by omega
+          simp only [ReleaseControl.frame,pol,ReleaseControl.policy,Wire.CPolicyFrame.frame_eq]
+          simp [nc,nid,nb,nd,n15,ni]
+          by_cases ext : 42 ≤ k.toNat ∧ k.toNat ≤ 46
+          · simp [policyAction,invalid,extra,ext,or_assoc] at act
+            subst w
+            simp [ext,op]
+          · simp [policyAction,invalid,extra,ext,zero,or_assoc] at act
+            simp only [ext,if_false]
+            by_cases mark : ¬h=176 ∧ Wire.CPolicyFrame.requiresZero k = true
+            · simp [mark] at act
+            · simp only [mark,if_false] at *
+              have fmt : (Wire.CPolicyFrame.format k).toNat ≤ 8 := by
+                have bound : ∀ b : Fin 256, (Wire.CPolicyFrame.format b.val.toUInt8).toNat ≤ 8 := by decide +kernel
+                simpa using bound k.toFin
+              generalize (Wire.CPolicyFrame.format k).toNat = v at *
+              have values : v=0 ∨ v=1 ∨ v=2 ∨ v=3 ∨ v=4 ∨ v=5 ∨ v=6 ∨ v=7 ∨ v=8 := by omega
+              rcases values with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+                first | contradiction | (simp at act; subst w; simp [Wire.CPolicyFrame.framed,op])
+  · simp [geometry,pol] at op
+    simp [ReleaseControl.frame,pol,op]
+
+private def exactHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+  if classify h bs = 1 then
+    let n := operandWidth h bs
+    some (.ordinary (.op (bs.take n) (bs.drop n)) : ReleaseControl.Frame)
+  else readHeader d mode loops h bs
+
+private theorem exactHeader_eq : exactHeader = Scanner.frame := by
+  funext d mode loops h bs
+  by_cases tag : headerTag h bs = 1
+  · obtain ⟨a,r,op⟩ := hasGeometry h bs tag
+    simp only [exactHeader,classify_eq,tag,if_true,operandWidth_eq h bs a r tag op,
+      Scanner.frame_eq,geometry_frame d mode loops h bs a r op]
+    simp [parts h bs a r op]
+  · simp [exactHeader,classify_eq,tag,readHeader_eq]
+
+private def exactHeaderPacked (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+  let result := classifyPacked h bs
+  if result = 1 then
+    let n := selectedWidth h bs
+    some (.ordinary (.op (bs.take n) (bs.drop n)) : ReleaseControl.Frame)
+  else if byteEq h 80 then repeatFrame bs
+  else if result = 0 then none
+  else if result = 2 then some (.ordinary .success)
+  else Scanner.frame d mode loops h bs
+
+@[csimp] theorem exactHeader_packed : exactHeader = exactHeaderPacked := by
+  funext d mode loops h bs
+  simp only [exactHeader,exactHeaderPacked,readHeader,operandWidth_packed,packedWidth,← classify_packed]
+  split <;> rename_i tag <;> first | rfl | simp [tag]
+
 private def ifFrame (cond : UInt8) (sizes : List UInt8) : Option ReleaseControl.Frame := do
   let (t,more) ← Interval.readCompact sizes sizes.length
   let (f,bodies) ← Interval.readCompact more more.length
@@ -1280,13 +1537,13 @@ private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops :
 def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if byteEq h 176 then
     match bs with
-    | k::cond::sizes => if byteEq k 20 then ifFrame cond sizes else readHeader d mode loops h bs
-    | _ => readHeader d mode loops h bs
-  else readHeader d mode loops h bs
+    | k::cond::sizes => if byteEq k 20 then ifFrame cond sizes else exactHeader d mode loops h bs
+    | _ => exactHeader d mode loops h bs
+  else exactHeader d mode loops h bs
 
 theorem read_eq : read = Scanner.frame := by
   funext d mode loops h bs
-  simp only [read,readHeader_eq,byteEq_eq,beq_iff_eq]
+  simp only [read,exactHeader_eq,byteEq_eq,beq_iff_eq]
   by_cases pol : h = 176
   · subst h
     cases bs with
