@@ -1,4 +1,4 @@
-import RegScript.NanoAddress
+import RegScript.NanoCompiledHeader
 import RegScript.NanoBytes
 import RegScript.SpecializeService
 import RegScript.NanoFourHOutput
@@ -28,17 +28,6 @@ def bits (n : Nat) : FourHWire.Read Nat := fun c => do
 theorem bits_eq : bits = FourHWire.bits := by
   funext n c
   simp only [bits, FourHWire.bits, bitRead_eq]
-
-def declaredSize (item : ByteArray) : Option Nat := do
-  let tag ← item[0]?
-  guard (byteEq tag 4)
-  return (← bits 22 ⟨item, 8⟩).1
-
-theorem declaredSize_eq : declaredSize = FourHWire.declaredSize := by
-  funext item
-  cases tag : item[0]? with
-  | none => simp [declaredSize, FourHWire.declaredSize, tag, guard, failure]
-  | some b => simp [declaredSize, FourHWire.declaredSize, tag, byteEq_eq, bits_eq]
 
 namespace WireReader
 open FourHWire (Read Code order lengths distances)
@@ -173,7 +162,7 @@ theorem readCommands_eq : readCommands = FourHWire.readCommands := by
 end WireReader
 
 def decode (item : ByteArray) (physical : Nat) : Option Bytes := do
-  let size ← declaredSize item
+  let size ← Transport.declaredSize item
   if item.size ≤ physical ∧ physical ≤ 4000000 ∧ size ≤ min 4000000 (16 * physical) then
     let ts ← WireReader.readCommands item size
     return (← Output.execute size {} [] ts).reverse
@@ -181,6 +170,6 @@ def decode (item : ByteArray) (physical : Nat) : Option Bytes := do
 
 theorem decode_eq : decode = FourHWire.decode := by
   funext item physical
-  simp only [decode, FourHWire.decode, declaredSize_eq, WireReader.readCommands_eq, Output.execute_eq]
+  simp only [decode, FourHWire.decode, Transport.declaredSize_eq, WireReader.readCommands_eq, Output.execute_eq]
 
 end RegScript.NanoBase.Auth
