@@ -92,14 +92,15 @@ def check_base(cases):
         changed = list(request["witness"])
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
-    result = subprocess.run(["lake", "exe", "regscript_base"], cwd=ROOT, check=True,
-                            input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
-                            stdout=subprocess.PIPE, text=True)
-    for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
-        actual = json.loads(line)
-        if actual != expected:
-            raise ValueError(f"{name}: Base returned {actual}, expected {expected}")
-    print(f"Native Base matched {len(checks)} public verification receipts.")
+    for mode, args in [("Base", []), ("Nano hash", ["--nano-hash"])]:
+        result = subprocess.run(["lake", "exe", "regscript_base", *args], cwd=ROOT, check=True,
+                                input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
+                                stdout=subprocess.PIPE, text=True)
+        for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
+            actual = json.loads(line)
+            if actual != expected:
+                raise ValueError(f"{name}: {mode} returned {actual}, expected {expected}")
+        print(f"{mode} matched {len(checks)} public verification receipts.")
 
 
 def main():

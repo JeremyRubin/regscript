@@ -39,8 +39,14 @@ lemma can then be used upward in a Base proof and finally a full-opcode
 proof. For XOR this chain reaches the full byte-string calculation. At every
 output byte and bit, including the zero-extended tail of unequal inputs,
 the Base output agrees with four NAND writes for arbitrary scratch bits.
-[XOR refinement](../lean/RegScript/NanoBaseXor.lean) A total
-Base-to-NanoBase compiler and a serialized Base ISA are open designs.
+[XOR refinement](../lean/RegScript/NanoBaseXor.lean) The Nano hash runner now uses 32 packed bit lanes for each SHA-256
+round. A carry network implements word addition and separate gate
+networks implement XOR, choice and majority. Rotations and shifts
+select the source wires. The proof substitutes the resulting digest
+through the authenticated verifier entry. [Word circuits](../lean/RegScript/NanoWord.lean) ·
+[Whole-digest equivalence](../lean/RegScript/NanoHash.lean)
+
+A total Base-to-NanoBase compiler and a serialized Base ISA are open designs.
 [NanoBase](../lean/RegScript/NanoBase.lean)
 
 ## Operation inventory

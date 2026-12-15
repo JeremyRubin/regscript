@@ -69,6 +69,15 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
+The same executable accepts `--nano-hash` with the identical JSON input
+and receipt format. This selects packed NanoBase NAND operations for the
+SHA-256 round functions, including word addition. The selected digest
+also authenticates the leaf and supplies transaction and Schnorr challenge
+hashes. Bank effects, structural scanning, curve arithmetic and the other
+opcode bodies use the release evaluator. For every request, Lean proves
+that selecting this digest preserves the entire public receipt.
+[Mode equivalence](RegScript/BaseMode.lean) · [Hash proof](RegScript/NanoHash.lean)
+
 ### Replay current spend fixtures
 
 Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.

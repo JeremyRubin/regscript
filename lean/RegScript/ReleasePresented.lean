@@ -10,17 +10,19 @@ abbrev VerifyPresented := ReleaseMachine.Host → List Bytes → Nat → PooledE
 /-- Authenticate the original witness, then hand the decoded program and
 the transmitted item length to the pooled verifier. Its SIGHASH service
 commits to the authenticated leaf, transaction, input index and annex. -/
-def presented (decoder : Decoder) (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
+def presentedUsing (sha : Bytes → Bytes) (decoder : Decoder) (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) : PooledEntry.Observation :=
   (do
     let input ← tx.inputs[idx.toNat]?
-    let e ← authenticateWith decoder input.spent witness
+    let e ← authenticateUsing sha decoder input.spent witness
     let stream :: item :: tail := witness | none
-    let ctx := context tx idx input e
+    let ctx := contextUsing sha tx idx input e
     let host : ReleaseMachine.Host := {
       context := ctx, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg)
       mainSize := 0, siteAt := fun _ _ => none }
     return verify host (stream :: e.program :: tail) item.length).getD zero
+
+abbrev presented := presentedUsing Hash.sha256
 
 /-- Source-equivalent verifiers may be substituted under either raw or
 4h authentication without changing any published counter. -/
