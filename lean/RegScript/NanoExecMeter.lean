@@ -17,13 +17,13 @@ structure Counters where
 def ofState (s : ReleaseMachine.State) : Counters :=
   ⟨s.remaining.toUInt32,s.dispatched.toUInt32,s.hashCalls.toUInt32,s.hashBlocks.toUInt32⟩
 
-private def encode (v : Counters) : BitVec 128 :=
+def encode (v : Counters) : BitVec 128 :=
   v.blocks.toBitVec ++ (v.calls.toBitVec ++ (v.dispatched.toBitVec ++ v.remaining.toBitVec))
 
-private def unpack (v : BitVec 128) : Counters :=
+def unpack (v : BitVec 128) : Counters :=
   ⟨⟨v.extractLsb' 0 32⟩,⟨v.extractLsb' 32 32⟩,⟨v.extractLsb' 64 32⟩,⟨v.extractLsb' 96 32⟩⟩
 
-private theorem unpack_encode (v : Counters) : unpack (encode v) = v := by
+theorem unpack_encode (v : Counters) : unpack (encode v) = v := by
   obtain ⟨r,d,c,b⟩ := v
   simp only [unpack,encode,Counters.mk.injEq,UInt32.toBitVec_inj.symm]
   bv_decide
@@ -36,7 +36,7 @@ def applyDelta (old delta : Counters) : Option Counters :=
       old.calls+delta.calls,old.blocks+delta.blocks⟩
   else none
 
-private def update (old delta : BVExpr 128) : BVExpr 129 :=
+def update (old delta : BVExpr 128) : BVExpr 129 :=
   let a := BVExpr.extract 0 32 old
   let b := BVExpr.extract 0 32 delta
   let aa : BVExpr 33 := .append (.const 0#1) a rfl
@@ -47,7 +47,7 @@ private def update (old delta : BVExpr 128) : BVExpr 129 :=
   .append (.un .not (.extract 32 1 left)) body rfl
 
 private def expr := update (.extract 0 128 (.var (w := 257) 0)) (.extract 129 128 (.var (w := 257) 0))
-private def answer (v : BitVec 129) : Option Counters :=
+def answer (v : BitVec 129) : Option Counters :=
   if v.getLsbD 128 then some (unpack (v.extractLsb' 0 128)) else none
 
 private def current (v : BitVec 257) := unpack (v.extractLsb' 0 128)
@@ -69,6 +69,20 @@ private theorem update_eq (v : BitVec 257) :
       BVUnOp.eval_not,a,b,current,charge,unpack,encode]
     bv_decide
   simp only [answer,select,output,unpack_encode,applyDelta,a,b,decide_eq_true_eq]
+
+theorem update_words (old delta : BVExpr 128) (a : BVExpr.Assignment) :
+    answer ((update old delta).eval a) = applyDelta (unpack (old.eval a)) (unpack (delta.eval a)) := by
+  let pair := delta.eval a ++ (0#1 ++ old.eval a)
+  have hi : pair.extractLsb' 129 128 = delta.eval a := BitVec.extractLsb'_append_eq_left
+  have lo : pair.extractLsb' 0 128 = old.eval a := by
+    change (delta.eval a ++ (0#1 ++ old.eval a)).extractLsb' 0 128 = _
+    rw [BitVec.extractLsb'_append_eq_of_add_le (by decide),BitVec.extractLsb'_append_eq_right]
+  have observed := update_eq pair
+  simp only [current,charge,lo,hi] at observed
+  rw [←observed]
+  apply congrArg answer
+  simp only [expr,update,BVExpr.eval_append,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_un,
+    BVExpr.eval_const,BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq,hi,lo]
 
 private def p := Circuit.wordProgram expr
 abbrev Width : Nat := 257+p.size
