@@ -85,7 +85,7 @@ private theorem after_registers (p : Ports n) (t : Table n m)
     exact rest ((reg i).pin j) (regScratch i j) (fun b => regBank i b j)
   · intro b j; funext k
     exact (rest _ (slotScratch b j k) (fun i => slotBank b j i k)).trans
-      (unchanged _ (fun i => slotReg b j i k))
+      (unchanged _ (fun i _ => slotReg b j i k))
 
 private theorem inner_free (outer : Layout h m) (inner : Layout w h) (other : Layout k m)
     (away : before other outer) : before (embedding outer inner) other :=
