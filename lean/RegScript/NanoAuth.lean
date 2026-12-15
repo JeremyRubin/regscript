@@ -1,5 +1,5 @@
 import RegScript.NanoCompiledBytes
-import RegScript.NanoCompiledMerkle
+import RegScript.NanoCandidate
 import RegScript.NanoAllSighash
 import RegScript.NanoHash
 import RegScript.NanoDirectory
@@ -62,7 +62,35 @@ private def packedCommitment (program path script : Bytes) : Bool :=
   funext program path script
   rw [rawCommitment_eq, packedCommitment, sha256_eq, varBytes_eq, merkleRoot_eq, script_eq, CompiledMerkle.committed]
 
-def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List Bytes) :
+def selectProgram (item path script : Bytes) (physical : Nat) : Option Candidate.Selected := do
+  guard (item.length ≤ physical ∧ physical ≤ Compute.blockLimit)
+  Candidate.evaluate item path script (decode ⟨item.toArray⟩ physical)
+
+private theorem selectProgram_eq (item path script : Bytes) (physical : Nat) :
+    selectProgram item path script physical =
+      (resolveWith FourHWire.decode (fun p => CompiledMerkle.committed p path script) item physical).map
+        (fun p => ⟨p,Candidate.tapLeaf p⟩) := by
+  unfold selectProgram resolveWith
+  rw [decode_eq]
+  by_cases bounds : item.length ≤ physical ∧ physical ≤ Compute.blockLimit
+  · simp only [bounds, guard, bind_pure_comp, Candidate.evaluate_eq, Candidate.spec]
+    cases CompiledMerkle.committed item path script <;> simp
+    cases decoded : FourHWire.decode ⟨item.toArray⟩ physical with
+    | none => rfl
+    | some extra =>
+      cases good : CompiledMerkle.committed extra path script <;> simp [Function.comp_def,good, failure]
+  · simp [bounds, guard, failure]
+
+private def selectPacked (item path script : Bytes) (physical : Nat) :=
+  (resolveWith decode (fun p => rawCommitment p path script) item physical).map
+    (fun p => (⟨p,Host.tagged sha256 "TapLeaf" (0xda :: varBytes p)⟩ : Candidate.Selected))
+
+@[csimp] private theorem select_packed : selectProgram = selectPacked := by
+  funext item path script physical
+  rw [selectProgram_eq, selectPacked, decode_eq, sha256_eq, varBytes_eq]
+  simp only [rawCommitment_eq, Candidate.tapLeaf]
+
+def authenticate (spent : Host.Output) (witness : List Bytes) :
     Option Envelope := do
   let physical := witnessSize witness
   let last :: tail := witness.reverse | none
@@ -70,24 +98,27 @@ def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List B
   let [control, item, stream] := items | none
   let 0xdb :: path := control | none
   guard (path.length % 32 == 0 && !natLt 4096 path.length)
-  let tapLeaf (p : Bytes) := Host.tagged sha "TapLeaf" (0xda :: varBytes p)
-  let program ← resolveWith decode (fun p => rawCommitment p path spent.script) item physical
-  let leaf := tapLeaf program
-  let (header, _) ← Directory.readHeader (program.map UInt8.toFin)
-  return ⟨program, stream, leaf, annex, physical, header.declared⟩
+  let c ← selectProgram item path spent.script physical
+  let (header, _) ← Directory.readHeader (c.program.map UInt8.toFin)
+  return ⟨c.program, stream, c.leafHash, annex, physical, header.declared⟩
 
 theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
-    authenticate Hash.sha256 spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
+    authenticate spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
   unfold authenticate authenticateUsing
-  simp only [tag_eq, decode_eq, rawCommitment_eq, CompiledMerkle.committed, varBytes_eq, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
+  simp only [tag_eq, selectProgram_eq, CompiledMerkle.committed, Candidate.tapLeaf, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
   repeat' split <;> simp_all
+  all_goals
+    congr 1
+    funext _
+    generalize resolveWith _ _ _ _ = resolved
+    cases resolved <;> rfl
 
 def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) : PooledEntry.Observation :=
   (do
     let input ← tx.inputs[idx.toNat]?
-    let e ← authenticate crypto.sha256 input.spent witness
+    let e ← authenticate input.spent witness
     let stream :: item :: tail := witness | none
     let ctx : VM.Context := {
       sha256 := crypto.sha256, sha1 := crypto.sha1, ripemd160 := crypto.ripemd160
