@@ -1,5 +1,6 @@
 import RegScript.ReleasePolicy
 import RegScript.ReleaseFieldOps
+import RegScript.ReleaseHashRounds
 import RegScript.CSourceCompute
 
 namespace RegScript.ReleaseMachine
@@ -125,18 +126,18 @@ private def sigHash (host : Host) (dst : Nat) : Op Unit := do
       pure bs
   write dst digest
 
-private def hashVector (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+private def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let w := (← codeByte).toNat
   guard (1 ≤ w ∧ w ≤ 32)
   let v ← segments ord
   let data := v.flatten
   guard (data.length ≤ 1024)
   debit (blocks data.length + units v.length)
-  let digest ← liftM (hashN host.context w data)
+  let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w data)
   hashCount 1 (blocks data.length)
   write dst digest
 
-private def chain (cost : Nat → Nat → Nat → Nat → Nat → Nat)
+private def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let state ← readValue ord
   let start ← readValue ord
@@ -151,11 +152,11 @@ private def chain (cost : Nat → Nat → Nat → Nat → Nat → Nat)
   guard (parts.length ≤ 62 ∧ pre.length + width + size ≤ 1024 ∧ state.length = size ∧ first ≤ stop)
   let rounds := stop - first
   debit (cost pre.length parts.length width size rounds)
-  let digest ← liftM (chainRounds host.context pre width size first rounds state)
+  let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
   hashCount rounds (rounds * blocks (pre.length + width + size))
   write dst digest
 
-private def path (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+private def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let pre ← readValue ord
   let indexBytes ← readValue ord
   guard (indexBytes.length ≤ 8)
@@ -175,8 +176,9 @@ private def path (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Optio
   guard (parentSize ≤ 1024)
   debit (cost parentSize depth leaf)
   let node ← if leaf = 0 then pure node else do
-    liftM (hashN host.context size (pre ++ bigEndian 0 width ++ bigEndian index width ++ node))
-  let (root, _) ← liftM (pathLevels host.context pre width size 0 index depth node {stream := siblings})
+    let parts := [pre, bigEndian 0 width, bigEndian index width, node]
+    liftM (if fromC then CSource.HashExec.digestN host.context parts size else hashN host.context size parts.flatten)
+  let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
   hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
   write dst root
 
@@ -188,7 +190,7 @@ private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat
     let width := (← codeByte).toNat
     guard (width > 0)
     write dst (← takeStream width)
-  | 1 => hashVector host ord dst
+  | 1 => hashVector fromC host ord dst
   | 3 => slice fromC ord dst
   | 4 => joinBits fromC ord dst
   | 6 =>
@@ -197,13 +199,13 @@ private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat
     guard (bs.length ≤ 520)
     debit (units bs.length)
     write dst bs
-  | 7 => path (if fromC then CSource.Compute.path else Compute.path) host ord dst
+  | 7 => path fromC (if fromC then CSource.Compute.path else Compute.path) host ord dst
   | 9 => digits fromC ord dst
   | 10 => sumAbs fromC ord dst
   | 11 => if fromC then sourcePolicy host ords offset dst else policy host ords offset dst
   | 12 => verifyEqual ord dst
   | 13 => sigHash host dst
-  | 14 => chain (if fromC then CSource.Compute.chain else Compute.chain) host ord dst
+  | 14 => chain fromC (if fromC then CSource.Compute.chain else Compute.chain) host ord dst
   | _ => failure
 
 private def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
@@ -225,6 +227,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
     funext fun w => funext fun r => CSource.Compute.chain_eq a b n w r
   have p : CSource.Compute.path = Compute.path := funext fun a => funext fun d =>
     funext fun leaf => CSource.Compute.path_eq a d leaf
-  simp [sourceOrdinary, ordinary, execute, sourcePolicy_eq, c, p, slice, digits, joinBits, sumAbs, sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq]
+  simp [sourceOrdinary, ordinary, execute, sourcePolicy_eq, c, p, slice, digits, joinBits, sumAbs, sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq, hashVector, path, chain, CSource.HashExec.digestN_eq,
+    CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
 
 end RegScript.ReleaseMachine
