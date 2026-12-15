@@ -137,7 +137,7 @@ def initial (a b : Counters) : Frame Width :=
   let v : BitVec 257 := encode b ++ (0#1 ++ encode a)
   Product.pack (fun i => v.getLsbD i.val) (fun _ => false)
 
-private theorem fields (a b : Counters) : state (initial a b) = a ∧ delta (initial a b) = b := by
+theorem fields (a b : Counters) : state (initial a b) = a ∧ delta (initial a b) = b := by
   let v : BitVec 257 := encode b ++ (0#1 ++ encode a)
   have raw : word (caller.get (initial a b)) = v := by
     apply BitVec.eq_of_getLsbD_eq
@@ -147,6 +147,31 @@ private theorem fields (a b : Counters) : state (initial a b) = a ∧ delta (ini
   simp only [state,delta,raw,current,charge,v]
   have lo : ((encode b ++ (0#1 ++ encode a)).extractLsb' 0 128) = encode a := by bv_decide
   simp only [lo,BitVec.extractLsb'_append_eq_left,unpack_encode,and_self]
+
+
+def counter : Layout 128 Width := Layout.slice 0 (by unfold Width; omega)
+
+theorem initial_counter (a b d : Counters) :
+    counter.put (initial a d) (fun i => (encode b).getLsbD i.val) = initial b d := by
+  funext i
+  by_cases lo : i.val<128
+  · have inArg : i.val<257 := by omega
+    simp [counter,Layout.put,Layout.slice,lo,initial,Product.pack,inArg]
+    change (encode b).getLsbD i.val=(encode d ++ (0#1 ++ encode b)).getLsbD i.val
+    simp only [BitVec.getLsbD_append,lo,show i.val<1+128 by omega,if_true]
+  · by_cases inArg : i.val<257
+    · simp [counter,Layout.put,Layout.slice,lo,initial,Product.pack,inArg]
+      change (encode d ++ (0#1 ++ encode a)).getLsbD i.val=(encode d ++ (0#1 ++ encode b)).getLsbD i.val
+      simp only [BitVec.getLsbD_append,lo,if_false]
+    · simp [counter,Layout.put,Layout.slice,lo,initial,Product.pack,inArg]
+
+theorem encoded_state (f : Frame Width) (i : Fin 128) :
+    (encode (state f)).getLsbD i.val=counter.get f i := by
+  have inv (x : BitVec 128) : encode (unpack x)=x := by
+    simp only [encode,unpack]; bv_decide
+  rw [state,current,inv,BitVec.getLsbD_extractLsb']
+  simp only [i.isLt,decide_true,Bool.true_and,Nat.zero_add]
+  exact word_bit (caller.get f) ⟨i.val,by have := i.isLt; omega⟩
 
 def evaluate (a b : Counters) : Option Counters :=
   (runVector body (Vector.ofFn (initial a b))).map (state ∘ readVector)

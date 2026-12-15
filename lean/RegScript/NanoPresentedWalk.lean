@@ -1,0 +1,129 @@
+import RegScript.NanoPresentedScan
+import RegScript.NanoRoutineTape
+import RegScript.NanoTapeWalk
+import RegScript.NanoWalkArithmetic
+import RegScript.NanoWalkMeter
+
+namespace RegScript.NanoBase.PresentedWalk
+open OperandFrame
+
+/-- Persistent program and directory, raw control registers, execution
+meter scratch, and the shared VM store. Other opcode bodies share the
+extension without displacing any caller-visible register. -/
+private abbrev controlSize := 32+32+32+64+2
+private abbrev rest (bs cs extra : Nat) := ExecMeter.Width+(MeteredCall.Size bs cs false+extra)
+abbrev size (s : PresentedFrame.Shape) (bs cs extra : Nat) := PresentedScan.size s+(controlSize+rest bs cs extra)
+
+def scanned (s : PresentedFrame.Shape) (bs cs extra : Nat) := Product.left (PresentedScan.size s) (controlSize+rest bs cs extra)
+private def more (s : PresentedFrame.Shape) (bs cs extra : Nat) := Product.right (PresentedScan.size s) (controlSize+rest bs cs extra)
+private def ctrl (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.left controlSize _)
+private def heap (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.right controlSize _)
+private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left ExecMeter.Width _)
+private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right ExecMeter.Width _)
+def arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.left (MeteredCall.Size bs cs false) extra)
+def extension (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.right (MeteredCall.Size bs cs false) extra)
+def store (s : PresentedFrame.Shape) (bs cs extra : Nat) := WalkArithmetic.machine (arithmetic s bs cs extra)
+def counters (s : PresentedFrame.Shape) (bs cs extra : Nat) := (store s bs cs extra).inside (StoreFrame.counters bs cs)
+def receipt (s : PresentedFrame.Shape) (bs cs extra : Nat) := (scanned s bs cs extra).inside (PresentedScan.receipt s)
+
+
+private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right a b) := by
+  intro i; simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt]
+
+private theorem outside (a : Layout n k) (b : Layout m k) (c : Layout t m) (off : before a b) :
+    before a (b.inside c) := by
+  intro i; simp [Layout.inside,off i]
+
+private theorem siblings (base : Layout n k) (x : Layout a n) (y : Layout b n) (h : before x y) :
+    before (base.inside x) (base.inside y) := by
+  intro i; simp [Layout.inside,base.read_pin,h i]
+
+private theorem scanned_heap (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (heap s bs cs extra) := outside _ _ _ (adjacent _ _)
+
+theorem scanned_extension (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (extension s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))
+
+theorem scanned_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (store s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))))
+
+theorem extension_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (extension s bs cs extra) (store s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (before_symm _ _ (siblings (engine s bs cs extra) _ _ (adjacent _ _))))
+
+private def cap (s : PresentedFrame.Shape) := PresentedDirectory.capacity s
+
+private def field (s : PresentedFrame.Shape) (bs cs extra off w : Nat) (h : off+w≤controlSize) :=
+  (ctrl s bs cs extra).inside (Layout.slice off h : Layout w controlSize)
+
+def position (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 0 32 (by decide)
+def endPos (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 32 32 (by decide)
+def origin (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 64 32 (by decide)
+def streamPosition (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 96 64 (by decide)
+def condition (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 160
+def zero (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 161
+
+def directory (s : PresentedFrame.Shape) (bs cs extra : Nat) :=
+  (scanned s bs cs extra).inside (PresentedScan.program s)
+
+def word (s : PresentedFrame.Shape) (bs cs extra : Nat) (row : DirectoryMachine.Row) :=
+  (directory s bs cs extra).inside (DirectoryMachine.words (cap s) row)
+
+/-- Every live interval is bounded by the program capacity. The dummy
+pin allows the same total port function on untaken speculative arms. -/
+def wire (s : PresentedFrame.Shape) (j : Nat) (i : Fin 8) : Fin (PresentedScan.size s) :=
+  if hj : j<cap s then ((PresentedScan.program s).inside (DirectoryMachine.bytes (cap s))).pin
+    ⟨8*j+i.val,by have := i.isLt; omega⟩ else (PresentedScan.receipt s).pin 64
+
+def loadByte (s : PresentedFrame.Shape) (bs cs extra : Nat) (slot : Fin 16) (pc : Nat) : Body (size s bs cs extra) :=
+  (scanned s bs cs extra).load ((store s bs cs extra).inside (StoreFrame.instructionLayout bs cs slot))
+    (fun i => .pin (wire s pc i)) (List.finRange 8)
+
+def pins (s : PresentedFrame.Shape) (bs cs extra : Nat) : TapeWalk.Pins (cap s) (size s bs cs extra) :=
+  let scan := scanned s bs cs extra
+  let tape := ScanMachine.tape (cap s) (PresentedAdmission.size s+1)
+  let table := (scan.inside tape).inside (RecordTape.table (cap s))
+  ⟨table,table,fun j i => scan.pin (wire s j i),zero s bs cs extra,position s bs cs extra,
+    endPos s bs cs extra,origin s bs cs extra,(store s bs cs extra).pin (StoreFrame.ordinalPresent bs cs),
+    (store s bs cs extra).inside (StoreFrame.ordinalLayout bs cs),condition s bs cs extra,streamPosition s bs cs extra,s.stream,
+    fun r => (word s bs cs extra (DirectoryMachine.routineRow r 0)).pin,
+    fun r => (word s bs cs extra (DirectoryMachine.routineRow r 1)).pin⟩
+
+def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) : Body (size s bs cs extra) :=
+  WalkMeter.body (counters s bs cs extra) (meter s bs cs extra) ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
+
+def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
+  let handlers := {a with ordinary := WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short a.ordinary}
+  (⟨handlers,cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0⟩ : TapeWalk.Arms (size s bs cs extra))
+
+/-- Seed the remaining budget from the admitted receipt. Dispatch, hash
+counters and the stream cursor begin at zero, including on early SUCCESS. -/
+def seed (s : PresentedFrame.Shape) (bs cs extra : Nat) : Body (size s bs cs extra) :=
+  ((ctrl s bs cs extra).link (Product.constant (fun _ => false))).seq
+    ((receipt s bs cs extra).load (counters s bs cs extra)
+      (fun i => if h : i.val<32 then .pin ⟨i.val,by omega⟩ else .literal false) (List.finRange 128))
+
+def execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
+  TapeWalk.body (pins s bs cs extra) (arms s bs cs extra short a)
+    (word s bs cs extra DirectoryMachine.position).pin (word s bs cs extra DirectoryMachine.mainSize).pin
+
+def body (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
+    (initialStore : Body (size s bs cs extra)) (a : TapeWalk.Handlers (size s bs cs extra)) :=
+  ((scanned s bs cs extra).link (PresentedScan.body s)).seq
+    (initialStore.seq ((seed s bs cs extra).seq (execute s bs cs extra short a)))
+
+theorem body_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
+    (initialStore : Body (size s bs cs extra)) (a : TapeWalk.Handlers (size s bs cs extra)) (f : Frame (size s bs cs extra)) :
+    run (body s bs cs extra short initialStore a) f =
+      ((run (PresentedScan.body s) ((scanned s bs cs extra).get f)).map ((scanned s bs cs extra).put f)).bind
+        (fun g => (run initialStore g).bind (fun initialized => (run (seed s bs cs extra) initialized).bind
+          (ControlBranch.eval (TapeWalk.plan (pins s bs cs extra) (arms s bs cs extra short a)
+            (word s bs cs extra DirectoryMachine.position).pin (word s bs cs extra DirectoryMachine.mainSize).pin)))) := by
+  have eqn {n m : Nat} (p : TapeWalk.Pins n m) (a : TapeWalk.Arms m) (start len : Fin 32 → Fin m) :
+      run (TapeWalk.body p a start len) = ControlBranch.eval (TapeWalk.plan p a start len) :=
+    funext (TapeWalk.body_eq p a start len)
+  simp only [body,run,Layout.link_eq,execute,eqn]
+
+end RegScript.NanoBase.PresentedWalk
