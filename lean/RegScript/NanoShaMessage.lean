@@ -7,7 +7,7 @@ open Std.Tactic.BVDecide
 
 abbrev ByteExpr := BVExpr 8
 def literal (c : UInt8) : ByteExpr := .const c.toBitVec
-private def join (a b c d : ByteExpr) : ShaBlock.Word :=
+def join (a b c d : ByteExpr) : ShaBlock.Word :=
   match a, b, c, d with
   | .const p, .const q, .const r, .const t => .const (p ++ (q ++ (r ++ t)))
   | _, _, _, _ => .append a (.append b (.append c d rfl) rfl) rfl
@@ -30,7 +30,7 @@ theorem bytes_eq (input : Vector UInt8 n) :
     rw [Lean.RArray.get_ofFn _ _ (⟨i,by omega⟩ : Fin (n+1))]
     simp [hi]
 
-private theorem join_eq (a : BVExpr.Assignment) (p q r t : ByteExpr) :
+theorem join_eq (a : BVExpr.Assignment) (p q r t : ByteExpr) :
     ShaBlock.value a (join p q r t) = Sha256Frame.bigWord (byte a p) (byte a q) (byte a r) (byte a t) := by
   apply UInt32.toBitVec_inj.mp
   unfold join
