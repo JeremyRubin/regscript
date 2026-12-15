@@ -65,8 +65,8 @@ def enter (s : Step.State μ) (pc limit : Nat)
 return the caller can observe the status and VM payload, and its local
 reader is discarded. Decoding immutable operands before testing depth
 gives the same rejection as the C short circuit when the stack is full. -/
-def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
-  match decoder.read s.loops.toNat wire (window s) with
+def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.State μ) :=
+  match f with
   | none => some (.invalid, s)
   | some .success => some (.marker, s)
   | some (.op args _) => some (.complete, {s with pos := s.pos + (1 + args.length).toUInt64})
@@ -82,6 +82,9 @@ def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status ×
       let pc := s.pos.toNat + width
       let limit := pc + yes.length
       enter s pc limit ⟨s.limit.toUInt32, (limit + no.length).toUInt32, 0, 0, 0⟩ false
+
+def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
+  transition s (decoder.read s.loops.toNat wire (window s))
 
 def step (wire : Bytes) (s : Step.State μ) :=
   Step.call ⟨true, false⟩ (withSourceRepeat (header decoder wire)) s
@@ -135,6 +138,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   have ctl := Step.call_header ⟨true, false⟩ (withSourceRepeat (header decoder wire)) c inside
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
+  unfold transition at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>
