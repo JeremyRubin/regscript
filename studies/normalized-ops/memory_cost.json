@@ -1,0 +1,391 @@
+{
+  "machine": "macOS-15.7.3-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple clang version 16.0.0 (clang-1600.0.26.6)",
+  "take": [
+    {
+      "width": 1,
+      "age": 0,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        5.13,
+        8.89,
+        10.06,
+        9.17,
+        8.933,
+        8.938,
+        8.037,
+        7.665,
+        7.658
+      ],
+      "release_units": 2,
+      "median_ns_per_unit": 4.445
+    },
+    {
+      "width": 1,
+      "age": 1,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        9.967,
+        9.947,
+        9.942,
+        9.941,
+        9.941,
+        9.864,
+        9.068,
+        9.068,
+        9.073
+      ],
+      "release_units": 3,
+      "median_ns_per_unit": 3.314
+    },
+    {
+      "width": 1,
+      "age": 16,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        39.469,
+        38.167,
+        36.549,
+        35.37,
+        34.783,
+        33.293,
+        33.064,
+        32.045,
+        31.369
+      ],
+      "release_units": 18,
+      "median_ns_per_unit": 1.932
+    },
+    {
+      "width": 1,
+      "age": 256,
+      "iterations": 38910,
+      "cpu_ns_per_call": [
+        392.777,
+        392.024,
+        393.184,
+        392.263,
+        393.004,
+        391.63,
+        394.499,
+        392.605,
+        392.112
+      ],
+      "release_units": 258,
+      "median_ns_per_unit": 1.522
+    },
+    {
+      "width": 8,
+      "age": 0,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        5.06,
+        4.947,
+        4.947,
+        4.947,
+        4.982,
+        4.947,
+        4.947,
+        4.982,
+        4.947
+      ],
+      "release_units": 2,
+      "median_ns_per_unit": 2.473
+    },
+    {
+      "width": 8,
+      "age": 1,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        8.358,
+        8.66,
+        8.232,
+        8.162,
+        8.294,
+        8.323,
+        8.284,
+        8.466,
+        8.281
+      ],
+      "release_units": 3,
+      "median_ns_per_unit": 2.765
+    },
+    {
+      "width": 8,
+      "age": 16,
+      "iterations": 73529,
+      "cpu_ns_per_call": [
+        42.487,
+        41.025,
+        38.802,
+        39.065,
+        38.975,
+        39.821,
+        40.458,
+        39.247,
+        39.025
+      ],
+      "release_units": 18,
+      "median_ns_per_unit": 2.18
+    },
+    {
+      "width": 8,
+      "age": 256,
+      "iterations": 4863,
+      "cpu_ns_per_call": [
+        516.922,
+        521.215,
+        549.164,
+        539.893,
+        533.553,
+        529.277,
+        532.447,
+        536.251,
+        523.733
+      ],
+      "release_units": 258,
+      "median_ns_per_unit": 2.064
+    },
+    {
+      "width": 32,
+      "age": 0,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        5.749,
+        5.735,
+        6.136,
+        6.022,
+        6.168,
+        5.706,
+        5.78,
+        5.742,
+        5.705
+      ],
+      "release_units": 5,
+      "median_ns_per_unit": 1.15
+    },
+    {
+      "width": 32,
+      "age": 1,
+      "iterations": 100000,
+      "cpu_ns_per_call": [
+        11.183,
+        11.233,
+        11.648,
+        11.773,
+        11.933,
+        11.573,
+        11.342,
+        10.375,
+        10.698
+      ],
+      "release_units": 9,
+      "median_ns_per_unit": 1.26
+    },
+    {
+      "width": 32,
+      "age": 16,
+      "iterations": 18382,
+      "cpu_ns_per_call": [
+        56.382,
+        55.632,
+        56.849,
+        55.815,
+        56.965,
+        56.845,
+        55.197,
+        57.255,
+        55.974
+      ],
+      "release_units": 69,
+      "median_ns_per_unit": 0.817
+    },
+    {
+      "width": 32,
+      "age": 256,
+      "iterations": 1215,
+      "cpu_ns_per_call": [
+        755.83,
+        734.705,
+        763.546,
+        749.212,
+        747.84,
+        718.039,
+        710.459,
+        716.975,
+        717.97
+      ],
+      "release_units": 1029,
+      "median_ns_per_unit": 0.714
+    },
+    {
+      "width": 520,
+      "age": 0,
+      "iterations": 19230,
+      "cpu_ns_per_call": [
+        11.287,
+        11.551,
+        11.737,
+        11.174,
+        11.791,
+        10.667,
+        10.942,
+        11.737,
+        10.803
+      ],
+      "release_units": 66,
+      "median_ns_per_unit": 0.171
+    },
+    {
+      "width": 520,
+      "age": 1,
+      "iterations": 9615,
+      "cpu_ns_per_call": [
+        31.019,
+        31.136,
+        30.079,
+        27.526,
+        24.792,
+        25.282,
+        25.997,
+        25.481,
+        26.135
+      ],
+      "release_units": 131,
+      "median_ns_per_unit": 0.2
+    },
+    {
+      "width": 520,
+      "age": 16,
+      "iterations": 1131,
+      "cpu_ns_per_call": [
+        111.921,
+        111.921,
+        111.958,
+        111.996,
+        111.885,
+        111.958,
+        115.164,
+        111.958,
+        111.885
+      ],
+      "release_units": 1106,
+      "median_ns_per_unit": 0.101
+    },
+    {
+      "width": 520,
+      "age": 256,
+      "iterations": 74,
+      "cpu_ns_per_call": [
+        1916.676,
+        1922.297,
+        1920.054,
+        1943.689,
+        2097.405,
+        1982.554,
+        1972.973,
+        1969.595,
+        1984.243
+      ],
+      "release_units": 16706,
+      "median_ns_per_unit": 0.118
+    }
+  ],
+  "layout": [
+    {
+      "name": "FIPS",
+      "program_sha256": "652e344fbd552836a4a0afc49c845264abbbedf93f6cf9e7eb7aeb8bb51f5286",
+      "main_bytes": 193,
+      "iterations": 32768,
+      "cpu_ns_per_call": [
+        202.882,
+        187.102,
+        185.153,
+        188.447,
+        187.681,
+        218.131,
+        224.459,
+        197.199,
+        192.448
+      ],
+      "release_units": 26,
+      "median_ns_per_unit": 7.402
+    },
+    {
+      "name": "wasm/signature-sites.json",
+      "program_sha256": "6c53189c72d187d22ec3b875e4103d7146dd826b8717ac465233fbe1e848c826",
+      "main_bytes": 57,
+      "iterations": 32768,
+      "cpu_ns_per_call": [
+        48.536,
+        49.956,
+        51.383,
+        51.336,
+        50.621,
+        67.595,
+        63.497,
+        56.665,
+        62.97
+      ],
+      "release_units": 9,
+      "median_ns_per_unit": 5.709
+    },
+    {
+      "name": "wasm/signature-site-restore.json",
+      "program_sha256": "65db0b89095b810538317e85b48167fb9908d396b0063b4307f0b58e56b1a2f6",
+      "main_bytes": 83,
+      "iterations": 32768,
+      "cpu_ns_per_call": [
+        102.455,
+        149.466,
+        106.852,
+        116.604,
+        113.693,
+        98.596,
+        100.545,
+        101.562,
+        99.751
+      ],
+      "release_units": 12,
+      "median_ns_per_unit": 8.538
+    },
+    {
+      "name": "proof/program.bin",
+      "program_sha256": "0978f9f71718d0251fac0249e387800c5417347b3d379c6020c15a15e5cbd21e",
+      "main_bytes": 115933,
+      "iterations": 35,
+      "cpu_ns_per_call": [
+        219205.943,
+        227415.486,
+        228723.8,
+        224244.057,
+        234769.057,
+        223520.257,
+        223420.257,
+        219715.486,
+        228048.8
+      ],
+      "release_units": 14493,
+      "median_ns_per_unit": 15.473
+    },
+    {
+      "name": "final-proof/program.bin",
+      "program_sha256": "b360aa152d99f1ca9f7a6a56bdee2211d7315180f35c7b31a3a5df31c77704b6",
+      "main_bytes": 100067,
+      "iterations": 74,
+      "cpu_ns_per_call": [
+        171542.23,
+        174145.838,
+        185753.378,
+        176421.176,
+        172974.095,
+        172791.676,
+        179387.946,
+        182306.297,
+        185496.622
+      ],
+      "release_units": 12510,
+      "median_ns_per_unit": 14.102
+    }
+  ]
+}
