@@ -1,0 +1,42 @@
+import RegScript.ReleaseControl
+import RegScript.ReleaseBankOps
+import RegScript.ReleaseOrdinary
+
+namespace RegScript.ReleaseInterpreter
+
+open ReleaseMachine
+
+private def modifyState (op : Op Unit) (s : State) := (op s).map Prod.snd
+
+def effects (host : ReleaseMachine.Host) : ReleaseControl.Effects State where
+  debit := fun n => modifyState (debit n)
+  dispatch := fun s => {s with dispatched := s.dispatched + 1}
+  source := fun ords sel => source ords.head? sel
+  write := fun dst value => modifyState (write dst value)
+  peek := fun id age s => (peek id age s).map Prod.fst
+  ordinary := ordinary host
+  bank := fun ords dst kind id age => modifyState (bankOp ords.head? dst kind id age)
+
+def freshBank (b : ReleaseDirectory.Bank) : Bank :=
+  ⟨⟨b.width, b.capacity, b.variable⟩, []⟩
+
+/-- Body execution starts after the pooled entry charge. Each declaration
+creates an empty bank. The structural scan settles early success before
+ordinary main execution or the witness-exhaustion check. -/
+def run (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
+  let (d, cost) ← ReleaseDirectory.parse program
+  guard (cost ≤ remaining)
+  let start : State := {banks := d.banks.map freshBank, stream, remaining := remaining-cost}
+  let defs ← d.routines.mapM (ReleaseControl.routine d)
+  match ReleaseControl.scan d false d.main with
+  | .invalid => none
+  | .success => some start
+  | .code main =>
+    let code := ReleaseControl.layoutCode main
+    let siteAt := fun ords pc => (VM.ExecFrame.mk code d.main.length ords).siteAt pc
+    let e := effects {host with mainSize := d.main.length, siteAt}
+    let result ← ReleaseControl.execList e (ReleaseControl.invoke e defs) [] 0 start main
+    guard result.stream.isEmpty
+    return result
+
+end RegScript.ReleaseInterpreter
