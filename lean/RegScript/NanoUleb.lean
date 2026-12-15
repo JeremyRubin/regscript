@@ -1,5 +1,5 @@
 import RegScript.NanoBase
-import RegScript.ReleaseBatch
+import RegScript.NanoUlebPacket
 
 namespace RegScript.NanoBase.Uleb
 
@@ -22,34 +22,8 @@ theorem decode_eq (b : UInt8) :
       some (decide (128 ≤ i.val), i.val % 128) := by decide +kernel
   simpa using all b.toFin
 
-def readDigits : Nat → List UInt8 → Option (Nat × List UInt8)
-  | 0, _ | _, [] => none
-  | fuel+1, b::bs => do
-    let (more, low) ← decode b
-    if !more then return (low, bs)
-    let (high, rest) ← readDigits fuel bs
-    guard (high > 0)
-    return (low + 128*high, rest)
+def u32 (bs : List UInt8) := Packet.read bs
 
-private theorem digits_eq (fuel : Nat) (bs : List UInt8) :
-    readDigits fuel bs = ReleaseBatch.readDigits fuel bs := by
-  induction fuel generalizing bs with
-  | zero => rfl
-  | succ fuel ih =>
-    cases bs with
-    | nil => rfl
-    | cons b bs =>
-      have bound := b.toNat_lt
-      by_cases h : b.toNat < 128
-      · simp [readDigits, ReleaseBatch.readDigits, decode_eq, h, Nat.not_le_of_gt h,
-          Nat.mod_eq_of_lt h]
-      · have lo : b.toNat % 128 = b.toNat - 128 := by omega
-        simp [readDigits, ReleaseBatch.readDigits, decode_eq, h, Nat.le_of_not_gt h, ih, lo]
-
-def u32 (bs : List UInt8) := (readDigits 5 bs).filter (fun (n, _) => n < 2^32)
-
-theorem u32_eq : u32 = ReleaseBatch.u32 := by
-  funext bs
-  simp [u32, ReleaseBatch.u32, digits_eq]
+theorem u32_eq : u32 = ReleaseBatch.u32 := Packet.read_eq
 
 end RegScript.NanoBase.Uleb
