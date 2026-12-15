@@ -18,12 +18,12 @@ abbrev Size (s : PresentedFrame.Shape) (cells extra : Nat) := FinalReceipt.Size 
 def extension (s : PresentedFrame.Shape) (cells extra : Nat) :=
   (PresentedWalk.extension s 64 cells (workspace extra)).inside (Product.right shared extra)
 
-private def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedScan.size s) :=
+def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedScan.size s) :=
   let word := fun r => ((PresentedScan.program s).inside (DirectoryMachine.words (PresentedDirectory.capacity s) r)).pin
   ⟨word DirectoryMachine.banks,fun i => word (DirectoryMachine.bankRow i 1),
     fun i => word (DirectoryMachine.bankRow i 2),fun i => word (DirectoryMachine.bankRow i 3)⟩
 
-private def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
+def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
   let w := workspace extra
   let ext := PresentedWalk.extension s 64 cells w
   let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count active) : Layout FreshBank.count shared)
@@ -38,23 +38,34 @@ private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
   if h : pc<s.stream then (PresentedScan.authenticated s).pin (PresentedFrame.streamPin s ⟨pc,h⟩ i)
   else (PresentedScan.receipt s).pin 64
 
-private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
+private def live (s : PresentedFrame.Shape) (cells extra : Nat) :=
   let w := workspace extra
-  let live := ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
+  ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
     (Layout.slice 0 (by simpa using Nat.le_max_right FreshBank.count active) : Layout active shared)
-  let arithmetic := live.inside (Layout.slice 0 (by simpa using Nat.le_max_left fieldWork WalkHashOps.width) : Layout fieldWork active)
-  let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
-  let sum := arithmetic.inside (Product.right WalkFields.width WalkSum.width)
-  let hashing := live.inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
+
+private def numbers (s : PresentedFrame.Shape) (cells extra : Nat) :=
+  (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_left fieldWork WalkHashOps.width) : Layout fieldWork active)
+
+def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (PresentedScan.size s) (Machine s cells extra) 64 cells :=
+  let w := workspace extra
+  let fields := (numbers s cells extra).inside (Product.left WalkFields.width WalkSum.width)
   let scratch := fields.inside (Product.right (Width+Width) Width)
   let store := PresentedWalk.store s 64 cells w
   let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
-  let p : WalkPayload.Ports _ _ 64 cells := ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
+  ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
+
+private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
+  let w := workspace extra
+  let arithmetic := numbers s cells extra
+  let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
+  let sum := arithmetic.inside (Product.right WalkFields.width WalkSum.width)
+  let hashing := (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
+  let p := ports s cells extra
   let next := WalkPayload.plan p (by decide) arms.ordinary
   let next := fun (h : UInt8) pc len => if h.toNat/16=10 then
-    WalkSum.plan p.source p.code store scratch sum (by decide) fee h pc len else next h pc len
-  let fields := WalkFields.plan store fields (by decide) fee (fun off i => p.source.pin (p.code off i)) next
+    WalkSum.plan p.source p.code p.store p.scratch sum (by decide) p.fee h pc len else next h pc len
+  let fields := WalkFields.plan p.store fields (by decide) p.fee (fun off i => p.source.pin (p.code off i)) next
   let charge := fun (fuel calls blocks : Nat) => PresentedWalk.charge s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
 
