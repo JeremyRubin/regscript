@@ -67,4 +67,39 @@ theorem correct (p : Plan m) (f : Frame m) : run (lower p) f = eval p f := by
     simp only [eval]
     split <;> first | apply ih | rfl
 
+/-- Keep intermediate gate outputs in an array while following the live
+control path. This also shares the instruction body between iterations. -/
+def evalVector : Plan m → Vector Bool m → Option (Vector Bool m)
+  | .action b, f => runVector b f
+  | .seq a b, f => (evalVector a f).bind (evalVector b)
+  | .branch i a b, f => if f[i] then evalVector a f else evalVector b f
+  | .uleb p avail cap k, f =>
+    (UlebSelect.bounded (inputBytes p (min avail 5) (readVector f)) cap).bind (fun v => evalVector (k v.1 v.2) f)
+  | .counted p step, f => ((octet (readVector f) p).toNat+1).foldM (fun _ _ s => evalVector step s) f
+  | .word p cap k, f =>
+    let v := (bits (fun i => readVector f (p i))).toNat
+    if v≤cap then evalVector (k v) f else none
+
+theorem evalVector_eq (p : Plan m) (f : Vector Bool m) :
+    (evalVector p f).map readVector = eval p (readVector f) := by
+  induction p generalizing f with
+  | action b => exact runVector_eq b f
+  | seq a b ha hb =>
+    rw [eval,evalVector,←ha]
+    cases evalVector a f with
+    | none => rfl
+    | some g => exact hb g
+  | branch p yes no hy hn => cases h : f[p] <;> simp [eval,evalVector,readVector,h,hy,hn]
+  | uleb p avail cap k ih =>
+    unfold evalVector eval
+    cases UlebSelect.bounded (inputBytes p (min avail 5) (readVector f)) cap with
+    | none => rfl
+    | some v => exact ih _ _ f
+  | counted p step ih => exact foldM_map readVector _ _ ih _ f
+  | word p cap k ih =>
+    unfold evalVector eval
+    by_cases ok : (bits (fun i => readVector f (p i))).toNat≤cap
+    · rw [if_pos ok,if_pos ok,ih]
+    · rw [if_neg ok,if_neg ok,Option.map_none]
+
 end RegScript.NanoBase.ControlBranch
