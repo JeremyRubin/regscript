@@ -1,3 +1,4 @@
+import RegScript.NanoFourHGroups
 import RegScript.NanoFourHKraft
 import RegScript.FourHWire
 import RegScript.NanoArithmetic
@@ -72,14 +73,29 @@ theorem complete_eq (code : Code) (limit : Nat) :
 @[csimp] private theorem complete_packed : complete = packedComplete := by
   funext code n; rw [complete_eq, packedComplete_eq]
 
-def codeTable (widths : Array Nat) (limit : Nat) : Option Code := do
+private def packedTable (widths : Array Nat) (limit : Nat) : Option Code := do
   let code ← byWidth widths limit
   if complete code limit then return code else none
 
-theorem codeTable_eq : codeTable = FourHWire.codeTable := by
+private theorem packedTable_eq : packedTable = FourHWire.codeTable := by
   funext widths limit
-  unfold codeTable FourHWire.codeTable
+  unfold packedTable FourHWire.codeTable
   rw [byWidth_eq]
   cases result : FourHWire.byWidth widths limit <;> simp [complete_eq]
+
+def codeTable (widths : Array Nat) (limit : Nat) : Option Code :=
+  if limit ≤ 15 ∧ widths.size < 2^64 ∧ widths.all (fun w => w < 2^64) then Auth.Groups.table widths limit
+  else packedTable widths limit
+
+theorem codeTable_eq : codeTable = FourHWire.codeTable := by
+  funext widths limit
+  unfold codeTable
+  split
+  · rename_i h
+    have cap := Nat.pow_le_pow_right (by decide : 0 < 2) h.1
+    exact Auth.Groups.table_eq _ _ h.2.2 h.2.1 (by omega)
+  · rw [packedTable_eq]
+
+@[csimp] private theorem codeTable_packed : codeTable = packedTable := codeTable_eq.trans packedTable_eq.symm
 
 end RegScript.NanoBase.Huffman
