@@ -180,10 +180,10 @@ numbering. Physical weight and the separate EC charge still apply.
 ## Per-input contributions to a transaction compute ceiling
 
 Each input contributes to one transaction compute budget. A RegScript
-spender can declare its input's **absolute** contribution above or below
-the default. For the provisional one-unit-per-WU scale, let `W_i` be the
-physically serialized witness bytes for input `i`, including its item
-count, length prefixes and annex.
+leaf can commit an **absolute** contribution above or below the default
+when the output is constructed. For the provisional one-unit-per-WU scale,
+let `W_i` be the physically serialized witness bytes for input `i`,
+including its item count, length prefixes and annex.
 Use zero for an input with no serialized witness field.
 Include each input's witness exactly once and use its transmitted size
 under compression.
@@ -203,28 +203,34 @@ leaf that takes an early `SUCCESS`. Debit work before performing it.
 Physical weight, compression limits and EC checks still apply.
 [Weight accounting](../../register-script.md#why-these-work-prices)
 
-**Proposed witness form.** Give the RegScript leaf one or two execution
-arguments. For a direct spend the two forms are
+**Program header.** In the header study, the first byte of the decoded
+`0xda` program holds the bank count in bits 0–6. Bit 7 indicates that
+a shortest-form unsigned LEB128 contribution immediately follows.
 
 ```text
-[stream,               program, control]
-[stream, contribution, program, control]
+byte: bank_count | (has_contribution ? 0x80 : 0)
+if has_contribution: uint(contribution)
+bank declarations, routine directory, main
 ```
 
-The extra item contains exactly one minimally encoded CompactSize. The
-argument count identifies the field. A contribution of 2,000 serializes
-as `03 fd d0 07`, including the item's length. The default costs zero
-extra bytes. Each input may declare independently. The VM receives the
-stream as before. The same argument order applies after program transport
-has identified the leaf. Re-encoding a sibling that uses its default
-can still change the pooled limit.
+Bank counts 0 through 64 already occupy exactly one byte. With the flag
+clear, every ordinary leaf keeps its exact bytes, TapLeaf and witness.
+With two banks and a 2,000-unit contribution, the directory starts
+`82 d0 0f` in place of `02`, adding two program bytes. Require
+`0 ≤ contribution ≤ 4,000,000`. Explicit zero contributes zero to the
+pool. The header precedes the directory and every instruction, including
+an early `SUCCESS`, and consumes no instruction position.
 
-The current draft accepts exactly one execution argument. Adopting the
-second form with a signer-authorized contribution requires the spending
-input's RegScript signature message to commit to the declaration's presence
-and value. Its current digest does not cover ordinary witness arguments.
-[Witness framing](../../register-script.md#entry-and-exit)
-· [Signature message](../../register-script.md#transaction-signatures)
+The protocol author chooses the amount when constructing that leaf.
+Protocol paths with different costs can commit different amounts in
+separate leaves of the same output. The TapLeaf and existing RegScript
+signature message already commit the entire decoded program. For a
+compressed presentation the decoder can read the flag and amount at the
+start of its forward pass. Authenticate the whole leaf before accepting
+the contribution. Re-encoding that leaf preserves its explicit amount;
+a sibling using the default still contributes according to its physical size.
+[Program encoder and pooled reservation](program_header.py) ·
+[Signature commitment](../../register-script.md#transaction-signatures)
 
 **Upgrade invariant.** For the same serialized transaction already using
 the pool, old and upgraded validators must derive the same limit. All
@@ -235,14 +241,12 @@ using 1,100 against a 1,000-unit allowance could become valid merely
 because an upgrade recognized a sibling and credited 500 more units.
 Existing checks continue to apply. A transaction first entering the pool
 after an upgrade adds its reservation to the block then.
-The pool's initial rules must fix which witness formats carry a declaration
-and how to read it before opcode execution. For example, v1 could recognize
-only the specified RegScript format and always use the physical default
-for every other input. Future types can consume that pool. Reading an
-override later from previously opaque witness data could change the ceiling
-of a mixed transaction under the old rules. If future leaf versions need
-to declare into this pool, their shared outer framing must be recognizable
-from the outset. Opcode assignments still need compatible
+The study reads explicit amounts only from this RegScript directory
+and uses the physical default for all other input types. Future types
+can consume that pool. Reading a new override from previously opaque
+bytes could change the ceiling of a mixed transaction under the old rules.
+Any future format that can set the same reservation must have framing
+recognizable from the outset. Opcode assignments still need compatible
 encodings; the current leaf rejects `SUCCESS` markers in routine definitions.
 [RegScript upgrade rules](../../register-script.md#scan-for-success)
 
@@ -250,13 +254,25 @@ FIPS illustrates when a lower declaration helps. Its 8,220-byte physical
 witness gives the single-input transaction an 8,384-unit default. Under
 the normalized operation tariff the scanner proves a ceiling of 4,791.
 With 5,000 compute units and enough physical weight left in a block, a
-wallet declaring 4,791 can fit a spend the default would exclude. This
-is a packing benefit. Its value to fee-paying users depends on how often
-compute constrains block construction. The figures use the experimental
-normalized tariff. The witness form is a study proposal and final prices
-remain open.
+newly funded leaf with the same body and a 4,791-unit header could fit.
+The published FIPS leaf commits to the default form. The packing benefit
+depends on the final tariff and how often compute constrains block construction.
 [FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 · [Normalized reservations](corpus.json)
+
+The separate `header.so` study executes signed programs with this directory
+reader and the release's existing per-input tariff. Its static scanners
+accept the same header. The accounting helper separately computes the
+proposed transaction reservation, including default-only siblings. These
+checks cover wire format, commitments, and reservation arithmetic. All
+24 original signed fixtures replayed with their original receipts. In the
+signed 2,000-unit test, the raw and 4h witnesses were 419 and 197 bytes;
+both supplied the committed 2,000 units. Changing the amount failed
+authentication against the original output. This prototype leaves block
+enforcement to a future integration. The release's `0xda` parser rejects
+flagged counts. If its existing grammar activates first, deploying the
+header by soft fork requires a new leaf version or another upgrade path.
+[Signed header and 4h checks](check_program_header.py)
 
 ## Reproduce
 
@@ -270,6 +286,13 @@ python3 -B studies/normalized-ops/corpus.py build/normalized-ops/candidate.so
 python3 -B studies/normalized-ops/test_digest_reserve.py build/normalized-ops/candidate.so
 python3 -B studies/normalized-ops/hash_corpus.py build/normalized-ops
 python3 -B studies/normalized-ops/time_hash_scan.py build/normalized-ops/candidate.so
+```
+
+Replay the committed header study with the optional native build.
+
+```sh
+python3 -B studies/normalized-ops/build.py build/normalized-ops --with-program-header
+python3 -B studies/normalized-ops/check_program_header.py build/normalized-ops
 ```
 
 For Stwo, generate the release batch, plain-call and diagnostic proof

@@ -781,6 +781,11 @@ Other block contents reduce the available weight. Annex bytes fund work at
 the same rate as other witness bytes and pay their full weight.
 [Block accounting](validation-dos-audit.md#where-the-register-bound-comes-from)
 
+The pooled-compute study explores an alternative in which a protocol can
+commit an input's compute contribution in the program directory when it
+funds the output. Ordinary scripts use the size-based default with zero
+additional bytes. [Program header study](studies/normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
+
 The named Schnorr prices include dispatch and cost 200 units for
 secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
 5,333 checks, respectively, before shared costs. The explicit-curve price
