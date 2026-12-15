@@ -76,6 +76,17 @@ bool code_layout(const std::array<unsigned, MAX_WIDTH + 1>& count,
     return first == (1U << (MAX_WIDTH + 1));
 }
 
+// Nine-bit lookahead is transmitted low bit first. The table is shared
+// by all decoders and occupies 1 KiB of read-only storage.
+constexpr std::array<uint16_t, 1 << LOOKUP_BITS> reversed_codes()
+{
+    std::array<uint16_t, 1 << LOOKUP_BITS> result{};
+    for (unsigned i = 1; i < result.size(); ++i)
+        result[i] = uint16_t(result[i / 2] / 2 + (i % 2) * 256);
+    return result;
+}
+constexpr auto REVERSED_CODES = reversed_codes();
+
 class Code {
     std::array<uint16_t, 1 << LOOKUP_BITS> quick{};
     std::array<unsigned, MAX_WIDTH + 1> count{};
@@ -87,21 +98,20 @@ public:
         for (size_t i = 0; i < size; ++i) {
             if (widths[i]) ++count[widths[i]];
         }
-        std::array<unsigned, MAX_WIDTH + 1> next{}, offsets{};
-        if (!code_layout(count, next, offsets)) return false;
+        std::array<unsigned, MAX_WIDTH + 1> first{}, offsets{};
+        if (!code_layout(count, first, offsets)) return false;
         for (size_t s = 0; s < size; ++s) {
             unsigned n = widths[s];
-            if (!n) continue;
-            symbols[offsets[n]++] = uint16_t(s);
-            unsigned code = next[n]++;
-            if (n <= LOOKUP_BITS) {
-                unsigned reversed = 0;
-                for (unsigned i = 0; i < n; ++i) {
-                    reversed = (reversed << 1) | (code & 1);
-                    code >>= 1;
-                }
+            if (n) symbols[offsets[n]++] = uint16_t(s);
+        }
+        for (unsigned n = 1; n <= LOOKUP_BITS; ++n) {
+            unsigned start = offsets[n] - count[n];
+            for (unsigned j = 0; j < count[n]; ++j) {
+                unsigned code = first[n] + j;
+                unsigned reversed = REVERSED_CODES[code] >> (LOOKUP_BITS - n);
+                unsigned symbol = symbols[start + j];
                 for (size_t i = reversed; i < quick.size(); i += 1U << n)
-                    quick[i] = uint16_t((s << 4) | n);
+                    quick[i] = uint16_t((symbol << 4) | n);
             }
         }
         return true;
