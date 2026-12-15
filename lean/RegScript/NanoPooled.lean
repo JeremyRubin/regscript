@@ -1,3 +1,4 @@
+import RegScript.NanoReceipt
 import RegScript.NanoArithmetic
 import RegScript.NanoBytes
 import RegScript.CSourceReleasePublic
@@ -58,13 +59,13 @@ private theorem atEntry_eq (decoded : Nat) (ticks : UInt32) :
   · simp [enough, Nat.lt_of_not_ge enough]
 
 private def receipt (initial : Receipt) (s : ReleaseMachine.State) : Receipt :=
-  { spent := add32 initial.spent (sub initial.remaining.toNat s.remaining).toUInt32
+  { spent := ReceiptProgram.spent initial.spent initial.remaining s.remaining
     remaining := s.remaining.toUInt32, dispatches := s.dispatched.toUInt32
     hashCalls := s.hashCalls.toUInt32, hashBlocks := s.hashBlocks.toUInt32 }
 
 private theorem receipt_eq : receipt = ReleaseInterpreter.bodyReceipt := by
   funext initial s
-  simp [receipt, ReleaseInterpreter.bodyReceipt, add32_eq]
+  simp [receipt, ReleaseInterpreter.bodyReceipt, ReceiptProgram.spent_eq]
 
 /-- The public transaction wrapper has already authenticated these items.
 Entry still checks the physical budget before handing the body its balance. -/
