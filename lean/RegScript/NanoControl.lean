@@ -4,7 +4,7 @@ import RegScript.NanoLayout
 import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
-import RegScript.NanoFrame
+import RegScript.NanoCompiledScan
 
 namespace RegScript.NanoBase.Control
 
@@ -15,7 +15,7 @@ def range (d : ReleaseControl.Directory) (definition : Bool) :
   | _, _, _, [], rev => .code rev.reverse
   | 0, _, _, _::_, _ => .invalid
   | fuel+1, offset, depth, header::tail, rev =>
-    match Scanner.frame d definition depth.loops header tail with
+    match CompiledScan.read d definition depth.loops header tail with
     | none => .invalid
     | some (.ordinary .success) => if definition then .invalid else .success
     | some (.special a rest) =>
@@ -54,12 +54,12 @@ theorem range_eq (d : ReleaseControl.Directory) (definition : Bool) (fuel offset
     | nil => rfl
     | cons h tail =>
       cases head : Scanner.frame d definition depth.loops h tail with
-      | none => simp [range, ReleaseControl.scanRange, head]
+      | none => simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head]
       | some f =>
         cases f with
-        | special a rest => simp [range, ReleaseControl.scanRange, head, ih]
+        | special a rest => simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head, ih]
         | ordinary f =>
-          cases f <;> simp [range, ReleaseControl.scanRange, head, ih] <;> repeat' (first | rfl | split)
+          cases f <;> simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head, ih] <;> repeat' (first | rfl | split)
 
 theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
     scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame := by
