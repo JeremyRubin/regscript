@@ -14,7 +14,7 @@ abbrev BodyAgrees (body : ReceiptBody) (host : ReleaseMachine.Host) :=
     body e entry = (ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat).map
       (ReleaseInterpreter.bodyReceipt entry)
 
-private theorem bounded {e : Input} {ticks : UInt32} (h : e.admissible ticks = true) :
+theorem decoded_bounded {e : Input} {ticks : UInt32} (h : e.admissible ticks = true) :
     e.decoded.length ≤ 4000000 := by
   simp [Input.admissible] at h
   exact h.1.1.1.1.1.1.2
@@ -25,7 +25,7 @@ private theorem pooled_service {body : ReceiptBody} {host : ReleaseMachine.Host}
       PooledEntry.pooled e ticks (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host auth finish) := by
   unfold PooledEntry.pooled PooledEntry.verifyInput
   by_cases hg : e.admissible ticks = true
-  · simp only [services,ReleaseInterpreter.bodyServices,funext (fun r => agree e r (bounded hg))]
+  · simp only [services,ReleaseInterpreter.bodyServices,funext (fun r => agree e r (decoded_bounded hg))]
     rfl
   · simp [hg,guard,failure,bind]
 
