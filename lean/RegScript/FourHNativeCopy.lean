@@ -7,9 +7,9 @@ The decoder checks a positive distance at most the initialized length and
 that the entire match fits its admitted output. -/
 namespace RegScript.FourHNative
 
-/-- Import a complete declaration from the same C++ decoder compiled by
-the transport tests. Setting REGSCRIPT_CLANG selects the host Clang. -/
-def cppDeclaration (name file : String) : IO String := do
+/-- Query the same C++ translation unit compiled by the transport tests.
+Setting REGSCRIPT_CLANG selects the host Clang. -/
+def cppAst (mode name file : String) : IO String := do
   let here := System.FilePath.mk file
   let here ← if ← here.pathExists then pure here
     else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.FourHNativeCopy
@@ -18,10 +18,15 @@ def cppDeclaration (name file : String) : IO String := do
   let p ← IO.Process.output {
     cmd := clang
     env := #[("DYLD_LIBRARY_PATH", none), ("DYLD_FALLBACK_LIBRARY_PATH", none)]
-    args := #["-x", "c++", "-std=c++17", "-fsyntax-only", "-Xclang", "-ast-print",
+    args := #["-x", "c++", "-std=c++17", "-fsyntax-only", "-Xclang", mode,
               "-Xclang", "-ast-dump-filter", "-Xclang", name, source.toString] }
   unless p.exitCode == 0 do throw <| IO.userError s!"Clang failed to import {name}: {p.stderr}"
-  let bodies := (("\n" ++ p.stdout).splitOn "\nPrinting ").filterMap fun entry => do
+  return p.stdout
+
+/-- Clang's complete printed declaration, including its body. -/
+def cppDeclaration (name file : String) : IO String := do
+  let output ← cppAst "-ast-print" name file
+  let bodies := (("\n" ++ output).splitOn "\nPrinting ").filterMap fun entry => do
     let heading :: rest := entry.splitOn ":\n" | none
     guard (heading == name || heading == "(anonymous namespace)::" ++ name)
     let body := (String.intercalate ":\n" rest).trimAscii.toString
