@@ -224,6 +224,29 @@ directory machine. The two words may use any pins outside the tape. -/
 def windowBody (n : Nat) (root : Layout (width n) m) (pc len : Fin 32 → Fin m) : Body m :=
   (root.link (body n)).seq (ProgramFrame.windowBody n (root.inside (table n)) pc len)
 
+/-- Expose the installed records and retain every pin outside the tape
+when a bounded window is accepted. Rejection has no outgoing frame. -/
+theorem window_state (bs : Bytes) (d : Directory) (mode : Bool) (root : Layout (width bs.length) m)
+    (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32)) (inside : pc.val+w.val≤bs.length)
+    (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)
+    (apartPc : ∀ i, root.localPin (start i)=none) (apartLen : ∀ i, root.localPin (len i)=none)
+    (loaded : root.get f=input d mode bs) :
+    Option.Rel (fun g early => (root.inside (table bs.length)).get g =
+        checkedFrame bs.length (source d mode bs) mode early ∧ ∀ i, root.localPin i=none → g i=f i)
+      (run (windowBody bs.length root start len) f)
+      (accepted (ProgramTokens.range (source d mode bs) mode w pc w ⟨0,0⟩ [])) := by
+  obtain ⟨clean,ran⟩ := body_eq d mode bs
+  rw [windowBody,run,Layout.link_eq,loaded,ran,Option.map_some,Option.bind_some,
+    ProgramFrame.window_state _ _ _ _ _ (source_fits d mode bs) mode _ _ _ inside
+      (fun i => by simpa [Layout.put,apartPc] using offset i)
+      (fun i => by simpa [Layout.put,apartLen] using extent i) (by simp [table,work,state])]
+  cases accepted (ProgramTokens.range (source d mode bs) mode w pc w ⟨0,0⟩ []) with
+  | none => exact .none
+  | some early =>
+    refine .some ⟨Layout.get_put ..,?_⟩
+    intro i off
+    simp [Layout.put,Layout.inside,off]
+
 theorem window_source (bs : Bytes) (d : Directory) (mode : Bool) (root : Layout (width bs.length) m)
     (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32))
     (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)

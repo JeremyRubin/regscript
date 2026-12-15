@@ -105,6 +105,38 @@ def window (p : Ports n k) (start len : Fin 32 → Fin k) :=
   (body p).seq (RecordTape.windowBody n (tape n k) (fun i => (caller n k).pin (start i)) (fun i => (caller n k).pin (len i)))
 
 
+/-- The caller keeps its input, directory words and receipt through
+the entire record fill and structural scan. -/
+theorem window_state {bs : Bytes} (p : Ports bs.length k) (d : Directory) (mode : Bool)
+    (f : Frame (size bs.length k)) (start len : Fin 32 → Fin k) (pc w : Fin (2^32))
+    (inside : pc.val+w.val≤bs.length)
+    (bytes : ∀ i j, (caller bs.length k).get f (p.program i j)=bs[i.val].toBitVec.getLsbD j.val)
+    (modeEq : (caller bs.length k).get f p.mode=mode) (banks : d.banks.length≤256) (small : d.routines.length<2^32)
+    (bankEq : ∀ i, (caller bs.length k).get f (p.banks i)=d.banks.length.testBit i.val)
+    (countEq : ∀ i, (caller bs.length k).get f (p.routines i)=d.routines.length.testBit i.val)
+    (arena : (PinnedWord.value p.used ((caller bs.length k).get f)).toNat=d.bankBytes)
+    (offset : ∀ i, (caller bs.length k).get f (start i)=pc.val.testBit i.val)
+    (extent : ∀ i, (caller bs.length k).get f (len i)=w.val.testBit i.val) :
+    Option.Rel (fun g early => ((tape bs.length k).inside (RecordTape.table bs.length)).get g =
+        ProgramFrame.checkedFrame bs.length (ProgramTokens.source d mode bs) mode early ∧
+        (caller bs.length k).get g=(caller bs.length k).get f)
+      (run (window p start len) f)
+      (ProgramFrame.accepted (ProgramTokens.range (ProgramTokens.source d mode bs) mode w pc w ⟨0,0⟩ [])) := by
+  obtain ⟨g,ran,loaded,keep⟩ := body_eq p d mode f bytes modeEq banks small bankEq countEq arena
+  rw [window,run,ran,Option.bind_some]
+  have separate (i : Fin k) : (tape bs.length k).localPin ((caller bs.length k).pin i)=none :=
+    getNone _ _ _ (offLeft _ _ ((Product.left k 32).pin i))
+  have result := RecordTape.window_state bs d mode (tape bs.length k)
+    (fun i => (caller bs.length k).pin (start i)) (fun i => (caller bs.length k).pin (len i)) g pc w inside
+    (fun i => (congrFun keep _).trans (offset i)) (fun i => (congrFun keep _).trans (extent i))
+    (fun i => separate (start i)) (fun i => separate (len i)) loaded
+  have weaken {α β : Type} {x : Option α} {y : Option β} {r q : α → β → Prop}
+      (h : Option.Rel r x y) (imp : ∀ v i, r v i → q v i) : Option.Rel q x y := by
+    cases h with | none => exact .none | some h => exact .some (imp _ _ h)
+  apply weaken result
+  intro out early h
+  exact ⟨h.1,(funext fun i => h.2 _ (separate i)).trans keep⟩
+
 theorem window_eq {bs : Bytes} (p : Ports bs.length k) (d : Directory) (mode : Bool)
     (f : Frame (size bs.length k)) (start len : Fin 32 → Fin k) (pc w : Fin (2^32))
     (bytes : ∀ i j, (caller bs.length k).get f (p.program i j)=bs[i.val].toBitVec.getLsbD j.val)

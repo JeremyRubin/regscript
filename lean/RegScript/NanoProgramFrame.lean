@@ -417,6 +417,28 @@ def windowResult (n : Nat) (table : Layout (size n) m) (rd : Reader) (mode : Boo
   | some f => if table.get f (stopPin n) then .success else
     ProgramTokens.range (restore n rd (table.get f)) mode len pc len ⟨0,0⟩ []
 
+def accepted : Parsed → Option Bool
+  | .invalid => none | .success => some true | .code _ => some false
+
+def checkedFrame (n : Nat) (rd : Reader) (mode early : Bool) := state n rd mode early
+
+theorem checked_stop (n : Nat) (rd : Reader) (mode early : Bool) :
+    checkedFrame n rd mode early (stopPin n)=early := by simp [checkedFrame,state,stopPin,status]
+
+/-- A scan can change only the marker bit in the completed geometry
+table. In particular the final main scan keeps every definition entry. -/
+theorem window_state (n : Nat) (table : Layout (size n) m) (start len : Fin 32 → Fin m)
+    (rd : Reader) (safe : ∀ pc w loops, (rd pc w loops).fits w) (mode : Bool) (f : Frame m)
+    (pc w : Fin (2^32)) (inside : pc.val+w.val≤n) (offset : ∀ i, f (start i)=pc.val.testBit i.val)
+    (extent : ∀ i, f (len i)=w.val.testBit i.val) (loaded : table.get f=inputFrame n rd mode) :
+    run (windowBody n table start len) f =
+      (accepted (ProgramTokens.range rd mode w pc w ⟨0,0⟩ [])).map (fun early => table.put f (checkedFrame n rd mode early)) := by
+  rw [windowBody,choose_eq _ _ _ _ _ _ _ _ offset,Nat.mod_eq_of_lt pc.isLt,Nat.zero_add,if_pos (by omega),
+    choose_eq _ _ _ _ _ _ _ _ extent,Nat.mod_eq_of_lt w.isLt,Nat.zero_add,if_pos (by omega),Layout.link_eq,
+    loaded,inputFrame,compile_eq rd safe mode n w pc w ⟨0,0⟩ inside (Nat.zero_le _) (Nat.zero_le _),
+    ←evaluated rd mode w pc w ⟨0,0⟩ []]
+  cases ProgramTokens.range rd mode w pc w ⟨0,0⟩ [] <;> rfl
+
 theorem windowBody_eq (n : Nat) (table : Layout (size n) m) (start len : Fin 32 → Fin m)
     (rd : Reader) (safe : ∀ pc w loops, (rd pc w loops).fits w) (mode : Bool) (f : Frame m)
     (pc w : Fin (2^32)) (offset : ∀ i, f (start i)=pc.val.testBit i.val)
