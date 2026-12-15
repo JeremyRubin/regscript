@@ -47,12 +47,12 @@ private theorem gate_eq (a : BVExpr.Assignment) (annex : Bool) (w : Sizes) (f : 
 private def candidate (f : Fields ByteExpr) :=
   Candidate.receipt (f 1) ((f 2).drop 1) (f 4) (f 5) ((f 6).headD (literal 0))
 
-private def payload (f : Fields ByteExpr) := f 0 ++ f 3 ++ candidate f
+def payload (f : Fields ByteExpr) := f 0 ++ f 3 ++ candidate f
 
 private def header (f : Fields ByteExpr) (c : List ByteExpr) :=
   HeaderFacts.select (byteTag c 1) (HeaderFacts.expression (f 1)) (HeaderFacts.expression (f 5))
 
-private def output (annex : Bool) (w : Sizes) (f : Fields ByteExpr) :
+def output (annex : Bool) (w : Sizes) (f : Fields ByteExpr) :
     BVExpr (1+(37+8*(payload f).length)) :=
   let c := candidate f
   .append (gate annex w f) (.append (header f c) (ByteOutput.pack (f 0 ++ f 3 ++ c)) rfl) rfl
@@ -67,7 +67,7 @@ private def assemble (annex : Bool) (w : Sizes) (ok : Bool) (info : Option Compu
   let c ← Candidate.read (w 1) (w 5) (tail.drop (w 3))
   return ⟨c.program,stream,c.leafHash,if annex then some last else none,physical annex w,hdr.declared⟩
 
-private def read (annex : Bool) (w : Sizes) (bytes : Nat) (v : BitVec (1+(37+8*bytes))) :=
+def read (annex : Bool) (w : Sizes) (bytes : Nat) (v : BitVec (1+(37+8*bytes))) :=
   assemble annex w (v.getLsbD (37+8*bytes)) (HeaderFacts.decode (v.extractLsb' (8*bytes) 37))
     (ByteOutput.read bytes (v.extractLsb' 0 (8*bytes)))
 
@@ -81,13 +81,36 @@ private theorem controls (ok : BitVec 1) (h : BitVec 37) (b : BitVec n) :
   · rw [BitVec.extractLsb'_append_eq_of_add_le (by omega), BitVec.extractLsb'_append_eq_left]
   · rw [BitVec.extractLsb'_append_eq_of_add_le (by omega), BitVec.extractLsb'_append_eq_right]
 
+theorem program_span (annex : Bool) (w : Sizes) (n : Nat) (v : BitVec (1+(37+8*n))) (e : ReleaseHost.Envelope)
+    (ok : read annex w n v = some e) :
+    ∃ len, e.program = ((ByteOutput.read n (v.extractLsb' 0 (8*n))).drop (w 0+w 3+33)).take len := by
+  let data := ByteOutput.read n (v.extractLsb' 0 (8*n))
+  let rest := (data.drop (w 0)).drop (w 3)
+  unfold read assemble at ok
+  cases hb : v.getLsbD (37+8*n) <;> simp only [hb, guard, Bool.false_eq_true, if_false, if_true,
+    bind, failure, Option.bind_none] at ok
+  · contradiction
+  cases hh : HeaderFacts.decode (v.extractLsb' (8*n) 37) <;> simp only [hh, Option.bind_some, Option.bind_none] at ok
+  · contradiction
+  cases hc : Candidate.read (w 1) (w 5) rest with
+  | none =>
+    change Option.bind (Candidate.read (w 1) (w 5) rest) _ = _ at ok
+    simp [hc] at ok
+  | some c =>
+    change Option.bind (Candidate.read (w 1) (w 5) rest) _ = _ at ok
+    rw [hc, Option.bind_some] at ok
+    cases ok
+    obtain ⟨len,h⟩ := Candidate.program_span (w 1) (w 5) rest c hc
+    refine ⟨len,?_⟩
+    simpa [rest, data, List.drop_drop, Nat.add_assoc] using h
+
 def spec (annex : Bool) (w : Sizes) (vs : Fields UInt8) : Option ReleaseHost.Envelope := do
   guard (framing annex w (vs 2) (vs 3))
   let c ← Candidate.spec (vs 1) ((vs 2).drop 1) (vs 4) (if (vs 6).headD 0 = 1 then some (vs 5) else none)
   let (hdr,_) ← Compute.readHeader (c.program.map UInt8.toFin)
   return ⟨c.program,vs 0,c.leafHash,if annex then some (vs 3) else none,physical annex w,hdr.declared⟩
 
-private theorem output_eq (annex : Bool) (vs : Fields UInt8) :
+theorem output_eq (annex : Bool) (vs : Fields UInt8) :
     let w := fun i => (vs i).length
     let f := InputFields.field w
     let a := assignment (InputFields.bytes vs)

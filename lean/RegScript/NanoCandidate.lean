@@ -54,6 +54,21 @@ def read (rawSize extraSize : Nat) (output : Bytes) : Option Selected := do
   let len ← if tag = 1 then some rawSize else if tag = 2 then some extraSize else none
   return ⟨(data.drop 32).take len, data.take 32⟩
 
+theorem program_span (n k : Nat) (receipt : Bytes) (c : Selected) (ok : read n k receipt = some c) :
+    ∃ len, c.program = (receipt.drop 33).take len := by
+  cases receipt with
+  | nil => simp [read] at ok
+  | cons tag data =>
+    unfold read at ok
+    by_cases raw : tag = 1
+    · simp [raw] at ok
+      subst c
+      exact ⟨n,rfl⟩
+    · by_cases extra : tag = 2
+      · simp [extra] at ok
+        subst c; exact ⟨k,rfl⟩
+      · simp [raw,extra] at ok
+
 def spec (item path script : Bytes) (decoded : Option Bytes) : Option Selected :=
   if committed item path script then some ⟨item,tapLeaf item⟩ else do
     let extra ← decoded
