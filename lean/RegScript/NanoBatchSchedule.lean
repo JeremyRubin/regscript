@@ -1,4 +1,5 @@
 import RegScript.NanoScheduleGrammar
+import RegScript.NanoWiring
 import RegScript.NanoProduct
 
 namespace RegScript.NanoBase.BatchSchedule
@@ -11,7 +12,7 @@ arity, and a token in the current output row. Unvisited rows stay empty. -/
 private abbrev inputWidth (a n : Nat) := ((a+1)*8 + (n+1)*8) + 8
 private abbrev controlWidth (n : Nat) := (n+1)+8
 private abbrev outputWidth (n : Nat) := controlWidth n + n*8
-private abbrev width (a n : Nat) := inputWidth a n + outputWidth n
+abbrev width (a n : Nat) := inputWidth a n + outputWidth n
 
 private def table (bs : Bytes) : Frame ((bs.length+1)*8) :=
   pack (fun r i => (bs[r.val]?.getD 0).toBitVec.getLsbD i.val)
@@ -145,6 +146,40 @@ private def initial (n : Nat) : State n := ⟨0,0,fun _ => 0⟩
 
 def inputFrame (as bs : Bytes) (count : UInt8) := encode as bs count (initial bs.length)
 
+private def pair (a : Fin l → Source frame) (b : Fin r → Source frame) : Fin (l+r) → Source frame := fun i =>
+  if h : i.val<l then a ⟨i.val,h⟩ else b ⟨i.val-l,by have := i.isLt; omega⟩
+
+private theorem pair_read (a : Fin l → Source frame) (b : Fin r → Source frame) (f : Frame frame) :
+    (fun i => (pair a b i).read f) = Product.pack (fun i => (a i).read f) (fun i => (b i).read f) := by
+  funext i
+  by_cases h : i.val<l <;> simp [pair,Product.pack,h]
+
+private def lanes (k : Nat) (p : UlebSelect.BytePins frame) : Fin ((k+1)*8) → Source frame := fun i =>
+  if i.val/8<k then .pin (p (i.val/8) ⟨i.val%8,by omega⟩) else .literal false
+
+private theorem lanes_read (bs : Bytes) (p : UlebSelect.BytePins frame) (f : Frame frame)
+    (enc : UlebSelect.Encoded p f bs) : (fun i => (lanes bs.length p i).read f) = table bs := by
+  funext i
+  by_cases h : i.val/8<bs.length
+  · simp only [lanes,h,if_true,Source.read,table,pack,List.getElem?_eq_getElem h,Option.getD_some]
+    exact enc _ h _
+  · simp [lanes,h,Source.read,table,pack]
+
+/-- The arity table and payload remain on the raw program lanes. All
+other initial registers are static for the selected cursor count and
+extent, including zero padding on both byte tables. -/
+def sources (a n : Nat) (arities payload : UlebSelect.BytePins frame) (count : UInt8) :
+    Fin (width a n) → Source frame :=
+  pair (pair (pair (lanes a arities) (lanes n payload)) (fun i => .literal (count.toBitVec.getLsbD i.val)))
+    (fun i => .literal (Product.pack (control n 0 0) (markBits (fun _ : Fin n => 0)) i))
+
+theorem sources_eq (as bs : Bytes) (arities payload : UlebSelect.BytePins frame) (count : UInt8) (f : Frame frame)
+    (ar : UlebSelect.Encoded arities f as) (bytes : UlebSelect.Encoded payload f bs) :
+    (fun i => (sources as.length bs.length arities payload count i).read f) = inputFrame as bs count := by
+  unfold sources
+  rw [pair_read,pair_read,pair_read,lanes_read _ _ _ ar,lanes_read _ _ _ bytes]
+  rfl
+
 private def accepted (as bs : Bytes) (count : UInt8) := do
   let s ← walk as bs count (List.finRange bs.length) (initial bs.length)
   guard (bs.length=s.pos ∧ s.left.toNat=0)
@@ -274,7 +309,7 @@ private theorem markAt_eq (s : Fin n → UInt8) : markAt (markBits s) = s := by
   change view (pack _) r (⟨i,hi⟩ : Fin 8) = _
   rw [view_pack]
 
-private def output (a : Nat) (bs : Bytes) (f : Frame (width a bs.length)) : List Call :=
+def output (a : Nat) (bs : Bytes) (f : Frame (width a bs.length)) : List Call :=
   let out := (Product.right (inputWidth a bs.length) _).get f
   let marks := markAt ((Product.right (controlWidth bs.length) _).get out)
   (assemble bs marks (List.finRange bs.length)).2

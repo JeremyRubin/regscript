@@ -1,5 +1,6 @@
 import RegScript.NanoProduct
 import RegScript.NanoCompile
+import RegScript.NanoUlebSelect
 import RegScript.ReleaseBatch
 
 namespace RegScript.NanoBase.BatchPolicy
@@ -130,6 +131,50 @@ theorem body_eq (as ids : Bytes) (banks free : Nat) :
       simp only [Bool.false_eq_true,if_false,Option.bind_none,Bool.false_and,Bool.true_and,if_true,
         Option.bind_some,steps_eq _ _ f B,allFin ids (fun b => decide (b.toNat<banks))]
   · simp [enough,allowed]
+
+/-- Validate the arity and bank spans in place on a caller's original
+byte lanes. The two directory limits are ordinary little-endian words. -/
+def checkAt (a m : Nat) (arities ids : UlebSelect.BytePins n) (banks free : Fin 32 → Fin n) : Body n :=
+  if 2^32≤4*m then .reject else
+  .seq (ge free (4*m) 32 (by decide))
+    (.seq (steps (fun i : Fin a => select (byteBits (arities i.val)) 0 fun ar =>
+      if ar≤15 then .skip else .reject) (List.finRange a))
+      (steps (fun i : Fin m => select (byteBits (ids i.val)) 0 fun id =>
+        ge banks (id+1) 32 (by decide)) (List.finRange m)))
+
+theorem checkAt_eq (as is : Bytes) (arities ids : UlebSelect.BytePins n) (bankPins freePins : Fin 32 → Fin n)
+    (banks free : Fin (2^32)) (f : Frame n) (ar : UlebSelect.Encoded arities f as)
+    (idBits : UlebSelect.Encoded ids f is) (bankBits : ∀ i, f (bankPins i)=banks.val.testBit i.val)
+    (freeBits : ∀ i, f (freePins i)=free.val.testBit i.val) :
+    run (checkAt as.length is.length arities ids bankPins freePins) f =
+      if allowed as is banks free then some f else none := by
+  let chkA (i : Fin as.length) : Body n := select (byteBits (arities i.val)) 0 fun v =>
+    if v≤15 then .skip else .reject
+  let chkB (i : Fin is.length) : Body n := select (byteBits (ids i.val)) 0 fun v =>
+    ge bankPins (v+1) 32 (by decide)
+  have A (i : Fin as.length) : run (chkA i) f = if decide ((as.get i).toNat≤15) then some f else none := by
+    dsimp only [chkA]
+    rw [select_byte _ _ _ (ar i.val i.isLt)]
+    split <;> simp_all [run]
+  have B (i : Fin is.length) : run (chkB i) f = if decide ((is.get i).toNat<banks.val) then some f else none := by
+    dsimp only [chkB]
+    rw [select_byte _ _ _ (idBits i.val i.isLt),ge_eq _ _ _ _ _ _ bankBits,
+      Nat.mod_eq_of_lt banks.isLt,Nat.mod_eq_of_lt (by have := is[i.val].toNat_lt; omega : is[i.val].toNat+1<2^32)]
+    simp only [decide_eq_true_eq]; rfl
+  by_cases out : 2^32≤4*is.length
+  · have tooLarge : ¬4*is.length≤free.val := by have := free.isLt; omega
+    simp [checkAt,out,allowed,tooLarge,run]
+  · simp only [checkAt,out,if_false,run,ge_eq _ _ _ _ _ _ freeBits,Nat.mod_eq_of_lt free.isLt,
+      Nat.mod_eq_of_lt (Nat.lt_of_not_ge out)]
+    change ((if 4*is.length≤free.val then some f else none).bind (fun g =>
+      (run (steps chkA (List.finRange as.length)) g).bind (run (steps chkB (List.finRange is.length))))) = _
+    by_cases room : 4*is.length≤free.val
+    · simp only [room,if_true,Option.bind_some,steps_eq _ _ f A,allFin as (fun b => decide (b.toNat≤15)),
+        allowed,decide_true,Bool.true_and]
+      cases h : as.all (fun b => decide (b.toNat≤15)) <;>
+        simp only [Bool.false_eq_true,if_false,Option.bind_none,Bool.false_and,Bool.true_and,if_true,Option.bind_some,
+          steps_eq _ _ f B,allFin is (fun b => decide (b.toNat<banks.val))]
+    · simp [room,allowed]
 
 def check (as ids : Bytes) (banks free : Nat) : Bool :=
   (run (body as.length ids.length) (inputFrame as ids banks free)).isSome
