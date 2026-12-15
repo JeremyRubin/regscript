@@ -1,5 +1,4 @@
-import RegScript.FourHNativeCopy
-import RegScript.FourHWire
+import RegScript.FourHNativeBits
 
 set_option linter.unusedSimpArgs false
 
@@ -38,6 +37,10 @@ private def base (s : Nat) := if s = nativeRuns.long then nativeRuns.longBase el
 private def extraWidth (s : Nat) :=
   if s = nativeRuns.previous then nativeRuns.prevBits else if s = nativeRuns.zeros then nativeRuns.zeroBits else nativeRuns.longBits
 
+private theorem extraWidth_small (s : Nat) : extraWidth s ≤ 25 := by
+  unfold extraWidth
+  split <;> first | decide | split <;> decide
+
 private def priorWidth (w : Array Nat) (s : Nat) :=
   if s = nativeRuns.previous then w.back? else some 0
 
@@ -45,7 +48,7 @@ private def nextWidths (read : Read Nat) (w : Array Nat) : Read (Array Nat) := d
   let s ← read
   if s < nativeRuns.previous then return w.push s
   let prior ← liftM (m := Option) (priorWidth w s)
-  let n := base s + (← FourHWire.bits (extraWidth s))
+  let n := base s + (← field (extraWidth s))
   guard (¬n > 437-w.size)
   return w ++ Array.replicate n prior
 
@@ -53,8 +56,9 @@ private theorem step_eq (headerCode : Code) (w : Array Nat) (within : w.size ≤
     nextWidths (FourHWire.symbol headerCode) w = FourHWire.widthStep headerCode w := by
   have room (n : Nat) : (¬ n > 437-w.size) = (w.size+n ≤ 437) := propext (by omega)
   unfold nextWidths FourHWire.widthStep
-  simp only [priorWidth, base, extraWidth, nativeRuns, runs, room]
   congr 1; funext s
+  rw [field_eq (extraWidth_small s)]
+  simp only [priorWidth, base, extraWidth, nativeRuns, runs, room]
   by_cases prev : s = 16 <;> simp [prev] <;> rfl
 
 private theorem step_size (read : Read Nat) (w v : Array Nat) (c c' : Cursor) (room : w.size < 437)
@@ -80,7 +84,7 @@ private theorem step_size (read : Read Nat) (w v : Array Nat) (c c' : Cursor) (r
       | some wc =>
         obtain ⟨p,c2⟩ := wc
         simp only [hw, Option.bind_some] at got
-        cases hb : FourHWire.bits (extraWidth s) c2 with
+        cases hb : field (extraWidth s) c2 with
         | none => simp [hb] at got
         | some ec =>
           obtain ⟨e,c3⟩ := ec
