@@ -1,3 +1,4 @@
+import RegScript.Sha256Frame
 import RegScript.Sha256Core
 import RegScript.Model
 
@@ -116,6 +117,30 @@ def sha1 := sha1With nativeWords
 
 @[macro_inline] def sha256With (ops : RoundWords) : Bytes → Bytes :=
   sha256WithBlock (fun s w => Sha256Core.block (blockWords ops) s w.toArray)
+
+/-- The canonical driver agrees with the padded block stream used to
+compile arbitrary fixed-length messages into Boolean circuits. -/
+theorem sha256WithBlock_as_plan
+    (compress : Sha256Core.State UInt32 → Vector UInt32 16 → Sha256Core.State UInt32)
+    (input : Bytes) :
+    sha256WithBlock compress input =
+      Sha256Frame.digestBytes (Sha256Frame.process id Sha256Frame.bigWord compress Sha256Frame.initial input) := by
+  have load (bytes : Array UInt8) (b : Nat) :
+      (⟨words false bytes (64*b), by simp [words]⟩ : Vector UInt32 16) =
+        Sha256Frame.blockWords 0 Sha256Frame.bigWord bytes b := by
+    apply Vector.ext
+    intro j hj
+    simp only [Vector.getElem_mk, words_eq_readWords, readWords, Array.getElem_map, List.getElem_toArray,
+      List.getElem_range, readWord, Bool.false_eq_true, if_false, Sha256Frame.blockWords,
+      Vector.getElem_ofFn, Sha256Frame.bigWord, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
+    rfl
+  have pad : padded false input = (input ++ (Sha256Frame.suffix input.length).map id).toArray := by
+    simp [padded, Sha256Frame.suffix, serialize, List.append_assoc]
+  unfold sha256WithBlock compressAll Sha256Frame.process
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, Nat.sub_zero,
+    Nat.add_one_sub_one, Nat.div_one, List.forIn_pure_yield_eq_foldl,
+    ← List.range_eq_range', load, pad]
+  rfl
 
 def sha256 := sha256With nativeWords
 
