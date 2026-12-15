@@ -1,3 +1,4 @@
+import RegScript.CSourceBaseRoute
 import RegScript.CSourceHashAlgorithms
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
@@ -5,27 +6,6 @@ import RegScript.CSourceDigest
 
 namespace RegScript.CSource.HashExec
 open VM MixedExec
-
-inductive Handler where | vector | path | chain
-  deriving DecidableEq
-
-private def handlerName : Handler → String
-  | .vector => "hash_vector" | .path => "path" | .chain => "chain"
-
-private def switchLines (t : List (String × Nat × Handler)) := [
-  "_Bool rs_hash_op(Machine *m, Reader *r, unsigned int op, unsigned int dst) {",
-  "    switch (op) {"] ++ t.flatMap (fun (name,_,h) => ["      case " ++ name ++ ":",
-    "        return " ++ handlerName h ++ "(m, r, dst);"]) ++ ["      default:", "        return 0;", "    }", "}"]
-
-private def dispatch : {t : List (String × Nat × Handler) // (cHandlerLines! "hash.c" "rs_hash_op") = switchLines t} :=
-  ⟨[("OP_HASH", cEnumValue! "OP_HASH", .vector), ("OP_PATH", cEnumValue! "OP_PATH", .path),
-    ("OP_CHAIN", cEnumValue! "OP_CHAIN", .chain)], by decide +kernel⟩
-
-def route (op : Nat) := (dispatch.val.find? fun entry => entry.2.1 == op).map fun entry => entry.2.2
-
-theorem route_eq (op : Fin 16) : route op = match op.val with
-    | 1 => some .vector | 7 => some .path | 14 => some .chain | _ => none := by
-  revert op; decide +kernel
 
 private def totalLines (init : Nat) := [
   "static size_t total_length(const RsSpan *parts, size_t count) {", "    size_t n = " ++ toString init ++ ";",
