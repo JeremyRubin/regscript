@@ -209,26 +209,27 @@ The listed program has SHA256 digest
 `652e344fbd552836a4a0afc49c845264abbbedf93f6cf9e7eb7aeb8bb51f5286`
 and TapLeaf hash
 `3eb28f188d1be0a0572bc93eddcc57c5bfe94926568e0d014fc77a655777d131`.
-The 8,220-byte depth-one witness supplies 33,536 work units without an
-annex. Each WOTS+ chain has an 82-byte invariant prefix. A nonempty
-chain pays once for the first full SHA-256 block of its prefix and
-once per round for the remaining compression. For `R` rounds across
-`A` nonempty chains, the verifier costs `3,869 + R + A` units.
+The 8,220-byte depth-one witness contributes 8,384 CU, or 33,536 ticks,
+without an annex. Each WOTS+ chain hashes a 102-byte preimage and has
+five prefix segments. For `R` rounds in total, verification costs
+`3,894 + 2R + G` ticks, where `G` sums
+`ceil(5 × max(r − 1, 0) / 8)` over the individual chain lengths `r`.
 For one WOTS+ signature, let `C` be the sum of the 32 message
 digits' remaining rounds. Its three checksum digits encode `C` in
 base 16 and require another `45 − digit_sum(C)` rounds. For
 `0 ≤ C ≤ 480`, the total `C + 45 − digit_sum(C)` reaches 510 at
 `C = 480` (`0x1e0`). The seven layers therefore use at most 3,570
-rounds across 245 chains. Verification costs at most 7,684 units,
-leaving at least 25,852 units in the witness budget.
+rounds across 245 chains. Each chain has at most 15 rounds and adds at most
+nine ticks to `G`. This bounds verification by 13,239 ticks and leaves
+at least 20,297 ticks from the default contribution.
 [Register work accounting](register-script.md#work-accounting)
 
-| Signed example | Rounds | Nonempty chains | Work units | Annex payload | Serialized witness |
+| Signed example | Rounds | Nonempty chains | Executed ticks | Annex payload | Serialized witness |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| With annex | 1,845 | 230 | 5,944 | 6,689 B | 14,912 B |
-| Without annex | 1,860 | 230 | 5,959 | 0 B | 8,220 B |
+| With annex | 1,845 | 230 | 8,688 | 6,689 B | 14,912 B |
+| Without annex | 1,860 | 230 | 8,731 | 0 B | 8,220 B |
 
-Both signatures use the listed key. The unpadded spend leaves 27,577 units in its budget.
+Both signatures use the listed key. The unpadded spend leaves 24,805 ticks in its budget.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Test transaction](demo/fips205_spend.py) · [Compiler](demo/register_fips205.py) ·
 [Spend tests](demo/test_register_stack.py)

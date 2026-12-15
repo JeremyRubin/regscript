@@ -1,6 +1,6 @@
 # Winternitz parameter comparisons in Register Script
 
-The current one-time draft uses 26 radix-32 chains and digit sum 543. Its depth-one witness is **584 bytes**, including a 97-byte program. Profile `0x0e` reaches **520 bytes** with 22 radix-64 chains, 245 verification steps and about 789 million expected signing trials. The 27-chain zero-suffix verifier uses 586 witness bytes. Each profile stores its fixed 16-byte chain endpoints in one bank and adds four directory bytes to its instruction body. [One-time draft](one-time-wots.md) · [Radix-64 vector](demo/vectors/deque/wots-0e.json) · [27-chain vector](demo/vectors/deque/wots-27.json)
+The current one-time draft uses 26 radix-32 chains and digit sum 543. Its depth-one witness is **584 bytes**, including a 97-byte program. Profile `0x0e` reaches **520 bytes** with 22 radix-64 chains, 245 verification steps and about 789 million expected signing trials. The 27-chain zero-suffix verifier uses 586 witness bytes. Each profile stores its fixed 16-byte chain endpoints in one bank. The 0x08 profile commits 695 CU in a two-byte contribution field. [One-time draft](one-time-wots.md) · [Radix-64 vector](demo/vectors/deque/wots-0e.json) · [27-chain vector](demo/vectors/deque/wots-27.json)
 
 Run `python3 demo/compact_wots.py` for the current draft profile. The remaining current comparisons replay with:
 
@@ -8,17 +8,17 @@ Run `python3 demo/compact_wots.py` for the current draft profile. The remaining 
 python3 demo/deque_signatures.py wots-04 wots-05 wots-08 wots-0c wots-0e wots-27 wots-28 wots-29
 ```
 
-| Proposed leaf | Program B | Depth-one witness B, no annex | Work | Signed vector |
+| Proposed leaf | Program B | Depth-one witness B, no annex | Executed ticks | Signed vector |
 | --- | ---: | ---: | ---: | --- |
-| Profile `0x04` | 97 | 680 | 634 | [Vector](demo/vectors/deque/wots-04.json) |
-| Profile `0x05` | 97 | 584 | 636 | [Vector](demo/vectors/deque/wots-05.json) |
-| Profile `0x08` | 92 | 419 | 2,249 | [Vector](demo/vectors/deque/wots-08.json) |
-| Profile `0x0c` | 97 | 680 | 539 | [Vector](demo/vectors/deque/wots-0c.json) |
-| Profile `0x0d` | 97 | 584 | 593 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
-| Profile `0x0e` | 97 | 520 | 534 | [Vector](demo/vectors/deque/wots-0e.json) |
-| 27 chains | 83 | 586 | 471 | [Vector](demo/vectors/deque/wots-27.json) |
-| 28 chains | 83 | 602 | 482 | [Vector](demo/vectors/deque/wots-28.json) |
-| 29 chains | 89 | 624 | 494 | [Vector](demo/vectors/deque/wots-29.json) |
+| Profile `0x04` | 97 | 680 | 714 | [Vector](demo/vectors/deque/wots-04.json) |
+| Profile `0x05` | 97 | 584 | 730 | [Vector](demo/vectors/deque/wots-05.json) |
+| Profile `0x08` | 94 | 421 | 2,774 | [Vector](demo/vectors/deque/wots-08.json) |
+| Profile `0x0c` | 97 | 680 | 591 | [Vector](demo/vectors/deque/wots-0c.json) |
+| Profile `0x0d` | 97 | 584 | 674 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
+| Profile `0x0e` | 97 | 520 | 609 | [Vector](demo/vectors/deque/wots-0e.json) |
+| 27 chains | 83 | 586 | 519 | [Vector](demo/vectors/deque/wots-27.json) |
+| 28 chains | 83 | 602 | 530 | [Vector](demo/vectors/deque/wots-28.json) |
+| 29 chains | 89 | 624 | 544 | [Vector](demo/vectors/deque/wots-29.json) |
 
 The comparative study below retains its flat-leaf byte listings, signed spends and original pricing assumptions. The historical 516-byte and 582-byte results use that encoding. [Archived signed comparisons](demo/vectors/compact_wots_spends.json)
 

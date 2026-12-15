@@ -160,13 +160,13 @@ The control block for either leaf discloses its sibling's hash, so the
 33-byte proof already included in each measurement covers both choices.
 [Signed spend vectors](demo/vectors/p2mr_hybrid_deque_spend.json)
 
-| Path | Script bytes | Signature bytes | Witness bytes, no annex | Work units in vector | Work units available |
+| Path | Script bytes | Signature bytes | Witness bytes, no annex | Executed ticks | Available ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compact one-time Winternitz | 97 | 432 | 584 | 593 | 2,992 |
-| Pure SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 5,989 | 33,536 |
+| Compact one-time Winternitz | 97 | 432 | 584 | 674 | 2,992 |
+| Pure SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 8,803 | 33,536 |
 
-The 8,220-byte FIPS witness supplies 33,536 units without an annex,
-covering the 7,684-unit upper bound. The recorded FIPS signature takes
+The 8,220-byte FIPS witness supplies 33,536 ticks without an annex,
+covering the 13,239-tick upper bound. The recorded FIPS signature takes
 1,890 rounds across 230 nonempty chains. Every valid one-time signature
 takes `26 × 31 − 543 = 263` verification rounds.
 [One-time verifier](one-time-wots.md) · [Hybrid spend tests](demo/test_p2mr_hybrid_signatures.py)
