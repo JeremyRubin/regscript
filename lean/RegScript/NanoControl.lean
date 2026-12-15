@@ -1,5 +1,6 @@
 import RegScript.ReleaseInterpreter
 import RegScript.NanoBytes
+import RegScript.NanoLayout
 import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
@@ -66,11 +67,11 @@ theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes
 
 private def routine (d : ReleaseControl.Directory) (body : Bytes) : Option Routine := do
   let .code code := scan d true body | none
-  return ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
+  return ⟨code, Layout.peaks ⟨0,0⟩ ⟨0,0⟩ code⟩
 
 private theorem routine_eq (d : ReleaseControl.Directory) : routine d = routineUsing Scanner.frame d := by
   funext body
-  simp only [routine, routineUsing, scan_eq]
+  simp only [routine, routineUsing, scan_eq, Layout.peaks_eq]
   cases ReleaseControl.scan d true body Scanner.frame <;> rfl
 
 private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
@@ -164,8 +165,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   | .invalid => none
   | .success => some start
   | .code main =>
-    let code := ReleaseControl.layoutCode main
-    let siteAt := fun ords pc => (VM.ExecFrame.mk code d.main.length ords).siteAt pc
+    let siteAt := Layout.siteAt main
     let e := services {host with mainSize := d.main.length, siteAt}
     let result ← walk e (invokeRoutine e defs) [] 0 start main
     guard result.stream.isEmpty
@@ -179,6 +179,12 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
   apply congrArg _
   funext pair
   obtain ⟨d,cost⟩ := pair
-  cases ReleaseControl.scan d false d.main Scanner.frame <;> rfl
+  cases ReleaseControl.scan d false d.main Scanner.frame with
+  | invalid | success => rfl
+  | code main =>
+    have sites : Layout.siteAt main = fun ords pc =>
+        (VM.ExecFrame.mk (layoutCode main) d.main.length ords).siteAt pc :=
+      funext fun _ => funext fun _ => Layout.siteAt_eq _ _ _ _
+    simp only [sites]
 
 end RegScript.NanoBase.Control
