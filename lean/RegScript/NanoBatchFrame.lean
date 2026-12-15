@@ -15,7 +15,7 @@ structure Fields where
   countWidth : Nat
 deriving DecidableEq, Repr
 
-private def plan (routines : Nat) (bs : Bytes) : Option Fields := do
+def plan (routines : Nat) (bs : Bytes) : Option Fields := do
   guard (0<bs.length)
   let (size,w) ← UlebSelect.bounded (bs.drop 1) bs.length
   guard (0<size)
@@ -24,7 +24,7 @@ private def plan (routines : Nat) (bs : Bytes) : Option Fields := do
   guard (1+w+routines+k+c+size ≤ bs.length)
   return ⟨size,w,c,k⟩
 
-private def unpack (routines : Nat) (bs : Bytes) (v : Fields) : Raw × Bytes :=
+def unpack (routines : Nat) (bs : Bytes) (v : Fields) : Raw × Bytes :=
   let tail := bs.drop (1+v.sizeWidth)
   let rest := (tail.drop routines).drop v.countWidth
   let payload := rest.drop v.count
@@ -47,7 +47,7 @@ private def sourceRaw (routines : Nat) (last : UInt8) (bs : Bytes) : Option (Raw
   let (payload,bs) ← span v bs
   return (⟨last.toNat+1,arities,ids,payload⟩,bs)
 
-private theorem source (routines : Nat) (bs : Bytes) :
+theorem source (routines : Nat) (bs : Bytes) :
     (plan routines bs).map (unpack routines bs) = readRaw routines bs := by
   cases bs with
   | nil => rfl
@@ -137,26 +137,33 @@ private theorem counter_eq (routines : Nat) (bs : Bytes) (f : Nat → Body (widt
     simp [List.mem_map,Fin.exists_iff]; omega
   simp only [h]
 
-private def parse (n : Nat) (next : Fields → Body (width n)) : Body (width n) :=
+/-- Family-count selection and raw byte lanes can belong to any caller.
+The continuation receives the selected routine count as well as both
+canonical values and cursor widths. -/
+def parseAt (n : Nat) (pins : UlebSelect.BytePins m)
+    (selectRoutines : (Nat → Body m) → Body m) (next : Nat → Fields → Body m) : Body m :=
   if n=0 then .reject else
-  UlebSelect.compile (fun j => physical n (1+j)) (n-1) (min n (2^32-1)) true (fun size w =>
+  UlebSelect.compile (fun j => pins (1+j)) (n-1) (min n (2^32-1)) true (fun size w =>
     if size=0 then .reject else
-    counter n (fun routines =>
+    selectRoutines (fun routines =>
       let atByte := 1+w+routines
       if atByte>n then .reject else
-      UlebSelect.compile (fun j => physical n (atByte+j)) (n-atByte) (min (min n 255) (2^32-1)) true
-        (fun c k => if atByte+k+c+size ≤ n then next ⟨size,w,c,k⟩ else .reject) 5)
-      (List.finRange (n+1))) 5
+      UlebSelect.compile (fun j => pins (atByte+j)) (n-atByte) (min (min n 255) (2^32-1)) true
+        (fun c k => if atByte+k+c+size ≤ n then next routines ⟨size,w,c,k⟩ else .reject) 5)) 5
 
-private theorem parse_eq (routines : Nat) (bs : Bytes) (next : Fields → Body (width bs.length)) :
-    run (parse bs.length next) (inputFrame routines bs) =
-      (plan routines bs).bind (fun v => run (next v) (inputFrame routines bs)) := by
-  unfold parse plan
+theorem parseAt_eq (routines : Nat) (bs : Bytes) (pins : UlebSelect.BytePins m)
+    (selectRoutines : (Nat → Body m) → Body m) (f : Frame m)
+    (encoding : ∀ off, UlebSelect.Encoded (fun j => pins (off+j)) f (bs.drop off))
+    (selection : ∀ g, run (selectRoutines g) f = if routines≤bs.length then run (g routines) f else none)
+    (next : Nat → Fields → Body m) :
+    run (parseAt bs.length pins selectRoutines next) f =
+      (plan routines bs).bind (fun v => run (next routines v) f) := by
+  unfold parseAt plan
   by_cases empty : bs.length=0
   · simp [empty,run,guard,failure]
   have pos : 0<bs.length := by omega
   simp only [empty,if_false,pos,guard,if_true,pure,bind,Option.bind_some]
-  rw [← List.length_drop, UlebSelect.bounded_eq _ _ _ _ _ (enc routines bs 1)]
+  rw [← List.length_drop, UlebSelect.bounded_eq _ _ _ _ _ (encoding 1)]
   cases sz : UlebSelect.bounded (bs.drop 1) bs.length with
   | none => rfl
   | some p =>
@@ -164,17 +171,25 @@ private theorem parse_eq (routines : Nat) (bs : Bytes) (next : Fields → Body (
     by_cases nonzero : v=0
     · simp [nonzero,run,failure]
     have positive : 0<v := by omega
-    simp only [nonzero,if_false,positive,if_true,Option.bind_some,counter_eq]
+    simp only [nonzero,if_false,positive,if_true,Option.bind_some,selection]
     by_cases enough : 1+w+routines ≤ bs.length
     · simp only [Nat.le_of_lt (show routines<bs.length by omega),if_true,
         show ¬1+w+routines>bs.length by omega,if_false,enough]
-      rw [← List.length_drop, UlebSelect.bounded_eq _ _ _ _ _ (enc routines bs (1+w+routines))]
+      rw [← List.length_drop, UlebSelect.bounded_eq _ _ _ _ _ (encoding (1+w+routines))]
       cases hcursor : UlebSelect.bounded (bs.drop (1+w+routines)) (min bs.length 255) with
       | none => rfl
       | some p =>
         obtain ⟨c,k⟩ := p
         by_cases ok : 1+w+routines+k+c+v ≤ bs.length <;> simp [ok,run,failure]
     · by_cases count : routines≤bs.length <;> simp [count,enough,show 1+w+routines>bs.length by omega,run,failure]
+
+private def parse (n : Nat) (next : Fields → Body (width n)) : Body (width n) :=
+  parseAt n (physical n) (fun g => counter n g (List.finRange (n+1))) (fun _ => next)
+
+private theorem parse_eq (routines : Nat) (bs : Bytes) (next : Fields → Body (width bs.length)) :
+    run (parse bs.length next) (inputFrame routines bs) =
+      (plan routines bs).bind (fun v => run (next v) (inputFrame routines bs)) :=
+  parseAt_eq routines bs _ _ _ (enc routines bs) (counter_eq routines bs) (fun _ => next)
 
 private def Fields.field (v : Fields) : Fin 4 → Nat 
   | 0 => v.size
@@ -208,7 +223,7 @@ private theorem emit_eq (routines : Nat) (bs : Bytes) (v : Fields)
   rw [findVal _ (v.field 0) x,findVal _ (v.field 1) y,findVal _ (v.field 2) z,findVal _ (v.field 3) t]
   rfl
 
-private theorem fits (routines : Nat) (bs : Bytes) (v : Fields) (h : plan routines bs = some v) :
+theorem fits (routines : Nat) (bs : Bytes) (v : Fields) (h : plan routines bs = some v) :
     v.size≤bs.length ∧ v.sizeWidth≤bs.length ∧ v.count≤bs.length ∧ v.countWidth≤bs.length := by
   simp only [plan,bind,guard,Option.bind_eq_some_iff,Prod.exists] at h
   obtain ⟨_,_,s,w,_,_,_,_,_,c,k,_,_,ok,e⟩ := h
