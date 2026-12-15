@@ -59,8 +59,17 @@ theorem indexed_eq (xs : List α) (i : Nat) : indexed xs i = xs[i]? := by
     simp [indexed, ok, fetch_eq, digits_decode _ _ fits]
   · simp [indexed, ok]
 
+private def readPacked (data : Array Bytes) (i : Nat) : Bytes :=
+  (fetch (fun j => data[j]?) (digits (data.size.log2+1) i) 0).getD []
+
+private theorem readPacked_eq (xs : List Bytes) (i : Nat) (ok : i < xs.length) :
+    readPacked xs.toArray i = xs[i] := by
+  have bound := Nat.lt_trans ok Nat.lt_log2_self
+  simp [readPacked, fetch_eq, digits_decode _ _ bound, ok]
+
 def takeRows (n : Nat) (xs : List Bytes) : List Bytes :=
-  List.ofFn fun i : Fin (min n xs.length) => (indexed xs i.val).getD []
+  let data := xs.toArray
+  List.ofFn fun i : Fin (min n xs.length) => readPacked data i.val
 
 theorem takeRows_eq : takeRows = List.take (α := Bytes) := by
   funext n xs
@@ -68,10 +77,11 @@ theorem takeRows_eq : takeRows = List.take (α := Bytes) := by
   · simp [takeRows]
   · intro i h _
     have bound : i < xs.length := by simp [takeRows] at h; omega
-    simp [takeRows, indexed_eq, List.getElem?_eq_getElem bound]
+    simp [takeRows, readPacked_eq _ _ bound]
 
 def dropRows (n : Nat) (xs : List Bytes) : List Bytes :=
-  List.ofFn fun i : Fin (xs.length-n) => (indexed xs (n+i.val)).getD []
+  let data := xs.toArray
+  List.ofFn fun i : Fin (xs.length-n) => readPacked data (n+i.val)
 
 theorem dropRows_eq : dropRows = List.drop (α := Bytes) := by
   funext n xs
@@ -79,7 +89,7 @@ theorem dropRows_eq : dropRows = List.drop (α := Bytes) := by
   · simp [dropRows]
   · intro i h _
     have bound : n+i < xs.length := by simp [dropRows] at h; omega
-    simp [dropRows, indexed_eq, List.getElem?_eq_getElem bound]
+    simp [dropRows, readPacked_eq _ _ bound]
 
 def eraseRow (xs : List Bytes) (i : Nat) := takeRows i xs ++ dropRows (i+1) xs
 
