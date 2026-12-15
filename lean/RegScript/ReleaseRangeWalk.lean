@@ -4,14 +4,11 @@ import RegScript.ScanEquation
 namespace RegScript.ReleaseRange
 open Wire
 
-/-- For the physical scan a special instruction consumes its operand prefix.
-A success marker inside a definition terminates as an invalid definition. -/
+/-- The source header returns a raw marker even in a routine. Its caller
+checks the final status of definition preflight separately. -/
 def physical (dir : ReleaseControl.Directory) (definition : Bool) (loops : Nat) (h : UInt8)
-    (tail : Bytes) : Option Frame := do
-  let f ← ReleaseControl.frame dir definition loops h tail
-  match f with
-  | .ordinary .success => if definition then none else some .success
-  | _ => return f.physical tail
+    (tail : Bytes) : Option Frame :=
+  (ReleaseControl.frame dir definition loops h tail).map (·.physical tail)
 
 theorem partition (dir : ReleaseControl.Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     (tail : Bytes) (f : Frame) (ok : physical dir definition loops h tail = some f) :
@@ -20,13 +17,17 @@ theorem partition (dir : ReleaseControl.Directory) (definition : Bool) (loops : 
   cases p : ReleaseControl.frame dir definition loops h tail with
   | none => simp [p] at ok
   | some fr =>
-    have parts := ReleaseControl.frame_parts _ _ _ _ _ _ p
-    cases fr with
-    | special => simp [p] at ok; subst f; exact parts
-    | ordinary fr =>
-      cases fr <;> simp [p] at ok
-      case success => obtain ⟨_, rfl⟩ := ok; trivial
-      all_goals subst f; exact parts
+    simp [p] at ok
+    subst f
+    exact ReleaseControl.frame_parts _ _ _ _ _ _ p
+
+def observed (definition : Bool) : PreflightResult → PreflightResult
+  | .marker => if definition then .malformed else .marker
+  | r => r
+
+private theorem observe_continue (definition : Bool) (a b : PreflightResult) :
+    observed definition (a.continueWith b) = (observed definition a).continueWith (observed definition b) := by
+  cases definition <;> cases a <;> rfl
 
 section
 variable (dir : ReleaseControl.Directory) (definition : Bool)
@@ -53,7 +54,7 @@ def status : ReleaseControl.Status → PreflightResult
   | .complete => .complete
 
 theorem scanFuel_eq (fuel i d : Nat) (wire : Bytes) :
-    scanFuel dir definition fuel i d wire =
+    observed definition (scanFuel dir definition fuel i d wire) =
       status (ReleaseControl.scanBytes dir definition fuel ⟨d,i⟩ wire) := by
   induction fuel generalizing i d wire with
   | zero => cases wire <;> rfl
@@ -72,14 +73,16 @@ theorem scanFuel_eq (fuel i d : Nat) (wire : Bytes) :
           | success => cases definition <;> rfl
           | op args rest => exact ih _ _ _
           | loop last body rest =>
-            simp only [bind, Option.bind_some, ReleaseControl.Frame.physical, pure, ih]
-            change (if d ≥ 4 then _ else _) = status (if d ≥ 4 then _ else _)
+            simp only [Option.map_some, ReleaseControl.Frame.physical]
+            change observed definition (if d ≥ 4 then _ else _) = status (if d ≥ 4 then _ else _)
             split <;> first | rfl | skip
+            rw [observe_continue, ih, ih]
             cases ReleaseControl.scanBytes dir definition fuel ⟨d+1,i⟩ body <;> rfl
           | branch cond n yes no rest =>
-            simp only [bind, Option.bind_some, ReleaseControl.Frame.physical, pure, ih]
-            change (if i ≥ 32 then _ else _) = status (if i ≥ 32 then _ else _)
+            simp only [Option.map_some, ReleaseControl.Frame.physical]
+            change observed definition (if i ≥ 32 then _ else _) = status (if i ≥ 32 then _ else _)
             split <;> first | rfl | skip
+            rw [observe_continue, observe_continue, ih, ih, ih]
             cases ReleaseControl.scanBytes dir definition fuel ⟨d,i+1⟩ yes <;>
               cases ReleaseControl.scanBytes dir definition fuel ⟨d,i+1⟩ no <;> rfl
 
