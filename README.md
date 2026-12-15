@@ -97,6 +97,7 @@ compression block, including the counter update and digest feedback.
 | --- | --- |
 | [P2MR Register Script](register-script.md) | Instruction encoding, witness reads, failure rules and the per-input work budget shared by the signature applications |
 | [Register Script curve instructions](register-curves.md) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
+| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
 | [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | The exact 197-byte verifier, public-key substitution, Pure signing context and witness |
 | [Certified subtree directory](compact-slh-signatures.md) | A stateless compact signature that uses a public directory enrolled before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | A 26-chain, fixed-sum signature template and the signer's key-retirement rules |
