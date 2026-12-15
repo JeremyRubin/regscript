@@ -104,11 +104,16 @@ def readWidths (headerCode : Code) (fuel : Nat) (widths : Array Nat) : Read (Arr
   | 0 => failure
   | n+1 => readWidths headerCode n (← widthStep headerCode widths)
 
+/-- Fill the meta-width vector in the transmitted permutation order. -/
+def headerWidths (i : Nat) (widths : Array Nat) : Nat → Read (Array Nat)
+  | 0 => pure widths
+  | left+1 => do
+    let width ← bits 3
+    headerWidths (i+1) (widths.set! order[i]! width) left
+
 def tables : Read (Code × Code) := do
   let count := 4 + (← bits 4)
-  let mut widths := Array.replicate 19 0
-  for i in [:count] do
-    widths := widths.set! order[i]! (← bits 3)
+  let widths ← headerWidths 0 (Array.replicate 19 0) count
   let headerCode ← liftM (m := Option) (codeTable widths 7)
   let all ← readWidths headerCode 437 #[]
   let lits ← liftM (m := Option) (codeTable (all.extract 0 400) 15)
