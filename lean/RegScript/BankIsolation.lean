@@ -82,8 +82,9 @@ def Table.view (t : Table) : List ReleaseMachine.Bank := t.banks.map (·.view t.
 
 def Table.valid (t : Table) : Prop :=
   (∀ b ∈ t.banks, (b.ring t.arena).valid b.shape ∧ (b.ring t.arena).sane b.shape) ∧
-  ∀ i j (hi : i < t.banks.length) (hj : j < t.banks.length), i ≠ j →
-    Separate t.banks[i] t.banks[j]
+  (∀ i j (hi : i < t.banks.length) (hj : j < t.banks.length), i ≠ j →
+    Separate t.banks[i] t.banks[j]) ∧
+  ∀ b ∈ t.banks, b.shape.capacity ≤ 520000
 
 def Table.publish (t : Table) (id : Nat) (resident : Resident) (d : Descriptor) : Table :=
   ⟨resident.arena,t.banks.set id {d with first := resident.first, count := resident.count}⟩
@@ -104,7 +105,7 @@ theorem publish_eq (t : Table) (id : Nat) (resident : Resident) (d : Descriptor)
       simp [Table.view, Table.publish, Descriptor.view, Descriptor.ring, Descriptor.resident]
     · simp only [Table.view, Table.publish, List.getElem_map, List.getElem_set, same]
       apply other_view t.arena resident.arena d t.banks[j]
-      · rw [←hd]; exact valid.2 id j hid hj' same
+      · rw [←hd]; exact valid.2.1 id j hid hj' same
       · exact framed
       · exact (valid.1 _ (List.getElem_mem hj')).1
 
@@ -124,25 +125,36 @@ theorem publish_valid (t : Table) (id : Nat) (r : Resident) (d : Descriptor)
     · exact ⟨bounds,sane⟩
     · rename_i distinct
       have old := valid.1 _ (List.getElem_mem jbound)
-      have sep := valid.2 id j hid jbound distinct
+      have sep := valid.2.1 id j hid jbound distinct
       rw [hd] at sep
       have eq := congrArg ReleaseMachine.Bank.values (other_view _ _ _ _ sep framed old.1)
       refine ⟨old.1,fun v hv => old.2 v ?_⟩
       change v ∈ (t.banks[j].view r.arena).values at hv
       rwa [eq] at hv
-  · intro i j hi hj neq
-    have hi' : i < t.banks.length := by simpa [Table.publish] using hi
-    have hj' : j < t.banks.length := by simpa [Table.publish] using hj
-    have sep := valid.2 i j hi' hj' neq
-    simp only [Table.publish,List.getElem_set]
-    by_cases ei : id = i
-    · subst i
-      rw [hd] at sep
-      simpa [neq, Separate, Descriptor.endPos] using sep
-    · by_cases ej : id = j
-      · subst j
+  · constructor
+    · intro i j hi hj neq
+      have hi' : i < t.banks.length := by simpa [Table.publish] using hi
+      have hj' : j < t.banks.length := by simpa [Table.publish] using hj
+      have sep := valid.2.1 i j hi' hj' neq
+      simp only [Table.publish,List.getElem_set]
+      by_cases ei : id = i
+      · subst i
         rw [hd] at sep
-        simpa [ei, Separate, Descriptor.endPos] using sep
-      · simpa [ei,ej] using sep
+        simpa [neq, Separate, Descriptor.endPos] using sep
+      · by_cases ej : id = j
+        · subst j
+          rw [hd] at sep
+          simpa [ei, Separate, Descriptor.endPos] using sep
+        · simpa [ei,ej] using sep
+    · intro b member
+      obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp member
+      have jbound : j < t.banks.length := by simpa [Table.publish] using hj
+      simp only [Table.publish,List.getElem_set]
+      split
+      · change d.shape.capacity ≤ 520000
+        rw [←hd]
+        exact valid.2.2 _ (List.getElem_mem hid)
+      · exact valid.2.2 _ (List.getElem_mem jbound)
+
 
 end RegScript.CSource.DeclaredBanks

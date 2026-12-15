@@ -44,14 +44,29 @@ theorem fresh_valid {program : Bytes} {directory : Directory} {cost : Nat}
     obtain ⟨b,hb,rfl⟩ := List.mem_map.mp hd
     have good := planned plan b hb
     exact ⟨⟨good.2.2.1,Nat.zero_le _,good.2.1⟩,empty_sane _ _ rfl⟩
-  · intro i j hi hj ne
-    have hi' : i < directory.banks.length := by simpa [Table.fresh] using hi
-    have hj' : j < directory.banks.length := by simpa [Table.fresh] using hj
-    simp only [Table.fresh, List.getElem_map]
-    unfold Separate
-    rw [end_pos _ (planned plan _ (List.getElem_mem hi')),end_pos _ (planned plan _ (List.getElem_mem hj'))]
-    rcases Nat.lt_or_gt_of_ne ne with lt | gt
-    · exact Or.inl (sorted i j hi' hj' lt)
-    · exact Or.inr (sorted j i hj' hi' gt)
+  · constructor
+    · intro i j hi hj ne
+      have hi' : i < directory.banks.length := by simpa [Table.fresh] using hi
+      have hj' : j < directory.banks.length := by simpa [Table.fresh] using hj
+      simp only [Table.fresh, List.getElem_map]
+      unfold Separate
+      rw [end_pos _ (planned plan _ (List.getElem_mem hi')),end_pos _ (planned plan _ (List.getElem_mem hj'))]
+      rcases Nat.lt_or_gt_of_ne ne with lt | gt
+      · exact Or.inl (sorted i j hi' hj' lt)
+      · exact Or.inr (sorted j i hj' hi' gt)
+    · intro d hd
+      obtain ⟨b,hb,rfl⟩ := List.mem_map.mp hd
+      have admitted := planned plan b hb
+      have endOk := admitted.2.2.2.2
+      have width := admitted.1
+      have stride : 0 < b.stride := by
+        rw [← admitted.2.2.2.1]
+        simp only [BankStorage.Shape.stride,Bank.shape]
+        omega
+      have bound := Nat.mul_le_mul_right b.capacity stride
+      change b.capacity ≤ 520000
+      unfold Bank.endOffset at endOk
+      omega
+
 
 end RegScript.CSource.DeclaredBanks

@@ -48,7 +48,7 @@ theorem borrow_safe (t : Table) (origin : Pointer) (srcId dstId i dest : Nat) (s
     exact same_bank_safe _ _ _ _ _ _ bound var
   · obtain ⟨si,ss⟩ := List.getElem_of_getElem? sf
     obtain ⟨di,dd⟩ := List.getElem_of_getElem? df
-    have sep := valid.2 srcId dstId si di same
+    have sep := valid.2.1 srcId dstId si di same
     rw [ss,dd] at sep
     exact different_bank_safe _ _ _ _ _ _ sep idxBound within var bound
 
