@@ -76,13 +76,19 @@ jobs:
           sudo apt-get install -y clang elan lld llvm ruby libssl-dev libsecp256k1-dev pkg-config
           gem install --user-install --no-document kramdown -v 2.5.2
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
-      - name: Check current word encoding proofs
+      - name: Check current release proofs
         working-directory: lean
         run: |
           lake build
-          lake env leanchecker --fresh RegScript.WordEncoding
+          lake env leanchecker --fresh RegScript.Release
+          lake build RegScript.SLHSpec RegScript.Schnorr
+          python3 -B check_slh.py
+          python3 -B check_spends.py
+          python3 -B check_four_h.py
       - name: Compare the current native and reference interpreters
-        run: make -C interpreter check-native
+        run: |
+          make -C interpreter check-native
+          python3 -B demo/deque_signatures.py --transport
       - name: Check current curve kernel extraction
         run: |
           python3 -B lean/generate_curve_kernels.py --check

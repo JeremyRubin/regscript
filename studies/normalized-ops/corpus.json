@@ -1,0 +1,390 @@
+{
+  "normalized_cap": 4000000,
+  "reserved_block_overhead_wu": 4000,
+  "fixtures": {
+    "fips": {
+      "observed": {
+        "chain_rounds": 1860,
+        "path_hashes": 245,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 871,
+        "total": 2976
+      },
+      "reserved": 4791,
+      "transaction_weight": 8466,
+      "reserved_percent": 0.11978,
+      "spends_by_ops": 834,
+      "spends_by_weight": 472,
+      "spends_by_both": 472
+    },
+    "compact-slh": {
+      "observed": {
+        "chain_rounds": 1545,
+        "path_hashes": 245,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 756,
+        "total": 2546
+      },
+      "reserved": 4151,
+      "transaction_weight": 8096,
+      "reserved_percent": 0.10378,
+      "spends_by_ops": 963,
+      "spends_by_weight": 493,
+      "spends_by_both": 493
+    },
+    "ring": {
+      "observed": {
+        "chain_rounds": 568,
+        "path_hashes": 47,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 981,
+        "total": 1596
+      },
+      "reserved": 2368,
+      "transaction_weight": 3542,
+      "reserved_percent": 0.0592,
+      "spends_by_ops": 1689,
+      "spends_by_weight": 1128,
+      "spends_by_both": 1128
+    },
+    "shrincs-stateful": {
+      "observed": {
+        "chain_rounds": 240,
+        "path_hashes": 0,
+        "shifted_slots": 5,
+        "batch_arguments": 0,
+        "dispatches": 180,
+        "total": 425
+      },
+      "reserved": 908,
+      "transaction_weight": 1305,
+      "reserved_percent": 0.0227,
+      "spends_by_ops": 4405,
+      "spends_by_weight": 3062,
+      "spends_by_both": 3062
+    },
+    "shrincs-stateless": {
+      "observed": {
+        "chain_rounds": 1245,
+        "path_hashes": 185,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 627,
+        "total": 2057
+      },
+      "reserved": 3437,
+      "transaction_weight": 6429,
+      "reserved_percent": 0.08593,
+      "spends_by_ops": 1163,
+      "spends_by_weight": 621,
+      "spends_by_both": 621
+    },
+    "wct-cold": {
+      "observed": {
+        "chain_rounds": 1815,
+        "path_hashes": 90,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 595,
+        "total": 2500
+      },
+      "reserved": 5491,
+      "transaction_weight": 4628,
+      "reserved_percent": 0.13728,
+      "spends_by_ops": 728,
+      "spends_by_weight": 863,
+      "spends_by_both": 728
+    },
+    "wct-fast": {
+      "observed": {
+        "chain_rounds": 890,
+        "path_hashes": 90,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 474,
+        "total": 1454
+      },
+      "reserved": 2830,
+      "transaction_weight": 4134,
+      "reserved_percent": 0.07075,
+      "spends_by_ops": 1413,
+      "spends_by_weight": 966,
+      "spends_by_both": 966
+    },
+    "wct-radix64": {
+      "observed": {
+        "chain_rounds": 765,
+        "path_hashes": 87,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 286,
+        "total": 1138
+      },
+      "reserved": 3920,
+      "transaction_weight": 3160,
+      "reserved_percent": 0.098,
+      "spends_by_ops": 1020,
+      "spends_by_weight": 1264,
+      "spends_by_both": 1020
+    },
+    "wct": {
+      "observed": {
+        "chain_rounds": 1501,
+        "path_hashes": 87,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 268,
+        "total": 1856
+      },
+      "reserved": 5956,
+      "transaction_weight": 3064,
+      "reserved_percent": 0.1489,
+      "spends_by_ops": 671,
+      "spends_by_weight": 1304,
+      "spends_by_both": 671
+    },
+    "wct5": {
+      "observed": {
+        "chain_rounds": 743,
+        "path_hashes": 87,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 409,
+        "total": 1239
+      },
+      "reserved": 3689,
+      "transaction_weight": 3733,
+      "reserved_percent": 0.09223,
+      "spends_by_ops": 1084,
+      "spends_by_weight": 1070,
+      "spends_by_both": 1070
+    },
+    "wots-04": {
+      "observed": {
+        "chain_rounds": 240,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 107,
+        "total": 347
+      },
+      "reserved": 587,
+      "transaction_weight": 926,
+      "reserved_percent": 0.01468,
+      "spends_by_ops": 6814,
+      "spends_by_weight": 4315,
+      "spends_by_both": 4315
+    },
+    "wots-05": {
+      "observed": {
+        "chain_rounds": 306,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 89,
+        "total": 395
+      },
+      "reserved": 895,
+      "transaction_weight": 830,
+      "reserved_percent": 0.02237,
+      "spends_by_ops": 4469,
+      "spends_by_weight": 4814,
+      "spends_by_both": 4469
+    },
+    "wots-08": {
+      "observed": {
+        "chain_rounds": 2040,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 58,
+        "total": 2098
+      },
+      "reserved": 4138,
+      "transaction_weight": 665,
+      "reserved_percent": 0.10345,
+      "spends_by_ops": 966,
+      "spends_by_weight": 6009,
+      "spends_by_both": 966
+    },
+    "wots-0c": {
+      "observed": {
+        "chain_rounds": 145,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 107,
+        "total": 252
+      },
+      "reserved": 587,
+      "transaction_weight": 926,
+      "reserved_percent": 0.01468,
+      "spends_by_ops": 6814,
+      "spends_by_weight": 4315,
+      "spends_by_both": 4315
+    },
+    "wots-0e": {
+      "observed": {
+        "chain_rounds": 245,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 77,
+        "total": 322
+      },
+      "reserved": 1463,
+      "transaction_weight": 766,
+      "reserved_percent": 0.03658,
+      "spends_by_ops": 2734,
+      "spends_by_weight": 5216,
+      "spends_by_both": 2734
+    },
+    "wots-27": {
+      "observed": {
+        "chain_rounds": 129,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 90,
+        "total": 219
+      },
+      "reserved": 495,
+      "transaction_weight": 832,
+      "reserved_percent": 0.01238,
+      "spends_by_ops": 8080,
+      "spends_by_weight": 4802,
+      "spends_by_both": 4802
+    },
+    "wots-28": {
+      "observed": {
+        "chain_rounds": 132,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 93,
+        "total": 225
+      },
+      "reserved": 513,
+      "transaction_weight": 848,
+      "reserved_percent": 0.01282,
+      "spends_by_ops": 7797,
+      "spends_by_weight": 4712,
+      "spends_by_both": 4712
+    },
+    "wots-29": {
+      "observed": {
+        "chain_rounds": 140,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 97,
+        "total": 237
+      },
+      "reserved": 532,
+      "transaction_weight": 870,
+      "reserved_percent": 0.0133,
+      "spends_by_ops": 7518,
+      "spends_by_weight": 4593,
+      "spends_by_both": 4593
+    },
+    "yukon-fors": {
+      "observed": {
+        "chain_rounds": 1288,
+        "path_hashes": 180,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 357,
+        "total": 1825
+      },
+      "reserved": 6081,
+      "transaction_weight": 4795,
+      "reserved_percent": 0.15202,
+      "spends_by_ops": 657,
+      "spends_by_weight": 833,
+      "spends_by_both": 657
+    },
+    "yukon-graph": {
+      "observed": {
+        "chain_rounds": 1576,
+        "path_hashes": 45,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 1051,
+        "total": 2672
+      },
+      "reserved": 7072,
+      "transaction_weight": 3762,
+      "reserved_percent": 0.1768,
+      "spends_by_ops": 565,
+      "spends_by_weight": 1062,
+      "spends_by_both": 565
+    },
+    "stwo": {
+      "observed": {
+        "chain_rounds": 0,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 70355,
+        "dispatches": 311509,
+        "total": 381864
+      },
+      "reserved": 400588,
+      "transaction_weight": 231152,
+      "reserved_percent": 10.0147,
+      "spends_by_ops": 9,
+      "spends_by_weight": 17,
+      "spends_by_both": 9
+    },
+    "stwo-plain_call": {
+      "observed": {
+        "chain_rounds": 0,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 355805,
+        "total": 355805
+      },
+      "reserved": 374529,
+      "transaction_weight": 244187,
+      "reserved_percent": 9.36322,
+      "spends_by_ops": 10,
+      "spends_by_weight": 16,
+      "spends_by_both": 10
+    },
+    "stwo-batch_diagnostic": {
+      "observed": {
+        "chain_rounds": 0,
+        "path_hashes": 0,
+        "shifted_slots": 0,
+        "batch_arguments": 148117,
+        "dispatches": 460509,
+        "total": 608626
+      },
+      "reserved": 627377,
+      "transaction_weight": 486168,
+      "reserved_percent": 15.68442,
+      "spends_by_ops": 6,
+      "spends_by_weight": 8,
+      "spends_by_both": 6
+    },
+    "finney": {
+      "observed": {
+        "chain_rounds": 0,
+        "path_hashes": 776,
+        "shifted_slots": 0,
+        "batch_arguments": 0,
+        "dispatches": 134154,
+        "total": 134930
+      },
+      "reserved": 135518,
+      "transaction_weight": 46848,
+      "reserved_percent": 3.38795,
+      "spends_by_ops": 29,
+      "spends_by_weight": 85,
+      "spends_by_both": 29
+    }
+  }
+}

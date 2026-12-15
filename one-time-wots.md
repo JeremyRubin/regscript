@@ -123,10 +123,12 @@ control block and optional annex as specified by Register Script.
 | Control block, including its length prefix | 34 |
 | Total without annex | **584** |
 
-The fixed charge is 330 work units under the proposed register tariff.
-Each 36-byte chain-step preimage occupies one padded SHA-256 block.
-Every accepting spend executes `26 × 31 − 543 = 263` steps and consumes
-593 units. The depth-one witness funds `656 + 4 × 584 = 2,992` units.
+Entry and fixed instructions cost 343 ticks. Every accepting spend
+executes `26 × 31 − 543 = 263` single-block rounds. Each two-segment
+chain adds `floor((r + 2) / 4)` ticks for repeated visits at length
+`r`. The total is at most `343 + 263 + floor((263+52)/4) = 684`
+ticks. The signed example uses 674 ticks of its 748-CU default
+contribution (2,992 ticks).
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement

@@ -1,4 +1,4 @@
-"""Measure 4h streams on decoded programs and verify each round trip."""
+"""Measure 4HALF streams on decoded programs and verify each round trip."""
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
@@ -13,7 +13,7 @@ REFERENCE_SHA256 = "cb6e2ec6f1995def2c4d95f42284f8b23986265d290148e84e302fdeb9ce
 
 
 def load_reference(path):
-    """Load the exact reference decoder published with Moik's 4h specification."""
+    """Load the exact reference decoder published with Moik's 4H specification."""
     source = path.read_bytes()
     if sha256(source).hexdigest() != REFERENCE_SHA256:
         raise ValueError(f"{path}: expected published s4h_header.py, SHA-256 {REFERENCE_SHA256}")

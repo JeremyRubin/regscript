@@ -1,39 +1,9 @@
 import RegScript.CSourcePolicyExecInputs
 import RegScript.CSourcePolicyExecScalar
+import RegScript.CSourceValueOperations
 
 namespace RegScript.CSource.PolicyExec
-open VM MixedExec
-
-private def truthLines (sign : Nat) := [
-  "static _Bool truth(RsSpan a) {",
-  "    for (size_t i = 0; i < a.len; ++i) {",
-  s!"        if (a.data[i] && (i + 1 < a.len || a.data[i] != {sign}))",
-  "            return 1;", "    }", "    return 0;", "}"]
-
-private def sign : {n : Nat // cHandlerLines! "policy.c" "truth" = truthLines n} :=
-  ⟨128, by decide +kernel⟩
-
-private def truth : Bytes → Bool
-  | [] => false
-  | x :: xs => (x != 0 && (!xs.isEmpty || x != sign.val.toUInt8)) || truth xs
-
-private theorem truth_snoc (pre : Bytes) (last : UInt8) : truth (pre ++ [last]) =
-    (!pre.all (· == 0) || CPolicyScalar.truthByte last true) := by
-  induction pre with
-  | nil => simp [truth, sign, CPolicyScalar.truthByte]
-  | cons x pre ih =>
-    have nonempty : (pre ++ [last]).isEmpty = false := by cases pre <;> rfl
-    simp [truth, ih, nonempty, Bool.or_assoc, bne]
-
-private theorem truth_eq (v : Bytes) : truth v = scriptTruthy v := by
-  cases rv : v.reverse with
-  | nil =>
-    have eq : v = [] := by simpa using congrArg List.reverse rv
-    subst v
-    rfl
-  | cons b rest =>
-    have eq : v = rest.reverse ++ [b] := by simpa using congrArg List.reverse rv
-    rw [eq, truth_snoc, CPolicyScalar.truth_snoc]
+open VM MixedExec TruthValue
 
 def truthOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8)
     (binary : Bool) :=

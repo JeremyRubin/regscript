@@ -16,7 +16,7 @@ theorem outcome_definition : cFunction! "Outcome" =
 /-- The reader compound literal uses C field order. Both array capacities in
 the live-prefix view below are taken from the production WalkState. -/
 theorem walkState_definition : cFunction! "WalkState" =
-    "struct {\n    Reader reader;\n    Frame frames[36];\n    uint8_t ordinals[4];\n    unsigned int depth;\n    unsigned int loops;\n}" := rfl
+    "struct {\n    Reader reader;\n    Frame frames[36];\n    uint8_t ordinals[4];\n    unsigned int depth;\n    unsigned int loops;\n    _Bool definition;\n}" := rfl
 
 theorem reader_definition : cFunction! "Reader" =
     "struct {\n    RsSpan bytes;\n    size_t pos;\n}" := rfl
@@ -24,14 +24,16 @@ theorem reader_definition : cFunction! "Reader" =
 private structure StartBody where
   position : UInt64
   depthAndLoops : UInt32
+  definition : Bool
 
 private def StartBody.render (b : StartBody) : String :=
   "static inline void start_walk(WalkState *s, RsSpan program) {\n" ++
     "    s->reader = (Reader){program, " ++ toString b.position.toNat ++ "};\n" ++
-    "    s->depth = s->loops = " ++ toString b.depthAndLoops.toNat ++ ";\n}"
+    "    s->depth = s->loops = " ++ toString b.depthAndLoops.toNat ++ ";\n" ++
+    "    s->definition = " ++ (if b.definition then "1" else "0") ++ ";\n}"
 
 private def startBody : { b : StartBody // cFunction! "start_walk" = b.render } :=
-  ⟨⟨0, 0⟩, by decide +kernel⟩
+  ⟨⟨0, 0, false⟩, by decide +kernel⟩
 
 /-- Arrays may contain stale or uninitialized entries at function entry. -/
 structure Scratch where
@@ -44,11 +46,13 @@ structure Local where
   depth : UInt32
   loops : UInt32
   slots : Scratch
+  definition : Bool
 
-/-- The span is supplied by value. Only the reader and the two live counts
-are initialized by the source statements; inactive slots retain their data. -/
+/-- The span is supplied by value. Source initialization clears the two live
+counts and the definition flag. Inactive slots retain their prior data. -/
 def startWalk (wire : Bytes) (slots : Scratch) : Local :=
-  ⟨wire, startBody.val.position, startBody.val.depthAndLoops, startBody.val.depthAndLoops, slots⟩
+  ⟨wire, startBody.val.position, startBody.val.depthAndLoops, startBody.val.depthAndLoops, slots,
+    startBody.val.definition⟩
 
 private def active {n : Nat} (count : UInt32) (slot : Fin n → Option α) : Option (List α) := do
   guard (count.toNat ≤ n)
@@ -63,6 +67,9 @@ def Local.executeView (s : Local) : Option State := do
   let frames ← active s.depth s.slots.frames
   let ordinals ← active s.loops s.slots.ordinals
   return ⟨s.position.toNat, s.program.length, frames.map FrameEnd.FrameWords.view, ordinals.map UInt8.toNat⟩
+
+theorem startWalk_main (wire : Bytes) (slots : Scratch) :
+    (startWalk wire slots).definition = false := rfl
 
 /-- For arbitrary inactive array contents, the actual initializer prepares
 both passes at byte zero over the full original span with no live frames. -/

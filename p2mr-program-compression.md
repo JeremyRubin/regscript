@@ -1,7 +1,7 @@
 ```
   BIP: ?
   Layer: Consensus (soft fork)
-  Title: Hash-Committed Program Compression for P2MR
+  Title: 4HALF Compression for Hash-Committed P2MR Programs
   Authors: Jeremy Rubin <j@rubin.io>
   Status: Draft
   Type: Specification
@@ -13,19 +13,24 @@
 ## Abstract
 
 This proposal allows Pay-to-Merkle-Root (P2MR) spends to carry leaf
-programs as raw bytes or in independently decodable LZ4 frames.
+programs as raw bytes or as one **4HALF Compression** stream. 4HALF
+is this proposal’s name for Julian Moik’s **4H** wire format, published
+as *stage 4h*. Read the name as “For Hal Finney” or “four halves.”
+Four successive halvings leave `(1/2)^4 = 1/16` of the original size.
+Depending on the program, a 4HALF stream can be smaller or larger
+than that.
+
+The P2MR program item prefixes the stream with the one-byte selector
+`0x04`.
 The leaf commits to the decoded program, so relayers and miners can
 change its encoding without changing the signature digest. Applying
 the encoding rule in BIP 360's common authentication step makes it
 available to every P2MR leaf version. A separate hash-in-leaf version
 provides a deployment path after BIP 360 activation.
 
-**Deployment disclaimer. This is a proposed extension to BIP 360. The
-hash-in-leaf construction requires activation of the new leaf rules.
-Funding these leaves before activation can expose funds to spends that
-bypass the intended script checks. The digest-omitting variant changes
-Merkle authentication and requires coordination before BIP 360
-activates.**
+The common rule requires coordination before BIP 360 activation. A wallet
+using the separate hash leaf must wait for its execution rules to activate
+before funding it.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Copyright
@@ -78,54 +83,169 @@ the same leaf.
 
 ### Compressed program format
 
-This framing applies only after the direct hash check misses.
+After direct TapLeaf authentication misses, the entire item must be
+a single byte `0x04` followed by one 4HALF stream. The selector is
+outside the stream. The [worked stream](#worked-4half-stream) gives
+bit offsets for a complete example.
 
-| Field | Encoding |
-| --- | --- |
-| Codec | One byte `01` for framed LZ4 |
-| Decoded size `D` | Four bytes, unsigned little-endian |
-| Frame exponent `s` | One byte, either 14, 15 or 16 |
-| Frames | Exactly `ceil(D / 2^s)` records in decoded order |
+#### Bits and decoded size
 
-Each frame starts with a four-byte little-endian word. Bit 31 selects
-a raw frame. The low 31 bits give the nonzero payload length. A raw
-payload contains the frame's exact decoded bytes. A compressed payload
-is one LZ4 block with fresh history and a maximum match distance of
-16 KiB, further limited by the bytes already decoded in that frame.
-Overlapping matches copy from bytes as they are produced. Each frame
-produces exactly `2^s` bytes, except for a short final frame if needed.
+Number the stream bytes from zero and the bits in each byte from zero
+(least significant) through seven. Advance one bit cursor through the
+whole stream. `read(n)` consumes the next `n` bits, taking the first
+as the low bit of an unsigned integer. `read(0)` returns zero without
+advancing. Reject any read that would pass the end. Huffman codewords
+use the same cursor and byte order, but their **first bit is the most
+significant bit of the codeword**.
 
-A compressed block ends with a literal-only sequence. A match can start
-only with at least 12 decoded bytes remaining, and must leave at least
-five for final literals. The final sequence's match nibble is ignored.
-Reject invalid sizes or distances, truncated records, unknown codecs,
-and any trailing bytes. The total decoded size must equal `D`.
-[LZ4 block format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md)
+Read `D = read(22)`, the exact number of program bytes to produce.
+For stream bytes `b[0..2]`, this is
+`b[0] + 256*b[1] + 65536*(b[2] & 63)`. Apply the
+[resource limits](#resource-limits) before allocating output. The next
+field begins at stream bit 22 (bit 6 of byte 2). There is no alignment
+between fields, tables, or commands.
+
+#### Canonical Huffman tables
+
+The stream defines three prefix codes. The maximum width `B` is 7 for
+the meta table and 15 for each payload table. Width zero omits a
+symbol. Given the widths indexed by numeric symbol, construct each
+table as follows. Here `count[n]` is the number of symbols of width
+`n`, for `1 ≤ n ≤ B`.
+
+```text
+first = 0
+for n = 1 through B:
+    next[n] = first
+    end = first + count[n]
+    reject if end > 2^n
+    first = 2 * end
+reject unless end == 2^B
+
+for symbol in increasing numeric order:
+    n = width[symbol]
+    if n > 0:
+        assign symbol the n-bit representation of next[n], including leading zeros
+        next[n] += 1
+```
+
+These checks require an exactly filled code space for every table,
+including an unused distance table. To decode a symbol, start with an
+empty prefix and append successive stream bits until the prefix equals
+an assigned codeword. For example, a three-bit codeword `110` consumes
+the bits `1, 1, 0` in that order. Reject if no codeword matches.
+
+1. Read `N = 4 + read(4)`. Read `N` three-bit widths starting at bit
+   26, assigning each to the next symbol in this permutation of the
+   19-symbol meta alphabet. Set the other widths to zero. Build the
+   meta table by **numeric** symbol order.
+
+   ```text
+   16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+   ```
+
+2. Decode a single sequence of **437 widths** using the meta table.
+   A symbol from 0 through 15 appends that width once. Symbol 16
+   appends `3 + read(2)` copies of the previous width, which may be
+   zero. Reject symbol 16 when the sequence is empty. Symbol 17
+   appends `3 + read(3)` zeros and symbol 18 appends `11 + read(7)`
+   zeros. Reject a run that would take the sequence past 437.
+3. Split the finished sequence after its first 400 entries. Those
+   entries are the widths of literal/match symbols 0 through 399. The
+   remaining 37 are the widths of distance symbols 0 through 36. A run
+   may cross this split, and symbol 16 at the first distance width can
+   repeat the last literal/match width. Build both payload tables.
+
+#### Literals, matches and termination
+
+Start with empty output and three recent distances `[1, 2, 3]` in
+most-recent-first order. While the output has fewer than `D` bytes,
+decode one literal/match symbol `s`.
+
+- For `0 ≤ s ≤ 255`, append the single byte `s` and retain the
+  current recent list.
+- For `256 ≤ s ≤ 399`, let `mode = (s − 256) div 36` and
+  `slot = (s − 256) mod 36`, using integer quotient and remainder.
+  Decode the match length using the length slot below. Read these
+  extra bits before any distance symbol or distance extra bits.
+
+Each slot represents its base plus `read(extra[slot])`. For lengths the
+base of slot 0 is 3. For distances it is 1. In each alphabet,
+`base[i+1] = base[i] + 2^extra[i]`. The full arrays of extra-bit
+counts are given in increasing slot order.
+
+```text
+length extra[0..35] =
+  0,0,0,0,0,0,0,0, 1,1,1,1, 2,2,2,2, 3,3,3,3, 4,4,4,4, 5,5,5,5,
+  8,9,10,11,12,13,14,15
+distance extra[0..36] =
+  0,0,0,0, 1,1, 2,2, 3,3, 4,4, 5,5, 6,6, 7,7, 8,8, 9,9,
+  10,10, 11,11, 12,12, 13,13, 15,16,17,18,19,20,21
+```
+
+For a match, let `[a, b, c]` be the current recent list. Update it
+once per match according to the mode. An explicitly coded distance
+can duplicate an existing entry.
+
+| Mode | Selected distance | New recent list |
+| ---: | --- | --- |
+| 0 | Decode one distance symbol `i`, then `d = base[i] + read(extra[i])` from the distance alphabet | `[d, a, b]` |
+| 1 | `a` | `[a, b, c]` |
+| 2 | `b` | `[b, a, c]` |
+| 3 | `c` | `[c, a, b]` |
+
+Require `1 ≤ distance ≤ len(output)` and
+`length ≤ D − len(output)`. For each byte of the match, in order,
+append `output[len(output) − distance]` using the output length
+*at that iteration*. This permits a match to copy bytes produced
+earlier in the same match.
+
+Stop exactly at `D` output bytes. There is no end symbol. Consume zero
+to seven bits to reach the next byte boundary, requiring every such bit
+to be zero. Require the cursor to be at the end of the item. Any extra
+byte, including `00`, fails. For `D = 0` read and validate all three
+tables, then apply the padding and end checks immediately. Return the
+complete output only if decoding succeeds.
+
+#### A literal-only encoder
+
+A simple encoder can emit any program within the size limits without
+searching for matches. Give meta symbols 0, 1 and 8 widths 1, 2 and 2
+respectively, with all other meta widths zero. Write `D`, set
+`N = 18` by writing 14 in the four-bit field, and transmit the
+18 meta widths in the permutation above. Using that table, emit width
+8 exactly 256 times, width 0 exactly 144 times, width 1 twice, and
+width 0 exactly 35 times. The literal code for byte `v` is then its
+eight-bit binary representation. Write each such codeword most
+significant bit first and finish with zero padding. For the single
+program byte `41` this recipe produces the following 99-byte item.
+Here `(xx × n)` means `n` consecutive copies of hex byte `xx`.
+
+```text
+04 0100800388 (00 × 4) 40 (ff × 64) (00 × 18) 05 (00 × 4) 41
+```
+
+The [relay encoder](#deterministic-relay) searches for shorter
+presentations.
 
 ### Fixed-memory decoding
 
-After checking the size bound, read frame records in order and derive
-each frame's decoded length from `D` and `s`. Feed raw frame bytes
-directly to the hash. For a compressed frame, the C reference header's
-`p2mr_lz4_decode_block` feeds the hash through a single 16 KiB history
-ring. The caller reuses that ring for every frame, including 32 and
-64 KiB frames. The output callback can update the hash or feed a
-forward parser. The caller checks the exact frame count and the end of
-the encoded item before accepting its digest.
-[Standalone C decoder](p2mr-program-compression/lz4_decode.h)
+The [native decoder](p2mr-program-compression/four_h.cpp) checks the
+size from the first four item bytes and writes the program into one
+caller-supplied buffer of exactly `D` bytes. The buffer is also the
+match history. The three bounded Huffman tables, 437 code lengths, three
+recent distances and bit reader require constant additional space.
+A validator processes at most 437 meta symbols and at most `D` payload
+symbols on a successful decode. A copy spanning its source can append
+the available prefix and double the initialized region until the copy
+is complete. Each of the `D` output bytes is written once.
 
-A streaming Tapscript implementation can scan for `OP_SUCCESSx` during
-authentication and use the scan result after the entire leaf
-authenticates. If execution is required, it can replay the frames once
-in order. Implementations that retain the decoded script can reuse it
-for both steps. The memory bound above covers decoding scratch; the
-interpreter still owns its stack and operand storage.
-
-For a leaf with backward reads, a reader can index up to 245 frame
-offsets and use one `2^s`-byte decoded frame as both the resident cache
-and match history. A leaf that uses repeated refills during execution
-needs work accounting for those refills. The P2MR size bound covers
-one forward decode and holds independently of the reader's cache.
+Authenticate the whole decoded program before running it or honoring
+`SUCCESS`. A validator retaining the output can scan it and execute
+backward calls and loops directly. Long-distance matches can refer to
+any earlier output byte. The bounded decoded code buffer is separate
+from the RegScript bank arena and interpreter workspace.
+[Native C API](p2mr-program-compression/four_h.h)
 
 ### Resource limits
 
@@ -135,7 +255,8 @@ framing, counts as one weight unit under BIP 141.
 
 Let `W` be the actual serialized size of this input's witness, including
 the item count, length prefixes and annex. Before decoding a compressed
-item, require `D <= min(4,000,000, 16 * W)`. The factor 16 is provisional
+item `X`, require `len(X) ≤ W ≤ 4,000,000` and
+`D ≤ min(4,000,000, 16 * W)`. The factor 16 is provisional
 and can be adjusted before this BIP is adopted based on validation
 benchmarks.
 
@@ -147,62 +268,50 @@ witness.
 
 ### Deterministic relay
 
-On the compressed path for unconfirmed transaction relay, require
-`len(X) < D` before decoding the received item. Count all of `X`,
-including the codec header and frame records. The decoder checks that
-the actual decoded length equals `D`.
+For transaction relay the size comparison includes the codec identifier
+and the entire 4HALF stream. A peer applying the shorter-than-raw policy
+rejects a compressed presentation with `len(X) >= D` before decoding,
+after direct authentication has missed. The raw form adds zero bytes
+to the program item and wins a tie.
 
-Relayers normalize each input covered by the encoding rules to one
-program item while preserving the rest of the transaction and witness.
-First construct the framed candidate below. Use it only if it meets
-the size rule and the spend passes consensus checks with that witness.
-Otherwise try `P` verbatim. Relay requires the selected form to pass
-validation, including the decoded size and execution budgets at its
-own witness size.
+#### Canonical 4HALF candidate
 
-#### Framed candidate
+For each authenticated program, build the deterministic 4HALF candidate
+using the reference relay encoder. The offline parser tries matches at
+3-, 8-, 32- and 128-byte prefixes with search depths 48, 16, 8 and 4.
+It chooses a path under current symbol prices and builds length-limited
+canonical trees using binary package-merge. Starting from the fixed
+exploratory prices in the reference, run up to four passes, updating
+prices from the preceding parse. Select the shortest full stream, and
+the earliest pass on a tie. The linked parser and writer specify search
+order, tie breaking, and header run choices for reproducible relay
+normalization. Consensus decoding accepts every stream satisfying the
+[wire rules](#compressed-program-format). [Reference
+parser](studies/stark/ladder/parse.cpp) · [Passes](studies/stark/ladder/parse.py) ·
+[Trees and writer](studies/stark/ladder/wire.py)
 
-Split `P` into 16 KiB frames (`s = 14`). Compress each frame separately
-with the algorithm below. Store a compressed frame only when its LZ4
-payload is shorter than the raw frame. Write the selected frame records
-in order after the codec header.
+Form the normalized transaction as follows. For each compressible input,
+use its tagged candidate if it is strictly shorter and its decoded program
+meets the expansion limit at the resulting input witness size. Use the raw
+program otherwise. Preserve all other witness items and transaction fields.
+Validate the resulting **whole transaction** at its physical sizes, including
+leaf-specific budgets and any pooled compute reservation. If this selection
+fails, try the transaction with every such program raw. Reject it for this
+relay policy if neither form passes. This rule requires at most two final
+transaction checks and gives the same outcome regardless of the original
+presentations. A miner can validate a different mixture under the consensus
+rules. [Reference normalization](demo/p2mr_transport.py)
 
-Start each frame with empty buckets. At offset `p`, let `word` be the
-four-byte little-endian value at `p`. The bucket number is
-`(word * 2654435761 mod 2^32) >> 19`. A bucket holds its eight most
-recent offsets, newest first.
-
-1. Start at offset zero. Where at least 12 bytes remain, try the
-   offsets in the current bucket as match starts. A candidate must
-   have the same four-byte word and be within 16 KiB. Extend each
-   match as far as the bytes agree, leaving at least five bytes at the
-   end of the frame. Choose the longest match, with the closest offset
-   winning ties.
-2. With a match, emit the pending literals followed by the match.
-   Insert every offset covered by the match into its own bucket, in
-   increasing order, then resume at the first byte after the match.
-   Without a match, insert the current offset, keep the byte as a
-   pending literal, and advance one byte.
-3. Emit the bytes from the first pending literal to the end of the
-   frame as the final literal-only sequence, using a zero match nibble.
-
-During the ordered decode, a relayer can feed the same decoded bytes to
-the hash and to the canonical encoder in 16 KiB ranges. A larger incoming
-frame supplies several ranges. If raw wins, the relayer can borrow the
-original raw item, reuse the decoded bytes, or replay the bounded
-forward decode once to write the outgoing item. Finish checking the
-received framing and hash before using the result.
-
-Run consensus and policy checks on the normalized transaction before
-admission. Store, announce and serve it under its actual wtxid.
+Store, announce and serve the accepted transaction under its actual wtxid.
+The match search is wallet or relay-policy work. A block validator never
+needs to run it to accept a compressed block.
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
 
 #### Peer policy
 
 A node enforcing canonical encoding on a peer connection may
 disconnect a peer that relays an unconfirmed transaction with a
-noncanonical program item. Compare against the result of the full
-selection rule above, including its raw fallback. This is optional
+noncanonical program item. Compare against the result of the transaction selection rule above, including its raw fallback. This is optional
 transaction relay policy. Block download and compact-block
 reconstruction use the mined witness and the consensus encoding rules.
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
@@ -221,7 +330,8 @@ sum_i D_i <= 16 * sum_i W_i <= 16 * block_weight
           <= 16 * 4,000,000 = 64,000,000 bytes
 ```
 
-A forward replay for execution can decompress up to that volume again.
+A validator retaining each authenticated program can reuse its decoded
+bytes throughout execution.
 A 4 MB per-program cap alone can admit many decompressions in one block.
 Tapscript charges signature operations with non-empty signatures,
 while ordinary opcodes and parsing incur no per-operation debit.
@@ -233,39 +343,25 @@ remains.
 
 The common encoding rule uses actual witness size to preserve the
 Tapscript signature-operation budget on raw spends. Compression can
-leave fewer signature operations funded, so canonical relay falls
-back to raw when the compressed input fails that budget. Crediting
+leave fewer signature operations funded, so canonical relay can fall
+back to an all-raw transaction when the compact selection fails that budget. Crediting
 the decoded size would increase the number of signature operations
 available per unit of block weight. The separate hash leaf has an
 encoding-independent execution budget from activation.
 
 ### Compression measurements
 
-The proposed relay encoder produced the following program item sizes,
-including the codec header and frame records. All items round-tripped
-through the decoder. Ratios here compare decoded and encoded program
-bytes. Consensus uses the entire input witness as the denominator.
-
-| Program | Decoded bytes | Encoded bytes | Expansion | Median C decode (ms) |
-| --- | ---: | ---: | ---: | ---: |
-| Recursive Stwo regtest leaf | 144,905 | 45,342 | 3.20× | 0.187 |
-| Recursive Stwo smoke test | 882,309 | 123,677 | 7.13× | 0.555 |
-| BitVM2 Disprove, mainnet Tapscript input 0 | 3,941,840 | 367,900 | 10.71× | 1.729 |
-| Synthetic Tapscript, 3,999,999 `OP_NOP`s then `OP_TRUE` | 4,000,000 | 19,305 | 207.20× | 0.108 |
-
-Measurements used the native C codec from [Verification](#verification)
-on an Apple M4, built with Apple Clang 16 and `-O2` and run on one
-thread. The table reports the median per-pass time across 31 batches of
-64 warm passes per item. Each timed pass parses frame records, borrows
-raw frame bytes, and expands compressed frames into one reusable 16 KiB
-buffer. The benchmark checks the decoded bytes against the source
-program before timing.
-
-The synthetic program has zero signature operations. The regtest
-leaf and mainnet Tapscript use the original bytes from the published
-witnesses.
-[Recursive Stwo regtest spend](https://github.com/zkpinbtc/gsr-stark-verifier/blob/a10f734e3df355d4db4c45fb9c42f25bc0b50c9c/recursive-stwo/reports/spend.hex) ·
-[BitVM2 mainnet validation](https://www.usenix.org/system/files/conference/usenixsecurity26/sec26_prepub_woll.pdf#page=17)
+The local 4HALF encoder produces a **5,866-byte stream**, or a **5,867-byte
+tagged program item**, for the 107,333-byte declared-deque Recursive Stwo
+verifier. Its original proof and hints contribute 224,896 bytes. The same
+encoder produces 15,322 stream bytes for GSR with function macros and
+16,540 stream bytes for inline GSR. All three commitments cover their
+respective decoded programs. On an Apple M4 the native decoded-buffer
+study measured 48.8 µs for this RegScript stream and 149.0 µs for the
+18,901-byte plain-call stream. These timings cover the decode into a reused
+buffer. TapLeaf authentication, VM execution and wallet encoding have
+separate costs. [Programs and commitments](studies/declared-deque-results.md) ·
+[Decode samples](studies/normalized-ops/decode.json) · [4HALF corpus](studies/stark/ladder/README.md)
 
 ### Witness malleability
 
@@ -286,22 +382,27 @@ different wtxid and leaves the original transaction available for relay.
 
 ## Verification
 
-Lean proves that the LZ4 match-plan encoder and block decoder round-trip
-every valid plan that describes the input and fits the sequence budget.
-This includes overlapping matches. The canonical match-search heuristic
-has the separate obligation of finding a valid plan.
-[Encoder and decoder round-trip proof](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/LZ4Block.lean#L437)
-
-A source-linked Lean refinement proof connects the native C decoder to
-the same block model. On disjoint buffers that meet the decoder's size
-requirements, every schedule of positive pull limits terminates with
-the model's exact output or rejection. Composing the proofs establishes
-the round trip through the native C decoder for every valid match plan.
-The standalone C header implements the same block format and was
-checked against that decoder by differential tests.
-[Native C codec](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/studies/stark/lookback/lz4.c) ·
-[C decoder refinement](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/CSourceLZ4Pull.lean#L662) ·
-[C decoder round trip](https://github.com/JeremyRubin/regscript/blob/bcef909d413d7734f40ff6cd4023e4374b49636b/lean/RegScript/CSourceLZ4Pull.lean#L683)
+The Python 4HALF decoder and the independent native decoder check the
+same valid and malformed streams. The tests cover Julian Moik's published
+worked example, duplicate recent distances, overlapping and long-distance
+matches, malformed trees, exact output size, physical-witness expansion
+limits, raw-first authentication, siblings, and termination. The Stwo study
+also compares the decoded programs with Moik's pinned Python decoder.
+For every candidate item and physical witness size, the Lean model of
+the optimized C++ decoder agrees with the independent bit-by-bit 4HALF
+specification on rejection and on every output byte. The ABI theorem
+also covers a missing input, incorrect output capacity, an empty output
+and arbitrary prior contents of backed caller storage. It models the
+public rule to discard partial output on failure. Clang imports the
+native reader, canonical table construction, 9-bit lookup and overlapping
+match-copy loop. A separate proof bounds table indexes even after a
+truncated read sets the native error flag. The wire theorem gives exact
+output length, both expansion limits and at most one command per output
+byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
+[Native index bounds](lean/RegScript/FourHNativeSymbolBounds.lean) ·
+[Wire specification](lean/RegScript/FourHWire.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
+[4HALF wire tests](studies/stark/ladder/test_wire.py) ·
+[Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
 
 ## Backward Compatibility
 
@@ -320,9 +421,60 @@ has no assigned value in this draft.
 
 ## Alternatives
 
+### A block program tree for upgradeable compression
+
+Consider a block whose ordinary P2MR witnesses carry literal programs.
+A miner could add a separate coinbase commitment to a program tree with
+two kinds of leaves. A literal leaf commits to the exact program bytes
+revealed by a particular transaction input. A decoder leaf commits to a
+RegScript that takes an encoded byte string and emits literal bytes.
+The leaf types need distinct hash domains, and the literal leaves need
+a defined order, for example by transaction and input position. Only
+programs revealed in the block belong in this list. A spender need not
+disclose the other branches of a P2MR output.
+
+Suppose two peers exchange a compact presentation of that block. The
+sender can transmit a decoder once and refer to it for several inputs.
+A receiver that already implements the decoder VM and its input/output
+convention can use a newly published decoder without a software update.
+It restores the literal items in their original positions, preserves the
+other witness fields, and validates the reconstructed block normally.
+A peer with no decoder support can request the ordinary block from a
+peer serving it. A Merkle proof authenticates a supplied leaf; obtaining
+the bytes still requires a peer that can supply or reconstruct them.
+An improved encoder for an existing format needs no new decoder leaf.
+
+The choice of which witness the miner commits to decides whether this
+fallback works. BIP 141 commits to the exact witness serialization via
+the wtxids. If the miner commits to the literal block, both peers can
+verify the same block. If the miner puts encoded items in the committed
+witnesses, replacing even one of them with its literal equivalent
+changes the wtxid, even when both open the same P2MR leaf. An additional
+program root cannot make those two blocks interchangeable. For whole
+block relay alone, the existing witness commitment already authenticates
+the reconstruction. A separate tree buys something more specific, such
+as a short proof that a decoder was published or a particular literal
+was committed at a given position. Certifying that the literal list
+matches the block would require checking that correspondence.
+[BIP 141](https://bips.dev/141/#commitment-structure)
+
+There is no need to suspend block weight for compact relay. For example,
+a literal block weighing 4,100,000 WU still exceeds the 4,000,000 WU
+limit even if a peer can send it in one megabyte. Accepting that literal
+block would split consensus with nodes enforcing BIP 141. Conversely,
+bounding only reconstructed weight leaves the incoming decoder and
+encoded data without a size bound, and even a decoder that emits one byte
+can consume substantial work. A compact relay protocol therefore needs
+a frame size limit before buffering, a memory and instruction budget
+shared across decoder calls, and an output limit enforced as bytes are
+emitted. A failed compact transfer can fall back to ordinary block
+relay. Making a separate payload mandatory for consensus would also
+require consensus bounds on that payload and its validation cost.
+[BIP 141 block weight](https://bips.dev/141/#block-size)
+
 ### Byte grammar
 
-A replacement for the framed LZ4 encoding can describe the program
+An alternative to the 4HALF encoding can describe the program
 as literals, pairs and references to previously completed pairs.
 Each reference identifies a contiguous earlier span of the decoded
 program. A verifier retaining the program can copy that span once
@@ -347,17 +499,16 @@ encoding after activation would expand the set of witnesses accepted
 for existing commitments.
 [Format, resource bounds, code and measurements](studies/stark/transport/README.md)
 
-### Stage 4h
+### Independently framed LZ4
 
-The Stwo study also presents the decoded program using Julian Moik's
-4h format. The same encoder gives 5,866 stream bytes for declared-deque
-RegScript and 15,322 for GSR with function macros on the same proof.
-Two independent decoders recover the committed programs. The study
-charges the physical witness size, including a one-byte experimental
-selector. This draft specifies framed LZ4. Adopting 4h here would
-require a wire assignment, decoder bounds and validation pricing.
-[4h wire format and decoders](studies/stark/ladder/README.md) ·
-[Stwo comparison](studies/declared-deque-results.md)
+An earlier draft selected a 16 KiB-window LZ4 block codec with independent
+frame records. It offered a small streaming history and random access from
+a frame boundary. The selected 4HALF format improves measured script sizes
+and lets the decoder retain a single bounded program for backward execution.
+The historical `01` framed presentation and private `02` grammar have no
+assignment in this proposal. Their bytes can still authenticate as ordinary
+raw leaves. [Earlier proposal and measurements](https://github.com/JeremyRubin/regscript/blob/b6308e5f/p2mr-program-compression.md) ·
+[Lookback experiment](studies/stark/lookback/README.md)
 
 ### Opt-in hash leaf
 
@@ -406,31 +557,66 @@ signature therefore authorizes every valid transport encoding of `P`.
 
 ## Test Vectors
 
-Let `P` be 31 `OP_NOP` bytes (`61`) followed by `OP_TRUE` (`51`).
-The raw item is exactly `P`. The compressed item is
-`01 20000000 0e 0b000000 1f61010007506161616151`. The block emits
-one literal, a 26-byte distance-one match, and five final literals.
-The framed item is the canonical relay encoding for this program.
+### Worked 4HALF stream
 
-Under the common encoding rule, use the one-byte control block `c1`
-for a depth-zero Tapscript leaf. Both items open the same root and the
-raw and compressed witnesses weigh 36 and 25 WU with no arguments or
-annex.
+The following 21-byte P2MR item contains Moik’s 20-byte worked example.
+Offsets start at bit 0 of byte `29`, immediately after the selector.
+Symbol numbers are decimal and program bytes are hexadecimal.
+
+```text
+04 290080630100000000618cc974e68f18d606630f
+```
+
+| Stream bits (inclusive) | Decoded value |
+| --- | --- |
+| 0–21 | `D = 41` |
+| 22–25 | Field value 14, so 18 meta widths follow |
+| 26–79 | Present meta symbols and codewords are 1 → `110`, 2 → `10`, 17 → `111`, 18 → `0` |
+| 80–147 | The resulting literal/match codewords are 81 → `00`, 118 → `01`, 126 → `10`, 344 → `11`. The distance codewords are 0 → `0` and 1 → `1` |
+| 148–151 | `01`, `10` emit literal bytes `76 7e` |
+| 152–156 | `11` gives symbol 344, mode 2, length slot 16. The next three bits `1,1,0` give extra value 3. Copy 35 + 3 bytes from distance 2 |
+| 157–158 | `00` emits literal byte `51` |
+| 159 | One zero padding bit |
+
+The output is `76 7e` repeated 20 times followed by `51`. Replacing
+the final byte `0f` with `8f` sets the padding bit and must fail.
+Appending a zero byte to the original item must also fail.
+
+Two further tagged items exercise empty output and the recent-distance
+update. Item `0400008003010000000020fcff7f1303` produces zero bytes.
+Item `040a0080030100000000419aef2f32f0300583c101` produces the ASCII
+string `XYYYYXYXYX`. After emitting `XY`, its first match explicitly
+selects distance 1, giving recent list `[1, 1, 2]`. After two more
+literals, its last match selects the third entry and copies from
+distance 2.
+
+### P2MR commitments
+
+For a spendable Tapscript example, let `P` be 31 `OP_NOP` bytes (`61`)
+followed by `OP_TRUE` (`51`). The raw item is exactly `P`. The canonical
+compressed item is `04 200080030100000000418c23ec6f1769c1ec00`. At depth
+zero with control block `c1` and no arguments or annex, the serialized
+witnesses occupy 36 and 24 bytes respectively. Both open the same leaf.
 
 ```text
 TapLeaf = 93479595b5c48351c9bb1d9aa446c427cfb7024400e4de5aa25f3075519b1d1a
 ```
 
-For the separate hash leaf, use `ee` as the illustrative outer version
-and `c0` as the inner version.
+For the separate hash-leaf alternative, take `ee` as the illustrative
+outer version and `c0` as the inner one. Under that construction the same
+raw and compressed programs give 70- and 58-byte witnesses.
 
 ```text
 H       = 34498fb521d4d121e3c3f268dc1370336928a804a06830bb3fa54ce8dc2f9317
 TapLeaf = cf3afa966d3b16617f9eae8e8aa6581afc3c41b3ecb8c72861d3abfcfcd8a840
 ```
 
-At depth zero with no arguments or annex, the raw and compressed
-witnesses weigh 70 and 59 WU and authenticate the same leaf. Both
-scripts end with a true stack value. Changing the final literal in the
-compressed payload to `52` still produces a well-formed block, but the
-decoded program fails its digest check.
+## Provenance
+
+Julian Moik published the original stage 4h wire description, worked
+example and Python decoder. P2MR adds the selector byte and the
+physical-witness expansion limit. [Original
+description and example][4h] · [Moik’s decoder][decoder]
+
+[4h]: https://gist.github.com/jmoik/cd5afdebf111c76b868802fc37c719f4/bd9c93784f80b702fe3e52e247cece12091fdfdd
+[decoder]: https://gist.githubusercontent.com/jmoik/cd5afdebf111c76b868802fc37c719f4/raw/0cbbed589f6999746f178786e2201c61d8a69dca/s4h_header.py

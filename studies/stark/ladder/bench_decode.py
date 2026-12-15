@@ -1,4 +1,4 @@
-"""Measure native 4h decoding into a reused buffer, checking pinned output bytes."""
+"""Measure native 4HALF decoding into a reused buffer, checking pinned output bytes."""
 
 from argparse import ArgumentParser
 from ctypes import CDLL, c_bool, c_size_t, c_void_p, create_string_buffer
@@ -18,11 +18,11 @@ from .wire import decode, encode_tokens
 def checked_fixture(native, packed, expected):
     assert decode(packed) == expected
     # Keep both ctypes buffers alive across all timed calls.
-    source = create_string_buffer(packed)
+    source = create_string_buffer(b"\x04" + packed)
     destination = create_string_buffer(max(1, len(expected)))
 
     def run():
-        return native(source, len(packed), destination, len(expected))
+        return native(source, len(packed) + 1, 4_000_000, destination, len(expected))
 
     assert run() and destination.raw[:len(expected)] == expected
     return run
@@ -42,7 +42,7 @@ def verify_native(native):
     dest = create_string_buffer(41)
     for invalid in (published[:2], published[:-1], published + b"\0",
                     published[:-1] + b"\x8f\0", bytes(8)):
-        assert not native(invalid, len(invalid), dest, 41)
+        assert not native(b"\x04" + invalid, len(invalid) + 1, 4_000_000, dest, 41)
 
 
 def benchmark(fixtures, native, batches, iterations):
@@ -79,10 +79,10 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         so = str(Path(tmp) / "decode_4h.so")
         check_call([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2", "-shared",
-                    "-fPIC", str(Path(__file__).with_name("decode_bench.cpp")), "-o", so])
+                    "-fPIC", str(Path(__file__).resolve().parents[3] / "p2mr-program-compression/four_h.cpp"), "-o", so])
         lib = CDLL(so)
-        native = lib.study_decode_4h
-        native.argtypes = [c_void_p, c_size_t, c_void_p, c_size_t]
+        native = lib.p2mr_4h_decode
+        native.argtypes = [c_void_p, c_size_t, c_size_t, c_void_p, c_size_t]
         native.restype = c_bool
         verify_native(native)
         if args.fixture:

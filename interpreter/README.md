@@ -2,7 +2,7 @@
 
 The interpreter validates P2MR Register Script spends at depths 0 through 128. It
 implements the encoded success scan, all assigned instructions, stream and
-declared-bank and routine rules, curve selection, and the witness-funded work meter. The core
+declared-bank and routine rules, curve selection, and the pooled compute meter. The core
 builds with the C standard library. Bitcoin transaction data and cryptographic
 primitives enter through a per-input `RsVerifier`.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
@@ -64,7 +64,7 @@ leaf version. The VM checks the witness shape, physical size, control
 header, path length and annex marker before calling the authenticator.
 The provisional declared-bank control header is `db`. Historical flat
 and result-tape fixtures use `e9` and `f7` respectively. With a one-byte control block, the authenticator checks the TapLeaf hash directly
-against the output's root. [Depth-zero proposal](https://github.com/bitcoin/bips/pull/2388)
+against the output's root. [Depth-zero P2MR rule](https://github.com/bitcoin/bips/pull/2388)
 
 For example, a host using the bundled crypto providers can initialize its
 per-input verifier as follows. The `app_` functions and `input` object
@@ -87,6 +87,30 @@ RsResult counters;
 bool valid = rs_verify(workspace, &verifier, witness, item_count, &counters);
 RsWorkspaceError storage_error = rs_workspace_error(workspace);
 ```
+
+`rs_verify` executes a raw single-input transaction with its declared or
+default allowance. To validate a block, initialize a CU balance to
+`RS_BLOCK_COMPUTE_LIMIT` (4,000,000). For each transaction, authenticate
+and decode its participating leaves, then call `rs_reserve_transaction`
+once with one entry per input. Each entry contains its physically
+serialized witness size and the decoded program for a `0xda` input.
+Supply a null program for the other inputs. They contribute the default
+when the transaction contains a participating input. A failed reservation
+leaves both output balances unchanged.
+
+The reservation is deducted from the block in CU. The returned
+transaction balance is in ticks (four per CU). Pass that balance by
+address to `rs_verify_pooled` for each participating input in turn.
+The program span supplied to the callback
+contains the authenticated decoded bytes. If the raw item misses its
+commitment, the host can decode selector `0x04` with 4HALF Compression
+and authenticate the result. Pass the transmitted item's payload length
+separately, excluding its CompactSize prefix.
+[4HALF wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/four_h.h)
+
+A failed input zeros the transaction balance and invalidates the
+transaction. Successful inputs share the available ticks in any order.
+Unused ticks expire with the transaction. [Compute limits and charges](../register-script.md#work-accounting)
 
 The two transaction callbacks have distinct responsibilities.
 

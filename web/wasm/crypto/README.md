@@ -1,8 +1,9 @@
 # Browser cryptographic callbacks
 
-The WebAssembly host delegates SHA-1, RIPEMD-160, and public Schnorr
-verification for registered and explicit curves to this module. SHA-256 for Register
-Script instructions and P2MR transaction hashing runs inside WebAssembly.
+The WebAssembly host delegates public Schnorr verification for registered
+and explicit curves to this module. The historical flat and routine leaves
+also use its SHA-1 and RIPEMD-160 callbacks. SHA-256 for RegScript
+instructions and P2MR transaction hashing runs inside WebAssembly.
 
 The adapter uses the prime-field and point operations in `@noble/curves`
 and the digest functions in `@noble/hashes`. It checks the draft's scalar

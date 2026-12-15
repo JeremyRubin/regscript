@@ -14,7 +14,7 @@
 
 This proposal defines a Pay-to-Merkle-Root (P2MR) leaf that executes a
 bytecode program with fifteen registers, bounded loops, forward witness
-reads and a per-input work budget. It can express hash-based signature
+reads and a transaction compute pool. It can express hash-based signature
 verification and ordinary spending conditions in the same program. The
 unified leaf, provisionally `0xda`, declares a bounded arena of named
 deques and an optional table of shared code. The same bank supports
@@ -41,10 +41,9 @@ execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
 
 ### Entry and exit
 
-This draft assumes the depth-zero execution rule proposed in BIP 360 PR
-2388. At every path depth, authenticate the selected leaf against the
-spent output and apply its leaf-version rules. At depth zero the Merkle
-root is the TapLeaf hash itself. [Proposed BIP 360 change](https://github.com/bitcoin/bips/pull/2388)
+BIP 360 version 0.13.0 executes depth-zero leaves. At every path depth,
+authenticate the selected leaf against the spent output and apply its leaf-version rules. At depth zero the Merkle
+root is the TapLeaf hash itself. [BIP 360 depth-zero execution](https://github.com/bitcoin/bips/pull/2388)
 
 For a register leaf the witness elements, in order, are one **witness
 stream**, the **program**, the **control block**, and an optional **annex**.
@@ -71,8 +70,9 @@ authorization predicates with an instruction such as `VERIFY`.
 
 An empty directory and main encode as `00 00`. With an empty stream at
 depth zero the complete witness is `03 00 02 00 00 01 db`. It spends
-zero units and leaves 684. The two earlier leaf formats used different
-entry and exit rules. [Historical profiles](#historical-profiles)
+one entry tick and leaves 683 in a single-input transaction using the
+default contribution. The two earlier leaf formats used different entry
+and exit rules. [Historical profiles](#historical-profiles)
 
 ### Encoding and operands
 
@@ -143,6 +143,12 @@ width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
 
+If the scan reaches `b? 0c`, `b? 0d`, or `b? 0f` at an instruction
+boundary, fail immediately for every destination nibble. This applies in
+main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
+These encodings belonged to hash instructions in an earlier draft.
+[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
+
 For every preceding instruction, use its wire layout in the tables
 below to locate the next boundary. Consume fixed-width operands, vector
 selector bytes and length-prefixed literals as data. CompactSize lengths
@@ -169,11 +175,12 @@ requirements are checked only when an instruction executes.
 The unified leaf uses the ordinary witness framing, register file, stream,
 signature context, hash functions and work balance. It starts with empty
 registers and banks, curve P-521 and signature site `ffffffff`. Its program
-has the following wire layout. All directory integers are shortest-form
-unsigned LEB128 in the uint32 range, including capacities and body sizes.
+has the following wire layout. The first byte is a flags-and-count byte.
+All following directory integers use shortest-form unsigned LEB128 in the uint32 range.
 
 ```text
-bank_count
+bank_count | (has_contribution << 7)      # one byte
+    if has_contribution: contribution_CU
     (width_code, slot_count) × bank_count
 routine_count
     body_size × routine_count
@@ -181,12 +188,15 @@ routine_count
 main instruction bytes through end of program
 ```
 
-Bank IDs and routine IDs start at zero, in declaration order. Accept
+The low seven bits give the bank count. Bit 7 commits an explicit compute
+contribution from 0 through 4,000,000 CU. When clear, use the physical
+witness default defined below. The remainder of the directory follows the
+optional contribution. Bank IDs and routine IDs start at zero, in declaration order. Accept
 0–64 banks and 0–255 routines. Require every body size and slot count to
 be positive, and the sum of all body sizes to fit the bytes remaining
 after the size vector. Consecutive body ranges are obtained by prefix
 summing the sizes. Main may be empty. Program `00 00` is an empty
-unified program. Debit one unit per declared bank and per routine.
+unified program. Debit one tick per declared bank and per routine.
 
 | Width code | Accepted value lengths | Bytes reserved per slot |
 | --- | --- | ---: |
@@ -345,7 +355,7 @@ between visits. A callee inherits the batch ordinal and the usual
 combined control-depth checks. On exit restore the caller's ordinal.
 
 In addition to dispatch, BATCH costs `U(routine_count + cursor_count)`
-at entry and `U(4 × cursor_count)` per visit. Debit one unit per invoked
+at entry and `U(4 × cursor_count)` per visit. Debit one tick per invoked
 record and `1 + U(value bytes)` per operand. Each record counts as a
 dispatch for execution counters. Body instructions pay their usual
 charges. For SIGSITE numbering, the batch header and all its records
@@ -503,8 +513,7 @@ operand of arithmetic or bit slicing.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `1?` | `HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `b? 0c`, `b? 0d` | `RIPEMD160 a`, `SHA1 a` | Return the named hash of the operand. |
-| `b? 0e`, `b? 0f` | `HASH256 a`, `HASH160 a` | Return SHA256 or RIPEMD160, respectively, of SHA256 of the operand. |
+| `b? 0e` | `HASH256 a` | Return SHA256 of the 32-byte SHA256 digest of `a`. |
 | `e?` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
 | `7?` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
 
@@ -679,29 +688,47 @@ use only assigned modes when constructing spending policies.
 
 ### Work accounting
 
-Let `W` be the physical serialized byte length of this input witness, as
-defined above. Count the witness item count and each item's length
-prefix and bytes, including an annex when present. Initialize the work
-balance to `656 + 4W`. Debit one unit for each executed instruction,
-including `REPEAT` and `IF` on every visit. A debit that would make the
-balance negative fails the input. Debit one unit per bank and one per routine at directory entry. The
-structural scan itself incurs no debit and visits each code body once. Skipped
-code incurs no instruction charges.
+Count each input's physical serialized witness bytes `W`, including the item
+count, length prefixes, transmitted program and any annex. Use zero for an
+input without a serialized witness field. In a transaction containing a
+`da` input, a sibling with an empty witness serializes a one-byte zero
+item count and contributes 165 CU. [BIP 144 serialization](https://bips.dev/144/#serialization)
+
+Each transaction containing a `da` input reserves one compute allowance
+before VM execution. Every
+input contributes once: an authenticated decoded `da` header can specify
+0 through 4,000,000 compute units (CU). Otherwise its contribution is
+`164 + W`. Other input types contribute the default and retain their
+own execution rules. A transaction without a participating input
+reserves zero. Reject if the sum of transaction reservations in the
+block exceeds **4,000,000 CU**. Apply the physical block weight and
+existing Bitcoin sigop limits independently.
+
+Initialize one transaction balance to **four ticks per reserved CU**.
+Debit the shared balance in ticks, with no per-input rounding. Each
+participating input pays `ceil(D/8)` once for its authenticated decoded
+program of `D` bytes, including a program that reaches structural
+`SUCCESS`. Debit one tick per declared bank and per routine while
+reading the directory. Debit one tick per executed instruction,
+including each executed `REPEAT`, `CALL` and `IF`. An unaffordable
+debit fails the transaction before the priced operation. Unused ticks
+expire with the transaction. The entire reservation counts against the
+block limit. Future opcodes in this leaf draw on the same balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
-bytes use `B(x) = ceil((x + 9)/64)`. SHA1 and RIPEMD160 have the same
-block count. All debits below **add** to the dispatch charge.
+bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
+the dispatch charge.
 
 For every vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
 `U(q) + U(m)` for that instruction. A scalar selector contributes one
 segment even when its value is empty. A stack-group selector contributes
 one segment per selected value. Four scalar selectors therefore cost two
-units for traversal. An empty vector costs zero for traversal.
+ticks for traversal. An empty vector costs zero for traversal.
 The following operation charges use `m` and the concatenated byte
 length `L` of those segments.
 
-| Operation | Additional units |
+| Operation | Additional ticks |
 | --- | --- |
 | `HASH` | `B(L) + U(m)` |
 | `JOIN`, `SLICE` | `U(output bytes)` |
@@ -720,10 +747,7 @@ length `L` of those segments.
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
-| `RIPEMD160` | `1 + B(input bytes) + ceil(B(input bytes)/4)` |
-| `SHA1` | `1 + B(input bytes)` |
 | `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
-| `HASH160` | `1 + B(input bytes) + 1 + B(32) + 1` |
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
@@ -733,68 +757,58 @@ A bank-0 result destination and a stack-group selector pay the containing
 instruction's charges. The stack aliases pay the charges listed for their
 own opcodes.
 
-For **CHAIN**, charge the following in addition to its vector and
-dispatch charges. Let `p` be the number of expanded prefix segments,
-`P` their concatenation, `r = end − start`, and
-`s = floor(len(P) / 64)`. Let `t = len(P) mod 64` be the number of
-prefix bytes left after those complete blocks.
+For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
+their total byte length, `w` the counter width, `n` the digest width and
+`r = end − start`. After operand validation debit the following once in
+addition to the vector, source and dispatch charges.
 
 ```text
-setup = 1 + U(p + 2)
-if r = 0:  setup
-if r > 0:  setup + s + r * B(t + w + n)
+1 + U(p + 2) + r × B(P + w + n) + U(max(r − 1, 0) × p)
 ```
 
-Charge setup once per invocation, including for a zero-round chain.
-A nonempty chain pays once for the complete prefix blocks, which may
-span vector segments. Each round pays for the one or two compression
-blocks needed for the buffered tail, counter, previous digest and
-SHA-256 padding. This price includes restoring the prepared hash state,
-writing the counter and feeding the digest into the next round.
+This charges the padded full preimage on each round and groups repeated
+segment visits once per invocation. The zero-round case pays setup.
+An implementation may prepare the SHA-256 prefix once and copy its
+state on each round.
 
-For **PATH**, the prefix is one scalar source, including when empty. Let
-`d` be the number of siblings and `f` equal one when hashing the initial
-leaf, zero otherwise. Charge the following in addition to dispatch.
+For **PATH**, `P` is the byte length of the single prefix operand,
+`d` is the depth, and `f` is one if the initial leaf is hashed or zero
+otherwise. In addition to source and dispatch charges, debit
 
 ```text
-1 + U(2 + d)
-  + d * (B(len(P) + 2*w + 2*n) + U(5))
-  + f * (B(len(P) + 2*w + n) + U(4))
+1 + U(2 + d) + (d + f) × (B(P + 2×w + 2×n) + 1)
 ```
 
-Reserve the entire hash charge before hashing any prefix or starting
-any round. A validator can process `P` once and copy the SHA-256
-state, including its buffered tail and message length, at each
-`CHAIN` round. The consensus charge depends only on the operands.
-[Aggregate work bounds and native benchmarking](validation-dos-audit.md)
+Use the parent message price for the optional initial leaf. This
+overestimates its compression count by at most one block. Actual
+digest inputs, child order and the hash-block diagnostic counter use
+the real preimages. Debit the entire loop before the first hash.
+[Tariff derivation and corpus comparison](studies/chain-path/pricing.md)
 
 ## Rationale
 
 ### Why these work prices
 
-Each executing input contributes at least 41 non-witness bytes for its
-outpoint, empty scriptSig length and sequence. Those bytes weigh 164 WU.
-The starting balance is four work units per WU of that input's minimum
-weight, or `4 × (164 + W)`. The balances of any subset of executing inputs
-therefore sum to at most **16,000,000 work units** in a 4,000,000 WU block.
-Other block contents reduce the available weight. Annex bytes fund work at
-the same rate as other witness bytes and pay their full weight.
-[Block accounting](validation-dos-audit.md#where-the-register-bound-comes-from)
+The 164 CU default base corresponds to the 41 stripped bytes of a
+transaction input. With only default contributions the total reservations
+fit under physical block weight. A smaller physical encoding reduces its
+default contribution. An explicit header lets a protocol reserve the
+compute its verifier requires independently of the transport choice.
+The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
+block. Transaction-hash construction, decoding and ordinary Bitcoin
+validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
 
-The named Schnorr prices include dispatch and cost 200 units for
+The named Schnorr prices include dispatch and cost 200 ticks for
 secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
 5,333 checks, respectively, before shared costs. The explicit-curve price
 also accounts for scalar width and the number of 32-bit limbs in a
-modular product. RIPEMD-160 pays an extra unit per four padded blocks,
-rounded up. HASH160 incurs one such unit for its single RIPEMD-160 block.
-SHA-256 and explicit curve load charges retain their earlier schedules.
+modular product.
 [Calibration and replay](studies/pricing/README.md)
 
-In the Apple M4 calibration, repeated named Schnorr checks and
-RIPEMD-160 on 520-byte values each used about 15.8 million work units.
-Median native VM times across the calibration and publication replay
-were 1.22–1.25 s for secp256k1, 1.22–1.23 s for P-521, and 1.17–1.18 s
-for RIPEMD-160. The benchmark uses preauthenticated leaves
+In the Apple M4 calibration, repeated named Schnorr checks used about
+15.8 million work units per workload. Median native VM times across the
+calibration and publication replay were 1.22–1.25 s for secp256k1 and
+1.22–1.23 s for P-521. The benchmark uses preauthenticated leaves
 and a preallocated workspace. Mixed operations, late rejection, and full
 validation across CPUs still need measurement. In that flat-leaf study,
 the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 example uses a
@@ -814,7 +828,7 @@ of a register at the loop ordinal. Leaf `da` assigns that range to bank operands
 
 The stream preserves the wire layout of a signature. Fixed-width fields
 need no internal length prefixes. The per-instruction charges and the
-witness-funded budget bound execution even for nested loops.
+transaction compute balance bound execution even for nested loops.
 
 Wrapping addition and subtraction let a program perform arithmetic on
 machine words using the existing numeric instructions. A program that
@@ -825,12 +839,16 @@ program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
 
-CHAIN and PATH retain their specialized loops. On an Apple M4, the
-historical flat SLH-DSA verifier took 82 µs on a fixed signature.
-Sharing a routine that resumed SHA-256 from a midstate took 264 µs
-on the same input. [Native hash-routine benchmark](studies/hash-routines.md)
+On the published 197-byte SLH-DSA spend, the native verifier took
+88 µs with both addressed instructions. On the same SHA-256 transcript,
+the fastest tested current-ISA replacement for CHAIN alone took 176 µs.
+The fastest replacement for PATH alone took 114 µs. Removing both added as
+little as 65 serialized witness bytes, while the fastest replacement
+with experimental SHA-256 midstate support took 191 µs. Finney spends
+a smaller fraction of its runtime folding Merkle paths.
+[Declared-deque comparison and benchmarks](studies/chain-path/README.md)
 
-Reserving each unused operation byte lets future soft forks assign
+The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every
 byte value in literal data. Wallets should omit `SUCCESS` instructions from
 every branch of a tree they fund until the rules they rely on activate.
@@ -849,7 +867,7 @@ rules. P2MR validators that implement BIP 360 alone accept authenticated
 future leaf versions. Enforcing the new rules requires a soft fork.
 The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
-weight-backed starting allowance and 64-bit numeric rules are part of the
+pooled compute reservations and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
 admit spends that failed the active work limit. A network that had
 already activated the earlier four-byte operand limit would need a new
@@ -875,6 +893,15 @@ program and output commitment before funding. A network already enforcing
 the old check would need a new leaf version to introduce these semantics
 by soft fork.
 
+Earlier drafts supported `RIPEMD160`, `SHA1` and `HASH160`. The base
+leaf now rejects their encodings during scanning. Treating them as
+`SUCCESS` would allow an earlier hashlocked leaf to pass without checking
+the supplied preimage. For a new 20-byte commitment, `HASH 20` returns
+the first 20 bytes of SHA256. Migrating a draft spend requires computing
+the new commitment from its original preimage, rebuilding the output
+and signing again. The companion BIP covers protocols that must verify
+the original digest. [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
+
 Programs assembled for the earlier operandless `SIGSITE` format must
 be reassembled and signed for the new program commitment.
 Earlier drafts used Script numbers for arithmetic inputs and results.
@@ -885,43 +912,40 @@ now encodes `LOAD32`. The leaf identifiers are provisional.
 
 ### Program transport
 
-The separate BIP 360 compression proposal lets a spender present an
-encoded P2MR leaf. Under that proposal, P2MR authenticates the decoded
-program before dispatching to the leaf interpreter. Register Script
-applies its ordinary instruction and work rules to those program bytes.
-Any integration must retain the physical input witness length for the
-work budget. Bank capacities come from the authenticated directory.
-The standalone RegScript verifier accepts the raw program witness.
-The Stwo study round-trips 4h, an alternative to the separate proposal's
-framed LZ4, and checks the budget funded by the resulting physical witness.
+The external BIP 360 proposal permits either a raw program or selector byte
+`0x04` followed by a 4HALF stream. 4HALF Compression is the proposal’s
+name for Julian Moik’s 4H format. P2MR tries to authenticate the raw
+item first. On a commitment miss it decodes the tagged item and
+authenticates the result before leaf dispatch. RegScript reads bank
+capacities and prices entry from the authenticated decoded program.
+The default compute contribution uses the physically transmitted witness.
 [P2MR program compression](p2mr-program-compression.md) · [Stwo measurements](studies/declared-deque-results.md)
 
 ## Verification
 
-At revision `e93dc658`, the executable Lean specification covers witness framing, TapLeaf
-authentication, structural scanning, VM execution, and the work meter.
-`CSource.ProgramReceipt.verifier_eq` proves that the source model of
-the handwritten C `rs_verify` agrees with that specification on
-acceptance, work spent, and work remaining for every transaction, input
-index, and witness-item list. The proof assumes backed input spans,
-a fully resident workspace, successful cleanup, matching host
-services, and a 32- or 64-bit `size_t`.
-[Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
-[Implementation boundary](lean/README.md#handwritten-rs_verify)
+For the declared `0xda` leaf, the source-linked models of standalone
+`rs_verify` and pooled `rs_verify_pooled` agree with the executable
+specification on acceptance and every public receipt field. The proof
+follows directory admission, both arms of structural preflight, routine
+depth checks, BATCH cursor storage, REPEAT rewinds and the SIGSITE rescan.
+A successful pooled spend returns the caller’s original tick balance
+minus the published work spent. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
+[Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-Lean proves encode/decode properties of the current word, `LOAD32`, and
-CompactSize representations. C/Python differential tests cover arithmetic,
-marshalling, bounded deques, calls and batches in this revision. Extending the
-full source-equivalence proof to this revision is open.
+The optimized native 4HALF decoder and the independent bit reader
+agree on rejection and decoded bytes for every input and physical witness
+size. The host tries the raw commitment first and carries the original
+item length into pooled verification. The source models assume backed,
+disjoint ABI objects, a resident workspace with available storage and
+matching host services. [Native decoder](lean/RegScript/FourHNativeDecode.lean) ·
+[Current proof scope and build](lean/README.md#coverage-of-the-current-release)
 
-The earlier Lean opcode and layout proofs cover the ordinary instructions,
-control flow, and expanded signature-site indices. Wallet authors
-can also prove acceptance properties about a specific leaf. For
-example, the signed key-hash template requires a matching public key
-and a signature over the authenticated input digest for any chosen
-20-byte key hash. Bitcoin's surrounding validation supplies spent
+Revision `e93dc658` also has a wallet-level proof for its historical
+HASH160 key-hash template. For every 20-byte key hash, acceptance
+requires a matching public key and a signature over the authenticated
+input digest. Bitcoin's surrounding validation supplies spent
 outputs and checks transaction and block validity.
-[Opcode coverage](interpreter/proofs/README.md#opcode-coverage) ·
+[Opcode coverage](interpreter/proofs/README.md#historical-opcode-coverage) ·
 [Wallet safety theorems](lean/README.md#what-the-theorems-establish)
 
 ## Reference Implementation and Test Vectors
@@ -930,6 +954,7 @@ The reference interpreter authenticates and scans the leaf, executes
 programs with no success marker, and reports the charged work. Its
 transaction context receives the spent outputs and transaction
 aggregates from the caller.
+[Physical witness and transaction entry](demo/register_validation.py) ·
 [Python interpreter](demo/register_vm.py) · [C11 interpreter and memory bound](interpreter/README.md) ·
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
@@ -943,6 +968,8 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
 | `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
 | `f0 b0 00 02` | Succeed at the first byte. |
+| `b0 0f 20 f0` | Fail at the retired `HASH160` header before reaching the success marker. |
+| `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |
@@ -958,8 +985,8 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 
 From the repository root, replay the 197-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,220-byte witness. Its 871 instructions spend 5,959 units and
-leave 27,577. The annex-funded example spends 5,944.
+uses an 8,220-byte witness. Its 871 instructions plus entry spend 8,731 ticks
+and leave 24,805 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated bank and routine cases](demo/test_register_deque.py)
 
@@ -978,14 +1005,14 @@ without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 | `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 200 | 8,223 |
 | `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 207 | 8,230 |
 | `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 246 | 864 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 193 | 682 (WOTS), 359 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 193 | 682 (WOTS), 359 (recovery) |
 
 Starting main with `b0 11 11` adds `TIMELOCK ABS_HEIGHT 1`.
 The first `11` selects the absolute height mode and the second selects
 the one-byte constant with value 1. The extra dispatch raises the
-maximum work for a valid signature to 7,685 units. The 8,223-byte witness funds
-33,548 units.
+upper bound for a valid signature to 13,240 ticks. The 8,223-byte witness funds
+33,548 ticks.
 
 The absolute-time example starts main with
 `b0 00 04 00 f1 53 65 b0 1c 00`. The first seven bytes load the
@@ -1008,7 +1035,8 @@ the Schnorr branch, `b0 12 12` requires two
 blocks, with `nSequence = 0x00000002` in the signed spend. `b0 1d 12`
 requires two 512-second intervals (1,024 seconds), with
 `nSequence = 0x00400002`. Each recovery branch also checks the SHA-256
-digest of a 32-byte preimage and the HASH160 of the supplied x-only key.
+digest of a 32-byte preimage and the first 20 bytes of SHA-256 of the
+supplied x-only key.
 It reads the 64-byte signature directly and enforces `BIP340SCHNORR`
 on secp256k1 over the `SIGHASH DEFAULT` digest.
 [Signed policy tests](demo/test_register_policy.py)

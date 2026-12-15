@@ -1,15 +1,35 @@
 # Finney-384 compiled for circular histories
 
-The current declared-bank leaf uses the same storage instructions for
-bounded stacks and rings. Its signed four-root, 16-bit verifier takes
-2,484 bytes under 4h with LIFO ordering or 2,488 bytes with fused ring
-reads. The measurements below cover the preceding experimental formats.
-[Current signed replays and native timings](../declared-deque-results.md#finney-384)
+The declared-bank leaf supports bounded stacks and rings with the same
+instructions. On the signed four-root, 16-bit fused-ring spend, a
+62,000-CU declaration in the committed program funds **244,706 ticks**
+against the physical 4HALF witness. The program is 87,891 bytes decoded,
+2,488 bytes as a 4HALF stream and **2,489 bytes as a transmitted item**.
+The 46,470-byte witness and 584-byte bank allocation fit under the
+release limits. The C and Python VMs agree on the receipt and reject
+three changes to the signature scalar or Merkle siblings.
+[Signed transaction](../../demo/vectors/finney_4h.tx) · [Release replay](deque_replay.py)
+
+The original fused-ring program had no declaration. Its 4HALF item was
+also 2,489 bytes and its compact witness contributed 46,634 CU, short
+of the 244,705 ticks used. Its 131,871-byte raw witness contributes
+132,035 CU and passes. To reproduce the new funded transaction, run
+
+```sh
+make -C interpreter native
+python3 -B studies/finney-ring/deque_replay.py --window-bits 16 \
+    --roots blocks --layout fused --contribution 62000 \
+    --library interpreter/build/libregister_native.so --out /tmp/finney-4h.tx
+cmp /tmp/finney-4h.tx demo/vectors/finney_4h.tx
+```
+
+The following measurements cover the preceding experimental formats.
+[Declared-bank comparison and historical timings](../declared-deque-results.md#finney-384)
 
 Compiling the multiplier directly for rings reverses the earlier Finney
 timing result. With the same 16-bit windows and an immediate check of
 each Merkle root, the bounded-stack program fits in **2,482 bytes under
-4h**. Explicit ring instructions take **2,492 bytes**. Letting arithmetic
+4HALF**. Explicit ring instructions take **2,492 bytes**. Letting arithmetic
 read a ring operand directly brings that to **2,486 bytes**, uses **584
 bytes of storage payload versus 800**, and cuts warm verification time
 by **7.5–8.8%** in two paired native runs on an Apple M4. The witness
@@ -44,12 +64,12 @@ with a zero-extending SLICE. Successive windows use identical instructions.
 The bounded version uses ordinary arithmetic and stack opcodes with declared
 stack limits. The direct versions add width-checked ring writes and
 age-indexed reads with loop-relative addressing. The fused version also
-allows an arithmetic source selector to name a ring slot. The 4h encoder
+allows an arithmetic source selector to name a ring slot. The 4HALF encoder
 and decoder are common to all cases. [Matched compilers](compare.py)
 
 ## Wire size and storage
 
-| Window-root treatment | Bounded stacks, 4h | Explicit rings, 4h | Fused rings, 4h | Stack / ring payload |
+| Window-root treatment | Bounded stacks, 4HALF | Explicit rings, 4HALF | Fused rings, 4HALF | Stack / ring payload |
 | --- | ---: | ---: | ---: | ---: |
 | Literal at each window | 2,511 B | 2,524 B | 2,521 B | 702 / 488 B |
 | Four literals per block, each checked at its window | 2,482 B | 2,492 B | 2,486 B | 800 / 584 B |
@@ -84,9 +104,9 @@ in the same stack, explicit-ring and fused-ring order.
 | Input and roots | Explicit rings, paired wall change vs stacks | Fused rings, paired wall change vs stacks |
 | --- | ---: | ---: |
 | Decoded, literal per window | −6.1% / −5.5% | −9.4% / −7.9% |
-| 4h, literal per window | −5.9% / −6.8% | −8.1% / −8.9% |
-| 4h, four literals per block | −6.7% / −4.8% | −8.8% / −7.5% |
-| 4h, one ordered commitment | −5.8% / −5.2% | −8.8% / −9.1% |
+| 4HALF, literal per window | −5.9% / −6.8% | −8.1% / −8.9% |
+| 4HALF, four literals per block | −6.7% / −4.8% | −8.8% / −7.5% |
+| 4HALF, one ordered commitment | −5.8% / −5.2% | −8.8% / −9.1% |
 
 Each pair of percentages comes from two processes with reversed case order.
 Each process measured 90 rotating batches of four verifications per layout
@@ -98,12 +118,12 @@ candidate was freshly signed against its own program bytes. The native
 runner checked authentication, sighash, final counters and rejection of
 a changed signature, Merkle sibling and program.
 
-The compressed timer includes the 4h decode, then authenticates and runs
-the recovered raw program with its raw-input work allowance. Today's
-provisional physical-byte tariff would require additional funding for
+The compressed timer includes the 4HALF decode, then authenticates and runs
+the recovered raw program with its raw-input work allowance. The
+historical per-input tariff required additional funding for
 all nine compact spends. For example, the 881-byte program uses 233,322
 work units and the tagged compact witness supplies 180,108. The quoted
-4h sizes measure program bytes, and the quoted times measure CPU.
+4HALF sizes measure program bytes, and the quoted times measure CPU.
 
 To compile, sign and replay the candidates from the repository root, run
 

@@ -190,18 +190,18 @@ management are separate obligations. [Interpreter verification](register-script.
 Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220421d5eb72f6f3eea6fd77a8951c00373f23bcf20be05227ff10ab00aeac0fa81`. The reproducible test key is specific to the declared-bank vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
-| Path | Program B | Signature B | Witness B | Transaction WU | Work used | Work bound | Work available |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 228 | 660 | 927 | 1,305 | 896 | 897 | 4,364 |
-| Stateless | 235 | 5,777 | 6,051 | 6,429 | 4,250 | 5,568 | 24,860 |
+| Path | Program B | Signature B | Witness B | Transaction WU | Executed ticks | Default CU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stateful | 228 | 660 | 927 | 1,305 | 1,199 | 1,091 |
+| Stateless | 235 | 5,777 | 6,051 | 6,429 | 5,693 | 6,215 |
 
-Both transactions omit the annex. The available work is `656 + 4W`,
-where `W` is the serialized input witness length. On the stateful path
-the 32 radix-16 digits sum to 240, leaving exactly 240 chain rounds.
-The verifier spends 857 fixed units plus one for each nonempty chain
-and each set bit in the eight-bit leaf index. The stateless bound is
-2,843 fixed units plus at most 510 rounds and 35 nonempty chains per
-hypertree layer. Each bound covers every valid signature for its branch. [Work derivation](studies/gsr.md#language-and-cost-model) ·
+Both signed spends use the raw program and omit the annex and compute
+declaration. Their physical witnesses contribute `164 + W` CU each.
+One CU funds four ticks. The stateful path's 32 radix-16 digits sum to
+240, leaving exactly 240 chain rounds. The stateless path uses at most
+510 rounds across 35 chains per hypertree layer. The tick charge also
+depends on how the rounds are distributed across those chains.
+[Signed application replay](demo/deque_signatures.py) ·
 [Register Script tariff](register-script.md#work-accounting)
 
 Run `python3 demo/deque_signatures.py shrincs-stateful shrincs-stateless` to replay both alternatives. To regenerate them with the SHRINCS draft 0.2.0 reference signer, run:

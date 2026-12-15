@@ -10,8 +10,8 @@
     "witness_bytes": 14912,
     "dispatches": 871,
     "rounds": 1845,
-    "work": 5944,
-    "remaining": 54360,
+    "work": 8688,
+    "remaining": 51616,
     "stream_bytes": 7984,
     "active_chains": 230
   },
@@ -24,8 +24,8 @@
     "witness_bytes": 8220,
     "dispatches": 871,
     "rounds": 1860,
-    "work": 5959,
-    "remaining": 27577,
+    "work": 8731,
+    "remaining": 24805,
     "stream_bytes": 7984,
     "active_chains": 230
   }

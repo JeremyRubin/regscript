@@ -1,16 +1,71 @@
 # Proving RegScript spending policies in Lean 4
 
-## Coverage of the current draft
+## Coverage of the current release
 
-`lake build` in this directory proves that every 64-bit word survives
-big-endian register serialization, that `LOAD32` zero-extends all four-byte
-little-endian inputs, and that canonical CompactSize encoding and decoding
-round-trip every unsigned 64-bit value. These are theorems about the
-encoding functions. The native and Python conformance suite checks their
-integration with the instruction parser, stream, registers and work rules.
-An end-to-end C-source equivalence theorem for the fixed-word and routine
-ISA remains open. [Word encoding theorems](RegScript/WordEncoding.lean) ·
-[Native conformance](../interpreter/conformance.py)
+Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this directory. The current target checks the following properties.
+
+| Component | Checked property |
+| --- | --- |
+| Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
+| Program header and compute pool | For every byte string, the C header and ULEB32 reader model agrees with the canonical declaration parser on acceptance, bank count, contribution and the exact remaining suffix. Every successful ULEB parse has a unique encoding. Repeated debits accept exactly within the available balance. Summed execution in an admitted block is bounded by four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Release C admission | For validated input contributions, the C driver's cutoff after the first excess sum gives the same rejection or remaining CU and available ticks as exact transaction reservation. The accumulator fits uint32 on admitted physical witness sizes. [Reservation model and imported driver](RegScript/Admission.lean) |
+| Declared C verifier | The standalone and pooled entry models agree with the executable ISA on rejection, acceptance and all five receipt fields for every witness. On pooled success, remaining ticks plus spent ticks equal the incoming transaction balance. Pooled failure clears the balance and receipt. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
+| Declared banks and routines | Admission bounds the shared arena at 520,000 bytes. The verifier uses the measured BATCH cursor prefix and runs both main and callees with the C frame and rewind rules. The physical SIGSITE rescan gives the specified expanded position at each reachable site. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Callee and main](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
+| 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
+
+**What the verifier theorem compares.** The source model reads the current
+C declarations using Clang. Its hand-translated operations include byte
+reads and writes, frame changes, opcode dispatch and native counter
+updates. The other side parses the program into instructions and executes
+them against logical registers and banks. The public observations record
+the return flag, pooled balance, work spent, work remaining, dispatches,
+hash calls and SHA compression blocks. Standalone verification reserves
+work for one raw input. Pooled verification receives an admitted transaction
+balance, the decoded program and the original transmitted item length.
+The transaction theorem authenticates the prevout and tries the raw
+commitment before decoding a 4HALF candidate. [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+[Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
+
+**Assumptions.** The verifier theorem concerns the declared-leaf branch
+on supported 32- or 64-bit targets, with backed, disjoint ABI objects and
+the resident register backend. The caller supplies any bounded allocation
+the directory needs. The model lets authentication or finalization fail.
+Hash, signature, curve and transaction services have the stated host
+semantics, including any CHAIN accelerator. Compiler lowering, libc,
+crypto providers and external cell storage are outside this source
+theorem. The block bound starts from the transaction's admitted
+contributions. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
+[Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
+
+**4HALF Compression** is the P2MR name for Julian Moik’s 4H format, in
+honor of Hal Finney. For any input and physical witness size, the C++
+decoder model and the independent wire decoder either both reject or
+produce the same bytes.
+The ABI theorem includes a caller-supplied capacity, initially arbitrary
+output bytes and nullable buffers. A separate bound covers symbol indexes
+during truncated reads. The earlier LZ4 results are historical.
+[Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
+
+### Replay current spend fixtures
+
+Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.
+
+```sh
+lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr
+python3 -B check_slh.py
+python3 -B check_spends.py
+python3 -B check_four_h.py
+```
+
+The 4HALF differential includes the committed Finney transaction, all
+single-bit mutations and truncations of Moik’s published example, and
+separate malformed Huffman headers. With a generated Stwo fixture, run
+`python3 -B check_four_h.py --stwo ../build/unified-deque/final-proof`
+to check its 5,867-byte tagged item against the original program.
+[Wire differential](check_four_h.py)
+
+Lean authenticates and executes all 52 published one-input examples and three signed 4HALF presentations. It reconstructs the BIP 341 digest and reservation from the physical witness, then compares work remaining, dispatches, hash calls and SHA compression blocks with the reference receipts. The two-output counter transaction covers commitments to both outputs. The signed key-hash and SLH examples also reject the original signatures after a locktime change. [Authenticated execution](RegScript/ReleaseSpend.lean) · [Spend replay](ReplaySpends.lean)
 
 ## Reproduce the previous complete C-source theorem
 

@@ -66,18 +66,18 @@ local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
 @[simp] private theorem castNat (n : Nat) : (Nat.cast n : Nat) = n := rfl
 @[simp] private theorem castWord (n : Nat) : (Nat.cast n : UInt64) = UInt64.ofNat n := rfl
 
-private def wordCounts (c : Counters) : Counters UInt64 :=
+def wordCounts (c : Counters) : Counters UInt64 :=
   ⟨UInt64.ofNat c.next, UInt64.ofNat c.selected⟩
 
 private def wordRepeat (r : Repeat) : Repeat UInt64 := ⟨r.length, UInt64.ofNat r.base, r.copies⟩
 
 private def words (log : Log) : Log UInt64 := ⟨wordCounts log.counts, log.repeats.map wordRepeat⟩
 
-private theorem wordHeader (t pc : Nat) (loop : Bool) (c : Counters) :
+theorem wordHeader (t pc : Nat) (loop : Bool) (c : Counters) :
     header t pc loop (wordCounts c) = wordCounts (header t pc loop c) := by
   cases loop <;> by_cases h : pc = t <;> simp [header,wordCounts,h]
 
-private theorem wordClose (t lo hi base copies j : Nat) (after : Counters) (le : base ≤ after.next) :
+theorem wordClose (t lo hi base copies j : Nat) (after : Counters) (le : base ≤ after.next) :
     closeRepeat t lo hi (UInt64.ofNat base) copies j (wordCounts after) =
       wordCounts (closeRepeat t lo hi base copies j after) := by
   by_cases inside : lo ≤ t ∧ t < hi <;>
@@ -162,15 +162,15 @@ private theorem Path.finish_word (p : Path w t ord s l z a) (done : Scan.step w 
 /-- A completed interval contributes precisely its expanded width. It
 preserves a previous selection if the target is outside, and records an
 absolute counter whenever the logical layout identifies the target. -/
-private structure Tracks (target lo hi : Nat) (layout : SiteLayout) (before after : Counters) : Prop where
+structure Tracks (target lo hi : Nat) (layout : SiteLayout) (before after : Counters) : Prop where
   width : after.next = before.next + layout.width
   outside : target < lo ∨ hi ≤ target → after.selected = before.selected
   found : ∀ idx, layout.index = some idx → lo ≤ target ∧ target < hi ∧ after.selected = before.next + idx
 
-private theorem empty (t pc : Nat) (c : Counters) : Tracks t pc pc ⟨0,none⟩ c c :=
+theorem empty (t pc : Nat) (c : Counters) : Tracks t pc pc ⟨0,none⟩ c c :=
   ⟨by simp, fun _ => rfl, fun _ h => by contradiction⟩
 
-private theorem append {t a b z : Nat} {x y : SiteLayout} {left mid right : Counters}
+theorem append {t a b z : Nat} {x y : SiteLayout} {left mid right : Counters}
     (ab : a ≤ b) (bz : b ≤ z) (hx : Tracks t a b x left mid) (hy : Tracks t b z y mid right) :
     Tracks t a z (x.append y) left right := by
   constructor
@@ -189,7 +189,7 @@ private theorem append {t a b z : Nat} {x y : SiteLayout} {left mid right : Coun
       obtain ⟨b', z', sel⟩ := hy.found _ hj
       exact ⟨by omega, z', by rw [sel, hx.width, Nat.add_assoc]⟩
 
-private theorem ordinary (t pc endPC : Nat) (c : Counters) (nonempty : pc < endPC) :
+theorem ordinary (t pc endPC : Nat) (c : Counters) (nonempty : pc < endPC) :
     Tracks t pc endPC ⟨1, if pc=t then some 0 else none⟩ c (header t pc false c) := by
   constructor
   · rfl
@@ -198,11 +198,11 @@ private theorem ordinary (t pc endPC : Nat) (c : Counters) (nonempty : pc < endP
     split at h <;> try contradiction
     simp_all [header]
 
-private theorem branchHead (t pc start : Nat) (c : Counters) (nonempty : pc < start) :
+theorem branchHead (t pc start : Nat) (c : Counters) (nonempty : pc < start) :
     Tracks t pc start ⟨1, none⟩ c (header t pc false c) := by
   exact ⟨rfl, fun h => by simp [header, show pc ≠ t by omega], fun _ h => by contradiction⟩
 
-private theorem repeatBody (t pc lo hi copies copy : Nat) (ordinal : Option Nat) (c after : Counters)
+theorem repeatBody (t pc lo hi copies copy : Nat) (ordinal : Option Nat) (c after : Counters)
     (inner : SiteLayout) (starts : pc < lo) (ends : lo ≤ hi)
     (represents : ∀ n, ordinal = some n → copy = n)
     (tracked : Tracks t lo hi inner (header t pc true c) after) :
@@ -224,15 +224,15 @@ private theorem repeatBody (t pc lo hi copies copy : Nat) (ordinal : Option Nat)
     exact ⟨by omega, high, by simp [closeRepeat, low, high, select, header, body, represents _ hk,
       Nat.mul_comm, Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]⟩
 
-private def Slots (ordinal : Nat → Nat) (depth : Nat) (active : List Nat) : Prop :=
+def Slots (ordinal : Nat → Nat) (depth : Nat) (active : List Nat) : Prop :=
   ∀ i v, active[i]? = some v → ordinal (depth+i) = v
 
-private theorem Slots.head (h : Slots ord d xs) (v : Nat) (hv : xs.head? = some v) : ord d = v := by
+theorem Slots.head (h : Slots ord d xs) (v : Nat) (hv : xs.head? = some v) : ord d = v := by
   cases xs with
   | nil => contradiction
   | cons a more => simpa using h 0 v hv
 
-private theorem Slots.tail (h : Slots ord d xs) : Slots ord (d+1) xs.tail := by
+theorem Slots.tail (h : Slots ord d xs) : Slots ord (d+1) xs.tail := by
   intro i v hit
   cases xs with
   | nil => simp at hit

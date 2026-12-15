@@ -118,6 +118,12 @@ test("scalar, current and saved signature sites round-trip", () => {
 const deque = 0xda;
 
 test("the default register leaf has a bank and routine directory", () => {
+    for (const cu of [0, 695, 4000000]) {
+        const asm = `BANKS CU=${cu} 16:16\nMAIN`;
+        assert.equal(disassemble(assemble(asm)), asm);
+    }
+    assert.deepEqual([...assemble("BANKS CU=695 16:16\nMAIN")], [0x81, 0xb7, 5, 16, 16, 0]);
+    assert.throws(() => assemble("BANKS CU=4000001\nMAIN"));
     assert.deepEqual([...assemble("BANKS\nMAIN")], [0, 0]);
     assert.equal(disassemble(Uint8Array.of(0, 0)), "BANKS\nMAIN");
     assert.equal(assembleWithMap("BANKS\nMAIN").sourceLineAt(1), 1);
@@ -156,7 +162,7 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["RAW 0x01\nMAIN", 2]
     ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
     for (const [hex, reason] of [
-        ["800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
+        ["80800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
         ["000100", /Empty routine/], ["000101f0", /routine contains a SUCCESS/],
         ["0000b03f00", /undeclared routine/], ["000103b03f0000", /Invalid CALL/],
         ["000103b01bff", /SIGSITE is forbidden/], ["0000bf60", /named register/],
@@ -164,6 +170,19 @@ test("deque directory, routine and selector diagnostics retain line and byte con
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
     assert.doesNotThrow(() => assemble("BANKS 520:1000\nMAIN", deque));
     assert.doesNotThrow(() => assemble("BANKS var518:1000\nMAIN", deque));
+});
+
+test("legacy hash instructions round-trip only in the historical flat leaf", () => {
+    for (const [name, kind] of [["RIPEMD160", 12], ["SHA1", 13], ["HASH160", 15]]) {
+        const instruction = name + " r1 r0";
+        const bytes = Buffer.from([0xb1, kind, 0]);
+        assert.deepEqual(Buffer.from(assemble(instruction, flat)), bytes);
+        assert.equal(disassemble(bytes, flat), instruction);
+        assert.throws(() => assemble("BANKS\nMAIN\n" + instruction, deque), /disabled in leaf 0xda/);
+        assert.throws(() => disassemble(Buffer.from([0, 0, ...bytes]), deque), /disabled in leaf 0xda/);
+    }
+    const hash256 = "BANKS\nMAIN\n  HASH256 r1 r0";
+    assert.equal(disassemble(assemble(hash256)), hash256);
 });
 
 test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", () => {

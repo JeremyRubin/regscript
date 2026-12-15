@@ -1,0 +1,229 @@
+import RegScript.ReleaseDirectory
+import RegScript.ReleaseBatch
+import RegScript.RoutineDepth
+import RegScript.SignatureSite
+
+namespace RegScript.ReleaseControl
+
+abbrev Bytes := List UInt8
+abbrev Directory := ReleaseDirectory.Directory
+abbrev Depth := RoutineDepth.Frames
+
+inductive Atom where
+  | ordinary (header : UInt8) (arguments : Bytes)
+  | bank (dst kind id : Nat) (age : Option (UInt8 × Nat))
+  | call (id : Nat)
+  | batch (schedule : ReleaseBatch.Batch)
+deriving Repr
+
+inductive Instr where
+  | atom (offset : Nat) (a : Atom)
+  | branch (condition : UInt8) (yes no : List Instr)
+  | loop (last : UInt8) (size : Nat) (body : List Instr)
+deriving Repr
+
+inductive Frame where
+  | ordinary (framed : Wire.Frame)
+  | special (atom : Atom) (rest : Bytes)
+
+def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
+  guard (dst < 15)
+  let (id, rest) ← if kind ≥ 0xa0 then
+    match rest with
+    | [] => none
+    | i::bs => some (i.toNat, bs)
+    else some (kind % 16, rest)
+  if kind / 16 = 4 || kind = 0xa0 then
+    let age :: bs := rest | none
+    if age = 0xff then
+      let (distance, bs) ← ReleaseBatch.u32 bs
+      return .special (.bank dst kind id (some (age, distance))) bs
+    return .special (.bank dst kind id (some (age, 0))) bs
+  return .special (.bank dst kind id none) rest
+
+def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
+  if 0x2a ≤ kind.toNat && kind.toNat ≤ 0x2e then
+    let n := if kind.toNat ≤ 0x2b then 1 else if kind.toNat = 0x2c then 2 else 3
+    Wire.fixed n (kind::args)
+  else Wire.policyFrame header (kind::args)
+
+def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
+    (tail : Bytes) : Option Frame := do
+  let dst := header.toNat % 16
+  if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
+  let k :: rest := tail | none
+  let kind := k.toNat
+  if kind = 0x0c || kind = 0x0d || kind = 0x0f then none
+  else if kind = 0x3e then
+    guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
+    let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest
+    return .special (.batch batch) rest
+  else if kind = 0x3f then
+    guard (dst = 0 ∧ !definition)
+    let (id, rest) ← ReleaseBatch.u32 rest
+    guard (id < d.routines.length)
+    return .special (.call id) rest
+  else if 0x40 ≤ kind && kind ≤ 0xa5 then bankFrame dst kind rest
+  else if definition && kind = 0x1b then none
+  else return .ordinary (← policy header k rest)
+
+inductive Parsed where
+  | invalid
+  | success
+  | code (body : List Instr)
+deriving Repr
+
+/-- Both IF arms are framed and scanned in wire order. A marker terminates
+main immediately. In a definition it invalidates the directory. The fuel
+counts remaining header bytes along a path through this bounded traversal. -/
+def scanRange (d : Directory) (definition : Bool) :
+    Nat → Nat → Depth → Bytes → List Instr → Parsed
+  | _, _, _, [], rev => .code rev.reverse
+  | 0, _, _, _::_, _ => .invalid
+  | fuel+1, offset, depth, header::tail, rev =>
+    match frame d definition depth.loops header tail with
+    | none => .invalid
+    | some (.ordinary .success) => if definition then .invalid else .success
+    | some (.special a rest) =>
+      scanRange d definition fuel (offset+1+tail.length-rest.length) depth rest (.atom offset a::rev)
+    | some (.ordinary (.op args rest)) =>
+      scanRange d definition fuel (offset+1+args.length) depth rest
+        (.atom offset (.ordinary header args)::rev)
+    | some (.ordinary (.loop last body rest)) =>
+      if depth.loops ≥ RoutineDepth.repeatLimit then .invalid else
+      match scanRange d definition fuel (offset+3) {depth with loops := depth.loops+1} body [] with
+      | .code code => scanRange d definition fuel (offset+3+body.length) depth rest
+          (.loop last body.length code::rev)
+      | other => other
+    | some (.ordinary (.branch cond n yes no rest)) =>
+      if depth.branches ≥ RoutineDepth.conditionalLimit then .invalid else
+      let inner := {depth with branches := depth.branches+1}
+      match scanRange d definition fuel (offset+n) inner yes [] with
+      | .code yesCode =>
+        match scanRange d definition fuel (offset+n+yes.length) inner no [] with
+        | .code noCode => scanRange d definition fuel (offset+n+yes.length+no.length)
+            depth rest (.branch cond yesCode noCode::rev)
+        | other => other
+      | other => other
+
+def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
+  scanRange d definition wire.length 0 ⟨0,0⟩ wire []
+
+mutual
+  /-- Include a frame immediately on entry. Empty bodies increase the
+  required depth even when they contain no further instructions. -/
+  def traceInstr (outer : Depth) : Instr → List Depth
+    | .atom _ _ => []
+    | .loop _ _ body =>
+      let inner := {outer with loops := outer.loops+1}
+      inner :: traceList inner body
+    | .branch _ yes no =>
+      let inner := {outer with branches := outer.branches+1}
+      inner :: (traceList inner yes ++ traceList inner no)
+  def traceList (outer : Depth) : List Instr → List Depth
+    | [] => []
+    | i::is => traceInstr outer i ++ traceList outer is
+end
+
+mutual
+  /-- For SIGSITE, CALL, BATCH and individual bank operations each occupy
+  one instruction position. A called definition has no signature sites. -/
+  def layoutInstr : Instr → Wire.Instr
+    | .atom off (.ordinary hdr args) => .op off hdr args
+    | .atom off _ => .op off 0xb0 []
+    | .branch sel yes no => .branch sel (layoutCode yes) (layoutCode no)
+    | .loop last size body => .loop last size (layoutCode body)
+  def layoutCode : List Instr → List Wire.Instr
+    | [] => []
+    | i::is => layoutInstr i :: layoutCode is
+end
+
+structure Routine where
+  code : List Instr
+  peak : Depth
+deriving Repr
+
+def routine (d : Directory) (body : Bytes) : Option Routine := do
+  let .code code := scan d true body | none
+  return ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
+
+/-- The guard used at a direct CALL or a BATCH record is equivalent to
+available frames at every lexical point of the decoded callee. -/
+theorem call_depth_iff (code : List Instr) (caller : Depth)
+    (hl : caller.loops ≤ RoutineDepth.repeatLimit)
+    (hb : caller.branches ≤ RoutineDepth.conditionalLimit) :
+    let trace := traceList ⟨0,0⟩ code
+    let peak := RoutineDepth.bounds trace
+    peak.loops + caller.loops ≤ RoutineDepth.repeatLimit ∧
+      peak.branches + caller.branches ≤ RoutineDepth.conditionalLimit ↔
+        ∀ p ∈ trace, caller.loops + p.loops ≤ RoutineDepth.repeatLimit ∧
+                      caller.branches + p.branches ≤ RoutineDepth.conditionalLimit :=
+  RoutineDepth.guard_iff caller _ hl hb
+
+/-- Ordinary callbacks see the innermost-first loop ordinals and the original
+main offset. Callees share registers, bank slots, witness cursor and budget. -/
+structure Effects (σ : Type) where
+  debit : Nat → σ → Option σ
+  dispatch : σ → σ
+  source : List Nat → UInt8 → σ → Option (Bytes × σ)
+  write : Nat → Bytes → σ → Option σ
+  peek : Nat → Nat → σ → Option Bytes
+  ordinary : List Nat → Nat → UInt8 → Bytes → σ → Option σ
+  bank : List Nat → Nat → Nat → Nat → Option (UInt8 × Nat) → σ → Option σ
+
+abbrev Invoke (σ : Type) := List Nat → Nat → Nat → σ → Option σ
+
+def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
+    (offset : Nat) (s : σ) : Atom → Option σ
+  | .ordinary hdr args => e.ordinary ords offset hdr args s
+  | .bank dst kind id age => e.bank ords dst kind id age s
+  | .call id => call ords ifs id s
+  | .batch batch => ReleaseBatch.execute {
+      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
+      call := fun id ord => call (ord :: ords) ifs id } batch s
+
+mutual
+  def execInstr (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
+      (s : σ) (i : Instr) : Option σ := do
+    let s := e.dispatch (← e.debit 1 s)
+    match i with
+    | .atom offset a => runAtom e call ords ifs offset s a
+    | .branch cond yes no =>
+      let (value, s) ← e.source ords cond s
+      match value with
+      | [] => execList e call ords (ifs+1) s no
+      | [1] => execList e call ords (ifs+1) s yes
+      | _ => none
+    | .loop last size body =>
+      guard (size > 0)
+      let s ← e.debit ((size+7)/8) s
+      (List.range (last.toNat+1)).foldlM
+        (fun state ord => execList e call (ord::ords) ifs state body) s
+  def execList (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) :
+      σ → List Instr → Option σ
+    | s, [] => some s
+    | s, i::is => do execList e call ords ifs (← execInstr e call ords ifs s i) is
+end
+
+def invoke (e : Effects σ) (defs : List Routine) (ords : List Nat)
+    (ifs id : Nat) (s : σ) : Option σ := do
+  let r ← defs[id]?
+  guard (r.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
+         r.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
+  execList e (fun _ _ _ _ => none) ords ifs s r.code
+
+/-- Execute admitted directory bytes, preserving early main SUCCESS without
+requiring clean witness exhaustion. Ordinary completion checks the stream. -/
+def run (e : Effects σ) (finish : σ → Bool) (program : Bytes) (s : σ) : Option σ := do
+  let (d, cost) ← ReleaseDirectory.parse program
+  let s ← e.debit cost s
+  let defs ← d.routines.mapM (routine d)
+  match scan d false d.main with
+  | .invalid => none
+  | .success => some s
+  | .code main =>
+    let final ← execList e (invoke e defs) [] 0 s main
+    guard (finish final)
+    return final
+
+end RegScript.ReleaseControl

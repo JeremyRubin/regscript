@@ -5,13 +5,13 @@ import RegScript.SignatureSite
 namespace RegScript.Native
 open Wire VM
 
-private def Fits (layout : SiteLayout) (limit : Nat) : Prop :=
+def Fits (layout : SiteLayout) (limit : Nat) : Prop :=
   layout.width ≤ limit ∧ ∀ i, layout.index = some i → i < limit
 
-private theorem Fits.weaken {s : SiteLayout} {a b : Nat} (h : Fits s a) (le : a ≤ b) :
+theorem Fits.weaken {s : SiteLayout} {a b : Nat} (h : Fits s a) (le : a ≤ b) :
     Fits s b := ⟨Nat.le_trans h.1 le, fun i hi => Nat.lt_of_lt_of_le (h.2 i hi) le⟩
 
-private theorem Fits.append {s t : SiteLayout} {a b : Nat} (hs : Fits s a) (ht : Fits t b) :
+theorem Fits.append {s t : SiteLayout} {a b : Nat} (hs : Fits s a) (ht : Fits t b) :
     Fits (s.append t) (a + b) := by
   refine ⟨Nat.add_le_add hs.1 ht.1, ?_⟩
   intro i h
@@ -29,11 +29,11 @@ private theorem Fits.append {s t : SiteLayout} {a b : Nat} (hs : Fits s a) (ht :
       have := hs.1
       omega
 
-private theorem unit_fits (p : Prop) [Decidable p] :
+theorem unit_fits (p : Prop) [Decidable p] :
     Fits ⟨1, if p then some 0 else none⟩ 1 := by
   by_cases p <;> simp [Fits, *]
 
-private theorem repeat_fits (count : UInt8) (ords : List UInt8) (inner : SiteLayout)
+theorem repeat_fits (count : UInt8) (ords : List UInt8) (inner : SiteLayout)
     (limit : Nat) (h : Fits inner limit) :
     Fits ⟨(count.toNat + 1) * inner.width, do
       let i ← inner.index

@@ -1,4 +1,4 @@
-import {dequeInstructions, instructionNames, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {dequeInstructions, instructionNames, legacyHashInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 
 const descriptions = {
   READ: "Read the next bytes from the witness stream into the destination.",
@@ -227,6 +227,7 @@ export function completionAt(text, caret, leafVersion) {
   const inRoutine = routines > 0 && !inMain;
   function available(name) {
     if (!deque) return !dequeInstructions.includes(name);
+    if (legacyHashInstructions.includes(name)) return false;
     if (!directory) return name === "BANKS" || name === "RAW";
     if (name === "BANKS") return false;
     if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";

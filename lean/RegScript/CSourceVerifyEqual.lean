@@ -1,3 +1,4 @@
+import RegScript.CSourceByteCompare
 import RegScript.CSourceBaseExec
 import RegScript.CSourceOperand
 import RegScript.CSourceCharge
@@ -5,23 +6,6 @@ import RegScript.CSourcePolicyRead
 
 namespace RegScript.CSource.VerifyEqual
 open VM CellWrite
-
-private structure Comparison where
-  literal : UInt8
-  width : Nat
-
-private def Comparison.lines (b : Comparison) : List String := [
-  "static _Bool verify_equal(Machine *m, Reader *r, unsigned int dst) {",
-  "    uint8_t selector, length;", "    RsSpan left, right;",
-  "    if (!rs_source(m, (uint8_t)dst, &left) || !rs_byte(r, &selector))", "        return 0;",
-  "    if (selector == " ++ toString b.literal.toNat ++ ") {",
-  "        if (!rs_byte(r, &length) || !rs_take(r, length, &right))", "            return 0;",
-  "    } else if (!rs_source(m, selector, &right))", "        return 0;",
-  s!"    return debit(m, units(left.len > right.len ? left.len : right.len, {b.width})) && left.len == right.len && (!left.len || !memcmp(left.data, right.data, left.len));",
-  "}"]
-
-private def imported : {b : Comparison // (cHandlerLines! "values.c" "verify_equal") = b.lines} :=
-  ⟨⟨255, 8⟩, by decide +kernel⟩
 
 private def source (f : Operand.Fetch σ) (l : Layout) (q : Dest.State σ) (ord : Option UInt8)
     (sel : UInt8) :=

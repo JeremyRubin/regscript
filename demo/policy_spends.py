@@ -1,7 +1,7 @@
 """Register Script spending policies combining timelocks, WOTS, SLH-DSA and Schnorr."""
 
 from dataclasses import replace
-from hashlib import new as new_hash, sha256
+from hashlib import sha256
 import json
 
 import compact_wots as wots
@@ -52,7 +52,7 @@ def threshold_2_of_3(public_keys):
 
 
 def recovery_program(key, signer, preimage, mode):
-    signer_hash = new_hash("ripemd160", sha256(signer).digest()).digest()
+    signer_hash = sha256(signer).digest()[:20]
     expected = sha256(preimage).digest()
     selector, value, signature, public_key, valid = range(5)
     schnorr_with_hashlock = b"".join((
@@ -61,7 +61,7 @@ def recovery_program(key, signer, preimage, mode):
         emit(Op.HASH, value, 32, 1, value),
         emit(Op.VERIFY_EQUAL, value, LITERAL, 32) + expected,
         emit(Op.READ, public_key, 32),
-        policy_op(PolicyOp.HASH160, value, public_key),
+        emit(Op.HASH, value, 20, 1, public_key),
         emit(Op.VERIFY_EQUAL, value, LITERAL, 20) + signer_hash,
         emit(Op.READ, signature, 64),
         LOAD_SECP256K1,

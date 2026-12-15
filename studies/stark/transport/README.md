@@ -11,7 +11,7 @@ bytes** for optimized macro GSR using this same byte grammar. Its full
 spend weighs **233,025 WU**, against **250,067 WU** for GSR.
 [Matched native spend comparison](../routines/schedules.md)
 
-With Moik's published 4h format and the same encoder, the outlined
+With Moik’s 4H format (4HALF Compression in the P2MR draft) and the same encoder, the outlined
 routines use **6,112 codec bytes**, compared with 15,322 for GSR
 with function macros and 16,540 for the inline GSR program eligible
 under Moik's proposed wrapper.

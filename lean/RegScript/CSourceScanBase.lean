@@ -1,4 +1,4 @@
-import RegScript.CSourceReader
+import RegScript.CSourceReaderCore
 import RegScript.CScanBase
 import RegScript.Refinement
 

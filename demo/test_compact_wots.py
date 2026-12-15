@@ -72,7 +72,7 @@ class CompactWotsTests(unittest.TestCase):
         result = wots.replay(v)
         self.assertEqual((result["program_bytes"], result["signature_bytes"], result["witness_bytes"],
                           result["annex_bytes"], result["work"], result["rounds"]),
-                         (97, 432, 584, 0, 593, 263))
+                         (97, 432, 584, 0, 674, 263))
 
     def test_single_leaf_vector_round_trip(self):
         vector = wots.make_vector(4, sibling_hash=None)

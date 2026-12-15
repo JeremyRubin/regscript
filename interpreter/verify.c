@@ -62,6 +62,11 @@ static bool requires_zero_destination(unsigned kind)
     }
 }
 
+static bool is_legacy_hash(unsigned kind)
+{
+    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160;
+}
+
 static Outcome scan_policy(Reader *r, unsigned kind)
 {
     uint64_t n;
@@ -231,6 +236,7 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
+            if (is_legacy_hash(kind)) return INVALID;
             if (kind == RS_DEQUE_BATCH)
                 return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
                     ? COMPLETE : INVALID;
@@ -331,10 +337,58 @@ static Outcome walk(Machine *m, RsSpan program, bool scan, Layout *layout)
 }
 
 #include "routines.inc"
+
+/* UINT32_MAX denotes the physical-witness default; zero is a valid
+ * declaration. Both admission and execution use this grammar. */
+static bool read_deque_header(Reader *r, unsigned *banks, uint32_t *contribution)
+{
+    uint8_t header;
+    if (!rs_byte(r, &header)) return false;
+    *banks = header & 127u;
+    *contribution = UINT32_MAX;
+    if (*banks > RS_DEQUE_BANKS) return false;
+    if ((header & 128u) &&
+        (!rs_uleb32(r, contribution) || *contribution > RS_BLOCK_COMPUTE_LIMIT)) return false;
+    return r->pos < r->bytes.len;
+}
+
 #include "deque_program.inc"
 
-bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
-               size_t count, RsResult *result)
+bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *inputs,
+                            size_t count, uint32_t *transaction_ticks)
+{
+    if (!block_remaining_cu || !transaction_ticks || (!inputs && count) ||
+        *block_remaining_cu > RS_BLOCK_COMPUTE_LIMIT) return false;
+    uint32_t total = 0;
+    bool participating = false;
+    for (size_t i = 0; i < count; ++i) {
+        size_t physical = inputs[i].physical_witness_bytes;
+        if (physical > RS_MAX_WITNESS) return false;
+        uint32_t contribution = UINT32_MAX;
+        if (inputs[i].program) {
+            participating = true;
+            RsSpan program = *inputs[i].program;
+            if (!program.data || program.len > RS_MAX_WITNESS || program.len > 16 * physical)
+                return false;
+            Reader r = {program, 0};
+            unsigned banks;
+            if (!read_deque_header(&r, &banks, &contribution)) return false;
+        }
+        /* Stop adding after the cap is crossed. A transaction with only
+         * default-only inputs still has zero reservation. */
+        if (total <= RS_BLOCK_COMPUTE_LIMIT)
+            total += contribution == UINT32_MAX ? 164u + (uint32_t)physical : contribution;
+    }
+    if (!participating) total = 0;
+    if (total > *block_remaining_cu) return false;
+    *block_remaining_cu -= total;
+    *transaction_ticks = RS_TICKS_PER_CU * total;
+    return true;
+}
+
+static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                         size_t count, size_t physical_program_bytes,
+                         const uint32_t *remaining_ticks, RsResult *result)
 {
     if (result) *result = (RsResult){0};
     if (w) w->error = RS_WORKSPACE_OK;
@@ -344,6 +398,8 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     for (size_t i = 0; i < count; ++i) {
         size_t n = items[i].len;
         if (n > RS_MAX_WITNESS || (n && !items[i].data)) return false;
+        if (i == 1 && remaining_ticks) n = physical_program_bytes;
+        if (n > RS_MAX_WITNESS) return false;
         physical += n + (n < 253 ? 1u : n <= UINT16_MAX ? 3u : 5u);
         if (physical > RS_MAX_WITNESS) return false;
     }
@@ -355,18 +411,27 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     if (control.len > 1 + 128 * 32 || control.len % 32 != 1 ||
         (control.data[0] != (RS_FLAT_LEAF_VERSION | 1) &&
          control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) &&
-         control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)) ||
-        !v->authenticate(v->user, program, control, annex)) return false;
+         control.data[0] != (RS_REGISTER_LEAF_VERSION | 1))) return false;
+    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
+    if (remaining_ticks && (!declared || *remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT ||
+                            program.len > 16 * physical)) return false;
+    if (!v->authenticate(v->user, program, control, annex)) return false;
 
     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
-    m.result.remaining = 656u + 4u * (uint32_t)physical;
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
-    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
     bool valid;
     if (declared) {
-        valid = run_deque_program(&m, program);
+        if (remaining_ticks) {
+            m.result.remaining = *remaining_ticks;
+        } else {
+            uint32_t block = RS_BLOCK_COMPUTE_LIMIT;
+            RsComputeInput input = {physical, &program};
+            if (!rs_reserve_transaction(&block, &input, 1, &m.result.remaining)) return false;
+        }
+        valid = debit(&m, units(program.len, 8)) && run_deque_program(&m, program);
     } else {
+        m.result.remaining = 656u + 4u * (uint32_t)physical;
         Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
         valid = status == SUCCESS_MARKER;
         if (status == COMPLETE) {
@@ -378,4 +443,24 @@ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
     if (!rs_workspace_finish(w) || !valid) return false;
     if (result) *result = m.result;
     return true;
+}
+
+bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count, RsResult *result)
+{
+    return verify_input(w, v, items, count, 0, NULL, result);
+}
+
+bool rs_verify_pooled(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count,
+                      size_t physical_program_bytes, uint32_t *remaining_ticks, RsResult *result)
+{
+    RsResult receipt;
+    if (result) *result = (RsResult){0};
+    if (!remaining_ticks) {
+        if (w) w->error = RS_WORKSPACE_OK;
+        return false;
+    }
+    bool ok = verify_input(w, v, items, count, physical_program_bytes, remaining_ticks, &receipt);
+    *remaining_ticks = ok ? receipt.remaining : 0;
+    if (ok && result) *result = receipt;
+    return ok;
 }

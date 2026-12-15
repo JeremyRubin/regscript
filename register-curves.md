@@ -168,9 +168,8 @@ therefore define observable results.
 
 The named-curve tariffs reflect measurements of the specialized backends.
 The explicit signature tariff reflects the scalar width and the number of
-limbs in a modular product. The default P-521 fixture funds its work with
-a 343-byte annex, including the annex tag. The weight-backed allowance
-caps a block at 16,000,000 register work units. The timing study measured
+limbs in a modular product. The default P-521 fixture declares a 763 CU contribution in its program.
+The 4,000,000 CU block limit permits at most 16,000,000 executed ticks. The timing study measured
 repeated operations on one Apple M4.
 [Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
@@ -208,19 +207,20 @@ differential tests.
 
 ## Reference implementation and test vectors
 
-| Signed depth-one spend | Program bytes | Signature bytes | Work | Annex bytes | Transaction weight |
+| Signed depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 53 | 64 | 235 | 0 | 532 WU |
-| secp256k1, explicit parameters | 244 | 64 | 10,116 | 2,019 | 2,745 WU |
-| P-521, initial selection | 83 | 132 | 3,039 | 343 | 976 WU |
-| P-521, ID 1 | 87 | 132 | 3,040 | 339 | 976 WU |
-| P-521, explicit parameters | 482 | 132 | 80,210 | 19,235 | 20,269 WU |
-| Finney-384, explicit parameters | 356 | 96 | 30,466 | 6,961 | 7,833 WU |
+| secp256k1, ID 0 | 53 | 64 | 242 | 318 (default) | 532 WU |
+| secp256k1, explicit parameters | 246 | 64 | 10,147 | 2,537 | 725 WU |
+| P-521, initial selection | 85 | 132 | 3,050 | 763 | 632 WU |
+| P-521, ID 1 | 89 | 132 | 3,052 | 763 | 636 WU |
+| P-521, explicit parameters | 485 | 132 | 80,271 | 20,068 | 1,034 WU |
+| Finney-384, explicit parameters | 358 | 96 | 30,511 | 7,628 | 871 WU |
 
-Each program starts with `00 00`, declaring zero banks and zero routines.
-The initial P-521 example has a 598-byte witness. It receives 3,048 work
-units, spends 3,039, and finishes with nine. The examples preserve the
-annex sizes used for the original pricing comparison. From `demo`, run
+Each program declares zero banks and zero routines. The named secp256k1
+spend uses the default contribution. The other five commit their compute
+in the directory. All six omit the annex. The initial P-521 example
+has a 254-byte witness and leaves two ticks from its 763 CU reservation.
+From `demo`, run
 `python3 -B -m curves.run default-p521` to sign the current depth-one
 self-transfer and replay its signature, transaction digest, program and
 witness. The same generator supplies all six signed browser examples.

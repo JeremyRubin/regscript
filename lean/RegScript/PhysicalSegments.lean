@@ -1,0 +1,89 @@
+import RegScript.PhysicalEffects
+
+namespace RegScript.CSource.Physical
+open VM ReleaseWords DeclaredBanks EffectSimulation
+
+variable {total : Nat}
+
+private theorem capture_valid (t : Table) (id n : Nat) (good : t.valid)
+    {spans : List Borrow} {next : Table} (h : t.capture id n = some (spans,next)) : next.valid := by
+  cases found : t.banks[id]? with
+  | none => simp [Table.capture,found] at h
+  | some d =>
+    by_cases enough : n ≤ d.count
+    · obtain ⟨a,b,ok,_,valid,_,_⟩ := capture_table t id n d good found enough
+      rw [ok] at h; cases h; exact valid
+    · simp [Table.capture,found,guard,enough,failure] at h
+
+private def installGroup (m : Machine total) (parts : List Bytes) (out : Option (List Borrow × Table))
+    (good : ∀ v t, out = some (v,t) → t.valid) : Option (List Bytes × Machine total) :=
+  match out with
+  | some (spans,t) => some (parts ++ spans.map (·.bytes t.arena),{m with table := t,valid := good _ _ rfl})
+  | none => none
+
+private def group (m : Machine total) (n : Nat) (parts : List Bytes) :=
+  installGroup m parts (m.table.capture 0 n) (fun _ _ h => capture_valid _ _ _ m.valid h)
+
+private theorem group_view (m : Machine total) (n : Nat) (parts : List Bytes) :
+    (group m n parts).map (fun (v,p) => (v,view p)) =
+      (m.table.capture 0 n).map (fun (spans,next) =>
+        (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
+  have all (out : Option (List Borrow × Table)) (good : ∀ v t, out = some (v,t) → t.valid) :
+      (installGroup m parts out good).map (fun (v,p) => (v,view p)) =
+        out.map (fun (spans,next) => (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
+    cases out with
+    | none => rfl
+    | some pair => cases pair; rfl
+  exact all _ _
+
+def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
+    Action total (ReleaseMachine.appendSegment ord parts sel) := by
+  by_cases plural : 128 ≤ sel.toNat ∧ sel.toNat < 192
+  · refine ⟨fun m => if parts.length+(sel.toNat-127) ≤ 64 then group m (sel.toNat-127) parts else none, ?_⟩
+    intro m
+    have bank (d : Descriptor) (ok : m.table.banks[0]? = some d) :
+        ((view m).banks[0]?) = some (d.view m.table.arena) := by simp [view, Table.view,ok]
+    cases found : m.table.banks[0]? with
+    | none =>
+      have noBank : (view m).banks[0]? = none := by simp [view,Table.view,found]
+      have empty : m.table.capture 0 (sel.toNat-127) = none := by simp [Table.capture,found]
+      by_cases room : parts.length+(sel.toNat-127) ≤ 64 <;>
+        simp [room,group_view,empty,ReleaseMachine.appendSegment,plural,ReleaseMachine.bank,
+          StateT.bind,bind,noBank]
+    | some d =>
+      have count : (d.view m.table.arena).values.length = d.count := by
+        simp [Descriptor.view,Descriptor.ring,Descriptor.resident,Resident.view]
+      by_cases room : parts.length+(sel.toNat-127) ≤ 64
+      · by_cases enough : sel.toNat-127 ≤ d.count
+        · obtain ⟨spans,next,cap,_,actual⟩ := append_capture m.table (view m) d ord parts sel
+            m.valid rfl found plural enough room
+          rw [MemoryServices.append_eq] at actual
+          simp [room,group_view,cap,actual]
+        · have high : ¬sel.toNat ≤ d.count+127 := by omega
+          have empty : m.table.capture 0 (sel.toNat-127) = none := by simp [Table.capture,found,guard,high,failure]
+          simp [room,group_view,empty,ReleaseMachine.appendSegment,plural,ReleaseMachine.bank,
+            StateT.bind,bind,bank _ found,count,high,guard,failure]
+          rfl
+      · simp [room,ReleaseMachine.appendSegment,plural,ReleaseMachine.bank,
+          StateT.bind,bind,bank _ found,guard,failure]
+        rfl
+  · unfold ReleaseMachine.appendSegment
+    rw [if_neg plural]
+    exact bindAction (guardAction _) fun _ => bindAction (source ord sel) fun v => pureAction (parts++[v])
+
+private def foldAction (f : α → β → ReleaseMachine.Op α) (get : ∀ a b, Action total (f a b)) :
+    (xs : List β) → (a : α) → Action total (xs.foldlM f a)
+  | [], a => pureAction a
+  | b::bs, a => bindAction (get a b) fun x => foldAction f get bs x
+
+def segments (ord : Option Nat) : Action total (ReleaseMachine.segments ord) := by
+  unfold ReleaseMachine.segments
+  apply bindAction codeByte; intro count
+  apply bindAction (guardAction _); intro _
+  apply bindAction (debit _); intro _
+  apply bindAction (foldAction _ (fun parts _ =>
+    bindAction codeByte fun sel => append ord parts sel) _ _)
+  intro parts
+  exact bindAction (debit _) fun _ => pureAction parts
+
+end RegScript.CSource.Physical

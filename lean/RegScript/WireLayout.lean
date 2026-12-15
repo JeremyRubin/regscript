@@ -4,22 +4,22 @@ import RegScript.SignatureSite
 namespace RegScript.Walker
 open VM Wire
 
-private theorem append_assoc (a b c : SiteLayout) :
+theorem append_assoc (a b c : SiteLayout) :
     (a.append b).append c = a.append (b.append c) := by
   obtain ⟨x, xi⟩ := a
   obtain ⟨y, yi⟩ := b
   obtain ⟨z, zi⟩ := c
   cases xi <;> cases yi <;> cases zi <;> simp [SiteLayout.append, Nat.add_assoc]
 
-private theorem append_empty (a : SiteLayout) : a.append ⟨0, none⟩ = a := by
+theorem append_empty (a : SiteLayout) : a.append ⟨0, none⟩ = a := by
   obtain ⟨n, idx⟩ := a
   cases idx <;> rfl
 
-private theorem empty_append (a : SiteLayout) : (SiteLayout.mk 0 none).append a = a := by
+theorem empty_append (a : SiteLayout) : (SiteLayout.mk 0 none).append a = a := by
   obtain ⟨n, idx⟩ := a
   cases idx <;> simp [SiteLayout.append]
 
-private theorem layout_snoc (target : Nat) (ords : List Nat) (pre : List Instr) (i : Instr) :
+theorem layout_snoc (target : Nat) (ords : List Nat) (pre : List Instr) (i : Instr) :
     codeLayout target ords (pre ++ [i]) =
       (codeLayout target ords pre).append (instrLayout target ords i) := by
   induction pre with

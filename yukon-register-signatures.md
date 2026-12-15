@@ -41,18 +41,21 @@ compare those objectives under the same validation tariff.
 [Accepted entry](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09) ·
 [Scoring and security experiment](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md)
 
-| Depth-one verifier | Program | Signature | Witness before annex | Minimum funded witness | VM work |
+| Depth-one verifier | Decoded program B | Signature B | Raw witness B | Raw/4HALF witness B | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 197 B | 7,856 B | 8,220 B | 8,220 B | 5,959 on its unpadded vector |
-| Compact WCT, radix 128 | 223 B | **2,424 B** | 2,686 B | **2,686 B** | 2,610 |
-| Compact WCT, radix 64 | 223 B | 2,520 B | 2,782 B | 2,782 B | 1,934 |
-| Winternitz code trees (WCT5) | 232 B | 3,068 B | 3,355 B | 3,355 B | 2,480 |
-| Fixed-sum hypertree with FORS | 174 B | 4,320 B | 4,549 B | **4,549 B** | 3,074 |
-| Fixed-sum hypertree with guarded graph | 339 B | 3,120 B | 3,516 B | **3,516 B** | 5,004 |
+| Standard SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 8,220 | 8,731 |
+| Compact WCT, radix 128 | 223 | **2,424** | 2,686 | **2,686** | 3,017 |
+| Compact WCT, radix 64 | 223 | 2,520 | 2,782 | 2,782 | 2,159 |
+| Winternitz code trees (WCT5) | 232 | 3,068 | 3,355 | 3,353 | 2,709 |
+| Fixed-sum hypertree with FORS | 174 | 4,320 | 4,549 | 4,549 | 3,595 |
+| Fixed-sum hypertree with guarded graph | 339 | 3,120 | 3,516 | 3,486 | 5,637 |
 
-The standard row funds its upper bound of 7,684 units. For each of
-the fixed-sum templates, the table gives the cost of an accepting
-execution. The graph fixes the total number of edge and guard steps per
+The table reports the signed executions. Each fits the default
+`164 + W` CU for its smaller physical witness, at four ticks per CU.
+The standard verifier also funds its 13,239-tick upper bound.
+[4HALF program presentation](p2mr-program-compression.md) · [Executed examples](demo/deque_signatures.py)
+
+The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.
 Witness sizes include the 33-byte control block and all CompactSize
 framing. Transaction base bytes are additional. The radix-128 raw
@@ -332,8 +335,9 @@ graph the first witness item is `s || signature`. For compact WCT it
 contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
-annex. The signed graph witness occupies 3,516 bytes. Its natural allowance
-covers all 5,004 work units without an annex.
+annex. The signed graph witness occupies 3,516 bytes raw or 3,486 bytes
+with the tagged 4HALF item. The latter contributes 3,650 CU and the
+verification spends 5,637 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the bank directory from this table. All offsets in the body listings count from the first instruction after that directory.
 
@@ -453,9 +457,10 @@ coefficient of `x^620` in `(1 + x + … + x^31)^26` divided by `2^130`,
 or one in about 10.4 million. Forming an uncached upper tree also
 requires generating 16,384 Winternitz public leaves. On the verifier
 side, there are exactly 185 forest chain steps and 558 upper chain
-steps. The depth-one witness funds 14,060
-work units. An accepting execution uses 2,479, leaving 11,581. This
-funding argument holds for every accepting codeword at depth one.
+steps. The 3,353-byte depth-one witness using 4HALF contributes 3,517 CU.
+The signed WCT5 execution spends 2,709 of the corresponding 14,068
+ticks. The chain round count is fixed. The prefix revisit charge
+depends on their distribution.
 
 ### Why use two height-21 layers?
 
@@ -481,8 +486,8 @@ upper counter is the coefficient of `x^1096` in
 29.1 million trials per upper opening. The forest salt search is the
 same as in WCT5. Verification completes 185 forest steps and
 `2 × (22 × 63 − 1096) = 580` upper steps on every accepted opening.
-At depth one the 2,782-byte witness funds 11,784 work units. The program
-spends 1,934, leaving 9,850. The signed vector executes 286 instructions
+At depth one the 2,782-byte witness contributes 2,946 CU. Verification
+spends 2,159 ticks, leaving 9,625. The signed vector executes 286 instructions
 and 870 hash calls totaling 887 SHA-256 compression blocks, excluding
 the separately charged transaction digest.
 
@@ -491,11 +496,10 @@ the separately charged transaction digest.
 Six fewer 16-byte upper states save 96 bytes across the two radix-128
 openings. Verification uses
 185 forest rounds and `2 × (19 × 127 − 1,755) = 1,316` upper rounds.
-Their preimages each fit one padded SHA-256 block. The VM charges
-1,109 other units and 1,501 units for those rounds, leaving 8,790
-of the 11,400 units funded by the witness. Lowering the sum by one
-costs two more units. The earlier tariff with per-selector rounding
-and a separate per-round charge would have cost 4,240 in total.
+Their preimages each fit one padded SHA-256 block. The signed execution spends 3,017 ticks, leaving 8,383 of the 11,400
+ticks funded by the witness. Lowering the target sum by one adds two
+upper rounds. The exact tick change also depends on the per-chain
+prefix revisits.
 
 Each height-21 upper tree now takes **5,060,427,776 chain steps**
 before PRFs, endpoint hashes and Merkle parents. Cold key generation
@@ -576,16 +580,16 @@ SHRINCSPL-US verifier to a Register Script leaf is a separate requirement.
 [Reproduce all three stages](demo/README.md#replaying-the-certified-yukon-entry) ·
 [Accepted submission](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09)
 
-A 3,891-byte self-transfer with 96 bytes outside the witness funds
-`656 + 4 × (3,891 − 96) = 15,836` register work units. With SHA-256 over the
-exact request bytes, issuing a separate `HASH` for each request costs
-at least 4,644 units for compression alone. The scalar `CHAIN` tariff
-charges the common prefix once when the same prepared state can be used
-for successive rounds. The Yukon recurrence below requires a different
+A 3,891-byte self-transfer with 96 bytes outside the witness contributes
+`164 + (3,891 − 96) = 3,959` CU, or 15,836 ticks, by default. With
+SHA-256 over the exact request bytes, issuing a separate `HASH` for
+each request costs at least 4,644 ticks for compression alone. The
+release `CHAIN` price charges full-preimage blocks on each round and
+a fee for revisiting prefix spans. The Yukon recurrence below requires a different
 state projection between rounds. A lower bound for the separate-`HASH`
 translation does not establish one for every possible implementation. [Register work accounting](register-script.md#work-accounting)
 
-Two components of the exact design illustrate where to spend wire bytes.
+The following component measurements used the historical scalar interpreter and its tariff. They illustrate where the exact design spends wire bytes.
 
 * **Hash-chain projection.** The original chain keeps the low 123 bits
   and a base-35 digit derived from the high 128 bits of *each* digest.

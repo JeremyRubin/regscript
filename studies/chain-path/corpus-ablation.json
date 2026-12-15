@@ -1,0 +1,236 @@
+{
+  "wots-04": {
+    "native": {
+      "program_item_bytes": {
+        "raw": 97,
+        "framed_lz4": 107,
+        "four_h": 126
+      },
+      "dispatches": 107,
+      "release_work": 634,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 680,
+      "smallest_transport_minimum_annex_bytes": 0,
+      "proposed_ticks": 714,
+      "single_input_units": 179,
+      "calls": 242,
+      "blocks": 251,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        751000,
+        654000,
+        628000,
+        617000,
+        580000,
+        574000,
+        534000,
+        570000
+      ],
+      "median_us": 9.3515625
+    },
+    "ordinary": {
+      "program_item_bytes": {
+        "raw": 113,
+        "framed_lz4": 123,
+        "four_h": 140
+      },
+      "dispatches": 1371,
+      "release_work": 2780,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 696,
+      "smallest_transport_minimum_annex_bytes": 0,
+      "proposed_ticks": 2795,
+      "single_input_units": 699,
+      "calls": 242,
+      "blocks": 251,
+      "freshly_signed_raw_witness_bytes": 696,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        2188000,
+        2179000,
+        1991000,
+        1830000,
+        1788000,
+        1916000,
+        1827000,
+        1872000
+      ],
+      "median_us": 29.59375
+    }
+  },
+  "wots-08": {
+    "native": {
+      "program_item_bytes": {
+        "raw": 92,
+        "framed_lz4": 102,
+        "four_h": 119
+      },
+      "dispatches": 58,
+      "release_work": 2249,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 419,
+      "smallest_transport_minimum_annex_bytes": 0,
+      "proposed_ticks": 2774,
+      "single_input_units": 694,
+      "calls": 2042,
+      "blocks": 2047,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        3636000,
+        3687000,
+        3700000,
+        3744000,
+        3752000,
+        3691000,
+        3655000,
+        3724000
+      ],
+      "median_us": 57.7421875
+    },
+    "ordinary": {
+      "program_item_bytes": {
+        "raw": 108,
+        "framed_lz4": 118,
+        "four_h": 135
+      },
+      "dispatches": 10290,
+      "release_work": 18683,
+      "raw_minimum_annex_bytes": 4069,
+      "smallest_unpadded_witness_bytes": 435,
+      "smallest_transport_minimum_annex_bytes": 4069,
+      "proposed_ticks": 18697,
+      "single_input_units": 4675,
+      "calls": 2042,
+      "blocks": 2047,
+      "freshly_signed_raw_witness_bytes": 4507,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        13720000,
+        13465000,
+        14350000,
+        13779000,
+        14214000,
+        13672000,
+        14274000,
+        13663000
+      ],
+      "median_us": 214.8359375
+    }
+  },
+  "wots-0e": {
+    "native": {
+      "program_item_bytes": {
+        "raw": 97,
+        "framed_lz4": 107,
+        "four_h": 130
+      },
+      "dispatches": 77,
+      "release_work": 534,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 520,
+      "smallest_transport_minimum_annex_bytes": 0,
+      "proposed_ticks": 609,
+      "single_input_units": 153,
+      "calls": 247,
+      "blocks": 253,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        539000,
+        545000,
+        527000,
+        540000,
+        563000,
+        547000,
+        525000,
+        563000
+      ],
+      "median_us": 8.4765625
+    },
+    "ordinary": {
+      "program_item_bytes": {
+        "raw": 113,
+        "framed_lz4": 123,
+        "four_h": 145
+      },
+      "dispatches": 3138,
+      "release_work": 4442,
+      "raw_minimum_annex_bytes": 408,
+      "smallest_unpadded_witness_bytes": 536,
+      "smallest_transport_minimum_annex_bytes": 408,
+      "proposed_ticks": 4457,
+      "single_input_units": 1115,
+      "calls": 247,
+      "blocks": 253,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        3839000,
+        3395000,
+        3467000,
+        3503000,
+        3452000,
+        3585000,
+        3940000,
+        3405000
+      ],
+      "median_us": 54.453125
+    }
+  },
+  "finney": {
+    "native": {
+      "program_item_bytes": {
+        "raw": 87888,
+        "framed_lz4": 5929,
+        "four_h": 2489
+      },
+      "dispatches": 134154,
+      "release_work": 233719,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 46470,
+      "smallest_transport_minimum_annex_bytes": 11793,
+      "proposed_ticks": 244705,
+      "single_input_units": 61177,
+      "calls": 827,
+      "blocks": 1660,
+      "replays_per_sample": 8,
+      "batch_wall_ns": [
+        20186000,
+        21082000,
+        20635000,
+        20347000,
+        20400000,
+        20258000,
+        20690000,
+        20504000
+      ],
+      "median_us": 2556.5
+    },
+    "ordinary": {
+      "program_item_bytes": {
+        "raw": 87847,
+        "framed_lz4": 5998,
+        "four_h": 2551
+      },
+      "dispatches": 139684,
+      "release_work": 244054,
+      "raw_minimum_annex_bytes": 0,
+      "smallest_unpadded_witness_bytes": 46532,
+      "smallest_transport_minimum_annex_bytes": 14315,
+      "proposed_ticks": 255035,
+      "single_input_units": 63759,
+      "calls": 827,
+      "blocks": 1660,
+      "replays_per_sample": 8,
+      "batch_wall_ns": [
+        21276000,
+        21299000,
+        21427000,
+        20816000,
+        21029000,
+        21073000,
+        21218000,
+        20809000
+      ],
+      "median_us": 2643.1875
+    }
+  }
+}

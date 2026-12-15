@@ -73,10 +73,10 @@ class DraftGuide
       return "https://github.com/bitcoin/bips/blob/master/#{target.basename}#{suffix}"
     end
     base = output_path(source).dirname
-    # The walkthrough and editor already have their own published URLs.
+    # Link to installed site assets directly and publish other linked sources with the guide.
     if relative.start_with?('web/') && ['.html', '.mjs', '.css'].include?(target.extname)
       page = @site.join(relative.delete_prefix('web/'))
-      return page.relative_path_from(base).to_s + suffix
+      return page.relative_path_from(base).to_s + suffix if page.file?
     end
     return nil unless target.exist?
     publish(target)

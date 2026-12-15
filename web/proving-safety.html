@@ -18,8 +18,8 @@
       <div>
         <p class="eyebrow">Lean 4 walkthrough · revision e93dc658</p>
         <h1>Proving Safety</h1>
-        <p class="lead">A wallet wants to know who can spend its coins. For the signed key-hash template, Lean proves that every spend requires a matching key and a signature on this transaction. The wallet can fill in any 20-byte key hash and use the same proof.</p>
-        <div class="proof-actions"><a class="button primary" href="#certificate">Read the safety theorem</a><a href="posts/proving-the-regscript-verifier.html">Read the universal verifier proof</a><a href="playground.html?example=signed-key-hash">Run the signed spend</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
+        <p class="lead">A wallet wants to know who can spend its coins. For the historical flat-leaf key-hash template, Lean proves that every spend requires a matching key and a signature on this transaction. The wallet can fill in any 20-byte HASH160 commitment and use the same proof.</p>
+        <div class="proof-actions"><a class="button primary" href="#certificate">Read the safety theorem</a><a href="posts/proving-the-regscript-verifier.html">Read the universal verifier proof</a><a href="playground.html?example=signed-key-hash">Run the current SHA-256 template</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
       </div>
       <aside class="theorem-card" aria-labelledby="claim">
         <h2 id="claim">What this template requires</h2>
@@ -47,7 +47,7 @@
       <pre class="lean-source"><code id="signed-proof"><!-- checked-signed-example --></code></pre>
       <p>The second example shows how a wallet uses the certificate. Given a witness that meets the policy, <code>safe.policy_has_signature hw</code> proves it contains a valid signature on a transaction digest. The same line works for any script with this certificate.</p>
       <div class="proof-actions"><a class="button" href="SignedSafetyDemo.lean" download>Download the signed proof example</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/MiniscriptSafety.lean">Read the contract</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/HostSafety.lean">Authenticated-input theorem</a></div>
-      <p>The playground rebuilds this policy for the declared-bank leaf. The Lean certificate above covers the earlier flat leaf. Run the signed example, then change the last signature byte. The public key still matches its hash. The signature check now fails. The example publishes its test key so anyone can reproduce it. <a href="playground.html?example=signed-key-hash">Try the signed spend</a></p>
+      <p>The current declared-bank example commits to the first 20 bytes of SHA-256 of the key. Its 96-byte witness stream costs 246 ticks to verify, including six ticks for its 47-byte program. The Lean certificate above covers the earlier flat-leaf HASH160 program. Run the current example, then change the last signature byte. The public key still matches its hash. The signature check now fails. The example publishes its test key so anyone can reproduce it. <a href="playground.html?example=signed-key-hash">Try the signed spend</a></p>
       <p>Try removing all 64 signature bytes in the single-leaf example. The output commits directly to the program at depth zero, so the leaf still authenticates. Execution fails when it tries to read the missing signature. <a href="playground.html?example=signed-key-hash-depth-zero">Try the single-leaf spend</a> · <a href="https://github.com/bitcoin/bips/pull/2388">Proposed depth-zero rule</a></p>
     </section>
 

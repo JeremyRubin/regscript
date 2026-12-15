@@ -84,7 +84,7 @@ private def Verify.lines (v : Verify) : List String := [
   "    if (m->curve.id == 0)", s!"        price = {v.secpPrice};",
   "    if (m->curve.id == 1)", s!"        price = {v.p521Price};",
   "    return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, " ++
-   v.first.name ++ ", " ++ v.second.name ++ ", " ++ v.third.name ++ ", &valid) && put_word(m, dst, valid);", "}"]
+   v.first.name ++ ", " ++ v.second.name ++ ", " ++ v.third.name ++ ", &valid) && put_bool(m, dst, valid);", "}"]
 
 private def verify : { v : Verify // cHandlerLines! "policy.c" "schnorr" = v.lines } :=
   ⟨⟨2, 32, 8, 10, 4, 4, 199, 50, 4, 199, 2999, .key, .signature, .message⟩, by decide +kernel⟩
@@ -117,6 +117,22 @@ def schnorrInputs (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
   guard (pk.length == arg.width && sig.length == v.signatureFactor * arg.width && msg.length == v.messageWidth)
   finish (v.price arg) (fun _ => p.schnorr arg
     (v.first.get pk sig msg) (v.second.get pk sig msg) (v.third.get pk sig msg))
+
+theorem schnorrInputs_eq (p : Provider) (d : Domain) (pk sig msg : Bytes)
+    (finish : Nat → (Unit → Option Bool) → Option α) :
+    schnorrInputs p (curveArg d) pk sig msg finish = (do
+      let (w, price) := schnorrParams d
+      guard (pk.length = w ∧ sig.length = 2*w ∧ msg.length = 32)
+      finish price (fun _ => p.schnorr (curveArg d) pk sig msg)) := by
+  rw [← params d]
+  unfold schnorrInputs
+  simp only [Bool.and_eq_true, beq_iff_eq, guard]
+  change (do
+    (if (pk.length = (curveArg d).width ∧ sig.length = 2*(curveArg d).width) ∧ msg.length = 32
+      then pure () else failure)
+    finish _ _) = _
+  simp only [and_assoc]
+  rfl
 
 theorem schnorrInputs_map (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
     (finish : Nat → (Unit → Option Bool) → Option α)

@@ -1,9 +1,9 @@
 # What Lean proves about the RegScript verifier
 
-The source theorem in this article covers revision `e93dc658`. The
-fixed-word and routine ISA has separate word-encoding theorems and native
-conformance tests. Extending the complete verifier theorem to that ISA
-remains open. [Current proof scope and historical build](../lean/README.md)
+This article describes revision `e93dc658`. The current declared-bank
+ISA has a separate source-linked verifier theorem covering its complete
+receipt, and a native 4HALF decoder theorem covering all input bytes.
+[Current proof scope and historical build](../lean/README.md)
 
 Suppose you’re writing a wallet that locks a coin to a public-key hash.
 You want to know that anyone who spends it must supply a matching key

@@ -1,7 +1,4 @@
-import RegScript.CSourceBaseHashVector
-import RegScript.CSourceBaseValueSum
-import RegScript.CHashRounds
-import RegScript.SLHPath
+import RegScript.CSourceHashAlgorithms
 
 namespace RegScript.CSource.HashExec.PathRounds
 open VM

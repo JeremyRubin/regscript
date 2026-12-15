@@ -1,0 +1,77 @@
+--- a/internal.h
++++ b/internal.h
+@@ -80,6 +80,12 @@
+
+ static inline size_t units(size_t n, size_t width) { return (n + width - 1) / width; }
+ static inline bool debit(Machine *m, size_t n) {
++    (void)m;
++    (void)n;
++    return true;
++}
++/* Only explicit EC setup and signature checks use the witness-funded balance. */
++static inline bool ec_debit(Machine *m, size_t n) {
+     if (n > m->result.remaining) return false;
+     m->result.remaining -= (uint32_t)n;
+     m->result.spent += (uint32_t)n;
+--- a/policy.c
++++ b/policy.c
+@@ -195,7 +195,7 @@
+     if (width > 66 || !rs_take(r, 6u * width, &fields) || fields.data[0] == 0) return false;
+     RsSpan descriptor = {r->bytes.data + start, 1 + fields.len};
+     size_t limbs = units(width, 8);
+-    if (!debit(m, units(descriptor.len, 8) + 4 * limbs * limbs)) return false;
++    if (!ec_debit(m, 1 + units(descriptor.len, 8) + 4 * limbs * limbs)) return false;
+     if (!m->v->domain || !m->v->domain(m->v->user, descriptor)) return false;
+     m->curve = (RsCurve){.id = -1, .width = width, .descriptor = descriptor};
+     return true;
+@@ -215,7 +215,7 @@
+     if (price < measured) price = measured;
+     if (m->curve.id == 0) price = 199;
+     if (m->curve.id == 1) price = 2999;
+-    return debit(m, price) && m->v->schnorr &&
++    return ec_debit(m, 1 + price) && m->v->schnorr &&
+            m->v->schnorr(m->v->user, &m->curve, pk, sig, msg, &valid) &&
+            put_bool(m, dst, valid);
+ }
+--- a/verify.c
++++ b/verify.c
+@@ -330,8 +330,12 @@
+     return outcome;
+ }
+
+-#include "routines.inc"
++#include <stdlib.h>
++
++enum { MAX_ROUTINES = 255 };
+ #include "deque_program.inc"
++
++bool study_normalized(const uint8_t *code, size_t size, uint32_t *cost);
+
+ bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                size_t count, RsResult *result)
+@@ -361,20 +365,11 @@
+     Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = UINT32_MAX,
+                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
+     m.result.remaining = 656u + 4u * (uint32_t)physical;
+-    bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
+-    bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
+-    bool valid;
+-    if (declared) {
+-        valid = run_deque_program(&m, program);
+-    } else {
+-        Outcome status = routines ? COMPLETE : walk(&m, program, true, NULL);
+-        valid = status == SUCCESS_MARKER;
+-        if (status == COMPLETE) {
+-            memset(w->length, 0, RS_REGISTERS * sizeof(w->length[0]));
+-            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, false, NULL) == COMPLETE)
+-                    && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
+-        }
+-    }
++    /* The study driver also sums reservations before timing block-sized batches. */
++    uint32_t cost;
++    bool valid = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1) &&
++                 study_normalized(program.data, program.len, &cost) &&
++                 cost <= 4000000 && run_deque_program(&m, program);
+     if (!rs_workspace_finish(w) || !valid) return false;
+     if (result) *result = m.result;
+     return true;

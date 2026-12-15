@@ -1,30 +1,11 @@
+import RegScript.CSourceBaseRoute
+import RegScript.CSourceHashAlgorithms
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
 import RegScript.CSourceDigest
 
 namespace RegScript.CSource.HashExec
 open VM MixedExec
-
-inductive Handler where | vector | path | chain
-  deriving DecidableEq
-
-private def handlerName : Handler → String
-  | .vector => "hash_vector" | .path => "path" | .chain => "chain"
-
-private def switchLines (t : List (String × Nat × Handler)) := [
-  "_Bool rs_hash_op(Machine *m, Reader *r, unsigned int op, unsigned int dst) {",
-  "    switch (op) {"] ++ t.flatMap (fun (name,_,h) => ["      case " ++ name ++ ":",
-    "        return " ++ handlerName h ++ "(m, r, dst);"]) ++ ["      default:", "        return 0;", "    }", "}"]
-
-private def dispatch : {t : List (String × Nat × Handler) // (cHandlerLines! "hash.c" "rs_hash_op") = switchLines t} :=
-  ⟨[("OP_HASH", cEnumValue! "OP_HASH", .vector), ("OP_PATH", cEnumValue! "OP_PATH", .path),
-    ("OP_CHAIN", cEnumValue! "OP_CHAIN", .chain)], by decide +kernel⟩
-
-def route (op : Nat) := (dispatch.val.find? fun entry => entry.2.1 == op).map fun entry => entry.2.2
-
-theorem route_eq (op : Fin 16) : route op = match op.val with
-    | 1 => some .vector | 7 => some .path | 14 => some .chain | _ => none := by
-  revert op; decide +kernel
 
 private def totalLines (init : Nat) := [
   "static size_t total_length(const RsSpan *parts, size_t count) {", "    size_t n = " ++ toString init ++ ";",
@@ -58,16 +39,6 @@ private def vectorLines (cap : Nat) := [
 
 private def vectorBody : {cap : Nat // (cHandlerLines! "hash.c" "hash_vector") = vectorLines cap} :=
   ⟨1024, by decide +kernel⟩
-
-def digestN (ctx : Context) (parts : List Bytes) (width : Nat) : Option Bytes :=
-  (Digest.call ctx .sha256 parts).map (List.take width)
-
-theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
-    digestN ctx parts width = hashN ctx width parts.flatten := by
-  unfold digestN
-  rw [Digest.call_eq]
-  by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
-    simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
 
 def vector (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (width, code) ← Reader.byte? e.program s.code

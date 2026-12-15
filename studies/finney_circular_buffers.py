@@ -263,7 +263,7 @@ def replay(bits, parser, published_decoder):
             assert published_decoder(packed) == raw
         return len(packed)
 
-    print(f"{bits}-bit original: {len(code)} raw, {packed_size(code)} 4h", flush=True)
+    print(f"{bits}-bit original: {len(code)} raw, {packed_size(code)} 4HALF", flush=True)
     header = varuint(8) + varuint(main.peak // 8) + varuint(0) + varuint(alt.peak)
     for layout, candidate in (("lifos", bytes(header) + code),
                               ("histories", encode_histories(code, writes, events))):
@@ -277,7 +277,7 @@ def replay(bits, parser, published_decoder):
             damaged[offset] ^= 1
             with TestCase().assertRaisesRegex(ScriptFailure, "register equality failed"):
                 execute(candidate, code, layout, tx, [bytes(damaged)])
-        print(f"{bits}-bit {layout}: {len(candidate)} raw, {packed_size(candidate)} 4h, "
+        print(f"{bits}-bit {layout}: {len(candidate)} raw, {packed_size(candidate)} 4HALF, "
               f"{payload} data bytes, {dispatches} dispatches, {calls} hashes, {blocks} SHA blocks, "
               f"sha256 {sha256(candidate).hexdigest()}", flush=True)
 

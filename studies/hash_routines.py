@@ -379,7 +379,7 @@ def measurements():
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--4h", dest="four_h", action="store_true", help="round-trip and size the external 4h streams")
+    parser.add_argument("--4h", dest="four_h", action="store_true", help="round-trip and size the external 4HALF streams")
     args = parser.parse_args()
     rows, _ = measurements()
     if args.four_h:
@@ -394,6 +394,6 @@ if __name__ == "__main__":
                 _, program = compile_program(key, name)
                 stream = encode(program, encoder)
                 if decode(stream) != program:
-                    raise ValueError(f"{name} failed the external 4h round trip")
+                    raise ValueError(f"{name} failed the external 4HALF round trip")
                 row["four_h_bytes"] = len(stream)
     print(json.dumps(rows, indent=2))

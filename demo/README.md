@@ -20,6 +20,12 @@ python3 demo/deque_signatures.py
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
+Use `python3 demo/deque_signatures.py --transport` to reproduce the
+physical sizes. It builds the 4HALF Compression encoder with a C++ compiler
+and checks the selected witness against its actual reservation. The report
+uses `4h` for the five 4HALF witnesses and `raw` for the other fourteen.
+[4HALF wire format](../p2mr-program-compression.md)
+
 Pass one or more fixture names to select examples, such as
 `python3 demo/deque_signatures.py yukon-graph yukon-fors`.
 
@@ -28,14 +34,14 @@ Pass one or more fixture names to select examples, such as
 | `compact-slh` | The VM verifies the 7,440-byte certified-directory signature. The replay also reconstructs and verifies the 7,856-byte standard signature using its certificate. |
 | `wots-04`, `wots-05`, `wots-08`, `wots-0c`, `wots-0e`, `wots-27`, `wots-28`, `wots-29` | Eight compact and short Winternitz profiles. |
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
-| `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,516 bytes and spends 5,004 work units. The FORS witness occupies 4,549 bytes and spends 3,074 units. |
+| `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,516 bytes and spends 5,637 ticks. The FORS witness occupies 4,549 bytes and spends 3,595 ticks. |
 | `ring` | The 597-byte RING verifier checks a 2,526-byte signature in a 3,164-byte witness. |
 | `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 927 and 6,051 bytes. |
 
 The unpadded FIPS example reports **197 program bytes, 8,220 witness
-bytes, 871 dispatched instructions and 5,959 work units**. Its input
-receives 33,536 units and finishes with 27,577. The example signed
-with a 6,689-byte annex uses 5,944 units on its 14,912-byte witness.
+bytes, 871 dispatched instructions and 8,731 ticks**. Its input
+receives 33,536 ticks and finishes with 24,805. The example signed
+with a 6,689-byte annex uses 8,688 ticks on its 14,912-byte witness.
 Both transactions use the same public key and declared bank of 35 endpoints.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
@@ -52,6 +58,15 @@ Finney ring study replays the declared-bank layouts.
 ```sh
 python3 -m unittest discover -s demo
 ```
+
+The host entry `verify_register_transaction` takes inputs in transaction
+order and the block's remaining CU. Supply the actual witness items for
+each declared-bank input and the physical witness size for each other
+input. The host authenticates raw or 4HALF program items, reserves CU, and
+executes the participating inputs against one shared tick balance. The
+returned block balance deducts the full reservation. The signed FIPS
+regression spends the same output with both presentations.
+[Transaction entry](register_validation.py) · [Mixed-input tests](test_register_validation.py)
 
 The tests check the hex listings in the drafts, all 512 directory
 certificates, policy composition and invalid witnesses. The delegation

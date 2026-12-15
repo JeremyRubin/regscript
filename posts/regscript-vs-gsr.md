@@ -1,7 +1,7 @@
 # RegScript vs. Great Script Restoration
 
 The usual SHRINCS spend carries a 660-byte signature. To check it, the
-Register Script prototype needs a 224-byte program. The Great Script
+Register Script prototype uses a 228-byte program. The Great Script
 Restoration prototype needs 336 bytes. Both verify the signature. Where
 does the difference come from?
 
@@ -19,10 +19,7 @@ two spending paths. The wallet normally signs with one of 256
 one-time keys. It can use a larger stateless signature as a fallback. We
 compared one-input, one-output transactions for both paths. Each verifier
 checks a signature over its own transaction digest. Changing the payment
-invalidates the signature. The size comparison uses the earlier SHRINCS
-draft pinned by GSR; the current RegScript signed examples use the
-submitted draft, which changes the stateful grind hash without changing
-these sizes. [Method and replay][comparison] · [Signed examples][shrincs]
+invalidates the signature. The GSR measurements use its pinned SHRINCS draft. The current declared-bank RegScript examples use the submitted draft, which changes the stateful grind hash. Both RegScript programs travel raw under the 4HALF transport rule. [Method and replay][comparison] · [Signed examples][shrincs]
 
 The submitted SHRINCS BIP specifies a 48-byte public key and the
 signature algorithm, but no Bitcoin opcode. A hypothetical dedicated
@@ -35,16 +32,16 @@ not in the revealed verifier leaf. [SHRINCS draft][submitted-shrincs] ·
 
 | Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Stateful (BXMSS-8) | 660 B | 336 B | 224 B | 1,447 WU | 1,301 WU |
-| Stateless fallback | 5,777 B | 514 B | 231 B | 6,742 WU | 6,425 WU |
+| Stateful (BXMSS-8) | 660 B | 336 B | 228 B | 1,447 WU | 1,305 WU |
+| Stateless fallback | 5,777 B | 514 B | 235 B | 6,742 WU | 6,429 WU |
 
-The RegScript transactions save **146 weight units (10.1%)** on the usual
-path and **317 (4.7%)** on fallback. Part of that difference comes from
+The RegScript transactions save **142 weight units (9.8%)** on the usual
+path and **313 (4.6%)** on fallback. Part of that difference comes from
 the output type. The GSR prototype runs on Taproot, whose control block
 carries a 32-byte internal key. Its authors also envisage a keyless
 Pay-to-Merkle-Root (P2MR) output. With both transactions sized for the
 same two-leaf P2MR tree, the savings attributable to the program and
-witness encoding are **114 and 285 weight units**. Verification speed
+witness encoding are **110 and 281 weight units**. Verification speed
 would take a separate benchmark on the same hardware.
 [Size breakdown][comparison] · [GSR prototype][gsr-shrincs]
 
@@ -56,7 +53,7 @@ intermediate values for the next round. RegScript’s `CHAIN` and `PATH` instruc
 `REPEAT` encodes the loop body once. The program reads the signature in
 order and can keep a seed in one register while updating the hash in
 another. The same design fits a standard SLH-DSA-SHA2-128s verifier in
-199 bytes. Its complete witness is 8,222 bytes, including the 7,856-byte
+197 bytes. Its complete witness is 8,220 bytes, including the 7,856-byte
 signature. [Instruction set][regscript] · [SLH-DSA verifier][fips]
 
 GSR lets an author define a sequence of stack operations once and call it
@@ -64,7 +61,7 @@ from several places. On the two SHRINCS paths, 336 and 514 committed
 program bytes expand to 8,279 and 38,462 bytes. The spender pays witness
 weight for the short programs. Validation charges for expansion, including
 code in branches execution skips. RegScript’s counted loops reuse one
-body in place. Code used at two separate sites may have to appear twice.
+body in place. A shared routine can also serve multiple call sites. The verifier charges an entry scan and the operations it executes.
 [Macro expansion measurements][comparison]
 
 ## What else can the language express?
@@ -86,46 +83,32 @@ information that GSR exposes directly.
 
 ## Who pays for verification?
 
-RegScript gives each input its own allowance of 656 units plus four per
-serialized witness byte. A wallet can size a spend before it knows which
-other inputs will share the transaction. Both SHRINCS witnesses fund the
-worst case for their respective signatures. A computation-heavy input
-with a short witness may need extra bytes in an annex to pay for its work.
-[Work accounting][work] · [SHRINCS bounds][comparison]
+Each input contributes `164 + W` compute units (CU) by default, where
+`W` counts physical witness bytes. A RegScript leaf can commit a lower
+or higher contribution in its header. The validator pools all input
+contributions within the transaction and charges four ticks per CU.
+The 927-byte stateful SHRINCS witness contributes 1,091 CU and spends
+1,199 ticks. The 6,051-byte fallback contributes 6,215 CU and spends
+5,693 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
-GSR pools work across the transaction, so eligible inputs can fund a
-neighbor’s expensive check. To know whether an input fits, the wallet
-must know what else funds or spends from that pool. GSR’s proposed
-prices draw on native benchmarks across 14 systems. RegScript still
-needs comparable measurements to calibrate its prices.
-[GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
+GSR also pools work across eligible inputs. Its proposed prices draw on
+native benchmarks across 14 systems. RegScript still needs comparable
+measurements to calibrate its prices. [GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
 
-## Why the starting allowance is 656
+## Why the default starts at 164 CU
 
-Each input carries at least 164 WU outside its witness. Pricing that
-weight at four work units per WU funds the starting allowance and
-bounds total funding in a block at 16,000,000 work units. The default
-P-521 example spends 3,039 units. Its 596-byte funded witness includes a
-343-byte annex and leaves one work unit. [Curve pricing][curves] ·
-[Signed P-521 spends][p521]
-
-Every executing input can spend that allowance. A block full of small
-inputs can claim it thousands of times. Choosing the starting allowance takes two measurements. How much credit do the intended
-spending paths need to avoid padding? How long does a full block of the
-most demanding inputs take to verify? [Block-wide work bound][block-work] · [Open measurements][audit]
-
-For the SHRINCS wallet, RegScript makes the hash-based verifiers smaller
-and gives the wallet a budget it can calculate per input. For a wallet built around
-Falcon or a covenant, the more telling comparison is the cost of its
-wide multiplication or its output checks. Those operations draw on
-different strengths of the two proposals.
-[Implementation comparison][comparison]
+Each input carries at least 164 WU outside its witness. At one CU per WU
+for those bytes and its witness, a block consisting entirely of defaults
+fits the four-million-CU cap whenever it fits Bitcoin's block weight
+limit. With declarations, validators check both totals. A compute-heavy
+spend can declare more in its program. The P-521 example declares 763 CU.
+[Curve pricing][curves] · [Block-wide work bound][block-work]
 
 [regscript]: ../register-script.md
 [work]: ../register-script.md#work-accounting
 [curves]: ../register-curves.md#registry-and-work
 [p521]: ../studies/custom-curve/README.md#signed-spends
-[block-work]: ../validation-dos-audit.md#where-the-register-bound-comes-from
+[block-work]: ../register-script.md#work-accounting
 [sighash]: ../register-script.md#transaction-signatures
 [fips]: ../slh-dsa-sha2-128s-script.md
 [comparison]: ../studies/gsr.md

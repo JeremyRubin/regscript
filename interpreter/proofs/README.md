@@ -1,15 +1,21 @@
 # Comparing the C interpreter with the Lean VM
 
-The full opcode and C-source comparisons in this document target revision
-`e93dc658`. Run the commands below from a checkout of that revision.
-For the current interpreter, CI builds the word encoding theorems and
-executes the native conformance suite. Harnesses that compare symbolic
+## Current release
+
+CI builds the current `RegScript.Release` target and rechecks it with the
+Lean kernel. For the declared `0xda` leaf, the standalone and pooled C
+source models agree with the executable specification on acceptance, tick
+balance and the full receipt. The C++ 4HALF decoder agrees on rejection and
+output bytes with an independent bit-by-bit decoder. CI also checks the
+generated curve kernels and native/reference executions.
+[Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
+[Native checks](../README.md#building-and-testing)
+
+Harnesses that compare symbolic
 operands, stack state, or instruction headers to the flat-leaf oracle set
 the machine's deque context to null. The wrapper comparison covers the
-flat leaf and invalid control paths. The declared-bank and routine
-profiles require separate correctness statements. A complete C-source
-theorem for the current interpreter remains open.
-Run the current flat-storage and call-boundary checks from the repository root.
+flat leaf and invalid control paths. Run the flat-storage and
+call-boundary checks from the current repository root.
 
 ```sh
 for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
@@ -27,10 +33,11 @@ eight-byte big-endian words. Rerun the two historical comparisons at
 [Historical reproduction and current coverage](../../lean/README.md)
 
 
-## Opcode coverage
+## Historical opcode coverage
 
-Run the cross-interpreter examples and all symbolic checks from the repository
-root. The suite uses the pinned Lean toolchain, Python 3, a C11 compiler,
+The rest of this document describes the full opcode and C-source
+comparisons at revision `e93dc658`. Run the commands below from the
+repository root of that checkout. The suite uses the pinned Lean toolchain, Python 3, a C11 compiler,
 CBMC (including `goto-cc` and `goto-instrument`), and Z3.
 
 ```sh
@@ -58,7 +65,7 @@ covers the entire logical value.
 | READ | All counts, cursors, work balances and destinations, including stack allocation and the preserved parts of a resident machine. [READ checks](check_read.sh) |
 | SLICE, JOIN_BITS, DIGITS, SUM_ABS, JOIN, VERIFY_EQUAL | Field selection and serialization, segment order, absolute-difference sums, literal and selector equality. The per-handler checks use resolved operands and a destination contract. [Value checks](check_value_ops.sh) |
 | HASH, CHAIN, PATH | Prices, ordered hash parts, round addresses, branch ordering, digest truncation and callback results. The fallback CHAIN implementation has an inductive loop proof. The accelerated host chain has a callback contract. [Charges](check_hash_rounds.sh) · [HASH](check_hash_vector.sh) · [CHAIN dispatch](check_chain_dispatch.sh) · [CHAIN rounds](check_hash_chain.sh) · [PATH](check_hash_path.sh) |
-| SIGHASH, RIPEMD160, SHA1, HASH256, HASH160 | Callback arguments, selected digest or composition, costs and writes. SIGHASH assumes cached entries correspond to their site and flags. [Digest and cache checks](check_hash_ops.sh) |
+| SIGHASH, HASH256 and historical flat-leaf RIPEMD160, SHA1, HASH160 | Callback arguments, selected digest or composition, costs and writes. SIGHASH assumes cached entries correspond to their site and flags. [Digest and cache checks](check_hash_ops.sh) |
 | LOADCURVE, BIP340SCHNORR | Lean checks the C handlers with a provider that validates the exact explicit descriptor and returns the specified signature verdict. The raw C curve tag, width and descriptor agree with the selected VM domain. A completed invalid signature writes an empty cell. An operational error aborts. CBMC also checks the calls at the C policy dispatch boundary. [Provider contract](../../lean/RegScript/CSourceCurves.lean) · [Native adapter](../../lean/RegScript/CNativeCurveAdapter.lean) · [Curve checks](check_curve_ops.sh) |
 | CONST, ARG | Canonical CompactSize, truncation, payload, cursor, 520-byte cap, work and destination. [Compact value checks](check_policy_compact.sh) |
 | EQUAL, TRUTH, NOT, BOOLAND, BOOLOR, VERIFY, MOVE, SIZE, DEPTH | Operand bytes, truth including negative zero, output or rejection, and charges. Equality uses the C library comparison contract. [Scalar checks](check_policy_scalar.sh) |
@@ -244,7 +251,9 @@ returns the sentinel 2³², outside the range of successful balances.
 CBMC calls the actual inline `debit` and the C function generated from that
 Lean oracle on the same symbolic inputs. The initial spent and remaining
 counters can be any 32-bit numbers whose mathematical sum fits in 32 bits.
-The host starts with zero spent and at most 16,000,656 units remaining.
+The historical flat-leaf host starts with zero spent and at most
+16,000,656 units remaining. The current declared-bank host starts each
+input with its transaction's remaining ticks, at most 16,000,000.
 
 CBMC checks the return value, exact remaining work, and conservation of
 spent plus remaining on success. Both counters retain their values after

@@ -18,7 +18,7 @@ def allowed (op : UInt8) (version lockTime seq : UInt32) (amount : UInt64) : Boo
   else version ≥ 2 && seq < 0x80000000 && ((seq / 4194304) % 2 == 1) == (op == 0x1d) &&
     amount ≤ (seq % 65536).toUInt64
 
-private theorem criteria (m : Mode) (ctx : Context) (version : UInt32) (amount : UInt64)
+theorem criteria (m : Mode) (ctx : Context) (version : UInt32) (amount : UInt64)
     (ver : (ctx.version % (2^32)).toNat = version.toNat)
     (v : Bytes) (decoded : PolicyNumber.timelockAmount v = some amount.toNat) :
     timelock ctx m.op v =

@@ -1,135 +1,24 @@
+import RegScript.CSourceValueFields
 import RegScript.CSourceBaseValueDigits
 import RegScript.CValueSlice
 
 namespace RegScript.CSource.BaseValue
 open VM MixedExec
 
-private def sliceLines (fortified : Bool) (mask : Nat) := [
-  "static _Bool slice(Machine *m, Reader *r, unsigned int dst) {",
-  "    uint8_t flags, start, length, width, result[255];", "    RsSpan value;",
-  "    if (!rs_byte(r, &flags) || !rs_source(m, flags & " ++ toString mask ++ ", &value) || !rs_byte(r, &start) || !rs_byte(r, &length) || !rs_byte(r, &width) || !width)",
-  "        return 0;", "    size_t offset = start;", "    if (flags & 64) {",
-  "        if (!m->in_loop)", "            return 0;", "        offset += m->ordinal * (unsigned int)length;",
-  "    }", "    _Bool byte_mode = (flags & 128) != 0;", "    size_t bits = byte_mode ? 8U * length : length;",
-  "    if (byte_mode)", "        offset *= 8;",
-  "    if (offset + bits > 8 * value.len || bits > 8U * width || !debit(m, units(width, 8)))",
-  "        return 0;", "    size_t padding = width - units(bits, 8);",
-  if fortified then "    __builtin___memset_chk(result, 0, padding, __builtin_object_size(result, 0));"
-  else "    memset(result, 0, padding);",
-  "    if (byte_mode) {", "        if (length)",
-  if fortified then "            __builtin___memcpy_chk(result + padding, value.data + offset / 8, length, __builtin_object_size(result + padding, 0));"
-  else "            memcpy(result + padding, value.data + offset / 8, length);",
-  "    } else {", "        for (size_t i = padding; i < width; ++i) {",
-  "            unsigned int n = bits % 8 ? (unsigned int)(bits % 8) : 8;",
-  "            result[i] = field(value, offset, n);", "            offset += n;", "            bits -= n;",
-  "        }", "    }", "    return rs_write_value(m, dst, (RsSpan){result, width});", "}"]
-
-private def sliceBody : {n : Nat // (cHandlerLines! "values.c" "slice") = sliceLines true n ∨
-    (cHandlerLines! "values.c" "slice") = sliceLines false n} := ⟨63, by decide +kernel⟩
-
-private def emit (data : Bytes) (offset bits : Nat) : Nat → Bytes
-  | 0 => []
-  | k+1 =>
-    let n := if bits % 8 = 0 then 8 else bits % 8
-    fieldAt data offset n.toUInt8 :: emit data (offset+n) (bits-n) k
-
-private theorem emit_len (data : Bytes) (off bits k : Nat) : (emit data off bits k).length = k := by
-  induction k generalizing off bits <;> simp [emit, *]
-
-private theorem emit_byte (data : Bytes) (off bits k i : Nat) (len : k = units bits)
-    (hi : i < k) (fits : off + bits ≤ 8 * data.length) :
-    (emit data off bits k)[i]'(by simpa [emit_len] using hi) =
-      let sh := 8 * (k - 1 - i)
-      let n := min 8 (bits - sh)
-      UInt8.ofNat (field (unsigned data) (8*data.length) (off + bits - sh - n) n) := by
-  induction k generalizing off bits i with
-  | zero => omega
-  | succ k ih =>
-    simp only [units] at len
-    let n := if bits % 8 = 0 then 8 else bits % 8
-    have decomposition : bits = n + 8*k := by dsimp [n]; split <;> omega
-    have nonzero : 0 < n := by dsimp [n]; split <;> omega
-    have bound : n ≤ 8 := by dsimp [n]; split <;> omega
-    have nat : n.toUInt8.toNat = n := Nat.mod_eq_of_lt (by omega)
-    cases i with
-    | zero =>
-      change fieldAt data off n.toUInt8 = _
-      rw [fieldAt_eq _ _ _ (by omega) (by omega) (by omega), nat]
-      simp only [Nat.sub_zero, Nat.add_sub_cancel]
-      rw [show bits - 8*k = n by omega, Nat.min_eq_right bound]
-      congr 2; omega
-    | succ i =>
-      have nextLen : k = units (bits - n) := by unfold units; omega
-      have rest := ih (off+n) (bits-n) i nextLen (by omega) (by omega)
-      change (emit data (off+n) (bits-n) k)[i]'(by rw [emit_len]; omega) = _
-      rw [rest]
-      dsimp only
-      have width : 8 * (k - 1 - i) + 8 ≤ bits-n := by omega
-      have one : k + 1 - 1 - (i + 1) = k - 1 - i := by omega
-      rw [one, Nat.min_eq_left (by omega), Nat.min_eq_left (by omega)]
-      congr 2; omega
-
-private def bitOutput (data : Bytes) (off bits width : Nat) :=
-  List.replicate (width - units bits) (0 : UInt8) ++ emit data off bits (units bits)
-
-private theorem bitOutput_eq (data : Bytes) (off bits width : Nat) (fits : off + bits ≤ 8 * data.length)
-    (room : bits ≤ 8 * width) :
-    bitOutput data off bits width =
-      bigEndian (field (unsigned data) (8*data.length) off bits) width := by
-  have cap : units bits ≤ width := by unfold units; omega
-  apply List.ext_getElem
-  · simp [bitOutput, emit_len]; omega
-  · intro i _ hr
-    have hi : i < width := by simpa using hr
-    rw [slice_byte _ _ _ _ _ _ hi fits]
-    dsimp only
-    by_cases pad : i < width - units bits
-    · have padded : bits ≤ 8*(width-1-i) := by unfold units at pad; omega
-      simp [bitOutput, pad, padded]
-    · have used : ¬ bits ≤ 8*(width-1-i) := by unfold units at pad; omega
-      simp only [bitOutput, List.getElem_append, List.length_replicate, pad, ↓reduceDIte, used, ↓reduceIte]
-      rw [emit_byte _ _ _ _ _ rfl (by omega) fits]
-      dsimp only
-      rw [show units bits - 1 - (i - (width - units bits)) = width - 1 - i by omega]
-
-private def byteOutput (data : Bytes) (start size width : Nat) :=
-  List.replicate (width-size) (0 : UInt8) ++ (data.drop start).take size
-
-private theorem byteOutput_eq (data : Bytes) (start size width : Nat) (fits : start + size ≤ data.length)
-    (room : size ≤ width) :
-    byteOutput data start size width =
-      bigEndian (field (unsigned data) (8*data.length) (8*start) (8*size)) width := by
-  apply List.ext_getElem
-  · simp [byteOutput, Nat.min_eq_left (show size ≤ data.length - start by omega)]; omega
-  · intro i _ hr
-    have hi : i < width := by simpa using hr
-    rw [slice_byte_mode _ _ _ _ _ _ hi room (by omega)]
-    by_cases pad : i < width - size
-    · simp [byteOutput, pad]
-    · simp only [byteOutput, List.getElem_append, List.length_replicate, pad, ↓reduceDIte,
-        ↓reduceIte, List.getElem_take, List.getElem_drop]
-      let pos := start + (i - (width-size))
-      have hp : pos < data.length := by dsimp [pos]; omega
-      have decomp : data.take pos ++ [data[pos]] ++ data.drop (pos+1) = data := by
-        rw [List.take_append_getElem hp, List.take_append_drop]
-      have aligned := slice_aligned_byte (data.take pos) (data.drop (pos+1)) data[pos]
-      rw [decomp, List.length_take, Nat.min_eq_left (Nat.le_of_lt hp)] at aligned
-      exact aligned.symm
-
-private def payload (abi : Charge.SizeABI) (data : Bytes) (bytes : Bool) (off bits : Nat)
+def payload (abi : Charge.SizeABI) (data : Bytes) (bytes : Bool) (off bits : Nat)
     (size width : UInt8) :=
   let padding := width.toNat - Charge.spanUnits abi bits 8
   List.replicate padding (0 : UInt8) ++
     if bytes then (data.drop (off/8)).take size.toNat else emit data off bits (width.toNat-padding)
 
-private theorem byteUnits (abi : Charge.SizeABI) (size : UInt8) :
+theorem byteUnits (abi : Charge.SizeABI) (size : UInt8) :
     Charge.spanUnits abi (size.toNat * 8) 8 = size.toNat := by
   have eq : ∀ n : Fin 256, Charge.spanUnits .word32 (n.val * 8) 8 = n.val ∧
     Charge.spanUnits .word64 (n.val * 8) 8 = n.val := by decide +kernel
   have both := eq ⟨_,size.toNat_lt⟩
   cases abi <;> first | exact both.1 | exact both.2
 
-private theorem payload_eq (abi : Charge.SizeABI) (data : Bytes) (bytes : Bool) (start : Nat)
+theorem payload_eq (abi : Charge.SizeABI) (data : Bytes) (bytes : Bool) (start : Nat)
     (size width : UInt8) :
     let unit := if bytes then 8 else 1
     let bits := size.toNat * unit

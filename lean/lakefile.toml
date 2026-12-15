@@ -1,7 +1,7 @@
 name = "regscript"
 version = "0.1.0"
 leanOptions = { warningAsError = true }
-defaultTargets = ["RegScript.WordEncoding"]
+defaultTargets = ["RegScript.Release"]
 
 [[input_file]]
 name = "verifierC"
@@ -126,6 +126,79 @@ path = "../interpreter/widerepeat.h"
 [[lean_lib]]
 name = "RegScript"
 
+[[input_file]]
+name = "declaredBanksC"
+path = "../interpreter/deques.inc"
+
+[[input_file]]
+name = "declaredProgramC"
+path = "../interpreter/deque_program.inc"
+
+[[input_file]]
+name = "routinesC"
+path = "../interpreter/routines.inc"
+
+[[lean_lib]]
+name = "RegScriptReleaseSource"
+roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
+  "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
+needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
+  "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+
+[[input_file]]
+name = "transportCpp"
+path = "../p2mr-program-compression/four_h.cpp"
+
+[[input_file]]
+name = "transportHeader"
+path = "../p2mr-program-compression/four_h.h"
+
+[[lean_lib]]
+name = "RegScriptFourHSource"
+roots = ["RegScript.FourHNativeCopy", "RegScript.FourHNativeBits",
+  "RegScript.FourHNativeReader", "RegScript.FourHNativeSize",
+  "RegScript.FourHNativeLayout", "RegScript.FourHNativeLoop",
+  "RegScript.FourHNativeSlots", "RegScript.FourHNativeTables",
+  "RegScript.FourHNativeToken", "RegScript.FourHNativeWidths",
+  "RegScript.FourHCodeSource", "RegScript.FourHReversedCodes"]
+needs = ["transportCpp", "transportHeader"]
+
+[[lean_lib]]
+name = "RegScriptDeclaredSource"
+roots = [
+  "RegScript.CSourceBankScan",
+  "RegScript.CSourceBankStorage",
+  "RegScript.CSourceBaseRoute",
+  "RegScript.CSourceByteCompare",
+  "RegScript.CSourceDeclaredBankOps",
+  "RegScript.CSourceDeclaredWorkspace",
+  "RegScript.CSourceHashAlgorithms",
+  "RegScript.CSourceHashValue",
+  "RegScript.CSourceMemoryLayout",
+  "RegScript.CSourceMemoryServices",
+  "RegScript.CSourceReaderCore",
+  "RegScript.CSourceRegisterRead",
+  "RegScript.CSourceReleaseArithmetic",
+  "RegScript.CSourceReleaseBatch",
+  "RegScript.CSourceReleaseBoundary",
+  "RegScript.CSourceReleaseDirectory",
+  "RegScript.CSourceReleaseExecHeader",
+  "RegScript.CSourceReleaseExecStep",
+  "RegScript.CSourceReleaseFrame",
+  "RegScript.CSourceReleaseHeader",
+  "RegScript.CSourceReleasePublic",
+  "RegScript.CSourceReleaseRoute",
+  "RegScript.CSourceScanEngine",
+  "RegScript.CSourceTimelockValue",
+  "RegScript.CSourceValueFields",
+  "RegScript.CSourceValueOperations",
+  "RegScript.CSourceWordBytes",
+  "RegScript.ReleaseBatch",
+]
+needs = ["policyC", "verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC",
+  "routinesC", "workspaceC", "hashC", "valuesC", "vmInternalHeader",
+  "vmPublicHeader", "policyHeader"]
+
 [[lean_lib]]
 name = "RegScriptLookback"
 roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull", "RegScript.CSourceLookbackIndex",
@@ -201,7 +274,10 @@ roots = [
   "RegScript.CSourceWorkspaceFinish",
   "RegScript.CSourceWrite",
 ]
-needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC", "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader", "policyHeader", "wideRepeatHeader"]
+needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
+  "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
+  "policyHeader", "wideRepeatHeader", "declaredBanksC", "declaredProgramC",
+  "routinesC"]
 
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]

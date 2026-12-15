@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A reader’s guide to Register Script, optional program compression, signature, wallet-policy and delegation drafts for Bitcoin.">
+  <meta name="description" content="A reader’s guide to Register Script, 4HALF Compression for P2MR programs, and signature, wallet-policy and delegation drafts for Bitcoin.">
   <title>Proposal drafts · Register Script</title>
   <link rel="icon" href="../icon.png" type="image/png">
   <link rel="stylesheet" href="../style.css">
@@ -34,19 +34,24 @@
             <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
             <p>The witness carries a data stream and a program. The node authenticates the program, scans the routine bodies and main, then executes main if the scan completes without a reserved success marker. Instructions read the stream from left to right. Fifteen registers hold byte strings up to 520 bytes, and arithmetic uses 64-bit words.</p>
             <p>The program declares each storage bank’s slot width and capacity. A bank can serve as a stack, a queue or a ring that overwrites its oldest value. <code>CALL</code> shares a routine body, and <code>BATCH</code> calls routines with literals or values from the banks. Bank slots and batch cursors together can occupy at most 520,000 bytes.</p>
-            <p>Each input starts with 656 work units plus four per serialized witness byte. For an ordinary return, every executed check must pass within budget and the program must consume the entire stream. Banks can still hold values at exit.</p>
+            <p>A transaction pools four ticks per reserved compute unit. An input defaults to 164 CU plus its serialized witness size, or declares its contribution in the program. For an ordinary return, every executed check must pass within budget and the program must consume the entire stream. Banks can still hold values at exit.</p>
           </article>
           <article id="register-curves">
             <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
             <p>To require a conventional transaction signature, a program can obtain the 32-byte message with <code>SIGHASH</code> and check an x-only Schnorr signature with <code>BIP340SCHNORR</code>. <code>LOADCURVE</code> selects secp256k1, P-521 or explicit curve parameters. A wallet can put this classical check in one leaf and a hash-based verifier in another.</p>
           </article>
           <article id="p2mr-program-compression">
-            <h3><a href="text/p2mr-program-compression.html">P2MR program compression</a></h3>
-            <p>A separate BIP 360 proposal lets P2MR authenticate a program by its decoded bytes. Different encodings can open the same leaf and preserve its signature digest. For example, the external 4h encoder represents the 107,333-byte Recursive Stwo verifier in 5,866 bytes, excluding the transport selector and proof.</p>
+            <h3><a href="text/p2mr-program-compression.html">4HALF Compression for P2MR programs</a></h3>
+            <p>This proposal calls Julian Moik’s 4H format 4HALF. The name reads as “For Hal Finney” and plays on four successive halvings, (½)⁴ = 1/16. A program may compress to more or less than one-sixteenth of its original size. The proposed BIP 360 extension preserves the leaf commitment and signature digest across both forms.</p>
+            <p>The 107,333-byte Recursive Stwo verifier compresses to 5,866 bytes. The tagged program item occupies 5,867 bytes including the selector. The proof and hints are separate.</p>
           </article>
           <article id="register-script-widerepeat">
             <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
             <p>A separately activated extension supports loop bodies longer than 255 bytes with the same 256-visit limit and work rules.</p>
+          </article>
+          <article id="register-script-legacy-hashes">
+            <h3><a href="text/register-script-legacy-hashes.html">Legacy Cryptographic Hashes for RegScript</a></h3>
+            <p>An optional leaf could verify existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments. The draft weighs interoperability against collision resistance, implementation complexity and measured validation cost.</p>
           </article>
         </section>
         <section id="signatures" aria-labelledby="signatures-title">
@@ -64,7 +69,7 @@
                 <div><dt>Framing</dt><dd>6 B</dd></div>
                 <div><dt>Total</dt><dd>8,220 B</dd></div>
               </dl>
-              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 5,959 of its 33,536 work units.</p>
+              <p>The stream contains the 7,856-byte standard signature and 128 bytes of key and context data. The signed example spends 8,731 of its 33,536 ticks.</p>
               <a href="../playground.html?example=fips">Run the verifier in the playground</a>
             </div>
           </article>
@@ -86,7 +91,7 @@
           </article>
           <article id="layered-ring">
             <h3><a href="text/layered-ring-signatures.html">Layered-ring signatures</a></h3>
-            <p>The transaction determines a route through a 44-layer ring. Two Winternitz layers authenticate its root. The 597-byte program verifies a 2,526-byte signature, and the 3,164-byte witness pays for every valid route. How many signatures one key can safely issue remains open.</p>
+            <p>The transaction determines a route through a 44-layer ring. Two Winternitz layers authenticate its root. The 597-byte program verifies a 2,526-byte signature. Its raw witness takes 3,164 bytes. The same signed spend takes 3,126 bytes with 4HALF Compression. How many signatures one key can safely issue remains open.</p>
           </article>
         </section>
         <section id="wallets" aria-labelledby="wallets-title">

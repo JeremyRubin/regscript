@@ -16,7 +16,10 @@ Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a
 hash in a register would enforce nothing by itself. At normal exit the
-witness stream must be exhausted. The empty `BANKS` line reserves no slots.
+witness stream must be exhausted. The empty `BANKS` line reserves no slots. An optional first field, for
+example `BANKS CU=695 16:16`, commits this input’s contribution to the
+transaction compute pool. Without it, the contribution is 164 CU plus
+the physically serialized witness length.
 
 ## Banks and shared code
 
@@ -98,10 +101,14 @@ selector list denotes either one scalar source or a stack group.
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
-| Policy hashes | `RIPEMD160`, `SHA1`, `HASH256`, `HASH160` take `dst src`. |
+| Double SHA-256 | `HASH256 dst src` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
 | Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
+
+The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
+`HASH160`. In the current leaf (`0xda`), encountering one of their
+instruction encodings during the structural scan rejects the spend.
 
 Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.

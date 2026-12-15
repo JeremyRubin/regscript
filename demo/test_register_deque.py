@@ -2,6 +2,7 @@
 
 import unittest
 from hashlib import sha256
+from unittest.mock import patch
 
 from fips205_spend import make_p2mr_transaction
 from register_deque import BankOp, bank_op, bank_source, batch, call_routine, deque_program, uint
@@ -9,7 +10,7 @@ from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
 from register_vm import (
     DEQUE_LEAF_VERSION, MAX_ITEM, Op, STACK_DEST, STACK_LEAF_VERSION,
-    execute_register, policy_const, policy_if, policy_op, stack_items,
+    execute_register, hash_widths, policy_const, policy_if, policy_op, stack_items,
 )
 from script_vm import ScriptFailure
 
@@ -59,7 +60,7 @@ class RegisterDequeTest(unittest.TestCase):
         src = bank_source(0, 0)
         base = policy_const(0, word(5)) + bank_op(BankOp.WRITE, 0, 0)
         result = run(deque_program([(8, 2)], base + policy_op(P.ADD, 1, src, src) + verify(1, word(10))))
-        self.assertEqual((result.decoded_positions, result.budget_spent), (4, 10))
+        self.assertEqual((result.decoded_positions, result.budget_spent), (4, 14))
         with self.assertRaisesRegex(ScriptFailure, "eight-byte word"):
             run(deque_program([(521, 1)], policy_const(0, b"\5") + bank_op(BankOp.WRITE, 0, 0)
                               + policy_op(P.ADD, 1, src, 0x10)))
@@ -94,8 +95,9 @@ class RegisterDequeTest(unittest.TestCase):
             # Two pushes and a depth-1 TAKE from a variable bank, where
             # payloads can be empty and the whole slot still has to move.
             body = policy_const(STACK_DEST, b"") * 2 + policy_op(P.TAKE, 0, 0x11)
-            result = run(deque_program([(MAX_ITEM + width, 2)], body))
-            self.assertEqual(result.budget_spent, 4 + (width + 2 + 7) // 8)
+            code = deque_program([(MAX_ITEM + width, 2)], body)
+            result = run(code)
+            self.assertEqual(result.budget_spent, (len(code) + 7) // 8 + 4 + (width + 2 + 7) // 8)
 
     def test_bank_routines_share_storage_and_loop_ordinal(self):
         write = policy_op(P.MOVE, 0, 0x30) + bank_op(BankOp.PUSH, 0, 0)
@@ -152,7 +154,7 @@ class RegisterDequeTest(unittest.TestCase):
         schedule = batch(2, [1], [], [(0, [b"x"])])
         body = policy_const(1, b"")
         report = run(deque_program([], schedule, routines=[body]))
-        self.assertEqual((report.decoded_positions, report.budget_spent), (5, 11))
+        self.assertEqual((report.decoded_positions, report.budget_spent), (5, 13))
         site = policy_op(P.SIGSITE, 0, 0xfe, 1) + verify(1, (1).to_bytes(4, "big"))
         run(deque_program([], schedule + site, routines=[body]))
 
@@ -194,6 +196,60 @@ class RegisterDequeTest(unittest.TestCase):
         self.assertEqual(run(bytes.fromhex("b0 40"), version=STACK_LEAF_VERSION).decoded_positions, 0)
         with self.assertRaisesRegex(ScriptFailure, "missing operand"):
             run(deque_program([], bytes.fromhex("b0 40")))
+
+    def test_disabled_legacy_hash_encodings(self):
+        success = b"\xf0"
+        for kind in (0x0c, 0x0d, 0x0f):
+            instruction = bytes((0xb1, kind, 0))
+            for program in (
+                deque_program([], instruction + success),
+                deque_program([], policy_if(0x20, static_repeat(1, instruction))),
+                deque_program([], success, routines=[instruction]),
+                deque_program([], bytes((0xbf, kind))),
+            ):
+                with self.subTest(program=program.hex()), self.assertRaisesRegex(ScriptFailure, "disabled legacy hash"):
+                    run(program)
+            # A preceding SUCCESS ends the scan. Literal contents are never scanned.
+            run(deque_program([], success + instruction))
+            run(deque_program([], policy_const(0, instruction) + verify(0, instruction)))
+
+    def test_hash_programs_by_leaf_version(self):
+        prefix = policy_const(0, b"abc")
+        for kind, hexdigest in (
+            (0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"),
+            (0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            (0x0f, "bb1be98c142444d7a56aa3981c3942a978e4dc33"),
+        ):
+            with self.subTest(kind=kind):
+                code = prefix + bytes((0xb1, kind, 0)) + verify(1, bytes.fromhex(hexdigest))
+                run(code, version=STACK_LEAF_VERSION)
+        digest = sha256(b"abc").digest()
+        code = (prefix + emit(Op.HASH, 1, 32, 1, 0) + verify(1, digest)
+                + policy_op(P.HASH256, 1, 0) + verify(1, sha256(digest).digest()))
+        self.assertEqual(run(deque_program([], code)).hash_calls, 3)
+
+    def test_addressed_hashes_charge_once_before_hashing(self):
+        # Three full-preimage rounds, two prefix spans. The flagged PATH
+        # leaf takes one actual block and pays the two-block parent rate.
+        chain = (emit(Op.READ, 0, 64) + emit(Op.READ, 1, 16)
+                 + emit(Op.CHAIN, 2, 1, 0x11, 4, hash_widths(1, 16), 2, 0, 0x20))
+        path = emit(Op.PATH, 0, 0x20, 0x10, 128, hash_widths(1, 32), 0xff)
+        for body, stream, operations, calls, blocks in (
+            (chain, bytes(80), 14, 3, 6), (path, bytes(32), 6, 1, 1),
+        ):
+            code = deque_program([], body)
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+            ticks = (len(code) + 7) // 8 + operations
+            with self.subTest(body=body.hex()):
+                result = execute_register(code, [stream], tx.control_block, sighash_context=tx.context,
+                                          compute_ticks=ticks)
+                self.assertEqual((result.budget_remaining, result.hash_calls, result.hash_compression_blocks),
+                                 (0, calls, blocks))
+                with patch("indexed_hash.sha256", wraps=sha256) as provider:
+                    with self.assertRaisesRegex(ScriptFailure, "work budget exhausted"):
+                        execute_register(code, [stream], tx.control_block, sighash_context=tx.context,
+                                         compute_ticks=ticks - 1)
+                    provider.assert_not_called()
 
 
 if __name__ == "__main__":

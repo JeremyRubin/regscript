@@ -1,5 +1,5 @@
 import RegScript.CSourceCharge
-import RegScript.CSourceReader
+import RegScript.CSourceReaderCore
 import RegScript.NativeCache
 
 namespace RegScript.CSource.Sighash
@@ -93,6 +93,29 @@ private def lookupAt (i : Nat) (host : HostDigest) (c : Cache)
 discards the state of a failed opcode. A cache hit never calls the provider. -/
 def lookup (host : HostDigest) (c : Cache) (flag : UInt8) :=
   lookupAt (index flag) host c flag
+
+/-- Logical seven-slot cache. A valid flag maps to a single UInt8 bit;
+a hit bypasses the callback and a miss installs its entire typed digest. -/
+def cached (provider : HostDigest) (c : Cache) (flag : UInt8) : Option (Digest × Cache) := do
+  let id := CCrypto.sighashSlot flag
+  if h : id.toNat < 7 then
+    if c.mask &&& (1 <<< id) != 0 then return (c.slots ⟨_,h⟩, c)
+    let digest ← provider c.site flag
+    let next := {c with
+      mask := c.mask ||| (1 <<< id)
+      slots := fun i => if i.val = id.toNat then digest else c.slots i}
+    return (digest, next)
+  else none
+
+theorem lookup_eq (provider : HostDigest) (c : Cache) (flag : UInt8) :
+    lookup provider c flag = cached provider c flag := by
+  unfold lookup
+  rw [index_eq]
+  by_cases ok : (CCrypto.sighashSlot flag).toNat < 7
+  · obtain ⟨hit, update⟩ := masks c.mask ⟨_, ok⟩
+    simp only [Nat.toUInt8, UInt8.ofNat_toNat] at hit update
+    simp only [cached, lookupAt, dif_pos ok, hit, update]
+  · simp only [cached, lookupAt, dif_neg ok]
 
 private def fetchAt (i : UInt8) (c : DigestCache) (ctx : Context)
     (flag : UInt8) : Option (Bytes × DigestCache) := do

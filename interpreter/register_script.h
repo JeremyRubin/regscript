@@ -34,7 +34,8 @@ typedef struct {
     bool (*authenticate)(void *, RsSpan program, RsSpan control, RsSpan annex);
     bool (*sighash)(void *, uint8_t flag, uint32_t site, uint8_t out[32]);
 
-    /* Hash concatenated segments. Write 32 bytes for SHA256, 20 otherwise. */
+    /* Hash concatenated segments. The declared-bank leaf requests only
+     * SHA256 (32 bytes). Historical leaves can also request 20-byte hashes. */
     bool (*digest)(void *, RsHash, const RsSpan *, size_t count, uint8_t *out);
     /* Optional acceleration for [start,end). Write state.len result bytes.
      * With no callback, CHAIN uses digest for each round. */
@@ -54,6 +55,23 @@ typedef struct {
 /* Private leaf versions used by the draft vectors. */
 enum { RS_REGISTER_LEAF_VERSION = 0xda, RS_FLAT_LEAF_VERSION = 0xe8, RS_ROUTINE_LEAF_VERSION = 0xf6 };
 enum { RS_VALUE_BYTES = 520, RS_REGISTERS = 15, RS_STACK_LIMIT = 1000, RS_MAX_WITNESS = 4000000 };
+enum { RS_BLOCK_COMPUTE_LIMIT = 4000000, RS_TICKS_PER_CU = 4 };
+
+/* Exactly one entry per transaction input, in any order. For a 0xda leaf
+ * provide its authenticated decoded program. Use NULL for all other inputs.
+ * Physical size includes witness item count and length prefixes, or zero
+ * when the input has no serialized witness field. */
+typedef struct {
+    size_t physical_witness_bytes;
+    const RsSpan *program;
+} RsComputeInput;
+
+/* Initialize block_remaining_cu to RS_BLOCK_COMPUTE_LIMIT at block entry.
+ * Reserve once per transaction, before executing its scripts. Both outputs
+ * are disjoint and change only on success. A transaction with no 0xda input
+ * consumes no block reservation and returns zero transaction ticks. */
+bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *inputs,
+                            size_t count, uint32_t *transaction_ticks);
 
 typedef struct RsWorkspace RsWorkspace;
 typedef enum {
@@ -80,6 +98,16 @@ RsWorkspaceError rs_workspace_error(const RsWorkspace *);
  * result must be disjoint from each other, the verifier, and all input storage.
  * Pass NULL result to omit counters. A failed execution leaves zero counters. */
 bool rs_verify(RsWorkspace *, const RsVerifier *, const RsSpan *items, size_t count, RsResult *);
+
+/* Run one 0xda input using the balance from rs_reserve_transaction. The
+ * host must supply the very same inputs used in admission. The transport
+ * must validate/decode the transmitted item before substituting its decoded
+ * span at items[1]. Supply the transmitted item's payload length (without
+ * its CompactSize prefix). Authentication receives the decoded span.
+ * Serialize updates to remaining_ticks. On failure the balance becomes zero
+ * and the transaction is invalid. All rules on rs_verify's arguments apply. */
+bool rs_verify_pooled(RsWorkspace *, const RsVerifier *, const RsSpan *items, size_t count,
+                      size_t physical_program_bytes, uint32_t *remaining_ticks, RsResult *);
 
 #ifdef __cplusplus
 }

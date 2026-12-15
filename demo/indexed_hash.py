@@ -52,7 +52,7 @@ def _rounds(context, state: bytes, start: int, end: int, width: int, size: int) 
 
 
 def chain(prefix: Sequence[bytes], state: bytes, start: int, end: int,
-          width: int, size: int, *, debit=None, prepared_prefix=False) -> HashResult:
+          width: int, size: int, *, debit=None, prepared_prefix=False, declared=False) -> HashResult:
     """One state and one counter. The Script supplies the entire fixed prefix."""
     length = _check_prefix(prefix, width, size, 1, fields=1)
     calls = end - start
@@ -61,7 +61,9 @@ def chain(prefix: Sequence[bytes], state: bytes, start: int, end: int,
     if start < 0 or end > 1 << (8 * width):
         raise IndexedHashError("scalar chain address exceeds counter width")
     blocks, hash_work = _hash_cost(length, len(prefix) + 2, calls)
-    if prepared_prefix:
+    if declared:
+        hash_work = blocks + (max(calls - 1, 0) * len(prefix) + 7) // 8
+    elif prepared_prefix:
         # Setup pays for the prefix vector. Each round consumes the prepared
         # state and two fixed-width fields, priced with its compression blocks.
         prefix_blocks = (length - width - size) // 64
@@ -103,7 +105,8 @@ def chainset(prefix: Sequence[bytes], starts: Sequence[int], states: Sequence[by
 
 def merkle_path(prefix: Sequence[bytes], index: int, node: bytes,
                 siblings: Sequence[bytes], width: int, size: int, *,
-                hash_leaf: bool = False, debit: Callable[[int], None] | None = None) -> HashResult:
+                hash_leaf: bool = False, debit: Callable[[int], None] | None = None,
+                declared=False) -> HashResult:
     """Fold leaf-to-root siblings using (height, absolute parent index) addresses."""
     length = _check_prefix(prefix, width, size, 2)
     depth = len(siblings)
@@ -119,6 +122,8 @@ def merkle_path(prefix: Sequence[bytes], index: int, node: bytes,
         leaf_blocks, leaf_work = _hash_cost(length - size, len(prefix) + 3, 1)
         blocks += leaf_blocks
         hash_work += leaf_work
+    if declared:
+        hash_work = calls * ((length + 72) // 64 + 1)
     work = _charge(hash_work, len(prefix) + 1 + depth, debit)
     if calls == 0:
         return HashResult((node,), calls, blocks, work)

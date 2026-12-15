@@ -119,12 +119,19 @@ def flat_receipts():
 
 
 def deque_spend(profile):
-    """Sign the depth-one browser fixture, preserving its annex and transaction layout."""
+    """Sign a depth-one leaf with a committed allowance when its default is too small."""
     curve, public, body, _, secret = inputs(profile)
     code = deque_program([], body)
-    annex_size = flat_receipts()[profile]["annex_bytes"]
-    annex = b"\x50" + bytes(annex_size - 1) if annex_size else None
-    tx, _, signature, _ = make_spend(curve, public, code, annex, secret=secret, leaf_version=DEQUE_LEAF_VERSION)
+    work = flat_receipts()[profile]["work"]
+    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=None)
+    physical = witness_size([bytes(2 * len(public)), code, tx.control_block])
+    balance = register_work_budget(physical)
+    while work + (len(code) + 7) // 8 > balance:
+        # The header can grow the decoded entry charge at an eight-byte boundary.
+        contribution = (work + (len(code) + 7) // 8 + 3) // 4
+        code = deque_program([], body, contribution=contribution)
+        balance = 4 * contribution
+    tx, _, signature, _ = make_spend(curve, public, code, None, secret=secret, leaf_version=DEQUE_LEAF_VERSION)
     return code, signature, tx
 
 

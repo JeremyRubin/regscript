@@ -1,37 +1,10 @@
+import RegScript.CSourceByteCompare
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
 
 namespace RegScript.CSource.BaseValue
 open VM MixedExec CellWrite
 
-private def joinLines (size : Nat) (fortified : Bool) := [
-  "static _Bool join(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan parts[64];",
-  "    uint8_t out[" ++ toString size ++ "];", "    size_t count, total = 0;",
-  "    if (!rs_segments(m, r, parts, &count))", "        return 0;",
-  "    for (size_t i = 0; i < count; ++i)", "        total += parts[i].len;",
-  "    if (total > sizeof (out) || !debit(m, units(total, 8)))", "        return 0;",
-  "    size_t offset = 0;", "    for (size_t i = 0; i < count; ++i) {", "        if (parts[i].len)",
-  if fortified then "            __builtin___memcpy_chk(out + offset, parts[i].data, parts[i].len, __builtin_object_size(out + offset, 0));"
-  else "            memcpy(out + offset, parts[i].data, parts[i].len);",
-  "        offset += parts[i].len;", "    }", "    return rs_write_value(m, dst, (RsSpan){out, total});", "}"]
-
-private def body : {n : Nat // (cHandlerLines! "values.c" "join") = joinLines n true ∨
-    (cHandlerLines! "values.c" "join") = joinLines n false} := ⟨520, by decide +kernel⟩
-
-private def copyParts (parts : List Bytes) :=
-  parts.foldl (fun acc v => if v.isEmpty then acc else acc ++ v) []
-
-private theorem copy_eq (parts : List Bytes) : copyParts parts = parts.flatten := by
-  suffices h : ∀ (ps : List Bytes) (acc : Bytes),
-      ps.foldl (fun a v => if v.isEmpty then a else a ++ v) acc = acc ++ ps.flatten by
-    simpa [copyParts] using h parts []
-  intro ps
-  induction ps with
-  | nil => simp
-  | cons v ps ih =>
-    intro acc
-    rw [List.foldl_cons, ih]
-    cases v <;> simp [List.append_assoc]
 def join (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (parts, done) ← Segments.call e s ord
   let length := Segments.totalLength e.abi parts

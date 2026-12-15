@@ -1,27 +1,45 @@
 # Worst-case validation cost of the P2MR suite
 
 This audit covers the proposed register leaf and its Python model, including
-native policy instructions. The earlier signed calibrations used the
-scalar verifier at `1ea8cad5`. The question is
-how much work a validator can be made to do for one weight-checked block,
+native policy instructions. The comparison table and signed calibrations
+describe the historical scalar leaf (`0xe8`). The current declared-deque
+leaf (`0xda`) uses SHA-256 for its explicit hash instructions. The earlier
+digest timings also inform the proposed legacy hash leaf.
+[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
+
+The audit asks how much work a validator can be made to do for one weight-checked block,
 including arbitrary programs, mixed input types and witnesses that fail
 late. A separate question is how often a peer can make a node do that work.
 
-**A block can fund at most 16,000,000 Register Script work units.**
-Each executing input receives 656 work units plus four units per serialized
-witness byte. The allowance covers every debited instruction. The Apple M4
-trial measured repeated RegScript workloads near the block budget, with a
-slowest median of 1.25 s across the calibration and publication replay.
-Mixed workloads and validation on
-other processors require separate measurements.
-[Pricing and block-scale measurements](studies/pricing/README.md)
+**The declared-bank release caps block reservations at 4,000,000 CU, or
+16,000,000 executed ticks.** Each participating transaction reserves the
+sum of its inputs' contributions. The default is `164 + W` CU for an
+input with physical witness size `W`. A declaration in an authenticated
+RegScript header replaces that contribution. An input can use the
+transaction's shared balance. [Release work accounting](register-script.md#work-accounting)
+
+Entry costs `ceil(D/8)` ticks for `D` decoded program bytes. The VM
+charges executed instructions, including visits to shared code and
+loop bodies. The full-preimage SHA-256 work in base hash instructions
+is bounded by 85 logical compression blocks per 86 ticks, giving
+at most **15,813,953 blocks**. Authentication, transaction hashing
+and curve internals are accounted for separately. External 4HALF transport
+bounds each decoded program by 4,000,000 bytes and 16 times its
+physical witness. Summed over a block, this allows at most 64 MB
+of decoded bytes per pass. Validators can retain one input's decoded
+code for random access through loops and calls. [Executed-work bounds](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly) · [Program transport](p2mr-program-compression.md)
+
+The scalar-leaf comparisons and calibrations below use the older
+per-input meter. Their slowest median near a full block was 1.25 s on
+an Apple M4. That is a measurement of the tested workloads and backend.
+[Historical pricing measurements](studies/pricing/README.md)
 
 ## Worst case against deployed tapscript
 
 Each column gives a whole 4,000,000-WU block to arbitrary programs of
 that type. The two middle columns cover the earlier stack Script design
-for comparison. The proposed PQ deployment uses the register leaf in the
-rightmost column. One interpreter executes both spending policy and
+for comparison. The rightmost column gives the scalar verifier at
+`1ea8cad5`. One interpreter executes both spending policy and
 signature-verification instructions. It first scans the committed bytes
 for `SUCCESS`. During execution it charges each loop iteration and takes
 only the selected arm of a conditional.
@@ -124,9 +142,9 @@ drafts. [Register work counter](demo/register_vm.py) ·
 The register VM debits every dispatched instruction, including every iteration
 of a nested repeat. A repeat's body is nonempty and repeat nesting is
 limited to four. `HASH`, `CHAIN` and `PATH` reserve all hash rounds before
-performing them. For native `RIPEMD160`, `SHA1`, `HASH256` and `HASH160`,
-each 64-byte compression block costs one unit and each primitive hash
-invocation costs one setup unit. The two-stage operations pay for both
+performing them. In the historical scalar leaf, `RIPEMD160`, `SHA1`,
+`HASH256` and `HASH160` pay one unit per 64-byte compression block and
+one setup unit per primitive hash invocation. The two-stage operations pay for both
 invocations, including the second digest's padding block. RIPEMD-160
 pays one more unit per four of its padded blocks, rounding up.
 
@@ -232,9 +250,9 @@ can charge the increase in `ceil(m/8)` before transferring each group.
 Add the witness stream, program, annex, scratch storage and
 allocator overhead when sizing workers. Queueing a separate materialized
 VM or decompressed Script for every input would change peak memory
-substantially. The candidate Register Script draft specifies the
-instructions, limits, work charges and failures for provisional version
-`0xe8`. The historical compressed stack design has a separate tariff.
+substantially. This section describes the archived scalar implementation at provisional
+version `0xe8`. The current draft specifies the declared-bank leaf at
+`0xda`. The compressed stack design had a separate tariff.
 [Register Script rules](register-script.md#work-accounting) ·
 [Compressed stack tariff](studies/resource-accounting.md#scope)
 
@@ -410,8 +428,9 @@ total encoded leaf payload in those inputs. Then
 `164P + 32M + E_total <= 4,000,000`. With a precomputed tag midstate,
 each TapBranch takes two SHA-256 compression blocks and each TapLeaf
 takes at most `E/64 + 2` for the version, size prefix, leaf and padding.
-Thus `2M + 2P + E_total/64 <= 250,000` bounds authenticating all these
-paths once. Cache the selected leaf and use the same fold for exported
+Thus `2M + 2P + E_total/64 <= 250,000` bounds authenticating the raw
+paths once. A 4HALF presentation also authenticates the decoded TapLeaf.
+Its hash input is bounded by the decoded-size limits above. Cache the selected leaf and use the same fold for exported
 ancestors. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation validation](scoped-authorization-delegation.md#transaction-level-validation)
 

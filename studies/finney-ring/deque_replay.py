@@ -6,14 +6,16 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from compare import ROOT, TEST_SECRET, compile_program, curve, finney, parse, wire
+from compare import ROOT, TEST_SECRET, compile_program, curve, finney, parse
 from fips205_spend import make_p2mr_transaction
+from p2mr_transport import relay_programs
 from register_deque import deque_program
-from register_vm import DEQUE_LEAF_VERSION, execute_register, register_work_budget
-from script_vm import ScriptFailure, witness_size
+from register_validation import RegisterInput
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register, reserve_transaction
+from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
-def compile_deque(tables, layout, roots):
+def compile_deque(tables, layout, roots, contribution=None):
     prototype, start, _ = compile_program(tables, layout, roots)
     if layout == "stacks":
         # A 96-byte shift register is also live across the column arithmetic
@@ -24,14 +26,11 @@ def compile_deque(tables, layout, roots):
         if roots != "individual":
             banks.append((96, 1))
     arena = sum((width if width <= 520 else width - 518) * capacity for width, capacity in banks)
-    return deque_program(banks, prototype[start:]), arena
+    return deque_program(banks, prototype[start:], contribution=contribution), arena
 
 
-def replay(tables, layout, roots, parser, execute=execute_register):
-    program, arena = compile_deque(tables, layout, roots)
-    packed = parse.encode(program, parser)
-    if wire.decode(packed) != program:
-        raise ValueError("Finney 4h round trip failed")
+def replay(tables, layout, roots, parser, execute=execute_register, *, contribution=None, output=None):
+    program, arena = compile_deque(tables, layout, roots, contribution)
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=None)
     digest = tx.context.digest(program, 0xffffffff)
     signature = curve.sign(TEST_SECRET, digest)
@@ -39,40 +38,65 @@ def replay(tables, layout, roots, parser, execute=execute_register):
         raise ValueError("invalid reference signature")
     proof = finney.witness_stream(tables, digest, signature)
 
-    def run(candidate):
-        return execute(program, [candidate], tx.control_block, sighash_context=tx.context)
+    def run(item, candidate):
+        entry = RegisterInput(tx.context, (candidate, item, tx.control_block))
+        size, decoded = entry.resolve()
+        _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
+        result = execute(decoded, [candidate], tx.control_block, sighash_context=tx.context,
+                         compute_ticks=ticks, physical_program_bytes=len(item))
+        return result, ticks
 
-    result = run(proof)
+    def funded(items):
+        try:
+            run(items[0], proof)
+        except ScriptFailure as failure:
+            if str(failure) != "register work budget exhausted":
+                raise
+            return False
+        return True
+
+    item, = relay_programs([program], lambda _, item: witness_size([proof, item, tx.control_block]),
+                           funded, parser)
+    result, ticks = run(item, proof)
     first = 2 * curve.WIDTH + 1 + 4 * curve.WIDTH + 8 * 32 + 2 * curve.WIDTH
     step = 4 * curve.WIDTH + tables.bits * 32 + curve.WIDTH + 3 * (curve.WIDTH + 1)
     for offset in (2 * curve.WIDTH - 1, first, first + step * (len(tables.windows) - 1)):
         bad = bytearray(proof)
         bad[offset] ^= 1
         try:
-            run(bytes(bad))
+            run(item, bytes(bad))
         except ScriptFailure as failure:
             if str(failure) != "register equality failed":
                 raise
         else:
             raise AssertionError("accepted edited Finney scalar or Merkle sibling")
-    budget = register_work_budget(witness_size([proof, b"\x04" + packed, tx.control_block]))
-    return (len(program), len(packed), arena, result.decoded_positions, result.budget_spent,
-            result.hash_calls, result.hash_compression_blocks, budget, sha256(program).hexdigest())
+    witness = serialize_witness([proof, item, tx.control_block])
+    if output is not None:
+        output.write_bytes(tx.serialize(witness))
+    return (len(program), "raw" if item == program else "4h", len(item), len(witness),
+            ticks // 4, result.budget_spent, arena, result.decoded_positions,
+            result.hash_calls, result.hash_compression_blocks, sha256(witness).hexdigest())
 
 
 if __name__ == "__main__":
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("--window-bits", type=int, choices=(8, 16), default=16)
     cli.add_argument("--library", type=Path, help="also replay on the native interpreter")
+    cli.add_argument("--roots", choices=("individual", "blocks", "folded"))
+    cli.add_argument("--layout", choices=("stacks", "rings", "fused"))
+    cli.add_argument("--contribution", type=int, help="commit this many CU before signing")
+    cli.add_argument("--out", type=Path, help="write one serialized transaction")
     args = cli.parse_args()
+    if args.out and not (args.roots and args.layout):
+        cli.error("--out requires one --roots and --layout")
     tables = finney.PublicTables(curve.public_key(TEST_SECRET), args.window_bits)
     sys.path.insert(0, str(ROOT / "interpreter"))
     from conformance import Differential
     native = closing(Differential(args.library, True, False)) if args.library else nullcontext()
     with TemporaryDirectory() as temp, native as vm:
         parser = parse.build_parser(temp)
-        print("roots layout raw 4h arena dispatches work hashes blocks compact_budget sha256")
-        for roots in ("individual", "blocks", "folded"):
-            for layout in ("stacks", "rings", "fused"):
+        print("roots layout decoded transport item witness reserved_CU ticks arena dispatches hashes blocks witness_sha256")
+        for roots in ([args.roots] if args.roots else ("individual", "blocks", "folded")):
+            for layout in ([args.layout] if args.layout else ("stacks", "rings", "fused")):
                 print(roots, layout, *replay(tables, layout, roots, parser,
-                      vm.execute if vm else execute_register), flush=True)
+                      vm.execute if vm else execute_register, contribution=args.contribution, output=args.out), flush=True)
