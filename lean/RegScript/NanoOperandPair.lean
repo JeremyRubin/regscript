@@ -47,7 +47,7 @@ theorem transfer_row (s : Frame n) (q : Transfer n) :
   funext i; simp only [materialize,transfer,i.isLt,dif_pos]
 
 theorem transfer_charge (s : Frame n) (q : Transfer n) (j : Fin 64) :
-    materialize s q ⟨Width+j.val,Nat.add_lt_add_left j.isLt Width⟩ = q.2.testBit j.val := by
+    materialize s q ⟨Width+j.val,Nat.add_lt_add_left j.isLt Width⟩ = q.2.toNat.testBit j.val := by
   simp [materialize,transfer,show ¬Width+j.val < Width by omega,Source.read]
 
 end RegScript.NanoBase.OperandFrame
