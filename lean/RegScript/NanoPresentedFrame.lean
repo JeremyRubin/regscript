@@ -62,9 +62,12 @@ private def check (s : Shape) : Body (rows s*8) :=
 def body (s : Shape) : Body (size s) :=
   .seq ((extra s).link (check s)) ((payload s).link (CandidateHeader.body s.candidate))
 
-def shape (script stream item control : Bytes) (annex : Option Bytes) : Shape :=
+def forWidth (scriptLength : Nat) (stream item control : Bytes) (annex : Option Bytes) : Shape :=
   let paid := Host.witnessSize ([stream,item,control] ++ annex.toList)
-  ⟨CandidateFrame.shape item (control.drop 1) script paid,stream.length,annex.map List.length⟩
+  ⟨CandidateFrame.forWidth item (control.drop 1) scriptLength paid,stream.length,annex.map List.length⟩
+
+def shape (script stream item control : Bytes) (annex : Option Bytes) : Shape :=
+  forWidth script.length stream item control annex
 
 private def more (stream control : Bytes) (annex : Option Bytes) :=
   control.headD 0 :: (annex.getD [] ++ stream)
@@ -80,10 +83,13 @@ private theorem octet_file (s : Shape) (bs : Bytes) (r : Fin (rows s)) :
   rw [octet_at _ _ ⟨i,hi⟩]
   exact congrFun (congrFun (Compile.view_pack (fun r i => (bs[r.val]?.getD 0).toBitVec.getLsbD i.val)) r) ⟨i,hi⟩
 
-def input (script stream item control : Bytes) (annex : Option Bytes) :=
-  let s := shape script stream item control annex
-  let ptr := CandidateFrame.encode item (control.drop 1) script s.candidate.witnessLimit s.candidate.witnessLimit
+def inputWith (scriptLength : Nat) (script : Frame (8*scriptLength)) (stream item control : Bytes) (annex : Option Bytes) :=
+  let s := forWidth scriptLength stream item control annex
+  let ptr := CandidateFrame.encodeWith item (control.drop 1) scriptLength script s.candidate.witnessLimit s.candidate.witnessLimit
   Product.pack ((CandidateHeader.src s.candidate).put (fun _ => false) ptr) (file s (more stream control annex))
+
+def input (script stream item control : Bytes) (annex : Option Bytes) :=
+  inputWith script.length (fun q => Auth.Symbol.bitAt ⟨script.toArray⟩ q.val) stream item control annex
 
 private def annexRow (s : Shape) (i : Fin (s.annex.getD 0)) : Fin (rows s) := ⟨1+i.val,by have := i.isLt; unfold rows; omega⟩
 private def streamRow (s : Shape) (i : Fin s.stream) : Fin (rows s) := ⟨1+s.annex.getD 0+i.val,by have := i.isLt; unfold rows; omega⟩

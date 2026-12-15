@@ -5,16 +5,22 @@ open Auth CandidatePorts CandidateProbe
 
 private def buffer (xs : Bytes) : ByteArray := ⟨xs.toArray⟩
 
-def shape (item path script : Bytes) (limit : Nat) : Shape :=
-  ⟨(buffer item).size,path.length,script.length,limit⟩
+def forWidth (item path : Bytes) (scriptLength limit : Nat) : Shape :=
+  ⟨(buffer item).size,path.length,scriptLength,limit⟩
+
+def shape (item path script : Bytes) (limit : Nat) : Shape := forWidth item path script.length limit
 
 private def pathData (xs : Bytes) : Frame (8*xs.length) := fun i => Symbol.bitAt (buffer xs) i.val
 
-def encode (item path script : Bytes) (paid limit : Nat) : Frame (size (shape item path script limit)) :=
-  let s := shape item path script limit
+def encodeWith (item path : Bytes) (scriptLength : Nat) (script : Frame (8*scriptLength)) (paid limit : Nat) :
+    Frame (size (forWidth item path scriptLength limit)) :=
+  let s := forWidth item path scriptLength limit
   let f := (decoder s).put (fun _ => false) (DecodedFrame.encode (buffer item) paid)
   let g := (pathRegion s).put f (pathData path)
-  (src s).put (fun _ => false) ((scriptRegion s).put g (pathData script))
+  (src s).put (fun _ => false) ((scriptRegion s).put g script)
+
+def encode (item path script : Bytes) (paid limit : Nat) : Frame (size (shape item path script limit)) :=
+  encodeWith item path script.length (pathData script) paid limit
 
 private theorem roundtrip {n m : Nat} (xs : Bytes) (equal : n=xs.length) (pins : Fin n → BytePins m)
     (f : Frame m) (live : ∀ i j, f (pins i j) = Symbol.bitAt (buffer xs) (8*i.val+j.val)) :
@@ -59,7 +65,7 @@ theorem encode_eq (item p k : Bytes) (paid limit : Nat) :
   have spent : (scriptRegion s).get ((src s).get f) = kv := by rw [argsView,Layout.get_put]
   change programInput s f = item ∧ pathInput s f = p ∧ scriptInput s f = k ∧ amount s f = _
   constructor
-  · apply roundtrip item (show s.item=item.length by simp [s,shape,buffer,ByteArray.size])
+  · apply roundtrip item (show s.item=item.length by simp [s,shape,forWidth,buffer,ByteArray.size])
     intro i j
     let at_ : Fin (8*s.item) := ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩
     change (decoder s).get ((src s).get f) ((DecodedFrame.raw s.item).pin at_) = _
@@ -88,7 +94,7 @@ theorem evaluate_eq (item path script : Bytes) (paid : Nat) :
   let s := shape item path script paid
   let f := encode item path script paid paid
   obtain ⟨raw,pathEq,scriptEq,budget⟩ := encode_eq item path script paid paid
-  have length : s.item=item.length := by simp [s,shape,buffer,ByteArray.size]
+  have length : s.item=item.length := by simp [s,shape,forWidth,buffer,ByteArray.size]
   unfold evaluate
   rw [body_eq s f paid (Nat.le_refl _) budget,raw,pathEq,scriptEq,length]
 
