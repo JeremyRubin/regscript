@@ -136,6 +136,19 @@ template<size_t N> constexpr auto bases(const std::array<unsigned, N>& widths, u
 constexpr auto LENGTH_BASE = bases(LENGTH_BITS, 3);
 constexpr auto DIST_BASE = bases(DIST_BITS, 1);
 
+// Both memcpy ranges are disjoint. Double the initialized prefix after
+// seeding it from the bytes preceding this match.
+void copy_match(uint8_t* output, size_t pos, unsigned length, unsigned distance)
+{
+    unsigned copied = std::min(length, distance);
+    std::memcpy(output + pos, output + pos - distance, copied);
+    while (copied < length) {
+        const unsigned next = std::min(copied, length - copied);
+        std::memcpy(output + pos + copied, output + pos, next);
+        copied += next;
+    }
+}
+
 } // namespace
 
 bool p2mr_4h_size(const uint8_t* item, size_t item_size, size_t physical_size,
@@ -206,13 +219,7 @@ bool p2mr_4h_decode(const uint8_t* item, size_t item_size, size_t physical_size,
         if (!kind || kind == 3) recent[2] = recent[1];
         if (kind != 1) recent[1] = recent[0];
         recent[0] = distance;
-        unsigned copied = std::min(length, distance);
-        std::memcpy(output + pos, output + pos - distance, copied);
-        while (copied < length) {
-            const unsigned next = std::min(copied, length - copied);
-            std::memcpy(output + pos + copied, output + pos, next);
-            copied += next;
-        }
+        copy_match(output, pos, length, distance);
         pos += length;
     }
     return bits.finished();
