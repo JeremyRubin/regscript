@@ -552,4 +552,36 @@ theorem useField_eq (n pc len loops : Nat) (table : Layout (size n) m) (r : Fin 
   rw [choose_eq _ _ _ _ _ _ _ _ encoded]
   simp only [Nat.zero_add,eqn]
 
+
+/-- Re-enter a validated routine at its caller's accumulated depths.
+Both IF arms and all nested REPEAT bodies are checked before invocation.
+A successful check preserves the complete caller frame. -/
+def checkDepth (n pc len : Nat) (d : Depth) (table : Layout (size n) m) : Body m :=
+  if pc+len≤n ∧ d.loops≤RoutineDepth.repeatLimit ∧ d.branches≤RoutineDepth.conditionalLimit then
+    (table.link (compile n len pc len d)).seq (.branch (table.pin (stopPin n)) .reject .skip)
+  else .reject
+
+theorem checkDepth_eq (n pc len : Nat) (d : Depth) (table : Layout (size n) m) (rd : Reader) (mode : Bool)
+    (f : Frame m) (fit : ∀ p w l, (rd p w l).fits w) (loaded : table.get f=inputFrame n rd mode) :
+    run (checkDepth n pc len d table) f =
+      if pc+len≤n ∧ d.loops≤RoutineDepth.repeatLimit ∧ d.branches≤RoutineDepth.conditionalLimit then
+        match ProgramTokens.range rd mode len pc len d [] with | .code _ => some f | _ => none
+      else none := by
+  by_cases h : pc+len≤n ∧ d.loops≤RoutineDepth.repeatLimit ∧ d.branches≤RoutineDepth.conditionalLimit
+  · rw [checkDepth,if_pos h,if_pos h,run,Layout.link_eq,loaded,inputFrame,
+      compile_eq rd fit mode n len pc len d h.1 h.2.1 h.2.2,← evaluated rd mode len pc len d []]
+    have flag (stop : Bool) : table.put f (state n rd mode stop) (table.pin (stopPin n)) = stop := by
+      change table.get (table.put f _) _ = _
+      simp [state,stopPin,status]
+    cases ProgramTokens.range rd mode len pc len d [] with
+    | invalid => rfl
+    | success => simp [observed,effect,run,flag]
+    | code code =>
+      have same : table.put f (state n rd mode false)=f := by
+        change table.put f (inputFrame n rd mode)=f; rw [←loaded,table.put_get]
+      have clear := flag false
+      rw [same] at clear
+      simp [observed,effect,run,same,clear]
+  · simp [checkDepth,h,run]
+
 end RegScript.NanoBase.ProgramFrame
