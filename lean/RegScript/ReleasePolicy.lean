@@ -4,6 +4,8 @@ import RegScript.CSourceReleaseBoundary
 import RegScript.CSourceReleaseRoute
 import RegScript.CSourceValueOperations
 import RegScript.CSourceTimelockValue
+import RegScript.CSourceCurves
+import RegScript.CSourceHashValue
 
 namespace RegScript.ReleaseMachine
 open VM CSource
@@ -52,15 +54,35 @@ private def curve (host : Host) : Op Unit := do
     guard (host.domain w fields)
     modify fun s => {s with curve := .explicit w fields}
 
-private def verifySchnorr (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+private def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
+  debit cost
+  write dst (boolValue (← liftM (verdict ())))
+
+private def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
+  if fromC then fun s =>
+    let provider : Curves.Provider :=
+      ⟨fun _ => false, fun _ key signature message => host.schnorr d key signature message⟩
+    Curves.schnorrInputs provider (Curves.curveArg d) pk sig msg
+      (fun cost verdict => finishSignature dst cost verdict s)
+  else do
+    let (width, cost) := schnorrParams d
+    guard (pk.length = width ∧ sig.length = 2*width ∧ msg.length = 32)
+    finishSignature dst cost (fun _ => host.schnorr d pk sig msg)
+
+private theorem signature_eq (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) :
+    signature true host dst d pk sig msg = signature false host dst d pk sig msg := by
+  funext s
+  unfold signature
+  simp only [↓reduceIte, Bool.false_eq_true, Curves.schnorrInputs_eq]
+  rcases shape : schnorrParams d with ⟨w, cost⟩
+  by_cases ok : pk.length = w ∧ sig.length = 2*w ∧ msg.length = 32 <;>
+    simp [guard, ok, failure, StateT.bind, pure, bind] <;> rfl
+
+private def verifySchnorr (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let pk ← input ords
   let sig ← input ords
   let msg ← input ords
-  let domain := (← get).curve
-  let (width, work) := schnorrParams domain
-  guard (pk.length = width ∧ sig.length = 2*width ∧ msg.length = 32)
-  debit work
-  write dst (boolValue (← liftM (host.schnorr domain pk sig msg)))
+  signature fromC host dst (← get).curve pk sig msg
 
 def hashCount (calls nBlocks : Nat) : Op Unit := modify fun s =>
   {s with hashCalls := s.hashCalls + calls, hashBlocks := s.hashBlocks + nBlocks}
@@ -98,10 +120,10 @@ private theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind)
 
 /-- The declared leaf disables the three legacy hash codes in its scanner.
 Only HASH256 reaches the policy hash arm in this release. -/
-private def hash256 (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+private def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let a ← input ords
   debit (policyHashWork 0x0e a.length)
-  let bytes ← liftM (hashValue host.context 0x0e a)
+  let bytes ← liftM (if fromC then PolicyExec.Hash.hash256 host.context a else hashValue host.context 0x0e a)
   hashCount 2 (blocks a.length + 1)
   write dst bytes
 
@@ -164,9 +186,9 @@ private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (
     if fromC then liftM (PolicyExec.Timelock.evaluate mode host.context a)
     else liftM (VM.timelock host.context mode.op a)
   | .reserved => do let _ ← codeByte; pure ()
-  | .hash => do guard (op = 0x0e); hash256 host ords dst
+  | .hash => do guard (op = 0x0e); hash256 fromC host ords dst
   | .loadCurve => curve host
-  | .schnorr => verifySchnorr host ords dst
+  | .schnorr => verifySchnorr fromC host ords dst
   | .reject => failure
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
@@ -184,7 +206,7 @@ def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit :=
 private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     runArm true host ords op dst a = runArm false host ords op dst a := by
   have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
-  cases a <;> simp [runArm, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr]
+  cases a <;> simp [runArm, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, PolicyExec.Timelock.evaluate_eq, tr, hash256, PolicyExec.Hash.hash256_eq, verifySchnorr, signature_eq]
   cases h : boundKind op with
   | none => rfl
   | some k =>
