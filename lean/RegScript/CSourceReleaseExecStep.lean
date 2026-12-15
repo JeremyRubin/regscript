@@ -112,6 +112,34 @@ theorem activeOrds_main_slot {s : Step.State σ} {ords : List Nat} (ok : activeO
   obtain ⟨v,cell,at_⟩ := (gather_at _ _ _ ok).2 i.val live
   exact ⟨v,by simpa [ordinalAt] using cell,at_⟩
 
+private theorem gather_from (read : Nat → Option UInt8) (xs : List Nat)
+    (cells : ∀ i v, xs.reverse[i]? = some v → read i = some v.toUInt8 ∧ v < 256) :
+    gather read 0 [] xs.length = some xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have low (i v : Nat) (hit : xs.reverse[i]? = some v) :
+        read i = some v.toUInt8 ∧ v < 256 := by
+      have bound := (List.getElem?_eq_some_iff.mp hit).choose
+      exact cells i v (by rw [List.reverse_cons,List.getElem?_append_left bound]; exact hit)
+    have top := cells xs.length x (by simp)
+    simp [gather, ih low, top.1, Nat.mod_eq_of_lt top.2]
+
+/-- Realize any byte-valued ordinal list by its defined cells alone. -/
+theorem activeOrds_of_slots (s : Step.State σ) (xs : List Nat) (len : s.loops.toNat = xs.length)
+    (depth : xs.length ≤ 4)
+    (cells : ∀ (j : Fin 4) v, xs.reverse[j.val]? = some v →
+      s.slots.ordinals j = some v.toUInt8 ∧ v < 256) :
+    activeOrds [] s = some xs := by
+  simp only [activeOrds, List.length_nil, Nat.zero_le, guard, if_true, pure, bind, Option.bind_some,
+    Nat.sub_zero,len]
+  apply gather_from
+  intro i v hit
+  have bound := (List.getElem?_eq_some_iff.mp hit).choose
+  simp only [List.length_reverse] at bound
+  have h : i < 4 := by omega
+  simpa [ordinalAt,h] using cells ⟨i,h⟩ v hit
+
 /-- Frame entry on the real finite slot arrays, in the 64-bit current ABI.
 Positions and frame lengths use the C field widths. An atom advances over
 its header and every consumed operand in the original physical range. -/
