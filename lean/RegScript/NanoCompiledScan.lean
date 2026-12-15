@@ -586,10 +586,39 @@ def classifyPacked (h : UInt8) (bs : List UInt8) : UInt8 :=
     | nil => rfl
     | cons a tail => by_cases eq : a = 255 <;> cases tail <;> simp [eq,Wire.vector]
 
+/-- The REPEAT operand prefix has the same two-byte length convention
+as the ordinary family-1 vector. Its compiled extent check establishes
+both splice positions before the AST is constructed. -/
+private def repeatFrame (bs : List UInt8) : Option ReleaseControl.Frame := do
+  let count::size::body := bs | none
+  guard (classify 16 bs = 1)
+  return .ordinary (.loop count (body.take size.toNat) (body.drop size.toNat))
+
+private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (bs : List UInt8) :
+    repeatFrame bs = Scanner.frame d mode loops 80 bs := by
+  rw [Scanner.frame_eq]
+  cases bs with
+  | nil => rfl
+  | cons count rest =>
+    cases rest with
+    | nil => rfl
+    | cons size body =>
+      simp only [repeatFrame,classify_eq,headerTag,Wire.frame,Wire.vector,Wire.fixed,Wire.span,
+        ReleaseControl.frame]
+      dsimp
+      by_cases fits : size.toNat ≤ body.length
+      · have whole : 2 + size.toNat ≤ body.length + 1 + 1 := by omega
+        simp [tagOf,Nat.min_eq_left fits,Nat.min_eq_left whole,guard,pure]
+      · have less : body.length < size.toNat := by omega
+        have short : body.length+1+1 < 2+size.toNat := by omega
+        simp [tagOf,Nat.min_eq_right (Nat.le_of_lt less),Nat.min_eq_right (Nat.le_of_lt short),
+          Nat.ne_of_lt less,Nat.ne_of_lt short,guard,failure]
+
 /-- Terminal outcomes determine the actual parser result. A successful
 advance needs the exact operands for execution; a contextual frame also
 needs directory, callee and nesting state from the caller. -/
 def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+  if byteEq h 80 then repeatFrame bs else
   let result := classify h bs
   if result = 0 then none else if result = 2 then some (.ordinary .success : ReleaseControl.Frame)
   else Scanner.frame d mode loops h bs
@@ -597,6 +626,10 @@ def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) 
 theorem read_eq : read = Scanner.frame := by
   funext d mode loops h bs
   unfold read
+  simp only [byteEq_eq,beq_iff_eq]
+  by_cases isLoop : h = 80
+  · subst h; simpa only [if_true] using repeatFrame_eq d mode loops bs
+  simp only [isLoop,if_false]
   rw [classify_eq, Scanner.frame_eq]
   rcases header_sound d mode loops h bs with term | eq
   · simp [term]
@@ -686,5 +719,175 @@ theorem scan_eq (bytes : List UInt8) :
 #guard scan [0xb0, 12] == .invalid
 #guard scan [0xb0, 255, 0xb0] == .success
 #guard scan [0xb0, 42] == .complete
+
+
+namespace Interval
+
+/-! Each cell summarizes a finite byte interval at a remaining REPEAT
+depth. The compiler visits intervals by increasing length. Both a nested
+body and the enclosing continuation are strictly shorter than their source
+interval, so they are available even when the input selects their bounds. -/
+
+private def cells (n depth : Nat) := (n+1)*((n+1)*(depth+1))
+private def rows (n depth : Nat) := n+cells n depth
+
+private def cell (n depth start len level : Nat) : Fin (rows n depth) :=
+  Fin.natAdd n (wire ⟨min len n, by omega⟩
+    (wire (⟨min start n, by omega⟩ : Fin (n+1)) (⟨min level depth, by omega⟩ : Fin (depth+1))))
+
+private def source (n depth index : Nat) : Fin (rows n depth) :=
+  if h : index < n then Fin.castAdd (cells n depth) ⟨index,h⟩ else cell n depth 0 0 0
+
+private def rename (f : Fin a → Fin b) : Decision a → Decision b
+  | .value x => .value x
+  | .follow r => .follow (f r)
+  | .inspect r i y no => .inspect (f r) i (rename f y) (rename f no)
+
+private theorem rename_eq (f : Fin a → Fin b) (s : File b) (d : Decision a) :
+    answer s (rename f d) = answer (s ∘ f) d := by
+  induction d <;> simp [rename,answer, *]
+
+private def followComplete (first next : Fin r) : Decision r :=
+  matchBits first (List.finRange 8) 1 (.follow next) (.follow first)
+
+private theorem followComplete_eq (s : File r) (first next : Fin r) :
+    answer s (followComplete first next) = if s first = 1 then s next else s first := by
+  have all : ∀ b : Fin 256, tagMatch (List.finRange 8) b.val.toUInt8 1 = decide (b.val.toUInt8 = 1) := by decide +kernel
+  unfold followComplete
+  rw [matchBits_eq]
+  have h := all (s first).toFin
+  simpa [tagMatch,answer] using congrArg (fun p : Bool => if p then s next else s first) h
+
+private def localRow (n depth start size level : Nat) (r : Fin (2*size+1)) : Fin (rows n depth) :=
+  if r.val < size then source n depth (start+size-r.val-1)
+  else cell n depth (start+size-(r.val-size)) (r.val-size) level
+
+private def repeatBranch (n depth start len level : Nat) : Decision (rows n depth) :=
+  if len < 3 || level = 0 then .value 0 else
+  lookup (source n depth (start+2)) (len-3)
+    (fun size => followComplete (cell n depth (start+3) size (level-1))
+      (cell n depth (start+3+size) (len-3-size) level)) (List.finRange 8).reverse 0
+
+private def transition (n depth start len level : Nat) : Decision (rows n depth) :=
+  if start+len > n then .value 0 else
+  match len with
+  | 0 => .value 1
+  | j+1 =>
+    let plain := rename (localRow n depth start (j+1) level) (step (headIndex j))
+    matchBits (source n depth start) (List.finRange 8) 80 (repeatBranch n depth start (j+1) level) plain
+
+private def repeatValue (n depth start len level : Nat) (s : File (rows n depth)) : UInt8 :=
+  if len < 3 || level = 0 then 0 else
+  let count := (s (source n depth (start+2))).toNat
+  if count ≤ len-3 then
+    let inner := s (cell n depth (start+3) count (level-1))
+    if inner = 1 then s (cell n depth (start+3+count) (len-3-count) level) else inner
+  else 0
+
+private theorem repeatBranch_eq (n depth start len level : Nat) (s : File (rows n depth)) :
+    answer s (repeatBranch n depth start len level) = repeatValue n depth start len level s := by
+  simp only [repeatBranch,repeatValue]
+  split
+  · rfl
+  · rw [lookup_eq,byteAddr,followComplete_eq]
+
+private def plainValue (n depth start j level : Nat) (s : File (rows n depth)) : UInt8 :=
+  let localFile := s ∘ localRow n depth start (j+1) level
+  let ix := headIndex j
+  framed localFile ix (localFile (inRow (j+1) ix)) (tail localFile ix)
+
+private def value (n depth start len level : Nat) (s : File (rows n depth)) : UInt8 :=
+  if start+len > n then 0 else
+  match len with
+  | 0 => 1
+  | j+1 => if s (source n depth start) = 80 then repeatValue n depth start (j+1) level s
+    else plainValue n depth start j level s
+
+private theorem transition_eq (n depth start len level : Nat) (s : File (rows n depth)) :
+    answer s (transition n depth start len level) = value n depth start len level s := by
+  unfold transition value
+  split
+  · rfl
+  · cases len with
+    | zero => rfl
+    | succ j =>
+      rw [matchBits_eq]
+      have all : ∀ b : Fin 256, tagMatch (List.finRange 8) b.val.toUInt8 80 = decide (b.val.toUInt8 = 80) := by decide +kernel
+      have h : tagMatch (List.finRange 8) (s (source n depth start)) 80 = decide (s (source n depth start) = 80) := by simpa using all (s (source n depth start)).toFin
+      unfold tagMatch at h
+      rw [h]
+      split
+      · simp_all [repeatBranch_eq]
+      · simp_all only [decide_eq_true_eq,if_false]
+        rw [rename_eq]
+        apply step_eq
+        · simp [tail]
+        · apply tail_encoded
+
+private structure Coord where
+  start : Nat
+  len : Nat
+  level : Nat
+
+private def schedule (n depth : Nat) : List Coord :=
+  (List.range (n+1)).flatMap fun len =>
+    (List.range (n+1-len)).flatMap fun start =>
+      (List.range (depth+1)).map fun level => ⟨start,len,level⟩
+
+private def stages (n depth : Nat) : List Coord → Program (rows n depth) 8
+  | [] => .skip
+  | p::more => .seq
+    (emit (cell n depth p.start p.len p.level) (transition n depth p.start p.len p.level))
+    (stages n depth more)
+
+private def table (n depth : Nat) (s : File (rows n depth)) : List Coord → File (rows n depth)
+  | [] => s
+  | p::more => table n depth (put s (cell n depth p.start p.len p.level) (value n depth p.start p.len p.level s)) more
+
+private theorem stages_eq (n depth : Nat) (coords : List Coord) (s : File (rows n depth)) :
+    eval (stages n depth coords) (pack (bits s)) = some (pack (bits (table n depth s coords))) := by
+  induction coords generalizing s with
+  | nil => rfl
+  | cons p rest ih => simp only [stages,table,eval,emit_eq,transition_eq,Option.bind_some,ih]
+
+def program (n depth : Nat) := lower (stages n depth (schedule n depth))
+
+/-- One scalar invocation computes every subrange and depth at once, for
+arbitrary wire bytes and arbitrary initial contents of the summary rows. -/
+theorem program_eq (n depth : Nat) (s : File (rows n depth)) :
+    run (program n depth) (pack (bits s)) = some (pack (bits (table n depth s (schedule n depth)))) := by
+  rw [program,lower_correct,stages_eq]
+
+private def inputs (bs : List UInt8) (depth : Nat) : File (rows bs.length depth) :=
+  fun r => bs[r.val]?.getD 0
+
+private def read (n depth : Nat) (out : Frame (rows n depth * 8)) : Result :=
+  let dst := cell n depth 0 n depth
+  if out (wire dst (1 : Fin 8)) then
+    if out (wire dst (0 : Fin 8)) then .needsContext else .success
+  else if out (wire dst (0 : Fin 8)) then .complete else .invalid
+
+def scan (bs : List UInt8) (depth : Nat) : Result :=
+  ((run (program bs.length depth) (pack (bits (inputs bs depth)))).map (read bs.length depth)).getD .invalid
+
+theorem scan_eq (bs : List UInt8) (depth : Nat) :
+    scan bs depth = read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth)))) := by
+  simp only [scan,program_eq,Option.map_some,Option.getD_some]
+
+private def scanPacked (bs : List UInt8) (depth : Nat) : Result :=
+  read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth))))
+
+@[csimp] theorem scan_packed : scan = scanPacked := by
+  funext bs depth
+  exact scan_eq bs depth
+
+#guard scan [0x50, 255, 0] 1 == .complete
+#guard scan [0x50, 0, 1, 0x20, 0xb0] 1 == .success
+#guard scan [0x50, 0, 2, 0x60, 1, 0x20] 1 == .invalid
+#guard scan [0x50, 0, 3, 0x50, 0, 0] 1 == .invalid
+#guard scan [0x50, 0, 3, 0x50, 0, 0] 2 == .complete
+#guard scan [0x50, 0, 2, 0xb0, 62] 1 == .needsContext
+
+end Interval
 
 end RegScript.NanoBase.CompiledScan
