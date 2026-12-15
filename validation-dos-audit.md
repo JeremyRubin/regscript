@@ -23,7 +23,7 @@ charges executed instructions, including visits to shared code and
 loop bodies. The full-preimage SHA-256 work in base hash instructions
 is bounded by 85 logical compression blocks per 86 ticks, giving
 at most **15,813,953 blocks**. Authentication, transaction hashing
-and curve internals are accounted for separately. External ForHAL transport
+and curve internals are accounted for separately. External ForHALF transport
 bounds each decoded program by 4,000,000 bytes and 16 times its
 physical witness. Summed over a block, this allows at most 64 MB
 of decoded bytes per pass. Validators can retain one input's decoded
@@ -429,7 +429,7 @@ total encoded leaf payload in those inputs. Then
 each TapBranch takes two SHA-256 compression blocks and each TapLeaf
 takes at most `E/64 + 2` for the version, size prefix, leaf and padding.
 Thus `2M + 2P + E_total/64 <= 250,000` bounds authenticating the raw
-paths once. A ForHAL presentation also authenticates the decoded TapLeaf.
+paths once. A ForHALF presentation also authenticates the decoded TapLeaf.
 Its hash input is bounded by the decoded-size limits above. Cache the selected leaf and use the same fold for exported
 ancestors. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation validation](scoped-authorization-delegation.md#transaction-level-validation)

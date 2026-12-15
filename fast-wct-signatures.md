@@ -277,7 +277,7 @@ fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
 `3 × (33 × 15 − 260) = 705` upper steps. The 3,756-byte raw witness contributes 3,920 CU. With the 232-byte
-tagged ForHAL program item the witness occupies 3,739 bytes and contributes
+tagged ForHALF program item the witness occupies 3,739 bytes and contributes
 3,903 CU. Verification uses **2,979 ticks** under either presentation.
 The declared-bank vector executes 474 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
@@ -292,7 +292,7 @@ discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,250-byte raw witness contributes 4,414 CU. The 229-byte tagged ForHAL
+The 4,250-byte raw witness contributes 4,414 CU. The 229-byte tagged ForHALF
 program item reduces it to 4,230 bytes and 4,394 CU. Verification uses
 **4,536 ticks**.
 The archived flat vector cost 6,109 under the earlier tariff

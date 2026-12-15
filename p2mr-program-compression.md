@@ -1,7 +1,7 @@
 ```
   BIP: ?
   Layer: Consensus (soft fork)
-  Title: ForHAL Compression for Hash-Committed P2MR Programs
+  Title: ForHALF Compression for Hash-Committed P2MR Programs
   Authors: Jeremy Rubin <j@rubin.io>
   Status: Draft
   Type: Specification
@@ -13,10 +13,12 @@
 ## Abstract
 
 This proposal allows Pay-to-Merkle-Root (P2MR) spends to carry leaf
-programs as raw bytes or as one **ForHAL Compression** stream. ForHAL
-(“For Hal Finney”) is this proposal’s name for Julian Moik’s **4H**
-wire format, published as *stage 4h*. The P2MR program item prefixes
-that stream with the one-byte selector `0x04`.
+programs as raw bytes or as one **ForHALF Compression** stream. ForHALF
+is this proposal’s name for Julian Moik’s **4H** wire format, published
+as *stage 4h*. Read the name as “For Hal Finney” or “four halves.”
+Four successive halvings leave `(1/2)^4 = 1/16` of the original size.
+The P2MR program item prefixes the stream with the one-byte selector
+`0x04`.
 The leaf commits to the decoded program, so relayers and miners can
 change its encoding without changing the signature digest. Applying
 the encoding rule in BIP 360's common authentication step makes it
@@ -79,8 +81,8 @@ the same leaf.
 ### Compressed program format
 
 After direct TapLeaf authentication misses, the entire item must be
-a single byte `0x04` followed by one ForHAL stream. The selector is
-outside the stream. The [worked stream](#worked-forhal-stream) gives
+a single byte `0x04` followed by one ForHALF stream. The selector is
+outside the stream. The [worked stream](#worked-forhalf-stream) gives
 bit offsets for a complete example.
 
 #### Bits and decoded size
@@ -264,14 +266,14 @@ witness.
 ### Deterministic relay
 
 For transaction relay the size comparison includes the codec identifier
-and the entire ForHAL stream. A peer applying the shorter-than-raw policy
+and the entire ForHALF stream. A peer applying the shorter-than-raw policy
 rejects a compressed presentation with `len(X) >= D` before decoding,
 after direct authentication has missed. The raw form adds zero bytes
 to the program item and wins a tie.
 
-#### Canonical ForHAL candidate
+#### Canonical ForHALF candidate
 
-For each authenticated program, build the deterministic ForHAL candidate
+For each authenticated program, build the deterministic ForHALF candidate
 using the reference relay encoder. The offline parser tries matches at
 3-, 8-, 32- and 128-byte prefixes with search depths 48, 16, 8 and 4.
 It chooses a path under current symbol prices and builds length-limited
@@ -346,7 +348,7 @@ encoding-independent execution budget from activation.
 
 ### Compression measurements
 
-The local ForHAL encoder produces a **5,866-byte stream**, or a **5,867-byte
+The local ForHALF encoder produces a **5,866-byte stream**, or a **5,867-byte
 tagged program item**, for the 107,333-byte declared-deque Recursive Stwo
 verifier. Its original proof and hints contribute 224,896 bytes. The same
 encoder produces 15,322 stream bytes for GSR with function macros and
@@ -356,7 +358,7 @@ study measured 48.8 µs for this RegScript stream and 149.0 µs for the
 18,901-byte plain-call stream. These timings cover the decode into a reused
 buffer. TapLeaf authentication, VM execution and wallet encoding have
 separate costs. [Programs and commitments](studies/declared-deque-results.md) ·
-[Decode samples](studies/normalized-ops/decode.json) · [ForHAL corpus](studies/stark/ladder/README.md)
+[Decode samples](studies/normalized-ops/decode.json) · [ForHALF corpus](studies/stark/ladder/README.md)
 
 ### Witness malleability
 
@@ -377,14 +379,14 @@ different wtxid and leaves the original transaction available for relay.
 
 ## Verification
 
-The Python ForHAL decoder and the independent native decoder check the
+The Python ForHALF decoder and the independent native decoder check the
 same valid and malformed streams. The tests cover Julian Moik's published
 worked example, duplicate recent distances, overlapping and long-distance
 matches, malformed trees, exact output size, physical-witness expansion
 limits, raw-first authentication, siblings, and termination. The Stwo study
 also compares the decoded programs with Moik's pinned Python decoder.
 For every candidate item and physical witness size, the Lean model of
-the optimized C++ decoder agrees with the independent bit-by-bit ForHAL
+the optimized C++ decoder agrees with the independent bit-by-bit ForHALF
 specification on rejection and on every output byte. The ABI theorem
 also covers a missing input, incorrect output capacity, an empty output
 and arbitrary prior contents of backed caller storage. It models the
@@ -396,7 +398,7 @@ output length, both expansion limits and at most one command per output
 byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
 [Native index bounds](lean/RegScript/FourHNativeSymbolBounds.lean) ·
 [Wire specification](lean/RegScript/FourHWire.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
-[ForHAL wire tests](studies/stark/ladder/test_wire.py) ·
+[ForHALF wire tests](studies/stark/ladder/test_wire.py) ·
 [Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
 
 ## Backward Compatibility
@@ -418,7 +420,7 @@ has no assigned value in this draft.
 
 ### Byte grammar
 
-An alternative to the ForHAL encoding can describe the program
+An alternative to the ForHALF encoding can describe the program
 as literals, pairs and references to previously completed pairs.
 Each reference identifies a contiguous earlier span of the decoded
 program. A verifier retaining the program can copy that span once
@@ -447,7 +449,7 @@ for existing commitments.
 
 An earlier draft selected a 16 KiB-window LZ4 block codec with independent
 frame records. It offered a small streaming history and random access from
-a frame boundary. The selected ForHAL format improves measured script sizes
+a frame boundary. The selected ForHALF format improves measured script sizes
 and lets the decoder retain a single bounded program for backward execution.
 The historical `01` framed presentation and private `02` grammar have no
 assignment in this proposal. Their bytes can still authenticate as ordinary
@@ -501,7 +503,7 @@ signature therefore authorizes every valid transport encoding of `P`.
 
 ## Test Vectors
 
-### Worked ForHAL stream
+### Worked ForHALF stream
 
 The following 21-byte P2MR item contains Moik’s 20-byte worked example.
 Offsets start at bit 0 of byte `29`, immediately after the selector.

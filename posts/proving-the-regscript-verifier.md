@@ -2,7 +2,7 @@
 
 This article describes revision `e93dc658`. The current declared-bank
 ISA has a separate source-linked verifier theorem covering its complete
-receipt, and a native ForHAL decoder theorem covering all input bytes.
+receipt, and a native ForHALF decoder theorem covering all input bytes.
 [Current proof scope and historical build](../lean/README.md)
 
 Suppose you’re writing a wallet that locks a coin to a public-key hash.

@@ -15,12 +15,12 @@ one fixed workspace for the entire input. [Wire format](register-script.md#decla
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 A **197-byte program** verifies a standard SLH-DSA signature on the
-transaction digest. **ForHAL Compression** is this proposal’s name for
+transaction digest. **ForHALF Compression** is this proposal’s name for
 Julian Moik’s **4H** format, in honor of Hal Finney. On the original
-224,896-byte proof and hints, ForHAL encodes the bounded Recursive Stwo
+224,896-byte proof and hints, ForHALF encodes the bounded Recursive Stwo
 verifier in **5,866 bytes**, or **5,867 bytes including the P2MR selector**.
 On the same fixture, GSR with function macros uses 15,322 bytes under
-ForHAL and inline GSR uses 16,540. The older result-tape RegScript
+ForHALF and inline GSR uses 16,540. The older result-tape RegScript
 encoding used 6,054 bytes. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md#script) ·
 [Declared-bank measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
@@ -42,7 +42,7 @@ For the current `0xda` leaf, the source-linked model of the C verifier
 and the executable Lean specification agree on acceptance, ticks spent
 and remaining, dispatches, hash calls and SHA compression blocks.
 This holds for every witness under the documented resident-workspace
-and host assumptions. The native ForHAL decoder also agrees
+and host assumptions. The native ForHALF decoder also agrees
 with the independent bit reader on rejection and on every output byte.
 [Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
 [Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
@@ -101,7 +101,7 @@ Repeated visits to prefix segments are grouped once per chain.
 
 | Draft | What it specifies |
 | --- | --- |
-| [ForHAL Compression for P2MR](p2mr-program-compression.md) | Wire format, decoder rules and worked vectors for hash-committed program compression |
+| [ForHALF Compression for P2MR](p2mr-program-compression.md) | Wire format, decoder rules and worked vectors for hash-committed program compression |
 | [P2MR Register Script](register-script.md) | Instruction encoding, witness reads, failure rules and the transaction compute pool used by the signature applications |
 | [Register Script curve instructions](register-curves.md) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
 | [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
@@ -112,7 +112,7 @@ Repeated visits to prefix segments are grouped once per chain.
 | [Two-branch P2MR signatures](p2mr-hybrid-signatures.md) | A wallet policy with one fresh Winternitz key and a reusable standard SLH-DSA recovery key |
 | [Succinct stateless signatures](yukon-register-signatures.md) | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
 | [Grouped Winternitz code trees](fast-wct-signatures.md) | Three- and five-layer profiles that trade signature bytes for cold signing work |
-| [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 597-byte RegScript program with a 559-byte tagged ForHAL presentation |
+| [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 597-byte RegScript program with a 559-byte tagged ForHALF presentation |
 | [Scoped authorization delegation](scoped-authorization-delegation.md) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
 
 Register Script and delegation use BIP 360’s depth-zero execution rule. A single-leaf
@@ -122,7 +122,7 @@ control paths. The Stwo comparison uses depth zero. The signed delegation exampl
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
 The separate BIP 360 compression proposal lets relayers use raw bytes
-or a tagged ForHAL stream for the same decoded TapLeaf. P2MR tries the raw
+or a tagged ForHALF stream for the same decoded TapLeaf. P2MR tries the raw
 commitment first. Register Script executes the authenticated program
 and uses the physical witness size for its default compute contribution.
 [P2MR program compression draft](p2mr-program-compression.md)
