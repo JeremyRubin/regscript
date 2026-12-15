@@ -12,14 +12,19 @@ structure Inputs (n cells : Nat) where
   right : OperandFrame.Inputs n cells
 
 abbrev Args n := n+TransferWidth+TransferWidth
-abbrev Size n nx ny := Args n+PacketWidth+(ValueALU.circuit nx ny).size
+/-- Frame arithmetic uses the gate count without unfolding the ALU graph
+while Lean checks the separation of adjacent regions. -/
+private opaque gateCount (nx ny : Nat) : {k : Nat // k = (ValueALU.circuit nx ny).size} :=
+  ⟨_,rfl⟩
+
+abbrev Size n nx ny := Args n+PacketWidth+(gateCount nx ny).val
 
 def state : Layout n (Size n nx ny) := .slice 0 (by unfold Size Args; omega)
 def first : Layout TransferWidth (Size n nx ny) := .slice n (by unfold Size Args; omega)
 def second : Layout TransferWidth (Size n nx ny) := .slice (n+TransferWidth) (by unfold Size Args; omega)
 def args : Layout (Args n) (Size n nx ny) := .slice 0 (by unfold Size; omega)
 def packet : Layout PacketWidth (Size n nx ny) := .slice (Args n) (by unfold Size; omega)
-def scratch : Layout (ValueALU.circuit nx ny).size (Size n nx ny) := .slice (Args n+PacketWidth) (Nat.le_refl _)
+def scratch : Layout (ValueALU.circuit nx ny).size (Size n nx ny) := .slice (Args n+PacketWidth) (by unfold Size; rw [(gateCount nx ny).property]; exact Nat.le_refl _)
 
 def liftPin (i : Fin n) : Fin (Args n) := ⟨i.val,by have := i.isLt; unfold Args; omega⟩
 def pins (p : Inputs n cells) : ALUPins (Args n) where
