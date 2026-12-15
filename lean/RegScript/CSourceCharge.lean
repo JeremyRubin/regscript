@@ -104,6 +104,7 @@ private structure DebitBody (decl machine result : String) where
     uint8_t cached_flags;
     uint8_t digests[7][32];
     RsCurve curve;
+    Deques *deques;
 }"#
   result_type : result =
     r#"struct {
