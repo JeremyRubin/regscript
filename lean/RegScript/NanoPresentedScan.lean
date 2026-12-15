@@ -1,5 +1,5 @@
 import RegScript.NanoPresentedAdmission
-import RegScript.NanoScanMachine
+import RegScript.NanoScanRelative
 
 namespace RegScript.NanoBase.PresentedScan
 open CandidateProbe
@@ -60,6 +60,23 @@ def body (s : PresentedFrame.Shape) : Body (size s) :=
   let check := fun (i : Fin (min (cap s) 255)) =>
     DirectoryCode.greater count i.val (window s (.routine (i.castLE (Nat.min_le_right ..)))) .skip 32 (Nat.le_refl _)
   .seq (prepare s) (((List.finRange (min (cap s) 255)).map check).foldr Body.seq (window s .main))
+
+def earlyPin (s : PresentedFrame.Shape) : Fin (size s) :=
+  ((ScanMachine.tape (cap s) (inputs s)).inside (RecordTape.table (cap s))).pin (ProgramFrame.stopPin (cap s))
+
+/-- Early SUCCESS keeps the pooled entry/directory receipt. Other
+successfully scanned mains pass control to the supplied execution body. -/
+def dispatch (s : PresentedFrame.Shape) (execute : Body (size s)) :=
+  (body s).seq (.branch (earlyPin s) .skip execute)
+
+theorem dispatch_eq (s : PresentedFrame.Shape) (execute : Body (size s)) (f : Frame (size s)) :
+    run (dispatch s execute) f =
+      (run (body s) f).bind (fun checked => if checked (earlyPin s) then some checked else run execute checked) := by
+  change (run (body s) f).bind _ = _
+  apply congrArg ((run (body s) f).bind)
+  funext g
+  rw [run]
+  cases g (earlyPin s) <;> rfl
 
 private theorem funded {n frame : Nat} (src : Layout n frame) (first : Body n) (flag : Fin n) (f : Frame frame) :
     run (.seq (src.link first) (.branch (src.pin flag) .skip .reject)) f =
