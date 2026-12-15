@@ -829,10 +829,14 @@ program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
 
-CHAIN and PATH retain their specialized loops. On an Apple M4, the
-historical flat SLH-DSA verifier took 82 µs on a fixed signature.
-Sharing a routine that resumed SHA-256 from a midstate took 264 µs
-on the same input. [Native hash-routine benchmark](studies/hash-routines.md)
+On the published 197-byte SLH-DSA spend, the native verifier took
+88 µs with both addressed instructions. On the same SHA-256 transcript,
+the fastest tested current-ISA replacement for CHAIN alone took 176 µs.
+The fastest replacement for PATH alone took 114 µs. Removing both added as
+little as 65 serialized witness bytes, while the fastest replacement
+with experimental SHA-256 midstate support took 191 µs. Finney spends
+a smaller fraction of its runtime folding Merkle paths.
+[Declared-deque comparison and benchmarks](studies/chain-path/README.md)
 
 The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every

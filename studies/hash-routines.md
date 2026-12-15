@@ -1,5 +1,9 @@
 # Can routines and a SHA-256 midstate replace CHAIN and PATH?
 
+The current declared-deque leaf has a separate evaluation covering FIPS,
+compact WOTS and Finney. This page records the earlier flat-leaf trial.
+[Current opcode comparison](chain-path/README.md)
+
 The experimental C interpreter verifies a complete SLH-DSA-SHA2-128s
 signature with both addressed opcodes removed from the program. In the
 shared-table version, a single routine performs the Merkle fold for both
