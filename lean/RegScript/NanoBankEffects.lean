@@ -1,3 +1,4 @@
+import RegScript.NanoFields
 import RegScript.NanoOpcode
 import RegScript.SpecializeService
 import RegScript.NanoBank
@@ -64,10 +65,10 @@ specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choos
 specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, Opcode.truth_eq, equalService
 specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
 specialize_service opReadValue from ReleaseMachine.readValue using choose_eq
-specialize_service opSlice from ReleaseMachine.slice using choose_eq
-specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq
-specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq
-specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, choose_eq
+specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq
+specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq, Fields.digits_eq
+specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq, Fields.join_eq
+specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, choose_eq, Fields.sumAbs_eq
 specialize_service opVerifyEqual from ReleaseMachine.verifyEqual using choose_eq, equalService
 specialize_service opSigHash from ReleaseMachine.sigHash using choose_eq
 specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegments_eq
