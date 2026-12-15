@@ -63,7 +63,7 @@ theorem read_eq (bs cs : Nat) (short : 8≤bs) (st : State) (a : Args) (o : Opti
       ArithmeticFrame.result (args bs cs short) (grid bs cs st a o) := by
   rw [ArithmeticFrame.body_eq _ _ (fun _ _ => value_fits ..) (fun _ _ => value_fits ..),initial,Layout.get_put]
 
-private theorem preservedStore (ok : StoreHolds s f (st : State)) (t : State)
+theorem preservedStore (ok : StoreHolds s f (st : State)) (t : State)
     (registers : st.registers=t.registers) (banks : st.banks=t.banks) : StoreHolds s f t where
   reg i := (ok.reg i).trans (congrFun registers i)
   installed i := (ok.installed i).trans (congrArg (fun bs : List Bank => (bs[i.val]?).isSome) banks)
@@ -104,13 +104,45 @@ private theorem outside {n nx ny : Nat} (start : Nat) (width : Nat) (fits : star
     before (Layout.slice start fits) (ArithmeticFrame.state (n:=n) (nx:=nx) (ny:=ny)) := by
   intro i; have := i.isLt; simp [ArithmeticFrame.state,Layout.slice]; omega
 
-private def finish (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (FrameSize bs cs)) : Option (Unit × State) :=
-  let store := machine bs cs
+/-- Observe both possible row writes on the same shared store. -/
+def commitRows (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (FrameSize bs cs)) : Option (Unit × State) :=
+  let s := machine bs cs
   let dst := atByte bs cs 3
-  let upper := atByte bs cs 4
-  do let t ← pay st (cost ArithmeticFrame.first f) (cost ArithmeticFrame.second f)
-     let h ← run (ArithmeticFrame.publish store stack dst upper) f
-     return ((),snapshot (store.writer stack ArithmeticFrame.low dst) h t)
+  (run (ArithmeticFrame.publish s stack dst (atByte bs cs 4)) f).map
+    (fun g => ((),snapshot (s.writer stack ArithmeticFrame.low dst) g st))
+
+theorem output_apart (bs cs : Nat) (stack : 0<bs) (v : Layout Width (FrameSize bs cs))
+    (after_ : before v ArithmeticFrame.state) (dst : BytePins (FrameSize bs cs)) :
+    WriteApart ((machine bs cs).writer stack v dst) :=
+  StoreFrame.writer_apart bs cs stack ArithmeticFrame.state v after_ dst
+
+theorem lower_apart (bs cs : Nat) (stack : 0<bs) :
+    WriteApart ((machine bs cs).writer stack ArithmeticFrame.low (atByte bs cs 3)) :=
+  output_apart bs cs stack _ (outside _ _ _ (by unfold ArithmeticFrame.Args; omega)) _
+
+theorem upper_apart (bs cs : Nat) (stack : 0<bs) :
+    WriteApart ((machine bs cs).writer stack ArithmeticFrame.high (atByte bs cs 4)) :=
+  output_apart bs cs stack _ (outside _ _ _ (by unfold ArithmeticFrame.Args; omega)) _
+
+theorem commitRows_eq (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (FrameSize bs cs))
+    (valid : StoreHolds (machine bs cs) f st) :
+    commitRows bs cs stack st f =
+      ArithmeticFrame.writeResults (number f (atByte bs cs 3)) (number f (atByte bs cs 4))
+        (ValueALU.packet (bits (ArithmeticFrame.packet.get f))) st := by
+  let s := machine bs cs
+  let lo := atByte bs cs 3
+  let hi := atByte bs cs 4
+  have l : WriteApart (s.writer stack ArithmeticFrame.low lo) := lower_apart ..
+  have h : WriteApart (s.writer stack ArithmeticFrame.high hi) := upper_apart ..
+  have md : MetadataApart (s.writer stack ArithmeticFrame.high hi) := StoreFrame.writer_metadata ..
+  have payload (i : Fin Width) : stable (s.writer stack ArithmeticFrame.high hi) (ArithmeticFrame.low.pin i) :=
+    StoreFrame.stable_outside (StoreFrame.store bs cs) ArithmeticFrame.state stack ArithmeticFrame.high hi _ (outside _ _ _ (by unfold ArithmeticFrame.Args; omega) i)
+  have address (i : Fin 8) : stable (s.writer stack ArithmeticFrame.high hi) (lo i) := StoreFrame.stable_instruction bs cs stack ArithmeticFrame.state ArithmeticFrame.high hi 3 i
+  exact ArithmeticFrame.publish_release s stack lo hi f st l h md (valid.writer _ stack ArithmeticFrame.high hi) payload address
+
+private def finish (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (FrameSize bs cs)) : Option (Unit × State) := do
+  let t ← pay st (cost ArithmeticFrame.first f) (cost ArithmeticFrame.second f)
+  commitRows bs cs stack t f
 
 private theorem finish_eq (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (FrameSize bs cs))
     (valid : StoreHolds (machine bs cs) f st) :
@@ -118,24 +150,12 @@ private theorem finish_eq (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (
       let t ← pay st (cost ArithmeticFrame.first f) (cost ArithmeticFrame.second f)
       ArithmeticFrame.writeResults (number f (atByte bs cs 3)) (number f (atByte bs cs 4))
         (ValueALU.packet (bits (ArithmeticFrame.packet.get f))) t) := by
-  let s := machine bs cs
-  let lo := atByte bs cs 3
-  let hi := atByte bs cs 4
-  have l : WriteApart (s.writer stack ArithmeticFrame.low lo) := StoreFrame.writer_apart bs cs stack ArithmeticFrame.state ArithmeticFrame.low (outside _ _ _ (by unfold ArithmeticFrame.Args; omega)) lo
-  have h : WriteApart (s.writer stack ArithmeticFrame.high hi) := StoreFrame.writer_apart bs cs stack ArithmeticFrame.state ArithmeticFrame.high (outside _ _ _ (by unfold ArithmeticFrame.Args; omega)) hi
-  have md : MetadataApart (s.writer stack ArithmeticFrame.high hi) := StoreFrame.writer_metadata ..
-  have payload (i : Fin Width) : stable (s.writer stack ArithmeticFrame.high hi) (ArithmeticFrame.low.pin i) :=
-    StoreFrame.stable_outside (StoreFrame.store bs cs) ArithmeticFrame.state stack ArithmeticFrame.high hi _ (outside _ _ _ (by unfold ArithmeticFrame.Args; omega) i)
-  have address (i : Fin 8) : stable (s.writer stack ArithmeticFrame.high hi) (lo i) := StoreFrame.stable_instruction bs cs stack ArithmeticFrame.state ArithmeticFrame.high hi 3 i
   unfold finish
   cases hd : pay st (cost ArithmeticFrame.first f) (cost ArithmeticFrame.second f) with
   | none => rfl
   | some t =>
     obtain ⟨rs,bs'⟩ := pay_sameStore _ _ _ _ hd
-    have rep := (preservedStore valid t rs bs').writer _ stack ArithmeticFrame.high hi
-    have proof := ArithmeticFrame.publish_release s stack lo hi f t l h md rep payload address
-    change (run (ArithmeticFrame.publish s stack lo hi) f).bind (fun g => some ((),snapshot (s.writer stack ArithmeticFrame.low lo) g t)) = _
-    cases e : run (ArithmeticFrame.publish s stack lo hi) f <;> simpa only [e,Option.map_some,Option.map_none,Option.bind_some,Option.bind_none,lo,hi,bind] using proof
+    exact commitRows_eq bs cs stack t f (preservedStore valid t rs bs')
 
 def runWindow (bs cs : Nat) (short : 8≤bs) (st : State) (a : Args) (ord : Option Nat) (tail : Bytes) : Option (Unit × State) :=
   (run (ArithmeticFrame.body extent extent (args bs cs short)) (initial bs cs st a ord)).bind
