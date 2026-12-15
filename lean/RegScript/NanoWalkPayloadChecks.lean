@@ -5,7 +5,7 @@ import RegScript.ReleaseOrdinary
 namespace RegScript.NanoBase.WalkPayload.Checks
 open OperandFrame ReleaseMachine
 
-private abbrev Raw := 16*8
+private abbrev Raw := 24*8
 private abbrev Grid := StoreFrame.size 1 2
 private abbrev Tail := Width+(64+ExecMeter.Width)
 private abbrev Total := Raw+(Grid+Tail)
@@ -20,7 +20,7 @@ private def meter := fields.inside (Product.right 64 ExecMeter.Width)
 private def counters := store.inside (StoreFrame.counters 1 2)
 
 private def wire (base pc : Nat) (i : Fin 8) : Fin Raw :=
-  ⟨((base+pc)%16)*8+i.val,by have := i.isLt; unfold Raw; omega⟩
+  ⟨((base+pc)%24)*8+i.val,by have := i.isLt; unfold Raw; omega⟩
 
 private def ports (len : Nat) : Ports Raw Total 1 2 :=
   ⟨src,wire 0,wire 8,len,cursor,store,row,fun fee => WalkMeter.body counters meter ⟨fee.toUInt32,0,0,0⟩⟩
@@ -55,5 +55,10 @@ private def check (head : UInt8) (args stream : Bytes) (pos fuel : Nat) (stackWi
 #guard check 191 [1] [2,74,15] 0 1 && check 191 [1] [1,74] 0 1
 #guard check 176 [0,253,0] [] 0 1 && check 176 [0,2,11] [] 0 1
 #guard check 176 [30,123] [] 0 0 && check 176 [31] [] 0 0
+
+#guard check 176 [42] [88,1,2,3,4] 1 1 && check 176 [42] [1,2,3] 0 1
+#guard check 176 [43] [252] 0 1 && check 176 [43] [253,0,1] 0 1
+#guard check 176 [43] [254,1,0,1,0] 0 1 && check 176 [43] [255,1,0,0,0,1,0,0,128] 0 2
+#guard check 176 [43] [255,1,0,0,0,1,0,0,0] 0 1 && check 176 [43] [254,0,1,0,0] 0 1
 
 end RegScript.NanoBase.WalkPayload.Checks
