@@ -28,14 +28,14 @@ private theorem tag_eq (a : BVExpr.Assignment) (xs : List ByteExpr) (v : UInt8) 
   simp only [byteTag, same_eq, ← List.headD_map (f := byte a)]
   rfl
 
-private def gate (annex : Bool) (w : Sizes) (f : Fields ByteExpr) : Bit :=
+def gate (annex : Bool) (w : Sizes) (f : Fields ByteExpr) : Bit :=
   if fits annex w then band (byteTag (f 2) 0xdb) (if annex then byteTag (f 3) 0x50 else .const 1)
   else .const 0
 
-private def framing (annex : Bool) (w : Sizes) (control last : Bytes) : Bool :=
+def framing (annex : Bool) (w : Sizes) (control last : Bytes) : Bool :=
   fits annex w && (control.headD 0 == 0xdb) && (!annex || (last.headD 0 == 0x50))
 
-private theorem gate_eq (a : BVExpr.Assignment) (annex : Bool) (w : Sizes) (f : Fields ByteExpr) :
+theorem gate_eq (a : BVExpr.Assignment) (annex : Bool) (w : Sizes) (f : Fields ByteExpr) :
     flag a (gate annex w f) = framing annex w ((f 2).map (byte a)) ((f 3).map (byte a)) := by
   unfold gate
   split <;> rename_i h

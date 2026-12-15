@@ -197,6 +197,12 @@ theorem pins_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
             simp [withRest, bound, Nat.not_lt_of_ge, Nat.lt_of_not_ge]
     · simp [bank, Nat.lt_of_not_ge bank]
 
+theorem valid_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
+    flag a (pins xs).accepted = (Compute.readHeader (xs.map fun x => (byte a x).toFin)).isSome := by
+  have h := congrArg Option.isSome (pins_eq xs a)
+  unfold readPins at h
+  cases ha : flag a (pins xs).accepted <;> simpa [ha] using h
+
 /-- Bit 36 marks a valid header, bit 35 a declared budget, bits 28..34
 carry the bank count and the low 28 bits carry the canonical ULEB. -/
 def expression (bs : List ByteExpr) : BVExpr 37 :=

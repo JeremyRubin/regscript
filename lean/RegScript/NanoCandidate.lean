@@ -105,6 +105,21 @@ theorem receipt_eq (a : BVExpr.Assignment) (item path script extra : List ByteEx
       · rfl
     · simp [present, read]
 
+theorem tag_value (a : BVExpr.Assignment) (item path script extra : List ByteExpr) (d : ByteExpr) :
+    byte a ((receipt item path script extra d).headD (literal 0)) =
+      if committed (item.map (byte a)) (path.map (byte a)) (script.map (byte a)) then 1 else
+      if byte a d = 1 ∧ committed (extra.map (byte a)) (path.map (byte a)) (script.map (byte a)) then 2 else 0 := by
+  let raw := matchesRoot script path (leaf item)
+  let extraOk := matchesRoot script path (leaf extra)
+  change byte a (mux raw (literal 1) (mux (band (same d (literal 1)) extraOk) (literal 2) (literal 0))) = _
+  have hr : flag a raw = committed (item.map (byte a)) (path.map (byte a)) (script.map (byte a)) := by
+    rw [show flag a raw = _ from matches_eq a script path (leaf item),leaf_eq]; rfl
+  have he : flag a extraOk = committed (extra.map (byte a)) (path.map (byte a)) (script.map (byte a)) := by
+    rw [show flag a extraOk = _ from matches_eq a script path (leaf extra),leaf_eq]; rfl
+  have lit (b : UInt8) : byte a (literal b) = b := rfl
+  rw [mux_eq,mux_eq,band_eq,same_eq,hr,he]
+  simp only [lit,Bool.and_eq_true,beq_iff_eq]
+
 theorem raw_tag (a : BVExpr.Assignment) (item path script extra : List ByteExpr) (d : ByteExpr) :
     (byte a ((receipt item path script extra d).headD (literal 0)) == 1) =
       committed (item.map (byte a)) (path.map (byte a)) (script.map (byte a)) := by
