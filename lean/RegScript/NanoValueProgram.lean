@@ -65,6 +65,37 @@ theorem literal_eq (xs : Bytes) (a : BVExpr.Assignment) (fits : xs.length ≤ 52
   rw [literal,fixed_eq _ _ (by simpa)]
   simp [List.map_map,Function.comp_def,byte,ShaMessage.literal]
 
+/-- The live length determines which payload bytes belong to a value.
+Unused bytes in an incoming register can have arbitrary contents. -/
+theorem read_at (v : Row) (a : BVExpr.Assignment) (i : Nat) (hi : i < (read (v.eval a)).length) :
+    (read (v.eval a))[i] = byte a (atByte v i) := by
+  simp only [read,List.getElem_ofFn,byte,atByte,BVExpr.eval_extract]
+
+def sized (size : BVExpr 10) (bytes : Fin 520 → ByteExpr) : Row :=
+  make size (.extract 0 4160 (ByteOutput.pack (List.ofFn bytes)))
+
+theorem sized_eq (size : BVExpr 10) (bytes : Fin 520 → ByteExpr) (a : BVExpr.Assignment)
+    (fit : (size.eval a).toNat ≤ 520) :
+    read ((sized size bytes).eval a) = (List.ofFn fun i => byte a (bytes i)).take (size.eval a).toNat := by
+  have extent : (read ((sized size bytes).eval a)).length = (size.eval a).toNat := by
+    rw [length_read,sized,length_make]
+  apply List.ext_getElem
+  · simpa only [extent,List.length_take,List.length_ofFn] using (Nat.min_eq_left fit).symm
+  · intro i hi hr
+    have inside : i < 520 := Nat.lt_of_lt_of_le (extent ▸ hi) fit
+    rw [read_at _ _ _ hi,List.getElem_take,List.getElem_ofFn]
+    change byte a (atByte (make size _) i) = _
+    have clean (n : BVExpr 10) (p : BVExpr 4160) :
+        byte a (atByte (make n p) i) = UInt8.ofBitVec ((p.eval a).extractLsb' (8*i) 8) := by
+      apply UInt8.toBitVec_inj.mp
+      change (p.eval a ++ (n.eval a ++ 1#1)).extractLsb' (11+8*i) 8 = _
+      rw [BitVec.extractLsb'_append_eq_of_le (by omega)]
+      congr 1; omega
+    have pick := fixed_byte (List.ofFn bytes) i (by simpa only [List.length_ofFn] using inside)
+      (by rw [List.length_ofFn]; exact Nat.le_refl _) a
+    rw [clean]
+    simpa only [fixed,clean,List.getElem_ofFn] using pick
+
 /-- Read a live bank or register row directly into the value interface. -/
 def fromFrame (f : Fin Width → Bool) : BitVec Width :=
   (BitVec.ofBoolListLE (List.ofFn f)).cast (by simp)

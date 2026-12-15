@@ -1,4 +1,5 @@
 import RegScript.NanoCircuitWord
+import RegScript.NanoValueNumber
 import RegScript.NanoArithmetic
 import RegScript.NanoBytes
 import RegScript.ReleaseWords
@@ -99,6 +100,16 @@ private theorem mulWord_eq (x y : UInt64) : mulWord x y = x.toNat * y.toNat := b
     simpa using h)
 
 open ReleaseWords in
+private def readNumber (e : Effects σ) : Step σ UInt64 := do
+  let selector ← e.codeByte
+  let value ← e.source selector
+  liftM (ValueNumber.numeric selector value)
+
+private theorem readNumber_eq : @readNumber σ = @ReleaseWords.readNumber σ := by
+  funext e
+  simp only [readNumber,ReleaseWords.readNumber,ValueNumber.numeric_eq]
+
+open ReleaseWords in
 def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   let high ← if op = 0x20 then do
     let high ← e.codeByte
@@ -121,7 +132,7 @@ def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
 
 theorem arithmetic_eq : @arithmetic σ = @ReleaseWords.arithmetic σ := by
   funext e op dst
-  simp only [arithmetic, ReleaseWords.arithmetic, eqWord_eq, sumWord_eq, mulWord_eq,
+  simp only [arithmetic, ReleaseWords.arithmetic, readNumber_eq, eqWord_eq, sumWord_eq, mulWord_eq,
     subWord_eq, signedLt_eq]
   by_cases h4 : op = 4 <;> by_cases h5 : op = 5 <;> by_cases h6 : op = 6 <;>
     by_cases h7 : op = 7 <;> by_cases h32 : op = 32 <;> simp_all
