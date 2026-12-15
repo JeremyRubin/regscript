@@ -41,14 +41,18 @@ def kraftSlots (code : Code) (limit : Nat) : Nat := Id.run do
     used := used + code[w]!.size * (2 ^ (limit - w))
   return used
 
-def byWidth (widths : Array Nat) (limit : Nat) : Option Code := do
-  let mut rows := Array.replicate (limit+1) (#[] : Array Nat)
-  for symbol in [:widths.size] do
-    let width := widths[symbol]!
-    guard (width ≤ limit)
-    if width > 0 then
-      rows := rows.modify width (·.push symbol)
-  return rows
+/-- Visit symbols in numerical order, preserving their order in each row. -/
+def groupRows (widths : Array Nat) (limit : Nat) (rows : Code) (symbol : Nat) :
+    Nat → Option Code
+  | 0 => some rows
+  | left+1 => do
+    let w := widths[symbol]!
+    guard (w ≤ limit)
+    let next := if w = 0 then rows else rows.modify w (·.push symbol)
+    groupRows widths limit next (symbol+1) left
+
+def byWidth (widths : Array Nat) (limit : Nat) : Option Code :=
+  groupRows widths limit (Array.replicate (limit+1) #[]) 0 widths.size
 
 /-- Require exact Kraft equality. Positive occupied slots at any depth
 already exceed the total if the canonical tree is oversubscribed there.
@@ -66,19 +70,31 @@ theorem codeTable_complete {widths : Array Nat} {limit : Nat} {code : Code}
     · simpa [codeTable, h, complete] using congrArg (fun c => c.map (kraftSlots · limit)) ok.symm
     · simp [codeTable, h, complete] at ok
 
-/-- Read canonical Huffman prefix bits most significant first. -/
-def symbol (code : Code) : Read Nat := do
-  let mut prefixCode := 0
-  let mut first := 0
-  for width in [1:code.size] do
-    prefixCode := 2 * prefixCode + (← bits 1)
+/-- Consume exactly one bit per visited width. Once a row matches,
+the numerical distance from its first code indexes its symbol. -/
+def walkSymbol (code : Code) (width prefixCode first : Nat) : Nat → Read Nat
+  | 0 => failure
+  | left+1 => do
+    let p := 2*prefixCode + (← bits 1)
     let entries := code[width]!
-    if prefixCode < first + entries.size then
-      return entries[prefixCode - first]!
-    first := 2 * (first + entries.size)
-  failure
+    if p < first + entries.size then return entries[p-first]!
+    walkSymbol code (width+1) p (2*(first+entries.size)) left
+
+/-- Read canonical Huffman prefix bits most significant first. -/
+def symbol (code : Code) : Read Nat := walkSymbol code 1 0 0 (code.size-1)
 
 def order := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
+
+/-- Append one literal width or run, stopping immediately on a failed
+field, a missing previous width, or a run beyond the two alphabets. -/
+def widthStep (headerCode : Code) (widths : Array Nat) : Read (Array Nat) := do
+  let s ← symbol headerCode
+  if s < 16 then
+    return widths.push s
+  let width ← if s = 16 then liftM (m := Option) widths.back? else pure 0
+  let count := (if s = 18 then 11 else 3) + (← bits (if s = 16 then 2 else if s = 17 then 3 else 7))
+  guard (widths.size + count ≤ 437)
+  return widths ++ Array.replicate count width
 
 /-- At most 437 symbols can describe the two alphabets: each fills at
 least one length. Runs can straddle the literal/distance boundary. -/
@@ -86,15 +102,7 @@ def readWidths (headerCode : Code) (fuel : Nat) (widths : Array Nat) : Read (Arr
   if widths.size = 437 then return widths
   match fuel with
   | 0 => failure
-  | n+1 =>
-    let s ← symbol headerCode
-    if s < 16 then
-      readWidths headerCode n (widths.push s)
-    else
-      let width ← if s = 16 then liftM (m := Option) widths.back? else pure 0
-      let count := (if s = 18 then 11 else 3) + (← bits (if s = 16 then 2 else if s = 17 then 3 else 7))
-      guard (widths.size + count ≤ 437)
-      readWidths headerCode n (widths ++ Array.replicate count width)
+  | n+1 => readWidths headerCode n (← widthStep headerCode widths)
 
 def tables : Read (Code × Code) := do
   let count := 4 + (← bits 4)
