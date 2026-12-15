@@ -48,7 +48,28 @@ private def compileRows : Nat → Body (width g)
   | 0 => .skip
   | k+1 => if h : k < g.decls.size then .seq (compileRows k) (evaluateGate g ⟨k,h⟩) else compileRows k
 
-def compile := compileRows g g.decls.size
+/-- Construct straight-line code from its last gate back to its first.
+Both generation and the hot execution path tail-call on the remainder. -/
+private def prependRows : Nat → Body (width g) → Body (width g)
+  | 0, next => next
+  | k+1, next => if h : k < g.decls.size then prependRows k (.seq (evaluateGate g ⟨k,h⟩) next)
+    else prependRows k next
+
+private theorem prepend_eq (k : Nat) (next : Body (width g)) (f : Frame (width g)) :
+    run (prependRows g k next) f = (run (compileRows g k) f).bind (run next) := by
+  induction k generalizing next with
+  | zero => rfl
+  | succ k ih =>
+    by_cases h : k < g.decls.size
+    · simp only [prependRows, compileRows, h, ↓reduceDIte, ih, run, Option.bind_assoc]
+    · simp [prependRows, compileRows, h, ih]
+
+def compile := prependRows g g.decls.size .skip
+
+private theorem compile_rows (f : Frame (width g)) :
+    run (compile g) f = run (compileRows g g.decls.size) f := by
+  rw [compile, prepend_eq]
+  cases run (compileRows g g.decls.size) f <;> rfl
 
 /-- Only input nodes receive data. All internal and negative registers
 start at zero. Gate indices and input locations depend on the graph. -/
@@ -105,12 +126,17 @@ private theorem rows_eq (assign : α → Bool) (k : Nat) (hk : k ≤ g.decls.siz
       ih (by omega), Option.bind_some]
     exact gate_eq g assign ⟨k, by omega⟩
 
+theorem compile_succeeds (assign : α → Bool) :
+    (run (compile g) (inputs g assign)).isSome := by
+  rw [compile_rows, rows_eq g assign _ (Nat.le_refl _)]
+  rfl
+
 def result (ref : g.Ref) : Fin (width g) := pin g ⟨ref.gate, ref.hgate⟩ ref.invert
 
 theorem compile_eq (ref : g.Ref) (assign : α → Bool) :
     (run (compile g) (inputs g assign)).map (fun f => f (result g ref)) =
       some (AIG.denote assign ⟨g, ref⟩) := by
-  rw [compile, rows_eq g assign _ (by omega)]
+  rw [compile_rows, rows_eq g assign _ (by omega)]
   obtain ⟨j,inv,h⟩ := ref
   simp [result, read_pin, h]
 

@@ -1,4 +1,4 @@
-import RegScript.NanoCircuit
+import RegScript.NanoCircuitWord
 import RegScript.NanoArithmetic
 import RegScript.NanoBytes
 import RegScript.ReleaseWords
@@ -47,8 +47,10 @@ private def signedLess : BVLogicalExpr :=
   let bias : BVExpr 64 := .const 0x8000000000000000
   .literal (.bin (.bin (.var 0) .xor bias) .ult (.bin (.var 1) .xor bias))
 
-private def signedLt (x y : UInt64) :=
-  Circuit.predicate signedLess (.branch 1 (.leaf ⟨x.toBitVec⟩) (.leaf ⟨y.toBitVec⟩))
+private def operands (x y : UInt64) : BVExpr.Assignment :=
+  .branch 1 (.leaf ⟨x.toBitVec⟩) (.leaf ⟨y.toBitVec⟩)
+
+private def signedLt (x y : UInt64) := Circuit.predicate signedLess (operands x y)
 
 private theorem signedLt_eq (x y : UInt64) : signedLt x y = decide (x.toInt64 < y.toInt64) := by
   unfold signedLt
@@ -56,14 +58,45 @@ private theorem signedLt_eq (x y : UInt64) : signedLt x y = decide (x.toInt64 < 
   change ((x.toBitVec ^^^ 0x8000000000000000).ult (y.toBitVec ^^^ 0x8000000000000000)) = _
   bv_decide
 
-private def subWord (x y : UInt64) :=
-  (Arithmetic.sub (Arithmetic.add x.toNat (2^64)) y.toNat).toUInt64
+private def equal : BVLogicalExpr := .literal (.bin (BVExpr.var (w := 64) 0) .eq (.var 1))
+private def eqWord (x y : UInt64) := Circuit.predicate equal (operands x y)
+private theorem eqWord_eq (x y : UInt64) : eqWord x y = (x == y) := by
+  rw [eqWord, Circuit.predicate_eq]
+  change (x.toBitVec == y.toBitVec) = _
+  bv_decide
 
-private theorem subWord_eq (x y : UInt64) : subWord x y = x-y := by
-  apply UInt64.toNat_inj.mp
-  simp [subWord, UInt64.toNat_sub]
+private def diff : BVExpr 64 := .bin (.var 0) .add (.bin (.un .not (.var 1)) .add (.const 1))
+private def subWord (x y : UInt64) := UInt64.ofBitVec ((Circuit.wordProgram diff).compute (operands x y))
+private theorem subWord_eq (x y : UInt64) : subWord x y = x - y := by
+  rw [subWord, Circuit.compute_eq]
+  change UInt64.ofBitVec (x.toBitVec + (~~~y.toBitVec + 1)) = x - y
+  bv_decide
+
+private def padded (extra idx : Nat) : BVExpr (extra+64) :=
+  .append (.const (0 : BitVec extra)) (.var (w := 64) idx) rfl
+
+private def sum : BVExpr 65 := .bin (padded 1 0) .add (padded 1 1)
+private def product : BVExpr 128 := .bin (padded 64 0) .mul (padded 64 1)
+private def sumWord (x y : UInt64) := ((Circuit.wordProgram sum).compute (operands x y)).toNat
+private def mulWord (x y : UInt64) := ((Circuit.wordProgram product).compute (operands x y)).toNat
+
+private theorem sumWord_eq (x y : UInt64) : sumWord x y = x.toNat + y.toNat := by
+  rw [sumWord, Circuit.compute_eq]
+  change (((0#1 ++ x.toBitVec) + (0#1 ++ y.toBitVec)) : BitVec 65).toNat = _
+  rw [BitVec.toNat_add, BitVec.toNat_append (0#1) x.toBitVec, BitVec.toNat_append (0#1) y.toBitVec]
+  simp only [BitVec.toNat_zero, Nat.zero_shiftLeft, Nat.zero_or, UInt64.toNat_toBitVec]
+  have := x.toNat_lt
   have := y.toNat_lt
-  congr 1; omega
+  omega
+
+private theorem mulWord_eq (x y : UInt64) : mulWord x y = x.toNat * y.toNat := by
+  rw [mulWord, Circuit.compute_eq]
+  change (((0#64 ++ x.toBitVec) * (0#64 ++ y.toBitVec)) : BitVec 128).toNat = _
+  rw [BitVec.toNat_mul, BitVec.toNat_append (0#64) x.toBitVec, BitVec.toNat_append (0#64) y.toBitVec]
+  simp only [BitVec.toNat_zero, Nat.zero_shiftLeft, Nat.zero_or, UInt64.toNat_toBitVec]
+  exact Nat.mod_eq_of_lt (by
+    have h := Nat.mul_lt_mul_of_lt_of_le x.toNat_lt (Nat.le_of_lt y.toNat_lt) (by decide)
+    simpa using h)
 
 open ReleaseWords in
 def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
@@ -76,25 +109,19 @@ def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   let x ← readNumber e
   let y ← readNumber e
   match op with
-  | 4 => e.write dst (word (Arithmetic.add x.toNat y.toNat))
+  | 4 => e.write dst (word (sumWord x y))
   | 5 => e.write dst (word (subWord x y).toNat)
-  | 6 => e.write dst (VM.boolValue (!(Arithmetic.lt x.toNat y.toNat || Arithmetic.lt y.toNat x.toNat)))
+  | 6 => e.write dst (VM.boolValue (eqWord x y))
   | 7 => e.write dst (VM.boolValue (signedLt x y))
   | 0x20 =>
-    let product := Arithmetic.mul x.toNat y.toNat
+    let product := mulWord x y
     e.write high (word (product / 2^64))
     e.write dst (word product)
   | _ => failure
 
 theorem arithmetic_eq : @arithmetic σ = @ReleaseWords.arithmetic σ := by
-  have eq (x y : UInt64) : (!(Arithmetic.lt x.toNat y.toNat || Arithmetic.lt y.toNat x.toNat)) =
-      (x == y) := by
-    by_cases h : x = y
-    · subst y; simp
-    · have ne : x.toNat ≠ y.toNat := fun same => h (UInt64.toNat_inj.mp same)
-      rcases Nat.lt_or_gt_of_ne ne with lt|lt <;> simp [lt, beq_eq_false_iff_ne.mpr h]
   funext e op dst
-  simp only [arithmetic, ReleaseWords.arithmetic, eq, Arithmetic.add_eq, Arithmetic.mul_eq,
+  simp only [arithmetic, ReleaseWords.arithmetic, eqWord_eq, sumWord_eq, mulWord_eq,
     subWord_eq, signedLt_eq]
   by_cases h4 : op = 4 <;> by_cases h5 : op = 5 <;> by_cases h6 : op = 6 <;>
     by_cases h7 : op = 7 <;> by_cases h32 : op = 32 <;> simp_all
