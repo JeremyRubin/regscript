@@ -145,6 +145,33 @@ roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
 needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
   "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
+[[input_file]]
+name = "transportCpp"
+path = "../p2mr-program-compression/four_h.cpp"
+
+[[input_file]]
+name = "transportHeader"
+path = "../p2mr-program-compression/four_h.h"
+
+[[lean_lib]]
+name = "RegScriptFourHSource"
+roots = ["RegScript.FourHNativeCopy", "RegScript.FourHNativeBits",
+  "RegScript.FourHNativeReader", "RegScript.FourHNativeSize",
+  "RegScript.FourHNativeLayout", "RegScript.FourHNativeLoop",
+  "RegScript.FourHNativeSlots", "RegScript.FourHNativeTables",
+  "RegScript.FourHNativeToken", "RegScript.FourHNativeWidths",
+  "RegScript.FourHCodeSource", "RegScript.FourHReversedCodes"]
+needs = ["transportCpp", "transportHeader"]
+
+[[lean_lib]]
+name = "RegScriptDeclaredSource"
+roots = ["RegScript.CSourceWordBytes", "RegScript.CSourceReleaseArithmetic",
+  "RegScript.CSourceReleaseBoundary", "RegScript.CSourceReleaseRoute",
+  "RegScript.CSourceReleaseDirectory", "RegScript.CSourceReleaseBatch"]
+needs = ["policyC", "verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC",
+  "routinesC", "hashC", "valuesC", "vmInternalHeader", "vmPublicHeader",
+  "policyHeader"]
+
 [[lean_lib]]
 name = "RegScriptLookback"
 roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull", "RegScript.CSourceLookbackIndex",

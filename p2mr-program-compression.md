@@ -293,13 +293,19 @@ worked example, duplicate recent distances, overlapping and long-distance
 matches, malformed trees, exact output size, physical-witness expansion
 limits, raw-first authentication, siblings, and termination. The Stwo study
 also compares the decoded programs with Moik's pinned Python decoder.
-The release Lean decoder reads tagged bytes, builds complete canonical
-Huffman tables and checks token and padding boundaries. Its theorems
-give exact declared output length, both expansion limits and a bound of
-one command per output byte. The Lean, Python and native decoders
-are differentially checked on valid and malformed inputs. A proof of
-source correspondence for the optimized C++ decoder remains open. The earlier round-trip and source-refinement theorems
-cover the retired LZ4 experiment. [4h wire model](lean/RegScript/FourHWire.lean) · [4h token model](lean/RegScript/FourH.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
+For every candidate item and physical witness size, the Lean model of
+the optimized C++ decoder agrees with the independent bit-by-bit 4h
+specification on rejection and on every output byte. The ABI theorem
+also covers a missing input, incorrect output capacity, an empty output
+and arbitrary prior contents of backed caller storage. It models the
+public rule to discard partial output on failure. Clang imports the
+native reader, canonical table construction, 9-bit lookup and overlapping
+match-copy loop. A separate proof bounds table indexes even after a
+truncated read sets the native error flag. The wire theorem gives exact
+output length, both expansion limits and at most one command per output
+byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
+[Native index bounds](lean/RegScript/FourHNativeSymbolBounds.lean) ·
+[Wire specification](lean/RegScript/FourHWire.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
 [4h wire tests](studies/stark/ladder/test_wire.py) ·
 [Independent published decoder][decoder] · [Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
 

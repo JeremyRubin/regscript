@@ -8,5 +8,13 @@ import RegScript.RoutineDepth
 import RegScript.FourHWire
 import RegScript.ReleaseHost
 
+import RegScript.BankArena
+import RegScript.BankRemoval
+import RegScript.CSourceReleaseBody
+import RegScript.CSourceReleaseBatch
+import RegScript.ReleaseSpend
+import RegScript.FourHNativeDecode
+import RegScript.FourHNativeSymbolBounds
+
 /-! Current release proofs. The historical all-programs verifier theorem
 is checked in its own source checkout. See lean/README.md for scope. -/

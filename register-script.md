@@ -937,13 +937,13 @@ The release Lean target checks word, CompactSize and CU header encodings,
 transaction admission, hash charges, deque indexing and push order, and
 the call guard’s repeat and conditional depth bounds. Its 4h decoder
 reads the tagged wire bytes and proves that every accepted stream expands
-to its declared length within the physical-witness limit. Lean separately
-reconstructs the authenticated transaction envelopes, signature digests
-and reservations of the published raw examples. The C pooled-entry
+to its declared length within the physical-witness limit. Lean authenticates and executes the signed raw and 4h examples and
+compares all four execution counters against the reference receipts. The C pooled-entry
 model checks that authentication and the entry debit precede the body.
 Its accounting theorem assumes the scanner and opcode evaluator report
-their own debits faithfully. Differential tests replay whole programs. Universal source equivalence for the release C interpreter
-and native C++ 4h decoder remains open.
+their own debits faithfully. Differential tests replay whole programs. The optimized native 4h decoder agrees with the independent wire model
+on rejection and output bytes for every item. Full source equivalence
+for the release C interpreter remains open. [Native decoder theorem](lean/RegScript/FourHNativeDecode.lean)
 [Current proof target](lean/RegScript/Release.lean)
 
 The earlier Lean opcode and layout proofs cover the ordinary instructions,
