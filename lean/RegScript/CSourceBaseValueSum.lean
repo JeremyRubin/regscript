@@ -1,44 +1,9 @@
+import RegScript.CSourceValueFields
 import RegScript.CSourceBaseValue
 import RegScript.CValueOps
 
 namespace RegScript.CSource.BaseValue
 open VM MixedExec
-
-private def uintLines (width shift : Nat) := [
-  "static _Bool write_uint(Machine *m, unsigned int dst, uint64_t value, unsigned int width) {",
-  "    uint8_t out[" ++ toString width ++ "];",
-  "    if (!width || width > sizeof (out))", "        return 0;",
-  "    for (unsigned int i = width; i > 0; --i) {", "        out[i - 1] = (uint8_t)value;",
-  "        value >>= " ++ toString shift ++ ";", "    }",
-  "    return value == 0 && rs_write_value(m, dst, (RsSpan){out, width});", "}"]
-
-private def uintBody : {p : Nat × Nat // (cHandlerLines! "values.c" "write_uint") = uintLines p.1 p.2} :=
-  ⟨(8,8), by decide +kernel⟩
-
-/-- Serialize the low bytes from right to left and return the unconsumed word. -/
-def uintLoop (shift : UInt64) : Nat → UInt64 → UInt64 × Bytes
-  | 0, v => (v, [])
-  | i+1, v =>
-    let (rest, bytes) := uintLoop shift i (v >>> shift)
-    (rest, bytes ++ [v.toUInt8])
-
-theorem uintLoop_eq (width : Nat) (v : UInt64) :
-    (uintLoop 8 width v).1.toNat = v.toNat / 256^width ∧
-    (uintLoop 8 width v).2 = bigEndian v.toNat width := by
-  induction width generalizing v with
-  | zero => simp [uintLoop, bigEndian]
-  | succ w ih =>
-    obtain ⟨rem, bytes⟩ := ih (v >>> 8)
-    simp only [uintLoop, rem, bytes, UInt64.toNat_shiftRight, UInt64.reduceToNat, Nat.reduceMod]
-    constructor
-    · simp [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm]
-    · simp only [bigEndian, List.range_succ_eq_map, List.reverse_cons, List.map_append,
-        ← List.map_reverse, List.map_map, List.map_cons, Nat.mul_zero, Nat.shiftRight_zero,
-        List.map_nil]
-      congr 1
-      apply List.map_congr_left
-      intro i _
-      simp [Nat.mul_succ, Nat.add_comm, Nat.shiftRight_add]
 
 def writeUint (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (v : UInt64)
     (width : UInt8) : Option (State σ) := do
@@ -74,38 +39,6 @@ theorem writeUint_eq (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (v : U
   · have impossible : ¬(1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ v.toNat < 256^width.toNat) :=
       fun h => bounds ⟨h.1, h.2.1⟩
     simp [guard, bounds, impossible, failure]
-
-private def sumLines (max : Nat) := [
-  "static _Bool sum_abs(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan value;",
-  "    uint8_t pivot, width;",
-  "    if (!rs_operand(m, r, &value) || !rs_byte(r, &pivot) || !rs_byte(r, &width) || value.len > " ++
-    toString max ++ " || !debit(m, value.len))", "        return 0;", "    unsigned int sum = 0;",
-  "    for (size_t i = 0; i < value.len; ++i) {", "        unsigned int x = value.data[i];",
-  "        sum += x >= pivot ? x - pivot : pivot - x;", "    }",
-  "    return write_uint(m, dst, sum, width);", "}"]
-
-private def sumBody : {max : Nat // (cHandlerLines! "values.c" "sum_abs") = sumLines max} :=
-  ⟨64, by decide +kernel⟩
-
-private def sumLoop (v : Bytes) (pivot : UInt8) : UInt32 :=
-  v.foldl (fun acc b => acc + absTerm b pivot) 0
-
-private theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
-    (sumLoop v pivot).toNat = absTotal v pivot := by
-  have fold (bs : Bytes) (a : Nat) :
-      bs.foldl (fun acc b => acc + absTerm b pivot) a.toUInt32 =
-      (bs.foldl (fun acc b => acc + (absTerm b pivot).toNat) a).toUInt32 := by
-    induction bs generalizing a with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [List.foldl_cons, ← ih]
-      congr 1
-      apply UInt32.toNat_inj.mp
-      simp [UInt32.toNat_add, Nat.mod_add_mod]
-  have small := absTotal_bound v pivot
-  unfold sumLoop
-  rw [show (0 : UInt32) = (0 : Nat).toUInt32 from rfl, fold]
-  exact UInt32.toNat_ofNat_of_lt' (by change absTotal v pivot < 2^32; omega)
 
 def sumAbs (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (ord : Option UInt8)
     (dst : Nat) : Option (State σ) := do
