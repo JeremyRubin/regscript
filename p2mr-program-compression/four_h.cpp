@@ -144,15 +144,9 @@ template<size_t N> constexpr auto bases(const std::array<unsigned, N>& widths, u
 constexpr auto LENGTH_BASE = bases(LENGTH_BITS, 3);
 constexpr auto DIST_BASE = bases(DIST_BITS, 1);
 
-bool read_tables(Bits& bits, Code& literals, Code& distances)
+bool read_code_widths(Bits& bits, const Code& meta,
+                      std::array<uint8_t, LITERALS + DISTANCES>& widths)
 {
-    constexpr unsigned order[] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
-    uint8_t header[19]{};
-    const unsigned entries = 4 + bits.get(4);
-    for (unsigned i = 0; i < entries; ++i) header[order[i]] = bits.get(3);
-    Code meta;
-    if (!bits.valid || !meta.build(header, 19)) return false;
-    std::array<uint8_t, LITERALS + DISTANCES> widths;
     size_t at = 0;
     while (at < widths.size()) {
         const unsigned s = meta.read(bits);
@@ -168,6 +162,19 @@ bool read_tables(Bits& bits, Code& literals, Code& distances)
             at += length;
         }
     }
+    return true;
+}
+
+bool read_tables(Bits& bits, Code& literals, Code& distances)
+{
+    constexpr unsigned order[] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
+    uint8_t header[19]{};
+    const unsigned entries = 4 + bits.get(4);
+    for (unsigned i = 0; i < entries; ++i) header[order[i]] = bits.get(3);
+    Code meta;
+    if (!bits.valid || !meta.build(header, 19)) return false;
+    std::array<uint8_t, LITERALS + DISTANCES> widths;
+    if (!read_code_widths(bits, meta, widths)) return false;
     return literals.build(widths.data(), LITERALS) &&
            distances.build(widths.data() + LITERALS, DISTANCES);
 }
