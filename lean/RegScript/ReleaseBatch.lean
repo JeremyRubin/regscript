@@ -6,7 +6,7 @@ abbrev Bytes := List UInt8
 private abbrev Read (α : Type) := Bytes → Option (α × Bytes)
 
 /-- Little-endian canonical uint32, consumed from a program cursor. -/
-private def readDigits : Nat → Bytes → Option (Nat × Bytes)
+def readDigits : Nat → Bytes → Option (Nat × Bytes)
   | 0, _ | _, [] => none
   | fuel+1, b::bs => do
     if b.toNat < 128 then return (b.toNat, bs)

@@ -1,3 +1,4 @@
+import RegScript.NanoUleb
 import RegScript.NanoAddress
 import RegScript.ReleaseControl
 
@@ -102,10 +103,10 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
       return .special (.batch b) rest
     | .call =>
       guard (dst = 0 ∧ !definition)
-      let (id, rest) ← ReleaseBatch.u32 rest
+      let (id, rest) ← Uleb.u32 rest
       guard (id < d.routines.length)
       return .special (.call id) rest
-    | .bank => bankFrame dst k.toNat rest
+    | .bank => bankFrame dst k.toNat rest Uleb.u32
     | .policy =>
       guard (!(definition && k.toNat = 0x1b))
       return .ordinary (← policy h k rest)
@@ -123,7 +124,7 @@ theorem frame_eq : frame = ReleaseControl.frame := by
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard]
+            invalid, batch, call, bank, site, guard, Uleb.u32_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=

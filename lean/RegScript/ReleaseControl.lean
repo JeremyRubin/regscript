@@ -26,7 +26,8 @@ inductive Frame where
   | ordinary (framed : Wire.Frame)
   | special (atom : Atom) (rest : Bytes)
 
-def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
+def bankFrame (dst kind : Nat) (rest : Bytes)
+    (readU32 : Bytes → Option (Nat × Bytes) := ReleaseBatch.u32) : Option Frame := do
   guard (dst < 15)
   let (id, rest) ← if kind ≥ 0xa0 then
     match rest with
@@ -36,7 +37,7 @@ def bankFrame (dst kind : Nat) (rest : Bytes) : Option Frame := do
   if kind / 16 = 4 || kind = 0xa0 then
     let age :: bs := rest | none
     if age = 0xff then
-      let (distance, bs) ← ReleaseBatch.u32 bs
+      let (distance, bs) ← readU32 bs
       return .special (.bank dst kind id (some (age, distance))) bs
     return .special (.bank dst kind id (some (age, 0))) bs
   return .special (.bank dst kind id none) rest
