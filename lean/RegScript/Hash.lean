@@ -112,29 +112,39 @@ private def sha256K : Array UInt32 := #[
   0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
   0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]
 
-private def sha256Block (state : Eight) (block : Array UInt32) : Eight := Id.run do
+structure RoundWords where
+  add : UInt32 → UInt32 → UInt32
+  xor : UInt32 → UInt32 → UInt32
+  choose : UInt32 → UInt32 → UInt32 → UInt32
+  majority : UInt32 → UInt32 → UInt32 → UInt32
+
+def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
+
+@[inline] private def sha256Block (ops : RoundWords) (state : Eight) (block : Array UInt32) : Eight := Id.run do
   let mut w := block
   let mut s := state
   for i in [0:64] do
     if 16 ≤ i then
       let x := w[i-15]!
       let y := w[i-2]!
-      let small0 := rotR x 7 ^^^ rotR x 18 ^^^ (x >>> 3)
-      let small1 := rotR y 17 ^^^ rotR y 19 ^^^ (y >>> 10)
-      w := w.push (small1 + w[i-7]! + small0 + w[i-16]!)
-    let big0 := rotR s.a 2 ^^^ rotR s.a 13 ^^^ rotR s.a 22
-    let big1 := rotR s.e 6 ^^^ rotR s.e 11 ^^^ rotR s.e 25
-    let t1 := s.h + big1 + choose s.e s.f s.g + sha256K[i]! + w[i]!
-    let t2 := big0 + majority s.a s.b s.c
-    s := ⟨t1 + t2,s.a,s.b,s.c,s.d + t1,s.e,s.f,s.g⟩
-  return ⟨state.a+s.a,state.b+s.b,state.c+s.c,state.d+s.d,
-    state.e+s.e,state.f+s.f,state.g+s.g,state.h+s.h⟩
+      let small0 := ops.xor (ops.xor (rotR x 7) (rotR x 18)) (x >>> 3)
+      let small1 := ops.xor (ops.xor (rotR y 17) (rotR y 19)) (y >>> 10)
+      w := w.push (ops.add (ops.add small1 w[i-7]!) (ops.add small0 w[i-16]!))
+    let big0 := ops.xor (ops.xor (rotR s.a 2) (rotR s.a 13)) (rotR s.a 22)
+    let big1 := ops.xor (ops.xor (rotR s.e 6) (rotR s.e 11)) (rotR s.e 25)
+    let t1 := ops.add (ops.add (ops.add s.h big1) (ops.choose s.e s.f s.g)) (ops.add sha256K[i]! w[i]!)
+    let t2 := ops.add big0 (ops.majority s.a s.b s.c)
+    s := ⟨ops.add t1 t2,s.a,s.b,s.c,ops.add s.d t1,s.e,s.f,s.g⟩
+  return ⟨ops.add state.a s.a,ops.add state.b s.b,ops.add state.c s.c,ops.add state.d s.d,
+    ops.add state.e s.e,ops.add state.f s.f,ops.add state.g s.g,ops.add state.h s.h⟩
 
-def sha256 (input : Bytes) : Bytes :=
+@[inline] def sha256With (ops : RoundWords) (input : Bytes) : Bytes :=
   let initial := ⟨0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
     0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19⟩
-  let s := compressAll false input initial sha256Block
+  let s := compressAll false input initial (sha256Block ops)
   [s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].flatMap (fun v => serialize false v.toNat 4)
+
+def sha256 := sha256With nativeWords
 
 private def ml : Array Nat := #[
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
@@ -195,7 +205,7 @@ def ripemd160 (input : Bytes) : Bytes :=
   outputFive true (compressAll true input initialFive ripemdBlock)
 
 @[simp] theorem sha256_length (bs : Bytes) : (sha256 bs).length = 32 := by
-  simp [sha256, List.flatMap_cons, serialize]
+  simp [sha256, sha256With, List.flatMap_cons, serialize]
 
 @[simp] theorem sha1_length (bs : Bytes) : (sha1 bs).length = 20 := by
   simp [sha1, outputFive, List.flatMap_cons, serialize]
