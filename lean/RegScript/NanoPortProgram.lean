@@ -32,4 +32,11 @@ theorem wire_eq (ps : Lean.RArray (Port n)) (f : Frame n) (b : BVBit) :
   · rw [bits_at _ ⟨_,h⟩]; simp [wire,h,Source.read]
   · simp [wire,h,Source.read,BitVec.getLsbD_of_ge _ _ (Nat.le_of_not_gt h)]
 
+theorem word_at (p : Fin k → Fin w → Fin n) (nonempty : 0<k) (i : Fin k) (f : Frame n) :
+    (BVExpr.var i.val : BVExpr w).eval (assign f (Lean.RArray.ofFn (fun j => (⟨w,p j⟩ : Port n)) nonempty)) =
+      bits (fun j => f (p i j)) := by
+  rw [BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get_eq_getImpl,get_assign,←Lean.RArray.get_eq_getImpl,
+    Lean.RArray.get_ofFn _ nonempty i]
+  simp [portValue]
+
 end RegScript.NanoBase.PortProgram

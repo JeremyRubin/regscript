@@ -1,7 +1,7 @@
 import Lean.Data.RArray
 import RegScript.Hash
 import RegScript.Sha256CoreMap
-import RegScript.NanoCircuitWord
+import RegScript.NanoCall
 
 namespace RegScript.NanoBase.ShaBlock
 open Std.Tactic.BVDecide
@@ -119,6 +119,25 @@ theorem circuit_eq (x : Inputs) :
     (run circuit.body (circuit.input (assignment x))).map circuit.read =
       some (encoding (compression x)) := by
   exact (Circuit.wordProgram_eq expression (assignment x)).trans (congrArg some (expression_eq x))
+
+/-- A linked compression accepts its twenty-four words from any caller
+assignment. This form leaves physical word and byte placement to that caller. -/
+theorem call_result (src : Layout n m) (scratch : Layout circuit.size m) (out : Layout 256 m)
+    (wire : BVBit → Source n) (f : Frame m) (a : BVExpr.Assignment)
+    (off : ∀ i, scratch.localPin (src.pin i)=none) (apart : ∀ i, out.localPin (scratch.pin i)=none)
+    (encoded : ∀ b, (wire b).read (src.get f)=a.toAIGAssignment b) :
+    ∃ g, run (circuit.call src scratch out wire) f=some g ∧
+      (∀ i, out.get g i=(encoding (compression (fun j => value a (.var j.val)))).getLsbD i.val) ∧
+      ∀ j, out.localPin j=none → scratch.localPin j=none → g j=f j := by
+  obtain ⟨g,ran,output,keep⟩ := Circuit.call_eq expression src scratch out wire f a off apart encoded
+  have expr : expression.eval a = encoding (compression (fun j => value a (.var j.val))) := by
+    rw [expression,join_eq,(preserves a).block_eq]
+    unfold compression
+    congr 2
+    apply Array.ext
+    · simp [message]
+    · intro i _ h; simp [message,symbolic]
+  exact ⟨g,ran,fun i => (output i).trans (congrArg (fun x : BitVec 256 => x.getLsbD i.val) expr),keep⟩
 
 def compute (x : Inputs) := circuit.compute (assignment x)
 
