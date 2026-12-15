@@ -723,20 +723,23 @@ theorem scan_eq (bytes : List UInt8) :
 
 namespace Interval
 
+private abbrev Depth := ReleaseControl.Depth
+
 /-! Each cell summarizes a finite byte interval at a remaining REPEAT
 depth. The compiler visits intervals by increasing length. Both a nested
 body and the enclosing continuation are strictly shorter than their source
 interval, so they are available even when the input selects their bounds. -/
 
-private def cells (n depth : Nat) := (n+1)*((n+1)*(depth+1))
-private def rows (n depth : Nat) := n+cells n depth
+private def cells (n : Nat) (depth : Depth) := (n+1)*((n+1)*((depth.loops+1)*(depth.branches+1)))
+private def rows (n : Nat) (depth : Depth) := n+cells n depth
 
-private def cell (n depth start len level : Nat) : Fin (rows n depth) :=
+private def cell (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Fin (rows n depth) :=
   Fin.natAdd n (wire ⟨min len n, by omega⟩
-    (wire (⟨min start n, by omega⟩ : Fin (n+1)) (⟨min level depth, by omega⟩ : Fin (depth+1))))
+    (wire (⟨min start n, by omega⟩ : Fin (n+1)) (wire (⟨min level.loops depth.loops, by omega⟩ : Fin (depth.loops+1))
+      (⟨min level.branches depth.branches, by omega⟩ : Fin (depth.branches+1)))))
 
-private def source (n depth index : Nat) : Fin (rows n depth) :=
-  if h : index < n then Fin.castAdd (cells n depth) ⟨index,h⟩ else cell n depth 0 0 0
+private def source (n : Nat) (depth : Depth) (index : Nat) : Fin (rows n depth) :=
+  if h : index < n then Fin.castAdd (cells n depth) ⟨index,h⟩ else cell n depth 0 0 ⟨0,0⟩
 
 private def rename (f : Fin a → Fin b) : Decision a → Decision b
   | .value x => .value x
@@ -758,52 +761,194 @@ private theorem followComplete_eq (s : File r) (first next : Fin r) :
   have h := all (s first).toFin
   simpa [tagMatch,answer] using congrArg (fun p : Bool => if p then s next else s first) h
 
-private def localRow (n depth start size level : Nat) (r : Fin (2*size+1)) : Fin (rows n depth) :=
+private def localRow (n : Nat) (depth : Depth) (start size : Nat) (level : Depth) (r : Fin (2*size+1)) : Fin (rows n depth) :=
   if r.val < size then source n depth (start+size-r.val-1)
   else cell n depth (start+size-(r.val-size)) (r.val-size) level
 
-private def repeatBranch (n depth start len level : Nat) : Decision (rows n depth) :=
-  if len < 3 || level = 0 then .value 0 else
+private def repeatBranch (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Decision (rows n depth) :=
+  if len < 3 || level.loops = 0 then .value 0 else
   lookup (source n depth (start+2)) (len-3)
-    (fun size => followComplete (cell n depth (start+3) size (level-1))
+    (fun size => followComplete (cell n depth (start+3) size {level with loops := level.loops-1})
       (cell n depth (start+3+size) (len-3-size) level)) (List.finRange 8).reverse 0
 
-private def transition (n depth start len level : Nat) : Decision (rows n depth) :=
+private def digits (s : File countRows) (initial : Nat) (xs : List (Fin countRows)) : Nat :=
+  xs.foldl (fun x r => 256*x+(s r).toNat) initial
+
+private theorem digits_lower (s : File countRows) (initial : Nat) (xs : List (Fin countRows)) :
+    initial ≤ digits s initial xs := by
+  induction xs generalizing initial with
+  | nil => simp [digits]
+  | cons r rs ih =>
+    change initial ≤ digits s (256*initial+(s r).toNat) rs
+    exact Nat.le_trans (by omega) (ih _)
+
+/-- Inspect extended CompactSize fields most significant byte first. A
+prefix over the enclosing interval bound prunes every suffix below it. -/
+private def field (cap : Nat) (f : Nat → Decision countRows) : List (Fin countRows) → Nat → Decision countRows
+  | [], pre => if pre ≤ cap then f pre else .value 0
+  | r::rs, pre =>
+    if 256*pre > cap then .value 0 else
+    lookup r (cap-256*pre) (fun b => field cap f rs (256*pre+b)) (List.finRange 8).reverse 0
+
+private theorem field_eq (s : File countRows) (cap : Nat) (f : Nat → Decision countRows) (xs : List (Fin countRows)) (pre : Nat) :
+    answer s (field cap f xs pre) =
+      if digits s pre xs ≤ cap then answer s (f (digits s pre xs)) else 0 := by
+  induction xs generalizing pre with
+  | nil => by_cases h : pre ≤ cap <;> simp [field,digits,h,answer]
+  | cons r rs ih =>
+    have floor := digits_lower s (256*pre+(s r).toNat) rs
+    change _ = if digits s (256*pre+(s r).toNat) rs ≤ cap then _ else _
+    by_cases past : 256*pre > cap
+    · simp [field,past,answer,show ¬digits s (256*pre+(s r).toNat) rs ≤ cap by omega]
+    · simp only [field,past,if_false,lookup_eq,byteAddr]
+      by_cases fit : (s r).toNat ≤ cap-256*pre
+      · simpa only [if_pos fit,digits,List.foldl_cons] using ih (256*pre+(s r).toNat)
+      · simp [fit,show ¬digits s (256*pre+(s r).toNat) rs ≤ cap by omega]
+
+private def extent (width : Nat) (atByte : Nat → Fin countRows) :=
+  (List.range width).reverse.map (fun i => atByte (1+i))
+
+private def fmt (tag : Nat) : Nat × Nat :=
+  if tag = 253 then (2,253) else if tag = 254 then (4,65536) else (8,4294967296)
+
+private def compact (atByte : Nat → Fin countRows) (available cap : Nat) (k : Nat → Nat → Decision countRows) : Decision countRows :=
+  if available = 0 then .value 0 else
+  lookup (atByte 0) 255 (fun tag =>
+    if tag < 253 then (if tag ≤ cap then k tag 1 else .value 0) else
+    let (width,minimum) := fmt tag
+    if available ≤ width || cap < minimum then .value 0 else
+    field cap (fun v => if minimum ≤ v then k v (1+width) else .value 0) (extent width atByte) 0)
+    (List.finRange 8).reverse 0
+
+private def parseCompact (s : File countRows) (atByte : Nat → Fin countRows) (available cap : Nat) : Option (Nat × Nat) := do
+  guard (0 < available)
+  let tag := (s (atByte 0)).toNat
+  if tag < 253 then
+    guard (tag ≤ cap)
+    return (tag,1)
+  let (width,minimum) := fmt tag
+  guard (width < available)
+  let v := digits s 0 (extent width atByte)
+  guard (minimum ≤ v ∧ v ≤ cap)
+  return (v,1+width)
+
+private theorem compact_eq (s : File countRows) (atByte : Nat → Fin countRows) (available cap : Nat) (k : Nat → Nat → Decision countRows) :
+    answer s (compact atByte available cap k) =
+      ((parseCompact s atByte available cap).map (fun p => answer s (k p.1 p.2))).getD 0 := by
+  by_cases empty : available = 0
+  · simp [empty,compact,parseCompact,answer,guard,failure]
+  have tagBound : (s (atByte 0)).toNat ≤ 255 := by have := (s (atByte 0)).toNat_lt; omega
+  simp only [compact,empty,if_false,lookup_eq,byteAddr,if_pos tagBound]
+  by_cases small : (s (atByte 0)).toNat < 253
+  · by_cases fit : (s (atByte 0)).toNat ≤ cap <;>
+      simp [parseCompact,small,fit,answer,guard,failure,Nat.pos_of_ne_zero empty]
+  · simp only [small,if_false]
+    generalize eq : fmt (s (atByte 0)).toNat = params
+    obtain ⟨width,minimum⟩ := params
+    by_cases room : width < available
+    · by_cases minRoom : minimum ≤ cap
+      · by_cases canonical : minimum ≤ digits s 0 (extent width atByte) <;>
+          by_cases fits : digits s 0 (extent width atByte) ≤ cap <;>
+          simp [parseCompact,small,eq,room,show ¬cap < minimum by omega,show ¬available ≤ width by omega,
+            Nat.pos_of_ne_zero empty,field_eq,guard,pure,canonical,fits,answer,failure]
+      · have outside : ¬(minimum ≤ digits s 0 (extent width atByte) ∧ digits s 0 (extent width atByte) ≤ cap) := by omega
+        simp [parseCompact,small,eq,room,show cap < minimum by omega,Nat.pos_of_ne_zero empty,outside,answer,guard,failure]
+    · simp [parseCompact,small,eq,room,show available ≤ width by omega,Nat.pos_of_ne_zero empty,answer,guard,failure]
+
+private def includeThen (src : Fin r) (next : Decision r) : Decision r :=
+  matchBits src (List.finRange 8) 1 next (.follow src)
+
+private theorem includeThen_eq (s : File r) (src : Fin r) (next : Decision r) :
+    answer s (includeThen src next) = if s src = 1 then answer s next else s src := by
+  have all : ∀ b : Fin 256, tagMatch (List.finRange 8) b.val.toUInt8 1 = decide (b.val.toUInt8 = 1) := by decide +kernel
+  unfold includeThen
+  rw [matchBits_eq]
+  simpa [tagMatch,answer] using congrArg (fun p : Bool => if p then answer s next else s src) (all (s src).toFin)
+
+private def ifBranch (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Decision (rows n depth) :=
+  if len < 3 || level.branches = 0 then .value 0 else
+  let avail := len-3
+  compact (fun j => source n depth (start+3+j)) avail avail fun yes yw =>
+    compact (fun j => source n depth (start+3+yw+j)) (avail-yw) (avail-yw-yes) fun no nw =>
+      if 3+yw+nw+yes+no > len then .value 0 else
+      let body := start+3+yw+nw
+      let inside := {level with branches := level.branches-1}
+      includeThen (cell n depth body yes inside)
+        (followComplete (cell n depth (body+yes) no inside)
+          (cell n depth (body+yes+no) (len-3-yw-nw-yes-no) level))
+
+private def ifValue (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
+  if len < 3 || level.branches = 0 then 0 else Id.run do
+  let avail := len-3
+  let some (yes,yw) := parseCompact s (fun j => source n depth (start+3+j)) avail avail | return 0
+  let some (no,nw) := parseCompact s (fun j => source n depth (start+3+yw+j)) (avail-yw) (avail-yw-yes) | return 0
+  if 3+yw+nw+yes+no > len then return 0
+  let body := start+3+yw+nw
+  let inside := {level with branches := level.branches-1}
+  let t := s (cell n depth body yes inside)
+  if t ≠ 1 then return t
+  let f := s (cell n depth (body+yes) no inside)
+  if f ≠ 1 then return f
+  return s (cell n depth (body+yes+no) (len-3-yw-nw-yes-no) level)
+
+private theorem ifBranch_eq (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) :
+    answer s (ifBranch n depth start len level) = ifValue n depth start len level s := by
+  simp only [ifBranch,ifValue,Id.run,pure]
+  split
+  · rfl
+  · rw [compact_eq]
+    cases first : parseCompact s (fun j => source n depth (start+3+j)) (len-3) (len-3) with
+    | none => rfl
+    | some p =>
+      obtain ⟨yes,yw⟩ := p
+      simp only [Option.map_some,Option.getD_some,compact_eq]
+      cases second : parseCompact s (fun j => source n depth (start+3+yw+j)) (len-3-yw) (len-3-yw-yes) with
+      | none => rfl
+      | some p =>
+        obtain ⟨no,nw⟩ := p
+        simp only [Option.map_some,Option.getD_some]
+        split <;> simp [answer,includeThen_eq,followComplete_eq,ite_not]
+
+private def transition (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Decision (rows n depth) :=
   if start+len > n then .value 0 else
   match len with
   | 0 => .value 1
   | j+1 =>
     let plain := rename (localRow n depth start (j+1) level) (step (headIndex j))
-    matchBits (source n depth start) (List.finRange 8) 80 (repeatBranch n depth start (j+1) level) plain
+    let policy := if j = 0 then plain else matchBits (source n depth (start+1)) (List.finRange 8) 20
+      (ifBranch n depth start (j+1) level) plain
+    matchBits (source n depth start) (List.finRange 8) 80 (repeatBranch n depth start (j+1) level)
+      (matchBits (source n depth start) (List.finRange 8) 176 policy plain)
 
-private def repeatValue (n depth start len level : Nat) (s : File (rows n depth)) : UInt8 :=
-  if len < 3 || level = 0 then 0 else
+private def repeatValue (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
+  if len < 3 || level.loops = 0 then 0 else
   let count := (s (source n depth (start+2))).toNat
   if count ≤ len-3 then
-    let inner := s (cell n depth (start+3) count (level-1))
+    let inner := s (cell n depth (start+3) count {level with loops := level.loops-1})
     if inner = 1 then s (cell n depth (start+3+count) (len-3-count) level) else inner
   else 0
 
-private theorem repeatBranch_eq (n depth start len level : Nat) (s : File (rows n depth)) :
+private theorem repeatBranch_eq (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) :
     answer s (repeatBranch n depth start len level) = repeatValue n depth start len level s := by
   simp only [repeatBranch,repeatValue]
   split
   · rfl
   · rw [lookup_eq,byteAddr,followComplete_eq]
 
-private def plainValue (n depth start j level : Nat) (s : File (rows n depth)) : UInt8 :=
+private def plainValue (n : Nat) (depth : Depth) (start j : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
   let localFile := s ∘ localRow n depth start (j+1) level
   let ix := headIndex j
   framed localFile ix (localFile (inRow (j+1) ix)) (tail localFile ix)
 
-private def value (n depth start len level : Nat) (s : File (rows n depth)) : UInt8 :=
+private def value (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) : UInt8 :=
   if start+len > n then 0 else
   match len with
   | 0 => 1
   | j+1 => if s (source n depth start) = 80 then repeatValue n depth start (j+1) level s
-    else plainValue n depth start j level s
+    else if s (source n depth start) = 176 && j ≠ 0 && s (source n depth (start+1)) = 20 then
+      ifValue n depth start (j+1) level s else plainValue n depth start j level s
 
-private theorem transition_eq (n depth start len level : Nat) (s : File (rows n depth)) :
+private theorem transition_eq (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) (s : File (rows n depth)) :
     answer s (transition n depth start len level) = value n depth start len level s := by
   unfold transition value
   split
@@ -811,82 +956,101 @@ private theorem transition_eq (n depth start len level : Nat) (s : File (rows n 
   · cases len with
     | zero => rfl
     | succ j =>
-      rw [matchBits_eq]
-      have all : ∀ b : Fin 256, tagMatch (List.finRange 8) b.val.toUInt8 80 = decide (b.val.toUInt8 = 80) := by decide +kernel
-      have h : tagMatch (List.finRange 8) (s (source n depth start)) 80 = decide (s (source n depth start) = 80) := by simpa using all (s (source n depth start)).toFin
-      unfold tagMatch at h
-      rw [h]
-      split
-      · simp_all [repeatBranch_eq]
-      · simp_all only [decide_eq_true_eq,if_false]
+      have matchByte (r : Fin (rows n depth)) (v : UInt8) (y no : Decision (rows n depth)) :
+          answer s (matchBits r (List.finRange 8) v y no) = if s r = v then answer s y else answer s no := by
+        have h : tagMatch (List.finRange 8) (s r) v = decide (s r = v) := by
+          apply Bool.eq_iff_iff.mpr
+          simp only [tagMatch,List.all_eq_true,beq_iff_eq,decide_eq_true_eq]
+          constructor
+          · intro h
+            apply UInt8.toBitVec_inj.mp
+            exact BitVec.eq_of_getLsbD_eq fun i hi => h ⟨i,hi⟩ (List.mem_finRange _)
+          · intro eq i _
+            rw [eq]
+        rw [matchBits_eq]
+        unfold tagMatch at h
+        simp only [h,decide_eq_true_eq]
+      have eqn : answer s (rename (localRow n depth start (j+1) level) (step (headIndex j))) =
+          plainValue n depth start j level s := by
         rw [rename_eq]
         apply step_eq
         · simp [tail]
         · apply tail_encoded
+      simp only [matchByte,repeatBranch_eq,eqn,Bool.and_eq_true,decide_eq_true_eq]
+      by_cases a : s (source n depth start) = 80 <;> by_cases b : s (source n depth start) = 176 <;>
+        by_cases c : j = 0 <;> by_cases d : s (source n depth (start+1)) = 20 <;>
+        simp [a,b,c,d,matchByte,ifBranch_eq,eqn]
 
 private structure Coord where
   start : Nat
   len : Nat
-  level : Nat
+  level : Depth
 
-private def schedule (n depth : Nat) : List Coord :=
+private def schedule (n : Nat) (depth : Depth) : List Coord :=
   (List.range (n+1)).flatMap fun len =>
     (List.range (n+1-len)).flatMap fun start =>
-      (List.range (depth+1)).map fun level => ⟨start,len,level⟩
+      (List.range (depth.loops+1)).flatMap fun loops =>
+        (List.range (depth.branches+1)).map fun branches => ⟨start,len,⟨loops,branches⟩⟩
 
-private def stages (n depth : Nat) : List Coord → Program (rows n depth) 8
+private def stages (n : Nat) (depth : Depth) : List Coord → Program (rows n depth) 8
   | [] => .skip
   | p::more => .seq
     (emit (cell n depth p.start p.len p.level) (transition n depth p.start p.len p.level))
     (stages n depth more)
 
-private def table (n depth : Nat) (s : File (rows n depth)) : List Coord → File (rows n depth)
+private def table (n : Nat) (depth : Depth) (s : File (rows n depth)) : List Coord → File (rows n depth)
   | [] => s
   | p::more => table n depth (put s (cell n depth p.start p.len p.level) (value n depth p.start p.len p.level s)) more
 
-private theorem stages_eq (n depth : Nat) (coords : List Coord) (s : File (rows n depth)) :
+private theorem stages_eq (n : Nat) (depth : Depth) (coords : List Coord) (s : File (rows n depth)) :
     eval (stages n depth coords) (pack (bits s)) = some (pack (bits (table n depth s coords))) := by
   induction coords generalizing s with
   | nil => rfl
   | cons p rest ih => simp only [stages,table,eval,emit_eq,transition_eq,Option.bind_some,ih]
 
-def program (n depth : Nat) := lower (stages n depth (schedule n depth))
+def program (n : Nat) (depth : Depth) := lower (stages n depth (schedule n depth))
 
 /-- One scalar invocation computes every subrange and depth at once, for
 arbitrary wire bytes and arbitrary initial contents of the summary rows. -/
-theorem program_eq (n depth : Nat) (s : File (rows n depth)) :
+theorem program_eq (n : Nat) (depth : Depth) (s : File (rows n depth)) :
     run (program n depth) (pack (bits s)) = some (pack (bits (table n depth s (schedule n depth)))) := by
   rw [program,lower_correct,stages_eq]
 
-private def inputs (bs : List UInt8) (depth : Nat) : File (rows bs.length depth) :=
+private def inputs (bs : List UInt8) (depth : Depth) : File (rows bs.length depth) :=
   fun r => bs[r.val]?.getD 0
 
-private def read (n depth : Nat) (out : Frame (rows n depth * 8)) : Result :=
+private def read (n : Nat) (depth : Depth) (out : Frame (rows n depth * 8)) : Result :=
   let dst := cell n depth 0 n depth
   if out (wire dst (1 : Fin 8)) then
     if out (wire dst (0 : Fin 8)) then .needsContext else .success
   else if out (wire dst (0 : Fin 8)) then .complete else .invalid
 
-def scan (bs : List UInt8) (depth : Nat) : Result :=
+def scan (bs : List UInt8) (depth : Depth) : Result :=
   ((run (program bs.length depth) (pack (bits (inputs bs depth)))).map (read bs.length depth)).getD .invalid
 
-theorem scan_eq (bs : List UInt8) (depth : Nat) :
+theorem scan_eq (bs : List UInt8) (depth : Depth) :
     scan bs depth = read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth)))) := by
   simp only [scan,program_eq,Option.map_some,Option.getD_some]
 
-private def scanPacked (bs : List UInt8) (depth : Nat) : Result :=
+private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
   read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth))))
 
 @[csimp] theorem scan_packed : scan = scanPacked := by
   funext bs depth
   exact scan_eq bs depth
 
-#guard scan [0x50, 255, 0] 1 == .complete
-#guard scan [0x50, 0, 1, 0x20, 0xb0] 1 == .success
-#guard scan [0x50, 0, 2, 0x60, 1, 0x20] 1 == .invalid
-#guard scan [0x50, 0, 3, 0x50, 0, 0] 1 == .invalid
-#guard scan [0x50, 0, 3, 0x50, 0, 0] 2 == .complete
-#guard scan [0x50, 0, 2, 0xb0, 62] 1 == .needsContext
+#guard scan [0x50, 255, 0] ⟨1,0⟩ == .complete
+#guard scan [0x50, 0, 1, 0x20, 0xb0] ⟨1,0⟩ == .success
+#guard scan [0x50, 0, 2, 0x60, 1, 0x20] ⟨1,0⟩ == .invalid
+#guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨1,0⟩ == .invalid
+#guard scan [0x50, 0, 3, 0x50, 0, 0] ⟨2,0⟩ == .complete
+#guard scan [0x50, 0, 2, 0xb0, 62] ⟨1,0⟩ == .needsContext
+
+#guard scan [0xb0,20,0,1,1,0x20,0] ⟨0,1⟩ == .success
+#guard scan [0xb0,20,0,0,1,0,0x20] ⟨0,1⟩ == .invalid
+#guard scan [0xb0,20,0,0,0] ⟨0,0⟩ == .invalid
+#guard scan [0xb0,20,0,253,0,0,0] ⟨0,1⟩ == .invalid
+#guard scan [0xb0,20,0,0,0,0x20] ⟨0,1⟩ == .success
 
 end Interval
 
