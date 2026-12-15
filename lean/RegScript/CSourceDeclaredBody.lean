@@ -21,7 +21,7 @@ theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List ReleaseReplay.De
   rw [List.getElem?_map]
   cases found : defs[id]? <;> rfl
 
-private theorem definitions_eq (scratch : Scratch) (defs : List Bytes)
+theorem definitions_eq (scratch : Scratch) (defs : List Bytes)
     (bounded : ∀ b ∈ defs,b.length ≤ 4000000) :
     defs.mapM (definition scratch) = (defs.mapM ReleaseReplay.definition).map (List.map Def.ofChecked) := by
   induction defs with
