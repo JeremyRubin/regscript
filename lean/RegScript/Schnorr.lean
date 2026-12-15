@@ -30,12 +30,12 @@ private def parameters : Domain → Parameters
     let field := fun i => fromBytes ((fields.drop (i*w)).take w)
     ⟨w, field 0, field 1, field 2, field 3, field 4, field 5⟩
 
-private structure Point where
+structure Point where
   x : Int
   y : Int
   z : Int
 
-private def inf : Point := ⟨0,1,0⟩
+def inf : Point := ⟨0,1,0⟩
 
 /-- Field operations shared by the native and limb-based verifiers.
 Euclid needs the strict decrease of the remainder for termination. -/
@@ -57,11 +57,11 @@ def nativeArithmetic : Arithmetic :=
    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
    fun _ _ h => Nat.mod_lt _ (Nat.pos_of_ne_zero h)⟩
 
-private def point (ops : Arithmetic) (p x y z : Int) : Point :=
+def point (ops : Arithmetic) (p x y z : Int) : Point :=
   letI := ops.modInt
   if z % p = 0 then inf else ⟨x % p, y % p, z % p⟩
 
-private def double (ops : Arithmetic) (p a : Int) (q : Point) : Point :=
+def double (ops : Arithmetic) (p a : Int) (q : Point) : Point :=
   letI := ops.addInt
   letI := ops.subInt
   letI := ops.mulInt
@@ -76,7 +76,7 @@ private def double (ops : Arithmetic) (p a : Int) (q : Point) : Point :=
 
 /-- Composite moduli make the proposal's exact branch and scaling choices
 observable. In particular a failed inversion at the end means false. -/
-private def add (ops : Arithmetic) (p a : Int) (q t : Point) : Point :=
+def add (ops : Arithmetic) (p a : Int) (q t : Point) : Point :=
   letI := ops.subInt
   letI := ops.mulInt
   letI := ops.modInt
@@ -125,7 +125,17 @@ private def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : 
     taggedHash sha "RegisterScript/BIP340SCHNORR/expand" ((i+1).toUInt8 :: payload)
   fromBytes ((first ++ extra).take width)
 
+def multiplyAddWith (ops : Arithmetic) (p a : Int) (g negKey : Point) (s e : Nat) : Point := Id.run do
+  let both := add ops p a g negKey
+  let mut acc := inf
+  for bit in (List.range ((max s e).log2 + 1)).reverse do
+    let term := if s.testBit bit then (if e.testBit bit then both else g)
+                else if e.testBit bit then negKey else inf
+    acc := add ops p a (double ops p a acc) term
+  return acc
+
 def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat → Nat → Option Int)
+    (multiplyAdd : Int → Int → Point → Point → Nat → Nat → Point)
     (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
   letI := ops.mulInt
   letI := ops.modInt
@@ -148,13 +158,8 @@ def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (invOf : Nat �
     let a := Int.ofNat c.a
     let negKey := point ops p key (- Int.ofNat y) 1
     let g := point ops p c.gx c.gy 1
-    let both := add ops p a g negKey
     let e := ops.modNat (challenge sha c.width (rBytes ++ pk ++ msg)) c.n
-    let mut acc := inf
-    for bit in (List.range ((max s e).log2 + 1)).reverse do
-      let term := if s.testBit bit then (if e.testBit bit then both else g)
-                  else if e.testBit bit then negKey else inf
-      acc := add ops p a (double ops p a acc) term
+    let acc := multiplyAdd p a g negKey s e
     if acc.z = 0 then return false
     let some iz := invOf c.p acc.z.toNat | return false
     return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
@@ -163,7 +168,7 @@ def rootWith (ops : Arithmetic) (p u : Nat) := powMod ops p u (ops.addNat p 1 / 
 
 def invertWith (ops : Arithmetic) (p z : Nat) := inverseAux ops p p z 0 1
 
-def verifyWith (ops : Arithmetic) := verifyUsing ops (rootWith ops) (invertWith ops)
+def verifyWith (ops : Arithmetic) := verifyUsing ops (rootWith ops) (invertWith ops) (multiplyAddWith ops)
 
 abbrev verify := verifyWith nativeArithmetic
 

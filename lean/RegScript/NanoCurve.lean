@@ -50,7 +50,7 @@ private def packedInverse := invertWith curveArithmetic
 @[csimp] private theorem inverse_packed : inverse = packedInverse := by
   rw [inverse, packedInverse, Inverse.inverse_eq, curveArithmetic_eq]
 
-def schnorr := verifyUsing curveArithmetic root inverse
+def schnorr := verifyUsing curveArithmetic root inverse (multiplyAddWith curveArithmetic)
 
 theorem schnorr_eq : schnorr = VM.Schnorr.verify := by
   rw [schnorr, root, CurveRoot.root_eq, inverse, Inverse.inverse_eq, curveArithmetic_eq]
