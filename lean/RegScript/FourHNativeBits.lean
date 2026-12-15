@@ -185,4 +185,11 @@ theorem finished_eq (c : Cursor) (live : c.bit ≤ c.bytes.size*8) :
     simp [StateT.run', FourHWire.padding, guard, bind, pure, failure, Alternative.failure, StateT.failure, StateT.bind, StateT.pure, get, getThe,
       MonadStateOf.get, StateT.get, left, last, ceil]
 
+def field (n : Nat) : FourHWire.Read Nat := fun c =>
+  if c.bit+n ≤ c.bytes.size*8 then some (peek c n, {c with bit := c.bit+n}) else none
+
+theorem field_eq {n : Nat} (small : n ≤ 25) : field n = FourHWire.bits n := by
+  funext c
+  exact (bits_eq_peek c small).symm
+
 end RegScript.FourHNative

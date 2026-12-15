@@ -33,13 +33,6 @@ elab "nativeHeaderOrder!" : term => do
   unless src = tablesCpp FourHWire.order do throwError "unsupported 4h table grammar"
   return Lean.toExpr FourHWire.order
 
-def field (n : Nat) : Read Nat := fun c =>
-  if c.bit+n ≤ c.bytes.size*8 then some (peek c n, {c with bit := c.bit+n}) else none
-
-theorem field_eq {n : Nat} (small : n ≤ 25) : field n = FourHWire.bits n := by
-  funext c
-  exact (bits_eq_peek c small).symm
-
 private def readHeader (i : Nat) (w : Array Nat) : Nat → Read (Array Nat)
   | 0 => pure w
   | n+1 => do
