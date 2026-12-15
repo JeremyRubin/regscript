@@ -173,7 +173,7 @@ structure Effects (σ : Type) where
 
 abbrev Invoke (σ : Type) := List Nat → Nat → Nat → σ → Option σ
 
-private def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
+def runAtom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (offset : Nat) (s : σ) : Atom → Option σ
   | .ordinary hdr args => e.ordinary ords offset hdr args s
   | .bank dst kind id age => e.bank ords dst kind id age s
