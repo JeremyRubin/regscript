@@ -90,15 +90,15 @@ latency requires an executable lowering of the scanner, storage,
 transaction framing, control flow and remaining opcode bodies.
 [Benchmark](../lean/bench_modes.py) · [Lowering coverage](../studies/regscript-base.md)
 
-With `--nano-frame`, the verifier also runs instruction-family and policy-byte
-dispatch in NanoBase. The same seven-batch benchmark produced these median
+With `--nano-frame`, the verifier also runs frame dispatch, splits CALL and extended bank
+distance digits, and checks spent-script bytes in NanoBase. The same seven-batch benchmark produced these median
 latencies. Reproduce this run with `python3 -B bench_modes.py --nano-frame`.
 
-| Authenticated spend | Nano frame dispatch + SHA | Base | Regular C |
+| Authenticated spend | Partial Nano | Base | Regular C |
 | --- | ---: | ---: | ---: |
-| Signed key hash | 2.102 ms | 2.067 ms | 0.01856 ms |
-| SHRINCS stateful | 2.114 ms | 1.494 ms | 0.01497 ms |
-| SLH-DSA FIPS 205 | 17.242 ms | 12.444 ms | 0.09225 ms |
+| Signed key hash | 2.343 ms | 2.292 ms | 0.01979 ms |
+| SHRINCS stateful | 2.304 ms | 1.707 ms | 0.01588 ms |
+| SLH-DSA FIPS 205 | 19.045 ms | 13.827 ms | 0.09700 ms |
 
 The first column still includes Base operand decoding, scan traversal, bank
 storage, transaction framing, control flow and curve verification.
