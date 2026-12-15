@@ -2,6 +2,7 @@ import RegScript.NanoCompile
 import RegScript.CPolicyFrame
 import RegScript.NanoFrame
 import RegScript.FrameGeometry
+import RegScript.NanoWiring
 
 /-! Compile a bounded wire scan to a single bit-register body. Input rows
 hold bytes in reverse wire order. A second row bank stores the result of
@@ -1566,4 +1567,176 @@ theorem read_eq : read = Scanner.frame := by
         · simp [isIf]
   · simp [pol]
 
+namespace HeaderChoice
+
+/-- Read the transition's output pins directly from caller byte lanes.
+Successor rows are constants for each queried bit, so no intermediate
+copy of the opcode or its tail is required. -/
+private def inspect (p : Source m) (yes no : Body m) : Body m :=
+  match p with | .literal v => if v then yes else no | .pin i => .branch i yes no
+
+private theorem inspected (p : Source m) (f : Frame m) (yes no : Body m) :
+    run (inspect p yes no) f = if p.read f then run yes f else run no f := by
+  cases p with
+  | literal b => cases b <;> rfl
+  | pin i => rfl
+
+private def test (pins : Fin rows → Fin 8 → Source m) (bit : Fin 8) (yes no : Body m) : Decision rows → Body m
+  | .value v => if v.toBitVec.getLsbD bit.val then yes else no
+  | .follow r => inspect (pins r bit) yes no
+  | .inspect r i y n => inspect (pins r i) (test pins bit yes no y) (test pins bit yes no n)
+
+private theorem tested (pins : Fin rows → Fin 8 → Source m) (s : File rows) (f : Frame m)
+    (encoded : ∀ r i, (pins r i).read f = (s r).toBitVec.getLsbD i.val) (bit : Fin 8) (yes no : Body m)
+    (d : Decision rows) : run (test pins bit yes no d) f =
+      if (answer s d).toBitVec.getLsbD bit.val then run yes f else run no f := by
+  induction d with
+  | value v => cases b : v.toBitVec.getLsbD bit.val <;> simp only [test,answer,b,Bool.false_eq_true,if_false,if_true]
+  | follow r => rw [test,inspected,encoded]; rfl
+  | inspect r i y n hy hn =>
+    cases b : (s r).toBitVec.getLsbD i.val <;> simp only [test,inspected,encoded,b,answer,hy,hn,Bool.false_eq_true,if_false,if_true]
+
+private def lanes (n : Nat) (bytes : UlebSelect.BytePins m) (mask : Option Nat)
+    (r : Fin (2*(n+1)+1)) (i : Fin 8) : Source m :=
+  if r.val≤n then .pin (bytes (n-r.val) i) else
+  let v : UInt8 := match mask with | none => 1 | some k => ((n-(r.val-(n+1))).testBit k).toNat.toUInt8
+  .literal (v.toBitVec.getLsbD i.val)
+
+private theorem lanes_eq (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (mask : Option Nat) (r : Fin (2*(bs.length+1)+1)) (i : Fin 8) :
+    (lanes bs.length bytes mask r i).read f =
+      ((match mask with | none => headFile h bs r | some k => maskFile h bs k r)).toBitVec.getLsbD i.val := by
+  by_cases atHead : r.val=bs.length
+  · have at0 := enc 0 (by simp) i
+    cases mask <;> simp [lanes,headFile,maskFile,Source.read,atHead,at0]
+  · by_cases before : r.val<bs.length
+    · have idx : bs.length-r.val=(bs.length-r.val-1)+1 := by omega
+      have atByte := enc ((bs.length-r.val-1)+1) (by simp; omega) i
+      simp only [List.getElem_cons_succ] at atByte
+      have valid : bs.length-r.val-1<bs.length := by omega
+      have readByte : f (bytes (bs.length-r.val) i) = bs[bs.length-r.val-1].toBitVec.getLsbD i.val :=
+        (congrArg (fun j => f (bytes j i)) idx).trans atByte
+      cases mask <;> simp only [lanes,headFile,maskFile,Source.read,Nat.le_of_lt before,atHead,before,
+        if_true,if_false,readByte,List.getElem?_eq_getElem valid,Option.getD_some]
+    · cases mask <;> simp [lanes,headFile,maskFile,Source.read,show ¬r.val≤bs.length by omega,atHead,before]
+
+private def query (n : Nat) (bytes : UlebSelect.BytePins m) (mask : Option Nat) (bit : Fin 8) (yes no : Body m) :=
+  test (lanes n bytes mask) bit yes no (step (headIndex n))
+
+private theorem tag_eq (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (bit : Fin 8) (yes no : Body m) :
+    run (query bs.length bytes none bit yes no) f =
+      if (headerTag h bs).toBitVec.getLsbD bit.val then run yes f else run no f := by
+  rw [query,tested _ (headFile h bs) _ (lanes_eq _ _ _ _ enc none),step_eq _ _ bs rfl (head_encoded h bs),head_row,framed_at_head]
+
+private theorem extent_eq (bytes : UlebSelect.BytePins m) (h : UInt8) (bs a r : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (op : geometry h bs=some (.op a r)) (k : Nat) (yes no : Body m) :
+    run (query bs.length bytes (some k) 0 yes no) f =
+      if a.length.testBit k then run yes f else run no f := by
+  rw [query,tested _ (maskFile h bs k) _ (lanes_eq _ _ _ _ enc (some k)),step_eq _ _ bs rfl (mask_encoded h bs k),
+    mask_head,mask_value _ _ _ _ k op]
+  cases a.length.testBit k <;> rfl
+
+private def width (n : Nat) (bytes : UlebSelect.BytePins m) (next : Nat → Body m) : Nat → Nat → Body m
+  | 0,base => next base
+  | k+1,base => query n bytes (some k) 0 (width n bytes next k (base+2^k)) (width n bytes next k base)
+
+private theorem width_eq (bytes : UlebSelect.BytePins m) (h : UInt8) (bs a r : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (op : geometry h bs=some (.op a r)) (next : Nat → Body m) (k base : Nat) :
+    run (width bs.length bytes next k base) f = run (next (base+a.length%2^k)) f := by
+  induction k generalizing base with
+  | zero => simp [width,Nat.mod_one]
+  | succ k ih =>
+    rw [width,extent_eq _ _ _ _ _ _ enc op,Nat.mod_pow_succ]
+    rcases Nat.mod_two_eq_zero_or_one (a.length/2^k) with h|h <;>
+      simp [Nat.testBit_eq_decide_div_mod_eq,h,ih,Nat.add_assoc,Nat.add_comm (a.length%2^k) (2^k)]
+
+/-- The ordinary continuation receives the number of bytes following its
+header. Every contextual policy and REPEAT selects the fourth handler. -/
+def body (n : Nat) (bytes : UlebSelect.BytePins m) (invalid marker : Body m) (ordinary : Nat → Body m)
+    (context : Body m) : Body m :=
+  query n bytes none 1 (query n bytes none 0 context marker)
+    (query n bytes none 0 (width n bytes ordinary (n.log2+1) 0) invalid)
+
+theorem body_eq (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (invalid marker : Body m) (ordinary : Nat → Body m) (context : Body m) :
+    run (body bs.length bytes invalid marker ordinary context) f =
+      run (match (classify h bs).toNat with
+        | 0 => invalid | 1 => ordinary (operandWidth h bs) | 2 => marker | _ => context) f := by
+  rw [body,tag_eq _ _ _ _ enc,tag_eq _ _ _ _ enc,tag_eq _ _ _ _ enc,classify_eq]
+  have bound := tag_bound h bs
+  have casesTag : headerTag h bs=0 ∨ headerTag h bs=1 ∨ headerTag h bs=2 ∨ headerTag h bs=3 := by
+    simp only [← UInt8.toNat_inj,UInt8.reduceToNat]; omega
+  rcases casesTag with tag|tag|tag|tag
+  · rw [tag]; rfl
+  · obtain ⟨a,r,op⟩ := hasGeometry _ _ tag
+    have fit : a.length ≤ bs.length := by simp [parts h bs a r op]
+    rw [tag,operandWidth_eq _ _ _ _ tag op]
+    change run (width bs.length bytes ordinary (bs.length.log2+1) 0) f = run (ordinary a.length) f
+    rw [width_eq _ _ _ _ _ _ enc op, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt fit Nat.lt_log2_self),Nat.zero_add]
+  · rw [tag]; rfl
+  · rw [tag]; rfl
+
+inductive Action where
+  | invalid | marker | ordinary (operands : Nat) | context
+
+def action (h : UInt8) (bs : List UInt8) : Action :=
+  match (classify h bs).toNat with
+  | 0 => .invalid | 1 => .ordinary (operandWidth h bs) | 2 => .marker | _ => .context
+
+theorem run_action (bytes : UlebSelect.BytePins m) (h : UInt8) (bs : List UInt8) (f : Frame m)
+    (enc : UlebSelect.Encoded bytes f (h::bs)) (k : Action → Body m) :
+    run (body bs.length bytes (k .invalid) (k .marker) (fun w => k (.ordinary w)) (k .context)) f =
+      run (k (action h bs)) f := by
+  rw [body_eq _ _ _ _ enc]
+  unfold action
+  split <;> rfl
+
+private theorem context_family (h : UInt8) (bs : List UInt8) (tag : classify h bs=3) :
+    h=80 ∨ h.toNat/16=11 := by
+  have fixed (n : Nat) : advance n bs ≠ 3 := by unfold advance; split <;> decide
+  have vector (n : Nat) : vec n bs ≠ 3 := by
+    unfold vec; split <;> first | decide | apply fixed
+  simp only [classify_packed,classifyPacked,Nat.shiftRight_eq_div_pow,show 2^4=16 by decide] at tag
+  split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag) | contradiction | (right; assumption) | skip
+  · simp only [byteEq_eq,beq_iff_eq] at tag
+    split at tag <;> first | (left; assumption) | contradiction
+  · split at tag <;> first | contradiction | skip
+    split at tag <;> first | contradiction | skip
+    split at tag <;> first | exact False.elim (fixed _ tag) | exact False.elim (vector _ tag)
+
+/-- All data-independent framing classes are exact. Only REPEAT and
+the contextual policy family can reach the remaining continuation. -/
+theorem action_source (h : UInt8) (bs : List UInt8) (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) :
+    match action h bs with
+    | .invalid => ReleaseControl.frame d mode loops h bs = none
+    | .marker => ReleaseControl.frame d mode loops h bs = some (.ordinary .success)
+    | .ordinary w => ReleaseControl.frame d mode loops h bs = some (.ordinary (.op (bs.take w) (bs.drop w)))
+    | .context => h=80 ∨ h.toNat/16=11 := by
+  have bounds := tag_bound h bs
+  have casesTag : headerTag h bs=0 ∨ headerTag h bs=1 ∨ headerTag h bs=2 ∨ headerTag h bs=3 := by
+    simp only [← UInt8.toNat_inj,UInt8.reduceToNat]; omega
+  have correct := header_sound d mode loops h bs
+  simp only [action,classify_eq]
+  rcases casesTag with tag|tag|tag|tag
+  · rw [tag]; rw [tag] at correct
+    rcases correct with bad|obs; · contradiction
+    cases got : ReleaseControl.frame d mode loops h bs with
+    | none => rfl
+    | some x => rw [got] at obs; cases x with
+      | special _ _ => simp [observed] at obs
+      | ordinary w => cases w <;> simp [observed] at obs
+  · obtain ⟨a,r,op⟩ := hasGeometry _ _ tag
+    rw [tag,operandWidth_eq _ _ _ _ tag op,geometry_frame d mode loops h bs a r op]
+    simp [parts h bs a r op]
+  · rw [tag]; rw [tag] at correct
+    rcases correct with bad|obs; · contradiction
+    cases got : ReleaseControl.frame d mode loops h bs with
+    | none => rw [got] at obs; contradiction
+    | some x => rw [got] at obs; cases x with
+      | special _ _ => simp [observed] at obs
+      | ordinary w => cases w <;> first | rfl | simp [observed] at obs
+  · rw [tag]; exact context_family h bs (by rwa [classify_eq])
+
+end HeaderChoice
 end RegScript.NanoBase.CompiledScan
