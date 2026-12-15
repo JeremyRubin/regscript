@@ -217,6 +217,20 @@ private theorem anchored (d : Directory) (mode : Bool) (wire : Bytes) (fuel star
               show tail.length+1-size-yes.length-no.length=r.length by omega,ih _ _ _ _ both']
             split <;> first | rfl | split <;> first | rfl | split <;> rfl
 
+/-- Directory offsets are byte positions in a shared backing program.
+Each arm and nested operand is limited to its selected interval. -/
+theorem window_eq (d : Directory) (mode : Bool) (wire : Bytes) (start len : Nat)
+    (room : start+len≤wire.length) :
+    range (source d mode wire) mode len start len ⟨0,0⟩ [] =
+      ReleaseControl.scanRange d mode len start ⟨0,0⟩ ((wire.drop start).take len) [] Scanner.frame := by
+  let segment := (wire.drop start).take len
+  have fit : segment.length=len := by simp [segment,Nat.min_eq_left (by omega : len≤wire.length-start)]
+  have anchoredAt : At wire start segment := by
+    refine ⟨wire.take start,(wire.drop start).drop len,?_,?_⟩
+    · simp [Nat.min_eq_left (by omega : start≤wire.length)]
+    · simp only [segment,List.append_assoc,List.take_append_drop]
+  simpa only [fit,CompiledScan.read_eq] using anchored d mode wire len start segment ⟨0,0⟩ [] anchoredAt
+
 def scan (d : Directory) (mode : Bool) (wire : Bytes) : Parsed :=
   range (source d mode wire) mode wire.length 0 wire.length ⟨0,0⟩ []
 

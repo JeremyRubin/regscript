@@ -11,7 +11,7 @@ an ordinary operand, routine id, bank distance or BATCH argument. -/
 private def bits (n : Nat) := n.log2+3
 private abbrev rowWidth (n : Nat) := 4*bits n
 private abbrev rows (n : Nat) := (n+1)*((n+1)*((RoutineDepth.repeatLimit+1)*rowWidth n))
-private abbrev size (n : Nat) := rows n + 2
+abbrev size (n : Nat) := rows n + 2
 
 private def field (t : Token) (r : Fin 4) : Nat :=
   match t with
@@ -34,7 +34,7 @@ private def pin (n start len loops : Nat) (r : Fin 4) (i : Fin (bits n)) : Fin (
 private def status (mode stop : Bool) : Frame 2 := fun i => if i=0 then mode else stop
 private def state (n : Nat) (rd : Reader) (mode stop : Bool) := Product.pack (values n rd) (status mode stop)
 private def modePin (n : Nat) := (Product.right (rows n) 2).pin 0
-private def stopPin (n : Nat) := (Product.right (rows n) 2).pin 1
+def stopPin (n : Nat) := (Product.right (rows n) 2).pin 1
 
 private theorem stored (x : Fin a → Frame b) (r : Fin a) (i : Fin b) : pack x (wire r i) = x r i :=
   congrFun (congrFun (view_pack x) r) i
@@ -393,6 +393,55 @@ theorem read_eq (n : Nat) (rd : Reader) (mode : Bool) (safe : Safe rd) :
     simp only [observed,effect]
     have keep : state n rd mode false (stopPin n) = false := by simp [state,stopPin,status]
     simp [keep,tree]
+
+/-- Select a bounded interval from two live little-endian words on the
+caller frame. Only record and status pins are writable. Out-of-range
+starts and extents reject before they can address another interval. -/
+def windowBody (n : Nat) (table : Layout (size n) m) (start len : Fin 32 → Fin m) : Body m :=
+  choose start n (fun pc => choose len (n-pc) (fun w => table.link (compile n w pc w ⟨0,0⟩)) 32 0 (by decide))
+    32 0 (by decide)
+
+def windowResult (n : Nat) (table : Layout (size n) m) (rd : Reader) (mode : Bool) (pc len : Nat) :
+    Option (Frame m) → Parsed
+  | none => .invalid
+  | some f => if table.get f (stopPin n) then .success else
+    ProgramTokens.range (restore n rd (table.get f)) mode len pc len ⟨0,0⟩ []
+
+theorem windowBody_eq (n : Nat) (table : Layout (size n) m) (start len : Fin 32 → Fin m)
+    (rd : Reader) (safe : ∀ pc w loops, (rd pc w loops).fits w) (mode : Bool) (f : Frame m)
+    (pc w : Fin (2^32)) (offset : ∀ i, f (start i)=pc.val.testBit i.val)
+    (extent : ∀ i, f (len i)=w.val.testBit i.val) (loaded : table.get f=inputFrame n rd mode) :
+    windowResult n table rd mode pc w (run (windowBody n table start len) f) =
+      if pc.val+w.val≤n then ProgramTokens.range rd mode w pc w ⟨0,0⟩ [] else .invalid := by
+  rw [windowBody,choose_eq _ _ _ _ _ _ _ _ offset,Nat.mod_eq_of_lt pc.isLt,Nat.zero_add]
+  by_cases inPc : pc.val≤n
+  · rw [if_pos inPc,choose_eq _ _ _ _ _ _ _ _ extent,Nat.mod_eq_of_lt w.isLt,Nat.zero_add]
+    by_cases room : pc.val+w.val≤n
+    · rw [if_pos room,if_pos (by omega : w.val≤n-pc.val),Layout.link_eq,loaded,inputFrame,
+        compile_eq rd safe mode n w pc w ⟨0,0⟩ room (Nat.zero_le _) (Nat.zero_le _),← evaluated rd mode w pc w ⟨0,0⟩ []]
+      have tree := rebuilt rd safe mode n w pc w ⟨0,0⟩ [] room (Nat.zero_le _)
+      cases h : ProgramTokens.range rd mode w pc w ⟨0,0⟩ [] with
+      | invalid | success => simp [observed,effect,windowResult,state,stopPin,status]
+      | code xs =>
+        rw [h] at tree
+        have active : state n rd mode false (stopPin n) = false := by simp [state,stopPin,status]
+        simp [observed,effect,windowResult,active,tree]
+    · rw [if_neg room,if_neg (by omega : ¬w.val≤n-pc.val)]; rfl
+  · rw [if_neg inPc,if_neg (by omega : ¬pc.val+w.val≤n)]; rfl
+
+/-- The decoded tree uses absolute offsets within the backing program. -/
+theorem window_source (wire : Bytes) (d : Directory) (mode : Bool) (table : Layout (size wire.length) m)
+    (start len : Fin 32 → Fin m) (f : Frame m) (pc w : Fin (2^32))
+    (offset : ∀ i, f (start i)=pc.val.testBit i.val) (extent : ∀ i, f (len i)=w.val.testBit i.val)
+    (loaded : table.get f=inputFrame wire.length (source d mode wire) mode) :
+    windowResult wire.length table (source d mode wire) mode pc w (run (windowBody wire.length table start len) f) =
+      if pc.val+w.val≤wire.length then
+        ReleaseControl.scanRange d mode w pc ⟨0,0⟩ ((wire.drop pc.val).take w.val) [] Scanner.frame
+      else .invalid := by
+  rw [windowBody_eq _ _ _ _ _ (source_fits d mode wire) _ _ _ _ offset extent loaded]
+  split
+  · exact ProgramTokens.window_eq _ _ _ _ _ (by assumption)
+  · rfl
 
 def scan (d : Directory) (mode : Bool) (bs : Bytes) :=
   read bs.length (ProgramTokens.source d mode bs) mode
