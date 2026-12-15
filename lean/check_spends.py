@@ -92,9 +92,10 @@ def check_base(cases):
         changed = list(request["witness"])
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
+    runner = ROOT / ".lake" / "build" / "bin" / "regscript_base"
     for mode, args in [("Base", []), ("Nano hash", ["--nano-hash"]),
                        ("Nano frame and hash", ["--nano-frame"]), ("Nano verifier", ["--nano"])]:
-        result = subprocess.run(["lake", "exe", "regscript_base", *args], cwd=ROOT, check=True,
+        result = subprocess.run([runner, *args], cwd=ROOT, check=True,
                                 input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
                                 stdout=subprocess.PIPE, text=True)
         for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
@@ -105,6 +106,7 @@ def check_base(cases):
 
 
 def main():
+    subprocess.run(["lake", "build", "regscript_base", "RegScript.ReleaseSpend", "RegScript.SLHSpec"], cwd=ROOT, check=True)
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
     cases = [receipt(name, data) for name, data in
