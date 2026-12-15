@@ -58,11 +58,11 @@ private def readWords (little : Bool) (bytes : Array UInt8) (offset : Nat) : Arr
   cases little <;> simp [readWord, Std.Legacy.Range.size, List.range']
 
 private def compressAll {State : Type} (little : Bool) (input : Bytes)
-    (initial : State) (compress : State → Array UInt32 → State) : State := Id.run do
+    (initial : State) (compress : State → Vector UInt32 16 → State) : State := Id.run do
   let bytes := padded little input
   let mut state := initial
   for i in [0:bytes.size / 64] do
-    state := compress state (words little bytes (64 * i))
+    state := compress state ⟨words little bytes (64 * i), by simp [words]⟩
   return state
 
 private structure Five where
@@ -99,18 +99,23 @@ private def sha1Block (ops : RoundWords) (state : Five) (block : Array UInt32) :
   return ⟨ops.add state.a s.a, ops.add state.b s.b, ops.add state.c s.c, ops.add state.d s.d, ops.add state.e s.e⟩
 
 def sha1With (ops : RoundWords) (input : Bytes) : Bytes :=
-  outputFive false (compressAll false input initialFive (sha1Block ops))
+  outputFive false (compressAll false input initialFive (fun s w => sha1Block ops s w.toArray))
 
 def sha1 := sha1With nativeWords
 
 @[macro_inline] def blockWords (ops : RoundWords) : Sha256Core.Ops UInt32 :=
   ⟨id, ops.add, ops.xor, ops.choose, ops.majority, rotR, (· >>> ·)⟩
 
-@[macro_inline] def sha256With (ops : RoundWords) (input : Bytes) : Bytes :=
+@[macro_inline] def sha256WithBlock
+    (compress : Sha256Core.State UInt32 → Vector UInt32 16 → Sha256Core.State UInt32)
+    (input : Bytes) : Bytes :=
   let initial := ⟨0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
     0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19⟩
-  let s := compressAll false input initial (Sha256Core.block (blockWords ops))
+  let s := compressAll false input initial compress
   [s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].flatMap (fun v => serialize false v.toNat 4)
+
+@[macro_inline] def sha256With (ops : RoundWords) : Bytes → Bytes :=
+  sha256WithBlock (fun s w => Sha256Core.block (blockWords ops) s w.toArray)
 
 def sha256 := sha256With nativeWords
 
@@ -173,12 +178,12 @@ private def ripemdBlock (ops : RoundWords) (f : Nat → UInt32 → UInt32 → UI
 
 def ripemd160With (ops : RoundWords) (f : Nat → UInt32 → UInt32 → UInt32 → UInt32)
     (input : Bytes) : Bytes :=
-  outputFive true (compressAll true input initialFive (ripemdBlock ops f))
+  outputFive true (compressAll true input initialFive (fun s w => ripemdBlock ops f s w.toArray))
 
 def ripemd160 := ripemd160With nativeWords ripemdF
 
 @[simp] theorem sha256_length (bs : Bytes) : (sha256 bs).length = 32 := by
-  simp [sha256, sha256With, List.flatMap_cons, serialize]
+  simp [sha256, sha256With, sha256WithBlock, List.flatMap_cons, serialize]
 
 @[simp] theorem sha1_length (bs : Bytes) : (sha1 bs).length = 20 := by
   simp [sha1, sha1With, outputFive, List.flatMap_cons, serialize]
