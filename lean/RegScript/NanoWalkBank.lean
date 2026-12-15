@@ -15,6 +15,32 @@ def removeYoung (head : Layout Width m) : List (Layout Width m) → Body m
   | [] => head.link (Product.constant fun _ => false)
   | next::tail => (copy next head).seq (removeYoung next tail)
 
+/-- Newer rows move first. The last live position is explicitly cleared,
+including the one-element case where the head is also the last row. -/
+def popped (head : Layout Width m) : List (Layout Width m) → Frame m → Frame m
+  | [], f => head.put f (fun _ => false)
+  | next::tail, f => popped next tail (head.put f (next.get f))
+
+theorem removeYoung_eq (head : Layout Width m) (rows : List (Layout Width m)) (f : Frame m)
+    (apart : (head::rows).Pairwise before) :
+    run (removeYoung head rows) f=some (popped head rows f) := by
+  induction rows generalizing head f with
+  | nil => rw [removeYoung,Layout.link_eq,Product.constant_eq];rfl
+  | cons next tail ih =>
+    obtain ⟨off,rest⟩ := List.pairwise_cons.mp apart
+    rw [removeYoung,run,copy,Layout.load_all next head (before_symm _ _ (off next (by simp))),
+      Option.bind_some,ih next _ rest];rfl
+
+def finalRow (head : Layout Width m) : List (Layout Width m) → Layout Width m
+  | [] => head
+  | n::tail => finalRow n tail
+
+theorem vacated (head : Layout Width m) (rows : List (Layout Width m)) (f : Frame m) :
+    (finalRow head rows).get (popped head rows f)=fun _ => false := by
+  induction rows generalizing head f with
+  | nil => exact head.get_put ..
+  | cons next tail ih => exact ih next _
+
 def wordPins (r : Layout Width m) (i : Fin 64) : Fin m :=
   r.pin ⟨11+8*(7-i.val/8)+i.val%8,by have := i.isLt; change _<4171; omega⟩
 
@@ -39,6 +65,18 @@ def move (value dst : Layout Width m) (fee : Nat → Body m) : Plan m :=
   .branch (value.pin live) (.word (rowSize value.pin) 520 fun len =>
     .action ((fee (VM.units len)).seq (copy value dst))) fail
 
+/-- Occupancy is owned by the bank. An inserted register supplies its
+bytes even if its private live pin was clear on entry. -/
+def insert (src head : Layout Width m) (tail : List (Layout Width m)) : Body m :=
+  (OperandFrame.shift src (head::tail)).seq (.literal (head.pin live) true)
+
+theorem insert_eq (src head : Layout Width m) (tail : List (Layout Width m)) (f : Frame m)
+    (apart : (src::head::tail).Pairwise before) :
+    run (insert src head tail) f = some (fun j => if j=head.pin live then true else
+      OperandFrame.shifted src (head::tail) f j) := by
+  change (run (OperandFrame.shift src (head::tail)) f).bind (run (.literal (head.pin live) true))=_
+  rw [OperandFrame.shift_eq src (head::tail) f apart];rfl
+
 def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (count : Nat) (overwrite : Bool) (fee : Nat → Body m) : Plan m :=
   let countOut := state.inside b.count
@@ -48,7 +86,9 @@ def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.
       if capacity=0 ∨ count>capacity ∨ (!overwrite && count=capacity) then fail else
       let used := min (count+1) capacity
       let rows := ((List.finRange cs).take used).map (fun i => state.inside (b.slots i))
-      .action ((fee (VM.units len)).seq ((OperandFrame.shift src rows).seq (setWord countOut used)))
+      match rows with
+      | [] => fail
+      | head::tail => .action ((fee (VM.units len)).seq ((insert src head tail).seq (setWord countOut used)))
     if len=size then room else .branch (state.pin b.variableWidth) room fail
 
 def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
