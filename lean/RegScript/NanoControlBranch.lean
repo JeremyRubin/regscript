@@ -5,10 +5,18 @@ import RegScript.NanoCompactSelect
 namespace RegScript.NanoBase.ControlBranch
 open CandidateProbe
 
+/-- A lowered action and an evaluator on the same physical pins.
+Delay expansion until a caller requests the gate tree. -/
+structure Checked (m : Nat) where
+  body : Unit → Body m
+  evaluate : Frame m → Option (Frame m)
+  correct : ∀ f, run (body ()) f=evaluate f
+
 /-- A bounded word jump omits destinations above its public capacity.
 Bits remain in the live machine frame between physical opcode arms. -/
 inductive Plan (m : Nat) where
   | action (body : Body m)
+  | checked (action : Checked m)
   | seq (a b : Plan m)
   | branch (pin : Fin m) (yes no : Plan m)
   | uleb (pins : UlebSelect.BytePins m) (available cap : Nat) (next : Nat → Nat → Plan m)
@@ -19,6 +27,7 @@ inductive Plan (m : Nat) where
 
 def lower : Plan m → Body m
   | .action b => b
+  | .checked a => a.body ()
   | .seq a b => (lower a).seq (lower b)
   | .branch i a b => .branch i (lower a) (lower b)
   | .uleb pins available cap k => UlebSelect.compile pins (min available 5) (min cap (2^32-1)) true
@@ -44,6 +53,7 @@ private def compactPrefix (p : UlebSelect.BytePins m) (available : Nat) (f : Fra
 
 def eval : Plan m → Frame m → Option (Frame m)
   | .action b, f => run b f
+  | .checked a, f => a.evaluate f
   | .seq a b, f => (eval a f).bind (eval b)
   | .branch i a b, f => if f i then eval a f else eval b f
   | .uleb p avail cap k, f => (UlebSelect.bounded (inputBytes p (min avail 5) f) cap).bind (fun v => eval (k v.1 v.2) f)
@@ -57,6 +67,7 @@ def eval : Plan m → Frame m → Option (Frame m)
 theorem correct (p : Plan m) (f : Frame m) : run (lower p) f = eval p f := by
   induction p generalizing f with
   | action a => rfl
+  | checked a => exact a.correct f
   | seq a b ha hb => simp only [lower,run,ha,eval]; congr 1; funext; apply hb
   | branch i a b ha hb => cases h : f i <;> simp [lower,eval,run,h,ha,hb]
   | uleb p avail cap k ih =>
@@ -91,6 +102,7 @@ theorem correct (p : Plan m) (f : Frame m) : run (lower p) f = eval p f := by
 control path. This also shares the instruction body between iterations. -/
 def evalVector : Plan m → Vector Bool m → Option (Vector Bool m)
   | .action b, f => runVector b f
+  | .checked a, f => (a.evaluate (readVector f)).map Vector.ofFn
   | .seq a b, f => (evalVector a f).bind (evalVector b)
   | .branch i a b, f => if f[i] then evalVector a f else evalVector b f
   | .uleb p avail cap k, f =>
@@ -106,6 +118,11 @@ theorem evalVector_eq (p : Plan m) (f : Vector Bool m) :
     (evalVector p f).map readVector = eval p (readVector f) := by
   induction p generalizing f with
   | action b => exact runVector_eq b f
+  | checked a =>
+    simp only [eval,evalVector]
+    cases a.evaluate (readVector f) with
+    | none => rfl
+    | some g => exact congrArg some (funext fun i => by simp [readVector])
   | seq a b ha hb =>
     rw [eval,evalVector,←ha]
     cases evalVector a f with
