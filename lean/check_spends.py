@@ -1,4 +1,4 @@
-"""Check host facts for the current published raw Register Script spends in Lean.
+"""Check host facts for the current published Register Script spends in Lean.
 
 Run python3 check_spends.py in the lean directory after lake build.
 """
@@ -18,6 +18,10 @@ from policy_samples import samples as policy_samples
 from signature_samples import samples as signature_samples
 from wct_samples import samples as wct_samples
 from inline_repeat import read_compact_size
+from p2mr_transport import encode_program, parse
+from register_vm import transaction_reservation, TICKS_PER_CU
+from script_vm import witness_size
+from tempfile import TemporaryDirectory
 
 
 def receipt(name, sample):
@@ -65,10 +69,29 @@ def main():
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
+    # The VM charges the decoded program. The default CU contribution uses
+    # the actual serialized witness, even when a small program grows in 4h.
+    encoded_cases = []
+    with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
+        parser = parse.build_parser(tmp)
+        for case in cases:
+            if case["name"] not in {"signed-key-hash", "routine-two-signatures", "fips-funded"}:
+                continue
+            stream, original, *tail = map(bytes, case["witness"])
+            item = encode_program(original, parser)
+            witness = [stream, item, *tail]
+            physical = witness_size(witness)
+            ticks = TICKS_PER_CU * transaction_reservation([(physical, original)])
+            if ticks < case["spent"]:
+                raise ValueError(f'{case["name"]}: encoded spend exceeds its reservation')
+            encoded_cases.append({**case, "witness": list(map(list, witness)),
+                                  "witnessBytes": physical, "remaining": ticks - case["spent"]})
+    raw = len(cases)
+    cases.extend(encoded_cases)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean authenticated {len(cases)} raw spends and matched their digests, witness sizes and compute reservations.")
+    print(f"Lean authenticated {raw} raw and {len(encoded_cases)} 4h spends and matched their digests, witness sizes and compute reservations.")
 
 
 if __name__ == "__main__":

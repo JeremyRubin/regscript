@@ -3,7 +3,7 @@ import RegScript.ReleaseHost
 import RegScript.SLHSpec
 import RegScript.Schnorr
 
-/-! Read the raw one-input spends emitted by check_spends.py. -/
+/-! Read the raw and 4h one-input spends emitted by check_spends.py. -/
 open Lean RegScript RegScript.Host
 
 private def unsignedField (bound : Nat) (j : Json) : Except String Nat := do
