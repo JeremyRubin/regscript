@@ -1,11 +1,10 @@
 import RegScript.NanoBankInitialization
 import RegScript.ReleaseInterpreter
-import RegScript.NanoValueTest
 import RegScript.NanoLayout
-import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
 import RegScript.NanoRecordTape
+import RegScript.NanoTokenWalk
 
 namespace RegScript.NanoBase.Control
 
@@ -27,84 +26,55 @@ private theorem routine_eq (d : ReleaseControl.Directory) : routine d = routineU
   simp only [routine, routineUsing, scan_eq, Layout.peaks_eq]
   cases ReleaseControl.scan d true body Scanner.frame <;> rfl
 
-private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
-    (offset : Nat) (s : σ) : Atom → Option σ
-  | .ordinary hdr args => e.ordinary ords offset hdr args s
-  | .bank dst kind id age => e.bank ords dst kind id age s
-  | .call id => call ords ifs id s
-  | .batch batch => Batch.execute {
-      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
-      call := fun id ord => call (ord :: ords) ifs id } batch s
+private theorem range_scanned (d : Directory) (mode : Bool) (wire : Bytes) (xs : List Instr)
+    (ok : scan d mode wire=.code xs) :
+    ProgramTokens.range (ProgramTokens.source d mode wire) mode wire.length 0 wire.length ⟨0,0⟩ [] = .code xs := by
+  simpa only [scan,RecordTape.scan_packed,ProgramTokens.scan] using ok
 
-private theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ)
-    (a : Atom) : atom e call ords ifs off s a = runAtom e call ords ifs off s a := by
-  cases a <;> first | rfl | apply Batch.execute_eq
+private def executeBytes (e : Effects σ) (call : Invoke σ) (d : Directory) (mode : Bool) (wire : Bytes)
+    (ords : List Nat) (ifs : Nat) (s : σ) := TokenWalk.execute (ProgramTokens.source d mode wire)
+      e call wire.length 0 wire.length ⟨0,0⟩ ords ifs s
 
-mutual
-  def step (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
-      (s : σ) (i : Instr) : Option σ := do
-    let s := e.dispatch (← e.debit 1 s)
-    match i with
-    | .atom offset a => atom e call ords ifs offset s a
-    | .branch cond yes no =>
-      let (value, s) ← e.source ords cond s
-      let chosen ← ValueTest.choose value
-      if chosen then walk e call ords (add ifs 1) s yes else walk e call ords (add ifs 1) s no
-    | .loop last size body =>
-      guard (lt 0 size)
-      let s ← e.debit ((add size 7) / 8) s
-      (List.range (add last.toNat 1)).foldlM
-        (fun state ord => walk e call (ord::ords) ifs state body) s
-  def walk (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) :
-      σ → List Instr → Option σ
-    | s, [] => some s
-    | s, i::is => do walk e call ords ifs (← step e call ords ifs s i) is
-end
+private theorem executeBytes_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (mode : Bool) (wire : Bytes)
+    (code : List Instr) (ok : scan d mode wire=.code code) (ords : List Nat) (ifs : Nat) (s : σ) :
+    executeBytes e call d mode wire ords ifs s = execList e call ords ifs s code :=
+  TokenWalk.execute_eq _ mode e call _ _ _ _ code (range_scanned _ _ _ _ ok) ords ifs s
 
-def invokeRoutine (e : Effects σ) (defs : List Routine) (ords : List Nat)
-    (ifs id : Nat) (s : σ) : Option σ := do
-  let r ← defs[id]?
-  guard (!lt RoutineDepth.repeatLimit (add r.peak.loops ords.length) &&
-         !lt RoutineDepth.conditionalLimit (add r.peak.branches ifs))
-  walk e (fun _ _ _ _ => none) ords ifs s r.code
+private def invokeBytes (e : Effects σ) (d : Directory) (defs : List Routine) (ords : List Nat) (ifs id : Nat)
+    (s : σ) : Option σ := do
+  let defn ← defs[id]?
+  guard (defn.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧ defn.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
+  let wire ← d.routines[id]?
+  executeBytes e (fun _ _ _ _ => none) d true wire ords ifs s
 
-private theorem choose {α : Type} (v : Bytes) (yes no : Option α) :
-    (do let chosen ← ValueTest.choose v; if chosen then yes else no) =
-    (match v with | [] => no | [1] => yes | _ => none) := by
-  rw [ValueTest.choose_eq]
-  cases v with
-  | nil => rfl
-  | cons a as =>
-    cases as with
-    | nil => by_cases one : a = 1 <;> simp [ValueTest.canonical,one]
-    | cons b bs => by_cases one : a = 1 <;> simp [ValueTest.canonical,one]
+private theorem mapped (d : Directory) (xs : List Bytes) (rs : List Routine)
+    (ok : xs.mapM (routine d)=some rs) (id : Nat) :
+    (xs[id]?).bind (routine d) = rs[id]? := by
+  induction xs generalizing rs id with
+  | nil => cases ok; simp
+  | cons x xs ih =>
+    simp only [List.mapM_cons,bind,Option.bind_eq_some_iff] at ok
+    rcases ok with ⟨r,head,tail,done,eqn⟩
+    cases eqn
+    cases id with
+    | zero => simpa using head
+    | succ id => simpa using ih tail done id
 
-mutual
-  theorem step_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
-      (s : σ) (i : Instr) : step e call ords ifs s i = execInstr e call ords ifs s i := by
-    cases i with
-    | atom off op => simp only [step, execInstr, atom_eq]
-    | branch cond yes no =>
-      simp only [step, execInstr, add_eq, walk_eq _ _ _ _ _ yes, walk_eq _ _ _ _ _ no]
-      congr 1
-      funext charged
-      congr 1
-      funext pair
-      obtain ⟨v,s⟩ := pair
-      exact choose v _ _
-    | loop last size body =>
-      simp [step, execInstr, walk_eq _ _ _ _ _ body]
-  theorem walk_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
-      (s : σ) (code : List Instr) : walk e call ords ifs s code = execList e call ords ifs s code := by
-    cases code with
-    | nil => rfl
-    | cons i is => simp only [walk, execList, step_eq _ _ _ _ _ i, walk_eq _ _ _ _ _ is]
-end
-
-theorem invoke_eq (e : Effects σ) (defs : List Routine) :
-    invokeRoutine e defs = invoke e defs := by
+private theorem invokeBytes_eq (e : Effects σ) (d : Directory) (defs : List Routine)
+    (parsed : d.routines.mapM (routine d)=some defs) : invokeBytes e d defs = invoke e defs := by
   funext ords ifs id s
-  simp [invokeRoutine, invoke, walk_eq]
+  cases found : defs[id]? with
+  | none => simp [invokeBytes,invoke,found]
+  | some r =>
+    have match_ := (mapped d d.routines defs parsed id).trans found
+    rcases Option.bind_eq_some_iff.mp match_ with ⟨wire,raw,known⟩
+    unfold routine at known
+    cases framed : scan d true wire with
+    | invalid | success => simp [framed] at known
+    | code code =>
+      simp [framed] at known
+      subst r
+      simp [invokeBytes,invoke,found,raw,executeBytes_eq _ _ _ _ _ _ framed]
 
 open ReleaseMachine
 
@@ -120,7 +90,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
   | .code main =>
     let siteAt := Layout.siteAt main
     let e := services {host with mainSize := d.main.length, siteAt}
-    let result ← walk e (invokeRoutine e defs) [] 0 start main
+    let result ← executeBytes e (invokeBytes e d defs) d false d.main [] 0 start
     guard result.stream.isEmpty
     return result
 
@@ -128,16 +98,22 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
     runWithEffects services = ReleaseInterpreter.runWithEffects services Scanner.frame := by
   funext host program stream remaining
   unfold runWithEffects ReleaseInterpreter.runWithEffects
-  simp [Directory.parse_eq, scan_eq, routine_eq, walk_eq, invoke_eq, BankArena.fresh_eq]
-  apply congrArg _
+  simp only [Directory.parse_eq,BankArena.fresh_eq]
+  congr 1
   funext pair
-  obtain ⟨d,cost⟩ := pair
-  cases ReleaseControl.scan d false d.main Scanner.frame with
-  | invalid | success => rfl
-  | code main =>
-    have sites : Layout.siteAt main = fun ords pc =>
-        (VM.ExecFrame.mk (layoutCode main) d.main.length ords).siteAt pc :=
-      funext fun _ => funext fun _ => Layout.siteAt_eq _ _ _ _
-    simp only [sites]
+  rcases pair with ⟨d,cost⟩
+  simp only [lt_eq,sub_eq]
+  rw [← routine_eq]
+  cases parsed : d.routines.mapM (routine d) with
+  | none => simp
+  | some defs =>
+    cases framed : scan d false d.main with
+    | invalid | success => simp [← scan_eq,framed]
+    | code main =>
+      have sites : Layout.siteAt main = fun ords pc =>
+          (VM.ExecFrame.mk (layoutCode main) d.main.length ords).siteAt pc :=
+        funext fun _ => funext fun _ => Layout.siteAt_eq _ _ _ _
+      simp [← scan_eq,framed,sites,executeBytes_eq _ _ _ _ _ _ framed,
+        invokeBytes_eq _ _ _ parsed]
 
 end RegScript.NanoBase.Control
