@@ -24,14 +24,14 @@ class Fixture:
     # Physical size of the program item, including its transport byte if encoded.
     item_bytes: int
 
-    def weight(self):
+    def witness_size(self):
         sizes = [len(self.stream), self.item_bytes, len(self.tx.control_block)]
         if self.tx.context.annex is not None:
             sizes.append(len(self.tx.context.annex))
-        if self.tx.context.annex is not None:
-            sizes.append(len(self.tx.context.annex))
-        witness_bytes = len(compact_size(len(sizes))) + sum(len(compact_size(n)) + n for n in sizes)
-        return 4 * len(self.tx.serialize()) + 2 + witness_bytes
+        return len(compact_size(len(sizes))) + sum(len(compact_size(n)) + n for n in sizes)
+
+    def weight(self):
+        return 4 * len(self.tx.serialize()) + 2 + self.witness_size()
 
 
 def fips_fixture():
