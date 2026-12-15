@@ -29,16 +29,18 @@ private theorem groups (a : Frame n) (b : Frame m) (d : Layout w m) (r t u : Lay
         (fun i => (l i).read a)) (fun i => (p i).read a)) (fun i => (c i).read a))) := by
   rw [run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,run,gather_eq,Option.bind_some,gather_eq]
 
-private theorem joined (first : Body n) (bridge : Body (n+m)) (last : Body m)
+private theorem joined (first : Body n) (valid : Fin n) (bridge : Body (n+m)) (last : Body m)
     (seed : Frame n → Frame m → Frame m)
     (wire : ∀ a b, run bridge (Product.pack a b) = some (Product.pack a (seed a b)))
     (a : Frame n) (b : Frame m) :
-    run (.seq ((Product.left n m).link first) (.seq bridge ((Product.right n m).link last))) (Product.pack a b) =
-      (run first a).bind (fun x => (run last (seed x b)).map (Product.pack x)) := by
+    run (.seq ((Product.left n m).link first) (.branch ((Product.left n m).pin valid) (.seq bridge ((Product.right n m).link last)) .reject)) (Product.pack a b) =
+      (run first a).bind (fun x => if x valid then (run last (seed x b)).map (Product.pack x) else none) := by
   rw [run,Product.run_left]
   cases result : run first a with
   | none => rfl
-  | some x => simp only [Option.map_some,Option.bind_some,run,wire,Product.run_right]
+  | some x =>
+    simp only [Option.map_some,Option.bind_some,run,Product.pack_left]
+    cases x valid <;> simp only [Bool.false_eq_true,if_false,if_true,wire,Option.bind_some,Product.run_right]
 
 private def byteLane (s : PresentedFrame.Shape) (i : Fin (8*capacity s)) : Source (PresentedFrame.size s) :=
   .pin (PresentedFrame.programBytePin s ⟨i.val/8,by
@@ -76,12 +78,22 @@ private theorem copy_eq (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.si
 The external input contains only the original witness and spent script. -/
 def body (s : PresentedFrame.Shape) : Body (size s) :=
   .seq ((source s).link (PresentedFrame.body s))
-    (.seq (copyInputs s) ((directory s).link (DirectoryMachine.body (capacity s))))
+    (.branch ((source s).pin (PresentedFrame.headerPin s 36))
+      (.seq (copyInputs s) ((directory s).link (DirectoryMachine.body (capacity s)))) .reject)
 
 theorem body_eq (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s)) (b : Frame (DirectoryMachine.size (capacity s))) :
     run (body s) (Product.pack a b) = (run (PresentedFrame.body s) a).bind (fun auth =>
-      (run (DirectoryMachine.body (capacity s)) (seeded s auth b)).map (Product.pack auth)) :=
-  joined (PresentedFrame.body s) (copyInputs s) (DirectoryMachine.body (capacity s))
+      if auth (PresentedFrame.headerPin s 36) then
+        (run (DirectoryMachine.body (capacity s)) (seeded s auth b)).map (Product.pack auth) else none) :=
+  joined (PresentedFrame.body s) (PresentedFrame.headerPin s 36) (copyInputs s) (DirectoryMachine.body (capacity s))
     (seeded s) (copy_eq s) a b
+
+theorem invalid_header (s : PresentedFrame.Shape) (a : Frame (PresentedFrame.size s))
+    (b : Frame (DirectoryMachine.size (capacity s))) (g : Frame (PresentedFrame.size s))
+    (ran : run (PresentedFrame.body s) a = some g) (bad : PresentedFrame.observe s g = none) :
+    run (body s) (Product.pack a b) = none := by
+  have validity := PresentedFrame.header_valid s g
+  rw [bad] at validity
+  rw [body_eq,ran,Option.bind_some,←validity]; rfl
 
 end RegScript.NanoBase.PresentedDirectory

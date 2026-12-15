@@ -98,4 +98,21 @@ theorem metadata (s : Shape) (f : Frame (size s)) :
   rw [hdr,pos]
   rfl
 
+/-- A fused consumer must test this bit before using any header fields.
+The original envelope observer rejects exactly when it is false. -/
+theorem header_valid (s : Shape) (f : Frame (size s)) :
+    (observe s f).isSome = f (headerPin s 36) := by
+  have data := metadata s f
+  let candidate := (Product.left (CandidateHeader.size s.candidate) (rows s*8)).get f
+  let fields_ := HeaderPorts.observe (CandidateHeader.out s.candidate) candidate
+  change _ = fields_ at data
+  have has : (observe s f).isSome = fields_.isSome := by
+    unfold observe CandidateHeader.observe
+    change (((fields_.bind _).bind _).isSome) = _
+    cases fields_ with | none => rfl | some pair => obtain ⟨h,p⟩ := pair; rfl
+  rw [has,←data,Option.isSome_map,HeaderFacts.decode]
+  rw [show (bits (fun i => f (headerPin s i))).getLsbD 36 = f (headerPin s 36) from
+    bits_at (fun i => f (headerPin s i)) ⟨36,by decide⟩]
+  cases f (headerPin s 36) <;> rfl
+
 end RegScript.NanoBase.PresentedFrame
