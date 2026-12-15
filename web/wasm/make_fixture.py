@@ -20,7 +20,7 @@ from delegation_fixture import export as delegation_vector
 GROUPS = [
     ("Getting started", [
         ("register-script", [
-            ("signed-key-hash", "Signed key-hash proof", "Inspect the hash commitment and signature check for a 96-byte key and signature stream."),
+            ("signed-key-hash", "Signed key hash", "Check a 20-byte SHA-256 key commitment and a Schnorr signature in a 96-byte stream."),
             ("routine-two-signatures", "Two signatures, one routine", "Step through the same routine twice as it checks signatures for two different public keys."),
             ("signed-key-hash-depth-zero", "Single-leaf signed key hash", "Verify the same spending rule with a one-byte control block and a signature for the single-leaf output."),
         ]),

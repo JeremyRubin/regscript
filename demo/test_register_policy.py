@@ -114,7 +114,7 @@ class RegisterPolicyTest(unittest.TestCase):
         signer = bip340.pubkey_gen(secret)
         preimage = bytes(range(32))
         code = recovery_program(key, signer, preimage, mode)
-        self.assertEqual(len(code), 192)
+        self.assertEqual(len(code), 193)
         ctx, control = signing_context(code, None, lock_time=0)
 
         def with_sequence(number):
@@ -135,8 +135,8 @@ class RegisterPolicyTest(unittest.TestCase):
         sig = bip340.schnorr_sign(mature.digest(code, 0xffffffff), secret, bytes(32))
 
         # The WOTS branch reads no recovery fields and imposes no delay.
-        self.assertEqual(spend(early, argument(b"\x01") + proof), 681)
-        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 358)
+        self.assertEqual(spend(early, argument(b"\x01") + proof), 682)
+        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 359)
         with self.assertRaisesRegex(ScriptFailure, "timelock"):
             spend(early, argument(b"") + preimage + signer + early_sig)
         with self.assertRaises(ScriptFailure):

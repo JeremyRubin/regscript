@@ -983,8 +983,8 @@ without an annex. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md) ·
 | `TIMELOCK ABS_HEIGHT 1` and SLH-DSA-SHA2-128s | 200 | 8,223 |
 | `TIMELOCK ABS_TIME 1700000000` and SLH-DSA-SHA2-128s | 207 | 8,230 |
 | `TIMELOCK ABS_HEIGHT 1`, WOTS and exactly two of three Schnorr cosignatures | 246 | 864 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 192 | 681 (WOTS), 358 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS 2` and a SHA-256 hashlock | 193 | 682 (WOTS), 359 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 2` and a SHA-256 hashlock | 193 | 682 (WOTS), 359 (recovery) |
 
 Starting main with `b0 11 11` adds `TIMELOCK ABS_HEIGHT 1`.
 The first `11` selects the absolute height mode and the second selects
@@ -1013,7 +1013,8 @@ the Schnorr branch, `b0 12 12` requires two
 blocks, with `nSequence = 0x00000002` in the signed spend. `b0 1d 12`
 requires two 512-second intervals (1,024 seconds), with
 `nSequence = 0x00400002`. Each recovery branch also checks the SHA-256
-digest of a 32-byte preimage and the HASH160 of the supplied x-only key.
+digest of a 32-byte preimage and the first 20 bytes of SHA-256 of the
+supplied x-only key.
 It reads the 64-byte signature directly and enforces `BIP340SCHNORR`
 on secp256k1 over the `SIGHASH DEFAULT` digest.
 [Signed policy tests](demo/test_register_policy.py)
