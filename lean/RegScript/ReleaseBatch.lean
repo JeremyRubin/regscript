@@ -20,7 +20,7 @@ def u32 (bs : Bytes) : Option (Nat × Bytes) :=
 private def take (n : Nat) (bs : Bytes) : Option (Bytes × Bytes) :=
   if n ≤ bs.length then some (bs.take n, bs.drop n) else none
 
-private theorem digits_suffix {fuel : Nat} {wire rest : Bytes} {v : Nat}
+theorem digits_suffix {fuel : Nat} {wire rest : Bytes} {v : Nat}
     (ok : readDigits fuel wire = some (v, rest)) : rest <:+ wire := by
   induction fuel generalizing wire rest v with
   | zero => contradiction
