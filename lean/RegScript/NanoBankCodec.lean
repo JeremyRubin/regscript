@@ -14,7 +14,7 @@ private theorem readRange (v n start : Nat) :
     rw [ih, Nat.mod_pow_succ, Nat.pow_succ, Nat.toNat_testBit, Nat.add_mul]
     ac_rfl
 
-private def field (v : Fin (bits b) → Bool) (start width : Nat) :=
+def field (v : Fin (bits b) → Bool) (start width : Nat) :=
   (List.range width).reverse.foldl (fun p i => 2*p +
     (if h : start+i < bits b then v ⟨start+i,h⟩ else false).toNat) 0
 
@@ -64,6 +64,21 @@ theorem age_initial (c b : Nat) (xs : List Bytes) (v : Bytes) (idx : UInt64) :
   have spec := readRange idx.toNat 64 0
   rw [←same, List.foldl_map] at spec
   simpa [ageValue, initial, Compile.view_pack, inp, age, Nat.mod_eq_of_lt idx.toNat_lt] using spec
+
+theorem input_initial (c b : Nat) (xs : List Bytes) (v : Bytes) (idx : UInt64) :
+    Compile.view (initial c b v xs idx) (inp c) = encodeValue b v := by
+  funext j; simp [initial, Compile.view_pack]
+
+theorem length_field (f : Frame (rows c * bits b)) :
+    lengthValue f (List.finRange 10).reverse 0 = field (Compile.view f (inp c)) 1 10 := by
+  have same : (List.finRange 10).reverse.map Fin.val = (List.range 10).reverse := by decide +kernel
+  rw [field, ←same, List.foldl_map]
+  generalize (List.finRange 10).reverse = is
+  generalize (0 : Nat) = n
+  induction is generalizing n with
+  | nil => rfl
+  | cons i is ih =>
+    simp [lengthValue, lenBit, show 1+i.val < bits b by unfold bits; omega, ih]
 
 theorem readSlot (c b : Nat) (xs : List Bytes) (v : Bytes) (idx : UInt64) (r : Fin c) :
     Compile.view (initial c b v xs idx) (slot r) =

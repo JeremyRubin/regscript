@@ -1,4 +1,4 @@
-import RegScript.NanoBankCodec
+import RegScript.NanoBankTransitions
 import RegScript.NanoRounds
 import RegScript.NanoWire
 import RegScript.NanoPacking
@@ -32,8 +32,8 @@ theorem putBank_eq : putBank = ReleaseMachine.setBank := by
 
 specialize_service count from ReleaseMachine.bankCount using getBank_eq
 specialize_service peekService from ReleaseMachine.peek using BankProgram.peek_eq, getBank_eq
-specialize_service pushService from ReleaseMachine.push using push_eq, getBank_eq, putBank_eq
-specialize_service popService from ReleaseMachine.pop using pop_eq, getBank_eq, putBank_eq
+specialize_service pushService from ReleaseMachine.push using BankProgram.push_eq, getBank_eq, putBank_eq
+specialize_service popService from ReleaseMachine.pop using BankProgram.pop_eq, getBank_eq, putBank_eq
 specialize_service readBank from ReleaseMachine.readBank using peekService_eq, Registers.debit_eq
 specialize_service source from ReleaseMachine.source using readBank_eq, getBank_eq, Registers.readState_eq
 def write (dst : Nat) (v : Bytes) : Op Unit := do
