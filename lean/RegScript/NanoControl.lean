@@ -1,6 +1,6 @@
 import RegScript.NanoBankInitialization
 import RegScript.ReleaseInterpreter
-import RegScript.NanoBytes
+import RegScript.NanoValueTest
 import RegScript.NanoLayout
 import RegScript.NanoBatch
 import RegScript.NanoArithmetic
@@ -48,9 +48,8 @@ mutual
     | .atom offset a => atom e call ords ifs offset s a
     | .branch cond yes no =>
       let (value, s) ← e.source ords cond s
-      if bytesEq value [] then walk e call ords (add ifs 1) s no
-      else if bytesEq value [1] then walk e call ords (add ifs 1) s yes
-      else none
+      let chosen ← ValueTest.choose value
+      if chosen then walk e call ords (add ifs 1) s yes else walk e call ords (add ifs 1) s no
     | .loop last size body =>
       guard (lt 0 size)
       let s ← e.debit ((add size 7) / 8) s
@@ -70,14 +69,15 @@ def invokeRoutine (e : Effects σ) (defs : List Routine) (ords : List Nat)
   walk e (fun _ _ _ _ => none) ords ifs s r.code
 
 private theorem choose {α : Type} (v : Bytes) (yes no : Option α) :
-    (if bytesEq v [] then no else if bytesEq v [1] then yes else none) =
+    (do let chosen ← ValueTest.choose v; if chosen then yes else no) =
     (match v with | [] => no | [1] => yes | _ => none) := by
+  rw [ValueTest.choose_eq]
   cases v with
-  | nil => simp [bytesEq_eq]
+  | nil => rfl
   | cons a as =>
     cases as with
-    | nil => by_cases one : a = 1 <;> simp [bytesEq_eq, one]
-    | cons b bs => by_cases one : a = 1 <;> simp [bytesEq_eq, one]
+    | nil => by_cases one : a = 1 <;> simp [ValueTest.canonical,one]
+    | cons b bs => by_cases one : a = 1 <;> simp [ValueTest.canonical,one]
 
 mutual
   theorem step_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
