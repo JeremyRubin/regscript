@@ -29,7 +29,7 @@ theorem field_preserves (r q : Row) (s t : Registers cap) (ok : fieldStep r s=so
   obtain ⟨⟨_,_⟩,_,rfl⟩ := Option.map_eq_some_iff.mp ok
   simp [setNat,DirectoryFile.State.set,row,pos]
 
-private theorem place_facts (used c k : Nat) (b : ReleaseDirectory.Bank) (ok : ReleaseDirectory.place used c k=some b) :
+theorem place_facts (used c k : Nat) (b : ReleaseDirectory.Bank) (ok : ReleaseDirectory.place used c k=some b) :
     b.offset=used ∧ b.capacity=k ∧ b.width≤520 ∧ b.stride≤522 ∧ used+k*b.stride≤520000 := by
   unfold ReleaseDirectory.place at ok
   by_cases legal : 0<c ∧ c≤1040 ∧ 0<k

@@ -34,6 +34,17 @@ def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells
   let free : before scratch store := before_symm _ _ (outside_embedding ext local_ store (before_symm _ _ (PresentedWalk.extension_store s 64 cells w)))
   FreshBank.start (descriptors s) cells src store scratch away free (PresentedWalk.scanned_store s 64 cells w)
 
+theorem fresh_eq (s : PresentedFrame.Shape) (cells extra : Nat) (f : Frame (Machine s cells extra)) :
+    let sc := PresentedWalk.scanned s 64 cells (workspace extra)
+    let st := PresentedWalk.store s 64 cells (workspace extra)
+    let machine := StoreFrame.store 64 cells
+    ∃ g, run (fresh s cells extra) f=some g ∧ sc.get g=sc.get f ∧
+      (∀ i, CandidateProbe.bits ((StoreFrame.bankConfig i cells).get (st.get g))=FreshBank.expected (descriptors s) i (sc.get f)) ∧
+      (∀ i, (machine.register i).get (st.get g)=BankProgram.encodeValue 520 []) ∧
+      (∀ id j, let slot := (machine.bank id).slots j
+        slot.get (st.get g)=slot.get (st.get f)) := by
+  exact FreshBank.start_eq _ _ _ _ _ _ _ _ _
+
 private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
   if h : pc<s.stream then (PresentedScan.authenticated s).pin (PresentedFrame.streamPin s ⟨pc,h⟩ i)
   else (PresentedScan.receipt s).pin 64
@@ -55,7 +66,7 @@ def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (Pr
   ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
 
-private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
+def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
   let w := workspace extra
   let arithmetic := numbers s cells extra
   let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
