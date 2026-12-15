@@ -7,14 +7,15 @@ import unittest
 
 from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
-from fixtures import load_vector
-from p2mr_transport import encode_program, parse
+from fixtures import VECTOR_DIR, load_vector
+from inline_repeat import read_compact_size
+from p2mr_transport import FOUR_H, encode_program, parse, wire
 from register_deque import deque_program
 from register_fips205 import emit
 from register_stream import witness_stream
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, policy_const, policy_op
-from script_vm import ScriptFailure, witness_size
+from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
 def spending_input(code, *, index=0, stream=b"", item=None):
@@ -44,6 +45,36 @@ class TransactionValidationTests(unittest.TestCase):
                 changed = bytes([stream[0] ^ 1]) + stream[1:]
                 with self.assertRaises(ScriptFailure):
                     verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
+
+    def test_funded_finney_four_h_transaction(self):
+        raw = (VECTOR_DIR / "finney_4h.tx").read_bytes()
+        # The fixture spends one native input (empty scriptSig) back to its P2MR key.
+        input_bytes = 36 + 1 + 4
+        output_script_length = 6 + 1 + input_bytes + 1 + 8
+        size, pos = read_compact_size(raw, output_script_length, len(raw))
+        payment = raw[pos:pos + size]
+        count, pos = read_compact_size(raw, pos + size, len(raw))
+        self.assertEqual(count, 3)
+        witness = []
+        for _ in range(count):
+            size, pos = read_compact_size(raw, pos, len(raw))
+            witness.append(raw[pos:pos + size])
+            pos += size
+        proof, item, control = witness
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (FOUR_H, 2489, 46470))
+        code = wire.decode(item[1:])
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
+                                   sibling_hash=control[1:], output_scriptpubkey=payment)
+        self.assertEqual(tx.context.input_scriptpubkey, payment)
+        self.assertEqual(tx.serialize(serialize_witness(witness)), raw)
+
+        entry = RegisterInput(tx.context, tuple(witness))
+        left, (receipt,) = verify_register_transaction((entry,), 62000)
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 244706, 3294))
+        changed = bytearray(proof)
+        changed[95] ^= 1  # Low byte of the signature scalar.
+        with self.assertRaisesRegex(ScriptFailure, "register equality failed"):
+            verify_register_transaction((replace(entry, witness=(bytes(changed), item, control)),), 62000)
 
     def test_sibling_pays_and_unused_ticks_stay_in_transaction(self):
         zero = spending_input(deque_program([], b"", contribution=0))
