@@ -136,6 +136,52 @@ template<size_t N> constexpr auto bases(const std::array<unsigned, N>& widths, u
 constexpr auto LENGTH_BASE = bases(LENGTH_BITS, 3);
 constexpr auto DIST_BASE = bases(DIST_BITS, 1);
 
+bool read_tables(Bits& bits, Code& literals, Code& distances)
+{
+    constexpr unsigned order[] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
+    uint8_t header[19]{};
+    const unsigned entries = 4 + bits.get(4);
+    for (unsigned i = 0; i < entries; ++i) header[order[i]] = bits.get(3);
+    Code meta;
+    if (!bits.valid || !meta.build(header, 19)) return false;
+    std::array<uint8_t, LITERALS + DISTANCES> widths;
+    size_t at = 0;
+    while (at < widths.size()) {
+        const unsigned s = meta.read(bits);
+        if (!bits.valid) return false;
+        if (s < 16) {
+            widths[at++] = uint8_t(s);
+        } else {
+            if (s == 16 && !at) return false;
+            const unsigned length = (s == 18 ? 11 : 3) + bits.get(s == 16 ? 2 : s == 17 ? 3 : 7);
+            if (length > widths.size() - at || !bits.valid) return false;
+            const uint8_t width = s == 16 ? widths[at - 1] : 0;
+            std::fill_n(widths.begin() + at, length, width);
+            at += length;
+        }
+    }
+    return literals.build(widths.data(), LITERALS) &&
+           distances.build(widths.data() + LITERALS, DISTANCES);
+}
+
+struct Token {
+    unsigned length; // Zero for a literal.
+    unsigned value;  // A literal byte or a newly encoded distance.
+    unsigned kind;   // Zero for a new distance, 1..3 for the recent list.
+};
+
+Token read_token(Bits& bits, const Code& literals, const Code& distances)
+{
+    const unsigned symbol = literals.read(bits);
+    if (symbol < 256) return {0, symbol, 0};
+    const unsigned kind = (symbol - 256) / LENGTH_BITS.size();
+    const unsigned slot = (symbol - 256) % LENGTH_BITS.size();
+    const unsigned length = LENGTH_BASE[slot] + bits.get(LENGTH_BITS[slot]);
+    if (kind) return {length, 0, kind};
+    const unsigned ds = distances.read(bits);
+    return {length, DIST_BASE[ds] + bits.get(DIST_BITS[ds]), 0};
+}
+
 // Both memcpy ranges are disjoint. Double the initialized prefix after
 // seeding it from the bytes preceding this match.
 void copy_match(uint8_t* output, size_t pos, unsigned length, unsigned distance)
@@ -171,56 +217,26 @@ bool p2mr_4h_decode(const uint8_t* item, size_t item_size, size_t physical_size,
         (size && !output)) return false;
     Bits bits(item + 1, item_size - 1);
     bits.skip(22);
-    constexpr unsigned order[] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
-    uint8_t header[19]{};
-    const unsigned entries = 4 + bits.get(4);
-    for (unsigned i = 0; i < entries; ++i) header[order[i]] = bits.get(3);
-    Code meta, literals, distances;
-    if (!bits.valid || !meta.build(header, 19)) return false;
-    std::array<uint8_t, LITERALS + DISTANCES> widths;
-    size_t at = 0;
-    while (at < widths.size()) {
-        const unsigned s = meta.read(bits);
-        if (!bits.valid) return false;
-        if (s < 16) {
-            widths[at++] = uint8_t(s);
-        } else {
-            if (s == 16 && !at) return false;
-            const unsigned length = (s == 18 ? 11 : 3) + bits.get(s == 16 ? 2 : s == 17 ? 3 : 7);
-            if (length > widths.size() - at || !bits.valid) return false;
-            const uint8_t width = s == 16 ? widths[at - 1] : 0;
-            std::fill_n(widths.begin() + at, length, width);
-            at += length;
-        }
-    }
-    if (!literals.build(widths.data(), LITERALS) ||
-        !distances.build(widths.data() + LITERALS, DISTANCES)) return false;
+    Code literals, distances;
+    if (!read_tables(bits, literals, distances)) return false;
 
     unsigned recent[] = {1, 2, 3};
     size_t pos = 0;
     while (pos < output_len) {
-        const unsigned symbol = literals.read(bits);
+        const Token token = read_token(bits, literals, distances);
         if (!bits.valid) return false;
-        if (symbol < 256) {
-            output[pos++] = uint8_t(symbol);
+        if (!token.length) {
+            output[pos++] = uint8_t(token.value);
             continue;
         }
-        const unsigned kind = (symbol - 256) / LENGTH_BITS.size();
-        const unsigned slot = (symbol - 256) % LENGTH_BITS.size();
-        const unsigned length = LENGTH_BASE[slot] + bits.get(LENGTH_BITS[slot]);
-        unsigned distance;
-        if (kind) {
-            distance = recent[kind - 1];
-        } else {
-            const unsigned ds = distances.read(bits);
-            distance = DIST_BASE[ds] + bits.get(DIST_BITS[ds]);
-        }
-        if (!bits.valid || distance > pos || length > output_len - pos) return false;
+        const unsigned kind = token.kind;
+        const unsigned distance = kind ? recent[kind - 1] : token.value;
+        if (distance > pos || token.length > output_len - pos) return false;
         if (!kind || kind == 3) recent[2] = recent[1];
         if (kind != 1) recent[1] = recent[0];
         recent[0] = distance;
-        copy_match(output, pos, length, distance);
-        pos += length;
+        copy_match(output, pos, token.length, distance);
+        pos += token.length;
     }
     return bits.finished();
 }
