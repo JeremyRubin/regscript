@@ -1,4 +1,6 @@
 import RegScript.NanoCompiledBytes
+import RegScript.NanoCompiledMerkle
+import RegScript.NanoHash
 import RegScript.NanoDirectory
 import RegScript.NanoTx
 import RegScript.NanoFourH
@@ -40,6 +42,25 @@ private theorem script_eq (script path p : Bytes) :
     (Hash.sha256_length _)
   simp [width]
 
+/-- Entry-point denotation runs one raw commitment circuit, specialized
+only on input lengths. Call CompiledMerkle.compute directly to execute
+its numbered gates even in an optimized binary. -/
+def rawCommitment (program path script : Bytes) : Bool :=
+  CompiledMerkle.compute program.toArray.toVector path.toArray.toVector script.toArray.toVector
+
+private theorem rawCommitment_eq (program path script : Bytes) :
+    rawCommitment program path script = CompiledMerkle.committed program path script := by
+  simpa [rawCommitment] using CompiledMerkle.compute_eq
+    program.toArray.toVector path.toArray.toVector script.toArray.toVector
+
+private def packedCommitment (program path script : Bytes) : Bool :=
+  Buffer.commitment script ([0x52,0x20] ++ merkleRoot sha256 path
+    (Host.tagged sha256 "TapLeaf" (0xda :: varBytes program)))
+
+@[csimp] private theorem rawCommitment_packed : rawCommitment = packedCommitment := by
+  funext program path script
+  rw [rawCommitment_eq, packedCommitment, sha256_eq, varBytes_eq, merkleRoot_eq, script_eq, CompiledMerkle.committed]
+
 def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List Bytes) :
     Option Envelope := do
   let physical := witnessSize witness
@@ -49,8 +70,7 @@ def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List B
   let 0xdb :: path := control | none
   guard (path.length % 32 == 0 && !natLt 4096 path.length)
   let tapLeaf (p : Bytes) := Host.tagged sha "TapLeaf" (0xda :: varBytes p)
-  let program ← resolveWith decode (fun p => Buffer.commitment spent.script
-    ([0x52, 0x20] ++ merkleRoot sha path (tapLeaf p))) item physical
+  let program ← resolveWith decode (fun p => rawCommitment p path spent.script) item physical
   let leaf := tapLeaf program
   let (header, _) ← Directory.readHeader (program.map UInt8.toFin)
   return ⟨program, stream, leaf, annex, physical, header.declared⟩
@@ -58,7 +78,7 @@ def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List B
 theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
     authenticate Hash.sha256 spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
   unfold authenticate authenticateUsing
-  simp only [tag_eq, decode_eq, merkleRoot_eq, varBytes_eq, script_eq, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
+  simp only [tag_eq, decode_eq, rawCommitment_eq, CompiledMerkle.committed, varBytes_eq, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
   repeat' split <;> simp_all
 
 def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
