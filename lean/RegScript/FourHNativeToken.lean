@@ -94,4 +94,84 @@ theorem token_eq (lit dist : Code) :
         | zero => rfl
         | succ k => cases k <;> rfl
 
+/-- Native slot lookups always return a base plus a representable extra
+field. This also holds for nine-bit zero-extended lookahead at EOF. -/
+private theorem slot_result (table : Array (Nat × Nat)) (i v : Nat) (c c' : Cursor)
+    (got : slotValue table i c = some (v,c')) :
+    ∃ b w a, table[i]? = some (b,w) ∧ a < 2^w ∧ v = b+a := by
+  simp only [slotValue, bind] at got
+  cases h : table[i]? with
+  | none => simp [h] at got
+  | some bw =>
+    obtain ⟨b,w⟩ := bw
+    simp only [h, Option.bind_some] at got
+    split at got
+    · simp only [Option.some.injEq, Prod.mk.injEq] at got
+      exact ⟨b, w, peek c w, rfl, Nat.mod_lt _ (Nat.two_pow_pos _), got.1.symm⟩
+    · contradiction
+
+/-- These are exactly the conditions which the native token grammar
+establishes before its caller inspects the zero-length literal tag. -/
+def DistanceForm : Distance → Prop
+  | .new d => 0 < d
+  | _ => True
+
+private theorem recent_form {k : Nat} {d : Distance} (h : recentKind k = some d) : DistanceForm d := by
+  unfold recentKind at h
+  split at h <;> simp [DistanceForm] at * <;> subst d <;> trivial
+
+def TokenForm : Token Distance → Prop
+  | .literal _ => True
+  | .copy n d => 3 ≤ n ∧ n ≤ 65538 ∧ DistanceForm d
+
+theorem token_form (literal distance : Read Nat) (c c' : Cursor) (t : Token Distance)
+    (ok : tokenFrom literal distance c = some (t,c')) : TokenForm t := by
+  simp only [tokenFrom, bind, StateT.bind] at ok
+  cases hl : literal c with
+  | none => simp [hl] at ok
+  | some sc =>
+    obtain ⟨s,c1⟩ := sc
+    simp only [hl, Option.bind_some] at ok
+    by_cases isLit : s < 256
+    · simp [isLit, pure, StateT.pure] at ok
+      obtain ⟨rfl,-⟩ := ok
+      trivial
+    · simp only [if_neg isLit, StateT.bind, bind] at ok
+      cases gotlen : slotValue nativeLengthSlots ((s-256)%nativeLengthSlots.size) c1 with
+      | none => simp [gotlen] at ok
+      | some lc =>
+        obtain ⟨n,c2⟩ := lc
+        simp only [gotlen, Option.bind_some] at ok
+        have ⟨b,w,a,entry,field,val⟩ := slot_result _ _ _ _ _ gotlen
+        have len := length_bounds entry field
+        let k := (s-256)/nativeLengthSlots.size
+        by_cases recent : k ≠ 0
+        · dsimp [k] at recent
+          simp only [if_pos recent, StateT.bind, bind] at ok
+          cases hk : recentKind k with
+          | none => simp [k] at hk; simp [hk, liftM, MonadLift.monadLift, monadLift, StateT.lift] at ok
+          | some d =>
+            have hD := recent_form hk
+            change (liftM (m := Option) (recentKind k) : Read Distance) c2 >>= _ = _ at ok
+            rw [hk] at ok
+            change some (.copy n d,c2) = some (t,c') at ok
+            obtain ⟨rfl,-⟩ := Prod.mk.inj (Option.some.inj ok)
+            exact ⟨by omega,by omega,hD⟩
+        · dsimp [k] at recent
+          simp only [if_neg recent, StateT.bind, bind] at ok
+          cases hd : distance c2 with
+          | none => simp [hd] at ok
+          | some dc =>
+            obtain ⟨ds,c3⟩ := dc
+            simp only [hd, Option.bind_some] at ok
+            cases got : slotValue nativeDistanceSlots ds c3 with
+            | none => simp [got] at ok
+            | some p =>
+              obtain ⟨d,c4⟩ := p
+              simp [got, pure, StateT.pure] at ok
+              obtain ⟨rfl,-⟩ := ok
+              have ⟨db,dw,da,de,df,dv⟩ := slot_result _ _ _ _ _ got
+              have back := distance_bounds de df
+              exact ⟨by omega,by omega,by change 0 < d; omega⟩
+
 end RegScript.FourHNative
