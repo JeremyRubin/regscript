@@ -55,7 +55,7 @@ private theorem readEntry (code : FourHWire.Code) (bs : ByteArray) (ptr : Nat) (
 private def raw (bytes lim p : Nat) (h : p < 8*bytes) : Fin (rows (capacity bytes lim) * 64) :=
   wire (slot ⟨p/8,by unfold capacity; omega⟩) ⟨p%8,by omega⟩
 
-private def bitAt (bs : ByteArray) (p : Nat) := (bs[p/8]?.getD 0).toNat.testBit (p%8)
+def bitAt (bs : ByteArray) (p : Nat) := (bs[p/8]?.getD 0).toNat.testBit (p%8)
 
 private theorem readRaw (code : FourHWire.Code) (bs : ByteArray) (ptr lim p : Nat) (ok : p < 8*bs.size) :
     input code lim bs ptr (raw bs.size lim p ok) = bitAt bs p := by
@@ -64,7 +64,7 @@ private theorem readRaw (code : FourHWire.Code) (bs : ByteArray) (ptr lim p : Na
   simp only [input, view_pack, if_neg (slot_ne_in r)]
   simp [bitAt,word,slot,r,show p/8 < bs.size by omega]
 
-private theorem oneBit (bs : ByteArray) (p : Nat) : FourHWire.bits 1 ⟨bs,p⟩ =
+theorem oneBit (bs : ByteArray) (p : Nat) : FourHWire.bits 1 ⟨bs,p⟩ =
     if p < 8*bs.size then some ((bitAt bs p).toNat, ⟨bs,p+1⟩) else none := by
   rw [FourHNative.bits_eq_peek _ (by decide)]
   have lsb := FourHNative.peek_bit (⟨bs,p⟩ : FourHWire.Cursor) (w := 1) (i := 0) (by decide) (by decide)

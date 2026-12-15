@@ -4,12 +4,12 @@ namespace RegScript.NanoBase.Auth.Groups
 open Compile BankProgram WordFrame
 open FourHWire (Code)
 
-private def capacity (n lim : Nat) := n + (lim+1)*(n+1)
-private def source (lim : Nat) (s : Fin n) := slot (⟨s.val, by unfold capacity; omega⟩ : Fin (capacity n lim))
+def capacity (n lim : Nat) := n + (lim+1)*(n+1)
+def source (lim : Nat) (s : Fin n) := slot (⟨s.val, by unfold capacity; omega⟩ : Fin (capacity n lim))
 private def cell (w : Fin (lim+1)) (k : Fin (n+1)) :=
   slot (⟨n + (wire w k).val, by unfold capacity; have := (wire w k).isLt; omega⟩ : Fin (capacity n lim))
-private def count (n : Nat) (w : Fin (lim+1)) := cell w (0 : Fin (n+1))
-private def index (w : Fin (lim+1)) (s : Fin n) := cell w s.succ
+def count (n : Nat) (w : Fin (lim+1)) := cell w (0 : Fin (n+1))
+def index (w : Fin (lim+1)) (s : Fin n) := cell w s.succ
 
 private theorem cell_eq (w q : Fin (lim+1)) (i j : Fin (n+1)) :
     cell w i = cell q j ↔ w = q ∧ i = j := by
@@ -56,7 +56,7 @@ def scan (n lim pos : Nat) : Nat → Body (rows (capacity n lim)*64)
   | 0 => .skip
   | left+1 => if inside : pos < n then .seq (visit lim ⟨pos,inside⟩) (scan n lim (pos+1) left) else .reject
 
-private structure Holds (widths : Array Nat) (lim pos : Nat) (g : Code) (f : Store (capacity widths.size lim)) : Prop where
+structure Holds (widths : Array Nat) (lim pos : Nat) (g : Code) (f : Store (capacity widths.size lim)) : Prop where
   shape : g.size = lim+1
   input (s : Fin widths.size) : number (view f (source lim s)) = widths[s.val]!
   used (w : Fin (lim+1)) : number (view f (count widths.size w)) = g[w.val]!.size
@@ -150,11 +150,11 @@ private theorem scan_eq (widths : Array Nat) (lim pos left : Nat) (g : Code) (f 
     · have h : ¬widths[pos]! < lim+1 := by omega
       simp [valid,h,guard,failure]
 
-private def initial (widths : Array Nat) (lim : Nat) : Store (capacity widths.size lim) := pack fun r =>
+def initial (widths : Array Nat) (lim : Nat) : Store (capacity widths.size lim) := pack fun r =>
   let at_ := r.val-3
   if 3 ≤ r.val ∧ at_ < widths.size then word widths[at_]! else word 0
 
-private def readRows (n lim : Nat) (f : Store (capacity n lim)) : Code :=
+def readRows (n lim : Nat) (f : Store (capacity n lim)) : Code :=
   Array.ofFn fun w : Fin (lim+1) => Array.ofFn fun i : Fin (min (number (view f (count n w))) n) =>
     number (view f (index w ⟨i.val,by have := i.isLt; omega⟩))
 
@@ -170,7 +170,7 @@ private theorem start (widths : Array Nat) (lim : Nat) (ok : widths.all (fun w =
   · intro w; simp [w.isLt]
   · intro w k h; simp [w.isLt] at h
 
-private theorem readRows_eq (rep : Holds widths lim pos rows_ f) (done_ : pos ≤ widths.size) :
+theorem readRows_eq (rep : Holds widths lim pos rows_ f) (done_ : pos ≤ widths.size) :
     readRows widths.size lim f = rows_ := by
   apply Array.ext
   · simp [readRows,rep.shape]
@@ -203,9 +203,9 @@ private def levelRows (n lim : Nat) :=
 private def finish (n lim : Nat) : Body (rows (capacity n lim)*64) :=
   .seq (lower (.set (inp _) (.literal 0))) (Kraft.levels (inp _) (levelRows n lim) 2)
 
-private theorem finish_eq (rep : Holds widths lim widths.size g f) (bound : 2*2^lim < 2^64) :
-    (run (finish widths.size lim) f).map (readRows widths.size lim) =
-      if FourHWire.kraftSlots g lim = 2^lim then some g else none := by
+private theorem finish_state (rep : Holds widths lim widths.size g f) (bound : 2*2^lim < 2^64) :
+    Option.Rel (fun a b => Holds widths lim widths.size b a) (run (finish widths.size lim) f)
+      (if FourHWire.kraftSlots g lim = 2^lim then some g else none) := by
   let mid := writeRow f (inp _) (fun _ => false)
   have keep : Holds widths lim widths.size g mid := scratch_kept rep _
   have first0 : number (view mid (inp _)) = 0 := by
@@ -222,28 +222,43 @@ private theorem finish_eq (rep : Holds widths lim widths.size g f) (bound : 2*2^
     · simp [len,FourHCanonical.counts]
     · intro i h _; simp [rs,levelRows,keep.used,FourHCanonical.counts,Nat.add_comm 1 i]
   simp only [finish,run,lower_correct,clear_eq,Option.bind_some]
-  change (run (Kraft.levels (inp _) rs 2) mid).map _ = _
+  change Option.Rel _ (run (Kraft.levels (inp _) rs 2) mid) _
   rw [Kraft.levels_eq _ _ _ _ sep (by simpa [len] using bound),first0,counts,FourHCanonical.native_complete_iff]
   split
-  · simp only [Option.map_some,Option.some.injEq]; exact readRows_eq (scratch_kept keep _) (Nat.le_refl _)
-  · rfl
+  · exact .some (scratch_kept keep _)
+  · exact .none
 
 def body (n lim : Nat) : Body (rows (capacity n lim)*64) := .seq (scan n lim 0 n) (finish n lim)
 
 def table (widths : Array Nat) (lim : Nat) : Option Code :=
   (run (body widths.size lim) (initial widths lim)).map (readRows widths.size lim)
 
-theorem table_eq (widths : Array Nat) (lim : Nat) (small : widths.all (fun w => w < 2^64))
-    (size : widths.size < 2^64) (bound : 2*2^lim < 2^64) : table widths lim = FourHWire.codeTable widths lim := by
-  have classify := scan_eq widths lim 0 widths.size _ _ (start widths lim small) (by omega) size
-  change Option.Rel _ (run (scan widths.size lim 0 widths.size) (initial widths lim)) (FourHWire.byWidth widths lim) at classify
-  simp only [table,body,run,FourHWire.codeTable]
-  cases ran : run (scan widths.size lim 0 widths.size) (initial widths lim) <;>
+theorem body_state (widths : Array Nat) (lim : Nat) (f : Store (capacity widths.size lim))
+    (ready : Holds widths lim 0 (Array.replicate (lim+1) #[]) f)
+    (size : widths.size < 2^64) (bound : 2*2^lim < 2^64) :
+    Option.Rel (fun a b => Holds widths lim widths.size b a) (run (body widths.size lim) f)
+      (FourHWire.codeTable widths lim) := by
+  have classify := scan_eq widths lim 0 widths.size _ _ ready (by omega) size
+  change Option.Rel _ (run (scan widths.size lim 0 widths.size) f) (FourHWire.byWidth widths lim) at classify
+  simp only [body,run,FourHWire.codeTable]
+  cases ran : run (scan widths.size lim 0 widths.size) f <;>
     cases spec : FourHWire.byWidth widths lim <;> simp only [ran,spec] at classify
-  · rfl
+  · exact .none
   · cases classify
   · cases classify
   · have rep := Option.rel_some_some.mp classify
-    exact finish_eq (by simpa using rep) bound
+    exact finish_state (by simpa using rep) bound
+
+theorem table_eq (widths : Array Nat) (lim : Nat) (small : widths.all (fun w => w < 2^64))
+    (size : widths.size < 2^64) (bound : 2*2^lim < 2^64) : table widths lim = FourHWire.codeTable widths lim := by
+  have related := body_state widths lim _ (start widths lim small) size bound
+  unfold table
+  cases r : run (body widths.size lim) (initial widths lim) <;>
+    cases s : FourHWire.codeTable widths lim <;> simp only [r,s] at related
+  · rfl
+  · cases related
+  · cases related
+  · have good := Option.rel_some_some.mp related
+    exact congrArg some (readRows_eq good (Nat.le_refl _))
 
 end RegScript.NanoBase.Auth.Groups
