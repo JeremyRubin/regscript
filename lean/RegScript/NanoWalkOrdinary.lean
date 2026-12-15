@@ -8,24 +8,37 @@ namespace RegScript.NanoBase.WalkOrdinary
 open OperandFrame OrdinaryRow
 
 def decode : Nat → Option Op
+  | 0x02 => some (.logic .equal) | 0x03 => some (.logic .truth)
+  | 0x08 => some (.logic .and) | 0x09 => some (.logic .or) | 0x0a => some (.logic .not)
   | 0x0b => some .size | 0x15 => some .move
   | 0x25 => some (.bytes .xor) | 0x26 => some (.bytes .and) | 0x27 => some (.bytes .or)
   | 0x28 => some (.bytes .invert) | 0x29 => some (.bytes .reverse) | _ => none
 
-/-- Unary and binary leaves reuse the same scratch pins. -/
-private def capacity := max (OrdinaryFrame.width .move) (max (OrdinaryFrame.width .size)
-  (max (OrdinaryFrame.width (.bytes .xor)) (max (OrdinaryFrame.width (.bytes .and))
-  (max (OrdinaryFrame.width (.bytes .or)) (max (OrdinaryFrame.width (.bytes .invert)) (OrdinaryFrame.width (.bytes .reverse)))))))
+private def all : List Op := [.move,.size,.bytes .xor,.bytes .and,.bytes .or,.bytes .invert,.bytes .reverse,
+  .logic .equal,.logic .truth,.logic .not,.logic .and,.logic .or]
 
+/-- Unary and binary leaves reuse the same scratch pins. -/
+private def capacity := (all.map OrdinaryFrame.width).foldr max 0
 private opaque room : {n : Nat // n=capacity} := ⟨_,rfl⟩
 def width := room.val
 
+private theorem lower (xs : List Nat) (n : Nat) (h : n∈xs) : n≤xs.foldr max 0 := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    rcases List.mem_cons.mp h with rfl|rest
+    · exact Nat.le_max_left ..
+    · exact Nat.le_trans (ih rest) (Nat.le_max_right ..)
+
 private theorem fits (op : Op) : OrdinaryFrame.width op≤width := by
   rw [width,room.property]
+  apply lower
+  apply List.mem_map.mpr
+  refine ⟨op,?_,rfl⟩
   cases op with
-  | move => exact Nat.le_max_left ..
-  | size => exact Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..)
-  | bytes k => cases k <;> unfold capacity <;> omega
+  | move | size => simp [all]
+  | bytes k => cases k <;> simp [all]
+  | logic k => cases k <;> simp [all]
 
 structure Layouts (n m bs cs storeSize workSize : Nat) where
   source : Layout n m

@@ -22,10 +22,10 @@ theorem word_eq (v : Word) (a : BVExpr.Assignment) :
   change ((v.eval a).extractLsb' (8*i) 8).toNat = ((v.eval a).toNat >>> (8*i))%256
   rfl
 
-private def boolean (b : Bit) : Row :=
+def boolean (b : Bit) : Row :=
   HeaderFacts.select b (ValueProgram.literal [1]) (ValueProgram.literal [])
 
-private theorem boolean_eq (b : Bit) (a : BVExpr.Assignment) :
+theorem boolean_eq (b : Bit) (a : BVExpr.Assignment) :
     read ((boolean b).eval a) = VM.boolValue (flag a b) := by
   rw [boolean,HeaderFacts.select_eq]
   split <;> rename_i h <;> simpa [VM.boolValue,h] using (literal_eq _ a (by decide))

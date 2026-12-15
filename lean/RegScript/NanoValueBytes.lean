@@ -18,10 +18,10 @@ private theorem less_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
   change _ = decide (x.eval a < y.eval a)
   bv_decide
 
-private def get (v : Row) (i : Fin 520) : ByteExpr :=
+def get (v : Row) (i : Fin 520) : ByteExpr :=
   HeaderFacts.select (less (.const (BitVec.ofNat 10 i.val)) (length v)) (atByte v i.val) (.const 0)
 
-private theorem get_eq (v : Row) (i : Fin 520) (a : BVExpr.Assignment) :
+theorem get_eq (v : Row) (i : Fin 520) (a : BVExpr.Assignment) :
     byte a (get v i) = (read (v.eval a))[i.val]?.getD 0 := by
   have small : i.val<2^10 := by have := i.isLt;omega
   unfold get
@@ -30,9 +30,9 @@ private theorem get_eq (v : Row) (i : Fin 520) (a : BVExpr.Assignment) :
   · simp [valid,read_at v a i.val valid,byte]
   · simp [valid]
 
-private def longest (x y : Row) := HeaderFacts.select (less (length x) (length y)) (length y) (length x)
+def longest (x y : Row) := HeaderFacts.select (less (length x) (length y)) (length y) (length x)
 
-private theorem longest_eq (x y : Row) (a : BVExpr.Assignment) :
+theorem longest_eq (x y : Row) (a : BVExpr.Assignment) :
     ((longest x y).eval a).toNat = max (read (x.eval a)).length (read (y.eval a)).length := by
   rw [longest,HeaderFacts.select_eq,less_eq,length_read,length_read]
   split <;> simp_all [Nat.max_def] <;> omega

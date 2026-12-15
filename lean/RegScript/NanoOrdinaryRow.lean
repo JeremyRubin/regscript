@@ -1,14 +1,16 @@
 import RegScript.NanoByteALU
 import RegScript.NanoArithmeticCharge
+import RegScript.NanoLogicRow
 
 namespace RegScript.NanoBase.OrdinaryRow
 open Std.Tactic.BVDecide ValueProgram VM.CPolicyBytes
 
 inductive Op where
-  | move | size | bytes (k : Kind)
+  | move | size | bytes (k : Kind) | logic (k : LogicRow.Op)
 
 def binary : Op → Bool
   | .bytes k => k.binary
+  | .logic k => LogicRow.binary k
   | _ => false
 
 def output (op : Op) (x y : Row) : Row :=
@@ -16,12 +18,14 @@ def output (op : Op) (x y : Row) : Row :=
   | .move => x
   | .size => ValueALU.word (.extract 0 64 (length x))
   | .bytes k => ValueBytes.output k x y
+  | .logic k => ValueALU.boolean (LogicRow.test k x y)
 
 def result (op : Op) (x y : Bytes) : Bytes :=
   match op with
   | .move => x
   | .size => ReleaseWords.word x.length
   | .bytes k => k.output x y
+  | .logic k => VM.boolValue (LogicRow.value k x y)
 
 theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
@@ -29,6 +33,7 @@ theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
   cases op with
   | move => rfl
   | bytes k => exact ValueBytes.output_eq k x y a hx hy
+  | logic k => rw [output,ValueALU.boolean_eq,LogicRow.test_eq k x y a hx hy,result]
   | size =>
     rw [output,ValueALU.word_eq,result,length_read]
     simp only [BVExpr.eval_extract,BitVec.extractLsb'_toNat,Nat.shiftRight_zero]
@@ -51,11 +56,13 @@ private theorem total_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
 def tariff (op : Op) (x y : Row) : BVExpr 64 :=
   match op with
   | .size => .const 0
+  | .logic .equal => total (ValueBytes.longest x y) (.const 0)
   | _ => total (length x) (if binary op then length y else .const 0)
 
 def cost (op : Op) (x y : Bytes) : Nat :=
   match op with
   | .size => 0
+  | .logic .equal => VM.units (max x.length y.length)
   | _ => VM.units (x.length + (if binary op then y.length else 0))
 
 theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
@@ -66,6 +73,10 @@ theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
   | bytes k =>
     simp only [tariff,cost,total_eq,length_read,binary]
     by_cases h : k.binary=true <;> simp [h]
+
+  | logic k =>
+    cases k <;> simp only [tariff,cost,binary,LogicRow.binary,total_eq,ValueBytes.longest_eq,length_read]
+    all_goals first | rfl | simp
 
 /-- Apply the two read fees before the instruction tariff. Each update
 checks the full-width sum against the remaining 32-bit meter. -/
