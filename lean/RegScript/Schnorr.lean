@@ -43,6 +43,7 @@ structure Arithmetic where
   addNat : Nat → Nat → Nat
   subNat : Nat → Nat → Nat
   mulNat : Nat → Nat → Nat
+  modNat : Nat → Nat → Nat
   divMod : Nat → Nat → Nat × Nat
   addInt : Add Int
   subInt : Sub Int
@@ -52,7 +53,7 @@ structure Arithmetic where
   remainder_lt : ∀ a b, b ≠ 0 → (divMod a b).2 < b
 
 def nativeArithmetic : Arithmetic :=
-  ⟨(· + ·), (· - ·), (· * ·), fun a b => (a/b, a%b),
+  ⟨(· + ·), (· - ·), (· * ·), (· % ·), fun a b => (a/b, a%b),
    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
    fun _ _ h => Nat.mod_lt _ (Nat.pos_of_ne_zero h)⟩
 
@@ -94,10 +95,10 @@ private def add (ops : Arithmetic) (p a : Int) (q t : Point) : Point :=
     return point ops p nx (r*(v-nx) - s*j) (q.z*t.z*h)
 
 private def powMod (ops : Arithmetic) (p base exponent : Nat) : Nat :=
-  if exponent = 0 then (ops.divMod 1 p).2
+  if exponent = 0 then ops.modNat 1 p
   else
-    let e := powMod ops p (ops.divMod (ops.mulNat base base) p).2 (exponent / 2)
-    if exponent % 2 = 0 then e else (ops.divMod (ops.mulNat e base) p).2
+    let e := powMod ops p (ops.modNat (ops.mulNat base base) p) (exponent / 2)
+    if exponent % 2 = 0 then e else ops.modNat (ops.mulNat e base) p
 termination_by exponent
 decreasing_by omega
 
@@ -138,16 +139,16 @@ def verifyWith (ops : Arithmetic) (sha : Bytes → Bytes) (domain : Domain) (pk 
     if key ≥ c.p || r ≥ c.p || s ≥ c.n || c.p % 4 != 3 then return false
     let cube := ops.mulNat (ops.mulNat key key) key
     let rhs := ops.addNat (ops.addNat cube (ops.mulNat c.a key)) c.b
-    let u := (ops.divMod rhs c.p).2
+    let u := ops.modNat rhs c.p
     let root := powMod ops c.p u (ops.addNat c.p 1 / 4)
-    if (ops.divMod (ops.mulNat root root) c.p).2 != u then return false
+    if ops.modNat (ops.mulNat root root) c.p != u then return false
     let y := if root % 2 = 1 then ops.subNat c.p root else root
     let p := Int.ofNat c.p
     let a := Int.ofNat c.a
     let negKey := point ops p key (- Int.ofNat y) 1
     let g := point ops p c.gx c.gy 1
     let both := add ops p a g negKey
-    let e := (ops.divMod (challenge sha c.width (rBytes ++ pk ++ msg)) c.n).2
+    let e := ops.modNat (challenge sha c.width (rBytes ++ pk ++ msg)) c.n
     let mut acc := inf
     for bit in (List.range ((max s e).log2 + 1)).reverse do
       let term := if s.testBit bit then (if e.testBit bit then both else g)

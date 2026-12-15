@@ -2,10 +2,26 @@ import RegScript.NanoWord
 
 namespace RegScript.NanoBase.Arithmetic
 
+@[inline] private def high16 (a : Nat) := a >>> 16
+@[inline] private def low16 (a : Nat) := a &&& 65535
+@[inline] private def join16 (high low : Nat) := (high <<< 16) ||| low16 low
+
+@[simp] private theorem high16_eq (a : Nat) : high16 a = a/65536 := by
+  simp [high16, Nat.shiftRight_eq_div_pow]
+
+@[simp] private theorem low16_eq (a : Nat) : low16 a = a%65536 :=
+  Nat.and_two_pow_sub_one_eq_mod a 16
+
+@[simp] private theorem join16_eq (high low : Nat) :
+    join16 high low = low % 65536 + 65536 * high := by
+  simp only [join16, low16_eq]
+  rw [← Nat.shiftLeft_add_eq_or_of_lt (by exact Nat.mod_lt _ (by decide : 0 < 65536))]
+  simp [Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_comm]
+
 /-- A limb has sixteen data bits. Two data limbs and the incoming
 carry fit in the 32 lanes of the NAND adder, including carry out. -/
 private def limb (a b carry : Nat) :=
-  (add32 (add32 (a % 65536).toUInt32 (b % 65536).toUInt32) carry.toUInt32).toNat
+  (add32 (add32 (low16 a).toUInt32 (low16 b).toUInt32) carry.toUInt32).toNat
 
 private theorem limb_eq (a b c : Nat) (hc : c ≤ 1) :
     limb a b c = a % 65536 + b % 65536 + c := by
@@ -15,7 +31,7 @@ private theorem limb_eq (a b c : Nat) (hc : c ≤ 1) :
 private def sum (a b carry : Nat) : Nat :=
   if a = 0 && b = 0 then carry else
     let low := limb a b carry
-    low % 65536 + 65536 * sum (a / 65536) (b / 65536) (low / 65536)
+    join16 (sum (high16 a) (high16 b) (high16 low)) low
 termination_by a+b
 decreasing_by simp_all; omega
 
@@ -23,7 +39,7 @@ private theorem sum_eq (a b c : Nat) (hc : c ≤ 1) : sum a b c = a+b+c := by
   rw [sum]
   split
   · simp_all
-  · simp only [limb_eq _ _ _ hc]
+  · simp only [join16_eq, high16_eq, limb_eq _ _ _ hc]
     rw [sum_eq]
     · omega
     · omega
@@ -38,17 +54,17 @@ def add (a b : Nat) := sum a b 0
 incoming carry. The outgoing carry means that no borrow was needed. -/
 private def diff (a b carry : Nat) : Nat :=
   if a = 0 then 0 else
-    let low := limb a (65535 - b % 65536) carry
-    low % 65536 + 65536 * diff (a/65536) (b/65536) (low/65536)
+    let low := limb a (65535 - low16 b) carry
+    join16 (diff (high16 a) (high16 b) (high16 low)) low
 termination_by a
-decreasing_by omega
+decreasing_by simp; omega
 
 private theorem diff_eq (a b c : Nat) (hc : c ≤ 1) (ok : b+1 ≤ a+c) :
     diff a b c = a+c-(b+1) := by
   rw [diff]
   split
   · omega
-  · simp only [limb_eq _ _ _ hc, Nat.mod_eq_of_lt (show 65535-b%65536 < 65536 by omega)]
+  · simp only [low16_eq, high16_eq, join16_eq, limb_eq _ _ _ hc, Nat.mod_eq_of_lt (show 65535-b%65536 < 65536 by omega)]
     rw [diff_eq]
     all_goals omega
 termination_by a
@@ -59,8 +75,8 @@ comparison bit. Dropping a limb consumes the same sixteen positions
 from both magnitudes, including an implicit zero high limb. -/
 private def noBorrow (a b carry : Nat) : Bool :=
   if a = 0 && b = 0 then carry != 0 else
-    let low := limb a (65535 - b % 65536) carry
-    noBorrow (a/65536) (b/65536) (low/65536)
+    let low := limb a (65535 - low16 b) carry
+    noBorrow (high16 a) (high16 b) (high16 low)
 termination_by a+b
 decreasing_by simp_all; omega
 
@@ -70,7 +86,7 @@ private theorem noBorrow_eq (a b c : Nat) (hc : c ≤ 1) :
   split
   · have c01 : c = 0 ∨ c = 1 := by omega
     rcases c01 with rfl|rfl <;> simp_all
-  · simp only [limb_eq _ _ _ hc, Nat.mod_eq_of_lt (show 65535-b%65536 < 65536 by omega)]
+  · simp only [low16_eq, high16_eq, limb_eq _ _ _ hc, Nat.mod_eq_of_lt (show 65535-b%65536 < 65536 by omega)]
     rw [noBorrow_eq _ _ _ (by omega), decide_eq_decide]
     omega
 termination_by a+b
