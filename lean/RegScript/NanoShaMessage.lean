@@ -5,19 +5,19 @@ import RegScript.Sha256Frame
 namespace RegScript.NanoBase.ShaMessage
 open Std.Tactic.BVDecide
 
-private abbrev ByteExpr := BVExpr 8
-private def literal (c : UInt8) : ByteExpr := .const c.toBitVec
+abbrev ByteExpr := BVExpr 8
+def literal (c : UInt8) : ByteExpr := .const c.toBitVec
 private def join (a b c d : ByteExpr) : ShaBlock.Word :=
   .append a (.append b (.append c d rfl) rfl) rfl
 
-private def symbolic (n : Nat) := List.ofFn fun i : Fin n => (BVExpr.var i.val : ByteExpr)
-private def assignment (input : Vector UInt8 n) : BVExpr.Assignment :=
+def symbolic (n : Nat) := List.ofFn fun i : Fin n => (BVExpr.var i.val : ByteExpr)
+def assignment (input : Vector UInt8 n) : BVExpr.Assignment :=
   Lean.RArray.ofFn (fun i : Fin (n+1) =>
     BVExpr.PackedBitVec.mk ((input.toArray[i.val]?).getD 0).toBitVec) (by omega)
 
-private def byte (a : BVExpr.Assignment) (x : ByteExpr) : UInt8 := ⟨x.eval a⟩
+def byte (a : BVExpr.Assignment) (x : ByteExpr) : UInt8 := ⟨x.eval a⟩
 
-private theorem bytes_eq (input : Vector UInt8 n) :
+theorem bytes_eq (input : Vector UInt8 n) :
     (symbolic n).map (byte (assignment input)) = input.toList := by
   apply List.ext_getElem
   · simp [symbolic]
@@ -38,24 +38,44 @@ private theorem join_eq (a : BVExpr.Assignment) (p q r t : ByteExpr) :
 private def step (st : Sha256Core.State ShaBlock.Word) (w : Vector ShaBlock.Word 16) :=
   Sha256Core.block ShaBlock.ops st w.toArray
 
-private def expression (n : Nat) : BVExpr 256 :=
-  ShaBlock.join (Sha256Frame.process literal join step (Sha256Frame.initial.map ShaBlock.ops.literal) (symbolic n))
+private def symbolicState (bs : List ByteExpr) :=
+  Sha256Frame.process literal join step (Sha256Frame.initial.map ShaBlock.ops.literal) bs
 
-private def state (input : Vector UInt8 n) :=
+private def referenceState (bs : Bytes) :=
   Sha256Frame.process id Sha256Frame.bigWord
-    (fun st w => Sha256Core.block (Hash.blockWords Hash.nativeWords) st w.toArray) Sha256Frame.initial input.toList
+    (fun st w => Sha256Core.block (Hash.blockWords Hash.nativeWords) st w.toArray) Sha256Frame.initial bs
 
-private theorem expression_eq (input : Vector UInt8 n) :
-    (expression n).eval (assignment input) = ShaBlock.encoding (state input) := by
-  rw [expression, ShaBlock.join_eq]
-  congr 1
-  let a := assignment input
-  have h := Sha256Frame.process_map (byte a) (ShaBlock.value a) (Sha256Core.State.map (ShaBlock.value a))
+private theorem state_eq (bs : List ByteExpr) (a : BVExpr.Assignment) :
+    (symbolicState bs).map (ShaBlock.value a) = referenceState (bs.map (byte a)) :=
+  Sha256Frame.process_map (byte a) (ShaBlock.value a) (Sha256Core.State.map (ShaBlock.value a))
     literal id join Sha256Frame.bigWord step
     (fun st w => Sha256Core.block (Hash.blockWords Hash.nativeWords) st w.toArray)
-    (Sha256Frame.initial.map ShaBlock.ops.literal) (symbolic n)
+    (Sha256Frame.initial.map ShaBlock.ops.literal) bs
     (fun _ => rfl) (join_eq a) (fun s ws => (ShaBlock.preserves a).block_eq s ws.toArray)
-  rw [h, bytes_eq]
+
+private def expression (n : Nat) := ShaBlock.join (symbolicState (symbolic n))
+
+private theorem expression_eq (input : Vector UInt8 n) :
+    (expression n).eval (assignment input) = ShaBlock.encoding (referenceState input.toList) := by
+  rw [expression, ShaBlock.join_eq, state_eq, bytes_eq]
+
+/-- Symbolic digest bytes can feed subsequent hashes, comparisons, and
+other bit-vector circuits without decoding a frame on the host. -/
+def digestExpr (bs : List ByteExpr) : List ByteExpr :=
+  let s := symbolicState bs
+  [s.a,s.b,s.c,s.d,s.e,s.f,s.g,s.h].flatMap fun w =>
+    ((List.range 4).map fun i => BVExpr.extract (8*i) 8 w).reverse
+
+theorem digestExpr_length (bs : List ByteExpr) : (digestExpr bs).length = 32 := by
+  simp [digestExpr, List.flatMap_cons]
+
+theorem digestExpr_eq (bs : List ByteExpr) (a : BVExpr.Assignment) :
+    (digestExpr bs).map (byte a) = Hash.sha256 (bs.map (byte a)) := by
+  rw [Hash.sha256, Hash.sha256With, Hash.sha256WithBlock_as_plan]
+  change _ = Sha256Frame.digestBytes (referenceState _)
+  rw [← state_eq bs a]
+  simp only [digestExpr, Sha256Frame.digestBytes, Sha256Core.State.map, List.flatMap_cons,
+    List.flatMap_nil, List.map_append, List.map_reverse, List.map_map]
   rfl
 
 /-- A single closed body per public message length. Only its input pins
