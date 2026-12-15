@@ -22,7 +22,7 @@ private theorem fixed_partitions (n : Nat) (wire : Bytes) (f : Frame) (h : fixed
   obtain ⟨field, rest, hs, rfl⟩ := h
   exact split_span _ _ _ _ hs
 
-private theorem compact_prefix (bytes rest : Bytes) (n : Nat) (h : VM.readCompact bytes = some (n, rest)) :
+theorem compact_prefix (bytes rest : Bytes) (n : Nat) (h : VM.readCompact bytes = some (n, rest)) :
     ∃ pre : Bytes, pre.length = compactWidth n ∧ bytes = pre ++ rest := by
   cases bytes with
   | nil => contradiction
