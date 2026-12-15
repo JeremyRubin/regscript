@@ -44,7 +44,8 @@ theorem resolve_committed {commitment : Bytes → Bool} {item program : Bytes} {
         · simp [resolve, resolveWith, guard, failure, bound, raw, decoded, valid] at ok
   · simp [resolve, resolveWith, guard, failure, bound] at ok
 
-def authenticateUsing (sha : Bytes → Bytes) (decode : Decoder) (spent : Output) (witness : List Bytes) : Option Envelope := do
+def authenticateUsing (sha : Bytes → Bytes) (decode : Decoder) (spent : Output) (witness : List Bytes)
+    (sameScript : Bytes → Bytes → Bool := (· == ·)) : Option Envelope := do
   let physical := witnessSize witness
   let last :: tail := witness.reverse | none
   let (items, annex) := if last.head? == some 0x50 then (tail, some last)
@@ -53,8 +54,8 @@ def authenticateUsing (sha : Bytes → Bytes) (decode : Decoder) (spent : Output
   let 0xdb :: path := control | none
   guard (path.length % 32 == 0 && path.length ≤ 4096)
   let tapLeaf (p : Bytes) := tagged sha "TapLeaf" (0xda :: varBytes p)
-  let program ← resolveWith decode (fun p => spent.script == [0x52, 0x20] ++
-    merkleRoot sha path (tapLeaf p)) item physical
+  let program ← resolveWith decode (fun p => sameScript spent.script ([0x52, 0x20] ++
+    merkleRoot sha path (tapLeaf p))) item physical
   let leaf := tapLeaf program
   let (header, _) ← Compute.readHeader (program.map UInt8.toFin)
   return ⟨program, stream, leaf, annex, physical, header.declared⟩

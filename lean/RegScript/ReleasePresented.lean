@@ -11,10 +11,10 @@ abbrev VerifyPresented := ReleaseMachine.Host → List Bytes → Nat → PooledE
 the transmitted item length to the pooled verifier. Its SIGHASH service
 commits to the authenticated leaf, transaction, input index and annex. -/
 def presentedUsing (sha : Bytes → Bytes) (decoder : Decoder) (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
-    (witness : List Bytes) : PooledEntry.Observation :=
+    (witness : List Bytes) (sameScript : Bytes → Bytes → Bool := (· == ·)) : PooledEntry.Observation :=
   (do
     let input ← tx.inputs[idx.toNat]?
-    let e ← authenticateUsing sha decoder input.spent witness
+    let e ← authenticateUsing sha decoder input.spent witness sameScript
     let stream :: item :: tail := witness | none
     let ctx := contextUsing sha tx idx input e
     let host : ReleaseMachine.Host := {

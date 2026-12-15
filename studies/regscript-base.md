@@ -53,11 +53,16 @@ covers all byte values for instruction dispatch, an unmapped address,
 and a destination that aliases an address bit. The authenticated runner accepts
 `--nano-frame` to execute SHA-256 and frame dispatch together. Main and
 routine scans select among six framing actions by branching on the
-instruction header and policy byte. Lean proves that substituting this
-dispatch preserves the entire public receipt on every input. Operand
-readers, scan traversal, the arena protocol,
+instruction header and policy byte. CALL identifiers and extended bank
+distances split each integer byte into continuation and payload bits in
+NanoBase. Authentication compares the expected and supplied spent scripts
+using NanoBase bit comparisons for each byte. Lean proves that these
+substitutions preserve the entire public receipt on every input. Other
+operand readers, scan traversal, the arena protocol,
 control-flow interpreter, transaction framing and curve operations still
 need NanoBase bodies and an integrated refinement proof.
+[Integer digits](../lean/RegScript/NanoUleb.lean) ·
+[Commitment comparison](../lean/RegScript/NanoBytes.lean) ·
 [Frame dispatch](../lean/RegScript/NanoFrame.lean) ·
 [Addressed access](../lean/RegScript/NanoAddress.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)

@@ -94,7 +94,8 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
   return { context, program, stream, budget := Host.workBudget size
            declaredWitness := if declared then some witness else none, spend, expected }
 
-private def runOnce (reader : ReleaseControl.FrameReader) (input : IO.Ref Case) : IO Unit := do
+private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation)
+    (input : IO.Ref Case) : IO Unit := do
   -- Fetch the operands inside each iteration so the native compiler cannot
   -- hoist the pure scanner or evaluator out of the measurement loop.
   let c ← input.get
@@ -108,23 +109,23 @@ private def runOnce (reader : ReleaseControl.FrameReader) (input : IO.Ref Case) 
         ReleaseInterpreter.run host (fun _ _ _ => true) true witness
       if ok then some (.normal receipt.remaining.toNat) else none
     | some (tx, witness, ticks), _ =>
-      let res := BaseMode.verifyWith reader c.context.sha256 tx 0 witness ticks
+      let res := verify tx 0 witness ticks
       if res.ok then some (.normal res.result.remaining.toNat) else none
   unless result == c.expected do
     throw (IO.userError s!"expected {repr c.expected}, got {repr result}")
 
 def main (args : List String) : IO Unit := do
-  let (count, nanoHash, transaction, reader) ← match args with
-    | [count] => pure (count, false, false, ReleaseControl.frame)
-    | [count, "--transaction"] => pure (count, false, true, ReleaseControl.frame)
-    | [count, "--transaction", "--nano-hash"] => pure (count, true, true, ReleaseControl.frame)
-    | [count, "--transaction", "--nano-frame"] => pure (count, true, true, NanoBase.Scanner.frame)
+  let (count, nanoHash, transaction, verify) ← match args with
+    | [count] => pure (count, false, false, BaseMode.verify)
+    | [count, "--transaction"] => pure (count, false, true, BaseMode.verify)
+    | [count, "--transaction", "--nano-hash"] => pure (count, true, true, BaseMode.verifyNanoHash)
+    | [count, "--transaction", "--nano-frame"] => pure (count, true, true, BaseMode.verifyNanoFrame)
     | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano-hash|--nano-frame]]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")
   let input ← IO.mkRef (← readCase nanoHash transaction)
-  runOnce reader input
+  runOnce verify input
   let start ← IO.monoNanosNow
-  for _ in [:n] do runOnce reader input
+  for _ in [:n] do runOnce verify input
   let stop ← IO.monoNanosNow
   IO.println (stop - start)
