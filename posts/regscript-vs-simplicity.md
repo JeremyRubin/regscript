@@ -36,5 +36,5 @@ A corresponding Simplicity signature fixture is pending.
 Simplicity’s jets suggest a further RegScript design question. Could
 each optimized opcode have a definition in a small register language,
 so that a proof connects the fast C handler to a program a reader can
-inspect? MiniRegScript sketches that approach for PATH, CHAIN and
-SHA-256. [MiniRegScript design study](../studies/miniregscript.md)
+inspect? RegScript Base sketches that approach for PATH, CHAIN and
+SHA-256. [RegScript Base design study](../studies/regscript-base.md)

@@ -1,6 +1,6 @@
-# MiniRegScript
+# RegScript Base
 
-MiniRegScript is a proposed reference semantics for Register Script. Each
+RegScript Base is a proposed reference semantics for Register Script. Each
 derived opcode has a definition written as a smaller register program,
 called its *context*. A validator could run the context literally. The C
 interpreter could keep its direct implementation once we prove that both
@@ -81,7 +81,7 @@ The existing Lean lemmas `chain_eq` and `path_eq` relate the modeled C
 round loops to the reference folds under their guards and a supplied hash
 context. The C proof harnesses separately cover dispatch, operands,
 charges and callback behavior. A first new theorem would relate execution
-of a concrete MiniRegScript CHAIN body to that same reference fold.
+of a concrete RegScript Base CHAIN body to that same reference fold.
 Compose the results, then lift the equality through the caller adapter.
 Repeat for PATH. Replacing the supplied digest requires another theorem
 relating the bit-level body to mathematical SHA-256 and a matching
@@ -92,7 +92,7 @@ Finally, induct on definition rank and on the original verifier’s bounded
 execution to substitute proved contexts throughout a spend. Full-verifier
 equivalence also depends on the shared admission and host boundaries.
 The current proofs give starting lemmas for this construction. No
-MiniRegScript interpreter, opcode coverage proof or C equivalence theorem
+RegScript Base interpreter, opcode coverage proof or C equivalence theorem
 is claimed here.
 [Lean round equivalences](../lean/RegScript/ReleaseHashRounds.lean) ·
 [C opcode proof coverage](../interpreter/proofs/README.md)
