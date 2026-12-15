@@ -1,4 +1,5 @@
 import RegScript.NanoPresentedScan
+import RegScript.NanoConditionFrame
 import RegScript.NanoRoutineTape
 import RegScript.NanoTapeWalk
 import RegScript.NanoWalkArithmetic
@@ -10,16 +11,19 @@ open OperandFrame
 /-- Persistent program and directory, raw control registers, execution
 meter scratch, and the shared VM store. Other opcode bodies share the
 extension without displacing any caller-visible register. -/
-private abbrev controlSize := 32+32+32+64+2
-private abbrev rest (bs cs extra : Nat) := ExecMeter.Width+(MeteredCall.Size bs cs false+extra)
+private abbrev controlSize := 162+8*RoutineDepth.repeatLimit
+private abbrev charges := ExecMeter.Width+ConditionFrame.scratchWidth
+private abbrev rest (bs cs extra : Nat) := charges+(MeteredCall.Size bs cs false+extra)
 abbrev size (s : PresentedFrame.Shape) (bs cs extra : Nat) := PresentedScan.size s+(controlSize+rest bs cs extra)
 
 def scanned (s : PresentedFrame.Shape) (bs cs extra : Nat) := Product.left (PresentedScan.size s) (controlSize+rest bs cs extra)
 private def more (s : PresentedFrame.Shape) (bs cs extra : Nat) := Product.right (PresentedScan.size s) (controlSize+rest bs cs extra)
 private def ctrl (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.left controlSize _)
 private def heap (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.right controlSize _)
-private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left ExecMeter.Width _)
-private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right ExecMeter.Width _)
+private def billing (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left charges _)
+private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
+private def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
+private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right charges _)
 def arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.left (MeteredCall.Size bs cs false) extra)
 def extension (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.right (MeteredCall.Size bs cs false) extra)
 def store (s : PresentedFrame.Shape) (bs cs extra : Nat) := WalkArithmetic.machine (arithmetic s bs cs extra)
@@ -62,6 +66,9 @@ def position (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs ext
 def endPos (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 32 32 (by decide)
 def origin (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 64 32 (by decide)
 def streamPosition (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 96 64 (by decide)
+def loopIndex (s : PresentedFrame.Shape) (bs cs extra : Nat) (i : Fin RoutineDepth.repeatLimit) :=
+  field s bs cs extra (162+8*i.val) 8 (by have := i.isLt; unfold controlSize; omega)
+
 def condition (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 160
 def zero (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 161
 
@@ -77,6 +84,11 @@ def wire (s : PresentedFrame.Shape) (j : Nat) (i : Fin 8) : Fin (PresentedScan.s
   if hj : j<cap s then ((PresentedScan.program s).inside (DirectoryMachine.bytes (cap s))).pin
     ⟨8*j+i.val,by have := i.isLt; omega⟩ else (PresentedScan.receipt s).pin 64
 
+def streamByte (s : PresentedFrame.Shape) (bs cs extra : Nat) (r : Fin s.stream) (i : Fin 8) : Fin (size s bs cs extra) :=
+  let more := Product.right (CandidateHeader.size s.candidate) (PresentedFrame.rows s*8)
+  let row : Fin (PresentedFrame.rows s) := ⟨1+s.annex.getD 0+r.val,by have := r.isLt; unfold PresentedFrame.rows; omega⟩
+  ((scanned s bs cs extra).inside (PresentedScan.authenticated s)).pin (more.pin (Compile.wire row i))
+
 def loadByte (s : PresentedFrame.Shape) (bs cs extra : Nat) (slot : Fin 16) (pc : Nat) : Body (size s bs cs extra) :=
   (scanned s bs cs extra).load ((store s bs cs extra).inside (StoreFrame.instructionLayout bs cs slot))
     (fun i => .pin (wire s pc i)) (List.finRange 8)
@@ -87,7 +99,7 @@ def pins (s : PresentedFrame.Shape) (bs cs extra : Nat) : TapeWalk.Pins (cap s) 
   let table := (scan.inside tape).inside (RecordTape.table (cap s))
   ⟨table,table,fun j i => scan.pin (wire s j i),zero s bs cs extra,position s bs cs extra,
     endPos s bs cs extra,origin s bs cs extra,(store s bs cs extra).pin (StoreFrame.ordinalPresent bs cs),
-    (store s bs cs extra).inside (StoreFrame.ordinalLayout bs cs),condition s bs cs extra,streamPosition s bs cs extra,s.stream,
+    (store s bs cs extra).inside (StoreFrame.ordinalLayout bs cs),loopIndex s bs cs extra,condition s bs cs extra,streamPosition s bs cs extra,s.stream,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 0)).pin,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 1)).pin⟩
 
@@ -96,7 +108,9 @@ def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) 
 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let handlers := {a with ordinary := WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short a.ordinary}
-  (⟨handlers,cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0⟩ : TapeWalk.Arms (size s bs cs extra))
+  (⟨handlers,cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
+    fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
+      (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
 
 /-- Seed the remaining budget from the admitted receipt. Dispatch, hash
 counters and the stream cursor begin at zero, including on early SUCCESS. -/
