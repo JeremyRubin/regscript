@@ -33,8 +33,8 @@ A corresponding Simplicity signature fixture is pending.
 [Simplicity implementation and semantics](https://github.com/BlockstreamResearch/simplicity) ·
 [GSR signature measurements](regscript-vs-gsr.md)
 
-Simplicity’s jets suggest a further RegScript design question. Could
-each optimized opcode have a definition in a small register language,
-so that a proof connects the fast C handler to a program a reader can
-inspect? RegScript Base sketches that approach for PATH, CHAIN and
-SHA-256. [RegScript Base design study](../studies/regscript-base.md)
+RegScript Base gives the declared-bank leaf an executable reference
+entry. CHAIN and PATH share a private bounded loop, and their round
+proofs connect it to the C source model while preserving the public
+instruction tariff. [Running the specification of a RegScript spend](running-regscript-base.md) ·
+[RegScript Base operation inventory](../studies/regscript-base.md)

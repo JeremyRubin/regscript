@@ -1,44 +1,44 @@
 # RegScript Base
 
-RegScript Base is a proposed reference semantics for Register Script. Each
-derived opcode has a definition written as a smaller register program,
-called its *context*. A validator could run the context literally. The C
-interpreter could keep its direct implementation once we prove that both
-compute the same public transition. A spend commits to ordinary RegScript
-bytes and pays the ordinary tariff in either case.
+RegScript Base executes the current declared-bank leaf as a reference
+verifier. Give it a transaction, the spent outputs, an input index, the
+presented witness and the available ticks. It returns the public receipt.
+Base authenticates the committed program and runs its logical register
+and bank machine. The C implementation uses physical storage, a byte
+walker and optimized handlers for the same spend.
+[Run Base locally](../lean/README.md#run-regscript-base) ·
+[Public equivalence theorem](../lean/RegScript/BaseModeProof.lean)
 
-## Executable boundary
+## What belongs in Base?
 
-The unit of comparison is one instruction of the declared-bank leaf
-(`0xda`), with its original operands, site and work balance. There are
-two executable levels in Lean:
+The executable definitions are functions in Lean over words, bytes and
+explicit machine effects. This is a shallow embedding: a context is a
+typed function, and its private loop is a bounded function iteration.
+There is one public wire language. The following decisions keep Base
+practical to run and keep implementation choices out of that language.
 
-- **Outer machine.** `ReleaseInterpreter.run host program stream remaining`
-  parses the directory, scans the code and executes admitted instructions.
-  Its state includes the fifteen registers, shaped banks, stream, work
-  and diagnostic counters, selected curve and signature-site cache.
-  The public verifier surrounds this body with transport, authentication
-  and funding. [Interpreter](../lean/RegScript/ReleaseInterpreter.lean) ·
-  [State and effects](../lean/RegScript/ReleaseMachine.lean)
-- **Private computation.** `BaseContext.run body frame` returns a final
-  bit frame or failure. A frame has a statically fixed number of bits.
-  Literal assignment and NAND write one bit, with both inputs read before
-  the write. Sequence propagates failure, branch reads one bit, and
-  repetition executes a body exactly its literal count. Skip and reject
-  are the two terminal cases. The caller initializes the frame and
-  selects output bits. A checked data-dependent read can be expanded
-  into branches over fixed positions. This may be expensive but adds
-  no primitive. A six-bit example proves XOR for arbitrary input and
-  scratch bits. [Executable kernel and proof](../lean/RegScript/NanoBase.lean)
+| Operation useful to the spec author | Where it belongs and why |
+| --- | --- |
+| Indexed bounded fold with early failure | Private Base operation. CHAIN and PATH instantiate it with different state. The common induction step covers a failed round as well as success. Its iterations have no independent consensus charge. |
+| 32-bit rotate, wrapping add, shifts and Boolean operations | Private word operations in the SHA-256 definition. They let the native compiler operate on a word at a time. The spend commits to HASH or an addressed operation. |
+| Checked byte-span read and fixed-width encoding | Shared Base helpers. A failed read rejects and a successful read returns a value and the remaining input. This expresses both PATH sibling order and where witness exhaustion is checked. |
+| NAND on fixed bit registers | NanoBase proof primitive. It can establish small finite identities such as XOR on every pair of input bits. Materializing bit frames for each SHA round would serve a different execution goal. |
 
-For a replacement, keep the outer handler's ordered reads, checks,
-debits and writes. At a pure calculation, encode the resolved values
-into a frame, run a closed Base body, decode its result, and resume the
-handler. Represent a bounded byte string by a length and a payload.
-Represent a fallible calculation by rejection or a successful output,
-including the successful boolean false. Larger definitions can compose
-smaller ones by inlining with private scratch registers. Only the XOR
-bit body below the outer machine has been formalized so far.
+A new wire opcode requires an independent spending use and a tariff.
+The operations above already express the reference computations without
+assigning another byte of opcode space. For instance, the Base operator
+can number hash rounds from the supplied start index, whereas wire
+REPEAT also changes the public ordinal and dispatch accounting.
+[Base round bodies](../lean/RegScript/BaseRounds.lean) ·
+[Executable SHA-256](../lean/RegScript/Hash.lean)
+
+**NanoBase** gives a smaller vocabulary for local proofs. To justify a
+word operation from NAND, lower that Base operation into NanoBase and
+prove that evaluating the circuit gives the same word. The resulting
+lemma can then be used upward in a Base proof and finally a full-opcode
+proof. Currently the NanoBase example proves one-bit XOR. A total
+Base-to-NanoBase compiler and a serialized Base ISA are open designs.
+[NanoBase](../lean/RegScript/NanoBase.lean)
 
 ## Operation inventory
 
@@ -112,7 +112,7 @@ Historical flat and result-tape leaf versions have different state
 models. [Legacy hash extension](../register-script-legacy-hashes.md) ·
 [Wide repeat extension](../register-script-widerepeat.md)
 
-## Three definitions worth proving first
+## Addressed hashes in the executable model
 
 | Operation | Context body | Boundary case for the proof |
 | --- | --- | --- |
@@ -120,54 +120,30 @@ models. [Legacy hash extension](../register-script-legacy-hashes.md) ·
 | PATH | Obtain the initial node from its scalar source or the stream. Apply the optional height-zero leaf hash. For each sibling in stream order, use the current index’s low bit to order the children, shift the index right, then hash the prefix, encoded height, shifted index and ordered children. Truncate at every hash. | At depth zero the optional leaf hash and optional initial stream read still apply. High index bits survive into parent addresses. |
 | SHA-256 | Traverse the input segments as one byte sequence. Append the padding bit, zeros and 64-bit big-endian original bit length. For each 512-bit block, decode big-endian words, expand the schedule and execute 64 rounds using rotations, shifts, Boolean functions and addition modulo 2³². Feed the working words back into the chaining state and serialize the final words big-endian. | Lengths 55 and 56 bytes straddle the one-block padding boundary. Empty segments or a segment boundary inside a word must give the same digest as the contiguous message. |
 
-SHA-256 makes the layering concrete. A PATH invocation can expand to
-several hash contexts, each to a block loop, each round to word
-operations, and each word operation to bit operations. A streaming
-definition also avoids requiring a RegScript value large enough to hold
-an entire concatenated preimage. These are candidate definitions. Their
-register layouts, exact bounds and executable bodies remain to be written.
-[Opcode definitions and tariffs](../register-script.md) ·
-[Existing hash routine experiments](hash-routines.md)
+Base runs both addressed round contexts over the same private fold.
+For SHA-256 the transaction host supplies the Lean word implementation,
+including padding and compression. The C embedding can supply a digest
+provider and an accelerated chain implementation under the verifier's
+host contracts. [Release round dispatch](../lean/RegScript/ReleaseHashRounds.lean) ·
+[Transaction context](../lean/RegScript/ReleaseSpend.lean)
 
-## What equivalence would establish
+## What the proof covers
 
-Fix a leaf version, an admitted instruction, related caller states, and
-host services satisfying the same contracts. For **every** initial budget
-and witness stream, replacing the C handler by the expanded context must
-give the same verifier outcome. On successful return the caller must see
-the same live registers, banks, stream position, signature site and
-remaining budget. Include public accounting counters and any failure
-observations promised by the verifier API. Private scratch layout and
-the number of bit operations are implementation details.
+The round lemmas quantify over the initial value, round count, starting
+index and supplied hash context. The PATH lemma also preserves the
+remaining input. The outer instruction resolves operands and owns
+all debits and counter updates, including PATH's upfront loop debit
+and parent-rate pricing of the optional leaf. Replacing the round body
+therefore preserves the enclosing operation at an exact budget boundary.
 
-Charge each outer opcode at its specified debit points. A private loop
-has a separate termination bound and consumes no extra consensus ticks.
-For example, PATH debits its loop before hashing, and uses the parent
-message price even for the optional leaf hash. Charging every expanded
-instruction as an ordinary dispatched opcode could reject a valid spend
-at the exact budget boundary. Operational host errors must also retain
-their fatal/error classification under the host contract.
-[Hash charges](../register-script.md#work-accounting) ·
-[C verifier interface](../interpreter/register_script.h)
-
-The existing Lean lemmas `chain_eq` and `path_eq` relate the modeled C
-round loops to the reference folds under their guards and a supplied hash
-context. The C proof harnesses separately cover dispatch, operands,
-charges and callback behavior. A first new theorem would relate execution
-of a concrete RegScript Base CHAIN body to that same reference fold.
-Compose the results, then lift the equality through the caller adapter.
-Repeat for PATH. Replacing the supplied digest requires another theorem
-relating the bit-level body to mathematical SHA-256 and a matching
-contract or proof for the C digest provider. The optional accelerated
-chain callback has its own contract as well.
-
-Finally, induct on definition rank and on the original verifier’s bounded
-execution to substitute proved contexts throughout a spend. Full-verifier
-equivalence also depends on the shared admission and host boundaries.
-The current proofs give starting lemmas for this construction. The remaining proof target is agreement between the Base bodies and
-the release interpreter. Compose that agreement with the existing
-source-linked pooled or standalone theorem under its workspace and host
-assumptions. The bit-kernel proof covers XOR only.
-[Public verifier equivalences](../lean/RegScript/CSourceReleaseVerifier.lean)
-[Lean round equivalences](../lean/RegScript/ReleaseHashRounds.lean) ·
-[C opcode proof coverage](../interpreter/proofs/README.md)
+For the complete declared leaf, `BaseMode.verify_eq` equates the public
+result of the executable Base entry to the source-linked C verifier
+model for the same transaction, selected input, witness and incoming
+uint32 pool balance. The result includes rejection or acceptance, balance
+and all five receipt counters. The theorem assumes the modeled resident
+workspace is available, host services meet their contracts and
+finalization succeeds for this runner. The caller supplies the already
+admitted balance. Compiled binaries and external crypto libraries have
+their own implementation boundaries.
+[Entry theorem](../lean/RegScript/BaseModeProof.lean) ·
+[Source model and assumptions](../lean/README.md#coverage-of-the-current-release)

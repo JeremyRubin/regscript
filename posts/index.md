@@ -11,6 +11,8 @@
 
 ## Articles
 
+- [Running the specification of a RegScript spend](running-regscript-base.md). Follow two hash rounds from a wallet’s signature rule to the Base and C verification receipt.
+
 - [RegScript and Simplicity](regscript-vs-simplicity.md). Compare data flow, repetition and validation costs, starting with the same seven-byte hashlock.
 
 - [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
