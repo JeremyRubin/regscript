@@ -15,6 +15,8 @@ import RegScript.CSourceReleaseBatch
 import RegScript.ReleaseSpend
 import RegScript.FourHNativeDecode
 import RegScript.FourHNativeSymbolBounds
+import RegScript.BatchCursorFootprint
+import RegScript.CSourceReleaseAccounting
 
-/-! Current release proofs. The historical all-programs verifier theorem
-is checked in its own source checkout. See lean/README.md for scope. -/
+/-! Release source-linked verifier, pooled accounting and 4h transport
+theorems. The historical flat-leaf proof builds in its own checkout. -/
