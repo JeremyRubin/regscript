@@ -59,9 +59,13 @@ def directory (s : PresentedFrame.Shape) :=
 def authenticated (s : PresentedFrame.Shape) :=
   ((args s).inside (before s)).inside (PresentedDirectory.source s)
 
+def backing (s : PresentedFrame.Shape) := (args s).inside (before s)
+
+def fromDirectory (s : PresentedFrame.Shape) (d : Frame (PresentedDirectory.size s)) (ticks : UInt32) :=
+  (args s).put (fun _ => false) (Product.pack d (fun j => ticks.toBitVec.getLsbD j.val))
+
 def fromFrame (s : PresentedFrame.Shape) (auth : Frame (PresentedFrame.size s)) (ticks : UInt32) :=
-  let backing := Product.pack auth (fun _ : Fin (DirectoryMachine.size (PresentedDirectory.capacity s)) => false)
-  (args s).put (fun _ => false) (Product.pack backing (fun j => ticks.toBitVec.getLsbD j.val))
+  fromDirectory s (Product.pack auth (fun _ => false)) ticks
 
 def input (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) :=
   fromFrame _ (PresentedFrame.input script stream item control annex) ticks
@@ -123,5 +127,27 @@ theorem body_eq (s : PresentedFrame.Shape) (f : Frame (size s)) :
   refine ⟨r,ran,output,?_⟩
   funext i
   exact kept _ (outside _ _ (Or.inr (by omega)) i) (separate i)
+
+private theorem projectDirectory (src : Layout (v+k) m) (out : Layout 65 m) (program : Body m)
+    (first : Body v) (costOf : Frame (v+k) → BitVec 65) (d : Frame v) (t : Frame k) (base : Frame m)
+    (fact : let f := src.put base (Product.pack d t)
+      let host := src.inside (Product.left v k)
+      (run program f).map (fun g => (bits (out.get g),src.get g)) =
+        (run first (host.get f)).map (fun g => let data := src.get (host.put f g); (costOf data,data))) :
+    (run program (src.put base (Product.pack d t))).map (fun g => (bits (out.get g),(src.inside (Product.left v k)).get g)) =
+      (run first d).map (fun g => (costOf (Product.pack g t),g)) := by
+  let extract := fun q : BitVec 65 × Frame (v+k) => (q.1,(Product.left v k).get q.2)
+  have projected := congrArg (Option.map extract) fact
+  simpa only [extract,Option.map_map,Function.comp_def,Layout.inside_get,Layout.inside_put,
+    Layout.get_put,Product.left_get,Product.left_put] using projected
+
+/-- Directory installation changes only its own part of the original
+arguments. The debit reads that new directory and the original budget. -/
+theorem directory_eq (s : PresentedFrame.Shape) (d : Frame (PresentedDirectory.size s)) (ticks : UInt32) :
+    (run (body s) (fromDirectory s d ticks)).map (fun g => (bits ((receipt s).get g),(backing s).get g)) =
+      (run (PresentedDirectory.body s) d).map fun g =>
+        (cost (shape s) (ports s) (Product.pack g (fun j => ticks.toBitVec.getLsbD j.val)),g) := by
+  exact projectDirectory (args s) (receipt s) (body s) (PresentedDirectory.body s)
+    (cost (shape s) (ports s)) d _ _ (body_eq s (fromDirectory s d ticks))
 
 end RegScript.NanoBase.PresentedAdmission

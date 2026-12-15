@@ -181,6 +181,47 @@ def frame (script stream item control : Bytes) (annex : Option Bytes) :=
   let s := shape script stream item control annex
   (run (body s) (input script stream item control annex)).bind (observe s)
 
+def controlByte (s : Shape) (i : Fin 8) := (extra s).pin (Compile.wire (ctrl s) i)
+
+private theorem keepsRight (a : Body n) (b : Body m) (x : Frame n) (y : Frame m) (g : Frame (n+m))
+    (accepted : Prop) [Decidable accepted] (test : run b y=if accepted then some y else none)
+    (ok : run (((Product.right n m).link b).seq ((Product.left n m).link a)) (Product.pack x y)=some g) :
+    (Product.right n m).get g=y := by
+  rw [run,Product.run_right,test] at ok
+  by_cases yes : accepted
+  · rw [if_pos yes,Option.map_some,Option.bind_some,Product.run_left] at ok
+    obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp ok
+    exact Product.right_get ..
+  · simp [yes] at ok
+
+/-- Authentication leaves the control marker, annex and stream in their
+original wire rows on either successful presentation. -/
+theorem channels (script stream item control : Bytes) (annex : Option Bytes)
+    (g : Frame (size (shape script stream item control annex)))
+    (ok : run (body (shape script stream item control annex)) (input script stream item control annex)=some g) :
+    let s := shape script stream item control annex
+    octet g (controlByte s)=control.headD 0 ∧
+      ∀ (i : Fin (s.annex.getD 0)), octet g (fun j => (extra s).pin (Compile.wire (annexRow s i) j)) =
+        (annex.getD [])[i.val]?.getD 0 := by
+  let s := shape script stream item control annex
+  let ext := file s (more stream control annex)
+  let paid := Host.witnessSize ([stream,item,control]++annex.toList)
+  let cand : Frame (CandidateFrame.size s.candidate) := CandidateFrame.encode item (control.drop 1) script paid paid
+  let init := (CandidateHeader.src s.candidate).put (fun _ => false) cand
+  have kept : (extra s).get g=ext := keepsRight (CandidateHeader.body s.candidate) (check s)
+    init ext g (markers control annex) (check_input script stream item control annex) ok
+  have row (r : Fin (rows s)) : octet g (fun j => (extra s).pin (Compile.wire r j)) =
+      (more stream control annex)[r.val]?.getD 0 := by
+    exact (congrArg (fun f => octet f (Compile.wire r)) kept).trans (octet_file s _ r)
+  refine ⟨row (ctrl s),?_⟩
+  intro i
+  apply (row (annexRow s i)).trans
+  change (control.headD 0::(annex.getD [] ++ stream))[1+i.val]?.getD 0=_
+  have fit : i.val<(annex.getD []).length := by
+    have length : s.annex.getD 0=(annex.getD []).length := by cases annex <;> rfl
+    exact length ▸ i.isLt
+  rw [Nat.add_comm 1 i.val,List.getElem?_cons_succ,List.getElem?_append_left fit]
+
 private def assemble (stream : Bytes) (annex : Option Bytes) (paid : Nat)
     (v : Candidate.Selected × Compute.Header × Nat) : ReleaseHost.Envelope :=
   ⟨v.1.program,stream,v.1.leafHash,annex,paid,v.2.1.declared⟩
