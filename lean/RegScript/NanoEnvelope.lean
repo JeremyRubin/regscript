@@ -206,7 +206,7 @@ private theorem physical_eq (stream item control : Bytes) (annex : Option Bytes)
       Host.witnessSize (items stream item control annex) := by
   cases annex <;> rfl
 
-private def frame (decoder : ReleaseHost.Decoder) (script stream item control : Bytes) (annex : Option Bytes) :=
+def frame (decoder : ReleaseHost.Decoder) (script stream item control : Bytes) (annex : Option Bytes) :=
   let n := Host.witnessSize (items stream item control annex)
   evaluate annex.isSome (fields stream item control annex script (decoder ⟨item.toArray⟩ n))
 
@@ -219,7 +219,7 @@ def authenticate (decoder : ReleaseHost.Decoder) (spent : Host.Output) (w : List
   | [annex,control,item,stream] => frame decoder spent.script stream item control (some annex)
   | _ => none
 
-private theorem frame_eq (decoder : ReleaseHost.Decoder) (script stream item control : Bytes) (annex : Option Bytes) :
+theorem frame_eq (decoder : ReleaseHost.Decoder) (script stream item control : Bytes) (annex : Option Bytes) :
     frame decoder script stream item control annex = (do
       let n := Host.witnessSize (items stream item control annex)
       let path := control.drop 1
