@@ -139,4 +139,41 @@ theorem body_eq (p : Ports cap n) (bs : Vector UInt8 cap) (f : Frame (size n))
     rw [gSame]
   · simpa only [Option.bind_map,Function.comp_def,decode,cursorPins,next,pos,input,live] using ref
 
+/-- The packet is the only source-region scratch a read may change. -/
+theorem preserves (p : Ports cap n) (f g : Frame (size n)) (ran : run (body p) f = some g)
+    (j : Fin n) (away : p.reader.packet.localPin j = none) : (src n).get g j = (src n).get f j := by
+  let input := (src n).get f
+  let parse := DirectoryCursor.body p.reader (cursorPins p)
+  let emit := DirectoryAdvance.body (advance p) (src n) (scratch n) (cursor n)
+  rw [body,run,Layout.link_eq] at ran
+  change ((run parse input).map ((src n).put f)).bind (run (.seq emit _)) = some g at ran
+  cases read : run parse input with
+  | none => rw [read] at ran; contradiction
+  | some a =>
+    rw [read,Option.map_some,Option.bind_some,run] at ran
+    let next := (src n).put f a
+    have apart (i : Fin n) : (scratch n).localPin ((src n).pin i) = none := off _ _ (Or.inr (by omega)) i
+    have sep (i : Fin work) : (cursor n).localPin ((scratch n).pin i) = none := off _ _ (Or.inr (Nat.le_refl _)) i
+    obtain ⟨b,done_,_,same⟩ := DirectoryAdvance.body_eq (advance p) (src n) (scratch n) (cursor n) next apart sep
+    rw [show run emit next = some b from done_,Option.bind_some,checkFlag] at ran
+    split at ran
+    · cases ran
+      exact (same ((src n).pin j) (off _ _ (Or.inr (by omega)) j) (apart j)).trans
+        ((congrFun ((src n).get_put f a) j).trans (DirectoryCursor.other_pin p.reader (cursorPins p) input a read j away))
+    · cases ran
+
+def numberPin (p : Ports cap n) (i : Fin 32) : Fin (size n) :=
+  (src n).pin (p.reader.packet.pin (Uleb.Packet.valuePin ⟨i.val,by have := i.isLt; omega⟩))
+
+theorem number_bit (p : Ports cap n) (f : Frame (size n)) (i : Fin 32) :
+    f (numberPin p i) = (observe p f).1.testBit i.val :=
+  Uleb.Packet.valuePin_eq (p.reader.packet.get ((src n).get f)) ⟨i.val,by have := i.isLt; omega⟩
+
+theorem cursor_bit (p : Ports cap n) (f : Frame (size n)) (i : Fin 32) :
+    f ((cursor n).pin ⟨i.val,by have := i.isLt; omega⟩) = (observe p f).2.testBit i.val := by
+  change _ = ((bits ((cursor n).get f)).extractLsb' 0 32).getLsbD i.val
+  rw [BitVec.getLsbD_extractLsb']
+  simp only [i.isLt,decide_true,Bool.true_and,Nat.zero_add]
+  exact (bits_at ((cursor n).get f) ⟨i.val,by have := i.isLt; omega⟩).symm
+
 end RegScript.NanoBase.DirectoryRead
