@@ -253,6 +253,8 @@ def transaction_reservation(inputs):
             _, contribution = _deque_header(_Reader(program, 0, len(program)))
             participating = True
         total += 164 + physical if contribution is None else contribution
+        # A streaming host can release this decoded buffer before the next input.
+        del program
     if not participating:
         return 0
     if total > BLOCK_COMPUTE_LIMIT:

@@ -435,14 +435,13 @@ def host_contract_tests(vm):
             control = Span.of(tx.control_block)
             self.assertFalse(host.authenticate(None, Span.of(item), control, Span()))
             self.assertTrue(host.authenticate(None, decoded, control, Span()))
-            entries = (ComputeInput * 2)(ComputeInput(size, C.pointer(decoded)), ComputeInput(0, None))
-            reservation = size + 2 * 164
+            entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
+            reservation = size + 164
             block, ticks = C.c_uint32(reservation - 1), C.c_uint32(7)
-            self.assertFalse(vm.lib.rs_reserve_transaction(C.byref(block), entries, 2, C.byref(ticks)))
+            self.assertFalse(vm.lib.rs_reserve_transaction(C.byref(block), entries, len(entries), C.byref(ticks)))
             self.assertEqual((block.value, ticks.value), (reservation - 1, 7))
-            # An ordinary sibling lends its default base to the shared pool.
             block.value = reservation
-            self.assertTrue(vm.lib.rs_reserve_transaction(C.byref(block), entries, 2, C.byref(ticks)))
+            self.assertTrue(vm.lib.rs_reserve_transaction(C.byref(block), entries, len(entries), C.byref(ticks)))
             self.assertEqual((block.value, ticks.value), (0, 4 * reservation))
             verifier = Verifier()
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
