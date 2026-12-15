@@ -2,12 +2,13 @@ import RegScript.NanoFreshStore
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
 import RegScript.NanoWalkPayload
-import RegScript.NanoWalkFields
+import RegScript.NanoWalkHashOps
 
 namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry
 
-private abbrev shared := max FreshBank.count WalkFields.width
+private abbrev active := max WalkFields.width WalkHashOps.width
+private abbrev shared := max FreshBank.count active
 private abbrev workspace (extra : Nat) := shared+extra
 abbrev Machine (s : PresentedFrame.Shape) (cells extra : Nat) := PresentedWalk.size s 64 cells (workspace extra)
 abbrev Size (s : PresentedFrame.Shape) (cells extra : Nat) := FinalReceipt.Size (Machine s cells extra)
@@ -23,7 +24,7 @@ private def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedS
 private def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
   let w := workspace extra
   let ext := PresentedWalk.extension s 64 cells w
-  let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count WalkFields.width) : Layout FreshBank.count shared)
+  let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count active) : Layout FreshBank.count shared)
   let scratch := ext.inside local_
   let src := PresentedWalk.scanned s 64 cells w
   let store := PresentedWalk.store s 64 cells w
@@ -37,15 +38,19 @@ private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
 
 private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
   let w := workspace extra
-  let fields := ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
-    (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_right FreshBank.count WalkFields.width) : Layout WalkFields.width shared)
+  let live := ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
+    (Layout.slice 0 (by simpa using Nat.le_max_right FreshBank.count active) : Layout active shared)
+  let fields := live.inside (Layout.slice 0 (by simpa using Nat.le_max_left WalkFields.width WalkHashOps.width) : Layout WalkFields.width active)
+  let hashing := live.inside (Layout.slice 0 (by simpa using Nat.le_max_right WalkFields.width WalkHashOps.width) : Layout WalkHashOps.width active)
   let scratch := fields.inside (Product.right (Width+Width) Width)
   let store := PresentedWalk.store s 64 cells w
   let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
   let p : WalkPayload.Ports _ _ 64 cells := ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
   let next := WalkPayload.plan p (by decide) arms.ordinary
-  (⟨WalkFields.plan store fields (by decide) fee (fun off i => p.source.pin (p.code off i)) next⟩ : TapeWalk.Handlers _)
+  let fields := WalkFields.plan store fields (by decide) fee (fun off i => p.source.pin (p.code off i)) next
+  let charge := fun (fuel calls blocks : Nat) => PresentedWalk.charge s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
+  (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
 
 private def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
   let w := workspace extra

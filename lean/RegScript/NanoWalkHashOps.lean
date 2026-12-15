@@ -1,0 +1,166 @@
+import RegScript.NanoWalkSha
+import RegScript.NanoWalkSegments
+import RegScript.NanoWalkPayload
+
+namespace RegScript.NanoBase.WalkHashOps
+open OperandFrame ControlBranch
+
+abbrev Data := (Width+(Width+Width))+WalkSegments.Buffer
+abbrev width := Data+WalkSha.width
+abbrev Charge (m : Nat) := Nat → Nat → Nat → Body m
+
+private def data (w : Layout width m) := w.inside (Product.left Data WalkSha.width)
+private def sha (w : Layout width m) := w.inside (Product.right Data WalkSha.width)
+private def rows := Product.left (Width+(Width+Width)) WalkSegments.Buffer
+private def node := rows.inside (Product.left Width (Width+Width))
+private def other := rows.inside (Product.right Width (Width+Width))
+private def indexRow := other.inside (Product.left Width Width)
+private def temp := other.inside (Product.right Width Width)
+private def buffer := Product.right (Width+(Width+Width)) WalkSegments.Buffer
+
+private def lift (src : Layout n m) : Source n → Source m
+  | .literal b => .literal b
+  | .pin i => .pin (src.pin i)
+
+private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) (i : Fin 8) := p.source.pin (p.code pc i)
+
+private def rowByte (r : Layout Width Data) (i : Nat) (j : Fin 8) := WalkFields.payload r i j.val
+private def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i j)
+
+private def digestRow (w : Layout width m) (r : Layout Width m) (size : Nat) : Plan m :=
+  .action ((sha w).load r (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width))
+
+private def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
+  (WalkSha.digest (data w) input len (sha w)).seq (digestRow w ((data w).inside node) size)
+
+private def writeNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) :=
+  WalkValue.write p.store ((data w).inside node) (by omega) dst
+
+private def gather (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+    (pc stop cap : Nat) (next : WalkSegments.Next m) :=
+  WalkSegments.plan p.store ((data w).inside temp) ((data w).inside buffer) short (code p) p.fee pc stop cap next
+
+private def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+    (charge : Charge m) (dst pc len : Nat) : Plan m :=
+  .word (code p (pc+1)) 32 fun size => if size=0 then WalkValue.fail else
+    gather p w short (pc+2) (pc+len) 1024 fun used parts =>
+      (Plan.action (charge (Compute.blocks used+VM.units parts) 1 (Compute.blocks used))).seq
+        ((hash w size used prefixByte).seq (writeNode p w short dst))
+
+private def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst pc len : Nat) : Plan m :=
+  gather p w short (pc+1) (pc+len) 520 fun used _ =>
+    let table := (data w).inside buffer
+    let out := (data w).inside node
+    (Plan.action (p.fee (VM.units used))).seq
+      ((Plan.action (table.load out (WalkFields.row used (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩))
+        (List.finRange Width))).seq (writeNode p w short dst))
+
+private def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+    (charge : Charge m) (dst pc len : Nat) : Plan m :=
+  if len=3 then .word (code p (pc+2)) 255 fun tag =>
+    let r := (data w).inside node
+    WalkValue.source p.store r short p.fee tag (.word (rowSize r.pin) 520 fun size =>
+      (Plan.action (charge (VM.policyHashWork 14 size) 2 (Compute.blocks size+1))).seq
+        ((hash w 32 size (rowByte node)).seq ((hash w 32 32 (rowByte node)).seq (writeNode p w short dst))))
+  else WalkValue.fail
+
+private def allZero (row : Layout Width m) (n : Nat) (next : Plan m) : Plan m :=
+  (List.range n).foldr (fun i tail => .word (fun j : Fin 8 => row.pin ⟨11+8*(i%520)+j.val,by have := j.isLt; change _<4171; omega⟩)
+    0 (fun _ => tail)) next
+
+private def lowByte (r : Layout Width m) (size : Nat) (next : Nat → Plan m) : Plan m :=
+  if size=0 then next 0 else allZero r (size-1) (.word (fun j : Fin 8 =>
+    r.pin ⟨11+8*((size-1)%520)+j.val,by have := j.isLt; change _<4171; omega⟩) 255 next)
+
+private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
+    (dst pc len : Nat) : Plan m :=
+  let a := (data w).inside node
+  let b := (data w).inside indexRow
+  .word (code p (pc+1)) 255 fun stateSel => WalkValue.source p.store a short p.fee stateSel
+    (.word (code p (pc+2)) 255 fun startSel => WalkValue.source p.store b short p.fee startSel
+      (.word (rowSize b.pin) 8 fun indexSize => lowByte b indexSize fun first =>
+        .word (code p (pc+3)) 255 fun stop => .word (code p (pc+4)) 255 fun packed =>
+          let width := 1+packed/32
+          let size := 1+packed%32
+          .word (rowSize a.pin) size fun n => if n≠size ∨ stop<first then WalkValue.fail else
+            gather p w short (pc+5) (pc+len) (1024-width-size) fun used parts =>
+              if parts>62 then WalkValue.fail else
+                let rounds := stop-first
+                let blockLen := used+width+size
+                let one := fun step tail =>
+                  let msg := fun i j => if i<used then prefixByte i j else if i<used+width then
+                    .literal ((first+step).testBit (8*(used+width-1-i)+j.val)) else rowByte node (i-used-width) j
+                  (hash w size blockLen msg).seq tail
+                (Plan.action (charge (Compute.chain used parts width size rounds) rounds (rounds*Compute.blocks blockLen))).seq
+                  ((List.range rounds).foldr one (writeNode p w short dst))))
+
+private def indexBit (size bit : Nat) : Source Data :=
+  if bit<8*size then WalkFields.payload indexRow (size-1-bit/8) (bit%8) else .literal false
+
+private def address (len indexSize width level shift : Nat)
+    (tail : Nat → Fin 8 → Source Data) (pc : Nat) (j : Fin 8) : Source Data :=
+  if pc<len then prefixByte pc j else
+  if pc<len+width then .literal (level.testBit (8*(len+width-1-pc)+j.val)) else
+  if pc<len+2*width then indexBit indexSize (shift+8*(len+2*width-1-pc)+j.val)
+  else tail (pc-len-2*width) j
+
+private def children (size : Nat) (swap : Bool) (pc : Nat) (j : Fin 8) : Source Data :=
+  if pc<size then rowByte (if swap then temp else node) pc j
+  else rowByte (if swap then node else temp) (pc-size) j
+
+private def levels (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+    (pos len indexSize width size depth dst : Nat) : Plan m :=
+  let parent := len+2*width+2*size
+  let one := fun level tail =>
+    let copy := p.source.load ((data w).inside temp) (LiteralRow.pins p.stream (pos+level*size) size) (List.finRange Width)
+    let input := fun swap => address len indexSize width (level+1) (level+1) (children size swap)
+    let choose := match indexBit indexSize level with
+      | .literal b => hash w size parent (input b)
+      | .pin pin => Plan.branch ((data w).pin pin) (hash w size parent (input true)) (hash w size parent (input false))
+    (Plan.action copy).seq (choose.seq tail)
+  (List.range depth).foldr one (writeNode p w short dst)
+
+private def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+    (charge : Charge m) (sel dst len indexSize width size depth leaf : Nat) : Plan m :=
+  let a := (data w).inside node
+  let parent := len+2*width+2*size
+  let runNode := fun pos =>
+    let siblings := pos+(if sel=255 then size else 0)
+    if siblings+depth*size≤p.length then
+      let work := Compute.path parent depth leaf
+      let blocks := depth*Compute.blocks parent+leaf*Compute.blocks (parent-size)
+      let start := if leaf=0 then (Plan.action .skip) else
+        hash w size (parent-size) (address len indexSize width 0 0 (rowByte node))
+      let walk := (Plan.action (WalkBank.setWord p.cursor (siblings+depth*size))).seq
+        ((Plan.action (charge work (depth+leaf) blocks)).seq (start.seq (levels p w short siblings len indexSize width size depth dst)))
+      if sel=255 then (Plan.action (p.source.load a (LiteralRow.pins p.stream pos size) (List.finRange Width))).seq walk
+      else WalkValue.source p.store a short p.fee sel (.word (rowSize a.pin) size fun n => if n=size then walk else WalkValue.fail)
+    else WalkValue.fail
+  if parent≤1024 then .word p.cursor.pin p.length runNode else WalkValue.fail
+
+private def path (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
+    (dst pc len : Nat) : Plan m :=
+  let a := (data w).inside temp
+  let b := (data w).inside indexRow
+  if len=6 then .word (code p (pc+1)) 255 fun pre => WalkValue.source p.store a short p.fee pre
+    (.word (rowSize a.pin) 520 fun used => WalkSegments.append a ((data w).inside buffer) 520 0 used
+      (.word (code p (pc+2)) 255 fun idx => WalkValue.source p.store b short p.fee idx
+        (.word (rowSize b.pin) 8 fun indexSize => .word (code p (pc+3)) 255 fun mode =>
+          .word (code p (pc+4)) 255 fun packed => .word (code p (pc+5)) 255 fun sel =>
+            let width := 1+packed/32
+            allZero b (indexSize-width) (pathNode p w short charge sel dst used indexSize width
+              (1+packed%32) (mode%128) (mode/128)))))
+  else WalkValue.fail
+
+def plan (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
+    (next : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) : Plan m :=
+  let dst := h.toNat%16
+  match h.toNat/16 with
+  | 1 => hashVector p w short charge dst pc len
+  | 7 => path p w short charge dst pc len
+  | 6 => join p w short dst pc len
+  | 14 => chain p w short charge dst pc len
+  | 11 => .word (code p (pc+1)) 255 fun k => if k=14 then doubleHash p w short charge dst pc len else next h pc len
+  | _ => next h pc len
+
+end RegScript.NanoBase.WalkHashOps

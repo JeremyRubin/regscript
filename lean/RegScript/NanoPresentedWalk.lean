@@ -122,8 +122,11 @@ def pins (s : PresentedFrame.Shape) (bs cs extra : Nat) : TapeWalk.Pins (cap s) 
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 0)).pin,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 1)).pin⟩
 
+def charge (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter.Counters) : Body (size s bs cs extra) :=
+  WalkMeter.body (counters s bs cs extra) (meter s bs cs extra) delta
+
 def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) : Body (size s bs cs extra) :=
-  WalkMeter.body (counters s bs cs extra) (meter s bs cs extra) ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
+  charge s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
