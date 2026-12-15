@@ -32,7 +32,8 @@ def verify_register_transaction(inputs, block_remaining_cu):
 
     The host supplies all inputs of one transaction in order. An integer
     instead of RegisterInput is the physical witness size of an input checked
-    under other consensus rules. Use zero when its witness field is absent.
+    under other consensus rules. An empty sibling witness in a SegWit
+    transaction occupies one byte. Use zero for an absent witness field.
     The host checks block weight and other input types independently.
     """
     inputs = tuple(inputs)

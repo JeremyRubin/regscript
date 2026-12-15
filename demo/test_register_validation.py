@@ -83,9 +83,9 @@ class TransactionValidationTests(unittest.TestCase):
             verify_register_transaction((zero,), 1)
         left, receipts = verify_register_transaction((zero, one), 1)
         self.assertEqual((left, [r.budget_remaining for r in receipts]), (0, [3, 2]))
-        left, (receipt,) = verify_register_transaction((zero, 0), 164)
-        self.assertEqual((left, receipt.budget_remaining), (0, 655))
-        self.assertEqual(verify_register_transaction((0, 71), 10), (10, []))
+        left, (receipt,) = verify_register_transaction((zero, witness_size(())), 165)
+        self.assertEqual((left, receipt.budget_remaining), (0, 659))
+        self.assertEqual(verify_register_transaction((1, 71), 10), (10, []))
 
     def test_signature_commits_to_both_inputs(self):
         secret = (1).to_bytes(32, "big")

@@ -690,8 +690,12 @@ use only assigned modes when constructing spending policies.
 
 Count each input's physical serialized witness bytes `W`, including the item
 count, length prefixes, transmitted program and any annex. Use zero for an
-input without a serialized witness field. Each transaction containing a
-`da` input reserves one compute allowance before VM execution. Every
+input without a serialized witness field. In a transaction containing a
+`da` input, a sibling with an empty witness serializes a one-byte zero
+item count and contributes 165 CU. [BIP 144 serialization](https://bips.dev/144/#serialization)
+
+Each transaction containing a `da` input reserves one compute allowance
+before VM execution. Every
 input contributes once: an authenticated decoded `da` header can specify
 0 through 4,000,000 compute units (CU). Otherwise its contribution is
 `164 + W`. Other input types contribute the default and retain their
