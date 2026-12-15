@@ -84,6 +84,7 @@ jobs:
           lake build RegScript.SLHSpec RegScript.Schnorr
           python3 -B check_slh.py
           python3 -B check_spends.py
+          python3 -B check_four_h.py
       - name: Compare the current native and reference interpreters
         run: |
           make -C interpreter check-native

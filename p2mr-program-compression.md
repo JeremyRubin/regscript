@@ -293,10 +293,13 @@ worked example, duplicate recent distances, overlapping and long-distance
 matches, malformed trees, exact output size, physical-witness expansion
 limits, raw-first authentication, siblings, and termination. The Stwo study
 also compares the decoded programs with Moik's pinned Python decoder.
-The release Lean model checks the expanded length and bounded overlapping
-copy semantics of decoded 4h tokens. Byte-level refinement of the 4h
-decoder remains open. The earlier round-trip and source-refinement theorems
-cover the retired LZ4 experiment. [4h token model](lean/RegScript/FourH.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
+The release Lean decoder reads tagged bytes, builds complete canonical
+Huffman tables and checks token and padding boundaries. Its theorems
+give exact declared output length, both expansion limits and a bound of
+one command per output byte. The Lean, Python and native decoders
+are differentially checked on valid and malformed inputs. A proof of
+source correspondence for the optimized C++ decoder remains open. The earlier round-trip and source-refinement theorems
+cover the retired LZ4 experiment. [4h wire model](lean/RegScript/FourHWire.lean) · [4h token model](lean/RegScript/FourH.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
 [4h wire tests](studies/stark/ladder/test_wire.py) ·
 [Independent published decoder][decoder] · [Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
 

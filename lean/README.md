@@ -11,9 +11,9 @@ Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this di
 | Release C admission | For validated input contributions, the C driver's cutoff after the first excess sum gives the same rejection or remaining CU and available ticks as exact transaction reservation. The accumulator fits uint32 on admitted physical witness sizes. [Reservation model and imported driver](RegScript/Admission.lean) |
 | Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Declared banks and routines | The imported C uint32 slot index agrees with exact wrapped indexing. A push retains earlier slots, a full overwrite retains logical order, and slots fit the admitted arena. The C callee frame guard is exact for the repeat and conditional maxima of its supplied scan trace. [Bank proofs](RegScript/Deque.lean) · [Frame bounds](RegScript/RoutineDepth.lean) |
-| Julian Moik's 4h | The token model covers literal bytes, overlapping matches, and all three recent-distance slots, including a newly supplied duplicate distance. Replacing explicit distances by recent references preserves expansion or rejection. A completed expansion takes at most one command per output byte and has exactly its declared length. [Token model](RegScript/FourH.lean) |
+| Julian Moik's 4h | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
-The generic input and block theorems start from authenticated contributions and a sequence of charges. The frame theorem starts from the scanner's observed frame counts. Connecting every modern C instruction and scan path to these models remains open. The 4h proof starts after Huffman symbol decoding. The full 4h wire parser and compressed transaction entry have differential tests. The earlier LZ4 wire proof applies to that historical codec. [Current native conformance](../interpreter/conformance.py) · [Current transport](../p2mr-program-compression.md)
+The generic input and block theorems start from authenticated contributions and a sequence of charges. The frame theorem starts from the scanner's observed frame counts. Connecting every modern C instruction and scan path to these models remains open. The 4h input theorem covers the byte model through expansion. Differential tests compare its accepted bytes and rejections with the Python and native decoders, including the funded Finney transaction. Full source refinement of the optimized native 4h decoder remains open. The earlier LZ4 wire proof applies to that historical codec. [Current native conformance](../interpreter/conformance.py) · [Current transport](../p2mr-program-compression.md)
 
 ### Replay current spend fixtures
 
@@ -23,7 +23,15 @@ Run these commands from `lean/`. The spend check uses Python 3 and Node.js to pr
 lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr
 python3 -B check_slh.py
 python3 -B check_spends.py
+python3 -B check_four_h.py
 ```
+
+The 4h differential includes the committed Finney transaction, all
+single-bit mutations and truncations of Moik’s published example, and
+separate malformed Huffman headers. With a generated Stwo fixture, run
+`python3 -B check_four_h.py --stwo ../build/unified-deque/final-proof`
+to check its 5,867-byte tagged item against the original program.
+[Wire differential](check_four_h.py)
 
 Lean authenticates the raw `0xda` TapLeaf and control path of each of the 52 published one-input examples, reconstructs the BIP 341 default-site digest, measures the serialized witness and compares the resulting reservation with the reference receipt's spent plus remaining ticks. The check includes every output of the two-output counter transaction. For both signed key-hash spends and three SLH spends it also verifies the signature and rejects the same signature after a locktime change. Opcode execution and individual debits in these fixtures come from the reference interpreter. The separate SLH replay verifies the current and historical Bitcoin signature vectors and the NIST ACVP cases. [Witness authentication](RegScript/ReleaseHost.lean) · [Spend replay](ReplaySpends.lean)
 

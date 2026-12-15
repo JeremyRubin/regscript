@@ -4,7 +4,7 @@ import RegScript.Admission
 import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth
-import RegScript.FourH
+import RegScript.FourHWire
 import RegScript.ReleaseHost
 
 /-! Current release proofs. The historical all-programs verifier theorem
