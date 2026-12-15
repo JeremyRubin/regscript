@@ -2,7 +2,7 @@ import RegScript.NanoCompiledBytes
 import RegScript.NanoCandidate
 import RegScript.NanoAllSighash
 import RegScript.NanoHash
-import RegScript.NanoDirectory
+import RegScript.NanoHeaderFacts
 import RegScript.NanoTx
 import RegScript.NanoFourH
 import RegScript.ReleasePresented
@@ -99,19 +99,19 @@ def authenticate (spent : Host.Output) (witness : List Bytes) :
   let 0xdb :: path := control | none
   guard (path.length % 32 == 0 && !natLt 4096 path.length)
   let c ← selectProgram item path spent.script physical
-  let (header, _) ← Directory.readHeader (c.program.map UInt8.toFin)
+  let header ← HeaderFacts.evaluate c.program
   return ⟨c.program, stream, c.leafHash, annex, physical, header.declared⟩
 
 theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
     authenticate spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
   unfold authenticate authenticateUsing
-  simp only [tag_eq, selectProgram_eq, CompiledMerkle.committed, Candidate.tapLeaf, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
+  simp only [tag_eq, selectProgram_eq, CompiledMerkle.committed, Candidate.tapLeaf, witnessSize_eq, HeaderFacts.evaluate_eq, natLt_eq]
   repeat' split <;> simp_all
   all_goals
     congr 1
     funext _
     generalize resolveWith _ _ _ _ = resolved
-    cases resolved <;> rfl
+    cases resolved <;> simp [Option.bind_map, Function.comp_def]
 
 def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
