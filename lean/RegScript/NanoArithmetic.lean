@@ -54,13 +54,39 @@ private theorem diff_eq (a b c : Nat) (hc : c ≤ 1) (ok : b+1 ≤ a+c) :
 termination_by a
 decreasing_by omega
 
-def sub (a b : Nat) := if b ≤ a then diff a b 1 else 0
+/-- The last carry in the one's-complement sum is the unsigned
+comparison bit. Dropping a limb consumes the same sixteen positions
+from both magnitudes, including an implicit zero high limb. -/
+private def noBorrow (a b carry : Nat) : Bool :=
+  if a = 0 && b = 0 then carry != 0 else
+    let low := limb a (65535 - b % 65536) carry
+    noBorrow (a/65536) (b/65536) (low/65536)
+termination_by a+b
+decreasing_by simp_all; omega
+
+private theorem noBorrow_eq (a b c : Nat) (hc : c ≤ 1) :
+    noBorrow a b c = decide (b+1 ≤ a+c) := by
+  rw [noBorrow]
+  split
+  · have c01 : c = 0 ∨ c = 1 := by omega
+    rcases c01 with rfl|rfl <;> simp_all
+  · simp only [limb_eq _ _ _ hc, Nat.mod_eq_of_lt (show 65535-b%65536 < 65536 by omega)]
+    rw [noBorrow_eq _ _ _ (by omega), decide_eq_decide]
+    omega
+termination_by a+b
+decreasing_by simp_all; omega
+
+def lt (a b : Nat) := !(noBorrow a b 1)
+
+@[simp] theorem lt_eq (a b : Nat) : lt a b = decide (a < b) := by
+  by_cases h : a < b <;> simp [lt, noBorrow_eq, h, show (b ≤ a) ↔ ¬a < b by omega]
+
+def sub (a b : Nat) := if !(lt a b) then diff a b 1 else 0
 
 @[simp] theorem sub_eq (a b : Nat) : sub a b = a-b := by
-  unfold sub
-  split
-  · rw [diff_eq] <;> omega
-  · omega
+  by_cases h : a < b
+  · simp [sub, h, Nat.sub_eq_zero_of_le (Nat.le_of_lt h)]
+  · simp [sub, h, diff_eq _ _ _ (by decide) (by omega : b+1 ≤ a+1)]
 
 /-- Binary multiplication. Powers of two select wires in the result. -/
 def mul (a b : Nat) : Nat :=
@@ -86,15 +112,16 @@ decreasing_by omega
 /-- Binary long division maintains a reduced remainder after each bit.
 The quotient and remainder have the same zero-divisor convention as Nat. -/
 def divMod (a d : Nat) : Nat × Nat :=
-  if d = 0 then (0, a) else if a < d then (0,a) else
+  if d = 0 then (0, a) else if lt a d then (0,a) else
     let (q,r) := divMod (a/2) d
     let next := (r <<< 1) + (a % 2)
-    if next < d then (q <<< 1, next) else ((q <<< 1) + 1, sub next d)
+    if lt next d then (q <<< 1, next) else ((q <<< 1) + 1, sub next d)
 termination_by a
-decreasing_by omega
+decreasing_by simp_all; omega
 
 theorem divMod_eq (a d : Nat) : divMod a d = (a/d, a%d) := by
   rw [divMod]
+  simp only [lt_eq, decide_eq_true_eq]
   split
   · simp_all
   · split

@@ -37,46 +37,82 @@ private structure Point where
 
 private def inf : Point := ⟨0,1,0⟩
 
-private def point (p x y z : Int) : Point :=
+/-- Field operations shared by the native and limb-based verifiers.
+Euclid needs the strict decrease of the remainder for termination. -/
+structure Arithmetic where
+  addNat : Nat → Nat → Nat
+  subNat : Nat → Nat → Nat
+  mulNat : Nat → Nat → Nat
+  divMod : Nat → Nat → Nat × Nat
+  addInt : Add Int
+  subInt : Sub Int
+  mulInt : Mul Int
+  modInt : Mod Int
+  powInt : HPow Int Nat Int
+  remainder_lt : ∀ a b, b ≠ 0 → (divMod a b).2 < b
+
+def nativeArithmetic : Arithmetic :=
+  ⟨(· + ·), (· - ·), (· * ·), fun a b => (a/b, a%b),
+   inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+   fun _ _ h => Nat.mod_lt _ (Nat.pos_of_ne_zero h)⟩
+
+private def point (ops : Arithmetic) (p x y z : Int) : Point :=
+  letI := ops.modInt
   if z % p = 0 then inf else ⟨x % p, y % p, z % p⟩
 
-private def double (p a : Int) (q : Point) : Point := Id.run do
-  if q.z = 0 then return inf
-  let s := 4*q.x*q.y^2 % p
-  let m := (3*q.x^2 + a*q.z^4) % p
-  let nx := (m^2 - 2*s) % p
-  return point p nx (m*(s-nx) - 8*q.y^4) (2*q.y*q.z)
+private def double (ops : Arithmetic) (p a : Int) (q : Point) : Point :=
+  letI := ops.addInt
+  letI := ops.subInt
+  letI := ops.mulInt
+  letI := ops.modInt
+  letI := ops.powInt
+  Id.run do
+    if q.z = 0 then return inf
+    let s := 4*q.x*q.y^2 % p
+    let m := (3*q.x^2 + a*q.z^4) % p
+    let nx := (m^2 - 2*s) % p
+    return point ops p nx (m*(s-nx) - 8*q.y^4) (2*q.y*q.z)
 
 /-- Composite moduli make the proposal's exact branch and scaling choices
 observable. In particular a failed inversion at the end means false. -/
-private def add (p a : Int) (q t : Point) : Point := Id.run do
-  if q.z = 0 then return t
-  if t.z = 0 then return q
-  let u := q.x*t.z^2 % p
-  let s := q.y*t.z^3 % p
-  let h := (t.x*q.z^2 - u) % p
-  let r := (t.y*q.z^3 - s) % p
-  if h = 0 then return if r = 0 then double p a q else inf
-  let v := u*h^2 % p
-  let j := h^3 % p
-  let nx := (r^2 - j - 2*v) % p
-  return point p nx (r*(v-nx) - s*j) (q.z*t.z*h)
+private def add (ops : Arithmetic) (p a : Int) (q t : Point) : Point :=
+  letI := ops.subInt
+  letI := ops.mulInt
+  letI := ops.modInt
+  letI := ops.powInt
+  Id.run do
+    if q.z = 0 then return t
+    if t.z = 0 then return q
+    let u := q.x*t.z^2 % p
+    let s := q.y*t.z^3 % p
+    let h := (t.x*q.z^2 - u) % p
+    let r := (t.y*q.z^3 - s) % p
+    if h = 0 then return if r = 0 then double ops p a q else inf
+    let v := u*h^2 % p
+    let j := h^3 % p
+    let nx := (r^2 - j - 2*v) % p
+    return point ops p nx (r*(v-nx) - s*j) (q.z*t.z*h)
 
-private def powMod (p base exponent : Nat) : Nat :=
-  if exponent = 0 then 1 % p
+private def powMod (ops : Arithmetic) (p base exponent : Nat) : Nat :=
+  if exponent = 0 then (ops.divMod 1 p).2
   else
-    let e := powMod p (base * base % p) (exponent / 2)
-    if exponent % 2 = 0 then e else e * base % p
+    let e := powMod ops p (ops.divMod (ops.mulNat base base) p).2 (exponent / 2)
+    if exponent % 2 = 0 then e else (ops.divMod (ops.mulNat e base) p).2
 termination_by exponent
 decreasing_by omega
 
 /-- Euclid, retaining the coefficient of the original denominator. -/
-private def inverseAux (modulus a b : Nat) (x y : Int) : Option Int :=
+private def inverseAux (ops : Arithmetic) (modulus a b : Nat) (x y : Int) : Option Int :=
+  letI := ops.modInt
+  letI := ops.subInt
+  letI := ops.mulInt
   if _h : b = 0 then
     if a = 1 then some (x % Int.ofNat modulus) else none
-  else inverseAux modulus b (a % b) y (x - Int.ofNat (a / b) * y)
+  else
+    let qr := ops.divMod a b
+    inverseAux ops modulus b qr.2 y (x - Int.ofNat qr.1 * y)
 termination_by b
-decreasing_by exact Nat.mod_lt _ (Nat.pos_of_ne_zero _h)
+decreasing_by exact ops.remainder_lt a b _h
 
 private def taggedHash (sha : Bytes → Bytes) (tag : String) (payload : Bytes) : Bytes :=
   let t := sha tag.toUTF8.data.toList
@@ -88,31 +124,39 @@ private def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : 
     taggedHash sha "RegisterScript/BIP340SCHNORR/expand" ((i+1).toUInt8 :: payload)
   fromBytes ((first ++ extra).take width)
 
-def verify (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool := Id.run do
-  let c := parameters domain
-  if pk.length != c.width || sig.length != 2*c.width || msg.length != 32 then return false
-  let key := fromBytes pk
-  let rBytes := sig.take c.width
-  let r := fromBytes rBytes
-  let s := fromBytes (sig.drop c.width)
-  if key ≥ c.p || r ≥ c.p || s ≥ c.n || c.p % 4 != 3 then return false
-  let u := (key^3 + c.a * key + c.b) % c.p
-  let root := powMod c.p u ((c.p+1) / 4)
-  if root^2 % c.p != u then return false
-  let y := if root % 2 = 1 then c.p - root else root
-  let p := Int.ofNat c.p
-  let a := Int.ofNat c.a
-  let negKey := point p key (- Int.ofNat y) 1
-  let g := point p c.gx c.gy 1
-  let both := add p a g negKey
-  let e := challenge sha c.width (rBytes ++ pk ++ msg) % c.n
-  let mut acc := inf
-  for bit in (List.range ((max s e).log2 + 1)).reverse do
-    let term := if s.testBit bit then (if e.testBit bit then both else g)
-                else if e.testBit bit then negKey else inf
-    acc := add p a (double p a acc) term
-  if acc.z = 0 then return false
-  let some iz := inverseAux c.p c.p acc.z.toNat 0 1 | return false
-  return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
+def verifyWith (ops : Arithmetic) (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
+  letI := ops.mulInt
+  letI := ops.modInt
+  letI := ops.powInt
+  Id.run do
+    let c := parameters domain
+    if pk.length != c.width || sig.length != 2*c.width || msg.length != 32 then return false
+    let key := fromBytes pk
+    let rBytes := sig.take c.width
+    let r := fromBytes rBytes
+    let s := fromBytes (sig.drop c.width)
+    if key ≥ c.p || r ≥ c.p || s ≥ c.n || c.p % 4 != 3 then return false
+    let cube := ops.mulNat (ops.mulNat key key) key
+    let rhs := ops.addNat (ops.addNat cube (ops.mulNat c.a key)) c.b
+    let u := (ops.divMod rhs c.p).2
+    let root := powMod ops c.p u (ops.addNat c.p 1 / 4)
+    if (ops.divMod (ops.mulNat root root) c.p).2 != u then return false
+    let y := if root % 2 = 1 then ops.subNat c.p root else root
+    let p := Int.ofNat c.p
+    let a := Int.ofNat c.a
+    let negKey := point ops p key (- Int.ofNat y) 1
+    let g := point ops p c.gx c.gy 1
+    let both := add ops p a g negKey
+    let e := (ops.divMod (challenge sha c.width (rBytes ++ pk ++ msg)) c.n).2
+    let mut acc := inf
+    for bit in (List.range ((max s e).log2 + 1)).reverse do
+      let term := if s.testBit bit then (if e.testBit bit then both else g)
+                  else if e.testBit bit then negKey else inf
+      acc := add ops p a (double ops p a acc) term
+    if acc.z = 0 then return false
+    let some iz := inverseAux ops c.p c.p acc.z.toNat 0 1 | return false
+    return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
+
+abbrev verify := verifyWith nativeArithmetic
 
 end RegScript.VM.Schnorr
