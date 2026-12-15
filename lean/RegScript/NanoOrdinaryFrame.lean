@@ -116,4 +116,37 @@ theorem body_eq (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : La
   · exact funext (fun f => evalWrite_eq w f apart.valueReg apart.slots)
   · exact funext (fun f => copy_eq _ meter f after_)
 
+private def evaluate (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) m)
+    (temp : Layout (width op) m) (f : Frame m) : Option (Frame m) :=
+  let p := ArithmeticCall.args bs cs short
+  let meter := embedding store (StoreFrame.counters bs cs)
+  steps (evalSource p.left store (embedding temp (left op)))
+    (if OrdinaryRow.binary op then evalSource p.right store (embedding temp (right op)) else some)
+    (fun g => some ((embedding temp (old op)).put g (meter.get g)))
+    (fun g => (OrdinaryRow.execute op ports (args op) (scratch op) (out op) (temp.get g)).map (temp.put g))
+    (evalWrite (writer op bs cs (by omega) store temp))
+    (fun g => some (meter.put g ((embedding temp (next op)).get g))) f
+
+/-- Preserve every produced gate pin while evaluating only the selected
+source and destination routes. The local gate array survives publication. -/
+def execute (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) m)
+    (temp : Layout (width op) m) (_off : before store temp) (f : Frame m) := run (body op bs cs short store temp) f
+
+private def executeImpl (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) m)
+    (temp : Layout (width op) m) (_off : before store temp) (f : Frame m) := evaluate op bs cs short store temp f
+
+@[csimp] private theorem execute_impl : @execute = @executeImpl := by
+  funext m op bs cs short store temp off f
+  rw [execute,body_eq op bs cs short store temp f off]
+  unfold executeImpl evaluate
+  apply replaceSteps _ rfl rfl rfl _ rfl rfl
+  funext g
+  apply congrArg (Option.map (temp.put g))
+  unfold calculate
+  apply OrdinaryRow.execute_eq
+  · intro i
+    have low : ¬ InputWidth+OrdinaryRow.PacketWidth≤i.val := by have := i.isLt;omega
+    simp [args,scratch,Layout.slice,low]
+  · intro i;simp [out,scratch,Layout.slice]
+
 end RegScript.NanoBase.OrdinaryFrame

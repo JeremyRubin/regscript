@@ -1,5 +1,6 @@
 import RegScript.NanoOrdinaryRow
 import RegScript.NanoOperandRoute
+import RegScript.NanoLocalCall
 
 namespace RegScript.NanoBase.OrdinaryRow
 open Std.Tactic.BVDecide ValueProgram CandidateProbe
@@ -74,6 +75,19 @@ theorem eval_eq (op : Op) (p : Inputs n) (f : Frame n)
 def call (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
     (out : Layout PacketWidth frame) : Body frame :=
   .seq ((circuit op).call src scratch out (PortProgram.wire (ports p))) (.branch (out.pin 128) .skip .reject)
+
+def execute (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
+    (out : Layout PacketWidth frame) (f : Frame frame) : Option (Frame frame) :=
+  ((circuit op).localCall src scratch out (PortProgram.wire (ports p)) f).bind
+    (fun g => if g (out.pin 128) then some g else none)
+
+theorem execute_eq (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
+    (out : Layout PacketWidth frame) (f : Frame frame)
+    (off : ∀ i, scratch.localPin (src.pin i)=none) (away : ∀ i, out.localPin (scratch.pin i)=none) :
+    run (call op p src scratch out) f=execute op p src scratch out f := by
+  unfold call execute
+  rw [run,Circuit.WordProgram.localCall_eq _ _ _ _ _ f off away]
+  congr 1
 
 theorem call_eq (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
     (out : Layout PacketWidth frame) (f : Frame frame)
