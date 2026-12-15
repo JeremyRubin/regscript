@@ -617,15 +617,15 @@ private theorem repeatFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loo
 /-- Terminal outcomes determine the actual parser result. A successful
 advance needs the exact operands for execution; a contextual frame also
 needs directory, callee and nesting state from the caller. -/
-def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+private def readHeader (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
   if byteEq h 80 then repeatFrame bs else
   let result := classify h bs
   if result = 0 then none else if result = 2 then some (.ordinary .success : ReleaseControl.Frame)
   else Scanner.frame d mode loops h bs
 
-theorem read_eq : read = Scanner.frame := by
+private theorem readHeader_eq : readHeader = Scanner.frame := by
   funext d mode loops h bs
-  unfold read
+  unfold readHeader
   simp only [byteEq_eq,beq_iff_eq]
   by_cases isLoop : h = 80
   · subst h; simpa only [if_true] using repeatFrame_eq d mode loops bs
@@ -855,6 +855,168 @@ private theorem compact_eq (s : File countRows) (atByte : Nat → Fin countRows)
         simp [parseCompact,small,eq,room,show cap < minimum by omega,Nat.pos_of_ne_zero empty,outside,answer,guard,failure]
     · simp [parseCompact,small,eq,room,show available ≤ width by omega,Nat.pos_of_ne_zero empty,answer,guard,failure]
 
+private theorem digits_le (s : File countRows) (xs : List (Fin countRows)) :
+    digits s 0 xs.reverse = VM.littleEndian (xs.map s) := by
+  induction xs with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [digits,List.reverse_cons,List.foldl_append,List.foldl_cons,List.foldl_nil,List.map_cons,
+      VM.littleEndian,List.foldr_cons]
+    change 256*digits s 0 rs.reverse+(s r).toNat = _
+    rw [ih, Nat.add_comm]
+    rfl
+
+private def bytesAt (s : File countRows) (atByte : Nat → Fin countRows) (available : Nat) : List UInt8 :=
+  (List.range available).map (fun j => s (atByte j))
+
+private theorem bytesAt_cons (s : File countRows) (atByte : Nat → Fin countRows) (a : Nat) :
+    bytesAt s atByte (a+1) = s (atByte 0)::bytesAt s (fun j => atByte (1+j)) a := by
+  simp [bytesAt, List.range_succ_eq_map, List.map_map, Nat.add_comm]
+
+private theorem digits_eq (s : File countRows) (atByte : Nat → Fin countRows) (w n : Nat) (fit : w ≤ n) :
+    digits s 0 (extent w atByte) = VM.littleEndian ((bytesAt s (fun j => atByte (1+j)) n).take w) := by
+  simp only [extent,List.map_reverse,digits_le,bytesAt,List.map_map,← List.map_take,List.take_range,Nat.min_eq_left fit]
+  rfl
+
+private def wireCompact (bs : List UInt8) (cap : Nat) : Option (Nat × Nat) := do
+  let (v,rest) ← VM.readCompact bs
+  guard (v ≤ cap)
+  return (v,bs.length-rest.length)
+
+/-- CompactSize is canonical under the same rule as the source framer.
+The second component is the exact number of input bytes consumed. -/
+private theorem parseCompact_source (s : File countRows) (atByte : Nat → Fin countRows) (available cap : Nat) :
+    parseCompact s atByte available cap = wireCompact (bytesAt s atByte available) cap := by
+  cases available with
+  | zero => simp [parseCompact,wireCompact,bytesAt,VM.readCompact,guard,failure]
+  | succ n =>
+    let tag := s (atByte 0)
+    let tail := bytesAt s (fun j => atByte (1+j)) n
+    have len : tail.length = n := by simp [tail,bytesAt]
+    rw [bytesAt_cons]
+    change parseCompact s atByte (n+1) cap = wireCompact (tag::tail) cap
+    by_cases tiny : tag < 253
+    · have small : tag.toNat < 253 := tiny
+      by_cases fits : tag.toNat ≤ cap <;>
+        simp [parseCompact,wireCompact,VM.readCompact,tag,
+          small,tiny,fits,guard,failure]
+    · have big : ¬tag.toNat < 253 := tiny
+      have tag_eq (b : UInt8) : tag.toNat = b.toNat ↔ tag = b := UInt8.toNat_inj
+      have p : (tag.toNat = 253) ↔ tag = 253 := tag_eq 253
+      have q : (tag.toNat = 254) ↔ tag = 254 := tag_eq 254
+      let w := (fmt tag.toNat).1
+      let minimum := (fmt tag.toNat).2
+      have shape : fmt tag.toNat = (if tag = 253 then (2,253) else if tag = 254 then (4,65536) else (8,4294967296)) := by
+        simp [fmt,p,q]
+      have eqp : fmt tag.toNat = (w,minimum) := rfl
+      simp only [wireCompact,VM.readCompact,tiny,if_false,← shape,eqp]
+      simp only [parseCompact,show 0 < n+1 by omega,guard,if_true,pure,bind,Option.bind_some]
+      change (if tag.toNat < 253 then _ else _) = _
+      simp only [big,if_false]
+      change (do
+        guard (w < n+1)
+        let value := digits s 0 (extent w atByte)
+        guard (minimum ≤ value ∧ value ≤ cap)
+        pure (value,1+w) : Option (Nat × Nat)) = _
+      by_cases room : w ≤ n
+      · have enough : (tail.take w).length = w := by simp [len,Nat.min_eq_left room]
+        have little : digits s 0 (extent w atByte) = VM.littleEndian (tail.take w) := digits_eq s atByte w n room
+        have used : n+1-(n-w) = 1+w := by omega
+        by_cases canonical : minimum ≤ VM.littleEndian (tail.take w) <;>
+          by_cases fits : VM.littleEndian (tail.take w) ≤ cap <;>
+            simp [show w < n+1 by omega,little,enough,canonical,fits,len,used,guard,pure,failure]
+      · have short : min w tail.length ≠ w := by rw [len]; omega
+        simp [show ¬w < n+1 by omega,short,guard,failure]
+
+
+private def probeRow (n i : Nat) : Fin (n+1) := ⟨min i n,by omega⟩
+
+private def probeCode (kind : Option Nat) (v : Nat) : UInt8 :=
+  match kind with
+  | none => 1
+  | some k => (v.testBit k).toNat.toUInt8
+
+/-- One output wire of the bounded CompactSize decoder. Each selected
+leaf writes either its validity bit or the requested numeric result bit. -/
+private def probeBody (n cap : Nat) (kind : Option Nat) :=
+  lower (emit (probeRow n n) (compact (probeRow n) n cap fun v _ => .value (probeCode kind v)))
+
+private def probeFile (bs : List UInt8) : File (bs.length+1) := fun r => bs[r.val]?.getD 0
+
+private def probe (bs : List UInt8) (cap : Nat) (kind : Option Nat) : Bool :=
+  ((run (probeBody bs.length cap kind) (pack (bits (probeFile bs)))).map
+    (fun f => f (wire (probeRow bs.length bs.length) (0 : Fin 8)))).getD false
+
+private theorem bytes_input (bs : List UInt8) :
+    bytesAt (probeFile bs) (probeRow bs.length) bs.length = bs := by
+  apply List.ext_getElem (by simp [bytesAt])
+  intro i hi h
+  simp [bytesAt,probeFile,probeRow,Nat.min_eq_left (Nat.le_of_lt h),List.getElem?_eq_getElem h]
+
+private theorem probe_eq (bs : List UInt8) (cap : Nat) (kind : Option Nat) :
+    probe bs cap kind =
+      ((wireCompact bs cap).map (fun p => (kind.map (fun k => p.1.testBit k)).getD true)).getD false := by
+  unfold probe probeBody
+  rw [lower_correct,emit_eq,compact_eq,parseCompact_source,bytes_input]
+  simp only [Option.map_some,Option.getD_some]
+  change view (pack _) _ (0 : Fin 8) = _
+  rw [view_pack]
+  simp only [bits,put,if_true]
+  cases h : wireCompact bs cap with
+  | none => simp [answer,probeCode]
+  | some p =>
+    obtain ⟨v,w⟩ := p
+    cases kind with
+    | none => simp [answer,probeCode]
+    | some k => cases eq : v.testBit k <;> simp [answer,probeCode,eq]
+
+private def readBits (b : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | k+1 => (b k).toNat * 2^k + readBits b k
+
+private theorem readBits_eq (v k : Nat) : readBits v.testBit k = v%2^k := by
+  induction k with
+  | zero => simp [readBits,Nat.mod_one]
+  | succ k ih =>
+    rw [readBits,ih,Nat.mod_pow_succ,Nat.testBit_eq_decide_div_mod_eq]
+    rcases Nat.mod_two_eq_zero_or_one (v/2^k) with even|odd
+    · simp [even]
+    · simp [odd,Nat.add_comm]
+
+def readCompact (bs : List UInt8) (cap : Nat) : Option (Nat × List UInt8) :=
+  if probe bs cap none then
+    let v := readBits (fun k => probe bs cap (some k)) (cap.log2+1)
+    some (v,bs.drop (Wire.compactWidth v))
+  else none
+
+private theorem parsed_suffix (bs rest : List UInt8) (v : Nat) (h : VM.readCompact bs = some (v,rest)) :
+    bs.drop (Wire.compactWidth v) = rest := by
+  cases bs with
+  | nil => contradiction
+  | cons tag tail =>
+    obtain ⟨header,eq⟩ := Wire.CPolicyFrame.prefix_width tag tail rest v h
+    simp [header,Nat.add_comm 1,eq]
+
+theorem readCompact_eq (bs : List UInt8) (cap : Nat) : readCompact bs cap =
+    (do let (v,rest) ← VM.readCompact bs; guard (v ≤ cap); return (v,rest)) := by
+  cases h : VM.readCompact bs with
+  | none => simp [readCompact,probe_eq,wireCompact,h]
+  | some p =>
+    obtain ⟨v,rest⟩ := p
+    by_cases fit : v ≤ cap
+    · have bound := Nat.lt_of_le_of_lt fit (@Nat.lt_log2_self cap)
+      simp [readCompact,probe_eq,wireCompact,h,fit,guard,readBits_eq,Nat.mod_eq_of_lt bound,parsed_suffix bs rest v h]
+    · simp [readCompact,probe_eq,wireCompact,h,fit,guard,failure]
+
+private def readCompactPacked (bs : List UInt8) (cap : Nat) : Option (Nat × List UInt8) := do
+  let (v,rest) ← Compact.read bs
+  guard (!Arithmetic.lt cap v)
+  return (v,rest)
+
+@[csimp] theorem readCompact_packed : readCompact = readCompactPacked := by
+  funext bs cap
+  simp [readCompact_eq,readCompactPacked,Compact.read_eq,Arithmetic.lt_eq]
+
 private def includeThen (src : Fin r) (next : Decision r) : Decision r :=
   matchBits src (List.finRange 8) 1 next (.follow src)
 
@@ -1053,5 +1215,89 @@ private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
 #guard scan [0xb0,20,0,0,0,0x20] ⟨0,1⟩ == .success
 
 end Interval
+
+private def ifFrame (cond : UInt8) (sizes : List UInt8) : Option ReleaseControl.Frame := do
+  let (t,more) ← Interval.readCompact sizes sizes.length
+  let (f,bodies) ← Interval.readCompact more more.length
+  let (yes,afterYes) ← Framing.span t bodies
+  let (no,rest) ← Framing.span f afterYes
+  return .ordinary (.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)
+
+private theorem after_le (bs rest : List UInt8) (v : Nat) (p : VM.readCompact bs = some (v,rest)) :
+    rest.length ≤ bs.length := by
+  rw [← Interval.parsed_suffix bs rest v p]
+  simp
+
+private theorem ifFrame_eq (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (cond : UInt8) (sizes : List UInt8) :
+    ifFrame cond sizes = Scanner.frame d mode loops 176 (20::cond::sizes) := by
+  rw [Scanner.frame_eq]
+  have frame : ReleaseControl.frame d mode loops 176 (20::cond::sizes) =
+      (do let (t,more) ← VM.readCompact sizes
+          let (f,bodies) ← VM.readCompact more
+          let (yes,afterYes) ← Wire.span t bodies
+          let (no,rest) ← Wire.span f afterYes
+          return ReleaseControl.Frame.ordinary (.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) := by
+    cases mode <;> change (Option.bind (do
+      let (t,more) ← VM.readCompact sizes
+      let (f,bodies) ← VM.readCompact more
+      let (yes,afterYes) ← Wire.span t bodies
+      let (no,rest) ← Wire.span f afterYes
+      pure (Wire.Frame.branch cond (3+Wire.compactWidth t+Wire.compactWidth f) yes no rest)) (fun f => some (ReleaseControl.Frame.ordinary f))) = _ <;>
+      simp [bind, Option.bind_assoc]
+  rw [frame]
+  simp only [ifFrame,Interval.readCompact_eq,Framing.span_eq]
+  cases a : VM.readCompact sizes with
+  | none => rfl
+  | some pair =>
+    obtain ⟨t,more⟩ := pair
+    cases b : VM.readCompact more with
+    | none => by_cases h : t ≤ sizes.length <;> simp [b,h,guard,failure]
+    | some pair =>
+      obtain ⟨f,bodies⟩ := pair
+      have hm := after_le sizes more t a
+      have hb := after_le more bodies f b
+      by_cases tfit : t ≤ sizes.length
+      · by_cases ffit : f ≤ more.length
+        · simp [b,tfit,ffit,guard]
+        · have excessive (rest : List UInt8) (le : rest.length ≤ bodies.length) :
+              Wire.span f rest = none := by
+            have bad : min f rest.length ≠ f := by omega
+            simp [Wire.span,bad]
+          simp [b,guard,tfit,ffit,failure]
+          cases sy : Wire.span t bodies with
+          | none => rfl
+          | some pair =>
+            obtain ⟨yes,rest⟩ := pair
+            have hrest : rest.length ≤ bodies.length := by
+              simp [Wire.span] at sy
+              obtain ⟨_,rfl,rfl⟩ := sy
+              simp
+            simp [excessive rest hrest]
+      · have bad : min t bodies.length ≠ t := by omega
+        simp [tfit,b,guard,failure,Wire.span,bad]
+
+
+def read (d : ReleaseControl.Directory) (mode : Bool) (loops : Nat) (h : UInt8) (bs : List UInt8) :=
+  if byteEq h 176 then
+    match bs with
+    | k::cond::sizes => if byteEq k 20 then ifFrame cond sizes else readHeader d mode loops h bs
+    | _ => readHeader d mode loops h bs
+  else readHeader d mode loops h bs
+
+theorem read_eq : read = Scanner.frame := by
+  funext d mode loops h bs
+  simp only [read,readHeader_eq,byteEq_eq,beq_iff_eq]
+  by_cases pol : h = 176
+  · subst h
+    cases bs with
+    | nil => rfl
+    | cons k tail =>
+      cases tail with
+      | nil => rfl
+      | cons cond sizes =>
+        by_cases isIf : k = 20
+        · subst k; exact ifFrame_eq d mode loops cond sizes
+        · simp [isIf]
+  · simp [pol]
 
 end RegScript.NanoBase.CompiledScan
