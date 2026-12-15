@@ -63,4 +63,39 @@ theorem flat_symbol_eq (f : FlatCode) (rows : Code) (rep : f.represents rows)
   simpa [symbolOffset, zero, symbol] using
     flat_walk_eq f rows rep 1 0 0 (rows.size-1) (by omega) (by omega)
 
+/-- The fixed native loop may visit extra zero-count widths after the last
+reference row. Such a tail cannot accept, even when more bits are present. -/
+private theorem zero_tail (f : FlatCode) (w p first off n : Nat)
+    (empty : ∀ j ≥ w, f.count j = 0) (lower : first ≤ 2*p) :
+    f.walk w p first off n = failure := by
+  induction n generalizing w p first off with
+  | zero => rfl
+  | succ n ih =>
+    funext c
+    simp only [FlatCode.walk, StateT.bind, bind, empty w (by omega), Nat.add_zero]
+    cases h : bits 1 c with
+    | none => rfl
+    | some pair =>
+      obtain ⟨b,c1⟩ := pair
+      simp only [Option.bind_some, if_neg (show ¬2*p+b < first by omega)]
+      rw [ih _ _ _ _ (fun j hj => empty j (by omega)) (by omega)]
+      rfl
+
+theorem walk_extra (f : FlatCode) (w p first off n extra : Nat)
+    (empty : ∀ j ≥ w+n, f.count j = 0) (lower : first ≤ 2*p) :
+    f.walk w p first off (n+extra) = f.walk w p first off n := by
+  induction n generalizing w p first off with
+  | zero => simpa [FlatCode.walk] using zero_tail f w p first off extra (by simpa using empty) lower
+  | succ n ih =>
+    funext c
+    simp only [Nat.succ_add, FlatCode.walk, StateT.bind, bind]
+    cases h : bits 1 c with
+    | none => rfl
+    | some pair =>
+      obtain ⟨b,c1⟩ := pair
+      simp only [Option.bind_some]
+      split
+      · rfl
+      · rw [ih _ _ _ _ (fun j hj => empty j (by omega)) (by omega)]
+
 end RegScript.FourHNative
