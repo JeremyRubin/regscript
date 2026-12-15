@@ -1,5 +1,5 @@
 import RegScript.NanoSerialize
-import RegScript.NanoAddress
+import RegScript.NanoCompiledSig
 import RegScript.NanoBytes
 import RegScript.NanoWord
 import RegScript.Transaction
@@ -42,36 +42,6 @@ theorem merkleRoot_eq : merkleRoot = Host.merkleRoot := by
   funext sha path leaf
   simp only [merkleRoot, Host.merkleRoot, bytesLt_eq, decide_eq_true_eq]
 
-structure SigMode where
-  anyone : Bool
-  allOutputs : Bool
-  single : Bool
-deriving DecidableEq
-
-private def mode (n : Nat) : Option SigMode :=
-  if [0, 1, 2, 3, 129, 130, 131].contains n then
-    some ⟨decide (128 ≤ n), decide (n % 4 ≤ 1), decide (n % 4 = 3)⟩
-  else none
-
-private def emitMode (n : Nat) : Body 11 :=
-  match mode n with
-  | none => .reject
-  | some m => .seq (.literal 8 m.anyone) (.seq (.literal 9 m.allOutputs) (.literal 10 m.single))
-
-private def flagBit (i : Fin 8) : Fin 11 := ⟨i.val, by omega⟩
-
-def sigFlags : Body 11 := select (byteBits flagBit) 0 emitMode
-
-def sigMode (t : UInt8) : Option SigMode :=
-  (run sigFlags (fun i => t.toBitVec.getLsbD i.val)).map fun s => ⟨s 8, s 9, s 10⟩
-
-theorem sigMode_eq (t : UInt8) : sigMode t = mode t.toNat := by
-  unfold sigMode sigFlags
-  rw [select_byte flagBit _ t (fun _ => rfl)]
-  cases h : mode t.toNat with
-  | none => simp [emitMode, h, run]
-  | some m => cases m; simp [emitMode, h, run]
-
 /-- SIGHASH dispatch uses a NanoBase program over the hash type byte. -/
 def sighash (sha : Bytes → Bytes) (tx : Host.Tx) (index : UInt32)
     (leaf : Bytes) (annex : Option Bytes) (site : Nat) (t : UInt8) : Option Bytes := do
@@ -101,7 +71,7 @@ private theorem validFlag (t : UInt8) :
 theorem sighash_eq : sighash = Host.sighash := by
   funext sha tx index leaf annex site t
   have anyEq : (128 ≤ t.toNat) = (t ≥ 0x80) := by rfl
-  simp only [sighash, Host.sighash, sigMode_eq, mode, validFlag, anyEq, le_eq, varBytes_eq, prevout_eq, output_eq, natLt_eq,
+  simp only [sighash, Host.sighash, sigMode_eq, validFlag, anyEq, le_eq, varBytes_eq, prevout_eq, output_eq, natLt_eq,
     show (site < 4294967296) = (site ≤ 4294967295) by apply propext; omega]
   cases [0,1,2,3,129,130,131].contains t <;> simp [guard, failure]
 
