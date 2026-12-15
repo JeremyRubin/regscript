@@ -3,11 +3,13 @@ import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
 import RegScript.NanoWalkPayload
 import RegScript.NanoWalkHashOps
+import RegScript.NanoWalkSum
 
 namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry
 
-private abbrev active := max WalkFields.width WalkHashOps.width
+private abbrev fieldWork := WalkFields.width+WalkSum.width
+private abbrev active := max fieldWork WalkHashOps.width
 private abbrev shared := max FreshBank.count active
 private abbrev workspace (extra : Nat) := shared+extra
 abbrev Machine (s : PresentedFrame.Shape) (cells extra : Nat) := PresentedWalk.size s 64 cells (workspace extra)
@@ -40,14 +42,18 @@ private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : Tape
   let w := workspace extra
   let live := ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
     (Layout.slice 0 (by simpa using Nat.le_max_right FreshBank.count active) : Layout active shared)
-  let fields := live.inside (Layout.slice 0 (by simpa using Nat.le_max_left WalkFields.width WalkHashOps.width) : Layout WalkFields.width active)
-  let hashing := live.inside (Layout.slice 0 (by simpa using Nat.le_max_right WalkFields.width WalkHashOps.width) : Layout WalkHashOps.width active)
+  let arithmetic := live.inside (Layout.slice 0 (by simpa using Nat.le_max_left fieldWork WalkHashOps.width) : Layout fieldWork active)
+  let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
+  let sum := arithmetic.inside (Product.right WalkFields.width WalkSum.width)
+  let hashing := live.inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
   let scratch := fields.inside (Product.right (Width+Width) Width)
   let store := PresentedWalk.store s 64 cells w
   let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
   let p : WalkPayload.Ports _ _ 64 cells := ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
   let next := WalkPayload.plan p (by decide) arms.ordinary
+  let next := fun (h : UInt8) pc len => if h.toNat/16=10 then
+    WalkSum.plan p.source p.code store scratch sum (by decide) fee h pc len else next h pc len
   let fields := WalkFields.plan store fields (by decide) fee (fun off i => p.source.pin (p.code off i)) next
   let charge := fun (fuel calls blocks : Nat) => PresentedWalk.charge s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
