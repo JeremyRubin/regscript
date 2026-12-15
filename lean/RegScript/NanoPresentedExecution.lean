@@ -11,7 +11,7 @@ open OperandFrame CandidateProbe PooledEntry
 private abbrev fieldWork := WalkFields.width+WalkSum.width
 private abbrev active := max fieldWork WalkHashOps.width
 private abbrev shared := max FreshBank.count active
-private abbrev workspace (extra : Nat) := shared+extra
+abbrev workspace (extra : Nat) := shared+extra
 abbrev Machine (s : PresentedFrame.Shape) (cells extra : Nat) := PresentedWalk.size s 64 cells (workspace extra)
 abbrev Size (s : PresentedFrame.Shape) (cells extra : Nat) := FinalReceipt.Size (Machine s cells extra)
 
@@ -58,16 +58,21 @@ private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : Tape
   let charge := fun (fuel calls blocks : Nat) => PresentedWalk.charge s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
 
-private def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
+def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
   let w := workspace extra
   ⟨(PresentedWalk.receipt s 64 cells w).pin,(PresentedWalk.counters s 64 cells w).pin,PresentedWalk.zero s 64 cells w⟩
 
 /-- Admission, structural scan, installation, execution and terminal
 publication share one pin file. Each supplied opcode arm operates on it. -/
-def body (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :
-    Body (Size s cells extra) :=
-  FinalReceipt.close (PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms))
-    (receipt s cells extra)
+def execute (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :
+    Body (Machine s cells extra) :=
+  PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms)
+
+def body (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
+  FinalReceipt.close (execute s cells extra arms) (receipt s cells extra)
+
+def fromFrame (s : PresentedFrame.Shape) (auth : Frame (PresentedFrame.size s)) (ticks : UInt32) (cells extra : Nat) :=
+  (PresentedWalk.scanned s 64 cells (workspace extra)).put (fun _ => false) (PresentedScan.fromFrame s auth ticks)
 
 /-- Only the authenticated spend inputs and the original budget are
 loaded here. Executable code, bank declarations, counters, and the final
@@ -75,8 +80,7 @@ receipt all come from the program. -/
 def input (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) (cells extra : Nat) :
     Frame (Size (PresentedFrame.shape script stream item control annex) cells extra) :=
   let s := PresentedFrame.shape script stream item control annex
-  let entry := PresentedScan.input script stream item control annex ticks
-  let raw := (PresentedWalk.scanned s 64 cells (workspace extra)).put (fun _ => false) entry
+  let raw := fromFrame s (PresentedFrame.input script stream item control annex) ticks cells extra
   (FinalReceipt.input _).put (fun _ => false) raw
 
 theorem receipt_eq (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))

@@ -59,11 +59,12 @@ def directory (s : PresentedFrame.Shape) :=
 def authenticated (s : PresentedFrame.Shape) :=
   ((args s).inside (before s)).inside (PresentedDirectory.source s)
 
-def input (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) :=
-  let s := PresentedFrame.shape script stream item control annex
-  let auth := PresentedFrame.input script stream item control annex
+def fromFrame (s : PresentedFrame.Shape) (auth : Frame (PresentedFrame.size s)) (ticks : UInt32) :=
   let backing := Product.pack auth (fun _ : Fin (DirectoryMachine.size (PresentedDirectory.capacity s)) => false)
   (args s).put (fun _ => false) (Product.pack backing (fun j => ticks.toBitVec.getLsbD j.val))
+
+def input (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) :=
+  fromFrame _ (PresentedFrame.input script stream item control annex) ticks
 
 private def marker (s : PresentedFrame.Shape) (i : Fin 8) : Fin (PresentedFrame.size s) :=
   (Product.right (CandidateHeader.size s.candidate) (PresentedFrame.rows s*8)).pin

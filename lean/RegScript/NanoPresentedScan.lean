@@ -78,9 +78,11 @@ theorem dispatch_eq (s : PresentedFrame.Shape) (execute : Body (size s)) (f : Fr
   rw [run]
   cases g (earlyPin s) <;> rfl
 
+def fromFrame (s : PresentedFrame.Shape) (auth : Frame (PresentedFrame.size s)) (ticks : UInt32) :=
+  ((host s).inside (admission s)).put (fun _ => false) (PresentedAdmission.fromFrame s auth ticks)
+
 def input (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) :=
-  let s := PresentedFrame.shape script stream item control annex
-  ((host s).inside (admission s)).put (fun _ => false) (PresentedAdmission.input script stream item control annex ticks)
+  fromFrame _ (PresentedFrame.input script stream item control annex) ticks
 
 /-- Carry the public receipt with the observed main marker. A false
 marker leaves ordinary execution to the continuation in dispatch. -/
