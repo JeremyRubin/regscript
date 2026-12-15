@@ -6,10 +6,10 @@ open CandidateProbe
 
 /-- The mutable selector is separate from the persistent receipt and
 directory. The scanner reuses its private arithmetic and table scratch. -/
-private def inputs (s : PresentedFrame.Shape) := PresentedAdmission.size s+1
-private def admission (s : PresentedFrame.Shape) := Product.left (PresentedAdmission.size s) 1
+abbrev inputs (s : PresentedFrame.Shape) := PresentedAdmission.size s+1
+abbrev admission (s : PresentedFrame.Shape) := Product.left (PresentedAdmission.size s) 1
 private def mode (s : PresentedFrame.Shape) := (Product.right (PresentedAdmission.size s) 1).pin 0
-private def cap (s : PresentedFrame.Shape) := PresentedDirectory.capacity s
+abbrev cap (s : PresentedFrame.Shape) := PresentedDirectory.capacity s
 abbrev size (s : PresentedFrame.Shape) := ScanMachine.size (cap s) (inputs s)
 
 private def memory (s : PresentedFrame.Shape) := (admission s).inside (PresentedAdmission.directory s)
@@ -37,9 +37,35 @@ def Segment.extent : Segment → DirectoryMachine.Row
 
 def Segment.definition : Segment → Bool | .main => false | .routine _ => true
 
-private def host (s : PresentedFrame.Shape) := ScanMachine.caller (cap s) (inputs s)
+abbrev host (s : PresentedFrame.Shape) := ScanMachine.caller (cap s) (inputs s)
 def receipt (s : PresentedFrame.Shape) := ((host s).inside (admission s)).inside (PresentedAdmission.receipt s)
 def program (s : PresentedFrame.Shape) := (host s).inside (memory s)
+def retained (s : PresentedFrame.Shape) := (host s).inside (admission s)
+
+private theorem wordPath (h : Layout b c) (a : Layout d b) (dir : Layout k d) (w : Layout v k) (f : Frame c) :
+    ((a.inside dir).inside w).get (h.get f)=w.get (dir.get ((h.inside a).get f)) := rfl
+
+private theorem pinPath (h : Layout b c) (a : Layout d b) (dir : Layout k d) (w : Layout v k) (f : Frame c) (i : Fin v) :
+    h.get f (((a.inside dir).inside w).pin i)=(dir.get ((h.inside a).get f)) (w.pin i) := rfl
+
+section
+attribute [local irreducible] PresentedAdmission.size DirectoryMachine.size PresentedDirectory.capacity
+  ScanMachine.caller PresentedAdmission.directory DirectoryMachine.words DirectoryMachine.bytes
+
+theorem portWord (s : PresentedFrame.Shape) (f : Frame (size s)) (r : DirectoryMachine.Row) :
+    (word s r).get ((host s).get f) =
+      (DirectoryMachine.words (cap s) r).get ((PresentedAdmission.directory s).get ((retained s).get f)) :=
+  wordPath (host s) (admission s) (PresentedAdmission.directory s) (DirectoryMachine.words (cap s) r) f
+
+theorem portByte (s : PresentedFrame.Shape) (f : Frame (size s)) (i : Fin (cap s)) (j : Fin 8) :
+    (host s).get f ((ports s).program i j) =
+      ((PresentedAdmission.directory s).get ((retained s).get f))
+        (DirectoryFile.dataPin (DirectoryMachine.file (cap s)) i j) :=
+  pinPath (host s) (admission s) (PresentedAdmission.directory s) (DirectoryMachine.bytes (cap s)) f
+    ⟨8*i.val+j.val,by have := i.isLt;have := j.isLt;omega⟩
+
+end
+
 def authenticated (s : PresentedFrame.Shape) :=
   ((host s).inside (admission s)).inside (PresentedAdmission.authenticated s)
 
@@ -53,13 +79,19 @@ def window (s : PresentedFrame.Shape) (seg : Segment) : Body (size s) :=
   .seq (.literal ((host s).pin (mode s)) seg.definition)
     (ScanMachine.window (ports s) (word s seg.start).pin (word s seg.extent).pin)
 
+abbrev Indices (s : PresentedFrame.Shape) := Fin (min (cap s) 255)
+
+def checkRoutine (s : PresentedFrame.Shape) (i : Indices s) : Body (size s) :=
+  let count := fun j => (host s).pin ((word s DirectoryMachine.routines).pin j)
+  DirectoryCode.greater count i.val (window s (.routine (i.castLE (Nat.min_le_right ..)))) .skip 32 (Nat.le_refl _)
+
+def intervals (s : PresentedFrame.Shape) (indices : List (Indices s)) : Body (size s) :=
+  (indices.map (checkRoutine s)).foldr Body.seq (window s .main)
+
 /-- Check every declared definition before scanning main. The source
 word controls each bounded call, so undeclared rows are never read. -/
 def body (s : PresentedFrame.Shape) : Body (size s) :=
-  let count := fun i => (host s).pin ((word s DirectoryMachine.routines).pin i)
-  let check := fun (i : Fin (min (cap s) 255)) =>
-    DirectoryCode.greater count i.val (window s (.routine (i.castLE (Nat.min_le_right ..)))) .skip 32 (Nat.le_refl _)
-  .seq (prepare s) (((List.finRange (min (cap s) 255)).map check).foldr Body.seq (window s .main))
+  (prepare s).seq (intervals s (List.finRange (min (cap s) 255)))
 
 def earlyPin (s : PresentedFrame.Shape) : Fin (size s) :=
   ((ScanMachine.tape (cap s) (inputs s)).inside (RecordTape.table (cap s))).pin (ProgramFrame.stopPin (cap s))
