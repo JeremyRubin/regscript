@@ -51,13 +51,13 @@ private def batchvisitSource := r#"static _Bool batch_visit(Machine *m, const Wa
     return 1;
 }"#
 
-private def dequebatchSource := r#"static _Bool deque_batch(Machine *m, WalkState *s, _Bool scan) {
+private def dequebatchSource (maxCursors : String) := r#"static _Bool deque_batch(Machine *m, WalkState *s, _Bool scan) {
     Deques *d = m->deques;
     Reader *r = &s->reader;
     uint32_t length, cursors;
     uint8_t last;
     RsSpan arities, banks, payload;
-    if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r, d->routine_count, &arities) || !rs_uleb32(r, &cursors) || cursors > 255 || !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload))
+    if (!rs_byte(r, &last) || !rs_uleb32(r, &length) || !length || !rs_take(r, d->routine_count, &arities) || !rs_uleb32(r, &cursors) || cursors > "# ++ maxCursors ++ r#" || !rs_take(r, cursors, &banks) || !rs_take(r, length, &payload))
         return 0;
     if (scan) {
         if (cursors > (RS_DEQUE_BYTES - d->bank_bytes) / sizeof(uint32_t))
@@ -109,9 +109,10 @@ elab "cBatchReplay!" : term => do
   let file ← getFileName
   let load (name : String) := RegScript.CSource.clangDefinition name file "verify.c"
     #["-D_FORTIFY_SOURCE=0"]
+  let batch ← load "deque_batch"
   unless (← load "batch_argument") == batchargumentSource &&
       (← load "batch_visit") == batchvisitSource &&
-      (← load "deque_batch") == dequebatchSource do
+      ["255", "(255)"].any (fun limit => batch == dequebatchSource limit) do
     throwError "unsupported batch cursor, dispatch or visit declaration"
   elabTerm (← `(scannedReplay)) none
 

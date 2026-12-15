@@ -83,7 +83,8 @@ private def Switch.lines (s : Switch) (sizeMax : String) : List String := [
 local macro "label!" s:str : term => `(($s, cEnumValue! $s))
 
 private def imported : {s : Switch // ["18446744073709551615UL", "18446744073709551615ULL", "4294967295U"].any
-    (fun sizeMax => cHandlerLines! "policy.c" "rs_policy_op" == s.lines sizeMax)} :=
+    (fun sizeMax => [sizeMax, "(" ++ sizeMax ++ ")"].any
+      (fun literal => cHandlerLines! "policy.c" "rs_policy_op" == s.lines literal))} :=
   ⟨⟨[
     ([label! "P_CONST", label! "P_ARG"], .literal),
     ([label! "P_LOAD32", label! "P_LOADCOMPACT", label! "P_PACKCOMPACT", label! "P_PACK", label! "P_UNPACK"], .boundary),

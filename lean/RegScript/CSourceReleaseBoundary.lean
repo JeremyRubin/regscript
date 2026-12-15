@@ -12,7 +12,11 @@ private structure Layout where
   compactTag : Nat
   lastFormat : Nat
 
-private def Layout.lines (p : Layout) := [
+private def Layout.lines (p : Layout) (parens : Bool) :=
+  let limit (s : String) := if parens then "(" ++ s ++ ")" else s
+  let short := limit (toString p.shortLimit)
+  let wide := limit (toString p.wideLimit ++ "U")
+  [
   "static _Bool word_boundary(Machine *m, Reader *r, unsigned int kind, unsigned int dst) {",
   "    RsSpan input;",
   "    uint64_t value;",
@@ -21,7 +25,7 @@ private def Layout.lines (p : Layout) := [
   "    if (kind == P_LOAD32)",
   "        return debit(m, 1) && rs_take(&m->stream, " ++ toString p.narrow ++ ", &input) && write_word(m, dst, read_unsigned(input, 1));",
   "    if (kind == P_LOADCOMPACT)",
-  "        return rs_compact(&m->stream, &value) && debit(m, 1 + (value > " ++ toString p.wideLimit ++ "U)) && write_word(m, dst, value);",
+  "        return rs_compact(&m->stream, &value) && debit(m, 1 + (value > " ++ wide ++ ")) && write_word(m, dst, value);",
   "    if (!rs_operand(m, r, &input))",
   "        return 0;",
   "    if (kind == P_PACKCOMPACT) {",
@@ -32,7 +36,7 @@ private def Layout.lines (p : Layout) := [
   "            size = 1;",
   "            out[0] = (uint8_t)value;",
   "        } else {",
-  "            size = value <= " ++ toString p.shortLimit ++ " ? 3 : value <= " ++ toString p.wideLimit ++ "U ? 5 : 9;",
+  "            size = value <= " ++ short ++ " ? 3 : value <= " ++ wide ++ " ? 5 : 9;",
   "            out[0] = size == 3 ? " ++ toString p.compactTag ++ " : size == 5 ? 254 : 255;",
   "            encode_unsigned(out + 1, value, size - 1, 1);",
   "        }",
@@ -68,7 +72,8 @@ private def Layout.lines (p : Layout) := [
   "    return debit(m, 1 + (size > " ++ toString p.width ++ ")) && rs_write_value(m, dst, (RsSpan){out, size});",
   "}"]
 
-private def layout : {p : Layout // cHandlerLines! "policy.c" "word_boundary" = p.lines} :=
+private def layout : {p : Layout // [false, true].any (fun parens =>
+    cHandlerLines! "policy.c" "word_boundary" == p.lines parens)} :=
   ⟨⟨4,8,65535,4294967295,253,2⟩, by decide +kernel⟩
 
 private def compactBytes (x : UInt64) : Bytes :=
