@@ -12,7 +12,7 @@ abbrev Inputs := Fin 24 → UInt32
 private def right (x : Word) (n : UInt32) : Word := .shiftRight x (.const (n.toBitVec % 32))
 private def left (x : Word) (n : UInt32) : Word := .shiftLeft x (.const (n.toBitVec % 32))
 
-private def ops : Sha256Core.Ops Word := {
+def ops : Sha256Core.Ops Word := {
   literal := fun x => .const x.toBitVec
   add := fun a b => .bin a .add b
   xor := fun a b => .bin a .xor b
@@ -21,9 +21,9 @@ private def ops : Sha256Core.Ops Word := {
   shift := right
   rotate := fun a n => .bin (right a n) .or (left a (32-n)) }
 
-private def value (assign : BVExpr.Assignment) (w : Word) : UInt32 := ⟨w.eval assign⟩
+def value (assign : BVExpr.Assignment) (w : Word) : UInt32 := ⟨w.eval assign⟩
 
-private theorem preserves (a : BVExpr.Assignment) :
+theorem preserves (a : BVExpr.Assignment) :
     Sha256Core.Preserves ops (Hash.blockWords Hash.nativeWords) (value a) := by
   constructor <;> intros <;> rfl
 
@@ -47,7 +47,7 @@ private theorem value_var (x : Inputs) (i : Fin 24) : value (assignment x) (symb
   rw [Lean.RArray.get_ofFn (fun j : Fin 24 => BVExpr.PackedBitVec.mk (x j).toBitVec) (by decide) i]
   rfl
 
-private def join (s : Sha256Core.State Word) : BVExpr 256 :=
+def join (s : Sha256Core.State Word) : BVExpr 256 :=
   .append s.a (.append s.b (.append s.c (.append s.d (.append s.e
     (.append s.f (.append s.g s.h rfl) rfl) rfl) rfl) rfl) rfl) rfl
 
@@ -55,7 +55,7 @@ def encoding (s : Sha256Core.State UInt32) : BitVec 256 :=
   s.a.toBitVec ++ (s.b.toBitVec ++ (s.c.toBitVec ++ (s.d.toBitVec ++ (s.e.toBitVec ++
     (s.f.toBitVec ++ (s.g.toBitVec ++ s.h.toBitVec))))))
 
-private theorem join_eq (s : Sha256Core.State Word) (a : BVExpr.Assignment) :
+theorem join_eq (s : Sha256Core.State Word) (a : BVExpr.Assignment) :
     (join s).eval a = encoding (s.map (value a)) := rfl
 
 /-- Reused round/schedule words are shared expression nodes. Each BVExpr
