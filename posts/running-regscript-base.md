@@ -51,20 +51,44 @@ A bounded fold with an index is worth having inside Base even if a script
 author never asks to encode it. It gives CHAIN and PATH a common
 termination argument. Word rotations are worth keeping for another
 reason. They let the executable SHA-256 definition use ordinary 32-bit
-arithmetic. In a local arm64 macOS run, the compiled Base runner returned
-the FIPS receipt in about 13 ms. That was the median of ten requests
-after one warm-up in the same process, including JSON and pipe I/O.
-It measures replay of this fixture. Consensus work is still 8,731 ticks.
-[SHA-256 word implementation](../lean/RegScript/Hash.lean)
+arithmetic. NanoBase can express the additions with a carry network
+and the Boolean functions with NAND gates. The executable Nano hash
+backend packs 32 independent gates into one word operation. Lean proves
+the result equal to Base SHA-256 for every message. Substituting that
+digest at the verifier entry preserves acceptance and every receipt field.
+[Word circuits](../lean/RegScript/NanoWord.lean) ·
+[Digest substitution](../lean/RegScript/BaseMode.lean)
 
-RegScript NanoBase explores a different question. How few operations
-does a proof of a small computation need? Its six-bit XOR example
-uses four NAND writes. Lean proves the output for every pair of input
-bits and every initial scratch value. A second theorem uses it to recover every
-output bit of RegScript’s byte-string XOR, including the zero padding
-when the operands differ in length. The executable verifier processes
-a SHA-256 round a word at a time. A general translation from Base to
-NanoBase remains open. [XOR refinement proof](../lean/RegScript/NanoBaseXor.lean)
+## How fast are the executable paths?
+
+Each measurement starts with the same parsed one-input transaction, raw
+witness and incoming tick balance. Each verifier authenticates the leaf
+and computes the signature message during the timed call. The regular C
+verifier uses its native OpenSSL and libsecp256k1 providers, including the
+CHAIN accelerator. Base uses the executable Lean specification compiled
+to native code. **Base with Nano SHA** replaces SHA-256 round arithmetic
+throughout authentication and execution. The scanner, bank storage and
+curve arithmetic in that column run in Base.
+
+| Authenticated spend | Base with Nano SHA | Base | Regular C |
+| --- | ---: | ---: | ---: |
+| Signed key hash | 2.13 ms | 2.08 ms | 0.0185 ms |
+| SHRINCS stateful | 2.18 ms | 1.61 ms | 0.0156 ms |
+| SLH-DSA FIPS 205 | 17.56 ms | 12.60 ms | 0.0927 ms |
+
+On the FIPS spend, the Nano hash backend took 1.39 times the Base
+latency. Base took 136 times the regular C latency. All three verified
+the same signature. Each also rejected a changed prevout commitment and
+a budget one tick below the measured cost.
+
+These are median times per verification over seven interleaved, warmed
+batches on arm64 macOS (Darwin 24.6.0), with Lean 4.33.1, Apple Clang 16,
+OpenSSL 3.6.2 and libsecp256k1 0.6.0. Fixture generation, process startup
+and I/O occur outside the timer. From `lean/`, run
+`python3 -B bench_modes.py` to reproduce the comparison. A full NanoBase
+latency requires an executable lowering of the scanner, storage,
+transaction framing, control flow and remaining opcode bodies.
+[Benchmark](../lean/bench_modes.py) · [Lowering coverage](../studies/regscript-base.md)
 
 ## What this buys a wallet author
 

@@ -46,7 +46,16 @@ select the source wires. The proof substitutes the resulting digest
 through the authenticated verifier entry. [Word circuits](../lean/RegScript/NanoWord.lean) ·
 [Whole-digest equivalence](../lean/RegScript/NanoHash.lean)
 
-A total Base-to-NanoBase compiler and a serialized Base ISA are open designs.
+A whole-verifier lowering also needs code for dynamic reads and writes.
+A checked address can be expressed by branching on address bits until
+the selected instruction or cell is known. The NanoBase address proof
+covers all byte values for instruction dispatch, an unmapped address,
+and a destination that aliases an address bit. These are building
+blocks for the scanner and banks. The complete scanner, arena protocol,
+control-flow interpreter, transaction framing and curve operations still
+need NanoBase bodies and an integrated refinement proof.
+[Addressed access](../lean/RegScript/NanoAddress.lean) ·
+[Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 [NanoBase](../lean/RegScript/NanoBase.lean)
 
 ## Operation inventory
