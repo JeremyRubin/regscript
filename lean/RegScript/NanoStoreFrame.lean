@@ -1,4 +1,5 @@
 import RegScript.NanoMachineStore
+import RegScript.NanoExecMeter
 
 namespace RegScript.NanoBase.OperandFrame.StoreFrame
 open ReleaseMachine BankProgram
@@ -43,19 +44,23 @@ def instructionByte (banks cells : Nat) (slot : Fin 16) : Fin 8 → Fin (size ba
 def ordinalPresent (banks cells : Nat) := (row (metadata banks cells)).pin ⟨128,by decide⟩
 def ordinal (banks cells : Nat) := (segment (metadata banks cells) 129 (show 129+64 ≤ Width by decide)).pin
 
+def counters (banks cells : Nat) : Layout 128 (size banks cells) :=
+  segment (metadata banks cells) 193 (by decide)
+
 private def headerBits : Option Bank → Frame Width
   | none => fun _ => false
   | some b => fun i => if i.val=0 then true else if i.val=1 then b.shape.isVariable
       else if i.val<12 then b.shape.width.testBit (i.val-2)
       else if i.val<76 then b.values.length.testBit (i.val-12) else b.shape.capacity.testBit (i.val-76)
 
-private def instruction (ops : Fin 16 → UInt8) (ord : Option Nat) : Frame Width := fun i =>
+private def instruction (st : State) (ops : Fin 16 → UInt8) (ord : Option Nat) : Frame Width := fun i =>
   if h : i.val<128 then (ops ⟨i.val/8,by omega⟩).toNat.testBit (i.val%8)
-  else if i.val=128 then ord.isSome else (ord.getD 0).testBit (i.val-129)
+  else if i.val=128 then ord.isSome else if i.val<193 then (ord.getD 0).testBit (i.val-129)
+  else (ExecMeter.encode (ExecMeter.ofState st)).getLsbD (i.val-193)
 
 private def contents (st : State) (ops : Fin 16 → UInt8) (ord : Option Nat) (r : Fin (rows banks cells)) : Frame Width :=
   if reg : r.val < 15 then encodeValue 520 (st.registers ⟨r.val,reg⟩)
-  else if r.val=15 then instruction ops ord else
+  else if r.val=15 then instruction st ops ord else
     let offset := r.val-16
     let b := st.banks[offset/(1+cells)]?
     let pos := offset%(1+cells)
@@ -86,7 +91,7 @@ private theorem contents_reg (i : Fin 15) (st : State) (ops : Fin 16 → UInt8) 
   unfold contents; rw [dif_pos (show (reg (banks:=banks) (cells:=cells) i).val < 15 from i.isLt)]; rfl
 
 private theorem contents_meta (banks cells : Nat) (st : State) (ops : Fin 16 → UInt8) (ord : Option Nat) :
-    contents st ops ord (metadata banks cells) = instruction ops ord := by
+    contents st ops ord (metadata banks cells) = instruction st ops ord := by
   rw [contents,dif_neg (show ¬(metadata banks cells).val<15 from Nat.lt_irrefl 15),if_pos (show (metadata banks cells).val=15 from rfl)]
 
 private theorem read_bank (b : Fin banks) (i : Fin (1+cells)) (st : State) (ops : Fin 16→UInt8) (ord : Option Nat) :
@@ -221,7 +226,15 @@ theorem ordinal_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (ord 
     apply number_of _ _ _ (fits o rfl)
     intro i
     rw [ordinal,span_eq]
-    rw [contents_meta]; simp [instruction,show ¬129+i.val<128 by omega,show 129+i.val≠128 by omega]
+    rw [contents_meta]; simp [instruction,show ¬129+i.val<128 by omega,show 129+i.val≠128 by omega,show 129+i.val < 193 by have := i.isLt; omega]
+
+theorem counters_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (ord : Option Nat) :
+    CandidateProbe.bits ((counters banks cells).get (encode banks cells st ops ord)) = ExecMeter.encode (ExecMeter.ofState st) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [CandidateProbe.bits_at _ ⟨i,hi⟩]
+  simp only [Layout.get,counters,span_eq,contents_meta,instruction,
+    show ¬193+i<128 by omega,show 193+i≠128 by omega,show ¬193+i<193 by omega,dite_false,if_false,Nat.add_sub_cancel_left]
 
 private theorem segments_before (r q : Fin (rows banks cells)) (different : r ≠ q)
     (ia ib : Nat) (ra : ia+n ≤ Width) (rb : ib+m ≤ Width) :
