@@ -9,14 +9,14 @@ namespace RegScript.FourHWire
 open FourH (Token Distance)
 abbrev Bytes := List UInt8
 
-private structure Cursor where
+structure Cursor where
   bytes : ByteArray
   bit : Nat
 
-private abbrev Read := StateT Cursor Option
+abbrev Read := StateT Cursor Option
 
 /-- Integer fields consume least significant bits first. -/
-private def bits (n : Nat) : Read Nat := fun c => do
+def bits (n : Nat) : Read Nat := fun c => do
   guard (c.bit + n ≤ c.bytes.size * 8)
   let mut value := 0
   for i in [:n] do
@@ -25,7 +25,7 @@ private def bits (n : Nat) : Read Nat := fun c => do
     value := value + (bit <<< i)
   return (value, { c with bit := c.bit + n })
 
-private def padding : Read Unit := do
+def padding : Read Unit := do
   let c ← get
   let left := c.bytes.size * 8 - c.bit
   guard (left < 8)
@@ -41,7 +41,7 @@ def kraftSlots (code : Code) (limit : Nat) : Nat := Id.run do
     used := used + code[w]!.size * (2 ^ (limit - w))
   return used
 
-private def byWidth (widths : Array Nat) (limit : Nat) : Option Code := do
+def byWidth (widths : Array Nat) (limit : Nat) : Option Code := do
   let mut rows := Array.replicate (limit+1) (#[] : Array Nat)
   for symbol in [:widths.size] do
     let width := widths[symbol]!
@@ -67,7 +67,7 @@ theorem codeTable_complete {widths : Array Nat} {limit : Nat} {code : Code}
     · simp [codeTable, h, complete] at ok
 
 /-- Read canonical Huffman prefix bits most significant first. -/
-private def symbol (code : Code) : Read Nat := do
+def symbol (code : Code) : Read Nat := do
   let mut prefixCode := 0
   let mut first := 0
   for width in [1:code.size] do
@@ -78,11 +78,11 @@ private def symbol (code : Code) : Read Nat := do
     first := 2 * (first + entries.size)
   failure
 
-private def order := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
+def order := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
 
 /-- At most 437 symbols can describe the two alphabets: each fills at
 least one length. Runs can straddle the literal/distance boundary. -/
-private def readWidths (headerCode : Code) (fuel : Nat) (widths : Array Nat) : Read (Array Nat) := do
+def readWidths (headerCode : Code) (fuel : Nat) (widths : Array Nat) : Read (Array Nat) := do
   if widths.size = 437 then return widths
   match fuel with
   | 0 => failure
@@ -96,7 +96,7 @@ private def readWidths (headerCode : Code) (fuel : Nat) (widths : Array Nat) : R
       guard (widths.size + count ≤ 437)
       readWidths headerCode n (widths ++ Array.replicate count width)
 
-private def tables : Read (Code × Code) := do
+def tables : Read (Code × Code) := do
   let count := 4 + (← bits 4)
   let mut widths := Array.replicate 19 0
   for i in [:count] do
@@ -107,10 +107,10 @@ private def tables : Read (Code × Code) := do
   let dists ← liftM (m := Option) (codeTable (all.extract 400 437) 15)
   return (lits, dists)
 
-private def lengthBits := #[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,8,9,10,11,12,13,14,15]
-private def distanceBits := #[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,15,16,17,18,19,20,21]
+def lengthBits := #[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,8,9,10,11,12,13,14,15]
+def distanceBits := #[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,15,16,17,18,19,20,21]
 
-private def slots (start : Nat) (widths : Array Nat) : Array (Nat × Nat) := Id.run do
+def slots (start : Nat) (widths : Array Nat) : Array (Nat × Nat) := Id.run do
   let mut table := #[]
   let mut base := start
   for width in widths do
@@ -118,14 +118,14 @@ private def slots (start : Nat) (widths : Array Nat) : Array (Nat × Nat) := Id.
     base := base + (1 <<< width)
   return table
 
-private def lengths := slots 3 lengthBits
-private def distances := slots 1 distanceBits
+def lengths := slots 3 lengthBits
+def distances := slots 1 distanceBits
 
-private def readSlot (table : Array (Nat × Nat)) (index : Nat) : Read Nat := do
+def readSlot (table : Array (Nat × Nat)) (index : Nat) : Read Nat := do
   let (base, width) ← liftM (m := Option) table[index]?
   return base + (← bits width)
 
-private def token (lit dist : Code) : Read (Token Distance) := do
+def token (lit dist : Code) : Read (Token Distance) := do
   let s ← symbol lit
   if s < 256 then return .literal (UInt8.ofNat s)
   let len ← readSlot lengths ((s - 256) % 36)
@@ -136,7 +136,7 @@ private def token (lit dist : Code) : Read (Token Distance) := do
   | 3 => return .copy len .third
   | _ => failure
 
-private def tokens (lit dist : Code) (left : Nat) (acc : List (Token Distance)) :
+def tokens (lit dist : Code) (left : Nat) (acc : List (Token Distance)) :
     Read (List (Token Distance)) := do
   if left = 0 then
     padding
