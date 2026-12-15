@@ -1,16 +1,18 @@
 import RegScript.NanoFreshStore
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
+import RegScript.NanoWalkPayload
 
 namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry
 
-private abbrev workspace (extra : Nat) := FreshBank.count+extra
+private abbrev shared := max FreshBank.count Width
+private abbrev workspace (extra : Nat) := shared+extra
 abbrev Machine (s : PresentedFrame.Shape) (cells extra : Nat) := PresentedWalk.size s 64 cells (workspace extra)
 abbrev Size (s : PresentedFrame.Shape) (cells extra : Nat) := FinalReceipt.Size (Machine s cells extra)
 
 def extension (s : PresentedFrame.Shape) (cells extra : Nat) :=
-  (PresentedWalk.extension s 64 cells (workspace extra)).inside (Product.right FreshBank.count extra)
+  (PresentedWalk.extension s 64 cells (workspace extra)).inside (Product.right shared extra)
 
 private def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedScan.size s) :=
   let word := fun r => ((PresentedScan.program s).inside (DirectoryMachine.words (PresentedDirectory.capacity s) r)).pin
@@ -20,13 +22,26 @@ private def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedS
 private def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
   let w := workspace extra
   let ext := PresentedWalk.extension s 64 cells w
-  let local_ := Product.left FreshBank.count extra
+  let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count Width) : Layout FreshBank.count shared)
   let scratch := ext.inside local_
   let src := PresentedWalk.scanned s 64 cells w
   let store := PresentedWalk.store s 64 cells w
   let away : before src scratch := outside_embedding ext local_ src (PresentedWalk.scanned_extension s 64 cells w)
   let free : before scratch store := before_symm _ _ (outside_embedding ext local_ store (before_symm _ _ (PresentedWalk.extension_store s 64 cells w)))
   FreshBank.start (descriptors s) cells src store scratch away free (PresentedWalk.scanned_store s 64 cells w)
+
+private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
+  if h : pc<s.stream then (PresentedScan.authenticated s).pin (PresentedFrame.streamPin s ⟨pc,h⟩ i)
+  else (PresentedScan.receipt s).pin 64
+
+private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
+  let w := workspace extra
+  let scratch := ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
+    (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_right FreshBank.count Width) : Layout Width shared)
+  let p : WalkPayload.Ports _ _ 64 cells := ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
+    streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,PresentedWalk.store s 64 cells w,
+    scratch,fun fuel => PresentedWalk.cost s 64 cells w fuel 0⟩
+  {arms with ordinary := WalkPayload.dispatch p (by decide) arms.ordinary}
 
 private def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
   let w := workspace extra
@@ -36,7 +51,7 @@ private def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceip
 publication share one pin file. Each supplied opcode arm operates on it. -/
 def body (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :
     Body (Size s cells extra) :=
-  FinalReceipt.close (PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) arms)
+  FinalReceipt.close (PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms))
     (receipt s cells extra)
 
 /-- Only the authenticated spend inputs and the original budget are
@@ -52,7 +67,7 @@ def input (script stream item control : Bytes) (annex : Option Bytes) (ticks : U
 theorem receipt_eq (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
     (f : Frame (Size s cells extra)) :
     FinalReceipt.observe (run (body s cells extra arms) f) =
-      ((run (PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) arms)
+      ((run (PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms))
         ((FinalReceipt.input _).get f)).map (fun g => FinalReceipt.observation
           (bits ((PresentedWalk.receipt s 64 cells (workspace extra)).get g))
           (bits ((PresentedWalk.counters s 64 cells (workspace extra)).get g))
