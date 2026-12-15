@@ -144,7 +144,7 @@ def decode (v : BitVec 193) : Option (ReleaseDirectory.Bank × Nat) :=
     (v.extractLsb' 128 64).toNat)
   else none
 
-private theorem decode_encode (a : BVExpr.Assignment) (p : Wires) : decode ((encode p).eval a) = read a p := by
+theorem decode_encode (a : BVExpr.Assignment) (p : Wires) : decode ((encode p).eval a) = read a p := by
   simp only [decode,encode,BVExpr.eval_append,read]
   rw [BitVec.getLsbD_append]
   simp only [show ¬192<192 by decide, if_false, Nat.sub_self]

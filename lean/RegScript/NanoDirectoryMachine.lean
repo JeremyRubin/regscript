@@ -433,9 +433,82 @@ private theorem bankSafe (i : Fin 64) (d : Write 193) (h : d ∈ descriptor i) :
   rcases h with rfl|rfl|rfl|rfl|rfl
   all_goals intro equal; have := congrArg Fin.val equal; simp [bankRow,live,arena] at this
 
+private def relabel (p : Op cap) (effect : DirectoryFile.State cap rows → Option (DirectoryFile.State cap rows))
+    (same : ∀ s, p.effect s = effect s) : Op cap :=
+  {p with effect,correct := fun f ok => same (state cap f) ▸ p.correct f ok}
+
+def setNat (st : DirectoryFile.State cap rows) (r : Row) (n : Nat) := st.set r (BitVec.ofNat 32 n)
+
+def putBank (i : Fin 64) (st : DirectoryFile.State cap rows) (b : ReleaseDirectory.Bank) (endPos : Nat) :=
+  setNat (setNat (setNat (setNat (setNat st (bankRow i 0) b.offset) (bankRow i 1) b.capacity)
+    (bankRow i 2) b.width) (bankRow i 3) b.stride) arena endPos
+
+private def setup (st : DirectoryFile.State cap rows) (a b c : Row) : BVExpr.Assignment :=
+  .leaf ⟨argument st a b c⟩
+
+private theorem fields_eq (st : DirectoryFile.State cap rows) (a b c : Row) :
+    (arg 0).eval (setup st a b c)=st.word a ∧ (arg 32).eval (setup st a b c)=st.word b ∧
+      (arg 64).eval (setup st a b c)=st.word c := by
+  let x := st.word a; let y := st.word b; let z := st.word c
+  change ((z ++ (y ++ x)).extractLsb' 0 32 = x) ∧ ((z ++ (y ++ x)).extractLsb' 32 32 = y) ∧
+    ((z ++ (y ++ x)).extractLsb' 64 32=z)
+  bv_decide
+
+private theorem publishBank (st : DirectoryFile.State cap rows) (i : Fin 64) (v : BitVec 193) :
+    (if v.getLsbD 192 then some ((descriptor i).foldl (store v) st) else none) =
+      (DirectoryBank.decode v).map (fun (b,endPos) => putBank i st b endPos) := by
+  have crop : (v.extractLsb' 128 64).setWidth 32 = v.extractLsb' 128 32 := by bv_decide
+  cases high : v.getLsbD 192
+  · simp only [DirectoryBank.decode,high,Bool.false_eq_true,if_false,Option.map_none]
+  · simp only [DirectoryBank.decode,high,if_true,Option.map_some,descriptor,List.foldl_cons,List.foldl_nil,
+      store,putBank,setNat,BitVec.ofNat_toNat,BitVec.setWidth_eq,crop]
+
+def placeEffect (i : Fin 64) (st : DirectoryFile.State cap rows) :=
+  (ReleaseDirectory.place (st.word arena).toNat (st.word code).toNat (st.word slots).toNat).map
+    fun b => putBank i st b (b.offset+b.capacity*b.stride)
+
+private theorem decodedBank (st : DirectoryFile.State cap rows) :
+    DirectoryBank.decode (placeBank.eval (setup st arena code slots)) =
+      (ReleaseDirectory.place (st.word arena).toNat (st.word code).toNat (st.word slots).toNat).map
+        fun b => (b,b.offset+b.capacity*b.stride) := by
+  let a := setup st arena code slots
+  have decoded := DirectoryBank.decode_encode a (DirectoryBank.stage (arg 0) (arg 32) (arg 64))
+  have release := DirectoryBank.stage_eq a (arg 0) (arg 32) (arg 64)
+  obtain ⟨x,y,z⟩ := fields_eq st arena code slots
+  change (arg 0).eval a = _ at x
+  change (arg 32).eval a = _ at y
+  change (arg 64).eval a = _ at z
+  let number (u c k : Nat) : Option (ReleaseDirectory.Bank × Nat) := (ReleaseDirectory.place u c k).map
+    fun b => (b,b.offset+b.capacity*b.stride)
+  have triple : ((arg 0).eval a,(arg 32).eval a,(arg 64).eval a) = (st.word arena,st.word code,st.word slots) := by rw [x,y,z]
+  have rhs := congrArg (fun (q : BitVec 32 × BitVec 32 × BitVec 32) => number q.1.toNat q.2.1.toNat q.2.2.toNat)
+    triple
+  exact decoded.trans (release.trans rhs)
+
+private theorem placeWords (st : DirectoryFile.State cap rows) (i : Fin 64) :
+    let v := placeBank.eval (setup st arena code slots)
+    (if v.getLsbD 192 then some ((descriptor i).foldl (store v) st) else none) = placeEffect i st := by
+  let v := placeBank.eval (setup st arena code slots)
+  let addBank := fun (q : ReleaseDirectory.Bank × Nat) => putBank i st q.1 q.2
+  have converted := congrArg (Option.map addBank) (decodedBank st)
+  exact (publishBank st i v).trans (converted.trans (by rw [Option.map_map]; rfl))
+
+private theorem flagged (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordProgram e).size≤work)
+    (a b c : Row) (flag : Fin w) (writes : List (Write w)) (safe : ∀ d ∈ writes, d.row≠live) (s : DirectoryFile.State cap rows) :
+    (commitOp cap e wOK room a b c (some flag) writes safe).effect s =
+      let v := e.eval (setup s a b c)
+      if v.getLsbD flag.val then some (writes.foldl (store v) s) else none := rfl
+
+private theorem bankRoom : (Circuit.wordProgram placeBank).size≤work :=
+  Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+
+private def placeOp (cap : Nat) (i : Fin 64) : Op cap :=
+  relabel (commitOp cap placeBank (by decide) bankRoom arena code slots (some 192) (descriptor i) (bankSafe i))
+    (placeEffect i) (fun st => (flagged cap placeBank (by decide) bankRoom arena code slots 192 (descriptor i) (bankSafe i) st).trans
+      (placeWords st i))
+
 private def bankOp (cap : Nat) (i : Fin 64) := DirectoryCode.list [
-  readOp cap code (by decide),readOp cap slots (by decide),
-  commitOp cap placeBank (by decide) (by unfold work; omega) arena code slots (some 192) (descriptor i) (bankSafe i)]
+  readOp cap code (by decide),readOp cap slots (by decide),placeOp cap i]
 
 private theorem routineSafe (i : Fin 255) (b : Fin 2) : routineRow i b ≠ live := by
   intro eq; have := congrArg Fin.val eq; simp [routineRow,live] at this
@@ -443,10 +516,53 @@ private theorem routineSafe (i : Fin 255) (b : Fin 2) : routineRow i b ≠ live 
 private def lengthOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq (readOp cap (routineRow i 1) (routineSafe i 1))
   (choose cap (routineRow i 1) 0 (by decide) (DirectoryCode.skip _ _) (DirectoryCode.fail _ _))
 
+def advanceEffect (i : Fin 255) (st : DirectoryFile.State cap rows) :=
+  let next := (st.word position).toNat+(st.word (routineRow i 1)).toNat
+  if next ≤ (st.word live).toNat then some (setNat st position next) else none
+
+private theorem cursorOut (st : DirectoryFile.State cap rows) (v : BitVec 33) :
+    (if v.getLsbD 32 then some (st.set position (v.extractLsb' 0 32)) else none) =
+      (DirectoryAdvance.observe v).map (setNat st position) := by
+  unfold DirectoryAdvance.observe
+  cases ok : v.getLsbD 32
+  · simp only [Bool.false_eq_true,if_false,Option.map_none]
+  · simp only [if_true,Option.map_some,setNat,BitVec.ofNat_toNat,BitVec.setWidth_eq]
+
+private theorem advanceWords (i : Fin 255) (st : DirectoryFile.State cap rows) :
+    let v := DirectoryAdvance.expression.eval (setup st position (routineRow i 1) live)
+    (if v.getLsbD 32 then some (st.set position (v.extractLsb' 0 32)) else none) = advanceEffect i st := by
+  let a := setup st position (routineRow i 1) live
+  let v := DirectoryAdvance.expression.eval a
+  let test := fun (input : BitVec 32 × BitVec 32 × BitVec 32) =>
+    if input.1.toNat+input.2.1.toNat ≤ input.2.2.toNat then some (input.1.toNat+input.2.1.toNat) else none
+  obtain ⟨x,y,z⟩ := fields_eq st position (routineRow i 1) live
+  change (arg 0).eval a = _ at x
+  change (arg 32).eval a = _ at y
+  change (arg 64).eval a = _ at z
+  have triple : ((arg 0).eval a,(arg 32).eval a,(arg 64).eval a) = (st.word position,st.word (routineRow i 1),st.word live) := by rw [x,y,z]
+  have checked : DirectoryAdvance.observe v = test (st.word position,st.word (routineRow i 1),st.word live) :=
+    (DirectoryAdvance.stage_eq (arg 0) (arg 32) (arg 64) a).trans (congrArg test triple)
+  apply (cursorOut st v).trans
+  apply (congrArg (Option.map (setNat st position)) checked).trans
+  dsimp only [test,advanceEffect]
+  by_cases h : (st.word position).toNat+(st.word (routineRow i 1)).toNat ≤ (st.word live).toNat
+  · simp only [h,if_true,Option.map_some]
+  · simp only [h,if_false,Option.map_none]
+
+private theorem advanceRoom : (Circuit.wordProgram DirectoryAdvance.expression).size≤work :=
+  Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
+
+private def advanceOp (cap : Nat) (i : Fin 255) : Op cap :=
+  let ds : List (Write 33) := [⟨position,0,by decide⟩]
+  have safe : ∀ d ∈ ds, d.row ≠ live := by
+    intro d h; simp only [ds,List.mem_singleton] at h; subst d; decide
+  relabel (commitOp cap DirectoryAdvance.expression (by decide) advanceRoom position (routineRow i 1) live (some 32) ds safe)
+    (advanceEffect i) (fun st => (flagged cap DirectoryAdvance.expression (by decide) advanceRoom position (routineRow i 1) live 32 ds safe st).trans
+      (advanceWords i st))
+
 private def spanOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq
   (movement cap position (routineRow i 0) (by intro h; have := congrArg Fin.val h; simp [routineRow,position] at this; omega) (routineSafe i 0))
-  (commitOp cap DirectoryAdvance.expression (by decide) (by unfold work; omega) position (routineRow i 1) live
-    (some 32) [⟨position,0,by decide⟩] (by intro d h; simp only [List.mem_singleton] at h; subst d; decide))
+  (advanceOp cap i)
 
 private def u32Op (cap : Nat) (e : BVExpr 32) (room : (Circuit.wordProgram e).size≤work)
     (a b dst : Row) (safe : dst≠live) :=
