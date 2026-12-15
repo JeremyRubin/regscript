@@ -98,7 +98,7 @@ theorem read_bound (wire : Wire) (pos v next : Nat) (h : read wire pos = some (v
   obtain ⟨⟨_,rest⟩,_,eq⟩ := Option.map_eq_some_iff.mp h
   cases eq; exact Nat.sub_le .. 
 
-private theorem sizes_bound (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
+theorem sizes_bound (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
     (ok : sizes wire k pos=some (ns,next)) (fit : pos≤wire.length) : next≤wire.length := by
   induction k generalizing pos ns next with
   | zero => cases ok; exact fit
