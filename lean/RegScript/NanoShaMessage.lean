@@ -53,11 +53,13 @@ private theorem state_eq (bs : List ByteExpr) (a : BVExpr.Assignment) :
     (Sha256Frame.initial.map ShaBlock.ops.literal) bs
     (fun _ => rfl) (join_eq a) (fun s ws => (ShaBlock.preserves a).block_eq s ws.toArray)
 
-private def expression (n : Nat) := ShaBlock.join (symbolicState (symbolic n))
+def hashExpr (bs : List ByteExpr) := ShaBlock.join (symbolicState bs)
+
+private def expression (n : Nat) := hashExpr (symbolic n)
 
 private theorem expression_eq (input : Vector UInt8 n) :
     (expression n).eval (assignment input) = ShaBlock.encoding (referenceState input.toList) := by
-  rw [expression, ShaBlock.join_eq, state_eq, bytes_eq]
+  rw [expression, hashExpr, ShaBlock.join_eq, state_eq, bytes_eq]
 
 /-- Symbolic digest bytes can feed subsequent hashes, comparisons, and
 other bit-vector circuits without decoding a frame on the host. -/
@@ -86,6 +88,11 @@ def circuit (length : Nat) := Circuit.wordProgram (expression length)
 def inputFrame (input : Vector UInt8 n) := (circuit n).input (assignment input)
 
 def decode (bits : BitVec 256) := Sha256Frame.digestBytes (ShaBlock.unpack bits)
+
+theorem hashExpr_eq (bs : List ByteExpr) (a : BVExpr.Assignment) :
+    decode ((hashExpr bs).eval a) = Hash.sha256 (bs.map (byte a)) := by
+  rw [hashExpr, ShaBlock.join_eq, state_eq, decode, ShaBlock.unpack_encoding]
+  exact (Hash.sha256WithBlock_as_plan _ _).symm
 
 /-- The 32 output bytes of one physical run equal the release SHA-256
 on all raw messages of the specified length, including the empty input. -/
