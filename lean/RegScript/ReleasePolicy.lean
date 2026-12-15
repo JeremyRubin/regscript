@@ -39,7 +39,7 @@ private def selectSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit 
     let v ← source ords.head? sel
     guard (v.length ≤ 4)
     pure (unsigned v)
-  modify fun s => if v = s.site then s else {s with site := v, cache := fun _ => none}
+  modify fun s => {s with cache := CSource.Sighash.select s.cache v.toUInt32}
 
 private def curve (host : Host) : Op Unit := do
   let w := (← codeByte).toNat

@@ -1,4 +1,5 @@
 import RegScript.BankStorage
+import RegScript.CSourceSighash
 import RegScript.ReleaseWords
 import RegScript.Wire
 
@@ -22,9 +23,10 @@ structure State where
   dispatched : Nat := 0
   hashCalls : Nat := 0
   hashBlocks : Nat := 0
-  site : Nat := 0xffffffff
-  cache : UInt8 → Option Bytes := fun _ => none
+  cache : CSource.Sighash.Cache := ⟨0xffffffff, 0, fun _ => ⟨List.replicate 32 0, by simp⟩⟩
   curve : Domain := .named 1
+
+def State.site (s : State) : Nat := s.cache.site.toNat
 
 abbrev Op (α : Type) := Step State α
 
