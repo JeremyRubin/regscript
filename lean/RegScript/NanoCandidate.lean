@@ -22,9 +22,9 @@ private theorem matches_eq (a : BVExpr.Assignment) (s path l : List ByteExpr) :
   simp only [matchesRoot, equal_eq, List.map_cons, root_eq]
   rfl
 
-private def choose (p : Bit) (xs ys : List ByteExpr) := xs.zipWith (mux p) ys
+def choose (p : Bit) (xs ys : List ByteExpr) := xs.zipWith (mux p) ys
 
-private theorem choose_eq (a : BVExpr.Assignment) (p : Bit) (xs ys : List ByteExpr)
+theorem choose_eq (a : BVExpr.Assignment) (p : Bit) (xs ys : List ByteExpr)
     (h : xs.length = ys.length) :
     (choose p xs ys).map (byte a) = if flag a p then xs.map (byte a) else ys.map (byte a) := by
   induction xs generalizing ys with
