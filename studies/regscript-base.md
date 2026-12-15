@@ -7,37 +7,110 @@ interpreter could keep its direct implementation once we prove that both
 compute the same public transition. A spend commits to ordinary RegScript
 bytes and pays the ordinary tariff in either case.
 
-## Where expansion stops
+## Executable boundary
 
-One candidate kernel has fixed-size bit registers, constants, indexed bit
-loads and stores, NAND, conditional choice, bounded repetition, and
-return or fail. Registers start initialized, indices are checked, and
-each context declares its scratch size and iteration bounds. Represent a
-variable-size byte string by storage plus a checked length. This basis is
-deliberately small enough to audit. For example, a full adder can be
-built from NAND gates, and a fixed rotation can be wired by selecting
-bits. A first, more convenient proof target can keep SHA-256 primitive
-and reuse the same higher-level contexts.
+The unit of comparison is one instruction of the declared-bank leaf
+(`0xda`), with its original operands, site and work balance. There are
+two executable levels in Lean:
 
-A context is a closed RegScript-family program over this basis and
-previously defined operations. It has private registers and explicit
-arguments and results. These are internal definitions supplied with the
-language. They need no witness-supplied code, recursive CALL instruction,
-or new leaf version. Assign primitive operations rank zero and require
-each definition to call only lower ranks. This makes expansion finite
-even when a counted loop invokes the same definition many times.
+- **Outer machine.** `ReleaseInterpreter.run host program stream remaining`
+  parses the directory, scans the code and executes admitted instructions.
+  Its state includes the fifteen registers, shaped banks, stream, work
+  and diagnostic counters, selected curve and signature-site cache.
+  The public verifier surrounds this body with transport, authentication
+  and funding. [Interpreter](../lean/RegScript/ReleaseInterpreter.lean) ·
+  [State and effects](../lean/RegScript/ReleaseMachine.lean)
+- **Private computation.** `BaseContext.run body frame` returns a final
+  bit frame or failure. A frame has a statically fixed number of bits.
+  Literal assignment and NAND write one bit, with both inputs read before
+  the write. Sequence propagates failure, branch reads one bit, and
+  repetition executes a body exactly its literal count. Skip and reject
+  are the two terminal cases. The caller initializes the frame and
+  selects output bits. A checked data-dependent read can be expanded
+  into branches over fixed positions. This may be expensive but adds
+  no primitive. A six-bit example proves XOR for arbitrary input and
+  scratch bits. [Executable kernel and proof](../lean/RegScript/BaseContext.lean)
 
-Scope starts at the decoded instruction boundary. The existing verifier
-authenticates the original leaf and handles wire parsing, structural
-admission and control flow. Its adapter resolves operands in draft order,
-including any bank effects, and exposes the permitted stream or
-transaction inputs to the context. The adapter must itself be covered by
-the equivalence argument. Pure computations can take byte arguments.
-Stateful opcodes need explicit effects, such as the next stream cursor,
-bank update or signature site. SIGHASH needs the transaction service
-bound to the original leaf and site. A smaller arithmetic kernel alone
-cannot supply that information. Covering the entire ISA requires a
-definition or an explicit environmental primitive for every operation.
+For a replacement, keep the outer handler's ordered reads, checks,
+debits and writes. At a pure calculation, encode the resolved values
+into a frame, run a closed Base body, decode its result, and resume the
+handler. Represent a bounded byte string by a length and a payload.
+Represent a fallible calculation by rejection or a successful output,
+including the successful boolean false. Larger definitions can compose
+smaller ones by inlining with private scratch registers. Only the XOR
+bit body below the outer machine has been formalized so far.
+
+## Operation inventory
+
+Each row gives the proposed reduction and the observable condition it
+must preserve. Instructions sharing a row reuse a helper. The release
+definitions remain the executable source for exact operand sequencing
+and debit points. [Ordinary instructions](../lean/RegScript/ReleaseOrdinary.lean) ·
+[Policy instructions](../lean/RegScript/ReleasePolicy.lean) ·
+[Wire specification](../register-script.md)
+
+| Values and encoding | Base calculation and caller effects |
+| --- | --- |
+| CONST, MOVE | Copy a bounded value. CONST takes a framed literal from code. MOVE resolves a scalar, which can charge for reading a bank. Both use ordinary result destinations. |
+| READ, ARG | Advance the stream by a checked length. READ takes a nonzero byte count. ARG consumes a shortest-form CompactSize length and permits lengths from zero through 520. |
+| LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte big-endian word, including for zero. |
+| PACKCOMPACT | Require a word. Choose the shortest CompactSize tag and emit its little-endian payload when required. |
+| PACK, UNPACK | Select minimal signed-magnitude Script number, unsigned little-endian, or unsigned big-endian. Preserve the nine-byte signed minimum, empty zero, unsigned input padding and rejection of invalid formats. |
+| SIZE, EQUAL, VERIFY_EQUAL | Encode length as a word, or compare length and all live bytes. EQUAL returns a canonical boolean. VERIFY_EQUAL asserts equality with its scalar or inline literal and has no destination write. |
+| JOIN | Resolve vector groups in order and copy the segments in order. Bound the total at 520 bytes. Stack groups are removed even when the result subsequently goes to the same bank. |
+| SLICE, DIGITS | Extract fields most-significant bit first. SLICE checks its byte/bit mode, optional ordinal stride and output width. DIGITS takes successive fields of 1–8 bits and emits one byte per field. |
+| JOIN_BITS, SUM_ABS | JOIN_BITS concatenates a shifted high value and a checked low field. SUM_ABS accumulates unsigned byte distances from the pivot. Both require the result to fit its requested width. |
+| XOR, AND, OR, INVERT, BYTEREV | Apply bit gates to corresponding bytes, zero-extending the shorter binary input at the end. INVERT preserves length. BYTEREV permutes whole bytes. |
+| TRUTH, NOT, BOOLAND, BOOLOR, VERIFY | Reduce each byte string to truth with Bitcoin’s negative-zero rule. Return empty or 01 for a boolean result. VERIFY rejects false without writing. |
+| ADD, SUB, MUL | Use fixed-width carry arithmetic. ADD and SUB wrap at 64 bits. MUL forms the full 128-bit unsigned product, then writes high before low, observable for shared destinations and stack pushes. |
+| NUMEQUAL, LT | Resolve numeric selectors to words, then compare all bits for equality or compare signed two’s-complement values for LT. |
+
+| Banks and control | Base calculation and caller effects |
+| --- | --- |
+| BREAD, COUNT, DEPTH, PEEK | Model a bank as an ordered live sequence with its declared capacity and width. BREAD resolves the encoded age. PEEK selects bank 0 by numeric depth. COUNT and DEPTH return word counts for the named bank and bank 0 respectively. |
+| WRITE, PUSH, TOALT | Append after width checking. WRITE evicts the oldest when full. PUSH and TOALT fail at capacity. TOALT selects bank 1. |
+| POP, POPFRONT, FROMALT, TAKE | Remove newest, oldest, newest of bank 1, or a selected depth of bank 0 respectively. Preserve surviving order. TAKE’s tariff includes the intervening slots. |
+| IF, REPEAT | Scan both IF arms and branch only on empty or 01. REPEAT visits ordinals zero through last inclusive, then restores the enclosing ordinal. Keep physical scan position separate from expanded signature-site numbering. |
+| CALL | Enter an admitted routine with shared machine state and inherited ordinal. Check combined loop and branch depths. Return to the instruction after the call. Base context inlining uses private scratch instead. |
+| BATCH | For each visit reset cursor ages, resolve each record’s literal or zigzag-delta cursor operands in order and assign argument registers. Invoke against the live banks. Preserve per-visit, per-record and per-operand charges, and count the entire batch as one main site. |
+
+| Cryptography and transaction operations | Base calculation and caller effects |
+| --- | --- |
+| HASH, HASH256 | Stream ordered segments through SHA-256 and truncate HASH to its requested width. HASH256 hashes a single scalar and then its full 32-byte digest. Preserve the distinct tariffs. |
+| CHAIN, PATH | Use the bounded hash folds below. CHAIN has no stream reads of its own. PATH consumes siblings and possibly the initial node. Charge the public loop tariff before hashing. |
+| SIGSITE | Resolve a scalar site or compute HERE from the expanded main layout. SAVE also writes four bytes to its named register. Preserve the selected site across control returns and respect the reserved index limit. |
+| SIGHASH | Take the authenticated transaction, prevouts, input index, annex, original leaf and selected site from the outer environment. The serialization and tagged hash can be derived over those bytes. Preserve allowed flags, missing SINGLE output failure and the tariff on cache hits. |
+| LOADCURVE | Install a named domain or parse six fixed-width explicit parameters and check their ranges and generator equation. Preserve explicit pricing even when parameters equal a named curve. Unknown named IDs are handled during scan. |
+| BIP340SCHNORR | Compose width checks, tagged challenge hashes, modular arithmetic and the specified point operations. Wrong operand lengths reject execution. A well-framed invalid signature returns false. Explicit domains permit composite moduli, so a field-only point library would change semantics. |
+| TIMELOCK ABS_HEIGHT, ABS_TIME | Decode a minimal nonnegative Script number of at most five bytes, check locktime units and compare against the transaction locktime. Require a nonfinal input sequence. |
+| TIMELOCK REL_BLOCKS, REL_TIME512 | Check unsigned transaction version, sequence disable bit, unit bit and the low 16-bit count. Apply the checks even for a zero amount. |
+| Reserved timelocks 1e, 1f | Consume one uninterpreted operand byte and charge dispatch. Continue normally with no other effect. |
+
+[Bank and routine semantics](../register-script.md#bank-instructions-and-operands) ·
+[Curve rules and explicit arithmetic](../register-curves.md) ·
+[Control evaluator](../lean/RegScript/ReleaseControl.lean)
+
+**Coverage beyond dispatch.** Source selectors can read registers,
+constants, an active ordinal or a bank. Numeric selectors impose their
+own width rules. Vector stack groups pop from bank 0 and contribute
+oldest-to-newest within each group. Destination 15 strictly pushes to
+bank 0. These effects belong to operand resolution and result placement,
+so replacing MOVE with a free register copy, for example, would lose
+observable behavior. Directory declarations, routine ranges and BATCH
+records have their own framing. SUCCESS terminates an authenticated main
+during scan, including in an unselected arm, and invalidates a routine.
+A truncated instruction before the marker still rejects. Ordinary exit
+requires an exhausted stream. [Admission and markers](../register-script.md#scan-for-success)
+
+**Companion proposals.** The legacy hash extension assigns SHA1 and
+RIPEMD160 their own bounded compression folds and derives HASH160 as
+RIPEMD160 of a full SHA-256 digest. All three encodings reject during
+scan on the current leaf. WIDEREPEAT would reuse REPEAT execution with
+a three-byte body length, a minimum body length of 256 and its specified
+entry debit. Its header is a SUCCESS marker on the current leaf.
+Historical flat and result-tape leaf versions have different state
+models. [Legacy hash extension](../register-script-legacy-hashes.md) ·
+[Wide repeat extension](../register-script-widerepeat.md)
 
 ## Three definitions worth proving first
 
@@ -91,8 +164,10 @@ chain callback has its own contract as well.
 Finally, induct on definition rank and on the original verifier’s bounded
 execution to substitute proved contexts throughout a spend. Full-verifier
 equivalence also depends on the shared admission and host boundaries.
-The current proofs give starting lemmas for this construction. No
-RegScript Base interpreter, opcode coverage proof or C equivalence theorem
-is claimed here.
+The current proofs give starting lemmas for this construction. The remaining proof target is agreement between the Base bodies and
+the release interpreter. Compose that agreement with the existing
+source-linked pooled or standalone theorem under its workspace and host
+assumptions. The bit-kernel proof covers XOR only.
+[Public verifier equivalences](../lean/RegScript/CSourceReleaseVerifier.lean)
 [Lean round equivalences](../lean/RegScript/ReleaseHashRounds.lean) ·
 [C opcode proof coverage](../interpreter/proofs/README.md)

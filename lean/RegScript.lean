@@ -1,3 +1,4 @@
+import RegScript.BaseContext
 import RegScript.Concrete
 import RegScript.Proof
 import RegScript.WireFuel
