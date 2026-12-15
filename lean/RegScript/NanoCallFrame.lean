@@ -14,14 +14,14 @@ private def countPin (i : Fin 35) : Fin 100 := ⟨56+i.val,by omega⟩
 private def headerPin (i : Fin 8) : Fin 100 := ⟨92+i.val,by omega⟩
 private def numberPin (i : Fin 35) : Fin 100 := field.pin (Packet.valuePin i)
 
-private def compare (a b : Fin n → Fin m) : (k : Nat) → k ≤ n → Body m
+def compare (a b : Fin n → Fin m) : (k : Nat) → k ≤ n → Body m
   | 0, _ => .reject
   | k+1, bound =>
     let next := compare a b k (by omega)
     let i : Fin n := ⟨k,by omega⟩
     .branch (a i) (.branch (b i) next .reject) (.branch (b i) .skip next)
 
-private theorem compare_eq (a b : Fin n → Fin m) (k : Nat) (bound : k ≤ n) (f : Frame m)
+theorem compare_eq (a b : Fin n → Fin m) (k : Nat) (bound : k ≤ n) (f : Frame m)
     (x y : Nat) (lhs : ∀ i, f (a i) = x.testBit i.val) (rhs : ∀ i, f (b i) = y.testBit i.val) :
     run (compare a b k bound) f = if x%2^k < y%2^k then some f else none := by
   induction k with
