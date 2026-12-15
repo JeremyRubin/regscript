@@ -1,5 +1,5 @@
 import RegScript.NanoCompiledBytes
-import RegScript.NanoCandidate
+import RegScript.NanoEnvelope
 import RegScript.NanoAllSighash
 import RegScript.NanoHash
 import RegScript.NanoHeaderFacts
@@ -90,7 +90,7 @@ private def selectPacked (item path script : Bytes) (physical : Nat) :=
   rw [selectProgram_eq, selectPacked, ← rawCommitment_packed, decode_eq, sha256_eq, varBytes_eq]
   simp only [rawCommitment_eq, Candidate.tapLeaf]
 
-def authenticate (spent : Host.Output) (witness : List Bytes) :
+private def authenticatePacked (spent : Host.Output) (witness : List Bytes) :
     Option Envelope := do
   let physical := witnessSize witness
   let last :: tail := witness.reverse | none
@@ -102,9 +102,9 @@ def authenticate (spent : Host.Output) (witness : List Bytes) :
   let header ← HeaderFacts.evaluate c.program
   return ⟨c.program, stream, c.leafHash, annex, physical, header.declared⟩
 
-theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
-    authenticate spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
-  unfold authenticate authenticateUsing
+private theorem authenticatePacked_eq (spent : Host.Output) (witness : List Bytes) :
+    authenticatePacked spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
+  unfold authenticatePacked authenticateUsing
   simp only [tag_eq, selectProgram_eq, CompiledMerkle.committed, Candidate.tapLeaf, witnessSize_eq, HeaderFacts.evaluate_eq, natLt_eq]
   repeat' split <;> simp_all
   all_goals
@@ -112,6 +112,16 @@ theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
     funext _
     generalize resolveWith _ _ _ _ = resolved
     cases resolved <;> simp [Option.bind_map, Function.comp_def]
+
+def authenticate := CompiledEnvelope.authenticate decode
+
+theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
+    authenticate spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
+  rw [authenticate, CompiledEnvelope.authenticate_eq, decode_eq]
+
+@[csimp] private theorem authenticate_packed : authenticate = authenticatePacked := by
+  funext spent witness
+  exact (authenticate_eq spent witness).trans (authenticatePacked_eq spent witness).symm
 
 def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
