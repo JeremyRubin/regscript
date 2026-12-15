@@ -3,7 +3,7 @@ import RegScript.NanoWord
 
 namespace RegScript.NanoBase
 
-def words : Hash.RoundWords := ⟨add32, xor32, choose32, majority32⟩
+@[macro_inline] def words : Hash.RoundWords := ⟨add32, xor32, choose32, majority32⟩
 
 theorem words_eq : words = Hash.nativeWords := by
   unfold words Hash.nativeWords

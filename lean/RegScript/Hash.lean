@@ -118,9 +118,9 @@ structure RoundWords where
   choose : UInt32 → UInt32 → UInt32 → UInt32
   majority : UInt32 → UInt32 → UInt32 → UInt32
 
-def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
+@[macro_inline] def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
 
-@[inline] private def sha256Block (ops : RoundWords) (state : Eight) (block : Array UInt32) : Eight := Id.run do
+@[macro_inline] private def sha256Block (ops : RoundWords) (state : Eight) (block : Array UInt32) : Eight := Id.run do
   let mut w := block
   let mut s := state
   for i in [0:64] do
@@ -138,7 +138,7 @@ def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
   return ⟨ops.add state.a s.a,ops.add state.b s.b,ops.add state.c s.c,ops.add state.d s.d,
     ops.add state.e s.e,ops.add state.f s.f,ops.add state.g s.g,ops.add state.h s.h⟩
 
-@[inline] def sha256With (ops : RoundWords) (input : Bytes) : Bytes :=
+@[macro_inline] def sha256With (ops : RoundWords) (input : Bytes) : Bytes :=
   let initial := ⟨0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
     0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19⟩
   let s := compressAll false input initial (sha256Block ops)

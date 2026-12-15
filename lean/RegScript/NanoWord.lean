@@ -22,16 +22,20 @@ def choose32 (a b c : UInt32) := nand32 (nand32 a b) (nand32 (nand32 a a) c)
 
 def majority32 (a b c : UInt32) := nand32 (nand32 a b) (nand32 (xor32 a b) c)
 
-/-- Parallel prefix carry network. Each stage doubles the distance from
-which a carry can reach a lane. No native word addition occurs. -/
-def add32 (a b : UInt32) : UInt32 := Id.run do
+@[inline] private def carryStage (shift : UInt32) (carry : UInt32 × UInt32) :=
+  let (gen, prop) := carry
+  (nand32 (nand32 gen gen) (nand32 prop (gen <<< shift)),
+   ~~~(nand32 prop (prop <<< shift)))
+
+/-- Each stage doubles the distance from which a carry can reach a lane. -/
+def add32 (a b : UInt32) : UInt32 :=
   let p := xor32 a b
-  let mut prop := p
-  let mut gen := ~~~(nand32 a b)
-  for shift in [1, 2, 4, 8, 16] do
-    gen := nand32 (nand32 gen gen) (nand32 prop (gen <<< shift))
-    prop := ~~~(nand32 prop (prop <<< shift))
-  return xor32 p (gen <<< 1)
+  let c1 := carryStage 1 (~~~(nand32 a b), p)
+  let c2 := carryStage 2 c1
+  let c4 := carryStage 4 c2
+  let c8 := carryStage 8 c4
+  let c16 := carryStage 16 c8
+  xor32 p (c16.1 <<< 1)
 
 theorem xor32_eq (a b : UInt32) : xor32 a b = a ^^^ b := by
   unfold xor32 nand32
@@ -47,7 +51,7 @@ theorem majority32_eq (a b c : UInt32) :
   bv_decide
 
 theorem add32_eq (a b : UInt32) : add32 a b = a + b := by
-  simp [add32, xor32_eq, nand32]
+  simp [add32, carryStage, xor32_eq, nand32]
   bv_decide
 
 end RegScript.NanoBase
