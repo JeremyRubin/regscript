@@ -176,4 +176,49 @@ theorem tables_rel (build : Array Nat → Nat → Option α) (read : α → Read
         intro d d' hd
         exact .some ⟨hl,hd,rfl⟩
 
+/-- The two returned native codebooks retain their originating alphabet
+sizes. This enables safe indexing by a raw symbol even before a sticky
+read failure is observed by the decoder's outer loop. -/
+theorem table_origins {build : Array Nat → Nat → Option α} {read : α → Read Nat}
+    {c c' : Cursor} {l d : α} (got : tablesFrom build read c = some ((l,d),c')) :
+    (∃ w : Array Nat, w.size = 400 ∧ (∀ x ∈ w, x ≤ 15) ∧ build w 15 = some l) ∧
+    (∃ w : Array Nat, w.size = 37 ∧ (∀ x ∈ w, x ≤ 15) ∧ build w 15 = some d) := by
+  rw [tables_run] at got
+  simp only [runTables, bind, Option.bind_eq_bind] at got
+  cases start : field 4 c with
+  | none => simp [start] at got
+  | some nc =>
+    obtain ⟨n,c1⟩ := nc
+    simp only [start, Option.bind_some] at got
+    cases header : readHeader 0 (Array.replicate 19 0) (4+n) c1 with
+    | none => simp [header] at got
+    | some wc =>
+      obtain ⟨hw,c2⟩ := wc
+      simp only [header, Option.bind_some] at got
+      cases hc : build hw 7 with
+      | none => simp [hc] at got
+      | some h =>
+        simp only [hc, Option.bind_some] at got
+        cases widths : nativeWidths (read h) #[] c2 with
+        | none => simp [widths] at got
+        | some wc =>
+          obtain ⟨w,c3⟩ := wc
+          simp only [widths, Option.bind_some] at got
+          have ⟨size,small⟩ := width_bounds _ _ _ _ _ (by decide) (by simp) widths
+          have slice (lo hi : Nat) : ∀ x ∈ w.extract lo hi, x ≤ 15 := by
+            intro x hx
+            obtain ⟨i,hi,rfl⟩ := Array.mem_extract_iff_getElem.mp hx
+            exact small _ (Array.getElem_mem _)
+          cases a : build (w.extract 0 literalSymbols) 15 with
+          | none => simp [a] at got
+          | some lit =>
+            simp only [a, Option.bind_some] at got
+            cases b : build (w.extract literalSymbols (literalSymbols+distanceSymbols)) 15 with
+            | none => simp [b] at got
+            | some dist =>
+              simp [b] at got
+              obtain ⟨⟨rfl,rfl⟩,-⟩ := got
+              exact ⟨⟨_, by simp [size,literalSymbols], slice _ _, a⟩,
+                ⟨_, by simp [size,literalSymbols,distanceSymbols], slice _ _, b⟩⟩
+
 end RegScript.FourHNative
