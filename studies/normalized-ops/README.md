@@ -86,8 +86,9 @@ For Stwo, ten batched inputs execute 3,818,640 operations but reserve
 tenth. The batched form completed each verification in 9.5–14.8%
 less wall time than the plain-call form across the two runs.
 
-The digest benchmark issued **four million calls per timed sample** to
-the same native digest service used by the verifier. Each case has five
+Before SHA-1, RIPEMD-160 and HASH160 were removed from the base draft,
+the digest benchmark issued **four million calls per timed sample** to
+the verifier's native digest service. Each case has five
 samples after warm-up, with the case order rotated. Times are medians in
 seconds. The input buffers are reused. This measures the digest service
 alone and excludes dispatch, authentication and transaction processing.
@@ -98,22 +99,23 @@ alone and excludes dispatch, authentication and transaction processing.
 | 32 | 0.087 | 0.102 | 0.468 |
 | 520 | 0.675 | 0.697 | 4.276 |
 
-On this host a 520-byte RIPEMD-160 call costs roughly 6.3 times as much
-as SHA-256 at the same normalized count. These measurements give a CPU
-calibration for the proposed unit. A worst-case end-to-end validation
-time across programs or machines remains unestablished.
+On this host a 520-byte RIPEMD-160 call took roughly 6.3 times as long
+as SHA-256. The earlier scanner rounded this ratio up to seven digest
+units per RIPEMD-160 block. The measurements inform the proposed legacy
+hash leaf. A worst-case end-to-end validation time across programs or
+machines remains unestablished.
+[Legacy Cryptographic Hashes for RegScript](../../register-script-legacy-hashes.md)
 
 ## One-pass digest reservation
 
 The native study can return two reservations in the same forward traversal
 of decoded bytecode. The first is the normalized operation count above.
-The second sums padded message blocks for the script's digest operations.
-Each SHA-256 or SHA-1 block counts as one and each RIPEMD-160 block as seven.
-Seven is an experimental integer weight based on the M4 measurements above.
-A 32-byte SHA-256 message scores one, a 520-byte SHA-1 scores nine, and a
-520-byte RIPEMD-160 scores 63. A two-stage hash pays for both padded
-messages. Each `CHAIN` round counts its full logical preimage, including
-prefix bytes the native backend can reuse. TapLeaf authentication, transaction
+The second sums SHA-256 compression blocks. A message of `n` bytes
+uses `ceil((n + 9) / 64)` blocks including padding. A 32-byte message
+scores one and a 520-byte message scores nine. `HASH256` adds one block
+for its second hash of the 32-byte intermediate digest. Each `CHAIN`
+round counts its full logical preimage, including prefix bytes the
+native backend can reuse. TapLeaf authentication, transaction
 sighashes and EC operations are outside the digest score. The score saturates
 at `UINT32_MAX`, which signals that the ceiling reached the reporting limit.
 
@@ -151,10 +153,10 @@ calculation into its required structural scan. [Routine summaries](digest_recipe
 | WOTS-0e | 1,463 | 1,394 | 253 |
 
 All 24 signed fixtures fit both reservations, including three Stwo encodings
-with identical digest counts. Their script digests all used SHA-256. Eight
-additional native controls checked the other algorithms and two-stage hashes
-at the 55/56-byte padding boundary. The reference replay counted the digest
-algorithm and preimage length on each call and checked the release receipt.
+with identical digest counts. Their script digests all used SHA-256. Four
+additional native controls checked `HASH` and `HASH256` at the 55/56-byte
+padding boundary. The reference replay counted the digest algorithm and
+preimage length on each call and checked the release receipt.
 For FIPS the bound is 579 other blocks plus two per round for at most
 3,675 rounds. Its known checksum relation reduces this to at most 3,570
 rounds, or 7,719 total blocks. [Corpus](hash-corpus.json) ·
@@ -168,10 +170,9 @@ They exclude decompression and execution. [Timing driver](time_hash_scan.py)
 
 For a block rule the two reservations can be summed across inputs and
 limited independently. For scale, a hypothetical 4,000,000-unit digest
-budget admits at most 63,492 full 520-byte RIPEMD-160 calls. The M4 digest
-measurement projects 68 ms for that component at capacity. This projection
-excludes VM overhead and other block work. A single weighted score can price each arm
-before taking the branch maximum. Its coefficients and block ceiling still
+budget admits at most 444,444 hashes of 520 bytes, or 400,000
+`HASH256` operations on inputs of that size. A single weighted score
+can price each arm before taking the branch maximum. Its coefficients and block ceiling still
 need calibration. A fuller CPU model also needs bounds for bytes moved by
 `TAKE` (age times the declared slot stride), batch argument copies and
 cursor resets, and decoding or traversing skipped code for signature-site

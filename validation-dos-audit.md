@@ -1,9 +1,13 @@
 # Worst-case validation cost of the P2MR suite
 
 This audit covers the proposed register leaf and its Python model, including
-native policy instructions. The earlier signed calibrations used the
-scalar verifier at `1ea8cad5`. The question is
-how much work a validator can be made to do for one weight-checked block,
+native policy instructions. The comparison table and signed calibrations
+describe the historical scalar leaf (`0xe8`). The current declared-deque
+leaf (`0xda`) uses SHA-256 for its explicit hash instructions. The earlier
+digest timings also inform the proposed legacy hash leaf.
+[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
+
+The audit asks how much work a validator can be made to do for one weight-checked block,
 including arbitrary programs, mixed input types and witnesses that fail
 late. A separate question is how often a peer can make a node do that work.
 
@@ -20,8 +24,8 @@ other processors require separate measurements.
 
 Each column gives a whole 4,000,000-WU block to arbitrary programs of
 that type. The two middle columns cover the earlier stack Script design
-for comparison. The proposed PQ deployment uses the register leaf in the
-rightmost column. One interpreter executes both spending policy and
+for comparison. The rightmost column gives the scalar verifier at
+`1ea8cad5`. One interpreter executes both spending policy and
 signature-verification instructions. It first scans the committed bytes
 for `SUCCESS`. During execution it charges each loop iteration and takes
 only the selected arm of a conditional.
@@ -124,9 +128,9 @@ drafts. [Register work counter](demo/register_vm.py) ·
 The register VM debits every dispatched instruction, including every iteration
 of a nested repeat. A repeat's body is nonempty and repeat nesting is
 limited to four. `HASH`, `CHAIN` and `PATH` reserve all hash rounds before
-performing them. For native `RIPEMD160`, `SHA1`, `HASH256` and `HASH160`,
-each 64-byte compression block costs one unit and each primitive hash
-invocation costs one setup unit. The two-stage operations pay for both
+performing them. In the historical scalar leaf, `RIPEMD160`, `SHA1`,
+`HASH256` and `HASH160` pay one unit per 64-byte compression block and
+one setup unit per primitive hash invocation. The two-stage operations pay for both
 invocations, including the second digest's padding block. RIPEMD-160
 pays one more unit per four of its padded blocks, rounding up.
 

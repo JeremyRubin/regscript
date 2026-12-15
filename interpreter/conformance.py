@@ -271,6 +271,26 @@ def host_contract_tests(vm):
         return vm.verify(verifier, witness)
 
     class HostContractTests(unittest.TestCase):
+        def test_declared_leaf_rejects_legacy_hash_before_execution(self):
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            digest_calls = []
+
+            def digest(_, kind, parts, count, output):
+                digest_calls.append(kind)
+                return python_digest(None, kind, parts, count, output)
+
+            verifier.digest = Digest(digest)
+            # Empty bank/routine tables, then HASH256 r0 r0. None of its
+            # callbacks may run if a later instruction is structurally invalid.
+            prefix = bytes.fromhex("00 00 b0 0e 00")
+            for kind in (0x0c, 0x0d, 0x0f):
+                with self.subTest(kind=kind):
+                    self.assertFalse(execute(prefix + bytes((0xb0, kind, 0)), verifier, control=b"\xdb"))
+                    self.assertEqual(digest_calls, [])
+            self.assertTrue(execute(prefix, verifier, control=b"\xdb"))
+            self.assertEqual(digest_calls, [0, 0])
+
         def test_authenticate_precedes_success(self):
             verifier = Verifier()
             calls = []

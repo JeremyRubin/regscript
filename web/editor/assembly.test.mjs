@@ -166,6 +166,19 @@ test("deque directory, routine and selector diagnostics retain line and byte con
     assert.doesNotThrow(() => assemble("BANKS var518:1000\nMAIN", deque));
 });
 
+test("legacy hash instructions round-trip only in the historical flat leaf", () => {
+    for (const [name, kind] of [["RIPEMD160", 12], ["SHA1", 13], ["HASH160", 15]]) {
+        const instruction = name + " r1 r0";
+        const bytes = Buffer.from([0xb1, kind, 0]);
+        assert.deepEqual(Buffer.from(assemble(instruction, flat)), bytes);
+        assert.equal(disassemble(bytes, flat), instruction);
+        assert.throws(() => assemble("BANKS\nMAIN\n" + instruction, deque), /disabled in leaf 0xda/);
+        assert.throws(() => disassemble(Buffer.from([0, 0, ...bytes]), deque), /disabled in leaf 0xda/);
+    }
+    const hash256 = "BANKS\nMAIN\n  HASH256 r1 r0";
+    assert.equal(disassemble(assemble(hash256)), hash256);
+});
+
 test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", () => {
     const malformed = "# invalid directory\nRAW 0x80";
     const {bytes, sourceLineAt} = assembleWithMap(malformed, deque);

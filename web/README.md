@@ -119,7 +119,9 @@ seven sighash modes. The introspection checks replay the vault and both
 counters and verify that the interpreter rejects early withdrawal, a
 redirected recovery and forged state.
 
-The public-key and legacy hash adapter is checked in as
+The browser supports the historical flat and routine leaves, whose hash
+operations still require SHA-1 and RIPEMD-160. The current declared-bank
+leaf uses SHA-256. The public-key and historical hash adapter is checked in as
 `web/wasm/crypto.mjs` with its upstream license. To reproduce that
 bundle after inspecting or updating the adapter, run `npm ci --ignore-scripts` and
 `npm run bundle` in `web/wasm/crypto/`. A normal Pages build uses the

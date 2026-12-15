@@ -143,6 +143,12 @@ width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
 
+If the scan reaches `b? 0c`, `b? 0d`, or `b? 0f` at an instruction
+boundary, fail immediately for every destination nibble. This applies in
+main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
+These encodings belonged to hash instructions in an earlier draft.
+[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
+
 For every preceding instruction, use its wire layout in the tables
 below to locate the next boundary. Consume fixed-width operands, vector
 selector bytes and length-prefixed literals as data. CompactSize lengths
@@ -503,8 +509,7 @@ operand of arithmetic or bit slicing.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `1?` | `HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `b? 0c`, `b? 0d` | `RIPEMD160 a`, `SHA1 a` | Return the named hash of the operand. |
-| `b? 0e`, `b? 0f` | `HASH256 a`, `HASH160 a` | Return SHA256 or RIPEMD160, respectively, of SHA256 of the operand. |
+| `b? 0e` | `HASH256 a` | Return SHA256 of the 32-byte SHA256 digest of `a`. |
 | `e?` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
 | `7?` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
 
@@ -689,8 +694,8 @@ structural scan itself incurs no debit and visits each code body once. Skipped
 code incurs no instruction charges.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
-bytes use `B(x) = ceil((x + 9)/64)`. SHA1 and RIPEMD160 have the same
-block count. All debits below **add** to the dispatch charge.
+bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
+the dispatch charge.
 
 For every vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
@@ -720,10 +725,7 @@ length `L` of those segments.
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
 | `TRUTH`, `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
 | `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
-| `RIPEMD160` | `1 + B(input bytes) + ceil(B(input bytes)/4)` |
-| `SHA1` | `1 + B(input bytes)` |
 | `HASH256` | `1 + B(input bytes) + 1 + B(32)` |
-| `HASH160` | `1 + B(input bytes) + 1 + B(32) + 1` |
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
@@ -790,16 +792,13 @@ The named Schnorr prices include dispatch and cost 200 units for
 secp256k1 and 3,000 for P-521. Those prices limit a block to 80,000 or
 5,333 checks, respectively, before shared costs. The explicit-curve price
 also accounts for scalar width and the number of 32-bit limbs in a
-modular product. RIPEMD-160 pays an extra unit per four padded blocks,
-rounded up. HASH160 incurs one such unit for its single RIPEMD-160 block.
-SHA-256 and explicit curve load charges retain their earlier schedules.
+modular product.
 [Calibration and replay](studies/pricing/README.md)
 
-In the Apple M4 calibration, repeated named Schnorr checks and
-RIPEMD-160 on 520-byte values each used about 15.8 million work units.
-Median native VM times across the calibration and publication replay
-were 1.22–1.25 s for secp256k1, 1.22–1.23 s for P-521, and 1.17–1.18 s
-for RIPEMD-160. The benchmark uses preauthenticated leaves
+In the Apple M4 calibration, repeated named Schnorr checks used about
+15.8 million work units per workload. Median native VM times across the
+calibration and publication replay were 1.22–1.25 s for secp256k1 and
+1.22–1.23 s for P-521. The benchmark uses preauthenticated leaves
 and a preallocated workspace. Mixed operations, late rejection, and full
 validation across CPUs still need measurement. In that flat-leaf study,
 the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 example uses a
@@ -835,7 +834,7 @@ historical flat SLH-DSA verifier took 82 µs on a fixed signature.
 Sharing a routine that resumed SHA-256 from a midstate took 264 µs
 on the same input. [Native hash-routine benchmark](studies/hash-routines.md)
 
-Reserving each unused operation byte lets future soft forks assign
+The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every
 byte value in literal data. Wallets should omit `SUCCESS` instructions from
 every branch of a tree they fund until the rules they rely on activate.
@@ -879,6 +878,15 @@ unselected branch. Wallets using such draft programs must rebuild the
 program and output commitment before funding. A network already enforcing
 the old check would need a new leaf version to introduce these semantics
 by soft fork.
+
+Earlier drafts supported `RIPEMD160`, `SHA1` and `HASH160`. The base
+leaf now rejects their encodings during scanning. Treating them as
+`SUCCESS` would allow an earlier hashlocked leaf to pass without checking
+the supplied preimage. For a new 20-byte commitment, `HASH 20` returns
+the first 20 bytes of SHA256. Migrating a draft spend requires computing
+the new commitment from its original preimage, rebuilding the output
+and signing again. The companion BIP covers protocols that must verify
+the original digest. [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
 
 Programs assembled for the earlier operandless `SIGSITE` format must
 be reassembled and signed for the new program commitment.
@@ -948,6 +956,8 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
 | `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
 | `f0 b0 00 02` | Succeed at the first byte. |
+| `b0 0f 20 f0` | Fail at the retired `HASH160` header before reaching the success marker. |
+| `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
 | `bf 20` | Fail during the scan. The multiplication operands are missing. |

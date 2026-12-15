@@ -34,7 +34,8 @@ typedef struct {
     bool (*authenticate)(void *, RsSpan program, RsSpan control, RsSpan annex);
     bool (*sighash)(void *, uint8_t flag, uint32_t site, uint8_t out[32]);
 
-    /* Hash concatenated segments. Write 32 bytes for SHA256, 20 otherwise. */
+    /* Hash concatenated segments. The declared-bank leaf requests only
+     * SHA256 (32 bytes). Historical leaves can also request 20-byte hashes. */
     bool (*digest)(void *, RsHash, const RsSpan *, size_t count, uint8_t *out);
     /* Optional acceleration for [start,end). Write state.len result bytes.
      * With no callback, CHAIN uses digest for each round. */

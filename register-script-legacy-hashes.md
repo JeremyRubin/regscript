@@ -7,7 +7,7 @@
   Type: Specification
   Assigned: ?
   License: BSD-3-Clause
-  Requires: 360
+  Requires: 360, P2MR Register Script
 ```
 
 ## Abstract
@@ -31,10 +31,11 @@ hash. [BIP 16](https://bips.dev/16/) · [BIP 141](https://bips.dev/141/#p2wpkh)
 ## Specification
 
 Apply the declared-deque RegScript rules to the authenticated extension
-leaf, with the following three additions to the instruction table.
-All bytes below are hexadecimal. At an instruction boundary, read the
-two-byte header and one scalar source selector, including inside routine
-definitions. On execution, read the source as a byte string of length
+leaf with one change. For the three encodings below, replace the base
+structural rejection rule with the following instruction definitions.
+All bytes are hexadecimal. At an instruction boundary, the scanner reads
+the two-byte header and one scalar source selector, including inside
+routine definitions. On execution, read the source as a byte string of length
 `L` from 0 through 520, debit the work, and write the 20 digest bytes
 in standard digest order. Destination nibble `D` selects register 0–14
 or a strict push to bank 0 for `f`. The ordinary selector, destination,
@@ -82,10 +83,11 @@ second stage. These timings cover the digest service alone.
 could justify exposing only the composed operation. Conversely, if
 direct RIPEMD-160 is needed, a program can compose it with base SHA-256
 in two instructions. The dedicated HASH160 form saves one dispatch and
-keeps the intermediate digest inside the instruction. Direct SHA-1 needs its own interoperability
-case. Each extra primitive adds a consensus dependency, test vectors
-and a work price for validators to maintain. The base leaf already
-covers fresh hashlocks, short key commitments and double SHA-256.
+keeps the intermediate digest inside the instruction. Direct SHA-1 needs
+its own interoperability case. Each extra primitive adds a consensus
+dependency, test vectors and a work price for validators to maintain.
+The base leaf already covers fresh hashlocks, short key commitments and
+double SHA-256.
 
 ## Test vectors
 

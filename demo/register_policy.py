@@ -21,10 +21,10 @@ class PolicyOp(IntEnum):
     BOOLOR = 9
     NOT = 10
     SIZE = 11
-    RIPEMD160 = 12
-    SHA1 = 13
+    RIPEMD160 = 12  # Archived leaves only.
+    SHA1 = 13       # Archived leaves only.
     HASH256 = 14
-    HASH160 = 15
+    HASH160 = 15    # Archived leaves only.
     VERIFY = 19
     IF = 20
     MOVE = 21

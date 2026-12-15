@@ -79,4 +79,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
   assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 i\nMAIN\nCALL ¦")), ["0"]);
   assert.deepEqual(words(context("BANKS 8:6 var32:2\nMAIN\nPUSH ¦")), ["0", "1"]);
   assert.deepEqual(words(context("BANKS 8:6\nMAIN\nSLICE r0 bytes q¦")), []);
+  assert.deepEqual(words(context("BANKS\nMAIN\nha¦")), ["HASH", "HASH256"]);
+  for (const name of ["RIPEMD160", "SHA1", "HASH160"])
+    assert.equal(context(`BANKS\nMAIN\n${name} ¦`), null);
 });

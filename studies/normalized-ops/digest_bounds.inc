@@ -102,17 +102,10 @@ static unsigned policy_hash_work(Lengths *lengths, const Deques *banks, unsigned
         bytes = literal <= RS_VALUE_BYTES ? (unsigned)literal : RS_VALUE_BYTES;
         break;
     }
-    case P_RIPEMD160: case P_SHA1: case P_HASH160: case P_HASH256: {
-        unsigned first = padded_blocks(source_length(lengths, banks, p[0]));
-        switch (kind) {
-        case P_RIPEMD160: work = 7 * first; break;
-        case P_HASH160: work = first + 7; break;
-        case P_HASH256: work = first + 1; break;
-        default: work = first; break;
-        }
-        bytes = kind == P_HASH256 ? 32 : 20;
+    case P_HASH256:
+        work = padded_blocks(source_length(lengths, banks, p[0])) + 1;
+        bytes = 32;
         break;
-    }
     case P_ARG: bytes = RS_VALUE_BYTES; break;
     case P_MOVE: case P_INVERT: case P_BYTEREV: bytes = source_length(lengths, banks, p[0]); break;
     case P_AND: case P_OR: case P_XOR: {

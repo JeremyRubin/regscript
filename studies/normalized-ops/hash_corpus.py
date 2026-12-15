@@ -46,34 +46,32 @@ def measure(release, program, stream, tx):
         receipt = release.execute(program, [stream], tx.control_block,
                                   sighash_context=tx.context, annex=tx.context.annex)
     assert (calls, sum(blocks.values())) == (receipt.hash_calls, receipt.hash_compression_blocks)
+    assert blocks["sha1"] == blocks["ripemd160"] == 0, blocks
     return receipt, blocks
 
 
 def compare(library, release, program, stream, tx):
     receipt, blocks = measure(release, program, stream, tx)
+    observed = blocks["sha256"]
     normalized, reserved = reservation(library, program)
-    observed = blocks["sha256"] + blocks["sha1"] + 7 * blocks["ripemd160"]
-    assert observed <= reserved, (blocks, observed, reserved)
+    assert observed <= reserved, (observed, reserved)
     return receipt, dict(blocks=blocks, observed_hash_work=observed, reserved_hash_work=reserved,
                          reserved_normalized_ops=normalized)
 
 
 def digest_controls(library, release):
-    # At 56 bytes the padding spills into a second block. The second
-    # stage of either double hash always starts with a fresh 32-byte digest.
+    # At 56 bytes padding spills into a second block. HASH256's second
+    # digest always consumes one more block.
     result = {}
-    for op, stages in ((PolicyOp.SHA1, ("sha1",)), (PolicyOp.RIPEMD160, ("ripemd160",)),
-                       (PolicyOp.HASH256, ("sha256", "sha256")), (PolicyOp.HASH160, ("sha256", "ripemd160"))):
+    for name, op, extra in (("SHA256", emit(Op.HASH, 1, 32, 1, 0), 0),
+                            ("HASH256", policy_op(PolicyOp.HASH256, 1, 0), 1)):
         for size in (55, 56):
-            program = deque_program([], emit(Op.READ, 0, size) + policy_op(op, 1, 0))
+            program = deque_program([], emit(Op.READ, 0, size) + op)
             tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
             _, row = compare(library, release, program, bytes(size), tx)
-            expected = dict(sha256=0, sha1=0, ripemd160=0)
-            expected[stages[0]] += 1 if size == 55 else 2
-            if len(stages) == 2:
-                expected[stages[1]] += 1
-            assert row["blocks"] == expected
-            result[f"{op.name}-{size}"] = row
+            expected = (1 if size == 55 else 2) + extra
+            assert row["observed_hash_work"] == row["reserved_hash_work"] == expected
+            result[f"{name}-{size}"] = row
     return result
 
 

@@ -242,44 +242,24 @@
     }
   },
   "controls": {
-    "SHA1-55": {
+    "SHA256-55": {
       "blocks": {
-        "sha256": 0,
-        "sha1": 1,
+        "sha256": 1,
+        "sha1": 0,
         "ripemd160": 0
       },
       "observed_hash_work": 1,
       "reserved_hash_work": 1,
       "reserved_normalized_ops": 2
     },
-    "SHA1-56": {
+    "SHA256-56": {
       "blocks": {
-        "sha256": 0,
-        "sha1": 2,
+        "sha256": 2,
+        "sha1": 0,
         "ripemd160": 0
       },
       "observed_hash_work": 2,
       "reserved_hash_work": 2,
-      "reserved_normalized_ops": 2
-    },
-    "RIPEMD160-55": {
-      "blocks": {
-        "sha256": 0,
-        "sha1": 0,
-        "ripemd160": 1
-      },
-      "observed_hash_work": 7,
-      "reserved_hash_work": 7,
-      "reserved_normalized_ops": 2
-    },
-    "RIPEMD160-56": {
-      "blocks": {
-        "sha256": 0,
-        "sha1": 0,
-        "ripemd160": 2
-      },
-      "observed_hash_work": 14,
-      "reserved_hash_work": 14,
       "reserved_normalized_ops": 2
     },
     "HASH256-55": {
@@ -300,26 +280,6 @@
       },
       "observed_hash_work": 3,
       "reserved_hash_work": 3,
-      "reserved_normalized_ops": 2
-    },
-    "HASH160-55": {
-      "blocks": {
-        "sha256": 1,
-        "sha1": 0,
-        "ripemd160": 1
-      },
-      "observed_hash_work": 8,
-      "reserved_hash_work": 8,
-      "reserved_normalized_ops": 2
-    },
-    "HASH160-56": {
-      "blocks": {
-        "sha256": 2,
-        "sha1": 0,
-        "ripemd160": 1
-      },
-      "observed_hash_work": 9,
-      "reserved_hash_work": 9,
       "reserved_normalized_ops": 2
     }
   }

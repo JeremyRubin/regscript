@@ -62,6 +62,11 @@ static bool requires_zero_destination(unsigned kind)
     }
 }
 
+static bool is_legacy_hash(unsigned kind)
+{
+    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160;
+}
+
 static Outcome scan_policy(Reader *r, unsigned kind)
 {
     uint64_t n;
@@ -231,6 +236,7 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
+            if (is_legacy_hash(kind)) return INVALID;
             if (kind == RS_DEQUE_BATCH)
                 return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
                     ? COMPLETE : INVALID;

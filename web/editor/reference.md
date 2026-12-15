@@ -98,10 +98,14 @@ selector list denotes either one scalar source or a stack group.
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
-| Policy hashes | `RIPEMD160`, `SHA1`, `HASH256`, `HASH160` take `dst src`. |
+| Double SHA-256 | `HASH256 dst src` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
 | Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
+
+The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
+`HASH160`. In the current leaf (`0xda`), encountering one of their
+instruction encodings during the structural scan rejects the spend.
 
 Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.

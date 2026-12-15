@@ -25,7 +25,7 @@ for (const [number, name, fields] of [
     [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"], [3, "TRUTH", "src"],
     [4, "ADD", "src src"], [5, "SUB", "src src"], [6, "NUMEQUAL", "src src"], [7, "LT", "src src"],
     [8, "BOOLAND", "src src"], [9, "BOOLOR", "src src"], [10, "NOT", "src"], [11, "SIZE", "src"],
-    [12, "RIPEMD160", "src"], [13, "SHA1", "src"], [14, "HASH256", "src"], [15, "HASH160", "src"],
+    [14, "HASH256", "src"],
     [21, "MOVE", "src"], [22, "DEPTH", ""], [23, "PEEK", "src"], [24, "TAKE", "src"],
     [26, "FROMALT", ""], [32, "MUL", "dest src src"], [36, "BIP340SCHNORR", "src src src"],
     [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
@@ -33,6 +33,10 @@ for (const [number, name, fields] of [
     [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
     [45, "UNPACK", "src wordFormat"], [46, "PACK", "src wordFormat"]
 ]) define(11, number, name, "destination", fields);
+
+const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
+for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
+export const legacyHashInstructions = [...legacyHashes.values()];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
@@ -240,6 +244,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
     if (name === "SIGSITE" && deque?.routine) invalid("SIGSITE is forbidden in a routine.");
+    if (deque && legacyHashInstructions.includes(name)) invalid(`${name} is disabled in leaf 0xda.`);
     if (name === "RAW") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
@@ -543,6 +548,8 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             continue;
         }
         const spec = (family === 11 ? POLICY : BASE).get(operation);
+        if (reader.deque && family === 11 && legacyHashes.has(operation))
+            reader.fail(`${spec.name} is disabled in leaf 0xda.`);
         if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];

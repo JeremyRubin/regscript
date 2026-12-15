@@ -195,6 +195,37 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "missing operand"):
             run(deque_program([], bytes.fromhex("b0 40")))
 
+    def test_disabled_legacy_hash_encodings(self):
+        success = b"\xf0"
+        for kind in (0x0c, 0x0d, 0x0f):
+            instruction = bytes((0xb1, kind, 0))
+            for program in (
+                deque_program([], instruction + success),
+                deque_program([], policy_if(0x20, static_repeat(1, instruction))),
+                deque_program([], success, routines=[instruction]),
+                deque_program([], bytes((0xbf, kind))),
+            ):
+                with self.subTest(program=program.hex()), self.assertRaisesRegex(ScriptFailure, "disabled legacy hash"):
+                    run(program)
+            # A preceding SUCCESS ends the scan. Literal contents are never scanned.
+            run(deque_program([], success + instruction))
+            run(deque_program([], policy_const(0, instruction) + verify(0, instruction)))
+
+    def test_hash_programs_by_leaf_version(self):
+        prefix = policy_const(0, b"abc")
+        for kind, hexdigest in (
+            (0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"),
+            (0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            (0x0f, "bb1be98c142444d7a56aa3981c3942a978e4dc33"),
+        ):
+            with self.subTest(kind=kind):
+                code = prefix + bytes((0xb1, kind, 0)) + verify(1, bytes.fromhex(hexdigest))
+                run(code, version=STACK_LEAF_VERSION)
+        digest = sha256(b"abc").digest()
+        code = (prefix + emit(Op.HASH, 1, 32, 1, 0) + verify(1, digest)
+                + policy_op(P.HASH256, 1, 0) + verify(1, sha256(digest).digest()))
+        self.assertEqual(run(deque_program([], code)).hash_calls, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

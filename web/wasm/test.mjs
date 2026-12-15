@@ -270,8 +270,8 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// "abc" known answers exercise the Wasm-to-host hash callback for each
-// legacy algorithm. HASH160 hashes the inner SHA256 through RIPEMD-160.
+// The historical flat leaf uses the host callbacks. The current leaf
+// rejects these operation kinds during the structural scan.
 for (const [kind, expected] of [
   [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
   [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
@@ -279,7 +279,10 @@ for (const [kind, expected] of [
 ]) {
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
+  assert.equal(runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda}).ok, false);
 }
+const doubleHash = "00000003b10e00c1ff20" + hash(hash(Buffer.from("abc"))).toString("hex");
+assert.ok(runner.run({program: hex(doubleHash), stream: hex("616263"), leafVersion: 0xda}).ok);
 // The explicit-domain schedule is defined even over a composite modulus.
 const ringDomain = "b023010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
 const ringCheck = "00020120b224100001b01302";

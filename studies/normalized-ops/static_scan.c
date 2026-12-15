@@ -130,7 +130,7 @@ static Outcome body_cost(RsSpan code, const CostDirectory *directory, bool defin
             extra = visits(inner, last + 1);
         } else if (op == OP_POLICY) {
             uint8_t kind;
-            if (!rs_byte(&r, &kind)) return INVALID;
+            if (!rs_byte(&r, &kind) || is_legacy_hash(kind)) return INVALID;
             size_t operands = r.pos;
             if (kind == RS_DEQUE_CALL) {
                 uint32_t id;
