@@ -1,0 +1,192 @@
+import RegScript.ReleaseMachine
+import RegScript.CSourceReleaseArithmetic
+import RegScript.CSourceReleaseBoundary
+import RegScript.CSourceReleaseRoute
+import RegScript.CSourceValueOperations
+import RegScript.CTimelock
+
+namespace RegScript.ReleaseMachine
+open VM CSource
+
+/-- Execution host and lexical SIGSITE layout. The ordinary verifier uses
+the main program layout for HERE and SAVE. Named and explicit curves can
+have different callback implementations. A callback failure aborts. -/
+structure Host where
+  context : VM.Context
+  domain : Nat → Bytes → Bool := VM.validDomain
+  schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
+  mainSize : Nat
+  siteAt : List Nat → Nat → Option Nat
+
+private def input (ords : List Nat) := ReleaseWords.operand (effects ords.head?)
+
+private def selectSite (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
+  let sel ← codeByte
+  let v ← if sel = 0xfe ∨ sel = 0xff then do
+    let dst ← if sel = 0xfe then do
+      let reg ← codeByte
+      guard (reg < 15)
+      pure reg.toNat
+    else pure 0
+    debit (units host.mainSize)
+    let v ← liftM (host.siteAt ords offset)
+    guard (v < 0xffffffff)
+    if sel = 0xfe then write dst (bigEndian v 4)
+    pure v
+  else do
+    let v ← source ords.head? sel
+    guard (v.length ≤ 4)
+    pure (unsigned v)
+  modify fun s => if v = s.site then s else {s with site := v, cache := fun _ => none}
+
+private def curve (host : Host) : Op Unit := do
+  let w := (← codeByte).toNat
+  if w = 0 then
+    let id := (← compactCode).toNat
+    if h : id < 2 then modify fun s => {s with curve := .named ⟨id,h⟩} else failure
+  else
+    guard (w ≤ 66)
+    let fields ← takeCode (6*w)
+    guard (fields.head? != some 0)
+    debit (units (1+6*w) + 4*(units w)^2)
+    guard (host.domain w fields)
+    modify fun s => {s with curve := .explicit w fields}
+
+private def verifySchnorr (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+  let pk ← input ords
+  let sig ← input ords
+  let msg ← input ords
+  let domain := (← get).curve
+  let (width, work) := schnorrParams domain
+  guard (pk.length = width ∧ sig.length = 2*width ∧ msg.length = 32)
+  debit work
+  write dst (boolValue (← liftM (host.schnorr domain pk sig msg)))
+
+def hashCount (calls nBlocks : Nat) : Op Unit := modify fun s =>
+  {s with hashCalls := s.hashCalls + calls, hashBlocks := s.hashBlocks + nBlocks}
+
+private def byteKind : UInt8 → Option CPolicyBytes.Kind
+  | 0x25 => some .xor | 0x26 => some .and | 0x27 => some .or
+  | 0x28 => some .invert | 0x29 => some .reverse | _ => none
+
+private def boundKind : UInt8 → Option ReleaseBoundary.Op
+  | 0x2a => some .load32 | 0x2b => some .loadCompact | 0x2c => some .packCompact
+  | 0x2d => some .unpack | 0x2e => some .pack | _ => none
+
+private theorem bound_code (op : UInt8) (k : ReleaseBoundary.Op) (h : boundKind op = some k) :
+    k.code = op := by
+  unfold boundKind at h
+  split at h <;> cases h <;> rfl
+
+private def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Op Unit := do
+  let a ← input ords
+  if k.binary then
+    let b ← input ords
+    debit (units (a.length + b.length))
+    write dst (if fromC then ByteValues.output k.code (max a.length b.length) a b else k.output a b)
+  else
+    debit (units a.length)
+    write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
+
+private theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
+    bytesOp true ords dst k = bytesOp false ords dst k := by
+  by_cases binary : k.binary = true
+  · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
+    simp [bytesOp, binary, eq]
+  · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
+    simp [bytesOp, binary] <;> simp_all
+
+/-- The declared leaf disables the three legacy hash codes in its scanner.
+Only HASH256 reaches the policy hash arm in this release. -/
+private def hash256 (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+  let a ← input ords
+  debit (policyHashWork 0x0e a.length)
+  let bytes ← liftM (hashValue host.context 0x0e a)
+  hashCount 2 (blocks a.length + 1)
+  write dst bytes
+
+private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) :
+    ReleaseRoute.Arm → Op Unit
+  | .arithmetic =>
+    if fromC then ReleaseArithmetic.execute (effects ords.head?) op dst
+    else ReleaseWords.arithmetic (effects ords.head?) op dst
+  | .boundary => do
+    let k ← liftM (boundKind op)
+    if fromC then ReleaseBoundary.execute (effects ords.head?) k dst
+    else ReleaseWords.boundary (effects ords.head?) op dst
+  | .byteop => do bytesOp fromC ords dst (← liftM (byteKind op))
+  | .literal => do
+    let inline := op = 0x00
+    let n := (← if inline then compactCode else compactStream).toNat
+    guard (n ≤ 520)
+    debit (units n)
+    write dst (← if inline then takeCode n else takeStream n)
+  | .size => do write dst (ReleaseWords.word (← input ords).length)
+  | .move => do
+    let a ← input ords
+    debit (units a.length)
+    write dst a
+  | .depth => do write dst (ReleaseWords.word (← bank 0).values.length)
+  | .stackAt => do
+    let n ← ReleaseWords.readNumber (effects ords.head?)
+    write dst (← stackAt n.toNat (op == 0x18))
+  | .toAlt => do
+    let a ← input ords
+    debit (units a.length)
+    push 1 false a
+  | .fromAlt => do
+    let a ← pop 1 false
+    debit (units a.length)
+    write dst a
+  | .equal => do
+    let a ← input ords
+    let b ← input ords
+    debit (units (max a.length b.length))
+    write dst (boolValue (a == b))
+  | .binaryTruth => do
+    let a ← input ords
+    let b ← input ords
+    debit (units (a.length+b.length))
+    let truth := if fromC then TruthValue.truth else scriptTruthy
+    write dst (boolValue (if op = 0x08 then truth a && truth b else truth a || truth b))
+  | .unaryTruth => do
+    let a ← input ords
+    debit (units a.length)
+    let b := if fromC then TruthValue.truth a else scriptTruthy a
+    if op = 0x13 then guard b else write dst (boolValue (if op = 0x0a then !b else b))
+  | .timelock => do
+    let a ← input ords
+    liftM (VM.timelock host.context op a)
+  | .reserved => do let _ ← codeByte; pure ()
+  | .hash => do guard (op = 0x0e); hash256 host ords dst
+  | .loadCurve => curve host
+  | .schnorr => verifySchnorr host ords dst
+  | .reject => failure
+
+def policy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
+  let op ← codeByte
+  if op = 0x1b then selectSite host ords offset
+  else runArm false host ords op dst (ReleaseRoute.wireArm op)
+
+/-- Same concrete state, using the imported switch, C arithmetic and
+boundary handlers, and the source-linked byte and truth loops. -/
+def sourcePolicy (host : Host) (ords : List Nat) (offset dst : Nat) : Op Unit := do
+  let op ← codeByte
+  if op = 0x1b then selectSite host ords offset
+  else runArm true host ords op dst (ReleaseRoute.route op)
+
+private theorem runArm_eq (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
+    runArm true host ords op dst a = runArm false host ords op dst a := by
+  have tr : TruthValue.truth = scriptTruthy := funext TruthValue.truth_eq
+  cases a <;> simp [runArm, ReleaseArithmetic.execute_eq, ReleaseBoundary.execute_eq, bytesOp_eq, tr]
+  cases h : boundKind op with
+  | none => rfl
+  | some k =>
+    have liftSome : (liftM (some k) : Op ReleaseBoundary.Op) = pure k := rfl
+    simp only [liftSome, pure_bind, bound_code op k h]
+
+theorem sourcePolicy_eq (host : Host) (ords : List Nat) (offset dst : Nat) :
+    sourcePolicy host ords offset dst = policy host ords offset dst := by
+  simp [sourcePolicy, policy, ReleaseRoute.route_eq, runArm_eq]
+
+end RegScript.ReleaseMachine
