@@ -54,7 +54,7 @@ inductive Destination where
   | register (i : Fin 15)
   | stack (count : Nat)
 
-private def pushAction (w : WriteInputs frame cells) (len : Nat) : Route frame Destination :=
+def pushAction (w : WriteInputs frame cells) (len : Nat) : Route frame Destination :=
   .branch w.stackPresent (.index 10 w.width 521 (fun width =>
     if len ≤ width then
       let room : Route frame Destination := .index 64 w.capacity (cells+1) (fun capacity =>
