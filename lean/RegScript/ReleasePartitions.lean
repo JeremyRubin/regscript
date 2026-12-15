@@ -1,0 +1,111 @@
+import RegScript.ReleaseScan
+import RegScript.FrameGeometry
+
+namespace RegScript.ReleaseControl
+
+/-- An ordinary or special instruction advances over a single contiguous
+prefix; conditional and repeat bodies delimit their physical spans. -/
+def Frame.physical (tail : Bytes) : Frame → Wire.Frame
+  | .ordinary f => f
+  | .special _ rest => .op (tail.take (tail.length-rest.length)) rest
+
+private theorem partition_suffix {input rest : Bytes} (hs : rest <:+ input) :
+    input = input.take (input.length-rest.length) ++ rest := by
+  obtain ⟨pre, rfl⟩ := hs
+  simp
+
+private def BankSuffix (wire : Bytes) : Frame → Prop
+  | .ordinary _ => False
+  | .special _ rest => rest <:+ wire
+
+private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
+    (ok : bankFrame dst kind wire = some f) :
+    BankSuffix wire f := by
+  let parse (id : Nat) (bs : Bytes) : Option Frame := do
+    if kind / 16 = 4 || kind = 0xa0 then
+      let age :: tail := bs | none
+      if age = 0xff then
+        let (n, rest) ← ReleaseBatch.u32 tail
+        return .special (.bank dst kind id (some (age,n))) rest
+      return .special (.bank dst kind id (some (age,0))) tail
+    return .special (.bank dst kind id none) bs
+  have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : parse id bs = some f) :
+      BankSuffix wire f := by
+    by_cases read : kind / 16 = 4 || kind = 0xa0
+    · cases bs with
+      | nil => simp [parse, read] at h
+      | cons age tail =>
+        have tailSuffix := (List.suffix_cons age tail).trans hs
+        by_cases big : age = 0xff
+        · cases u : ReleaseBatch.u32 tail with
+          | none => simp [parse, read, big, u] at h
+          | some pair =>
+            obtain ⟨n, rest⟩ := pair
+            simp [parse, read, big, u] at h
+            subst f
+            exact (ReleaseBatch.u32_suffix u).trans tailSuffix
+        · simp [parse, read, big] at h
+          subst f
+          exact tailSuffix
+    · simp [parse, read] at h
+      subst f
+      exact hs
+  by_cases reg : dst < 15
+  · by_cases ext : kind ≥ 0xa0
+    · cases wire with
+      | nil => simp [bankFrame, reg, ext, guard] at ok
+      | cons id bs =>
+        exact parsed id.toNat bs (List.suffix_cons id bs) (by cases bs <;> simpa [bankFrame, parse, reg, ext, guard] using ok)
+    · exact parsed (kind%16) wire (List.suffix_refl _) (by cases wire <;> simpa [bankFrame, parse, reg, ext, guard] using ok)
+  · simp [bankFrame, reg, guard, failure] at ok
+
+private theorem fixed_parts (n : Nat) (tail : Bytes) (f : Wire.Frame)
+    (ok : Wire.fixed n tail = some f) : f.partitions tail := by
+  rw [Wire.CPolicyFrame.fixed_prefix] at ok
+  split at ok <;> cases ok
+  exact (List.take_append_drop n tail).symm
+
+theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail : Bytes)
+    (f : Frame) (ok : frame d definition loops h tail = some f) : (f.physical tail).partitions tail := by
+  unfold frame at ok
+  by_cases family : h.toNat / 16 != 11
+  · simp [family, Option.bind_eq_some_iff] at ok
+    obtain ⟨g, framed, rfl⟩ := ok
+    exact Wire.frame_partitions _ _ _ framed
+  · have pol : h.toNat / 16 = 11 := by simpa using family
+    cases tail with
+    | nil => simp [family] at ok
+    | cons k bs =>
+      simp only [family, Bool.false_eq_true, if_false] at ok
+      split at ok <;> first | contradiction | skip
+      split at ok
+      · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs with
+        | none => simp [rd] at ok
+        | some pair =>
+          obtain ⟨b, rest⟩ := pair
+          simp [rd, Option.bind_eq_some_iff] at ok
+          obtain ⟨_, rfl⟩ := ok
+          exact partition_suffix ((ReleaseBatch.read_suffix rd).trans (List.suffix_cons k bs))
+      split at ok
+      · cases rd : ReleaseBatch.u32 bs with
+        | none => simp [rd] at ok
+        | some pair =>
+          obtain ⟨n, rest⟩ := pair
+          simp [rd, Option.bind_eq_some_iff] at ok
+          obtain ⟨_, _, rfl⟩ := ok
+          exact partition_suffix ((ReleaseBatch.u32_suffix rd).trans (List.suffix_cons k bs))
+      split at ok
+      · have part := bank_suffix _ _ _ _ ok
+        cases f with
+        | ordinary => contradiction
+        | special a rest => exact partition_suffix (part.trans (List.suffix_cons k bs))
+      split at ok <;> first | contradiction | skip
+      simp [Option.bind_eq_some_iff] at ok
+      obtain ⟨a, ok, rfl⟩ := ok
+      change a.partitions (k::bs)
+      unfold policy at ok
+      split at ok
+      · exact fixed_parts _ _ _ ok
+      · exact Wire.frame_partitions h _ _ (by simpa [Wire.frame, pol] using ok)
+
+end RegScript.ReleaseControl
