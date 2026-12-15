@@ -2,6 +2,8 @@
 
 Keep both in the declared-deque ISA. Compact FIPS code can express both with ordinary operations for **65 additional serialized witness bytes**. The smallest such verifier takes 283 µs against 88 µs for the published one. Giving the compiler a SHA-256 midstate and spending more bytes on faster code brings that down to 191 µs. The stronger case for removal is `PATH`. Its cost depends heavily on how much of the application is Merkle verification.
 
+A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)
+
 ## The same FIPS signature in two ISAs
 
 These are whole SLH-DSA-SHA2-128s verifications of the published unpadded spend. The decoded baseline is exactly the published 197 bytes. “Current” uses leaf `da`. “Midstate” uses an experimental `MIDSTATE` on a block-aligned prefix and `FINAL` on a register context and a vector of tail segments. The context is 32 bytes of SHA state and an eight-byte absorbed-length field. The second ISA can still run every current program. [Compiler](current.py) · [Context implementation](../hash_routines_native.inc) · [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
