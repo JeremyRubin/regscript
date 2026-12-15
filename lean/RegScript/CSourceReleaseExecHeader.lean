@@ -29,7 +29,7 @@ private theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch
         split <;> simp [Option.bind_eq_some_iff]
   · simp [ReleaseControl.bankFrame, guard, dstOk, failure]
 
-private theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
+theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
     (h : UInt8) (tail rest : Bytes) (b : ReleaseBatch.Batch)
     (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
     ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) (tail.drop 1) =
