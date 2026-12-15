@@ -73,10 +73,12 @@ private theorem compile_rows (f : Frame (width g)) :
 
 /-- Only input nodes receive data. All internal and negative registers
 start at zero. Gate indices and input locations depend on the graph. -/
-def inputs (assign : α → Bool) : Frame (width g) := fun j =>
+def atomAt (j : Fin (width g)) : Option α :=
   match g.decls[row g j] with
-  | .atom a => !polarity g j && assign a
-  | _ => false
+  | .atom a => if polarity g j then none else some a
+  | _ => none
+
+def inputs (assign : α → Bool) : Frame (width g) := fun j => (atomAt g j).elim false assign
 
 private def expected (assign : α → Bool) (k : Nat) : Frame (width g) := fun j =>
   let i := row g j
@@ -97,7 +99,7 @@ private theorem gate_eq (assign : α → Bool) (i : Node g) :
     · rename_i h
       simp [run, AIG.denote_idx_false h]
     · rename_i a h
-      simp [run, read_pin, inputs, row_pin, polarity_pin, h, AIG.denote_idx_atom h]
+      simp [run, read_pin, inputs, atomAt, row_pin, polarity_pin, h, AIG.denote_idx_atom h]
     · rename_i l r h
       have dag := g.hdag i.isLt h
       simp [run, read_pin, dag.1, dag.2, AIG.denote_idx_gate h]

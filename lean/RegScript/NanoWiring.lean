@@ -1,0 +1,57 @@
+import RegScript.NanoLink
+import RegScript.NanoAddress
+
+namespace RegScript.NanoBase
+
+/-- A stage can source any pin from its caller, or tie it to a literal. -/
+inductive Source (n : Nat) where
+  | literal (bit : Bool)
+  | pin (i : Fin n)
+
+def Source.read (s : Frame n) : Source n → Bool
+  | .literal b => b
+  | .pin i => s i
+
+namespace Layout
+
+def load (src : Layout a n) (dst : Layout b n) (fromPin : Fin b → Source a) :
+    List (Fin b) → Body n
+  | [] => .skip
+  | i::is => .seq (match fromPin i with
+      | .literal bit => .literal (dst.pin i) bit
+      | .pin j => copyBit (dst.pin i) (src.pin j)) (load src dst fromPin is)
+
+private theorem load_eq (src : Layout a n) (dst : Layout b n)
+    (apart : ∀ j, dst.localPin (src.pin j) = none) (fromPin : Fin b → Source a)
+    (is : List (Fin b)) (f : Frame n) (s : Frame b) :
+    run (load src dst fromPin is) (dst.put f s) =
+      some (dst.put f fun i => if i ∈ is then (fromPin i).read (src.get f) else s i) := by
+  have read (r : Frame b) (j : Fin a) : dst.put f r (src.pin j) = src.get f j := by simp [put, apart, get]
+  induction is generalizing s with
+  | nil => simp [load, run]
+  | cons i is ih =>
+    let bit := (fromPin i).read (src.get f)
+    have step :
+        run (match fromPin i with
+          | .literal val => .literal (dst.pin i) val
+          | .pin j => copyBit (dst.pin i) (src.pin j)) (dst.put f s) =
+        some (dst.put f (fun k => if k = i then bit else s k)) := by
+      cases h : fromPin i with
+      | literal val => simp [run, bit, h, Source.read, dst.write]
+      | pin j => simp [copyBit_eq, read _ j, bit, h, Source.read, dst.write]
+    rw [load, run, step, Option.bind_some, ih]
+    congr 2
+    funext k
+    by_cases eq : k = i <;> by_cases old : k ∈ is <;> simp_all [bit]
+
+/-- Copy an entire input or output buffer between disjoint layouts.
+Aliased source pins are allowed and retain their original values. -/
+theorem load_all (src : Layout a n) (dst : Layout b n)
+    (apart : ∀ j, dst.localPin (src.pin j) = none) (fromPin : Fin b → Source a) (f : Frame n) :
+    run (load src dst fromPin (List.finRange b)) f =
+      some (dst.put f (fun i => (fromPin i).read (src.get f))) := by
+  simpa only [put_get, List.mem_finRange, ite_true] using
+    load_eq src dst apart fromPin (List.finRange b) f (dst.get f)
+
+end Layout
+end RegScript.NanoBase

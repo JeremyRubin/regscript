@@ -6,13 +6,16 @@ open Std.Sat Std.Tactic.BVDecide
 structure WordProgram (w : Nat) where
   size : Nat
   body : Body size
-  input : BVExpr.Assignment → Frame size
+  atom : Fin size → Option BVBit
   output : Fin w → Fin size
+
+def WordProgram.input (p : WordProgram w) (a : BVExpr.Assignment) : Frame p.size :=
+  fun j => (p.atom j).elim false a.toAIGAssignment
 
 def WordProgram.read (p : WordProgram w) (f : Frame p.size) : BitVec w :=
   (BitVec.ofBoolListLE (List.ofFn fun i => f (p.output i))).cast (by simp)
 
-private theorem read_bit (p : WordProgram w) (f : Frame p.size) (i : Fin w) :
+theorem read_bit (p : WordProgram w) (f : Frame p.size) (i : Fin w) :
     (p.read f).getLsbD i.val = f (p.output i) := by
   simp only [WordProgram.read, BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE,
     List.getD_eq_getElem?_getD]
@@ -22,7 +25,7 @@ private theorem read_bit (p : WordProgram w) (f : Frame p.size) (i : Fin w) :
 input data; each output pin indexes a previously computed gate. -/
 def wordProgram (e : BVExpr w) : WordProgram w :=
   let v := (BVExpr.bitblast AIG.empty ⟨e, .empty⟩).result.val
-  ⟨_, compile v.aig, fun a => inputs v.aig a.toAIGAssignment,
+  ⟨_, compile v.aig, atomAt v.aig,
     fun i => result v.aig (v.vec.get i.val i.isLt)⟩
 
 theorem wordProgram_eq (e : BVExpr w) (a : BVExpr.Assignment) :
