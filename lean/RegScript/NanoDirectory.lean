@@ -1,4 +1,5 @@
 import RegScript.NanoArithmetic
+import RegScript.NanoDirectoryBank
 import RegScript.NanoUleb
 import RegScript.ReleaseDirectory
 
@@ -61,24 +62,12 @@ private theorem u32_eq : u32 = Header.readU32 := by
   funext wire
   simp [u32, Header.readU32, digits_eq]
 
-private def place (used code cap : Nat) : Option Bank := do
-  guard (lt 0 code && !lt 1040 code && lt 0 cap)
-  let width := if lt 520 code then sub code 520 else code
-  let stride := if lt 520 code then add width 2 else width
-  guard (!lt 520000 (add used (mul cap stride)))
-  return ⟨used, cap, width, stride⟩
-
-private theorem place_eq : place = ReleaseDirectory.place := by
-  funext used code cap
-  by_cases fixed : code ≤ 520 <;> simp [place, ReleaseDirectory.place, fixed,
-    show (520 < code) ↔ ¬code ≤ 520 by omega, and_assoc]
-
 private def banks : Nat → Nat → Wire → Option (List Bank × Nat × Wire)
   | 0, used, wire => some ([], used, wire)
   | count+1, used, wire => do
     let (code, wire) ← u32 wire
     let (cap, wire) ← u32 wire
-    let bank ← place used code cap
+    let bank ← DirectoryBank.place used code cap
     let (tail, endOffset, rest) ← banks count (add used (mul cap bank.stride)) wire
     return (bank :: tail, endOffset, rest)
 
@@ -86,7 +75,7 @@ private theorem banks_eq (count used : Nat) (wire : Wire) :
     banks count used wire = bankTable Header.readU32 ReleaseDirectory.place count used wire := by
   induction count generalizing used wire with
   | zero => rfl
-  | succ count ih => simp [banks, bankTable, u32_eq, place_eq, ih]
+  | succ count ih => simp [banks, bankTable, u32_eq, DirectoryBank.place_eq, ih]
 
 private def sizes : Nat → Wire → Option (List Nat × Wire)
   | 0, wire => some ([], wire)
