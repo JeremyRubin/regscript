@@ -10,7 +10,7 @@ def machine (block : Layout (MeteredCall.Size bs cs false) m) : Layout (StoreFra
 
 private def byte (v : UInt8) (i : Fin 8) : Source n := .literal (v.toBitVec.getLsbD i.val)
 
-private def lane (wire : UlebSelect.BytePins n) (h k : UInt8) (pc : Nat) (i : Fin 40) : Source n :=
+def lane (wire : UlebSelect.BytePins n) (h k : UInt8) (pc : Nat) (i : Fin 40) : Source n :=
   let col : Fin 8 := ⟨i.val%8,by omega⟩
   match i.val/8 with
   | 0 => byte k col
@@ -30,9 +30,29 @@ theorem prepare_eq (src : Layout n m) (wire : UlebSelect.BytePins n) (block : La
       some (((machine block).inside (StoreFrame.argumentLayout bs cs)).put f (fun i => (lane wire h k pc i).read (src.get f))) :=
   Layout.load_all _ _ apart _ _
 
-private def upper (pins : Fin 8 → Fin m) (i : Nat) (next : Body m) : Body m :=
+def upper (pins : Fin 8 → Fin m) (i : Nat) (next : Body m) : Body m :=
   if h : i<8 then .branch (pins ⟨i,h⟩) .reject (upper pins (i+1) next) else next
 termination_by 8-i
+
+theorem upper_eq (pins : Fin 8 → Fin m) (i : Nat) (next : Body m) (f : Frame m) :
+    run (upper pins i next) f=if ∀ j : Fin 8,i≤j.val → f (pins j)=false then run next f else none := by
+  rw [upper]
+  split
+  · rename_i fit
+    have admit : (∀ j : Fin 8,i≤j.val → f (pins j)=false) ↔
+        f (pins ⟨i,fit⟩)=false ∧ ∀ j : Fin 8,i+1≤j.val → f (pins j)=false := by
+      constructor
+      · intro h;exact ⟨h _ (Nat.le_refl _),fun j g => h j (by omega)⟩
+      · rintro ⟨here,later⟩ j hj
+        by_cases same : j.val=i
+        · exact (Fin.ext same : j=⟨i,fit⟩) ▸ here
+        · exact later j (by omega)
+    simp only [run,admit]
+    cases f (pins ⟨i,fit⟩) <;> simp [upper_eq pins (i+1) next f]
+  · rename_i fit
+    exact (if_pos (fun j h => False.elim (by have := j.isLt;omega))).symm
+termination_by 8-i
+decreasing_by omega
 
 /-- Arithmetic leaves consume the exact wire format, including MUL's
 extra destination before the two selectors. An out-of-range upper
