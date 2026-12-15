@@ -6,16 +6,16 @@ namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch
 
 private def fail : Plan m := .action .reject
-private def copy (a b : Layout w m) := a.load b (fun i => .pin i) (List.finRange _)
-private def setWord (p : Layout w m) (v : Nat) := p.link (Product.constant (fun i => v.testBit i.val))
+def copy (a b : Layout w m) := a.load b (fun i => .pin i) (List.finRange _)
+def setWord (p : Layout w m) (v : Nat) := p.link (Product.constant (fun i => v.testBit i.val))
 
 /-- A pop from the newest end moves each remaining live row toward age
 zero and clears its former last row. Those copies must run in order. -/
-private def removeYoung (head : Layout Width m) : List (Layout Width m) → Body m
+def removeYoung (head : Layout Width m) : List (Layout Width m) → Body m
   | [] => head.link (Product.constant fun _ => false)
   | next::tail => (copy next head).seq (removeYoung next tail)
 
-private def wordPins (r : Layout Width m) (i : Fin 64) : Fin m :=
+def wordPins (r : Layout Width m) (i : Fin 64) : Fin m :=
   r.pin ⟨11+8*(7-i.val/8)+i.val%8,by have := i.isLt; change _<4171; omega⟩
 
 /-- Ages are selected on the live machine. A register must contain
@@ -35,11 +35,11 @@ private def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSele
         else if mode<192 then if ord≤mode-128 then read (mode-128-ord) else fail
         else if 208≤mode ∧ mode<240 then read (mode-208+2*ord) else fail) fail
 
-private def move (value dst : Layout Width m) (fee : Nat → Body m) : Plan m :=
+def move (value dst : Layout Width m) (fee : Nat → Body m) : Plan m :=
   .branch (value.pin live) (.word (rowSize value.pin) 520 fun len =>
     .action ((fee (VM.units len)).seq (copy value dst))) fail
 
-private def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (count : Nat) (overwrite : Bool) (fee : Nat → Body m) : Plan m :=
   let countOut := state.inside b.count
   .word (rowSize src.pin) 520 fun len => .word (fun i => state.pin (b.width i)) 520 fun size =>
@@ -51,7 +51,7 @@ private def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (Sto
       .action ((fee (VM.units len)).seq ((OperandFrame.shift src rows).seq (setWord countOut used)))
     if len=size then room else .branch (state.pin b.variableWidth) room fail
 
-private def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (dst : Layout Width m) (count : Nat) (oldest : Bool) (fee : Nat → Body m) : Plan m :=
   if inside : 0<count ∧ count≤cs then
     let last := state.inside (b.slots ⟨count-1,by omega⟩)

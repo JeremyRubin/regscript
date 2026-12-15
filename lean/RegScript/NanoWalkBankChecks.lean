@@ -1,17 +1,19 @@
-import RegScript.NanoWalkBank
+import RegScript.NanoWalkStack
 import RegScript.NanoWalkMeter
 
 namespace RegScript.NanoBase.WalkBank.Checks
 open OperandFrame ControlBranch ReleaseMachine
 
-private abbrev Grid := StoreFrame.size 2 3
-private abbrev Space := 64+(Grid+ExecMeter.Width)
-private def src := Product.left 64 (Grid+ExecMeter.Width)
-private def rest := Product.right 64 (Grid+ExecMeter.Width)
-private def state := rest.inside (Product.left Grid ExecMeter.Width)
-private def meter := rest.inside (Product.right Grid ExecMeter.Width)
+private abbrev Grid := StoreFrame.size 8 3
+private abbrev Space := 64+(Grid+(Width+ExecMeter.Width))
+private def src := Product.left 64 (Grid+(Width+ExecMeter.Width))
+private def rest := Product.right 64 (Grid+(Width+ExecMeter.Width))
+private def state := rest.inside (Product.left Grid (Width+ExecMeter.Width))
+private def temp := rest.inside (Product.right Grid (Width+ExecMeter.Width))
+private def scratch := temp.inside (Product.left Width ExecMeter.Width)
+private def meter := temp.inside (Product.right Width ExecMeter.Width)
 private def atByte (pc : Nat) (i : Fin 8) := src.pin ⟨(pc%8)*8+i.val,by have := i.isLt; omega⟩
-private def counters := state.inside (StoreFrame.counters 2 3)
+private def counters := state.inside (StoreFrame.counters 8 3)
 
 private def fees (n : Nat) : Body Space := WalkMeter.body counters meter ⟨n.toUInt32,0,0,0⟩
 
@@ -21,16 +23,16 @@ private def st (vs : List Bytes) (var : Bool) (v : Bytes) (ticks : Nat) : State 
 
 private def raw (bs : List UInt8) (s : State) (ord : Option Nat) :=
   let input := src.put (fun _ => false) (fun i => (bs[i.val/8]?.getD 0).toBitVec.getLsbD (i.val%8))
-  state.put input (StoreFrame.encode 2 3 s (fun _ => 0) ord)
+  state.put input (StoreFrame.encode 8 3 s (fun _ => 0) ord)
 
-private def observe (id : Fin 2) (f : Frame Space) :=
+private def observe (id : Fin 8) (f : Frame Space) :=
   let b := StoreFrame.bank id 3
   let count := number f (state.inside b.count).pin
   let vals := (((List.finRange 3).take count).reverse).map (fun i => valueOf (state.inside (b.slots i)) f)
   ((ExecMeter.unpack (CandidateProbe.bits (counters.get f))).remaining.toNat,
-    valueOf (state.inside ((StoreFrame.store 2 3).register 0)) f,vals)
+    valueOf (state.inside ((StoreFrame.store 8 3).register 0)) f,vals)
 
-private def check (s : State) (head kind : UInt8) (tail : List UInt8) (id : Fin 2) (ord : Option Nat := none) :=
+private def check (s : State) (head kind : UInt8) (tail : List UInt8) (id : Fin 8) (ord : Option Nat := none) :=
   let wire := head::kind::tail
   let out := (evalVector (WalkBank.plan state atByte fees head kind 0 wire.length)
     (Vector.ofFn (raw wire s ord))).map fun v => observe id (readVector v)
@@ -58,5 +60,32 @@ private def half := st [[1],[2]] true [55] 4
 #guard check full 176 64 [192] 0 && check full 176 64 [208] 0
 #guard check (st [] true [] 0) 176 112 [] 0 && check (st [[1]] true [] 0) 176 112 [] 0
 #guard check (st [] false [1] 1) 176 96 [] 0 && check (st [] false [1,2] 1) 176 96 [] 0
+
+private def host : ReleaseMachine.Host :=
+  ⟨⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,0⟩,fun _ _ => false,fun _ _ _ _ => none,0,fun _ _ => none⟩
+
+private def stackCheck (s : State) (head kind : UInt8) (args : List UInt8) (ord : Option Nat := none) :=
+  let wire := head::kind::args
+  let out := (evalVector (WalkStack.plan state scratch (by decide) atByte fees (head.toNat%16)
+    kind.toNat 0 wire.length) (Vector.ofFn (raw wire s ord))).map fun v =>
+      (observe 0 (readVector v),observe 1 (readVector v))
+  let expected := do
+    let t ← ReleaseMachine.sourceOrdinary host ord.toList 0 head (kind::args) s
+    let a ← t.banks[0]?
+    let b ← t.banks[1]?
+    return ((t.remaining,t.registers 0,a.values),(t.remaining,t.registers 0,b.values))
+  out == expected
+
+-- The selected value survives removal and a final stack write aliases
+-- the updated main stack. Age two charges two element strides on TAKE.
+#guard stackCheck full 176 22 [] && stackCheck half 191 22 []
+#guard stackCheck full 176 23 [17] && stackCheck full 191 23 [17]
+#guard stackCheck full 176 24 [17] && stackCheck full 191 24 [18]
+#guard stackCheck full 176 24 [1] && stackCheck full 176 24 [0]
+#guard stackCheck full 176 23 [48] (some 2) && stackCheck full 176 23 [48]
+#guard stackCheck half 176 25 [64] && stackCheck full 176 25 [64]
+#guard stackCheck half 191 26 [] && stackCheck half 176 26 []
+#guard stackCheck (st [[77]] true [] 0) 176 26 [] && stackCheck (st [] true [] 4) 176 26 []
+#guard stackCheck (st [[77]] true [] 1) 176 25 [64]
 
 end RegScript.NanoBase.WalkBank.Checks

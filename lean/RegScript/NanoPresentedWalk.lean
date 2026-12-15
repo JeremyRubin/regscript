@@ -7,6 +7,7 @@ import RegScript.NanoWalkBank
 import RegScript.NanoWalkBatch
 import RegScript.NanoWalkMeter
 import RegScript.NanoWalkOrdinary
+import RegScript.NanoWalkStack
 
 namespace RegScript.NanoBase.PresentedWalk
 open OperandFrame
@@ -117,7 +118,11 @@ def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) 
 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
-  let next := WalkOrdinary.dispatch rows short a.ordinary
+  let row := (((arithmetic s bs cs extra).inside MeteredArithmetic.caller).inside ArithmeticFrame.first).inside
+    (Product.left OperandFrame.Width 64)
+  let stack := WalkStack.dispatch (store s bs cs extra) row short
+    (fun j i => (scanned s bs cs extra).pin (wire s j i)) (fun fuel => cost s bs cs extra fuel 0) a.ordinary
+  let next := WalkOrdinary.dispatch rows short stack
   let handlers : TapeWalk.Handlers _ := ⟨WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short next⟩
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
