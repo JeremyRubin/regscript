@@ -90,6 +90,19 @@ theorem receipt_eq (a : BVExpr.Assignment) (item path script extra : List ByteEx
       · rfl
     · simp [present, read]
 
+theorem raw_tag (a : BVExpr.Assignment) (item path script extra : List ByteExpr) (d : ByteExpr) :
+    (byte a ((receipt item path script extra d).headD (literal 0)) == 1) =
+      committed (item.map (byte a)) (path.map (byte a)) (script.map (byte a)) := by
+  let raw := matchesRoot script path (leaf item)
+  let good := band (same d (literal 1)) (matchesRoot script path (leaf extra))
+  change (byte a (mux raw (literal 1) (mux good (literal 2) (literal 0))) == 1) = _
+  have h : flag a raw = committed (item.map (byte a)) (path.map (byte a)) (script.map (byte a)) := by
+    dsimp only [raw]; rw [matches_eq, leaf_eq]; rfl
+  rw [← h, mux_eq, mux_eq]
+  have lit (b : UInt8) : byte a (literal b) = b := rfl
+  simp only [lit]
+  cases flag a raw <;> cases flag a good <;> decide
+
 private def wires (widths : Fin 5 → Nat) :=
   let f := InputFields.field widths
   receipt (f 0) (f 1) (f 2) (f 3) ((f 4).headD (literal 0))

@@ -9,7 +9,7 @@ private def inv (p : Bit) : Bit := .un .not p
 private theorem inv_eq (a : BVExpr.Assignment) (p : Bit) : flag a (inv p) = !(flag a p) := by
   simp [inv, flag]
 
-private def select (p : Bit) (x y : BVExpr w) : BVExpr w :=
+def select (p : Bit) (x y : BVExpr w) : BVExpr w :=
   let mask : BVExpr w := .replicate w p (by simp)
   .bin (.bin x .and mask) .or (.bin y .and (.un .not mask))
 
@@ -17,7 +17,7 @@ private theorem rep_eq (a : BVExpr.Assignment) (p : Bit) (n m : Nat) (h : m = 1*
     (BVExpr.replicate n p h).eval a = ((p.eval a).replicate n).cast h.symm := by
   subst m; rfl
 
-private theorem select_eq (a : BVExpr.Assignment) (p : Bit) (x y : BVExpr w) :
+theorem select_eq (a : BVExpr.Assignment) (p : Bit) (x y : BVExpr w) :
     (select p x y).eval a = if flag a p then x.eval a else y.eval a := by
   have mask : (BVExpr.replicate w p (by simp) : BVExpr w).eval a =
       ((p.eval a).replicate w).cast (by simp) := rep_eq ..
