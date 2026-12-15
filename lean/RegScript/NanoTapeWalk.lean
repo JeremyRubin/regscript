@@ -26,9 +26,10 @@ structure Pins (n m : Nat) where
 
 /-- Fixed scalar opcode families share the caller-owned machine. -/
 structure Handlers (m : Nat) where
-  ordinary : UInt8 → Nat → Nat → Body m
+  ordinary : UInt8 → Nat → Nat → Plan m
 
 structure Arms (m : Nat) extends Handlers m where
+  policy : UInt8 → UInt8 → Nat → Nat → Plan m
   bank : UInt8 → UInt8 → Nat → Nat → Plan m
   batch : Nat → Nat → (Nat → Layout 8 m → Plan m) → Plan m
   dispatch : Body m
@@ -73,8 +74,8 @@ private def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
       if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
       else if kind=63 then if defs then reject else .word (idPins p pc width) 254 (call ords ifs)
       else if 64≤kind ∧ kind≤165 then a.bank header.toUInt8 kind.toUInt8 pc width
-      else .action (a.ordinary header.toUInt8 pc width)
-    else .action (a.ordinary header.toUInt8 pc width)
+      else a.policy header.toUInt8 kind.toUInt8 pc width
+    else a.ordinary header.toUInt8 pc width
 
 private def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range m)
     (origin pc len : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=

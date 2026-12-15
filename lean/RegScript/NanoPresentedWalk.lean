@@ -67,6 +67,14 @@ theorem extension_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (extension s bs cs extra) (store s bs cs extra) :=
   outside _ _ _ (outside _ _ _ (before_symm _ _ (siblings (engine s bs cs extra) _ _ (adjacent _ _))))
 
+private theorem store_work (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (store s bs cs extra) (rowWork s bs cs extra) := by
+  have off : before (billing s bs cs extra) (engine s bs cs extra) :=
+    siblings (heap s bs cs extra) _ _ (adjacent _ _)
+  have work : before (rowWork s bs cs extra) (engine s bs cs extra) :=
+    fun i => off ((Product.right controls WalkOrdinary.width).pin i)
+  exact before_symm _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ work)))
+
 private def cap (s : PresentedFrame.Shape) := PresentedDirectory.capacity s
 
 private def field (s : PresentedFrame.Shape) (bs cs extra off w : Nat) (h : off+w≤controlSize) :=
@@ -120,15 +128,19 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
   let row := (((arithmetic s bs cs extra).inside MeteredArithmetic.caller).inside ArithmeticFrame.first).inside
     (Product.left OperandFrame.Width 64)
-  let stack := WalkStack.dispatch (store s bs cs extra) row short
-    (fun j i => (scanned s bs cs extra).pin (wire s j i)) (fun fuel => cost s bs cs extra fuel 0) a.ordinary
-  let next := WalkOrdinary.dispatch rows short stack
-  let handlers : TapeWalk.Handlers _ := ⟨WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short next⟩
+  let stack := WalkStack.plan (store s bs cs extra) row short
+    (fun j i => (scanned s bs cs extra).pin (wire s j i)) (fun fuel => cost s bs cs extra fuel 0)
+  let policy (h k : UInt8) (pc len : Nat) : ControlBranch.Plan (size s bs cs extra) :=
+    if WalkArithmetic.handles k.toNat then
+      .action (WalkArithmetic.body (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short h k pc len)
+    else match WalkOrdinary.decode k.toNat with
+      | some op => WalkOrdinary.plan rows short (store_work s bs cs extra) op h pc len
+      | none => if 22≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
   let batch : WalkBatch.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,
     store s bs cs extra,batchWork s bs cs extra⟩
-  (⟨handlers,bank,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
+  (⟨a,policy,bank,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
     fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
 

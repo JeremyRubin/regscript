@@ -1,5 +1,6 @@
 import RegScript.NanoRecordLayout
 import RegScript.NanoUlebSelect
+import RegScript.NanoControlBranch
 import RegScript.NanoOrdinaryFrame
 
 set_option maxRecDepth 8192
@@ -76,23 +77,21 @@ theorem body_eq (p : Ports n m bs cs) (short : 8≤bs)
       else none := by
   by_cases fits : len=(if binary op then 4 else 3) <;> simp only [body,fits,if_true,if_false,run]
 
-def dispatch (p : Ports n m bs cs) (short : 8≤bs)
-    (next : UInt8 → Nat → Nat → Body m) (h : UInt8) (pc len : Nat) : Body m :=
-  if h.toNat/16=11 then select (byteBits (fun i => p.source.pin (p.wire (pc+1) i))) 0
-    (fun k => match decode k with | some op => body p short op h pc len | none => next h pc len)
-  else next h pc len
+/-- Dispatch already selected the policy byte. Evaluate the reached
+gate program without expanding the routes of unrelated opcodes. -/
+def plan (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
+    (op : Op) (h : UInt8) (pc len : Nat) : ControlBranch.Plan m :=
+  if len=(if binary op then 4 else 3) then
+    let apart : before p.store (selected op p.temp) := by
+      intro i;simp [selected,Layout.inside,free i]
+    .seq (.action (prepare p op h pc)) (.checked
+      ⟨fun _ => OrdinaryFrame.body op bs cs short p.store (selected op p.temp),
+       OrdinaryFrame.execute op bs cs short p.store (selected op p.temp) apart,fun _ => rfl⟩)
+  else .action .reject
 
-theorem dispatch_eq (p : Ports n m bs cs) (short : 8≤bs)
-    (next : UInt8 → Nat → Nat → Body m) (h k : UInt8) (pc len : Nat) (f : Frame m)
-    (kind : ∀ i, p.source.get f (p.wire (pc+1) i)=k.toBitVec.getLsbD i.val) :
-    run (dispatch p short next h pc len) f =
-      if h.toNat/16=11 then match decode k.toNat with
-        | some op => run (body p short op h pc len) f | none => run (next h pc len) f
-      else run (next h pc len) f := by
-  unfold dispatch
-  split
-  · rw [select_byte (fun i => p.source.pin (p.wire (pc+1) i)) f k kind]
-    cases decode k.toNat <;> rfl
-  · rfl
+theorem plan_eq (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
+    (op : Op) (h : UInt8) (pc len : Nat) :
+    ControlBranch.lower (plan p short free op h pc len) = body p short op h pc len := by
+  by_cases fits : len=(if binary op then 4 else 3) <;> simp only [plan,body,fits,if_true,if_false,ControlBranch.lower]
 
 end RegScript.NanoBase.WalkOrdinary

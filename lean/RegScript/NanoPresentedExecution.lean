@@ -44,9 +44,8 @@ private def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : Tape
   let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
   let p : WalkPayload.Ports _ _ 64 cells := ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
-  let next := WalkPayload.plan p (by decide) (fun h pc len => .action (arms.ordinary h pc len))
-  { arms with ordinary := fun h pc len => ControlBranch.lower (WalkFields.plan store fields (by decide) fee
-      (fun off i => p.source.pin (p.code off i)) next h pc len) }
+  let next := WalkPayload.plan p (by decide) arms.ordinary
+  (⟨WalkFields.plan store fields (by decide) fee (fun off i => p.source.pin (p.code off i)) next⟩ : TapeWalk.Handlers _)
 
 private def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
   let w := workspace extra
