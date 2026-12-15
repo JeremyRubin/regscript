@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "native_curve.h"
 #include "openssl_hash.h"
+#include "../web/wasm/one_input_host.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -12,7 +13,9 @@
 typedef struct {
     RsSpan witness[4];
     RsSpan digest;
-    bool normal;
+    bool normal, use_transaction;
+    Tx tx;
+    uint32_t ticks;
     uint32_t remaining;
 } Fixture;
 
@@ -78,7 +81,7 @@ static bool authenticated(void *user, RsSpan program, RsSpan control, RsSpan ann
     return true;
 }
 
-static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
+static bool fixed_sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
 {
     const Fixture *fixture = user;
     if (flag != 0 || site != UINT32_MAX) return false;
@@ -90,7 +93,10 @@ static void verify(RsWorkspace *workspace, const RsVerifier *verifier, const Fix
 {
     RsResult result;
     size_t count = fixture->witness[3].len ? 4 : 3;
-    bool accepted = rs_verify(workspace, verifier, fixture->witness, count, &result);
+    uint32_t ticks = fixture->ticks;
+    bool accepted = fixture->use_transaction
+        ? rs_verify_pooled(workspace, verifier, fixture->witness, count, fixture->witness[1].len, &ticks, &result)
+        : rs_verify(workspace, verifier, fixture->witness, count, &result);
     if (rs_workspace_error(workspace) != RS_WORKSPACE_OK) fail("workspace failure");
     /* A nonempty, normally terminated program dispatched at least one opcode. */
     const bool marker = accepted && fixture->witness[1].len && result.dispatches == 0;
@@ -107,7 +113,8 @@ static uint64_t nanoseconds(void)
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) fail("usage: regscript_bench ITERATIONS < fixture");
+    bool tx_mode = argc == 3 && strcmp(argv[2], "--transaction") == 0;
+    if (argc != 2 && !tx_mode) fail("usage: regscript_bench ITERATIONS [--transaction] < fixture");
     uint32_t iterations = number(argv[1]);
     if (iterations == 0) fail("expected at least one iteration");
 
@@ -118,7 +125,7 @@ int main(int argc, char **argv)
     fixture.witness[3] = read_bytes(); /* annex */
     fixture.digest = read_bytes();
     if (fixture.digest.len != 32) fail("expected a 32-byte default SIGHASH");
-    RsVerifier verifier = {.user = &fixture, .authenticate = authenticated, .sighash = sighash,
+    RsVerifier verifier = {.user = &fixture, .authenticate = authenticated, .sighash = fixed_sighash,
                            .digest = rs_openssl_digest, .chain = rs_openssl_chain,
                            .domain = rs_native_domain, .schnorr = rs_native_schnorr};
     verifier.version = read_number();
@@ -129,6 +136,22 @@ int main(int argc, char **argv)
     if (!fixture.normal && strcmp(outcome, "reject") != 0) fail("expected normal or reject");
     free(outcome);
     fixture.remaining = read_number();
+    if (tx_mode) {
+        fixture.use_transaction = true;
+        const uint16_t endian = 1;
+        if (*(const uint8_t *)&endian != 1) fail("transaction benchmark requires little endian");
+        fixture.tx.version = verifier.version;
+        fixture.tx.lock_time = verifier.lock_time;
+        fixture.tx.sequence = verifier.sequence;
+        for (size_t i = 0; i < 4; ++i) fixture.tx.fields[i] = fixture.witness[i];
+        for (size_t i = OUTPOINT; i <= FIRST_OUTPUT; ++i) fixture.tx.fields[i] = read_bytes();
+        if (fixture.tx.fields[OUTPOINT].len != 36 || fixture.tx.fields[AMOUNT].len != 8 ||
+            fixture.tx.fields[SPENT_SCRIPT].len != 34) fail("invalid transaction fixture");
+        fixture.ticks = read_number();
+        verifier.user = &fixture.tx;
+        verifier.authenticate = authenticate;
+        verifier.sighash = sighash;
+    }
     if (fgetc(stdin) != EOF || ferror(stdin)) fail("unexpected input after fixture");
 
     RsWorkspace *workspace = rs_workspace_create_memory(RS_STACK_LIMIT);
@@ -142,5 +165,7 @@ int main(int argc, char **argv)
     rs_workspace_destroy(workspace);
     for (size_t i = 0; i < 4; ++i) free((void *)fixture.witness[i].data);
     free((void *)fixture.digest.data);
+    if (tx_mode)
+        for (size_t i = OUTPOINT; i <= FIRST_OUTPUT; ++i) free((void *)fixture.tx.fields[i].data);
     return EXIT_SUCCESS;
 }

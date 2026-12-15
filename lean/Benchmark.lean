@@ -1,4 +1,5 @@
 import RegScript.Concrete
+import RegScript.BaseMode
 
 /-! Native timing driver for the executable leaf semantics. -/
 open RegScript
@@ -23,9 +24,11 @@ private structure Case where
   program : Bytes
   stream : Bytes
   budget : Nat
+  declaredWitness : Option (List Bytes)
+  spend : Option (Host.Tx × List Bytes × UInt32)
   expected : Option VM.Result
 
-private def readCase : IO Case := do
+private def readCase (nanoHash transaction : Bool) : IO Case := do
   let input ← IO.getStdin
   let line := fun (name : String) => do
     let s ← input.getLine
@@ -49,7 +52,6 @@ private def readCase : IO Case := do
   let sequence ← word "sequence"
   let outcome ← line "outcome"
   let remaining ← word "remaining work"
-  unless (← input.getLine).isEmpty do throw (IO.userError "unexpected input after fixture")
   let expected ← match outcome with
     | "normal" => pure (some (VM.Result.normal remaining.toNat))
     | "reject" => do
@@ -58,28 +60,68 @@ private def readCase : IO Case := do
     | _ => throw (IO.userError "expected normal or reject")
   let witness := [stream, program, control] ++ (if annex.isEmpty then [] else [annex])
   let size := Host.witnessSize witness
-  unless control.head? == some 0xe9 && control.length ≤ 4097 &&
+  let declared := control.head? == some 0xdb
+  unless (declared || control.head? == some 0xe9) && control.length ≤ 4097 &&
       (control.length - 1) % 32 == 0 && (annex.isEmpty || annex.head? == some 0x50) &&
       size ≤ 4000000 do throw (IO.userError "expected a register leaf witness")
+  let spend ← if transaction then do
+    unless declared do throw (IO.userError "expected an authenticated 0xda input")
+    let outpoint ← bytes "outpoint"
+    let id := (outpoint.take 32).toArray
+    let amount ← bytes "input amount"
+    let script ← bytes "spent script"
+    let payment ← bytes "serialized output"
+    let ticks ← word "available ticks"
+    unless outpoint.length == 36 && amount.length == 8 && payment.length ≥ 9 do
+      throw (IO.userError "malformed transaction fields")
+    let some (len, outputScript) := VM.readCompact (payment.drop 8)
+      | throw (IO.userError "invalid output length")
+    unless len == outputScript.length do throw (IO.userError "expected one output")
+    let little (bs : Bytes) := VM.unsigned bs.reverse
+    if h : id.size = 32 then
+      let prev : Host.Input := ⟨⟨id,h⟩, (little (outpoint.drop 32)).toUInt32,
+        ⟨(little amount).toUInt64, script⟩, sequence⟩
+      let tx : Host.Tx := ⟨version, lockTime, [prev], [⟨(little (payment.take 8)).toUInt64, outputScript⟩]⟩
+      pure (some (tx, witness, ticks))
+    else throw (IO.userError "invalid outpoint")
+    else pure none
+  unless (← input.getLine).isEmpty do throw (IO.userError "unexpected input after fixture")
+  let sha := if nanoHash then NanoBase.sha256 else Hash.sha256
   let context : VM.Context := {
-    sha256 := Host.crypto.sha256, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
-    schnorr := Host.crypto.schnorr, version := version.toNat, lockTime, sequence
+    sha256 := sha, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
+    schnorr := VM.Schnorr.verify sha, version := version.toNat, lockTime, sequence
     sighash := fun site flag => if site == 0xffffffff && flag == 0 then some digest else none }
-  return { context, program, stream, budget := Host.workBudget size, expected }
+  return { context, program, stream, budget := Host.workBudget size
+           declaredWitness := if declared then some witness else none, spend, expected }
 
 private def runOnce (input : IO.Ref Case) : IO Unit := do
   -- Fetch the operands inside each iteration so the native compiler cannot
   -- hoist the pure scanner or evaluator out of the measurement loop.
   let c ← input.get
-  let result := VM.evalLeaf c.context c.program c.stream c.budget
+  let result := match c.spend, c.declaredWitness with
+    | none, none => VM.evalLeaf c.context c.program c.stream c.budget
+    | none, some witness =>
+      let host : ReleaseMachine.Host := {
+        context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
+        mainSize := 0, siteAt := fun _ _ => none }
+      let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
+        ReleaseInterpreter.run host (fun _ _ _ => true) true witness
+      if ok then some (.normal receipt.remaining.toNat) else none
+    | some (tx, witness, ticks), _ =>
+      let res := BaseMode.verifyUsing c.context.sha256 tx 0 witness ticks
+      if res.ok then some (.normal res.result.remaining.toNat) else none
   unless result == c.expected do
     throw (IO.userError s!"expected {repr c.expected}, got {repr result}")
 
 def main (args : List String) : IO Unit := do
-  let [count] := args | throw (IO.userError "usage: regscript_bench ITERATIONS")
+  let (count, nanoHash, transaction) ← match args with
+    | [count] => pure (count, false, false)
+    | [count, "--transaction"] => pure (count, false, true)
+    | [count, "--transaction", "--nano-hash"] => pure (count, true, true)
+    | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano-hash]]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")
-  let input ← IO.mkRef (← readCase)
+  let input ← IO.mkRef (← readCase nanoHash transaction)
   runOnce input
   let start ← IO.monoNanosNow
   for _ in [:n] do runOnce input
