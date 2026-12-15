@@ -123,7 +123,7 @@ private def publish (meter : Layout 128 frame) (extra : Layout scratchWidth fram
   let g := meter.put f ((embedding extra receipt).get f)
   fun j => if j=truth then g (extra.pin one) else g j
 
-private def observe (meter : Layout 128 frame) (truth : Fin frame) (f : Frame frame) :=
+def observe (meter : Layout 128 frame) (truth : Fin frame) (f : Frame frame) :=
   (ExecMeter.unpack (bits (meter.get f)),f truth)
 
 private theorem publish_eq (meter : Layout 128 frame) (extra : Layout scratchWidth frame)
@@ -172,5 +172,97 @@ theorem body_eq (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size 
   | some g =>
     simp only [Option.bind_some,run,copy_eq _ _ _ mOff]
     exact finish meter extra truth _ wOff mFlag
+
+private theorem unchanged (r : Layout n frame) (w : Layout k frame) (f : Frame frame) (v : Frame k)
+    (off : before r w) : r.get (w.put f v) = r.get f := by
+  funext i; simp [Layout.get,Layout.put,off i]
+
+private def model (s : Frame n) (meter : Frame 128) (q : Transfer n) := do
+  let c ← ArithmeticCharge.expected false (ExecMeter.unpack (bits meter)) q.2.toNat 0 0
+  let yes ← ValueTest.canonical (rowValue s q.1)
+  return (c,yes)
+
+private theorem prepared (s : Frame n) (q : Transfer n) (meter : Layout 128 frame) (extra : Layout scratchWidth frame)
+    (f : Frame frame) (off : before meter extra) :
+    let g := (embedding extra xfer).put f (materialize s q)
+    let h := (embedding extra old).put g (meter.get g)
+    expected (input.get (extra.get h))=model s (meter.get f) q := by
+  let g := (embedding extra xfer).put f (materialize s q)
+  let h := (embedding extra old).put g (meter.get g)
+  let u := input.get (extra.get h)
+  have separate_ : before xfer old := by
+    intro i;have low : ¬TransferWidth≤i.val := Nat.not_le_of_lt i.isLt
+    simp [xfer,old,Layout.slice,low]
+  have keep : (embedding extra xfer).get h=materialize s q := by
+    dsimp only [h]; rw [unchanged _ _ _ _ (embedding_before extra xfer old separate_)]
+    exact Layout.get_put ..
+  have count_ : (embedding extra old).get h = meter.get f := by
+    dsimp only [h]; rw [Layout.get_put]; exact unchanged _ _ _ _ (outside_embedding extra xfer meter off)
+  have count : (fun i => u (counter i))=meter.get f := by
+    funext i; simpa [u,counter,input,old,Layout.get,Layout.slice,embedding] using congrFun count_ i
+  have amount : number u costPin=q.2.toNat := by
+    apply number_of _ _ _ q.2.toNat_lt
+    intro i
+    exact (congrFun keep ⟨Width+i.val,by have := i.isLt; unfold TransferWidth;omega⟩).trans (transfer_charge s q i)
+  have rows : (fun i => u (row i)) = fun i => (q.1 i).read s := by
+    apply Eq.trans _ (transfer_row s q)
+    exact funext fun i => congrFun keep ⟨i.val,Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right ..)⟩
+  have value : ValueProgram.read (bits fun i => u (row i))=rowValue s q.1 := by rw [rows]; exact ValueProgram.read_frame _
+  change expected u=_
+  simp only [expected,model,count,amount,value]
+
+theorem selected_eq (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) frame)
+    (extra : Layout scratchWidth frame) (truth : Fin frame) (f : Frame frame)
+    (off : before store extra) (flag : store.localPin truth=none) :
+    let p := (ArithmeticCall.args bs cs short).left
+    let meter := embedding store (StoreFrame.counters bs cs)
+    (run (body bs cs short store extra truth) f).map (observe meter truth) =
+      (selected p (store.get f)).bind (model (store.get f) (meter.get f)) := by
+  let p := (ArithmeticCall.args bs cs short).left
+  let meter := embedding store (StoreFrame.counters bs cs)
+  have counterOff : before meter extra := fun i => off ((StoreFrame.counters bs cs).pin i)
+  dsimp only
+  rw [body_eq bs cs short store extra truth f off flag]
+  change ((selected p (store.get f)).map (fun q => (embedding extra xfer).put f (materialize (store.get f) q))).bind _ = _
+  cases selected p (store.get f) with
+  | none => rfl
+  | some q => exact prepared (store.get f) q meter extra f counterOff
+
+private theorem debit_eq (st : ReleaseMachine.State) (n : Nat) (budget : st.remaining<2^32) :
+    ArithmeticCharge.expected false (ExecMeter.ofState st) n 0 0 =
+      (ReleaseMachine.debit n st).map (fun q => ExecMeter.ofState q.2) := by
+  rw [ArithmeticCharge.expected_state _ _ _ _ _ budget]
+  simp only [ArithmeticCharge.paid,Bool.toNat_false,Nat.add_zero]
+  cases ReleaseMachine.debit n st with
+  | none => rfl
+  | some q => obtain ⟨_,t⟩ := q; rfl
+
+/-- Match both public IF outputs to the actual release source and its
+canonical condition. A charged bank value can still fail canonicality. -/
+theorem source_eq (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) frame)
+    (extra : Layout scratchWidth frame) (truth : Fin frame) (f : Frame frame)
+    (off : before store extra) (flag : store.localPin truth=none)
+    (st : ReleaseMachine.State) (ord : Option Nat) (sel : UInt8) (budget : st.remaining<2^32)
+    (holds : Holds (ArithmeticCall.args bs cs short).left (store.get f) st ord)
+    (wire : number (store.get f) (ArithmeticCall.args bs cs short).left.selector=sel.toNat)
+    (count : ExecMeter.unpack (bits ((embedding store (StoreFrame.counters bs cs)).get f)) = ExecMeter.ofState st) :
+    (run (body bs cs short store extra truth) f).map (observe (embedding store (StoreFrame.counters bs cs)) truth) =
+      (ReleaseMachine.source ord sel st).bind (fun r => (ValueTest.canonical r.1).map (fun b => (ExecMeter.ofState r.2,b))) := by
+  let p := (ArithmeticCall.args bs cs short).left
+  let s := store.get f
+  have physical : (selected p s).bind (charged s st)=ReleaseMachine.source ord sel st := by
+    unfold selected;rw [wire];exact selector_eq p s st ord holds sel
+  rw [selected_eq bs cs short store extra truth f off flag,←physical]
+  cases hx : selected p s with
+  | none => rfl
+  | some q =>
+    change model s _ q = (charged s st q).bind _
+    unfold model charged
+    rw [count,debit_eq st _ budget]
+    cases ReleaseMachine.debit q.2.toNat st with
+    | none => rfl
+    | some t =>
+      change (ValueTest.canonical (rowValue s q.1)).bind _ = (ValueTest.canonical (rowValue s q.1)).map _
+      cases ValueTest.canonical (rowValue s q.1) <;> rfl
 
 end RegScript.NanoBase.ConditionFrame
