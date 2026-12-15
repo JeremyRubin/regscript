@@ -58,7 +58,8 @@ private theorem step_eq (headerCode : Code) (w : Array Nat) (within : w.size ≤
   by_cases prev : s = 16 <;> simp [prev] <;> rfl
 
 private theorem step_size (read : Read Nat) (w v : Array Nat) (c c' : Cursor) (room : w.size < 437)
-    (got : nextWidths read w c = some (v,c')) : w.size < v.size ∧ v.size ≤ 437 := by
+    (got : nextWidths read w c = some (v,c')) : w.size < v.size ∧ v.size ≤ 437 ∧
+      (∀ x ∈ v, x ∈ w ∨ x ≤ 15) := by
   simp only [nextWidths, bind, StateT.bind, Option.bind_eq_bind] at got
   cases sym : read c with
   | none => simp [sym] at got
@@ -68,7 +69,11 @@ private theorem step_size (read : Read Nat) (w v : Array Nat) (c c' : Cursor) (r
     by_cases lit : s < nativeRuns.previous
     · simp [lit, pure, StateT.pure] at got
       obtain ⟨rfl,-⟩ := got
-      simp; omega
+      refine ⟨by simp, by simp; omega, ?_⟩
+      intro x hx
+      rcases Array.mem_push.mp hx with old|rfl
+      · exact Or.inl old
+      · exact Or.inr (by change _ < 16 at lit; omega)
     · simp only [if_neg lit, StateT.bind, bind, Option.bind_eq_bind] at got
       cases hw : (liftM (m := Option) (priorWidth w s) : Read Nat) c1 with
       | none => simp [hw] at got
@@ -85,7 +90,25 @@ private theorem step_size (read : Read Nat) (w v : Array Nat) (c c' : Cursor) (r
             obtain ⟨rfl,-⟩ := got
             simp only [Array.size_append, Array.size_replicate]
             have pos : 0 < base s := by by_cases h : s = 18 <;> simp [base, nativeRuns, runs, h]
-            omega
+            refine ⟨by omega, by omega, ?_⟩
+            intro x hx
+            rcases Array.mem_append.mp hx with old|repeated
+            · exact Or.inl old
+            · have hx := Array.eq_of_mem_replicate repeated
+              subst x
+              have prior : priorWidth w s = some p := by
+                cases raw : priorWidth w s with
+                | none => rw [raw] at hw; contradiction
+                | some value =>
+                  rw [raw] at hw
+                  change some (value,c1) = some (p,c2) at hw
+                  simp_all
+              by_cases prev : s = nativeRuns.previous
+              · simp [priorWidth, prev] at prior
+                obtain ⟨xs,rfl⟩ := Array.back?_eq_some_iff.mp prior
+                simp
+              · simp [priorWidth, prev] at prior
+                omega
           · simp [guard, fits, failure, Alternative.failure, StateT.failure] at got
 
 def nativeWidths (read : Read Nat) (w : Array Nat) : Read (Array Nat) := fun c =>
@@ -118,6 +141,28 @@ theorem widths_eq (headerCode : Code) (w : Array Nat) (fuel : Nat) (c : Cursor)
       | some vc =>
         obtain ⟨v,c'⟩ := vc
         have bounds := step_size _ _ _ _ _ room step
-        exact ih _ _ bounds.2 (by omega)
+        exact ih _ _ bounds.2.1 (by omega)
+
+/-- Every completed native width vector has exactly 437 initialized
+entries with widths acceptable to the two 15-bit payload tables. -/
+theorem width_bounds (read : Read Nat) (w v : Array Nat) (c c' : Cursor)
+    (room : w.size ≤ 437) (bounded : ∀ x ∈ w, x ≤ 15)
+    (got : nativeWidths read w c = some (v,c')) :
+    v.size = 437 ∧ ∀ x ∈ v, x ≤ 15 := by
+  rw [nativeWidths] at got
+  by_cases full : w.size ≥ 437
+  · simp only [dif_pos full, Option.some.injEq, Prod.mk.injEq] at got
+    obtain ⟨rfl,rfl⟩ := got
+    exact ⟨by omega, bounded⟩
+  · simp only [dif_neg full] at got
+    split at got
+    · contradiction
+    · rename_i next c1 step
+      have h := step_size _ _ _ _ _ (by omega) step
+      apply width_bounds read next v c1 c' h.2.1 _ got
+      intro x hx
+      exact (h.2.2 x hx).elim (bounded x) id
+termination_by 437-w.size
+decreasing_by omega
 
 end RegScript.FourHNative
