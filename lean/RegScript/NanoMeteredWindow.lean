@@ -24,7 +24,7 @@ private theorem high_kind (op sx sy : UInt8) (x y : Bytes) (rows : Bytes × Opti
       simp only [a,b,bind,Option.bind_some,ValueALU.outcome_eq] at h
       split at h <;> cases h <;> rfl
 
-private def applyRows (st : State) (enter : Bool) (a : Args)
+def applyRows (st : State) (enter : Bool) (a : Args)
     (v : Frame n × Nat × Nat × Option (Bytes × Option Bytes)) := do
   let t ← ArithmeticCharge.paid st enter v.2.1 v.2.2.1 (decide (a.op=32)).toNat
   ArithmeticFrame.writeResults a.dst.toNat a.upper.toNat v.2.2.2 t

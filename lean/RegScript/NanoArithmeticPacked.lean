@@ -64,7 +64,7 @@ private theorem one_eq (bs cs : Nat) (stack : 0<bs) (st : State) (dst : Nat) (v 
 
 /-- Packed publication needs the stored rows and one temporary result row.
 Arithmetic scratch has already been consumed when these writes run. -/
-private def publishRows (bs cs : Nat) (stack : 0<bs) (a : Args) (st : State)
+def publishRows (bs cs : Nat) (stack : 0<bs) (a : Args) (st : State)
     (rows : Option (Bytes × Option Bytes)) : Option (Unit × State) := do
   let (v,h) ← rows
   let t ← match h with
@@ -72,7 +72,7 @@ private def publishRows (bs cs : Nat) (stack : 0<bs) (a : Args) (st : State)
     | none => some st
   one bs cs stack t a.dst.toNat v
 
-private theorem publishRows_eq (bs cs : Nat) (stack : 0<bs) (a : Args) (st : State)
+theorem publishRows_eq (bs cs : Nat) (stack : 0<bs) (a : Args) (st : State)
     (rows : Option (Bytes × Option Bytes)) :
     publishRows bs cs stack a st rows = ArithmeticFrame.writeResults a.dst.toNat a.upper.toNat rows st := by
   cases rows with

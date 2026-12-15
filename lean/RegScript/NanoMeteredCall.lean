@@ -23,7 +23,7 @@ def readCounters (bs cs : Nat) (f : Frame (Size bs cs enter)) :=
 def recover (enter : Bool) (st : State) (c : ExecMeter.Counters) : State :=
   {st with remaining := c.remaining.toNat, dispatched := st.dispatched+enter.toNat}
 
-private theorem recover_paid (enter : Bool) (st t : State) (x y w : Nat) (bound : st.remaining < 2^32)
+theorem recover_paid (enter : Bool) (st t : State) (x y w : Nat) (bound : st.remaining < 2^32)
     (h : ArithmeticCharge.paid st enter x y w = some t) : recover enter st (ExecMeter.ofState t) = t := by
   simp only [ArithmeticCharge.paid,debit,bind] at h
   split at h <;> try contradiction
