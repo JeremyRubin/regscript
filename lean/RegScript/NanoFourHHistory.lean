@@ -169,6 +169,16 @@ theorem Live.position (h : Live c xs f) : number (view f (inp c)) = xs.length :=
 theorem Live.room (h : Live c xs f) : xs.length ≤ c := by
   obtain ⟨_,ok⟩ := h; exact ok.room
 
+theorem Live.byte {c : Nat} {xs : Bytes} {f : Store c} (ok : Live c xs f) (j : Fin xs.length) :
+    view f (slot ⟨j.val,Nat.lt_of_lt_of_le j.isLt ok.room⟩) = word (xs.reverse[j.val]!).toNat := by
+  obtain ⟨_,held⟩ := ok
+  let age : Fin xs.length := ⟨xs.length-1-j.val,by have := j.isLt; omega⟩
+  have at_ := held.live age
+  have addr : xs.length-1-age.val = j.val := by have := j.isLt; dsimp [age]; omega
+  have same (h) : (⟨xs.length-1-age.val,h⟩ : Fin c) = ⟨j.val,Nat.lt_of_lt_of_le j.isLt held.room⟩ := Fin.ext addr
+  rw [same] at at_
+  simpa [List.getElem_reverse,j.isLt,age] using at_
+
 theorem observed (xs : Bytes) (f : Store c) (live : Live c xs f) : observe c f = xs := by
   obtain ⟨d,ok⟩ := live
   exact observe_eq c d xs f ok

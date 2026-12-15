@@ -1,3 +1,4 @@
+import RegScript.NanoFourHFrame
 import RegScript.NanoFourHSymbol
 import RegScript.NanoFourHFields
 import RegScript.NanoCompiledHeader
@@ -189,15 +190,23 @@ theorem readCommands_eq : readCommands = FourHWire.readCommands := by
 
 end WireReader
 
-def decode (item : ByteArray) (physical : Nat) : Option Bytes := do
+private def packedDecode (item : ByteArray) (physical : Nat) : Option Bytes := do
   let size ← Transport.declaredSize item
   if item.size ≤ physical ∧ physical ≤ 4000000 ∧ size ≤ min 4000000 (16 * physical) then
     let ts ← WireReader.readCommands item size
     return (← Output.execute size {} [] ts).reverse
   else none
 
-theorem decode_eq : decode = FourHWire.decode := by
+private theorem packedDecode_eq : packedDecode = FourHWire.decode := by
   funext item physical
-  simp only [decode, FourHWire.decode, Transport.declaredSize_eq, WireReader.readCommands_eq, Output.execute_eq]
+  simp only [packedDecode, FourHWire.decode, Transport.declaredSize_eq, WireReader.readCommands_eq, Output.execute_eq]
+
+def decode := DecodedFrame.decode
+
+theorem decode_eq : decode = FourHWire.decode := by
+  funext item paid
+  exact DecodedFrame.decode_eq item paid
+
+@[csimp] private theorem decode_packed : decode = packedDecode := decode_eq.trans packedDecode_eq.symm
 
 end RegScript.NanoBase.Auth
