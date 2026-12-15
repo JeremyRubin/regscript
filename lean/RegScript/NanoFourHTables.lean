@@ -70,16 +70,16 @@ theorem continue_eq (bs : ByteArray) (f : Frame frame) (a : Reader frame α) (r 
 private theorem liftBind (x : Option α) (c : Cursor) (k : α × Cursor → Option β) :
     ((liftM (m := Option) x : Read α) c).bind k = x.bind (fun v => k (v,c)) := by cases x <;> rfl
 
-private def dataAction (value : Code → Code → Nat → Option α) (all : Array Nat) (c : Cursor) :=
+private def dataAction (value : Code → Code → Cursor → Option α) (all : Array Nat) (c : Cursor) :=
   (FourHWire.codeTable (all.extract 0 400) 15).bind fun l =>
-    (FourHWire.codeTable (all.extract 400 437) 15).bind fun d => value l d c.bit
+    (FourHWire.codeTable (all.extract 400 437) 15).bind fun d => value l d c
 
-private def buildAction (value : Code → Code → Nat → Option α) (ws : Array Nat) (c : Cursor) :=
+private def buildAction (value : Code → Code → Cursor → Option α) (ws : Array Nat) (c : Cursor) :=
   (FourHWire.codeTable ws 7).bind fun hdr =>
     (FourHWire.readWidths hdr 437 #[] c).bind fun (all,c2) => dataAction value all c2
 
-private theorem tableActions (c : Cursor) (value : Code → Code → Nat → Option α) :
-    (FourHWire.tables c).bind (fun ((l,d),r) => value l d r.bit) =
+private theorem tableActions (c : Cursor) (value : Code → Code → Cursor → Option α) :
+    (FourHWire.tables c).bind (fun ((l,d),r) => value l d r) =
       (metaAction c).bind (fun (ws,c1) => buildAction value ws c1) := by
   simp only [FourHWire.tables,metaAction,buildAction,dataAction,bind,StateT.bind,Option.bind_assoc,liftBind,
     pure,StateT.pure,Option.bind_some]
@@ -107,14 +107,14 @@ theorem Tables.Ready.preserve {bs : ByteArray} {t : Tables frame bs.size} {f : F
 theorem Tables.read_eq (bs : ByteArray) (t : Tables frame bs.size) (f : Frame frame)
     (input : ∀ i, f (t.raw i) = Symbol.bitAt bs i.val)
     (pos : Nat) (next : Reader frame Nat → Reader frame Nat → Nat → Body frame)
-    (value : Code → Code → Nat → Option α) (observe : Frame frame → α)
+    (value : Code → Code → Cursor → Option α) (observe : Frame frame → α)
     (go : ∀ g lc dc end_,
       (∀ j, t.header.localPin j = none → t.literal.localPin j = none → t.distance.localPin j = none → g j = f j) →
       Tables.Ready (bs := bs) t lc dc g →
       (run (next (symbol (GroupedSymbol.wiring t.literal t.raw) 400)
-        (symbol (GroupedSymbol.wiring t.distance t.raw) 37) end_) g).map observe = value lc dc end_) :
+        (symbol (GroupedSymbol.wiring t.distance t.raw) 37) end_) g).map observe = value lc dc ⟨bs,end_⟩) :
     (run (t.read pos next) f).map observe = (FourHWire.tables ⟨bs,pos⟩).bind
-      (fun ((lc,dc),c) => value lc dc c.bit) := by
+      (fun ((lc,dc),c) => value lc dc c) := by
   rw [Tables.read,tableActions]
   apply continue_eq bs f _ metaAction (metaWidths_eq bs f t.raw input) pos _ (buildAction value) observe
   intro ws c1 headerRead same1
@@ -144,6 +144,8 @@ theorem Tables.read_eq (bs : ByteArray) (t : Tables frame bs.size) (f : Frame fr
     have rawL (i) : fl (t.raw i) = Symbol.bitAt bs i.val := by simp [fl,Layout.put,t.rawLiteral,rawH]
     apply book_eq bs t.distance t.raw fl rawL t.rawDistance _ distSize (small 15 (by decide) (bounded _ _)) (by decide) (by decide)
     intro sd dc dcBuilt dcRep _
+    have sameCursor : c2 = ⟨bs,c2.bit⟩ := by cases c2; simp_all
+    rw [sameCursor]
     apply go _ lc dc c2.bit
     · intro j hh hl hd
       simp [fl,fh,Layout.put,hh,hl,hd]

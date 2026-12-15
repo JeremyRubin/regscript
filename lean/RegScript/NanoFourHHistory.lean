@@ -155,6 +155,14 @@ theorem empty (c : Nat) : Live c [] (fun _ => false) := by
     have zero (r : Fin (rows c)) : view (fun _ : Fin (rows c*64) => false) r = word 0 := by funext i; simp [view,word]
     rw [zero,number_word _ (by decide)] <;> rfl
 
+def reset (c : Nat) : Body (rows c*64) := lower (.set (inp c) (.literal 0))
+
+theorem reset_eq (c : Nat) (f : Store c) : ∃ g, run (reset c) f = some g ∧ Live c [] g := by
+  rw [reset,lower_correct,clear_eq]
+  refine ⟨_,rfl,number (view (writeRow f (inp c) (fun _ => false)) (age c))+1, by simp,?_,by simp,fun i => Fin.elim0 i⟩
+  have zero : (fun _ : Fin 64 => false) = word 0 := by funext i; simp [word]
+  simp [read_write,zero,number_word]
+
 theorem Live.position (h : Live c xs f) : number (view f (inp c)) = xs.length := by
   obtain ⟨_,ok⟩ := h; exact ok.position
 
