@@ -80,6 +80,38 @@ theorem activeOrds_push (outer : List Nat) {a b : Step.State σ} {ords : List Na
   simp [activeOrds, guard, grow, show outer.length ≤ a.loops.toNat+1 by omega, newSize,
     gather, prior, Nat.add_sub_of_le le, address]
 
+private theorem gather_at (read : Nat → Option UInt8) (n : Nat) (ords : List Nat)
+    (good : gather read 0 [] n = some ords) :
+    ords.length = n ∧ ∀ i, i < n → ∃ v, read i = some v ∧ ords.reverse[i]? = some v.toNat := by
+  induction n generalizing ords with
+  | zero => cases good; simp
+  | succ n ih =>
+    cases prev : gather read 0 [] n with
+    | none => simp [gather, prev] at good
+    | some prevs =>
+      obtain ⟨sz,earlier⟩ := ih prevs prev
+      cases current : read n with
+      | none => simp [gather,prev,current] at good
+      | some v =>
+        simp [gather,prev,current] at good
+        subst ords
+        refine ⟨by simp [sz],?_⟩
+        intro i h
+        by_cases last : i = n
+        · subst i
+          exact ⟨v,current,by simp [sz]⟩
+        · obtain ⟨u,readAt,entry⟩ := earlier i (by omega)
+          exact ⟨u,readAt,by rw [List.reverse_cons,List.getElem?_append_left (by simp [sz]; omega)]; exact entry⟩
+
+/-- Source SIGSITE borrows this array directly from the main executor.
+The logical innermost-first order reverses the physical slot numbering. -/
+theorem activeOrds_main_slot {s : Step.State σ} {ords : List Nat} (ok : activeOrds [] s = some ords)
+    (i : Fin 4) (live : i.val < s.loops.toNat) :
+    ∃ v, s.slots.ordinals i = some v ∧ ords.reverse[i.val]? = some v.toNat := by
+  simp [activeOrds,guard] at ok
+  obtain ⟨v,cell,at_⟩ := (gather_at _ _ _ ok).2 i.val live
+  exact ⟨v,by simpa [ordinalAt] using cell,at_⟩
+
 /-- Frame entry on the real finite slot arrays, in the 64-bit current ABI.
 Positions and frame lengths use the C field widths. An atom advances over
 its header and every consumed operand in the original physical range. -/
