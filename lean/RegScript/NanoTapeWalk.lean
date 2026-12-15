@@ -13,7 +13,6 @@ structure Pins (n m : Nat) where
   main : Layout (ProgramFrame.size n) m
   definition : Layout (ProgramFrame.size n) m
   bytes : Nat → Fin 8 → Fin m
-  zero : Fin m
   position : Layout 32 m
   endPos : Layout 32 m
   origin : Layout 32 m
@@ -60,15 +59,14 @@ def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
 abbrev Call m := List (Ordinal m) → Nat → Nat → Plan m
 abbrev Range m := Nat → Nat → Nat → List (Ordinal m) → Nat → Plan m
 
-private def idPins (p : Pins n m) (pc width : Nat) (i : Fin 35) :=
-  if i.val/7<width-2 then p.bytes (pc+2+i.val/7) ⟨i.val%7,by omega⟩ else p.zero
-
 def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
     (pc width : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   .word (p.bytes pc) 255 fun header =>
     if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
       if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
-      else if kind=63 then if defs then reject else .word (idPins p pc width) 254 (call ords ifs)
+      else if kind=63 then if defs then reject else
+        .uleb (fun j => p.bytes (pc+2+j)) (width-2) 254 fun id used =>
+          if used+2=width then call ords ifs id else reject
       else if 64≤kind ∧ kind≤165 then a.bank header.toUInt8 kind.toUInt8 pc width
       else a.policy header.toUInt8 kind.toUInt8 pc width
     else a.ordinary header.toUInt8 pc width

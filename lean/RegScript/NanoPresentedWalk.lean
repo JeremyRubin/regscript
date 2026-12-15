@@ -116,7 +116,7 @@ def pins (s : PresentedFrame.Shape) (bs cs extra : Nat) : TapeWalk.Pins (cap s) 
   let scan := scanned s bs cs extra
   let tape := ScanMachine.tape (cap s) (PresentedAdmission.size s+1)
   let table := (scan.inside tape).inside (RecordTape.table (cap s))
-  ⟨table,table,fun j i => scan.pin (wire s j i),zero s bs cs extra,position s bs cs extra,
+  ⟨table,table,fun j i => scan.pin (wire s j i),position s bs cs extra,
     endPos s bs cs extra,origin s bs cs extra,(store s bs cs extra).pin (StoreFrame.ordinalPresent bs cs),
     (store s bs cs extra).inside (StoreFrame.ordinalLayout bs cs),loopIndex s bs cs extra,condition s bs cs extra,streamPosition s bs cs extra,s.stream,
     fun r => (word s bs cs extra (DirectoryMachine.routineRow r 0)).pin,
