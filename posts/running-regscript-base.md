@@ -70,9 +70,9 @@ columns are native executables.
 
 | Spend | Integrated Nano | Base | Regular C | Nano / Base | Base / C | Nano / C |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Signed key hash | 3,022.50 ms | 5.382 ms | 39.87 µs | 562× | 135× | 75,808× |
-| SHRINCS stateful | 9.002 ms | 2.506 ms | 23.03 µs | 3.59× | 109× | 391× |
-| SLH-DSA FIPS 205 | 70.913 ms | 19.264 ms | 139.81 µs | 3.68× | 138× | 507× |
+| Signed key hash | 2,098.67 ms | 2.594 ms | 21.88 µs | 809× | 119× | 95,935× |
+| SHRINCS stateful | 9.889 ms | 2.515 ms | 24.72 µs | 3.93× | 102× | 400× |
+| SLH-DSA FIPS 205 | 94.112 ms | 20.851 ms | 158.13 µs | 4.51× | 132× | 595× |
 
 The signed key-hash example runs a curve signature in all three modes.
 Nano evaluates the point formulas with limb arithmetic. The C verifier
@@ -93,7 +93,7 @@ The harness warms and calibrates each executable, rotates execution
 order over seven batches, and checks the result on every iteration.
 It also checks rejection with a changed prevout commitment and a budget
 one tick short. Fixture construction and process startup occur outside
-the timer. This run used revision `24e4cdf0` on arm64 macOS (Darwin
+the timer. This run used revision `d09699ed` on arm64 macOS (Darwin
 24.6.0), Lean 4.33.1, Apple Clang 16, OpenSSL 3.6.2 and libsecp256k1
 0.6.0. Other Lean builds were running on the machine during this sample.
 The `--nano-hash` and `--nano-frame` flags time the earlier
