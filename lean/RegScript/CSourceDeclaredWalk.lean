@@ -61,7 +61,7 @@ noncomputable def call (scratch : Scratch) (e : Effects σ) (d : Directory) (def
   let value ← result (ExecRange.Callee (ifs+ords.length) step start)
   value
 
-private theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
+theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
     ReleaseControl.scan d true x.bytes = .code x.summary.code ∧
       x.summary.peak = RoutineDepth.bounds (ReleaseControl.traceList ⟨0,0⟩ x.summary.code) := by
   have eq := x.checked
