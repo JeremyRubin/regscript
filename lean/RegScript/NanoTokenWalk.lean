@@ -13,7 +13,7 @@ private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off 
       debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
       call := fun id ord => call (ord::ords) ifs id } b s
 
-private theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) (a : Atom) :
+theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ) (a : Atom) :
     atom e call ords ifs off s a = runAtom e call ords ifs off s a := by
   cases a <;> first | rfl | exact Batch.execute_eq ..
 
