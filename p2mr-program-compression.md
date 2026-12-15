@@ -1,7 +1,7 @@
 ```
   BIP: ?
   Layer: Consensus (soft fork)
-  Title: Hash-Committed Program Compression for P2MR
+  Title: ForHAL Compression for Hash-Committed P2MR Programs
   Authors: Jeremy Rubin <j@rubin.io>
   Status: Draft
   Type: Specification
@@ -13,7 +13,10 @@
 ## Abstract
 
 This proposal allows Pay-to-Merkle-Root (P2MR) spends to carry leaf
-programs as raw bytes or as one stream in Julian Moik's stage 4h format.
+programs as raw bytes or as one **ForHAL Compression** stream. ForHAL
+(“For Hal Finney”) is this proposal’s name for Julian Moik’s **4H**
+wire format, published as *stage 4h*. The P2MR program item prefixes
+that stream with the one-byte selector `0x04`.
 The leaf commits to the decoded program, so relayers and miners can
 change its encoding without changing the signature digest. Applying
 the encoding rule in BIP 360's common authentication step makes it
@@ -75,64 +78,129 @@ the same leaf.
 
 ### Compressed program format
 
-After direct TapLeaf authentication misses, require the entire item to have
-the following form. The one-byte codec identifier precedes a single 4h stream.
+After direct TapLeaf authentication misses, the entire item must be
+a single byte `0x04` followed by one ForHAL stream. The selector is
+outside the stream. A [test vector](#worked-forhal-stream)
+gives the bytes for a complete example.
+
+#### Bits and decoded size
+
+Number the stream bytes from zero and the bits in each byte from zero
+(least significant) through seven. Advance one bit cursor through the
+whole stream. `read(n)` consumes the next `n` bits, taking the first
+as the low bit of an unsigned integer. `read(0)` returns zero without
+advancing. Reject any read that would pass the end. Huffman codewords
+use the same cursor and byte order, but their **first bit is the most
+significant bit of the codeword**.
+
+Read `D = read(22)`, the exact number of program bytes to produce.
+For stream bytes `b[0..2]`, this is
+`b[0] + 256*b[1] + 65536*(b[2] & 63)`. Apply the
+[resource limits](#resource-limits) before allocating output. The next
+field begins at stream bit 22 (bit 6 of byte 2). There is no alignment
+between fields, tables, or commands.
+
+#### Canonical Huffman tables
+
+The stream defines three prefix codes. The maximum width `B` is 7 for
+the meta table and 15 for each payload table. Width zero omits a
+symbol. Given the widths indexed by numeric symbol, construct each
+table as follows. Here `count[n]` is the number of symbols of width
+`n`, for `1 ≤ n ≤ B`.
 
 ```text
-X = 04 || stage_4h(P)
+first = 0
+for n = 1 through B:
+    next[n] = first
+    end = first + count[n]
+    reject if end > 2^n
+    first = 2 * end
+reject unless end == 2^B
+
+for symbol in increasing numeric order:
+    n = width[symbol]
+    if n > 0:
+        assign symbol the n-bit representation of next[n], including leading zeros
+        next[n] += 1
 ```
 
-The following rules define the stream. `D` is the 22-bit unsigned decoded
-length in the first three bytes. The other two bits in the third byte
-already belong to the stream header. Read fixed-width fields starting
-at the least significant bit of each byte, with the low bit of the
-field first. A canonical Huffman codeword is traversed most significant
-code bit first. Apply the [resource limits](#resource-limits) to `D`
-before allocating output. [Pinned 4h specification and example][4h]
+These checks require an exactly filled code space for every table,
+including an unused distance table. To decode a symbol, start with an
+empty prefix and append successive stream bits until the prefix equals
+an assigned codeword. For example, a three-bit codeword `110` consumes
+the bits `1, 1, 0` in that order. Reject if no codeword matches.
 
-1. Read a four-bit integer and add four to obtain the number of meta-code
-   lengths. Read that many three-bit lengths in alphabet order
-   `16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15`. Any remaining
-   lengths are zero.
-2. Build the canonical meta Huffman tree. For every tree in this format,
-   length zero omits a symbol. Give symbols of equal length consecutive
-   canonical codes in symbol order. Require the present codes to fill
-   the code space exactly, including trees that the payload never uses.
-3. Decode exactly 437 lengths with the meta tree. Symbols 0 through 15
-   give literal code lengths. Symbol 16 repeats the preceding length
-   `3 + read(2)` times and requires a preceding length. Symbols 17 and
-   18 emit runs of zero lengths of `3 + read(3)` and `11 + read(7)`.
-   Reject any overrun. The first 400 lengths define the literal/match
-   tree and the last 37 define the distance tree.
-4. Initialize the recent distances to `[1, 2, 3]`. Until exactly `D`
-   bytes have been produced, read one symbol from the literal/match tree.
-   Symbols 0 through 255 emit their value as one byte. For any other
-   symbol, divide `symbol − 256` by 36. The remainder selects a length
-   range and the quotient selects the distance mode. Read the length
-   range's extra bits before reading any distance bits.
-5. Mode zero reads a symbol from the distance tree followed by the
-   distance range's extra bits. Insert that distance at the front of the
-   recent list and discard the last entry, even when this introduces a
-   duplicate. Modes one through three remove the indicated recent entry
-   and move it to the front. Copy the selected number of bytes from that
-   distance back in the output produced so far. Require an available
-   distance and a length no greater than the remaining output. Allow
-   overlap by reading each byte after its source byte has been written.
-6. Require zero bits to the next byte boundary and the exact end of the
-   item. Reject truncation, malformed trees, invalid distances, overruns,
-   nonzero padding and trailing bytes. Even an empty output requires
-   the tables and valid termination.
+1. Read `N = 4 + read(4)`. Read `N` three-bit widths starting at bit
+   26, assigning each to the next symbol in this permutation of the
+   19-symbol meta alphabet. Set the other widths to zero. Build the
+   meta table by **numeric** symbol order.
 
-Each range with `b` extra bits represents its base plus `read(b)`. The
-first length base is 3 and the first distance base is 1. Each subsequent
-base is the previous base plus two raised to the previous extra-bit count.
+   ```text
+   16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+   ```
+
+2. Decode a single sequence of **437 widths** using the meta table.
+   A symbol from 0 through 15 appends that width once. Symbol 16
+   appends `3 + read(2)` copies of the previous width, which may be
+   zero. Reject symbol 16 when the sequence is empty. Symbol 17
+   appends `3 + read(3)` zeros and symbol 18 appends `11 + read(7)`
+   zeros. Reject a run that would take the sequence past 437.
+3. Split the finished sequence after its first 400 entries. Those
+   entries are the widths of literal/match symbols 0 through 399. The
+   remaining 37 are the widths of distance symbols 0 through 36. A run
+   may cross this split, and symbol 16 at the first distance width can
+   repeat the last literal/match width. Build both payload tables.
+
+#### Literals, matches and termination
+
+Start with empty output and three recent distances `[1, 2, 3]` in
+most-recent-first order. While the output has fewer than `D` bytes,
+decode one literal/match symbol `s`.
+
+- For `0 ≤ s ≤ 255`, append the single byte `s` and retain the
+  current recent list.
+- For `256 ≤ s ≤ 399`, let `mode = (s − 256) div 36` and
+  `slot = (s − 256) mod 36`, using integer quotient and remainder.
+  Decode the match length using the length slot below. Read these
+  extra bits before any distance symbol or distance extra bits.
+
+Each slot represents its base plus `read(extra[slot])`. For lengths the
+base of slot 0 is 3. For distances it is 1. In each alphabet,
+`base[i+1] = base[i] + 2^extra[i]`. The full arrays of extra-bit
+counts are given in increasing slot order.
 
 ```text
-length extra bits:
-  0 × 8, then each of 1..5 repeated four times, then 8..15 once each
-distance extra bits:
-  0 × 4, then each of 1..13 repeated twice, then 15..21 once each
+length extra[0..35] =
+  0,0,0,0,0,0,0,0, 1,1,1,1, 2,2,2,2, 3,3,3,3, 4,4,4,4, 5,5,5,5,
+  8,9,10,11,12,13,14,15
+distance extra[0..36] =
+  0,0,0,0, 1,1, 2,2, 3,3, 4,4, 5,5, 6,6, 7,7, 8,8, 9,9,
+  10,10, 11,11, 12,12, 13,13, 15,16,17,18,19,20,21
 ```
+
+For a match, let `[a, b, c]` be the current recent list. Update it
+once per match according to the mode. An explicitly coded distance
+can duplicate an existing entry.
+
+| Mode | Selected distance | New recent list |
+| ---: | --- | --- |
+| 0 | Decode one distance symbol `i`, then `d = base[i] + read(extra[i])` from the distance alphabet | `[d, a, b]` |
+| 1 | `a` | `[a, b, c]` |
+| 2 | `b` | `[b, a, c]` |
+| 3 | `c` | `[c, a, b]` |
+
+Require `1 ≤ distance ≤ len(output)` and
+`length ≤ D − len(output)`. For each byte of the match, in order,
+append `output[len(output) − distance]` using the output length
+*at that iteration*. This permits a match to copy bytes produced
+earlier in the same match.
+
+Stop exactly at `D` output bytes. There is no end symbol. Consume zero
+to seven bits to reach the next byte boundary, requiring every such bit
+to be zero. Require the cursor to be at the end of the item. Any extra
+byte, including `00`, fails. For `D = 0` read and validate all three
+tables, then apply the padding and end checks immediately. Return the
+complete output only if decoding succeeds.
 
 ### Fixed-memory decoding
 
@@ -149,9 +217,8 @@ is complete. Each of the `D` output bytes is written once.
 Authenticate the whole decoded program before running it or honoring
 `SUCCESS`. A validator retaining the output can scan it and execute
 backward calls and loops directly. Long-distance matches can refer to
-any earlier output byte. The earlier 16 KiB independent-frame decoder's
-streaming memory bound does not apply to 4h. The bounded decoded code
-buffer is separate from the RegScript bank arena and interpreter workspace.
+any earlier output byte. The bounded decoded code buffer is separate
+from the RegScript bank arena and interpreter workspace.
 [Native C API](p2mr-program-compression/four_h.h)
 
 ### Resource limits
@@ -162,7 +229,8 @@ framing, counts as one weight unit under BIP 141.
 
 Let `W` be the actual serialized size of this input's witness, including
 the item count, length prefixes and annex. Before decoding a compressed
-item, require `D <= min(4,000,000, 16 * W)`. The factor 16 is provisional
+item `X`, require `len(X) ≤ W ≤ 4,000,000` and
+`D ≤ min(4,000,000, 16 * W)`. The factor 16 is provisional
 and can be adjusted before this BIP is adopted based on validation
 benchmarks.
 
@@ -175,14 +243,14 @@ witness.
 ### Deterministic relay
 
 For transaction relay the size comparison includes the codec identifier
-and the entire 4h stream. A peer applying the shorter-than-raw policy
+and the entire ForHAL stream. A peer applying the shorter-than-raw policy
 rejects a compressed presentation with `len(X) >= D` before decoding,
 after direct authentication has missed. The raw form adds zero bytes
 to the program item and wins a tie.
 
-#### Canonical 4h candidate
+#### Canonical ForHAL candidate
 
-For each authenticated program, build the deterministic 4h candidate
+For each authenticated program, build the deterministic ForHAL candidate
 using the reference relay encoder. The offline parser tries matches at
 3-, 8-, 32- and 128-byte prefixes with search depths 48, 16, 8 and 4.
 It chooses a path under current symbol prices and builds length-limited
@@ -191,7 +259,8 @@ exploratory prices in the reference, run up to four passes, updating
 prices from the preceding parse. Select the shortest full stream, and
 the earliest pass on a tie. The linked parser and writer specify search
 order, tie breaking, and header run choices for reproducible relay
-normalization. Consensus accepts every valid 4h presentation. [Reference
+normalization. Consensus decoding accepts every stream satisfying the
+[wire rules](#compressed-program-format). [Reference
 parser](studies/stark/ladder/parse.cpp) · [Passes](studies/stark/ladder/parse.py) ·
 [Trees and writer](studies/stark/ladder/wire.py)
 
@@ -256,7 +325,7 @@ encoding-independent execution budget from activation.
 
 ### Compression measurements
 
-The local 4h encoder produces a **5,866-byte stream**, or a **5,867-byte
+The local ForHAL encoder produces a **5,866-byte stream**, or a **5,867-byte
 tagged program item**, for the 107,333-byte declared-deque Recursive Stwo
 verifier. Its original proof and hints contribute 224,896 bytes. The same
 encoder produces 15,322 stream bytes for GSR with function macros and
@@ -266,7 +335,7 @@ study measured 48.8 µs for this RegScript stream and 149.0 µs for the
 18,901-byte plain-call stream. These timings cover the decode into a reused
 buffer. TapLeaf authentication, VM execution and wallet encoding have
 separate costs. [Programs and commitments](studies/declared-deque-results.md) ·
-[Decode samples](studies/normalized-ops/decode.json) · [4h corpus](studies/stark/ladder/README.md)
+[Decode samples](studies/normalized-ops/decode.json) · [ForHAL corpus](studies/stark/ladder/README.md)
 
 ### Witness malleability
 
@@ -287,14 +356,14 @@ different wtxid and leaves the original transaction available for relay.
 
 ## Verification
 
-The Python 4h decoder and the independent native decoder check the
+The Python ForHAL decoder and the independent native decoder check the
 same valid and malformed streams. The tests cover Julian Moik's published
 worked example, duplicate recent distances, overlapping and long-distance
 matches, malformed trees, exact output size, physical-witness expansion
 limits, raw-first authentication, siblings, and termination. The Stwo study
 also compares the decoded programs with Moik's pinned Python decoder.
 For every candidate item and physical witness size, the Lean model of
-the optimized C++ decoder agrees with the independent bit-by-bit 4h
+the optimized C++ decoder agrees with the independent bit-by-bit ForHAL
 specification on rejection and on every output byte. The ABI theorem
 also covers a missing input, incorrect output capacity, an empty output
 and arbitrary prior contents of backed caller storage. It models the
@@ -306,8 +375,8 @@ output length, both expansion limits and at most one command per output
 byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
 [Native index bounds](lean/RegScript/FourHNativeSymbolBounds.lean) ·
 [Wire specification](lean/RegScript/FourHWire.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
-[4h wire tests](studies/stark/ladder/test_wire.py) ·
-[Independent published decoder][decoder] · [Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
+[ForHAL wire tests](studies/stark/ladder/test_wire.py) ·
+[Historical LZ4 proofs](lean/RegScript/CSourceLZ4Pull.lean)
 
 ## Backward Compatibility
 
@@ -328,7 +397,7 @@ has no assigned value in this draft.
 
 ### Byte grammar
 
-An alternative to the 4h encoding can describe the program
+An alternative to the ForHAL encoding can describe the program
 as literals, pairs and references to previously completed pairs.
 Each reference identifies a contiguous earlier span of the decoded
 program. A verifier retaining the program can copy that span once
@@ -357,7 +426,7 @@ for existing commitments.
 
 An earlier draft selected a 16 KiB-window LZ4 block codec with independent
 frame records. It offered a small streaming history and random access from
-a frame boundary. The selected 4h format improves measured script sizes
+a frame boundary. The selected ForHAL format improves measured script sizes
 and lets the decoder retain a single bounded program for backward execution.
 The historical `01` framed presentation and private `02` grammar have no
 assignment in this proposal. Their bytes can still authenticate as ordinary
@@ -411,9 +480,12 @@ signature therefore authorizes every valid transport encoding of `P`.
 
 ## Test Vectors
 
-The published 4h stream `290080630100000000618cc974e68f18d606630f`
-decodes to `767e` repeated 20 times followed by `51`. Its transported
-item is 21 bytes and starts with `04`. [Original worked example][4h]
+### Worked ForHAL stream
+
+The tagged item `04 290080630100000000618cc974e68f18d606630f`
+decodes to `76 7e` repeated 20 times followed by `51`.
+
+### P2MR commitments
 
 For a spendable Tapscript example, let `P` be 31 `OP_NOP` bytes (`61`)
 followed by `OP_TRUE` (`51`). The raw item is exactly `P`. The canonical
@@ -433,6 +505,13 @@ raw and compressed programs give 70- and 58-byte witnesses.
 H       = 34498fb521d4d121e3c3f268dc1370336928a804a06830bb3fa54ce8dc2f9317
 TapLeaf = cf3afa966d3b16617f9eae8e8aa6581afc3c41b3ecb8c72861d3abfcfcd8a840
 ```
+
+## Provenance
+
+Julian Moik published the original stage 4h wire description, worked
+example and Python decoder. P2MR adds the selector byte and the
+physical-witness expansion limit. [Original
+description and example][4h] · [Moik’s decoder][decoder]
 
 [4h]: https://gist.github.com/jmoik/cd5afdebf111c76b868802fc37c719f4/bd9c93784f80b702fe3e52e247cece12091fdfdd
 [decoder]: https://gist.githubusercontent.com/jmoik/cd5afdebf111c76b868802fc37c719f4/raw/0cbbed589f6999746f178786e2201c61d8a69dca/s4h_header.py
