@@ -1,5 +1,5 @@
 import RegScript.CPolicyFrame
-import RegScript.NanoBatchWire
+import RegScript.NanoBatchRecord
 import RegScript.NanoWire
 import RegScript.NanoUleb
 import RegScript.NanoCallFrame
@@ -104,7 +104,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     | .ordinary | .invalid => none
     | .batch =>
       guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
-      let (b, rest) ← BatchWire.read d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
+      let (b, rest) ← BatchRecord.scan d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
       return .special (.batch b) rest
     | .call => CallFrame.read d.routines.length definition h rest
     | .bank => BankFrame.read h k rest
@@ -126,7 +126,7 @@ theorem frame_eq : frame = ReleaseControl.frame := by
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchWire.read_eq]
+            invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
