@@ -311,6 +311,60 @@ theorem read_eq : read = ReleaseBatch.u32 := by
   | none => rfl
   | some w => by_cases good : little (bs.take w) < 4294967296 <;> simp [Option.filter,good,guard,failure]
 
+/-- Address of payload bit i in the normalized scalar packet. -/
+def valuePin (i : Fin 35) : Fin 56 := wire (src (i.val/7)) (⟨i.val%7,by omega⟩ : Fin 8)
+
+private theorem byteAt_pin (f : Frame 56) (r : Fin 7) (i : Fin 8) :
+    (byteAt f r).toBitVec.getLsbD i.val = f (wire r i) := by
+  simp only [byteAt,BitVec.getLsbD_cast,BitVec.getLsbD_ofBoolListLE,List.getD_eq_getElem?_getD,
+    List.getElem?_ofFn,i.isLt,dite_true,Option.getD_some]
+
+private theorem little_bit (bs : List UInt8) (i : Nat) (hi : i < 7*bs.length) :
+    (little bs).testBit i = (bs[i/7]'(by omega)).toNat.testBit (i%7) := by
+  induction bs generalizing i with
+  | nil => simp at hi
+  | cons b bs ih =>
+    have low : b.toNat%128 < 2^7 := Nat.mod_lt _ (by decide)
+    change (b.toNat%128+2^7*little bs).testBit i = _
+    rw [Nat.add_comm,Nat.testBit_two_pow_mul_add _ low]
+    by_cases small : i < 7
+    · simp only [small,if_true,show i/7=0 by omega,Nat.mod_eq_of_lt small,List.getElem_cons_zero]
+      change (b.toNat % 2^7).testBit i = _
+      rw [Nat.testBit_mod_two_pow _ 7 i]
+      simp [small]
+    · have bound : i-7 < 7*bs.length := by simp only [List.length_cons,Nat.mul_add] at hi; omega
+      have index : i/7 = (i-7)/7+1 := by omega
+      simp only [small,if_false,ih (i-7) bound,index,List.getElem_cons_succ,show (i-7)%7=i%7 by omega]
+
+theorem valuePin_eq (f : Frame 56) (i : Fin 35) :
+    f (valuePin i) = (output f).1.testBit i.val := by
+  let bytes := (List.range 5).map fun r => byteAt f (src r)
+  have pos : i.val/7 < 5 := by omega
+  have eq := little_bit bytes i.val (by simp [bytes])
+  change _ = (little bytes).testBit i.val
+  rw [eq]
+  simp only [bytes,List.getElem_map,List.getElem_range]
+  exact (byteAt_pin f (src (i.val/7)) ⟨i.val%7,by omega⟩).symm
+
+theorem source_cursor (bs : List UInt8) : (run body (inputFrame bs)).map output =
+    (ReleaseBatch.u32 bs).map (fun p => (p.1,bs.length-p.2.length)) := by
+  rw [← read_eq,read,body_eq]
+  cases val : packet bs with
+  | none => rfl
+  | some p =>
+    obtain ⟨v,w⟩ := p
+    simp only [Option.map_some,List.length_drop]
+    have fit : w ≤ bs.length := by
+      unfold packet at val
+      cases h : size 5 0 bs with
+      | none => simp [h] at val
+      | some x =>
+        obtain ⟨_,bound,_⟩ := size_bounds 5 0 x bs h
+        simp [h,guard] at val
+        split at val <;> simp_all [failure]
+    congr 2
+    omega
+
 #guard (run body (inputFrame [128,1,255])).map output == some (128,2)
 #guard (run body (inputFrame [255,255,255,255,15])).map output == some (4294967295,5)
 #guard (run body (inputFrame [128,0])).isNone

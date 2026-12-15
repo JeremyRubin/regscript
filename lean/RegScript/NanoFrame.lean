@@ -1,6 +1,7 @@
 import RegScript.CPolicyFrame
 import RegScript.NanoBatchWire
 import RegScript.NanoUleb
+import RegScript.NanoCallFrame
 import RegScript.NanoAddress
 import RegScript.ReleaseControl
 
@@ -123,11 +124,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
       guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
       let (b, rest) ← BatchWire.read d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
       return .special (.batch b) rest
-    | .call =>
-      guard (dst = 0 ∧ !definition)
-      let (id, rest) ← Uleb.u32 rest
-      guard (Arithmetic.lt id d.routines.length)
-      return .special (.call id) rest
+    | .call => CallFrame.read d.routines.length definition h rest
     | .bank => bank dst k.toNat rest
     | .policy =>
       guard (!(definition && k.toNat = 0x1b))
@@ -136,7 +133,8 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
   by_cases fam : h.toNat / 16 = 11
-  · cases tail with
+  · have zero : h.toNat%16=0 ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
+    cases tail with
     | nil =>
       simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame]
     | cons k rest =>
@@ -146,7 +144,7 @@ theorem frame_eq : frame = ReleaseControl.frame := by
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard, Uleb.u32_eq, Framing.policy_eq, bank_eq, BatchWire.read_eq]
+            invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, bank_eq, BatchWire.read_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
