@@ -92,7 +92,8 @@ def check_base(cases):
         changed = list(request["witness"])
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
-    for mode, args in [("Base", []), ("Nano hash", ["--nano-hash"])]:
+    for mode, args in [("Base", []), ("Nano hash", ["--nano-hash"]),
+                       ("Nano frame and hash", ["--nano-frame"])]:
         result = subprocess.run(["lake", "exe", "regscript_base", *args], cwd=ROOT, check=True,
                                 input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
                                 stdout=subprocess.PIPE, text=True)

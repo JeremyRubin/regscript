@@ -35,7 +35,7 @@ private theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List Definiti
     simp only [bind, Option.bind_some, Option.map_some]
     have compiled := defn.checked
     rw [← routine_independent d] at compiled
-    unfold routine at compiled
+    unfold routine routineUsing at compiled
     cases code : scan d true defn.bytes with
     | invalid | success => rw [code] at compiled; cases compiled
     | code body =>

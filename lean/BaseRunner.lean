@@ -34,11 +34,10 @@ private def input (j : Json) : Except String Host.Input := do
     return ⟨⟨txid,h⟩, ← u32 j "index", ← output (← j.getObjVal? "spent"), ← u32 j "sequence"⟩
   else throw "txid must contain 32 bytes in serialized outpoint order"
 
-private def verify (nanoHash : Bool) (j : Json) : Except String Json := do
+private def verify (run : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation) (j : Json) : Except String Json := do
   let items (key : String) := do return (← (← j.getObjVal? key).getArr?).toList
   let tx : Host.Tx := ⟨← u32 j "version", ← u32 j "lockTime",
     ← (← items "inputs").mapM input, ← (← items "outputs").mapM output⟩
-  let run := if nanoHash then BaseMode.verifyNanoHash else BaseMode.verify
   let result := run tx (← u32 j "inputIndex")
     (← (← items "witness").mapM bytes) (← u32 j "ticks")
   return Json.mkObj [("ok", toJson result.ok), ("balance", toJson result.balance.toNat),
@@ -47,15 +46,16 @@ private def verify (nanoHash : Bool) (j : Json) : Except String Json := do
     ("hashBlocks", toJson result.result.hashBlocks.toNat)]
 
 def main (args : List String) : IO Unit := do
-  let nanoHash ← match args with
-    | [] => pure false
-    | ["--nano-hash"] => pure true
-    | _ => throw (IO.userError "usage: regscript_base [--nano-hash]")
+  let run ← match args with
+    | [] => pure BaseMode.verify
+    | ["--nano-hash"] => pure BaseMode.verifyNanoHash
+    | ["--nano-frame"] => pure BaseMode.verifyNanoFrame
+    | _ => throw (IO.userError "usage: regscript_base [--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    let result ← IO.ofExcept (Json.parse line >>= verify nanoHash)
+    let result ← IO.ofExcept (Json.parse line >>= verify run)
     stdout.putStrLn result.compress
     stdout.flush

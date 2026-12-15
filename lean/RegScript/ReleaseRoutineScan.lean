@@ -33,6 +33,6 @@ def scanDefinition : Bytes → Option Routine := routine emptyDirectory
 
 theorem routine_independent (d : Directory) : routine d = scanDefinition := by
   funext body
-  simp only [routine, scanDefinition, scan, scanRange_definition d emptyDirectory]
+  simp only [routine, routineUsing, scanDefinition, scan, scanRange_definition d emptyDirectory]
 
 end RegScript.ReleaseControl

@@ -23,12 +23,12 @@ def freshBank (b : ReleaseDirectory.Bank) : Bank :=
 /-- Body execution starts after the pooled entry charge. Each declaration
 creates an empty bank. The structural scan settles early success before
 ordinary main execution or the witness-exhaustion check. -/
-def run (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
+def runUsing (reader : ReleaseControl.FrameReader) (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
   let (d, cost) ← ReleaseDirectory.parse program
   guard (cost ≤ remaining)
   let start : State := {banks := d.banks.map freshBank, stream, remaining := remaining-cost}
-  let defs ← d.routines.mapM (ReleaseControl.routine d)
-  match ReleaseControl.scan d false d.main with
+  let defs ← d.routines.mapM (ReleaseControl.routineUsing reader d)
+  match ReleaseControl.scan d false d.main reader with
   | .invalid => none
   | .success => some start
   | .code main =>
@@ -38,5 +38,7 @@ def run (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) 
     let result ← ReleaseControl.execList e (ReleaseControl.invoke e defs) [] 0 start main
     guard result.stream.isEmpty
     return result
+
+abbrev run := runUsing ReleaseControl.frame
 
 end RegScript.ReleaseInterpreter

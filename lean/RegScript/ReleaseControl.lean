@@ -73,41 +73,43 @@ inductive Parsed where
   | code (body : List Instr)
 deriving Repr
 
+abbrev FrameReader := Directory → Bool → Nat → UInt8 → Bytes → Option Frame
+
 /-- Both IF arms are framed and scanned in wire order. A marker terminates
 main immediately. In a definition it invalidates the directory. The fuel
 counts remaining header bytes along a path through this bounded traversal. -/
 def scanRange (d : Directory) (definition : Bool) :
-    Nat → Nat → Depth → Bytes → List Instr → Parsed
-  | _, _, _, [], rev => .code rev.reverse
-  | 0, _, _, _::_, _ => .invalid
-  | fuel+1, offset, depth, header::tail, rev =>
-    match frame d definition depth.loops header tail with
+    Nat → Nat → Depth → Bytes → List Instr → optParam FrameReader frame → Parsed
+  | _, _, _, [], rev, _ => .code rev.reverse
+  | 0, _, _, _::_, _, _ => .invalid
+  | fuel+1, offset, depth, header::tail, rev, readFrame =>
+    match readFrame d definition depth.loops header tail with
     | none => .invalid
     | some (.ordinary .success) => if definition then .invalid else .success
     | some (.special a rest) =>
-      scanRange d definition fuel (offset+1+tail.length-rest.length) depth rest (.atom offset a::rev)
+      scanRange d definition fuel (offset+1+tail.length-rest.length) depth rest (.atom offset a::rev) readFrame
     | some (.ordinary (.op args rest)) =>
       scanRange d definition fuel (offset+1+args.length) depth rest
-        (.atom offset (.ordinary header args)::rev)
+        (.atom offset (.ordinary header args)::rev) readFrame
     | some (.ordinary (.loop last body rest)) =>
       if depth.loops ≥ RoutineDepth.repeatLimit then .invalid else
-      match scanRange d definition fuel (offset+3) {depth with loops := depth.loops+1} body [] with
+      match scanRange d definition fuel (offset+3) {depth with loops := depth.loops+1} body [] readFrame with
       | .code code => scanRange d definition fuel (offset+3+body.length) depth rest
-          (.loop last body.length code::rev)
+          (.loop last body.length code::rev) readFrame
       | other => other
     | some (.ordinary (.branch cond n yes no rest)) =>
       if depth.branches ≥ RoutineDepth.conditionalLimit then .invalid else
       let inner := {depth with branches := depth.branches+1}
-      match scanRange d definition fuel (offset+n) inner yes [] with
+      match scanRange d definition fuel (offset+n) inner yes [] readFrame with
       | .code yesCode =>
-        match scanRange d definition fuel (offset+n+yes.length) inner no [] with
+        match scanRange d definition fuel (offset+n+yes.length) inner no [] readFrame with
         | .code noCode => scanRange d definition fuel (offset+n+yes.length+no.length)
-            depth rest (.branch cond yesCode noCode::rev)
+            depth rest (.branch cond yesCode noCode::rev) readFrame
         | other => other
       | other => other
 
-def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
-  scanRange d definition wire.length 0 ⟨0,0⟩ wire []
+def scan (d : Directory) (definition : Bool) (wire : Bytes) (reader : FrameReader := frame) : Parsed :=
+  scanRange d definition wire.length 0 ⟨0,0⟩ wire [] reader
 
 mutual
   /-- Include a frame immediately on entry. Empty bodies increase the
@@ -143,9 +145,11 @@ structure Routine where
   peak : Depth
 deriving Repr
 
-def routine (d : Directory) (body : Bytes) : Option Routine := do
-  let .code code := scan d true body | none
+def routineUsing (reader : FrameReader) (d : Directory) (body : Bytes) : Option Routine := do
+  let .code code := scan d true body reader | none
   return ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
+
+abbrev routine := routineUsing frame
 
 /-- The guard used at a direct CALL or a BATCH record is equivalent to
 available frames at every lexical point of the decoded callee. -/
