@@ -151,6 +151,25 @@ private theorem valid_iff (outer : Depth) (cs : List Instr) (ok : fits outer) :
   rw [eqn,List.all_eq_true]
   simp [fits,offset]
 
+/-- The shared main-mode table returns the admitted definition at the
+caller's lexical depth exactly when the release peak fits. -/
+theorem shared (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth) (code : List Instr)
+    (admitted : range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
+    (cap : depth.loops≤RoutineDepth.repeatLimit ∧ depth.branches≤RoutineDepth.conditionalLimit) :
+    range (source d false program) false len pc len depth [] =
+      let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
+      if peak.loops+depth.loops≤RoutineDepth.repeatLimit ∧ peak.branches+depth.branches≤RoutineDepth.conditionalLimit
+        then .code code else .invalid := by
+  have ok : fits depth := decide_eq_true cap
+  obtain ⟨cs,parts,forward⟩ := scan _ _ (RoutineTape.token_eq d program) _ _ _ _ _ _ admitted
+  simp only [List.reverse_nil,List.nil_append] at parts
+  subst cs
+  rw [forward depth ok]
+  simp only [result,List.reverse_nil,List.nil_append]
+  by_cases h : valid depth code
+  · rw [if_pos h,if_pos ((valid_iff depth code ok).mp h)]
+  · rw [if_neg h,if_neg (mt (valid_iff depth code ok).mpr h)]
+
 theorem check_eq (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth)
     (dst : Layout (ProgramFrame.size program.length) m) (f : Frame m) (code : List Instr)
     (admitted : range (source d true program) true len pc len ⟨0,0⟩ [] = .code code)
@@ -160,14 +179,10 @@ theorem check_eq (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth
       let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       if peak.loops+depth.loops≤RoutineDepth.repeatLimit ∧ peak.branches+depth.branches≤RoutineDepth.conditionalLimit
         then some f else none := by
-  have ok : fits depth := decide_eq_true cap
-  obtain ⟨cs,parts,forward⟩ := scan _ _ (RoutineTape.token_eq d program) _ _ _ _ _ _ admitted
-  simp only [List.reverse_nil,List.nil_append] at parts
-  subst cs
-  rw [ProgramFrame.checkDepth_eq _ _ _ _ _ _ _ _ (source_fits d false program) table,if_pos (And.intro inside cap),forward depth ok]
-  unfold result
-  by_cases good : valid depth code
-  · rw [if_pos good,if_pos ((valid_iff depth code ok).mp good)]
-  · rw [if_neg good,if_neg (mt (valid_iff depth code ok).mpr good)]
+  rw [ProgramFrame.checkDepth_eq _ _ _ _ _ _ _ _ (source_fits d false program) table,
+    if_pos (And.intro inside cap),shared d program pc len depth code admitted cap]
+  dsimp only
+  by_cases h : (RoutineDepth.bounds (traceList ⟨0,0⟩ code)).loops+depth.loops≤RoutineDepth.repeatLimit ∧
+      (RoutineDepth.bounds (traceList ⟨0,0⟩ code)).branches+depth.branches≤RoutineDepth.conditionalLimit <;> simp [h]
 
 end RegScript.NanoBase.CallDepth
