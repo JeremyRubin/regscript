@@ -1,3 +1,4 @@
+import RegScript.NanoFourHFields
 import RegScript.NanoCompiledHeader
 import RegScript.NanoBytes
 import RegScript.SpecializeService
@@ -16,7 +17,7 @@ private theorem bitRead_eq (b : UInt8) (i : Fin 8) :
     decide +kernel
   simpa using h b.toFin i
 
-def bits (n : Nat) : FourHWire.Read Nat := fun c => do
+private def packedBits (n : Nat) : FourHWire.Read Nat := fun c => do
   guard (c.bit + n ≤ c.bytes.size * 8)
   let mut value := 0
   for i in [:n] do
@@ -25,9 +26,22 @@ def bits (n : Nat) : FourHWire.Read Nat := fun c => do
     value := value + (bit <<< i)
   return (value, { c with bit := c.bit + n })
 
-theorem bits_eq : bits = FourHWire.bits := by
+private theorem packedBits_eq : packedBits = FourHWire.bits := by
   funext n c
-  simp only [bits, FourHWire.bits, bitRead_eq]
+  simp only [packedBits, FourHWire.bits, bitRead_eq]
+
+def bits (n : Nat) : FourHWire.Read Nat := fun cur =>
+  if n ≤ 25 ∧ 8*cur.bytes.size < 2^64 ∧ cur.bit < 2^64 then Fields.read n cur
+  else packedBits n cur
+
+theorem bits_eq : bits = FourHWire.bits := by
+  funext n cur
+  unfold bits
+  split
+  · rename_i h; exact Fields.read_eq n cur h.1 h.2.1 h.2.2
+  · rw [packedBits_eq]
+
+@[csimp] private theorem bits_packed : bits = packedBits := bits_eq.trans packedBits_eq.symm
 
 namespace WireReader
 open FourHWire (Read Code order lengths distances)
