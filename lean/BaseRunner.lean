@@ -1,3 +1,4 @@
+import RegScript.NanoVerifier
 import Lean.Data.Json
 import RegScript.BaseMode
 
@@ -49,8 +50,9 @@ def main (args : List String) : IO Unit := do
   let run ← match args with
     | [] => pure BaseMode.verify
     | ["--nano-hash"] => pure BaseMode.verifyNanoHash
+    | ["--nano"] => pure NanoBase.verify
     | ["--nano-frame"] => pure BaseMode.verifyNanoFrame
-    | _ => throw (IO.userError "usage: regscript_base [--nano-hash|--nano-frame]")
+    | _ => throw (IO.userError "usage: regscript_base [--nano|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
