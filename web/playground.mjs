@@ -222,6 +222,19 @@ async function loadExample(id) {
   const preset = presets.get(id);
   scriptPanel.hidden = false;
   delegationPanel.hidden = true;
+  const comparisons = el("comparisons");
+  comparisons.hidden = false;
+  for (const details of comparisons.querySelectorAll("details")) details.open = false;
+  const pending = `${preset.label} — translation and execution pending.`;
+  el("simplicity-comparison").textContent = id === "hashlock"
+    ? "Policy sketch for the original example: take a witness of type [u8; 7], hash its seven bytes with SHA-256, and assert that the result equals the committed digest. Execution pending."
+    : pending;
+  const gsr = {
+    hashlock: "Stack script for the original example (hex literals denote pushes): OP_SIZE OP_7 OP_EQUALVERIFY OP_SHA256 <6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b> OP_EQUAL. Execution pending.",
+    "shrincs-stateful": "The historical GSR BXMSS-8 verifier uses macros and OP_TX. Its 336-byte program spends in 1,447 WU. The prototype uses an earlier grind rule. Playground execution pending.",
+    "shrincs-stateless": "The historical GSR fallback uses a 514-byte program and a 5,777-byte signature. The transaction weighs 6,742 WU. Playground execution pending.",
+  };
+  el("gsr-comparison").textContent = gsr[id] ?? pending;
   el("example-description").textContent = preset.description;
   const draftLink = el("example-draft");
   draftLink.href = `guide/text/${preset.doc}.html`;
