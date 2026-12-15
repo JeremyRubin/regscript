@@ -31,4 +31,22 @@ theorem run_left (p : Body n) (a : Frame n) (b : Frame m) :
 theorem run_right (p : Body m) (a : Frame n) (b : Frame m) :
     run ((right n m).link p) (pack a b) = (run p b).map (pack a) := by rw [Layout.link_eq,right_get]; cases run p b <;> simp
 
+private def write (v : Frame n) : List (Fin n) → Body n
+  | [] => .skip
+  | i::xs => .seq (.literal i (v i)) (write v xs)
+
+private theorem writes (v f : Frame n) (xs : List (Fin n)) :
+    run (write v xs) f = some (fun i => if i ∈ xs then v i else f i) := by
+  induction xs generalizing f with
+  | nil => simp [write,run]
+  | cons i xs ih =>
+    simp only [write,run,Option.bind_some,ih,Option.some.injEq]
+    funext k
+    by_cases same : k=i <;> by_cases mem : k∈xs <;> simp [same,mem]
+
+def constant (v : Frame n) := write v (List.finRange n)
+
+@[simp] theorem constant_eq (v f : Frame n) : run (constant v) f = some v := by
+  simp only [constant,writes,List.mem_finRange,if_true]
+
 end RegScript.NanoBase.Product

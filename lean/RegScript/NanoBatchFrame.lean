@@ -176,19 +176,6 @@ private theorem parse_eq (routines : Nat) (bs : Bytes) (next : Fields → Body (
         by_cases ok : 1+w+routines+k+c+v ≤ bs.length <;> simp [ok,run,failure]
     · by_cases count : routines≤bs.length <;> simp [count,enough,show 1+w+routines>bs.length by omega,run,failure]
 
-private def write (v : Frame n) : List (Fin n) → Body n
-  | [] => .skip
-  | i::xs => .seq (.literal i (v i)) (write v xs)
-
-private theorem writes (v f : Frame n) (xs : List (Fin n)) :
-    run (write v xs) f = some (fun i => if i ∈ xs then v i else f i) := by
-  induction xs generalizing f with
-  | nil => simp [write,run]
-  | cons i xs ih =>
-    simp only [write,run,Option.bind_some,ih,Option.some.injEq]
-    funext k
-    by_cases same : k=i <;> by_cases mem : k∈xs <;> simp [same,mem]
-
 private def Fields.field (v : Fields) : Fin 4 → Nat 
   | 0 => v.size
   | 1 => v.sizeWidth
@@ -198,7 +185,7 @@ private def encode (n : Nat) (v : Fields) : Frame (outs n) :=
   pack fun k i => decide (v.field k = i.val)
 
 private def emit (n : Nat) (v : Fields) : Body (width n) :=
-  (Product.right (ins n) (outs n)).link (write (encode n v) (List.finRange (outs n)))
+  (Product.right (ins n) (outs n)).link (Product.constant (encode n v))
 
 private def decode (n : Nat) (f : Frame (width n)) : Fields :=
   let read (k : Fin 4) := (((List.finRange (n+1)).find? (view ((Product.right (ins n) (outs n)).get f) k)).map Fin.val).getD 0
@@ -215,7 +202,7 @@ private theorem findVal (n v : Nat) (h : v≤n) :
 private theorem emit_eq (routines : Nat) (bs : Bytes) (v : Fields)
     (bounds : v.size≤bs.length ∧ v.sizeWidth≤bs.length ∧ v.count≤bs.length ∧ v.countWidth≤bs.length) :
     (run (emit bs.length v) (inputFrame routines bs)).map (decode bs.length) = some v := by
-  simp only [emit,inputFrame,Product.run_right,writes,List.mem_finRange,if_true,Option.map_some,
+  simp only [emit,inputFrame,Product.run_right,Product.constant_eq,Option.map_some,
     decode,Product.right_get,encode,view_pack]
   obtain ⟨x,y,z,t⟩ := bounds
   rw [findVal _ (v.field 0) x,findVal _ (v.field 1) y,findVal _ (v.field 2) z,findVal _ (v.field 3) t]
