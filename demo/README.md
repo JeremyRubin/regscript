@@ -20,6 +20,11 @@ python3 demo/deque_signatures.py
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
+Use `python3 demo/deque_signatures.py --transport` to reproduce the
+physical sizes. It builds the 4h encoder with a C++ compiler and checks
+the selected witness against its actual reservation. Five of the 19
+applications select 4h. The remaining fourteen select raw program bytes.
+
 Pass one or more fixture names to select examples, such as
 `python3 demo/deque_signatures.py yukon-graph yukon-fors`.
 

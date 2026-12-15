@@ -1,10 +1,12 @@
 """Generate or replay the application signature examples on the declared-bank leaf."""
 
 import argparse
+from contextlib import nullcontext
 from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import compact_slh_signatures as slh
 import compact_wots
@@ -19,9 +21,11 @@ import yukon_wct
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from p2mr_hybrid_signatures import tapleaf
+from p2mr_transport import parse, relay_programs
 from register_deque import deque_program
-from register_vm import DEQUE_LEAF_VERSION, execute_register
-from script_vm import serialize_witness
+from register_validation import RegisterInput, verify_register_transaction
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register
+from script_vm import ScriptFailure, serialize_witness, witness_size
 
 DIRECTORY = Path(__file__).parent / "vectors" / "deque"
 # Width codes above 520 reserve a two-byte length plus the maximum payload.
@@ -59,6 +63,27 @@ def replay(record):
                              stream[128:], bytes.fromhex(record["top_certificate"]))
     return program, stream, tx, execute_register(program, [stream], tx.control_block,
                                                 sighash_context=tx.context, annex=tx.context.annex)
+
+
+def transport_report(program, stream, tx, raw, encoder):
+    """Validate the relay-selected physical witness of this one-input spend."""
+    suffix = (tx.control_block,) + ((tx.context.annex,) if tx.context.annex is not None else ())
+
+    def physical(_, item):
+        return witness_size((stream, item, *suffix))
+
+    def accepts(items):
+        entry = RegisterInput(tx.context, (stream, items[0], *suffix))
+        try:
+            _, (receipt,) = verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT)
+        except ScriptFailure:
+            return False
+        if receipt.budget_spent != raw.budget_spent:
+            raise ValueError("program presentation changed the executed ticks")
+        return True
+
+    item, = relay_programs((program,), physical, accepts, encoder)
+    return "raw" if item == program else "4h", len(item), physical(0, item)
 
 
 def record_spend(program, sibling, annex_size, self_transfer, sign_stream):
@@ -176,6 +201,7 @@ def shrincs(reference_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("examples", nargs="*", help="signed example names to replay (default: all)")
+    parser.add_argument("--transport", action="store_true", help="also verify and report the selected raw or 4h witness")
     parser.add_argument("--generate", help="sign the named example; shrincs produces both paths")
     parser.add_argument("--tree-builder", type=Path)
     parser.add_argument("--nonce-search", type=Path)
@@ -183,8 +209,8 @@ if __name__ == "__main__":
     options = parser.parse_args()
     name = options.generate
     if name:
-        if options.examples:
-            parser.error("choose named replay or generation")
+        if options.examples or options.transport:
+            parser.error("choose replay or generation")
         if name == "shrincs":
             records = shrincs(options.shrincs_reference)
         elif name in TREES:
@@ -199,9 +225,16 @@ if __name__ == "__main__":
             (DIRECTORY / (example + ".json")).write_text(json.dumps(record, indent=2) + "\n")
     else:
         paths = {path.stem: path for path in DIRECTORY.glob("*.json")}
-        for name in options.examples or sorted(paths):
-            if name not in paths:
-                parser.error(f"unknown signed example: {name}")
-            path = paths[name]
-            program, stream, tx, result = replay(json.loads(path.read_text()))
-            print(path.stem, len(program), len(stream), result.budget_spent)
+        with (TemporaryDirectory() if options.transport else nullcontext()) as temp:
+            if options.transport:
+                encoder = parse.build_parser(temp)
+                print("name decoded_bytes stream_bytes ticks transport item_bytes witness_bytes")
+            for name in options.examples or sorted(paths):
+                if name not in paths:
+                    parser.error(f"unknown signed example: {name}")
+                path = paths[name]
+                program, stream, tx, result = replay(json.loads(path.read_text()))
+                row = (path.stem, len(program), len(stream), result.budget_spent)
+                if options.transport:
+                    row += transport_report(program, stream, tx, result, encoder)
+                print(*row)
