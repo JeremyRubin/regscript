@@ -2,6 +2,7 @@ import RegScript.CSourceAdmittedRanges
 import RegScript.CSourceWalkProjection
 import RegScript.CSourcePhysicalReceipt
 import RegScript.BatchCursorWalk
+import RegScript.BatchCursorScan
 
 namespace RegScript.CSource.PhysicalBody
 open PooledEntry (Receipt)
@@ -24,12 +25,12 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
     (valid : Available a) : Option Receipt := do
   let d := a.directory
   let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining)
-  match DeclaredBody.classify scratch d with
+  let scan := BatchScratch.preflight scratch d
+  match scan.1 with
   | .marker => return PhysicalReceipt.early entry paid
   | .complete =>
-    let cursors ← BatchScratch.measure d d.main.length ⟨0,0⟩ d.main 0
-    let backing ← BatchCursor.reserve w cursors d.bankBytes
-    let start := Physical.start (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
+    let backing ← BatchCursor.reserve w scan.2 d.bankBytes
+    let start := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
     let e := engine d lexical
     let final ← BatchCursor.main backing order scratch e (DeclaredWalk.call scratch e d a.summaries) d start
@@ -100,7 +101,8 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     obtain ⟨defs,ds,db⟩ := DeclaredBody.admission_defs h size
     have mainSize := Nat.le_trans (ReleaseDirectory.slice_size parsed a.directory.main (by simp)) size
     obtain ⟨paid,hp,amount⟩ := paid_at entry a.remaining (by omega)
-    simp only [stage,hp,bind,Option.bind_some,DeclaredBody.classify_eq _ _ mainSize]
+    simp only [stage,hp,bind,Option.bind_some,BatchScratch.preflight_status _ _ mainSize,
+      DeclaredBody.classify_eq _ _ mainSize]
     cases sc : ReleaseControl.scan a.directory false a.directory.main with
     | invalid => rfl
     | success =>
@@ -108,7 +110,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
       rw [PhysicalReceipt.early_eq entry paid (a.directory.banks.map ReleaseInterpreter.freshBank) stream,amount]
     | code code =>
       simp only [ReleaseControl.Parsed.status,ReleaseRange.status,Driver.scanTag,
-        BatchScratch.main_eq _ _ sc,Option.bind_some]
+        BatchScratch.preflight_eq _ _ _ mainSize sc,BatchScratch.main_eq _ _ sc,Option.bind_some]
       have src := BatchCursor.reserve_bank w (BatchScratch.peak code) a.directory.bankBytes
       rw [←src]
       cases alloc : BatchCursor.reserve w (BatchScratch.peak code) a.directory.bankBytes with
@@ -118,13 +120,13 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
         let d := a.directory
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine entry.remaining.toNat d lexical
-        let init := Physical.start (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
+        let init := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
         rw [BatchCursor.main_eq backing order scratch e (safe _ _ _)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)
         apply fin.trans
         have project := model d host defs db scratch init mainSize code sc
         dsimp only at project
         rw [ds,DeclaredBody.invoke_eq,project]
-        simp [init,Physical.start_view,amount,d]
+        simp [init,Physical.startIn_view,amount,d]
 
 end RegScript.CSource.PhysicalBody
