@@ -1,16 +1,31 @@
 # Proving RegScript spending policies in Lean 4
 
-## Coverage of the current draft
+## Coverage of the current release
 
-`lake build` in this directory proves that every 64-bit word survives
-big-endian register serialization, that `LOAD32` zero-extends all four-byte
-little-endian inputs, and that canonical CompactSize encoding and decoding
-round-trip every unsigned 64-bit value. These are theorems about the
-encoding functions. The native and Python conformance suite checks their
-integration with the instruction parser, stream, registers and work rules.
-An end-to-end C-source equivalence theorem for the fixed-word and routine
-ISA remains open. [Word encoding theorems](RegScript/WordEncoding.lean) ·
-[Native conformance](../interpreter/conformance.py)
+Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this directory. The current target checks the following properties.
+
+| Component | Checked property |
+| --- | --- |
+| Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
+| Program header and compute pool | For every byte string, the C header and ULEB32 reader model agrees with the canonical declaration parser on acceptance, bank count, contribution and the exact remaining suffix. Every successful ULEB parse has a unique encoding. Repeated debits accept exactly within the available balance. Summed execution in an admitted block is bounded by four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Release C admission | For validated input contributions, the C driver's cutoff after the first excess sum gives the same rejection or remaining CU and available ticks as exact transaction reservation. The accumulator fits uint32 on admitted physical witness sizes. [Reservation model and imported driver](RegScript/Admission.lean) |
+| Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
+| Declared banks and routines | The imported C uint32 slot index agrees with exact wrapped indexing. A push retains earlier slots, a full overwrite retains logical order, and slots fit the admitted arena. The C callee frame guard is exact for the repeat and conditional maxima of its supplied scan trace. [Bank proofs](RegScript/Deque.lean) · [Frame bounds](RegScript/RoutineDepth.lean) |
+| Julian Moik's 4h | The token model covers literal bytes, overlapping matches, and all three recent-distance slots, including a newly supplied duplicate distance. Replacing explicit distances by recent references preserves expansion or rejection. A completed expansion takes at most one command per output byte and has exactly its declared length. [Token model](RegScript/FourH.lean) |
+
+The generic input and block theorems start from authenticated contributions and a sequence of charges. The frame theorem starts from the scanner's observed frame counts. Connecting every modern C instruction and scan path to these models remains open. The 4h proof starts after Huffman symbol decoding. The full 4h wire parser and compressed transaction entry have differential tests. The earlier LZ4 wire proof applies to that historical codec. [Current native conformance](../interpreter/conformance.py) · [Current transport](../p2mr-program-compression.md)
+
+### Replay current spend fixtures
+
+Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.
+
+```sh
+lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr
+python3 -B check_slh.py
+python3 -B check_spends.py
+```
+
+Lean authenticates the raw `0xda` TapLeaf and control path of each of the 52 published one-input examples, reconstructs the BIP 341 default-site digest, measures the serialized witness and compares the resulting reservation with the reference receipt's spent plus remaining ticks. The check includes every output of the two-output counter transaction. For both signed key-hash spends and three SLH spends it also verifies the signature and rejects the same signature after a locktime change. Opcode execution and individual debits in these fixtures come from the reference interpreter. The separate SLH replay verifies the current and historical Bitcoin signature vectors and the NIST ACVP cases. [Witness authentication](RegScript/ReleaseHost.lean) · [Spend replay](ReplaySpends.lean)
 
 ## Reproduce the previous complete C-source theorem
 

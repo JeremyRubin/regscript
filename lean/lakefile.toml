@@ -1,7 +1,7 @@
 name = "regscript"
 version = "0.1.0"
 leanOptions = { warningAsError = true }
-defaultTargets = ["RegScript.WordEncoding"]
+defaultTargets = ["RegScript.Release"]
 
 [[input_file]]
 name = "verifierC"
@@ -125,6 +125,24 @@ path = "../interpreter/widerepeat.h"
 
 [[lean_lib]]
 name = "RegScript"
+
+[[input_file]]
+name = "declaredBanksC"
+path = "../interpreter/deques.inc"
+
+[[input_file]]
+name = "declaredProgramC"
+path = "../interpreter/deque_program.inc"
+
+[[input_file]]
+name = "routinesC"
+path = "../interpreter/routines.inc"
+
+[[lean_lib]]
+name = "RegScriptReleaseSource"
+roots = ["RegScript.Admission", "RegScript.Header", "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
+needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routinesC",
+  "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[lean_lib]]
 name = "RegScriptLookback"
