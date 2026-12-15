@@ -318,25 +318,29 @@ private def restore (n : Nat) (rd : Reader) (f : Frame (size n)) : Reader := fun
     | _ => .invalid
   | _ => .invalid
 
+private theorem decodedField (rd : Reader) (safe : Safe rd) (n pc len loops : Nat) (mode stop : Bool)
+    (room : pc+len≤n) (depth : loops≤RoutineDepth.repeatLimit) (r : Fin 4) :
+    number (state n rd mode stop) (pin n pc len loops r) = field (rd pc len loops) r := by
+  have ok := safe pc len loops
+  have ⟨hn,h4⟩ := limit n
+  apply number_eq _ _ _ (fun i => pin_eq _ _ _ _ _ _ _ _ i (by omega) (by omega) depth)
+  cases ht : rd pc len loops with
+  | invalid => simp [field]; omega
+  | marker => simp [field]; split <;> omega
+  | atom w a =>
+    rw [ht] at ok; change 0<w ∧ w≤len at ok
+    simp only [field]; split <;> first | omega | (split <;> omega)
+  | loop last w =>
+    rw [ht] at ok; change 3+w≤len at ok
+    simp only [field]; split <;> first | omega | (split <;> omega)
+  | branch cond head y no =>
+    rw [ht] at ok; change 0<head ∧ head+y+no≤len at ok
+    simp only [field]; split <;> first | omega | (split <;> first | omega | (split <;> omega))
+
 private theorem restore_eq (rd : Reader) (safe : Safe rd) (n pc len loops : Nat) (mode stop : Bool)
     (room : pc+len≤n) (depth : loops≤RoutineDepth.repeatLimit) :
     restore n rd (state n rd mode stop) pc len loops = rd pc len loops := by
-  have ok := safe pc len loops
-  have ⟨hn,h4⟩ := limit n
-  have value (r : Fin 4) : number (state n rd mode stop) (pin n pc len loops r) = field (rd pc len loops) r := by
-    apply number_eq _ _ _ (fun i => pin_eq _ _ _ _ _ _ _ _ i (by omega) (by omega) depth)
-    cases ht : rd pc len loops with
-    | invalid => simp [field]; omega
-    | marker => simp [field]; split <;> omega
-    | atom w a =>
-      rw [ht] at ok; change 0<w ∧ w≤len at ok
-      simp only [field]; split <;> first | omega | (split <;> omega)
-    | loop last w =>
-      rw [ht] at ok; change 3+w≤len at ok
-      simp only [field]; split <;> first | omega | (split <;> omega)
-    | branch cond head y no =>
-      rw [ht] at ok; change 0<head ∧ head+y+no≤len at ok
-      simp only [field]; split <;> first | omega | (split <;> first | omega | (split <;> omega))
+  have value := decodedField rd safe n pc len loops mode stop room depth
   simp only [restore,value]
   cases rd pc len loops <;> rfl
 
@@ -528,6 +532,17 @@ theorem input_ext (n : Nat) (rd rd' : Reader) (mode : Bool)
 
 def fieldPins (n pc len loops : Nat) (table : Layout (size n) m) (r : Fin 4) : Fin (RecordPorts.bits n) → Fin m :=
   fun b => table.pin (pin n pc len loops r b)
+
+theorem fieldPins_eq (n pc len loops : Nat) (rd : Reader) (mode : Bool) (table : Layout (size n) m)
+    (f : Frame m) (room : pc+len≤n) (deep : loops≤RoutineDepth.repeatLimit)
+    (safe : ∀ a b c, (rd a b c).fits b) (loaded : table.get f=inputFrame n rd mode) (r : Fin 4) :
+    (BitVec.ofBoolListLE (List.ofFn (fun i => f (fieldPins n pc len loops table r i)))).toNat =
+      RecordPorts.field (LocalRecord.geometry (rd pc len loops)) r := by
+  have actual := decodedField rd safe n pc len loops mode false room deep r
+  have encoded := congrArg (fun g => number g (pin n pc len loops r)) loaded
+  change number (table.get f) (pin n pc len loops r) = _
+  rw [encoded,inputFrame,actual]
+  cases rd pc len loops <;> rfl
 
 /-- Decode one physical geometry field into fixed control branches
 elsewhere on the machine. The destinations may use the whole frame. -/

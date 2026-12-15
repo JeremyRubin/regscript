@@ -1,5 +1,7 @@
 import RegScript.NanoControlBranch
 import RegScript.NanoRecordTape
+import RegScript.NanoCallDepth
+import RegScript.NanoLoopOrdinal
 
 namespace RegScript.NanoBase.TapeWalk
 open ControlBranch ReleaseControl
@@ -36,12 +38,12 @@ structure Arms (m : Nat) extends Handlers m where
   repeatDebit : Nat → Body m
   loadCondition : Nat → Body m
 
-private def skip : Plan m := .action .skip
-private def reject : Plan m := .action .reject
+def skip : Plan m := .action .skip
+def reject : Plan m := .action .reject
 
-private def setWord (p : Layout w m) (v : Nat) := p.link (Product.constant (fun i => v.testBit i.val))
+def setWord (p : Layout w m) (v : Nat) := p.link (Product.constant (fun i => v.testBit i.val))
 
-private inductive Ordinal (m : Nat) where
+inductive Ordinal (m : Nat) where
   | index (slot : Layout 8 m)
 
 private def top (dst : Layout 64 m) : List (Ordinal m) → Body m
@@ -49,25 +51,19 @@ private def top (dst : Layout 64 m) : List (Ordinal m) → Body m
   | .index slot :: _ =>
     slot.load dst (fun i => if h : i.val<8 then .pin ⟨i.val,h⟩ else .literal false) (List.finRange 64)
 
-private def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
+def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
   .action ((setWord p.origin origin).seq ((setWord p.position pc).seq ((setWord p.endPos (pc+len)).seq
     ((.literal p.ordinalPresent (!ords.isEmpty) : Body m).seq (top p.ordinal ords)))))
 
-private def carry : List (Fin 8) → Body 8
-  | [] => .skip
-  | i::is => .branch i ((.literal i false : Body 8).seq (carry is)) (.literal i true)
+def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
 
-private def bump (dst : Layout 8 m) := dst.link (carry (List.finRange 8))
-
-private def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
-
-private abbrev Call m := List (Ordinal m) → Nat → Nat → Plan m
-private abbrev Range m := Nat → Nat → Nat → List (Ordinal m) → Nat → Plan m
+abbrev Call m := List (Ordinal m) → Nat → Nat → Plan m
+abbrev Range m := Nat → Nat → Nat → List (Ordinal m) → Nat → Plan m
 
 private def idPins (p : Pins n m) (pc width : Nat) (i : Fin 35) :=
   if i.val/7<width-2 then p.bytes (pc+2+i.val/7) ⟨i.val%7,by omega⟩ else p.zero
 
-private def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
+def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
     (pc width : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   .word (p.bytes pc) 255 fun header =>
     if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
@@ -77,7 +73,7 @@ private def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
       else a.policy header.toUInt8 kind.toUInt8 pc width
     else a.ordinary header.toUInt8 pc width
 
-private def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range m)
+def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range m)
     (origin pc len : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   let table := if defs then p.definition else p.main
   let field (i : Fin 4) := ProgramFrame.fieldPins n pc len ords.length table i
@@ -91,7 +87,7 @@ private def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev 
         .word (field 1) (len-3) fun size =>
           if size=0 then reject else
           let slot := p.loopIndex ⟨ords.length,room⟩
-          let iteration := (prev origin (pc+3) size (.index slot::ords) ifs).seq (.action (bump slot))
+          let iteration := (prev origin (pc+3) size (.index slot::ords) ifs).seq (.action (LoopOrdinal.bump slot))
           series [.action a.dispatch,.action (a.repeatDebit ((size+7)/8)),.action (setWord slot 0),
             .counted (p.bytes (pc+1)) iteration,prev origin (pc+3+size) (len-3-size) ords ifs]
       else reject
@@ -104,13 +100,13 @@ private def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev 
           prev origin (pc+h+yes+no) (len-h-yes-no) ords ifs]
     | _ => reject))
 
-private def range (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) : Nat → Range m
+def range (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) : Nat → Range m
   | 0 => fun origin pc len ords _ => if len=0 then seek p origin pc 0 ords else reject
   | fuel+1 => fun origin pc len ords ifs =>
     if pc+len>n then reject else if len=0 then seek p origin pc 0 ords
     else one p a defs call (range p a defs call fuel) origin pc len ords ifs
 
-private def invoke (p : Pins n m) (a : Arms m) (ords : List (Ordinal m)) (ifs id : Nat) : Plan m :=
+def invoke (p : Pins n m) (a : Arms m) (ords : List (Ordinal m)) (ifs id : Nat) : Plan m :=
   if bound : id<255 then
     let index := (⟨id,bound⟩ : Fin 255)
     .word (p.routineStart index) n fun pc => .word (p.routineLength index) (n-pc) fun len =>

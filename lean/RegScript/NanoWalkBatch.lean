@@ -1,5 +1,6 @@
 import RegScript.NanoLiteralRow
 import RegScript.NanoBatchAge
+import RegScript.NanoLoopOrdinal
 import RegScript.NanoBatchFrame
 import RegScript.NanoControlBranch
 import RegScript.NanoStoreFrame
@@ -115,10 +116,6 @@ private def header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : 
         .action (set (dest p.scratch) 0),.action (set (pc p.scratch) (off+w)),
         if count=0 then call id (visit p.scratch) else pass]
 
-private def bump (p : Layout 8 m) : Body m :=
-  p.link ((List.finRange 8).foldr (fun i tail =>
-    .branch i ((.literal i false : Body 8).seq tail) (.literal i true)) .skip)
-
 private def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (first routines : Nat) (fields : BatchFrame.Fields) : Plan m :=
   let arities := first+1+fields.sizeWidth
@@ -135,7 +132,7 @@ private def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : 
   let iteration := sequence [.action (fee ((4*fields.count+7)/8) 0),.action reset,.action (set (pc p.scratch) payload),
     .action (set (arity p.scratch) 0),.action (set (dest p.scratch) 0),sequence ((List.range fields.size).map one),
     equal (pc p.scratch) finish (.word (arity p.scratch).pin 15 fun a => equal (dest p.scratch) a pass stop) stop,
-    .action (bump (visit p.scratch))]
+    .action (LoopOrdinal.bump (visit p.scratch))]
   sequence [.action (fee ((routines+fields.count+7)/8) 0),.action (set (visit p.scratch) 0),
     .counted (getByte p first) iteration]
 
