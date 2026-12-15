@@ -300,15 +300,14 @@ theorem config_slot (id b : Fin banks) (j : Fin cells) :
   rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt (by omega),Nat.mul_mod_left] at m
   omega
 
-/-- Updating counters cannot change the source registers, bank directory,
-occupancy or payloads used to interpret the next instruction. -/
-theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
-    (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (counterResult bs cs).localPin j = none → g j = f j) :
+/-- Machine metadata occupies a different row from every register and bank. -/
+private theorem after_metadata (bs cs start w : Nat) (extent : start+w≤Width) (f g : Frame (size bs cs)) (st : State)
+    (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (segment (metadata bs cs) start extent).localPin j = none → g j = f j) :
     StoreHolds (store bs cs) g st := by
   have get {w : Nat} (r : Fin (rows bs cs)) (offset : Nat) (fits : offset+w ≤ Width) (other : r ≠ metadata bs cs) :
       (segment r offset fits).get g = (segment r offset fits).get f := by
     funext i
-    exact same _ (segments_before r (metadata bs cs) other offset 193 fits (by decide : 193+129 ≤ Width) i)
+    exact same _ (segments_before r (metadata bs cs) other offset start fits extent i)
   have reg (i : Fin 15) : reg i ≠ metadata bs cs := by
     intro eq; have k := congrArg Fin.val eq; change i.val=15 at k; have := i.isLt; omega
   have head (id : Fin bs) : header id cs ≠ metadata bs cs := by
@@ -330,6 +329,26 @@ theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
     room := ok.room
     occupied id b yes i := (congrFun (values id i) live).trans (ok.occupied id b yes i)
     value id b yes i h := (congrArg (decodeRow 520) (values id i)).trans (ok.value id b yes i h) }
+
+theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
+    (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (counterResult bs cs).localPin j=none → g j=f j) :
+    StoreHolds (store bs cs) g st := after_metadata bs cs 193 129 (by decide) f g st ok same
+
+theorem after_arguments (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
+    (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (argumentLayout bs cs).localPin j=none → g j=f j) :
+    StoreHolds (store bs cs) g st := after_metadata bs cs 0 40 (by decide) f g st ok same
+
+theorem arguments_counter (bs cs : Nat) (i : Fin 128) :
+    (argumentLayout bs cs).localPin ((counters bs cs).pin i)=none := by
+  have := i.isLt;simp [argumentLayout,counters,segment,Layout.slice];omega
+
+theorem arguments_ordinal (bs cs : Nat) (i : Fin 64) :
+    (argumentLayout bs cs).localPin (ordinal bs cs i)=none := by
+  simp [argumentLayout,ordinal,ordinalLayout,segment,Layout.slice];omega
+
+theorem arguments_present (bs cs : Nat) :
+    (argumentLayout bs cs).localPin (ordinalPresent bs cs)=none := by
+  simp [argumentLayout,ordinalPresent,row,segment,Layout.slice]
 
 theorem counter_instruction (bs cs : Nat) (i : Fin 16) (j : Fin 8) :
     (counterResult bs cs).localPin (instructionByte bs cs i j) = none := by
