@@ -7,7 +7,7 @@ open BankStorage
 def Resident.at (r : Resident) (o : Nat) (s : Shape) (forward : Nat) : Bytes :=
   payload r.arena (slotBase o s.stride (Deque.index r.first forward s.capacity)) s
 
-private theorem at_eq {r : Resident} {o : Nat} {s : Shape} (good : (r.view o s).sane s)
+theorem at_eq {r : Resident} {o : Nat} {s : Shape} (good : (r.view o s).sane s)
     {i : Nat} (live : i < r.count) : r.at o s i = (r.view o s).atForward s i := by
   have hv : (r.view o s).atForward s i ∈ (r.view o s).view s := by
     have within : i < ((r.view o s).view s).length := by simpa [Resident.view] using live
