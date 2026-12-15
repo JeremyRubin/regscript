@@ -18,15 +18,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=positive, default=7)
     parser.add_argument("--target-ms", type=positive, default=150)
+    parser.add_argument("--nano-frame", action="store_true",
+                        help="also lower frame dispatch in the Nano SHA measurement")
     args = parser.parse_args()
     subprocess.run(["lake", "build", "regscript_bench"], cwd=LEAN, check=True)
     subprocess.run(["make", "bench"], cwd=ROOT / "interpreter", check=True)
     lean = LEAN / ".lake/build/bin/regscript_bench"
     native = ROOT / "interpreter" / os.environ.get("BUILD", "build") / "regscript_bench"
-    modes = [(lean, "--transaction", "--nano-hash"), (lean, "--transaction"), (native, "--transaction")]
+    nano_mode = "--nano-frame" if args.nano_frame else "--nano-hash"
+    modes = [(lean, "--transaction", nano_mode), (lean, "--transaction"), (native, "--transaction")]
     cases = dict(policy_samples())
     cases.update(wct_samples())
-    print("| Spend | Nano SHA (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C |")
+    label = "Nano frame + SHA" if args.nano_frame else "Nano SHA"
+    print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C |")
     print("| --- | ---: | ---: | ---: | ---: | ---: |")
     for name in ("signed-key-hash", "shrincs-stateful", "fips"):
         case = cases[name]

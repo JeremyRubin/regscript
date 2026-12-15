@@ -90,6 +90,20 @@ latency requires an executable lowering of the scanner, storage,
 transaction framing, control flow and remaining opcode bodies.
 [Benchmark](../lean/bench_modes.py) · [Lowering coverage](../studies/regscript-base.md)
 
+With `--nano-frame`, the verifier also runs instruction-family and policy-byte
+dispatch in NanoBase. The same seven-batch benchmark produced these median
+latencies. Reproduce this run with `python3 -B bench_modes.py --nano-frame`.
+
+| Authenticated spend | Nano frame dispatch + SHA | Base | Regular C |
+| --- | ---: | ---: | ---: |
+| Signed key hash | 2.102 ms | 2.067 ms | 0.01856 ms |
+| SHRINCS stateful | 2.114 ms | 1.494 ms | 0.01497 ms |
+| SLH-DSA FIPS 205 | 17.242 ms | 12.444 ms | 0.09225 ms |
+
+The first column still includes Base operand decoding, scan traversal, bank
+storage, transaction framing, control flow and curve verification.
+[Frame dispatch and its refinement proof](../lean/RegScript/NanoFrame.lean)
+
 ## What this buys a wallet author
 
 Simplicity also gives contract authors a formal language and efficient
