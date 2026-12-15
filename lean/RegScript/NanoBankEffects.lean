@@ -30,7 +30,7 @@ theorem putBank_eq : putBank = ReleaseMachine.setBank := by
   · simp [ok]
   · simp [ok, List.set_eq_of_length_le (Nat.le_of_not_gt ok)]
 
-specialize_service count from ReleaseMachine.bankCount using getBank_eq
+specialize_service count from ReleaseMachine.bankCount using getBank_eq, BankProgram.count_eq
 specialize_service peekService from ReleaseMachine.peek using BankProgram.peek_eq, getBank_eq
 specialize_service pushService from ReleaseMachine.push using BankProgram.push_eq, getBank_eq, putBank_eq
 specialize_service popService from ReleaseMachine.pop using BankProgram.pop_eq, getBank_eq, putBank_eq
