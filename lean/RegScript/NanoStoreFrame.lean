@@ -223,4 +223,108 @@ theorem ordinal_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (ord 
     rw [ordinal,span_eq]
     rw [contents_meta]; simp [instruction,show ¬129+i.val<128 by omega,show 129+i.val≠128 by omega]
 
+private theorem segments_before (r q : Fin (rows banks cells)) (different : r ≠ q)
+    (ia ib : Nat) (ra : ia+n ≤ Width) (rb : ib+m ≤ Width) :
+    before (segment r ia ra) (segment q ib rb) := by
+  intro i
+  have ne : r.val ≠ q.val := fun eq => different (Fin.ext eq)
+  have sep : (r.val+1)*Width ≤ q.val*Width ∨ (q.val+1)*Width ≤ r.val*Width := by
+    by_cases lt : r.val<q.val
+    · exact .inl (Nat.mul_le_mul_right Width lt)
+    · exact .inr (Nat.mul_le_mul_right Width (show q.val+1≤r.val by omega))
+  simp only [Nat.add_mul,Nat.one_mul] at sep
+  have := i.isLt
+  simp [segment,Layout.slice]; omega
+
+theorem registers_before (banks cells : Nat) (i j : Fin 15) (diff : i≠j) :
+    before ((store banks cells).register i) ((store banks cells).register j) :=
+  by
+  refine segments_before (reg i) (reg j) ?_ 0 0 (by decide) (by decide)
+  intro eq; apply diff; apply Fin.ext; exact congrArg (fun r : Fin (rows banks cells) => r.val) eq
+
+theorem register_slot_before (i : Fin 15) (b : Fin banks) (j : Fin cells) :
+    before ((store banks cells).register i) (((store banks cells).bank b).slots j) := by
+  refine segments_before (reg i) (slotRow b j) ?_ 0 0 (by decide) (by decide)
+  intro eq
+  have e := congrArg Fin.val eq
+  change i.val=16+b.val*(1+cells)+(j.val+1) at e
+  have := i.isLt; omega
+
+theorem register_count_before (i : Fin 15) (b : Fin banks) (cells : Nat) :
+    before ((store banks cells).register i) (((store banks cells).bank b).count) := by
+  refine segments_before (reg i) (header b cells) ?_ 0 12 (by decide) (by decide)
+  intro eq
+  have e := congrArg Fin.val eq
+  change i.val=16+b.val*(1+cells)+0 at e
+  have := i.isLt; omega
+
+theorem count_slot_before (b : Fin banks) (i : Fin cells) :
+    before (((store banks cells).bank b).count) (((store banks cells).bank b).slots i) := by
+  refine segments_before (header b cells) (slotRow b i) ?_ 12 0 (by decide) (by decide)
+  intro eq
+  have e := congrArg Fin.val eq
+  change 16+b.val*(1+cells)+0=16+b.val*(1+cells)+(i.val+1) at e; omega
+
+theorem slots_before (b : Fin banks) (i j : Fin cells) (diff : i≠j) :
+    before (((store banks cells).bank b).slots i) (((store banks cells).bank b).slots j) := by
+  refine segments_before (slotRow b i) (slotRow b j) ?_ 0 0 (by decide) (by decide)
+  intro eq
+  have e := congrArg Fin.val eq
+  change 16+b.val*(1+cells)+(i.val+1)=16+b.val*(1+cells)+(j.val+1) at e
+  exact diff (Fin.ext (by omega))
+
+private theorem reg_ne_header (r : Fin 15) (id : Fin banks) (cells : Nat) : reg r ≠ header id cells := by
+  intro h; have eq := congrArg Fin.val h
+  change r.val=16+id.val*(1+cells)+0 at eq; have := r.isLt; omega
+
+private theorem header_ne_slot (id : Fin banks) (i : Fin cells) : header id cells ≠ slotRow id i := by
+  intro h; have eq := congrArg Fin.val h
+  change 16+id.val*(1+cells)+0=16+id.val*(1+cells)+(i.val+1) at eq; omega
+
+private theorem in_row (r : Fin (rows banks cells)) (off : Nat) (h : off+n≤Width) (i : Fin n) :
+    (segment r off h).pin i = (row r).pin ⟨off+i.val,by have := i.isLt; omega⟩ := by
+  apply Fin.ext; change r.val*Width+off+i.val=r.val*Width+0+(off+i.val); omega
+
+private theorem header_free (id : Fin banks) (cells : Nat) (i : Fin Width) (away : i.val<12 ∨ 76≤i.val) :
+    let s := store banks cells
+    let b := s.bank id
+    let pin := (row (header id cells)).pin i
+    (∀ r, (s.register r).localPin pin=none) ∧ b.count.localPin pin=none ∧ (∀ j, (b.slots j).localPin pin=none) := by
+  refine ⟨fun r => segments_before (header id cells) (reg r) (Ne.symm (reg_ne_header r id cells)) 0 0 (by decide) (by decide) i,?_,
+    fun j => segments_before (header id cells) (slotRow id j) (header_ne_slot id j) 0 0 (by decide) (by decide) i⟩
+  change (segment (header id cells) 12 (show 12+64≤Width by decide)).localPin ((row (header id cells)).pin i) = none
+  simp [segment,row,Layout.slice]; omega
+
+/-- Header bits other than the count survive every register write or
+bank mutation. Instruction bytes live in their own preceding row. -/
+def unrelated (s : MachineStore n banks cells) (id : Fin banks) (j : Fin n) :=
+  (∀ r, (s.register r).localPin j = none) ∧ (s.bank id).count.localPin j = none ∧
+    ∀ i, ((s.bank id).slots i).localPin j = none
+
+theorem present_free (id : Fin banks) (cells : Nat) :
+    unrelated (store banks cells) id ((bank id cells).present) := header_free id cells _ (Or.inl (by decide))
+
+theorem variable_free (id : Fin banks) (cells : Nat) :
+    unrelated (store banks cells) id ((bank id cells).variableWidth) := header_free id cells _ (Or.inl (by decide))
+
+theorem width_free (id : Fin banks) (cells : Nat) (i : Fin 10) :
+    unrelated (store banks cells) id ((bank id cells).width i) := by
+  change unrelated _ _ ((segment (header id cells) 2 (show 2+10≤Width by decide)).pin i)
+  rw [in_row]; exact header_free id cells _ (Or.inl (by change 2+i.val<12; have := i.isLt; omega))
+
+theorem capacity_free (id : Fin banks) (cells : Nat) (i : Fin 64) :
+    unrelated (store banks cells) id ((bank id cells).capacity i) := by
+  change unrelated _ _ ((segment (header id cells) 76 (show 76+64≤Width by decide)).pin i)
+  rw [in_row]; exact header_free id cells _ (Or.inr (by change 76≤76+i.val; omega))
+
+theorem instruction_free (id : Fin banks) (cells : Nat) (byte : Fin 16) (bit : Fin 8) :
+    unrelated (store banks cells) id (instructionByte banks cells byte bit) := by
+  have bound : 8*byte.val+8 ≤ Width := by change _≤4171; have := byte.isLt; omega
+  refine ⟨fun r => segments_before (metadata banks cells) (reg r) ?_ (8*byte.val) 0 bound (by decide) bit,
+    segments_before (metadata banks cells) (header id cells) ?_ (8*byte.val) 12 bound (by decide) bit,
+    fun j => segments_before (metadata banks cells) (slotRow id j) ?_ (8*byte.val) 0 bound (by decide) bit⟩
+  · intro h; have e := congrArg Fin.val h; change 15=r.val at e; have := r.isLt; omega
+  · intro h; have e := congrArg Fin.val h; change 15=16+id.val*(1+cells)+0 at e; omega
+  · intro h; have e := congrArg Fin.val h; change 15=16+id.val*(1+cells)+(j.val+1) at e; omega
+
 end RegScript.NanoBase.OperandFrame.StoreFrame
