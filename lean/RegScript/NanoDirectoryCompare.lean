@@ -42,4 +42,29 @@ theorem greater_word (source : Fin w → Fin n) (k : Nat) (bound : k<2^w) (yes n
   rw [greater_nat source k yes no f (PinnedWord.value source f).toNat (fun i => (bits_at (fun j => f (source j)) i).symm),
     Nat.mod_eq_of_lt bound,Nat.mod_eq_of_lt (PinnedWord.value source f).isLt]
 
+def fail (valid : Frame n → Prop) (view : Frame n → σ) : Op valid view where
+  body := .reject
+  effect := fun _ => none
+  correct _ _ := .none
+
+def list (ops : List (Op valid view)) : Op valid view := ops.foldr seq (skip valid view)
+
+theorem list_eq {view : Frame n → σ} (ops : List (Op valid view)) (s : σ) :
+    (list ops).effect s = ops.foldlM (fun st p => p.effect st) s := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons p ps ih =>
+    change (p.effect s).bind _ = (p.effect s).bind _
+    cases p.effect s with | none => rfl | some t => exact ih t
+
+def whenGreater (source : Fin w → Fin n) (limit : Nat) (fit : limit<2^w) (value : σ → BitVec w)
+    (word : ∀ f, PinnedWord.value source f = value (view f)) (yes no : Op valid view) : Op valid view where
+  body := greater source limit yes.body no.body w (Nat.le_refl _)
+  effect s := if limit < (value s).toNat then yes.effect s else no.effect s
+  correct f ok := by
+    rw [greater_word _ _ fit,word]
+    split
+    · exact yes.correct f ok
+    · exact no.correct f ok
+
 end RegScript.NanoBase.DirectoryCode

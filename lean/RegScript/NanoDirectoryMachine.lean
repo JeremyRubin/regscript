@@ -85,18 +85,31 @@ private def pins (cap : Nat) (r s t : Row) (i : Fin 96) : Fin (base cap) :=
 private def word (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordProgram e).size≤work)
     (r s t : Row) := PinnedWord.body (pins cap r s t) e (args cap) (scratch cap _ room) (out cap w wOK)
 
-private def save (cap : Nat) (dst : Row) (offset : Nat) (h : offset+32≤193) :=
-  DirectoryFile.copy (words cap dst) fun i => (out cap 193 (by decide)).pin
-    ⟨offset+i.val,by have := i.isLt; omega⟩
-
 private def steps (xs : List (Body n)) := xs.foldr Body.seq .skip
-private def valid (cap : Nat) (offset : Fin 193) : Body (size cap) :=
-  .branch ((out cap 193 (by decide)).pin offset) .skip .reject
+
+structure Write (width : Nat) where
+  row : Row
+  offset : Nat
+  fits : offset+32≤width
+
+private def setBits (cap : Nat) (wOK : w≤193) (dst : Write w) : Body (size cap) :=
+  DirectoryFile.copy (words cap dst.row) fun i => (out cap w wOK).pin
+    ⟨dst.offset+i.val,by have := i.isLt; have := dst.fits; omega⟩
+
+private def writes (cap : Nat) (wOK : w≤193) (ds : List (Write w)) := steps (ds.map (setBits cap wOK))
+
+private def commit (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordProgram e).size≤work)
+    (r s t : Row) (valid : Option (Fin w)) (ds : List (Write w)) : Body (size cap) :=
+  let write := writes cap wOK ds
+  .seq (word cap e wOK room r s t) (valid.elim write (fun i => .branch ((out cap w wOK).pin i) write .reject))
+
+private def descriptor (i : Fin 64) : List (Write 193) := [
+  ⟨bankRow i 0,96,by decide⟩,⟨bankRow i 1,64,by decide⟩,⟨bankRow i 2,32,by decide⟩,
+  ⟨bankRow i 3,0,by decide⟩,⟨arena,128,by decide⟩]
+
 private def bank (cap : Nat) (i : Fin 64) := steps [
   field cap code,field cap slots,
-  word cap placeBank (by decide) (by unfold work; omega) arena code slots, valid cap 192,
-  save cap (bankRow i 0) 96 (by decide),save cap (bankRow i 1) 64 (by decide),
-  save cap (bankRow i 2) 32 (by decide),save cap (bankRow i 3) 0 (by decide),save cap arena 128 (by decide)]
+  commit cap placeBank (by decide) (by unfold work; omega) arena code slots (some 192) (descriptor i)]
 
 private def nonzero (pins : List (Fin n)) : Body n := pins.foldr (fun i k => .branch i .skip k) .reject
 private def length (cap : Nat) (i : Fin 255) : Body (size cap) := .seq (field cap (routineRow i 1))
@@ -104,8 +117,8 @@ private def length (cap : Nat) (i : Fin 255) : Body (size cap) := .seq (field ca
 
 private def span_ (cap : Nat) (i : Fin 255) := steps [
   DirectoryFile.copy (words cap (routineRow i 0)) (words cap position).pin,
-  word cap DirectoryAdvance.expression (by decide) (by unfold work; omega) position (routineRow i 1) live,
-  valid cap 32,save cap position 0 (by decide)]
+  commit cap DirectoryAdvance.expression (by decide) (by unfold work; omega) position (routineRow i 1) live
+    (some 32) [⟨position,0,by decide⟩]]
 
 /-- Only one copy of each per-slot body is generated. The count
 comparison is a most-significant-bit-first branch over a 32-bit word. -/
@@ -126,8 +139,8 @@ def body (cap : Nat) : Body (size cap) :=
   table cap banks bankLimit (fun i => bank cap (i.castLE (Nat.min_le_right ..))), field cap routines,
   table cap routines routineLimit (fun i => length cap (i.castLE (Nat.min_le_right ..))),
   table cap routines routineLimit (fun i => span_ cap (i.castLE (Nat.min_le_right ..))),
-  word cap diff (by decide) (by unfold work; omega) live position live,save cap mainSize 0 (by decide),
-  word cap add (by decide) (by unfold work; omega) banks routines live,save cap charge 0 (by decide)]
+  commit cap diff (by decide) (by unfold work; omega) live position live none [⟨mainSize,0,by decide⟩],
+  commit cap add (by decide) (by unfold work; omega) banks routines live none [⟨charge,0,by decide⟩]]
 
 private theorem regSep (cap : Nat) (r t : Row) (h : r≠t) (i : Fin 32) :
     (words cap r).localPin ((words cap t).pin i) = none := by
@@ -289,5 +302,125 @@ def readOp (cap : Nat) (dst : Row) (notLimit : dst ≠ live) : DirectoryCode.Op 
     refine ⟨last,published,⟨⟨zeroEq.trans ok.1,?_⟩,stateEq⟩⟩
     rw [stateEq]
     simpa only [DirectoryFile.State.set,show live≠position by decide,Ne.symm notLimit,if_false] using ok.2
+
+private def argument (s : DirectoryFile.State cap rows) (a b c : Row) : BitVec 96 :=
+  s.word c ++ (s.word b ++ s.word a)
+
+private theorem argument_eq (cap : Nat) (f : Frame (size cap)) (a b c : Row) :
+    PinnedWord.value (pins cap a b c) ((args cap).get f) = argument (state cap f) a b c := by
+  have lane (r : Row) (i : Fin 32) : (args cap).get f ((register cap r).pin i) =
+      ((state cap f).word r).getLsbD i.val := by
+    change f ((args cap).pin ((register cap r).pin i)) = _
+    rw [wordPin]
+    exact (CandidateProbe.bits_at ((words cap r).get f) i).symm
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [show (PinnedWord.value (pins cap a b c) ((args cap).get f)).getLsbD i =
+    (args cap).get f (pins cap a b c ⟨i,hi⟩) from CandidateProbe.bits_at _ ⟨i,hi⟩]
+  unfold argument
+  rw [BitVec.getLsbD_append (x:=(state cap f).word c) (y:=((state cap f).word b ++ (state cap f).word a)),
+    BitVec.getLsbD_append (x:=(state cap f).word b) (y:=(state cap f).word a)]
+  change _ = if i<64 then (if i<32 then _ else _) else _
+  by_cases lo : i<32
+  · simp [pins,lo,show i<64 by omega,lane]
+  · by_cases mid : i<64 <;> simp [pins,lo,mid,lane]
+
+private theorem belowArgs (cap : Nat) (i : Fin (base cap)) {w : Nat} (bound : w≤193) :
+    (out cap w bound).localPin ((args cap).pin i) = none :=
+  outside _ _ (Or.inr (by unfold DirectoryRead.size; omega)) i
+
+private theorem word_eq (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordProgram e).size≤work)
+    (r s t : Row) (f : Frame (size cap)) :
+    ∃ g, run (word cap e wOK room r s t) f = some g ∧
+      CandidateProbe.bits ((out cap w wOK).get g) = e.eval (.leaf ⟨argument (state cap f) r s t⟩) ∧
+      state cap g=state cap f ∧ g (zeroPin cap)=f (zeroPin cap) := by
+  have sep (i : Fin (base cap)) : (scratch cap _ room).localPin ((args cap).pin i) = none :=
+    outside _ _ (Or.inr (by unfold DirectoryRead.size; omega)) i
+  have apart (i : Fin (Circuit.wordProgram e).size) : (out cap w wOK).localPin ((scratch cap _ room).pin i) = none :=
+    outside _ _ (Or.inr (by omega)) i
+  obtain ⟨g,ran,value,keep⟩ := PinnedWord.body_eq (pins cap r s t) e _ _ _ f sep apart
+  rw [argument_eq] at value
+  have same (i : Fin (base cap)) : g ((args cap).pin i)=f ((args cap).pin i) :=
+    keep _ (belowArgs cap i wOK) (sep i)
+  refine ⟨g,ran,value,DirectoryFile.view_same (file cap) f g ?_ ?_,same (zero cap)⟩
+  · intro i
+    change g ((bytes cap).pin i)=f ((bytes cap).pin i)
+    simpa only [dataPin] using same ((data cap).pin i)
+  · intro r i
+    change g ((words cap r).pin i)=f ((words cap r).pin i)
+    simpa only [wordPin] using same ((register cap r).pin i)
+
+def store (v : BitVec w) (s : DirectoryFile.State cap rows) (dst : Write w) :=
+  s.set dst.row (v.extractLsb' dst.offset 32)
+
+private theorem publish_eq (cap : Nat) (wOK : w≤193) (ds : List (Write w)) (f : Frame (size cap)) (v : BitVec w)
+    (holds : CandidateProbe.bits ((out cap w wOK).get f) = v) :
+    ∃ g, run (writes cap wOK ds) f=some g ∧ state cap g=ds.foldl (store v) (state cap f) ∧
+      g (zeroPin cap)=f (zeroPin cap) := by
+  induction ds generalizing f with
+  | nil => exact ⟨f,rfl,rfl,rfl⟩
+  | cons d ds ih =>
+    let source := fun (i : Fin 32) => (out cap w wOK).pin ⟨d.offset+i.val,by have := i.isLt; have := d.fits; omega⟩
+    let next := (words cap d.row).put f (fun j => f (source j))
+    have apart (i : Fin w) : (words cap d.row).localPin ((out cap w wOK).pin i) = none :=
+      outside _ _ (Or.inl (by have := d.row.isLt; unfold DirectoryRead.size base memory; omega)) i
+    have eqOut : (out cap w wOK).get next = (out cap w wOK).get f := by
+      funext i; simp [next,Layout.get,Layout.put,apart]
+    have raw (i : Fin 32) : f (source i) = v.getLsbD (d.offset+i.val) := by
+      rw [←holds]
+      exact (CandidateProbe.bits_at ((out cap w wOK).get f) ⟨d.offset+i.val,by have := d.fits; have := i.isLt; omega⟩).symm
+    have crop : CandidateProbe.bits (fun i => f (source i)) = v.extractLsb' d.offset 32 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      rw [CandidateProbe.bits_at _ ⟨i,hi⟩,raw,BitVec.getLsbD_extractLsb']
+      simp [hi]
+    have step : state cap next = store v (state cap f) d := by
+      have first := DirectoryFile.view_put (file cap) f d.row (fun i => f (source i))
+      rw [crop] at first
+      exact first
+    obtain ⟨g,ran,stateEq,zeroEq⟩ := ih next (eqOut ▸ holds)
+    refine ⟨g,?_,?_,?_⟩
+    · change (run (DirectoryFile.copy _ source) f).bind (run (writes cap wOK ds)) = some g
+      rw [DirectoryFile.copy_eq _ _ _ (fun i => apart _),Option.bind_some]; exact ran
+    · rw [stateEq,step,List.foldl_cons]
+    · exact zeroEq.trans (by simp [next,Layout.put,offZero])
+
+private theorem live_store (ds : List (Write w)) (safe : ∀ d ∈ ds, d.row≠live)
+    (v : BitVec w) (s : DirectoryFile.State cap rows) :
+    (ds.foldl (store v) s).word live = s.word live := by
+  induction ds generalizing s with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [List.foldl_cons,ih (fun k hk => safe k (List.mem_cons_of_mem _ hk))]
+    simp [store,DirectoryFile.State.set,Ne.symm (safe d List.mem_cons_self)]
+
+def commitOp (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordProgram e).size≤work)
+    (r s t : Row) (flag : Option (Fin w)) (ds : List (Write w)) (safe : ∀ d ∈ ds, d.row≠live) :
+    DirectoryCode.Op (ready cap) (state cap) where
+  body := commit cap e wOK room r s t flag ds
+  effect st :=
+    let v := e.eval (.leaf ⟨argument st r s t⟩)
+    if flag.all (fun i => v.getLsbD i.val) then some (ds.foldl (store v) st) else none
+  correct f ok := by
+    let v := e.eval (.leaf ⟨argument (state cap f) r s t⟩)
+    obtain ⟨mid,ran,value,ctx,z⟩ := word_eq cap e wOK room r s t f
+    have observe := publish_eq cap wOK ds mid v value
+    obtain ⟨last,finish,record,zero⟩ := observe
+    rw [ctx] at record
+    have canRun : ready cap last := ⟨zero.trans (z.trans ok.1),by rw [record,live_store ds safe]; exact ok.2⟩
+    rw [commit,run,ran,Option.bind_some]
+    cases flag with
+    | none =>
+      change Option.Rel _ (run (writes cap wOK ds) mid) (some (ds.foldl (store v) (state cap f)))
+      rw [finish]; exact .some ⟨canRun,record⟩
+    | some i =>
+      have bit : mid ((out cap w wOK).pin i) = v.getLsbD i.val := by
+        change _ = (e.eval _).getLsbD i.val
+        rw [←value]; exact (CandidateProbe.bits_at ((out cap w wOK).get mid) i).symm
+      change Option.Rel _ (run (.branch _ _ _) mid) (if v.getLsbD i.val then some _ else none)
+      rw [run,bit]
+      cases v.getLsbD i.val with
+      | false => exact .none
+      | true => rw [if_pos rfl,finish]; exact .some ⟨canRun,record⟩
 
 end RegScript.NanoBase.DirectoryMachine
