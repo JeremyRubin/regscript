@@ -34,7 +34,7 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
   have ops (host : ReleaseMachine.Host) : sourceOrdinary host = ordinary host := by
     funext ords offset h
     exact sourceOrdinary_eq host ords offset h
-  unfold translated run runUsing
+  unfold translated run runUsing runWithEffects
   rw [ReleaseDirectory.native_admit_eq]
   unfold ReleaseDirectory.admit
   cases p : ReleaseDirectory.parse program with
