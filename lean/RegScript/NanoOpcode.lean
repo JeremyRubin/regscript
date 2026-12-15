@@ -44,16 +44,16 @@ theorem truth_eq : truth = scriptTruthy := by
 
 open ReleaseWords
 
-private def operand (e : Effects σ) : Step σ (UInt8 × Bytes) := do
+def operand (e : Effects σ) : Step σ (UInt8 × Bytes) := do
   let sel ← e.codeByte
   return (sel,← e.source sel)
 
-private def publish (e : Effects σ) (dst high : Nat) (result : Option (Bytes × Option Bytes)) : Step σ Unit := do
+def publish (e : Effects σ) (dst high : Nat) (result : Option (Bytes × Option Bytes)) : Step σ Unit := do
   let (low,upper) ← liftM result
   if let some v := upper then e.write high v
   e.write dst low
 
-private def stage (e : Effects σ) (op : UInt8) (dst high : Nat) : Step σ Unit := do
+def stage (e : Effects σ) (op : UInt8) (dst high : Nat) : Step σ Unit := do
   let (sx,x) ← operand e
   let (sy,y) ← operand e
   publish e dst high (ValueALU.operate op sx sy x y)
