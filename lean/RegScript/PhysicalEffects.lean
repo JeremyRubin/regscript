@@ -1,0 +1,197 @@
+import RegScript.BankSimulation
+import RegScript.BankBorrowWrite
+import RegScript.NativeBudget
+import RegScript.EffectSimulation
+import RegScript.CSourceReleaseEffects
+
+namespace RegScript.CSource.Physical
+open VM ReleaseWords EffectSimulation DeclaredBanks
+
+/-- Only the arena, descriptors and checked meter are retained for bank
+storage. Materializing the bank lists is a proof observation. -/
+structure Machine where
+  table : Table
+  valid : table.valid
+  balance : Charge.Balance
+  registers : Register → Bytes
+  stream : Bytes
+  code : Bytes
+  dispatched : Nat
+  hashCalls : Nat
+  hashBlocks : Nat
+  cache : Sighash.Cache
+  curve : Domain
+
+def view (m : Machine) : ReleaseMachine.State where
+  banks := m.table.view
+  remaining := m.balance.work.remaining.toNat
+  registers := m.registers
+  stream := m.stream
+  code := m.code
+  dispatched := m.dispatched
+  hashCalls := m.hashCalls
+  hashBlocks := m.hashBlocks
+  cache := m.cache
+  curve := m.curve
+
+/-- A certified instruction contains the executable physical step and
+its equation against a concrete logical instruction. -/
+structure Action (spec : ReleaseMachine.Op α) where
+  run : Step Machine α
+  correct : Refines view run spec
+
+def pureAction (x : α) : Action (pure x) := ⟨pure x,ret view x⟩
+def failAction : Action (failure : ReleaseMachine.Op α) := ⟨failure,fail view⟩
+def guardAction (p : Prop) [Decidable p] : Action (guard p : ReleaseMachine.Op Unit) :=
+  ⟨guard p, require view p⟩
+def liftAction (o : Option α) : Action (liftM o) := ⟨liftM o,lifted view o⟩
+def bindAction {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op β} (a : Action f)
+    (b : ∀ x, Action (g x)) : Action (f >>= g) :=
+  ⟨a.run >>= (fun x => (b x).run),bindStep view a.correct fun x => (b x).correct⟩
+
+def debit (n : Nat) : Action (ReleaseMachine.debit n) where
+  run m := (m.balance.pay n).map (fun b => ((),{m with balance := b}))
+  correct := by
+    intro m
+    have receipt := m.balance.observed n
+    by_cases ok : n ≤ m.balance.work.remaining.toNat
+    · cases p : m.balance.pay n with
+      | none => simp [p,ok] at receipt
+      | some b =>
+        simp [p,ok] at receipt
+        simp [p,view,ReleaseMachine.debit,ok,receipt]
+    · have missing : m.balance.pay n = none := by
+        cases p : m.balance.pay n with
+        | none => rfl
+        | some b => simp [p,ok] at receipt
+      simp [missing,view,ReleaseMachine.debit,ok]
+
+def codeByte : Action ReleaseMachine.codeByte where
+  run m := (ReleaseReaders.byte m.code).map fun (v,tail) => (v,{m with code := tail})
+  correct := by
+    intro m
+    cases h : m.code <;> simp [ReleaseReaders.byte_eq, ReleaseMachine.codeByte, view, h]
+
+def takeCode (n : Nat) : Action (ReleaseMachine.takeCode n) where
+  run m := (ReleaseReaders.payload n m.code).map fun (v,tail) => (v,{m with code := tail})
+  correct := by
+    intro m
+    simp only [ReleaseReaders.payload_eq,view,ReleaseMachine.takeCode]
+    cases Wire.span n m.code <;> rfl
+
+def takeStream (n : Nat) : Action (ReleaseMachine.takeStream n) where
+  run m := (ReleaseReaders.payload n m.stream).map fun (v,tail) => (v,{m with stream := tail})
+  correct := by
+    intro m
+    simp only [ReleaseReaders.payload_eq,view,ReleaseMachine.takeStream]
+    cases Wire.span n m.stream <;> rfl
+
+def compactCode : Action ReleaseMachine.compactCode where
+  run m := (ReleaseReaders.compact m.code).map fun (v,tail) => (v.toUInt64,{m with code := tail})
+  correct := by
+    intro m
+    simp only [ReleaseReaders.compact_eq,view,ReleaseMachine.compactCode]
+    cases readCompact m.code <;> rfl
+
+def compactStream : Action ReleaseMachine.compactStream where
+  run m := (ReleaseReaders.compact m.stream).map fun (v,tail) => (v.toUInt64,{m with stream := tail})
+  correct := by
+    intro m
+    simp only [ReleaseReaders.compact_eq,view,ReleaseMachine.compactStream]
+    cases readCompact m.stream <;> rfl
+
+private def update (m : Machine) (out : Option (α × Table))
+    (good : ∀ u t, out = some (u,t) → t.valid) : Option (α × Machine) :=
+  match out with
+  | some (u,t) => some (u,{m with table := t,valid := good u t rfl})
+  | none => none
+
+private theorem update_view (m : Machine) (out : Option (α × Table))
+    (good : ∀ u t, out = some (u,t) → t.valid) :
+    (update m out good).map (fun (u,z) => (u,view z)) =
+      DeclaredBanks.observe (view m) (install ⟨m.table,m.balance.work.remaining.toNat⟩ out) := by
+  cases out with
+  | none => rfl
+  | some pair => cases pair; rfl
+
+def push (id : Nat) (ow : Bool) (v : Bytes) : Action (ReleaseMachine.push id ow v) where
+  run m := update m (m.table.push id ow v) (fun _ _ h => table_push_valid _ _ _ _ m.valid h)
+  correct := by
+    intro m
+    rw [update_view]
+    exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
+
+def pop (id : Nat) (front : Bool) : Action (ReleaseMachine.pop id front) where
+  run m := update m (m.table.pop id front) (fun _ _ h => table_pop_valid _ _ _ m.valid h)
+  correct := by
+    intro m
+    rw [update_view]
+    exact pop_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id front m.valid
+
+def peek (id age : Nat) : Action (ReleaseMachine.peek id age) where
+  run m := (m.table.peek id age).map (·,m)
+  correct := by
+    intro m
+    let q : Storage := ⟨m.table,m.balance.work.remaining.toNat⟩
+    have h := peek_sim q (view m) id age m.valid
+    change _ = ReleaseMachine.peek id age (q.view (view m))
+    rw [←h]
+    cases found : m.table.peek id age <;> simp [Storage.peek,q,observe,found,Storage.view,view]
+
+def readBank (id age : Nat) : Action (ReleaseMachine.readBank id age) :=
+  bindAction (peek id age) fun v => bindAction (debit (units v.length)) fun _ => pureAction v
+
+def count (id : Nat) : Action (do let b ← ReleaseMachine.bank id; pure b.values.length) where
+  run m := m.table.banks[id]?.map (fun d => (d.count,m))
+  correct := by
+    intro m
+    cases found : m.table.banks[id]? <;>
+      simp [ReleaseMachine.bank,Table.view,view,Descriptor.view,Descriptor.ring,Descriptor.resident,
+        Resident.view,found,StateT.bind,bind,pure] <;> rfl
+
+def source (ord : Option Nat) (sel : UInt8) : Action (ReleaseMachine.source ord sel) := by
+  rw [←MemoryServices.source_eq]
+  unfold MemoryServices.source
+  cases tag : MemoryServices.decode sel with
+  | reg r => exact ⟨fun m => some (m.registers r,m), fun _ => rfl⟩
+  | bytes bs => exact pureAction bs
+  | ordinal => exact bindAction (liftAction ord) (fun v => pureAction [v.toUInt8])
+  | invalid => exact failAction
+  | bank id mode =>
+    dsimp only
+    split
+    · exact readBank id mode
+    · apply bindAction (liftAction ord)
+      intro i
+      -- Only the count is read; the physical step needs no list of live values.
+      refine ⟨do let n ← (count id).run
+                 guard (i < n)
+                 (readBank id (if mode = MemoryServices.layout.val.newest then i else n-1-i)).run, ?_⟩
+      have related := bindStep view (count id).correct fun n =>
+        bindStep view (require view (i < n)) fun _ =>
+          (readBank id (if mode = MemoryServices.layout.val.newest then i else n-1-i)).correct
+      simpa only [bind_assoc,pure_bind,MemoryServices.read_eq] using related
+
+def write (dst : Nat) (v : Bytes) : Action (ReleaseMachine.write dst v) := by
+  unfold ReleaseMachine.write
+  split
+  · exact push 0 false v
+  · apply bindAction (guardAction _)
+    intro _
+    exact ⟨fun m => some ((),{m with registers := fun r => if r.val = dst then v else m.registers r}),
+      fun _ => rfl⟩
+
+def words (ord : Option Nat) : ReleaseWords.Effects Machine where
+  codeByte := codeByte.run
+  takeStream n := (takeStream n).run
+  compactStream := compactStream.run
+  source sel := (source ord sel).run
+  debit n := (debit n).run
+  write d v := (write d v).run
+
+theorem words_sim (ord : Option Nat) :
+    EffectSimulation.Words view (words ord) (ReleaseMachine.effects ord) :=
+  ⟨codeByte.correct,fun n => (takeStream n).correct,compactStream.correct,
+    fun sel => (source ord sel).correct,fun n => (debit n).correct,fun d v => (write d v).correct⟩
+
+end RegScript.CSource.Physical

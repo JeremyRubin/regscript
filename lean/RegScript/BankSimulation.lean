@@ -17,7 +17,7 @@ def Storage.view (q : Storage) (s : ReleaseMachine.State) : ReleaseMachine.State
 def observe (s : ReleaseMachine.State) (out : Option (α × Storage)) :=
   out.map fun (v,q) => (v,q.view s)
 
-private def install (q : Storage) (out : Option (α × Table)) : Option (α × Storage) :=
+def install (q : Storage) (out : Option (α × Table)) : Option (α × Storage) :=
   out.map fun (v,table) => (v,{q with table})
 
 private theorem observe_install (q : Storage) (s : ReleaseMachine.State) (out : Option (α × Table)) :
