@@ -94,20 +94,23 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
       rfl
     · simp [guard,bind,fits,failure,DeclaredBody.Def.ofChecked]
 
-noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
-    (d : Directory) (s : σ) : Option σ := do
-  let step := ReleaseExecHeader.step e call d false [] d.main
+noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
+    (step : ExecRange.Transition σ) : Option σ := do
   let total := fun c => (step c).getD (.invalid,c)
   let (tag,t) ← result (Driver.CallsWalk (ScanEngine.start d.main scratch) total s)
   guard (tag = .complete)
   return t.payload
+
+noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
+    (d : Directory) (s : σ) : Option σ :=
+  mainUsing scratch d s (ReleaseExecHeader.step e call d false [] d.main)
 
 theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) (size : d.main.length ≤ 4000000)
     (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
     main scratch e call d s = ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
   obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s (fun c => (.invalid,c)) size scanned
-  dsimp only [main]
+  dsimp only [main,mainUsing]
   rw [result_eq trace (fun _ other => main_unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
   | none => rw [ans] at obs; simp [obs,guard,failure]
