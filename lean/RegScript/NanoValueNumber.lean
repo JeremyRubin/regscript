@@ -39,7 +39,7 @@ private theorem contains_eq (v : Row) (i : Nat) (a : BVExpr.Assignment) :
 
 /-- Outside the live span the multiplier is one and the digit is zero.
 The prior word enters each stage exactly once, regardless of length. -/
-private def readPrefix (v : Row) : Nat → BVExpr 64
+def readPrefix (v : Row) : Nat → BVExpr 64
   | 0 => .const 0
   | i+1 =>
     let take := contains v i
@@ -47,7 +47,7 @@ private def readPrefix (v : Row) : Nat → BVExpr 64
     let x := HeaderFacts.select take (atByte v i) (.const 0)
     .bin (.bin (readPrefix v i) .mul factor) .add (.extract 0 64 x)
 
-private theorem prefix_eq (v : Row) (a : BVExpr.Assignment) (i : Nat) :
+theorem prefix_eq (v : Row) (a : BVExpr.Assignment) (i : Nat) :
     ((readPrefix v i).eval a) = BitVec.ofNat 64 (VM.unsigned ((read (v.eval a)).take i)) := by
   induction i with
   | zero => simp [readPrefix,VM.unsigned]

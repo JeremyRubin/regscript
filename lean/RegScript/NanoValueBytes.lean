@@ -93,7 +93,7 @@ private theorem shift_eq (x : Row) (a : BVExpr.Assignment) (fit : (read (x.eval 
   rw [Nat.or_zero]
   omega
 
-private theorem byte_slice (v : Row) (n : BVExpr 10) (data : BVExpr 4160) (a : BVExpr.Assignment) (i : Nat)
+theorem byte_slice (v : Row) (n : BVExpr 10) (data : BVExpr 4160) (a : BVExpr.Assignment) (i : Nat)
     (h : v=make n data) :
     byte a (atByte v i) = UInt8.ofBitVec ((data.eval a).extractLsb' (8*i) 8) := by
   subst v
