@@ -1,6 +1,6 @@
 import RegScript.NanoFourHWordFrame
 import RegScript.NanoMachine
-import RegScript.LZ4Block
+import RegScript.FourH
 
 namespace RegScript.NanoBase.Auth.History
 open Compile BankProgram WordFrame
@@ -32,6 +32,36 @@ private structure Holds (c d : Nat) (xs : Bytes) (f : Store c) : Prop where
   live (j : Fin xs.length) :
     view f (slot ⟨xs.length-1-j.val, by have := j.isLt; omega⟩) = word xs[j.val].toNat
 
+private theorem append_valid (c d : Nat) (xs : Bytes) (f : Store c) (valid : Holds c d xs f)
+    (byte : UInt8) (room : xs.length < c) (bound : c < 2^64) :
+    Holds c d (byte::xs) (writeRow (writeRow f (slot ⟨xs.length,room⟩) (word byte.toNat)) (inp c) (word (xs.length+1))) := by
+  let pos : Fin c := ⟨xs.length,room⟩
+  let mid := writeRow f (slot pos) (word byte.toNat)
+  let g := writeRow mid (inp c) (word (xs.length+1))
+  change Holds c d (byte::xs) g
+  have noInput : ∀ k : Fin c, slot k ≠ inp c := fun k => reserved k _ (by change 0 < 3; decide)
+  have noAge : age c ≠ slot pos := Ne.symm (reserved pos _ (by change 2 < 3; decide))
+  have ageInp : age c ≠ inp c := by intro h; have := congrArg Fin.val h; simp [inp,age] at this
+  refine ⟨by simp; omega, ?_, ?_, ?_⟩
+  · simp [g, read_write, number_word _ (show xs.length+1 < 2^64 by omega)]
+  · simp [g, mid, read_write, ageInp, noAge, valid.offset]
+  · intro j
+    obtain ⟨j,hj⟩ := j
+    cases j with
+    | zero =>
+      have physical : (⟨(byte::xs).length-1-0,by simp; exact room⟩ : Fin c) = pos := by
+        apply Fin.ext; simp [pos]
+      simp only [physical, g, read_write, if_neg (noInput _), mid, ↓reduceIte, List.getElem_cons_zero]
+    | succ j =>
+      have idxBound : j < xs.length := by simp at hj; omega
+      let loc : Fin c := ⟨xs.length-1-j,by omega⟩
+      have physical : (⟨(byte::xs).length-1-(j+1),by simp; omega⟩ : Fin c) = loc := by
+        apply Fin.ext; simp [loc]; omega
+      have distinct : slot loc ≠ slot pos := by
+        intro eq; have := congrArg Fin.val ((different loc pos).mp eq); simp [loc,pos] at this; omega
+      simp only [physical, g, read_write, if_neg (noInput _), mid, if_neg distinct, List.getElem_cons_succ]
+      exact valid.live ⟨j,idxBound⟩
+
 private theorem step_eq (c d : Nat) (xs : Bytes) (f : Store c) (valid : Holds c d xs f)
     (room : xs.length < c) (bound : c < 2^64) :
     match xs[d-1]? with
@@ -47,33 +77,12 @@ private theorem step_eq (c d : Nat) (xs : Bytes) (f : Store c) (valid : Holds c 
     let g := writeRow mid (inp c) (word (xs.length+1))
     refine ⟨g, ?_, ?_⟩
     · simp [inside, lower_correct, copy_eq, putNat, g, mid, src, pos, a]
-    · have noInput : ∀ k : Fin c, slot k ≠ inp c := fun k => reserved k _ (by change 0 < 3; decide)
-      have noAge : age c ≠ slot pos := Ne.symm (reserved pos _ (by change 2 < 3; decide))
-      have ageInp : age c ≠ inp c := by intro h; have := congrArg Fin.val h; simp [inp,age] at this
-      refine ⟨by simp; omega, ?_, ?_, ?_⟩
-      · simp [g, read_write, number_word _ (show xs.length+1 < 2^64 by omega)]
-      · simp [g, mid, read_write, ageInp, noAge, valid.offset]
-      · intro j
-        obtain ⟨j,hj⟩ := j
-        cases j with
-        | zero =>
-          have physical : (⟨(xs[d-1]::xs).length-1-0,by simp; exact room⟩ : Fin c) = pos := by
-            apply Fin.ext; simp [pos]
-          simp only [physical, g, read_write, if_neg (noInput _), mid, ↓reduceIte, List.getElem_cons_zero]
-          exact valid.live a
-        | succ j =>
-          have idxBound : j < xs.length := by simp at hj; omega
-          let loc : Fin c := ⟨xs.length-1-j,by omega⟩
-          have physical : (⟨(xs[d-1]::xs).length-1-(j+1),by simp; omega⟩ : Fin c) = loc := by
-            apply Fin.ext; simp [loc]; omega
-          have distinct : slot loc ≠ slot pos := by
-            intro eq; have := congrArg Fin.val ((different loc pos).mp eq); simp [loc,pos] at this; omega
-          simp only [physical, g, read_write, if_neg (noInput _), mid, if_neg distinct, List.getElem_cons_succ]
-          exact valid.live ⟨j,idxBound⟩
+    · have srcWord : view f (slot src) = word (xs[d-1].toNat) := valid.live a
+      simpa only [g,mid,srcWord] using append_valid c d xs f valid xs[d-1] room bound
   · rw [List.getElem?_eq_none (Nat.le_of_not_gt inside)]
     simp [inside]
 
-private def observe (c : Nat) (f : Store c) : Bytes :=
+def observe (c : Nat) (f : Store c) : Bytes :=
   let used := min (number (view f (inp c))) c
   List.ofFn fun i : Fin used =>
     (number (view f (slot ⟨used-1-i.val,by have := i.isLt; dsimp [used] at *; omega⟩))).toUInt8
@@ -135,5 +144,80 @@ theorem scalarCopy_eq (c d n : Nat) (xs : Bytes) (room : xs.length+n ≤ c)
   change (run (body c) f).map (observe c) = _
   rw [body, selectRows_eq, address_eq, size, if_pos (by omega)]
   exact repeat_eq n f xs valid room bound
+
+/-- The current distance scratch is private to the next match. Live
+history records retain their chronological byte positions. -/
+def Live (c : Nat) (xs : Bytes) (f : Store c) : Prop := ∃ d, Holds c d xs f
+
+theorem empty (c : Nat) : Live c [] (fun _ => false) := by
+  refine ⟨1, by simp, ?_, ?_, fun j => Fin.elim0 j⟩
+  all_goals
+    have zero (r : Fin (rows c)) : view (fun _ : Fin (rows c*64) => false) r = word 0 := by funext i; simp [view,word]
+    rw [zero,number_word _ (by decide)] <;> rfl
+
+theorem Live.position (h : Live c xs f) : number (view f (inp c)) = xs.length := by
+  obtain ⟨_,ok⟩ := h; exact ok.position
+
+theorem Live.room (h : Live c xs f) : xs.length ≤ c := by
+  obtain ⟨_,ok⟩ := h; exact ok.room
+
+theorem observed (xs : Bytes) (f : Store c) (live : Live c xs f) : observe c f = xs := by
+  obtain ⟨d,ok⟩ := live
+  exact observe_eq c d xs f ok
+
+private theorem repeat_live (k : Nat) (f : Store c) (xs : Bytes) (valid : Holds c d xs f)
+    (room : xs.length+k ≤ c) (bound : c < 2^64) :
+    Option.Rel (fun s ys => Holds c d ys s) (run (.repeatN k (step c)) f) (LZ4Block.copyMatch d k xs) := by
+  induction k generalizing xs f with
+  | zero => exact .some valid
+  | succ k ih =>
+    have one := step_eq c d xs f valid (by omega) bound
+    simp only [run,foldM_uniform_succ,LZ4Block.copyMatch]
+    cases got : xs[d-1]? with
+    | none => simp [got] at one; simp [one]
+    | some b =>
+      simp only [got] at one
+      obtain ⟨g,ok,good⟩ := one
+      simpa [ok,run] using ih g (b::xs) good (by simp; omega)
+
+def emit (c pos : Nat) : FourH.Token Nat → Body (rows c * 64)
+  | .literal b =>
+    if ok : pos < c then .seq (lower (.set (slot ⟨pos,ok⟩) (.literal (BitVec.ofNat _ b.toNat))))
+      (lower (.set (inp _) (.literal (BitVec.ofNat _ (pos+1)))))
+    else .reject
+  | .copy len d =>
+    if 3 ≤ len ∧ len ≤ 65538 ∧ 0 < d ∧ d ≤ pos ∧ pos+len ≤ c then
+      .seq (lower (.set (age _) (.literal (BitVec.ofNat _ (d-1))))) (.repeatN len (step c))
+    else .reject
+
+theorem emit_eq (c : Nat) (xs : Bytes) (f : Store c) (live : Live c xs f) (bound : c < 2^64) (t : FourH.Token Nat) :
+    Option.Rel (fun a b => Live c b a) (run (emit c xs.length t) f) (FourH.emit c xs t) := by
+  obtain ⟨old,valid⟩ := live
+  cases t with
+  | literal b =>
+    by_cases room : xs.length < c
+    · simp only [emit,dif_pos room,run,lower_correct,putNat,Option.bind_some,FourH.emit,if_pos room]
+      exact .some ⟨old,append_valid c old xs f valid b room bound⟩
+    · simp [emit,FourH.emit,room,run]
+  | copy n d =>
+    by_cases h : 3 ≤ n ∧ n ≤ 65538 ∧ 0 < d ∧ d ≤ xs.length ∧ xs.length+n ≤ c
+    · simp only [emit,FourH.emit,if_pos h,run,lower_correct,putNat,Option.bind_some]
+      let after := writeRow f (age c) (word (d-1))
+      have holds : Holds c d xs after := by
+        have diff : inp c ≠ age c := by intro e; have := congrArg Fin.val e; simp [inp,age] at this
+        refine ⟨valid.room,by simp [after,read_write,diff,valid.position],?_,?_⟩
+        · simp [after,read_write,number_word _ (show d-1 < 2^64 by omega)]
+        · intro j
+          have away : ∀ k : Fin c, slot k ≠ age c := fun k => reserved k _ (by change 2 < 3; decide)
+          simpa only [after,read_write,if_neg (away _)] using valid.live j
+      have rel := repeat_live n after xs holds h.2.2.2.2 bound
+      cases r : run (.repeatN n (step c)) after <;> cases e : LZ4Block.copyMatch d n xs <;> simp only [r,e] at rel
+      · change Option.Rel _ (run (.repeatN n (step c)) after) none; rw [r]; exact .none
+      · cases rel
+      · cases rel
+      · change Option.Rel _ (run (.repeatN n (step c)) after) _; rw [r]
+        have held := Option.rel_some_some.mp rel
+        exact .some ⟨d,held⟩
+    · simp [emit,FourH.emit,h,run]
 
 end RegScript.NanoBase.Auth.History
