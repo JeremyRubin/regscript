@@ -22,10 +22,10 @@ theorem offset_eq (p : BytePins n) (f : Frame n) (bs : List UInt8) (enc : Encode
   rw [List.getElem_drop]
   exact enc (off+i) (by simp at hi; omega) b
 
-private def fixed (len bytes : Nat) (k : Shape → Body n) :=
+def fixed (len bytes : Nat) (k : Shape → Body n) :=
   if bytes≤len then k (.atom (1+bytes)) else .reject
 
-private theorem fixed_eq (bs : List UInt8) (bytes : Nat) (k : Shape → Body n) (f : Frame n) :
+theorem fixed_eq (bs : List UInt8) (bytes : Nat) (k : Shape → Body n) (f : Frame n) :
     run (fixed bs.length bytes k) f = (Wire.fixed bytes bs).bind (fun w => run (k (observe w)) f) := by
   rw [Wire.CPolicyFrame.fixed_prefix]
   by_cases ok : bytes≤bs.length
