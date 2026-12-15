@@ -184,6 +184,33 @@ private theorem retained (p : ArithmeticFrame.Inputs n cells) (s : Frame n) (v)
   | none => simp [x] at h
   | some pair => rw [x] at h; exact congrArg Prod.fst (Option.some.inj h)
 
+/-- A mounted arithmetic instruction may start with arbitrary scratch and
+padding. The proof only reads the represented store and the meter. -/
+theorem observed (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State) (f : Frame (Size bs cs enter))
+    (stored : StoreHolds (StoreFrame.store bs cs) (ArithmeticFrame.state.get (caller.get f)) st)
+    (old : initialCounters (StoreFrame.counterResult bs cs) (caller.get f)=ExecMeter.ofState st)
+    (bounded : st.remaining<2^32) :
+    (run (window bs cs short enter) f).map (observe enter bs cs (by omega) st) =
+      (run (ArithmeticFrame.body extent extent (args bs cs short)) (caller.get f)).bind (model enter bs cs st) := by
+  let p := args bs cs short
+  let s := ArithmeticFrame.state.get (caller.get f)
+  have captured := captures bs cs short (caller.get f)
+  unfold window
+  rw [MeteredArithmetic.run_eq,map_three]
+  change (run (ArithmeticFrame.body extent extent p) (caller.get f)).bind
+    (fun u => finish enter bs cs (by omega) st (caller.put f u)) = _
+  cases h : run (ArithmeticFrame.body extent extent p) (caller.get f) with
+  | none => rfl
+  | some u =>
+    have found : some (ArithmeticFrame.observe u)=ArithmeticFrame.result p s := by
+      change (run (ArithmeticFrame.body extent extent p) (caller.get f)).map ArithmeticFrame.observe = _ at captured
+      rw [h,Option.map_some] at captured;exact captured
+    have same : ArithmeticFrame.state.get u=s := retained p s _ found
+    have meterEq : initialCounters (StoreFrame.counterResult bs cs) u = ExecMeter.ofState st := by
+      unfold initialCounters;rw [same];exact old
+    simpa only [Option.bind_some,Layout.get_put] using
+      finish_eq enter bs cs (by omega) st (caller.put f u) (by rwa [Layout.get_put,same]) (by rwa [Layout.get_put]) bounded
+
 /-- Observe the register, bank and counter effects of a single physical
 instruction. The control walker supplies the consumed code suffix. -/
 def execute (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
@@ -196,32 +223,11 @@ theorem execute_eq (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
     execute bs cs short enter st a ord tail =
       (run (ArithmeticFrame.body extent extent (args bs cs short)) (initial bs cs st a ord)).bind
         (model enter bs cs {st with code:=tail}) := by
-  let s := grid bs cs st a ord
   let t := {st with code:=tail}
-  let f := start (enter:=enter) bs cs st a ord
-  let p := args bs cs short
-  let stack : 0<bs := by omega
-  have pre : caller.get f = initial bs cs st a ord := Layout.get_put ..
-  have stores : StoreHolds (StoreFrame.store bs cs) s st := StoreFrame.holds _ _ _ _ _ fit
-  have same := preservedStore stores t rfl rfl
-  have read := read_eq bs cs short st a ord
-  unfold execute window
-  rw [MeteredArithmetic.run_eq,map_three]
-  change (run (ArithmeticFrame.body extent extent p) (caller.get f)).bind
-    (fun u => finish enter bs cs stack t (caller.put f u)) = _
-  rw [pre]
-  cases h : run (ArithmeticFrame.body extent extent p) (initial bs cs st a ord) with
-  | none => rfl
-  | some u =>
-    have found : some (ArithmeticFrame.observe u) = ArithmeticFrame.result p s := by
-      change (run (ArithmeticFrame.body extent extent p) (initial bs cs st a ord)).map ArithmeticFrame.observe = _ at read
-      simpa only [h,Option.map_some] using read
-    have original : ArithmeticFrame.state.get u = s := retained p s _ found
-    have stored : StoreHolds (StoreFrame.store bs cs) (ArithmeticFrame.state.get u) t := original.symm ▸ same
-    have funded : initialCounters (StoreFrame.counterResult bs cs) u = ExecMeter.ofState t :=
-      old_eq bs cs st a ord u original
-    have observed := finish_eq enter bs cs stack t (caller.put f u) (by rwa [Layout.get_put])
-      (by rwa [Layout.get_put]) bound
-    simpa only [Option.bind_some,Layout.get_put] using observed
+  have live := preservedStore (StoreFrame.holds bs cs st a.bytes ord fit) t rfl rfl
+  have meter := old_eq bs cs st a ord (initial bs cs st a ord) (by rw [initial,Layout.get_put])
+  unfold execute start
+  rw [observed bs cs short enter t _ (by simp only [Layout.get_put,initial];exact live)
+    (by rw [Layout.get_put]; exact meter) bound,Layout.get_put]
 
 end RegScript.NanoBase.MeteredCall

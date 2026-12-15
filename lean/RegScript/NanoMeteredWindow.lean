@@ -36,22 +36,22 @@ private theorem ignored (st : State) (e : Bool) (x y w dst hi : Nat) :
 private theorem liftedNumber (a : Layout m n) (p : Fin 8 → Fin m) (f : Frame n) :
     number f (a.pin ∘ p) = number (a.get f) p := rfl
 
-private theorem after_alu (bs cs : Nat) (st : State) (a : Args) (ord : Option Nat) (f : Frame (FrameSize bs cs))
+private theorem after_alu (bs cs : Nat) (s : Frame (StoreFrame.size bs cs)) (a : Args) (f : Frame (FrameSize bs cs))
+    (bound : ∀ i : Fin 16,i.val<5 → number s (StoreFrame.instructionByte bs cs i)=(a.bytes i).toNat)
     (enter : Bool) (t : State) (x y : Transfer (StoreFrame.size bs cs)) (short : 8≤bs)
-    (result : ArithmeticFrame.observe f = ArithmeticFrame.outcome (args bs cs short) (grid bs cs st a ord) x y) :
+    (result : ArithmeticFrame.observe f = ArithmeticFrame.outcome (args bs cs short) s x y) :
     model enter bs cs t f = applyRows t enter a (ArithmeticFrame.observe f) := by
-  let s := grid bs cs st a ord
   let p := args bs cs short
   have raw : ArithmeticFrame.state.get f=s := congrArg Prod.fst result
-  have numberPin (i : Fin 16) : number f (atByte bs cs i) = (a.bytes i).toNat := by
-    rw [atByte,liftedNumber,raw]; exact number_eq bs cs st a ord i
+  have numberPin (i : Fin 16) (fit : i.val<5) : number f (atByte bs cs i) = (a.bytes i).toNat := by
+    rw [atByte,liftedNumber,raw]; exact bound i fit
   have observed : ValueALU.packet (bits (ArithmeticFrame.packet.get f)) =
       ValueALU.reference (octet s p.op) (octet s p.left.selector) (octet s p.right.selector)
         (rowValue s x.1) (rowValue s y.1) := congrArg (fun v => v.2.2.2) result
-  have opcode : octet s p.op = a.op := UInt8.toNat_inj.mp (number_eq bs cs st a ord 0)
+  have opcode : octet s p.op = a.op := UInt8.toNat_inj.mp (bound 0 (by decide))
   rw [opcode] at observed
   unfold model applyRows
-  simp only [ArithmeticFrame.observe,numberPin]
+  simp only [ArithmeticFrame.observe,numberPin 3 (by decide),numberPin 4 (by decide)]
   change (ArithmeticCharge.paid t enter _ _ _).bind
     (ArithmeticFrame.writeResults a.dst.toNat a.upper.toNat (ValueALU.packet (bits (ArithmeticFrame.packet.get f)))) = _
   cases rows : ValueALU.packet (bits (ArithmeticFrame.packet.get f)) with
@@ -69,17 +69,20 @@ private theorem gather (x : Option α) (obs : α → β) (k : α → Option γ) 
 attribute [local irreducible] ValueALU.circuit selected rowValue ValueALU.reference
 /-- Both reads, the optional dispatch and MUL tick, and both writes run
 on the same bounded machine and are observed only at the end. -/
-theorem evaluated (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
-    (a : Args) (ord : Option Nat) (tail : Bytes) (fit : StoreFrame.fits bs cs st) (bound : st.remaining < 2^32) :
-    execute bs cs short enter st a ord tail =
-      (ArithmeticFrame.result (args bs cs short) (grid bs cs st a ord)).bind
-        (applyRows {st with code:=tail} enter a) := by
-  rw [execute_eq _ _ _ _ _ _ _ _ fit bound]
+theorem represented (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
+    (f : Frame (Size bs cs enter)) (a : Args)
+    (stored : StoreHolds (StoreFrame.store bs cs) (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) st)
+    (old : MeteredArithmetic.initialCounters (StoreFrame.counterResult bs cs) (MeteredArithmetic.caller.get f)=ExecMeter.ofState st)
+    (encoded : ∀ i : Fin 16,i.val<5 → number (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) (StoreFrame.instructionByte bs cs i)=(a.bytes i).toNat)
+    (bound : st.remaining < 2^32) :
+    (run (window bs cs short enter) f).map (observe enter bs cs (by omega) st) =
+      (ArithmeticFrame.result (args bs cs short) (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f))).bind (applyRows st enter a) := by
+  rw [observed bs cs short enter st f stored old bound]
   let p := args bs cs short
-  let s := grid bs cs st a ord
-  let init := initial bs cs st a ord
+  let init := MeteredArithmetic.caller.get f
+  let s := ArithmeticFrame.state.get init
   let obs := ArithmeticFrame.observe (n:=StoreFrame.size bs cs) (nx:=extent) (ny:=extent)
-  have valid := read_eq bs cs short st a ord
+  have valid := captures bs cs short init
   change (run (ArithmeticFrame.body extent extent p) init).map obs = ArithmeticFrame.result p s at valid
   rw [←valid]
   apply gather
@@ -91,7 +94,26 @@ theorem evaluated (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
   | some pair =>
     rcases pair with ⟨x,y⟩
     rw [inputs] at valid
-    exact after_alu bs cs st a ord u enter _ x y short (Option.some.inj valid)
+    exact after_alu bs cs s a u encoded enter _ x y short (Option.some.inj valid)
+
+/-- Both reads, the optional dispatch and MUL tick, and both writes run
+on the same bounded machine and are observed only at the end. -/
+theorem evaluated (bs cs : Nat) (short : 8≤bs) (enter : Bool) (st : State)
+    (a : Args) (ord : Option Nat) (tail : Bytes) (fit : StoreFrame.fits bs cs st) (bound : st.remaining < 2^32) :
+    execute bs cs short enter st a ord tail =
+      (ArithmeticFrame.result (args bs cs short) (grid bs cs st a ord)).bind
+        (applyRows {st with code:=tail} enter a) := by
+  let t := {st with code:=tail}
+  have stored := preservedStore (StoreFrame.holds bs cs st a.bytes ord fit) t rfl rfl
+  have core : (ArithmeticFrame.state.get (MeteredArithmetic.caller.get (start (enter:=enter) bs cs st a ord)))=grid bs cs st a ord := by
+    simp only [start,initial,Layout.get_put]
+  have old : MeteredArithmetic.initialCounters (StoreFrame.counterResult bs cs) (MeteredArithmetic.caller.get (start (enter:=enter) bs cs st a ord))=ExecMeter.ofState t := by
+    unfold MeteredArithmetic.initialCounters
+    rw [core]
+    change ExecMeter.unpack (bits ((StoreFrame.counters bs cs).get (grid bs cs st a ord)))=_
+    rw [grid,StoreFrame.counters_eq,ExecMeter.unpack_encode];rfl
+  unfold execute
+  rw [represented bs cs short enter t _ a (by rw [core];exact stored) old (fun i _ => by rw [core];exact number_eq bs cs st a ord i) bound,core]
 
 private theorem chargePrefix (st : State) (tail : Bytes) (x y work : Nat) :
     ArithmeticCharge.paid {st with code:=tail} false x y work =
@@ -107,24 +129,27 @@ private theorem commute (x : Option α) (y : Option β) (k : α → β → Optio
 private theorem flatten (x : Option α) (k : α → Option β) (f : β → Option γ) :
     (x.bind k).bind f = x.bind (fun a => (k a).bind f) := by cases x <;> rfl
 
-/-- An already-dispatched instruction charges MUL's prefix exactly once,
-even if both destinations select the same register or stack. -/
-theorem stage_eq (bs cs : Nat) (short : 8≤bs) (st : State)
-    (a : Args) (ord : Option Nat) (tail : Bytes) (fit : StoreFrame.fits bs cs st)
-    (bound : st.remaining < 2^32) (ordinal_ : ∀ o∈ord, o<2^64) (code : st.code = a.sx::a.sy::tail) :
-    execute bs cs short false st a ord tail =
+/-- Complete an already-dispatched opcode on a live caller. The five
+instruction fields are the only metadata lanes constrained by admission. -/
+theorem liveStage (bs cs : Nat) (short : 8≤bs) (st : State) (f : Frame (Size bs cs false))
+    (a : Args) (ord : Option Nat) (tail : Bytes)
+    (stores : StoreHolds (StoreFrame.store bs cs) (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) st)
+    (old : MeteredArithmetic.initialCounters (StoreFrame.counterResult bs cs) (MeteredArithmetic.caller.get f)=ExecMeter.ofState st)
+    (encoded : ∀ i : Fin 16,i.val<5 → number (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) (StoreFrame.instructionByte bs cs i)=(a.bytes i).toNat)
+    (od : (if (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) (StoreFrame.ordinalPresent bs cs) then
+      some (number (ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)) (StoreFrame.ordinal bs cs)) else none)=ord)
+    (bound : st.remaining < 2^32) (code : st.code = a.sx::a.sy::tail) :
+    (run (window bs cs short false) f).map (observe false bs cs (by omega) {st with code:=tail}) =
       (debit (decide (a.op=32)).toNat st).bind (fun q => Opcode.stage (effects ord) a.op a.dst.toNat a.upper.toNat q.2) := by
-  rw [evaluated _ _ _ _ _ _ _ _ fit bound]
+  rw [represented bs cs short false {st with code:=tail} f a (preservedStore stores _ rfl rfl) old encoded bound]
   let p := args bs cs short
-  let s := grid bs cs st a ord
+  let s := ArithmeticFrame.state.get (MeteredArithmetic.caller.get f)
   let w := (decide (a.op=32)).toNat
-  have stores : StoreHolds (StoreFrame.store bs cs) s st := StoreFrame.holds _ _ _ _ _ fit
-  have od := StoreFrame.ordinal_eq bs cs st a.bytes ord ordinal_
   have left : Holds p.left s st ord := stores.reader _ short _ _ _ ord od
   have right : Holds p.right s st ord := stores.reader _ short _ _ _ ord od
-  have cx : number s p.left.selector = a.sx.toNat := number_eq bs cs st a ord 1
-  have cy : number s p.right.selector = a.sy.toNat := number_eq bs cs st a ord 2
-  have op : octet s p.op = a.op := UInt8.toNat_inj.mp (number_eq bs cs st a ord 0)
+  have cx : number s p.left.selector = a.sx.toNat := encoded 1 (by decide)
+  have cy : number s p.right.selector = a.sy.toNat := encoded 2 (by decide)
+  have op : octet s p.op = a.op := UInt8.toNat_inj.mp (encoded 0 (by decide))
   have sx : octet s p.left.selector = a.sx := UInt8.toNat_inj.mp cx
   have sy : octet s p.right.selector = a.sy := UInt8.toNat_inj.mp cy
   change (ArithmeticFrame.result p s).bind _ = (debit w st).bind _
@@ -152,5 +177,27 @@ theorem stage_eq (bs cs : Nat) (short : 8≤bs) (st : State)
     unfold ArithmeticFrame.inputs afterReads
     cases x : selected p.left s <;> cases y : selected p.right s <;> simp only [bind,Option.bind_some,Option.bind_none,pure]
     rfl
+
+
+/-- An already-dispatched instruction charges MUL's prefix exactly once,
+even if both destinations select the same register or stack. -/
+theorem stage_eq (bs cs : Nat) (short : 8≤bs) (st : State)
+    (a : Args) (ord : Option Nat) (tail : Bytes) (fit : StoreFrame.fits bs cs st)
+    (bound : st.remaining < 2^32) (ordinal_ : ∀ o∈ord, o<2^64) (code : st.code = a.sx::a.sy::tail) :
+    execute bs cs short false st a ord tail =
+      (debit (decide (a.op=32)).toNat st).bind (fun q => Opcode.stage (effects ord) a.op a.dst.toNat a.upper.toNat q.2) := by
+  let f := start (enter:=false) bs cs st a ord
+  have core : ArithmeticFrame.state.get (MeteredArithmetic.caller.get f) = grid bs cs st a ord := by
+    simp only [f,start,initial,Layout.get_put]
+  apply liveStage bs cs short st f a ord tail
+  · rw [core];exact StoreFrame.holds _ _ _ _ _ fit
+  · unfold MeteredArithmetic.initialCounters
+    rw [core]
+    change ExecMeter.unpack (bits ((StoreFrame.counters bs cs).get (grid bs cs st a ord)))=_
+    rw [grid,StoreFrame.counters_eq,ExecMeter.unpack_encode]
+  · intro i _;rw [core];exact number_eq bs cs st a ord i
+  · rw [core];exact StoreFrame.ordinal_eq bs cs st a.bytes ord ordinal_
+  · exact bound
+  · exact code
 
 end RegScript.NanoBase.MeteredCall

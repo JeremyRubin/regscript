@@ -81,10 +81,15 @@ private theorem octet_eq (bs cs : Nat) (st : State) (a : Args) (o : Option Nat) 
     octet (grid bs cs st a o) (StoreFrame.instructionByte bs cs i) = a.bytes i :=
   UInt8.toNat_inj.mp (number_eq bs cs st a o i)
 
+theorem captures (bs cs : Nat) (short : 8≤bs) (f : Frame (FrameSize bs cs)) :
+    (run (ArithmeticFrame.body extent extent (args bs cs short)) f).map ArithmeticFrame.observe =
+      ArithmeticFrame.result (args bs cs short) (ArithmeticFrame.state.get f) := by
+  apply ArithmeticFrame.body_eq _ _ (fun x h => numericExtent _ _ x h) (fun x h => numericExtent _ _ x h)
+
 theorem read_eq (bs cs : Nat) (short : 8≤bs) (st : State) (a : Args) (o : Option Nat) :
     (run (ArithmeticFrame.body extent extent (args bs cs short)) (initial bs cs st a o)).map ArithmeticFrame.observe =
       ArithmeticFrame.result (args bs cs short) (grid bs cs st a o) := by
-  rw [ArithmeticFrame.body_eq _ _ (fun x h => numericExtent _ _ x h) (fun x h => numericExtent _ _ x h),initial,Layout.get_put]
+  rw [captures,initial,Layout.get_put]
 
 theorem preservedStore (ok : StoreHolds s f (st : State)) (t : State)
     (registers : st.registers=t.registers) (banks : st.banks=t.banks) : StoreHolds s f t where
