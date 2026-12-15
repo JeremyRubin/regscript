@@ -1,4 +1,5 @@
 import RegScript.PhysicalLowering
+import RegScript.CSourceReleaseCurve
 
 namespace RegScript.CSource.Physical
 open VM
@@ -12,16 +13,23 @@ def site (host : Host) (ords : List Nat) (off : Nat) :
   opcodeSteps
 
 def curve (host : Host) : Action total (ReleaseMachine.curve true host) := by
-  unfold ReleaseMachine.curve
-  normalizeOpcode
+  rw [←Curves.loadDeclared_eq]
+  unfold Curves.loadDeclared
+  simp only [ReleaseReaders.codeByte_eq,ReleaseReaders.compactCode_eq,ReleaseReaders.takeCode_eq]
+  opcodeSteps
+
+private def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) :
+    Action total (ReleaseMachine.finishSignature dst cost verdict) := by
+  unfold ReleaseMachine.finishSignature
   opcodeSteps
 
 def signature (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) :
     Action total (ReleaseMachine.signature true host dst d pk sig msg) := by
-  rw [ReleaseMachine.signature_eq]
-  unfold ReleaseMachine.signature ReleaseMachine.finishSignature
-  simp only [Bool.false_eq_true,↓reduceIte]
-  opcodeSteps
+  let provider : Curves.Provider := ⟨fun _ => false,fun _ key sig msg => host.schnorr d key sig msg⟩
+  refine ⟨fun m => Curves.schnorrInputs provider (Curves.curveArg d) pk sig msg
+    (fun cost verdict => (finishSignature dst cost verdict).run m),fun m => ?_⟩
+  exact Curves.schnorrInputs_map provider _ pk sig msg _ _ _ fun cost verdict =>
+    (finishSignature dst cost verdict).correct m
 
 def schnorr (host : Host) (ords : List Nat) (dst : Nat) :
     Action total (ReleaseMachine.verifySchnorr true host ords dst) := by
