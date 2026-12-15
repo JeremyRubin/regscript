@@ -1,5 +1,11 @@
 # Four million normalized RegScript operations per block
 
+This directory preserves the normalized-operation scanner, digest reservations
+and early header experiments on the per-input-meter interpreter. The release
+uses execution ticks, committed contributions, transaction pooling and a
+block reservation. See the [release rules](../../register-script.md#work-accounting)
+and the [historical reproduction instructions](#reproduce).
+
 On an Apple M4, the batched Recursive Stwo verifier took **5.55 ms** under
 the experimental rule and reserved **400,588 operations**. The same proof
 using plain calls took **6.51 ms** and reserved **374,529**. A block
@@ -274,16 +280,24 @@ checks cover wire format, commitments, and reservation arithmetic. All
 24 original signed fixtures replayed with their original receipts. In the
 signed 2,000-unit test, the raw and 4h witnesses were 419 and 197 bytes;
 both supplied the committed 2,000 units. Changing the amount failed
-authentication against the original output. This prototype leaves block
-enforcement to a future integration. The release's `0xda` parser rejects
-flagged counts. If its existing grammar activates first, deploying the
-header by soft fork requires a new leaf version or another upgrade path.
+authentication against the original output. This prototype implemented reservation arithmetic separately from execution.
+The contemporary release rejected flagged counts. The current pre-activation
+release accepts them and enforces transaction and block balances through
+its pooled-verification API.
 [Signed header and 4h checks](check_program_header.py)
 
 ## Reproduce
 
-From the repository root, build with the native interpreter's C compiler,
-`pkg-config`, OpenSSL and libsecp256k1, then run the checked-in examples.
+Start from the repository root. The historical patches, signed witnesses and
+expected receipts all target the earlier interpreter. Export their recorded
+revision together, then run the following commands inside that checkout.
+This uses the native C compiler, `pkg-config`, OpenSSL and libsecp256k1.
+
+```sh
+mkdir -p build/normalized-ops-1540d5c5
+git archive 1540d5c5 | tar -x -C build/normalized-ops-1540d5c5
+cd build/normalized-ops-1540d5c5
+```
 
 ```sh
 python3 -B studies/normalized-ops/build.py build/normalized-ops

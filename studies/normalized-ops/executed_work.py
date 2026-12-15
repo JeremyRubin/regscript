@@ -11,6 +11,10 @@ import register_vm as vm
 
 def score(fixture):
     """Replay the original spend, recording the two CHAIN terms absent from its receipt."""
+    if hasattr(vm, "TICKS_PER_CU"):
+        raise RuntimeError("The production VM already charges entry and prefix revisits. "
+                           "Run this historical projection from revision 1540d5c5 "
+                           "as described in studies/normalized-ops/README.md.")
     chain = vm.chain
     prefix_blocks = 0
     prefix_groups = 0

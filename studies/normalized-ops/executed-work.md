@@ -1,6 +1,12 @@
 # Worst-case work in the base RegScript leaf
 
-**Use the existing operand-sensitive execution meter as the starting point.**
+These measurements compare the old per-input verifier with the proposed
+executed-tick model. The release adopted the entry and chain charges and
+charges a flagged `PATH` leaf at its parent rate. The historical scoring
+below uses its exact leaf rate. [Release rules](../../register-script.md#work-accounting) Â·
+[PATH rounding comparison](../chain-path/pricing.md#how-much-conservatism-costs)
+
+**The per-input operand-sensitive execution meter was the starting point.**
 The largest discrepancy we found is in `CHAIN`. The current tariff assumes
 that the host prepares the SHA-256 prefix once. The native API also supports
 a verifier that submits the entire prefix on every round. Both return the
@@ -204,7 +210,9 @@ from the VM tick rate alone. [Validation audit](../../validation-dos-audit.md) Â
 
 ## Reproduce
 
-Run from the repository root with Python assertions enabled. The four
+Export the pinned interpreter, scripts and fixtures as shown in the
+[historical checkout instructions](README.md#reproduce), and run from its
+root with Python assertions enabled. The four
 optional fixture paths below point to locally generated Finney and Stwo
 artifacts. Omit them to replay the ordinary application corpus and the
 six native EC spends. The layout benchmark accepts additional decoded
