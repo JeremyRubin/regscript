@@ -5,7 +5,9 @@ import RegScript.SLHFields
 namespace RegScript.NanoBase.CurveSignature
 open Std.Tactic.BVDecide ShaMessage VM VM.Schnorr SchnorrCircuit
 
-private def width (bytes : Nat) := 8*bytes + 9
+/-- One carry bit suffices for p+1. The floor fits the small constants
+in the projective point formulas, including an empty explicit domain. -/
+private def width (bytes : Nat) := max 4 (8*bytes+1)
 private def read (w : Nat) (xs : List ByteExpr) : Word w :=
   xs.foldl (fun acc x => .bin (.bin acc .mul (.const 256)) .add (.extract 0 w x)) (.const 0)
 
@@ -30,7 +32,10 @@ private theorem capacity (bytes : Nat) (xs : Bytes) (h : xs.length ≤ bytes) :
   change fromBytes xs < 256^xs.length at b
   rw [show 256 = 2^8 from rfl,← Nat.pow_mul] at b
   have lim := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.mul_le_mul_left 8 h)
-  rw [width,Nat.pow_add]; omega
+  have ext : 2^(8*bytes+1) ≤ 2^(width bytes) :=
+    Nat.pow_le_pow_right (by decide) (Nat.le_max_right ..)
+  rw [Nat.pow_succ] at ext
+  omega
 
 private theorem number (xs : List ByteExpr) (a : BVExpr.Assignment) (bytes : Nat)
     (h : xs.length ≤ bytes) : Field.nat a (read (width bytes) xs) = fromBytes (xs.map (byte a)) := by
@@ -132,8 +137,8 @@ private theorem expression_eq (dom : Domain) (fields pk sig msg : List ByteExpr)
     let r := sig.take n
     let words : Words (width n) := ⟨params 0,params 1,params 2,params 3,params 4,params 5,
       read _ pk,read _ r,read _ (sig.drop n),read _ (challengeBytes n (r++pk++msg))⟩
-    have hw : 8 < 2^(width n) := Nat.lt_of_lt_of_le (by decide : 8 < 2^9)
-      (Nat.pow_le_pow_right (by decide) (by unfold width; omega))
+    have hw : 8 < 2^(width n) := Nat.lt_of_lt_of_le (by decide : 8 < 2^4)
+      (Nat.pow_le_pow_right (by decide) (Nat.le_max_left ..))
     have cap : Field.nat a words.p+1 < 2^(width n) := by
       rw [show words.p = params 0 from rfl, show Field.nat a (params 0) = c.p from lookup 0]
       exact modulus_bound dom
