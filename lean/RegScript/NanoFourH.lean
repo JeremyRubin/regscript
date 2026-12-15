@@ -1,3 +1,4 @@
+import RegScript.NanoFourHSymbol
 import RegScript.NanoFourHFields
 import RegScript.NanoCompiledHeader
 import RegScript.NanoBytes
@@ -72,11 +73,24 @@ theorem walkSymbol_eq : walkSymbol = FourHWire.walkSymbol := by
   | zero => rfl
   | succ fuel ih => simp only [walkSymbol, FourHWire.walkSymbol, bits_eq, ih, add_eq, lt_eq, sub_eq, decide_eq_true_eq]
 
-def symbol (code : Code) : Read Nat := walkSymbol code 1 0 0 (code.size-1)
+private def packedSymbol (code : Code) : Read Nat := walkSymbol code 1 0 0 (code.size-1)
+
+private theorem packedSymbol_eq : packedSymbol = FourHWire.symbol := by
+  unfold packedSymbol FourHWire.symbol
+  rw [walkSymbol_eq]
+
+def symbol (code : Code) : Read Nat := fun cur =>
+  if code.size ≤ 16 ∧ Symbol.small code ∧ 8*cur.bytes.size < 2^64 ∧ cur.bit < 2^64 then Symbol.read code cur
+  else packedSymbol code cur
 
 theorem symbol_eq : symbol = FourHWire.symbol := by
-  unfold symbol FourHWire.symbol
-  rw [walkSymbol_eq]
+  funext code cur
+  unfold symbol
+  split
+  · rename_i h; exact Symbol.read_eq _ _ h.2.1 h.2.2.1 h.2.2.2
+  · rw [packedSymbol_eq]
+
+@[csimp] private theorem symbol_packed : symbol = packedSymbol := symbol_eq.trans packedSymbol_eq.symm
 
 def widthStep (headerCode : Code) (widths : Array Nat) : Read (Array Nat) := do
   let s ← symbol headerCode
