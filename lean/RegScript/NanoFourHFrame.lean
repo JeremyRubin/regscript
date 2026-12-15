@@ -48,6 +48,15 @@ def lengthPin (bytes : Nat) (i : Fin 64) : Fin (size bytes) := (history bytes ma
 def bytePin (bytes : Nat) (idx : Fin maximum) (j : Fin 8) : Fin (size bytes) :=
   (history bytes maximum (by exact Nat.le_refl _)).pin (wire (slot idx) ⟨j.val, by have := j.isLt; omega⟩)
 
+@[simp] theorem lengthPin_val (i : Fin 64) : (lengthPin bytes i).val = i.val := by simp [lengthPin,history,inp,wire,Layout.slice]
+
+@[simp] theorem bytePin_val (idx : Fin maximum) (j : Fin 8) :
+    (bytePin bytes idx j).val = (3+idx.val)*64+j.val := by simp [bytePin,history,BankProgram.slot,wire,Layout.slice]
+
+theorem raw_above (i : Fin (8*bytes)) : (3+maximum)*64 ≤ ((raw bytes).pin i).val := by
+  change (3+maximum)*64 ≤ rawAt+i.val
+  extent
+
 private def books (bytes : Nat) : Tables (size bytes) bytes where
   raw := (raw bytes).pin
   header := header bytes

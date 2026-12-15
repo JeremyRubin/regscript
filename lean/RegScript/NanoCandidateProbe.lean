@@ -17,16 +17,29 @@ def octet (f : Frame n) (pins : BytePins n) : UInt8 := ⟨bits (fun i => f (pins
 theorem octet_at (f : Frame n) (pins : BytePins n) (i : Fin 8) :
     (octet f pins).toBitVec.getLsbD i.val = f (pins i) := bits_at ..
 
-private def fixed (slots : Nat) (base n : Nat) : List ByteExpr :=
+def fixed (slots : Nat) (base n : Nat) : List ByteExpr :=
   List.ofFn fun i : Fin n => .extract (8*(base+i.val)) 8 (.var 0 : BVExpr (8*slots))
 
 private def lane (ports : List (BytePins n)) (i : Fin (8*ports.length)) : Fin n :=
   (ports[i.val/8]'(by have := i.isLt; omega)) ⟨i.val%8,by omega⟩
 
-private def assign (ports : List (BytePins n)) (f : Frame n) : BVExpr.Assignment :=
+def assign (ports : List (BytePins n)) (f : Frame n) : BVExpr.Assignment :=
   .leaf ⟨bits (fun i => f (lane ports i))⟩
 
-private theorem fixed_eq (ports : List (BytePins n)) (f : Frame n) (base count : Nat) (span : base+count ≤ ports.length) :
+theorem assign_bit (ports : List (BytePins n)) (f : Frame n) (i : Fin ports.length) (j : Fin 8) :
+    ((BVExpr.var 0 : BVExpr (8*ports.length)).eval (assign ports f)).getLsbD (8*i.val+j.val) = f (ports[i.val] j) := by
+  simp only [assign,BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq]
+  have at_ : 8*i.val+j.val < 8*ports.length := by have := i.isLt; have := j.isLt; omega
+  rw [bits_at _ ⟨_,at_⟩]
+  have idx : (⟨(8*i.val+j.val)/8,by omega⟩ : Fin ports.length) = i := by
+    apply Fin.ext; change (8*i.val+j.val)/8=i.val; have := j.isLt; omega
+  have sub : (⟨(8*i.val+j.val)%8,by omega⟩ : Fin 8) = j := by
+    apply Fin.ext; change (8*i.val+j.val)%8=j.val; have := j.isLt; omega
+  change f (ports[(⟨(8*i.val+j.val)/8,by omega⟩ : Fin ports.length).val] ⟨(8*i.val+j.val)%8,by omega⟩) = _
+  let read := fun (x : Fin ports.length) (y : Fin 8) => f (ports[x.val] y)
+  exact (congrArg (fun x => read x _) idx).trans (congrArg (read i) sub)
+
+theorem fixed_eq (ports : List (BytePins n)) (f : Frame n) (base count : Nat) (span : base+count ≤ ports.length) :
     ((fixed ports.length base count).map (byte (assign ports f))) =
       ((ports.drop base).take count).map (octet f) := by
   apply List.ext_getElem
@@ -55,7 +68,7 @@ private def bytes (n m k : Nat) :=
 
 def expr (n m k : Nat) : BVExpr 264 := .extract 0 264 (ByteOutput.pack (bytes n m k))
 
-private theorem packed (n : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment) (fit : xs.length=n) :
+theorem packed (n : Nat) (xs : List ByteExpr) (a : BVExpr.Assignment) (fit : xs.length=n) :
     ByteOutput.read n ((BVExpr.extract 0 (8*n) (ByteOutput.pack xs)).eval a) = xs.map (byte a) := by
   subst n
   simpa only [BVExpr.eval_extract,BitVec.extractLsb'_eq_self] using ByteOutput.read_eq xs a
@@ -102,10 +115,14 @@ private theorem wire_eq (ports : List (BytePins n)) (f : Frame n) (atom : BVBit)
   · rw [bits_at _ ⟨_,ok⟩]; simp [wire,ok,Source.read]
   · simp [wire,ok,Source.read,BitVec.getLsbD_of_ge _ _ (Nat.le_of_not_gt ok)]
 
+def call (e : BVExpr 264) (ports : List (BytePins n)) (src : Layout n frame)
+    (scratch : Layout (Circuit.wordProgram e).size frame) (out : Layout 264 frame) : Body frame :=
+  (Circuit.wordProgram e).call src scratch out (wire ports)
+
 def body (program path script : List (BytePins n)) (src : Layout n frame)
     (scratch : Layout (Circuit.wordProgram (expr program.length path.length script.length)).size frame)
     (out : Layout 264 frame) : Body frame :=
-  (Circuit.wordProgram (expr program.length path.length script.length)).call src scratch out (wire (program++path++script))
+  call (expr program.length path.length script.length) (program++path++script) src scratch out
 
 def observe (out : Layout 264 frame) (f : Frame frame) : Bytes := ByteOutput.read 33 (bits (out.get f))
 
@@ -123,15 +140,13 @@ theorem tag_eq (out : Layout 264 frame) (f : Frame frame) (p path s : Bytes)
   change f (out.pin 0) = _
   cases h : committed p path s <;> simpa [result,h,Layout.get] using fact.symm
 
-theorem body_eq (program path script : List (BytePins n)) (src : Layout n frame)
-    (scratch : Layout (Circuit.wordProgram (expr program.length path.length script.length)).size frame)
-    (out : Layout 264 frame) (f : Frame frame) (apart : ∀ i, scratch.localPin (src.pin i) = none)
-    (separate : ∀ i, out.localPin (scratch.pin i) = none) :
-    ∃ g, run (body program path script src scratch out) f = some g ∧ observe out g =
-      result (program.map (octet (src.get f))) (path.map (octet (src.get f))) (script.map (octet (src.get f))) ∧
+theorem call_eq (e : BVExpr 264) (ports : List (BytePins n)) (src : Layout n frame)
+    (scratch : Layout (Circuit.wordProgram e).size frame) (out : Layout 264 frame) (f : Frame frame)
+    (apart : ∀ i, scratch.localPin (src.pin i) = none) (separate : ∀ i, out.localPin (scratch.pin i) = none) :
+    ∃ g, run (call e ports src scratch out) f = some g ∧ observe out g =
+      ByteOutput.read 33 (e.eval (assign ports (src.get f))) ∧
       ∀ j, out.localPin j = none → scratch.localPin j = none → g j = f j := by
-  let e := expr program.length path.length script.length
-  let a := assign (program++path++script) (src.get f)
+  let a := assign ports (src.get f)
   obtain ⟨g,ran,written,rest⟩ := Circuit.call_eq e src scratch out _ f a apart separate (wire_eq _ _)
   refine ⟨g,ran,?_,rest⟩
   have val : bits (out.get g) = e.eval a := by
@@ -140,6 +155,15 @@ theorem body_eq (program path script : List (BytePins n)) (src : Layout n frame)
     rw [bits_at _ ⟨i,hi⟩]
     exact written ⟨i,hi⟩
   rw [observe,val]
-  exact expr_eq program path script (src.get f)
+
+theorem body_eq (program path script : List (BytePins n)) (src : Layout n frame)
+    (scratch : Layout (Circuit.wordProgram (expr program.length path.length script.length)).size frame)
+    (out : Layout 264 frame) (f : Frame frame) (apart : ∀ i, scratch.localPin (src.pin i) = none)
+    (separate : ∀ i, out.localPin (scratch.pin i) = none) :
+    ∃ g, run (body program path script src scratch out) f = some g ∧ observe out g =
+      result (program.map (octet (src.get f))) (path.map (octet (src.get f))) (script.map (octet (src.get f))) ∧
+      ∀ j, out.localPin j = none → scratch.localPin j = none → g j = f j := by
+  obtain ⟨g,ran,val,rest⟩ := call_eq _ (program++path++script) src scratch out f apart separate
+  exact ⟨g,ran,val.trans (expr_eq program path script (src.get f)),rest⟩
 
 end RegScript.NanoBase.CandidateProbe
