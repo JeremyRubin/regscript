@@ -60,6 +60,22 @@ constexpr unsigned LOOKUP_BITS = 9;
 constexpr unsigned LITERALS = 400;
 constexpr unsigned DISTANCES = 37;
 
+// Canonical first codes and starting offsets in the packed symbol array.
+bool code_layout(const std::array<unsigned, MAX_WIDTH + 1>& count,
+                 std::array<unsigned, MAX_WIDTH + 1>& next,
+                 std::array<unsigned, MAX_WIDTH + 1>& offsets)
+{
+    unsigned first = 0, total = 0;
+    for (unsigned n = 1; n <= MAX_WIDTH; ++n) {
+        next[n] = first;
+        offsets[n] = total;
+        if (first + count[n] > (1U << n)) return false;
+        first = (first + count[n]) * 2;
+        total += count[n];
+    }
+    return first == (1U << (MAX_WIDTH + 1));
+}
+
 class Code {
     std::array<uint16_t, 1 << LOOKUP_BITS> quick{};
     std::array<unsigned, MAX_WIDTH + 1> count{};
@@ -72,15 +88,7 @@ public:
             if (widths[i]) ++count[widths[i]];
         }
         std::array<unsigned, MAX_WIDTH + 1> next{}, offsets{};
-        unsigned first = 0, total = 0;
-        for (unsigned n = 1; n <= MAX_WIDTH; ++n) {
-            next[n] = first;
-            offsets[n] = total;
-            if (first + count[n] > (1U << n)) return false;
-            first = (first + count[n]) * 2;
-            total += count[n];
-        }
-        if (first != (1U << (MAX_WIDTH + 1))) return false;
+        if (!code_layout(count, next, offsets)) return false;
         for (size_t s = 0; s < size; ++s) {
             unsigned n = widths[s];
             if (!n) continue;
