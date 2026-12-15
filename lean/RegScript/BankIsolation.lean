@@ -37,7 +37,7 @@ theorem replace_framed (d : Descriptor) (m : Arena) (i : Nat) (v : Slot)
   have lower : d.offset ≤ slotBase d.offset d.shape.stride i := by simp [slotBase]
   omega
 
-private theorem move_framed (d : Descriptor) (m : Arena) (pos n : Nat)
+theorem move_framed (d : Descriptor) (m : Arena) (pos n : Nat)
     (first : d.first < d.shape.capacity) (live : pos+n < d.shape.capacity) :
     Framed d m (moveSuffix m d.offset d.shape.stride d.first d.shape.capacity pos n) := by
   induction n generalizing pos m with
@@ -107,5 +107,42 @@ theorem publish_eq (t : Table) (id : Nat) (resident : Resident) (d : Descriptor)
       · rw [←hd]; exact valid.2 id j hid hj' same
       · exact framed
       · exact (valid.1 _ (List.getElem_mem hj')).1
+
+/-- Updating the cursor and live count preserves the allocation boundaries
+used by every later instruction. -/
+theorem publish_valid (t : Table) (id : Nat) (r : Resident) (d : Descriptor)
+    (selected : t.banks[id]? = some d) (valid : t.valid) (framed : Framed d t.arena r.arena)
+    (bounds : (r.view d.offset d.shape).valid d.shape)
+    (sane : (r.view d.offset d.shape).sane d.shape) : (t.publish id r d).valid := by
+  obtain ⟨hid,hd⟩ := List.getElem_of_getElem? selected
+  constructor
+  · intro b member
+    obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp member
+    have jbound : j < t.banks.length := by simpa [Table.publish] using hj
+    simp only [Table.publish, List.getElem_set]
+    split
+    · exact ⟨bounds,sane⟩
+    · rename_i distinct
+      have old := valid.1 _ (List.getElem_mem jbound)
+      have sep := valid.2 id j hid jbound distinct
+      rw [hd] at sep
+      have eq := congrArg ReleaseMachine.Bank.values (other_view _ _ _ _ sep framed old.1)
+      refine ⟨old.1,fun v hv => old.2 v ?_⟩
+      change v ∈ (t.banks[j].view r.arena).values at hv
+      rwa [eq] at hv
+  · intro i j hi hj neq
+    have hi' : i < t.banks.length := by simpa [Table.publish] using hi
+    have hj' : j < t.banks.length := by simpa [Table.publish] using hj
+    have sep := valid.2 i j hi' hj' neq
+    simp only [Table.publish,List.getElem_set]
+    by_cases ei : id = i
+    · subst i
+      rw [hd] at sep
+      simpa [neq, Separate, Descriptor.endPos] using sep
+    · by_cases ej : id = j
+      · subst j
+        rw [hd] at sep
+        simpa [ei, Separate, Descriptor.endPos] using sep
+      · simpa [ei,ej] using sep
 
 end RegScript.CSource.DeclaredBanks
