@@ -1,3 +1,4 @@
+import RegScript.NanoBaseXor
 import RegScript.BaseModeProof
 import RegScript.WordEncoding
 import RegScript.Header

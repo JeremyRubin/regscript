@@ -60,10 +60,11 @@ It measures replay of this fixture. Consensus work is still 8,731 ticks.
 RegScript NanoBase explores a different question. How few operations
 does a proof of a small computation need? Its six-bit XOR example
 uses four NAND writes. Lean proves the output for every pair of input
-bits and every initial scratch value. That lemma can be used when
-reasoning about a word operation. The executable verifier processes
+bits and every initial scratch value. A second theorem uses it to recover every
+output bit of RegScript’s byte-string XOR, including the zero padding
+when the operands differ in length. The executable verifier processes
 a SHA-256 round a word at a time. A general translation from Base to
-NanoBase remains open. [NanoBase XOR proof](../lean/RegScript/NanoBase.lean)
+NanoBase remains open. [XOR refinement proof](../lean/RegScript/NanoBaseXor.lean)
 
 ## What this buys a wallet author
 

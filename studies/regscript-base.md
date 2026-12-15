@@ -36,7 +36,10 @@ REPEAT also changes the public ordinal and dispatch accounting.
 word operation from NAND, lower that Base operation into NanoBase and
 prove that evaluating the circuit gives the same word. The resulting
 lemma can then be used upward in a Base proof and finally a full-opcode
-proof. Currently the NanoBase example proves one-bit XOR. A total
+proof. For XOR this chain reaches the full byte-string calculation. At every
+output byte and bit, including the zero-extended tail of unequal inputs,
+the Base output agrees with four NAND writes for arbitrary scratch bits.
+[XOR refinement](../lean/RegScript/NanoBaseXor.lean) A total
 Base-to-NanoBase compiler and a serialized Base ISA are open designs.
 [NanoBase](../lean/RegScript/NanoBase.lean)
 
