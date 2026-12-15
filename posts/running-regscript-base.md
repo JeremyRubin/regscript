@@ -70,9 +70,9 @@ columns are native executables.
 
 | Spend | Integrated Nano | Base | Regular C | Nano / Base | Base / C | Nano / C |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Signed key hash | 3,408.06 ms | 5.440 ms | 34.49 µs | 627× | 158× | 98,807× |
-| SHRINCS stateful | 8.960 ms | 3.493 ms | 23.17 µs | 2.56× | 151× | 387× |
-| SLH-DSA FIPS 205 | 73.821 ms | 19.465 ms | 134.80 µs | 3.79× | 144× | 548× |
+| Signed key hash | 2,447.34 ms | 2.949 ms | 24.94 µs | 830× | 118× | 98,129× |
+| SHRINCS stateful | 7.716 ms | 2.049 ms | 21.12 µs | 3.77× | 97.0× | 365× |
+| SLH-DSA FIPS 205 | 95.208 ms | 23.037 ms | 165.39 µs | 4.13× | 139× | 576× |
 
 The signed key-hash example runs a curve signature in all three modes.
 Nano evaluates the point formulas with limb arithmetic. The C verifier
@@ -93,7 +93,7 @@ The harness warms and calibrates each executable, rotates execution
 order over seven batches, and checks the result on every iteration.
 It also checks rejection with a changed prevout commitment and a budget
 one tick short. Fixture construction and process startup occur outside
-the timer. This run used revision `3c40e62c` on arm64 macOS (Darwin
+the timer. This run used revision `09c5350d` on arm64 macOS (Darwin
 24.6.0), Lean 4.33.1, Apple Clang 16, OpenSSL 3.6.2 and libsecp256k1
 0.6.0. The `--nano-hash` and `--nano-frame` flags time the earlier
 partial substitutions. [Benchmark harness](../lean/bench_modes.py)

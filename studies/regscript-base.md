@@ -45,23 +45,26 @@ ticks, dispatches, hash calls and compression blocks.
 
 | Part of verification | What runs and what Lean establishes |
 | --- | --- |
-| Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. The bit-register scanner proves boundary outcomes for bounded intervals. The public evaluator carries the parsed instruction tree, ordinals, cursors and routine stack through execution. |
+| Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. A bit-register controller checks nested intervals and early markers on an instruction record tape. Its readout preserves main and routine offsets and reconstructs the release instruction tree. The public evaluator uses that tree, loop ordinals and live cursors. |
+| 4HALF transport | A single bit-register program reads compressed bytes and the physical witness budget. It builds the three Huffman tables, copies overlapping back-references, tracks recent distances, and checks the exact output length and final padding. |
 | Registers and banks | Fixed addresses, payload bits, lengths and live bits have explicit frame encodings. Compiled deque operations implement width and capacity checks, eviction and removal. Packed execution can use the equality theorem for the same result and live contents. |
 | Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
-| Authentication and curves | The envelope circuit checks the raw or decoded candidate against the spent script and emits the selected bytes and leaf. The sighash circuit handles all 256 flag values. Point addition, doubling, joint multiplication, root extraction and Euclidean inversion have scalar implementations that retain the specified behavior for composite moduli. |
-| Receipt | A linked circuit computes public spending from entry cost and the initial and final fuel. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
+| Authentication and curves | The envelope circuit checks the raw or decoded candidate against the spent script and emits the selected bytes and leaf. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
+| Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. A linked circuit computes public spending from entry cost and the initial and final fuel. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
 
 The public equivalence theorem is about the **integrated executable**.
 A stronger statement would exhibit one bit-register program for the
 whole transaction, with the raw inputs initially in pins and the receipt
 in its final pins. The existing entry still passes Lean data structures
 between stages. Timings for `--nano` measure that implementation.
-[Scanner](../lean/RegScript/NanoCompiledScan.lean) ·
+[4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
+[Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
+[Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
 [Bank program](../lean/RegScript/NanoBankProgram.lean) ·
 [SHA-256](../lean/RegScript/NanoShaMessage.lean) ·
 [Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
-[Joint multiplication](../lean/RegScript/NanoLadder.lean) ·
-[Modular inverse](../lean/RegScript/NanoInverse.lean) ·
+[Complete Schnorr verifier](../lean/RegScript/NanoCurveSignature.lean) ·
+[Execution meter](../lean/RegScript/NanoExecMeter.lean) ·
 [Linked calls](../lean/RegScript/NanoCall.lean) ·
 [Authenticated timing comparison](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
