@@ -16,18 +16,29 @@ def read (file : File) (r : Register) : Bytes :=
 theorem read_eq (file : File) (r : Register) : read file r = file r := by
   simp [read, Bank.fetch_eq, Bank.digits_decode 4 r.val (by omega), row, r.isLt]
 
-/-- Materialize the fixed fifteen rows after each write so later reads do
-not traverse a chain of closures left by overwritten registers. -/
+/-- Address the destination once per lookup. Only a miss reads the
+previous file, so an earlier write is visited at most once. -/
 def put (file : File) (dst : Register) (v : Bytes) : File :=
-  let next := (Bank.fetch (fun i => if i < 15 then
+  (Bank.fetch (fun i => if i < 15 then
     some (fun r : Register => if r.val = i then v else file r) else none)
       (Bank.digits 4 dst.val) 0).getD file
-  let slots := Array.ofFn next
-  fun r => slots[r.val]?.getD []
 
 theorem put_eq (file : File) (dst : Register) (v : Bytes) (r : Register) :
     put file dst v r = if r.val = dst.val then v else file r := by
   simp [put, Bank.fetch_eq, Bank.digits_decode 4 dst.val (by omega), dst.isLt]
+
+/-- Capture the vector while constructing the next machine state. Placing
+the conversion inside a register lookup would rebuild it on each read. -/
+def store (s : State) (dst : Register) (v : Bytes) : State :=
+  let slots := Vector.ofFn (put s.registers dst v)
+  {s with registers := slots.get}
+
+theorem store_eq (s : State) (dst : Register) (v : Bytes) :
+    store s dst v = {s with registers := fun r => if r.val = dst.val then v else s.registers r} := by
+  simp only [store, State.mk.injEq, and_true]
+  funext r
+  simp [Vector.get, put_eq]
+  rfl
 
 private def addressPins : List (Fin 20) := [0,1,2,3]
 private def cell (i : Nat) : Option (Fin 20) :=

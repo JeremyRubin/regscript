@@ -41,7 +41,7 @@ def write (dst : Nat) (v : Bytes) : Op Unit := do
   else
     if reg : dst < 15 then
       guard (!Arithmetic.lt 520 v.length)
-      modify fun s => {s with registers := Registers.put s.registers ⟨dst,reg⟩ v}
+      modify fun s => Registers.store s ⟨dst,reg⟩ v
     else failure
 
 theorem write_eq : write = ReleaseMachine.write := by
@@ -49,10 +49,7 @@ theorem write_eq : write = ReleaseMachine.write := by
   by_cases stack : dst = 15
   · simp [write, ReleaseMachine.write, stack, pushService_eq]
   · by_cases reg : dst < 15
-    · have update (s : State) : Registers.put s.registers ⟨dst,reg⟩ v =
-          fun r => if r.val = dst then v else s.registers r := by
-        funext r; exact Registers.put_eq ..
-      simp [write, ReleaseMachine.write, stack, reg, update,
+    · simp [write, ReleaseMachine.write, stack, reg, Registers.store_eq,
         show (¬520 < v.length) ↔ v.length ≤ 520 by omega]
     · simp [write, ReleaseMachine.write, stack, reg, guard, failure]; rfl
 specialize_service bankAge from ReleaseMachine.bankAge using source_eq
