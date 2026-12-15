@@ -1,3 +1,4 @@
+import RegScript.NanoCurveDomain
 import RegScript.NanoResidue
 import RegScript.NanoMultiply
 import RegScript.Schnorr
@@ -39,7 +40,7 @@ def schnorr := verifyWith curveArithmetic
 
 theorem schnorr_eq : schnorr = VM.Schnorr.verify := by rw [schnorr, curveArithmetic_eq]
 
-def curveDomain (width : Nat) (fields : Bytes) : Bool :=
+private def packedDomain (width : Nat) (fields : Bytes) : Bool :=
   let get := fun i => VM.unsigned ((fields.drop (i*width)).take width)
   let p := get 0
   let a := get 1
@@ -53,10 +54,17 @@ def curveDomain (width : Nat) (fields : Bytes) : Bool :=
       (Arithmetic.divMod (Arithmetic.add (Arithmetic.add (Arithmetic.mul (Arithmetic.mul x x) x)
         (Arithmetic.mul a x)) b) p).2
 
-theorem curveDomain_eq : curveDomain = VM.validDomain := by
+private theorem packedDomain_eq : packedDomain = VM.validDomain := by
   funext w fields
   have ge (a b : Nat) : (!decide (a < b)) = decide (b ≤ a) := by
     by_cases h : a < b <;> simp [h, show (b ≤ a) ↔ ¬a < b by omega]
-  simp [curveDomain, ge, VM.validDomain, Arithmetic.divMod_eq, Nat.pow_succ]
+  simp [packedDomain, ge, VM.validDomain, Arithmetic.divMod_eq, Nat.pow_succ]
+
+def curveDomain := DomainCircuit.valid
+
+theorem curveDomain_eq : curveDomain = VM.validDomain := DomainCircuit.valid_eq
+
+@[csimp] private theorem curveDomain_packed : curveDomain = packedDomain :=
+  curveDomain_eq.trans packedDomain_eq.symm
 
 end RegScript.NanoBase
