@@ -5,66 +5,18 @@ import RegScript.NanoLayout
 import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
-import RegScript.NanoCompiledScan
+import RegScript.NanoProgramFrame
 
 namespace RegScript.NanoBase.Control
 
 open ReleaseControl Arithmetic
 
-def range (d : ReleaseControl.Directory) (definition : Bool) :
-    Nat → Nat → Depth → Bytes → List Instr → Parsed
-  | _, _, _, [], rev => .code rev.reverse
-  | 0, _, _, _::_, _ => .invalid
-  | fuel+1, offset, depth, header::tail, rev =>
-    match CompiledScan.read d definition depth.loops header tail with
-    | none => .invalid
-    | some (.ordinary .success) => if definition then .invalid else .success
-    | some (.special a rest) =>
-      range d definition fuel (sub (add (add offset 1) tail.length) rest.length) depth rest (.atom offset a::rev)
-    | some (.ordinary (.op args rest)) =>
-      range d definition fuel (add (add offset 1) args.length) depth rest
-        (.atom offset (.ordinary header args)::rev)
-    | some (.ordinary (.loop last body rest)) =>
-      if !lt depth.loops RoutineDepth.repeatLimit then .invalid else
-      match range d definition fuel (add offset 3) {depth with loops := add depth.loops 1} body [] with
-      | .code code => range d definition fuel (add (add offset 3) body.length) depth rest
-          (.loop last body.length code::rev)
-      | other => other
-    | some (.ordinary (.branch cond n yes no rest)) =>
-      if !lt depth.branches RoutineDepth.conditionalLimit then .invalid else
-      let inner := {depth with branches := add depth.branches 1}
-      match range d definition fuel (add offset n) inner yes [] with
-      | .code yesCode =>
-        match range d definition fuel (add (add offset n) yes.length) inner no [] with
-        | .code noCode => range d definition fuel (add (add (add offset n) yes.length) no.length)
-            depth rest (.branch cond yesCode noCode::rev)
-        | other => other
-      | other => other
-
 def scan (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) : Parsed :=
-  range d definition wire.length 0 ⟨0,0⟩ wire []
-
-theorem range_eq (d : ReleaseControl.Directory) (definition : Bool) (fuel offset : Nat) (depth : Depth)
-    (wire : Bytes) (rev : List Instr) :
-    range d definition fuel offset depth wire rev =
-      ReleaseControl.scanRange d definition fuel offset depth wire rev Scanner.frame := by
-  induction fuel generalizing offset depth wire rev with
-  | zero => cases wire <;> rfl
-  | succ fuel ih =>
-    cases wire with
-    | nil => rfl
-    | cons h tail =>
-      cases head : Scanner.frame d definition depth.loops h tail with
-      | none => simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head]
-      | some f =>
-        cases f with
-        | special a rest => simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head, ih]
-        | ordinary f =>
-          cases f <;> simp [range, ReleaseControl.scanRange, CompiledScan.read_eq, head, ih] <;> repeat' (first | rfl | split)
+  ProgramFrame.scan d definition wire
 
 theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
-    scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame := by
-  apply range_eq
+    scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame :=
+  ProgramFrame.scan_eq d definition wire
 
 private def routine (d : ReleaseControl.Directory) (body : Bytes) : Option Routine := do
   let .code code := scan d true body | none
