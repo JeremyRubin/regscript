@@ -16,7 +16,7 @@ private def payload (s : Frame 9) : Nat :=
 def decode (b : UInt8) : Option (Bool × Nat) :=
   (run digit (input b)).map fun s => (s 8, payload s)
 
-private theorem decode_eq (b : UInt8) :
+theorem decode_eq (b : UInt8) :
     decode b = some (decide (128 ≤ b.toNat), b.toNat % 128) := by
   have all : ∀ i : Fin 256, decode i.val.toUInt8 =
       some (decide (128 ≤ i.val), i.val % 128) := by decide +kernel

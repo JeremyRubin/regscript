@@ -1,13 +1,14 @@
 import RegScript.ReleaseInterpreter
 import RegScript.NanoBytes
 import RegScript.NanoArithmetic
+import RegScript.NanoDirectory
 import RegScript.NanoFrame
 
 namespace RegScript.NanoBase.Control
 
 open ReleaseControl Arithmetic
 
-def range (d : Directory) (definition : Bool) :
+def range (d : ReleaseControl.Directory) (definition : Bool) :
     Nat → Nat → Depth → Bytes → List Instr → Parsed
   | _, _, _, [], rev => .code rev.reverse
   | 0, _, _, _::_, _ => .invalid
@@ -37,10 +38,10 @@ def range (d : Directory) (definition : Bool) :
         | other => other
       | other => other
 
-def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=
+def scan (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) : Parsed :=
   range d definition wire.length 0 ⟨0,0⟩ wire []
 
-theorem range_eq (d : Directory) (definition : Bool) (fuel offset : Nat) (depth : Depth)
+theorem range_eq (d : ReleaseControl.Directory) (definition : Bool) (fuel offset : Nat) (depth : Depth)
     (wire : Bytes) (rev : List Instr) :
     range d definition fuel offset depth wire rev =
       ReleaseControl.scanRange d definition fuel offset depth wire rev Scanner.frame := by
@@ -58,15 +59,15 @@ theorem range_eq (d : Directory) (definition : Bool) (fuel offset : Nat) (depth 
         | ordinary f =>
           cases f <;> simp [range, ReleaseControl.scanRange, head, ih] <;> repeat' (first | rfl | split)
 
-theorem scan_eq (d : Directory) (definition : Bool) (wire : Bytes) :
+theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
     scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame := by
   apply range_eq
 
-private def routine (d : Directory) (body : Bytes) : Option Routine := do
+private def routine (d : ReleaseControl.Directory) (body : Bytes) : Option Routine := do
   let .code code := scan d true body | none
   return ⟨code, RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩
 
-private theorem routine_eq (d : Directory) : routine d = routineUsing Scanner.frame d := by
+private theorem routine_eq (d : ReleaseControl.Directory) : routine d = routineUsing Scanner.frame d := by
   funext body
   simp only [routine, routineUsing, scan_eq]
   cases ReleaseControl.scan d true body Scanner.frame <;> rfl
@@ -141,7 +142,7 @@ open ReleaseMachine
 
 def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
-  let (d, cost) ← ReleaseDirectory.parse program
+  let (d, cost) ← Directory.parse program
   guard (!lt remaining cost)
   let start : State := {banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := sub remaining cost}
   let defs ← d.routines.mapM (routine d)
@@ -160,7 +161,7 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
     runWithEffects services = ReleaseInterpreter.runWithEffects services Scanner.frame := by
   funext host program stream remaining
   unfold runWithEffects ReleaseInterpreter.runWithEffects
-  simp [scan_eq, routine_eq, walk_eq, invoke_eq]
+  simp [Directory.parse_eq, scan_eq, routine_eq, walk_eq, invoke_eq]
   apply congrArg _
   funext pair
   obtain ⟨d,cost⟩ := pair
