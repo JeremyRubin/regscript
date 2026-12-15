@@ -47,6 +47,12 @@ def ordinal (banks cells : Nat) := (segment (metadata banks cells) 129 (show 129
 def counters (banks cells : Nat) : Layout 128 (size banks cells) :=
   segment (metadata banks cells) 193 (by decide)
 
+def counterResult (banks cells : Nat) : Layout 129 (size banks cells) :=
+  segment (metadata banks cells) 193 (by decide)
+
+theorem counterResult_pin (banks cells : Nat) (i : Fin 128) :
+    (counterResult banks cells).pin ⟨i.val,by have := i.isLt; omega⟩ = (counters banks cells).pin i := rfl
+
 private def headerBits : Option Bank → Frame Width
   | none => fun _ => false
   | some b => fun i => if i.val=0 then true else if i.val=1 then b.shape.isVariable
