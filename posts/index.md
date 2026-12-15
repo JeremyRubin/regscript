@@ -11,6 +11,8 @@
 
 ## Articles
 
+- [RegScript and Simplicity](regscript-vs-simplicity.md). Compare data flow, repetition and validation costs, starting with the same seven-byte hashlock.
+
 - [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
   Confirm a batch of legacy spends into a single RegScript output, then
   create the individual post-quantum outputs as block space allows.
