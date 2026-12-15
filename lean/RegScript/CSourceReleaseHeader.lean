@@ -1,3 +1,4 @@
+import RegScript.CSourceBankScan
 import RegScript.CSourceScanBase
 import RegScript.CSourceScanControl
 import RegScript.CSourceReleaseBatch
@@ -205,10 +206,10 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
     return .special (.batch batch) rest
   | .call =>
     guard (dst h = 0 ∧ !definition)
-    let (id, rest) ← ReleaseBatch.u32 bytes
+    let (id, rest) ← BankScan.distance bytes
     guard (id < d.routines.length)
     return .special (.call id) rest
-  | .bank => ReleaseControl.bankFrame (dst h) k.toNat bytes
+  | .bank => BankScan.operands (dst h) k.toNat bytes
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
 
 def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
@@ -288,7 +289,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (baseArgs_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
-        dstEq, afterPolicy_eq h k backed narrow dest, rest]
+        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, BankScan.distance_eq, rest]
       by_cases retired : k.toNat = 0x0c || k.toNat = 0x0d || k.toNat = 0x0f
       · simp [retired]
       · simp only [retired, Bool.false_eq_true, if_false]
