@@ -1,4 +1,4 @@
-"""Independent reader and writer for the published stage 4h bitstream."""
+"""Independent reader and writer for ForHAL Compression (Julian Moik's 4H)."""
 
 from bisect import bisect_right
 from heapq import merge

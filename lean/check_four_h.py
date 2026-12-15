@@ -1,4 +1,4 @@
-"""Compare the Lean 4h byte specification with the Python and native decoders."""
+"""Compare the Lean ForHAL byte specification with the Python and native decoders."""
 from argparse import ArgumentParser
 import ctypes as C
 from hashlib import sha256
@@ -106,7 +106,7 @@ def cases(parser, stwo):
 
 def main():
     cli = ArgumentParser(description=__doc__)
-    cli.add_argument("--stwo", type=Path, help="include the local batched Stwo program and 4h fixture")
+    cli.add_argument("--stwo", type=Path, help="include the local batched Stwo program and ForHAL fixture")
     args = cli.parse_args()
     with TemporaryDirectory(prefix="regscript-lean-4h-") as tmp:
         directory = Path(tmp)
@@ -136,7 +136,7 @@ def main():
         driver = directory / "Compare.lean"
         driver.write_text(DRIVER)
         subprocess.run(["lake", "env", "lean", "--run", str(driver), tmp], cwd=LEAN, check=True)
-        print(f"4h: Lean, Python and C++ agree on acceptance and output for {len(manifest)} presentations.")
+        print(f"ForHAL: Lean, Python and C++ agree on acceptance and output for {len(manifest)} presentations.")
 
 
 if __name__ == "__main__":

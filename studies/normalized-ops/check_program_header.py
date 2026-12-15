@@ -93,7 +93,7 @@ def check_pool():
 
 def check_signed_transport(baseline, header_vm):
     curve, public, main, _, secret = inputs("named-secp256k1")
-    # A constant makes the 4h presentation physically smaller on this fixture.
+    # A constant makes the ForHAL presentation physically smaller on this fixture.
     plain = deque_program([], policy_const(9, bytes(256)) + main)
     explicit = encode_header(plain, 2000)
     changed = encode_header(plain, 2001)
@@ -139,4 +139,4 @@ if __name__ == "__main__":
         check_framing(header_vm)
         check_pool()
         check_signed_transport(baseline, header_vm)
-    print("Verified program headers, pooled contributions, signed leaves and 4h presentations.")
+    print("Verified program headers, pooled contributions, signed leaves and ForHAL presentations.")

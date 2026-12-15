@@ -1,4 +1,4 @@
-"""Measure native 4h decoding into a reused buffer, checking pinned output bytes."""
+"""Measure native ForHAL decoding into a reused buffer, checking pinned output bytes."""
 
 from argparse import ArgumentParser
 from ctypes import CDLL, c_bool, c_size_t, c_void_p, create_string_buffer

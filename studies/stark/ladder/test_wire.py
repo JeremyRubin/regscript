@@ -1,4 +1,4 @@
-"""Conformance vectors for the published stage 4h wire format."""
+"""Conformance vectors for the ForHAL wire format."""
 
 import unittest
 
