@@ -1,7 +1,7 @@
 import RegScript.CSourceAdmittedRanges
 import RegScript.CSourceWalkProjection
 import RegScript.CSourcePhysicalReceipt
-import RegScript.BatchCursorMemory
+import RegScript.BatchCursorWalk
 
 namespace RegScript.CSource.PhysicalBody
 open PooledEntry (Receipt)
@@ -19,7 +19,7 @@ private theorem shape {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat}
     (h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) ticks program = some a) : Available a :=
   fun m => by obtain ⟨_,parsed,_,_,_⟩ := DeclaredBody.admission_of_native h; exact DeclaredBanks.fresh_valid parsed m
 
-noncomputable def stage (engine : Engine) (w : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
+noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
     (host : ReleaseMachine.Host) (stream : Bytes) (entry : Receipt) (a : ReleaseDirectory.Scanned Def)
     (valid : Available a) : Option Receipt := do
   let d := a.directory
@@ -32,16 +32,16 @@ noncomputable def stage (engine : Engine) (w : DeclaredWorkspace.Workspace) (scr
     let start := Physical.start (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
     let e := engine d lexical
-    let final ← DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d start
+    let final ← BatchCursor.main backing order scratch e (DeclaredWalk.call scratch e d a.summaries) d start
     guard final.stream.isEmpty
     return PhysicalReceipt.observe entry final
   | _ => none
 
-noncomputable def run (engine : Engine) (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
+noncomputable def run (engine : Engine) (order : BatchCursor.Order) (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Receipt :=
   match h : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) entry.remaining.toNat program with
   | none => none
-  | some a => stage engine workspace scratch host stream entry a (shape h)
+  | some a => stage engine order workspace scratch host stream entry a (shape h)
 
 private theorem paid_at (entry : Receipt) (remaining : Nat) (within : remaining ≤ entry.remaining.toNat) :
     ∃ paid,(PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-remaining) = some paid ∧
@@ -79,10 +79,14 @@ theorem main_of_projects {engine : Engine} (model : Simulates engine) : MainAgre
   intro total d h defs bounded scratch s size code parsed
   exact DeclaredWalk.program_project (model _ _ _) d defs bounded scratch s size code parsed
 
-theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (w : DeclaredWorkspace.Workspace)
+abbrev Safe (engine : Engine) := ∀ (total : Nat) (d : Directory) (h : ReleaseMachine.Host),
+  BatchCursor.SafePeek (@engine total d h)
+
+theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Safe engine)
+    (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
     (available : w.available) (scratch : Driver.Scratch) (host : ReleaseMachine.Host)
     (program stream : Bytes) (entry : Receipt) (size : program.length ≤ 4000000) :
-    run engine w scratch host program stream entry =
+    run engine order w scratch host program stream entry =
       (ReleaseInterpreter.run host program stream entry.remaining.toNat).map (ReleaseInterpreter.bodyReceipt entry) := by
   rw [← DeclaredBody.run_eq w available scratch host program stream _ size]
   unfold run DeclaredBody.run
@@ -115,6 +119,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (w : Declar
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine entry.remaining.toNat d lexical
         let init := Physical.start (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
+        rw [BatchCursor.main_eq backing order scratch e (safe _ _ _)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)
         apply fin.trans
         have project := model d host defs db scratch init mainSize code sc
