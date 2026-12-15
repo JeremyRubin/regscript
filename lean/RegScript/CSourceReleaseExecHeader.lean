@@ -17,7 +17,7 @@ set_option linter.unusedSimpArgs false
 
 /-- Every successful batch frame comes from the original post-kind bytes.
 The execution replay can therefore reuse the immutable C payload. -/
-private theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
+theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
     (rest : Bytes) : ReleaseControl.bankFrame dst kind args ≠ some (.special (.batch b) rest) := by
   by_cases dstOk : dst < 15
   · by_cases extended : kind ≥ 0xa0
