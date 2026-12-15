@@ -1,0 +1,218 @@
+{
+  "fips": {
+    "release_ticks": 5959,
+    "entry_ticks": 25,
+    "repeated_prefix_blocks": 1630,
+    "repeated_prefix_groups": 1117,
+    "ticks": 8731,
+    "single_input_units": 2183,
+    "default_units": 8384
+  },
+  "compact-slh": {
+    "release_ticks": 5219,
+    "entry_ticks": 31,
+    "repeated_prefix_blocks": 1345,
+    "repeated_prefix_groups": 414,
+    "ticks": 7009,
+    "single_input_units": 1753,
+    "default_units": 8014
+  },
+  "ring": {
+    "release_ticks": 3265,
+    "entry_ticks": 75,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 202,
+    "ticks": 3542,
+    "single_input_units": 886,
+    "default_units": 3328
+  },
+  "shrincs-stateful": {
+    "release_ticks": 896,
+    "entry_ticks": 29,
+    "repeated_prefix_blocks": 211,
+    "repeated_prefix_groups": 63,
+    "ticks": 1199,
+    "single_input_units": 300,
+    "default_units": 1091
+  },
+  "shrincs-stateless": {
+    "release_ticks": 4250,
+    "entry_ticks": 30,
+    "repeated_prefix_blocks": 1083,
+    "repeated_prefix_groups": 330,
+    "ticks": 5693,
+    "single_input_units": 1424,
+    "default_units": 6215
+  },
+  "wct-cold": {
+    "release_ticks": 4033,
+    "entry_ticks": 32,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 471,
+    "ticks": 4536,
+    "single_input_units": 1134,
+    "default_units": 4414
+  },
+  "wct-fast": {
+    "release_ticks": 2708,
+    "entry_ticks": 32,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 239,
+    "ticks": 2979,
+    "single_input_units": 745,
+    "default_units": 3920
+  },
+  "wct-radix64": {
+    "release_ticks": 1934,
+    "entry_ticks": 28,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 197,
+    "ticks": 2159,
+    "single_input_units": 540,
+    "default_units": 2946
+  },
+  "wct": {
+    "release_ticks": 2610,
+    "entry_ticks": 28,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 379,
+    "ticks": 3017,
+    "single_input_units": 755,
+    "default_units": 2850
+  },
+  "wct5": {
+    "release_ticks": 2480,
+    "entry_ticks": 29,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 200,
+    "ticks": 2709,
+    "single_input_units": 678,
+    "default_units": 3519
+  },
+  "wots-04": {
+    "release_ticks": 634,
+    "entry_ticks": 13,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 67,
+    "ticks": 714,
+    "single_input_units": 179,
+    "default_units": 844
+  },
+  "wots-05": {
+    "release_ticks": 636,
+    "entry_ticks": 13,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 81,
+    "ticks": 730,
+    "single_input_units": 183,
+    "default_units": 748
+  },
+  "wots-08": {
+    "release_ticks": 2249,
+    "entry_ticks": 12,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 513,
+    "ticks": 2774,
+    "single_input_units": 694,
+    "default_units": 583
+  },
+  "wots-0c": {
+    "release_ticks": 539,
+    "entry_ticks": 13,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 39,
+    "ticks": 591,
+    "single_input_units": 148,
+    "default_units": 844
+  },
+  "wots-0e": {
+    "release_ticks": 534,
+    "entry_ticks": 13,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 62,
+    "ticks": 609,
+    "single_input_units": 153,
+    "default_units": 684
+  },
+  "wots-27": {
+    "release_ticks": 471,
+    "entry_ticks": 11,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 37,
+    "ticks": 519,
+    "single_input_units": 130,
+    "default_units": 750
+  },
+  "wots-28": {
+    "release_ticks": 482,
+    "entry_ticks": 11,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 37,
+    "ticks": 530,
+    "single_input_units": 133,
+    "default_units": 766
+  },
+  "wots-29": {
+    "release_ticks": 494,
+    "entry_ticks": 12,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 38,
+    "ticks": 544,
+    "single_input_units": 136,
+    "default_units": 788
+  },
+  "yukon-fors": {
+    "release_ticks": 3074,
+    "entry_ticks": 22,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 489,
+    "ticks": 3585,
+    "single_input_units": 897,
+    "default_units": 4713
+  },
+  "yukon-graph": {
+    "release_ticks": 5004,
+    "entry_ticks": 43,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 590,
+    "ticks": 5637,
+    "single_input_units": 1410,
+    "default_units": 3680
+  },
+  "stwo": {
+    "release_ticks": 707401,
+    "entry_ticks": 13417,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 0,
+    "ticks": 720818,
+    "single_input_units": 180205,
+    "default_units": 230938
+  },
+  "stwo-plain_call": {
+    "release_ticks": 681284,
+    "entry_ticks": 28064,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 0,
+    "ticks": 709348,
+    "single_input_units": 177337,
+    "default_units": 243973
+  },
+  "stwo-batch_diagnostic": {
+    "release_ticks": 1385321,
+    "entry_ticks": 70686,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 0,
+    "ticks": 1456007,
+    "single_input_units": 364002,
+    "default_units": 485954
+  },
+  "finney": {
+    "release_ticks": 233719,
+    "entry_ticks": 10986,
+    "repeated_prefix_blocks": 0,
+    "repeated_prefix_groups": 0,
+    "ticks": 244705,
+    "single_input_units": 61177,
+    "default_units": 46634
+  }
+}
