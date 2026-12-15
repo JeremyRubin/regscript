@@ -1,6 +1,7 @@
 import RegScript.NanoVerifier
 import RegScript.Concrete
 import RegScript.BaseMode
+import RegScript.NanoRawVerifier
 
 /-! Native timing driver for the executable leaf semantics. -/
 open RegScript
@@ -121,8 +122,9 @@ def main (args : List String) : IO Unit := do
     | [count, "--transaction"] => pure (count, false, true, BaseMode.verify)
     | [count, "--transaction", "--nano-hash"] => pure (count, true, true, BaseMode.verifyNanoHash)
     | [count, "--transaction", "--nano"] => pure (count, true, true, NanoBase.verify)
+    | [count, "--transaction", "--nano-raw"] => pure (count, true, true, NanoBase.RawSpend.verify)
     | [count, "--transaction", "--nano-frame"] => pure (count, true, true, BaseMode.verifyNanoFrame)
-    | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-hash|--nano-frame]]")
+    | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-raw|--nano-hash|--nano-frame]]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")
   let input ← IO.mkRef (← readCase nanoHash transaction)

@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--samples", type=positive, default=7)
     parser.add_argument("--target-ms", type=positive, default=150)
     backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")
     backend.add_argument("--nano-hash", action="store_true", help="time only the Nano SHA substitution")
     backend.add_argument("--nano-frame", action="store_true",
                         help="include Nano frame dispatch, integer digits and commitment comparison")
@@ -27,11 +28,18 @@ def main():
     subprocess.run(["make", "bench"], cwd=ROOT / "interpreter", check=True)
     lean = LEAN / ".lake/build/bin/regscript_bench"
     native = ROOT / "interpreter" / os.environ.get("BUILD", "build") / "regscript_bench"
-    nano_mode = "--nano-hash" if args.nano_hash else "--nano-frame" if args.nano_frame else "--nano"
+    nano_mode = "--nano"
+    if args.nano_raw:
+        nano_mode = "--nano-raw"
+    elif args.nano_hash:
+        nano_mode = "--nano-hash"
+    elif args.nano_frame:
+        nano_mode = "--nano-frame"
     modes = [(lean, "--transaction", nano_mode), (lean, "--transaction"), (native, "--transaction")]
     cases = dict(policy_samples())
     cases.update(wct_samples())
-    label = {"--nano": "Integrated Nano", "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
+    label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
+             "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for name in ("signed-key-hash", "shrincs-stateful", "fips"):
