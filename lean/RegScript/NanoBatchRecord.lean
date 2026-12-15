@@ -3,7 +3,7 @@ import RegScript.NanoBatchContext
 namespace RegScript.NanoBase.BatchRecord
 open ReleaseBatch Compile BatchContext
 
-private abbrev raw (n : Nat) := (n+1)*8 + ((n+1)+(32+32))
+abbrev raw (n : Nat) := (n+1)*8 + ((n+1)+(32+32))
 private abbrev capacity (n : Nat) := BatchSchedule.width n n
 private abbrev receipt (n : Nat) := 5*(n+1)
 abbrev width (n : Nat) := raw n+capacity n+receipt n
@@ -19,15 +19,15 @@ private def temp (n : Nat) : Scratch n (width n) := fun a s ha hs =>
   Layout.slice (raw n) (by have := fits a s n ha hs; unfold width; omega)
 
 private def counters (n : Nat) := Product.right ((n+1)*8) ((n+1)+(32+32))
-private def oneHot (n : Nat) (i : Fin (n+1)) := (counters n).pin ((Product.left (n+1) (32+32)).pin i)
+def oneHot (n : Nat) (i : Fin (n+1)) := (counters n).pin ((Product.left (n+1) (32+32)).pin i)
 private def bounds (n : Nat) (i : Fin (32+32)) := (counters n).pin ((Product.right (n+1) (32+32)).pin i)
 
-private def ports (n : Nat) : Ports (raw n) where
+def ports (n : Nat) : Ports (raw n) where
   bytes j i := (Product.left ((n+1)*8) _).pin (wire ⟨min j n,by omega⟩ i)
   banks i := bounds n ((Product.left 32 32).pin i)
   free i := bounds n ((Product.right 32 32).pin i)
 
-private def data (a : Nat) (b f : Fin (2^32)) (bs : Bytes) : Frame (raw bs.length) :=
+def data (a : Nat) (b f : Fin (2^32)) (bs : Bytes) : Frame (raw bs.length) :=
   Product.pack (pack fun r i => (bs[r.val]?.getD 0).toBitVec.getLsbD i.val)
     (Product.pack (fun r => decide (r.val=a)) (Product.pack (fun i => b.val.testBit i.val) (fun i => f.val.testBit i.val)))
 
@@ -154,7 +154,7 @@ private theorem countBound {a : Nat} {bs : Bytes} {v : BatchFrame.Fields}
   dsimp
   omega
 
-private def clampWord (v cap : Nat) (bound : cap<2^32) : Fin (2^32) := ⟨min v cap,by omega⟩
+def clampWord (v cap : Nat) (bound : cap<2^32) : Fin (2^32) := ⟨min v cap,by omega⟩
 
 /-- No BATCH can inspect a bank index above 255 or reserve more than
 4*255 cursor bytes. These saturations also cover unbounded model inputs. -/
@@ -174,6 +174,27 @@ theorem scan_eq (a banks free : Nat) (bs : Bytes) : scan a banks free bs = Relea
       simp [Nat.lt_min,show b.toNat<256 from this]
     have limit : 4*v.count≤min free 1020 ↔ 4*v.count≤free := by omega
     simp only [Option.map_some,bind,Option.bind_some,spans,Raw.decode,idLen,limit,ids]
+
+theorem limits_eq (a banks free : Nat) (bs : Bytes) :
+    ReleaseBatch.read a (clampWord banks 256 (by decide)) (clampWord free 1020 (by decide)) bs =
+      ReleaseBatch.read a banks free bs := by
+  rw [← read_eq]; exact scan_eq a banks free bs
+
+theorem data_bytes (a : Nat) (b f : Fin (2^32)) (bs : Bytes) :
+    UlebSelect.Encoded (ports bs.length).bytes (data a b f bs) bs := by
+  intro j hj i
+  simp only [ports,data,Product.pack_left]
+  change view (pack _) _ _ = _
+  rw [view_pack]
+  simp [Nat.min_eq_left (Nat.le_of_lt hj),List.getElem?_eq_getElem hj]
+
+theorem data_bounds (a : Nat) (b f : Fin (2^32)) (bs : Bytes) (i : Fin 32) :
+    data a b f bs ((ports bs.length).banks i)=b.val.testBit i.val ∧
+    data a b f bs ((ports bs.length).free i)=f.val.testBit i.val := by
+  simp [ports,data,bounds,counters]
+
+theorem data_count (a : Nat) (b f : Fin (2^32)) (bs : Bytes) (i : Fin (bs.length+1)) :
+    data a b f bs (oneHot bs.length i) = decide (i.val=a) := by simp [data,oneHot,counters]
 
 private def packed := BatchWire.read
 
