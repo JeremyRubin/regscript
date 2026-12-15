@@ -73,8 +73,11 @@ private theorem compress_preserves (w : Layout width m) (f g : Frame m)
   obtain ⟨h,_,rfl⟩ := Option.map_eq_some_iff.mp ok
   exact keep _ _ _ _ off
 
+abbrev ReadOnly (src : Layout n m) (wire : Nat → Fin 8 → Source n) (w : Layout width m) (len : Nat) :=
+  ∀ pos, pos<len → ∀ bit j, wire pos bit=.pin j → w.localPin (src.pin j)=none
+
 private theorem block_eq (src : Layout n m) (wire : Nat → Fin 8 → Source n) (w : Layout width m)
-    (off : before src w) (xs : Bytes) (b : Nat) (f : Frame m)
+    (xs : Bytes) (b : Nat) (f : Frame m) (off : ReadOnly src wire w xs.length)
     (encoded : ∀ pos (h : pos<xs.length) (i : Fin 8), (wire pos i).read (src.get f)=xs[pos].toBitVec.getLsbD i.val) :
     ∃ g, eval (block src wire xs.length w b) f=some g ∧
       bits ((w.inside state).get g)=ShaBlock.encoding (round
@@ -82,9 +85,15 @@ private theorem block_eq (src : Layout n m) (wire : Nat → Fin 8 → Source n) 
       ∀ j, w.localPin j=none → g j=f j := by
   let pinBits := fun i => (padded wire xs.length b i).read (src.get f)
   let h := (w.inside chunk).put f pinBits
-  have sourceOff : before src (w.inside chunk) := outside_embedding w chunk src off
+  have sourceOff (i : Fin 512) (j : Fin n) (lane : padded wire xs.length b i=.pin j) :
+      (w.inside chunk).localPin (src.pin j)=none := by
+    dsimp only [padded] at lane
+    split at lane
+    · rename_i used
+      simp [Layout.inside,off _ used _ _ lane]
+    · contradiction
   have installed : run (src.load (w.inside chunk) (padded wire xs.length b) (List.finRange 512)) f=some h :=
-    Layout.load_all _ _ sourceOff _ _
+    Layout.load_sources _ _ _ sourceOff _
   obtain ⟨g,done_,out⟩ := compress_eq w h
   have hbytes : chunk.get (w.get h)=pinBits := (w.inside chunk).get_put f pinBits
   have hstate : (w.inside state).get h=(w.inside state).get f := by
@@ -105,7 +114,7 @@ set_option maxRecDepth 4096 in
 This equality includes the entire message, its byte order and the
 preservation of every caller pin outside the private workspace. -/
 theorem digest_eq (src : Layout n m) (wire : Nat → Fin 8 → Source n) (w : Layout width m)
-    (off : before src w) (xs : Bytes) (f : Frame m)
+    (xs : Bytes) (f : Frame m) (off : ReadOnly src wire w xs.length)
     (encoded : ∀ pos (h : pos<xs.length) (i : Fin 8), (wire pos i).read (src.get f)=xs[pos].toBitVec.getLsbD i.val) :
     ∃ g, run (lower (digest src wire xs.length w)) f=some g ∧
       ShaMessage.decode (bits ((w.inside state).get g))=Hash.sha256 xs ∧
@@ -128,9 +137,13 @@ theorem digest_eq (src : Layout n m) (wire : Nat → Fin 8 → Source n) (w : La
     induction bs generalizing g s with
     | nil => exact ⟨g,rfl,rel⟩
     | cons b bs ih =>
-      have immutable : src.get g=src.get f := funext fun i => rel.2 _ (off i)
-      obtain ⟨h,ran,val,keepAll⟩ := block_eq src wire w off xs b g
-        (fun pos h i => by rw [immutable]; exact encoded pos h i)
+      have immutable (pos : Nat) (used : pos<xs.length) (i : Fin 8) :
+          (wire pos i).read (src.get g)=(wire pos i).read (src.get f) := by
+        cases lane : wire pos i with
+        | literal _ => rfl
+        | pin j => exact rel.2 _ (off pos used i j lane)
+      obtain ⟨h,ran,val,keepAll⟩ := block_eq src wire w xs b g off
+        (fun pos h i => (immutable pos h i).trans (encoded pos h i))
       rw [show bits ((w.inside state).get g)=ShaBlock.encoding s from rel.1,ShaBlock.unpack_encoding] at val
       obtain ⟨result,ranTail,holds⟩ := ih h _ ⟨val,fun j free => (keepAll j free).trans (rel.2 j free)⟩
       exact ⟨result,by simp only [List.foldr_cons,eval,ran,Option.bind_some,ranTail],holds⟩
