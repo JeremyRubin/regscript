@@ -126,4 +126,95 @@ theorem table_takeAt (t : Table) (id age : Nat) (valid : t.valid) :
       exact move_framed _ _ _ _ good.1 (by dsimp [Descriptor.resident]; omega)
     · cases ok
 
+private theorem update_valid (t : Table) (id : Nat) (valid : t.valid)
+    (op : Descriptor → Resident → Option (α × Resident))
+    (preserves : ∀ d v r, t.banks[id]? = some d → op d (d.resident t.arena) = some (v,r) →
+      Framed d t.arena r.arena ∧ (r.view d.offset d.shape).valid d.shape ∧
+        (r.view d.offset d.shape).sane d.shape)
+    {v : α} {next : Table} (ok : t.update id op = some (v,next)) : next.valid := by
+  unfold Table.update at ok
+  cases f : t.banks[id]? with
+  | none => simp [f] at ok
+  | some d =>
+    simp only [f,bind,Option.bind_some] at ok
+    cases out : op d (d.resident t.arena) with
+    | none => simp [out] at ok
+    | some pair =>
+      obtain ⟨v',r⟩ := pair
+      simp only [out,Option.bind_some,pure,Option.some.injEq,Prod.mk.injEq] at ok
+      obtain ⟨_,rfl⟩ := ok
+      obtain ⟨frame,good,sane⟩ := preserves d v' r f out
+      exact publish_valid t id r d f valid frame good sane
+
+theorem table_push_valid (t : Table) (id : Nat) (ow : Bool) (v : Bytes)
+    (valid : t.valid) {u : Unit} {next : Table} (ok : t.push id ow v = some (u,next)) :
+    next.valid := by
+  apply update_valid t id valid _ _ ok
+  intro d u r found stored
+  obtain ⟨after,h,h'⟩ := Option.map_eq_some_iff.mp stored
+  cases h'
+  obtain ⟨bounds,sane⟩ := selectedGood _ valid found
+  have ring := push_ring (d.resident t.arena) d.offset d.shape ow v
+  rw [h,Option.map_some] at ring
+  exact ⟨insert_framed _ _ _ _ _ bounds h, push_valid bounds ring.symm, sane_push sane bounds ring.symm⟩
+
+private theorem pop_keeps {xs ys : List Bytes} {front : Bool} {v : Bytes}
+    (ok : BankStorage.pop xs front = some (v,ys)) : ∀ x ∈ ys, x ∈ xs := by
+  cases front with
+  | false =>
+    obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp ok
+    cases eq; exact xs.dropLast_sublist.subset
+  | true =>
+    obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp ok
+    cases eq; exact fun _ mem => List.mem_of_mem_drop mem
+
+theorem table_pop_valid (t : Table) (id : Nat) (front : Bool)
+    (valid : t.valid) {v : Bytes} {next : Table} (ok : t.pop id front = some (v,next)) :
+    next.valid := by
+  apply update_valid t id valid _ _ ok
+  intro d v r found out
+  obtain ⟨bounds,sane⟩ := selectedGood _ valid found
+  have logical := pop_eq (d.resident t.arena) d.offset d.shape front sane bounds
+  rw [out,Option.map_some] at logical
+  have sane' : (r.view d.offset d.shape).sane d.shape :=
+    fun x hx => sane x (pop_keeps logical.symm x hx)
+  refine ⟨?_,?_,sane'⟩
+  all_goals
+    unfold pop at out
+    simp only [guard,bind,pure] at out
+    split at out
+    · cases out
+      first
+      | exact fun _ _ => rfl
+      | cases front
+        · exact ⟨bounds.1,Nat.le_trans (Nat.sub_le ..) bounds.2.1,bounds.2.2⟩
+        · exact ⟨Deque.index_lt bounds.1 (by have := bounds.1; omega),
+            Nat.le_trans (Nat.sub_le ..) bounds.2.1,bounds.2.2⟩
+    · cases out
+
+theorem table_takeAt_valid (t : Table) (id age : Nat) (valid : t.valid)
+    {v : Bytes} {next : Table} (ok : t.takeAt id age = some (v,next)) : next.valid := by
+  apply update_valid t id valid _ _ ok
+  intro d v r found out
+  obtain ⟨bounds,sane⟩ := selectedGood _ valid found
+  have logical := takeAt_eq (d.resident t.arena) d.offset d.shape age sane bounds
+  rw [out,Option.map_some] at logical
+  obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp logical.symm
+  have left := congrArg Prod.snd eq
+  dsimp only at left
+  have sane' : (r.view d.offset d.shape).sane d.shape := by
+    intro x hx
+    rw [←left] at hx
+    exact sane x (List.mem_of_mem_eraseIdx hx)
+  refine ⟨?_,?_,sane'⟩
+  all_goals
+    unfold takeAt peek at out
+    split at out
+    · rename_i live
+      change age < d.count at live
+      cases out
+      first | exact ⟨bounds.1,Nat.le_trans (Nat.sub_le ..) bounds.2.1,bounds.2.2⟩
+            | exact move_framed _ _ _ _ bounds.1 (by have count : d.count ≤ d.shape.capacity := bounds.2.1; dsimp [Descriptor.resident]; omega)
+    · cases out
+
 end RegScript.CSource.DeclaredBanks
