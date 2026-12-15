@@ -15,8 +15,8 @@ def live : Row := 0
 def position : Row := 1
 def banks : Row := 2
 def arena : Row := 3
-private def code : Row := 4
-private def slots : Row := 5
+def code : Row := 4
+def slots : Row := 5
 def routines : Row := 6
 def mainSize : Row := 7
 def charge : Row := 8
@@ -507,8 +507,23 @@ private def placeOp (cap : Nat) (i : Fin 64) : Op cap :=
     (placeEffect i) (fun st => (flagged cap placeBank (by decide) bankRoom arena code slots 192 (descriptor i) (bankSafe i) st).trans
       (placeWords st i))
 
+def fieldStep (r : Row) (st : DirectoryFile.State cap rows) :=
+  (readValue st).map fun (v,next) => setNat (setNat st r v) position next
+
+def bankStep (i : Fin 64) (st : DirectoryFile.State cap rows) := do
+  let st ← fieldStep code st
+  let st ← fieldStep slots st
+  placeEffect i st
+
 private def bankOp (cap : Nat) (i : Fin 64) := DirectoryCode.list [
   readOp cap code (by decide),readOp cap slots (by decide),placeOp cap i]
+
+private theorem bindSome (x : Option α) : x.bind some=x := by cases x <;> rfl
+
+private theorem bankStep_eq (i : Fin 64) (st : DirectoryFile.State cap rows) :
+    (bankOp cap i).effect st = bankStep i st := by
+  change (fieldStep code st).bind (fun a => (fieldStep slots a).bind (fun b => (placeEffect i b).bind some)) = _
+  simp only [bindSome,bankStep,bind]
 
 private theorem routineSafe (i : Fin 255) (b : Fin 2) : routineRow i b ≠ live := by
   intro eq; have := congrArg Fin.val eq; simp [routineRow,live] at this
@@ -569,6 +584,66 @@ private def u32Op (cap : Nat) (e : BVExpr 32) (room : (Circuit.wordProgram e).si
   commitOp cap e (by decide) room a b live none [⟨dst,0,by decide⟩]
     (by intro d h; simp only [List.mem_singleton] at h; subst d; exact safe)
 
+def sizeStep (i : Fin 255) (st : DirectoryFile.State cap rows) := do
+  let out ← fieldStep (routineRow i 1) st
+  if 0 < (out.word (routineRow i 1)).toNat then some out else none
+
+def spanStep (i : Fin 255) (st : DirectoryFile.State cap rows) :=
+  advanceEffect i (st.set (routineRow i 0) (st.word position))
+
+def counted (r : Row) (limit : Nat) (step : Fin limit → DirectoryFile.State cap rows →
+    Option (DirectoryFile.State cap rows)) (st : DirectoryFile.State cap rows) :=
+  if limit < (st.word r).toNat then none else
+    (List.finRange limit).foldlM (fun s i => if i.val < (s.word r).toNat then step i s else some s) st
+
+private theorem counted_eq (r : Row) (limit : Nat) (fit : limit<2^32) (entry : Fin limit → Op cap)
+    (step : Fin limit → DirectoryFile.State cap rows → Option (DirectoryFile.State cap rows))
+    (one : ∀ i s, (entry i).effect s = step i s) (st : DirectoryFile.State cap rows) :
+    (tableOp cap r limit fit entry).effect st = counted r limit step st := by
+  unfold tableOp
+  change (if limit < (st.word r).toNat then none else some st).bind _ = _
+  by_cases over : limit < (st.word r).toNat
+  · simp only [counted,over,if_true,Option.bind_none]
+  · simp only [counted,over,if_false,Option.bind_some,DirectoryCode.list_eq,List.foldlM_map]
+    apply congrArg (fun f => (List.finRange limit).foldlM f st)
+    funext s i
+    change (if _ then (entry i).effect s else some s) = _
+    rw [one]
+
+private theorem u32Op_eq (e : BVExpr 32) (room : (Circuit.wordProgram e).size≤work)
+    (a b dst : Row) (safe : dst≠live) (st : DirectoryFile.State cap rows) :
+    (u32Op cap e room a b dst safe).effect st = some (st.set dst (e.eval (setup st a b live))) := by
+  change some (st.set dst ((e.eval _).extractLsb' 0 32)) = _
+  have ident (v : BitVec 32) : v.extractLsb' 0 32 = v := by bv_decide
+  rw [ident]; rfl
+
+def finish (st : DirectoryFile.State cap rows) :=
+  (st.set mainSize (st.word live-st.word position)).set charge (st.word banks+st.word routines)
+
+private theorem finalWords (st : DirectoryFile.State cap rows) :
+    ((u32Op cap diff (by unfold work; omega) live position mainSize (by decide)).effect st).bind (fun s =>
+      (u32Op cap add (by unfold work; omega) banks routines charge (by decide)).effect s) = some (finish st) := by
+  rw [u32Op_eq,Option.bind_some,u32Op_eq]
+  obtain ⟨x,y,_⟩ := fields_eq st live position live
+  have subtract : diff.eval (setup st live position live) = st.word live-st.word position := by
+    simp only [diff,BVExpr.eval_bin,BVBinOp.eval_add,BVExpr.eval_un,BVUnOp.eval_not,BVExpr.eval_const,x,y]
+    bv_decide
+  rw [subtract]
+  let s := st.set mainSize (st.word live-st.word position)
+  obtain ⟨a,b,_⟩ := fields_eq s banks routines live
+  have sum_ : add.eval (setup s banks routines live)=s.word banks+s.word routines := by
+    simp only [add,BVExpr.eval_bin,BVBinOp.eval_add,a,b]
+  change some (s.set charge (add.eval (setup s banks routines live))) = _
+  rw [sum_]
+  rfl
+
+def parseRows (st : DirectoryFile.State cap rows) := do
+  let s ← counted banks (min (cap/2) 64) (fun i => bankStep (i.castLE (Nat.min_le_right ..))) (st.set arena 0)
+  let s ← fieldStep routines s
+  let s ← counted routines (min cap 255) (fun i => sizeStep (i.castLE (Nat.min_le_right ..))) s
+  let s ← counted routines (min cap 255) (fun i => spanStep (i.castLE (Nat.min_le_right ..))) s
+  return finish s
+
 /-- Execute after the authenticated header. All stages have a refinement
 proof over the same byte vector and persistent 32-bit registers. -/
 def directoryOp (cap : Nat) : Op cap :=
@@ -581,6 +656,29 @@ def directoryOp (cap : Nat) : Op cap :=
     tableOp cap routines rl (by dsimp [rl];omega) (fun i => spanOp cap (i.castLE (Nat.min_le_right ..))),
     u32Op cap diff (by unfold work; omega) live position mainSize (by decide),
     u32Op cap add (by unfold work; omega) banks routines charge (by decide)]
+
+theorem directoryOp_eq (cap : Nat) (st : DirectoryFile.State cap rows) :
+    (directoryOp cap).effect st = parseRows st := by
+  let bl := min (cap/2) 64
+  let rl := min cap 255
+  let pass := fun (x : Fin bl) => x.castLE (Nat.min_le_right (cap/2) 64)
+  let fn := fun (x : Fin rl) => x.castLE (Nat.min_le_right cap 255)
+  have banks_ (s : DirectoryFile.State cap rows) := counted_eq banks bl (by dsimp [bl]; omega)
+    (fun i => bankOp cap (pass i)) (fun i => bankStep (pass i)) (fun _ => bankStep_eq _) s
+  have lengths_ (s : DirectoryFile.State cap rows) := counted_eq routines rl (by dsimp [rl]; omega)
+    (fun i => lengthOp cap (fn i)) (fun i => sizeStep (fn i)) (fun _ _ => rfl) s
+  have spans_ (s : DirectoryFile.State cap rows) := counted_eq routines rl (by dsimp [rl]; omega)
+    (fun i => spanOp cap (fn i)) (fun i => spanStep (fn i)) (fun _ _ => rfl) s
+  unfold directoryOp
+  simp only [DirectoryCode.list, List.foldr_cons,List.foldr_nil,DirectoryCode.seq,DirectoryCode.skip,
+    clearOp,Option.bind_some,bindSome]
+  unfold parseRows
+  rw [banks_ (st.set arena 0)]
+  apply congrArg ((counted banks bl (fun i => bankStep (pass i)) (st.set arena 0)).bind)
+  funext s; apply congrArg ((fieldStep routines s).bind)
+  funext t; rw [lengths_ t]; apply congrArg ((counted routines rl (fun i => sizeStep (fn i)) t).bind)
+  funext u; rw [spans_ u]; apply congrArg ((counted routines rl (fun i => spanStep (fn i)) u).bind)
+  funext v; exact finalWords v
 
 def body (cap : Nat) : Body (size cap) := .seq (.literal (zeroPin cap) false) (directoryOp cap).body
 
