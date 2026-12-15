@@ -144,7 +144,7 @@ theorem build_eq {bs : ByteArray} (widths : Array Nat) (lim : Nat)
     (ready : Groups.Holds widths lim 0 (Array.replicate (lim+1) #[]) (region.get f))
     (size : widths.size < 2^64) (bound : 2*2^lim < 2^64)
     (next : Body frame) (result : Code → Option α) (observe : Frame frame → α)
-    (uses : ∀ g s, Represents (bs := bs) (wiring region raw) g (region.put f s) →
+    (uses : ∀ g s, FourHWire.codeTable widths lim = some g → Represents (bs := bs) (wiring region raw) g (region.put f s) →
       (run next (region.put f s)).map observe = result g) :
     (run (build region next) f).map observe = (FourHWire.codeTable widths lim).bind result := by
   have related := Groups.body_state widths lim (region.get f) ready size bound
@@ -156,7 +156,7 @@ theorem build_eq {bs : ByteArray} (widths : Array Nat) (lim : Nat)
   · cases related
   · rename_i s g
     simp only [Option.map_some,Option.bind_some]
-    apply uses g s
+    apply uses g s parsed
     have rep := Option.rel_some_some.mp related
     exact represents widths g region _ raw (fun p => by simp [Layout.put,disjoint,input])
       (by simpa using rep)
@@ -178,7 +178,7 @@ theorem buildRead_eq {bs : ByteArray} (widths : Array Nat) (lim : Nat)
       (FourHWire.codeTable widths lim).bind (fun code => (FourHWire.symbol code ⟨bs,pos⟩).bind
         (fun (v,c) => if v < maxSymbol then result v c.bit else none)) := by
   apply build_eq widths lim region f raw disjoint input ready size bound
-  intro g s rep
+  intro g s _ rep
   rw [read_eq _ _ _ rep]
   cases FourHWire.symbol g ⟨bs,pos⟩ with
   | none => rfl

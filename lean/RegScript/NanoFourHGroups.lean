@@ -158,7 +158,7 @@ def readRows (n lim : Nat) (f : Store (capacity n lim)) : Code :=
   Array.ofFn fun w : Fin (lim+1) => Array.ofFn fun i : Fin (min (number (view f (count n w))) n) =>
     number (view f (index w ⟨i.val,by have := i.isLt; omega⟩))
 
-private theorem start (widths : Array Nat) (lim : Nat) (ok : widths.all (fun w => w < 2^64)) :
+theorem start (widths : Array Nat) (lim : Nat) (ok : widths.all (fun w => w < 2^64)) :
     Holds widths lim 0 (Array.replicate (lim+1) #[]) (initial widths lim) := by
   have raw (s : Fin widths.size) : view (initial widths lim) (source lim s) = word widths[s.val]! := by
     funext j; simp [initial,view_pack,source,slot,s.isLt,show 3 ≤ 3+s.val by omega]
