@@ -6,7 +6,7 @@ open Std.Tactic.BVDecide ShaMessage CompiledMerkle SizedSha
 
 /-- A header examines the first byte, at most four ULEB digits and
 whether one additional directory byte is present. -/
-private theorem prefix_suffices (xs : List ByteExpr) :
+theorem prefix_suffices (xs : List ByteExpr) :
     HeaderFacts.expression (xs.take 6) = HeaderFacts.expression xs := by
   rcases xs with _ | ⟨x, _ | ⟨y, _ | ⟨z, _ | ⟨w, _ | ⟨u, _ | ⟨v, vs⟩⟩⟩⟩⟩⟩ <;> rfl
 
@@ -64,10 +64,10 @@ canonical ULEB. The offset is in bytes from the selected program. -/
 def cursor (h : BVExpr 37) : Length :=
   HeaderFacts.select (.extract 35 1 h) (width (.append (.const 0#4) (.extract 0 28 h) rfl)) (.const 1)
 
-private def consumed (h : Compute.Header) : Nat :=
+def consumed (h : Compute.Header) : Nat :=
   1+(h.declared.map (fun n => (Compute.uleb n).length)).getD 0
 
-private theorem tail_eq (wire : List Compute.Byte) (h : Compute.Header) (tail : List Compute.Byte)
+theorem tail_eq (wire : List Compute.Byte) (h : Compute.Header) (tail : List Compute.Byte)
     (ok : Compute.readHeader wire = some (h,tail)) :
     wire.drop (consumed h) = tail ∧ ∀ n ∈ h.declared, n≤Compute.blockLimit := by
   cases wire with
@@ -98,7 +98,7 @@ private theorem tail_eq (wire : List Compute.Byte) (h : Compute.Header) (tail : 
           simp [consumed,room]
           rw [Nat.add_comm, List.drop_succ_cons,List.drop_left]
 
-private theorem cursor_eq (h : BVExpr 37) (a : BVExpr.Assignment) (hdr : Compute.Header)
+theorem cursor_eq (h : BVExpr 37) (a : BVExpr.Assignment) (hdr : Compute.Header)
     (ok : HeaderFacts.decode (h.eval a) = some hdr) (bound : ∀ n ∈ hdr.declared, n≤Compute.blockLimit) :
     ((cursor h).eval a).toNat = consumed hdr := by
   unfold HeaderFacts.decode at ok
