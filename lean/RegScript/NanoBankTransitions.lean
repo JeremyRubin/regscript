@@ -34,7 +34,7 @@ theorem decodedLive (xs : List Bytes) (b : Nat) (sizes : ∀ v ∈ xs, v.length 
     exact decode_encode _ _ (sizes v mem).1 (sizes v mem).2) |>.trans
   simp
 
-private theorem initialObs (n b : Nat) (v : Bytes) (xs : List Bytes) (idx : UInt64) (room : xs.length ≤ n)
+theorem initialObs (n b : Nat) (v : Bytes) (xs : List Bytes) (idx : UInt64) (room : xs.length ≤ n)
     (sizes : ∀ k ∈ xs, k.length ≤ b ∧ k.length ≤ 520) :
     observe (initial n b v xs idx) = xs.reverse := by
   unfold observe observeRows

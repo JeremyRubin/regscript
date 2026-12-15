@@ -3,7 +3,7 @@ import RegScript.NanoBank
 open RegScript.NanoBase
 namespace RegScript.NanoBase.BankProgram
 
-private theorem readRange (v n start : Nat) :
+theorem readRange (v n start : Nat) :
     (List.range n).reverse.foldl (fun p i => 2*p + (v.testBit i).toNat) start =
       start * 2^n + v%2^n := by
   induction n generalizing start with

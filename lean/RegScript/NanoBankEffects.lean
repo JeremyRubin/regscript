@@ -1,3 +1,4 @@
+import RegScript.NanoBankArena
 import RegScript.NanoBankSlices
 import RegScript.NanoRounds
 import RegScript.NanoWire
@@ -12,20 +13,20 @@ import RegScript.ReleaseInterpreter
 namespace RegScript.NanoBase.Bank
 open ReleaseMachine
 def getBank (id : Nat) : Op ReleaseMachine.Bank := fun s => do
-  return (← indexed s.banks id, s)
+  return (← BankArena.read s.banks id, s)
 
 theorem getBank_eq : getBank = ReleaseMachine.bank := by
   funext id s
-  simp [getBank, ReleaseMachine.bank, indexed_eq]
+  simp [getBank, ReleaseMachine.bank, BankArena.read_eq]
 
 def putBank (id : Nat) (b : ReleaseMachine.Bank) : Op Unit := modify fun s =>
-  {s with banks := (store s.banks id b).getD s.banks}
+  {s with banks := (BankArena.write s.banks id b).getD s.banks}
 
 theorem putBank_eq : putBank = ReleaseMachine.setBank := by
   funext id b s
-  change some ((), {s with banks := (store s.banks id b).getD s.banks}) =
+  change some ((), {s with banks := (BankArena.write s.banks id b).getD s.banks}) =
     some ((), {s with banks := s.banks.set id b})
-  rw [store_eq]
+  rw [BankArena.write_eq]
   by_cases ok : id < s.banks.length
   · simp [ok]
   · simp [ok, List.set_eq_of_length_le (Nat.le_of_not_gt ok)]

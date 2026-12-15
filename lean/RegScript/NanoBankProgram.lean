@@ -142,7 +142,7 @@ theorem read_write (f : Frame (r*w)) (d q : Fin r) (v : Fin w → Bool) :
     view (writeRow f d v) q = if q = d then v else view f q := by
   simp [writeRow, view_pack]
 
-private theorem copy_eq (f : Frame (r*w)) (d s : Fin r) :
+theorem copy_eq (f : Frame (r*w)) (d s : Fin r) :
     eval (.set d (.copy s)) f = some (writeRow f d (view f s)) := by
   simp only [eval, writeRow]
   congr 2
