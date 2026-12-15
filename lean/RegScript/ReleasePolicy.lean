@@ -20,9 +20,9 @@ structure Host where
   mainSize : Nat
   siteAt : List Nat → Nat → Option Nat
 
-private def input (fromC : Bool) (ords : List Nat) := ReleaseWords.operand (ReleaseEffects.choose fromC ords.head?)
+def input (fromC : Bool) (ords : List Nat) := ReleaseWords.operand (ReleaseEffects.choose fromC ords.head?)
 
-private def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
+def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) : Op Unit := do
   let sel ← (ReleaseEffects.choose fromC ords.head?).codeByte
   let v ← if sel = 0xfe ∨ sel = 0xff then do
     let dst ← if sel = 0xfe then do
@@ -39,26 +39,26 @@ private def selectSite (fromC : Bool) (host : Host) (ords : List Nat) (offset : 
     let v ← (ReleaseEffects.choose fromC ords.head?).source sel
     guard (v.length ≤ 4)
     pure (unsigned v)
-  modify fun s => {s with cache := CSource.Sighash.select s.cache v.toUInt32}
+  changeCache fun cache => CSource.Sighash.select cache v.toUInt32
 
-private def curve (fromC : Bool) (host : Host) : Op Unit := do
+def curve (fromC : Bool) (host : Host) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC none).codeByte).toNat
   if w = 0 then
     let id := (← ReleaseEffects.compactCode fromC).toNat
-    if h : id < 2 then modify fun s => {s with curve := .named ⟨id,h⟩} else failure
+    if h : id < 2 then setCurve (.named ⟨id,h⟩) else failure
   else
     guard (w ≤ 66)
     let fields ← ReleaseEffects.takeCode fromC (6*w)
     guard (fields.head? != some 0)
     debit (units (1+6*w) + 4*(units w)^2)
     guard (host.domain w fields)
-    modify fun s => {s with curve := .explicit w fields}
+    setCurve (.explicit w fields)
 
-private def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
+def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
   debit cost
   write dst (boolValue (← liftM (verdict ())))
 
-private def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
+def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
   if fromC then fun s =>
     let provider : Curves.Provider :=
       ⟨fun _ => false, fun _ key signature message => host.schnorr d key signature message⟩
@@ -69,7 +69,7 @@ private def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk 
     guard (pk.length = width ∧ sig.length = 2*width ∧ msg.length = 32)
     finishSignature dst cost (fun _ => host.schnorr d pk sig msg)
 
-private theorem signature_eq (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) :
+theorem signature_eq (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) :
     signature true host dst d pk sig msg = signature false host dst d pk sig msg := by
   funext s
   unfold signature
@@ -78,11 +78,11 @@ private theorem signature_eq (host : Host) (dst : Nat) (d : Domain) (pk sig msg 
   by_cases ok : pk.length = w ∧ sig.length = 2*w ∧ msg.length = 32 <;>
     simp [guard, ok, failure, StateT.bind, pure, bind] <;> rfl
 
-private def verifySchnorr (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+def verifySchnorr (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let pk ← input fromC ords
   let sig ← input fromC ords
   let msg ← input fromC ords
-  signature fromC host dst (← get).curve pk sig msg
+  signature fromC host dst (← getCurve) pk sig msg
 
 def hashCount (calls nBlocks : Nat) : Op Unit := modify fun s =>
   {s with hashCalls := s.hashCalls + calls, hashBlocks := s.hashBlocks + nBlocks}
@@ -100,7 +100,7 @@ private theorem bound_code (op : UInt8) (k : ReleaseBoundary.Op) (h : boundKind 
   unfold boundKind at h
   split at h <;> cases h <;> rfl
 
-private def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Op Unit := do
+def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Op Unit := do
   let a ← input fromC ords
   if k.binary then
     let b ← input fromC ords
@@ -120,7 +120,7 @@ private theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind)
 
 /-- The declared leaf disables the three legacy hash codes in its scanner.
 Only HASH256 reaches the policy hash arm in this release. -/
-private def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
+def hash256 (fromC : Bool) (host : Host) (ords : List Nat) (dst : Nat) : Op Unit := do
   let a ← input fromC ords
   debit (policyHashWork 0x0e a.length)
   let bytes ← liftM (if fromC then PolicyExec.Hash.hash256 host.context a else hashValue host.context 0x0e a)
@@ -131,7 +131,7 @@ private def lockMode : UInt8 → Option CTimelock.Mode
   | 0x11 => some .height | 0x12 => some .blocks | 0x1c => some .time
   | 0x1d => some .intervals | _ => none
 
-private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) :
+def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) :
     ReleaseRoute.Arm → Op Unit
   | .arithmetic =>
     if fromC then ReleaseArithmetic.execute (ReleaseEffects.choose fromC ords.head?) op dst
@@ -152,7 +152,7 @@ private def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (
     let a ← input fromC ords
     debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst a
-  | .depth => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← bank 0).values.length)
+  | .depth => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← bankCount 0))
   | .stackAt => do
     let n ← ReleaseWords.readNumber (ReleaseEffects.choose fromC ords.head?)
     (ReleaseEffects.choose fromC ords.head?).write dst (← stackAt n.toNat (op == 0x18))

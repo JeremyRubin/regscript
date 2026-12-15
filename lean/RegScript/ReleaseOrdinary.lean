@@ -8,7 +8,7 @@ import RegScript.CSourceCompute
 namespace RegScript.ReleaseMachine
 open VM CSource
 
-private def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseWords.operand (ReleaseEffects.choose fromC ord)
+def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseWords.operand (ReleaseEffects.choose fromC ord)
 
 private def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
   let unit := if byteMode then 8 else 1
@@ -29,7 +29,7 @@ private theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
     simp only [sliceOut, guard, good, ↓reduceIte]
     rfl
 
-private def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let flags ← (ReleaseEffects.choose fromC ord).codeByte
   let v ← (ReleaseEffects.choose fromC ord).source (flags &&& 63)
   let start := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
@@ -54,7 +54,7 @@ private theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
     rw [CSource.ReleaseFieldOps.digits_eq _ _ _ _ h.1 h.2.1 h.2.2.2.2]
   · rfl
 
-private def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let v ← readValue fromC ord
   let offset := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   let w ← (ReleaseEffects.choose fromC ord).codeByte
@@ -77,7 +77,7 @@ private theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
     rw [CSource.ReleaseFieldOps.joined_eq a b shift w h.1 h.2]
   · rfl
 
-private def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let high ← readValue fromC ord
   let low ← readValue fromC ord
   let shift ← (ReleaseEffects.choose fromC ord).codeByte
@@ -99,7 +99,7 @@ private theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
     rw [CSource.ReleaseFieldOps.sum_eq v pivot w h]
   · rfl
 
-private def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let v ← readValue fromC ord
   let pivot ← (ReleaseEffects.choose fromC ord).codeByte
   let w ← (ReleaseEffects.choose fromC ord).codeByte
@@ -107,7 +107,7 @@ private def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   debit v.length
   (ReleaseEffects.choose fromC ord).write dst (← liftM (sumOut fromC v pivot w))
 
-private def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let a ← (ReleaseEffects.choose fromC ord).source dst.toUInt8
   let sel ← (ReleaseEffects.choose fromC ord).codeByte
   let b ← if sel = 0xff then do ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat else (ReleaseEffects.choose fromC ord).source sel
@@ -118,16 +118,16 @@ private def cachedDigest (host : Host) : CSource.Sighash.HostDigest := fun site 
   let bytes ← host.context.sighash site.toNat flag
   if fits : bytes.length = 32 then some ⟨bytes, fits⟩ else none
 
-private def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let flag ← (ReleaseEffects.choose fromC ord).codeByte
   debit 25
-  let s ← get
+  let prior ← getCache
   let fetch := if fromC then CSource.Sighash.lookup else CSource.Sighash.cached
-  let (digest, cache) ← liftM (fetch (cachedDigest host) s.cache flag)
-  set {s with cache}
+  let (digest, cache) ← liftM (fetch (cachedDigest host) prior flag)
+  changeCache fun _ => cache
   (ReleaseEffects.choose fromC ord).write dst digest.val
 
-private def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   guard (1 ≤ w ∧ w ≤ 32)
   let v ← ReleaseEffects.segments fromC ord
@@ -138,7 +138,7 @@ private def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Na
   hashCount 1 (blocks data.length)
   (ReleaseEffects.choose fromC ord).write dst digest
 
-private def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
+def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let state ← readValue fromC ord
   let start ← readValue fromC ord
@@ -157,7 +157,7 @@ private def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat →
   hashCount rounds (rounds * blocks (pre.length + width + size))
   (ReleaseEffects.choose fromC ord).write dst digest
 
-private def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let pre ← readValue fromC ord
   let indexBytes ← readValue fromC ord
   guard (indexBytes.length ≤ 8)
@@ -183,7 +183,7 @@ private def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Hos
   hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
   (ReleaseEffects.choose fromC ord).write dst root
 
-private def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
+def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
     CSource.BaseExec.Target → Op Unit
   | .read => do
     let width := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
@@ -211,10 +211,10 @@ private def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Na
   | .helper .sighash => sigHash fromC host ord dst
   | .reject => failure
 
-private def family (head : UInt8) : Fin 16 :=
+def family (head : UInt8) : Fin 16 :=
   ⟨head.toNat / 16, by have bound := head.toNat_lt; omega⟩
 
-private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit := do
+def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat) (head : UInt8) : Op Unit := do
   let dst := head.toNat % 16
   let op := family head
   if op.val = 11 then
@@ -222,7 +222,7 @@ private def execute (fromC : Bool) (host : Host) (ords : List Nat) (offset : Nat
   else
     baseTarget fromC host ords.head? dst (if fromC then CSource.BaseExec.route op else CSource.BaseExec.wire op)
 
-private def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
+def framed (f : Op Unit) (args : Bytes) (s : State) : Option State := do
   let (_, next) ← f.run {s with code := args}
   guard next.code.isEmpty
   return next

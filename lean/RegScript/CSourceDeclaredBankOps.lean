@@ -184,7 +184,7 @@ private theorem countWord_eq (n : UInt32) : countWord n = ReleaseWords.word n.to
 0xff) ULEB32. This switch starts at the C bank-count guard. -/
 def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) : Op Unit := do
   guard (dst < 15)
-  let b ← bank id
+  let n ← bankCount id
   let op := if kind < layout.val.extended then (kind-layout.val.ordinal) >>> layout.val.shift else kind-layout.val.extended
   match op with
   | 0 =>
@@ -199,7 +199,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
     let v ← pop id (op = 4)
     debit ((v.length + (layout.val.unit-1))/layout.val.unit)
     MemoryServices.write dst v
-  | 5 => MemoryServices.write dst (countWord b.values.length.toUInt32)
+  | 5 => MemoryServices.write dst (countWord n.toUInt32)
   | _ => failure
 
 theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :

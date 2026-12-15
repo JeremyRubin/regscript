@@ -55,6 +55,14 @@ def compactStream : Op UInt64 := fun s => do
 
 def bank (id : Nat) : Op Bank := fun s => do return (← s.banks[id]?, s)
 
+def bankCount (id : Nat) : Op Nat := do return (← bank id).values.length
+
+def getCurve : Op Domain := do return (← get).curve
+def setCurve (d : Domain) : Op Unit := modify fun s => {s with curve := d}
+def getCache : Op CSource.Sighash.Cache := do return (← get).cache
+def changeCache (f : CSource.Sighash.Cache → CSource.Sighash.Cache) : Op Unit :=
+  modify fun s => {s with cache := f s.cache}
+
 def setBank (id : Nat) (b : Bank) : Op Unit := modify fun s =>
   {s with banks := s.banks.set id b}
 
