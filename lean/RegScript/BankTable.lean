@@ -1,4 +1,4 @@
-import RegScript.BankInit
+import RegScript.BankIsolation
 
 namespace RegScript.CSource.DeclaredBanks
 open BankStorage

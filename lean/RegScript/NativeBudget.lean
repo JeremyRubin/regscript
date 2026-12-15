@@ -77,4 +77,34 @@ theorem charges_spent (charges : List Nat) (initial final : Balance)
   have h := charges_conserve charges initial final done
   omega
 
+/-- A type index fixes the pooled balance across all interpreter steps. -/
+structure Funded (total : Nat) extends Balance where
+  total_eq : work.spent.toNat+work.remaining.toNat = total
+
+private def fund (out : Option Balance)
+    (ok : ∀ b, out = some b → b.work.spent.toNat+b.work.remaining.toNat = total) : Option (Funded total) :=
+  match out with
+  | some b => some ⟨b,ok b rfl⟩
+  | none => none
+
+def Funded.pay (b : Funded total) (n : Nat) : Option (Funded total) :=
+  fund (b.toBalance.pay n) fun next h => (b.toBalance.conserves next n h).1.trans b.total_eq
+
+theorem Funded.observed (b : Funded total) (n : Nat) :
+    (b.pay n).map (·.work.remaining.toNat) =
+      (if n ≤ b.work.remaining.toNat then some (b.work.remaining.toNat-n) else none) := by
+  have collapse (o : Option Balance) (good : ∀ next, o = some next →
+      next.work.spent.toNat+next.work.remaining.toNat = total) :
+      (fund o good).map (·.work.remaining.toNat) = o.map (·.work.remaining.toNat) := by
+    cases o <;> rfl
+  exact (collapse _ _).trans (b.toBalance.observed n)
+
+theorem Funded.exact_spent (initial final : Funded total)
+    (decreases : final.work.remaining.toNat ≤ initial.work.remaining.toNat) :
+    final.work.spent.toNat = initial.work.spent.toNat +
+      (initial.work.remaining.toNat-final.work.remaining.toNat) := by
+  have hi := initial.total_eq
+  have hf := final.total_eq
+  omega
+
 end RegScript.CSource.Charge

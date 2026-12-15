@@ -7,49 +7,79 @@ import RegScript.CSourceReleaseEffects
 namespace RegScript.CSource.Physical
 open VM ReleaseWords EffectSimulation DeclaredBanks
 
+/-- Native telemetry is updated with uint32 addition, as in RsResult.
+The mathematical count is a single ghost integer for the VM observation. -/
+structure Counter where
+  native : UInt32
+  count : Nat
+  exact_count : native = count.toUInt32
+
+def Counter.zero : Counter := ⟨0,0,rfl⟩
+
+def Counter.add (c : Counter) (n : Nat) : Counter :=
+  ⟨c.native+n.toUInt32,c.count+n,by simp [c.exact_count, Nat.toUInt32,UInt32.ofNat_add]⟩
+
 /-- Only the arena, descriptors and checked meter are retained for bank
 storage. Materializing the bank lists is a proof observation. -/
-structure Machine where
+structure Machine (total : Nat) where
   table : Table
   valid : table.valid
-  balance : Charge.Balance
+  balance : Charge.Funded total
   registers : Register → Bytes
   stream : Bytes
   code : Bytes
-  dispatched : Nat
-  hashCalls : Nat
-  hashBlocks : Nat
+  dispatched : Counter
+  hashCalls : Counter
+  hashBlocks : Counter
   cache : Sighash.Cache
   curve : Domain
 
-def view (m : Machine) : ReleaseMachine.State where
+variable {total : Nat}
+
+def view (m : Machine total) : ReleaseMachine.State where
   banks := m.table.view
   remaining := m.balance.work.remaining.toNat
   registers := m.registers
   stream := m.stream
   code := m.code
-  dispatched := m.dispatched
-  hashCalls := m.hashCalls
-  hashBlocks := m.hashBlocks
+  dispatched := m.dispatched.count
+  hashCalls := m.hashCalls.count
+  hashBlocks := m.hashBlocks.count
   cache := m.cache
   curve := m.curve
 
+def start (t : Table) (valid : t.valid) (balance : Charge.Funded total) (stream : Bytes) : Machine total where
+  table := t
+  valid
+  balance
+  registers := fun _ => []
+  stream
+  code := []
+  dispatched := .zero
+  hashCalls := .zero
+  hashBlocks := .zero
+  cache := ({} : ReleaseMachine.State).cache
+  curve := .named 1
+
+theorem start_view (t : Table) (ok : t.valid) (b : Charge.Funded total) (stream : Bytes) :
+    view (start t ok b stream) = {banks := t.view, remaining := b.work.remaining.toNat, stream} := rfl
+
 /-- A certified instruction contains the executable physical step and
 its equation against a concrete logical instruction. -/
-structure Action (spec : ReleaseMachine.Op α) where
-  run : Step Machine α
+structure Action (total : Nat) (spec : ReleaseMachine.Op α) where
+  run : Step (Machine total) α
   correct : Refines view run spec
 
-def pureAction (x : α) : Action (pure x) := ⟨pure x,ret view x⟩
-def failAction : Action (failure : ReleaseMachine.Op α) := ⟨failure,fail view⟩
-def guardAction (p : Prop) [Decidable p] : Action (guard p : ReleaseMachine.Op Unit) :=
+def pureAction (x : α) : Action total (pure x) := ⟨pure x,ret view x⟩
+def failAction : Action total (failure : ReleaseMachine.Op α) := ⟨failure,fail view⟩
+def guardAction (p : Prop) [Decidable p] : Action total (guard p : ReleaseMachine.Op Unit) :=
   ⟨guard p, require view p⟩
-def liftAction (o : Option α) : Action (liftM o) := ⟨liftM o,lifted view o⟩
-def bindAction {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op β} (a : Action f)
-    (b : ∀ x, Action (g x)) : Action (f >>= g) :=
+def liftAction (o : Option α) : Action total (liftM o) := ⟨liftM o,lifted view o⟩
+def bindAction {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op β} (a : Action total f)
+    (b : ∀ x, Action total (g x)) : Action total (f >>= g) :=
   ⟨a.run >>= (fun x => (b x).run),bindStep view a.correct fun x => (b x).correct⟩
 
-def debit (n : Nat) : Action (ReleaseMachine.debit n) where
+def debit (n : Nat) : Action total (ReleaseMachine.debit n) where
   run m := (m.balance.pay n).map (fun b => ((),{m with balance := b}))
   correct := by
     intro m
@@ -66,47 +96,47 @@ def debit (n : Nat) : Action (ReleaseMachine.debit n) where
         | some b => simp [p,ok] at receipt
       simp [missing,view,ReleaseMachine.debit,ok]
 
-def codeByte : Action ReleaseMachine.codeByte where
+def codeByte : Action total ReleaseMachine.codeByte where
   run m := (ReleaseReaders.byte m.code).map fun (v,tail) => (v,{m with code := tail})
   correct := by
     intro m
     cases h : m.code <;> simp [ReleaseReaders.byte_eq, ReleaseMachine.codeByte, view, h]
 
-def takeCode (n : Nat) : Action (ReleaseMachine.takeCode n) where
+def takeCode (n : Nat) : Action total (ReleaseMachine.takeCode n) where
   run m := (ReleaseReaders.payload n m.code).map fun (v,tail) => (v,{m with code := tail})
   correct := by
     intro m
     simp only [ReleaseReaders.payload_eq,view,ReleaseMachine.takeCode]
     cases Wire.span n m.code <;> rfl
 
-def takeStream (n : Nat) : Action (ReleaseMachine.takeStream n) where
+def takeStream (n : Nat) : Action total (ReleaseMachine.takeStream n) where
   run m := (ReleaseReaders.payload n m.stream).map fun (v,tail) => (v,{m with stream := tail})
   correct := by
     intro m
     simp only [ReleaseReaders.payload_eq,view,ReleaseMachine.takeStream]
     cases Wire.span n m.stream <;> rfl
 
-def compactCode : Action ReleaseMachine.compactCode where
+def compactCode : Action total ReleaseMachine.compactCode where
   run m := (ReleaseReaders.compact m.code).map fun (v,tail) => (v.toUInt64,{m with code := tail})
   correct := by
     intro m
     simp only [ReleaseReaders.compact_eq,view,ReleaseMachine.compactCode]
     cases readCompact m.code <;> rfl
 
-def compactStream : Action ReleaseMachine.compactStream where
+def compactStream : Action total ReleaseMachine.compactStream where
   run m := (ReleaseReaders.compact m.stream).map fun (v,tail) => (v.toUInt64,{m with stream := tail})
   correct := by
     intro m
     simp only [ReleaseReaders.compact_eq,view,ReleaseMachine.compactStream]
     cases readCompact m.stream <;> rfl
 
-private def update (m : Machine) (out : Option (α × Table))
-    (good : ∀ u t, out = some (u,t) → t.valid) : Option (α × Machine) :=
+private def update (m : Machine total) (out : Option (α × Table))
+    (good : ∀ u t, out = some (u,t) → t.valid) : Option (α × Machine total) :=
   match out with
   | some (u,t) => some (u,{m with table := t,valid := good u t rfl})
   | none => none
 
-private theorem update_view (m : Machine) (out : Option (α × Table))
+private theorem update_view (m : Machine total) (out : Option (α × Table))
     (good : ∀ u t, out = some (u,t) → t.valid) :
     (update m out good).map (fun (u,z) => (u,view z)) =
       DeclaredBanks.observe (view m) (install ⟨m.table,m.balance.work.remaining.toNat⟩ out) := by
@@ -114,21 +144,21 @@ private theorem update_view (m : Machine) (out : Option (α × Table))
   | none => rfl
   | some pair => cases pair; rfl
 
-def push (id : Nat) (ow : Bool) (v : Bytes) : Action (ReleaseMachine.push id ow v) where
+def push (id : Nat) (ow : Bool) (v : Bytes) : Action total (ReleaseMachine.push id ow v) where
   run m := update m (m.table.push id ow v) (fun _ _ h => table_push_valid _ _ _ _ m.valid h)
   correct := by
     intro m
     rw [update_view]
     exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
 
-def pop (id : Nat) (front : Bool) : Action (ReleaseMachine.pop id front) where
+def pop (id : Nat) (front : Bool) : Action total (ReleaseMachine.pop id front) where
   run m := update m (m.table.pop id front) (fun _ _ h => table_pop_valid _ _ _ m.valid h)
   correct := by
     intro m
     rw [update_view]
     exact pop_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id front m.valid
 
-def peek (id age : Nat) : Action (ReleaseMachine.peek id age) where
+def peek (id age : Nat) : Action total (ReleaseMachine.peek id age) where
   run m := (m.table.peek id age).map (·,m)
   correct := by
     intro m
@@ -138,10 +168,10 @@ def peek (id age : Nat) : Action (ReleaseMachine.peek id age) where
     rw [←h]
     cases found : m.table.peek id age <;> simp [Storage.peek,q,observe,found,Storage.view,view]
 
-def readBank (id age : Nat) : Action (ReleaseMachine.readBank id age) :=
+def readBank (id age : Nat) : Action total (ReleaseMachine.readBank id age) :=
   bindAction (peek id age) fun v => bindAction (debit (units v.length)) fun _ => pureAction v
 
-def count (id : Nat) : Action (do let b ← ReleaseMachine.bank id; pure b.values.length) where
+def count (id : Nat) : Action total (do let b ← ReleaseMachine.bank id; pure b.values.length) where
   run m := m.table.banks[id]?.map (fun d => (d.count,m))
   correct := by
     intro m
@@ -149,7 +179,7 @@ def count (id : Nat) : Action (do let b ← ReleaseMachine.bank id; pure b.value
       simp [ReleaseMachine.bank,Table.view,view,Descriptor.view,Descriptor.ring,Descriptor.resident,
         Resident.view,found,StateT.bind,bind,pure] <;> rfl
 
-def source (ord : Option Nat) (sel : UInt8) : Action (ReleaseMachine.source ord sel) := by
+def source (ord : Option Nat) (sel : UInt8) : Action total (ReleaseMachine.source ord sel) := by
   rw [←MemoryServices.source_eq]
   unfold MemoryServices.source
   cases tag : MemoryServices.decode sel with
@@ -167,12 +197,12 @@ def source (ord : Option Nat) (sel : UInt8) : Action (ReleaseMachine.source ord 
       refine ⟨do let n ← (count id).run
                  guard (i < n)
                  (readBank id (if mode = MemoryServices.layout.val.newest then i else n-1-i)).run, ?_⟩
-      have related := bindStep view (count id).correct fun n =>
+      have related := bindStep (view (total := total)) (count id).correct fun n =>
         bindStep view (require view (i < n)) fun _ =>
           (readBank id (if mode = MemoryServices.layout.val.newest then i else n-1-i)).correct
       simpa only [bind_assoc,pure_bind,MemoryServices.read_eq] using related
 
-def write (dst : Nat) (v : Bytes) : Action (ReleaseMachine.write dst v) := by
+def write (dst : Nat) (v : Bytes) : Action total (ReleaseMachine.write dst v) := by
   unfold ReleaseMachine.write
   split
   · exact push 0 false v
@@ -181,7 +211,7 @@ def write (dst : Nat) (v : Bytes) : Action (ReleaseMachine.write dst v) := by
     exact ⟨fun m => some ((),{m with registers := fun r => if r.val = dst then v else m.registers r}),
       fun _ => rfl⟩
 
-def words (ord : Option Nat) : ReleaseWords.Effects Machine where
+def words (ord : Option Nat) : ReleaseWords.Effects (Machine total) where
   codeByte := codeByte.run
   takeStream n := (takeStream n).run
   compactStream := compactStream.run
@@ -190,7 +220,7 @@ def words (ord : Option Nat) : ReleaseWords.Effects Machine where
   write d v := (write d v).run
 
 theorem words_sim (ord : Option Nat) :
-    EffectSimulation.Words view (words ord) (ReleaseMachine.effects ord) :=
+    EffectSimulation.Words (view (total := total)) (words ord) (ReleaseMachine.effects ord) :=
   ⟨codeByte.correct,fun n => (takeStream n).correct,compactStream.correct,
     fun sel => (source ord sel).correct,fun n => (debit n).correct,fun d v => (write d v).correct⟩
 
