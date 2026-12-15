@@ -1,6 +1,7 @@
 import RegScript.NanoBank
 import RegScript.NanoWire
 import RegScript.NanoUleb
+import RegScript.NanoBatchFrame
 
 namespace RegScript.NanoBase.BatchWire
 open Arithmetic ReleaseBatch
@@ -11,26 +12,6 @@ private def slice (n : Nat) (wire : Bytes) :=
 private theorem slice_eq (n : Nat) (wire : Bytes) : slice n wire =
     (if n ≤ wire.length then some (wire.take n,wire.drop n) else none) := by
   by_cases fits : n ≤ wire.length <;> simp [slice, fits, show (wire.length < n) ↔ ¬n ≤ wire.length by omega]
-
-private def raw (routines : Nat) : Bytes → Option (Raw × Bytes)
-  | [] => none
-  | last::wire => do
-    let (size, wire) ← Uleb.u32 wire
-    guard (lt 0 size)
-    let (arities, wire) ← slice routines wire
-    let (cursors, wire) ← Uleb.u32 wire
-    guard (!lt 255 cursors)
-    let (ids, wire) ← slice cursors wire
-    let (payload, rest) ← slice size wire
-    return (⟨add last.toNat 1, arities, ids, payload⟩, rest)
-
-private theorem raw_eq (routines : Nat) (wire : Bytes) :
-    raw routines wire = readRaw routines wire := by
-  cases wire with
-  | nil => rfl
-  | cons b bs =>
-    simp [raw,readRaw,Uleb.u32_eq,slice_eq]
-    rfl
 
 private def arg (cursors : Nat) : Bytes → Option (Arg × Bytes)
   | [] => none
@@ -96,7 +77,7 @@ private theorem calls_eq (arities : Bytes) (cursors n : Nat) (bs : Bytes) :
   | succ n ih => cases bs <;> simp only [calls,records,call_eq,ih]
 
 def read (routines banks free : Nat) (bs : Bytes) : Option (ReleaseBatch.Batch × Bytes) := do
-  let (r, rest) ← raw routines bs
+  let (r, rest) ← BatchFrame.read routines bs
   let batch ← do
     guard (!lt free (r.banks.length <<< 2))
     guard (r.arities.all fun b => !lt 15 b.toNat)
@@ -107,7 +88,7 @@ def read (routines banks free : Nat) (bs : Bytes) : Option (ReleaseBatch.Batch �
 
 theorem read_eq (routines banks free : Nat) (bs : Bytes) :
     read routines banks free bs = ReleaseBatch.read routines banks free bs := by
-  simp [read,ReleaseBatch.read,Raw.decode,raw_eq,calls_eq,Nat.shiftLeft_eq,
+  simp [read,ReleaseBatch.read,Raw.decode,BatchFrame.read_eq,calls_eq,Nat.shiftLeft_eq,
     show 2^2 = 4 by decide, Nat.mul_comm _ 4, Option.bind_assoc]
 
 end RegScript.NanoBase.BatchWire
