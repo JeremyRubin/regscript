@@ -11,13 +11,13 @@ abbrev stateWidth := 32+8+7*256+7*256+32+Width
 abbrev width := stateWidth+WalkSha.width
 
 private def state (w : Layout width m) := w.inside (Product.left stateWidth WalkSha.width)
-private def sha (w : Layout width m) := w.inside (Product.right stateWidth WalkSha.width)
+def sha (w : Layout width m) := w.inside (Product.right stateWidth WalkSha.width)
 private def slice (w : Layout width m) (k n : Nat) (fits : k+n≤stateWidth) := (state w).inside (Layout.slice k fits : Layout n stateWidth)
 
 def site (w : Layout width m) := slice w 0 32 (by decide)
 def mask (w : Layout width m) := slice w 32 8 (by decide)
 def slot (w : Layout width m) (i : Fin 7) := slice w (40+256*i.val) 256 (by have := i.isLt; unfold stateWidth; omega)
-private def temp (w : Layout width m) (i : Fin 7) := slice w (40+7*256+256*i.val) 256 (by have := i.isLt; unfold stateWidth; omega)
+def temp (w : Layout width m) (i : Fin 7) := slice w (40+7*256+256*i.val) 256 (by have := i.isLt; unfold stateWidth; omega)
 private def selected (w : Layout width m) := slice w (40+14*256) 32 (by decide)
 private def value (w : Layout width m) := slice w (40+14*256+32) Width (by decide)
 
@@ -46,10 +46,10 @@ private def locks (p : WalkPayload.Ports n m bs cs) (s : Shape) (r : Layout (tot
         TimelockCompare.accepts mode (readLive r .version) (readLive r .lockTime) (readLive r (.sequence i))
           (fun k => if k<8*n then .pin (payload a (k/8) ⟨k%8,by omega⟩) else .literal false))))
 
-private def lane (p : Fin n → BytePins m) : SignatureStream.Lanes m :=
+def lane (p : Fin n → BytePins m) : SignatureStream.Lanes m :=
   List.ofFn fun i j => .pin (p i j)
 
-private def fields (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
+def fields (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m) : Part s → SignatureStream.Lanes m
   | .tx k => lane fun i j => raw.pin (pin s k i j)
   | .leaf => lane leaf
@@ -61,6 +61,15 @@ private def emit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short :
   let row := WalkFields.row 32 fun b j => if h : 8*b+j<256 then .pin ⟨8*b+j,h⟩ else .literal false
   (Plan.action ((slot w i).load (value w) row (List.finRange Width))).seq (WalkValue.write p.store (value w) (by omega) dst)
 
+/-- Cold digest computation reads the selected transaction and site and
+writes one cache slot. Publication of its mask bit follows success. -/
+def freshDigest (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
+    (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
+    (i : Fin s.inputs.length) (flag : UInt8) (cell : Fin 7) : Plan m :=
+  match make s i ann flag with
+  | none => WalkValue.fail
+  | some v => SignatureStream.plan (sha w) (temp w) (fields s ann raw leaf annex w) v (slot w cell)
+
 private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
     (short : 8≤bs) (pc len dst : Nat) : Plan m :=
@@ -71,10 +80,8 @@ private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Optio
       let cell : Fin 7 := ⟨index,valid⟩
       let installed := (mask w).pin ⟨index,by omega⟩
       let write := emit p w short cell dst
-      let cold := WalkValue.route raw (fun j => match make s j ann flag with
-        | none => WalkValue.fail
-        | some v => (SignatureStream.plan (sha w) (temp w) (fields s ann raw leaf annex w) v (slot w cell)).seq
-            ((Plan.action (.literal installed true)).seq write)) (chosen s)
+      let cold := WalkValue.route raw (fun j => (freshDigest s ann raw leaf annex w j flag cell).seq
+        ((Plan.action (.literal installed true)).seq write)) (chosen s)
       .branch installed write cold
     else WalkValue.fail)
 
