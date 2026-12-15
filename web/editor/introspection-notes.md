@@ -307,25 +307,25 @@ witness bytes, which cover the stream, control block and CompactSize framing.
 The signed rows use the declared-bank leaf. Hypothetical rows retain
 the flat bytecode used in the original sizing experiment.
 The transaction size also counts the base inputs and outputs and the
-two-byte SegWit marker and flag. Instructions and work units are the
-playground's execution counters for these witnesses. Work units measure
-the draft VM budget. Transaction weight measures block space and fees.
+two-byte SegWit marker and flag. The playground reports dispatched
+instructions and ticks spent, including one tick per eight decoded
+program bytes, rounded up. Transaction weight measures block space.
 [RegScript work accounting](../../register-script.md#work-accounting) ·
 [BIP 141 transaction weight](https://bips.dev/141/#transaction-size-calculations)
 
-| Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM work units |
+| Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM ticks spent |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 533 + 246 = 779 | 1,157 / 290 | 54 | 385 |
+| Vault trigger | 533 + 246 = 779 | 1,157 / 290 | 54 | 452 |
 | Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
 | Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
-| Delayed withdrawal | 186 + 148 = 334 | 712 / 178 | 25 | 102 |
+| Delayed withdrawal | 186 + 148 = 334 | 712 / 178 | 25 | 126 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
-| Vault recovery | 183 + 148 = 331 | 709 / 178 | 24 | 101 |
+| Vault recovery | 183 + 148 = 331 | 709 / 178 | 24 | 124 |
 | Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
-| Counter with P2MR state leaf | 484 + 116 = 600 | 978 / 245 | 79 | 229 |
-| Counter with `OP_RETURN` caboose | 215 + 149 = 364 | 790 / 198 | 35 | 144 |
+| Counter with P2MR state leaf | 484 + 116 = 600 | 978 / 245 | 79 | 290 |
+| Counter with `OP_RETURN` caboose | 215 + 149 = 364 | 790 / 198 | 35 | 171 |
 
 In the RegScript counters, the caboose saves 236 bytes across the program
 and other witness by reusing the contract script and checking one parent TXID. The P2MR

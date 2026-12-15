@@ -62,12 +62,16 @@ either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
 the full vault path and sizes the trigger and withdrawal for hypothetical
 CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 
-**Assembly** is editable. **Bytecode** shows the exact hex for the
-current assembly. Use **Save file** to download either view. Expand
+**Assembly** is editable. **Bytecode** shows the decoded program, the
+bytes covered by the leaf commitment. The playground puts that raw program
+in the witness. Use **Save file** to download either view. Expand
 **Witness stream** to edit the bytes the program reads. **Run script** or
 Ctrl/Command+Enter executes it in a
 local worker. The results show acceptance, instruction dispatches, hash
-work and the per-input budget. Assembly errors identify the source line.
+work and ticks spent and remaining. For a declared-bank script, the
+playground runs a single-input transaction. Its pool contains four ticks
+per declared CU, or four times `164 + serialized witness bytes` when the
+header uses the default. Assembly errors identify the source line.
 
 To step through a spend, select **Debug script**. The highlighted line is
 the next instruction. **Step** executes it and shows the witness cursor,

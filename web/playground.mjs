@@ -101,7 +101,7 @@ function validate() {
   try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceLineAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
-  el("program-size").textContent = program ? `${pretty.format(program.length)} B encoded` : "Assembly error";
+  el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
   el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
   updateContext(programHex);
   info.textContent = error; info.hidden = !error;
