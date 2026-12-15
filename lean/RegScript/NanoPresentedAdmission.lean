@@ -53,6 +53,12 @@ def receipt (s : PresentedFrame.Shape) : Layout 65 (size s) := .slice (nArgs s+w
 private def before (s : PresentedFrame.Shape) := Product.left (PresentedDirectory.size s) 32
 private def budget (s : PresentedFrame.Shape) := Product.right (PresentedDirectory.size s) 32
 
+def directory (s : PresentedFrame.Shape) :=
+  ((args s).inside (before s)).inside (PresentedDirectory.directory s)
+
+def authenticated (s : PresentedFrame.Shape) :=
+  ((args s).inside (before s)).inside (PresentedDirectory.source s)
+
 private def marker (s : PresentedFrame.Shape) (i : Fin 8) : Fin (PresentedFrame.size s) :=
   (Product.right (CandidateHeader.size s.candidate) (PresentedFrame.rows s*8)).pin
     (Compile.wire (⟨0,by unfold PresentedFrame.rows; omega⟩ : Fin (PresentedFrame.rows s)) i)
