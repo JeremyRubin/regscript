@@ -4,16 +4,16 @@ import RegScript.Transaction
 namespace RegScript.NanoBase.CompiledMerkle
 open Std.Tactic.BVDecide ShaMessage
 
-private abbrev Bit := BVExpr 1
-private def flag (a : BVExpr.Assignment) (p : Bit) := (p.eval a).getLsbD 0
-private def band (x y : Bit) : Bit := .bin x .and y
+abbrev Bit := BVExpr 1
+def flag (a : BVExpr.Assignment) (p : Bit) := (p.eval a).getLsbD 0
+def band (x y : Bit) : Bit := .bin x .and y
 private def bor (x y : Bit) : Bit := .bin x .or y
 private def less (x y : ByteExpr) : Bit :=
   .extract 8 1 (.bin (.append (.const 0#1) (.un .not x) rfl : BVExpr 9) .add
     (.append (.const 0#1) y rfl))
-private def same (x y : ByteExpr) : Bit :=
+def same (x y : ByteExpr) : Bit :=
   .un .not (.extract 8 1 (.bin (.append (.const 0#1) (.bin x .xor y) rfl : BVExpr 9) .add (.const 255#9)))
-private def mux (cond : Bit) (x y : ByteExpr) : ByteExpr :=
+def mux (cond : Bit) (x y : ByteExpr) : ByteExpr :=
   let mask : ByteExpr := .replicate 8 cond rfl
   .bin (.bin x .and mask) .or (.bin y .and (.un .not mask))
 
@@ -24,21 +24,21 @@ private theorem less_eq (a : BVExpr.Assignment) (x y : ByteExpr) :
     BVExpr.eval_un, BVUnOp.eval_not, BVBinOp.eval_add]
   bv_decide
 
-private theorem same_eq (a : BVExpr.Assignment) (x y : ByteExpr) :
+theorem same_eq (a : BVExpr.Assignment) (x y : ByteExpr) :
     flag a (same x y) = (byte a x == byte a y) := by
   unfold same flag byte
   simp only [BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const,
     BVExpr.eval_un, BVUnOp.eval_not, BVBinOp.eval_add, BVBinOp.eval_xor]
   bv_decide
 
-private theorem mux_eq (a : BVExpr.Assignment) (p : Bit) (x y : ByteExpr) :
+theorem mux_eq (a : BVExpr.Assignment) (p : Bit) (x y : ByteExpr) :
     byte a (mux p x y) = if flag a p then byte a x else byte a y := by
   apply UInt8.toBitVec_inj.mp
   unfold byte mux flag
   split <;> simp_all only [BVExpr.eval_bin, BVExpr.eval_un, BVExpr.eval_replicate, BVBinOp.eval_and,
     BVUnOp.eval_not, BVBinOp.eval_or] <;> bv_decide
 
-private theorem band_eq (a : BVExpr.Assignment) (x y : Bit) :
+theorem band_eq (a : BVExpr.Assignment) (x y : Bit) :
     flag a (band x y) = (flag a x && flag a y) := by simp [band, flag]
 private theorem bor_eq (a : BVExpr.Assignment) (x y : Bit) :
     flag a (bor x y) = (flag a x || flag a y) := by simp [bor, flag]
@@ -58,12 +58,12 @@ private theorem lex_eq (a : BVExpr.Assignment) (xs ys : List ByteExpr) :
     | cons y ys =>
       simp [lex, bor_eq, band_eq, less_eq, same_eq, ih, List.cons_lt_cons_iff, Bool.beq_eq_decide_eq]
 
-private def equal : List ByteExpr → List ByteExpr → Bit
+def equal : List ByteExpr → List ByteExpr → Bit
   | [], [] => .const 1
   | x::xs, y::ys => band (same x y) (equal xs ys)
   | _, _ => .const 0
 
-private theorem equal_eq (a : BVExpr.Assignment) (xs ys : List ByteExpr) :
+theorem equal_eq (a : BVExpr.Assignment) (xs ys : List ByteExpr) :
     flag a (equal xs ys) = (xs.map (byte a) == ys.map (byte a)) := by
   induction xs generalizing ys with
   | nil => cases ys <;> simp [equal, flag]
@@ -101,18 +101,18 @@ private theorem tagged_eq (a : BVExpr.Assignment) (tag : String) (payload : List
     (tagged tag payload).map (byte a) = Host.tagged Hash.sha256 tag (payload.map (byte a)) := by
   simp [tagged, digestExpr_eq, Host.tagged, List.map_map, Function.comp_def, byte, literal]
 
-private def leaf (program : List ByteExpr) :=
+def leaf (program : List ByteExpr) :=
   tagged "TapLeaf" (literal 0xda :: (Host.compact program.length).map literal ++ program)
 
-private theorem leaf_eq (a : BVExpr.Assignment) (p : List ByteExpr) :
+theorem leaf_eq (a : BVExpr.Assignment) (p : List ByteExpr) :
     (leaf p).map (byte a) = Host.tagged Hash.sha256 "TapLeaf" (0xda :: Host.varBytes (p.map (byte a))) := by
   simp [leaf, tagged_eq, Host.varBytes, List.map_map, Function.comp_def, byte, literal]
 
-private def root (siblings initial : List ByteExpr) :=
+def root (siblings initial : List ByteExpr) :=
   ((List.range (siblings.length/32)).foldl (fun (r,rest) _ =>
     (tagged "TapBranch" (pair r (rest.take 32)), rest.drop 32)) (initial,siblings)).1
 
-private theorem root_eq (a : BVExpr.Assignment) (siblings initial : List ByteExpr) :
+theorem root_eq (a : BVExpr.Assignment) (siblings initial : List ByteExpr) :
     (root siblings initial).map (byte a) =
       Host.merkleRoot Hash.sha256 (siblings.map (byte a)) (initial.map (byte a)) := by
   unfold root Host.merkleRoot
