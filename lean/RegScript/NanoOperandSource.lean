@@ -8,7 +8,7 @@ abbrev Width := BankProgram.bits 520
 def live : Fin Width := ⟨0,by decide⟩
 abbrev RowPins (n : Nat) := Fin Width → Fin n
 abbrev RowSource (n : Nat) := Fin Width → Source n
-abbrev Transfer (n : Nat) := RowSource n × Nat
+abbrev Transfer (n : Nat) := RowSource n × UInt64
 
 structure BankPins (n cells : Nat) where
   present : Fin n
@@ -68,7 +68,7 @@ theorem ordinal_eq (f : Frame n) (p : Fin 64 → Fin n) :
 def bankSlot (b : BankPins n cells) (age : Nat) : Route n (Transfer n) :=
   if h : age < cells then
     let val := b.values ⟨age,h⟩
-    .branch (val live) (.index 10 (rowSize val) 1024 (fun len => .send (fromPins val,VM.units len))) .reject
+    .branch (val live) (.index 10 (rowSize val) 1024 (fun len => .send (fromPins val,(VM.units len).toUInt64))) .reject
   else .reject
 
 def bankSource (p : Inputs n cells) (id : Fin 8) (mode : Nat) : Route n (Transfer n) :=
@@ -86,7 +86,7 @@ def selector (p : Inputs n cells) (i : Nat) : Route n (Transfer n) :=
   else .reject
 
 def transfer (q : Transfer n) (i : Fin (Width+64)) : Source n :=
-  if h : i.val < Width then q.1 ⟨i.val,h⟩ else .literal (q.2.testBit (i.val-Width))
+  if h : i.val < Width then q.1 ⟨i.val,h⟩ else .literal (q.2.toNat.testBit (i.val-Width))
 
 def source (p : Inputs n cells) (src : Layout n frame) (out : Layout (Width+64) frame) : Body frame :=
   (Route.index 8 p.selector 256 (selector p)).body src (fun q => src.load out (transfer q) (List.finRange _))
