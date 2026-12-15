@@ -4,6 +4,7 @@ import RegScript.NanoPooled
 import RegScript.NanoControl
 import RegScript.NanoBankEffects
 import RegScript.NanoCurve
+import RegScript.NanoCurveSignature
 import RegScript.BaseMode
 
 namespace RegScript.NanoBase
@@ -19,11 +20,17 @@ theorem hashMessage_eq : hashMessage = Hash.sha256 := by
 @[csimp] private theorem hashMessage_packed : hashMessage = sha256 :=
   hashMessage_eq.trans sha256_eq.symm
 
-def crypto : Host.Crypto := ⟨hashMessage, ripemd160, sha1, schnorr hashMessage⟩
+private def signed := CurveSignature.verify
+private def packedSigned := schnorr hashMessage
+
+@[csimp] private theorem signed_packed : signed = packedSigned := by
+  rw [signed, packedSigned, CurveSignature.verify_eq, schnorr_eq, hashMessage_eq]
+
+def crypto : Host.Crypto := ⟨hashMessage, ripemd160, sha1, signed⟩
 
 private theorem crypto_eq : crypto =
     ⟨Hash.sha256, Hash.ripemd160, Hash.sha1, VM.Schnorr.verify Hash.sha256⟩ := by
-  rw [crypto, hashMessage_eq, sha1_eq, ripemd160_eq, schnorr_eq]
+  rw [crypto, hashMessage_eq, sha1_eq, ripemd160_eq, signed, CurveSignature.verify_eq]
 
 def verify (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :=
   Auth.presented crypto curveDomain
