@@ -59,6 +59,9 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     · exact parsed (kind%16) wire (List.suffix_refl _) (by cases wire <;> simpa [bankFrame, parse, reg, ext, guard] using ok)
   · simp [bankFrame, reg, guard, failure] at ok
 
+theorem bankFrame_ne_ordinary (dst kind : Nat) (wire : Bytes) (f : Wire.Frame) :
+    bankFrame dst kind wire ≠ some (.ordinary f) := fun h => bank_suffix dst kind wire _ h
+
 private theorem fixed_parts (n : Nat) (tail : Bytes) (f : Wire.Frame)
     (ok : Wire.fixed n tail = some f) : f.partitions tail := by
   rw [Wire.CPolicyFrame.fixed_prefix] at ok

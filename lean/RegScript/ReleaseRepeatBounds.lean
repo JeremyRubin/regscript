@@ -1,0 +1,32 @@
+import RegScript.RepeatFrameBounds
+import RegScript.ReleasePartitions
+
+namespace RegScript.ReleaseControl
+
+theorem loop_bytes (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (tail body rest : Bytes)
+    (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : body.length < 256 := by
+  unfold frame at read
+  by_cases family : h.toNat / 16 != 11
+  · simp [family, Option.bind_eq_some_iff] at read
+    exact CSource.ExecuteControl.loop_length read
+  · have pol : h.toNat / 16 = 11 := by simpa using family
+    cases tail with
+    | nil => simp [family] at read
+    | cons k bs =>
+      simp only [family, Bool.false_eq_true, if_false] at read
+      split at read <;> first | contradiction | skip
+      split at read
+      · simp [Option.bind_eq_some_iff] at read
+      split at read
+      · simp [Option.bind_eq_some_iff] at read
+      split at read
+      · exact False.elim (bankFrame_ne_ordinary _ _ _ _ read)
+      split at read <;> first | contradiction | skip
+      simp [Option.bind_eq_some_iff] at read
+      unfold policy at read
+      split at read
+      · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
+      · exact CSource.ExecuteControl.loop_length (header := h) (tail := k::bs)
+          (by simpa [Wire.frame, pol] using read)
+
+end RegScript.ReleaseControl
