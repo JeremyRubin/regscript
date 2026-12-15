@@ -9,6 +9,7 @@ namespace RegScript.ReleaseHost
 open Host
 
 structure Envelope where
+  program : Bytes
   stream : Bytes
   leaf : Bytes
   annex : Option Bytes
@@ -52,6 +53,6 @@ def authenticate (spent : Output) (witness : List Bytes) : Option Envelope := do
     merkleRoot Hash.sha256 path (tapLeaf p)) item physical
   let leaf := tapLeaf program
   let (header, _) ← Compute.readHeader (program.map UInt8.toFin)
-  return ⟨stream, leaf, annex, physical, header.declared⟩
+  return ⟨program, stream, leaf, annex, physical, header.declared⟩
 
 end RegScript.ReleaseHost
