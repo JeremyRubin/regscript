@@ -19,7 +19,7 @@ def chunks (w : Word) (neg : Bit) : Nat → Row
       (HeaderFacts.select (below w (.const 256)) (fixed [b,signByte neg])
         (cons b (chunks (tail w) neg d)))
 
-private theorem chunksLength (v d : Nat) (neg : Bool) (fit : v<256^d) :
+theorem chunksLength (v d : Nat) (neg : Bool) (fit : v<256^d) :
     (PolicyNumber.encodeMagnitude v neg).length≤d+1 := by
   induction d generalizing v with
   | zero =>

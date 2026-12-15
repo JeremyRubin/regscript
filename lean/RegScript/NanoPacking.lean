@@ -99,9 +99,9 @@ private theorem magnitudeLE_eq : magnitudeLE = ReleaseWords.magnitudeLE := by
 
 specialize_service pack from ReleaseWords.pack using encodeBits_eq, magnitudeLE_eq
 
-private def compact (x : UInt64) : Bytes := Auth.compact x.toNat
+def compact (x : UInt64) : Bytes := Auth.compact x.toNat
 
-private theorem compact_eq : compact = ReleaseWords.compact := by
+theorem compact_eq : compact = ReleaseWords.compact := by
   funext x
   simp [compact, Auth.compact_eq, Host.compact, ReleaseWords.compact, UInt64.lt_iff_toNat_lt,
     UInt64.le_iff_toNat_le, ReleaseWords.word, VM.bigEndian, Host.le, List.map_reverse]

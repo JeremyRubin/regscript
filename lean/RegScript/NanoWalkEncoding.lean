@@ -1,6 +1,6 @@
 import RegScript.NanoGateTransfer
 import RegScript.NanoWalkValue
-import RegScript.NanoRowEncoding
+import RegScript.NanoCodecLanes
 
 set_option exponentiation.threshold 4200
 
@@ -9,24 +9,37 @@ open OperandFrame ControlBranch RowEncoding Std.Tactic.BVDecide
 
 private def unary : Lean.RArray (PortProgram.Port Width) := .leaf ⟨Width,id⟩
 
+private def evaluated (op : Op) (n : Nat) (f : Frame Width) : Option Bytes :=
+  let xs := BankProgram.decodeRow 520 f
+  if xs.length=n then packed op xs else
+    observe ((build op (.var 0) n).eval (PortProgram.assign f unary))
+
+private theorem evaluated_eq (op : Op) (n : Nat) (f : Frame Width) :
+    evaluated op n f=observe ((build op (.var 0) n).eval (PortProgram.assign f unary)) := by
+  let a := PortProgram.assign f unary
+  have eq : ValueProgram.read ((BVExpr.var 0 : ValueProgram.Row).eval a)=BankProgram.decodeRow 520 f :=
+    ValueProgram.read_frame f
+  dsimp only [evaluated]
+  split
+  · rename_i size
+    rw [packed_eq,RowEncoding.build_eq _ _ _ _ ((congrArg List.length eq).trans size),eq]
+  · rfl
+
 def transfer (src dst : Layout Width m) (off : before src dst) (op : Op) (n : Nat) : Checked m :=
   let e := RowEncoding.build op (.var 0) n
-  GateTransfer.checked src dst unary e off (fun f => e.eval (PortProgram.assign f unary)) (fun _ => rfl)
+  GateTransfer.projected src dst unary (encodePin e) off
+    (fun f => serialized (evaluated op n f)) (by intro f i;rw [evaluated_eq,encodePin_eq])
 
 theorem transfer_eq (src dst : Layout Width m) (off : before src dst) (op : Op) (n : Nat) (f : Frame m)
     (size : (valueOf src f).length=n) :
     (run ((transfer src dst off op n).body ()) f).bind (fun g => RowEncoding.observe (CandidateProbe.bits (dst.get g))) =
       RowEncoding.result op (valueOf src f) := by
   rw [(transfer src dst off op n).correct]
-  simp only [transfer,GateTransfer.checked,Option.bind_some,Layout.get_put]
-  let a := PortProgram.assign (src.get f) unary
-  let v := RowEncoding.build op (.var 0) n
-  have sample (word : BitVec Width) : CandidateProbe.bits (fun i => word.getLsbD i.val)=word :=
-    BitVec.eq_of_getLsbD_eq fun i hi => CandidateProbe.bits_at _ ⟨i,hi⟩
-  change RowEncoding.observe (CandidateProbe.bits fun i => (v.eval a).getLsbD i.val)=_
-  rw [sample]
-  have eq : ValueProgram.read ((BVExpr.var 0 : ValueProgram.Row).eval a)=valueOf src f := ValueProgram.read_frame _
-  rw [←eq,RowEncoding.build_eq _ _ _ _ (eq.symm ▸ size)]
+  change RowEncoding.observe (CandidateProbe.bits (dst.get (dst.put f (serialized (evaluated op n (src.get f))))))=_
+  rw [Layout.get_put]
+  change observe (CandidateProbe.bits (serialized (if (valueOf src f).length=n then packed op (valueOf src f) else _)))=_
+  rw [if_pos size,packed_eq,serialized_eq]
+  exact fun v h => Nat.le_trans (resultBound op _ v h) (by decide)
 
 private def tariff (op : Op) (input output : Nat) :=
   match op with
