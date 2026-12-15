@@ -1,3 +1,4 @@
+import RegScript.NanoArithmetic
 import RegScript.NanoAddress
 import RegScript.BankStorage
 
@@ -51,7 +52,7 @@ theorem fetch_lane (registers : List (Fin n)) (s : Frame n)
   cases cells (address registers 0 s) <;> simp
 
 def indexed (xs : List α) (i : Nat) : Option α :=
-  if i < xs.length then fetch (fun j => xs[j]?) (digits (xs.length.log2+1) i) 0 else none
+  if Arithmetic.lt i xs.length then fetch (fun j => xs[j]?) (digits (xs.length.log2+1) i) 0 else none
 
 theorem indexed_eq (xs : List α) (i : Nat) : indexed xs i = xs[i]? := by
   by_cases ok : i < xs.length
@@ -98,7 +99,7 @@ theorem eraseRow_eq : eraseRow = List.eraseIdx (α := Bytes) := by
   rw [eraseRow, takeRows_eq, dropRows_eq, List.eraseIdx_eq_take_drop_succ]
 
 def peek (xs : List Bytes) (age : Nat) : Option Bytes :=
-  if age < xs.length then indexed xs (xs.length-1-age) else none
+  if Arithmetic.lt age xs.length then indexed xs (Arithmetic.sub (Arithmetic.sub xs.length 1) age) else none
 
 theorem peek_eq : peek = BankStorage.peek := by
   funext xs age
@@ -119,7 +120,7 @@ theorem scatter_lane (registers : List (Fin n)) (s : Frame n)
   simp only [number, address, List.foldl_map]
 
 def store (rows : List α) (i : Nat) (v : α) :=
-  if i < rows.length then scatter (digits (rows.length.log2+1) i) rows v else none
+  if Arithmetic.lt i rows.length then scatter (digits (rows.length.log2+1) i) rows v else none
 
 theorem store_eq (rows : List α) (i : Nat) (v : α) :
     store rows i v = if i < rows.length then some (rows.set i v) else none := by
@@ -128,9 +129,20 @@ theorem store_eq (rows : List α) (i : Nat) (v : α) :
     simp [store, ok, scatter, fetch_eq, digits_decode _ _ fits]
   · simp [store, ok]
 
+private def accepts (s : BankStorage.Shape) (v : Bytes) :=
+  !Arithmetic.lt s.width v.length && (s.isVariable || !Arithmetic.lt v.length s.width)
+
+private theorem accepts_eq (s : BankStorage.Shape) (v : Bytes) :
+    accepts s v = s.accepts v := by
+  unfold accepts BankStorage.Shape.accepts
+  cases s.isVariable <;> by_cases lo : v.length < s.width <;> by_cases hi : s.width < v.length <;>
+    simp [lo, hi, show (v.length ≤ s.width) ↔ ¬s.width < v.length by omega,
+      show (v.length = s.width) ↔ ¬v.length < s.width ∧ ¬s.width < v.length by omega,
+      beq_iff_eq]
+
 def push (s : BankStorage.Shape) (overwrite : Bool) (v : Bytes) (xs : List Bytes) : Option (List Bytes) := do
-  guard (s.accepts v && (overwrite || xs.length < s.capacity))
-  let kept := if xs.length < s.capacity then xs else dropRows 1 xs
+  guard (accepts s v && (overwrite || Arithmetic.lt xs.length s.capacity))
+  let kept := if Arithmetic.lt xs.length s.capacity then xs else dropRows 1 xs
   store (kept ++ [[]]) kept.length v
 
 private theorem set_last (xs : List α) (a b : α) : (xs ++ [a]).set xs.length b = xs ++ [b] := by
@@ -141,10 +153,10 @@ private theorem set_last (xs : List α) (a b : α) : (xs ++ [a]).set xs.length b
 theorem push_eq : push = BankStorage.push := by
   funext s ow v xs
   unfold push BankStorage.push
-  rw [dropRows_eq]
+  rw [dropRows_eq, accepts_eq, Arithmetic.lt_eq]
+  simp only [decide_eq_true_eq]
   congr 1
   funext _
-  dsimp only
   rw [store_eq, if_pos (by simp), set_last]
   rfl
 
