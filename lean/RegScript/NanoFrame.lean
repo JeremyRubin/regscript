@@ -1,5 +1,6 @@
 import RegScript.CPolicyFrame
 import RegScript.NanoBatchWire
+import RegScript.NanoWire
 import RegScript.NanoUleb
 import RegScript.NanoCallFrame
 import RegScript.NanoBankFrame
