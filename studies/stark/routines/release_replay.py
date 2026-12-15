@@ -70,7 +70,7 @@ def check_invalid(vm, profile, program, chunks, make_spend=spend):
     return rejected
 
 
-def check_transcript(vm, program, proof, tx):
+def check_transcript(vm, program, proof, tx, *, compute_ticks=None, physical_program_bytes=None):
     python_transcript, native_transcript = sha256(), sha256()
 
     def record(transcript, message):
@@ -90,7 +90,8 @@ def check_transcript(vm, program, proof, tx):
         return native_digest(user, kind, parts, count, output)
 
     with patch.object(register_vm, "sha256", record_python), patch.object(conformance, "python_digest", record_native):
-        raw = vm.execute(program, [proof], tx.control_block, sighash_context=tx.context)
+        raw = vm.execute(program, [proof], tx.control_block, sighash_context=tx.context,
+                         compute_ticks=compute_ticks, physical_program_bytes=physical_program_bytes)
     if ((python_transcript.hexdigest(), native_transcript.hexdigest()) != (TRANSCRIPT, TRANSCRIPT)
             or (raw.hash_calls, raw.hash_compression_blocks) != (9491, 16278)):
         raise ValueError("Stwo hash transcript differs from the original verifier")

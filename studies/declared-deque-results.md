@@ -18,7 +18,22 @@ A plain call materializes each argument in a register with a constant or a bank 
 
 The earlier specialized experiment isolates the contribution of the deltas. Holding its schedule and output assignments constant, explicit bank IDs plus absolute ages took 16,332 bytes under 4h. Keeping the explicit bank IDs and using signed distance deltas took 5,663. The per-input bank-choice table reduced this to 5,579, and its constant-age entries brought it to 5,456. These four numbers compare encodings of the earlier experiment. The shipping candidate uses explicit bounded cursors and the general bank operations above.
 
-The 5,866-byte stream plus the one-byte external transport selector projects to **231,152 transaction weight units**. The physical witness contributes 230,938 CU. The earlier VM recorded 707,401 ticks. The release adds 13,417 entry ticks for a total of 720,818, covered by that contribution. Both 4h decoders recover the authenticated bytes. The timed native replay in this study starts at the decoded program. [External presentation](../p2mr-program-compression.md) · [Reference decoder and fixture pins](stark/ladder/README.md)
+The release replay verifies the **5,866-byte 4h stream**, **5,867-byte
+tagged program item** and **230,774-byte physical witness**. The
+transaction weighs 231,152 WU. The pinned upstream decoder and release
+decoder recover the same 107,333-byte program. The release C and Python
+VMs record 720,818 ticks including 13,417 for entry, and reproduce the
+original SHA-256 transcript. The timing study below starts at decoded
+code. The three measured layouts have the following physical receipts.
+
+| Stwo layout | Tagged item B | Physical witness B | Default CU | Executed ticks |
+| --- | ---: | ---: | ---: | ---: |
+| Batched | 5,867 | 230,774 | 230,938 | 720,818 |
+| Plain calls | 18,902 | 243,809 | 243,973 | 709,348 |
+| Batched diagnostic | 260,881 | 485,790 | 485,954 | 1,456,007 |
+
+The release compiler can write the physical transaction to `spend.4h.hex`
+beside the raw comparison transaction. [Release replay](stark/deque_replay.py) · [External presentation](../p2mr-program-compression.md) · [Reference decoder and fixture pins](stark/ladder/README.md)
 
 ### Native verification time
 
@@ -50,7 +65,11 @@ Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all
 
 With 16-bit digits and four roots per block, fused operands add four encoded bytes over LIFO and reduce dispatches from 145,768 to 134,154. The fused layout reserves 584 bytes. The straightforward LIFO control uses 4,112 because its alternate bank accommodates a 96-byte shift register and shorter temporaries at a fixed stride. Individual-root LIFO uses 2,142 bytes and the corresponding rings use 488 bytes. A compiler can split heterogeneous LIFO values into separate typed banks.
 
-For the 16-bit four-root case, we decoded 4h, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. A funded standalone version needs a higher contribution in its committed program and a signature over that program. The historical timings use the original program. [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
+For the 16-bit four-root case, we decoded 4h, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The new signed four-root release example declares 62,000 CU in an
+87,891-byte program. It retains the 2,488-byte stream size and
+46,470-byte witness. Both VMs verify its signature in 244,706 ticks.
+The historical timings use the original program.
+[Funded physical replay](finney-ring/README.md) · [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
 
 ## Reproduce
 
