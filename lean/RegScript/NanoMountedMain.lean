@@ -42,7 +42,7 @@ theorem execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
     (result : let d := p.materialize (live.map UInt8.toFin); ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some early)
     (checks : ∀ f s', rel [] [] f s' →
       (readWord f (PresentedWalk.pins s bs cs extra).streamPosition.pin=(PresentedWalk.pins s bs cs extra).streamLength ↔ finish s'=true))
-    (effects : let d := p.materialize (live.map UInt8.toFin)
+    (effects : early=false → let d := p.materialize (live.map UInt8.toFin)
       let pins := PresentedWalk.pins s bs cs extra
       let ops := PresentedWalk.arms s bs cs extra short arms
       EffectsAt pins ops false false (ProgramTokens.source d false (registers s a).bytes.toList) p.main.start
@@ -95,7 +95,7 @@ theorem execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
       have result := TapeMain.regular d backing pins ops e defs rel finish
         (PresentedWalk.word s bs cs extra DirectoryMachine.position).pin (PresentedWalk.word s bs cs extra DirectoryMachine.mainSize).pin
         p.main.start p.main.size tree f initial rep status (first.trans report.start.symm) (size.trans report.extent.symm)
-        backingRoom (by change _≤cap s;rw [←backingLen];exact backingRoom) raw checks effects
+        backingRoom (by change _≤cap s;rw [←backingLen];exact backingRoom) raw checks (effects no)
       have source := LiveWindow.slice backing live p.main.start p.main.size pref fit
       rw [source,←actual,main] at result
       exact result
