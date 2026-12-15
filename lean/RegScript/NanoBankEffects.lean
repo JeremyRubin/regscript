@@ -1,3 +1,4 @@
+import RegScript.NanoRounds
 import RegScript.NanoWire
 import RegScript.NanoPacking
 import RegScript.NanoFields
@@ -110,8 +111,8 @@ specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, cho
 specialize_service opVerifyEqual from ReleaseMachine.verifyEqual using choose_eq, equalService, Registers.debit_eq, fetchCode_eq
 specialize_service opSigHash from ReleaseMachine.sigHash using choose_eq, Registers.debit_eq
 specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq
-specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq
-specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq, Registers.debit_eq, hashCount_eq
+specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq, Registers.debit_eq, hashCount_eq, Rounds.chain_eq
+specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq, Registers.debit_eq, hashCount_eq, Rounds.path_eq
 specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opSumAbs_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq, Registers.debit_eq
 specialize_service opExecute from ReleaseMachine.execute using opPolicy_eq, opBaseTarget_eq
 specialize_service opOrdinary from ReleaseMachine.ordinary using opExecute_eq
