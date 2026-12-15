@@ -421,6 +421,57 @@ has no assigned value in this draft.
 
 ## Alternatives
 
+### A block program tree for upgradeable compression
+
+Consider a block whose ordinary P2MR witnesses carry literal programs.
+A miner could add a separate coinbase commitment to a program tree with
+two kinds of leaves. A literal leaf commits to the exact program bytes
+revealed by a particular transaction input. A decoder leaf commits to a
+RegScript that takes an encoded byte string and emits literal bytes.
+The leaf types need distinct hash domains, and the literal leaves need
+a defined order, for example by transaction and input position. Only
+programs revealed in the block belong in this list. A spender need not
+disclose the other branches of a P2MR output.
+
+Suppose two peers exchange a compact presentation of that block. The
+sender can transmit a decoder once and refer to it for several inputs.
+A receiver that already implements the decoder VM and its input/output
+convention can use a newly published decoder without a software update.
+It restores the literal items in their original positions, preserves the
+other witness fields, and validates the reconstructed block normally.
+A peer with no decoder support can request the ordinary block from a
+peer serving it. A Merkle proof authenticates a supplied leaf; obtaining
+the bytes still requires a peer that can supply or reconstruct them.
+An improved encoder for an existing format needs no new decoder leaf.
+
+The choice of which witness the miner commits to decides whether this
+fallback works. BIP 141 commits to the exact witness serialization via
+the wtxids. If the miner commits to the literal block, both peers can
+verify the same block. If the miner puts encoded items in the committed
+witnesses, replacing even one of them with its literal equivalent
+changes the wtxid, even when both open the same P2MR leaf. An additional
+program root cannot make those two blocks interchangeable. For whole
+block relay alone, the existing witness commitment already authenticates
+the reconstruction. A separate tree buys something more specific, such
+as a short proof that a decoder was published or a particular literal
+was committed at a given position. Certifying that the literal list
+matches the block would require checking that correspondence.
+[BIP 141](https://bips.dev/141/#commitment-structure)
+
+There is no need to suspend block weight for compact relay. For example,
+a literal block weighing 4,100,000 WU still exceeds the 4,000,000 WU
+limit even if a peer can send it in one megabyte. Accepting that literal
+block would split consensus with nodes enforcing BIP 141. Conversely,
+bounding only reconstructed weight leaves the incoming decoder and
+encoded data without a size bound, and even a decoder that emits one byte
+can consume substantial work. A compact relay protocol therefore needs
+a frame size limit before buffering, a memory and instruction budget
+shared across decoder calls, and an output limit enforced as bytes are
+emitted. A failed compact transfer can fall back to ordinary block
+relay. Making a separate payload mandatory for consensus would also
+require consensus bounds on that payload and its validation cost.
+[BIP 141 block weight](https://bips.dev/141/#block-size)
+
 ### Byte grammar
 
 An alternative to the 4HALF encoding can describe the program
