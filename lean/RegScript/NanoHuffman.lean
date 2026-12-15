@@ -1,3 +1,4 @@
+import RegScript.NanoFourHKraft
 import RegScript.FourHWire
 import RegScript.NanoArithmetic
 
@@ -43,22 +44,42 @@ theorem kraftSlots_eq : kraftSlots = FourHWire.kraftSlots := by
   funext code limit
   simp only [kraftSlots, FourHWire.kraftSlots, add_eq, mul_eq, sub_eq]
 
+private def packedComplete (code : Code) (limit : Nat) :=
+  !(lt (kraftSlots code limit) (2^limit) || lt (2^limit) (kraftSlots code limit))
+
+private theorem packedComplete_eq (code : Code) (limit : Nat) :
+    packedComplete code limit = decide (FourHWire.kraftSlots code limit = 2^limit) := by
+  rw [packedComplete, kraftSlots_eq]
+  rcases Nat.lt_trichotomy (FourHWire.kraftSlots code limit) (2^limit) with lo | eq | hi
+  · simp [lo, Nat.ne_of_lt lo]
+  · simp [eq]
+  · simp [hi, Nat.ne_of_gt hi]
+
+def complete (code : Code) (limit : Nat) :=
+  if 2*2^limit < 2^64 ∧ (List.finRange limit).all (fun i => code[i.val+1]!.size < 2^64) then
+    Auth.Kraft.check code limit
+  else packedComplete code limit
+
+theorem complete_eq (code : Code) (limit : Nat) :
+    complete code limit = decide (FourHWire.kraftSlots code limit = 2^limit) := by
+  unfold complete
+  split
+  · rename_i ok
+    exact Auth.Kraft.complete_eq _ _ ok.1 fun i => of_decide_eq_true
+      (List.all_eq_true.mp ok.2 i (List.mem_finRange i))
+  · apply packedComplete_eq
+
+@[csimp] private theorem complete_packed : complete = packedComplete := by
+  funext code n; rw [complete_eq, packedComplete_eq]
+
 def codeTable (widths : Array Nat) (limit : Nat) : Option Code := do
   let code ← byWidth widths limit
-  let slots := kraftSlots code limit
-  if lt slots (2^limit) || lt (2^limit) slots then none else return code
+  if complete code limit then return code else none
 
 theorem codeTable_eq : codeTable = FourHWire.codeTable := by
   funext widths limit
   unfold codeTable FourHWire.codeTable
-  rw [byWidth_eq, kraftSlots_eq]
-  cases h : FourHWire.byWidth widths limit with
-  | none => rfl
-  | some code =>
-    simp only [bind, Option.bind_some, lt_eq, Bool.or_eq_true, decide_eq_true_eq]
-    by_cases eq : FourHWire.kraftSlots code limit = 2^limit
-    · simp [eq]
-    · have cases : FourHWire.kraftSlots code limit < 2^limit ∨ 2^limit < FourHWire.kraftSlots code limit := by omega
-      simp [eq, cases]
+  rw [byWidth_eq]
+  cases result : FourHWire.byWidth widths limit <;> simp [complete_eq]
 
 end RegScript.NanoBase.Huffman
