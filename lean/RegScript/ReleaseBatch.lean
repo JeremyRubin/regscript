@@ -212,7 +212,7 @@ structure Effects (σ : Type) where
   dispatch : σ → σ
   call : Nat → Nat → σ → Option σ
 
-private def load (e : Effects σ) (banks : Bytes) (dest : Nat) (ages : List Nat)
+def load (e : Effects σ) (banks : Bytes) (dest : Nat) (ages : List Nat)
     (st : σ) (a : Arg) : Option (List Nat × σ) := do
   let (value, cursors) : Bytes × List Nat ← match a with
     | .literal value => some (value, ages)
@@ -226,21 +226,21 @@ private def load (e : Effects σ) (banks : Bytes) (dest : Nat) (ages : List Nat)
   let charged ← e.debit (1 + (value.length+7)/8) st
   return (cursors, ← e.write dest value charged)
 
-private def loadArgs (e : Effects σ) (banks : Bytes) :
+def loadArgs (e : Effects σ) (banks : Bytes) :
     List Arg → Nat → List Nat → σ → Option (List Nat × σ)
   | [], _, ages, st => some (ages, st)
   | a::rest, dest, ages, st => do
     let (ages, st) ← load e banks dest ages st a
     loadArgs e banks rest (dest+1) ages st
 
-private def invoke (e : Effects σ) (banks : Bytes) (ordinal : Nat) (call : Call)
+def invoke (e : Effects σ) (banks : Bytes) (ordinal : Nat) (call : Call)
     (ages : List Nat) (st : σ) : Option (List Nat × σ) := do
   let charged ← e.debit 1 st
   let (ages, st) ← loadArgs e banks call.arguments 0 ages (e.dispatch charged)
   return (ages, ← e.call call.id ordinal st)
 
 /-- Execute the decoded record vector once, charging and calling in order. -/
-private def visit (e : Effects σ) (banks : Bytes) (ordinal : Nat)
+def visit (e : Effects σ) (banks : Bytes) (ordinal : Nat)
     (calls : List Call) (ages : List Nat) (st : σ) : Option σ := do
   match calls with
   | [] => return st
