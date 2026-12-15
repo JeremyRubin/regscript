@@ -15,8 +15,8 @@
   Confirm a batch of legacy spends into a single RegScript output, then
   create the individual post-quantum outputs as block space allows.
 - [What Lean proves about the RegScript verifier](proving-the-regscript-verifier.md).
-  Prove a spending rule once, then use it with the optimized C verifier.
-  A one-byte example shows how the proof connects the two.
+  A one-byte example from revision `e93dc658` shows how a wallet spending
+  rule transfers to the C verifier.
 - [RegScript vs. Great Script Restoration](regscript-vs-gsr.md).
   Spend the same kind of coin with two proposed Bitcoin script languages.
   See where the differences in program size and verification cost come from.

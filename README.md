@@ -37,22 +37,20 @@ hashlock to see how the machine reads, hashes and compares bytes.
 
 ## Lean proof system
 
-The Lean model includes wallet properties such as requiring a signature
-over the transaction digest for any chosen 20-byte key hash. At revision
-`e93dc658`, a separate theorem establishes agreement between the model
-and handwritten C verifier on acceptance and work for every program and
-witness, under the stated workspace, host and toolchain assumptions.
-For the current release, Lean checks fixed-width encodings, compute
-admission and hash charges, deque bounds and order, and routine nesting
-limits. Its 4h byte decoder proves the exact output size and expansion
-limit for every accepted tagged stream. Lean also authenticates the raw
-signed examples and recomputes their transaction digests and reservations. A source-linked proof checks authentication and
-the first debit at the C pooled entry, assuming the body reports its own
-debits correctly. Full equivalence between the release C interpreter and its specification,
-and between the native C++ 4h decoder and the Lean decoder, remains open.
-[Universal verifier proof and assumptions](https://jeremyrubin.github.io/regscript/posts/proving-the-regscript-verifier.html) ·
-[Signed template walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
-[Build the model and prove a script property](lean/README.md)
+For the current `0xda` leaf, the source-linked model of the C verifier
+and the executable Lean specification agree on acceptance, ticks spent
+and remaining, dispatches, hash calls and SHA compression blocks.
+This holds for every witness under the documented resident-workspace
+and host assumptions. Julian Moik’s native 4h decoder also agrees
+with the independent bit reader on rejection and on every output byte.
+[Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
+[Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
+[Native decoder](lean/RegScript/FourHNativeDecode.lean)
+
+The historical revision `e93dc658` includes a wallet proof that a
+key-hash spend requires a matching public key and signature over the
+transaction digest. [Signed template walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
+[Historical verifier proof](posts/proving-the-regscript-verifier.md)
 
 ## Transaction introspection costs
 

@@ -2,14 +2,14 @@
 
 ## Current release
 
-CI checks the current `RegScript.Release` Lean target, the generated
-curve kernels and native C/reference conformance. Lean covers word and
-header encodings, pooling of authenticated contributions, the C
-CHAIN/PATH charge formulas, bank indexing, routine frame bounds and the output
-limits of the 4h byte decoder. Full source equivalence for the declared-bank
-C interpreter and the native C++ 4h decoder remains open. The current signed
-transport and meter examples run through the conformance suite.
-[Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) · [Native checks](../README.md#building-and-testing)
+CI builds the current `RegScript.Release` target and rechecks it with the
+Lean kernel. For the declared `0xda` leaf, the standalone and pooled C
+source models agree with the executable specification on acceptance, tick
+balance and the full receipt. The C++ 4h decoder agrees on rejection and
+output bytes with an independent bit-by-bit decoder. CI also checks the
+generated curve kernels and native/reference executions.
+[Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
+[Native checks](../README.md#building-and-testing)
 
 Harnesses that compare symbolic
 operands, stack state, or instruction headers to the flat-leaf oracle set

@@ -329,9 +329,9 @@ ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bip
 
 The application tests check the ring offsets, compiled template,
 signed witness and work receipt, and exercise rejection of altered
-openings. The Lean equivalence and spend replay cover the earlier
-Register Script revision. The fixed-word compiler and verifier have
-executable vectors for the revised ISA.
+openings. Lean replays the signed fixed-word RING example against its
+transaction and checks the execution counters. The declared-leaf
+verifier theorem covers its compiled program.
 [Interpreter theorem](register-script.md#verification) ·
 [Lean spend replay](lean/check_spends.py) · [RING tests](demo/test_layered_ring.py)
 

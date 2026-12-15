@@ -9,12 +9,41 @@ Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this di
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C header and ULEB32 reader model agrees with the canonical declaration parser on acceptance, bank count, contribution and the exact remaining suffix. Every successful ULEB parse has a unique encoding. Repeated debits accept exactly within the available balance. Summed execution in an admitted block is bounded by four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Release C admission | For validated input contributions, the C driver's cutoff after the first excess sum gives the same rejection or remaining CU and available ticks as exact transaction reservation. The accumulator fits uint32 on admitted physical witness sizes. [Reservation model and imported driver](RegScript/Admission.lean) |
-| Pooled C entry | For backed, disjoint inputs, the C entry model checks the decoded program’s authentication and entry debit before running its body. A failed input clears its receipt and shared balance. If the body accounts for its debits, successful entry plus body costs exactly the decrease in transaction ticks. [Pooled-entry theorem and body assumption](RegScript/PooledEntry.lean) |
+| Declared C verifier | The standalone and pooled entry models agree with the executable ISA on rejection, acceptance and all five receipt fields for every witness. On pooled success, remaining ticks plus spent ticks equal the incoming transaction balance. Pooled failure clears the balance and receipt. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
-| Declared banks and routines | The imported C uint32 slot index agrees with exact wrapped indexing. A push retains earlier slots, a full overwrite retains logical order, and slots fit the admitted arena. The C callee frame guard is exact for the repeat and conditional maxima of its supplied scan trace. [Bank proofs](RegScript/Deque.lean) · [Frame bounds](RegScript/RoutineDepth.lean) |
+| Declared banks and routines | Admission bounds the shared arena at 520,000 bytes. The verifier uses the measured BATCH cursor prefix and runs both main and callees with the C frame and rewind rules. The physical SIGSITE rescan gives the specified expanded position at each reachable site. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Callee and main](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
 | Julian Moik's 4h | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
-The generic input and block theorems start from authenticated contributions and a sequence of charges. The frame theorem starts from the scanner's observed frame counts. Connecting every modern C instruction and scan path to these models remains open. The 4h input theorem covers the byte model through expansion. Differential tests compare its accepted bytes and rejections with the Python and native decoders, including the funded Finney transaction. The source-derived C++ decoder agrees with the wire model for every input and physical witness size. The ABI theorem covers capacity, nullable buffers and rejection. A separate theorem bounds transient symbol indexes after a truncated read. [Native 4h theorem](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) The earlier LZ4 wire proof applies to that historical codec. [Current native conformance](../interpreter/conformance.py) · [Current transport](../p2mr-program-compression.md)
+**What the verifier theorem compares.** The source model reads the current
+C declarations using Clang. Its hand-translated operations include byte
+reads and writes, frame changes, opcode dispatch and native counter
+updates. The other side parses the program into instructions and executes
+them against logical registers and banks. The public observations record
+the return flag, pooled balance, work spent, work remaining, dispatches,
+hash calls and SHA compression blocks. Standalone verification reserves
+work for one raw input. Pooled verification receives an admitted transaction
+balance, the decoded program and the original transmitted item length.
+The transaction theorem authenticates the prevout and tries the raw
+commitment before decoding a 4h candidate. [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+[Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
+
+**Assumptions.** The verifier theorem concerns the declared-leaf branch
+on supported 32- or 64-bit targets, with backed, disjoint ABI objects and
+the resident register backend. The caller supplies any bounded allocation
+the directory needs. The model lets authentication or finalization fail.
+Hash, signature, curve and transaction services have the stated host
+semantics, including any CHAIN accelerator. Compiler lowering, libc,
+crypto providers and external cell storage are outside this source
+theorem. The block bound starts from the transaction's admitted
+contributions. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
+[Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
+
+**4h.** For any input and physical witness size, the C++ decoder model and
+the independent wire decoder either both reject or produce the same bytes.
+The ABI theorem includes a caller-supplied capacity, initially arbitrary
+output bytes and nullable buffers. A separate bound covers symbol indexes
+during truncated reads. The earlier LZ4 results are historical.
+[Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
 
 ### Replay current spend fixtures
 

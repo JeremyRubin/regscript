@@ -922,38 +922,29 @@ The default compute contribution uses the physically transmitted witness.
 
 ## Verification
 
-At revision `e93dc658`, the executable Lean specification covers witness framing, TapLeaf
-authentication, structural scanning, VM execution, and the work meter.
-`CSource.ProgramReceipt.verifier_eq` proves that the source model of
-the handwritten C `rs_verify` agrees with that specification on
-acceptance, work spent, and work remaining for every transaction, input
-index, and witness-item list. The proof assumes backed input spans,
-a fully resident workspace, successful cleanup, matching host
-services, and a 32- or 64-bit `size_t`.
-[Public verifier theorem](lean/RegScript/CSourceProgramReceipt.lean) ·
-[Implementation boundary](lean/README.md#handwritten-rs_verify)
+For the declared `0xda` leaf, the source-linked models of standalone
+`rs_verify` and pooled `rs_verify_pooled` agree with the executable
+specification on acceptance and every public receipt field. The proof
+follows directory admission, both arms of structural preflight, routine
+depth checks, BATCH cursor storage, REPEAT rewinds and the SIGSITE rescan.
+A successful pooled spend returns the caller’s original tick balance
+minus the published work spent. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
+[Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-The release Lean target checks word, CompactSize and CU header encodings,
-transaction admission, hash charges, deque indexing and push order, and
-the call guard’s repeat and conditional depth bounds. Its 4h decoder
-reads the tagged wire bytes and proves that every accepted stream expands
-to its declared length within the physical-witness limit. Lean authenticates and executes the signed raw and 4h examples and
-compares all four execution counters against the reference receipts. The C pooled-entry
-model checks that authentication and the entry debit precede the body.
-Its accounting theorem assumes the scanner and opcode evaluator report
-their own debits faithfully. Differential tests replay whole programs. The optimized native 4h decoder agrees with the independent wire model
-on rejection and output bytes for every item. Full source equivalence
-for the release C interpreter remains open. [Native decoder theorem](lean/RegScript/FourHNativeDecode.lean)
-[Current proof target](lean/RegScript/Release.lean)
+Julian Moik’s optimized native 4h decoder and the independent bit reader
+agree on rejection and decoded bytes for every input and physical witness
+size. The host tries the raw commitment first and carries the original
+item length into pooled verification. The source models assume backed,
+disjoint ABI objects, a resident workspace with available storage and
+matching host services. [Native decoder](lean/RegScript/FourHNativeDecode.lean) ·
+[Current proof scope and build](lean/README.md#coverage-of-the-current-release)
 
-The earlier Lean opcode and layout proofs cover the ordinary instructions,
-control flow, and expanded signature-site indices. Wallet authors
-can also prove acceptance properties about a specific leaf. For
-example, the signed key-hash template requires a matching public key
-and a signature over the authenticated input digest for any chosen
-20-byte key hash. Bitcoin's surrounding validation supplies spent
+Revision `e93dc658` also has a wallet-level proof for its historical
+HASH160 key-hash template. For every 20-byte key hash, acceptance
+requires a matching public key and a signature over the authenticated
+input digest. Bitcoin's surrounding validation supplies spent
 outputs and checks transaction and block validity.
-[Opcode coverage](interpreter/proofs/README.md#opcode-coverage) ·
+[Opcode coverage](interpreter/proofs/README.md#historical-opcode-coverage) ·
 [Wallet safety theorems](lean/README.md#what-the-theorems-establish)
 
 ## Reference Implementation and Test Vectors
