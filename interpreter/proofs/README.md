@@ -1,15 +1,21 @@
 # Comparing the C interpreter with the Lean VM
 
-The full opcode and C-source comparisons in this document target revision
-`e93dc658`. Run the commands below from a checkout of that revision.
-For the current interpreter, CI builds the word encoding theorems and
-executes the native conformance suite. Harnesses that compare symbolic
+## Current release
+
+CI checks the current `RegScript.Release` Lean target, the generated
+curve kernels and native C/reference conformance. Lean covers word and
+header encodings, pooling of authenticated contributions, the C
+CHAIN/PATH charge formulas, bank indexing, routine frame bounds and 4h
+token expansion. The complete declared-bank interpreter and the 4h byte
+decoder still lack end-to-end equivalence proofs. The current signed
+transport and meter examples run through the conformance suite.
+[Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) · [Native checks](../README.md#building-and-testing)
+
+Harnesses that compare symbolic
 operands, stack state, or instruction headers to the flat-leaf oracle set
 the machine's deque context to null. The wrapper comparison covers the
-flat leaf and invalid control paths. The declared-bank and routine
-profiles require separate correctness statements. A complete C-source
-theorem for the current interpreter remains open.
-Run the current flat-storage and call-boundary checks from the repository root.
+flat leaf and invalid control paths. Run the flat-storage and
+call-boundary checks from the current repository root.
 
 ```sh
 for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
@@ -27,10 +33,11 @@ eight-byte big-endian words. Rerun the two historical comparisons at
 [Historical reproduction and current coverage](../../lean/README.md)
 
 
-## Opcode coverage
+## Historical opcode coverage
 
-Run the cross-interpreter examples and all symbolic checks from the repository
-root. The suite uses the pinned Lean toolchain, Python 3, a C11 compiler,
+The rest of this document describes the full opcode and C-source
+comparisons at revision `e93dc658`. Run the commands below from the
+repository root of that checkout. The suite uses the pinned Lean toolchain, Python 3, a C11 compiler,
 CBMC (including `goto-cc` and `goto-instrument`), and Z3.
 
 ```sh
@@ -244,7 +251,9 @@ returns the sentinel 2³², outside the range of successful balances.
 CBMC calls the actual inline `debit` and the C function generated from that
 Lean oracle on the same symbolic inputs. The initial spent and remaining
 counters can be any 32-bit numbers whose mathematical sum fits in 32 bits.
-The host starts with zero spent and at most 16,000,656 units remaining.
+The historical flat-leaf host starts with zero spent and at most
+16,000,656 units remaining. The current declared-bank host starts each
+input with its transaction's remaining ticks, at most 16,000,000.
 
 CBMC checks the return value, exact remaining work, and conservation of
 spent plus remaining on success. Both counters retain their values after
