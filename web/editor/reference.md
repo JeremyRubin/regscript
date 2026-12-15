@@ -16,7 +16,10 @@ Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a
 hash in a register would enforce nothing by itself. At normal exit the
-witness stream must be exhausted. The empty `BANKS` line reserves no slots.
+witness stream must be exhausted. The empty `BANKS` line reserves no slots. An optional first field, for
+example `BANKS CU=695 16:16`, commits this input’s contribution to the
+transaction compute pool. Without it, the contribution is 164 CU plus
+the physically serialized witness length.
 
 ## Banks and shared code
 

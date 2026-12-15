@@ -118,6 +118,12 @@ test("scalar, current and saved signature sites round-trip", () => {
 const deque = 0xda;
 
 test("the default register leaf has a bank and routine directory", () => {
+    for (const cu of [0, 695, 4000000]) {
+        const asm = `BANKS CU=${cu} 16:16\nMAIN`;
+        assert.equal(disassemble(assemble(asm)), asm);
+    }
+    assert.deepEqual([...assemble("BANKS CU=695 16:16\nMAIN")], [0x81, 0xb7, 5, 16, 16, 0]);
+    assert.throws(() => assemble("BANKS CU=4000001\nMAIN"));
     assert.deepEqual([...assemble("BANKS\nMAIN")], [0, 0]);
     assert.equal(disassemble(Uint8Array.of(0, 0)), "BANKS\nMAIN");
     assert.equal(assembleWithMap("BANKS\nMAIN").sourceLineAt(1), 1);
@@ -156,7 +162,7 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["RAW 0x01\nMAIN", 2]
     ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
     for (const [hex, reason] of [
-        ["800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
+        ["80800000", /Nonminimal ULEB128/], ["00018000", /Nonminimal ULEB128/],
         ["000100", /Empty routine/], ["000101f0", /routine contains a SUCCESS/],
         ["0000b03f00", /undeclared routine/], ["000103b03f0000", /Invalid CALL/],
         ["000103b01bff", /SIGSITE is forbidden/], ["0000bf60", /named register/],

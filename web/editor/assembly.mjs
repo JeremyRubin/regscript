@@ -687,9 +687,11 @@ function assembleDeque(lines, lineBytes) {
                     return assembleLines(lines, lineBytes, i, i + 1);
                 }
                 if (name.toUpperCase() !== "BANKS") invalid("Start a deque leaf with BANKS.");
+                const hasCU = args.length && /^cu=/i.test(args[0]);
+                const cu = hasCU ? integer(args.shift().slice(3), 0, 4000000) : null;
                 if (args.length > 64) invalid("At most 64 banks can be declared.");
                 bankCount = args.length;
-                directory = uleb(bankCount);
+                directory = cu === null ? [bankCount] : [0x80 | bankCount, ...uleb(cu)];
                 headerLine = i;
                 bankBytes = 0;
                 for (const arg of args) {
@@ -745,7 +747,9 @@ function assembleDeque(lines, lineBytes) {
 
 function disassembleDeque(bytes) {
     const reader = new Reader(bytes);
-    const banks = readUleb(reader);
+    const header = reader.byte(), banks = header & 0x7f;
+    const cu = header & 0x80 ? readUleb(reader) : null;
+    if (cu !== null && cu > 4000000) reader.fail("Contribution exceeds the block compute limit.");
     if (banks > 64) reader.fail("Too many declared banks.");
     const declarations = [];
     let total = 0;
@@ -760,7 +764,7 @@ function disassembleDeque(bytes) {
     const count = readUleb(reader);
     if (count > 255) reader.fail("Too many declared routines.");
     const sizes = Array.from({length: count}, () => readUleb(reader));
-    const lines = [["BANKS", ...declarations].join(" ")];
+    const lines = [["BANKS", ...(cu === null ? [] : [`CU=${cu}`]), ...declarations].join(" ")];
     for (const size of sizes) {
         if (!size) reader.fail("Empty routine.");
         const body = reader.child(size);
