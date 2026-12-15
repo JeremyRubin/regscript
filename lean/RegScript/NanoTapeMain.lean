@@ -24,11 +24,11 @@ private theorem exhausted (p : Pins n m) (f : Frame m) :
 /-- Ordinary termination requires the exact stream end on the physical
 cursor. A matched release execution can reject in any opcode or leave
 unread bytes, including when no opcodes were executed. -/
-theorem regular (d : Directory) (program : Bytes) (p : Pins program.length m) (a : Arms m)
+theorem regular (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     (e : Effects σ) (defs : List Routine) (rel : Relation m σ) (finish : σ → Bool)
     (startPin sizePin : Fin 32 → Fin m) (pc len : Nat) (code : List Instr) (f : Frame m) (s : σ)
-    (rep : rel [] [] f s) (notMarked : f (p.main.pin (ProgramFrame.stopPin program.length))=false)
-    (start : readWord f startPin=pc) (size : readWord f sizePin=len) (inside : pc+len≤program.length)
+    (rep : rel [] [] f s) (notMarked : f (p.main.pin (ProgramFrame.stopPin n))=false)
+    (start : readWord f startPin=pc) (size : readWord f sizePin=len) (inside : pc+len≤program.length) (physical : pc+len≤n)
     (admitted : ProgramTokens.range (source d false program) false len pc len ⟨0,0⟩ []=.code code)
     (checks : ∀ f s, rel [] [] f s → (readWord f p.streamPosition.pin=p.streamLength ↔ finish s=true))
     (effects : EffectsAt p a false false (source d false program) pc (TapeWalk.invoke p a)
@@ -46,7 +46,7 @@ theorem regular (d : Directory) (program : Bytes) (p : Pins program.length m) (a
   simp only [ScanOffsets.parsed,Scanner.frame_eq] at scanned
   rw [TapeWalk.body_eq,TapeWalk.plan,eval,notMarked,if_neg Bool.false_ne_true,
     selectWord _ _ _ _ _ start (by omega),selectWord _ _ _ _ _ size (by omega),eval,←scanned]
-  have ran := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len [] [] 0 f s inside
+  have ran := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len [] [] 0 f s physical
     (Nat.zero_le _) rep code admitted
   rw [correct,codeOffset] at ran
   apply LoopOrdinal.bind ran

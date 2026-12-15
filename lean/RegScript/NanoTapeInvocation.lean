@@ -70,12 +70,12 @@ theorem selectWord (pins : Fin w → Fin m) (cap value : Nat) (k : Nat → Plan 
 /-- A decoded CALL and each BATCH visit enter the same directory window
 on the shared frame. The active depth check includes untaken arms.
 The release routine reads local opcode offsets and cannot call back. -/
-theorem invoke (d : Directory) (program : Bytes) (p : Pins program.length m) (a : Arms m)
+theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     (e : Effects σ) (defs : List Routine) (rel : Relation m σ) (id : Fin 255)
     (pc len : Nat) (code : List Instr) (refs : Ordinals m) (os : List Nat) (ifs : Nat)
     (f : Frame m) (s : σ) (rep : rel refs os f s)
     (start : readWord f (p.routineStart id)=pc) (size : readWord f (p.routineLength id)=len)
-    (inside : pc+len≤program.length) (cap : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
+    (inside : pc+len≤program.length) (physical : pc+len≤n) (cap : refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit)
     (selected : defs[id.val]?=ReleaseControl.routine d ((program.drop pc).take len))
     (admitted : ProgramTokens.range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
     (effects : EffectsAt p a true false (source d false program) pc (fun _ _ _ => reject)
@@ -86,7 +86,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins program.length m) (a 
   have table := effects.loaded _ _ _ _ rep
   change p.definition.get f=_ at table
   rw [correct,TapeWalk.invoke,dif_pos id.isLt,selectWord _ _ _ _ _ start (by omega),
-    selectWord _ _ _ _ _ size (by omega),eval,eval,CallDepth.check_eq _ _ _ _ _ _ _ _ admitted inside cap table]
+    selectWord _ _ _ _ _ size (by omega),eval,eval,CallDepth.check_eq _ _ _ _ _ _ _ _ admitted physical cap table]
   rw [ReleaseControl.invoke,selected,routine d program pc len code inside admitted]
   simp only [Option.bind_some,bind]
   let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
@@ -97,7 +97,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins program.length m) (a 
     rw [lens] at shared fit
     dsimp only [peak] at fit
     simp only [Option.bind_some,guard,fit,pure]
-    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s inside cap.1 rep code shared
+    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s physical cap.1 rep code shared
     rwa [correct,codeOffset] at result
   · rw [if_neg fit]
     rw [lens] at fit

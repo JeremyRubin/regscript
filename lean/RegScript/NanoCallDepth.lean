@@ -171,11 +171,11 @@ theorem shared (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth) 
   · rw [if_neg h,if_neg (mt (valid_iff depth code ok).mpr h)]
 
 theorem check_eq (d : Directory) (program : Bytes) (pc len : Nat) (depth : Depth)
-    (dst : Layout (ProgramFrame.size program.length) m) (f : Frame m) (code : List Instr)
+    (dst : Layout (ProgramFrame.size n) m) (f : Frame m) (code : List Instr)
     (admitted : range (source d true program) true len pc len ⟨0,0⟩ [] = .code code)
-    (inside : pc+len≤program.length) (cap : depth.loops≤RoutineDepth.repeatLimit ∧ depth.branches≤RoutineDepth.conditionalLimit)
-    (table : dst.get f = ProgramFrame.inputFrame program.length (source d false program) false) :
-    run (ProgramFrame.checkDepth program.length pc len depth dst) f =
+    (inside : pc+len≤n) (cap : depth.loops≤RoutineDepth.repeatLimit ∧ depth.branches≤RoutineDepth.conditionalLimit)
+    (table : dst.get f = ProgramFrame.inputFrame n (source d false program) false) :
+    run (ProgramFrame.checkDepth n pc len depth dst) f =
       let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       if peak.loops+depth.loops≤RoutineDepth.repeatLimit ∧ peak.branches+depth.branches≤RoutineDepth.conditionalLimit
         then some f else none := by
