@@ -1,4 +1,4 @@
-import RegScript.NanoArithmetic
+import RegScript.NanoMultiply
 
 namespace RegScript.NanoBase.Arithmetic
 
@@ -33,10 +33,36 @@ private theorem foldMod_eq (w d c : Nat) (partition : d+c = 2^w) (half : c ≤ d
 
 private def secpFold (hi : Nat) := add (hi <<< 32) (mul hi 977)
 
+/-- A power of two is a mask. Other moduli close to a power of two
+can use the same folding proof as the named curves. Use the packed
+multiply when the complement has at most half the modulus width. -/
+private def generalResidue (a d : Nat) :=
+  let top := d.log2
+  if d = 2^top then a &&& (2^top-1) else
+    let w := top+1
+    let c := 2^w-d
+    if c ≤ d ∧ 2*c.log2 ≤ w then
+      foldMod w d (fun high => Multiply.mul high c) (a.log2+1) a
+    else (divMod a d).2
+
+private theorem generalResidue_eq (a d : Nat) : generalResidue a d = a%d := by
+  unfold generalResidue
+  dsimp only
+  split
+  · rename_i power
+    rw [Nat.and_two_pow_sub_one_eq_mod, ← power]
+  · split
+    · rename_i h
+      have bound : d < 2^(d.log2+1) := Nat.lt_log2_self
+      apply foldMod_eq _ _ (2^(d.log2+1)-d) (by omega) h.1
+      intro n
+      rw [Multiply.mul_eq, Nat.mul_comm]
+    · simp [divMod_eq]
+
 def residue (a d : Nat) :=
   if d = 2^256-2^32-977 then foldMod 256 d secpFold (a.log2+1) a
   else if d = 2^521-1 then foldMod 521 d id (a.log2+1) a
-  else (divMod a d).2
+  else generalResidue a d
 
 set_option exponentiation.threshold 1024 in
 set_option maxRecDepth 4096 in
@@ -49,7 +75,7 @@ theorem residue_eq (a d : Nat) : residue a d = a%d := by
   · split
     · subst d
       exact foldMod_eq _ _ 1 (by decide) (by decide) _ (by simp) _ _
-    · simp [divMod_eq]
+    · exact generalResidue_eq a d
 
 def residueInt (a d : Int) : Int :=
   match a with
