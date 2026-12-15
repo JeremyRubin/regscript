@@ -1,3 +1,4 @@
+import RegScript.ResidentRegisters
 import RegScript.BankSimulation
 import RegScript.BankBorrowWrite
 import RegScript.NativeBudget
@@ -25,7 +26,7 @@ structure Machine (total : Nat) where
   table : Table
   valid : table.valid
   balance : Charge.Funded total
-  registers : Register → Bytes
+  cells : ResidentRegisters.File
   stream : Bytes
   code : Bytes
   dispatched : Counter
@@ -39,7 +40,7 @@ variable {total : Nat}
 def view (m : Machine total) : ReleaseMachine.State where
   banks := m.table.view
   remaining := m.balance.work.remaining.toNat
-  registers := m.registers
+  registers := m.cells.view
   stream := m.stream
   code := m.code
   dispatched := m.dispatched.count
@@ -48,11 +49,12 @@ def view (m : Machine total) : ReleaseMachine.State where
   cache := m.cache
   curve := m.curve
 
-def start (t : Table) (valid : t.valid) (balance : Charge.Funded total) (stream : Bytes) : Machine total where
+def startIn (payload : Nat → UInt8) (t : Table) (valid : t.valid) (balance : Charge.Funded total)
+    (stream : Bytes) : Machine total where
   table := t
   valid
   balance
-  registers := fun _ => []
+  cells := ResidentRegisters.empty payload
   stream
   code := []
   dispatched := .zero
@@ -60,6 +62,12 @@ def start (t : Table) (valid : t.valid) (balance : Charge.Funded total) (stream 
   hashBlocks := .zero
   cache := ({} : ReleaseMachine.State).cache
   curve := .named 1
+
+theorem startIn_view (payload : Nat → UInt8) (t : Table) (ok : t.valid) (b : Charge.Funded total) (stream : Bytes) :
+    view (startIn payload t ok b stream) = {banks := t.view, remaining := b.work.remaining.toNat, stream} := rfl
+
+def start (t : Table) (valid : t.valid) (b : Charge.Funded total) (stream : Bytes) :=
+  startIn (fun _ => 0) t valid b stream
 
 theorem start_view (t : Table) (ok : t.valid) (b : Charge.Funded total) (stream : Bytes) :
     view (start t ok b stream) = {banks := t.view, remaining := b.work.remaining.toNat, stream} := rfl
@@ -183,7 +191,11 @@ def source (ord : Option Nat) (sel : UInt8) : Action total (ReleaseMachine.sourc
   rw [←MemoryServices.source_eq]
   unfold MemoryServices.source
   cases tag : MemoryServices.decode sel with
-  | reg r => exact ⟨fun m => some (m.registers r,m), fun _ => rfl⟩
+  | reg r =>
+    refine ⟨fun m => (m.cells.read r).map (fun v => (v,m)),fun m => ?_⟩
+    change ((m.cells.read r).map (fun v => (v,m))).map _ = _
+    rw [ResidentRegisters.File.read_eq]
+    rfl
   | bytes bs => exact pureAction bs
   | ordinal => exact bindAction (liftAction ord) (fun v => pureAction [v.toUInt8])
   | invalid => exact failAction
@@ -203,13 +215,16 @@ def source (ord : Option Nat) (sel : UInt8) : Action total (ReleaseMachine.sourc
       simpa only [bind_assoc,pure_bind,MemoryServices.read_eq] using related
 
 def write (dst : Nat) (v : Bytes) : Action total (ReleaseMachine.write dst v) := by
-  unfold ReleaseMachine.write
-  split
-  · exact push 0 false v
-  · apply bindAction (guardAction _)
-    intro _
-    exact ⟨fun m => some ((),{m with registers := fun r => if r.val = dst then v else m.registers r}),
-      fun _ => rfl⟩
+  by_cases stack : dst = 15
+  · subst dst; exact push 0 false v
+  · by_cases sizes : dst < 15 ∧ v.length ≤ 520
+    · let r : Register := ⟨dst,sizes.1⟩
+      exact ⟨fun m => some ((),{m with cells := m.cells.write r v sizes.2}), fun m =>
+        (m.cells.write_eq r v sizes.2 (view m) rfl).symm⟩
+    · refine ⟨failure,?_⟩
+      intro m
+      simp [ReleaseMachine.write,stack,sizes,guard,failure,StateT.bind,bind]
+      rfl
 
 def words (ord : Option Nat) : ReleaseWords.Effects (Machine total) where
   codeByte := codeByte.run
