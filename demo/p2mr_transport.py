@@ -1,4 +1,4 @@
-"""Raw-first P2MR authentication and ForHAL Compression (Julian Moik's 4H)."""
+"""Raw-first P2MR authentication and ForHALF Compression (Julian Moik's 4H)."""
 
 from pathlib import Path
 import sys
@@ -36,7 +36,7 @@ def resolve_program(item, control, context, physical_size):
     try:
         program = wire.decode(memoryview(item)[1:])
     except wire.Reject as error:
-        raise ScriptFailure(f"invalid P2MR ForHAL stream: {error}") from error
+        raise ScriptFailure(f"invalid P2MR ForHALF stream: {error}") from error
     context.authenticate_leaf(program, control)
     return program
 

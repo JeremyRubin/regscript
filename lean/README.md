@@ -12,7 +12,7 @@ Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this di
 | Declared C verifier | The standalone and pooled entry models agree with the executable ISA on rejection, acceptance and all five receipt fields for every witness. On pooled success, remaining ticks plus spent ticks equal the incoming transaction balance. Pooled failure clears the balance and receipt. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Declared banks and routines | Admission bounds the shared arena at 520,000 bytes. The verifier uses the measured BATCH cursor prefix and runs both main and callees with the C frame and rewind rules. The physical SIGSITE rescan gives the specified expanded position at each reachable site. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Callee and main](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
-| ForHAL Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
+| ForHALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
 **What the verifier theorem compares.** The source model reads the current
 C declarations using Clang. Its hand-translated operations include byte
@@ -24,7 +24,7 @@ hash calls and SHA compression blocks. Standalone verification reserves
 work for one raw input. Pooled verification receives an admitted transaction
 balance, the decoded program and the original transmitted item length.
 The transaction theorem authenticates the prevout and tries the raw
-commitment before decoding a ForHAL candidate. [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+commitment before decoding a ForHALF candidate. [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
 **Assumptions.** The verifier theorem concerns the declared-leaf branch
@@ -38,7 +38,7 @@ theorem. The block bound starts from the transaction's admitted
 contributions. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
 [Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
 
-**ForHAL Compression** is the P2MR name for Julian Moik’s 4H format, in
+**ForHALF Compression** is the P2MR name for Julian Moik’s 4H format, in
 honor of Hal Finney. For any input and physical witness size, the C++
 decoder model and the independent wire decoder either both reject or
 produce the same bytes.
@@ -58,14 +58,14 @@ python3 -B check_spends.py
 python3 -B check_four_h.py
 ```
 
-The ForHAL differential includes the committed Finney transaction, all
+The ForHALF differential includes the committed Finney transaction, all
 single-bit mutations and truncations of Moik’s published example, and
 separate malformed Huffman headers. With a generated Stwo fixture, run
 `python3 -B check_four_h.py --stwo ../build/unified-deque/final-proof`
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-Lean authenticates and executes all 52 published one-input examples and three signed ForHAL presentations. It reconstructs the BIP 341 digest and reservation from the physical witness, then compares work remaining, dispatches, hash calls and SHA compression blocks with the reference receipts. The two-output counter transaction covers commitments to both outputs. The signed key-hash and SLH examples also reject the original signatures after a locktime change. [Authenticated execution](RegScript/ReleaseSpend.lean) · [Spend replay](ReplaySpends.lean)
+Lean authenticates and executes all 52 published one-input examples and three signed ForHALF presentations. It reconstructs the BIP 341 digest and reservation from the physical witness, then compares work remaining, dispatches, hash calls and SHA compression blocks with the reference receipts. The two-output counter transaction covers commitments to both outputs. The signed key-hash and SLH examples also reject the original signatures after a locktime change. [Authenticated execution](RegScript/ReleaseSpend.lean) · [Spend replay](ReplaySpends.lean)
 
 ## Reproduce the previous complete C-source theorem
 

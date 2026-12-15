@@ -201,7 +201,7 @@ def shrincs(reference_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("examples", nargs="*", help="signed example names to replay (default: all)")
-    parser.add_argument("--transport", action="store_true", help="also verify and report the selected raw or ForHAL witness")
+    parser.add_argument("--transport", action="store_true", help="also verify and report the selected raw or ForHALF witness")
     parser.add_argument("--generate", help="sign the named example; shrincs produces both paths")
     parser.add_argument("--tree-builder", type=Path)
     parser.add_argument("--nonce-search", type=Path)

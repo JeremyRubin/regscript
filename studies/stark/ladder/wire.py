@@ -1,4 +1,4 @@
-"""Independent reader and writer for ForHAL Compression (Julian Moik's 4H)."""
+"""Independent reader and writer for ForHALF Compression (Julian Moik's 4H)."""
 
 from bisect import bisect_right
 from heapq import merge

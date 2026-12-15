@@ -1,4 +1,4 @@
-"""Common P2MR transport and the standalone native ForHAL decoder."""
+"""Common P2MR transport and the standalone native ForHALF decoder."""
 import ctypes as C
 from pathlib import Path
 import shlex

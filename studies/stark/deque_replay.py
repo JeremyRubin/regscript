@@ -1,4 +1,4 @@
-"""Verify the Stwo declared-deque leaf and the external ForHAL presentation."""
+"""Verify the Stwo declared-deque leaf and the external ForHALF presentation."""
 from argparse import ArgumentParser
 from contextlib import closing
 from hashlib import sha256
@@ -36,7 +36,7 @@ def replay(vm, upstream, output, reference_decoder, *, batched=True, diagnostic=
     stream = item[len(FOUR_H):]
     size, decoded = RegisterInput(tx.context, (proof, item, tx.control_block)).resolve()
     if decoded != program or reference_decoder(stream) != program:
-        raise ValueError("ForHAL decoder did not recover the committed program")
+        raise ValueError("ForHALF decoder did not recover the committed program")
     _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
     result = check_transcript(vm, decoded, proof, tx, compute_ticks=ticks,
                               physical_program_bytes=len(item))

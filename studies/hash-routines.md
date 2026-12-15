@@ -81,9 +81,9 @@ range-loop counterpart. [All counters and timing batches](hash-routines-m4.json)
 
 The signature dominates witness size. On the same depth-one presentation
 the 333-byte program changes the serialized witness from 8,222 to
-8,358 bytes. With external ForHAL, the 199-byte baseline encodes to 220
+8,358 bytes. With external ForHALF, the 199-byte baseline encodes to 220
 bytes and the 333-byte schedule to 317, before a transport tag.
-[ForHAL encoder](stark/ladder/parse.py)
+[ForHALF encoder](stark/ladder/parse.py)
 
 The release opcodes can also benefit from prefix reuse in the host.
 Caching the first complete block across hashes brings the unchanged
