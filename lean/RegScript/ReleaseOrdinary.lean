@@ -6,9 +6,9 @@ import RegScript.CSourceByteCompare
 import RegScript.CSourceCompute
 
 namespace RegScript.ReleaseMachine
-open VM
+open VM CSource
 
-private def readValue (ord : Option Nat) : Op Bytes := ReleaseWords.operand (effects ord)
+private def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseWords.operand (ReleaseEffects.choose fromC ord)
 
 private def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
   let unit := if byteMode then 8 else 1
@@ -30,15 +30,15 @@ private theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
     rfl
 
 private def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let flags ← codeByte
-  let v ← source ord (flags &&& 63)
-  let start := (← codeByte).toNat
-  let len := (← codeByte).toNat
-  let out := (← codeByte).toNat
+  let flags ← (ReleaseEffects.choose fromC ord).codeByte
+  let v ← (ReleaseEffects.choose fromC ord).source (flags &&& 63)
+  let start := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let len := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let out := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   let iter ← if flags &&& 64 != 0 then liftM ord else pure 0
   let result ← liftM (sliceOut fromC v (flags ≥ 128) (start + iter*len) len out)
   debit (units out)
-  write dst result
+  (ReleaseEffects.choose fromC ord).write dst result
 
 private def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
   guard (1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ off+w.toNat*n ≤ 8*v.length)
@@ -55,13 +55,13 @@ private theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
   · rfl
 
 private def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let v ← readValue ord
-  let offset := (← codeByte).toNat
-  let w ← codeByte
-  let n := (← codeByte).toNat
+  let v ← readValue fromC ord
+  let offset := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let w ← (ReleaseEffects.choose fromC ord).codeByte
+  let n := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   let out ← liftM (digitsOut fromC v offset w n)
   debit n
-  write dst out
+  (ReleaseEffects.choose fromC ord).write dst out
 
 private def joinOut (fromC : Bool) (a b : Bytes) (shift width : UInt8) : Option Bytes := do
   guard (a.length ≤ 8 ∧ b.length ≤ 8)
@@ -78,11 +78,11 @@ private theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
   · rfl
 
 private def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let high ← readValue ord
-  let low ← readValue ord
-  let shift ← codeByte
-  let w ← codeByte
-  write dst (← liftM (joinOut fromC high low shift w))
+  let high ← readValue fromC ord
+  let low ← readValue fromC ord
+  let shift ← (ReleaseEffects.choose fromC ord).codeByte
+  let w ← (ReleaseEffects.choose fromC ord).codeByte
+  (ReleaseEffects.choose fromC ord).write dst (← liftM (joinOut fromC high low shift w))
 
 private def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
   guard (v.length ≤ 64)
@@ -100,17 +100,17 @@ private theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
   · rfl
 
 private def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let v ← readValue ord
-  let pivot ← codeByte
-  let w ← codeByte
+  let v ← readValue fromC ord
+  let pivot ← (ReleaseEffects.choose fromC ord).codeByte
+  let w ← (ReleaseEffects.choose fromC ord).codeByte
   guard (v.length ≤ 64)
   debit v.length
-  write dst (← liftM (sumOut fromC v pivot w))
+  (ReleaseEffects.choose fromC ord).write dst (← liftM (sumOut fromC v pivot w))
 
 private def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let a ← source ord dst.toUInt8
-  let sel ← codeByte
-  let b ← if sel = 0xff then do takeCode (← codeByte).toNat else source ord sel
+  let a ← (ReleaseEffects.choose fromC ord).source dst.toUInt8
+  let sel ← (ReleaseEffects.choose fromC ord).codeByte
+  let b ← if sel = 0xff then do ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat else (ReleaseEffects.choose fromC ord).source sel
   debit (units (max a.length b.length))
   guard (if fromC then CSource.VerifyEqual.equalBytes a b else a == b)
 
@@ -118,34 +118,34 @@ private def cachedDigest (host : Host) : CSource.Sighash.HostDigest := fun site 
   let bytes ← host.context.sighash site.toNat flag
   if fits : bytes.length = 32 then some ⟨bytes, fits⟩ else none
 
-private def sigHash (fromC : Bool) (host : Host) (dst : Nat) : Op Unit := do
-  let flag ← codeByte
+private def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+  let flag ← (ReleaseEffects.choose fromC ord).codeByte
   debit 25
   let s ← get
   let fetch := if fromC then CSource.Sighash.lookup else CSource.Sighash.cached
   let (digest, cache) ← liftM (fetch (cachedDigest host) s.cache flag)
   set {s with cache}
-  write dst digest.val
+  (ReleaseEffects.choose fromC ord).write dst digest.val
 
 private def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let w := (← codeByte).toNat
+  let w := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   guard (1 ≤ w ∧ w ≤ 32)
-  let v ← segments ord
+  let v ← ReleaseEffects.segments fromC ord
   let data := v.flatten
   guard (data.length ≤ 1024)
   debit (blocks data.length + units v.length)
   let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w data)
   hashCount 1 (blocks data.length)
-  write dst digest
+  (ReleaseEffects.choose fromC ord).write dst digest
 
 private def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let state ← readValue ord
-  let start ← readValue ord
-  let stop := (← codeByte).toNat
-  let packed := (← codeByte).toNat
+  let state ← readValue fromC ord
+  let start ← readValue fromC ord
+  let stop := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   guard (start.length ≤ 8)
-  let parts ← segments ord
+  let parts ← ReleaseEffects.segments fromC ord
   let pre := parts.flatten
   let width := 1 + packed/32
   let size := 1 + packed%32
@@ -155,24 +155,24 @@ private def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat →
   debit (cost pre.length parts.length width size rounds)
   let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
   hashCount rounds (rounds * blocks (pre.length + width + size))
-  write dst digest
+  (ReleaseEffects.choose fromC ord).write dst digest
 
 private def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let pre ← readValue ord
-  let indexBytes ← readValue ord
+  let pre ← readValue fromC ord
+  let indexBytes ← readValue fromC ord
   guard (indexBytes.length ≤ 8)
-  let mode := (← codeByte).toNat
-  let packed := (← codeByte).toNat
-  let sel ← codeByte
+  let mode := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  let sel ← (ReleaseEffects.choose fromC ord).codeByte
   let width := 1 + packed/32
   let size := 1 + packed%32
   let index := unsigned indexBytes
   let depth := mode%128
   let leaf := mode/128
   guard (index < 256^width)
-  let node ← if sel = 0xff then takeStream size else source ord sel
+  let node ← if sel = 0xff then (ReleaseEffects.choose fromC ord).takeStream size else (ReleaseEffects.choose fromC ord).source sel
   guard (node.length = size)
-  let siblings ← takeStream (depth*size)
+  let siblings ← (ReleaseEffects.choose fromC ord).takeStream (depth*size)
   let parentSize := pre.length + 2*width + 2*size
   guard (parentSize ≤ 1024)
   debit (cost parentSize depth leaf)
@@ -181,14 +181,14 @@ private def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Hos
     liftM (if fromC then CSource.HashExec.digestN host.context parts size else hashN host.context size parts.flatten)
   let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
   hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
-  write dst root
+  (ReleaseEffects.choose fromC ord).write dst root
 
 private def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
     CSource.BaseExec.Target → Op Unit
   | .read => do
-    let width := (← codeByte).toNat
+    let width := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
     guard (width > 0)
-    write dst (← takeStream width)
+    (ReleaseEffects.choose fromC ord).write dst (← (ReleaseEffects.choose fromC ord).takeStream width)
   | .helper (.hash op) => do
     if h : op < 16 then
       match (if fromC then CSource.HashExec.route op else CSource.HashExec.wire ⟨op,h⟩) with
@@ -200,15 +200,15 @@ private def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Na
   | .helper .slice => slice fromC ord dst
   | .helper .joinBits => joinBits fromC ord dst
   | .helper .join => do
-    let parts ← segments ord
+    let parts ← ReleaseEffects.segments fromC ord
     let size := parts.flatten.length
     guard (size ≤ CSource.BaseValue.body.val)
     debit (units size)
-    write dst (if fromC then CSource.BaseValue.copyParts parts else parts.flatten)
+    (ReleaseEffects.choose fromC ord).write dst (if fromC then CSource.BaseValue.copyParts parts else parts.flatten)
   | .helper .digits => digits fromC ord dst
   | .helper .sumAbs => sumAbs fromC ord dst
   | .helper .verifyEqual => verifyEqual fromC ord dst
-  | .helper .sighash => sigHash fromC host dst
+  | .helper .sighash => sigHash fromC host ord dst
   | .reject => failure
 
 private def family (head : UInt8) : Fin 16 :=
@@ -246,17 +246,17 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
   have targets (t : CSource.BaseExec.Target) (ord : Option Nat) (dst : Nat) :
       baseTarget true host ord dst t = baseTarget false host ord dst t := by
     cases t with
-    | read | reject => rfl
+    | read | reject => simp [baseTarget]
     | helper h =>
       cases h with
       | hash op =>
         by_cases hi : op < 16
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
-          simp [baseTarget, hi, route, c, p, hashVector, path, chain, CSource.HashExec.digestN_eq,
+          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, CSource.HashExec.digestN_eq,
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
-        simp [baseTarget, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
+        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
           sliceOut_eq, digitsOut_eq, joinOut_eq, sumOut_eq, CSource.VerifyEqual.equalBytes_eq,
           CSource.BaseValue.copy_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
