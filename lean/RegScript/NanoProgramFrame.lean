@@ -49,14 +49,14 @@ private theorem pin_eq (n : Nat) (rd : Reader) (mode stop : Bool) (start len loo
 
 /-- A binary extent selects a static destination. Out-of-range high
 prefixes reject immediately. -/
-private def choose (pinAt : Fin w → Fin m) (cap : Nat) (k : Nat → Body m) : (t base : Nat) → t≤w → Body m
+def choose (pinAt : Fin w → Fin m) (cap : Nat) (k : Nat → Body m) : (t base : Nat) → t≤w → Body m
   | 0, base, _ => if base≤cap then k base else .reject
   | t+1, base, bound =>
     if base>cap then .reject else
     .branch (pinAt ⟨t,by omega⟩) (choose pinAt cap k t (base+2^t) (by omega))
       (choose pinAt cap k t base (by omega))
 
-private theorem choose_eq (p : Fin w → Fin m) (cap : Nat) (k : Nat → Body m) (t base : Nat) (bound : t≤w)
+theorem choose_eq (p : Fin w → Fin m) (cap : Nat) (k : Nat → Body m) (t base : Nat) (bound : t≤w)
     (f : Frame m) (v : Nat) (enc : ∀ i, f (p i)=v.testBit i.val) :
     run (choose p cap k t base bound) f =
       if base+v%2^t≤cap then run (k (base+v%2^t)) f else none := by
@@ -524,5 +524,32 @@ theorem input_ext (n : Nat) (rd rd' : Reader) (mode : Bool)
   apply congrArg pack
   funext d
   rw [eqn ⟨p,l,d⟩]
+
+
+def fieldPins (n pc len loops : Nat) (table : Layout (size n) m) (r : Fin 4) : Fin (RecordPorts.bits n) → Fin m :=
+  fun b => table.pin (pin n pc len loops r b)
+
+/-- Decode one physical geometry field into fixed control branches
+elsewhere on the machine. The destinations may use the whole frame. -/
+def useField (n pc len loops : Nat) (table : Layout (size n) m) (field : Fin 4) (cap : Nat)
+    (next : Nat → Body m) : Body m :=
+  choose (fieldPins n pc len loops table field) cap next (bits n) 0 (Nat.le_refl _)
+
+theorem useField_eq (n pc len loops : Nat) (table : Layout (size n) m) (r : Fin 4) (cap : Nat)
+    (next : Nat → Body m) (f : Frame m) (rd : Reader) (mode : Bool) (fitPc : pc≤n) (fitLen : len≤n)
+    (deep : loops≤RoutineDepth.repeatLimit) (loaded : table.get f = inputFrame n rd mode) :
+    run (useField n pc len loops table r cap next) f =
+      let v := (RecordPorts.field (LocalRecord.geometry (rd pc len loops)) r) % 2^(RecordPorts.bits n)
+      if v≤cap then run (next v) f else none := by
+  have encoded (i : Fin (bits n)) :
+      f (table.pin (pin n pc len loops r i)) = (field (rd pc len loops) r).testBit i.val := by
+    change table.get f _=_
+    rw [loaded]
+    exact pin_eq _ _ _ _ _ _ _ _ _ fitPc fitLen deep
+  have eqn : RecordPorts.field (LocalRecord.geometry (rd pc len loops)) r = field (rd pc len loops) r := by
+    cases rd pc len loops <;> rfl
+  unfold useField fieldPins
+  rw [choose_eq _ _ _ _ _ _ _ _ encoded]
+  simp only [Nat.zero_add,eqn]
 
 end RegScript.NanoBase.ProgramFrame

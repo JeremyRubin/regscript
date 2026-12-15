@@ -1,0 +1,41 @@
+import RegScript.NanoProgramFrame
+import RegScript.NanoCandidateProbe
+
+namespace RegScript.NanoBase.ControlBranch
+open CandidateProbe
+
+/-- A bounded word jump omits destinations above its public capacity.
+Bits remain in the live machine frame between physical opcode arms. -/
+inductive Plan (m : Nat) where
+  | action (body : Body m)
+  | seq (a b : Plan m)
+  | branch (pin : Fin m) (yes no : Plan m)
+  | word {w : Nat} (pins : Fin w → Fin m) (cap : Nat) (next : Nat → Plan m)
+
+def lower : Plan m → Body m
+  | .action b => b
+  | .seq a b => (lower a).seq (lower b)
+  | .branch i a b => .branch i (lower a) (lower b)
+  | .word p cap k => ProgramFrame.choose p cap (fun v => lower (k v)) _ 0 (Nat.le_refl _)
+
+def eval : Plan m → Frame m → Option (Frame m)
+  | .action b, f => run b f
+  | .seq a b, f => (eval a f).bind (eval b)
+  | .branch i a b, f => if f i then eval a f else eval b f
+  | .word p cap k, f =>
+    let v := (bits (fun i => f (p i))).toNat
+    if v≤cap then eval (k v) f else none
+
+theorem correct (p : Plan m) (f : Frame m) : run (lower p) f = eval p f := by
+  induction p generalizing f with
+  | action a => rfl
+  | seq a b ha hb => simp only [lower,run,ha,eval]; congr 1; funext; apply hb
+  | branch i a b ha hb => cases h : f i <;> simp [lower,eval,run,h,ha,hb]
+  | word pins cap next ih =>
+    let v := bits (fun i => f (pins i))
+    have enc (i) : f (pins i)=v.toNat.testBit i.val := (bits_at (fun j => f (pins j)) i).symm
+    rw [lower,ProgramFrame.choose_eq _ _ _ _ _ _ _ _ enc,Nat.mod_eq_of_lt v.isLt,Nat.zero_add]
+    simp only [eval]
+    split <;> first | apply ih | rfl
+
+end RegScript.NanoBase.ControlBranch
