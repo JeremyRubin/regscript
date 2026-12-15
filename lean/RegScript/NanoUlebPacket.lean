@@ -265,6 +265,12 @@ private theorem byteAt_eq (s : File) : byteAt (pack (bits s)) = s := by
 
 def inputFrame (bs : List UInt8) : Frame 56 := pack (bits (input bs))
 
+theorem input_pin (bs : List UInt8) (j : Fin 56) : inputFrame bs j =
+    (if j.val/8 < 5 then bs[j.val/8]?.getD 0 else if j.val/8 = 6 then
+      (2^(min bs.length 5)-1).toUInt8 else 0).toBitVec.getLsbD (j.val%8) := by
+  change (if j.val/8 < 5 then bs[j.val/8]?.getD 0 else if (⟨j.val/8, _⟩ : Fin 7) = 6 then present bs else (0 : UInt8)).toBitVec.getLsbD _ = _
+  simp only [Fin.ext_iff]; rfl
+
 /-- The output consists of 32 payload bits and an unsigned cursor in
 row five. Its top three payload overflow bits are checked by the body. -/
 def output (f : Frame 56) : Nat × Nat := (payload (byteAt f), (byteAt f 5).toNat)
