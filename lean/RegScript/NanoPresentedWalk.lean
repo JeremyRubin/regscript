@@ -5,6 +5,7 @@ import RegScript.NanoTapeWalk
 import RegScript.NanoWalkArithmetic
 import RegScript.NanoWalkBank
 import RegScript.NanoWalkEqual
+import RegScript.NanoWalkEncoding
 import RegScript.NanoWalkBatch
 import RegScript.NanoWalkMeter
 import RegScript.NanoWalkOrdinary
@@ -133,6 +134,11 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
   let local_ := (arithmetic s bs cs extra).inside MeteredArithmetic.caller
   let row := (local_.inside ArithmeticFrame.first).inside (Product.left OperandFrame.Width 64)
   let other := (local_.inside ArithmeticFrame.second).inside (Product.left OperandFrame.Width 64)
+  have disjoint : before row other := by
+    have slots : before (local_.inside ArithmeticFrame.first) (local_.inside ArithmeticFrame.second) :=
+      siblings local_ _ _ (by
+        intro i;have := i.isLt;simp [ArithmeticFrame.first,ArithmeticFrame.second,Layout.slice];omega)
+    exact outside _ _ _ (fun i => slots ((Product.left OperandFrame.Width 64).pin i))
   let simple (h : UInt8) (pc len : Nat) := if h.toNat/16=12 then
     WalkEqual.plan (store s bs cs extra) short (scanned s bs cs extra) (wire s) row other
       (fun amount => cost s bs cs extra amount 0) (h.toNat%16) pc len else a.ordinary h pc len
@@ -141,6 +147,9 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
   let policy (h k : UInt8) (pc len : Nat) : ControlBranch.Plan (size s bs cs extra) :=
     if WalkArithmetic.handles k.toNat then
       .action (WalkArithmetic.body (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short h k pc len)
+    else if 0x2c≤k.toNat ∧ k.toNat≤0x2e then
+      WalkEncoding.plan (store s bs cs extra) row other disjoint short (fun fuel => cost s bs cs extra fuel 0)
+        (fun j i => (scanned s bs cs extra).pin (wire s j i)) (h.toNat%16) k.toNat pc len
     else match WalkOrdinary.decode k.toNat with
       | some op => WalkOrdinary.plan rows short (store_work s bs cs extra) op h pc len
       | none => if 22≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
