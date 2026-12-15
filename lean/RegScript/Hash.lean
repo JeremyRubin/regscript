@@ -76,21 +76,31 @@ private def initialFive : Five := ⟨0x67452301, 0xefcdab89, 0x98badcfe, 0x10325
 private def outputFive (little : Bool) (s : Five) : Bytes :=
   [s.a,s.b,s.c,s.d,s.e].flatMap (fun v => serialize little v.toNat 4)
 
-private def sha1Block (state : Five) (block : Array UInt32) : Five := Id.run do
+structure RoundWords where
+  add : UInt32 → UInt32 → UInt32
+  xor : UInt32 → UInt32 → UInt32
+  choose : UInt32 → UInt32 → UInt32 → UInt32
+  majority : UInt32 → UInt32 → UInt32 → UInt32
+
+@[macro_inline] def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
+
+private def sha1Block (ops : RoundWords) (state : Five) (block : Array UInt32) : Five := Id.run do
   let mut w := block
   let mut s := state
   for i in [0:80] do
     if 16 ≤ i then
-      w := w.push (rotL (w[i-3]! ^^^ w[i-8]! ^^^ w[i-14]! ^^^ w[i-16]!) 1)
-    let (f,k) := if i < 20 then (choose s.b s.c s.d, 0x5a827999)
-      else if i < 40 then (s.b ^^^ s.c ^^^ s.d, 0x6ed9eba1)
-      else if i < 60 then (majority s.b s.c s.d, 0x8f1bbcdc)
-      else (s.b ^^^ s.c ^^^ s.d, 0xca62c1d6)
-    s := ⟨rotL s.a 5 + f + s.e + k + w[i]!, s.a, rotL s.b 30, s.c, s.d⟩
-  return ⟨state.a + s.a, state.b + s.b, state.c + s.c, state.d + s.d, state.e + s.e⟩
+      w := w.push (rotL (ops.xor (ops.xor w[i-3]! w[i-8]!) (ops.xor w[i-14]! w[i-16]!)) 1)
+    let (f,k) := if i < 20 then (ops.choose s.b s.c s.d, 0x5a827999)
+      else if i < 40 then (ops.xor (ops.xor s.b s.c) s.d, 0x6ed9eba1)
+      else if i < 60 then (ops.majority s.b s.c s.d, 0x8f1bbcdc)
+      else (ops.xor (ops.xor s.b s.c) s.d, 0xca62c1d6)
+    s := ⟨ops.add (ops.add (ops.add (ops.add (rotL s.a 5) f) s.e) k) w[i]!, s.a, rotL s.b 30, s.c, s.d⟩
+  return ⟨ops.add state.a s.a, ops.add state.b s.b, ops.add state.c s.c, ops.add state.d s.d, ops.add state.e s.e⟩
 
-def sha1 (input : Bytes) : Bytes :=
-  outputFive false (compressAll false input initialFive sha1Block)
+def sha1With (ops : RoundWords) (input : Bytes) : Bytes :=
+  outputFive false (compressAll false input initialFive (sha1Block ops))
+
+def sha1 := sha1With nativeWords
 
 private structure Eight where
   a : UInt32
@@ -111,14 +121,6 @@ private def sha256K : Array UInt32 := #[
   0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
   0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
   0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]
-
-structure RoundWords where
-  add : UInt32 → UInt32 → UInt32
-  xor : UInt32 → UInt32 → UInt32
-  choose : UInt32 → UInt32 → UInt32 → UInt32
-  majority : UInt32 → UInt32 → UInt32 → UInt32
-
-@[macro_inline] def nativeWords : RoundWords := ⟨(· + ·), (· ^^^ ·), choose, majority⟩
 
 @[macro_inline] private def sha256Block (ops : RoundWords) (state : Eight) (block : Array UInt32) : Eight := Id.run do
   let mut w := block
@@ -180,7 +182,7 @@ private def kl : Array UInt32 := #[
 private def kr : Array UInt32 := #[
   0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0x0]
 
-private def ripemdF (r : Nat) (b c d : UInt32) : UInt32 :=
+def ripemdF (r : Nat) (b c d : UInt32) : UInt32 :=
   match r with
   | 0 => b ^^^ c ^^^ d
   | 1 => (b &&& c) ||| ((~~~b) &&& d)
@@ -188,30 +190,35 @@ private def ripemdF (r : Nat) (b c d : UInt32) : UInt32 :=
   | 3 => (b &&& d) ||| (c &&& (~~~d))
   | _ => b ^^^ (c ||| (~~~d))
 
-private def ripemdRound (r : Nat) (word constant rotation : UInt32) (s : Five) : Five :=
-  let next := rotL (s.a + ripemdF r s.b s.c s.d + word + constant) rotation + s.e
+private def ripemdRound (ops : RoundWords) (f : Nat → UInt32 → UInt32 → UInt32 → UInt32)
+    (r : Nat) (word constant rotation : UInt32) (s : Five) : Five :=
+  let next := ops.add (rotL (ops.add (ops.add (ops.add s.a (f r s.b s.c s.d)) word) constant) rotation) s.e
   ⟨s.e, next, s.b, rotL s.c 10, s.d⟩
 
-private def ripemdBlock (s : Five) (w : Array UInt32) : Five := Id.run do
+private def ripemdBlock (ops : RoundWords) (f : Nat → UInt32 → UInt32 → UInt32 → UInt32)
+    (s : Five) (w : Array UInt32) : Five := Id.run do
   let mut l := s
   let mut r := s
   for i in [0:80] do
     let round := i / 16
-    l := ripemdRound round w[ml[i]!]! kl[round]! rl[i]! l
-    r := ripemdRound (4-round) w[mr[i]!]! kr[round]! rr[i]! r
-  return ⟨s.b+l.c+r.d,s.c+l.d+r.e,s.d+l.e+r.a,s.e+l.a+r.b,s.a+l.b+r.c⟩
+    l := ripemdRound ops f round w[ml[i]!]! kl[round]! rl[i]! l
+    r := ripemdRound ops f (4-round) w[mr[i]!]! kr[round]! rr[i]! r
+  return ⟨ops.add (ops.add s.b l.c) r.d,ops.add (ops.add s.c l.d) r.e,ops.add (ops.add s.d l.e) r.a,ops.add (ops.add s.e l.a) r.b,ops.add (ops.add s.a l.b) r.c⟩
 
-def ripemd160 (input : Bytes) : Bytes :=
-  outputFive true (compressAll true input initialFive ripemdBlock)
+def ripemd160With (ops : RoundWords) (f : Nat → UInt32 → UInt32 → UInt32 → UInt32)
+    (input : Bytes) : Bytes :=
+  outputFive true (compressAll true input initialFive (ripemdBlock ops f))
+
+def ripemd160 := ripemd160With nativeWords ripemdF
 
 @[simp] theorem sha256_length (bs : Bytes) : (sha256 bs).length = 32 := by
   simp [sha256, sha256With, List.flatMap_cons, serialize]
 
 @[simp] theorem sha1_length (bs : Bytes) : (sha1 bs).length = 20 := by
-  simp [sha1, outputFive, List.flatMap_cons, serialize]
+  simp [sha1, sha1With, outputFive, List.flatMap_cons, serialize]
 
 @[simp] theorem ripemd160_length (bs : Bytes) : (ripemd160 bs).length = 20 := by
-  simp [ripemd160, outputFive, List.flatMap_cons, serialize]
+  simp [ripemd160, ripemd160With, outputFive, List.flatMap_cons, serialize]
 
 -- Published two-block padding vector, also shared by SHA-1 and RIPEMD-160.
 private def testMessage : Bytes :=
