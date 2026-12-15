@@ -20,17 +20,18 @@ def main():
         inputs = " ".join(literal(case[key]) for key in ("context", "pk", "message", "signature"))
         source.append(f"#guard verifyPure {inputs} == {str(case['expected']).lower()}")
 
-    spend = json.loads((VECTORS / "fips205_scalar_199_spend.json").read_text())
-    for name in ("funded", "unpadded"):
-        case = spend[name]
-        pk = literal(case.get("public_key_hex", spend["public_key_hex"]))
-        msg = literal(case["sighash_hex"])
-        sig = literal(case["signature_hex"])
-        source += [f"#guard verify {pk} {msg} {sig}",
-                   f"#guard !(verify {pk} ({msg}.set 0 ({msg}[0]! ^^^ 1)) {sig})"]
+    for filename in ("fips205_scalar_199_spend.json", "fips205_deque_spend.json"):
+        spend = json.loads((VECTORS / filename).read_text())
+        for name in ("funded", "unpadded"):
+            case = spend[name]
+            pk = literal(case.get("public_key_hex", spend["public_key_hex"]))
+            msg = literal(case["sighash_hex"])
+            sig = literal(case["signature_hex"])
+            source += [f"#guard verify {pk} {msg} {sig}",
+                       f"#guard !(verify {pk} ({msg}.set 0 ({msg}[0]! ^^^ 1)) {sig})"]
     subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(source),
                    cwd=ROOT, text=True, check=True)
-    print("SLH-DSA verified both NIST ACVP outcomes, both Bitcoin signatures and digest mutations.")
+    print("SLH-DSA verified both NIST ACVP outcomes, both current and historical Bitcoin spend pairs, and digest mutations.")
 
 
 if __name__ == "__main__":
