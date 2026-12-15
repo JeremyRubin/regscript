@@ -68,11 +68,14 @@ def bytes (cap : Nat) : Layout (8*cap) (size cap) :=
   .slice 0 (by unfold size DirectoryRead.size base memory; omega)
 private def zeroPin (cap : Nat) := (args cap).pin (zero cap)
 
-private def field (cap : Nat) (dst : Row) : Body (size cap) :=
+private def fieldValue (cap : Nat) (i : Fin 32) := (host cap).pin (DirectoryRead.numberPin (reader cap) i)
+private def fieldEnd (cap : Nat) (i : Fin 32) := (host cap).pin
+  ((DirectoryRead.cursor (base cap)).pin ⟨i.val,by have := i.isLt; omega⟩)
+
+def field (cap : Nat) (dst : Row) : Body (size cap) :=
   .seq ((host cap).link (DirectoryRead.body (reader cap)))
-    (.seq (DirectoryFile.copy (words cap dst) (fun i => (host cap).pin (DirectoryRead.numberPin (reader cap) i)))
-      (DirectoryFile.copy (words cap position) (fun i => (host cap).pin
-        ((DirectoryRead.cursor (base cap)).pin ⟨i.val,by have := i.isLt; omega⟩))))
+    (.seq (DirectoryFile.copy (words cap dst) (fieldValue cap))
+      (DirectoryFile.copy (words cap position) (fieldEnd cap)))
 
 private def pins (cap : Nat) (r s t : Row) (i : Fin 96) : Fin (base cap) :=
   if h : i.val<32 then (register cap r).pin ⟨i.val,h⟩
@@ -125,5 +128,166 @@ def body (cap : Nat) : Body (size cap) :=
   table cap routines routineLimit (fun i => span_ cap (i.castLE (Nat.min_le_right ..))),
   word cap diff (by decide) (by unfold work; omega) live position live,save cap mainSize 0 (by decide),
   word cap add (by decide) (by unfold work; omega) banks routines live,save cap charge 0 (by decide)]
+
+private theorem regSep (cap : Nat) (r t : Row) (h : r≠t) (i : Fin 32) :
+    (words cap r).localPin ((words cap t).pin i) = none := by
+  have ne : r.val ≠ t.val := fun e => h (Fin.ext e)
+  exact outside _ _ (by omega) i
+
+def file (cap : Nat) : DirectoryFile.Ports cap rows (size cap) :=
+  ⟨bytes cap,words cap,regSep cap, fun _ i => outside _ _ (Or.inr (by omega)) i⟩
+
+def state (cap : Nat) (f : Frame (size cap)) := DirectoryFile.view (file cap) f
+
+def ready (cap : Nat) (f : Frame (size cap)) := f (zeroPin cap) = false ∧ ((state cap f).word live).toNat ≤ cap
+
+def readValue (s : DirectoryFile.State cap rows) :=
+  let pos := (s.word position).toNat
+  let n := (s.word live).toNat
+  (ReleaseBatch.u32 ((s.bytes.toList.take n).drop pos)).map fun (v,rest) => (v,pos+(n-pos-rest.length))
+
+private theorem argPin (cap : Nat) (i : Fin (base cap)) :
+    (host cap).pin ((DirectoryRead.src _).pin i) = (args cap).pin i := by
+  apply Fin.ext
+  simp [host,DirectoryRead.src,args,Layout.slice]
+
+private theorem dataPin (cap : Nat) (i : Fin (8*cap)) : (args cap).pin ((data cap).pin i) = (bytes cap).pin i := by
+  apply Fin.ext
+  simp [args,data,bytes,Layout.slice]
+
+private theorem wordPin (cap : Nat) (r : Row) (i : Fin 32) :
+    (args cap).pin ((register cap r).pin i) = (words cap r).pin i := by
+  apply Fin.ext
+  simp [args,register,words,Layout.slice]
+
+private theorem wordValue (cap : Nat) (f : Frame (size cap)) (r : Row) :
+    PinnedWord.value (register cap r).pin ((DirectoryRead.src _).get ((host cap).get f)) = (state cap f).word r := by
+  apply congrArg CandidateProbe.bits
+  funext i
+  change f ((host cap).pin ((DirectoryRead.src _).pin ((register cap r).pin i))) = f ((words cap r).pin i)
+  rw [argPin,wordPin]
+
+private theorem encoded (cap : Nat) (f : Frame (size cap)) :
+    DirectoryCursor.Encoded (reader cap).reader ((DirectoryRead.src _).get ((host cap).get f)) (state cap f).bytes := by
+  intro i j
+  change _ = ((Vector.ofFn fun i => CandidateProbe.octet f (DirectoryFile.dataPin (file cap) i))[i.val]).toBitVec.getLsbD j.val
+  rw [Vector.getElem_ofFn,CandidateProbe.octet_at]
+  change f ((host cap).pin ((DirectoryRead.src _).pin ((data cap).pin _))) = f ((bytes cap).pin _)
+  rw [argPin,dataPin]
+
+private theorem loaded (cap : Nat) (f : Frame (size cap)) (ok : ready cap f) :
+    (run (DirectoryRead.body (reader cap)) ((host cap).get f)).map (DirectoryRead.observe (reader cap)) =
+      readValue (state cap f) := by
+  let arg := (DirectoryRead.src (base cap)).get ((host cap).get f)
+  have z : arg (reader cap).zero = false := by
+    change f ((host cap).pin ((DirectoryRead.src _).pin (zero cap))) = false
+    rw [argPin]; exact ok.1
+  have l : PinnedWord.value (reader cap).limit arg = (state cap f).word live := wordValue cap f live
+  have p : PinnedWord.value (reader cap).position arg = (state cap f).word position := wordValue cap f position
+  have enough : (PinnedWord.value (reader cap).limit arg).toNat ≤ cap := l ▸ ok.2
+  have eq := DirectoryRead.body_eq _ _ _ (encoded cap f) z enough
+  dsimp only at eq
+  dsimp only [arg] at l p
+  rw [l,p] at eq
+  exact eq
+
+private theorem observed (cap : Nat) (f : Frame (size cap)) (g : Frame (DirectoryRead.size (base cap)))
+    (ran : run (DirectoryRead.body (reader cap)) ((host cap).get f)=some g) :
+    state cap ((host cap).put f g) = state cap f ∧ ((host cap).put f g) (zeroPin cap)=f (zeroPin cap) := by
+  have kept (j : Fin (base cap)) (sep : (packet cap).localPin j=none) :
+      (host cap).put f g ((args cap).pin j) = f ((args cap).pin j) := by
+    rw [←argPin]
+    have value := congrFun ((host cap).get_put f g) ((DirectoryRead.src _).pin j)
+    exact value.trans (DirectoryRead.preserves _ _ _ ran j sep)
+  refine ⟨DirectoryFile.view_same (file cap) f _ ?_ ?_,kept (zero cap) (reader cap).keepsZero⟩
+  · intro i
+    change (host cap).put f g ((bytes cap).pin i) = f ((bytes cap).pin i)
+    simpa only [dataPin] using kept ((data cap).pin i) ((reader cap).reader.disjoint i)
+  · intro r i
+    change (host cap).put f g ((words cap r).pin i) = f ((words cap r).pin i)
+    simpa only [wordPin] using kept ((register cap r).pin i) (outside (by unfold base; omega) _ (Or.inr (by have := r.isLt; unfold memory; omega)) i)
+
+private theorem offValue (cap : Nat) (r : Row) (i : Fin 32) :
+    (words cap r).localPin (fieldValue cap i) = none := by
+  have := r.isLt
+  simp only [words,fieldValue,host,DirectoryRead.numberPin,DirectoryRead.src,reader,packet,Layout.slice,
+    Nat.zero_add,memory]
+  split
+  · rename_i h; omega
+  · rfl
+
+private theorem offEnd (cap : Nat) (r : Row) (i : Fin 32) :
+    (words cap r).localPin (fieldEnd cap i) = none := by
+  have := r.isLt
+  simp only [words,fieldEnd,host,DirectoryRead.cursor,Layout.slice,Nat.zero_add,base,memory]
+  split
+  · rename_i h; omega
+  · rfl
+
+private theorem offZero (cap : Nat) (r : Row) : (words cap r).localPin (zeroPin cap)=none := by
+  have := r.isLt
+  simp only [words,zeroPin,args,zero,Layout.slice,Nat.zero_add,memory]
+  split
+  · omega
+  · rfl
+
+private theorem pinWord (f : Frame 32) (x : Nat) (eq : ∀ i, f i = x.testBit i.val) :
+    CandidateProbe.bits f = BitVec.ofNat 32 x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [CandidateProbe.bits_at _ ⟨i,hi⟩,eq,BitVec.getLsbD_ofNat]
+  simp [hi]
+
+private theorem transfer (cap : Nat) (dst : Row) (f : Frame (size cap)) (g : Frame (DirectoryRead.size (base cap)))
+    (ran : run (DirectoryRead.body (reader cap)) ((host cap).get f)=some g) :
+    let mid := (host cap).put f g
+    let (v,pos) := DirectoryRead.observe (reader cap) g
+    ∃ last, run (.seq (DirectoryFile.copy (words cap dst) (fieldValue cap))
+      (DirectoryFile.copy (words cap position) (fieldEnd cap))) mid = some last ∧
+      state cap last = ((state cap f).set dst (BitVec.ofNat 32 v)).set position (BitVec.ofNat 32 pos) ∧
+      last (zeroPin cap)=f (zeroPin cap) := by
+  let mid := (host cap).put f g
+  let x := fun i => mid (fieldValue cap i)
+  let next := (words cap dst).put mid x
+  let cursor := fun i => next (fieldEnd cap i)
+  have same := observed cap f g ran
+  have xval := pinWord x (DirectoryRead.observe (reader cap) g).1 fun i =>
+    (congrFun ((host cap).get_put f g) _).trans (DirectoryRead.number_bit _ _ i)
+  have end_ := pinWord cursor (DirectoryRead.observe (reader cap) g).2 fun i => by
+    change (words cap dst).put mid x (fieldEnd cap i) = _
+    rw [Layout.put,offEnd]
+    exact (congrFun ((host cap).get_put f g) _).trans (DirectoryRead.cursor_bit _ _ i)
+  refine ⟨(words cap position).put next cursor,?_,?_,?_⟩
+  · rw [run,DirectoryFile.copy_eq _ _ _ (offValue cap dst),Option.bind_some,DirectoryFile.copy_eq _ _ _ (offEnd cap position)]
+  · have first := DirectoryFile.view_put (file cap) mid dst x
+    have second := DirectoryFile.view_put (file cap) next position cursor
+    change state cap next = (state cap mid).set dst (CandidateProbe.bits x) at first
+    change state cap ((words cap position).put next cursor) = (state cap next).set position (CandidateProbe.bits cursor) at second
+    rw [first,same.1,xval,end_] at second
+    exact second
+  · simp only [Layout.put,offZero,next]
+    exact same.2
+
+private theorem relate {R : β → σ → Prop} (load : Option α) (read : α → γ) (expected : Option γ)
+    (publish : α → Option β) (update : γ → σ)
+    (agrees : load.map read = expected)
+    (step : ∀ x, load=some x → ∃ y, publish x=some y ∧ R y (update (read x))) :
+    Option.Rel R (load.bind publish) (expected.map update) := by
+  rw [←agrees]
+  cases h : load with
+  | none => exact .none
+  | some x => obtain ⟨y,done_,holds⟩ := step x h; rw [Option.bind_some,done_]; exact .some holds
+
+def readOp (cap : Nat) (dst : Row) (notLimit : dst ≠ live) : DirectoryCode.Op (ready cap) (state cap) where
+  body := field cap dst
+  effect s := (readValue s).map fun (v,pos) => (s.set dst (BitVec.ofNat 32 v)).set position (BitVec.ofNat 32 pos)
+  correct f ok := by
+    rw [field,run,Layout.link_eq,Option.bind_map]
+    apply relate _ _ _ _ _ (loaded cap f ok)
+    intro g ran
+    obtain ⟨last,published,stateEq,zeroEq⟩ := transfer cap dst f g ran
+    refine ⟨last,published,⟨⟨zeroEq.trans ok.1,?_⟩,stateEq⟩⟩
+    rw [stateEq]
+    simpa only [DirectoryFile.State.set,show live≠position by decide,Ne.symm notLimit,if_false] using ok.2
 
 end RegScript.NanoBase.DirectoryMachine
