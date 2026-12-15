@@ -5,7 +5,7 @@ import RegScript.NanoWire
 import RegScript.NanoPacking
 import RegScript.NanoFields
 import RegScript.NanoRegisters
-import RegScript.NanoOpcode
+import RegScript.NanoArithmeticDispatch
 import RegScript.SpecializeService
 import RegScript.NanoBank
 import RegScript.ReleaseInterpreter
@@ -88,8 +88,13 @@ theorem chooseSegments_eq : chooseSegments = CSource.ReleaseEffects.segments := 
   rw [CSource.ReleaseEffects.segments_eq, chooseSegments, segments_eq]
 
 private theorem equalService (a b : Bytes) : bytesEq a b = (a == b) := by rw [bytesEq_eq]
-private theorem arithService : @Opcode.arithmetic State = @ReleaseWords.arithmetic State :=
-  Opcode.arithmetic_eq
+private theorem arithService (fromC : Bool) (ord : Option Nat) :
+    ArithmeticCall.arithmetic ord = ReleaseWords.arithmetic (choose fromC ord) := by
+  rw [ArithmeticCall.arithmetic_eq,choose_eq,CSource.ReleaseEffects.choose_eq]
+
+private theorem cArithService (fromC : Bool) (ord : Option Nat) (op : UInt8) (dst : Nat) :
+    ArithmeticCall.arithmetic ord op dst = CSource.ReleaseArithmetic.execute (choose fromC ord) op dst := by
+  rw [CSource.ReleaseArithmetic.execute_eq,arithService]
 
 specialize_service opInput from ReleaseMachine.input using choose_eq
 specialize_service opSelectSite from ReleaseMachine.selectSite using choose_eq, Registers.debit_eq
@@ -100,7 +105,7 @@ specialize_service opVerifySchnorr from ReleaseMachine.verifySchnorr using opInp
 specialize_service opBytesOp from ReleaseMachine.bytesOp using opInput_eq, choose_eq, Opcode.byteOutput_eq, Registers.debit_eq
 specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choose_eq, Registers.debit_eq, hashCount_eq
 private theorem boundaryService : @Packing.boundary State = @ReleaseWords.boundary State := by rw [Packing.boundary_eq]
-specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
+specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, cArithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
 specialize_service opReadValue from ReleaseMachine.readValue using choose_eq
 specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq, Registers.debit_eq
