@@ -1,0 +1,81 @@
+import RegScript.NanoOpcode
+import RegScript.SpecializeService
+import RegScript.NanoBank
+import RegScript.ReleaseInterpreter
+
+namespace RegScript.NanoBase.Bank
+open ReleaseMachine
+def getBank (id : Nat) : Op ReleaseMachine.Bank := fun s => do
+  return (← indexed s.banks id, s)
+
+theorem getBank_eq : getBank = ReleaseMachine.bank := by
+  funext id s
+  simp [getBank, ReleaseMachine.bank, indexed_eq]
+
+def putBank (id : Nat) (b : ReleaseMachine.Bank) : Op Unit := modify fun s =>
+  {s with banks := (store s.banks id b).getD s.banks}
+
+theorem putBank_eq : putBank = ReleaseMachine.setBank := by
+  funext id b s
+  change some ((), {s with banks := (store s.banks id b).getD s.banks}) =
+    some ((), {s with banks := s.banks.set id b})
+  rw [store_eq]
+  by_cases ok : id < s.banks.length
+  · simp [ok]
+  · simp [ok, List.set_eq_of_length_le (Nat.le_of_not_gt ok)]
+
+specialize_service count from ReleaseMachine.bankCount using getBank_eq
+specialize_service peekService from ReleaseMachine.peek using peek_eq, getBank_eq
+specialize_service pushService from ReleaseMachine.push using push_eq, getBank_eq, putBank_eq
+specialize_service popService from ReleaseMachine.pop using pop_eq, getBank_eq, putBank_eq
+specialize_service readBank from ReleaseMachine.readBank using peekService_eq
+specialize_service source from ReleaseMachine.source using readBank_eq, getBank_eq
+specialize_service write from ReleaseMachine.write using pushService_eq
+specialize_service bankAge from ReleaseMachine.bankAge using source_eq
+specialize_service bankOp from ReleaseMachine.bankOp using bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq
+
+specialize_service stackAt from ReleaseMachine.stackAt using readBank_eq, getBank_eq, putBank_eq, eraseRow_eq
+specialize_service appendSegment from ReleaseMachine.appendSegment using source_eq, getBank_eq, putBank_eq, takeRows_eq, dropRows_eq
+specialize_service segments from ReleaseMachine.segments using appendSegment_eq
+specialize_service effects from ReleaseMachine.effects using source_eq, write_eq
+
+def choose (_ : Bool) := effects
+theorem choose_eq : choose = CSource.ReleaseEffects.choose := by
+  funext fromC ord
+  rw [CSource.ReleaseEffects.choose_eq, choose, effects_eq]
+
+def chooseSegments (_ : Bool) := segments
+theorem chooseSegments_eq : chooseSegments = CSource.ReleaseEffects.segments := by
+  funext fromC ord
+  rw [CSource.ReleaseEffects.segments_eq, chooseSegments, segments_eq]
+
+private theorem equalService (a b : Bytes) : bytesEq a b = (a == b) := by rw [bytesEq_eq]
+private theorem arithService : @Opcode.arithmetic State = @ReleaseWords.arithmetic State :=
+  Opcode.arithmetic_eq
+
+specialize_service opInput from ReleaseMachine.input using choose_eq
+specialize_service opSelectSite from ReleaseMachine.selectSite using choose_eq
+specialize_service opCurve from ReleaseMachine.curve using choose_eq
+specialize_service opFinishSignature from ReleaseMachine.finishSignature using write_eq
+specialize_service opSignature from ReleaseMachine.signature using opFinishSignature_eq
+specialize_service opVerifySchnorr from ReleaseMachine.verifySchnorr using opInput_eq, opSignature_eq
+specialize_service opBytesOp from ReleaseMachine.bytesOp using opInput_eq, choose_eq, Opcode.byteOutput_eq
+specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choose_eq
+specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, Opcode.truth_eq, equalService
+specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
+specialize_service opReadValue from ReleaseMachine.readValue using choose_eq
+specialize_service opSlice from ReleaseMachine.slice using choose_eq
+specialize_service opDigits from ReleaseMachine.digits using opReadValue_eq, choose_eq
+specialize_service opJoinBits from ReleaseMachine.joinBits using opReadValue_eq, choose_eq
+specialize_service opSumAbs from ReleaseMachine.sumAbs using opReadValue_eq, choose_eq
+specialize_service opVerifyEqual from ReleaseMachine.verifyEqual using choose_eq, equalService
+specialize_service opSigHash from ReleaseMachine.sigHash using choose_eq
+specialize_service opHashVector from ReleaseMachine.hashVector using choose_eq, chooseSegments_eq
+specialize_service opChain from ReleaseMachine.chain using opReadValue_eq, choose_eq, chooseSegments_eq
+specialize_service opPath from ReleaseMachine.path using opReadValue_eq, choose_eq
+specialize_service opBaseTarget from ReleaseMachine.baseTarget using opSlice_eq, opDigits_eq, opJoinBits_eq, opSumAbs_eq, opVerifyEqual_eq, opSigHash_eq, opHashVector_eq, opChain_eq, opPath_eq, choose_eq, chooseSegments_eq
+specialize_service opExecute from ReleaseMachine.execute using opPolicy_eq, opBaseTarget_eq
+specialize_service opOrdinary from ReleaseMachine.ordinary using opExecute_eq
+specialize_service interpreterEffects from ReleaseInterpreter.effects using source_eq, write_eq, peekService_eq, opOrdinary_eq, bankOp_eq
+
+end RegScript.NanoBase.Bank
