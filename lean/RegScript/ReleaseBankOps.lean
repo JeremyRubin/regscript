@@ -24,6 +24,7 @@ def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
 for the value it obtains; WRITE, PUSH and POP pay for the moved value. -/
 def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) : Op Unit := do
   guard (dst < 15)
+  let b ← bank id
   let op := if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0
   match op with
   | 0 =>
@@ -39,8 +40,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) 
     debit (VM.units value.length)
     write dst value
   | 5 =>
-    let b ← bank id
-    write dst (ReleaseWords.word b.values.length)
+    write dst (ReleaseWords.word b.values.length.toUInt32.toNat)
   | _ => failure
 
 end RegScript.ReleaseMachine
