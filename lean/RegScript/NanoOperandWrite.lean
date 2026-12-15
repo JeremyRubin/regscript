@@ -24,7 +24,7 @@ private theorem copy_eq (a b : Layout n frame) (off : before a b) (f : Frame fra
 
 /-- Move toward older ages first. Each transfer then reads the row it
 contained on entry, even when many adjacent rows are filled. -/
-private def shift (a : Layout Width frame) : List (Layout Width frame) → Body frame
+def shift (a : Layout Width frame) : List (Layout Width frame) → Body frame
   | [] => .skip
   | b::tail => .seq (shift b tail) (copy a b)
 
@@ -39,7 +39,7 @@ theorem shifted_other (a : Layout Width frame) (rs : List (Layout Width frame)) 
   | cons b tail ih =>
     rw [shifted,Layout.put,off b (by simp)]; exact ih b (fun r h => off r (by simp [h]))
 
-private theorem shift_eq (a : Layout Width frame) (rs : List (Layout Width frame)) (f : Frame frame)
+theorem shift_eq (a : Layout Width frame) (rs : List (Layout Width frame)) (f : Frame frame)
     (apart : (a::rs).Pairwise before) : run (shift a rs) f = some (shifted a rs f) := by
   induction rs generalizing a with
   | nil => rfl

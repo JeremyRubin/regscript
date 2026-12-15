@@ -3,6 +3,7 @@ import RegScript.NanoConditionFrame
 import RegScript.NanoRoutineTape
 import RegScript.NanoTapeWalk
 import RegScript.NanoWalkArithmetic
+import RegScript.NanoWalkBank
 import RegScript.NanoWalkBatch
 import RegScript.NanoWalkMeter
 import RegScript.NanoWalkOrdinary
@@ -117,10 +118,12 @@ def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
   let next := WalkOrdinary.dispatch rows short a.ordinary
-  let handlers := {a with ordinary := WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short next}
+  let handlers : TapeWalk.Handlers _ := ⟨WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short next⟩
+  let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
+    (fun fuel => cost s bs cs extra fuel 0)
   let batch : WalkBatch.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,
     store s bs cs extra,batchWork s bs cs extra⟩
-  (⟨handlers,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
+  (⟨handlers,bank,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
     fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
 
