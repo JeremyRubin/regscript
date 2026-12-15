@@ -24,15 +24,13 @@ structure Pins (n m : Nat) where
   routineStart : Fin 255 → Fin 32 → Fin m
   routineLength : Fin 255 → Fin 32 → Fin m
 
-/-- Every leaf is a fixed program on the same physical machine.
-The branch-load arm reads the source byte at the given physical offset
-and either rejects or leaves its canonical truth value on condition. -/
+/-- Fixed scalar opcode families share the caller-owned machine. -/
 structure Handlers (m : Nat) where
   ordinary : UInt8 → Nat → Nat → Body m
   bank : UInt8 → UInt8 → Nat → Nat → Body m
-  batch : Nat → Nat → (Nat → Nat → Plan m) → Plan m
 
 structure Arms (m : Nat) extends Handlers m where
+  batch : Nat → Nat → (Nat → Layout 8 m → Plan m) → Plan m
   dispatch : Body m
   repeatDebit : Nat → Body m
   loadCondition : Nat → Body m
@@ -43,11 +41,10 @@ private def reject : Plan m := .action .reject
 private def setWord (p : Layout w m) (v : Nat) := p.link (Product.constant (fun i => v.testBit i.val))
 
 private inductive Ordinal (m : Nat) where
-  | constant (v : Nat) | index (slot : Layout 8 m)
+  | index (slot : Layout 8 m)
 
 private def top (dst : Layout 64 m) : List (Ordinal m) → Body m
   | [] => setWord dst 0
-  | .constant v :: _ => setWord dst v
   | .index slot :: _ =>
     slot.load dst (fun i => if h : i.val<8 then .pin ⟨i.val,h⟩ else .literal false) (List.finRange 64)
 
@@ -73,7 +70,7 @@ private def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
     (pc width : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Plan m :=
   .word (p.bytes pc) 255 fun header =>
     if header/16=11 then .word (p.bytes (pc+1)) 255 fun kind =>
-      if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.constant ord::ords) ifs id)
+      if kind=62 then if defs then reject else a.batch pc width (fun id ord => call (.index ord::ords) ifs id)
       else if kind=63 then if defs then reject else .word (idPins p pc width) 254 (call ords ifs)
       else if 64≤kind ∧ kind≤165 then .action (a.bank header.toUInt8 kind.toUInt8 pc width)
       else .action (a.ordinary header.toUInt8 pc width)
