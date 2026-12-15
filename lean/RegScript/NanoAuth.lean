@@ -1,3 +1,4 @@
+import RegScript.NanoCompiledBytes
 import RegScript.NanoDirectory
 import RegScript.NanoTx
 import RegScript.NanoFourH
@@ -13,6 +14,32 @@ private def tag (value : UInt8) (bs : Bytes) : Bool :=
 private theorem tag_eq (v : UInt8) (bs : Bytes) : tag v bs = (bs.head? == some v) := by
   cases bs <;> simp [tag, byteEq_eq]
 
+private theorem root_width (path leaf : Bytes) (width : leaf.length = 32) :
+    (Host.merkleRoot Hash.sha256 path leaf).length = 32 := by
+  unfold Host.merkleRoot
+  generalize List.range (path.length / 32) = indices
+  suffices ∀ (root suffix : Bytes), root.length = 32 →
+      ((indices.foldl (fun (rs : Bytes × Bytes) _ =>
+        let x := rs.2.take 32
+        (Host.tagged Hash.sha256 "TapBranch" (if rs.1 < x then rs.1 ++ x else x ++ rs.1),
+          rs.2.drop 32)) (root, suffix)).1).length = 32 by
+    exact this _ _ width
+  induction indices with
+  | nil => simp
+  | cons _ rest ih =>
+    intro root suffix _
+    apply ih
+    simp [Host.tagged]
+
+private theorem script_eq (script path p : Bytes) :
+    let expected := [0x52, 0x20] ++ Host.merkleRoot Hash.sha256 path
+      (Host.tagged Hash.sha256 "TapLeaf" (0xda :: Host.varBytes p))
+    Buffer.commitment script expected = (script == expected) := by
+  apply Buffer.equal_eq
+  have width := root_width path (Host.tagged Hash.sha256 "TapLeaf" (0xda :: Host.varBytes p))
+    (Hash.sha256_length _)
+  simp [width]
+
 def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List Bytes) :
     Option Envelope := do
   let physical := witnessSize witness
@@ -22,16 +49,16 @@ def authenticate (sha : Bytes → Bytes) (spent : Host.Output) (witness : List B
   let 0xdb :: path := control | none
   guard (path.length % 32 == 0 && !natLt 4096 path.length)
   let tapLeaf (p : Bytes) := Host.tagged sha "TapLeaf" (0xda :: varBytes p)
-  let program ← resolveWith decode (fun p => bytesEq spent.script
+  let program ← resolveWith decode (fun p => Buffer.commitment spent.script
     ([0x52, 0x20] ++ merkleRoot sha path (tapLeaf p))) item physical
   let leaf := tapLeaf program
   let (header, _) ← Directory.readHeader (program.map UInt8.toFin)
   return ⟨program, stream, leaf, annex, physical, header.declared⟩
 
-theorem authenticate_eq (sha : Bytes → Bytes) (spent : Host.Output) (witness : List Bytes) :
-    authenticate sha spent witness = authenticateUsing sha FourHWire.decode spent witness := by
+theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
+    authenticate Hash.sha256 spent witness = authenticateUsing Hash.sha256 FourHWire.decode spent witness := by
   unfold authenticate authenticateUsing
-  simp only [tag_eq, decode_eq, bytesEq_eq, merkleRoot_eq, varBytes_eq, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
+  simp only [tag_eq, decode_eq, merkleRoot_eq, varBytes_eq, script_eq, witnessSize_eq, Directory.readHeader_eq, natLt_eq]
   repeat' split <;> simp_all
 
 def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
