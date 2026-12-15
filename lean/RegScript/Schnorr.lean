@@ -94,7 +94,7 @@ private def add (ops : Arithmetic) (p a : Int) (q t : Point) : Point :=
     let nx := (r^2 - j - 2*v) % p
     return point ops p nx (r*(v-nx) - s*j) (q.z*t.z*h)
 
-private def powMod (ops : Arithmetic) (p base exponent : Nat) : Nat :=
+def powMod (ops : Arithmetic) (p base exponent : Nat) : Nat :=
   if exponent = 0 then ops.modNat 1 p
   else
     let e := powMod ops p (ops.modNat (ops.mulNat base base) p) (exponent / 2)
@@ -125,7 +125,7 @@ private def challenge (sha : Bytes → Bytes) (width : Nat) (payload : Bytes) : 
     taggedHash sha "RegisterScript/BIP340SCHNORR/expand" ((i+1).toUInt8 :: payload)
   fromBytes ((first ++ extra).take width)
 
-def verifyWith (ops : Arithmetic) (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
+def verifyUsing (ops : Arithmetic) (rootOf : Nat → Nat → Nat) (sha : Bytes → Bytes) (domain : Domain) (pk sig msg : Bytes) : Bool :=
   letI := ops.mulInt
   letI := ops.modInt
   letI := ops.powInt
@@ -140,7 +140,7 @@ def verifyWith (ops : Arithmetic) (sha : Bytes → Bytes) (domain : Domain) (pk 
     let cube := ops.mulNat (ops.mulNat key key) key
     let rhs := ops.addNat (ops.addNat cube (ops.mulNat c.a key)) c.b
     let u := ops.modNat rhs c.p
-    let root := powMod ops c.p u (ops.addNat c.p 1 / 4)
+    let root := rootOf c.p u
     if ops.modNat (ops.mulNat root root) c.p != u then return false
     let y := if root % 2 = 1 then ops.subNat c.p root else root
     let p := Int.ofNat c.p
@@ -157,6 +157,10 @@ def verifyWith (ops : Arithmetic) (sha : Bytes → Bytes) (domain : Domain) (pk 
     if acc.z = 0 then return false
     let some iz := inverseAux ops c.p c.p acc.z.toNat 0 1 | return false
     return acc.x * iz^2 % p == Int.ofNat r && (acc.y * iz^3 % p) % 2 == 0
+
+def rootWith (ops : Arithmetic) (p u : Nat) := powMod ops p u (ops.addNat p 1 / 4)
+
+def verifyWith (ops : Arithmetic) := verifyUsing ops (rootWith ops)
 
 abbrev verify := verifyWith nativeArithmetic
 

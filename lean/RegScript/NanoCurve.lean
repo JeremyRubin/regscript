@@ -1,3 +1,4 @@
+import RegScript.NanoCurveRoot
 import RegScript.NanoCurveDomain
 import RegScript.NanoResidue
 import RegScript.NanoMultiply
@@ -36,9 +37,16 @@ theorem curveArithmetic_eq : curveArithmetic = nativeArithmetic := by
   · congr 1; funext a b; exact Arithmetic.residueInt_eq a b
   · congr 1; funext a b; exact Multiply.powInt_eq a b
 
-def schnorr := verifyWith curveArithmetic
+private def root := CurveRoot.root
 
-theorem schnorr_eq : schnorr = VM.Schnorr.verify := by rw [schnorr, curveArithmetic_eq]
+private def packedRoot := rootWith curveArithmetic
+
+@[csimp] private theorem root_packed : root = packedRoot := by
+  rw [root, packedRoot, CurveRoot.root_eq, curveArithmetic_eq]
+
+def schnorr := verifyUsing curveArithmetic root
+
+theorem schnorr_eq : schnorr = VM.Schnorr.verify := by rw [schnorr, root, CurveRoot.root_eq, curveArithmetic_eq]; rfl
 
 private def packedDomain (width : Nat) (fields : Bytes) : Bool :=
   let get := fun i => VM.unsigned ((fields.drop (i*width)).take width)
