@@ -1,5 +1,6 @@
 import RegScript.ReleaseInterpreter
 import RegScript.NanoBytes
+import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
 import RegScript.NanoFrame
@@ -72,12 +73,25 @@ private theorem routine_eq (d : ReleaseControl.Directory) : routine d = routineU
   simp only [routine, routineUsing, scan_eq]
   cases ReleaseControl.scan d true body Scanner.frame <;> rfl
 
+private def atom (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
+    (offset : Nat) (s : σ) : Atom → Option σ
+  | .ordinary hdr args => e.ordinary ords offset hdr args s
+  | .bank dst kind id age => e.bank ords dst kind id age s
+  | .call id => call ords ifs id s
+  | .batch batch => Batch.execute {
+      debit := e.debit, peek := e.peek, write := e.write, dispatch := e.dispatch,
+      call := fun id ord => call (ord :: ords) ifs id } batch s
+
+private theorem atom_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs off : Nat) (s : σ)
+    (a : Atom) : atom e call ords ifs off s a = runAtom e call ords ifs off s a := by
+  cases a <;> first | rfl | apply Batch.execute_eq
+
 mutual
   def step (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
       (s : σ) (i : Instr) : Option σ := do
     let s := e.dispatch (← e.debit 1 s)
     match i with
-    | .atom offset a => runAtom e call ords ifs offset s a
+    | .atom offset a => atom e call ords ifs offset s a
     | .branch cond yes no =>
       let (value, s) ← e.source ords cond s
       if bytesEq value [] then walk e call ords (add ifs 1) s no
@@ -115,7 +129,7 @@ mutual
   theorem step_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
       (s : σ) (i : Instr) : step e call ords ifs s i = execInstr e call ords ifs s i := by
     cases i with
-    | atom off op => rfl
+    | atom off op => simp only [step, execInstr, atom_eq]
     | branch cond yes no =>
       simp only [step, execInstr, add_eq, walk_eq _ _ _ _ _ yes, walk_eq _ _ _ _ _ no]
       congr 1
