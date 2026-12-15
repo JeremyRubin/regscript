@@ -1,4 +1,5 @@
 import RegScript.NanoDirectoryFile
+import RegScript.NanoDirectoryCompare
 import RegScript.NanoDirectoryBank
 
 namespace RegScript.NanoBase.DirectoryMachine
@@ -105,11 +106,8 @@ private def span_ (cap : Nat) (i : Fin 255) := steps [
 
 /-- Only one copy of each per-slot body is generated. The count
 comparison is a most-significant-bit-first branch over a 32-bit word. -/
-private def greater (pins : List (Fin 32)) (source : Fin 32 → Fin n) (k : Nat) (yes no : Body n) : Body n :=
-  pins.foldr (fun i rest => if k.testBit i.val then .branch (source i) rest no else .branch (source i) yes rest) no
-
 private def table (cap : Nat) (r : Row) (limit : Nat) (entry : Fin limit → Body (size cap)) : Body (size cap) :=
-  let gt := greater (List.finRange 32).reverse (words cap r).pin
+  let gt := fun k yes no => DirectoryCode.greater (words cap r).pin k yes no 32 (Nat.le_refl _)
   .seq (gt limit .reject .skip) (steps ((List.finRange limit).map fun i => gt i.val (entry i) .skip))
 
 private def clear (cap : Nat) (r : Row) : Body (size cap) :=
