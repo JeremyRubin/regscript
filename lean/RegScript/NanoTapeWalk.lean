@@ -18,21 +18,24 @@ structure Pins (n m : Nat) where
   ordinalPresent : Fin m
   ordinal : Layout 64 m
   condition : Fin m
-  streamEmpty : Fin m
+  streamPosition : Layout 64 m
+  streamLength : Nat
   routineStart : Fin 255 → Fin 32 → Fin m
   routineLength : Fin 255 → Fin 32 → Fin m
 
 /-- Every leaf is a fixed program on the same physical machine.
 The branch-load arm reads the source byte at the given physical offset
 and either rejects or leaves its canonical truth value on condition. -/
-structure Arms (m : Nat) where
-  dispatch : Body m
-  repeatDebit : Nat → Body m
+structure Handlers (m : Nat) where
   ordinary : UInt8 → Nat → Nat → Body m
   bank : UInt8 → UInt8 → Nat → Nat → Body m
   batch : Nat → Nat → (Nat → Nat → Plan m) → Plan m
   loadCondition : Nat → Body m
   admitCall : Fin 255 → Nat → Nat → Body m
+
+structure Arms (m : Nat) extends Handlers m where
+  dispatch : Body m
+  repeatDebit : Nat → Body m
 
 private def skip : Plan m := .action .skip
 private def reject : Plan m := .action .reject
@@ -101,13 +104,13 @@ private def invoke (p : Pins n m) (a : Arms m) (ords : List Nat) (ifs id : Nat) 
   else reject
 
 /-- Main's marker short-circuits before any charge or stream check.
-Otherwise every ordinary termination requires the stream end flag.
+Otherwise every ordinary termination requires the physical cursor to equal the witness stream length.
 Routine definitions run through their own previously validated tape and
 cannot call another routine or execute BATCH. -/
 def plan (p : Pins n m) (a : Arms m) (start len : Fin 32 → Fin m) : Plan m :=
   .branch (p.main.pin (ProgramFrame.stopPin n)) skip
     (.word start n fun pc => .word len (n-pc) fun size =>
-      (range p a false (invoke p a) size pc pc size [] 0).seq (.branch p.streamEmpty skip reject))
+      (range p a false (invoke p a) size pc pc size [] 0).seq (.word p.streamPosition.pin p.streamLength fun pos => if pos=p.streamLength then skip else reject))
 
 def body (p : Pins n m) (a : Arms m) (start len : Fin 32 → Fin m) :=
   lower (plan p a start len)
