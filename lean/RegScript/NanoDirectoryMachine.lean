@@ -1,6 +1,7 @@
 import RegScript.NanoDirectoryFile
 import RegScript.NanoDirectoryCompare
 import RegScript.NanoDirectoryBank
+import RegScript.NanoProduct
 
 namespace RegScript.NanoBase.DirectoryMachine
 open Std.Tactic.BVDecide
@@ -106,41 +107,6 @@ private def commit (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.w
 private def descriptor (i : Fin 64) : List (Write 193) := [
   ⟨bankRow i 0,96,by decide⟩,⟨bankRow i 1,64,by decide⟩,⟨bankRow i 2,32,by decide⟩,
   ⟨bankRow i 3,0,by decide⟩,⟨arena,128,by decide⟩]
-
-private def bank (cap : Nat) (i : Fin 64) := steps [
-  field cap code,field cap slots,
-  commit cap placeBank (by decide) (by unfold work; omega) arena code slots (some 192) (descriptor i)]
-
-private def nonzero (pins : List (Fin n)) : Body n := pins.foldr (fun i k => .branch i .skip k) .reject
-private def length (cap : Nat) (i : Fin 255) : Body (size cap) := .seq (field cap (routineRow i 1))
-  (nonzero ((List.finRange 32).map (words cap (routineRow i 1)).pin))
-
-private def span_ (cap : Nat) (i : Fin 255) := steps [
-  DirectoryFile.copy (words cap (routineRow i 0)) (words cap position).pin,
-  commit cap DirectoryAdvance.expression (by decide) (by unfold work; omega) position (routineRow i 1) live
-    (some 32) [⟨position,0,by decide⟩]]
-
-/-- Only one copy of each per-slot body is generated. The count
-comparison is a most-significant-bit-first branch over a 32-bit word. -/
-private def table (cap : Nat) (r : Row) (limit : Nat) (entry : Fin limit → Body (size cap)) : Body (size cap) :=
-  let gt := fun k yes no => DirectoryCode.greater (words cap r).pin k yes no 32 (Nat.le_refl _)
-  .seq (gt limit .reject .skip) (steps ((List.finRange limit).map fun i => gt i.val (entry i) .skip))
-
-private def clear (cap : Nat) (r : Row) : Body (size cap) :=
-  steps ((List.finRange 32).map fun i => .literal ((words cap r).pin i) false)
-
-/-- Run after the authenticated header. The caller provides the selected
-bytes, their live length, the first directory offset and the bank count. -/
-def body (cap : Nat) : Body (size cap) :=
-  let bankLimit := min (cap/2) 64
-  let routineLimit := min cap 255
-  steps [
-  .literal (zeroPin cap) false, clear cap arena,
-  table cap banks bankLimit (fun i => bank cap (i.castLE (Nat.min_le_right ..))), field cap routines,
-  table cap routines routineLimit (fun i => length cap (i.castLE (Nat.min_le_right ..))),
-  table cap routines routineLimit (fun i => span_ cap (i.castLE (Nat.min_le_right ..))),
-  commit cap diff (by decide) (by unfold work; omega) live position live none [⟨mainSize,0,by decide⟩],
-  commit cap add (by decide) (by unfold work; omega) banks routines live none [⟨charge,0,by decide⟩]]
 
 private theorem regSep (cap : Nat) (r t : Row) (h : r≠t) (i : Fin 32) :
     (words cap r).localPin ((words cap t).pin i) = none := by
@@ -422,5 +388,109 @@ def commitOp (cap : Nat) (e : BVExpr w) (wOK : w≤193) (room : (Circuit.wordPro
       cases v.getLsbD i.val with
       | false => exact .none
       | true => rw [if_pos rfl,finish]; exact .some ⟨canRun,record⟩
+
+private abbrev Op (cap : Nat) := DirectoryCode.Op (ready cap) (state cap)
+
+private def movement (cap : Nat) (src dst : Row) (apart : dst≠src) (safe : dst≠live) : Op cap where
+  body := DirectoryFile.copy (words cap dst) (words cap src).pin
+  effect s := some (s.set dst (s.word src))
+  correct f ok := by
+    rw [DirectoryFile.copy_eq _ _ _ (regSep cap dst src apart)]
+    let next := (words cap dst).put f ((words cap src).get f)
+    have eq : state cap next = (state cap f).set dst ((state cap f).word src) :=
+      DirectoryFile.view_put (file cap) f dst ((words cap src).get f)
+    refine .some ⟨⟨?_,?_⟩,eq⟩
+    · exact (show next (zeroPin cap)=f (zeroPin cap) by simp [next,Layout.put,offZero]).trans ok.1
+    · change ((state cap next).word live).toNat≤cap
+      rw [eq]; simpa only [DirectoryFile.State.set,Ne.symm safe,if_false] using ok.2
+
+private def clearOp (cap : Nat) (r : Row) (safe : r≠live) : Op cap where
+  body := (words cap r).link (Product.constant (fun _ => false))
+  effect s := some (s.set r 0)
+  correct f ok := by
+    rw [Layout.link_eq,Product.constant_eq,Option.map_some]
+    let next := (words cap r).put f (fun _ => false)
+    have zeros : CandidateProbe.bits (fun _ : Fin 32 => false) = 0 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi; rw [CandidateProbe.bits_at _ ⟨i,hi⟩]; simp
+    have eq : state cap next=(state cap f).set r 0 := zeros ▸ DirectoryFile.view_put (file cap) f r (fun _ => false)
+    refine .some ⟨⟨?_,?_⟩,eq⟩
+    · exact (show next (zeroPin cap)=f (zeroPin cap) by simp [next,Layout.put,offZero]).trans ok.1
+    · change ((state cap next).word live).toNat ≤ cap
+      rw [eq]; simpa only [DirectoryFile.State.set,Ne.symm safe,if_false] using ok.2
+
+private def choose (cap : Nat) (r : Row) (limit : Nat) (fit : limit<2^32) (yes no : Op cap) : Op cap :=
+  DirectoryCode.whenGreater (words cap r).pin limit fit (fun s => s.word r) (fun _ => rfl) yes no
+
+private def tableOp (cap : Nat) (r : Row) (limit : Nat) (fit : limit<2^32) (entry : Fin limit → Op cap) : Op cap :=
+  let pass := DirectoryCode.skip (ready cap) (state cap)
+  let reject := DirectoryCode.fail (ready cap) (state cap)
+  DirectoryCode.seq (choose cap r limit fit reject pass) (DirectoryCode.list
+    ((List.finRange limit).map fun i => choose cap r i.val (by have := i.isLt; omega) (entry i) pass))
+
+private theorem bankSafe (i : Fin 64) (d : Write 193) (h : d ∈ descriptor i) : d.row ≠ live := by
+  simp only [descriptor,List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with rfl|rfl|rfl|rfl|rfl
+  all_goals intro equal; have := congrArg Fin.val equal; simp [bankRow,live,arena] at this
+
+private def bankOp (cap : Nat) (i : Fin 64) := DirectoryCode.list [
+  readOp cap code (by decide),readOp cap slots (by decide),
+  commitOp cap placeBank (by decide) (by unfold work; omega) arena code slots (some 192) (descriptor i) (bankSafe i)]
+
+private theorem routineSafe (i : Fin 255) (b : Fin 2) : routineRow i b ≠ live := by
+  intro eq; have := congrArg Fin.val eq; simp [routineRow,live] at this
+
+private def lengthOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq (readOp cap (routineRow i 1) (routineSafe i 1))
+  (choose cap (routineRow i 1) 0 (by decide) (DirectoryCode.skip _ _) (DirectoryCode.fail _ _))
+
+private def spanOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq
+  (movement cap position (routineRow i 0) (by intro h; have := congrArg Fin.val h; simp [routineRow,position] at this; omega) (routineSafe i 0))
+  (commitOp cap DirectoryAdvance.expression (by decide) (by unfold work; omega) position (routineRow i 1) live
+    (some 32) [⟨position,0,by decide⟩] (by intro d h; simp only [List.mem_singleton] at h; subst d; decide))
+
+private def u32Op (cap : Nat) (e : BVExpr 32) (room : (Circuit.wordProgram e).size≤work)
+    (a b dst : Row) (safe : dst≠live) :=
+  commitOp cap e (by decide) room a b live none [⟨dst,0,by decide⟩]
+    (by intro d h; simp only [List.mem_singleton] at h; subst d; exact safe)
+
+/-- Execute after the authenticated header. All stages have a refinement
+proof over the same byte vector and persistent 32-bit registers. -/
+def directoryOp (cap : Nat) : Op cap :=
+  let bl := min (cap/2) 64
+  let rl := min cap 255
+  DirectoryCode.list [clearOp cap arena (by decide),
+    tableOp cap banks bl (by dsimp [bl];omega) (fun i => bankOp cap (i.castLE (Nat.min_le_right ..))),
+    readOp cap routines (by decide),
+    tableOp cap routines rl (by dsimp [rl];omega) (fun i => lengthOp cap (i.castLE (Nat.min_le_right ..))),
+    tableOp cap routines rl (by dsimp [rl];omega) (fun i => spanOp cap (i.castLE (Nat.min_le_right ..))),
+    u32Op cap diff (by unfold work; omega) live position mainSize (by decide),
+    u32Op cap add (by unfold work; omega) banks routines charge (by decide)]
+
+def body (cap : Nat) : Body (size cap) := .seq (.literal (zeroPin cap) false) (directoryOp cap).body
+
+/-- The complete scalar gate machine refines its word-and-byte semantics
+even with arbitrary garbage in every private scratch pin and unused row. -/
+theorem body_eq (cap : Nat) (f : Frame (size cap)) (fit : ((state cap f).word live).toNat ≤ cap) :
+    Option.Rel (fun g expected => ready cap g ∧ state cap g = expected)
+      (run (body cap) f) ((directoryOp cap).effect (state cap f)) := by
+  let clean : Frame (size cap) := fun j => if j=zeroPin cap then false else f j
+  have ref : state cap clean=state cap f := by
+    apply DirectoryFile.view_same (file cap)
+    · intro i
+      have off : (bytes cap).localPin (zeroPin cap)=none := by
+        simp [bytes,zeroPin,args,zero,Layout.slice,memory]; omega
+      have neq : (bytes cap).pin i ≠ zeroPin cap := fun eq => by
+        rw [←eq,(bytes cap).read_pin] at off; contradiction
+      change clean ((bytes cap).pin i) = _
+      rw [show clean ((bytes cap).pin i) = f ((bytes cap).pin i) from if_neg neq]; rfl
+    · intro r i
+      have off := offZero cap r
+      have neq : (words cap r).pin i ≠ zeroPin cap := fun eq => by
+        rw [←eq,(words cap r).read_pin] at off; contradiction
+      exact if_neg neq
+  have ok : ready cap clean := ⟨by simp [clean],by rw [ref]; exact fit⟩
+  have proof := (directoryOp cap).correct clean ok
+  rw [ref] at proof
+  exact proof
 
 end RegScript.NanoBase.DirectoryMachine
