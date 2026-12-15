@@ -5,18 +5,18 @@ import RegScript.NanoLayout
 import RegScript.NanoBatch
 import RegScript.NanoArithmetic
 import RegScript.NanoDirectory
-import RegScript.NanoProgramFrame
+import RegScript.NanoRecordTape
 
 namespace RegScript.NanoBase.Control
 
 open ReleaseControl Arithmetic
 
 def scan (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) : Parsed :=
-  ProgramFrame.scan d definition wire
+  RecordTape.scan d definition wire
 
 theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
     scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame :=
-  ProgramFrame.scan_eq d definition wire
+  RecordTape.scan_eq d definition wire
 
 private def routine (d : ReleaseControl.Directory) (body : Bytes) : Option Routine := do
   let .code code := scan d true body | none

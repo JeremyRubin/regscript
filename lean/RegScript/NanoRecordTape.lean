@@ -1,0 +1,173 @@
+import RegScript.NanoProgramFrame
+import RegScript.NanoAttempt
+import RegScript.NanoWiring
+
+namespace RegScript.NanoBase.RecordTape
+open ReleaseControl ProgramTokens ProgramFrame
+
+abbrev scratch (n : Nat) := RecordPorts.width n+1
+abbrev width (n : Nat) := RecordPorts.inputs n + (scratch n+ProgramFrame.size n)
+def raw (n : Nat) := Product.left (RecordPorts.inputs n) (scratch n+ProgramFrame.size n)
+private def work (n : Nat) := Product.right (RecordPorts.inputs n) (scratch n+ProgramFrame.size n)
+private def trial (n : Nat) := (work n).inside (Product.left (scratch n) (ProgramFrame.size n))
+def table (n : Nat) := (work n).inside (Product.right (scratch n) (ProgramFrame.size n))
+private def target (c : Coord n) := (table n).inside (entry c)
+private def trialRaw (n : Nat) := ((trial n).inside (Product.left (RecordPorts.width n) 1)).inside (RecordPorts.src n)
+private def trialRow (n : Nat) := ((trial n).inside (Product.left (RecordPorts.width n) 1)).inside (RecordPorts.result n)
+private def castPin (i : Fin a) : Source a := .pin i
+
+private def state (d : Directory) (mode : Bool) (bs : Bytes) (dirty : Frame (scratch bs.length)) (rd : Reader) :=
+  Product.pack (RecordPorts.data d mode bs) (Product.pack dirty (inputFrame bs.length rd mode))
+
+private def blank (n : Nat) : Frame (scratch n) :=
+  Attempt.input (Product.pack (fun _ : Fin (RecordPorts.inputs n) => false)
+    (fun _ : Fin (BatchSchedule.width n n+RecordPorts.row n) => false))
+
+private def reset (n : Nat) : Body (width n) :=
+  ((trial n).link (Product.constant (blank n))).seq
+    ((raw n).load (trialRaw n) castPin (List.finRange _))
+
+private theorem rawApart (n : Nat) (i : Fin (RecordPorts.inputs n)) :
+    (trialRaw n).localPin ((raw n).pin i) = none := by
+  simp [trialRaw,trial,work,raw,Layout.inside,Product.right,Product.left,Layout.slice,Nat.not_le_of_gt i.isLt]
+
+private theorem reset_eq (d : Directory) (mode : Bool) (bs : Bytes) (dirty : Frame (scratch bs.length)) (rd : Reader) :
+    run (reset bs.length) (state d mode bs dirty rd) =
+      some (state d mode bs (Attempt.input (RecordPorts.input d mode bs)) rd) := by
+  rw [reset,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,
+    Layout.load_all _ _ (rawApart _) castPin]
+  simp only [state,trialRaw,trial,work,raw,Layout.inside_get,Layout.inside_put,
+    Product.left_put,Product.right_put,Product.left_get,Product.right_get,castPin,Source.read,
+    blank,Attempt.input,RecordPorts.input,RecordPorts.src]
+
+private def emit (c : Coord n) : Body (width n) :=
+  .branch ((trial n).pin (Attempt.failedPin _))
+    ((target c).link (Product.constant (RecordPorts.encode n none)))
+    ((trialRow n).load (target c) castPin (List.finRange _))
+
+private theorem rowApart (c : Coord n) (i : Fin (RecordPorts.row n)) :
+    (target c).localPin ((trialRow n).pin i)=none := by
+  simp only [target,table,trialRow,trial,work,Layout.inside,Layout.read_pin,Option.bind_some]
+  let p := (Product.left (RecordPorts.width n) 1).pin ((RecordPorts.result n).pin i)
+  change (((Product.right (scratch n) (ProgramFrame.size n)).localPin ((Product.left (scratch n) (ProgramFrame.size n)).pin p)).bind _) = none
+  simp [Product.right,Product.left,Layout.slice,Nat.not_le_of_gt p.isLt]
+
+private theorem emit_eq (d : Directory) (mode : Bool) (bs : Bytes) (rd : Reader) (c : Coord bs.length)
+    (g : Frame (RecordPorts.width bs.length)) (flag : Bool) (tok : Token)
+    (seen : (Attempt.observe (Attempt.input g flag)).map (RecordPorts.output bs.length) =
+      (LocalRecord.geometry tok).map (fun s => RecordPorts.encode bs.length (some s))) :
+    run (emit c) (state d mode bs (Attempt.input g flag) rd) =
+      some (state d mode bs (Attempt.input g flag) (replace rd c tok)) := by
+  have bit : state d mode bs (Attempt.input g flag) rd ((trial bs.length).pin (Attempt.failedPin _)) = flag := by
+    simp [state,trial,work,Layout.inside,Attempt.input,Attempt.failedPin]
+  rw [emit,run,bit]
+  cases flag with
+  | true =>
+    have invalid : LocalRecord.geometry tok=none := by
+      simpa [Attempt.observe,Attempt.input,Attempt.failedPin] using seen.symm
+    simp only [if_true,Layout.link_eq,Product.constant_eq,Option.map_some,state,target,table,work,Layout.inside_put,
+      Layout.inside_get,Product.right_get,← invalid,entry_write,Product.right_put]
+  | false =>
+    cases h : LocalRecord.geometry tok with
+    | none => simp [Attempt.observe,Attempt.input,Attempt.failedPin,h] at seen
+    | some s =>
+      have row : RecordPorts.output bs.length g = RecordPorts.encode bs.length (LocalRecord.geometry tok) := by
+        simpa [Attempt.observe,Attempt.input,Attempt.failedPin,h] using seen
+      rw [if_neg (by decide),Layout.load_all _ _ (rowApart c) castPin]
+      unfold RecordPorts.output at row
+      simp only [castPin,Source.read,
+        trialRow,trial,target,table,work,Layout.inside_get,Layout.inside_put,state,Attempt.input,
+        Product.left_get,Product.right_get,Product.right_put,row,entry_write]
+
+def one (c : Coord n) : Body (width n) :=
+  (reset n).seq (((trial n).link (Attempt.body (RecordPorts.body n c.pc c.len c.loops))).seq (emit c))
+
+private theorem one_eq (d : Directory) (mode : Bool) (bs : Bytes) (dirty : Frame (scratch bs.length)) (rd : Reader)
+    (c : Coord bs.length) :
+    ∃ clean, run (one c) (state d mode bs dirty rd) =
+      some (state d mode bs clean (replace rd c (source d mode bs c.pc c.len c.loops))) := by
+  rcases Attempt.body_result (RecordPorts.body bs.length c.pc c.len c.loops) (RecordPorts.input d mode bs) with ⟨g,b,ran,seen⟩
+  refine ⟨Attempt.input g b,?_⟩
+  rw [one,run,reset_eq,Option.bind_some,run,Layout.link_eq]
+  have get (s : Frame (scratch bs.length)) : (trial bs.length).get (state d mode bs s rd)=s := by
+    simp [trial,work,state]
+  have put (s t : Frame (scratch bs.length)) : (trial bs.length).put (state d mode bs s rd) t=state d mode bs t rd := by
+    simp [trial,work,state]
+  rw [get,ran,Option.map_some,put,Option.bind_some]
+  apply emit_eq
+  rw [seen,RecordPorts.body_eq]
+
+private def coordinates (n : Nat) : List (Coord n) :=
+  (List.finRange (n+1)).flatMap fun p => (List.finRange (n+1)).flatMap fun l =>
+    (List.finRange (RoutineDepth.repeatLimit+1)).map fun d => ⟨p,l,d⟩
+
+private def stages : List (Coord n) → Body (width n)
+  | [] => .skip
+  | c::cs => (stages cs).seq (one c)
+
+private def applyRows (src rd : Reader) : List (Coord n) → Reader
+  | [] => rd
+  | c::cs => replace (applyRows src rd cs) c (src c.pc c.len c.loops)
+
+private theorem stages_eq (d : Directory) (mode : Bool) (bs : Bytes) (dirty : Frame (scratch bs.length)) (rd : Reader)
+    (cs : List (Coord bs.length)) :
+    ∃ clean, run (stages cs) (state d mode bs dirty rd) =
+      some (state d mode bs clean (applyRows (source d mode bs) rd cs)) := by
+  induction cs with
+  | nil => exact ⟨dirty,rfl⟩
+  | cons c cs ih =>
+    rcases ih with ⟨t,ran⟩
+    rcases one_eq d mode bs t (applyRows (source d mode bs) rd cs) c with ⟨out,last⟩
+    exact ⟨out,by rw [stages,run,ran,Option.bind_some]; exact last⟩
+
+private theorem applied (src rd : Reader) (c : Coord n) (cs : List (Coord n)) (member : c∈cs) :
+    applyRows src rd cs c.pc c.len c.loops = src c.pc c.len c.loops := by
+  induction cs with
+  | nil => simp at member
+  | cons hd tl ih =>
+    by_cases same : c=hd
+    · subst hd; simp [applyRows,replace]
+    · have diff : ¬(c.pc.val=hd.pc.val ∧ c.len.val=hd.len.val ∧ c.loops.val=hd.loops.val) := by
+        rintro ⟨hp,hl,hd⟩
+        apply same
+        cases c; cases ‹Coord n›; congr <;> apply Fin.ext <;> assumption
+      simp [applyRows,replace,diff,ih ((List.mem_cons.mp member).resolve_left same)]
+
+def body (n : Nat) := stages (coordinates n)
+def input (d : Directory) (mode : Bool) (bs : Bytes) := state d mode bs (blank bs.length) (fun _ _ _ => .invalid)
+
+theorem body_eq (d : Directory) (mode : Bool) (bs : Bytes) :
+    ∃ clean, run (body bs.length) (input d mode bs) = some (state d mode bs clean (source d mode bs)) := by
+  rcases stages_eq d mode bs (blank bs.length) (fun _ _ _ => .invalid) (coordinates bs.length) with ⟨clean,ran⟩
+  refine ⟨clean,?_⟩
+  rw [body,input,ran]
+  unfold state
+  apply congrArg Option.some
+  apply congrArg (Product.pack _)
+  apply congrArg (Product.pack _)
+  apply input_ext
+  intro c
+  apply applied
+  simp only [coordinates,List.mem_flatMap,List.mem_map,List.mem_finRange,true_and]
+  exact ⟨c.pc,c.len,c.loops,rfl⟩
+
+def scanBody (n : Nat) := (body n).seq ((table n).link (ProgramFrame.body n))
+
+def scan (d : Directory) (mode : Bool) (bs : Bytes) :=
+  ProgramFrame.result bs.length (source d mode bs) mode ((run (scanBody bs.length) (input d mode bs)).map (table bs.length).get)
+
+theorem scan_eq_frame (d : Directory) (mode : Bool) (bs : Bytes) :
+    scan d mode bs = ProgramFrame.scan d mode bs := by
+  rcases body_eq d mode bs with ⟨clean,ran⟩
+  simp only [scan,scanBody,run,ran,Option.bind_some,Layout.link_eq,ProgramFrame.scan,ProgramFrame.read]
+  simp only [table,work,state,Layout.inside_get,Product.right_get]
+  cases run (ProgramFrame.body bs.length) (inputFrame bs.length (source d mode bs) mode) <;> simp
+
+@[csimp] theorem scan_packed : scan = ProgramTokens.scan := by
+  funext d mode bs
+  rw [scan_eq_frame,ProgramFrame.scan_packed]
+
+theorem scan_eq (d : Directory) (mode : Bool) (bs : Bytes) :
+    scan d mode bs = ReleaseControl.scan d mode bs Scanner.frame := by rw [scan_packed,ProgramTokens.scan_eq]
+
+end RegScript.NanoBase.RecordTape
