@@ -20,6 +20,46 @@ def u32 (bs : Bytes) : Option (Nat × Bytes) :=
 private def take (n : Nat) (bs : Bytes) : Option (Bytes × Bytes) :=
   if n ≤ bs.length then some (bs.take n, bs.drop n) else none
 
+private theorem digits_suffix {fuel : Nat} {wire rest : Bytes} {v : Nat}
+    (ok : readDigits fuel wire = some (v, rest)) : rest <:+ wire := by
+  induction fuel generalizing wire rest v with
+  | zero => contradiction
+  | succ fuel ih =>
+    cases wire with
+    | nil => contradiction
+    | cons b bs =>
+      simp only [readDigits] at ok
+      split at ok
+      · cases ok; simp
+      · cases h : readDigits fuel bs with
+        | none => simp [h] at ok
+        | some pair =>
+          obtain ⟨m, suffix⟩ := pair
+          by_cases nonzero : 0 < m
+          · simp [h, guard, nonzero] at ok
+            obtain ⟨_, rfl⟩ := ok
+            exact (ih h).trans (List.suffix_cons b bs)
+          · simp [h, guard, nonzero, failure] at ok
+
+theorem u32_suffix {wire rest : Bytes} {n : Nat} (ok : u32 wire = some (n, rest)) :
+    rest <:+ wire := by
+  unfold u32 at ok
+  cases h : readDigits 5 wire with
+  | none => simp [h] at ok
+  | some pair =>
+    obtain ⟨m, after⟩ := pair
+    by_cases inRange : m < 2^32
+    · simp [h, Option.filter_some, inRange] at ok
+      obtain ⟨_, rfl⟩ := ok
+      exact digits_suffix h
+    · simp [h, Option.filter_some, inRange] at ok
+
+private theorem take_suffix {n : Nat} {wire field rest : Bytes}
+    (ok : take n wire = some (field, rest)) : rest <:+ wire := by
+  unfold take at ok
+  split at ok <;> cases ok
+  exact List.drop_suffix _ _
+
 inductive Arg where
   | literal (value : Bytes)
   | fromBank (cursor : Nat) (encodedDelta : Nat)
@@ -98,6 +138,26 @@ def Raw.decode (raw : Raw) (banks free : Nat) : Option Batch := do
 def read (routines banks free : Nat) (bs : Bytes) : Option (Batch × Bytes) := do
   let (raw, rest) ← readRaw routines bs
   return (← raw.decode banks free, rest)
+
+/-- The full batch metadata and payload occupy one contiguous prefix. -/
+theorem read_suffix {routines banks free : Nat} {wire rest : Bytes} {b : Batch}
+    (ok : read routines banks free wire = some (b, rest)) : rest <:+ wire := by
+  unfold read at ok
+  cases raw : readRaw routines wire with
+  | none => simp [raw] at ok
+  | some pair =>
+    obtain ⟨frame, tail⟩ := pair
+    simp [raw, Option.bind_eq_some_iff] at ok
+    obtain ⟨_, _, _, rfl⟩ := ok
+    cases wire with
+    | nil => contradiction
+    | cons last bs =>
+      simp only [readRaw, bind, pure, Option.bind_eq_some_iff, Prod.exists, Option.some.injEq,
+        Prod.mk.injEq] at raw
+      obtain ⟨size, b1, h1, _, _, _, b2, h2, count, b3, h3, _, _, _, b4, h4,
+        _, b5, h5, _, rfl⟩ := raw
+      exact (take_suffix h5).trans ((take_suffix h4).trans
+        ((u32_suffix h3).trans ((take_suffix h2).trans ((u32_suffix h1).trans (List.suffix_cons last bs)))))
 
 private def asFin (p : Nat × Bytes) := (p.1, p.2.map UInt8.toFin)
 
