@@ -1,4 +1,6 @@
-// Native stage-4h reader for timing the external transport on fixed fixtures.
+// SPDX-License-Identifier: BSD-3-Clause
+// Decode Julian Moik's stage 4h into caller-owned program storage.
+#include "four_h.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -136,12 +138,26 @@ constexpr auto DIST_BASE = bases(DIST_BITS, 1);
 
 } // namespace
 
-extern "C" bool study_decode_4h(const uint8_t* input, size_t input_len,
-                                uint8_t* output, size_t output_len)
+bool p2mr_4h_size(const uint8_t* item, size_t item_size, size_t physical_size,
+                  size_t* decoded_size)
 {
-    if (input_len > 4'000'000 || output_len > 4'000'000 || input_len < 3) return false;
-    Bits bits(input, input_len);
-    if (bits.get(22) != output_len) return false;
+    if (!decoded_size || !item || item_size < 4 || item_size > physical_size ||
+        physical_size > 4'000'000 || item[0] != 0x04) return false;
+    const size_t size = uint32_t(item[1]) | uint32_t(item[2]) << 8 |
+                        uint32_t(item[3] & 0x3f) << 16;
+    if (size > 4'000'000 || size > 16 * physical_size) return false;
+    *decoded_size = size;
+    return true;
+}
+
+bool p2mr_4h_decode(const uint8_t* item, size_t item_size, size_t physical_size,
+                    uint8_t* output, size_t output_len)
+{
+    size_t size;
+    if (!p2mr_4h_size(item, item_size, physical_size, &size) || size != output_len ||
+        (size && !output)) return false;
+    Bits bits(item + 1, item_size - 1);
+    bits.skip(22);
     constexpr unsigned order[] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
     uint8_t header[19]{};
     const unsigned entries = 4 + bits.get(4);
