@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Decode ForHALF Compression (Julian Moik's stage 4H) into caller-owned storage.
+// Decode 4HALF Compression (Julian Moik's stage 4H) into caller-owned storage.
 #include "four_h.h"
 #include <algorithm>
 #include <array>

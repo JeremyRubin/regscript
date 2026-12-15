@@ -1,4 +1,4 @@
-"""Offline match search and iterated Huffman-cost parsing for ForHALF."""
+"""Offline match search and iterated Huffman-cost parsing for 4HALF."""
 
 import os
 from pathlib import Path
@@ -43,7 +43,7 @@ def parse(data, parser, literal_widths, distance_widths):
 
 def encode(data, parser=None):
     if len(data) > wire.MAX_OUTPUT:
-        raise ValueError("input exceeds the ForHALF output limit")
+        raise ValueError("input exceeds the 4HALF output limit")
     if parser is None:
         with TemporaryDirectory(prefix="ladder-parse-") as directory:
             return encode(data, build_parser(directory))

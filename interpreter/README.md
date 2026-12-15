@@ -103,10 +103,10 @@ transaction balance is in ticks (four per CU). Pass that balance by
 address to `rs_verify_pooled` for each participating input in turn.
 The program span supplied to the callback
 contains the authenticated decoded bytes. If the raw item misses its
-commitment, the host can decode selector `0x04` with ForHALF Compression
+commitment, the host can decode selector `0x04` with 4HALF Compression
 and authenticate the result. Pass the transmitted item's payload length
 separately, excluding its CompactSize prefix.
-[ForHALF wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/four_h.h)
+[4HALF wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/four_h.h)
 
 A failed input zeros the transaction balance and invalidates the
 transaction. Successful inputs share the available ticks in any order.

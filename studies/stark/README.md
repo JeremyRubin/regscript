@@ -2,12 +2,12 @@
 
 The declared-deque compiler verifies the original 224,896-byte proof and
 hints in both interpreters. Its 107,333-byte program encodes to **5,866
-bytes under external ForHALF**, against 15,322 bytes for macro GSR. The
+bytes under external 4HALF**, against 15,322 bytes for macro GSR. The
 execution reserves 36,451 bytes for banks and cursors. [Release and diagnostic replays, timings and memory](../declared-deque-results.md)
 
 The earlier result-tape compiler verifies the original 224,896-byte proof
 and hints in both public RegScript interpreters. Its **74,720-byte raw
-program** produces a **6,054-byte external ForHALF stream**, giving serialized
+program** produces a **6,054-byte external 4HALF stream**, giving serialized
 spends of 300,007 and 231,340 WU, respectively. Native execution timings
 use the authenticated raw program. [Release replay and measurements](routines/release.md)
 

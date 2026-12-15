@@ -21,10 +21,10 @@ python3 demo/deque_signatures.py
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
 Use `python3 demo/deque_signatures.py --transport` to reproduce the
-physical sizes. It builds the ForHALF Compression encoder with a C++ compiler
+physical sizes. It builds the 4HALF Compression encoder with a C++ compiler
 and checks the selected witness against its actual reservation. The report
-uses `4h` for the five ForHALF witnesses and `raw` for the other fourteen.
-[ForHALF wire format](../p2mr-program-compression.md)
+uses `4h` for the five 4HALF witnesses and `raw` for the other fourteen.
+[4HALF wire format](../p2mr-program-compression.md)
 
 Pass one or more fixture names to select examples, such as
 `python3 demo/deque_signatures.py yukon-graph yukon-fors`.
@@ -62,7 +62,7 @@ python3 -m unittest discover -s demo
 The host entry `verify_register_transaction` takes inputs in transaction
 order and the block's remaining CU. Supply the actual witness items for
 each declared-bank input and the physical witness size for each other
-input. The host authenticates raw or ForHALF program items, reserves CU, and
+input. The host authenticates raw or 4HALF program items, reserves CU, and
 executes the participating inputs against one shared tick balance. The
 returned block balance deducts the full reservation. The signed FIPS
 regression spends the same output with both presentations.

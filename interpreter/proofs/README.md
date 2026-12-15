@@ -5,7 +5,7 @@
 CI builds the current `RegScript.Release` target and rechecks it with the
 Lean kernel. For the declared `0xda` leaf, the standalone and pooled C
 source models agree with the executable specification on acceptance, tick
-balance and the full receipt. The C++ ForHALF decoder agrees on rejection and
+balance and the full receipt. The C++ 4HALF decoder agrees on rejection and
 output bytes with an independent bit-by-bit decoder. CI also checks the
 generated curve kernels and native/reference executions.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·

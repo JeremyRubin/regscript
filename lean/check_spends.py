@@ -72,7 +72,7 @@ def main():
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
     # The VM charges the decoded program. The default CU contribution uses
-    # the actual serialized witness, even when a small program grows in ForHALF.
+    # the actual serialized witness, even when a small program grows in 4HALF.
     encoded_cases = []
     with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
         parser = parse.build_parser(tmp)
@@ -93,7 +93,7 @@ def main():
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean executed {raw} raw and {len(encoded_cases)} ForHALF spends; all signature digests, witness sizes and execution receipts matched.")
+    print(f"Lean executed {raw} raw and {len(encoded_cases)} 4HALF spends; all signature digests, witness sizes and execution receipts matched.")
 
 
 if __name__ == "__main__":

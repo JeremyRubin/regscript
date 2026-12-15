@@ -1,4 +1,4 @@
-"""Measure ForHALF streams on decoded programs and verify each round trip."""
+"""Measure 4HALF streams on decoded programs and verify each round trip."""
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
