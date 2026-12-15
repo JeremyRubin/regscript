@@ -13,7 +13,7 @@ open Compile
 
 abbrev File (rows : Nat) := Fin rows → UInt8
 
-private def bits (s : File rows) : Compile.State rows 8 :=
+def bits (s : File rows) : Compile.State rows 8 :=
   fun r i => (s r).toBitVec.getLsbD i.val
 
 /-- One observation either yields an immediate outcome, follows an
@@ -731,7 +731,7 @@ body and the enclosing continuation are strictly shorter than their source
 interval, so they are available even when the input selects their bounds. -/
 
 private def cells (n : Nat) (depth : Depth) := (n+1)*((n+1)*((depth.loops+1)*(depth.branches+1)))
-private def rows (n : Nat) (depth : Depth) := n+cells n depth
+def rows (n : Nat) (depth : Depth) := n+cells n depth
 
 private def cell (n : Nat) (depth : Depth) (start len : Nat) (level : Depth) : Fin (rows n depth) :=
   Fin.natAdd n (wire ⟨min len n, by omega⟩
@@ -1181,7 +1181,7 @@ theorem program_eq (n : Nat) (depth : Depth) (s : File (rows n depth)) :
 private def inputs (bs : List UInt8) (depth : Depth) : File (rows bs.length depth) :=
   fun r => bs[r.val]?.getD 0
 
-private def read (n : Nat) (depth : Depth) (out : Frame (rows n depth * 8)) : Result :=
+def read (n : Nat) (depth : Depth) (out : Frame (rows n depth * 8)) : Result :=
   let dst := cell n depth 0 n depth
   if out (wire dst (1 : Fin 8)) then
     if out (wire dst (0 : Fin 8)) then .needsContext else .success
@@ -1193,6 +1193,15 @@ def scan (bs : List UInt8) (depth : Depth) : Result :=
 theorem scan_eq (bs : List UInt8) (depth : Depth) :
     scan bs depth = read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth)))) := by
   simp only [scan,program_eq,Option.map_some,Option.getD_some]
+
+theorem run_bytes (bs : Vector UInt8 n) (depth : Depth) :
+    (run (program n depth) (pack (bits (fun r => bs.toArray[r.val]?.getD 0)))).map (read n depth) =
+      some (scan bs.toList depth) := by
+  obtain ⟨⟨xs⟩,rfl⟩ := bs
+  rw [program_eq, Option.map_some, scan_eq]
+  change some (read xs.length depth (pack (bits (table xs.length depth _ _)))) = _
+  simp only [Vector.toList, ← Array.getElem?_toList]
+  rfl
 
 private def scanPacked (bs : List UInt8) (depth : Depth) : Result :=
   read bs.length depth (pack (bits (table bs.length depth (inputs bs depth) (schedule bs.length depth))))
