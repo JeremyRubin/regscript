@@ -8,7 +8,9 @@ open Std.Tactic.BVDecide
 abbrev ByteExpr := BVExpr 8
 def literal (c : UInt8) : ByteExpr := .const c.toBitVec
 private def join (a b c d : ByteExpr) : ShaBlock.Word :=
-  .append a (.append b (.append c d rfl) rfl) rfl
+  match a, b, c, d with
+  | .const p, .const q, .const r, .const t => .const (p ++ (q ++ (r ++ t)))
+  | _, _, _, _ => .append a (.append b (.append c d rfl) rfl) rfl
 
 def symbolic (n : Nat) := List.ofFn fun i : Fin n => (BVExpr.var i.val : ByteExpr)
 def assignment (input : Vector UInt8 n) : BVExpr.Assignment :=
@@ -31,9 +33,9 @@ theorem bytes_eq (input : Vector UInt8 n) :
 private theorem join_eq (a : BVExpr.Assignment) (p q r t : ByteExpr) :
     ShaBlock.value a (join p q r t) = Sha256Frame.bigWord (byte a p) (byte a q) (byte a r) (byte a t) := by
   apply UInt32.toBitVec_inj.mp
-  simp only [ShaBlock.value, join, BVExpr.eval_append, byte, Sha256Frame.bigWord,
-    UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32]
-  bv_decide
+  unfold join
+  split <;> simp only [ShaBlock.value, BVExpr.eval_append, BVExpr.eval_const, byte, Sha256Frame.bigWord,
+    UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32] <;> bv_decide
 
 private def step (st : Sha256Core.State ShaBlock.Word) (w : Vector ShaBlock.Word 16) :=
   Sha256Core.block ShaBlock.ops st w.toArray

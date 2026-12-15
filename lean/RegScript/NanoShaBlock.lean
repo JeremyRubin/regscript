@@ -9,23 +9,55 @@ open Std.Tactic.BVDecide
 abbrev Word := BVExpr 32
 abbrev Inputs := Fin 24 → UInt32
 
-private def right (x : Word) (n : UInt32) : Word := .shiftRight x (.const (n.toBitVec % 32))
-private def left (x : Word) (n : UInt32) : Word := .shiftLeft x (.const (n.toBitVec % 32))
+/-- Fold constants before interning symbolic nodes. Repeated tagged hash
+prefixes would otherwise construct equal but separately allocated SHA
+trees, making structural cache equality expand their shared subtrees. -/
+private def bin (x : Word) (op : BVBinOp) (y : Word) : Word :=
+  match x, y with
+  | .const a, .const b => .const (op.eval a b)
+  | _, _ => .bin x op y
+
+private def inv (x : Word) : Word :=
+  match x with
+  | .const a => .const (~~~a)
+  | _ => .un .not x
+
+private def right (x : Word) (n : UInt32) : Word :=
+  let k := n.toBitVec % 32
+  match x with
+  | .const a => .const (a >>> k)
+  | _ => .shiftRight x (.const k)
+
+private def left (x : Word) (n : UInt32) : Word :=
+  let k := n.toBitVec % 32
+  match x with
+  | .const a => .const (a <<< k)
+  | _ => .shiftLeft x (.const k)
+
+private theorem eval_bin (a : BVExpr.Assignment) (x y : Word) (op : BVBinOp) :
+    (bin x op y).eval a = op.eval (x.eval a) (y.eval a) := by unfold bin; split <;> rfl
+private theorem eval_inv (a : BVExpr.Assignment) (x : Word) :
+    (inv x).eval a = ~~~(x.eval a) := by unfold inv; split <;> rfl
+private theorem eval_right (a : BVExpr.Assignment) (x : Word) (n : UInt32) :
+    (right x n).eval a = (x.eval a) >>> (n.toBitVec % 32) := by unfold right; dsimp only; split <;> rfl
+private theorem eval_left (a : BVExpr.Assignment) (x : Word) (n : UInt32) :
+    (left x n).eval a = (x.eval a) <<< (n.toBitVec % 32) := by unfold left; dsimp only; split <;> rfl
 
 def ops : Sha256Core.Ops Word := {
   literal := fun x => .const x.toBitVec
-  add := fun a b => .bin a .add b
-  xor := fun a b => .bin a .xor b
-  choose := fun a b c => .bin (.bin a .and b) .xor (.bin (.un .not a) .and c)
-  majority := fun a b c => .bin (.bin (.bin a .and b) .xor (.bin a .and c)) .xor (.bin b .and c)
+  add := fun a b => bin a .add b
+  xor := fun a b => bin a .xor b
+  choose := fun a b c => bin (bin a .and b) .xor (bin (inv a) .and c)
+  majority := fun a b c => bin (bin (bin a .and b) .xor (bin a .and c)) .xor (bin b .and c)
   shift := right
-  rotate := fun a n => .bin (right a n) .or (left a (32-n)) }
+  rotate := fun a n => bin (right a n) .or (left a (32-n)) }
 
 def value (assign : BVExpr.Assignment) (w : Word) : UInt32 := ⟨w.eval assign⟩
 
 theorem preserves (a : BVExpr.Assignment) :
     Sha256Core.Preserves ops (Hash.blockWords Hash.nativeWords) (value a) := by
-  constructor <;> intros <;> rfl
+  constructor <;> intros <;> apply UInt32.toBitVec_inj.mp <;>
+    simp only [ops, value, eval_bin, eval_inv, eval_left, eval_right] <;> rfl
 
 /-- Input words 0..7 are the incoming chaining state. Words 8..23 are
 the sixteen big-endian words of the message block. -/
