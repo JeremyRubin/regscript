@@ -18,7 +18,7 @@ def field (v : Fin (bits b) → Bool) (start width : Nat) :=
   (List.range width).reverse.foldl (fun p i => 2*p +
     (if h : start+i < bits b then v ⟨start+i,h⟩ else false).toNat) 0
 
-private theorem field_eq (v : Fin (bits b) → Bool) (start width n : Nat)
+theorem field_eq (v : Fin (bits b) → Bool) (start width n : Nat)
     (g : ∀ i, i < width → (if h : start+i < bits b then v ⟨start+i,h⟩ else false) = n.testBit i) :
     field v start width = n%2^width := by
   have all := readRange n width 0

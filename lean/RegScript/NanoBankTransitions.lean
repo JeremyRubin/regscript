@@ -213,4 +213,48 @@ theorem pop_eq : pop = BankStorage.pop := by
 
 @[csimp] theorem pop_packed : pop = Bank.pop := pop_eq.trans Bank.pop_eq.symm
 
+/-- Count the consecutive live slots and read the unsigned count from the
+output row. The payload pins are immaterial for this instruction. -/
+def scalarCount (xs : List Bytes) : Nat :=
+  let c := xs.length
+  let f := initial c 0 [] xs 0
+  ((run (compile c 0 true [.count]) f).map fun g => field (view g (out c)) 0 64).getD 0
+
+theorem scalarCount_eq (xs : List Bytes) (bounded : xs.length < 2^64)
+    (sizes : ∀ x ∈ xs, x.length ≤ 520) : scalarCount xs = xs.length := by
+  let c := xs.length
+  let f := initial c 0 [] xs 0
+  have allLive : ∀ r ∈ slots c, view f r (live (b := 0) r).2 = true := by
+    intro r hr
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hr
+    have h : i.val < xs.length := i.isLt
+    simp [f, readSlot, List.getElem?_eq_getElem h, live, encodeValue, sizes _ (List.getElem_mem _)]
+  have liveRows := List.takeWhile_append_of_pos (p := fun r => view f r (live (b := 0) r).2) (l₂ := []) allLive
+  simp only [List.append_nil, List.takeWhile_nil] at liveRows
+  change ((run (compile c 0 true [.count]) f).map _).getD 0 = _
+  rw [compile_eq]; simp only [List.foldlM_cons, List.foldlM_nil]
+  rw [count_frame f, liveRows, show (slots c).length = xs.length by simp [slots, c]]
+  simp only [eval, bind, pure, Option.bind_some, Option.map_some, Option.getD_some, view_pack]
+  change field (fun i => if out c = out c then (BitVec.ofNat (bits 0) xs.length).getLsbD i.val
+      else view f (out c) i) 0 64 = xs.length
+  rw [field_eq _ _ _ xs.length, Nat.mod_eq_of_lt bounded]
+  intro i hi
+  have bits0 : bits 0 = 64 := rfl
+  simp only [Nat.zero_add, bits0, hi, dite_true, ite_true, BitVec.getLsbD_ofNat, decide_true, Bool.true_and]
+
+def count (xs : List Bytes) : Nat :=
+  if xs.length < 2^64 ∧ xs.all (fun x => x.length ≤ 520) then scalarCount xs else xs.length
+
+theorem count_eq : count = List.length (α := Bytes) := by
+  funext xs
+  unfold count
+  split
+  · rename_i h
+    exact scalarCount_eq xs h.1 fun x hx => of_decide_eq_true (List.all_eq_true.mp h.2 x hx)
+  · rfl
+
+private def packedCount (xs : List Bytes) := xs.length
+
+@[csimp] theorem count_packed : count = packedCount := count_eq
+
 end RegScript.NanoBase.BankProgram
