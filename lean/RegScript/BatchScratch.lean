@@ -22,7 +22,7 @@ private theorem append (a b : List Instr) : peak (a++b) = max (peak a) (peak b) 
   | nil => simp [peak]
   | cons i xs ih => simp [peak,ih,Nat.max_assoc]
 
-private theorem reverse (xs : List Instr) : peak xs.reverse = peak xs := by
+theorem reverse (xs : List Instr) : peak xs.reverse = peak xs := by
   induction xs with
   | nil => rfl
   | cons i xs ih => simp [List.reverse_cons,append,ih,peak,Nat.max_comm]
