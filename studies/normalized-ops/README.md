@@ -7,6 +7,11 @@ admits nine batched proofs or ten plain-call proofs. Accounting for the
 70,355 implicit argument assignments in the batched program reverses the
 ordering by CPU time. [Timing samples](timings.json) · [Full counts](corpus.json)
 
+The executed-work study compares 30 signed spends and bounds SHA-256
+compressions for all base RegScript programs. It proposes an operand-based
+tariff for the 4 million CU pool, including the cost of traversing a hash
+prefix more than once. [Worst-case work in the base RegScript leaf](executed-work.md)
+
 ## Counting rule
 
 The block sums the static reservations of its RegScript inputs up to

@@ -1,0 +1,519 @@
+{
+  "platform": "macOS-15.7.3-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "leaf_version": "0xda",
+  "clock": "CLOCK_MONOTONIC",
+  "warmup_replays_per_sample": 1,
+  "fixtures": {
+    "fips": {
+      "group": "script",
+      "current_work": 5959,
+      "ticks": 8731,
+      "replays_per_sample": 28,
+      "batch_wall_ns": [
+        2407000,
+        2421000,
+        2450000,
+        2440000,
+        2427000,
+        2458000,
+        2576000
+      ],
+      "median_ns_per_spend": 87142.85714285714,
+      "median_ns_per_tick": 9.9808563902024
+    },
+    "compact-slh": {
+      "group": "script",
+      "current_work": 5219,
+      "ticks": 7009,
+      "replays_per_sample": 35,
+      "batch_wall_ns": [
+        2526000,
+        2510000,
+        2508000,
+        2542000,
+        2575000,
+        2509000,
+        2646000
+      ],
+      "median_ns_per_spend": 72171.42857142857,
+      "median_ns_per_tick": 10.296965126470047
+    },
+    "ring": {
+      "group": "script",
+      "current_work": 3265,
+      "ticks": 3542,
+      "replays_per_sample": 70,
+      "batch_wall_ns": [
+        2879000,
+        2883000,
+        2936000,
+        2861000,
+        2916000,
+        2987000,
+        3027000
+      ],
+      "median_ns_per_spend": 41657.142857142855,
+      "median_ns_per_tick": 11.76090989755586
+    },
+    "shrincs-stateful": {
+      "group": "script",
+      "current_work": 896,
+      "ticks": 1199,
+      "replays_per_sample": 208,
+      "batch_wall_ns": [
+        2293000,
+        2331000,
+        2354000,
+        2352000,
+        2306000,
+        2327000,
+        2446000
+      ],
+      "median_ns_per_spend": 11206.73076923077,
+      "median_ns_per_tick": 9.346731250400975
+    },
+    "shrincs-stateless": {
+      "group": "script",
+      "current_work": 4250,
+      "ticks": 5693,
+      "replays_per_sample": 43,
+      "batch_wall_ns": [
+        2500000,
+        2509000,
+        2499000,
+        2606000,
+        2479000,
+        2535000,
+        2653000
+      ],
+      "median_ns_per_spend": 58348.83720930233,
+      "median_ns_per_tick": 10.249224874284618
+    },
+    "wct-cold": {
+      "group": "script",
+      "current_work": 4033,
+      "ticks": 4536,
+      "replays_per_sample": 55,
+      "batch_wall_ns": [
+        3550000,
+        3760000,
+        3718000,
+        3656000,
+        3645000,
+        3714000,
+        3820000
+      ],
+      "median_ns_per_spend": 67527.27272727272,
+      "median_ns_per_tick": 14.886964886964886
+    },
+    "wct-fast": {
+      "group": "script",
+      "current_work": 2708,
+      "ticks": 2979,
+      "replays_per_sample": 83,
+      "batch_wall_ns": [
+        3211000,
+        3192000,
+        3224000,
+        3265000,
+        3217000,
+        3257000,
+        3110000
+      ],
+      "median_ns_per_spend": 38759.03614457831,
+      "median_ns_per_tick": 13.010753992809102
+    },
+    "wct-radix64": {
+      "group": "script",
+      "current_work": 1934,
+      "ticks": 2159,
+      "replays_per_sample": 115,
+      "batch_wall_ns": [
+        3565000,
+        3657000,
+        3682000,
+        3705000,
+        3682000,
+        3657000,
+        3669000
+      ],
+      "median_ns_per_spend": 31904.347826086956,
+      "median_ns_per_tick": 14.777372777251948
+    },
+    "wct": {
+      "group": "script",
+      "current_work": 2610,
+      "ticks": 3017,
+      "replays_per_sample": 82,
+      "batch_wall_ns": [
+        4103000,
+        4280000,
+        4366000,
+        4273000,
+        4188000,
+        4383000,
+        4333000
+      ],
+      "median_ns_per_spend": 52195.12195121951,
+      "median_ns_per_tick": 17.300338730931227
+    },
+    "wct5": {
+      "group": "script",
+      "current_work": 2480,
+      "ticks": 2709,
+      "replays_per_sample": 92,
+      "batch_wall_ns": [
+        3145000,
+        3181000,
+        3251000,
+        3260000,
+        3192000,
+        3185000,
+        3198000
+      ],
+      "median_ns_per_spend": 34695.65217391304,
+      "median_ns_per_tick": 12.807549713515334
+    },
+    "wots-04": {
+      "group": "script",
+      "current_work": 634,
+      "ticks": 714,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        2226000,
+        2303000,
+        2311000,
+        2326000,
+        2311000,
+        2294000,
+        2288000
+      ],
+      "median_ns_per_spend": 8996.09375,
+      "median_ns_per_tick": 12.599571078431373
+    },
+    "wots-05": {
+      "group": "script",
+      "current_work": 636,
+      "ticks": 730,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        2638000,
+        2613000,
+        2688000,
+        2673000,
+        2533000,
+        2646000,
+        2691000
+      ],
+      "median_ns_per_spend": 10335.9375,
+      "median_ns_per_tick": 14.158818493150685
+    },
+    "wots-08": {
+      "group": "script",
+      "current_work": 2249,
+      "ticks": 2774,
+      "replays_per_sample": 90,
+      "batch_wall_ns": [
+        5206000,
+        5196000,
+        5267000,
+        5244000,
+        5222000,
+        5213000,
+        5196000
+      ],
+      "median_ns_per_spend": 57922.22222222222,
+      "median_ns_per_tick": 20.88039734038292
+    },
+    "wots-0c": {
+      "group": "script",
+      "current_work": 539,
+      "ticks": 591,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        1644000,
+        1604000,
+        1651000,
+        1551000,
+        1667000,
+        1636000,
+        1640000
+      ],
+      "median_ns_per_spend": 6406.25,
+      "median_ns_per_tick": 10.839678510998308
+    },
+    "wots-0e": {
+      "group": "script",
+      "current_work": 534,
+      "ticks": 609,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        2208000,
+        2174000,
+        2153000,
+        2206000,
+        2226000,
+        2181000,
+        2175000
+      ],
+      "median_ns_per_spend": 8519.53125,
+      "median_ns_per_tick": 13.989378078817735
+    },
+    "wots-27": {
+      "group": "script",
+      "current_work": 471,
+      "ticks": 519,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        1388000,
+        1404000,
+        1396000,
+        1371000,
+        1389000,
+        1359000,
+        1463000
+      ],
+      "median_ns_per_spend": 5425.78125,
+      "median_ns_per_tick": 10.454299132947977
+    },
+    "wots-28": {
+      "group": "script",
+      "current_work": 482,
+      "ticks": 530,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        1423000,
+        1417000,
+        1418000,
+        1471000,
+        1442000,
+        1435000,
+        1461000
+      ],
+      "median_ns_per_spend": 5605.46875,
+      "median_ns_per_tick": 10.576356132075471
+    },
+    "wots-29": {
+      "group": "script",
+      "current_work": 494,
+      "ticks": 544,
+      "replays_per_sample": 256,
+      "batch_wall_ns": [
+        1521000,
+        1506000,
+        1500000,
+        1516000,
+        1523000,
+        1499000,
+        1547000
+      ],
+      "median_ns_per_spend": 5921.875,
+      "median_ns_per_tick": 10.885799632352942
+    },
+    "yukon-fors": {
+      "group": "script",
+      "current_work": 3074,
+      "ticks": 3585,
+      "replays_per_sample": 69,
+      "batch_wall_ns": [
+        3718000,
+        3770000,
+        3796000,
+        3764000,
+        3820000,
+        3783000,
+        3753000
+      ],
+      "median_ns_per_spend": 54637.68115942029,
+      "median_ns_per_tick": 15.240636306672325
+    },
+    "yukon-graph": {
+      "group": "script",
+      "current_work": 5004,
+      "ticks": 5637,
+      "replays_per_sample": 44,
+      "batch_wall_ns": [
+        3160000,
+        2969000,
+        3131000,
+        3101000,
+        3105000,
+        3178000,
+        3154000
+      ],
+      "median_ns_per_spend": 71159.09090909091,
+      "median_ns_per_tick": 12.62357475768865
+    },
+    "stwo": {
+      "group": "script",
+      "current_work": 707401,
+      "ticks": 720818,
+      "replays_per_sample": 2,
+      "batch_wall_ns": [
+        11433000,
+        11582000,
+        11250000,
+        11205000,
+        11013000,
+        11117000,
+        11325000
+      ],
+      "median_ns_per_spend": 5625000.0,
+      "median_ns_per_tick": 7.803634204473251
+    },
+    "stwo-plain_call": {
+      "group": "script",
+      "current_work": 681284,
+      "ticks": 709348,
+      "replays_per_sample": 2,
+      "batch_wall_ns": [
+        12540000,
+        12589000,
+        12459000,
+        12414000,
+        12579000,
+        12612000,
+        13027000
+      ],
+      "median_ns_per_spend": 6289500.0,
+      "median_ns_per_tick": 8.866592983979654
+    },
+    "stwo-batch_diagnostic": {
+      "group": "script",
+      "current_work": 1385321,
+      "ticks": 1456007,
+      "replays_per_sample": 2,
+      "batch_wall_ns": [
+        15914000,
+        15972000,
+        16038000,
+        16009000,
+        15870000,
+        16029000,
+        15916000
+      ],
+      "median_ns_per_spend": 7986000.0,
+      "median_ns_per_tick": 5.484863740352897
+    },
+    "finney": {
+      "group": "script",
+      "current_work": 233719,
+      "ticks": 244705,
+      "replays_per_sample": 2,
+      "batch_wall_ns": [
+        5100000,
+        5190000,
+        4975000,
+        5010000,
+        5159000,
+        5066000,
+        5080000
+      ],
+      "median_ns_per_spend": 2540000.0,
+      "median_ns_per_tick": 10.379845119633845
+    },
+    "named-secp256k1": {
+      "group": "native_ec",
+      "current_work": 235,
+      "ticks": 242,
+      "replays_per_sample": 512,
+      "batch_wall_ns": [
+        7748000,
+        7783000,
+        7750000,
+        7774000,
+        7661000,
+        7713000,
+        7672000
+      ],
+      "median_ns_per_spend": 15132.8125,
+      "median_ns_per_tick": 62.53228305785124
+    },
+    "default-p521": {
+      "group": "native_ec",
+      "current_work": 3039,
+      "ticks": 3050,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        14674000,
+        14873000,
+        14789000,
+        14810000,
+        14689000,
+        14909000,
+        14825000
+      ],
+      "median_ns_per_spend": 231406.25,
+      "median_ns_per_tick": 75.87090163934427
+    },
+    "named-p521": {
+      "group": "native_ec",
+      "current_work": 3040,
+      "ticks": 3051,
+      "replays_per_sample": 64,
+      "batch_wall_ns": [
+        14664000,
+        14798000,
+        14916000,
+        14858000,
+        14757000,
+        14909000,
+        14828000
+      ],
+      "median_ns_per_spend": 231687.5,
+      "median_ns_per_tick": 75.93821697803999
+    },
+    "explicit-secp256k1": {
+      "group": "native_ec",
+      "current_work": 10116,
+      "ticks": 10147,
+      "replays_per_sample": 16,
+      "batch_wall_ns": [
+        12572000,
+        14025000,
+        12530000,
+        12441000,
+        12466000,
+        12419000,
+        12499000
+      ],
+      "median_ns_per_spend": 781187.5,
+      "median_ns_per_tick": 76.98704050458264
+    },
+    "finney384": {
+      "group": "native_ec",
+      "current_work": 30466,
+      "ticks": 30511,
+      "replays_per_sample": 8,
+      "batch_wall_ns": [
+        17488000,
+        18255000,
+        17476000,
+        17532000,
+        17959000,
+        17266000,
+        17145000
+      ],
+      "median_ns_per_spend": 2186000.0,
+      "median_ns_per_tick": 71.64629150142572
+    },
+    "p521": {
+      "group": "native_ec",
+      "current_work": 80210,
+      "ticks": 80271,
+      "replays_per_sample": 4,
+      "batch_wall_ns": [
+        19895000,
+        18769000,
+        18820000,
+        19651000,
+        19183000,
+        19713000,
+        19733000
+      ],
+      "median_ns_per_spend": 4912750.0,
+      "median_ns_per_tick": 61.202053045309015
+    }
+  }
+}
