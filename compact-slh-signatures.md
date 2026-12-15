@@ -253,13 +253,17 @@ witnesses to standard SLH-DSA verification remains open.
 | Program | 197 B | 243 B |
 | Witness funding all round counts, without annex | 8,220 B | 7,850 B |
 
-For the directory template, let `R` count WOTS+ rounds in the six
-lower layers and `A` count chains with at least one round. The scalar
-verifier charges `3,474 + R + A` work units. At most 3,060 rounds
-and 210 active chains cost 6,744 units. The 7,850-byte witness
-supplies 32,056 units, leaving at least 25,312 units without an annex.
+For the directory template, let `R` count WOTS+ rounds in the six lower
+layers. Each chain has two prefix segments and hashes a 102-byte message.
+The verifier spends `3,505 + 2R + G` ticks, including 31 entry ticks.
+Here `G` sums `ceil(2 × max(r − 1, 0) / 8)` across the individual
+chain lengths `r`. At most 3,060 rounds and 210 chains of at most
+15 rounds give `G ≤ 840` and a bound of **10,465 ticks**.
+The raw program is the smaller presentation. Its 7,850-byte witness
+contributes 8,014 CU, or 32,056 ticks.
 
-The signed vector opens subtree 118 without an annex. The six lower layers execute 1,545 rounds on 200 nonempty chains, consuming 5,219 work units. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
+The signed vector opens subtree 118 without an annex. Its six lower layers
+execute 1,545 rounds on 200 nonempty chains, with `G = 414`, for **7,009 ticks**. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
 [Signed spend and selected certificate](demo/vectors/deque/compact-slh.json) ·
 [Historical full public archive](demo/vectors/compact_slh_catalog.bin) ·
 [Directory verification](demo/compact_slh_signatures.py)

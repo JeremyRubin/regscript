@@ -2,15 +2,20 @@
 
 Keep both in the declared-deque ISA. Compact FIPS code can express both with ordinary operations for **65 additional serialized witness bytes**. The smallest such verifier takes 283 µs against 88 µs for the published one. Giving the compiler a SHA-256 midstate and spending more bytes on faster code brings that down to 191 µs. The stronger case for removal is `PATH`. Its cost depends heavily on how much of the application is Merkle verification.
 
+These measurements use revision `1540d5c5`. The release selects raw/4h
+transport, pools compute in each transaction and charges a flagged PATH
+leaf at the parent rate. The timings and fixed-digest size comparisons
+below retain their original programs and interpreter. [Release transport](../../p2mr-program-compression.md) · [Release tariff](../../register-script.md#work-accounting)
+
 A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)
 
 ## The same FIPS signature in two ISAs
 
 These are whole SLH-DSA-SHA2-128s verifications of the published unpadded spend. The decoded baseline is exactly the published 197 bytes. “Current” uses leaf `da`. “Midstate” uses an experimental `MIDSTATE` on a block-aligned prefix and `FINAL` on a register context and a vector of tail segments. The context is 32 bytes of SHA state and an eight-byte absorbed-length field. The second ISA can still run every current program. [Compiler](current.py) · [Context implementation](../hash_routines_native.inc) · [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
-The first table selects the smallest program item under the draft raw/framed-LZ4 rule for each opcode choice. All these particular programs travel raw. W includes the argument stream, program, control block, item count and CompactSize lengths. The program crossing 252 bytes explains why adding 63 program bytes adds 65 witness bytes. CU is the proposed single-input reservation needed for this execution, rounded up from ticks. [Transport rule](../../p2mr-program-compression.md#deterministic-relay) · [Executed tariff](../normalized-ops/executed-work.md#proposed-executed-charge)
+The first table selects the smallest program item under the historical raw/framed-LZ4 rule for each opcode choice. All these particular programs travel raw. W includes the argument stream, program, control block, item count and CompactSize lengths. The program crossing 252 bytes explains why adding 63 program bytes adds 65 witness bytes. Study CU is the smallest single-input reservation covering the recorded execution under the tested tariff. [Transport rule](../../p2mr-program-compression.md#deterministic-relay) · [Executed tariff](../normalized-ops/executed-work.md#proposed-executed-charge)
 
-| FIPS implementation | Program B | W, bytes | Dispatches | Proposed CU | VM µs |
+| FIPS implementation | Program B | W, bytes | Dispatches | Study CU | VM µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Keep both | 197 | 8,220 | 871 | 2,183 | 88 |
 | Current, replace PATH | 242 | 8,265 | 2,761 | 3,067 | 118 |
@@ -21,11 +26,11 @@ The first table selects the smallest program item under the draft raw/framed-LZ4
 | Use midstate, replace CHAIN | 220 | 8,243 | 10,572 | 5,555 | 236 |
 | Use midstate, replace both | 265 | 8,290 | 12,462 | 6,362 | 262 |
 
-Each timing above uses the ordinary context importer. In the midstate rows the compiler explicitly prepares the seed. A wallet with optional midstate support can take the cheaper 197-, 215-, 242- or 260-byte current encoding when optimizing strictly for draft transport size. Experimental raw/4h selects a 264-byte item for a different both-replaced midstate schedule. The 260-byte ordinary program still wins on size.
+Each timing above uses the ordinary context importer. In the midstate rows the compiler explicitly prepares the seed. A wallet with optional midstate support can take the cheaper 197-, 215-, 242- or 260-byte current encoding under the historical LZ4 comparison. Raw/4h gives a 264-byte item for a different both-replaced midstate schedule. The 260-byte ordinary program still wins on size.
 
 The next table instead selects the **lowest measured median time** per opcode choice, including the option of caching a decoded midstate per input. The two size columns give the actual physical item under each transport candidate for that same schedule. The search compared guarded loops, grouped rounds with shared or inline bodies, immediate-round decision trees and four Merkle-step layouts. Small timing differences between neighboring schedules are within the variation in individual batches. [All 50 rows and batch samples](fips-results.json)
 
-| Operations available | Opcodes replaced | Draft item B | Raw/4h item B | Proposed CU | VM µs |
+| Operations available | Opcodes replaced | Raw/LZ4 item B | Raw/4h item B | Study CU | VM µs |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Either ISA | Neither | 197 | 197 | 2,183 | 88 |
 | Current | PATH | 256 | 258 | 3,027 | 114 |
@@ -45,7 +50,7 @@ The next table instead selects the **lowest measured median time** per opcode ch
 
 The authenticated corpus contains 24 fixture/layout combinations. Twenty execute `CHAIN`, twelve execute `PATH`, eleven execute both, and the three Stwo layouts execute neither. These are related applications and multiple layouts of some applications. Four fixtures have addressed prefixes of at least 64 bytes. Compact WOTS uses a 17- or 19-byte prefix, and Finney uses an empty prefix. Neither provides a complete prefix block for the proposed midstate instruction at those sites. [Executed shapes and counts](corpus-usage.csv)
 
-| Other application | Replacement | Draft item B, native → ordinary | Raw/4h item B, native → ordinary | Proposed CU, native → ordinary | VM µs, native → ordinary |
+| Other application | Replacement | Raw/LZ4 item B, native → ordinary | Raw/4h item B, native → ordinary | Study CU, native → ordinary | VM µs, native → ordinary |
 | --- | --- | ---: | ---: | ---: | ---: |
 | WOTS-04 | Guarded chain | 97 → 113 | 97 → 113 | 179 → 699 | 9.4 → 29.6 |
 | WOTS-08 | Guarded chain | 92 → 108 | 92 → 108 | 694 → 4,675 | 57.7 → 214.8 |
@@ -56,7 +61,7 @@ WOTS-08 also tests whether a better compiler can recover the runtime. Two faster
 
 Finney is the clearest case for the original intuition. Replacing 49 call sites with two routines actually reduces the decoded program from 87,888 to 87,847 bytes. External compression already captures much of the repeated native code, so the physical program grows by 69 bytes with framed LZ4 or 62 bytes with 4h. The replacement uses the original 584-byte bank allocation. Its 776 parent hashes account for part of a much larger verifier, and the measured whole-spend slowdown is 3.4%. [Finney lowering and raw results](corpus_ablation.py) · [Paired timings](corpus-ablation.json)
 
-The draft-item sizes above describe the program itself. Funding can dominate the size of a spend. Under today's `656 + 4W` release meter, native WOTS-08 fits its 419-byte witness. Its small guarded replacement needs 4,069 annex payload bytes to fund the same rounds. A fresh signature over the changed program and funded transaction produced a valid 4,507-byte serialized witness. For Finney, applying the same release rule to the 4h items and this fixed execution would require 11,793 and 14,315 annex bytes respectively. Changing an annex also changes the signed message. The proposed CU/header scheme accounts for that compute separately. [Funding and fresh WOTS controls](corpus-ablation.json) · [Proposed input declarations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
+The draft-item sizes above describe the program itself. Funding can dominate the size of a spend. Under the historical `656 + 4W` per-input meter, native WOTS-08 fits its 419-byte witness. Its small guarded replacement needs 4,069 annex payload bytes to fund the same rounds. A fresh signature over the changed program and funded transaction produced a valid 4,507-byte serialized witness. For Finney, applying that historical rule to the 4h items and this fixed execution would require 11,793 and 14,315 annex bytes respectively. Changing an annex also changes the signed message. The current WOTS-08 program declares 695 CU in 94 bytes, with a 421-byte witness. [Funding and fresh WOTS controls](corpus-ablation.json) · [Input declarations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
 
 ## Measurement and reproduction
 
@@ -66,9 +71,13 @@ A separate reference replay records and compares the entire ordered FIPS hash tr
 
 The non-FIPS comparisons likewise hold the original proof and digest fixed. Both sides use the same timing fixture funding. The WOTS-04 and WOTS-08 guarded replacements and both faster WOTS-08 schedules also passed independent signing checks. Finney reuses the published proof and rejects each of the three established scalar or sibling mutations. The corpus counts come from authenticated release executions. [Fixture inventory](corpus_usage.py) · [Fixtures and mutations](corpus_ablation.py)
 
-From the repository root with assertions enabled and OpenSSL providing SLH-DSA-SHA2-128s, run the following. The Finney and Stwo paths come from the existing fixture build. Omitting them reproduces the ordinary application subset. [Generate the large fixtures](../normalized-ops/README.md#reproduce)
+Run the original benchmark and pricing sweep at the pinned revision with assertions enabled and OpenSSL providing SLH-DSA-SHA2-128s. Place the large fixture builds under `build/unified-deque/` in that checkout or supply absolute paths to existing fixtures. Omitting those paths reproduces the ordinary application subset. [Generate the large fixtures](../normalized-ops/README.md#reproduce)
 
 ```sh
+snapshot=$(mktemp -d)
+git archive 1540d5c5 | tar -x -C "$snapshot"
+cd "$snapshot"
+python3 -B studies/chain-path/pricing.py
 python3 -B studies/chain-path/compare.py --output /tmp/fips-results.json
 make -C interpreter bench
 python3 -B studies/chain-path/wots_speed.py interpreter/build/regscript_bench

@@ -264,12 +264,14 @@ optional annex before signing because the transaction digest covers it.
 The nine depth blocks require 72 steps to finish the disclosed ring
 states. The known child takes another four steps at each of the 44 ring
 heights. Each upper opening requires `32 × 15 − 320 = 160` steps.
-For the listed program, let `W` count heights at which an index addition
-or subtraction wraps modulo `m`, and let `Z` count ring parents at
-index zero. A wrap executes one extra instruction. The empty
-`SN(0)` saves one SHA-256 compression block in the parent hash.
-Accepted executions cost `3,244 + W − Z ≤ 3,288` work units.
-The depth-one witness funds 13,312 units, leaving at least 10,024.
+Across both upper openings and the ring, verification executes 568 chain
+rounds. The original bound of 3,288 ticks included the parent hashes and
+index adjustments. Entry adds 75 ticks for the 597-byte program. All
+chain prefixes fit within one partial SHA block and use at most four
+segments, so their total revisit charge is at most 568 more ticks. The
+resulting **3,931-tick bound** covers every accepted route. The raw
+witness contributes 3,328 CU. The 559-byte tagged 4h item reduces the
+witness to 3,126 bytes, contributing 3,290 CU or 13,160 ticks.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale
@@ -338,7 +340,7 @@ executable vectors for the revised ISA.
 The signed depth-one vector uses ring seed
 `a237a359d0dbfadd99b7f3cd6e8def67`, upper seed
 `6a4baf3152878f872733bf862a1c7a47` and upper root
-`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `00f77c831dfcd8a7196b8ee91176c18fcbd1f086970e5e13c296fef9860e761b`. The transaction digest is `1b88b1c012eaf9fbdcee2884a2bf8a93645b73f501b3e0bcfdd9ebdf167392e5`. The signed spend uses 3,265 work units and its wtxid is `0ce23c6ab1f3bb0a70365181fd7b6e736dd6a8cb4405e10ec46a4c7c8fab0fcd`.
+`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `00f77c831dfcd8a7196b8ee91176c18fcbd1f086970e5e13c296fef9860e761b`. The transaction digest is `1b88b1c012eaf9fbdcee2884a2bf8a93645b73f501b3e0bcfdd9ebdf167392e5`. The signed spend uses 3,542 ticks and its wtxid is `0ce23c6ab1f3bb0a70365181fd7b6e736dd6a8cb4405e10ec46a4c7c8fab0fcd`.
 
 Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.
 [Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_program.py) · [Signer](demo/layered_ring_signer.py)

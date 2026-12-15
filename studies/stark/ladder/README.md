@@ -17,6 +17,8 @@ provisional RegScript work schedule are the same as for the scalar
 compiler's 11,732-byte stream.
 [Compiler comparison and proof replay](../routines/schedules.md)
 
+The P2MR transport draft selects 4h for compressed programs, with the selector byte outside the stream sizes below. [Transport and decoder](../../../p2mr-program-compression.md)
+
 Julian Moik published the 4h wire specification, a Python decoder and
 a 20-byte worked example. The local encoder reproduces the example
 bit-for-bit. The measurements below use our encoder and check each
