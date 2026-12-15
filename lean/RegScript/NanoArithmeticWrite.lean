@@ -68,6 +68,22 @@ private theorem snapshot_next (a b : WriteInputs frame cells) (f g : Frame frame
     snapshot b g (snapshot a f st) = snapshot b g st := by
   cases head : st.banks <;> simp [snapshot,head]
 
+theorem publish_other (s : MachineStore (Size n nx ny) banks cells) (stack : 0<banks)
+    (dst upper : BytePins (Size n nx ny)) (f g : Frame (Size n nx ny)) (j : Fin (Size n nx ny))
+    (lo : WriteApart (s.writer stack low dst)) (hi : WriteApart (s.writer stack high upper))
+    (free : stable (s.writer stack low dst) j) (done_ : run (publish s stack dst upper) f=some g) :
+    g j=f j := by
+  unfold publish at done_
+  simp only [run] at done_
+  split at done_ <;> try contradiction
+  split at done_
+  · cases h : run (write (s.writer stack high upper)) f with
+    | none => rw [h] at done_; contradiction
+    | some t =>
+      rw [h,Option.bind_some] at done_
+      exact (unchanged_pin _ lo t g done_ j free).trans (unchanged_pin _ hi f t h j free)
+  · exact unchanged_pin _ lo f g done_ j free
+
 private theorem rebind (s : MachineStore frame banks cells) (stack : 0<banks) (a b : Layout Width frame)
     (aa bb : BytePins frame) (f : Frame frame) (st : ReleaseMachine.State)
     (h : WriteHolds (s.writer stack a aa) f st) : WriteHolds (s.writer stack b bb) f st :=

@@ -371,14 +371,21 @@ theorem capacity_free (id : Fin banks) (cells : Nat) (i : Fin 64) :
   change unrelated _ _ ((segment (header id cells) 76 (show 76+64≤Width by decide)).pin i)
   rw [in_row]; exact header_free id cells _ (Or.inr (by change 76≤76+i.val; omega))
 
-theorem instruction_free (id : Fin banks) (cells : Nat) (byte : Fin 16) (bit : Fin 8) :
-    unrelated (store banks cells) id (instructionByte banks cells byte bit) := by
-  have bound : 8*byte.val+8 ≤ Width := by change _≤4171; have := byte.isLt; omega
-  refine ⟨fun r => segments_before (metadata banks cells) (reg r) ?_ (8*byte.val) 0 bound (by decide) bit,
-    segments_before (metadata banks cells) (header id cells) ?_ (8*byte.val) 12 bound (by decide) bit,
-    fun j => segments_before (metadata banks cells) (slotRow id j) ?_ (8*byte.val) 0 bound (by decide) bit⟩
+private theorem metadata_free (id : Fin banks) (cells : Nat) (start : Nat) (bound : start+w≤Width) (bit : Fin w) :
+    unrelated (store banks cells) id ((segment (metadata banks cells) start bound).pin bit) := by
+  refine ⟨fun r => segments_before (metadata banks cells) (reg r) ?_ start 0 bound (by decide) bit,
+    segments_before (metadata banks cells) (header id cells) ?_ start 12 bound (by decide) bit,
+    fun j => segments_before (metadata banks cells) (slotRow id j) ?_ start 0 bound (by decide) bit⟩
   · intro h; have e := congrArg Fin.val h; change 15=r.val at e; have := r.isLt; omega
   · intro h; have e := congrArg Fin.val h; change 15=16+id.val*(1+cells)+0 at e; omega
   · intro h; have e := congrArg Fin.val h; change 15=16+id.val*(1+cells)+(j.val+1) at e; omega
+
+theorem instruction_free (id : Fin banks) (cells : Nat) (byte : Fin 16) (bit : Fin 8) :
+    unrelated (store banks cells) id (instructionByte banks cells byte bit) :=
+  metadata_free id cells _ _ bit
+
+theorem counter_free (id : Fin banks) (cells : Nat) (bit : Fin 129) :
+    unrelated (store banks cells) id ((counterResult banks cells).pin bit) :=
+  metadata_free id cells _ _ bit
 
 end RegScript.NanoBase.OperandFrame.StoreFrame
