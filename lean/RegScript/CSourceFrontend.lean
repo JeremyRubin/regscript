@@ -62,13 +62,18 @@ elab "cHandlerLines!" unit:str name:str : term => do
   let body ← clangDefinition name.getString (← Lean.getFileName) unit.getString
   return Lean.toExpr (body.splitOn "\n")
 
+/-- Read the decimal initializer of an enumeration member from Clang. -/
+def clangEnum (name file : String) (unit : String := "verify.c")
+    (flags : Array String := #[]) : IO Nat := do
+  let [decl] ← declarations name file unit flags
+    | throw <| IO.userError s!"expected one definition of {name}"
+  let some val := (decl.dropPrefix? (name ++ " = ")).bind (·.toString.toNat?)
+    | throw <| IO.userError s!"expected a decimal enumeration value for {name}"
+  return val
+
 private def enumValue (name : String) (unit : String := "verify.c")
     (flags : Array String := #[]) : Lean.Elab.Term.TermElabM Lean.Expr := do
-  let [decl] ← declarations name (← Lean.getFileName) unit flags
-    | throwError "expected one definition of {name}"
-  let some val := (decl.dropPrefix? (name ++ " = ")).bind (·.toString.toNat?)
-    | throwError "expected a decimal enumeration value for {name}"
-  return Lean.mkNatLit val
+  return Lean.mkNatLit (← clangEnum name (← Lean.getFileName) unit flags)
 
 /-- Import an explicit nonnegative decimal enumeration constant. Other
 initializer expressions require their own translation. -/
