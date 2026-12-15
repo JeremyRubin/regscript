@@ -47,6 +47,28 @@ output bytes and nullable buffers. A separate bound covers symbol indexes
 during truncated reads. The earlier LZ4 results are historical.
 [Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
 
+### Run RegScript Base
+
+From `lean/`, build the native executable with `lake build regscript_base`.
+Run `.lake/build/bin/regscript_base` and send one JSON object per line
+on stdin. Each reply is one JSON verification receipt. The following
+request runs a two-instruction example that reads and checks seven
+bytes. Paste it as one line.
+
+```json
+{"version":2,"lockTime":0,"inputs":[{"txid":"0000000000000000000000000000000000000000000000000000000000000000","index":0,"spent":{"amount":1000,"script":"522001ea84d2ed04bbadf00a860d192f248fcc5ec5f38a6ee171fd10d35c145e447f"},"sequence":4294967295}],"outputs":[{"amount":900,"script":"51"}],"inputIndex":0,"ticks":1000,"witness":["626974636f696e","00000007c0ff07626974636f696e","db"]}
+```
+
+The expected reply has `ok: true`, 5 ticks spent, 995 remaining, two
+dispatches and zero hashes. Change the first witness byte to see a
+rejection with a zero balance and zero receipt. The runner verifies one
+input of a supplied transaction. Supply every input and spent output for
+signature hashing. Transaction IDs use serialized outpoint byte order.
+Amounts are integer satoshis, scripts and witness items are hex strings,
+and `ticks` is the admitted transaction balance available at this input.
+JSON parsing errors terminate the process with an input error.
+[CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
+
 ### Replay current spend fixtures
 
 Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.

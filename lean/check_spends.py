@@ -65,6 +65,43 @@ def receipt(name, sample):
     }
 
 
+def base_request(case):
+    def output(amount, script):
+        return {"amount": int(amount), "script": bytes(script).hex()}
+
+    tx_input = {"txid": bytes(case["txid"]).hex(), "index": case["index"],
+                "spent": output(case["inputAmount"], case["spentScript"]),
+                "sequence": case["sequence"]}
+    return {"version": case["version"], "lockTime": case["lockTime"], "inputs": [tx_input],
+            "outputs": [output(o["amount"], o["script"]) for o in case["outputs"]],
+            "inputIndex": 0, "ticks": case["spent"] + case["remaining"],
+            "witness": [bytes(item).hex() for item in case["witness"]]}
+
+
+def check_base(cases):
+    fields = ("spent", "remaining", "dispatches", "hashCalls", "hashBlocks")
+    rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0}
+    checks = []
+    for case in cases:
+        request = base_request(case)
+        expected = {field: case[field] for field in fields}
+        checks.append((case["name"], request, expected | {"ok": True, "balance": case["remaining"]}))
+        checks.append((case["name"] + " exact budget", request | {"ticks": case["spent"]},
+                       expected | {"ok": True, "balance": 0, "remaining": 0}))
+        checks.append((case["name"] + " short budget", request | {"ticks": case["spent"] - 1}, rejected))
+        changed = list(request["witness"])
+        changed[1] += "00"
+        checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
+    result = subprocess.run(["lake", "exe", "regscript_base"], cwd=ROOT, check=True,
+                            input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
+                            stdout=subprocess.PIPE, text=True)
+    for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
+        actual = json.loads(line)
+        if actual != expected:
+            raise ValueError(f"{name}: Base returned {actual}, expected {expected}")
+    print(f"Native Base matched {len(checks)} public verification receipts.")
+
+
 def main():
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
@@ -90,6 +127,7 @@ def main():
                                   "witnessBytes": physical, "remaining": ticks - case["spent"]})
     raw = len(cases)
     cases.extend(encoded_cases)
+    check_base(cases)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)

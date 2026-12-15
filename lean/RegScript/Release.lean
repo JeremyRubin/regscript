@@ -1,3 +1,4 @@
+import RegScript.BaseModeProof
 import RegScript.WordEncoding
 import RegScript.Header
 import RegScript.Admission
