@@ -78,6 +78,24 @@ theorem dispatch_eq (s : PresentedFrame.Shape) (execute : Body (size s)) (f : Fr
   rw [run]
   cases g (earlyPin s) <;> rfl
 
+def input (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) :=
+  let s := PresentedFrame.shape script stream item control annex
+  ((host s).inside (admission s)).put (fun _ => false) (PresentedAdmission.input script stream item control annex ticks)
+
+/-- Carry the public receipt with the observed main marker. A false
+marker leaves ordinary execution to the continuation in dispatch. -/
+def inspect (script stream item control : List UInt8) (annex : Option (List UInt8)) (ticks : UInt32) := do
+  let s := PresentedFrame.shape script stream item control annex
+  let verified ← run (body s) (input script stream item control annex ticks)
+  let paid ← EntryProgram.unpack (bits ((receipt s).get verified))
+  return (paid,verified (earlyPin s))
+
+def presented (spent : Host.Output) (witness : List (List UInt8)) (ticks : UInt32) :=
+  match witness.reverse with
+  | [control,item,stream] => inspect spent.script stream item control none ticks
+  | [annex,control,item,stream] => inspect spent.script stream item control (some annex) ticks
+  | _ => none
+
 private theorem funded {n frame : Nat} (src : Layout n frame) (first : Body n) (flag : Fin n) (f : Frame frame) :
     run (.seq (src.link first) (.branch (src.pin flag) .skip .reject)) f =
       (run first (src.get f)).bind (fun g => if g flag then some (src.put f g) else none) := by
