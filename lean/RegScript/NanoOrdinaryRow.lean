@@ -1,0 +1,96 @@
+import RegScript.NanoByteALU
+import RegScript.NanoArithmeticCharge
+
+namespace RegScript.NanoBase.OrdinaryRow
+open Std.Tactic.BVDecide ValueProgram VM.CPolicyBytes
+
+inductive Op where
+  | move | size | bytes (k : Kind)
+
+def binary : Op → Bool
+  | .bytes k => k.binary
+  | _ => false
+
+def output (op : Op) (x y : Row) : Row :=
+  match op with
+  | .move => x
+  | .size => ValueALU.word (.extract 0 64 (length x))
+  | .bytes k => ValueBytes.output k x y
+
+def result (op : Op) (x y : Bytes) : Bytes :=
+  match op with
+  | .move => x
+  | .size => ReleaseWords.word x.length
+  | .bytes k => k.output x y
+
+theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
+    (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
+    read ((output op x y).eval a) = result op (read (x.eval a)) (read (y.eval a)) := by
+  cases op with
+  | move => rfl
+  | bytes k => exact ValueBytes.output_eq k x y a hx hy
+  | size =>
+    rw [output,ValueALU.word_eq,result,length_read]
+    simp only [BVExpr.eval_extract,BitVec.extractLsb'_toNat,Nat.shiftRight_zero]
+    rw [Nat.mod_eq_of_lt (by have := ((length x).eval a).isLt;omega)]
+
+private def total (x y : BVExpr 10) : BVExpr 64 :=
+  let wide (v : BVExpr 10) : BVExpr 12 := .append (.const 0#2) v rfl
+  .extract 3 64 (.bin (.bin (wide x) .add (wide y)) .add (.const 7))
+
+private theorem total_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
+    ((total x y).eval a).toNat = VM.units ((x.eval a).toNat+(y.eval a).toNat) := by
+  have hx := (x.eval a).isLt
+  have hy := (y.eval a).isLt
+  simp only [total,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_const,BVBinOp.eval_add,
+    BitVec.extractLsb'_toNat,BitVec.toNat_add,BitVec.toNat_append,Nat.shiftRight_eq_div_pow]
+  simp only [show (0#2).toNat <<< 10=0 from rfl,Nat.zero_or]
+  change (((x.eval a).toNat+(y.eval a).toNat)%4096+7)%4096/8%2^64 = ((x.eval a).toNat+(y.eval a).toNat+7)/8
+  omega
+
+def tariff (op : Op) (x y : Row) : BVExpr 64 :=
+  match op with
+  | .size => .const 0
+  | _ => total (length x) (if binary op then length y else .const 0)
+
+def cost (op : Op) (x y : Bytes) : Nat :=
+  match op with
+  | .size => 0
+  | _ => VM.units (x.length + (if binary op then y.length else 0))
+
+theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
+    ((tariff op x y).eval a).toNat = cost op (read (x.eval a)) (read (y.eval a)) := by
+  cases op with
+  | size => rfl
+  | move => simp only [tariff,cost,binary,total_eq,length_read];rfl
+  | bytes k =>
+    simp only [tariff,cost,total_eq,length_read,binary]
+    by_cases h : k.binary=true <;> simp [h]
+
+/-- Apply the two read fees before the instruction tariff. Each update
+checks the full-width sum against the remaining 32-bit meter. -/
+def billed (meter : BVExpr 128) (l r fee : BVExpr 64) : BVExpr 129 :=
+  let first := ArithmeticCharge.update false meter l r (.const 0)
+  HeaderFacts.select (.extract 128 1 first)
+    (ArithmeticCharge.update false (.extract 0 128 first) fee (.const 0) (.const 0)) (.const 0)
+
+theorem billed_eq (meter : BVExpr 128) (l r fee : BVExpr 64) (a : BVExpr.Assignment) :
+    ExecMeter.answer ((billed meter l r fee).eval a) =
+      (ArithmeticCharge.expected false (ExecMeter.unpack (meter.eval a)) (l.eval a).toNat (r.eval a).toNat 0).bind
+        (fun c => ArithmeticCharge.expected false c (fee.eval a).toNat 0 0) := by
+  let z : BVExpr 1 := .const 0
+  let first := ArithmeticCharge.update false meter l r z
+  have before_ := ArithmeticCharge.update_eq false meter l r z a
+  change ExecMeter.answer (first.eval a) = ArithmeticCharge.expected false (ExecMeter.unpack (meter.eval a)) (l.eval a).toNat (r.eval a).toNat 0 at before_
+  rw [←before_,billed,HeaderFacts.select_eq]
+  have flag : CompiledMerkle.flag a (.extract 128 1 first)=(first.eval a).getLsbD 128 := by
+    simp only [CompiledMerkle.flag,BVExpr.eval_extract,BitVec.getLsbD_extractLsb'];rfl
+  change ExecMeter.answer (if CompiledMerkle.flag a (.extract 128 1 first) then _ else _) = _
+  rw [flag]
+  cases ok : (first.eval a).getLsbD 128 with
+  | false => simp only [Bool.false_eq_true,if_false,ExecMeter.answer,ok,Option.bind_none,BVExpr.eval_const];decide
+  | true =>
+    simp only [if_true,ExecMeter.answer,ok,Option.bind_some]
+    exact ArithmeticCharge.update_eq false (.extract 0 128 first) fee (.const 0) (.const 0) a
+
+end RegScript.NanoBase.OrdinaryRow
