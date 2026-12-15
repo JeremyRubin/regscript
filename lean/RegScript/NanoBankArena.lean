@@ -8,7 +8,7 @@ abbrev Record := ReleaseMachine.Bank
 /-- One table row contains the shape and complete bounded slot frame. -/
 def width (cells : Nat) := rows cells * bits 520
 
-private def header (shape : BankStorage.Shape) : Fin (bits 520) → Bool := fun i =>
+def header (shape : BankStorage.Shape) : Fin (bits 520) → Bool := fun i =>
   if i.val < 64 then shape.width.testBit i
   else if i.val < 128 then shape.capacity.testBit (i.val-64)
   else shape.isVariable

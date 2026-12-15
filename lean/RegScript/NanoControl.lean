@@ -1,3 +1,4 @@
+import RegScript.NanoBankInitialization
 import RegScript.ReleaseInterpreter
 import RegScript.NanoBytes
 import RegScript.NanoLayout
@@ -159,7 +160,7 @@ def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects St
     (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
   let (d, cost) ← Directory.parse program
   guard (!lt remaining cost)
-  let start : State := {banks := d.banks.map ReleaseInterpreter.freshBank, stream, remaining := sub remaining cost}
+  let start : State := {banks := d.banks.map BankArena.fresh, stream, remaining := sub remaining cost}
   let defs ← d.routines.mapM (routine d)
   match scan d false d.main with
   | .invalid => none
@@ -175,7 +176,7 @@ theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Eff
     runWithEffects services = ReleaseInterpreter.runWithEffects services Scanner.frame := by
   funext host program stream remaining
   unfold runWithEffects ReleaseInterpreter.runWithEffects
-  simp [Directory.parse_eq, scan_eq, routine_eq, walk_eq, invoke_eq]
+  simp [Directory.parse_eq, scan_eq, routine_eq, walk_eq, invoke_eq, BankArena.fresh_eq]
   apply congrArg _
   funext pair
   obtain ⟨d,cost⟩ := pair
