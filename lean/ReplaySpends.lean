@@ -1,5 +1,5 @@
 import Lean.Data.Json
-import RegScript.ReleaseHost
+import RegScript.ReleaseSpend
 import RegScript.SLHSpec
 import RegScript.Schnorr
 
@@ -33,6 +33,9 @@ private structure Receipt where
   witnessBytes : Nat
   spent : Nat
   remaining : Nat
+  dispatches : Nat
+  hashCalls : Nat
+  hashBlocks : Nat
   sighash : Bytes
   deriving FromJson
 
@@ -47,6 +50,11 @@ private def check (r : Receipt) : IO Unit := do
     let cu := Compute.reservation [.register envelope.physical envelope.declared]
     unless cu ≤ Compute.blockLimit && 4*cu == r.spent+r.remaining do
       throw (fail "transaction reservation differs from the execution receipt")
+    let some state := ReleaseHost.execute tx 0 envelope (4*cu)
+      | throw (fail "execution rejected the signed witness")
+    unless state.remaining == r.remaining && state.dispatched == r.dispatches &&
+        state.hashCalls == r.hashCalls && state.hashBlocks == r.hashBlocks do
+      throw (fail s!"unexpected receipt (remaining, dispatches, hashes, blocks): {(state.remaining, state.dispatched, state.hashCalls, state.hashBlocks)} vs {(r.remaining, r.dispatches, r.hashCalls, r.hashBlocks)}")
     let message (t : Host.Tx) :=
       Host.sighash Hash.sha256 t 0 envelope.leaf envelope.annex 0xffffffff 0
     let some msg := message tx | throw (fail "missing default sighash")

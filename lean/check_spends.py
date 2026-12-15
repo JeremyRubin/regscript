@@ -1,4 +1,4 @@
-"""Check host facts for the current published Register Script spends in Lean.
+"""Check execution receipts and host facts for the current published Register Script spends in Lean.
 
 Run python3 check_spends.py in the lean directory after lake build.
 """
@@ -58,14 +58,16 @@ def receipt(name, sample):
         "witnessBytes": sample["expected"]["witnessBytes"],
         "spent": sample["expected"]["spent"],
         "remaining": sample["expected"]["remaining"],
+        "dispatches": sample["expected"]["dispatches"],
+        "hashCalls": sample["expected"]["hashCalls"],
+        "hashBlocks": sample["expected"]["hashBlocks"],
         "sighash": list(bytes.fromhex(sample["expected"]["sighashHex"])),
     }
 
 
 def main():
-    # These exporters execute the Python VM and compare its work with each
-    # signed receipt. Lean authenticates the raw witness and computes its
-    # signature digest and single-input transaction reservation independently.
+    # The exporters run the Python VM. Lean authenticates the witness, runs
+    # the declared-bank program and compares each public receipt counter.
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
@@ -91,7 +93,7 @@ def main():
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean authenticated {raw} raw and {len(encoded_cases)} 4h spends and matched their digests, witness sizes and compute reservations.")
+    print(f"Lean executed {raw} raw and {len(encoded_cases)} 4h spends; all signature digests, witness sizes and execution receipts matched.")
 
 
 if __name__ == "__main__":
