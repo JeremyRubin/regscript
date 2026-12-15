@@ -15,7 +15,7 @@ def all (n : Nat) : Layout n n where
 def bytes (p : Layout 256 n) : Lanes n := List.ofFn fun (i : Fin 32) (j : Fin 8) =>
   .pin (p.pin ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩)
 
-private def digest (w : Layout WalkSha.width n) (xs : Lanes n) (to : Layout 256 n) :=
+def digest (w : Layout WalkSha.width n) (xs : Lanes n) (to : Layout 256 n) :=
   let wire := fun i j => (xs[i]?.map (fun p => p j)).getD (.literal false)
   (WalkSha.digest (all n) wire xs.length w).seq (.action (w.load to
     (fun i => WalkSha.digestPin (i.val/8) ⟨i.val%8,by omega⟩) (List.finRange 256)))
