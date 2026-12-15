@@ -82,14 +82,29 @@ private def identity (n : Nat) : Layout n n where
   read_pin _ := rfl
   pin_read _ _ h := (Option.some.inj h).symm
 
-def write (w : WriteInputs frame cells) : Body frame := (destination w).body (identity frame) (commitDst w)
+/-- Width checks have many leaves that select the same physical update.
+Share each immutable row-copy body across those leaves. -/
+private def transfers (w : WriteInputs frame cells) : Destination → Body frame :=
+  let regs := Vector.ofFn fun i => commitDst w (.register i)
+  let pushes := Vector.ofFn fun i : Fin cells => commitDst w (.stack i.val)
+  fun d => match d with
+    | .register i => regs[i.val]
+    | .stack c => if h : c < cells then pushes[c] else commitDst w d
+
+private theorem transfers_eq (w : WriteInputs frame cells) : transfers w = commitDst w := by
+  funext d
+  cases d with
+  | register i => simp [transfers]
+  | stack c => simp [transfers]
+
+def write (w : WriteInputs frame cells) : Body frame := (destination w).body (identity frame) (transfers w)
 
 theorem write_eq (w : WriteInputs frame cells) (f : Frame frame)
     (regOff : ∀ i, before w.value (w.register i))
     (slotOff : (w.value::(List.finRange cells).map w.slots).Pairwise before) :
     run (write w) f = ((destination w).eval f).map (written w f) := by
   have get : (identity frame).get f = f := rfl
-  rw [write,Route.body_eq,get]
+  rw [write,transfers_eq,Route.body_eq,get]
   cases h : (destination w).eval f with
   | none => rfl
   | some dst =>
