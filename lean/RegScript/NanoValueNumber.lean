@@ -161,4 +161,11 @@ private def packed (sel : UInt8) (bytes : Bytes) : Option UInt64 := do
 
 @[csimp] private theorem numeric_packed : numeric = packed := numeric_eq
 
+def operand (e : ReleaseWords.Effects σ) : ReleaseWords.Step σ UInt64 := do
+  let sel ← e.codeByte
+  liftM (numeric sel (← e.source sel))
+
+theorem operand_eq : @operand σ = @ReleaseWords.readNumber σ := by
+  funext e; simp only [operand,ReleaseWords.readNumber,numeric_eq]
+
 end RegScript.NanoBase.ValueNumber

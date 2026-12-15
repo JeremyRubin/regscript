@@ -1,5 +1,5 @@
 import RegScript.NanoCircuitWord
-import RegScript.NanoValueNumber
+import RegScript.NanoValueALU
 import RegScript.NanoArithmetic
 import RegScript.NanoBytes
 import RegScript.ReleaseWords
@@ -42,99 +42,76 @@ theorem truth_eq : truth = scriptTruthy := by
     · subst x; rfl
     · simp [h, beq_eq_false_iff_ne.mpr h]
 
-open Std.Tactic.BVDecide
+open ReleaseWords
 
-private def signedLess : BVLogicalExpr :=
-  let bias : BVExpr 64 := .const 0x8000000000000000
-  .literal (.bin (.bin (.var 0) .xor bias) .ult (.bin (.var 1) .xor bias))
+private def operand (e : Effects σ) : Step σ (UInt8 × Bytes) := do
+  let sel ← e.codeByte
+  return (sel,← e.source sel)
 
-private def operands (x y : UInt64) : BVExpr.Assignment :=
-  .branch 1 (.leaf ⟨x.toBitVec⟩) (.leaf ⟨y.toBitVec⟩)
+private def publish (e : Effects σ) (dst high : Nat) (result : Option (Bytes × Option Bytes)) : Step σ Unit := do
+  let (low,upper) ← liftM result
+  if let some v := upper then e.write high v
+  e.write dst low
 
-private def signedLt (x y : UInt64) := Circuit.predicate signedLess (operands x y)
+private def stage (e : Effects σ) (op : UInt8) (dst high : Nat) : Step σ Unit := do
+  let (sx,x) ← operand e
+  let (sy,y) ← operand e
+  publish e dst high (ValueALU.operate op sx sy x y)
 
-private theorem signedLt_eq (x y : UInt64) : signedLt x y = decide (x.toInt64 < y.toInt64) := by
-  unfold signedLt
-  rw [Circuit.predicate_eq]
-  change ((x.toBitVec ^^^ 0x8000000000000000).ult (y.toBitVec ^^^ 0x8000000000000000)) = _
-  bv_decide
+private theorem numeric_read (e : Effects σ) :
+    ReleaseWords.readNumber e = (do let (s,v) ← operand e; liftM (ReleaseWords.numeric s v)) := by
+  simp [ReleaseWords.readNumber,operand,bind_assoc]
 
-private def equal : BVLogicalExpr := .literal (.bin (BVExpr.var (w := 64) 0) .eq (.var 1))
-private def eqWord (x y : UInt64) := Circuit.predicate equal (operands x y)
-private theorem eqWord_eq (x y : UInt64) : eqWord x y = (x == y) := by
-  rw [eqWord, Circuit.predicate_eq]
-  change (x.toBitVec == y.toBitVec) = _
-  bv_decide
+private theorem lifted (o : Option α) (s : σ) :
+    (liftM o : Step σ α) s = o.map (fun x => (x,s)) := by cases o <;> rfl
 
-private def diff : BVExpr 64 := .bin (.var 0) .add (.bin (.un .not (.var 1)) .add (.const 1))
-private def subWord (x y : UInt64) := UInt64.ofBitVec ((Circuit.wordProgram diff).compute (operands x y))
-private theorem subWord_eq (x y : UInt64) : subWord x y = x - y := by
-  rw [subWord, Circuit.compute_eq]
-  change UInt64.ofBitVec (x.toBitVec + (~~~y.toBitVec + 1)) = x - y
-  bv_decide
+private theorem publish_none (e : Effects σ) (d h : Nat) (s : σ) :
+    publish e d h none s = none := rfl
 
-private def padded (extra idx : Nat) : BVExpr (extra+64) :=
-  .append (.const (0 : BitVec extra)) (.var (w := 64) idx) rfl
+private theorem stage_eq (e : Effects σ) (op : UInt8) (dst high : Nat) : stage e op dst high =
+    (do let x ← ReleaseWords.readNumber e
+        let y ← ReleaseWords.readNumber e
+        publish e dst high (ValueALU.outcome op x y)) := by
+  rw [numeric_read]
+  funext s
+  simp only [stage,ValueALU.operate_eq,ValueALU.reference,bind,StateT.bind]
+  cases h : operand e s with
+  | none => rfl
+  | some left =>
+    rcases left with ⟨⟨sx,x⟩,t⟩
+    cases h2 : operand e t with
+    | none =>
+      cases hx : ReleaseWords.numeric sx x <;>
+        simp only [Option.bind_some,Option.bind_none,hx,lifted,Option.map_none,Option.map_some,h2]
+    | some right =>
+      rcases right with ⟨⟨sy,y⟩,u⟩
+      cases hx : ReleaseWords.numeric sx x <;> cases hy : ReleaseWords.numeric sy y <;>
+        simp only [Option.bind_some,Option.bind_none,hx,hy,lifted,Option.map_none,Option.map_some,h2,publish_none]
 
-private def sum : BVExpr 65 := .bin (padded 1 0) .add (padded 1 1)
-private def product : BVExpr 128 := .bin (padded 64 0) .mul (padded 64 1)
-private def sumWord (x y : UInt64) := ((Circuit.wordProgram sum).compute (operands x y)).toNat
-private def mulWord (x y : UInt64) := ((Circuit.wordProgram product).compute (operands x y)).toNat
+private theorem written (e : Effects σ) (dst high : Nat) (op : UInt8) (x y : UInt64) :
+    publish e dst high (ValueALU.outcome op x y) =
+      (match op with
+       | 4 => e.write dst (word (x.toNat+y.toNat))
+       | 5 => e.write dst (word (x-y).toNat)
+       | 6 => e.write dst (VM.boolValue (x == y))
+       | 7 => e.write dst (VM.boolValue (x.toInt64 < y.toInt64))
+       | 0x20 => do e.write high (word (x.toNat*y.toNat / 2^64)); e.write dst (word (x.toNat*y.toNat))
+       | _ => failure) := by
+  rw [ValueALU.outcome_eq]
+  split <;> first | rfl | (split <;> first | contradiction | rfl)
 
-private theorem sumWord_eq (x y : UInt64) : sumWord x y = x.toNat + y.toNat := by
-  rw [sumWord, Circuit.compute_eq]
-  change (((0#1 ++ x.toBitVec) + (0#1 ++ y.toBitVec)) : BitVec 65).toNat = _
-  rw [BitVec.toNat_add, BitVec.toNat_append (0#1) x.toBitVec, BitVec.toNat_append (0#1) y.toBitVec]
-  simp only [BitVec.toNat_zero, Nat.zero_shiftLeft, Nat.zero_or, UInt64.toNat_toBitVec]
-  have := x.toNat_lt
-  have := y.toNat_lt
-  omega
-
-private theorem mulWord_eq (x y : UInt64) : mulWord x y = x.toNat * y.toNat := by
-  rw [mulWord, Circuit.compute_eq]
-  change (((0#64 ++ x.toBitVec) * (0#64 ++ y.toBitVec)) : BitVec 128).toNat = _
-  rw [BitVec.toNat_mul, BitVec.toNat_append (0#64) x.toBitVec, BitVec.toNat_append (0#64) y.toBitVec]
-  simp only [BitVec.toNat_zero, Nat.zero_shiftLeft, Nat.zero_or, UInt64.toNat_toBitVec]
-  exact Nat.mod_eq_of_lt (by
-    have h := Nat.mul_lt_mul_of_lt_of_le x.toNat_lt (Nat.le_of_lt y.toNat_lt) (by decide)
-    simpa using h)
-
-open ReleaseWords in
-private def readNumber (e : Effects σ) : Step σ UInt64 := do
-  let selector ← e.codeByte
-  let value ← e.source selector
-  liftM (ValueNumber.numeric selector value)
-
-private theorem readNumber_eq : @readNumber σ = @ReleaseWords.readNumber σ := by
-  funext e
-  simp only [readNumber,ReleaseWords.readNumber,ValueNumber.numeric_eq]
-
-open ReleaseWords in
 def arithmetic (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   let high ← if op = 0x20 then do
-    let high ← e.codeByte
-    guard (high < 16)
+    let h ← e.codeByte
+    guard (h < 16)
     e.debit 1
-    pure high.toNat
+    pure h.toNat
   else pure 0
-  let x ← readNumber e
-  let y ← readNumber e
-  match op with
-  | 4 => e.write dst (word (sumWord x y))
-  | 5 => e.write dst (word (subWord x y).toNat)
-  | 6 => e.write dst (VM.boolValue (eqWord x y))
-  | 7 => e.write dst (VM.boolValue (signedLt x y))
-  | 0x20 =>
-    let product := mulWord x y
-    e.write high (word (product / 2^64))
-    e.write dst (word product)
-  | _ => failure
+  stage e op dst high
 
 theorem arithmetic_eq : @arithmetic σ = @ReleaseWords.arithmetic σ := by
   funext e op dst
-  simp only [arithmetic, ReleaseWords.arithmetic, readNumber_eq, eqWord_eq, sumWord_eq, mulWord_eq,
-    subWord_eq, signedLt_eq]
-  by_cases h4 : op = 4 <;> by_cases h5 : op = 5 <;> by_cases h6 : op = 6 <;>
-    by_cases h7 : op = 7 <;> by_cases h32 : op = 32 <;> simp_all
+  simp only [arithmetic,ReleaseWords.arithmetic,stage_eq,written]
+  split <;> rfl
 
 end RegScript.NanoBase.Opcode

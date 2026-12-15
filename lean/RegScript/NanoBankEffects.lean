@@ -100,7 +100,7 @@ specialize_service opVerifySchnorr from ReleaseMachine.verifySchnorr using opInp
 specialize_service opBytesOp from ReleaseMachine.bytesOp using opInput_eq, choose_eq, Opcode.byteOutput_eq, Registers.debit_eq
 specialize_service opHash256 from ReleaseMachine.hash256 using opInput_eq, choose_eq, Registers.debit_eq, hashCount_eq
 private theorem boundaryService : @Packing.boundary State = @ReleaseWords.boundary State := by rw [Packing.boundary_eq]
-specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, Opcode.truth_eq, equalService, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
+specialize_service opRunArm from ReleaseMachine.runArm using count_eq, pushService_eq, popService_eq, stackAt_eq, opInput_eq, opCurve_eq, opVerifySchnorr_eq, opHash256_eq, opBytesOp_eq, choose_eq, arithService, Opcode.truth_eq, equalService, ValueNumber.operand_eq, Registers.debit_eq, boundaryService, Packing.timelock_eq, fetchCode_eq, readCompactCode_eq
 specialize_service opPolicy from ReleaseMachine.policy using opSelectSite_eq, opRunArm_eq
 specialize_service opReadValue from ReleaseMachine.readValue using choose_eq
 specialize_service opSlice from ReleaseMachine.slice using choose_eq, Fields.slice_eq, Registers.debit_eq
