@@ -1,31 +1,35 @@
-# Stage 4h on the Recursive Stwo verifier
+# ForHAL Compression on the Recursive Stwo verifier
 
 The main declared-deque RegScript leaf produces **5,866 codec bytes**
-on this proof. [C and Python replay and matched timings](../../declared-deque-results.md)
+on this proof using ForHAL Compression. Julian Moik calls the format
+4H. P2MR uses the name ForHAL in honor of Hal Finney.
+[C and Python replay and matched timings](../../declared-deque-results.md)
 
 The earlier fixed-word tape release produces **6,054 codec bytes** on this
 proof. The comparisons below use the ScriptNum compiler at `e93dc658`
-with the same 4h format. [Release compiler and proofs](../routines/release.md)
+with the same ForHAL format. [Release compiler and proofs](../routines/release.md)
 
-With the same 4h encoder, the outlined RegScript routines with separate
+With the same ForHAL encoder, the outlined RegScript routines with separate
 operand-distance predictors occupy **6,112 bytes**. RegScript saves
 **9,210 bytes** against GSR with its function macros (15,322 bytes)
 and **10,428 bytes** against the
 inline GSR program eligible under Moik's proposed wrapper (16,540
-bytes). The change is in the compiler. Both the 4h encoder and the
+bytes). The change is in the compiler. Both the ForHAL encoder and the
 provisional RegScript work schedule are the same as for the scalar
 compiler's 11,732-byte stream.
 [Compiler comparison and proof replay](../routines/schedules.md)
 
-The P2MR transport draft selects 4h for compressed programs, with the selector byte outside the stream sizes below. [Transport and decoder](../../../p2mr-program-compression.md)
+The stream sizes below exclude the P2MR selector byte. The transport draft
+specifies both the tagged presentation and the bitstream grammar.
+[ForHAL wire format](../../../p2mr-program-compression.md)
 
-Julian Moik published the 4h wire specification, a Python decoder and
+Moik published the original 4H wire specification, a Python decoder and
 a 20-byte worked example. The local encoder reproduces the example
 bit-for-bit. The measurements below use our encoder and check each
 stream with both the local decoder and Julian's published decoder.
 Julian's measured encoder and native C decoder are described in the
 gist. Its attachments contain the specification and Python decoder.
-[Pinned 4h specification and worked example][spec] · [Published Python decoder][decoder]
+[Original 4H specification and worked example][spec] · [Published Python decoder][decoder]
 
 ## Measured streams
 
@@ -40,14 +44,14 @@ gist. Its attachments contain the specification and Python decoder.
 | RISC Zero, inline GSR | 3,361,215 | 45,818 | 44,952 |
 | RISC Zero, GSR function macros | 160,600 | 39,278 | 39,207 |
 
-Sizes include the entire 4h stream. The original ladder lists the
+Sizes include the entire ForHAL stream. The original ladder lists the
 earlier RegScript item at 36,359 bytes including its one-byte P2MR
 selector, giving 36,358 codec bytes. Different encoders can produce
 different valid streams for the same program. All eight local results
 match the original decoder byte-for-byte on decompression.
 [Seven baseline streams](sizes.json) · [Outlined program and stream hashes](../routines/schedules.md) · [Original ladder report](https://gist.github.com/jmoik/d78389f7c438f6136023f9db0ea765f5/216e2bc62af693e74e053cca2cd33b13a3214a5d)
 
-Depth-zero study transactions under a common P2MR transport for 4h
+Depth-zero study transactions under a common P2MR transport for ForHAL
 carry the same one-byte outer selector and the original 224,896 bytes
 of proof and hints. RegScript saves another 163 WU by serializing
 the proof as one stream.
@@ -62,18 +66,18 @@ We checked the decoded TapLeaf commitments and replayed the original
 proof through the native evaluators. RegScript used 700,488 of its
 924,736 available work units and made 9,491 verifier SHA-256 calls.
 Moik reports 0.12 ms to decode Stwo with his C implementation on an
-Apple M4 Pro. Full native 4h spend latency remains unmeasured in this
+Apple M4 Pro. Full native ForHAL spend latency remains unmeasured in this
 comparison.
 [Transaction construction and proof framing](../routines/README.md) · [Published decode timing][spec]
 
 ## What changed the compressed size
 
 Each row compiles the same lifted verifier and compresses the entire
-result with the default 4h encoder. Result sharing reuses a previously
+result with the default ForHAL encoder. Result sharing reuses a previously
 computed value within the straight-line prefix or within one query
 iteration. Proof reads and verification checks retain their order.
 
-| RegScript compiler variant | Decoded bytes | 4h bytes |
+| RegScript compiler variant | Decoded bytes | ForHAL bytes |
 | --- | ---: | ---: |
 | Previous routine compiler | 172,305 | 16,408 |
 | Share identical additions | 171,445 | 15,657 |
@@ -93,7 +97,7 @@ The previous compiler passed the four-byte modulus `P = 2³¹ − 1` as
 a literal 6,849 times. As a separate control, using register 14 for all
 of those literals took the previous program down to **131,238 decoded
 bytes** and **16,204 compressed bytes**. Removing 41,067 decoded bytes
-saved only 204 compressed bytes because 4h already encodes repeated
+saved only 204 compressed bytes because ForHAL already encodes repeated
 literal sequences cheaply.
 [Result sharing and arithmetic lowering](../routines/compiler.py)
 
@@ -108,7 +112,7 @@ of the three recent slots. Only new distances consume a distance symbol.
 Matches can be 3 through 65,538 bytes and can overlap their source.
 Decoding ends at the declared output length, followed by zero padding
 to the byte boundary and end of input.
-[Wire implementation](wire.py) · [Wire tests](test_wire.py) · [Specification][spec]
+[P2MR wire specification](../../../p2mr-program-compression.md) · [Wire implementation](wire.py) · [Wire tests](test_wire.py)
 
 The earlier reconstruction assumed a four-byte length, an end symbol,
 a 258-byte match cap and different Huffman alphabets. It encoded the
@@ -131,13 +135,13 @@ half the default depths and 122 bytes at twice the default depths. The
 
 Moik's proposed wrapper requires the decoded Tapleaf 0xc2 script to
 contain no macro declarations. For Stwo, the eligible GSR input is
-the **1,054,095-byte inline script**. Its published 4h stream is
+the **1,054,095-byte inline script**. Its published 4H stream is
 **16,877 bytes** and its projected Taproot spend weighs **242,357 WU**.
 The 139,129-byte input retains 128 function-macro declarations. Its
 published **15,374-byte** stream is a valid compression control. The
 same distinction applies to RISC Zero. RegScript's routines belong to
-a separate experimental leaf. Applying 4h to it assumes the P2MR
-transport can carry 4h for that leaf.
+a separate experimental leaf. Applying ForHAL to it assumes the P2MR
+transport can carry ForHAL for that leaf.
 [Proposed wrapper and published sizes][spec] · [RegScript routine leaf](../routines/README.md)
 
 The wrapper charges `WRITE(N)` and 300 varops per decoded instruction
@@ -155,7 +159,8 @@ published 242,357 WU. RegScript's work schedule uses different units.
 
 Use Python 3 and a C++17 compiler. From the repository root, measure
 any set of decoded binary programs with the commands below. The driver
-builds its offline parser in a temporary directory.
+builds its offline parser in a temporary directory and checks each result
+with the decoder in this repository.
 
 ```sh
 python3 -B -m unittest studies.stark.ladder.test_wire studies.stark.ladder.test_parse
