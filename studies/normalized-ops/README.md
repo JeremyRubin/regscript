@@ -177,20 +177,20 @@ need calibration. A fuller CPU model also needs bounds for bytes moved by
 cursor resets, and decoding or traversing skipped code for signature-site
 numbering. Physical weight and the separate EC charge still apply.
 
-## An optional transaction compute ceiling
+## Per-input contributions to a transaction compute ceiling
 
-One candidate block rule lets a spender declare an **absolute** ceiling
-on pooled transaction work. Omission selects a default. The same field can
-request more compute or release part of the default. For the provisional
-one-unit-per-WU scale, let `W_i` be the physically serialized witness
-bytes for input `i`, including its item count, length prefixes and annex.
+Each input contributes to one transaction compute budget. A RegScript
+spender can declare its input's **absolute** contribution above or below
+the default. For the provisional one-unit-per-WU scale, let `W_i` be the
+physically serialized witness bytes for input `i`, including its item
+count, length prefixes and annex.
 Use zero for an input with no serialized witness field.
 Include each input's witness exactly once and use its transmitted size
 under compression.
 
 ```text
-default = 164 × number_of_inputs + sum(W_i over all inputs)
-limit   = declared_limit if present, otherwise default
+contribution_i = declared_i if present, otherwise 164 + W_i
+limit          = sum(contribution_i over all inputs)
 
 metered work of all participating inputs in the transaction ≤ limit
 sum(limit once per transaction with a participating input) ≤ 4,000,000
@@ -203,6 +203,29 @@ leaf that takes an early `SUCCESS`. Debit work before performing it.
 Physical weight, compression limits and EC checks still apply.
 [Weight accounting](../../register-script.md#why-these-work-prices)
 
+**Proposed witness form.** Give the RegScript leaf one or two execution
+arguments. For a direct spend the two forms are
+
+```text
+[stream,               program, control]
+[stream, contribution, program, control]
+```
+
+The extra item contains exactly one minimally encoded CompactSize. The
+argument count identifies the field. A contribution of 2,000 serializes
+as `03 fd d0 07`, including the item's length. The default costs zero
+extra bytes. Each input may declare independently. The VM receives the
+stream as before. The same argument order applies after program transport
+has identified the leaf. Re-encoding a sibling that uses its default
+can still change the pooled limit.
+
+The current draft accepts exactly one execution argument. Adopting the
+second form with a signer-authorized contribution requires the spending
+input's RegScript signature message to commit to the declaration's presence
+and value. Its current digest does not cover ordinary witness arguments.
+[Witness framing](../../register-script.md#entry-and-exit)
+· [Signature message](../../register-script.md#transaction-signatures)
+
 **Upgrade invariant.** For the same serialized transaction already using
 the pool, old and upgraded validators must derive the same limit. All
 inputs supply their physical bytes from day one, including inputs whose
@@ -212,10 +235,14 @@ using 1,100 against a 1,000-unit allowance could become valid merely
 because an upgrade recognized a sibling and credited 500 more units.
 Existing checks continue to apply. A transaction first entering the pool
 after an upgrade adds its reservation to the block then.
-The eventual wire format must identify a single declaration independently
-of which input types or opcodes the validator recognizes. Choosing the
-first recognized metered input as its carrier could select a different
-declaration after an upgrade. Opcode assignments still need compatible
+The pool's initial rules must fix which witness formats carry a declaration
+and how to read it before opcode execution. For example, v1 could recognize
+only the specified RegScript format and always use the physical default
+for every other input. Future types can consume that pool. Reading an
+override later from previously opaque witness data could change the ceiling
+of a mixed transaction under the old rules. If future leaf versions need
+to declare into this pool, their shared outer framing must be recognizable
+from the outset. Opcode assignments still need compatible
 encodings; the current leaf rejects `SUCCESS` markers in routine definitions.
 [RegScript upgrade rules](../../register-script.md#scan-for-success)
 
@@ -226,7 +253,8 @@ With 5,000 compute units and enough physical weight left in a block, a
 wallet declaring 4,791 can fit a spend the default would exclude. This
 is a packing benefit. Its value to fee-paying users depends on how often
 compute constrains block construction. The figures use the experimental
-normalized tariff. The wire encoding and final prices remain open.
+normalized tariff. The witness form is a study proposal and final prices
+remain open.
 [FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 · [Normalized reservations](corpus.json)
 
