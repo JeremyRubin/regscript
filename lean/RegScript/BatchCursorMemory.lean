@@ -21,7 +21,16 @@ def word (a b c d : UInt8) : UInt32 :=
 private theorem word_digits (v : UInt32) : word (digit v 0) (digit v 1) (digit v 2) (digit v 3) = v := by
   change v.toUInt8.toUInt32 ||| ((v >>> 8).toUInt8.toUInt32 <<< 8) |||
     ((v >>> 16).toUInt8.toUInt32 <<< 16) ||| ((v >>> 24).toUInt8.toUInt32 <<< 24) = v
-  bv_decide
+  apply UInt32.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i bound
+  let low (x : BitVec 32) := (x.setWidth 8).setWidth 32
+  let x := v.toBitVec
+  change ((low x ||| (low (x >>> (8 : Nat)) <<< (8 : Nat)) |||
+    (low (x >>> (16 : Nat)) <<< (16 : Nat)) ||| (low (x >>> (24 : Nat)) <<< (24 : Nat))).getLsbD i) = x.getLsbD i
+  simp only [low,BitVec.getLsbD_or,BitVec.getLsbD_setWidth,BitVec.getLsbD_shiftLeft,BitVec.getLsbD_ushiftRight]
+  by_cases a : i < 8 <;> by_cases b : i < 16 <;> by_cases c : i < 24 <;>
+    simp (disch := omega) [bound,a,b,c] <;> grind
 
 def get (o : Order) (m : Memory) (p : Pointer) (slot : Nat) : UInt32 :=
   let byte i := m (p.add (4*slot+offset o i))
