@@ -7,14 +7,15 @@ open Std.Tactic.BVDecide
 /-- Bits 0..31 carry entry cost, 32..63 initial fuel, 64..95 final
 fuel modulo 2^32, and bit 96 indicates additional nonzero fuel bits.
 Publish spent in the original entry-cost pins. -/
-private def expr : BVExpr 32 :=
-  let input : BVExpr 128 := .var 0
+def calculate (input : BVExpr 128) : BVExpr 32 :=
   let x : BVExpr 33 := .append (.const (0#1)) (.extract 32 32 input) rfl
   let y : BVExpr 33 := .append (.const (0#1)) (.extract 64 32 input) rfl
   let diff := BVExpr.bin x .add (.bin (.un .not y) .add (.const 1))
   let under := BVExpr.bin (.extract 32 1 diff) .or (.extract 96 1 input)
   let mask : BVExpr 32 := .replicate 32 (.un .not under) rfl
   .bin (.extract 0 32 input) .add (.bin (.extract 0 32 diff) .and mask)
+
+private def expr := calculate (.var 0)
 
 private def p := Circuit.wordProgram expr
 private abbrev size := 128+p.size
@@ -26,7 +27,7 @@ private def wire (atom : BVBit) : Source 128 :=
 
 def body : Body size := p.call caller scratch out wire
 
-private def encode (spent budget finalFuel : UInt32) (overflow : Bool) : BitVec 128 :=
+def encode (spent budget finalFuel : UInt32) (overflow : Bool) : BitVec 128 :=
   (BitVec.ofNat 32 overflow.toNat) ++ (finalFuel.toBitVec ++ (budget.toBitVec ++ spent.toBitVec))
 
 private def frame (bits : BitVec 128) : Frame size := fun i => bits.getLsbD i.val
@@ -34,11 +35,16 @@ private def frame (bits : BitVec 128) : Frame size := fun i => bits.getLsbD i.va
 private def result (f : Frame size) : UInt32 :=
   ⟨(BitVec.ofBoolListLE (List.ofFn fun i => out.get f i)).cast (by simp)⟩
 
+theorem calculate_eq (v : BVExpr 128) (a : BVExpr.Assignment) (spent budget finalFuel : UInt32) (over : Bool)
+    (input : v.eval a = encode spent budget finalFuel over) :
+    (calculate v).eval a = (if over || budget < finalFuel then spent else spent+(budget-finalFuel)).toBitVec := by
+  cases over <;> simp only [calculate,BVExpr.eval_bin,BVExpr.eval_extract,BVExpr.eval_append,BVExpr.eval_un,
+    BVExpr.eval_const,BVExpr.eval_replicate,input,BVUnOp.eval,BVBinOp.eval,encode,Bool.toNat] <;> bv_decide
+
 private theorem packed (spent budget finalFuel : UInt32) (over : Bool) :
     expr.eval (.leaf ⟨encode spent budget finalFuel over⟩) =
       (if over || budget < finalFuel then spent else spent+(budget-finalFuel)).toBitVec := by
-  cases over <;> simp only [expr, BVExpr.eval, BVUnOp.eval, BVBinOp.eval, BVExpr.Assignment.get,
-    Lean.RArray.get, encode, Bool.toNat] <;> bv_decide
+  exact calculate_eq _ _ _ _ _ _ rfl
 
 private theorem run_eq (a b c : UInt32) (over : Bool) :
     (run body (frame (encode a b c over))).map result =
@@ -71,17 +77,9 @@ def spent (entry fuel : UInt32) (left : Nat) : UInt32 :=
   let bits := encode entry fuel left.toUInt32 (decide (2^32 ≤ left))
   ((runVector body (Vector.ofFn (frame bits))).map (fun v => result (readVector v))).getD 0
 
-theorem spent_eq (entry fuel : UInt32) (left : Nat) :
-    spent entry fuel left = entry + (fuel.toNat-left).toUInt32 := by
-  have h := run_eq entry fuel left.toUInt32 (decide (2^32 ≤ left))
-  let f := frame (encode entry fuel left.toUInt32 (decide (2^32 ≤ left)))
-  change (run body f).map result = _ at h
-  rw [← show readVector (Vector.ofFn f) = f by funext i; simp [readVector], ← runVector_eq] at h
-  have obs := congrArg (fun x => x.getD 0) h
-  have use : spent entry fuel left = (if decide (2^32 ≤ left) || fuel < left.toUInt32
-      then entry else entry+(fuel-left.toUInt32)) := by
-    simpa only [spent, f, Option.map_map, Function.comp_def, Option.getD_some] using obs
-  rw [use]
+theorem amount_eq (entry fuel : UInt32) (left : Nat) :
+    (if decide (2^32 ≤ left) || fuel < left.toUInt32 then entry else entry+(fuel-left.toUInt32)) =
+      entry + (fuel.toNat-left).toUInt32 := by
   by_cases fits : left < 2^32
   · have same : left.toUInt32.toNat = left := UInt32.toNat_ofNat_of_lt' fits
     by_cases funded : left ≤ fuel.toNat
@@ -95,5 +93,17 @@ theorem spent_eq (entry fuel : UInt32) (left : Nat) :
       simp [Nat.not_le_of_gt fits, hf, Nat.sub_eq_zero_of_le (by omega : fuel.toNat ≤ left)]
   · have := fuel.toNat_lt
     simp [Nat.le_of_not_gt fits, Nat.sub_eq_zero_of_le (by omega : fuel.toNat ≤ left)]
+
+theorem spent_eq (entry fuel : UInt32) (left : Nat) :
+    spent entry fuel left = entry + (fuel.toNat-left).toUInt32 := by
+  have h := run_eq entry fuel left.toUInt32 (decide (2^32 ≤ left))
+  let f := frame (encode entry fuel left.toUInt32 (decide (2^32 ≤ left)))
+  change (run body f).map result = _ at h
+  rw [← show readVector (Vector.ofFn f) = f by funext i; simp [readVector], ← runVector_eq] at h
+  have obs := congrArg (fun x => x.getD 0) h
+  have use : spent entry fuel left = (if decide (2^32 ≤ left) || fuel < left.toUInt32
+      then entry else entry+(fuel-left.toUInt32)) := by
+    simpa only [spent, f, Option.map_map, Function.comp_def, Option.getD_some] using obs
+  exact use.trans (amount_eq entry fuel left)
 
 end RegScript.NanoBase.ReceiptProgram
