@@ -1,5 +1,7 @@
 import RegScript.NanoProgramTokens
 import RegScript.NanoProduct
+import RegScript.NanoRecordLayout
+import RegScript.NanoRecordPorts
 
 namespace RegScript.NanoBase.ProgramFrame
 open ReleaseControl ProgramTokens Compile
@@ -8,8 +10,8 @@ open ReleaseControl ProgramTokens Compile
 extents. The control pass can follow these pins without interpreting
 an ordinary operand, routine id, bank distance or BATCH argument. -/
 
-private def bits (n : Nat) := n.log2+3
-private abbrev rowWidth (n : Nat) := 4*bits n
+private abbrev bits := RecordPorts.bits
+private abbrev rowWidth := RecordPorts.row
 private abbrev rows (n : Nat) := (n+1)*((n+1)*((RoutineDepth.repeatLimit+1)*rowWidth n))
 abbrev size (n : Nat) := rows n + 2
 
@@ -72,7 +74,7 @@ private def selectField (n start len loops : Nat) (r : Fin 4) (cap : Nat) (k : N
 
 private theorem limit (n : Nat) : n<2^(bits n) ∧ 4<2^(bits n) := by
   have h := @Nat.lt_log2_self n
-  unfold bits
+  unfold bits RecordPorts.bits
   rw [show n.log2+3=(n.log2+1)+2 by omega,Nat.pow_add]
   have two : 2≤2^(n.log2+1) := Nat.pow_le_pow_right (by decide : 0<2) (by omega : 1≤n.log2+1)
   omega
@@ -377,14 +379,18 @@ private theorem rebuilt (rd : Reader) (safe : Safe rd) (mode : Bool) (n fuel pc 
 
 def inputFrame (n : Nat) (rd : Reader) (mode : Bool) := state n rd mode false
 
-def read (n : Nat) (rd : Reader) (mode : Bool) : Parsed :=
-  match run (body n) (inputFrame n rd mode) with
+def result (n : Nat) (rd : Reader) (mode : Bool) : Option (Frame (size n)) → Parsed
+
   | none => .invalid
   | some f => if f (stopPin n) then .success else ProgramTokens.range (restore n rd f) mode n 0 n ⟨0,0⟩ []
+
+def read (n : Nat) (rd : Reader) (mode : Bool) : Parsed :=
+  result n rd mode (run (body n) (inputFrame n rd mode))
 
 theorem read_eq (n : Nat) (rd : Reader) (mode : Bool) (safe : Safe rd) :
     read n rd mode = ProgramTokens.range rd mode n 0 n ⟨0,0⟩ [] := by
   rw [read,inputFrame,body_eq _ _ _ safe]
+  unfold result
   have tree := rebuilt rd safe mode n n 0 n ⟨0,0⟩ [] (by omega) (Nat.zero_le _)
   cases h : ProgramTokens.range rd mode n 0 n ⟨0,0⟩ [] with
   | invalid | success => simp [observed,effect,state,stopPin,status]
@@ -464,5 +470,59 @@ private def fixture : Directory := ⟨⟨0,none⟩,[],0,[[]],[]⟩
 #guard match scan fixture false [0xb0,0x3f,1] with | .invalid => true | _ => false
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) false)).any (fun f => f (stopPin 1))
 #guard (run (body 1) (inputFrame 1 (fun _ _ _ => .marker) true)).isNone
+
+
+structure Coord (n : Nat) where
+  pc : Fin (n+1)
+  len : Fin (n+1)
+  loops : Fin (RoutineDepth.repeatLimit+1)
+  deriving DecidableEq
+
+def entry (c : Coord n) : Layout (RecordPorts.row n) (size n) :=
+  (((Product.left (rows n) 2).inside (Layout.row c.pc _)).inside (Layout.row c.len _)).inside (Layout.row c.loops _)
+
+def replace (rd : Reader) (c : Coord n) (t : Token) : Reader := fun p l d =>
+  if p=c.pc.val ∧ l=c.len.val ∧ d=c.loops.val then t else rd p l d
+
+private theorem encode_field (n : Nat) (t : Token) : RecordPorts.encode n (LocalRecord.geometry t) =
+    (pack fun r i => (field t r).testBit i.val : Frame (rowWidth n)) := by
+  cases t <;> rfl
+
+theorem entry_write (n : Nat) (rd : Reader) (mode : Bool) (c : Coord n) (t : Token) :
+    (entry c).put (inputFrame n rd mode) (RecordPorts.encode n (LocalRecord.geometry t)) =
+      inputFrame n (replace rd c t) mode := by
+  simp only [entry,inputFrame,state,values,encode_field,Layout.inside_put,Layout.inside_get,Product.left_get,
+    Layout.row_get,Layout.row_put,Product.left_put]
+  congr 1
+  apply congrArg pack
+  funext p
+  by_cases hp : p=c.pc
+  · subst p
+    simp only [if_true]
+    apply congrArg pack
+    funext l
+    by_cases hl : l=c.len
+    · subst l
+      simp only [if_true]
+      apply congrArg pack
+      funext d
+      by_cases hd : d=c.loops
+      · subst d; simp [replace]
+      · simp [replace,hd,Fin.val_ne_of_ne hd]
+    · simp [replace,hl,Fin.val_ne_of_ne hl]
+  · simp [replace,hp,Fin.val_ne_of_ne hp]
+
+theorem input_ext (n : Nat) (rd rd' : Reader) (mode : Bool)
+    (eqn : ∀ c : Coord n, rd c.pc c.len c.loops = rd' c.pc c.len c.loops) :
+    inputFrame n rd mode = inputFrame n rd' mode := by
+  unfold inputFrame state values
+  congr 1
+  apply congrArg pack
+  funext p
+  apply congrArg pack
+  funext l
+  apply congrArg pack
+  funext d
+  rw [eqn ⟨p,l,d⟩]
 
 end RegScript.NanoBase.ProgramFrame
