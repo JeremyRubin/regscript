@@ -5,6 +5,7 @@ import RegScript.NanoTapeWalk
 import RegScript.NanoWalkArithmetic
 import RegScript.NanoWalkBatch
 import RegScript.NanoWalkMeter
+import RegScript.NanoWalkOrdinary
 
 namespace RegScript.NanoBase.PresentedWalk
 open OperandFrame
@@ -14,7 +15,8 @@ meter scratch, and the shared VM store. Other opcode bodies share the
 extension without displacing any caller-visible register. -/
 private abbrev controlSize := 162+8*RoutineDepth.repeatLimit
 private abbrev scalar := ExecMeter.Width+ConditionFrame.scratchWidth
-private abbrev charges := scalar+WalkBatch.width
+private abbrev controls := scalar+WalkBatch.width
+private abbrev charges := controls+WalkOrdinary.width
 private abbrev rest (bs cs extra : Nat) := charges+(MeteredCall.Size bs cs false+extra)
 abbrev size (s : PresentedFrame.Shape) (bs cs extra : Nat) := PresentedScan.size s+(controlSize+rest bs cs extra)
 
@@ -23,8 +25,10 @@ private def more (s : PresentedFrame.Shape) (bs cs extra : Nat) := Product.right
 private def ctrl (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.left controlSize _)
 private def heap (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.right controlSize _)
 private def billing (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left charges _)
-private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.left scalar WalkBatch.width)
-private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right scalar WalkBatch.width)
+private def controlWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.left controls WalkOrdinary.width)
+private def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right controls WalkOrdinary.width)
+private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left scalar WalkBatch.width)
+private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right scalar WalkBatch.width)
 private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
 private def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
 private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right charges _)
@@ -111,7 +115,9 @@ def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) 
   WalkMeter.body (counters s bs cs extra) (meter s bs cs extra) ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
-  let handlers := {a with ordinary := WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short a.ordinary}
+  let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
+  let next := WalkOrdinary.dispatch rows short a.ordinary
+  let handlers := {a with ordinary := WalkArithmetic.dispatch (scanned s bs cs extra) (wire s) (arithmetic s bs cs extra) short next}
   let batch : WalkBatch.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,
     store s bs cs extra,batchWork s bs cs extra⟩
   (⟨handlers,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
