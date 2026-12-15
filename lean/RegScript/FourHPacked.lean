@@ -164,4 +164,25 @@ theorem packWidths_represents {widths : Array Nat} {limit : Nat} {rows : Code}
 theorem packWidths_reject {widths : Array Nat} {limit : Nat} (bad : byWidth widths limit = none) :
     packWidths widths limit = none := by simp [packWidths, histogram_byWidth, bad]
 
+theorem byWidth_shape {widths : Array Nat} {limit : Nat} {rows : Code}
+    (ok : byWidth widths limit = some rows) : rows.size = limit+1 ∧ rowCounts rows 0 = 0 := by
+  let init : Code := Array.replicate (limit+1) #[]
+  have h := group_limits widths limit 0 widths.size init rows (by simp [init]) ok
+  refine ⟨by simpa [init] using h.1, ?_⟩
+  suffices keep : ∀ n s (r : Code), groupRows widths limit r s n = some rows →
+      rowCounts rows 0 = rowCounts r 0 by
+    simpa [init, rowCounts] using keep widths.size 0 init ok
+  intro n
+  induction n with
+  | zero => intro s r eq; simpa [groupRows] using congrArg (Option.map (rowCounts · 0)) eq.symm
+  | succ n ih =>
+    intro s r eq
+    by_cases bound : widths[s]! ≤ limit
+    · by_cases zero : widths[s]! = 0
+      · apply ih (s+1) r
+        simpa [groupRows, zero, guard] using eq
+      · have next := ih (s+1) (r.modify widths[s]! (·.push s)) (by simpa [groupRows, bound, zero, guard] using eq)
+        simpa [rowCounts, Array.getElem?_modify, zero] using next
+    · simp [groupRows, bound, guard, failure] at eq
+
 end RegScript.FourHNative
