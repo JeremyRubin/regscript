@@ -64,6 +64,40 @@ theorem put_lane (file : File) (dst : Register) (v : Bytes) (lane : Bytes → Bo
   by_cases same : r.val = dst.val <;>
     simp [cell, dst.isLt, plane, same, show ¬4+r.val < 4 by omega, show 4+r.val < 19 by omega] <;> rfl
 
+/-- Once instruction operands have been decoded, a register transfer has
+two fixed pins. The scalar program below keeps all fifteen live values in
+one frame across transfers, including chains with aliased endpoints. -/
+inductive Transfer where
+  | write (dst : Register) (value : Bytes)
+  | move (dst src : Register)
+
+def transfer (f : File) : Transfer → File
+  | .write dst v => put f dst v
+  | .move dst src => put f dst (read f src)
+
+def compileTransfers (lane : Bytes → Bool) : List Transfer → Body 15
+  | [] => .skip
+  | .write dst v :: rest => .seq (.literal dst (lane v)) (compileTransfers lane rest)
+  | .move dst src :: rest => .seq (copyBit dst src) (compileTransfers lane rest)
+
+theorem transfers_eq (ops : List Transfer) (f : File) (lane : Bytes → Bool) :
+    run (compileTransfers lane ops) (fun r => lane (f r)) =
+      some (fun r => lane ((ops.foldl transfer f) r)) := by
+  induction ops generalizing f with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | write dst v =>
+      have next : (fun i : Register => if i = dst then lane v else lane (f i)) =
+          fun i => lane (put f dst v i) := by
+        funext i; by_cases same : i = dst <;> simp [put_eq, same, Fin.val_inj]
+      simp only [compileTransfers, run, Option.bind_some, List.foldl_cons, transfer, next, ih]
+    | move dst src =>
+      have next : (fun i : Register => if i = dst then lane (f src) else lane (f i)) =
+          fun i => lane (put f dst (read f src) i) := by
+        funext i; by_cases same : i = dst <;> simp [put_eq, read_eq, same, Fin.val_inj]
+      simp only [compileTransfers, run, copyBit_eq, Option.bind_some, List.foldl_cons, transfer, next, ih]
+
 def readState (s : State) (r : Register) := read s.registers r
 theorem readState_eq (s : State) (r : Register) : readState s r = s.registers r := read_eq _ _
 
