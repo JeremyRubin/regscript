@@ -94,6 +94,11 @@ private theorem partition (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8
     obtain ⟨wf,hf,rfl⟩ := ok
     exact Wire.frame_partitions h bs wf hf
 
+theorem special_suffix (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (rest : Bytes)
+    (read : Scanner.frame d mode loops h tail = some (.special a rest)) : rest <:+ tail :=
+  partition d mode loops h tail (.special a rest) ((congrFun (congrFun (congrFun (congrFun (congrFun
+    CompiledScan.read_eq d) mode) loops) h) tail).trans read)
+
 def Token.fits (len : Nat) : Token → Prop
   | .invalid | .marker => True
   | .atom w _ => 0<w ∧ w≤len
