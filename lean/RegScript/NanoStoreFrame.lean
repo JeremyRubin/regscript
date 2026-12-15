@@ -35,14 +35,32 @@ def bank (b : Fin banks) (cells : Nat) : BankRegion (size banks cells) cells whe
   capacity := (segment (header b cells) 76 (show 76+64 ≤ Width by decide)).pin
   slots i := row (slotRow b i)
 
+/-- Descriptor lanes in an execution bank header, including its live
+count and the full zero-extended capacity used by operand routing. -/
+def bankConfig (b : Fin banks) (cells : Nat) : Layout 140 (size banks cells) :=
+  segment (header b cells) 0 (by decide)
+
 def store (banks cells : Nat) : MachineStore (size banks cells) banks cells :=
   ⟨fun i => row (reg i),fun b => bank b cells⟩
 
-def instructionByte (banks cells : Nat) (slot : Fin 16) : Fin 8 → Fin (size banks cells) :=
-  (segment (metadata banks cells) (8*slot.val) (show 8*slot.val+8 ≤ Width by have := slot.isLt; change _≤4171; omega)).pin
+def instructionLayout (banks cells : Nat) (slot : Fin 16) : Layout 8 (size banks cells) :=
+  segment (metadata banks cells) (8*slot.val) (show 8*slot.val+8 ≤ Width by have := slot.isLt; change _≤4171; omega)
+
+def argumentLayout (banks cells : Nat) : Layout 40 (size banks cells) :=
+  segment (metadata banks cells) 0 (by decide)
+
+theorem argumentPin (banks cells : Nat) (r : Fin 5) (j : Fin 8) :
+    (argumentLayout banks cells).pin (Compile.wire r j) =
+      (instructionLayout banks cells (r.castLE (by decide))).pin j := by
+  apply Fin.ext
+  change _+0+(r.val*8+j.val)=_+8*r.val+j.val
+  simp [Nat.mul_comm 8,Nat.add_assoc]
+
+def instructionByte (banks cells : Nat) (slot : Fin 16) := (instructionLayout banks cells slot).pin
 
 def ordinalPresent (banks cells : Nat) := (row (metadata banks cells)).pin ⟨128,by decide⟩
-def ordinal (banks cells : Nat) := (segment (metadata banks cells) 129 (show 129+64 ≤ Width by decide)).pin
+def ordinalLayout (banks cells : Nat) := segment (metadata banks cells) 129 (show 129+64 ≤ Width by decide)
+def ordinal (banks cells : Nat) := (ordinalLayout banks cells).pin
 
 def counters (banks cells : Nat) : Layout 128 (size banks cells) :=
   segment (metadata banks cells) 193 (by decide)
@@ -212,7 +230,7 @@ theorem instruction_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (
   apply number_of _ _ _ (ops i).toNat_lt
   intro j
   have small : 8*i.val+j.val < 128 := by have := i.isLt; have := j.isLt; omega
-  rw [instructionByte,span_eq]
+  rw [instructionByte,instructionLayout,span_eq]
   rw [contents_meta,instruction,dif_pos small]
   have u : (⟨(8*i.val+j.val)/8,by omega⟩ : Fin 16)=i := by apply Fin.ext; change (8*i.val+j.val)/8=i.val; have := j.isLt; omega
   rw [u,show (8*i.val+j.val)%8=j.val by have := j.isLt; omega]
@@ -231,7 +249,7 @@ theorem ordinal_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (ord 
     simp only [Option.isSome_some,if_true,Option.some.injEq]
     apply number_of _ _ _ (fits o rfl)
     intro i
-    rw [ordinal,span_eq]
+    rw [ordinal,ordinalLayout,span_eq]
     rw [contents_meta]; simp [instruction,show ¬129+i.val<128 by omega,show 129+i.val≠128 by omega,show 129+i.val < 193 by have := i.isLt; omega]
 
 theorem counters_eq (banks cells : Nat) (st : State) (ops : Fin 16→UInt8) (ord : Option Nat) :
@@ -254,6 +272,33 @@ private theorem segments_before (r q : Fin (rows banks cells)) (different : r �
   simp only [Nat.add_mul,Nat.one_mul] at sep
   have := i.isLt
   simp [segment,Layout.slice]; omega
+
+theorem configs_before (i j : Fin banks) (cells : Nat) (different : i≠j) :
+    before (bankConfig i cells) (bankConfig j cells) := by
+  refine segments_before (header i cells) (header j cells) ?_ 0 0 (by decide) (by decide)
+  intro eq
+  have h := congrArg Fin.val eq
+  change 16+i.val*(1+cells)+0 = 16+j.val*(1+cells)+0 at h
+  have same : i.val*(1+cells) = j.val*(1+cells) := by omega
+  exact different (Fin.ext (Nat.eq_of_mul_eq_mul_right (by omega) same))
+
+theorem config_register (i : Fin 15) (b : Fin banks) (cells : Nat) :
+    before ((store banks cells).register i) (bankConfig b cells) := by
+  refine segments_before (reg i) (header b cells) ?_ 0 0 (by decide) (by decide)
+  intro eq; have h := congrArg Fin.val eq; have := i.isLt
+  change i.val=16+b.val*(1+cells)+0 at h; omega
+
+theorem config_slot (id b : Fin banks) (j : Fin cells) :
+    before (((store banks cells).bank id).slots j) (bankConfig b cells) := by
+  refine segments_before (slotRow id j) (header b cells) ?_ 0 0 (by decide) (by decide)
+  intro eq
+  have h := congrArg Fin.val eq
+  change 16+id.val*(1+cells)+(j.val+1) = 16+b.val*(1+cells)+0 at h
+  have q : id.val*(1+cells)+(j.val+1) = b.val*(1+cells) := by omega
+  have m := congrArg (· % (1+cells)) q
+  have := j.isLt
+  rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt (by omega),Nat.mul_mod_left] at m
+  omega
 
 /-- Updating counters cannot change the source registers, bank directory,
 occupancy or payloads used to interpret the next instruction. -/
@@ -288,7 +333,7 @@ theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
 
 theorem counter_instruction (bs cs : Nat) (i : Fin 16) (j : Fin 8) :
     (counterResult bs cs).localPin (instructionByte bs cs i j) = none := by
-  have := i.isLt; have := j.isLt; simp [counterResult,instructionByte,segment,Layout.slice]; omega
+  have := i.isLt; have := j.isLt; simp [counterResult,instructionByte,instructionLayout,segment,Layout.slice]; omega
 
 theorem registers_before (banks cells : Nat) (i j : Fin 15) (diff : i≠j) :
     before ((store banks cells).register i) ((store banks cells).register j) :=
