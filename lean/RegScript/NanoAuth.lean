@@ -4,6 +4,7 @@ import RegScript.NanoAllSighash
 import RegScript.NanoHash
 import RegScript.NanoHeaderFacts
 import RegScript.NanoTx
+import RegScript.NanoCandidateInput
 import RegScript.NanoFourH
 import RegScript.ReleasePresented
 
@@ -62,24 +63,24 @@ private def packedCommitment (program path script : Bytes) : Bool :=
   funext program path script
   rw [rawCommitment_eq, packedCommitment, sha256_eq, varBytes_eq, merkleRoot_eq, script_eq, CompiledMerkle.committed]
 
-def selectProgram (item path script : Bytes) (physical : Nat) : Option Candidate.Selected := do
-  guard (item.length ≤ physical ∧ physical ≤ Compute.blockLimit)
-  Candidate.evaluate item path script (decode ⟨item.toArray⟩ physical)
+def selectProgram (item path script : Bytes) (physical : Nat) : Option Candidate.Selected :=
+  CandidateFrame.evaluate item path script physical
 
 private theorem selectProgram_eq (item path script : Bytes) (physical : Nat) :
     selectProgram item path script physical =
       (resolveWith FourHWire.decode (fun p => CompiledMerkle.committed p path script) item physical).map
         (fun p => ⟨p,Candidate.tapLeaf p⟩) := by
-  unfold selectProgram resolveWith
-  rw [decode_eq]
+  rw [selectProgram,CandidateFrame.evaluate_eq]
+  unfold resolveWith
+  change (if item.length ≤ physical ∧ physical ≤ Compute.blockLimit then _ else none) = _
   by_cases bounds : item.length ≤ physical ∧ physical ≤ Compute.blockLimit
-  · simp only [bounds, guard, bind_pure_comp, Candidate.evaluate_eq, Candidate.spec]
+  · simp only [bounds,guard,bind_pure_comp,Candidate.spec]
     cases CompiledMerkle.committed item path script <;> simp
     cases decoded : FourHWire.decode ⟨item.toArray⟩ physical with
     | none => rfl
     | some extra =>
-      cases good : CompiledMerkle.committed extra path script <;> simp [Function.comp_def,good, failure]
-  · simp [bounds, guard, failure]
+      cases good : CompiledMerkle.committed extra path script <;> simp [Function.comp_def,good,failure]
+  · simp [bounds,guard,failure]
 
 private def selectPacked (item path script : Bytes) (physical : Nat) :=
   (resolveWith decode (fun p => packedCommitment p path script) item physical).map
