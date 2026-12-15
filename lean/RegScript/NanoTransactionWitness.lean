@@ -67,7 +67,7 @@ def describes (s : Shape) (p : PresentedFrame.Shape) (f : Frame (size s p))
     (r : ReleaseHost.Envelope × DirectorySpans.Plan × Nat) : Prop :=
   let g := (witness s p).get f
   PresentedFrame.observe p ((PresentedDirectory.source p).get g)=some r.1 ∧
-    DirectoryMachine.Reports r.2.1.header
+    DirectoryMachine.Reports (r.1.program.map UInt8.toFin) r.2.1.header
       (DirectoryMachine.state (PresentedDirectory.capacity p) ((PresentedDirectory.directory p).get g)) r.2
 
 set_option maxRecDepth 4096 in
@@ -94,7 +94,7 @@ private theorem selected_layout (tx : Host.Tx) (idx : UInt32) (script stream ite
   let emit (x : Frame (PresentedDirectory.size p)) := Product.pack (encode tx idx) x
   have view (x : Frame (PresentedDirectory.size p)) (y : ReleaseHost.Envelope × DirectorySpans.Plan × Nat)
       (h : PresentedFrame.observe p ((PresentedDirectory.source p).get x)=some y.1 ∧
-        DirectoryMachine.Reports y.2.1.header (DirectoryMachine.state (PresentedDirectory.capacity p)
+        DirectoryMachine.Reports (y.1.program.map UInt8.toFin) y.2.1.header (DirectoryMachine.state (PresentedDirectory.capacity p)
           ((PresentedDirectory.directory p).get x)) y.2) : describes (shape tx) p (emit x) y := by
     simpa only [describes,emit,witness,Product.right_get] using h
   exact preserve src emit view

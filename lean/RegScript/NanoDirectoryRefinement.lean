@@ -43,7 +43,8 @@ private theorem after_rows (w : ReleaseDirectory.Wire) (h : Compute.Header) (pos
 
 /-- Every public directory register and active table row, in declaration
 order. Undeclared rows are private scratch and may hold arbitrary bits. -/
-structure Reports (h : Compute.Header) (s : Registers cap) (res : Plan × Nat) : Prop where
+structure Reports (w : ReleaseDirectory.Wire) (h : Compute.Header) (s : Registers cap) (res : Plan × Nat) : Prop where
+  input : Input s w
   header : res.1.header=h
   banks : res.1.banks.length=val s DirectoryMachine.banks
   descriptors : ∀ i : Fin 64, i.val<res.1.banks.length → res.1.banks[i.val]?=some (descriptorAt s i)
@@ -74,7 +75,7 @@ private theorem bounds (s : Registers cap) (r : Row) (i : Fin 64) (lt9 : r.val<9
 
 theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Compute.Header) (input : Input s w)
     (header : val s banks=h.banks) (bankLimit : h.banks≤64) (inside : val s position≤w.length) :
-    Option.Rel (Reports h) (parseRows s) (DirectoryPosition.after w h (val s position)) := by
+    Option.Rel (Reports w h) (parseRows s) (DirectoryPosition.after w h (val s position)) := by
   let a := s.set arena 0
   have aInput : Input a w := input.set (by decide : live≠arena) _
   have aBanks : a.word banks=s.word banks := rfl
@@ -151,7 +152,7 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
     change bs.length=h.banks at len
     change ns.length=n at dLen
     change rs.length=ns.length at rLen
-    refine .some ⟨rfl,len.trans getBanks.symm,?_,getArena.symm,(rLen.trans dLen).trans getRoutines.symm,?_,fPos.symm,fSize.trans diff.symm,add.symm⟩
+    refine .some ⟨(fIn.set (by decide : live≠mainSize) _).set (by decide : live≠charge) _,rfl,len.trans getBanks.symm,?_,getArena.symm,(rLen.trans dLen).trans getRoutines.symm,?_,fPos.symm,fSize.trans diff.symm,add.symm⟩
     · intro i within
       have row := slots i (Nat.zero_le _) (show i.val<0+h.banks from by change i.val<bs.length at within; omega)
       change bs[i.val]?=some (descriptorAt (finish f) i)
@@ -169,7 +170,7 @@ values without assuming initial contents of any scratch or output row. -/
 theorem body_release (f : Frame (size cap)) (h : Compute.Header)
     (fit : val (state cap f) live≤cap) (header : val (state cap f) banks=h.banks)
     (bankLimit : h.banks≤64) (inside : val (state cap f) position≤(wire (state cap f)).length) :
-    Option.Rel (fun out plan => Reports h (state cap out) plan) (run (body cap) f)
+    Option.Rel (fun out plan => Reports (wire (state cap f)) h (state cap out) plan) (run (body cap) f)
       (DirectoryPosition.after (wire (state cap f)) h (val (state cap f) position)) := by
   have gates := body_eq cap f fit
   rw [directoryOp_eq] at gates

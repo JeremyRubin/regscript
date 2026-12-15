@@ -13,7 +13,7 @@ theorem input_layout (script stream item control : List UInt8) (annex : Option (
     let input := PresentedFrame.input script stream item control annex
     Option.Rel (fun out (p : ReleaseHost.Envelope × DirectorySpans.Plan × Nat) =>
       PresentedFrame.observe s ((source s).get out)=some p.1 ∧
-      Reports p.2.1.header (state (capacity s) ((directory s).get out)) p.2)
+      Reports (p.1.program.map UInt8.toFin) p.2.1.header (state (capacity s) ((directory s).get out)) p.2)
       (run (body s) (Product.pack input scratch))
       (do let e ← PresentedFrame.frame script stream item control annex
           let (plan,k) ← DirectoryPosition.parse (e.program.map UInt8.toFin)
@@ -65,7 +65,7 @@ theorem input_layout (script stream item control : List UInt8) (annex : Option (
         refine .some ⟨?_,?_⟩
         · change PresentedFrame.observe s ((Product.left _ _).get (Product.pack _ _))=_
           rw [Product.left_get]; exact view
-        · change Reports d.header (state (capacity s) ((Product.right (PresentedFrame.size s) (DirectoryMachine.size (capacity s))).get (Product.pack a g))) (d,k)
+        · change Reports (e.program.map UInt8.toFin) d.header (state (capacity s) ((Product.right (PresentedFrame.size s) (DirectoryMachine.size (capacity s))).get (Product.pack a g))) (d,k)
           rw [Product.right_get,fields.header]; exact fields
 
 end RegScript.NanoBase.PresentedDirectory
