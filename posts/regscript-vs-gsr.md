@@ -19,7 +19,7 @@ two spending paths. The wallet normally signs with one of 256
 one-time keys. It can use a larger stateless signature as a fallback. We
 compared one-input, one-output transactions for both paths. Each verifier
 checks a signature over its own transaction digest. Changing the payment
-invalidates the signature. The GSR measurements use its pinned SHRINCS draft. The current declared-bank RegScript examples use the submitted draft, which changes the stateful grind hash. Both RegScript programs travel raw under the ForHALF transport rule. [Method and replay][comparison] · [Signed examples][shrincs]
+invalidates the signature. The GSR measurements use its pinned SHRINCS draft. The current declared-bank RegScript examples use the submitted draft, which changes the stateful grind hash. Both RegScript programs travel raw under the 4HALF transport rule. [Method and replay][comparison] · [Signed examples][shrincs]
 
 The submitted SHRINCS BIP specifies a 48-byte public key and the
 signature algorithm, but no Bitcoin opcode. A hypothetical dedicated

@@ -913,7 +913,7 @@ now encodes `LOAD32`. The leaf identifiers are provisional.
 ### Program transport
 
 The external BIP 360 proposal permits either a raw program or selector byte
-`0x04` followed by a ForHALF stream. ForHALF Compression is the proposal’s
+`0x04` followed by a 4HALF stream. 4HALF Compression is the proposal’s
 name for Julian Moik’s 4H format. P2MR tries to authenticate the raw
 item first. On a commitment miss it decodes the tagged item and
 authenticates the result before leaf dispatch. RegScript reads bank
@@ -932,7 +932,7 @@ A successful pooled spend returns the caller’s original tick balance
 minus the published work spent. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-The optimized native ForHALF decoder and the independent bit reader
+The optimized native 4HALF decoder and the independent bit reader
 agree on rejection and decoded bytes for every input and physical witness
 size. The host tries the raw commitment first and carries the original
 item length into pooled verification. The source models assume backed,
