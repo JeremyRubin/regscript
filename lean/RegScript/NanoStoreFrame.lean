@@ -255,6 +255,41 @@ private theorem segments_before (r q : Fin (rows banks cells)) (different : r �
   have := i.isLt
   simp [segment,Layout.slice]; omega
 
+/-- Updating counters cannot change the source registers, bank directory,
+occupancy or payloads used to interpret the next instruction. -/
+theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
+    (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (counterResult bs cs).localPin j = none → g j = f j) :
+    StoreHolds (store bs cs) g st := by
+  have get {w : Nat} (r : Fin (rows bs cs)) (offset : Nat) (fits : offset+w ≤ Width) (other : r ≠ metadata bs cs) :
+      (segment r offset fits).get g = (segment r offset fits).get f := by
+    funext i
+    exact same _ (segments_before r (metadata bs cs) other offset 193 fits (by decide : 193+129 ≤ Width) i)
+  have reg (i : Fin 15) : reg i ≠ metadata bs cs := by
+    intro eq; have k := congrArg Fin.val eq; change i.val=15 at k; have := i.isLt; omega
+  have head (id : Fin bs) : header id cs ≠ metadata bs cs := by
+    intro eq; have k := congrArg Fin.val eq; change 16+id.val*(1+cs)+0=15 at k; omega
+  have slot (id : Fin bs) (i : Fin cs) : slotRow id i ≠ metadata bs cs := by
+    intro eq; have k := congrArg Fin.val eq; change 16+id.val*(1+cs)+(i.val+1)=15 at k; omega
+  have headerSame (id : Fin bs) := get (header id cs) 0 (by decide : 0+Width≤Width) (head id)
+  have values (id : Fin bs) (i : Fin cs) := get (slotRow id i) 0 (by decide : 0+Width≤Width) (slot id i)
+  have numeric {w : Nat} (r : Fin (rows bs cs)) (off : Nat) (h : off+w≤Width) (o : r ≠ metadata bs cs) :
+      number g (segment r off h).pin = number f (segment r off h).pin :=
+    congrArg (fun v : Frame w => (CandidateProbe.bits v).toNat) (get r off h o)
+  exact {
+    reg i := (congrArg (decodeRow 520) (get _ 0 (by decide : 0+Width≤Width) (reg i))).trans (ok.reg i)
+    installed i := (congrFun (headerSame i) ⟨0,by decide⟩).trans (ok.installed i)
+    count i b h := (numeric (w:=64) _ 12 (by decide) (head i)).trans (ok.count i b h)
+    capacity i b h := (numeric (w:=64) _ 76 (by decide) (head i)).trans (ok.capacity i b h)
+    width i b h := (numeric (w:=10) _ 2 (by decide) (head i)).trans (ok.width i b h)
+    variableWidth i b h := (congrFun (headerSame i) ⟨1,by decide⟩).trans (ok.variableWidth i b h)
+    room := ok.room
+    occupied id b yes i := (congrFun (values id i) live).trans (ok.occupied id b yes i)
+    value id b yes i h := (congrArg (decodeRow 520) (values id i)).trans (ok.value id b yes i h) }
+
+theorem counter_instruction (bs cs : Nat) (i : Fin 16) (j : Fin 8) :
+    (counterResult bs cs).localPin (instructionByte bs cs i j) = none := by
+  have := i.isLt; have := j.isLt; simp [counterResult,instructionByte,segment,Layout.slice]; omega
+
 theorem registers_before (banks cells : Nat) (i j : Fin 15) (diff : i≠j) :
     before ((store banks cells).register i) ((store banks cells).register j) :=
   by
