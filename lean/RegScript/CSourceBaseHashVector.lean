@@ -1,3 +1,4 @@
+import RegScript.CSourceHashAlgorithms
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
 import RegScript.CSourceDigest
@@ -58,16 +59,6 @@ private def vectorLines (cap : Nat) := [
 
 private def vectorBody : {cap : Nat // (cHandlerLines! "hash.c" "hash_vector") = vectorLines cap} :=
   ⟨1024, by decide +kernel⟩
-
-def digestN (ctx : Context) (parts : List Bytes) (width : Nat) : Option Bytes :=
-  (Digest.call ctx .sha256 parts).map (List.take width)
-
-theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
-    digestN ctx parts width = hashN ctx width parts.flatten := by
-  unfold digestN
-  rw [Digest.call_eq]
-  by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
-    simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
 
 def vector (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) : Option (State σ) := do
   let (width, code) ← Reader.byte? e.program s.code
