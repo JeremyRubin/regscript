@@ -41,13 +41,13 @@ def denote : Message → Bytes
   | .append x y => denote x ++ denote y
   | .hash x => Hash.sha256 (denote x)
 
-private def wires : Layout → List ByteExpr → List ByteExpr
+def wires : Layout → List ByteExpr → List ByteExpr
   | .field n, xs => xs.take n
   | .literal cs, _ => cs.map ShaMessage.literal
   | .append x y, xs => wires x xs ++ wires y (xs.drop (width x))
   | .hash p, xs => digestExpr (wires p xs)
 
-private theorem wires_eq (m : Message) (xs : List ByteExpr) (a : BVExpr.Assignment)
+theorem wires_eq (m : Message) (xs : List ByteExpr) (a : BVExpr.Assignment)
     (tail : Bytes) (binds : xs.map (byte a) = inputs m ++ tail) :
     (wires (layout m) xs).map (byte a) = denote m := by
   induction m generalizing xs tail with
