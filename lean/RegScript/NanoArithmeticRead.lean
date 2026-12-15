@@ -61,18 +61,20 @@ private theorem unchanged (a : Layout k (Size n nx ny)) (f g : Frame (Size n nx 
 attribute [local irreducible] ValueALU.circuit compute selected materialize rowValue ValueALU.reference CandidateProbe.bits
 
 private theorem after_sources (p : Inputs n cells) (f : Frame (Size n nx ny)) (x y : Transfer n)
-    (hx : (rowValue (state.get f) x.1).length ≤ nx) (hy : (rowValue (state.get f) y.1).length ≤ ny) :
+    (hx : ValueNumber.Sufficient nx (octet (state.get f) p.left.selector) (rowValue (state.get f) x.1))
+    (hy : ValueNumber.Sufficient ny (octet (state.get f) p.right.selector) (rowValue (state.get f) y.1)) :
     (run (compute nx ny (pins p) args scratch packet) (saved f x y)).map observe =
       some (outcome p (state.get f) x y) := by
   let t := saved f x y
   have left := read_left p f x y
   have right := read_right p f x y
-  obtain ⟨g,ran,value,rest⟩ := compute_eq nx ny (pins p) args scratch packet t
-    (by rw [left]; exact hx) (by rw [right]; exact hy) (slices (by omega)) (by
-      intro i; simp [packet,scratch,Layout.slice])
   have same := saved_state f x y
   have instruction (wire : BytePins n) : octet (args.get t) (liftPin ∘ wire) = octet (state.get f) wire := by
     change octet (state.get t) wire = _; rw [same]
+  obtain ⟨g,ran,value,rest⟩ := compute_eq nx ny (pins p) args scratch packet t
+    (by rw [left]; change ValueNumber.Sufficient nx (octet (args.get t) (liftPin ∘ p.left.selector)) _; rw [instruction];exact hx)
+    (by rw [right];change ValueNumber.Sufficient ny (octet (args.get t) (liftPin ∘ p.right.selector)) _;rw [instruction];exact hy) (slices (by omega)) (by
+      intro i; simp [packet,scratch,Layout.slice])
   rw [left,right] at value
   simp only [pins,instruction] at value
   have live := (unchanged state t g (slices (by unfold Args; omega)) (slices (by unfold Args; omega)) rest).trans same
@@ -96,8 +98,8 @@ private theorem map_reads (l : Option α) (r : Option β) (save : α → β → 
     | some y => exact h x y rfl rfl
 
 theorem body_eq (p : Inputs n cells) (f : Frame (Size n nx ny))
-    (hx : ∀ x, selected p.left (state.get f) = some x → (rowValue (state.get f) x.1).length ≤ nx)
-    (hy : ∀ y, selected p.right (state.get f) = some y → (rowValue (state.get f) y.1).length ≤ ny) :
+    (hx : ∀ x, selected p.left (state.get f) = some x → ValueNumber.Sufficient nx (octet (state.get f) p.left.selector) (rowValue (state.get f) x.1))
+    (hy : ∀ y, selected p.right (state.get f) = some y → ValueNumber.Sufficient ny (octet (state.get f) p.right.selector) (rowValue (state.get f) y.1)) :
     (run (body nx ny p) f).map observe = result p (state.get f) := by
   rw [body,run,pair_eq p.left p.right state first second f (slices (by omega)) (slices (by omega))]
   exact map_reads (selected p.left (state.get f)) (selected p.right (state.get f))

@@ -210,7 +210,8 @@ def reference (op sx sy : UInt8) (x y : Bytes) := do
   outcome op a b
 
 theorem instruction_eq (nx ny : Nat) (op sx sy : ByteExpr) (x y : Row) (a : BVExpr.Assignment)
-    (hx : (read (x.eval a)).length ≤ nx) (hy : (read (y.eval a)).length ≤ ny) :
+    (hx : ValueNumber.Sufficient nx (byte a sx) (read (x.eval a)))
+    (hy : ValueNumber.Sufficient ny (byte a sy) (read (y.eval a))) :
     packet ((instruction nx ny op sx sy x y).eval a) =
       reference (byte a op) (byte a sx) (byte a sy) (read (x.eval a)) (read (y.eval a)) := by
   have take (v : BVExpr 65) : flag a (.extract 64 1 v) = (v.eval a).getLsbD 64 := by
@@ -244,7 +245,7 @@ theorem body_eq (nx ny : Nat) (op sx sy : UInt8) (x y : BitVec Width)
   dsimp only
   rw [← Option.map_map,circuit,Circuit.wordProgram_eq,Option.map_some]
   apply congrArg some
-  exact instruction_eq nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (args op sx sy x y) hx hy
+  exact instruction_eq nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (args op sx sy x y) (fun _ _ => hx) (fun _ _ => hy)
 
 def evaluate (nx ny : Nat) (op sx sy : UInt8) (x y : BitVec Width) :=
   packet ((circuit nx ny).compute (args op sx sy x y))
@@ -253,7 +254,7 @@ theorem evaluate_eq (nx ny : Nat) (op sx sy : UInt8) (x y : BitVec Width)
     (hx : (read x).length ≤ nx) (hy : (read y).length ≤ ny) :
     evaluate nx ny op sx sy x y = reference op sx sy (read x) (read y) := by
   rw [evaluate,circuit,Circuit.compute_eq]
-  exact instruction_eq nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (args op sx sy x y) hx hy
+  exact instruction_eq nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (args op sx sy x y) (fun _ _ => hx) (fun _ _ => hy)
 
 def operate (op sx sy : UInt8) (x y : Bytes) :=
   if x.length ≤ 520 ∧ y.length ≤ 520 then

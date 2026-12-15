@@ -29,7 +29,8 @@ def row (f : Frame n) (r : RowPins n) := ValueProgram.read (bits fun i => f (r i
 
 theorem compute_eq (nx ny : Nat) (p : ALUPins n) (src : Layout n frame)
     (scratch : Layout (ValueALU.circuit nx ny).size frame) (out : Layout PacketWidth frame)
-    (f : Frame frame) (hx : (row (src.get f) p.x).length ≤ nx) (hy : (row (src.get f) p.y).length ≤ ny)
+    (f : Frame frame) (hx : ValueNumber.Sufficient nx (octet (src.get f) p.sx) (row (src.get f) p.x))
+    (hy : ValueNumber.Sufficient ny (octet (src.get f) p.sy) (row (src.get f) p.y))
     (apart : before src scratch) (off : before scratch out) :
     ∃ g, run (compute nx ny p src scratch out) f = some g ∧
       ValueALU.packet (bits (out.get g)) = ValueALU.reference

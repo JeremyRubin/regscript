@@ -20,9 +20,9 @@ def Args.bytes (a : Args) (i : Fin 16) : UInt8 :=
   match i.val with
   | 0 => a.op | 1 => a.sx | 2 => a.sy | 3 => a.dst | 4 => a.upper | _ => 0
 
-/-- The ten-bit length field bounds even noncanonical temporary rows.
-The circuit size is independent of selector values and bank payloads. -/
-def extent := 1023
+/-- Register and bank numbers must have exactly eight bytes; tiny and
+ordinal operands have one. Zero selectors ignore their payload. -/
+def extent := 8
 abbrev FrameSize (b c : Nat) := ArithmeticFrame.Size (StoreFrame.size b c) extent extent
 
 def args (banks cells : Nat) (short : 8≤banks) : ArithmeticFrame.Inputs (StoreFrame.size banks cells) cells :=
@@ -45,11 +45,34 @@ def atByte (bs cs : Nat) (i : Fin 16) : BytePins (FrameSize bs cs) := Arithmetic
 private theorem number_lift (l : Layout n m) (s : Frame m) (p : BytePins n) :
     number s (l.pin ∘ p) = number (l.get s) p := rfl
 
-private theorem value_fits (f : Frame n) (r : RowSource n) : (rowValue f r).length≤extent := by
-  let g : Frame Width := fun i => (r i).read f
-  have len := size_eq g (id : RowPins Width)
-  change number g (rowSize (id : RowPins Width)) = (rowValue f r).length at len
-  rw [←len]; exact Nat.le_of_lt_succ (CandidateProbe.bits _).isLt
+private theorem numericExtent (p : Inputs n cells) (f : Frame n) (q : Transfer n) (ok : selected p f=some q) :
+    ValueNumber.Sufficient extent (octet f p.selector) (rowValue f q.1) := by
+  let i := number f p.selector
+  intro typed nonzero
+  change (i<15 ∨ 64≤i ∧ i<128) → (rowValue f q.1).length=8 at typed
+  change ¬(32≤i ∧ i<48) at nonzero
+  by_cases reg : i < 15
+  · exact Nat.le_of_eq (typed (Or.inl reg))
+  by_cases bank : 64≤i ∧ i<128
+  · exact Nat.le_of_eq (typed (Or.inr bank))
+  change (selector p i).eval f=some q at ok
+  unfold selector at ok
+  rw [dif_neg reg, if_neg nonzero, dif_neg bank] at ok
+  by_cases tiny : 16≤i ∧ i<32
+  · simp only [if_pos tiny,Route.eval,Option.some.injEq] at ok
+    subst q
+    have decoded : rowValue f (constant [(i-16).toUInt8])=[(i-16).toUInt8] :=
+      BankProgram.decode_encode 520 _ (by simp) (by simp)
+    rw [decoded]; exact (by decide : 1≤8)
+  · simp only [if_neg tiny] at ok
+    by_cases ordinal : i=48
+    · rw [if_pos ordinal,Route.eval] at ok
+      cases h : f p.ordinalPresent <;> simp only [h,Bool.false_eq_true,if_false,if_true,Route.eval,Option.some.injEq] at ok
+      · contradiction
+      · subst q; rw [ordinal_eq]; exact (by decide : 1≤8)
+    · simp [ordinal,Route.eval] at ok
+
+attribute [local irreducible] extent
 
 theorem number_eq (bs cs : Nat) (st : State) (a : Args) (o : Option Nat) (i : Fin 16) :
     number (grid bs cs st a o) (StoreFrame.instructionByte bs cs i) = (a.bytes i).toNat := StoreFrame.instruction_eq ..
@@ -61,7 +84,7 @@ private theorem octet_eq (bs cs : Nat) (st : State) (a : Args) (o : Option Nat) 
 theorem read_eq (bs cs : Nat) (short : 8≤bs) (st : State) (a : Args) (o : Option Nat) :
     (run (ArithmeticFrame.body extent extent (args bs cs short)) (initial bs cs st a o)).map ArithmeticFrame.observe =
       ArithmeticFrame.result (args bs cs short) (grid bs cs st a o) := by
-  rw [ArithmeticFrame.body_eq _ _ (fun _ _ => value_fits ..) (fun _ _ => value_fits ..),initial,Layout.get_put]
+  rw [ArithmeticFrame.body_eq _ _ (fun x h => numericExtent _ _ x h) (fun x h => numericExtent _ _ x h),initial,Layout.get_put]
 
 theorem preservedStore (ok : StoreHolds s f (st : State)) (t : State)
     (registers : st.registers=t.registers) (banks : st.banks=t.banks) : StoreHolds s f t where

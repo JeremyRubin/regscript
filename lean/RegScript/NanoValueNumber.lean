@@ -100,8 +100,14 @@ def result (capacity : Nat) (sel : ByteExpr) (v : Row) : BVExpr 65 :=
 def decode (v : BitVec 65) : Option UInt64 :=
   if v.getLsbD 64 then some ⟨v.extractLsb' 0 64⟩ else none
 
+/-- Only a successful, nonzero-selector operand needs its payload
+digits. Typed rows with other lengths reject before the value is used. -/
+def Sufficient (capacity : Nat) (sel : UInt8) (xs : Bytes) : Prop :=
+  ((sel.toNat<15 ∨ 64≤sel.toNat ∧ sel.toNat<128) → xs.length=8) →
+  ¬(32≤sel.toNat ∧ sel.toNat<48) → xs.length≤capacity
+
 theorem result_eq (capacity : Nat) (sel : ByteExpr) (v : Row) (a : BVExpr.Assignment)
-    (fit : (read (v.eval a)).length ≤ capacity) :
+    (fit : Sufficient capacity (byte a sel) (read (v.eval a))) :
     decode ((result capacity sel v).eval a) = ReleaseWords.numeric (byte a sel) (read (v.eval a)) := by
   have flags := selectors sel a
   have eight : flag a (xorZero (.bin (length v) .xor (.const 8))) = decide ((read (v.eval a)).length = 8) := by
@@ -117,7 +123,7 @@ theorem result_eq (capacity : Nat) (sel : ByteExpr) (v : Row) (a : BVExpr.Assign
   have neg (x : Bit) : flag a (.un .not x) = !flag a x := by simp [flag]
   simp only [decode,result,BVExpr.eval_append,lo,BitVec.extractLsb'_append_eq_right,
     HeaderFacts.select_eq,flags.2.2,prefix_eq,
-    List.take_of_length_le fit,BVExpr.eval_const]
+    BVExpr.eval_const]
   change (if flag a _ then _ else _) = _
   rw [combine,neg,combine,eight,flags.1,flags.2.1]
   rw [← Bool.decide_or]
@@ -125,7 +131,8 @@ theorem result_eq (capacity : Nat) (sel : ByteExpr) (v : Row) (a : BVExpr.Assign
     by_cases size : (read (v.eval a)).length = 8 <;>
     by_cases z : 32 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 48 <;>
     simp only [ReleaseWords.numeric,typed,size,z,decide_true,decide_false,Bool.not_true,Bool.not_false,
-      Bool.true_or,Bool.false_or,Bool.false_eq_true,if_true,if_false,guard,bind,pure,failure] <;> rfl
+      Bool.true_or,Bool.false_or,Bool.false_eq_true,if_true,if_false,guard,bind,pure,failure] <;>
+    first | rfl | (rw [List.take_of_length_le (fit (by simp_all) (by assumption))]; rfl)
 
 /-- Execute the scalar operand reader with the live selector and value
 row in separate input regions. Only the maximum extent selects code. -/
@@ -138,7 +145,7 @@ theorem evaluate_eq (capacity : Nat) (selector : UInt8) (value : BitVec Width)
     evaluate capacity selector value = ReleaseWords.numeric selector (read value) := by
   let a : BVExpr.Assignment := .branch 1 (.leaf ⟨selector.toBitVec⟩) (.leaf ⟨value⟩)
   simp only [evaluate,Circuit.compute_eq]
-  exact result_eq capacity (.var 0) (.var 1) a fit
+  exact result_eq capacity (.var 0) (.var 1) a (fun _ _ => fit)
 
 def numeric (sel : UInt8) (bytes : Bytes) : Option UInt64 :=
   if bytes.length ≤ 520 then
