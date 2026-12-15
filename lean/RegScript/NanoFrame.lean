@@ -112,7 +112,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     | .ordinary | .invalid => none
     | .batch =>
       guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
-      let (b, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest
+      let (b, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest Uleb.u32
       return .special (.batch b) rest
     | .call =>
       guard (dst = 0 ∧ !definition)

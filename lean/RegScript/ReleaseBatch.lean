@@ -77,36 +77,36 @@ structure Batch where
   records : List Call
 deriving DecidableEq, Repr
 
-def readArg (cursors : Nat) : Read Arg
-  | [] => none
-  | source::tail => do
+def readArg (cursors : Nat) : Bytes → optParam (Read Nat) u32 → Option (Arg × Bytes)
+  | [], _ => none
+  | source::tail, readU32 => do
     guard (source.toNat ≤ cursors)
-    let (argument, rest) ← u32 tail
+    let (argument, rest) ← readU32 tail
     if source = 0 then
       guard (argument ≤ 520)
       let (value, rest) ← take argument rest
       return (.literal value, rest)
     return (.fromBank (source.toNat-1) argument, rest)
 
-private def arguments (cursors : Nat) : Nat → Read (List Arg)
-  | 0, bs => some ([], bs)
-  | n+1, bs => do
-    let (arg, rest) ← readArg cursors bs
-    let (tail, rest) ← arguments cursors n rest
+private def arguments (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Arg × Bytes)
+  | 0, bs, _ => some ([], bs)
+  | n+1, bs, readU32 => do
+    let (arg, rest) ← readArg cursors bs readU32
+    let (tail, rest) ← arguments cursors n rest readU32
     return (arg :: tail, rest)
 
-def record (arities : Bytes) (cursors : Nat) (bs : Bytes) : Option (Call × Bytes) := do
-  let (id, bs) ← u32 bs
+def record (arities : Bytes) (cursors : Nat) (bs : Bytes) (readU32 : Read Nat := u32) : Option (Call × Bytes) := do
+  let (id, bs) ← readU32 bs
   let count ← arities[id]?
-  let (args, rest) ← arguments cursors count.toNat bs
+  let (args, rest) ← arguments cursors count.toNat bs readU32
   return (⟨id, args⟩, rest)
 
-def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → Option (List Call)
-  | _, [] => some []
-  | 0, _::_ => none
-  | fuel+1, b::bs => do
-    let (call, rest) ← record arities cursors (b::bs)
-    return call :: (← records arities cursors fuel rest)
+def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Call)
+  | _, [], _ => some []
+  | 0, _::_, _ => none
+  | fuel+1, b::bs, readU32 => do
+    let (call, rest) ← record arities cursors (b::bs) readU32
+    return call :: (← records arities cursors fuel rest readU32)
 
 structure Raw where
   visits : Nat
@@ -116,28 +116,28 @@ structure Raw where
 deriving Repr
 
 /-- All three bounded spans share the enclosing instruction cursor. -/
-def readRaw (routines : Nat) : Read Raw
-  | [] => none
-  | last::rest => do
-    let (size, rest) ← u32 rest
+def readRaw (routines : Nat) : Bytes → optParam (Read Nat) u32 → Option (Raw × Bytes)
+  | [], _ => none
+  | last::rest, readU32 => do
+    let (size, rest) ← readU32 rest
     guard (size > 0)
     let (arities, rest) ← take routines rest
-    let (cursors, rest) ← u32 rest
+    let (cursors, rest) ← readU32 rest
     guard (cursors ≤ 255)
     let (ids, rest) ← take cursors rest
     let (payload, rest) ← take size rest
     return (⟨last.toNat+1, arities, ids, payload⟩, rest)
 
-def Raw.decode (raw : Raw) (banks free : Nat) : Option Batch := do
+def Raw.decode (raw : Raw) (banks free : Nat) (readU32 : Read Nat := u32) : Option Batch := do
   guard (4*raw.banks.length ≤ free)
   guard (raw.arities.all (fun b => b.toNat ≤ 15))
   guard (raw.banks.all (fun b => b.toNat < banks))
-  let schedule ← records raw.arities raw.banks.length raw.payload.length raw.payload
+  let schedule ← records raw.arities raw.banks.length raw.payload.length raw.payload readU32
   return ⟨raw.visits, raw.banks, raw.arities, schedule⟩
 
-def read (routines banks free : Nat) (bs : Bytes) : Option (Batch × Bytes) := do
-  let (raw, rest) ← readRaw routines bs
-  return (← raw.decode banks free, rest)
+def read (routines banks free : Nat) (bs : Bytes) (readU32 : Read Nat := u32) : Option (Batch × Bytes) := do
+  let (raw, rest) ← readRaw routines bs readU32
+  return (← raw.decode banks free readU32, rest)
 
 /-- The full batch metadata and payload occupy one contiguous prefix. -/
 theorem read_suffix {routines banks free : Nat} {wire rest : Bytes} {b : Batch}
