@@ -47,10 +47,13 @@ private theorem reads_eq (bs : Bytes) (little : Bool) :
 
 private theorem step (a : UInt64) (b : UInt8) :
     (a <<< (8 : UInt64)) ||| b.toUInt64 = a * 256 + b.toUInt64 := by
-  apply UInt64.toBitVec_inj.mp
-  change (a.toBitVec <<< (8#64)) ||| b.toBitVec.zeroExtend 64 =
-    a.toBitVec * 256 + b.toBitVec.zeroExtend 64
-  bv_decide
+  have low : b.toNat < 2^8 := b.toNat_lt
+  have small : b.toNat < 2^64 := by omega
+  have packed := congrArg (fun n => n % 2^64) (Nat.shiftLeft_add_eq_or_of_lt low a.toNat)
+  simp only [Nat.or_mod_two_pow,Nat.mod_eq_of_lt small,Nat.shiftLeft_eq] at packed
+  apply UInt64.toNat_inj.mp
+  simpa [UInt64.toNat_or,UInt64.toNat_shiftLeft,UInt64.toNat_add,UInt64.toNat_mul,
+    Nat.shiftLeft_eq,Nat.mod_add_mod] using packed.symm
 
 private theorem fold (bs : Bytes) (a : Nat) :
     bs.foldl (fun v b => (v <<< (8 : UInt64)) ||| b.toUInt64) a.toUInt64 =
