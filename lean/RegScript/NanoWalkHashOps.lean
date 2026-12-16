@@ -1,4 +1,4 @@
-import RegScript.NanoWalkSha
+import RegScript.NanoDigestEvaluation
 import RegScript.NanoWalkSegments
 import RegScript.NanoWalkPayload
 
@@ -27,11 +27,20 @@ private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) (i : Fin 8) := p.s
 private def rowByte (r : Layout Width Data) (i : Nat) (j : Fin 8) := WalkFields.payload r i j.val
 private def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i j)
 
-private def digestRow (w : Layout width m) (r : Layout Width m) (size : Nat) : Plan m :=
-  .action ((sha w).load r (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width))
+private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right a b) :=
+  fun i => by simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt]
+
+private theorem dataBeforeSha (w : Layout width m) : before (data w) (sha w) :=
+  embedding_before w _ _ (adjacent _ _)
+
+private def digestRow (w : Layout width m) (size : Nat) : Checked m where
+  body _ := (sha w).load ((data w).inside node) (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width)
+  evaluate f := some (((data w).inside node).put f (fun i =>
+    (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩) i).read ((sha w).get f)))
+  correct f := Layout.load_all _ _ (fun i => by simp [Layout.inside,before_symm _ _ (dataBeforeSha w) i]) _ _
 
 private def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
-  (WalkSha.digest (data w) input len (sha w)).seq (digestRow w ((data w).inside node) size)
+  (Plan.checked (WalkSha.compiledDigest (data w) input len (sha w) (dataBeforeSha w))).seq (.checked (digestRow w size))
 
 private def writeNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) :=
   WalkValue.write p.store ((data w).inside node) (by omega) dst
