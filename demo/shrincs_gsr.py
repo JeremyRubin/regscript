@@ -5,7 +5,7 @@ from register_fips205 import (
     byte, emit, static_repeat, zeros,
 )
 from register_policy import PolicyOp
-from register_vm import STACK_DEST, Op, hash_widths, policy_const, policy_op, stack_items
+from register_vm import STACK_DEST, Op, hash_widths, policy_const, policy_if, policy_op, stack_items
 
 
 CONTEXT = b"bitcoin-tx"
@@ -61,13 +61,26 @@ def wots_program(public_seed, address_prefix, commitment, *, grind_padding=8):
     ))
 
 
-def stateful_program(public_key, *, witness_message=False, grind_padding=8):
+def stateful_program(public_key, *, witness_message=False, grind_padding=8, declared=False):
     """Check stateful BXMSS-8 on a 32-byte message, supplied or derived via SIGHASH_DEFAULT."""
     if len(public_key) != 48:
         raise ValueError("invalid SHRINCS public key size")
 
     seed, padded, sf_root, binding, msg, height, randomizer, index = range(8)
     prefix, chain_prefix, counter, node, domain, digits, digit = range(8, 15)
+    if declared:
+        # The randomizer register is free by the time the path begins.
+        children = b"".join((
+            emit(Op.READ, randomizer, 16), emit(Op.SLICE, digit, index, 7, 1, 1),
+            policy_op(PolicyOp.TRUTH, digit, digit),
+            policy_if(digit, emit(Op.JOIN, randomizer, 2, randomizer, node),
+                      emit(Op.JOIN, randomizer, 2, node, randomizer))))
+        child_source = randomizer
+    else:
+        children = b"".join((
+            policy_op(PolicyOp.MOVE, STACK_DEST, node), emit(Op.READ, STACK_DEST, 16),
+            emit(Op.SLICE, digit, index, 7, 1, 8), policy_op(PolicyOp.TAKE, STACK_DEST, digit)))
+        child_source = stack_items(2)
     return b"".join((
         policy_const(seed, public_key[:16]),
         policy_const(sf_root, public_key[32:]),
@@ -95,18 +108,15 @@ def stateful_program(public_key, *, witness_message=False, grind_padding=8):
         emit(Op.HASH, node, 16, 4, prefix, domain, zeros(12), stack_items(32)),
         policy_const(domain, bytes([FXMSS_TREE])),
         policy_const(counter, bytes([31])),
-        # Parent height is 248 + ordinal. TAKE puts the children in index order.
+        # Parent height is 248 + ordinal. Hash the children in index order.
         # The type byte follows the parent index in an FXMSS address, so generic
         # hashing spells out the complete address at each level.
         static_repeat(8,
-            policy_op(PolicyOp.MOVE, STACK_DEST, node),
-            emit(Op.READ, STACK_DEST, 16),
-            emit(Op.SLICE, digit, index, 7, 1, 8),
-            policy_op(PolicyOp.TAKE, STACK_DEST, digit),
+            children,
             emit(Op.SLICE, index, index, 0, 7, 1),
             emit(Op.JOIN_BITS, height, counter, ITERATION, 3, 1),
             emit(Op.HASH, node, 16, 7, padded, height, zeros(7), index,
-                 domain, zeros(12), stack_items(2))),
+                 domain, zeros(12), child_source)),
         emit(Op.VERIFY_EQUAL, node, sf_root),
     ))
 

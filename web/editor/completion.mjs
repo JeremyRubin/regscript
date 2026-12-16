@@ -1,4 +1,4 @@
-import {dequeInstructions, instructionNames, legacyHashInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 
 const descriptions = {
   READ: "Read the next bytes from the witness stream into the destination.",
@@ -54,16 +54,18 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index, with an optional register to save it.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
-  REPEAT: "Run the enclosed instructions a fixed number of times. The loop index i starts at zero.",
+  REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
-  END: "Close the innermost IF or REPEAT block.",
-  BANKS: "Declare bounded storage in bank ID order, using width:capacity or varWidth:capacity.",
-  ROUTINE: "Begin the next shared instruction body. Its position gives its zero-based CALL ID.",
+  BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
+  ARRAY: "Declare a full bank of zero values. Variable-width entries initially contain the empty string.",
+  BANK: "Declare one bank in order from b0, using width:capacity or varWidth:capacity.",
+  ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
-  BATCH: "Repeat a list of routine calls. Each cursor tracks an age in its declared bank.",
-  INVOKE: "Load the listed literal or cursor arguments into registers and run the routine.",
+  BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
+  INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
   CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
+  BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register, evicting the oldest entry if the bank is full.",
   PUSH: "Append the register. A full bank fails execution.",
@@ -74,7 +76,7 @@ const descriptions = {
 };
 
 export function instructionHelp(line) {
-  const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,]+/);
+  const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,;(){}]+/);
   const key = name === "TIMELOCK" && Object.hasOwn(descriptions, `TIMELOCK ${mode}`) ? `TIMELOCK ${mode}` : name;
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
@@ -88,9 +90,21 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", declaration:"[width:capacity…]", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", binding:"cursor", argument:"[literal or cursor…]"};
+const operandTypes = {
+  destination:"reg|bank", dest:"reg|bank", register:"reg", siteRegister:"reg",
+  src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
+  pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
+  readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
+  bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
+  age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
+  literal:"hex", curveField:"hex", binding:"cursor:bank",
+  argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
+  hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
+  wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
+};
 const argumentNames = {
-  SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
+  SLICE: ["unit", "dst", "src", "start", "length", "PAD", "resultBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
   CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
@@ -99,13 +113,20 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {REPEAT:["lastOrdinal"], IF:["src"], ELSE:[], END:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
+  if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
+  if (name === "BUDGET") return "BUDGET amountCU;";
+  if (name === "BATCH") return "BATCH(0..=N, fN:arity, c0:bN, …) { ... }";
+  if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
+  if (name === "BANK" || name === "ARRAY") return name + " bN width:capacity;";
+  if (name === "ROUTINE") return "ROUTINE fN { ... }";
+  if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -113,38 +134,34 @@ function signature(name) {
   return [name, ...fields].join(" ");
 }
 
-function blockContext(text) {
-  const frames = [];
-  for (const match of text.matchAll(/^[^\S\n]*(BATCH|REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
-    const keyword = match[1].toUpperCase();
-    if (keyword === "END") frames.pop();
-    else if (keyword === "ELSE") {
-      if (frames.at(-1) === "IF") frames[frames.length - 1] = "ELSE";
-    } else frames.push(keyword);
-  }
-  return frames;
-}
-
-function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankSources) {
+function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque, bankSources) {
   const scalar = insideLoop ? [...sources, "i"] : [...sources];
-  if (bankSources && /^q/i.test(prefix)) {
+  if (bankSources && /^b/i.test(prefix)) {
     for (let id = 0; id < Math.min(banks, 8); ++id) {
       const ages = insideLoop ? [0, 1, 2, 3, 4, 5, "i", "oldest+i"] : [0, 1, 2, 3, 4, 5];
-      for (const age of ages) scalar.push(`q${id}[${age}]`);
+      for (const age of ages) scalar.push(`b${id}[${age}]`);
     }
   }
   switch (field) {
-    case "bank": return Array.from({length:banks}, (_, i) => String(i));
-    case "routine": return Array.from({length:routines}, (_, i) => String(i));
+    case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
+    case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
+    case "bankId": return [`b${banks}`];
+    case "routineId": return [`f${routines}`];
+    case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
     case "declaration": return ["8:1", "var32:1"];
+    case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "siteRegister": return registers;
-    case "dest": case "destination": return [...registers, "stack"];
+    case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(b0)"] : []) : ["stack"])];
     case "src": case "rhs": return scalar;
     case "site": return ["here", ...scalar];
-    case "vector": return room > 0 ? [...scalar, ...(prefix.toLowerCase().startsWith("pop:")
-      ? Array.from({length:room}, (_, i) => `pop:${i+1}`) : ["pop:1"])] : [];
+    case "vector": {
+      const pop = deque ? "pop(b0):" : "pop:";
+      const groups = deque && !banks ? [] : prefix.toLowerCase().startsWith(pop)
+        ? Array.from({length:room}, (_, i) => pop + (i+1)) : [pop + "1"];
+      return room > 0 ? [...scalar, ...groups] : [];
+    }
     case "node": return [...scalar, "witness"];
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
@@ -155,6 +172,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "lockMode": return timelocks;
     case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
     case "hashType": return sighashNames;
+    case "pad": return ["PAD"];
     case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
     case "wordFormat": return wordFormats;
     default: return [];
@@ -163,24 +181,24 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
 
 function operandHelp(field, name, arg) {
   switch (field) {
-    case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
+    case "dest": case "destination": return "Choose r0–r14 to store the result, or choose a bank push destination.";
     case "register": return "Choose a named register from r0 through r14.";
-    case "arityTable": return "Enter one hex byte per routine giving its argument count from 0 to 15.";
-    case "cursorTable": return "Enter one bank ID byte per cursor, starting with cursor c0.";
     case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
     case "bank": return "Choose a declared bank by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
+    case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
     case "declaration": return "Enter width:capacity for fixed entries or varWidth:capacity for variable entries.";
     case "site": return "Choose an unsigned source or here for this instruction’s index.";
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
     case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
-    case "vector": return "Add sources in order. Use pop:N to consume N main-stack values.";
+    case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
+    case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
     case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";
     case "widths": return "Use counterBytes:digestBytes, with widths of 1–8 and 1–32.";
     case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
@@ -198,11 +216,15 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
+  if (field === "bank" || field === "bankId") return "Bank " + word.slice(1);
+  if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "push(b0)") return "Push onto bank 0";
   if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
+  if (word.startsWith("pop(b0):")) return "Consume " + word.slice(8) + " entries from bank 0";
   if (word.startsWith("pop:")) return "Consume " + word.slice(4) + " main-stack entries";
   if (word === "EXPLICIT") return "Six curve fields; unavailable in the browser host";
   return "";
@@ -210,38 +232,74 @@ function valueHelp(word, field) {
 
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
 export function completionAt(text, caret, leafVersion) {
-  const lineStart = caret ? text.lastIndexOf("\n", caret - 1) + 1 : 0;
-  const before = text.slice(lineStart, caret);
-  if (before.includes("#") || text[caret] === "#") return null;
-  const prefix = before.match(/[^\s,#]*$/)[0];
+  const input = text.slice(0, caret);
+  if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
+  const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
+  const frames = [];
+  let at = 0, banks = 0, routines = 0, main = false, budget = false, raw = false, closed = "";
+  for (const match of clean.matchAll(/[{};]/g)) {
+    const op = clean.slice(at, match.index).trimStart().match(/^\w+/)?.[0].toUpperCase();
+    at = match.index + 1;
+    closed = "";
+    if (match[0] === "}") closed = frames.pop();
+    else if (match[0] === "{") {
+      frames.push(op);
+      if (op === "ROUTINE") routines++;
+      if (op === "MAIN") main = true;
+    } else if (!frames.length) {
+      if (op === "ROUTINE") routines++;
+      if (op === "BANK" || op === "ARRAY") banks++;
+      if (op === "BUDGET") budget = true;
+      if (op === "RAW") raw = true;
+    }
+  }
+  const before = clean.slice(at);
+  const range = /^\s*(?:REPEAT|BATCH)\s*(\([^,)]*\)?)$/i.exec(before);
+  const prefix = range ? range[1] : before.match(/[^\s,]*$/)[0];
   const start = caret - prefix.length;
-  const end = caret + (text.slice(caret).match(/^[^\s,#]*/)[0].length);
-  const words = text.slice(lineStart, start).trim().split(/[\s,]+/).filter(Boolean);
-  const earlier = text.slice(0, lineStart);
-  const frames = blockContext(earlier);
-  const directory = /^[^\S\n]*BANKS\b([^#\n]*)/im.exec(earlier);
-  const deque = leafVersion === undefined ? !!directory || /^\s*BANKS\b/i.test(before) : leafVersion === 0xda;
-  const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(Boolean).length ?? 0);
-  const routines = deque ? Math.min(255, (earlier.match(/^[^\S\n]*ROUTINE\b/gim) ?? []).length) : 0;
-  const inMain = deque && /^[^\S\n]*MAIN\b/im.test(earlier);
-  const inRoutine = routines > 0 && !inMain;
+  const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
+  const words = clean.slice(at, start).trim().split(/[\s,]+/).filter(Boolean);
+  const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
+    /^\s*(?:BANK|ARRAY|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
+  const inRoutine = frames.includes("ROUTINE");
   function available(name) {
+    if (name === "ELSE") return closed === "IF";
     if (!deque) return !dequeInstructions.includes(name);
-    if (legacyHashInstructions.includes(name)) return false;
-    if (!directory) return name === "BANKS" || name === "RAW";
-    if (name === "BANKS") return false;
-    if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";
-    if (name === "INVOKE") return false;
-    if (name === "MAIN" || name === "ROUTINE") return !inMain && !frames.length;
-    if (!inMain && !inRoutine) return false;
-    return !inRoutine || (name !== "CALL" && name !== "SIGSITE" && name !== "BATCH");
+    if (flatOnlyInstructions.includes(name) || raw) return false;
+    if (!frames.length) {
+      if (main) return false;
+      if (name === "BUDGET" || name === "RAW") return !budget && !banks && !routines;
+      if (name === "BANK" || name === "ARRAY") return !routines && banks < 64;
+      return name === "MAIN" || (name === "ROUTINE" && routines < 255);
+    }
+    if (frames.at(-1) === "BATCH") return name === "INVOKE";
+    if (["BUDGET", "BANK", "ARRAY", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
+    return !inRoutine || !["CALL", "SIGSITE", "BATCH"].includes(name);
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
+  const alias = /^\s*ROUTINE\s+f\d+\s*=\s*(\w*)$/i.exec(before);
+  if (alias && routines && available("ROUTINE")) {
+    const target = `f${routines - 1}`;
+    return {start:caret - alias[1].length, end, signature:"ROUTINE fN = previous;",
+      hint:"Reuse the preceding routine body.", options:target.startsWith(alias[1].toLowerCase()) ?
+        [{word:target, detail:"Previous routine"}] : []};
+  }
+  const bindings = /^\s*BATCH\s*\([^)]*,/i.exec(before);
+  if (bindings && available("BATCH")) {
+    const cursor = (bindings[0].match(/,\s*c\d+\s*:/gi) ?? []).length;
+    const values = Array.from({length:banks}, (_, id) => `c${cursor}:b${id}`);
+    for (let id = 0; id < routines; id++) {
+      if (!bindings[0].toLowerCase().match(new RegExp(`,\\s*f${id}\\s*:`)))
+        for (let arity = 0; arity <= 15; arity++) values.push(`f${id}:${arity}`);
+    }
+    return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
+      signature:signature("BATCH"), hint:"Declare a routine arity or bind the next cursor to a bank.",
+      typeHint:"routine:arity | cursor:bank", options:choices(values, word => word.startsWith("f") ? "Routine argument count" : "Cursor bank binding")};
+  }
   if (!words.length) {
-    const allowed = mnemonics.filter(name => available(name) && (name !== "ELSE" || frames.at(-1) === "IF") &&
-      (name !== "END" || frames.length));
+    const allowed = mnemonics.filter(available);
     return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
       options:choices(allowed, instructionHelp)};
   }
@@ -263,17 +321,43 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
-  const field = fields[arg] ?? (["vector", "declaration", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
+  if (name === "SLICE" && arg === 6 && words[6]?.toUpperCase() !== "PAD") return null;
+  const field = fields[arg] ?? (["vector", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {
     for (const segment of words.slice(1 + fields.indexOf("vector"))) {
-      const pop = /^pop:(\d+)$/i.exec(segment);
+      const pop = /^pop(?:\(b0\))?:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
-  return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
+  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  const label = argumentNames[name]?.[arg] ?? labels[field] ?? field;
+  return {start,end,signature:form, typeHint:label + ":" + operandTypes[field], hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
+}
+
+// Inline placeholders are editable source. A skipped operand stays visibly incomplete.
+export function instructionTemplate(name) {
+  if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
+  if (name === "PAD") return "PAD ‹resultBytes:u8›";
+  if (name === "BATCH") return "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }";
+  if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
+  const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
+  const holes = fields.map((field, i) => {
+    const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
+    return `‹${label}:${operandTypes[field] ?? field}›`;
+  });
+  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH"].includes(name);
+  return [name, ...holes].join(" ") + (block ? " { }" : ";");
+}
+
+export function nextHole(text, start) {
+  const rest = text.slice(start);
+  const boundary = rest.search(/[;{}#]/);
+  const match = /‹[^‹›]*›/.exec(boundary < 0 ? rest : rest.slice(0, boundary));
+  if (!match) return null;
+  const from = start + match.index;
+  return [from, from + match[0].length];
 }
 
 // Only consume Tab when there is an open, selectable suggestion.
@@ -286,8 +370,10 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const title = document.createElement("code"), hint = document.createElement("p");
   const form = document.createElement("p"), list = document.createElement("ul");
   const keys = document.createElement("small");
-  form.append(title);
-  keys.textContent = "↑ ↓ choose · Tab inserts · Esc closes";
+  const typeHint = document.createElement("span");
+  typeHint.className = "operand-type";
+  form.append(title, typeHint);
+  keys.textContent = "↑ ↓ choose · Tab inserts or advances · Esc closes";
   keys.className = "completion-keys";
   hint.id = panel.id + "-hint";
   list.id = panel.id + "-list";
@@ -301,6 +387,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const descriptions = [source.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" ");
   source.setAttribute("aria-describedby", descriptions);
 
+  let editingHoles = false;
   let model = null, selected = 0, chooseWithEnter = false;
   function close() {
     model = null;
@@ -344,6 +431,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     list.replaceChildren(...rows);
     list.scrollTop = 0;
     list.hidden = keys.hidden = rows.length === 0;
+    typeHint.textContent = model.typeHint ?? "";
     title.textContent = model.signature;
     hint.textContent = !rows.length && model.signature === "Instruction" ? "No matching instruction." : model.hint;
     panel.hidden = false;
@@ -357,7 +445,24 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!chosen) return;
     const {start, end} = model;
     const next = source.value[end] ?? "";
-    const needsSpace = !next || !/[\s,#]/.test(next);
+    const tail = source.value.slice(end);
+    const following = /^\s*\n\s*(\w+)/.exec(tail);
+    const beforeInstruction = following && mnemonics.includes(following[1].toUpperCase());
+    if ((model.signature === "Instruction" || chosen.word === "PAD") &&
+        (/^\s*(?:$|[;}#])/.test(tail) || beforeInstruction)) {
+      const template = instructionTemplate(chosen.word);
+      const semicolon = template.endsWith(";") && tail.match(/^[ \t]*;/);
+      source.setRangeText(template, start, end + (semicolon ? semicolon[0].length : 0), "end");
+      source.focus({preventScroll:true});
+      source.dispatchEvent(new Event("input", {bubbles:true}));
+      const hole = nextHole(source.value, start);
+      editingHoles = !!hole;
+      if (hole) source.setSelectionRange(...hole);
+      else if (template.endsWith("{ }")) source.setSelectionRange(start + template.length - 1, start + template.length - 1);
+      close();
+      return;
+    }
+    const needsSpace = !next || !/[\s,#;{}(]/.test(next);
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
     if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
@@ -376,6 +481,26 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   source.addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (event.ctrlKey && event.code === "Space") { event.preventDefault(); show(true); return; }
+    if (event.key === "Escape") editingHoles = false;
+    if (editingHoles && event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      const start = source.selectionStart, end = source.selectionEnd;
+      if (/^‹[^‹›]*›$/.test(source.value.slice(start, end))) {
+        source.setRangeText("_", start, end, "end");
+        source.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+      const at = source.selectionEnd;
+      const hole = nextHole(source.value, at);
+      if (hole) source.setSelectionRange(...hole);
+      else {
+        editingHoles = false;
+        const finish = source.value.slice(at).match(/^[ \t)]*(?:;|\{ ?)/);
+        if (finish) source.setSelectionRange(at + finish[0].length, at + finish[0].length);
+      }
+      close();
+      return;
+    }
+    if (event.key === "Tab" && event.shiftKey) editingHoles = false;
     if (!model) return;
     if (event.key === "Escape") { event.preventDefault(); close(); return; }
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || !model.options.length) {
@@ -390,8 +515,8 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
       event.preventDefault(); insert();
     } else if (["ArrowLeft", "ArrowRight", "Home", "End", "PageDown", "PageUp"].includes(event.key)) close();
   });
-  source.addEventListener("click", close);
-  source.addEventListener("blur", close);
+  source.addEventListener("click", () => { editingHoles = false; close(); });
+  source.addEventListener("blur", () => { editingHoles = false; close(); });
   list.addEventListener("mousedown", event => event.preventDefault());
   list.addEventListener("click", event => {
     const option = event.target.closest('[role="option"]');

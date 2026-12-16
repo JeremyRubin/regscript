@@ -2,54 +2,68 @@
 
 from dataclasses import dataclass
 
+from covenants import covenant
+
 from operations import (
     BOOL,
     OPTIONAL,
-    SHORT,
     bool_const,
     chain,
     choose,
     digest,
     digits,
     equal,
+    finish_hash,
     fit,
     join,
     merkle_path,
     negate,
     pad_le,
     permute,
-    raw_call,
     reverse,
     sha_prefix,
     slice_bits,
     sum_distances,
     word_op,
 )
-from source import Body, Library, Value, literal, number, uint
+from source import Body, Library, ProofArray, Value, literal, number, uint
+from slh import fors_depth, fors_public_key, hypertree, is_hypertree
 from transaction import sighash, timelock
+from winternitz import ChainBatch
+from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
+from yukon import graph_root, is_graph_walk
 
 
-def sections(assembly):
+def sections(statements):
     groups = []
-    for line in assembly.splitlines():
-        tokens = line.partition("#")[0].split()
-        if not tokens or tokens[0] == "BANKS":
+    for statement in statements:
+        op, args = statement["op"], statement["args"]
+        if op in ("BANK", "ARRAY", "BUDGET"):
             continue
-        op, *args = tokens
         if op in ("ROUTINE", "MAIN"):
-            groups.append([])
+            groups.append(groups[-1] if op == "ROUTINE" and len(args) == 2 else [])
             blocks = [groups[-1]]
-        elif op in ("IF", "REPEAT"):
+        elif op in ("IF", "REPEAT", "BATCH"):
             node = (op, args, [], [])
             blocks[-1].append(node)
             blocks.append(node[2])
         elif op == "ELSE":
             blocks[-1] = blocks[-2][-1][3]
-        elif op == "END":
+        elif op == "}":
             blocks.pop()
         else:
             blocks[-1].append((op, args, (), ()))
     return groups
+
+
+def instruction_count(code):
+    total = 0
+    for op, args, yes, no in code:
+        if op == "REPEAT":
+            total += (1 + int(args[0])) * instruction_count(yes)
+        else:
+            total += 1 + instruction_count(yes) + instruction_count(no)
+    return total
 
 
 @dataclass
@@ -59,12 +73,28 @@ class Phi:
     no: object
 
 
+@dataclass(frozen=True)
+class TransactionDigest:
+    site: int
+
+
+@dataclass(frozen=True)
+class ByteSlice:
+    value: Value
+    offset: int
+    size: int
+
+
+@dataclass(frozen=True)
+class PackedCells:
+    value: Value
+    count: int
+
+
 class Verifier:
-    def __init__(self, body, fixture, routines, bitcoin_preimage):
+    def __init__(self, body, routines, read_labels=None):
         self.b = body
-        self.fixture = fixture
         self.routines = routines
-        self.bitcoin_preimage = bitcoin_preimage
         self.reg = dict.fromkeys((f"r{i}" for i in range(15)), literal(b""))
         self.stack = []
         self.alt = []
@@ -72,8 +102,15 @@ class Verifier:
         self.curve = ["P-521"]
         self.pc = 0
         self.messages = {}
+        self.read_labels = read_labels or {}
 
     def resolve(self, v):
+        if isinstance(v, ByteSlice):
+            return slice_bits(self.b, v.value, 8 * v.offset, 8 * v.size, v.size)
+        if isinstance(v, TransactionDigest):
+            if v.site not in self.messages:
+                self.messages[v.site] = sighash(self.b, v.site)
+            return self.messages[v.site]
         if isinstance(v, Phi):
             x, y = self.resolve(v.yes), self.resolve(v.no)
             if x.width != y.width and (
@@ -106,17 +143,95 @@ class Verifier:
     def vector(self, tokens):
         parts = []
         for t in tokens:
-            if t.startswith("pop:"):
-                n = int(t[4:])
-                assert len(self.stack) >= n
-                parts.extend(self.stack[-n:])
-                del self.stack[-n:]
+            if t.startswith("pop(b0):"):
+                n = int(t[8:])
+                items = []
+                while n > 0:
+                    item = self.stack.pop()
+                    items.append(item.value if isinstance(item, PackedCells) else item)
+                    n -= item.count if isinstance(item, (ChainBatch, PackedCells)) else 1
+                assert n == 0, "Partial batch of stack cells"
+                parts.extend(reversed(items))
             else:
                 parts.append(self.get(t))
         return parts
 
     def read(self, n, stem):
-        return self.b.witness(n, f"{self.b.name}_{stem}_{len(self.b.inputs) + 1}")
+        name = stem if self.b.name == "main" else f"{self.b.name}_{stem}"
+        if stem == "bytes" or any(v.name == name for v in self.b.inputs):
+            name += f"_{len(self.b.inputs) + 1}"
+        return self.b.witness(n, name)
+
+    def chain_batch(self, count, code):
+        if [op for op, *_ in code] != ["SLICE", "READ", "CHAIN"]:
+            return False
+        (_, take, _, _), (_, read, _, _), (_, run, _, _) = code
+        digit, mode, source, *window = take
+        node, node_size = read
+        dst, opening, start, end, widths, *prefix = run
+        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(b0)", node, digit]
+                or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
+                or {node, digit, "i"}.intersection(prefix[:-1])):
+            return False
+        counter, size = map(int, widths.split(":"))
+        if int(node_size) != size:
+            return False
+        digits = self.get(source)
+        prefix = sha_prefix(self.b, self.vector(prefix[:-1]))
+        openings = self.read(count * size, "chain_openings")
+        self.reg[digit] = ByteSlice(digits, count - 1, 1)
+        self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
+        digits = slice_bits(self.b, digits, 0, 8 * count, count)
+        self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
+        self.pc += count * len(code)
+        return True
+
+    def base_five_pairs(self, count, code):
+        if [op for op, *_ in code] != ["SLICE", "ADD", "BREAD", "PUSH"]:
+            return False
+        (_, take, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
+        reg, mode, src, start, bits, width = take
+        if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
+                or add != [reg, reg, "i"] or read != [reg, "b0", reg] or push != ["b0", reg]
+                or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
+            return False
+        # The bank age skips earlier results, then counts down from (4, 4).
+        fields = digits(self.b, self.get(src), int(start), 5, count)
+        pairs = complementary_pairs(self.b, fields, count)
+        self.stack.append(PackedCells(pairs, count))
+        self.reg[reg] = slice_bits(self.b, pairs, (count - 1) * 16, 16, 2)
+        self.pc += count * len(code)
+        return True
+
+    def hash(self, values, width):
+        ctx = None
+        scalar = []
+        for value in values:
+            if isinstance(value, ChainBatch):
+                assert ctx is None, "Multiple Winternitz batches in one hash"
+                ctx = value.hash_into(self.b, sha_prefix(self.b, scalar))
+                scalar = []
+            else:
+                scalar.append(value)
+        if ctx is None:
+            return digest(self.b, scalar, width)
+        for v in scalar:
+            ctx = self.b.emit("append_tip", "Ctx8", [ctx, v], "OP_CAT",
+                              f"jet::sha_256_ctx_8_add_{v.width}({ctx.name}, {v.name})")
+        return finish_hash(self.b, ctx, width)
+
+    def graph_walk(self, count, code):
+        body = Body(self.b.library, "recover_graph_node", [("seed", 16), ("position", 8), ("node", 4), ("child", 16)])
+        seed, position, frame, child = body.params
+        step = Verifier(body, self.routines)
+        step.reg.update(r0=seed, r4=position, r7=child)
+        step.alt.append(frame)
+        step.execute(code)
+        assert [v.width for v in body.inputs] == [16] * 5 and not step.alt
+        self.b.library.functions[body.name] = body.finish(step.get("r7"))
+        nodes = [self.alt.pop() for _ in range(count)]
+        proof = self.read(ProofArray(count, (1, 4), 16), "graph_openings")
+        return graph_root(self.b, self.get("r0"), self.get("r4"), nodes, proof, self.get("r7"))
 
     def branch(self, cond, yes, no):
         if cond.data is not None:
@@ -134,11 +249,42 @@ class Verifier:
 
     def execute(self, code):
         b, g = self.b, self.get
-        for instruction, (op, args, yes, no) in enumerate(code):
+        instructions = iter(enumerate(code))
+        for instruction, (op, args, yes, no) in instructions:
             pos = self.pc
             self.pc += op != "REPEAT"
             dst, *a = args
             if op == "REPEAT":
+                count = int(dst) + 1
+                if self.chain_batch(count, yes) or self.base_five_pairs(count, yes):
+                    continue
+                if count == 12 and is_graph_walk(yes, code[instruction + 1:]):
+                    self.reg["r7"] = self.graph_walk(count, yes)
+                    self.pc += count * instruction_count(yes)
+                    continue
+                if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
+                    assert g("r1") == uint(16381, 8)
+                    proof = self.read(16 * count, "ring_openings")
+                    self.reg["r5"], self.reg["r11"] = ring_walk(
+                        b, g("r0"), g("r3"), g("r13"), g("r2"), g("r5"), g("r11"), proof,
+                    )
+                    self.pc += count * instruction_count(yes)
+                    continue
+                depth = fors_depth(count, yes, code[instruction + 1:])
+                if depth:
+                    _, (_, digest_args, _, _) = next(instructions)
+                    ctx = sha_prefix(b, self.vector(digest_args[2:-1]))
+                    proof = self.read(ProofArray(count, (1, depth), 16), "fors")
+                    self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
+                    self.pc += count * len(yes) + 1
+                    continue
+                if is_hypertree(yes, code[instruction + 1:]):
+                    proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
+                    self.reg["r13"], self.reg["r10"] = hypertree(
+                        b, g("r2"), g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
+                    )
+                    self.pc += count * instruction_count(yes)
+                    continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):
                     self.reg["i"] = uint(i, 1)
@@ -152,20 +298,25 @@ class Verifier:
                 self.branch(g(dst), yes, no)
                 continue
             if op == "CALL":
-                self.execute(self.routines[int(dst)])
+                self.execute(self.routines[int(dst[1:])])
                 self.pc = pos + 1
                 continue
             if op == "READ":
-                v = self.read(int(a[0]), "bytes")
+                stem = self.read_labels.get(dst, "bytes")
+                if instruction + 1 < len(code):
+                    next_op, params = code[instruction + 1][:2]
+                    if next_op == "BIP340SCHNORR" and params[2] == dst:
+                        stem = "signature"
+                    elif next_op == "HASH" and params[2:] == [dst]:
+                        stem = "preimage"
+                v = self.read(int(a[0]), stem)
             elif op == "ARG":
                 v = self.read(OPTIONAL, "cosignature")
             elif op in ("CONST", "MOVE"):
                 v = g(a[0])
             elif op == "SIGHASH":
                 assert a == ["DEFAULT"]
-                if self.site not in self.messages:
-                    self.messages[self.site] = sighash(b, self.site, self.fixture, self.bitcoin_preimage)
-                v = self.messages[self.site]
+                v = TransactionDigest(self.site)
             elif op == "SIGSITE":
                 self.site = pos if dst == "here" else int.from_bytes(g(dst).data, "big")
                 if a:
@@ -178,7 +329,8 @@ class Verifier:
                 timelock(b, dst, g(a[0]))
                 continue
             elif op == "BIP340SCHNORR":
-                public, sig, msg = map(g, a)
+                public, sig = map(g, a[:2])
+                native = self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
                 if self.curve == ["secp256k1"] or (self.curve[0] == "EXPLICIT" and public.width == 32):
                     # The only explicit 32-byte domain in the fixtures is the
                     # standard secp256k1 descriptor, checked by the curve module.
@@ -186,23 +338,29 @@ class Verifier:
                         from curve_source import check_k1
 
                         check_k1(self.curve)
+                    msg = None if native else g(a[2])
+                    message = msg.name if msg else "jet::sig_all_hash()"
+                    inputs = [sig, msg, public] if msg else [sig, public]
                     signature = f"<[u8; 64]>::into({sig.name})"
-                    check = f"jet::bip_0340_verify(({public.name}, {msg.name}), {signature})"
-                    script = "OP_CHECKSIGFROMSTACK OP_VERIFY"
+                    check = f"jet::bip_0340_verify(({public.name}, {message}), {signature})"
+                    script = "OP_CHECKSIGFROMSTACK OP_VERIFY" if msg else "OP_CHECKSIGVERIFY"
                     if sig.width == OPTIONAL:
                         check = (
                             f"match {sig.name} {{ None => (), Some(s: Signature) => "
-                            f"jet::bip_0340_verify(({public.name}, {msg.name}), s), }}"
+                            f"jet::bip_0340_verify(({public.name}, {message}), s), }}"
                         )
                         script = (
                             "OP_2 OP_PICK OP_SIZE OP_NIP OP_0NOTEQUAL OP_IF OP_CHECKSIGFROMSTACK OP_VERIFY "
                             "OP_ELSE OP_2DROP OP_DROP OP_ENDIF"
+                        ) if msg else (
+                            "OP_OVER OP_SIZE OP_NIP OP_0NOTEQUAL OP_IF OP_OVER OP_SIZE 0x40 OP_NUMEQUALVERIFY "
+                            "OP_DROP OP_CHECKSIGVERIFY OP_ELSE OP_2DROP OP_ENDIF"
                         )
-                    b.emit("signature", None, [sig, msg, public], script, check)
+                    b.emit("signature", None, inputs, script, check)
                 else:
                     from curve_source import verify_curve
 
-                    verify_curve(b, self.curve, public, sig, msg)
+                    verify_curve(b, self.curve, public, sig, g(a[2]))
                 v = uint(1, 1)
             elif op == "VERIFY":
                 checked = g(dst)
@@ -213,7 +371,7 @@ class Verifier:
                 b.require(equal(b, g(dst), g(a[0])))
                 continue
             elif op == "HASH":
-                v = digest(b, self.vector(a[1:]), int(a[0]))
+                v = self.hash(self.vector(a[1:]), int(a[0]))
             elif op == "HASH256":
                 v = digest(b, [digest(b, [g(a[0])])])
             elif op == "JOIN":
@@ -292,64 +450,56 @@ class Verifier:
                 v = self.flag(g(a[0]))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
-            elif op == "PEEK":
-                age = g(a[0])
-                b.require(word_op(b, "le", age, uint(len(self.stack) - 1, 8)))
-                v = self.stack[-1]
-                for i, candidate in enumerate(reversed(self.stack[:-1]), 1):
-                    v = choose(b, equal(b, age, uint(i, 8)), candidate, v)
-            elif op == "TAKE":
-                # The BXMSS verifier moves one of two nodes to the top.
-                assert len(self.stack) == 2 and dst == "stack"
-                first, last = self.stack
-                swap = self.flag(g(a[0]))
-                self.stack[:] = [choose(b, swap, last, first), choose(b, swap, first, last)]
+            elif op == "PUSH":
+                {"b0": self.stack, "b1": self.alt}[dst].append(g(a[0]))
                 continue
-            elif op in ("TOALT", "PUSH"):
-                (self.alt if op == "TOALT" else self.stack).append(g(dst if op == "TOALT" else a[0]))
-                continue
-            elif op in ("FROMALT", "POPFRONT"):
-                v = self.alt.pop() if op == "FROMALT" else self.stack.pop(0)
+            elif op in ("POP", "POPFRONT"):
+                bank = {"b0": self.stack, "b1": self.alt}[a[0]]
+                v = bank.pop(-1 if op == "POP" else 0)
             else:
                 raise ValueError(f"Untranslated instruction {op}")
-            if dst == "stack":
+            if dst == "push(b0)":
                 self.stack.append(v)
             else:
                 self.reg[dst] = v
 
 
-def ring_address(b, v):
-    # Ring indices lie in [0, 16381); the minimal positive ScriptNum
-    # requires a second byte already at 128 (including a zero sign byte).
-    name = "ring_address"
-    script = (
-        "OP_BYTEREV OP_0 OP_ADD OP_DUP OP_0NOTEQUAL OP_IF OP_DUP OP_SIZE OP_NIP OP_1 "
-        "OP_EQUAL OP_IF OP_DUP 0x80 OP_GREATERTHANOREQUAL OP_IF 0x00 OP_CAT OP_ENDIF OP_ENDIF OP_ENDIF"
-    )
-    sim = """fn ring_address(index: u64) -> List<u8, 4> {
-    let [_, _, _, _, _, _, hi, lo]: [u8; 8] = <u64>::into(index);
-    match jet::eq_64(index, 0) {
-        true => list![],
-        false => match jet::lt_64(index, 128) {
-            true => list![lo],
-            false => list![lo, hi],
-        },
-    }
-}"""
-    return raw_call(b, name, [v], SHORT, script, sim)
+def tour_policy(body, main):
+    # The opening checks fix all seven bytes consumed by ARG, LOAD32 and
+    # LOADCOMPACT. The arithmetic, bank and hash exercises then run on constants.
+    verifier = Verifier(body, [])
+    for name, data in (("tagged_byte", b"\x01\x2a"), ("little_endian_two", b"\x02\x00\x00\x00"),
+                       ("compact_three", b"\x03")):
+        body.require(equal(body, verifier.read(len(data), name), literal(data)))
+    choice = verifier.read(1, "lock_unit")
+    _, _, height, time = next(node for node in main if node[:2] == ("IF", ["r12"]))
+    for name, arm in (("height_locks", height), ("time_locks", time)):
+        branch = Body(body.library, name)
+        Verifier(branch, []).execute(arm)
+        body.library.functions[name] = branch.finish()
+    body.emit("lock", None, [choice], "OP_1 OP_EQUAL OP_IF @height_locks OP_ELSE @time_locks OP_ENDIF",
+              f"match jet::eq_8({choice.name}, 1) {{ true => height_locks(), false => time_locks(), }}")
+    # Computing SINGLE requires an output at the current input index.
+    body.emit("single_output", None, [], "0x000001000000 OP_TX 0x004000000000 OP_TX OP_LESSTHAN OP_VERIFY",
+              "assert!(jet::lt_32(jet::current_index(), jet::num_outputs()))")
+    site = next(i for i, node in enumerate(main) if node[:2] == ("SIGSITE", ["b1"]))
+    verifier.execute(main[site:])
 
 
-def translate(assembly, fixture, entry):
+def translate(statements, fixture, entry, witness_layout=None):
+    if entry["kind"] == "introspection":
+        return covenant(entry, fixture["policy"])
     library = Library()
-    *routines, main = sections(assembly)
-    preimage = entry["kind"] == "introspection"
+    *routines, main = sections(statements)
     if main[0][0] == "ARG" and main[1][0] == "IF":
         assert len(main) == 2
         calls = []
         for name, code in zip(("one_time", "recovery"), main[1][2:]):
             body = Body(library, name)
-            Verifier(body, fixture, routines, preimage).execute(code)
+            Verifier(body, routines).execute(code)
             library.functions[name] = body.finish()
+            if witness_layout is not None:
+                witness_layout[name] = body.inputs
             args = ", ".join("witness::" + v.name.upper() for v in body.inputs)
             calls.append(f"{name}({args})")
         source = (
@@ -358,6 +508,15 @@ def translate(assembly, fixture, entry):
         )
     else:
         body = Body(library, "main")
-        Verifier(body, fixture, routines, preimage).execute(main)
+        read_labels = {}
+        if any(op == "REPEAT" and is_hypertree(loop, main[i + 1:]) for i, (op, _, loop, _) in enumerate(main)):
+            read_labels = {"r0": "stateless_marker", "r2": "padded_seed", "r3": "header", "r4": "public_seed",
+                           "r5": "public_root", "r6": "randomizer"}
+        if entry["id"] == "feature-tour":
+            tour_policy(body, main)
+        else:
+            Verifier(body, routines, read_labels).execute(main)
         source = body.finish()
+        if witness_layout is not None:
+            witness_layout["main"] = body.inputs
     return library.render(source, entry["label"])

@@ -441,7 +441,7 @@ def setNat (st : DirectoryFile.State cap rows) (r : Row) (n : Nat) := st.set r (
 
 def putBank (i : Fin 64) (st : DirectoryFile.State cap rows) (b : ReleaseDirectory.Bank) (endPos : Nat) :=
   setNat (setNat (setNat (setNat (setNat st (bankRow i 0) b.offset) (bankRow i 1) b.capacity)
-    (bankRow i 2) b.width) (bankRow i 3) b.stride) arena endPos
+    (bankRow i 2) b.widthWord) (bankRow i 3) b.stride) arena endPos
 
 private def setup (st : DirectoryFile.State cap rows) (a b c : Row) : BVExpr.Assignment :=
   .leaf ⟨argument st a b c⟩
@@ -528,8 +528,7 @@ private theorem bankStep_eq (i : Fin 64) (st : DirectoryFile.State cap rows) :
 private theorem routineSafe (i : Fin 255) (b : Fin 2) : routineRow i b ≠ live := by
   intro eq; have := congrArg Fin.val eq; simp [routineRow,live] at this
 
-private def lengthOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq (readOp cap (routineRow i 1) (routineSafe i 1))
-  (choose cap (routineRow i 1) 0 (by decide) (DirectoryCode.skip _ _) (DirectoryCode.fail _ _))
+private def lengthOp (cap : Nat) (i : Fin 255) := readOp cap (routineRow i 1) (routineSafe i 1)
 
 def advanceEffect (i : Fin 255) (st : DirectoryFile.State cap rows) :=
   let next := (st.word position).toNat+(st.word (routineRow i 1)).toNat
@@ -575,21 +574,50 @@ private def advanceOp (cap : Nat) (i : Fin 255) : Op cap :=
     (advanceEffect i) (fun st => (flagged cap DirectoryAdvance.expression (by decide) advanceRoom position (routineRow i 1) live 32 ds safe st).trans
       (advanceWords i st))
 
-private def spanOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq
+private def freshSpanOp (cap : Nat) (i : Fin 255) := DirectoryCode.seq
   (movement cap position (routineRow i 0) (by intro h; have := congrArg Fin.val h; simp [routineRow,position] at this; omega) (routineSafe i 0))
   (advanceOp cap i)
+
+private def copyField (cap : Nat) (i j : Fin 255) (distinct : i.val ≠ j.val) (c : Fin 2) :=
+  movement cap (routineRow j c) (routineRow i c) (by
+    intro eq
+    have h := congrArg Fin.val eq
+    change 9+4*64+2*i.val+c.val=9+4*64+2*j.val+c.val at h
+    omega) (routineSafe i c)
+
+private def aliasOp (cap : Nat) (i : Fin 255) : Op cap :=
+  if h : i.val=0 then DirectoryCode.fail _ _ else
+    let j : Fin 255 := ⟨i.val-1,by have := i.isLt; omega⟩
+    let diff : i.val≠j.val := by dsimp [j]; omega
+    DirectoryCode.seq (copyField cap i j diff 0) (copyField cap i j diff 1)
+
+private def spanOp (cap : Nat) (i : Fin 255) :=
+  choose cap (routineRow i 1) 0 (by decide) (freshSpanOp cap i) (aliasOp cap i)
 
 private def u32Op (cap : Nat) (e : BVExpr 32) (room : (Circuit.wordProgram e).size≤work)
     (a b dst : Row) (safe : dst≠live) :=
   commitOp cap e (by decide) room a b live none [⟨dst,0,by decide⟩]
     (by intro d h; simp only [List.mem_singleton] at h; subst d; exact safe)
 
-def sizeStep (i : Fin 255) (st : DirectoryFile.State cap rows) := do
-  let out ← fieldStep (routineRow i 1) st
-  if 0 < (out.word (routineRow i 1)).toNat then some out else none
+def sizeStep (i : Fin 255) (st : DirectoryFile.State cap rows) :=
+  fieldStep (routineRow i 1) st
 
 def spanStep (i : Fin 255) (st : DirectoryFile.State cap rows) :=
-  advanceEffect i (st.set (routineRow i 0) (st.word position))
+  (spanOp cap i).effect st
+
+theorem spanStep_eq (i : Fin 255) (s : DirectoryFile.State cap rows) :
+    spanStep i s =
+      if 0 < (s.word (routineRow i 1)).toNat then
+        advanceEffect i (s.set (routineRow i 0) (s.word position))
+      else if i.val=0 then none else
+        let j : Fin 255 := ⟨i.val-1,by have := i.isLt; omega⟩
+        let t := s.set (routineRow i 0) (s.word (routineRow j 0))
+        some (t.set (routineRow i 1) (t.word (routineRow j 1))) := by
+  change (if _ then _ else (aliasOp cap i).effect s) = _
+  split
+  · rfl
+  · unfold aliasOp
+    split <;> rfl
 
 def counted (r : Row) (limit : Nat) (step : Fin limit → DirectoryFile.State cap rows →
     Option (DirectoryFile.State cap rows)) (st : DirectoryFile.State cap rows) :=

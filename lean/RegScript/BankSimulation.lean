@@ -1,5 +1,6 @@
 import RegScript.BankTable
 import RegScript.BankBorrows
+import RegScript.ReleaseBankOps
 
 namespace RegScript.CSource.DeclaredBanks
 open BankStorage VM
@@ -43,6 +44,17 @@ theorem push_sim (q : Storage) (s : ReleaseMachine.State) (id : Nat) (ow : Bool)
     cases out : BankStorage.push b.shape ow v b.values <;>
       simp [updateView,ReleaseMachine.push,ReleaseMachine.bank,Storage.view,StateT.bind,bind,found,out,
         ReleaseMachine.setBank] <;> rfl
+
+theorem replace_sim (q : Storage) (s : ReleaseMachine.State) (id age : Nat) (x : Bytes)
+    (valid : q.table.valid) :
+    observe s (install q (q.table.replace id age x)) = ReleaseMachine.replace id age x (q.view s) := by
+  rw [observe_install, table_replace _ _ _ _ valid]
+  cases found : q.table.view[id]? with
+  | none => simp [updateView,ReleaseMachine.replace,ReleaseMachine.bank,Storage.view,StateT.bind,bind,found]
+  | some b =>
+    by_cases ok : age<b.values.length ∧ b.shape.accepts x <;>
+      simp [updateView,ReleaseMachine.replace,ReleaseMachine.bank,ReleaseMachine.setBank,Storage.view,
+        StateT.bind,bind,guard,found,ok] <;> rfl
 
 theorem pop_sim (q : Storage) (s : ReleaseMachine.State) (id : Nat) (front : Bool)
     (valid : q.table.valid) :

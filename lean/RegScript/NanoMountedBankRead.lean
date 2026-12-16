@@ -95,7 +95,7 @@ theorem bankReadAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bo
   | some v =>
     let bid : Fin 64 := ⟨id,Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp has).1 (bankCountBound _ _ st start.1.fits)⟩
     obtain ⟨h,k,_,_,_,_,_,raw,lo,hi,_,_⟩ := TapeBytes.bankPrefix _ _ _ _ _ _ _ _ _ _ tok
-    have mode : kind/16=4 ∨ kind=160 := by unfold WalkBank.family at code;split at code <;>omega
+    have mode : kind/16=4 ∨ kind=160 ∨ kind=166 := by unfold WalkBank.family at code;split at code <;>omega
     have bounds (ord : Nat) (ok : os.head?=some ord) : ord<256 := by
       cases start.2.1 with
       | nil => contradiction

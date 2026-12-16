@@ -55,7 +55,8 @@ theorem write_eq : write = ReleaseMachine.write := by
         show (¬520 < v.length) ↔ v.length ≤ 520 by omega]
     · simp [write, ReleaseMachine.write, stack, reg, guard, failure]; rfl
 specialize_service bankAge from ReleaseMachine.bankAge using source_eq
-specialize_service bankOp from ReleaseMachine.bankOp using bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq, Registers.debit_eq
+specialize_service replaceService from ReleaseMachine.replace using getBank_eq, putBank_eq
+specialize_service bankOp from ReleaseMachine.bankOp using replaceService_eq, bankAge_eq, count_eq, readBank_eq, write_eq, source_eq, pushService_eq, popService_eq, Registers.debit_eq
 
 specialize_service stackAt from ReleaseMachine.stackAt using readBank_eq, getBank_eq, putBank_eq, BankProgram.erase_eq, Registers.debit_eq
 specialize_service appendSegment from ReleaseMachine.appendSegment using source_eq, getBank_eq, putBank_eq, BankProgram.take_eq, BankProgram.drop_eq

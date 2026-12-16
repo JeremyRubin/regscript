@@ -14,7 +14,7 @@ private theorem allowed (d : Directory) (inner outer : Nat) (h : UInt8) (bs : By
     | cons k tail =>
       simp only [ReleaseControl.frame,policy,bne_self_eq_false,Bool.false_eq_true,if_false] at ok ⊢
       split at ok <;> rename_i invalid
-      · contradiction
+      · simpa only [invalid,if_true] using ok
       rw [if_neg invalid]
       split at ok <;> rename_i batch
       · simp [guard,bind,failure] at ok

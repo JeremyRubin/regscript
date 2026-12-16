@@ -34,10 +34,12 @@ function renderRegisters(registers, prior) {
   el("debug-registers").replaceChildren(...(rows.length ? rows : [element("p", "All 15 registers are empty.", "debug-empty")]));
 }
 
-function renderStack(id, name, depth, top) {
-  const label = depth > top.length ? `${name} · top ${top.length} of ${depth}` : `${name} · ${depth}`;
-  const rows = top.map((value, n) => cellRow(n ? `−${n}` : "Top", value));
-  el(id).replaceChildren(element("p", label, "debug-stack"), ...rows);
+function storageGroup(name, count, top, bank) {
+  const label = count > top.length ? `${name} · newest ${top.length} of ${count}` : `${name} · ${count}`;
+  const rows = top.map((value, n) => cellRow(bank ? `age ${n}` : (n ? `−${n}` : "Top"), value));
+  const group = element("div");
+  group.append(element("p", label, "debug-stack"), ...rows);
+  return group;
 }
 
 export function createDebugger(highlightLine) {
@@ -45,7 +47,7 @@ export function createDebugger(highlightLine) {
   const start = el("debug-start");
   const resultCard = document.querySelector(".result-card");
   const next = el("debug-next"), back = el("debug-prev"), finish = el("debug-finish");
-  let worker = null, snapshot = null, lines = [], lineAt, streamLength = 0;
+  let worker = null, snapshot = null, source = "", statementAt, streamLength = 0;
   let focusAfterStep = null;
 
   function controls(busy) {
@@ -58,8 +60,9 @@ export function createDebugger(highlightLine) {
     const prior = point.state === "paused" || point.state === "accepted" ? snapshot : null;
     snapshot = point;
     panel.dataset.state = point.state;
-    const line = lineAt(point.offset);
-    const code = line === null ? "" : lines[line - 1].split("#", 1)[0].trim();
+    const statement = statementAt(point.offset);
+    const line = statement?.line ?? null;
+    const code = statement ? source.slice(statement.from, statement.to) : "";
     highlightLine(line);
     const titles = {paused:"Paused", accepted:"Accepted", reserved:"Reserved success", rejected:"Rejected"};
     el("debug-status").textContent = titles[point.state];
@@ -69,10 +72,10 @@ export function createDebugger(highlightLine) {
     el("debug-instruction").textContent = code.length > 220 ? code.slice(0, 219) + "…" : code;
     el("debug-instruction").hidden = !code;
     const help = point.state === "reserved" ? "The structural scan found an upgrade marker before execution began." :
-      point.state === "accepted" ? "The input passed verification. The stream is exhausted and both stacks are empty." :
+      point.state === "accepted" ? "The input passed verification and consumed the witness stream." :
       point.reason || instructionHelp(code);
     el("debug-help").textContent = help;
-    const previousLine = lineAt(point.previousOffset);
+    const previousLine = statementAt(point.previousOffset)?.line ?? null;
     el("debug-last").textContent = previousLine === null ? "" : `Last completed · line ${previousLine}`;
     el("debug-state").hidden = !point.registers.length;
     if (point.registers.length) {
@@ -82,8 +85,12 @@ export function createDebugger(highlightLine) {
       el("debug-loop-row").hidden = point.ordinal === null;
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
-      renderStack("debug-main", "Main", point.mainDepth, point.mainTop);
-      renderStack("debug-alt", "Alternate", point.altDepth, point.altTop);
+      el("debug-storage-title").textContent = point.deque ? "Banks" : "Stacks";
+      const groups = point.deque
+        ? point.banks.map(({count, newest}, id) => storageGroup(`b${id}`, count, newest, true))
+        : [storageGroup("Main", point.mainDepth, point.mainTop, false),
+           storageGroup("Alternate", point.altDepth, point.altTop, false)];
+      el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No banks declared.", "debug-empty")]));
     }
     controls(false);
     // Disabling the active step control during replay can move focus to the body.
@@ -97,8 +104,8 @@ export function createDebugger(highlightLine) {
 
   function close() {
     worker?.terminate();
-    worker = snapshot = lineAt = focusAfterStep = null;
-    lines = [];
+    worker = snapshot = statementAt = focusAfterStep = null;
+    source = "";
     panel.hidden = true;
     resultCard.hidden = false;
     start.setAttribute("aria-expanded", "false");
@@ -118,10 +125,10 @@ export function createDebugger(highlightLine) {
     controls(false);
   }
 
-  function open(input, source, sourceLineAt) {
+  function open(input, text, sourceAt) {
     close();
-    lines = source.split(/\r?\n/);
-    lineAt = sourceLineAt;
+    source = text;
+    statementAt = sourceAt;
     streamLength = input.stream.length;
     panel.hidden = false; resultCard.hidden = true;
     start.setAttribute("aria-expanded", "true");

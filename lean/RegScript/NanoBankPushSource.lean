@@ -9,7 +9,7 @@ def nextValues (v : Bank) (x : Bytes) := (if v.values.length<v.shape.capacity th
 def inserted (id : Nat) (v : Bank) (x : Bytes) (st : State) :=
   {st with banks:=st.banks.set id {v with values:=nextValues v x}}
 
-private theorem register (ord : Option Nat) (dst : Fin 15) (st : State) :
+theorem registerSource (ord : Option Nat) (dst : Fin 15) (st : State) :
     source ord dst.val.toUInt8 st=some (st.registers dst,st) := by
   have small := dst.isLt
   have exact_ : dst.val.toUInt8.toNat=dst.val := UInt8.toNat_ofNat_of_lt' (by change dst.val<256;omega)
@@ -45,7 +45,7 @@ theorem push_source (id : Nat) (v : Bank) (dst : Fin 15) (st : State) (kind : Na
       ((debit (VM.units x.length) st).bind fun q => ReleaseMachine.push id overwrite x q.2) := by
     cases overwrite <;> simp only [Bool.false_eq_true,if_false,if_true] at op ⊢ <;>
       simp only [bankOp,dst.isLt,guard,if_true,op,bind,StateT.bind,pure,StateT.pure,Option.bind_some,count,
-        register,decide_true] <;> rfl
+        registerSource,decide_true] <;> rfl
   rw [normal,WalkMeter.chargeState]
   by_cases fuel : VM.units x.length≤st.remaining
   · have charge : debit (VM.units x.length) st=some ((),paid) := by simp [debit,fuel,paid,WalkMeter.paid]

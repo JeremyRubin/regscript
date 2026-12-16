@@ -6,6 +6,7 @@ from script_vm import ScriptFailure
 
 
 MAX_BANKS = 64
+ARRAY_FLAG = 2048
 ARENA_BYTES = 520_000
 MAX_WIDTH = 520
 BLOCK_COMPUTE_LIMIT = 4_000_000
@@ -21,6 +22,7 @@ class BankOp(IntEnum):
     POP = 0x70
     POPFRONT = 0x80
     COUNT = 0x90
+    BWRITE = 0xa6
 
 
 def uint(value):
@@ -38,7 +40,7 @@ def uint(value):
 def deque_program(banks, main, *, routines=(), contribution=None):
     """Encode (width code, slot count) declarations and the routine size vector."""
     banks, routines = tuple(banks), tuple(routines)
-    if len(banks) > MAX_BANKS or len(routines) > 255 or any(not body for body in routines):
+    if len(banks) > MAX_BANKS or len(routines) > 255 or (routines and not routines[0]):
         raise ValueError("invalid deque program directory")
     total = 0
     prefix = bytearray([len(banks)])
@@ -47,12 +49,13 @@ def deque_program(banks, main, *, routines=(), contribution=None):
             raise ValueError("invalid compute contribution")
         prefix[0] |= 128
         prefix.extend(uint(contribution))
-    for code, capacity in banks:
+    for wire_code, capacity in banks:
+        code = wire_code - ARRAY_FLAG if wire_code >= ARRAY_FLAG else wire_code
         if not 1 <= code <= 2 * MAX_WIDTH or capacity < 1:
             raise ValueError("invalid deque declaration")
         stride = code if code <= MAX_WIDTH else code - MAX_WIDTH + 2
         total += stride * capacity
-        prefix.extend(uint(code) + uint(capacity))
+        prefix.extend(uint(wire_code) + uint(capacity))
     if total > ARENA_BYTES:
         raise ValueError("deque declarations exceed arena")
     sizes = b"".join(uint(len(body)) for body in routines)
@@ -60,18 +63,23 @@ def deque_program(banks, main, *, routines=(), contribution=None):
 
 
 def bank_op(operation, bank, register, age=None, *, literal_age=None):
-    """For READ, give an age-mode byte or a literal age of arbitrary uint32 size."""
+    """For BREAD or BWRITE, give an age-mode byte or a literal age of arbitrary uint32 size."""
     operation = BankOp(operation)
     if not 0 <= bank < MAX_BANKS or not 0 <= register < 15:
         raise ValueError("invalid deque bank or register")
     if age is not None and not 0 <= age < 0xff:
         raise ValueError("invalid short age operand")
-    if operation == BankOp.READ:
+    if operation in (BankOp.READ, BankOp.BWRITE):
         if (age is None) == (literal_age is None):
-            raise ValueError("READ takes one age")
+            raise ValueError("indexed bank operations take one age")
     elif age is not None or literal_age is not None:
-        raise ValueError("only READ carries an age")
-    code = (operation + bank,) if bank < 16 else (EXTENDED + (operation - BankOp.READ) // 16, bank)
+        raise ValueError("only indexed bank operations carry an age")
+    if operation == BankOp.BWRITE:
+        code = (operation, bank)
+    elif bank < 16:
+        code = (operation + bank,)
+    else:
+        code = (EXTENDED + (operation - BankOp.READ) // 16, bank)
     result = bytes((0xb0 + register, *code))
     if literal_age is not None:
         return result + b"\xff" + uint(literal_age)
@@ -118,14 +126,14 @@ def batch(visits, arities, cursor_banks, records):
 class DequeBank:
     """Slots use fixed strides; age zero always names the newest live value."""
 
-    def __init__(self, width, capacity, *, variable):
+    def __init__(self, width, capacity, *, variable, array=False):
         self.width = width
         self.capacity = capacity
         self.variable = variable
         self.stride = width + (2 if variable else 0)
         self.storage = bytearray(self.stride * capacity)
         self.head = 0
-        self.count = 0
+        self.count = capacity if array else 0
 
     def push(self, value, *, overwrite=False):
         size = len(value)
@@ -138,7 +146,17 @@ class DequeBank:
             self.head = (self.head + 1) % self.capacity
         else:
             self.count += 1
-        offset = slot * self.stride
+        self._store(slot * self.stride, value)
+
+    def replace(self, age, value):
+        if not 0 <= age < self.count:
+            raise ScriptFailure("deque age out of range")
+        if len(value) > self.width or (not self.variable and len(value) != self.width):
+            raise ScriptFailure("deque value has wrong width")
+        self._store(self._offset(age), value)
+
+    def _store(self, offset, value):
+        size = len(value)
         if self.variable:
             self.storage[offset:offset + 2] = size.to_bytes(2, "little")
             offset += 2
@@ -162,10 +180,3 @@ class DequeBank:
             self.head = (self.head + 1) % self.capacity
         self.count -= 1
         return value
-
-    def remove(self, age):
-        """Close the hole towards the newest end, moving exactly age slots."""
-        for i in range(age, 0, -1):
-            dst, src = self._offset(i), self._offset(i - 1)
-            self.storage[dst:dst + self.stride] = self.storage[src:src + self.stride]
-        self.count -= 1

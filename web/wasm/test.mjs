@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble} from "../editor/assembly.mjs";
+import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames} from "../editor/assembly.mjs";
+import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
 const directory = process.argv[2];
@@ -18,6 +19,14 @@ const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
 const readFixture = async name => JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
 const examples = await readFixture("examples");
 
+assert.equal(examples[0].id, "feature-tour");
+const tour = await readFixture(examples[0].id);
+const tourCode = parseAssembly(tour.assembly, true);
+const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
+  assert.ok(covered.has(name), "feature tour covers " + name);
+assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
+
 const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
@@ -26,6 +35,8 @@ const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
+  if (name === "fips" || name === "fips-funded")
+    assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
   assert.deepEqual(assemble(fixture.assembly ?? disassemble(program, leafVersion), leafVersion), program, name + " assembly round-trip");
@@ -79,7 +90,7 @@ for (const {id} of scan) {
   const program = hex(programHex);
   let source;
   try { source = disassemble(program, leafVersion); }
-  catch { source = "RAW 0x" + programHex; }
+  catch { source = "RAW 0x" + programHex + ";"; }
   assert.deepEqual(assemble(source, leafVersion), program, id + " assembly round-trip");
   const input = {program, stream:hex(streamHex), leafVersion};
   const result = runner.run(input);
@@ -139,13 +150,19 @@ assert.equal(receipt.dispatches, 11);
 assert.equal(receipt.spent, 25);
 assert.equal(receipt.successMarker, false);
 const after = runner.debug(deque, "end");
-assert.deepEqual(after.mainTop, ["03"]);
+assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
 assert.equal(after.registers[1], "02");
 assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program ended with unread witness bytes.");
 assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
 
-const batched = assemble("BANKS\nROUTINE\n  CONST r1 0x\nMAIN\n  BATCH 1 0x01 0x\n    INVOKE 0 0x78\n  END", 0xda);
+const arrays = {program: assemble("BANK b0 1:1; ARRAY b1 var2:2; ARRAY b2 2:3; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
+assert.deepEqual(runner.debug(arrays, 0).banks, [
+  {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},
+]);
+assert.deepEqual(runner.debug(arrays, "end").banks[2], {count: 3, newest: ["0000", "cafe", "0000"]});
+
+const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH(0..=1, f0:1) { INVOKE f0 0x78; } }", 0xda);
 const batchInput = {program: batched, stream: hex("")};
 const batchReceipt = runner.run(batchInput);
 assert.ok(batchReceipt.ok);
@@ -156,7 +173,7 @@ assert.equal(secondCall.ordinal, 1);
 assert.equal(secondCall.registers[0], "78");
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
-const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE", 0xe8);
+const scopes = assemble("SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE;", 0xe8);
 const leaf = tagged("TapLeaf", Uint8Array.of(0xe8, scopes.length), scopes);
 const sibling = Buffer.alloc(32);
 const scopesContext = {...delayed.context, controlHex: "e9" + sibling.toString("hex"),
@@ -270,8 +287,8 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// The historical flat leaf uses the host callbacks. The current leaf
-// rejects these operation kinds during the structural scan.
+// These headers invoke hash callbacks in the flat leaf and are SUCCESS
+// markers in the declared-bank leaf.
 for (const [kind, expected] of [
   [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
   [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
@@ -279,7 +296,8 @@ for (const [kind, expected] of [
 ]) {
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
-  assert.equal(runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda}).ok, false);
+  const result = runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda});
+  assert.ok(result.ok && result.successMarker);
 }
 const doubleHash = "00000003b10e00c1ff20" + hash(hash(Buffer.from("abc"))).toString("hex");
 assert.ok(runner.run({program: hex(doubleHash), stream: hex("616263"), leafVersion: 0xda}).ok);

@@ -11,7 +11,7 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
-from register_deque import ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
+from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -42,7 +42,8 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
-RETIRED_HASH_KINDS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160)
+DEQUE_POLICY_MARKERS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
+                        PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
 SIGSITE_SAVE = 0xfe
 SIGSITE_HERE = 0xff
 
@@ -396,8 +397,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_layout is not None and kind in RETIRED_HASH_KINDS:
-                raise ScriptFailure("disabled legacy hash operation")
+            if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
+                return True
             if deque_layout is not None and kind == BATCH:
                 if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
                     raise ScriptFailure("invalid batch position")
@@ -407,12 +408,12 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_layout.routine_count:
                     raise ScriptFailure("invalid deque routine call")
                 continue
-            if deque_layout is not None and BankOp.READ <= kind <= EXTENDED + 5:
+            if deque_layout is not None and BankOp.READ <= kind <= BankOp.BWRITE:
                 if header == 0xbf:
                     raise ScriptFailure("deque operation requires a named register")
                 if kind >= EXTENDED:
                     reader.byte()
-                if (kind >> 4 == 4 or kind == EXTENDED) and reader.byte() == 0xff:
+                if (kind >> 4 == 4 or kind in (EXTENDED, BankOp.BWRITE)) and reader.byte() == 0xff:
                     reader.routine_uint()
                 continue
             if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
@@ -936,6 +937,9 @@ class _DequeMachine(_Machine):
         used = 0
         for _ in range(count):
             width, capacity = reader.routine_uint(), reader.routine_uint()
+            array = width >= ARRAY_FLAG
+            if array:
+                width -= ARRAY_FLAG
             variable = width > MAX_ITEM
             if variable:
                 width -= MAX_ITEM
@@ -944,7 +948,7 @@ class _DequeMachine(_Machine):
             used += (width + 2 * variable) * capacity
             if used > ARENA_BYTES:
                 raise ScriptFailure("deque declarations exceed arena")
-            self.banks.append(DequeBank(width, capacity, variable=variable))
+            self.banks.append(DequeBank(width, capacity, variable=variable, array=array))
 
         count = reader.routine_uint()
         if count > 255:
@@ -954,9 +958,14 @@ class _DequeMachine(_Machine):
         sizes = [reader.routine_uint() for _ in range(count)]
         self.routines = []
         for size in sizes:
+            if not size:
+                if not self.routines:
+                    raise ScriptFailure("first routine cannot inherit a body")
+                self.routines.append(self.routines[-1])
+                continue
             start, end = reader.span(size)
             routine = _Routine(0, 0, start, end)
-            if not size or _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
+            if _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
                 raise ScriptFailure("invalid deque routine definition")
             self.routines.append(routine)
         self.main_start = reader.pos
@@ -1032,14 +1041,21 @@ class _DequeMachine(_Machine):
         return values
 
     def policy_value(self, kind, dst, reader, iteration):
-        if BankOp.READ <= kind <= EXTENDED + 5:
+        if BankOp.READ <= kind <= BankOp.BWRITE:
             if kind >= EXTENDED:
                 number = reader.byte()
-                kind = BankOp.READ + 16 * (kind - EXTENDED)
+                if kind != BankOp.BWRITE:
+                    kind = BankOp.READ + 16 * (kind - EXTENDED)
             else:
                 number = kind & 15
                 kind &= 0xf0
             bank = self.bank(number)
+            if kind == BankOp.BWRITE:
+                age = self.age(reader, iteration)
+                value = self.registers[dst]
+                self.debit(_units(len(value), 8))
+                bank.replace(age, value)
+                return None
             if kind == BankOp.COUNT:
                 return word(bank.count)
             if kind in (BankOp.WRITE, BankOp.PUSH):
@@ -1054,26 +1070,6 @@ class _DequeMachine(_Machine):
             self.debit(_units(len(value), 8))
             return value
 
-        if kind == PolicyOp.DEPTH:
-            return word(self.bank(0).count)
-        if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
-            bank = self.bank(0)
-            age = word_value(self.numeric_source(reader.byte(), iteration))
-            value = bank.peek(age)
-            self.debit(_units(len(value), 8))
-            if kind == PolicyOp.TAKE:
-                self.debit(age * _units(bank.stride, 8))
-                bank.remove(age)
-            return value
-        if kind == PolicyOp.TOALT:
-            value = self.raw(reader.byte(), iteration)
-            self.debit(_units(len(value), 8))
-            self.bank(1).push(value)
-            return None
-        if kind == PolicyOp.FROMALT:
-            value = self.bank(1).pop()
-            self.debit(_units(len(value), 8))
-            return value
         return super().policy_value(kind, dst, reader, iteration)
 
 

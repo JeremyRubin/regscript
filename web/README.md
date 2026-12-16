@@ -17,7 +17,10 @@ Run these commands from the proposal directory, the one containing
 3.10 or newer, Node.js 20 or newer, Ruby with Kramdown, Clang with the wasm32
 target, and `wasm-ld`. On Ubuntu, the compiler packages are `clang` and `lld`.
 On macOS with Homebrew, install `llvm` and `lld`. Set `WASM_CC` to select
-a specific Clang installation.
+a specific Clang installation. Install the SimplicityHL 0.10.0 compiler on
+your PATH as `simc`, or set `SIMC` to its executable path. The build uses
+its Bitcoin target to measure the encoded examples.
+[Compiler downloads](https://github.com/BlockstreamResearch/SimplicityHL/releases/tag/simplicityhl-0.10.0)
 
 ```sh
 gem install --user-install --no-document kramdown -v 2.5.2
@@ -66,13 +69,35 @@ CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 selected example. Switching examples or languages keeps each edit for the
 current page session. **Reset translation** restores the selected listing.
 **Copy** and **Save file** use the visible buffer.
+The byte table measures the shipped example. Script and argument columns
+show payload lengths. The full witness includes both, CompactSize framing,
+the control block, any fixture annex and the Simplicity CMR where applicable.
+Translations use the same sibling depth with a Taproot internal key.
+Simplicity sizes use the unpruned compiler output with fixed-width values
+for unused branches. The table excludes transaction base bytes and extra
+padding a validation budget might require. Delegation sums both inputs.
+Each comparison opens at the spending condition. Scroll up to read its helpers.
 
 The build translates the published programs into GSR macro assembly and
-Bitcoin-target SimplicityHL. The GSR witness splits the stream at its reads.
+Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`
+declares a length-prefixed body and `OP_CALLMACRO name` names its index in
+declaration order. `N * [ ... ]` repeats instructions at assembly time.
+Standalone Winternitz openings form one fixed-size witness field per batch.
+The listings feed recovered chain tips into the public-key hash in wire order.
+SimplicityHL uses `for_while` for the remaining hash rounds and
+`array_fold` for the openings and Merkle siblings. The SLH-DSA examples
+group the FORS trees and hypertree layers into two ordered proof arrays.
+Each tree and layer has one verifier shared by every iteration.
+The layered RING verifier decodes its challenge in base five and walks
+44 ring edges with a single step, doubling the offset modulo 16,381.
+Ordinary Schnorr spends
+use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for
 signatures. The signature-site examples bind the site to that digest.
-The covenants reconstruct the Bitcoin signature preimage and retain the
-original output templates. The wide-curve examples check an additional
+The covenants inspect transaction fields through GSR's `OP_TX` and the
+Bitcoin Simplicity jets. They retain the original fee, sequence, output
+script templates and counter limit. The caboose counter also rebuilds
+the parent TXID to authenticate its previous state. The wide-curve examples check an additional
 witness field for the even affine nonce coordinate. The delegation listing
 covers the published signed two-input case. Scan listings include the
 original bytes and identify the instruction or scan rule that decides them.
@@ -92,10 +117,11 @@ header uses the default. Assembly errors identify the source line.
 
 To step through a spend, select **Debug script**. The highlighted line is
 the next instruction. **Step** executes it and shows the witness cursor,
-work budget, registers and stacks. **Back** revisits the previous execution
+work budget, registers and declared banks. **Back** revisits the previous execution
 boundary, including earlier iterations of the same source line. **Finish**
 runs through to verification or failure. Register values expand to show
-their full hex. The stack previews start with the top value. The debugger
+their full hex. Each bank shows its live count and up to its three newest
+entries, starting at age zero. The debugger
 replays the same C verifier in its worker when navigating, keeping memory
 bounded as loops run. Changing the assembly, stream or transaction context
 closes the session.
@@ -128,6 +154,7 @@ With Node.js 20 or newer, run these after building.
 ```sh
 node --test web/editor/*.test.mjs
 node web/wasm/test.mjs build/pages/wasm
+node web/equivalents/test.mjs build/pages
 ```
 
 The fixture generator checks serialized witnesses, input digests and

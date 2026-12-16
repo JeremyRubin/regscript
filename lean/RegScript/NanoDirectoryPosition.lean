@@ -71,7 +71,6 @@ def sizes (wire : Wire) : Nat → Nat → Option (List Nat × Nat)
   | 0,pos => some ([],pos)
   | k+1,pos => do
     let (n,i) ← read wire pos
-    guard (n>0)
     let (ns,pos) ← sizes wire k i
     return (n::ns,pos)
 
@@ -86,12 +85,9 @@ theorem sizes_eq (wire : Wire) (k pos : Nat) :
     | some pair =>
       obtain ⟨n,i⟩ := pair
       simp only [Option.map_some,bind,Option.bind_some]
-      by_cases good : n>0
-      · simp only [good,guard,if_true]
-        rw [←ih]
-        cases result : sizes wire k i with
-        | none => rfl | some p => obtain ⟨ns,last⟩ := p; rfl
-      · simp [good,guard,failure]
+      rw [←ih]
+      cases result : sizes wire k i with
+      | none => rfl | some p => obtain ⟨ns,last⟩ := p; rfl
 
 theorem read_bound (wire : Wire) (pos v next : Nat) (h : read wire pos = some (v,next)) : next≤wire.length := by
   unfold read at h
@@ -104,7 +100,7 @@ theorem sizes_bound (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
   | zero => cases ok; exact fit
   | succ k ih =>
     simp only [sizes,bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨⟨n,i⟩,read_,_,_,⟨ks,p⟩,rec,last⟩ := ok
+    obtain ⟨⟨n,i⟩,read_,⟨ks,p⟩,rec,last⟩ := ok
     cases last; exact ih _ _ _ rec (read_bound _ _ _ _ read_)
 
 def after (wire : Wire) (hdr : Compute.Header) (pos : Nat) : Option (Plan × Nat) := do

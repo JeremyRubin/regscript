@@ -81,7 +81,6 @@ private def sizes : Nat → Wire → Option (List Nat × Wire)
   | 0, wire => some ([], wire)
   | count+1, wire => do
     let (n, wire) ← u32 wire
-    guard (lt 0 n)
     let (tail, rest) ← sizes count wire
     return (n :: tail, rest)
 
@@ -91,16 +90,18 @@ private theorem sizes_eq (count : Nat) (wire : Wire) :
   | zero => rfl
   | succ count ih => simp [sizes, lengths, ih, u32_eq]
 
-private def bodies : List Nat → Wire → Option (List Bytes × Bytes)
-  | [], wire => some ([], bytes wire)
-  | n::rest, wire => do
+private def bodies (ns : List Nat) (wire : Wire) (prev : Option Bytes := none) : Option (List Bytes × Bytes) :=
+  match ns with
+  | [] => some ([], bytes wire)
+  | n::rest => do
     guard (!lt wire.length n)
-    let (defs, main) ← bodies rest (wire.drop n)
-    return (bytes (wire.take n) :: defs, main)
+    let body ← inheritBody n prev (bytes (wire.take n))
+    let (defs, main) ← bodies rest (wire.drop n) (some body)
+    return (body :: defs, main)
 
-private theorem bodies_eq (ns : List Nat) (wire : Wire) :
-    bodies ns wire = splitBodies ns wire := by
-  induction ns generalizing wire with
+private theorem bodies_eq (ns : List Nat) (wire : Wire) (prev : Option Bytes) :
+    bodies ns wire prev = splitBodies ns wire prev := by
+  induction ns generalizing wire prev with
   | nil => rfl
   | cons n ns ih => simp [bodies, splitBodies, ih]
 

@@ -21,7 +21,7 @@ theorem bank_not_batch (dst kind : Nat) (args : Bytes) (b : ReleaseBatch.Batch)
     (rest : Bytes) : ReleaseControl.bankFrame dst kind args ≠ some (.special (.batch b) rest) := by
   by_cases dstOk : dst < 15
   · by_cases extended : kind ≥ 0xa0
-    all_goals by_cases age : kind / 16 = 4 || kind = 0xa0
+    all_goals by_cases age : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
     all_goals cases args with
     | nil => simp [ReleaseControl.bankFrame, guard, dstOk, extended, age]
     | cons x xs =>
@@ -43,7 +43,7 @@ theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
       simp only [List.drop_succ_cons, List.drop_zero]
       dsimp only at got
       split at got
-      · contradiction
+      · cases got
       · split at got
         · cases read : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) args with
           | none => simp [read, Option.bind_eq_some_iff] at got

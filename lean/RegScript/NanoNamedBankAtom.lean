@@ -1,4 +1,5 @@
 import RegScript.NanoMountedBankPop
+import RegScript.NanoMountedBankReplace
 
 namespace RegScript.NanoBase.MountedTrace
 open CandidateProbe OperandFrame PresentedExecution TapeRefinement TapeWalk ControlBranch ReleaseMachine
@@ -14,14 +15,15 @@ theorem namedBankAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : B
       (eval (atom (ports s extra) (PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       ((ReleaseMachine.bankOp os.head? dst kind id age st).map Prod.snd) := by
   obtain ⟨_,_,_,_,_,_,_,_,lo,hi,_,_⟩ := TapeBytes.bankPrefix _ _ _ _ _ _ _ _ _ _ tok
-  have bound : WalkBank.family kind≤5 := by unfold WalkBank.family;split <;>omega
+  have bound : WalkBank.family kind≤6 := by unfold WalkBank.family;split <;>omega
   rcases (show WalkBank.family kind=0 ∨ WalkBank.family kind=1 ∨ WalkBank.family kind=2 ∨
-      WalkBank.family kind=3 ∨ WalkBank.family kind=4 ∨ WalkBank.family kind=5 by omega) with rd|wr|push|young|old|count
+      WalkBank.family kind=3 ∨ WalkBank.family kind=4 ∨ WalkBank.family kind=5 ∨ WalkBank.family kind=6 by omega) with rd|wr|push|young|old|count|set
   · exact bankReadAtom i ops defs call refs os f st start pc len w ifs dst kind id age positioned tok rd borrow safe
   · exact pushAtom i ops defs call refs os f st start pc len w ifs dst kind id age true tok wr borrow safe
   · exact pushAtom i ops defs call refs os f st start pc len w ifs dst kind id age false tok push borrow safe
   · exact popAtom i ops defs call refs os f st start pc len w ifs dst kind id age false tok young borrow safe
   · exact popAtom i ops defs call refs os f st start pc len w ifs dst kind id age true tok old borrow safe
   · exact countAtom i ops defs call refs os f st start pc len w ifs dst kind id age tok count borrow
+  · exact bankReplaceAtom i ops defs call refs os f st start pc len w ifs dst kind id age positioned tok set borrow safe
 
 end RegScript.NanoBase.MountedTrace

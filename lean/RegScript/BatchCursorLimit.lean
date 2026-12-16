@@ -58,9 +58,11 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
     | nil => cases ok
     | cons kind args =>
       dsimp only at ok ⊢
-      split at ok <;> rename_i retired
-      · contradiction
-      rw [if_neg retired]
+      split at ok <;> rename_i policyMarker
+      · rw [if_pos policyMarker]
+        cases ok
+        simp [width]
+      rw [if_neg policyMarker]
       split at ok <;> rename_i batch
       · rw [if_pos batch]
         simp only [bind,Option.bind_eq_some_iff] at ok

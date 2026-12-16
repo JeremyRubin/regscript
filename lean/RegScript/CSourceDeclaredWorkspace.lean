@@ -23,8 +23,8 @@ private def wrapper := r#"static _Bool run_deque_program(Machine *m, RsSpan prog
     size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
     uint8_t *owned = NULL;
     uint8_t *storage = w->payload + RS_REGISTERS * w->cell_width;
-    if (size > reserve) {
-        owned = malloc(size);
+    if (d.has_arrays || size > reserve) {
+        owned = d.has_arrays ? calloc(1, size) : malloc(size);
         if (!owned) {
             w->error = RS_WORKSPACE_ALLOCATION;
             return 0;
@@ -60,7 +60,20 @@ structure Workspace where
 /-- Allocation failure is a host resource error. A successful environment
 supplies only allocations actually requested by bounded RegScript programs. -/
 def Workspace.available (w : Workspace) : Prop :=
-  ∀ n ≤ 520000, (w.residentSlots - registers)*w.cellWidth < n → ∃ m, w.malloc n = some m
+  ∀ n ≤ 520000, 0 < n → ∃ m, w.malloc n = some m
+
+/-- calloc supplies a fresh zero allocation. The capacity check selects
+the shared workspace only for scripts that start with all banks empty. -/
+def Workspace.forBanks (w : Workspace) (banks : List ReleaseDirectory.Bank) : Workspace :=
+  if banks.any ReleaseDirectory.Bank.array then
+    {w with residentSlots := registers, malloc := fun n => (w.malloc n).map fun _ _ => 0}
+  else w
+
+theorem Workspace.forBanks_available (w : Workspace) (banks : List ReleaseDirectory.Bank)
+    (ok : w.available) : (w.forBanks banks).available := by
+  intro n bound pos
+  obtain ⟨arena,got⟩ := ok n bound pos
+  cases h : banks.any ReleaseDirectory.Bank.array <;> simp [Workspace.forBanks,h,got]
 
 def reserve (w : Workspace) (cursors bankBytes : Nat) : Option Arena :=
   let ageBytes := 4*cursors
@@ -75,7 +88,7 @@ theorem reserve_exists (w : Workspace) (available : w.available) {cs bytes : Nat
   dsimp only [reserve]
   split
   · rename_i more
-    obtain ⟨m,h⟩ := available _ bounded more
+    obtain ⟨m,h⟩ := available _ bounded (by omega)
     simp [h]
   · exact ⟨_,rfl⟩
 
@@ -83,7 +96,7 @@ theorem reserve_exists (w : Workspace) (available : w.available) {cs bytes : Nat
 arena. Each byte of that arena can have arbitrary prior contents. -/
 def start (w : Workspace) (d : ReleaseDirectory.Directory) (code : List ReleaseControl.Instr)
     (stream : Bytes) (balance : Nat) : Option ReleaseMachine.State := do
-  let arena ← reserve w (BatchScratch.peak code) d.bankBytes
+  let arena ← reserve (w.forBanks d.banks) (BatchScratch.peak code) d.bankBytes
   let banks := DeclaredBanks.Table.fresh arena d.banks
   return {banks := banks.view, stream, remaining := balance}
 
@@ -103,7 +116,7 @@ theorem start_eq {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
     | nil => exact fun h => h.2
     | cons b bs ih => exact fun h => ih h.2.2
   have ok := endOk plan
-  obtain ⟨arena,good⟩ := reserve_exists w available (by omega : 4*BatchScratch.peak code+d.bankBytes ≤ 520000)
+  obtain ⟨arena,good⟩ := reserve_exists (w.forBanks d.banks) (w.forBanks_available d.banks available) (by omega : 4*BatchScratch.peak code+d.bankBytes ≤ 520000)
   simp [start,good,DeclaredBanks.fresh_view]
 
 end RegScript.CSource.DeclaredWorkspace

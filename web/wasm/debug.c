@@ -4,19 +4,26 @@
 enum { ENTRY, SCAN, EXECUTE, EXIT, PAUSED, SCHEDULE };
 enum { STACK_PREVIEW = 3 };
 typedef struct {
+    uint32_t count;
+    RsSpan newest[STACK_PREVIEW];
+} BankPreview;
+
+typedef struct {
     uint32_t phase, offset, previous_offset, step;
     RsResult counters;
-    uint32_t cursor, main_depth, alt_depth, ordinal;
+    uint32_t cursor, main_depth, alt_depth, ordinal, bank_count;
     RsSpan registers[RS_REGISTERS], main_top[STACK_PREVIEW], alt_top[STACK_PREVIEW];
+    BankPreview banks[RS_DEQUE_BANKS];
 } Snapshot;
 
-_Static_assert(offsetof(Snapshot, registers) == 13 * sizeof(uint32_t), "snapshot header ABI");
+_Static_assert(offsetof(Snapshot, registers) == 14 * sizeof(uint32_t), "snapshot header ABI");
 _Static_assert(sizeof(RsSpan) == 2 * sizeof(uint32_t), "wasm32 span ABI");
+_Static_assert(sizeof(BankPreview) == 7 * sizeof(uint32_t), "bank preview ABI");
 
 static Snapshot snapshot;
 static int32_t stop_at = -1;
 static bool normal_exit;
-static uint8_t bank_preview[2][STACK_PREVIEW][RS_VALUE_BYTES];
+static uint8_t bank_preview[RS_DEQUE_BANKS][STACK_PREVIEW][RS_VALUE_BYTES];
 
 static const uint8_t *program_start;
 
@@ -51,17 +58,16 @@ static void capture(const Machine *m)
     for (unsigned i = 0; i < RS_REGISTERS; ++i)
         snapshot.registers[i] = cell(w, i);
     if (m->deques) {
-        for (unsigned bank = 0; bank < 2; ++bank) {
-            unsigned depth = bank < m->deques->count ? m->deques->banks[bank].count : 0;
-            if (bank == 0) snapshot.main_depth = depth;
-            else snapshot.alt_depth = depth;
-            RsSpan *top = bank == 0 ? snapshot.main_top : snapshot.alt_top;
-            for (unsigned i = 0; i < STACK_PREVIEW && i < depth; ++i) {
+        snapshot.bank_count = m->deques->count;
+        for (unsigned bank = 0; bank < snapshot.bank_count; ++bank) {
+            BankPreview *preview = &snapshot.banks[bank];
+            preview->count = m->deques->banks[bank].count;
+            for (unsigned i = 0; i < STACK_PREVIEW && i < preview->count; ++i) {
                 RsSpan value;
                 if (!rs_deque_peek(m->deques, bank, i, &value)) break;
                 /* The verifier releases the arena before control returns to JS. */
                 memcpy(bank_preview[bank][i], value.data, value.len);
-                top[i] = (RsSpan){bank_preview[bank][i], value.len};
+                preview->newest[i] = (RsSpan){bank_preview[bank][i], value.len};
             }
         }
         return;

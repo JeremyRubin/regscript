@@ -62,24 +62,27 @@ private theorem lengths_le (n : Nat) (w : Wire) {sizes : List Nat} {rest : Wire}
   | zero => cases h; exact Nat.le_refl _
   | succ n ih =>
     simp only [lengths, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨⟨_,s⟩,a,_,_,⟨⟨_,r⟩,b,eq⟩⟩ := h
+    obtain ⟨⟨_,s⟩,a,⟨⟨_,r⟩,b,eq⟩⟩ := h
     cases eq
     exact Nat.le_trans (ih _ b) (u32 a)
 
-private theorem slices_le (ns : List Nat) (w : Wire) {defs : List Bytes} {main : Bytes}
-    (h : splitBodies ns w = some (defs,main)) : ∀ body ∈ main :: defs, body.length ≤ w.length := by
-  induction ns generalizing w defs main with
-  | nil => cases h; simp [bytes]
+private theorem slices_le (ns : List Nat) (w : Wire) (prev : Option Bytes) (limit : Nat)
+    (room : w.length ≤ limit) (prior : ∀ p ∈ prev, p.length ≤ limit) {defs : List Bytes} {main : Bytes}
+    (h : splitBodies ns w prev = some (defs,main)) : ∀ body ∈ main :: defs, body.length ≤ limit := by
+  induction ns generalizing w prev defs main with
+  | nil => cases h; simpa [bytes] using room
   | cons n ns ih =>
     simp only [splitBodies, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_,_,⟨⟨_,_⟩,b,eq⟩⟩ := h
+    obtain ⟨_,_,body,selected,⟨tail,last⟩,rec,eq⟩ := h
     cases eq
-    intro body mem
-    simp only [List.mem_cons] at mem
-    rcases mem with rfl | rfl | mem
-    · exact Nat.le_trans (ih _ b body (by simp)) (by simp)
-    · simp [bytes,Nat.min_le_right]
-    · exact Nat.le_trans (ih _ b _ (List.mem_cons_of_mem _ mem)) (by simp)
+    have small : body.length ≤ limit := by
+      unfold inheritBody at selected
+      split at selected
+      · exact prior body selected
+      · cases selected; simp [bytes]; omega
+    have rest := ih (w.drop n) (some body) (by simp; omega) (by simpa using small) rec
+    simp only [List.mem_cons, forall_eq_or_imp] at rest ⊢
+    exact ⟨rest.1,small,rest.2⟩
 
 /-- Every range passed to either physical walker inherits the public
 program bound, including definitions whose scan ultimately rejects. -/
@@ -90,8 +93,7 @@ theorem slice_size {program : Bytes} {d : Directory} {cost : Nat}
   obtain ⟨⟨hd,w1⟩,h,⟨⟨bs,used,w2⟩,a,⟨⟨n,w3⟩,b,_,_,⟨⟨ns,w4⟩,c,⟨⟨defs,main⟩,e,eq⟩⟩⟩⟩⟩ := parsed
   cases eq
   intro body mem
-  have all := Nat.le_trans (slices_le _ _ e body mem)
-    (Nat.le_trans (lengths_le _ _ c) (Nat.le_trans (u32 b) (Nat.le_trans (banks_le _ _ _ a) (header h))))
-  simpa using all
+  apply slices_le _ _ none program.length _ (by simp) e body mem
+  simpa using Nat.le_trans (lengths_le _ _ c) (Nat.le_trans (u32 b) (Nat.le_trans (banks_le _ _ _ a) (header h)))
 
 end RegScript.ReleaseDirectory

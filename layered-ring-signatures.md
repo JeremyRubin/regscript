@@ -12,11 +12,11 @@
 
 ## Abstract
 
-This document specifies a 597-byte P2MR Register Script that verifies a
+This document specifies a 598-byte P2MR Register Script that verifies a
 2,526-byte layered-ring hash-based signature. A transaction challenge
 selects a route through one of `2^33` bottom keys. Two Winternitz
 layers authenticate the selected ring root. At depth one, the
-3,164-byte witness funds every valid route without an annex.
+3,165-byte witness funds every valid route without an annex.
 [Register Script](register-script.md)
 
 ## Copyright
@@ -208,21 +208,21 @@ require `child = Q`. Verification only tests the supplied counters.
 Place the program at depth 0 through 128 in the P2MR tree. Prepend the seven bytes `02 98 04 2b 05 01 00` to the instruction body below. Bank 0 reserves 43 variable slots of at most 16 bytes. Bank 1 holds a single fixed five-byte position. The two banks reserve 779 bytes in total.
 Replace the four placeholders below with the corresponding raw 16-byte
 values. Their zero-based offsets in the complete program are 26 for `<ring_seed>`
-(`S`), 172 for `<ring_domain>` (`B`), 469 for `<upper_seed>`
-(`U`) and 581 for `<upper_root>` (`Q`). Decode the other lines
+(`S`), 173 for `<ring_domain>` (`B`), 470 for `<upper_seed>`
+(`U`) and 582 for `<upper_root>` (`Q`). Decode the other lines
 as hexadecimal in order. The provisional Register Script version is
 `da` and its TapLeaf hash is
-`TaggedHash("TapLeaf", da || fd5502 || program)`, where `fd5502`
-is the CompactSize encoding of 597. [Register entry and exit](register-script.md#entry-and-exit)
+`TaggedHash("TapLeaf", da || fd5602 || program)`, where `fd5602`
+is the CompactSize encoding of 598. [Register entry and exit](register-script.md#entry-and-exit)
 
 ```text
 b100204c52382f6368616c6c656e67652f7631
 <ring_seed>
 02100304d400102004010203043200002004b22d0201b50008000000000cba28
 ccb2070205b01302310020210536004108013700490601440706080833004f30
-0650040bbc15305004054f0c30080250110c36407b0508b6040630bf17066c01
-9150081238cc000404ab080008bb051c0b4f080b08056d0188620198b01901b0
-0010
+0650040bbc15305004054f0c30080250110e36407b0508b6040630b640c6b660
+6c019150081238cc000404ab080008bb051c0b4f080b08056d0188620198b161
+b00010
 <ring_domain>
 600200010502b52d0501b100080000000000003ffdb7070501b01307b82e0500
 b200581425284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c
@@ -232,7 +232,7 @@ b200581425284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c
 040f04130030080c103ecd01010136c2000208b014072828b5050506b7070510
 b014070400b5040501b82e0500ec0c0e040f04130030081b1006140030080c0b
 b9040506b7070901b014070004b9050901b92e0900ec0c0e040f04130030091b
-1006140030080b0cc504600215007b00040e2f0bb11ab00010
+1006140030080b0cc504600215007b00040e2f0bb171b00010
 <upper_seed>
 50015a3201171103310100170563051e00302301640314030205041610041304
 0b059606000420a7060002c7ff020140501f0f38c60001010910ef09080f0f02
@@ -256,8 +256,8 @@ repeated field, elements appear in the order specified above.
 | | **Total** | **2,526** |
 
 The first witness item contains the complete 2,526-byte signature.
-The depth-one witness without an annex occupies 3,164 bytes, comprising
-one count byte, 2,529 serialized stream bytes, 600 serialized program
+The depth-one witness without an annex occupies 3,165 bytes, comprising
+one count byte, 2,529 serialized stream bytes, 601 serialized program
 bytes and 34 serialized control-block bytes. The signer must fix any
 optional annex before signing because the transaction digest covers it.
 
@@ -266,12 +266,12 @@ states. The known child takes another four steps at each of the 44 ring
 heights. Each upper opening requires `32 × 15 − 320 = 160` steps.
 Across both upper openings and the ring, verification executes 568 chain
 rounds. The original bound of 3,288 ticks included the parent hashes and
-index adjustments. Entry adds 75 ticks for the 597-byte program. All
+index adjustments. Entry adds 75 ticks for the 598-byte program. All
 chain prefixes fit within one partial SHA block and use at most four
 segments, so their total revisit charge is at most 568 more ticks. The
-resulting **3,931-tick bound** covers every accepted route. The raw
-witness contributes 3,328 CU. The 559-byte tagged 4HALF item reduces the
-witness to 3,126 bytes, contributing 3,290 CU or 13,160 ticks.
+18 named reads and 18 explicit pushes add at most 72 ticks. The resulting **4,003-tick bound** covers every accepted route. The raw
+witness contributes 3,329 CU. The 561-byte tagged 4HALF item reduces the
+witness to 3,128 bytes, contributing 3,292 CU or 13,168 ticks.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale
@@ -340,7 +340,7 @@ verifier theorem covers its compiled program.
 The signed depth-one vector uses ring seed
 `a237a359d0dbfadd99b7f3cd6e8def67`, upper seed
 `6a4baf3152878f872733bf862a1c7a47` and upper root
-`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `00f77c831dfcd8a7196b8ee91176c18fcbd1f086970e5e13c296fef9860e761b`. The transaction digest is `1b88b1c012eaf9fbdcee2884a2bf8a93645b73f501b3e0bcfdd9ebdf167392e5`. The signed spend uses 3,542 ticks and its wtxid is `0ce23c6ab1f3bb0a70365181fd7b6e736dd6a8cb4405e10ec46a4c7c8fab0fcd`.
+`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `ee89d93b27852929f313a91bd179b670814a87b99dbfc309d7f8a77c141834eb`. The transaction digest is `cd0af8bd672524d10f9d615cb7c568807767b233e6925f124f74e5a6b2dbaca6`. The signed spend uses 3,582 ticks and its wtxid is `b89a9d7d7d56712ae22cb55776427d010b8dc2feb582639cda5c66be45fb73ae`.
 
 Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.
 [Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_program.py) · [Signer](demo/layered_ring_signer.py)

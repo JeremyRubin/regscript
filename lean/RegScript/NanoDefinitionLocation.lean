@@ -79,7 +79,7 @@ private theorem regular (d : Directory) (wire : Bytes) (pc len depth w : Nat) (a
     | cons k args =>
       cases site
       simp only [List.cons_append,source,part,CompiledScan.read_eq,Scanner.frame_eq] at read
-      simp [frame,show (h.toNat/16!=11)=false by simp [family],token] at read
+      simp [frame,show policyMarker 27=false from rfl,show (h.toNat/16!=11)=false by simp [family],token] at read
 
 /-- Neither SIGSITE selector can execute in an admitted routine,
 including in branches and loops that contain a valid raw header. -/

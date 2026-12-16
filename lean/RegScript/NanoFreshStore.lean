@@ -17,11 +17,11 @@ def table (cs : Nat) (src : Layout n m) (machine : Layout (StoreFrame.size 64 cs
   sourceFree _ := outside_embedding machine _ src inputsFree
   distinct i j h := embedding_before machine _ _ (StoreFrame.configs_before i j cs h)
 
-def registers (reg : Fin 15 → Layout w m) (v : Frame w) : List (Fin 15) → Body m
+def registers (reg : Fin k → Layout w m) (v : Frame w) : List (Fin k) → Body m
   | [] => .skip
   | i::is => .seq ((reg i).link (Product.constant v)) (registers reg v is)
 
-private theorem reset_registers (reg : Fin 15 → Layout w m) (v : Frame w) (is : List (Fin 15)) (f : Frame m)
+theorem reset_registers (reg : Fin k → Layout w m) (v : Frame w) (is : List (Fin k)) (f : Frame m)
     (different : ∀ i j, i≠j → before (reg i) (reg j)) :
     ∃ g, run (registers reg v is) f = some g ∧
       (∀ i, (reg i).get g = if i∈is then v else (reg i).get f) ∧

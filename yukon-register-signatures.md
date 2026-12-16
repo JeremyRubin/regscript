@@ -48,7 +48,7 @@ compare those objectives under the same validation tariff.
 | Compact WCT, radix 64 | 223 | 2,520 | 2,782 | 2,782 | 2,159 |
 | Winternitz code trees (WCT5) | 232 | 3,068 | 3,355 | 3,353 | 2,709 |
 | Fixed-sum hypertree with FORS | 174 | 4,320 | 4,549 | 4,549 | 3,595 |
-| Fixed-sum hypertree with guarded graph | 339 | 3,120 | 3,516 | 3,486 | 5,637 |
+| Fixed-sum hypertree with guarded graph | 338 | 3,120 | 3,515 | 3,487 | 5,633 |
 
 The table reports the signed executions. Each fits the default
 `164 + W` CU for its smaller physical witness, at four ticks per CU.
@@ -335,9 +335,9 @@ graph the first witness item is `s || signature`. For compact WCT it
 contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
-annex. The signed graph witness occupies 3,516 bytes raw or 3,486 bytes
-with the tagged 4HALF item. The latter contributes 3,650 CU and the
-verification spends 5,637 ticks.
+annex. The signed graph witness occupies 3,515 bytes raw or 3,487 bytes
+with the tagged 4HALF item. The latter contributes 3,651 CU and the
+verification spends 5,633 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the bank directory from this table. All offsets in the body listings count from the first instruction after that directory.
 
@@ -402,16 +402,16 @@ three prefix bytes introduce the literal for the equality check.
 **Guarded graph**
 
 ```text
-00100110d2001320041000010234831105083d03e00501500b1d3843b0040139
-c30001016504300d0809b019053d0d0404014d0d080401b70010000000000000
-00000000000000000000500b77b51a3685000202660300040638850201019905
-180204aa0903010b10eb0b0a0c0f031b06081710051c06080b075003473ac900
-01013c08070101bc0a0c3d080007014e0d0c0101e70710030f041d0630080b10
-eb0b0a030f041d06300eb0140c09091710061e06300d070b1710061e06300d0b
-07b8150d3803e0050166031f0004770608050f0750034d3804360a0234040036
-086503003004690205080c041a11041309070c9a0a000616ac0a0002ccff0204
-285015103cca0001010b10ef0b0c3f0f03140930171003150995650216057705
-080a2f07172003170007c7ff20
+00100110d2001320041000010234831105083d03e00501500b1c3843b0040139
+c30001016504300d0809b5613d0d0404014d0d080401b7001000000000000000
+000000000000000000500b77b571368500020266030004063885020101990518
+0204aa0903010b10eb0b0a0c0f031b06081710051c06080b075003473ac90001
+013c08070101bc0a0c3d080007014e0d0c0101e70710030f041d0630080b10eb
+0b0a030f041d06300eb0140c09091710061e06300d070b1710061e06300d0b07
+b8150d3803e0050166031f0004770608050f0750034d3804360a023404003608
+6503003004690205080c041a11041309070c9a0a000616ac0a0002ccff020428
+5015103cca0001010b10ef0b0c3f0f0314093017100315099565021605770508
+0a2f07172003170007c7ff20
 ```
 
 ## Rationale

@@ -15,18 +15,18 @@ namespace RegScript.NanoBase.Scanner
 open ReleaseControl
 
 inductive Route where
-  | ordinary | invalid | batch | call | bank | policy
+  | ordinary | marker | batch | call | bank | policy
   deriving DecidableEq, Repr
 
 private def kindRoute (k : Nat) : Route :=
-  if k = 12 || k = 13 || k = 15 then .invalid
+  if ReleaseControl.policyMarker k then .marker
   else if k = 62 then .batch
   else if k = 63 then .call
-  else if 64 ≤ k && k ≤ 165 then .bank
+  else if 64 ≤ k && k ≤ 166 then .bank
   else .policy
 
 private def flag : Route → Fin 22
-  | .ordinary => 16 | .invalid => 17 | .batch => 18
+  | .ordinary => 16 | .marker => 17 | .batch => 18
   | .call => 19 | .bank => 20 | .policy => 21
 
 private def emit (r : Route) : Body 22 := .literal (flag r) true
@@ -46,14 +46,14 @@ private def inputs (h k : UInt8) : Frame 22 := fun i =>
   if i.val < 16 then k.toBitVec.getLsbD (i.val-8) else false
 
 private def output (s : Frame 22) : Route :=
-  if s 16 then .ordinary else if s 17 then .invalid else if s 18 then .batch
+  if s 16 then .ordinary else if s 17 then .marker else if s 18 then .batch
   else if s 19 then .call else if s 20 then .bank else .policy
 
 def route (h k : UInt8) : Route :=
-  ((run dispatch (inputs h k)).map output).getD .invalid
+  ((run dispatch (inputs h k)).map output).getD .marker
 
 private theorem finish (h k : UInt8) (r : Route) :
-    ((run (emit r) (inputs h k)).map output).getD .invalid = r := by
+    ((run (emit r) (inputs h k)).map output).getD .marker = r := by
   cases r <;> rfl
 
 private theorem policy_eq (h k : UInt8) :
@@ -101,7 +101,8 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     let _ :: rest := tail | none
     let dst := h.toNat % 16
     match next with
-    | .ordinary | .invalid => none
+    | .ordinary => none
+    | .marker => some (.ordinary .success)
     | .batch =>
       guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
       let (b, rest) ← BatchRecord.scan d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest
@@ -112,6 +113,9 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
       guard (!(definition && k.toNat = 0x1b))
       return .ordinary (← Framing.policy h k rest)
 
+@[local simp] private theorem zeroKind : ReleaseControl.policyMarker 0=false := rfl
+@[local simp] private theorem siteKind : ReleaseControl.policyMarker 27=false := rfl
+
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
   by_cases fam : h.toNat / 16 = 11
@@ -120,13 +124,13 @@ theorem frame_eq : frame = ReleaseControl.frame := by
     | nil =>
       simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame]
     | cons k rest =>
-      by_cases invalid : k.toNat = 12 ∨ k.toNat = 13 ∨ k.toNat = 15
-      · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc, invalid]
+      by_cases marker : ReleaseControl.policyMarker k.toNat = true
+      · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, marker]
       · by_cases batch : k.toNat = 62 <;> by_cases call : k.toNat = 63 <;>
-          by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
+          by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
-          simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
-            invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
+          simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame,
+            marker, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 
 def scan (d : Directory) (definition : Bool) (wire : Bytes) : Parsed :=

@@ -4,7 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from sample_common import DEQUE_LEAF_VERSION
+from sample_common import DEQUE_LEAF_VERSION, assemble_program, signed_sample, spending_tx, txout
+from curves.fixture_signer import bip340
 
 import introspection_samples
 import lightning_samples
@@ -128,6 +129,15 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 
+def feature_tour():
+    source = Path(__file__).with_name("feature-tour.reg").read_text()
+    program = assemble_program(source)
+    tx = spending_tx(program, (), bytes(36), 100000, txout(99000, b"\x51"), lock_time=1, sequence=1)
+    signature = bip340.schnorr_sign(tx.context.digest(program, 1), (1).to_bytes(32, "big"), bytes(32))
+    stream = bytes.fromhex("012a020000000301") + bytes(range(48)) + signature
+    return dict(signed_sample({}, program, stream, tx, None), assembly=source)
+
+
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     fixtures = {}
@@ -139,12 +149,15 @@ def build(directory):
     fixtures["delegation"] = delegation_vector()
     write_json(directory / "hashlock.json", dict(
         streamHex="626974636f696e", leafVersion=DEQUE_LEAF_VERSION,
-        assembly="BANKS\nMAIN\n# Hash the seven-byte preimage from the stream.\n"
-                 "READ r0 7\n"
-                 "HASH r1 32 r0\n"
-                 "VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b",
+        assembly="MAIN {\n  # Hash the seven-byte preimage from the stream.\n"
+                 "  READ r0 7;\n"
+                 "  HASH r1 32 r0;\n"
+                 "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
-    entries = [dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
+    write_json(directory / "feature-tour.json", feature_tour())
+    entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
+                    label="RegScript feature tour", description="Step through the instruction set in a signed spend."),
+               dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="An editable seven-byte preimage spending condition.")]
     for group, documents in GROUPS:
         for doc, examples in documents:

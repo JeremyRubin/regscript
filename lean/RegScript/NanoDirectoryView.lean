@@ -5,7 +5,7 @@ open CandidateProbe DirectorySpans
 set_option maxRecDepth 4096
 
 private def bankField (b : ReleaseDirectory.Bank) (i : Fin 4) : Nat :=
-  (#v[b.offset,b.capacity,b.width,b.stride] : Vector Nat 4)[i]
+  (#v[b.offset,b.capacity,b.widthWord,b.stride] : Vector Nat 4)[i]
 
 private def spanField (s : Span) (i : Fin 2) : Nat := (#v[s.start,s.size] : Vector Nat 2)[i]
 

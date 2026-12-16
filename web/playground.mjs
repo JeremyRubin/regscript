@@ -13,7 +13,7 @@ const pretty = new Intl.NumberFormat("en-US");
 const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witness"];
 const drafts = new Map();
 let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
-let program = null, witness = null, sourceLineAt = null;
+let program = null, witness = null, sourceAt = null;
 let debugLine = null;
 const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
 const inspector = createDebugger(showDebugLine);
@@ -71,8 +71,8 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
-  catch (e) { program = sourceLineAt = null; error = e.message; }
+  try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
+  catch (e) { program = sourceAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
   el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
@@ -178,7 +178,8 @@ function comparisonKey(view) {
 
 function openSource(view, text, initial) {
   const buffer = buffers[view];
-  const entry = initial && view === "simplicity" ? text.indexOf("\nfn main()") + 1 : 0;
+  const start = view === "gsr" ? "\n# Spending condition\n" : "\nfn main()";
+  const entry = initial ? text.indexOf(start) + 1 : 0;
   buffer.field.disabled = false;
   buffer.load(text, entry);
 }
@@ -274,6 +275,21 @@ async function loadExample(id) {
   info.hidden = true;
   const preset = presets.get(id);
   const transaction = preset.kind === "transaction";
+  const rows = el("encoding-rows");
+  rows.replaceChildren();
+  const names = [transaction ? "Delegation fixture" : "RegScript", "GSR", "Simplicity"];
+  preset.sizes.forEach(({script, arguments:args, witness}, index) => {
+    const row = rows.insertRow();
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = names[index];
+    row.append(label);
+    for (const n of [script, args, witness]) row.insertCell().textContent = pretty.format(n);
+  });
+  el("encoding-scope").textContent = transaction ? "Totals across both input witnesses, including each script reveal." :
+    preset.kind === "scan" ? "Encoding of the scan vector, including cases that reject the spend." :
+    "One input witness, using the example’s spending path.";
+  el("encoding-sizes").hidden = false;
   el("transaction-tab").hidden = !transaction;
   el("assembly-tab").hidden = el("byte-tab").hidden = transaction;
   if (transaction) delegationPanel.textContent = "Loading transaction…";
@@ -299,7 +315,7 @@ async function loadExample(id) {
       try { assembly = data.assembly ?? disassemble(bytes, exampleVersion(data)); }
       catch (error) {
         if (preset.kind !== "scan") throw error;
-        assembly = `RAW 0x${data.programHex}`;
+        assembly = `RAW 0x${data.programHex};`;
       }
       data.assembly = `# ${preset.label}\n${assembly}`;
     }
@@ -358,7 +374,7 @@ el("debug-start").onclick = () => {
     cancel(); resultView("ready", "Ready to run", "Run the script to verify the witness.");
   }
   editorView("assembly");
-  inspector.open(runInput(), source.value, sourceLineAt);
+  inspector.open(runInput(), source.value, sourceAt);
 };
 runButton.onclick = run;
 el("copy").onclick = async () => {
@@ -405,7 +421,7 @@ async function loadCatalog() {
     example.replaceChildren(...groups.values());
     example.disabled = false;
     const wanted = new URL(location.href).searchParams.get("example");
-    await loadExample(presets.has(wanted) ? wanted : "fips");
+    await loadExample(presets.has(wanted) ? wanted : choices[0].id);
   } catch (error) {
     resultView("error", "Could not load examples", error.message);
   }

@@ -98,7 +98,7 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 .debug-controls .button:disabled { cursor: default; opacity: .45; }
 .debug-stats { margin-top: .75rem; padding: .65rem 0 .25rem; border-top: 1px solid var(--line); }
 .debug-card h3 { margin: .85rem 0 .35rem; font-size: 1rem; }
-#debug-registers { max-height: 16rem; overflow: auto; }
+#debug-registers, #debug-storage { max-height: 16rem; overflow: auto; }
 .debug-cell,.debug-stack,.debug-empty { color: var(--muted); font: .82rem/1.65 var(--mono); overflow-wrap: anywhere; }
 .debug-cell { display: flex; align-items: baseline; gap: .55rem; border-bottom: 1px solid #e8eee9; padding: .19rem .15rem; }
 .debug-cell.changed { background: #eff6ed; }
@@ -122,3 +122,10 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 #script-panel:is([data-mode="comparison"], [data-mode="transaction"])
   :is(.run-context, .side-panels, .below-editor, #run, #debug-start, .shortcut, #diagnostic, #program-size),
 #script-panel[data-mode="transaction"] :is(.editor-actions, .code-meta) { display: none; }
+
+.encoding-sizes { margin-block: 1rem; }
+.encoding-sizes table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.encoding-sizes caption { text-align: left; font-weight: 700; margin-bottom: .6rem; }
+.encoding-sizes :is(th, td) { text-align: right; padding: .35rem .2rem; border-bottom: 1px solid var(--line); }
+.encoding-sizes th:first-child { text-align: left; }
+.encoding-sizes :is(p, summary) { font-size: .85rem; }

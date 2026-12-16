@@ -30,9 +30,10 @@ class YukonGraphTest(unittest.TestCase):
         draft = Path(__file__).resolve().parents[1] / "yukon-register-signatures.md"
         prefixes = re.findall(r"```text\n([0-9a-f\n]+)```", draft.read_text())
         self.assertEqual(len(prefixes), 3)
-        for prefix, profile in zip(prefixes, (wct, fors, graph)):
+        for prefix, profile, program in zip(prefixes, (wct, fors, graph),
+                                            (wct.program, fors.program, lambda c: graph.program(c, declared=True))):
             commitment = bytes.fromhex(load_vector(profile.VECTOR)["commitment_hex"])
-            self.assertEqual(bytes.fromhex(prefix) + commitment, profile.program(commitment))
+            self.assertEqual(bytes.fromhex(prefix) + commitment, program(commitment))
 
     def test_signed_transaction(self):
         checked = graph.replay(self.vector)

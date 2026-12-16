@@ -125,13 +125,17 @@ static bool deque_layout(Machine *m, Reader *r, unsigned *size)
     *size = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t code, cap;
-        if (!rs_uleb32(r, &code) || code == 0 || code > 2 * RS_VALUE_BYTES ||
-            !rs_uleb32(r, &cap) || cap == 0) return false;
+        if (!rs_uleb32(r, &code) || !rs_uleb32(r, &cap) || !cap) return false;
+        bool array = code >= RS_ARRAY_FLAG;
+        if (array) code -= RS_ARRAY_FLAG;
+        if (!code || code > 2 * RS_VALUE_BYTES) return false;
         bool variable = code > RS_VALUE_BYTES;
         unsigned width = variable ? code - RS_VALUE_BYTES : code;
         unsigned stride = variable ? width + 2 : width;
         if (cap > (RS_DEQUE_BYTES - *size) / stride) return false;
-        d->banks[i] = (DequeBank){.offset = *size, .capacity = cap, .width = width, .stride = stride};
+        d->banks[i] = (DequeBank){.offset = *size, .capacity = cap, .width = width, .stride = stride,
+                                  .count = array ? cap : 0};
+        if (array) d->has_arrays = true;
         *size += cap * stride;
     }
     return true;
@@ -145,10 +149,14 @@ static bool deque_definitions(Machine *m, Reader *r, DequeRoutine defs[MAX_ROUTI
     m->deques->routine_count = count;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t size;
-        if (!rs_uleb32(r, &size) || !size) return false;
+        if (!rs_uleb32(r, &size) || (i == 0 && !size)) return false;
         defs[i].body.len = size;
     }
     for (uint32_t i = 0; i < count; ++i) {
+        if (!defs[i].body.len) {
+            defs[i] = defs[i - 1];
+            continue;
+        }
         if (!rs_take(r, defs[i].body.len, &defs[i].body) || !scan_deque_routine(m, &defs[i])) return false;
     }
     return true;
@@ -174,8 +182,9 @@ static bool run_deque_program(Machine *m, RsSpan program)
     size_t reserve = (size_t)(w->resident_slots - RS_REGISTERS) * w->cell_width;
     uint8_t *owned = NULL;
     uint8_t *storage = w->payload + RS_REGISTERS * w->cell_width;
-    if (size > reserve) {
-        owned = malloc(size);
+    if (d.has_arrays || size > reserve) {
+        /* Fresh zero backing makes every initially live slot a valid value. */
+        owned = d.has_arrays ? calloc(1, size) : malloc(size);
         if (!owned) {
             w->error = RS_WORKSPACE_ALLOCATION;
             return false;

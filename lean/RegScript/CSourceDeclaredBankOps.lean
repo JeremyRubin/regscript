@@ -59,7 +59,8 @@ private def rs_deque_opText (f : Format) : List String :=
    "        PUSH,",
    "        POP,",
    "        POPFRONT,",
-   "        COUNT",
+   "        COUNT,",
+   "        BWRITE",
    "    };",
    "    unsigned int op, bank;",
    "    if (kind < " ++ toString f.extended ++ ") {",
@@ -78,10 +79,16 @@ private def rs_deque_opText (f : Format) : List String :=
    "    RsSpan value;",
    "    switch (op) {",
    "      case READ:",
+   "      case BWRITE:",
    "        {",
    "            uint8_t operand;",
    "            uint64_t age;",
-   "            return rs_byte(r, &operand) && deque_age(m, r, operand, &age) && deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);",
+   "            if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age))",
+   "                return 0;",
+   "            if (op == READ)",
+   "                return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);",
+   "            DequeBank *target = &d->banks[bank];",
+   "            return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, " ++ toString f.unit ++ ")) && deque_store(d, target, target->count - 1 - (uint32_t)age, value);",
    "        }",
    "      case WRITE:",
    "      case PUSH:",
@@ -200,6 +207,12 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
     debit ((v.length + (layout.val.unit-1))/layout.val.unit)
     MemoryServices.write dst v
   | 5 => MemoryServices.write dst (countWord n.toUInt32)
+  | 6 =>
+    let (operand,extended) ← liftM arg
+    let a ← age ord operand extended
+    let v ← MemoryServices.source ord dst.toUInt8
+    debit ((v.length + (layout.val.unit-1))/layout.val.unit)
+    ReleaseMachine.replace id a v
   | _ => failure
 
 theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :

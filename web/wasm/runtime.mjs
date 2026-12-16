@@ -48,26 +48,32 @@ const reasons = [
   "The browser host could not allocate or frame this input.",
 ];
 
-// Fixed wasm32 layout of Snapshot in debug.c, followed by 21 borrowed spans.
+// Snapshot in debug.c stores register and flat-stack spans before the bank previews.
 function readSnapshot(vm, memory) {
   const address = vm.play_snapshot();
-  const words = new Uint32Array(memory.buffer, address, 13);
+  const words = new Uint32Array(memory.buffer, address, 14);
   const [stage, offset, previousOffset, step, spent, remaining, dispatches, hashCalls, hashBlocks,
-    streamOffset, mainDepth, altDepth, ordinal] = words;
-  const spans = new Uint32Array(memory.buffer, address + words.byteLength, 2 * (15 + 3 + 3));
+    streamOffset, mainDepth, altDepth, ordinal, bankCount] = words;
+  const mainStart = 2 * 15, altStart = mainStart + 2 * 3, bankStart = altStart + 2 * 3;
+  const spans = new Uint32Array(memory.buffer, address + words.byteLength, bankStart + 7 * bankCount);
   function values(first, count) {
     return Array.from({length: count}, (_, i) => {
-      const index = 2 * (first + i);
+      const index = first + 2 * i;
       const [start, length] = spans.subarray(index, index + 2);
       return Array.from(memory.subarray(start, start + length), b => b.toString(16).padStart(2, "0")).join("");
     });
   }
   const nullable = value => value === 0xffffffff ? null : value;
   const phase = ["entry", "scan", "execute", "exit", "execute", "schedule"][stage];
+  const banks = Array.from({length: bankCount}, (_, id) => {
+    const offset = bankStart + 7 * id;
+    const count = spans[offset];
+    return {count, newest: values(offset + 1, Math.min(3, count))};
+  });
   return {phase, paused: stage === 4, offset: nullable(offset), previousOffset: nullable(previousOffset),
     step, spent, remaining, dispatches, hashCalls, hashBlocks, streamOffset, mainDepth, altDepth,
     ordinal: nullable(ordinal), registers: stage >= 3 ? values(0, 15) : [],
-    mainTop: values(15, Math.min(3, mainDepth)), altTop: values(18, Math.min(3, altDepth))};
+    banks, mainTop: values(mainStart, Math.min(3, mainDepth)), altTop: values(altStart, Math.min(3, altDepth))};
 }
 
 function debugBoundary(execute, read, target, witnessBytes, streamLength, deque) {
@@ -101,7 +107,7 @@ function debugBoundary(execute, read, target, witnessBytes, streamLength, deque)
     reason = "The witness failed entry checks before execution.";
   }
   delete point.paused;
-  return {...point, state, reason, witnessBytes};
+  return {...point, state, reason, witnessBytes, deque};
 }
 
 export async function createRunner({wasmBytes} = {}) {

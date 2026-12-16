@@ -217,4 +217,85 @@ theorem table_takeAt_valid (t : Table) (id age : Nat) (valid : t.valid)
             | exact move_framed _ _ _ _ bounds.1 (by have count : d.count ≤ d.shape.capacity := bounds.2.1; dsimp [Descriptor.resident]; omega)
     · cases out
 
+/-- Replace a single live slot. The ring endpoints and its allocation stay
+fixed, including when the selected age crosses physical slot zero. -/
+private def putAge (age : Nat) (x : Bytes) (d : Descriptor) (r : Resident) : Option (Unit × Resident) :=
+  if age < r.count ∧ d.shape.accepts x then
+    let ix := Deque.index r.first (r.count-1-age) d.shape.capacity
+    let slot := put d.shape (project r.arena d.offset d.shape.stride ix) x
+    some ((), {r with arena := replaceSlot r.arena d.offset d.shape.stride ix slot})
+  else none
+
+def Table.replace (t : Table) (id age : Nat) (x : Bytes) := t.update id (putAge age x)
+
+private theorem putAge_view (d : Descriptor) (m : Arena) (age : Nat) (x : Bytes)
+    (valid : (d.ring m).valid d.shape) :
+    (putAge age x d (d.resident m)).map (fun (u,r) => (u,(r.view d.offset d.shape).view d.shape)) =
+      if age < d.count ∧ d.shape.accepts x then
+        some ((), ((d.ring m).view d.shape).set (d.count-1-age) x) else none := by
+  by_cases ok : age < d.count ∧ d.shape.accepts x
+  · let pos := d.count-1-age
+    let ix := Deque.index d.first pos d.shape.capacity
+    have cap : d.count ≤ d.shape.capacity := valid.2.1
+    have atPos : pos < d.count := by dsimp [pos]; omega
+    simp only [putAge,Descriptor.resident,ok,if_true,Option.map_some,Prod.mk.injEq,true_and,Option.some.injEq]
+    apply List.ext_getElem
+    · simp [Descriptor.ring,Descriptor.resident,Resident.view]
+    · intro i hi _
+      have live : i < d.count := by simpa [Resident.view] using hi
+      simp only [List.getElem_set,get_view,Ring.atForward,Descriptor.ring,Descriptor.resident,Resident.view,put_eq]
+      rw [store_refines m d.offset ix d.shape x ok.2]
+      by_cases same : pos = i
+      · subst i
+        simp [ix,pos,Deque.write,read_write valid.2.2 ok.2]
+      · have apart : Deque.index d.first i d.shape.capacity ≠ ix := by
+          rcases Nat.lt_or_gt_of_ne (Ne.symm same) with lt|gt
+          · exact Deque.index_ne lt (by omega)
+          · exact Ne.symm (Deque.index_ne gt (by omega))
+        simp only [Deque.write,if_neg apart]
+        change _ = (if pos = i then x else _)
+        rw [if_neg same]
+  · simp [putAge,Descriptor.resident,ok]
+
+private theorem putAge_framed (d : Descriptor) (m : Arena) (age : Nat) (x : Bytes)
+    (valid : (d.ring m).valid d.shape) (ok : putAge age x d (d.resident m)=some (u,r)) :
+    Framed d m r.arena := by
+  unfold putAge at ok
+  split at ok
+  · cases ok
+    exact replace_framed _ _ _ _ (Deque.index_lt valid.1 (by have h : d.count ≤ d.shape.capacity := valid.2.1; change d.count-1-age ≤ _; omega))
+  · cases ok
+
+theorem table_replace (t : Table) (id age : Nat) (x : Bytes) (valid : t.valid) :
+    (t.replace id age x).map (fun (u,next) => (u,next.view)) =
+      updateView t.view id (fun b => if age<b.values.length ∧ b.shape.accepts x then
+        some ((),b.values.set (b.values.length-1-age) x) else none) := by
+  apply update_eq _ _ valid
+  · intro d h
+    simpa [Descriptor.view,Descriptor.ring,Descriptor.resident,Resident.view] using putAge_view d t.arena age x (selectedGood _ valid h).1
+  · intro d u r h ok
+    exact putAge_framed d t.arena age x (selectedGood _ valid h).1 ok
+
+theorem table_replace_valid (t : Table) (id age : Nat) (x : Bytes) (valid : t.valid)
+    (ok : t.replace id age x = some (u,next)) : next.valid := by
+  apply update_valid t id valid _ _ ok
+  intro d v r h stored
+  obtain ⟨bounds,sane⟩ := selectedGood _ valid h
+  refine ⟨putAge_framed _ _ _ _ bounds stored,?_,?_⟩
+  · unfold putAge at stored
+    split at stored <;> cases stored
+    exact bounds
+  · have obs := putAge_view d t.arena age x bounds
+    rw [stored,Option.map_some] at obs
+    by_cases accepted : age < d.count ∧ d.shape.accepts x
+    · rw [if_pos accepted] at obs
+      have values := congrArg Prod.snd (Option.some.inj obs)
+      dsimp only at values
+      intro y mem
+      rw [values] at mem
+      rcases List.mem_or_eq_of_mem_set mem with old|rfl
+      · exact sane y old
+      · exact accepted.2
+    · rw [if_neg accepted] at obs; contradiction
+
 end RegScript.CSource.DeclaredBanks

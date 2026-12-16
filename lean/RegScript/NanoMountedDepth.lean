@@ -26,41 +26,13 @@ theorem stackRoute (s : PresentedFrame.Shape) (bs cs w : Nat) (short : 8≤bs) (
   rfl
 
 theorem depthAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
-    (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (old : holds i refs os f st)
+    (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (_old : holds i refs os f st)
     (host : ReleaseMachine.Host) (h : UInt8) (args : Bytes) (pc len w ifs offset : Nat)
     (header : h.toNat/16=11) (tok : reader i pc len refs.length=.atom w (.ordinary h (22::args)))
-    (borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.arithmetic s 64 cs (workspace extra))) :
+    (_borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.arithmetic s 64 cs (workspace extra))) :
     Option.Rel (holds i refs os)
       (eval (atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
       (ReleaseMachine.ordinary host os offset h (22::args) st) := by
-  have wide : w=2 := TapeBytes.stackSize _ _ _ _ _ _ _ _ 22 args header (by decide) (by decide) tok
-  obtain ⟨count,wire⟩ := ordinaryPins i refs os f st old tok
-  have empty : args=[] := List.length_eq_zero_iff.mp (by simp only [List.length_cons] at count;omega)
-  subst args
-  have first : octet f ((ports s extra).bytes pc)=h := by simpa using wire 0 (by simp)
-  have kind : octet f ((ports s extra).bytes (pc+1))=22 := wire 1 (by simp)
-  let state := MountedSeed.store s extra
-  let tmp := rowTemp s 64 cs (workspace extra)
-  let t := {st with code:=[]}
-  let fee := fun fuel => PresentedWalk.cost s 64 cs (workspace extra) fuel 0
-  rw [TapeBytes.policy _ _ _ _ _ _ _ _ f h 22 first kind header (.inl (by decide)),stackRoute _ _ _ _ _ ops h 22 pc w (by decide) (by decide),
-    wide]
-  change Option.Rel _ (eval (WalkStack.plan state tmp (by decide) (ports s extra).bytes fee (h.toNat%16) 22 pc 2) f) _
-  rw [WalkStack.depthPlan state tmp (by decide) (ports s extra).bytes fee (h.toNat%16) pc f st old.1.values,WalkStack.depthSource host os offset h st header]
-  cases found : st.banks[0]? with
-  | none => exact .none
-  | some v =>
-    simp only [Option.bind_some]
-    let x := ReleaseWords.word v.values.length
-    let encoded := BankProgram.encodeValue 520 x
-    let g := tmp.put f encoded
-    have fit : x.length≤520 := by simp [x,ReleaseWords.word,VM.bigEndian]
-    have get : valueOf tmp g=x := by
-      change BankProgram.decodeRow 520 (tmp.get (tmp.put f encoded))=x
-      rw [Layout.get_put];exact BankProgram.decode_encode 520 x fit fit
-    have held := tempValue i refs os f t (framedCode i refs os f st old []) encoded borrow
-    apply writeRow i refs os g t _ (rowTemp_store _ _ _ _) held (h.toNat%16) x get fit
-    intro slot installed
-    exact outside_embedding _ _ slot (outside_embedding _ _ slot (borrow slot installed))
+  exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ h 22 args header (by decide) (by decide) tok).elim
 
 end RegScript.NanoBase.MountedTrace

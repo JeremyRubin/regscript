@@ -17,14 +17,14 @@ private theorem rowValue (s : PresentedFrame.Shape) (f : Frame (PresentedScan.si
       val (state (PresentedDirectory.capacity s) ((PresentedScan.program s).get f)) r := rfl
 
 private theorem fields (s : Registers cap) (i : Fin 64) (b : ReleaseDirectory.Bank) (same : descriptorAt s i=b) :
-    val s (bankRow i 1)=b.capacity ∧ val s (bankRow i 2)=b.width ∧ val s (bankRow i 3)=b.stride := by
+    val s (bankRow i 1)=b.capacity ∧ val s (bankRow i 2)=b.widthWord ∧ val s (bankRow i 3)=b.stride := by
   cases same; exact ⟨rfl,rfl,rfl⟩
 
 private theorem descriptorValues (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
     (i : Fin 64) (b : ReleaseDirectory.Bank)
     (same : descriptorAt (state (PresentedDirectory.capacity s) ((PresentedScan.program s).get f)) i=b) :
     (PinnedWord.value ((descriptors s).capacity i) f).toNat=b.capacity ∧
-      (PinnedWord.value ((descriptors s).width i) f).toNat=b.width ∧
+      (PinnedWord.value ((descriptors s).width i) f).toNat=b.widthWord ∧
       (PinnedWord.value ((descriptors s).stride i) f).toNat=b.stride := by
   obtain ⟨capacity,width,stride⟩ := fields _ _ _ same
   exact ⟨(rowValue s f (bankRow i 1)).trans capacity,(rowValue s f (bankRow i 2)).trans width,
@@ -42,12 +42,9 @@ private theorem allocated (wire : ReleaseDirectory.Wire) (count used pc : Nat)
     cases eq
     obtain ⟨n,room⟩ := ih _ _ _ _ _ tail
     obtain ⟨_,cap,width,_,_⟩ := DirectoryMachine.place_facts _ _ _ _ installed
-    have positive : amount>0 := by
-      cases amount with
-      | zero => simp [ReleaseDirectory.place,guard,failure] at installed
-      | succ _ => omega
+    have positive : 0<b.capacity := (ReleaseDirectory.place_ok installed).2.2.1.2.2.1
     exact ⟨by simp [n], List.forall_mem_cons.mpr
-      ⟨⟨cap ▸ positive,cap ▸ RawSpend.capacity_bound _ _ _ _ installed,width⟩,room⟩⟩
+      ⟨⟨positive,cap ▸ RawSpend.capacity_bound _ _ _ _ installed,width⟩,room⟩⟩
 
 private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (charge : Nat)
     (ok : DirectoryPosition.parse wire=some (plan,charge)) :
@@ -58,8 +55,7 @@ private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans
   obtain ⟨count,room⟩ := allocated _ _ _ _ _ _ _ table
   exact ⟨count ▸ (PresentedFrame.header_bounds _ _ _ header).1,room⟩
 
-/-- All initially allocated banks have representable shape and empty
-values. The paid transaction enters with empty registers as well. -/
+/-- All initially allocated banks have representable shapes and values. The paid transaction enters with empty registers as well. -/
 theorem fresh_fits (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (charge : Nat)
     (parsed : DirectoryPosition.parse wire=some (plan,charge)) (stream : Bytes) (remaining : Nat) :
     StoreFrame.fits 64 RawSpend.cells
@@ -71,33 +67,40 @@ theorem fresh_fits (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (
   obtain ⟨d,declared,rfl⟩ := List.mem_map.mp has
   obtain ⟨positive,cap,width⟩ := shape d declared
   have limit : d.capacity<2^64 := Nat.lt_of_le_of_lt cap (by decide)
-  simp [StoreFrame.validBank,ReleaseInterpreter.freshBank,positive,cap,width,limit]
+  simp only [StoreFrame.validBank,ReleaseInterpreter.freshBank,Bool.and_eq_true,decide_eq_true_eq,
+    ReleaseDirectory.Bank.initialValues,List.length_replicate,List.all_eq_true]
+  refine ⟨⟨by unfold ReleaseDirectory.Bank.count;split <;> omega,positive,cap,limit,width⟩,?_⟩
+  intro x mem
+  rw [(List.mem_replicate.mp mem).2,ReleaseDirectory.Bank.zeroValue]
+  split <;> simp_all
 
 private theorem storeState (p : FreshBank.Ports n) (source : Frame n) (st : Frame (StoreFrame.size 64 RawSpend.cells))
     (bs : List ReleaseDirectory.Bank) (stream : Bytes) (remaining : Nat) (bound : bs.length≤64)
     (well : ∀ b∈bs, Fits b) (count : (PinnedWord.value p.count source).toNat=bs.length)
     (rows : ∀ i b, bs[i.val]?=some b →
       (PinnedWord.value (p.capacity i) source).toNat=b.capacity ∧
-      (PinnedWord.value (p.width i) source).toNat=b.width ∧ (PinnedWord.value (p.stride i) source).toNat=b.stride)
+      (PinnedWord.value (p.width i) source).toNat=b.widthWord ∧ (PinnedWord.value (p.stride i) source).toNat=b.stride)
     (configs : ∀ i, bits ((StoreFrame.bankConfig i RawSpend.cells).get st)=FreshBank.expected p i source)
     (regs : ∀ i, ((StoreFrame.store 64 RawSpend.cells).register i).get st=BankProgram.encodeValue 520 [])
-    (empty : ∀ id j, st ((((StoreFrame.store 64 RawSpend.cells).bank id).slots j).pin OperandFrame.live)=false) :
+    (slots : ∀ id j, ∃ old : Frame Width, old OperandFrame.live=false ∧
+      (((StoreFrame.store 64 RawSpend.cells).bank id).slots j).get st=FreshBank.initializedRow
+        ((StoreFrame.bankConfig id RawSpend.cells).get st) j old) :
     StoreHolds (StoreFrame.store 64 RawSpend.cells) st {banks:=bs.map ReleaseInterpreter.freshBank,stream,remaining} := by
   have fit (i : Fin 64) (active : i.val<(PinnedWord.value p.count source).toNat) :
       0<(PinnedWord.value (p.capacity i) source).toNat ∧ (PinnedWord.value (p.capacity i) source).toNat≤RawSpend.cells ∧
-      (PinnedWord.value (p.width i) source).toNat≤520 := by
+      (FreshBank.described p source i).width≤520 := by
     rw [count] at active
     obtain ⟨c,w,_⟩ := rows i bs[i.val] (List.getElem?_eq_getElem active)
+    change 0<_ ∧ _≤RawSpend.cells ∧ (PinnedWord.value (p.width i) source).toNat%1024≤520
     rw [c,w]
     exact well _ (List.getElem_mem _)
-  have holds := FreshBank.represents p source RawSpend.cells st stream remaining configs regs empty fit
+  have holds := FreshBank.represents p source RawSpend.cells st stream remaining configs regs slots fit
   have same := FreshBank.banks_eq p source bs bound count rows
   exact congrArg (fun b => StoreHolds (StoreFrame.store 64 RawSpend.cells) st
     {banks:=b,stream,remaining}) same |>.mp holds
 
-/-- Install the exact set of empty release banks from a checked directory.
-The bank slots start unoccupied in the original spend input. Bytes in
-unoccupied slots can be arbitrary. -/
+/-- Install the checked directory. Initially unoccupied rows may carry
+arbitrary payload bits; every live array row receives its declared zero. -/
 theorem installed (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (Machine s RawSpend.cells extra))
     (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (charge : Nat)
     (ok : DirectoryPosition.parse wire=some (plan,charge)) (stream : Bytes) (remaining : Nat)
@@ -122,13 +125,13 @@ theorem installed (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (Machine s
   have count : (PinnedWord.value p.count (sc.get f)).toNat=plan.banks.length := reported.banks.symm
   have descriptor (i : Fin 64) (b : ReleaseDirectory.Bank) (h : plan.banks[i.val]?=some b) :
       (PinnedWord.value (p.capacity i) (sc.get f)).toNat=b.capacity ∧
-      (PinnedWord.value (p.width i) (sc.get f)).toNat=b.width ∧
+      (PinnedWord.value (p.width i) (sc.get f)).toNat=b.widthWord ∧
       (PinnedWord.value (p.stride i) (sc.get f)).toNat=b.stride := by
     have inside := (List.getElem?_eq_some_iff.mp h).choose
     have actual := Option.some.inj ((reported.descriptors i inside).symm.trans h)
     exact descriptorValues s (sc.get f) i b actual
   obtain ⟨g,ran,read,configs,regs,slots⟩ := fresh_eq s cs extra f
   exact ⟨g,ran,read,storeState p (sc.get f) (st.get g) plan.banks stream remaining bound well count descriptor configs regs
-    (fun id j => (congrFun (slots id j) OperandFrame.live).trans (empty id j))⟩
+    (fun id j => ⟨_,empty id j,slots id j⟩)⟩
 
 end RegScript.NanoBase.PresentedExecution

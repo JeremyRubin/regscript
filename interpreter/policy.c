@@ -281,7 +281,7 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_MOVE:
         return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
     case P_DEPTH:
-        if (m->deques) return m->deques->count && write_word(m, dst, m->deques->banks[0].count);
+        if (m->deques) return false;
         return write_word(m, dst, m->main_count);
     case P_PEEK: case P_TAKE:
         if (!numeric_operand(m, r, &n) || n > SIZE_MAX) return false;

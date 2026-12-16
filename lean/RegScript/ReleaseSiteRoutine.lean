@@ -8,7 +8,7 @@ private theorem bank_no_ordinary (dst kind : Nat) (bs : Bytes) (h : UInt8) (args
     bankFrame dst kind bs ≠ some (.special (.ordinary h args) rest) := by
   by_cases valid : dst < 15
   · by_cases ext : kind ≥ 0xa0
-    all_goals by_cases age : kind/16 = 4 || kind = 0xa0
+    all_goals by_cases age : kind/16 = 4 || (kind = 0xa0 || kind = 166)
     all_goals cases bs with
     | nil => simp [bankFrame,guard,valid,ext,age]
     | cons a xs => cases xs <;> simp [bankFrame,guard,valid,ext,age] <;>
@@ -27,7 +27,8 @@ private theorem special_def {d : Directory} {loops h tail a rest}
       | nil => cases read
       | cons t ts =>
         dsimp only at read
-        split at read <;> try contradiction
+        split at read
+        · cases read
         split at read
         · simp [guard,failure,bind] at read
         split at read

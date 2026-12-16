@@ -22,7 +22,7 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     (ok : bankFrame dst kind wire = some f) :
     BankSuffix wire f := by
   let parse (id : Nat) (bs : Bytes) : Option Frame := do
-    if kind / 16 = 4 || kind = 0xa0 then
+    if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
       let age :: tail := bs | none
       if age = 0xff then
         let (n, rest) ← ReleaseBatch.u32 tail
@@ -31,7 +31,7 @@ private theorem bank_suffix (dst kind : Nat) (wire : Bytes) (f : Frame)
     return .special (.bank dst kind id none) bs
   have parsed (id : Nat) (bs : Bytes) (hs : bs <:+ wire) (h : parse id bs = some f) :
       BankSuffix wire f := by
-    by_cases read : kind / 16 = 4 || kind = 0xa0
+    by_cases read : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
     · cases bs with
       | nil => simp [parse, read] at h
       | cons age tail =>
@@ -80,7 +80,9 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     | nil => simp [family] at ok
     | cons k bs =>
       simp only [family, Bool.false_eq_true, if_false] at ok
-      split at ok <;> first | contradiction | skip
+      split at ok
+      · cases ok
+        trivial
       split at ok
       · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs with
         | none => simp [rd] at ok

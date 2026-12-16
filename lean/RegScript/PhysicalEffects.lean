@@ -159,6 +159,13 @@ def push (id : Nat) (ow : Bool) (v : Bytes) : Action total (ReleaseMachine.push 
     rw [update_view]
     exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
 
+def replace (id age : Nat) (x : Bytes) : Action total (ReleaseMachine.replace id age x) where
+  run m := update m (m.table.replace id age x) (fun _ _ h => table_replace_valid _ _ _ _ m.valid h)
+  correct := by
+    intro m
+    rw [update_view]
+    exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age x m.valid
+
 def pop (id : Nat) (front : Bool) : Action total (ReleaseMachine.pop id front) where
   run m := update m (m.table.pop id front) (fun _ _ h => table_pop_valid _ _ _ m.valid h)
   correct := by

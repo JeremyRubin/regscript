@@ -5,98 +5,159 @@ The spender must supply the bytes `61 62 63` (“abc”) or another
 three-byte input with the same SHA-256 digest.
 
 ```text
-BANKS
-MAIN
-READ r0 3
-HASH r1 32 r0
-VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+MAIN {
+  READ r0 3;
+  HASH r1 32 r0;
+  VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad;
+}
 ```
+
+In the playground, type a mnemonic and press Tab to accept its completion.
+The editor selects the first inline operand hint. Type a value and press Tab
+to advance. Pressing Tab on an untouched hint leaves an editable `_`.
+Fill required operands before running the program.
 
 Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a
 hash in a register would enforce nothing by itself. At normal exit the
-witness stream must be exhausted. The empty `BANKS` line reserves no slots. An optional first field, for
-example `BANKS CU=695 16:16`, commits this input’s contribution to the
-transaction compute pool. Without it, the contribution is 164 CU plus
-the physically serialized witness length.
+witness stream must be exhausted. This program needs no bank declarations.
+
+An optional opening `BUDGET` statement declares this input’s contribution
+to the shared transaction compute pool.
+
+```text
+BUDGET 763CU;
+BANK b0 16:16;
+MAIN {}
+```
+
+This input contributes 763 compute units (3,052 ticks). Omitting `BUDGET` uses the default
+of 164 CU plus the physically serialized input witness length in bytes.
 
 ## Banks and shared code
 
-Declare each bank as `width:capacity` for fixed-width values or
-`varMax:capacity` for values up to the stated width. Banks are numbered
-from zero. A `ROUTINE` line introduces a shared body. `MAIN` starts the
-entry point. The assembler computes the size vector and body offsets.
+Use `BANK` for an empty bank or `ARRAY` for a bank that starts full.
+Declare each as `width:capacity` for fixed-width values or
+`varMax:capacity` for values up to the stated width. Declare banks in consecutive order from `b0`, then shared routines in
+consecutive order from `f0`. Omitting, repeating, or reordering an ID is an
+error within each sequence. The final `MAIN` block is the entry point. The assembler computes the size vector and body offsets.
 
 ```text
-BANKS 1:2
-ROUTINE
-  WRITE 0 r0
-MAIN
-  MOVE r0 b1
-  CALL 0
-  MOVE r0 b2
-  CALL 0
-  MOVE r0 b3
-  CALL 0
-  POPFRONT r1 0
-  VERIFY_EQUAL r1 b2
+BANK b0 1:2;
+ROUTINE f0 {
+  WRITE b0 r0;
+}
+MAIN {
+  MOVE r0 b1;
+  CALL f0;
+  MOVE r0 b2;
+  CALL f0;
+  MOVE r0 b3;
+  CALL f0;
+  POPFRONT r1 b0;
+  VERIFY_EQUAL r1 b2;
+}
 ```
 
 The third write evicts `01`. Popping the oldest entry returns `02` and leaves
-`03` live at exit. `PUSH 0 r0` would instead fail when the bank is full.
-`POP r1 0` takes the newest entry, `BREAD r1 0 2` copies the third newest,
-and `COUNT r1 0` writes the live count as a word. Bank 0 supplies the
-ordinary stack instructions and bank 1 the alternate-stack instructions.
-The debugger shows the newest live entries from those banks.
+`03` live at exit. `PUSH b0 r0;` would instead fail when the bank is full.
+`POP r1 b0;` takes the newest entry, `BREAD r1 b0 2;` copies the third newest,
+`BWRITE b0 2 r1;` replaces that entry without changing the count,
+and `COUNT r1 b0;` writes the live count as a word.
 
-For repeated calls carrying different arguments, `BATCH last arities banks`
-begins a block of `INVOKE routine operands…` lines terminated by `END`.
-Both tables are hex byte strings. The first gives one arity per routine.
-The second names one bank per cursor. `0x` means an empty table.
-For example, `BATCH 1 0x01 0x00` runs two visits using one routine
-with a single argument and one cursor on bank 0. In its body,
-`INVOKE 0 c0+2` advances cursor 0 by two ages and copies the selected
-value into r0. `INVOKE 0 0xab` passes a literal. Cursors restart at age
-zero each visit.
+```text
+ARRAY b0 2:3;
+MAIN {
+  BREAD r2 b0 1; VERIFY_EQUAL r2 0x0000;
+  CONST r1 0xcafe; BWRITE b0 1 r1;
+  BREAD r2 b0 1; VERIFY_EQUAL r2 0xcafe;
+}
+```
+
+This array starts with three live two-byte zeros. A variable-width array
+starts with empty values. Both indexed operations require a live age.
+Use a register destination followed by a named bank operation to place
+a result in any bank. The compact result and vector operands are
+`push(b0)` and `pop(b0):N`.
+
+`CALL f0;` runs the routine once with the current registers and loop ordinal.
+The caller sees register and bank writes when the routine returns.
+
+For repeated calls carrying different arguments, `BATCH(0..=last, f0:arity, c0:bN, …)`
+opens a braced block of `INVOKE fN operands…;` statements.
+Each invocation writes its arguments into consecutive registers starting at `r0`,
+then runs its routine with the batch visit ordinal as `i`.
+Declare every invoked routine’s arity in the batch header, including zero
+for a call with no arguments. The assembler checks each invocation against
+that declaration. An unused routine defaults to arity zero.
+
+Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
+The size field is zero, so the directory stores one body. Consecutive
+aliases inherit the same body. Each ID has its own batch arity.
+
+In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its list twice.
+Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
+Cursor bindings start at `c0` and proceed in order. A batch using only literal
+arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
+Each cursor remembers an **age** in its bank.
+Age zero reads the newest entry. A positive delta moves toward older entries,
+a negative delta moves toward newer ones, and a bare cursor reuses its age.
+Reading copies the entry into an argument register. The bank keeps the entry.
+
+With `b2` holding `03, 2a` and `b3` holding `b1, a0` (newest first),
+each visit starts with both ages at zero and proceeds as follows.
+
+| Invocation | Ages after the reads (c0, c1) | Arguments passed |
+| --- | --- | --- |
+| `INVOKE f0 0xab;` | 0, 0 | `r0 = ab` (literal) |
+| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 2a` |
+| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 2a`, `r1 = b1` |
+| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 03`, `r1 = a0` |
+| `INVOKE f2 0xff;` | 0, 1 | `r0 = ff`; the shared body still sees `r1 = a0` |
 
 ## Operands
 
 | Notation | Meaning |
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
-| `stack` | Push an instruction's result onto the main stack. |
+| `push(b0)` | Push an instruction's result onto bank 0. |
 | `b0` through `b15` | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
-| `qN[0]` through `qN[5]` | Read a recent value directly from bank 0–7. |
-| `qN[i]`, `qN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
-| `pop:N` | In a segment list, consume the last N stack entries, oldest first. |
+| `bN[0]` through `bN[5]` | Read a recent value directly from bank 0–7. |
+| `bN[i]`, `bN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
+| `pop(b0):N` | Consume the newest N entries of bank 0, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
-Separate operands with spaces or commas. Mnemonics and register names accept
+End each instruction, bank declaration and budget declaration with a semicolon.
+Braces delimit blocks. Statements can share a line or span several lines.
+Indentation is optional. Separate operands with whitespace or commas.
+The operand position determines the meaning of a bare ID. For example,
+`PUSH b0 r0;` names bank zero and register zero, while `CALL f0;` names
+routine zero and `MOVE r0 b0;` copies the byte constant zero. Mnemonics and register names accept
 either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
 
 ## Instruction forms
 
-In the forms below, `dst` means a register or `stack`. A scalar source may
+In the forms below, `dst` means a register or `push(b0)`. A scalar source may
 be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
 counts, literal lengths and block lengths. Each byte of a vector's encoded
-selector list denotes either one scalar source or a stack group.
+selector list denotes either one scalar source or a group of entries from bank 0.
 
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
-| Field extraction | `SLICE dst mode src start length outBytes` |
+| Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
 | Field composition | `JOIN_BITS dst high low shift outBytes` |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count`, `SUM_ABS dst src pivot outBytes` |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Stacks | `DEPTH dst`, `PEEK dst depth`, `TAKE dst depth`, `TOALT src`, `FROMALT dst` |
+| Banks | `COUNT dst bank`, `BREAD dst bank age`, `BWRITE bank age src`, `PUSH bank src`, `WRITE bank src`, `POP dst bank`, `POPFRONT dst bank` |
 | Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
@@ -117,6 +178,8 @@ external encoding with `scriptnum` (minimal signed Script number), `ule`
 (unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
 writes CompactSize bytes to its destination.
 
+Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
+
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
 indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
@@ -127,19 +190,20 @@ last three with `|ANYONECANPAY`.
 ## Control flow
 
 ```text
-REPEAT 34
-  SLICE r0 bytes[i] r12 0 1 1
-  READ r6 16
-  CHAIN stack r6 r0 15 4:16 r11 i
-END
+REPEAT(0..=34) {
+  SLICE BYTES[i] r0 r12 0 1;
+  READ r6 16;
+  CHAIN push(b0) r6 r0 15 4:16 r11 i;
+}
 ```
 
-This is the Winternitz loop in the published SLH-DSA verifier. Each iteration
-reads a chain state from the witness and leaves its endpoint on the stack.
+This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
+`REPEAT(0..=34)` runs 35 times with `i` from 0 through 34. Each iteration
+reads a chain state from the witness and pushes its endpoint onto bank 0.
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 
-`IF src`, an optional `ELSE`, and `END` delimit a conditional. The true arm
+Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. The true arm
 requires the single byte `01`, the false arm the empty string. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 

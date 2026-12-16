@@ -17,7 +17,7 @@ Register Script leaves verify the balanced depth-eight stateful signature
 (BXMSS-8) and the stateless SHRINCS signature. A key has 256 distinct
 stateful signing positions. A wallet can spend using the stateless path
 after exhausting those positions or losing its signing state. The full
-witness is 927 bytes on the stateful path and 6,051 bytes on the stateless
+witness is 937 bytes on the stateful path and 6,051 bytes on the stateless
 path, in each case without an annex. [SHRINCS specification][scheme] ·
 [Register Script](register-script.md)
 
@@ -74,15 +74,16 @@ constant combines that context with `sl_root` into a 28-byte payload.
 Its three `CONST` payloads therefore total 60 bytes, or 69 bytes with
 their instruction headers.
 
-**Stateful program S (224-byte body, 228 bytes with directory)**
+**Stateful program S (234-byte body, 238 bytes with directory)**
 
 ```text
 b00010 <seed> b20010 <sf_root> b3001c000a626974636f696e2d7478 <sl_root>
 6105002f2f2f23d4000501c5ff01f70610070168030527071d20060600020803
 041d200406000d08680201080a02bc0001161d1005080c0d280a9d0d000420ae
 0d0001ceff01f0bc0001106903080c27501f0f3ecd0001010b10ef0b0e0f6f02
-0930bc0001111b1004080c2c9fbc000112ba00011f500721bf150b0f103e0707
-0108bf180e3707000701450a3003011b1007010527070c2c81cb02
+0930bc0001111b1004080c2c9fbc000112ba00011f50072b06103e07070101be
+030eb0140e04046602060b66020b063707000701450a3003011b100701052707
+0c2c06cb02
 ```
 
 **Stateless program F (231-byte body, 235 bytes with directory)**
@@ -187,13 +188,13 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220421d5eb72f6f3eea6fd77a8951c00373f23bcf20be05227ff10ab00aeac0fa81`. The reproducible test key is specific to the declared-bank vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220457f05636d5826b5f8540377f627b903fbd05cd3ae426d259603de9599cef39a`. The reproducible test key is specific to the declared-bank vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 228 | 660 | 927 | 1,305 | 1,199 | 1,091 |
-| Stateless | 235 | 5,777 | 6,051 | 6,429 | 5,693 | 6,215 |
+| Stateful | 238 | 660 | 937 | 1,315 | 1,224 | 1,101 |
+| Stateless | 235 | 5,777 | 6,051 | 6,429 | 5,764 | 6,215 |
 
 Both signed spends use the raw program and omit the annex and compute
 declaration. Their physical witnesses contribute `164 + W` CU each.

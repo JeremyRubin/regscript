@@ -138,14 +138,35 @@ def read (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.
     (reg : Layout Width m) (count age : Nat) (fee : Nat → Body m) : Plan m :=
   if good : age<count ∧ age<cs then move (state.inside (b.slots ⟨age,good.2⟩)) reg fee else fail
 
-/-- All six named operations share the same installed bank and live count. -/
+/-- Check the actual value width before publishing a row. -/
+def withWidth (length : Fin 10 → Fin m) (width : Fin 10 → Fin m) (varPin : Fin m)
+    (next : Nat → Plan m) : Plan m :=
+  .word length 520 fun len => .word width 520 fun size =>
+    if len>size then fail else if len=size then next len else .branch varPin (next len) fail
+
+def putRow (reg slot : Layout Width m) : Plan m :=
+  reg.loadPlan slot (fun i => if i=live then .literal true else .pin i)
+
+/-- A checked update only copies the selected register into one live row. -/
+def replaceAt (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (reg : Layout Width m) (count age : Nat) (fee : Nat → Body m) : Plan m :=
+  if good : age<count ∧ age<cs then
+    let slot := state.inside (b.slots ⟨age,good.2⟩)
+    withWidth (rowSize reg.pin) (fun i => state.pin (b.width i)) (state.pin b.variableWidth) fun len =>
+      (Plan.action (fee (VM.units len))).seq (putRow reg slot)
+  else fail
+
+def indexed (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m)
+    (pc width : Nat) (short : Bool) (next : Nat → Plan m) : Plan m :=
+  let start := if short then pc+2 else pc+3
+  if start≥pc+width then fail else readAge state bytes start (pc+width) next
+
+/-- Named operations share the installed bank and its live count. -/
 def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
     (b : BankRegion (StoreFrame.size bs cs) cs) (reg : Layout Width m) (op pc width count : Nat) (short : Bool) : Plan m :=
   match op with
-  | 0 =>
-    let start := if short then pc+2 else pc+3
-    if start≥pc+width then fail else
-    readAge state bytes start (pc+width) fun age => read state b reg count age fee
+  | 0 => indexed state bytes pc width short fun age => read state b reg count age fee
+  | 6 => indexed state bytes pc width short fun age => replaceAt state b reg count age fee
   | 1 => push state b reg count true fee
   | 2 => push state b reg count false fee
   | 3 => pop state b reg count false fee
@@ -172,7 +193,7 @@ def plan {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebS
     let short := k<160
     let operation := if short then (k-64)/16 else k-160
     let selected := use state bytes fee reg operation pc width short
-    if k<64 ∨ 165<k then fail else if short then selected (k%16) else
+    if k<64 ∨ 166<k then fail else if short then selected (k%16) else
       if width<3 then fail else .word (bytes (pc+2)) (bs-1) selected
   else fail
 

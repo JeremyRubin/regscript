@@ -5,7 +5,7 @@ serialized witness byte and a base credit of 656. It reprices Schnorr
 verification and RIPEMD-160 and retains the explicit curve load and
 SHA-256 charges. These measurements cover the pre-word ISA, including its
 Lean model. The RIPEMD-160 and HASH160 rows document that earlier ISA.
-The current base leaf rejects these encodings during its structural scan.
+The base leaf reserves these two-byte headers as `SUCCESS` markers.
 [Legacy Cryptographic Hashes for RegScript](../../register-script-legacy-hashes.md)
 
 The current C and Python interpreters retain this starting allowance

@@ -15,25 +15,29 @@ def Plan (start : Nat) : List Bank → Nat → Prop
   | [], last => start = last ∧ last ≤ 520000
   | b :: bs, last => b.offset = start ∧ b.admitted ∧ Plan b.endOffset bs last
 
-private theorem place_ok {used code cap : Nat} {b : Bank} (ok : place used code cap = some b) :
-    b.offset = used ∧ b.capacity = cap ∧ b.admitted := by
-  by_cases bounds : 0 < code ∧ code ≤ 1040 ∧ 0 < cap
-  · by_cases fixed : code ≤ 520
-    · by_cases space : used+cap*code ≤ 520000
-      · simp [place, guard, bounds, fixed, space] at ok
-        subst b
-        simp [Bank.admitted, Bank.shape, Bank.variable, BankStorage.Shape.stride, Bank.endOffset,
-          bounds, fixed]
-        simpa [Nat.mul_comm] using space
-      · simp [place, guard, failure, bounds, fixed, space] at ok
-    · by_cases space : used+cap*(code-520+2) ≤ 520000
-      · simp [place, guard, bounds, fixed, space] at ok
-        subst b
-        simp [Bank.admitted, Bank.shape, Bank.variable, BankStorage.Shape.stride, Bank.endOffset,
-          Nat.mul_comm, bounds, space]
-        omega
-      · simp [place, guard, failure, bounds, fixed, space] at ok
-  · simp [place, guard, failure, bounds] at ok
+theorem place_ok {used raw cap : Nat} {b : Bank} (ok : place used raw cap = some b) :
+    b.offset = used ∧ b.capacity = cap ∧ b.admitted ∧ b.widthWord ≤ 1544 := by
+  let code := if raw≥2048 then raw-2048 else raw
+  let array := decide (raw≥2048)
+  change placeBank used code cap array = some b at ok
+  let w := if code≤520 then code else code-520
+  let stride := if code≤520 then w else w+2
+  have legal : 0<code ∧ code≤1040 ∧ 0<cap := by
+    apply Classical.byContradiction; intro h; simp [placeBank,guard,h,failure] at ok
+  have width : 0<w ∧ w≤520 := by dsimp [w];split <;> omega
+  change (do
+    guard (0<code ∧ code≤1040 ∧ 0<cap)
+    guard (used+cap*stride≤520000)
+    pure (⟨used,cap,w+(if array then 1024 else 0),stride⟩ : Bank)) = some b at ok
+  by_cases space : used+cap*stride≤520000
+  · simp [guard,legal,space] at ok
+    subst b
+    have endOk : used+stride*cap≤520000 := by simpa only [Nat.mul_comm stride cap] using space
+    have narrow : w%1024=w := Nat.mod_eq_of_lt (by omega)
+    cases array <;> simp [Bank.admitted,Bank.width,Bank.shape,Bank.variable,BankStorage.Shape.stride,
+      Bank.endOffset,narrow,width,legal.2.2,endOk] <;>
+      dsimp [stride] at * <;> split <;> simp_all <;> omega
+  · simp [guard,legal,space,failure] at ok
 
 theorem bankTable_plan (read : Read) (n start : Nat) (wire : Wire) (bs : List Bank) (endPos : Nat)
     (rest : Wire) (startOk : start ≤ 520000)
@@ -47,7 +51,7 @@ theorem bankTable_plan (read : Read) (n start : Nat) (wire : Wire) (bs : List Ba
     simp only [bankTable, bind, Option.bind_eq_some_iff] at ok
     obtain ⟨⟨code,w⟩,_,⟨⟨cap,w'⟩,_,⟨b,hb,⟨⟨tail,last,rem⟩,ht,eq⟩⟩⟩⟩ := ok
     rcases Option.some.inj eq with ⟨⟩
-    obtain ⟨off,capEq,good⟩ := place_ok hb
+    obtain ⟨off,capEq,good,_⟩ := place_ok hb
     refine ⟨off,good,?_⟩
     have following : b.endOffset = start+cap*b.stride := by simp [Bank.endOffset,off,capEq,Nat.mul_comm]
     rw [following]

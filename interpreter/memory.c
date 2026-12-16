@@ -126,7 +126,7 @@ static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 
 static bool push(Machine *m, bool alt, RsSpan value)
 {
-    if (m->deques) return deque_push(m->deques, alt ? 1 : 0, value, false);
+    if (m->deques) return !alt && deque_push(m->deques, 0, value, false);
     if (value.len > RS_VALUE_BYTES || m->main_count + m->alt_count == RS_STACK_LIMIT) return false;
     uint16_t id = alloc_cell(m);
     size_t pos = alt ? RS_STACK_LIMIT - 1 - m->alt_count++ : m->main_count++;
@@ -148,7 +148,7 @@ bool rs_alt_push(Machine *m, RsSpan value)
 
 bool rs_alt_pop(Machine *m, RsSpan *out)
 {
-    if (m->deques) return deque_pop(m->deques, 1, false, out);
+    if (m->deques) return false;
     if (!m->alt_count) return false;
     uint16_t id = m->w->order[RS_STACK_LIMIT - m->alt_count--];
     if (!read_cell(m, RS_REGISTERS + id, out)) return false;
@@ -158,7 +158,7 @@ bool rs_alt_pop(Machine *m, RsSpan *out)
 
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
 {
-    if (m->deques) return deque_stack_at(m, index, remove, out);
+    if (m->deques) return false;
     if (index >= m->main_count) return false;
     size_t pos = m->main_count - 1 - index;
     uint16_t *order = m->w->order;

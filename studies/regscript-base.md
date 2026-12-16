@@ -47,7 +47,7 @@ ticks, dispatches, hash calls and compression blocks.
 | --- | --- |
 | Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. A bit-register controller checks nested intervals and early markers on an instruction record tape. Its readout preserves main and routine offsets and reconstructs the release instruction tree. The public evaluator uses that tree, loop ordinals and live cursors. |
 | 4HALF transport | A single bit-register program reads compressed bytes and the physical witness budget. It builds the three Huffman tables, copies overlapping back-references, tracks recent distances, and checks the exact output length and final padding. |
-| Registers and banks | A single grid holds all 15 registers, bank metadata, live lengths and newest-first slots. Operand selectors read that grid and emit the value and its debit. A write can replace a register or push onto bank zero. Its proof preserves the representation for a subsequent write. Compiled deque operations also cover eviction and removal. |
+| Registers and banks | A single grid holds all 15 registers, bank metadata, live lengths and newest-first slots. Ordinary result destinations replace a register or push onto bank zero. Named operations can read and replace a live slot, append with or without eviction, and remove either endpoint. |
 | Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
 | Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, runs the 4HALF decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
 | Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
@@ -73,7 +73,8 @@ entry under its workspace and finalization contract.
 [PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
 [Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
-[All six named-bank operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
+[The seven named-bank operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
+[Initial array contents](../lean/RegScript/NanoFreshArray.lean) ·
 [Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
 [Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
@@ -118,9 +119,10 @@ and debit points. [Ordinary instructions](../lean/RegScript/ReleaseOrdinary.lean
 
 | Banks and control | Base calculation and caller effects |
 | --- | --- |
-| BREAD, COUNT, DEPTH, PEEK | Model a bank as an ordered live sequence with its declared capacity and width. BREAD resolves the encoded age. PEEK selects bank 0 by numeric depth. COUNT and DEPTH return word counts for the named bank and bank 0 respectively. |
-| WRITE, PUSH, TOALT | Append after width checking. WRITE evicts the oldest when full. PUSH and TOALT fail at capacity. TOALT selects bank 1. |
-| POP, POPFRONT, FROMALT, TAKE | Remove newest, oldest, newest of bank 1, or a selected depth of bank 0 respectively. Preserve surviving order. TAKE’s tariff includes the intervening slots. |
+| BANK, ARRAY | Set the width and capacity. A bank starts empty. An array starts full, with zero bytes at the fixed width or an empty value in each variable-width slot. |
+| BREAD, BWRITE, COUNT | Read or replace one live entry by age. A replacement must fit the declared width and preserves count and order. COUNT returns the named bank’s live count as an eight-byte word. |
+| WRITE, PUSH | Append after width checking. At capacity, WRITE evicts the oldest entry and PUSH fails. |
+| POP, POPFRONT | Remove the newest or oldest entry of the named bank. Both require a live entry and preserve the order of the survivors. |
 | IF, REPEAT | Scan both IF arms and branch only on empty or 01. REPEAT visits ordinals zero through last inclusive, then restores the enclosing ordinal. Keep physical scan position separate from expanded signature-site numbering. |
 | CALL | Enter an admitted routine with shared machine state and inherited ordinal. Check combined loop and branch depths. Return to the instruction after the call. Base context inlining uses private scratch instead. |
 | BATCH | For each visit reset cursor ages, resolve each record’s literal or zigzag-delta cursor operands in order and assign argument registers. Invoke against the live banks. Preserve per-visit, per-record and per-operand charges, and count the entire batch as one main site. |
@@ -155,8 +157,8 @@ requires an exhausted stream. [Admission and markers](../register-script.md#scan
 
 **Companion proposals.** The legacy hash extension assigns SHA1 and
 RIPEMD160 their own bounded compression folds and derives HASH160 as
-RIPEMD160 of a full SHA-256 digest. All three encodings reject during
-scan on the current leaf. WIDEREPEAT would reuse REPEAT execution with
+RIPEMD160 of a full SHA-256 digest. All three headers are SUCCESS markers in
+the base leaf. WIDEREPEAT would reuse REPEAT execution with
 a three-byte body length, a minimum body length of 256 and its specified
 entry debit. Its header is a SUCCESS marker on the current leaf.
 Historical flat and result-tape leaf versions have different state

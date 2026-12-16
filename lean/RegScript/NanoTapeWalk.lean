@@ -151,7 +151,7 @@ def atom (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m)
       else if kind=63 then if defs then reject else
         .uleb (fun j => p.bytes (pc+2+j)) (width-2) 254 fun id used =>
           if used+2=width then call ords ifs id else reject
-      else if 64≤kind ∧ kind≤165 then a.bank header.toUInt8 kind.toUInt8 pc width
+      else if 64≤kind ∧ kind≤166 then a.bank header.toUInt8 kind.toUInt8 pc width
       else a.policy header.toUInt8 kind.toUInt8 pc width
     else a.ordinary header.toUInt8 pc width
 

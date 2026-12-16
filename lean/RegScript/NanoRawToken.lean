@@ -56,14 +56,14 @@ private def policy (p : Ports n) (args : BytePins n) (len loops : Nat) (header k
     (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   let v := kind.toNat
   let dst := header.toNat%16
-  if v=12 ∨ v=13 ∨ v=15 then .reject
+  if ReleaseControl.policyMarker v then k .marker
   else if v=62 then
     if dst=0 ∧ loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
     else .reject
   else if v=63 then
     if dst=0 then .branch p.mode .reject (SpecialWidth.call args p.zero p.routines len (fun w => k (.atom w)))
     else .reject
-  else if 64≤v ∧ v≤165 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
+  else if 64≤v ∧ v≤166 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
   else if v=27 then .branch p.mode .reject (regular args len header kind k)
   else regular args len header kind k
 
@@ -76,10 +76,10 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
     run (policy p args bs.length loops header kind batch k) f =
       (ReleaseControl.frame d mode loops header (kind::bs)).bind (fun x => run (k (shape (kind::bs) x)) f) := by
   simp only [policy,ReleaseControl.frame,fam,bne_self_eq_false,Bool.false_eq_true,if_false,
-    Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true,bind,pure]
-  by_cases invalid : kind.toNat=12 ∨ kind.toNat=13 ∨ kind.toNat=15
-  · simp [invalid,or_assoc,run]
-  simp only [or_assoc,invalid,if_false]
+    decide_eq_true_eq,Bool.and_eq_true,bind,pure]
+  by_cases invalid : ReleaseControl.policyMarker kind.toNat = true
+  · simp [invalid,shape,observe]
+  rw [if_neg invalid,if_neg invalid]
   by_cases isBatch : kind.toNat=62
   · simp only [isBatch,if_true]
     by_cases permitted : header.toNat%16=0 ∧ loops<RoutineDepth.repeatLimit
@@ -108,7 +108,7 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
             ok,shape,failure,show 1+(bs.length+1-q.2.length)=2+(bs.length-q.2.length) by omega]
     · simp [dst,guard,failure,run]
   simp only [isCall,if_false]
-  by_cases bank : 64≤kind.toNat ∧ kind.toNat≤165
+  by_cases bank : 64≤kind.toNat ∧ kind.toNat≤166
   · rw [if_pos bank,if_pos bank,SpecialWidth.bank_eq _ _ _ _ _ _ enc,← BankFrame.read_eq header kind bs,BankFrame.read]
     cases result : run BankFrame.body (BankFrame.inputFrame header kind bs) with
     | none => rfl

@@ -53,9 +53,9 @@ an exact transaction template. A hypothetical `SIGHASH CTV` could return
 that template's BIP 119 hash directly.
 
 ```text
-TIMELOCK REL_BLOCKS b6
-SIGHASH r0 CTV
-VERIFY_EQUAL r0 <template_hash>
+TIMELOCK REL_BLOCKS b6;
+SIGHASH r0 CTV;
+VERIFY_EQUAL r0 <template_hash>;
 ```
 
 The CTV hash fixes the outputs, input count, input index and sequences.
@@ -111,12 +111,12 @@ could read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
 
 ```text
-TXGET r1 INPUT_AMOUNT b0
+TXGET r1 INPUT_AMOUNT b0;
 # Compute the expected amount in r6 and the expected scriptPubKey in r7.
-TXGET r8 OUTPUT_SCRIPT b0
-VERIFY_EQUAL r8 r7
-TXGET r8 OUTPUT_AMOUNT b0
-VERIFY_EQUAL r8 r6
+TXGET r8 OUTPUT_SCRIPT b0;
+VERIFY_EQUAL r8 r7;
+TXGET r8 OUTPUT_AMOUNT b0;
+VERIFY_EQUAL r8 r6;
 ```
 
 | CTV vault sketch | Trigger program + other witness | Recovery program + other witness | Trigger + withdrawal total |

@@ -18,8 +18,7 @@ reads and a transaction compute pool. It can express hash-based signature
 verification and ordinary spending conditions in the same program. The
 unified leaf, provisionally `0xda`, declares a bounded arena of named
 deques and an optional table of shared code. The same bank supports
-stack, queue and recent-result access. The earlier flat and result-tape
-profiles use `0xe8` and `0xf6` respectively.
+stack, queue and recent-result access.
 
 ## Copyright
 
@@ -71,8 +70,7 @@ authorization predicates with an instruction such as `VERIFY`.
 An empty directory and main encode as `00 00`. With an empty stream at
 depth zero the complete witness is `03 00 02 00 00 01 db`. It spends
 one entry tick and leaves 683 in a single-input transaction using the
-default contribution. The two earlier leaf formats used different entry
-and exit rules. [Historical profiles](#historical-profiles)
+default contribution.
 
 ### Encoding and operands
 
@@ -131,8 +129,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, `2f–3d`, or `a6–ff` | Unassigned operation bytes, each with all 16 destination encodings |
-| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
+| `b0–bf` | `0c–0d`, `0f–10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
 marker in main, stop scanning immediately. The remaining
@@ -142,12 +140,6 @@ is also a complete marker, including in an unselected body. A nonzero
 width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
-
-If the scan reaches `b? 0c`, `b? 0d`, or `b? 0f` at an instruction
-boundary, fail immediately for every destination nibble. This applies in
-main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
-These encodings belonged to hash instructions in an earlier draft.
-[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
 
 For every preceding instruction, use its wire layout in the tables
 below to locate the next boundary. Consume fixed-width operands, vector
@@ -174,7 +166,7 @@ requirements are checked only when an instruction executes.
 
 The unified leaf uses the ordinary witness framing, register file, stream,
 signature context, hash functions and work balance. It starts with empty
-registers and banks, curve P-521 and signature site `ffffffff`. Its program
+registers, the live bank entries declared below, curve P-521 and signature site `ffffffff`. Its program
 has the following wire layout. The first byte is a flags-and-count byte.
 All following directory integers use shortest-form unsigned LEB128 in the uint32 range.
 
@@ -192,18 +184,30 @@ The low seven bits give the bank count. Bit 7 commits an explicit compute
 contribution from 0 through 4,000,000 CU. When clear, use the physical
 witness default defined below. The remainder of the directory follows the
 optional contribution. Bank IDs and routine IDs start at zero, in declaration order. Accept
-0–64 banks and 0–255 routines. Require every body size and slot count to
-be positive, and the sum of all body sizes to fit the bytes remaining
-after the size vector. Consecutive body ranges are obtained by prefix
-summing the sizes. Main may be empty. Program `00 00` is an empty
+0–64 banks and 0–255 routines. Require every slot count and the first routine size, if present, to
+be positive. The sum of the sizes must fit the bytes remaining after the
+size vector. A positive size consumes the next contiguous body. A zero
+size inherits the preceding ID’s resolved body range and scan summary,
+consuming no body bytes. Consecutive zeros inherit the same body. Each
+ID has its own entry in the BATCH arity table. Main may be empty. Program `00 00` is an empty
 unified program. Debit one tick per declared bank and per routine.
 
-| Width code | Accepted value lengths | Bytes reserved per slot |
-| --- | --- | ---: |
-| 1–520 | Exactly the width code | width code |
-| 521–1040 | 0 through `width_code − 520` | `width_code − 520 + 2` |
+The width code also selects the initial live count. `BANK` starts empty.
+`ARRAY` adds 2,048 to the same width code and starts with all declared
+slots live. Both support the same bank instructions.
 
-Other width codes fail. The total of `slot_count × bytes_per_slot`
+| Wire width code | Assembly | Initial value in each live slot | Bytes reserved per slot |
+| --- | --- | --- | ---: |
+| 1–520 | `BANK bN w:cap` | No live slots | `w` |
+| 521–1040 | `BANK bN varW:cap` | No live slots | `W + 2` |
+| 2049–2568 | `ARRAY bN w:cap` | `w` zero bytes | `w` |
+| 2569–3088 | `ARRAY bN varW:cap` | Empty byte string | `W + 2` |
+
+All other width codes fail. Fixed-width entries must have exactly the
+declared width. Variable-width entries accept zero through their maximum
+width, inclusive. Initializing the live prefix incurs the ordinary
+declaration charge and no per-slot execution charge. A zero-backed
+allocation encodes both kinds of initial value. The total of `slot_count × bytes_per_slot`
 across all banks must be at most **520,000 bytes**. Each variable-length
 slot reserves a two-byte length and space for its maximum value. A bank
 cannot borrow spare capacity from another bank. Descriptors, the fifteen
@@ -219,7 +223,9 @@ entry. `PUSH` appends and fails at capacity. `WRITE` appends, first
 discarding the oldest entry if full. `POP` removes and returns the
 newest, and `POPFRONT` removes and returns the oldest. Both fail on an
 empty bank. An eviction is permanent, including after a subsequent pop.
-`BREAD` returns a copy at the requested age. `COUNT` returns the live
+`BREAD` returns a copy at the requested age. `BWRITE` replaces the value
+at the same age, preserving count and order. Both require a live entry.
+The replacement must satisfy the declared width. `COUNT` returns the live
 count as an eight-byte word.
 
 | Short encoding | Extended encoding | Operation |
@@ -230,11 +236,12 @@ count as an eight-byte word.
 | `bR (70+b)` | `bR a3 bank` | `POP R, bank` |
 | `bR (80+b)` | `bR a4 bank` | `POPFRONT R, bank` |
 | `bR (90+b)` | `bR a5 bank` | `COUNT R, bank` |
+| — | `bR a6 bank age` | `BWRITE bank, age, R` |
 
 Hexadecimal `R` is a named register number 0–14. Short forms encode a
 bank number 0–15 in the operation byte. Extended forms take one
 unsigned bank-ID byte. In both forms the selected bank must exist at
-execution. Each explicit read, append or pop charges `U(actual value
+execution. Each explicit read, replacement, append or pop charges `U(actual value
 length)` in addition to dispatch. COUNT charges dispatch only. All
 width, fullness and age checks apply before exposing a result.
 
@@ -261,15 +268,13 @@ Mode 7 reads age `count − 1 − i`, so ordinal zero selects the oldest
 eight-byte bank value. A source field that encodes only six selector
 bits, such as SLICE, can use BREAD into a register first.
 
-The ordinary stack instructions give short encodings for common bank
-operations. Result destination `f` strictly pushes to bank 0. DEPTH,
-PEEK, TAKE and the vector stack groups use bank 0. TOALT and FROMALT
-strictly push to and pop from bank 1. Referencing an undeclared bank
-fails. TAKE can remove an interior item, preserving order. Its additional
-charge is `U(value length) + age × U(bytes_per_slot)`. The other aliases
-retain their ordinary charges. All source values are consumed before
-assigning a result, including when a vector removes values from the
-same bank that receives the result.
+Destination nibble `f` is the short encoding of `push(b0)`. A vector
+selector from `80` through `bf` encodes `pop(b0):1` through
+`pop(b0):64`. These forms require a declared bank 0. To store an
+instruction result in another bank, select a register destination and
+use `PUSH`, `WRITE` or `BWRITE` with the chosen bank ID. All source
+values are consumed before assigning the result, including when the
+vector and result use the same bank. Bank 1 has no special operations.
 
 #### Shared code
 
@@ -421,18 +426,17 @@ conditionals may be active, independently of the loop limit.
 `REPEAT` and `VERIFY` write no result. To branch on a byte string,
 use `TRUTH` to get the canonical boolean required by `IF`.
 
-#### Registers and stacks
+#### Registers and result destinations
 
-Bank 0 is the result stack and bank 1 the alternate stack. Declare each
-bank that the program uses. Stack groups remove their entries.
+The fifteen named registers hold byte strings. `MOVE` (`b? 15`)
+copies one scalar source to the encoded destination. Declare a bank
+to collect multiple values. Its ID appears explicitly in assembly.
+The short destination `push(b0)` and grouped vector source `pop(b0):N`
+use the encodings described above.
 
-| Encoding | Instruction and operands in wire order | Execution |
-| --- | --- | --- |
-| `b? 15` | `MOVE a` | Return a copy of the value. |
-| `b? 16` | `DEPTH` | Return the number of result-stack entries as an eight-byte word. |
-| `b? 17`, `b? 18` | `PEEK i`, `TAKE i` | Return the result-stack value at numerical depth `i`, with zero at the top. Require `0 ≤ i < DEPTH`. `TAKE` removes the entry. |
-| `b0 19` | `TOALT a` | Push the value on the alternate stack. |
-| `b? 1a` | `FROMALT` | Remove and return the top value of the alternate stack. |
+Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
+to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
+its live endpoints.
 
 #### Byte strings and bitwise operations
 
@@ -464,7 +468,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 #### Arithmetic and comparisons
 
-`ADD`, `SUB`, `MUL`, `NUMEQUAL`, `LT`, `PEEK` and `TAKE` have
+`ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes. Selectors `10–1f` supply the
 numbers 0–15, `20–2f` supply zero and `30` supplies the active loop
@@ -738,10 +742,9 @@ length `L` of those segments.
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
-| `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
-| `BREAD`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
+| `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
+| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
-| `TAKE` | `U(value bytes) + i × U(bank 0 slot stride)` |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
@@ -751,11 +754,10 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
-| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
+| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
 A bank-0 result destination and a stack-group selector pay the containing
-instruction's charges. The stack aliases pay the charges listed for their
-own opcodes.
+instruction's charges.
 
 For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
 their total byte length, `w` the counter width, `n` the digest width and
@@ -869,46 +871,7 @@ The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
 pooled compute reservations and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
-admit spends that failed the active work limit. A network that had
-already activated the earlier four-byte operand limit would need a new
-leaf version to introduce the wider valid inputs by soft fork.
-
-Earlier drafts encoded a visit count in the `REPEAT` operand. Programs
-from those drafts must encode each count as the last ordinal by
-subtracting one. The new bytes change the TapLeaf commitment and its
-signature digests, so rebuild and sign affected spends again.
-
-An earlier draft split the witness stream into 240-byte pages. Reframing
-the same bytes as one witness element preserves the program, TapLeaf
-hash and transaction signature digest when the annex is unchanged.
-Changing witness serialization changes the wtxid. If the paged rules
-were already active, deploying this format by soft fork would require
-a new leaf version.
-
-An earlier revision of this draft used `10` in family `b` for a
-transaction signature check. Under this draft, reaching that operation
-during the structural scan succeeds the entire leaf, even in an
-unselected branch. Wallets using such draft programs must rebuild the
-program and output commitment before funding. A network already enforcing
-the old check would need a new leaf version to introduce these semantics
-by soft fork.
-
-Earlier drafts supported `RIPEMD160`, `SHA1` and `HASH160`. The base
-leaf now rejects their encodings during scanning. Treating them as
-`SUCCESS` would allow an earlier hashlocked leaf to pass without checking
-the supplied preimage. For a new 20-byte commitment, `HASH 20` returns
-the first 20 bytes of SHA256. Migrating a draft spend requires computing
-the new commitment from its original preimage, rebuilding the output
-and signing again. The companion BIP covers protocols that must verify
-the original digest. [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
-
-Programs assembled for the earlier operandless `SIGSITE` format must
-be reassembled and signed for the new program commitment.
-Earlier drafts used Script numbers for arithmetic inputs and results.
-Recompile affected programs, rebuild their output commitments, and
-regenerate signatures. Format `00` preserves signed-magnitude fields at
-an application boundary. Operation byte `2a`, previously experimental,
-now encodes `LOAD32`. The leaf identifiers are provisional.
+admit spends that failed the active work limit.
 
 ### Program transport
 
@@ -968,7 +931,7 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
 | `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
 | `f0 b0 00 02` | Succeed at the first byte. |
-| `b0 0f 20 f0` | Fail at the retired `HASH160` header before reaching the success marker. |
+| `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
 | `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |
@@ -1045,8 +1008,8 @@ A minimum threshold tests whether the verified signature count falls
 below its target with `LT` and negates the result with `NOT`.
 A range `lo ≤ x < hi` combines `NOT(x < lo)` and `x < hi` with
 `BOOLAND`. Intermediate results can be reused from named registers,
-indexed on the result stack with `PEEK` or `TAKE`, or saved and
-restored with `TOALT` and `FROMALT`. Descriptor translation, witness
+indexed with `BREAD` and `BWRITE`, or saved and restored with a
+named `PUSH` and `POP`. Descriptor translation, witness
 synthesis and Miniscript type and satisfaction analysis remain
 compiler work. [Miniscript policy fragments](https://github.com/bitcoin/bips/blob/master/bip-0379.md#translation-table)
 

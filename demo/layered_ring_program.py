@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 
+from register_deque import BankOp, bank_op
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat, zeros
 from register_policy import PolicyOp, WordFormat, word
 from register_vm import Op, STACK_DEST, hash_widths, policy_const, policy_if, policy_op, stack_items
@@ -44,7 +45,7 @@ def _challenge_header():
         emit(Op.SLICE, second_index, digest, 73, 6, 1)))
 
 
-def _decode_challenge():
+def _decode_challenge(declared):
     digest, temp, branches, top_index = 0, 2, 3, 4
     first_index, second_index, four, fifth, lookup, starts = 6, 7, 8, 11, 12, 13
     # PEEK counts backwards from (4,4), turning both base-five digits
@@ -56,7 +57,8 @@ def _decode_challenge():
     pairs = static_repeat(18,
         emit(Op.SLICE, first_index, INDEX_BY_ITERATION | digest, 123, 5, 8),
         policy_op(PolicyOp.ADD, first_index, first_index, ITERATION),
-        policy_op(PolicyOp.PEEK, STACK_DEST, first_index))
+        (bank_op(BankOp.READ, 0, first_index, 0xc0 + first_index) + bank_op(BankOp.PUSH, 0, first_index)
+         if declared else policy_op(PolicyOp.PEEK, STACK_DEST, first_index)))
     blocks = static_repeat(9,
         emit(Op.SLICE, four, BYTE_UNITS | INDEX_BY_ITERATION | lookup, 0, 4, 4),
         # Five depths sum to eight, so their five complementary starts sum to twelve.
@@ -118,7 +120,7 @@ def _study_decode_challenge():
         emit(Op.JOIN, temp, 1, stack_items(25))))
 
 
-def _ring(ring_seed, study):
+def _ring(ring_seed, study, declared):
     base, modulus, offsets, branches, top_index, index, offset, branch = range(8)
     encoded_index, sibling_index, parent_prefix, node, opening, starts, digit = range(8, 15)
     widths = hash_widths(1, N)
@@ -167,7 +169,7 @@ def _ring(ring_seed, study):
 
     position = 1  # Reuse this register for the modulus while walking the ring.
     return b"".join((
-        policy_op(PolicyOp.TOALT, 0, position),
+        bank_op(BankOp.PUSH, 1, position) if declared else policy_op(PolicyOp.TOALT, 0, position),
         policy_const(base, ring_domain(ring_seed)),
         emit(Op.JOIN, base, 2, base, position),
         emit(Op.READ, index, 2),
@@ -184,7 +186,7 @@ def _ring(ring_seed, study):
         prefix_setup, walk, bind_top,
         emit(Op.JOIN, base, 2, byte(5), base),
         emit(Op.PATH, node, base, top_index, PATH_DEPTH, hash_widths(2, N), node),
-        policy_op(PolicyOp.FROMALT, position)))
+        bank_op(BankOp.POP, 1, position) if declared else policy_op(PolicyOp.FROMALT, position)))
 
 
 def _hypertree(upper_seed, root, tree, study):
@@ -226,17 +228,17 @@ def _hypertree(upper_seed, root, tree, study):
     return policy_const(seed, upper_seed) + layers + emit(Op.VERIFY_EQUAL, node, LITERAL, N) + root
 
 
-def program(ring_seed, upper_seed, root, study_tree=None):
+def program(ring_seed, upper_seed, root, study_tree=None, *, declared=False):
     """Compile the BIP template or one of the study templates."""
     if any(len(value) != N for value in (ring_seed, upper_seed, root)):
         raise ValueError("the ring seed, upper seed and root must each be 16 bytes")
     study = study_tree is not None
     tree = study_tree if study else TWO_LAYER
-    decoder = _study_decode_challenge() if study else _decode_challenge()
+    decoder = _study_decode_challenge() if study else _decode_challenge(declared)
     digest, prefix, randomizer, counter, message = range(5)
     return b"".join((
         policy_const(prefix, CHALLENGE_DOMAIN + ring_seed),
         emit(Op.READ, randomizer, N), emit(Op.READ, counter, 4),
         emit(Op.SIGHASH, message, 0),
         emit(Op.HASH, digest, 32, 4, prefix, randomizer, counter, message),
-        decoder, _ring(ring_seed, study), _hypertree(upper_seed, root, tree, study)))
+        decoder, _ring(ring_seed, study, declared), _hypertree(upper_seed, root, tree, study)))

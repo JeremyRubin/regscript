@@ -36,7 +36,7 @@ class LayeredRingTest(TestCase):
                 for field, value in literals.items():
                     self.assertEqual(script.count(field), 1)
                     script = script.replace(field, value.hex())
-                self.assertEqual(bytes.fromhex(script), program(ring_seed, upper_seed, upper_root))
+                self.assertEqual(bytes.fromhex(script), program(ring_seed, upper_seed, upper_root, declared=True))
 
     def test_bip_signed_spend(self):
         record = load_vector(VECTOR)

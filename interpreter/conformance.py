@@ -293,7 +293,25 @@ def host_contract_tests(vm):
         return vm.verify(verifier, witness)
 
     class HostContractTests(unittest.TestCase):
-        def test_declared_leaf_rejects_legacy_hash_before_execution(self):
+        def test_zero_filled_arrays_on_reused_workspace(self):
+            from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
+            from register_fips205 import emit
+            from register_vm import Op
+
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            shape = [(2, 2), (522, 2)]
+            dirty = (policy_const(0, b"xy") + bank_op(BankOp.PUSH, 0, 0) * 2
+                     + bank_op(BankOp.PUSH, 1, 0) * 2)
+            self.assertTrue(execute(deque_program(shape, dirty), verifier, control=b"\xdb"))
+            arrays = [(ARRAY_FLAG + width, capacity) for width, capacity in shape]
+            check = (bank_op(BankOp.READ, 0, 0, 1) + emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0)
+                     + bank_op(BankOp.READ, 1, 0, 0) + emit(Op.VERIFY_EQUAL, 0, 0xff, 0))
+            dirty_again = policy_const(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1) + bank_op(BankOp.BWRITE, 1, 0, 0)
+            self.assertTrue(execute(deque_program(arrays, check + dirty_again), verifier, control=b"\xdb"))
+            self.assertTrue(execute(deque_program(arrays, check), verifier, control=b"\xdb"))
+
+        def test_declared_leaf_handles_policy_markers_before_execution(self):
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             digest_calls = []
@@ -304,12 +322,13 @@ def host_contract_tests(vm):
 
             verifier.digest = Digest(digest)
             # Empty bank/routine tables, then HASH256 r0 r0. None of its
-            # callbacks may run if a later instruction is structurally invalid.
+            # callbacks may run if the scan ends at a marker or invalid opcode.
             prefix = bytes.fromhex("00 00 b0 0e 00")
-            for kind in (0x0c, 0x0d, 0x0f):
-                with self.subTest(kind=kind):
-                    self.assertFalse(execute(prefix + bytes((0xb0, kind, 0)), verifier, control=b"\xdb"))
-                    self.assertEqual(digest_calls, [])
+            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1b)):
+                for dst in range(16):
+                    marker = bytes((0xb0 + dst, kind))
+                    self.assertTrue(execute(prefix + marker, verifier, control=b"\xdb"))
+            self.assertEqual(digest_calls, [])
             self.assertTrue(execute(prefix, verifier, control=b"\xdb"))
             self.assertEqual(digest_calls, [0, 0])
 

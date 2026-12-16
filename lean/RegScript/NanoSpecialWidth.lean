@@ -92,7 +92,7 @@ def bank (p : BytePins n) (dst kind len : Nat) (k : Nat → Body n) : Body n :=
   if 15≤dst then .reject else
   let extra := if 160≤kind then 1 else 0
   if len<extra then .reject else
-  if kind/16=4 ∨ kind=160 then age (shift p extra) (2+extra) (len-extra) k else k (2+extra)
+  if kind/16=4 ∨ kind=160 ∨ kind=166 then age (shift p extra) (2+extra) (len-extra) k else k (2+extra)
 
 theorem bank_eq (p : BytePins n) (dst kind : Nat) (bs : Bytes) (k : Nat → Body n) (f : Frame n) (enc : Encoded p f bs) :
     run (bank p dst kind bs.length k) f =
@@ -131,7 +131,7 @@ theorem bank_eq (p : BytePins n) (dst kind : Nat) (bs : Bytes) (k : Nat → Body
     | nil => simp [ext,run]
     | cons id tail =>
       have tailEnc : Encoded (shift p 1) f tail := dropped p f (id::tail) enc 1
-      by_cases aged : kind/16=4 ∨ kind=160
+      by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
       · simp only [ext,if_true,List.length_cons,Nat.not_lt.mpr (by omega : 1≤tail.length+1),if_false,
           Nat.add_sub_cancel,aged,Bool.or_eq_true,decide_eq_true_eq]
         have take := simple 3 tail (shift p 1) tailEnc 1 (by simp; omega) rfl
@@ -141,7 +141,7 @@ theorem bank_eq (p : BytePins n) (dst kind : Nat) (bs : Bytes) (k : Nat → Body
         | cons b t => by_cases esc : b=255 <;> simp [esc,bind,Option.bind_assoc]
       · simp [ext,aged,Bool.or_eq_true]
   · have same : Encoded (shift p 0) f bs := by intro j hi bit; simpa [shift] using enc j hi bit
-    by_cases aged : kind/16=4 ∨ kind=160
+    by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
     · simp only [ext,if_false,Nat.not_lt_zero,Nat.sub_zero,aged,if_true,Bool.or_eq_true,decide_eq_true_eq]
       have take := simple 2 bs (shift p 0) same 0 (by simp) rfl
       rw [take]
