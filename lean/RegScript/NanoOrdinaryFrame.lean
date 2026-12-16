@@ -43,6 +43,17 @@ theorem calculate_eq (op : OrdinaryRow.Op) (f : Frame (width op))
     simp [args,scratch,Layout.slice,low]
   · intro i;simp [out,scratch,Layout.slice]
 
+theorem calculate_present (op : OrdinaryRow.Op) (f g : Frame (width op))
+    (writes : OrdinaryRow.writes op=true) (ran : run (calculate op) f=some g) : (row op).get g live=true := by
+  have full := OrdinaryRow.call_present op ports (args op) (scratch op) (out op) f g
+  have pos : (row op).pin live=(out op).pin 129 := by apply Fin.ext;change InputWidth+129+0=InputWidth+129;omega
+  change g ((row op).pin live)=true
+  rw [pos]
+  apply full _ _ writes ran
+  · intro i; have low : ¬ InputWidth+OrdinaryRow.PacketWidth≤i.val := by have := i.isLt;omega
+    simp [args,scratch,Layout.slice,low]
+  · intro i;simp [out,scratch,Layout.slice]
+
 private def copy (from_ to_ : Layout n m) : Body m := from_.load to_ (fun i => .pin i) (List.finRange n)
 private theorem copy_eq (from_ to_ : Layout n m) (f : Frame m) (off : before from_ to_) :
     run (copy from_ to_) f=some (to_.put f (from_.get f)) := Layout.load_all from_ to_ off _ f

@@ -116,4 +116,23 @@ theorem call_eq (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layou
   | true => rfl
   | false => simp only [Bool.false_eq_true,if_false,run,Option.bind_none,observe,ExecMeter.answer,check,h,Option.map_none]
 
+/-- Bit 129 is the live marker of the row immediately after the 129
+meter and admission pins. A written result is always an occupied row. -/
+theorem call_present (op : Op) (p : Inputs n) (src : Layout n frame) (scratch : Layout (circuit op).size frame)
+    (out : Layout PacketWidth frame) (f g : Frame frame)
+    (off : ∀ i, scratch.localPin (src.pin i)=none) (away : ∀ i, out.localPin (scratch.pin i)=none)
+    (publish : writes op=true) (ran : run (call op p src scratch out) f=some g) : g (out.pin 129)=true := by
+  let a := PortProgram.assign (src.get f) (ports p)
+  obtain ⟨v,step,proj,_⟩ := Circuit.call_eq (expression op) src scratch out (PortProgram.wire (ports p)) f a off away
+    (PortProgram.wire_eq _ _)
+  change run ((circuit op).call src scratch out (PortProgram.wire (ports p))) f=some v at step
+  rw [call,run,step,Option.bind_some,run] at ran
+  split at ran
+  · cases ran
+    apply (proj 129).trans
+    change ((_ ++ _ : BitVec PacketWidth).getLsbD 129)=true
+    rw [BitVec.getLsbD_append,if_neg (by decide : ¬129<129)]
+    exact output_present op _ _ a publish
+  · contradiction
+
 end RegScript.NanoBase.OrdinaryRow

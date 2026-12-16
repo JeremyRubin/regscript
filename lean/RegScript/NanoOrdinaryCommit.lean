@@ -7,7 +7,7 @@ open CandidateProbe OperandFrame ReleaseMachine
 private theorem keep (r : Layout n m) (w : Layout k m) (off : before r w) (f : Frame m) (v : Frame k) :
     r.get (w.put f v)=r.get f := by funext i;simp [Layout.get,Layout.put,off i]
 
-private theorem snapshotSame (w : WriteInputs m cs) (f : Frame m) (st : State) (h : WriteHolds w f st) :
+theorem snapshotSame (w : WriteInputs m cs) (f : Frame m) (st : State) (h : WriteHolds w f st) :
     snapshot w f st=st := by
   have banks : st.banks.modifyHead (fun b => {b with values:=stackValues w f})=st.banks := by
     cases eq : st.banks with
@@ -17,7 +17,7 @@ private theorem snapshotSame (w : WriteInputs m cs) (f : Frame m) (st : State) (
       rw [hv];rfl
   rw [snapshot,show (fun i => valueOf (w.register i) f)=st.registers from funext h.reg,banks]
 
-private theorem snapshotMeter (w : WriteInputs m cs) (meter : Layout n m) (st : State) (f : Frame m) (v : Frame n)
+theorem snapshotMeter (w : WriteInputs m cs) (meter : Layout n m) (st : State) (f : Frame m) (v : Frame n)
     (free : ∀ i, stable w (meter.pin i)) : snapshot w (meter.put f v) st=snapshot w f st := by
   have beforeR {k : Nat} (r : Layout k m) (off : ∀ i,r.localPin (meter.pin i)=none) := keep r meter (before_symm _ _ off) f v
   have counts : number (meter.put f v) w.count.pin=number f w.count.pin :=
