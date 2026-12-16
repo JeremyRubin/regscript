@@ -1,3 +1,4 @@
+import RegScript.NanoTransactionRoute
 import RegScript.NanoTransactionTrace
 import RegScript.NanoHashWorkspace
 import RegScript.NanoNodeHash
