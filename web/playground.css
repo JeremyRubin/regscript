@@ -6,7 +6,7 @@
 select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); background-color: white; border-radius: .45rem; font-size: .93rem; padding: .5rem 2.1rem .5rem .7rem; background-image: linear-gradient(45deg, transparent 50%, #537260 50%), linear-gradient(135deg, #537260 50%, transparent 50%); background-position: calc(100% - 16px) 51%,calc(100% - 11px) 51%; background-size: 5px 5px; background-repeat: no-repeat; }
 .preset-details { min-width: 0; color: var(--muted); font-size: .91rem; }
 .preset-details a { display: inline-block; margin-left: .5rem; white-space: nowrap; }
-#delegation-panel { overflow-wrap: anywhere; }
+#delegation-panel { overflow-wrap: anywhere; border: 0; }
 #delegation-panel select { max-width: 100%; }
 #delegation-panel details { margin-top: .7rem; }
 #delegation-panel [data-state="accepted"] { color: var(--green); }
@@ -18,20 +18,20 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 .editor-card { min-width: 0; overflow: hidden; }
 .editor-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 0 1.1rem; background: #21382f; color: #d3e4da; border-bottom: 1px solid #395247; }
 .views { display: flex; flex-wrap: wrap; }
-.comparison-pane { padding: 1rem; overflow-wrap: anywhere; }
 .views button,.small-action { background: none; color: #c5d9cc; border: none; font-size: .9rem; }
 .views button { padding: .85rem .75rem .72rem; border-bottom: 3px solid transparent; }
 .views button[aria-pressed=true] { color: #f2fff5; border-bottom-color: #99d9ac; }
 .small-action { padding: .28rem .55rem; border: 1px solid #527061; border-radius: .3rem; }
 .views button:focus-visible,.small-action:focus-visible { outline-color: #9ee9bf; outline-offset: -3px; }
-.code-editor { display: grid; grid-template-columns: 3.35rem minmax(0,1fr); background: #182c24; color: #e5eee7; height: 407px; }
-#gutter,#highlight,#source,#bytecode { font: .9rem/1.62 var(--mono); tab-size: 4; border: 0; margin: 0; }
-#gutter { color: #96ad9c; text-align: right; padding: .9rem .85rem .9rem .25rem; overflow: hidden; border-right: 1px solid #34463b; background: #1c3228; }
+.code-editor { display: grid; grid-template-columns: max(3.35rem, calc(var(--line-digits, 1ch) + 1.2rem)) minmax(0,1fr); background: #182c24; color: #e5eee7; height: 407px; }
+.gutter,.highlight,.code-editor textarea,#bytecode { font: .9rem/1.62 var(--mono); tab-size: 4; border: 0; margin: 0; }
+.gutter { color: #96ad9c; text-align: right; padding: .9rem .85rem .9rem .25rem; overflow: hidden; border-right: 1px solid #34463b; background: #1c3228; }
 .input-area { position: relative; min-width: 0; height: 100%; }
-#highlight,#source { position: absolute; inset: 0; padding: .9rem 1rem; width: 100%; height: 100%; white-space: pre; background: transparent; color: #e5eee7; overflow: auto; }
-#highlight { pointer-events: none; scrollbar-width: none; } #highlight::-webkit-scrollbar { display: none; }
-#source { -webkit-text-fill-color: transparent; color: transparent; caret-color: white; resize: none; outline-offset: -3px; }
-#source::selection { background: #85b29e65; } .tok-op { color: #8fe7b9; } .tok-reg { color: #f0c58f; } .tok-comment { color: #a1b6a8; } .tok-literal { color: #b7d7ee; }
+.highlight,.code-editor textarea { position: absolute; inset: 0; padding: .9rem 1rem; width: 100%; height: 100%; white-space: pre; background: transparent; color: #e5eee7; overflow: auto; }
+.gutter > span,.highlight > span { display: block; }
+.highlight { pointer-events: none; scrollbar-width: none; } .highlight::-webkit-scrollbar { display: none; }
+.code-editor textarea { -webkit-text-fill-color: transparent; color: transparent; caret-color: white; resize: none; outline-offset: -3px; }
+.code-editor textarea::selection { background: #85b29e65; } .tok-op { color: #8fe7b9; } .tok-reg { color: #f0c58f; } .tok-comment { color: #a1b6a8; } .tok-literal { color: #b7d7ee; }
 #bytecode { display: block; background: #182c24; color: #bce6c8; padding: 1rem; width: 100%; height: 407px; resize: none; overflow-wrap: anywhere; }
 .code-meta { display: flex; align-items: center; justify-content: space-between; color: #adc6b6; background: #20372c; border-top: 1px solid #3f5546; padding: .4rem 1rem; font: .77rem var(--mono); }
 .editor-actions { display: flex; gap: .65rem; align-items: center; padding: .84rem 1rem; }
@@ -68,12 +68,12 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
   .side-panels { grid-template-columns: 1fr; } .preset-bar select { max-width: 78%; }
   .run-context { grid-template-columns: minmax(0,1fr); }
   #example-description { flex-basis: 100%; } .workbench { padding-top: 1.6rem; }
-  .code-editor,#bytecode { height: 335px; } .code-editor { grid-template-columns: 2.45rem minmax(0,1fr); }
-  #highlight,#source,#bytecode { padding-left: .55rem; font-size: .86rem; } #gutter { font-size: .86rem; }
+  .code-editor,#bytecode { height: 335px; } .code-editor { grid-template-columns: max(2.45rem, calc(var(--line-digits, 1ch) + 1.2rem)) minmax(0,1fr); }
+  .highlight,.code-editor textarea,#bytecode { padding-left: .55rem; font-size: .86rem; } .gutter { font-size: .86rem; }
 }
 @media (forced-colors:active) {
-  #source { color: CanvasText; -webkit-text-fill-color: CanvasText; background: Canvas; }
-  #highlight { display: none; }
+  .code-editor textarea { color: CanvasText; -webkit-text-fill-color: CanvasText; background: Canvas; }
+  .highlight { display: none; }
 }
 
 .file-actions { display: flex; gap: .4rem; }
@@ -114,3 +114,11 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
   .editor-actions { gap: .3rem; padding-inline: .65rem; }
   .editor-actions .button { padding-inline: .65rem; }
 }
+
+
+#comparison-article { color: inherit; margin: 0 auto 0 .8rem; }
+#script-panel[data-mode="comparison"] .desk,
+#script-panel[data-mode="transaction"] .desk { grid-template-columns: minmax(0, 1fr); }
+#script-panel:is([data-mode="comparison"], [data-mode="transaction"])
+  :is(.run-context, .side-panels, .below-editor, #run, #debug-start, .shortcut, #diagnostic, #program-size),
+#script-panel[data-mode="transaction"] :is(.editor-actions, .code-meta) { display: none; }

@@ -24,7 +24,6 @@
         <a id="example-draft" hidden>Read the draft</a>
       </div>
     </div>
-    <section id="delegation-panel" class="context-card" aria-label="Delegation example" hidden></section>
     <div id="script-panel">
     <section class="context-card run-context" aria-labelledby="context-label">
       <div>
@@ -42,30 +41,38 @@
     <div class="desk">
       <section class="editor-card" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
+          <button id="transaction-tab" aria-pressed="false" type="button" hidden>Transaction</button>
           <button id="assembly-tab" aria-pressed="true" type="button">RegScript</button>
           <button id="byte-tab" aria-pressed="false" type="button">ByteCode</button>
           <button id="gsr-tab" aria-pressed="false" type="button">GSR Equivalent</button>
           <button id="simplicity-tab" aria-pressed="false" type="button">Simplicity Equivalent</button>
         </div><div class="file-actions" id="file-actions"><button type="button" class="small-action" id="complete" title="Show assembly suggestions (Ctrl+Space)" disabled>Suggestions</button><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
+        <section id="delegation-panel" class="context-card" aria-label="Delegation example" hidden></section>
         <div id="assembly-pane" class="code-editor">
-          <pre id="gutter" aria-hidden="true"></pre>
+          <pre class="gutter" aria-hidden="true"><span></span></pre>
           <div class="input-area">
             <div id="debug-line" aria-hidden="true" hidden></div>
-            <pre id="highlight" aria-hidden="true"></pre>
+            <pre class="highlight" aria-hidden="true"><span></span></pre>
             <textarea id="source" aria-label="Register Script assembly" aria-describedby="diagnostic" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
           </div>
         </div>
         <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Decoded program bytecode in hexadecimal</label><textarea id="bytecode" readonly spellcheck="false"></textarea></div>
-        <section id="gsr-pane" class="comparison-pane" aria-labelledby="gsr-tab" hidden>
-          <p id="gsr-comparison"></p>
-          <a href="posts/regscript-vs-gsr.html">Compare the signed SHRINCS spends</a>
-        </section>
-        <section id="simplicity-pane" class="comparison-pane" aria-labelledby="simplicity-tab" hidden>
-          <p id="simplicity-comparison"></p>
-          <a href="posts/regscript-vs-simplicity.html">Compare the execution models</a>
-        </section>
+        <div id="gsr-pane" class="code-editor" hidden>
+          <pre class="gutter" aria-hidden="true"><span></span></pre>
+          <div class="input-area">
+            <pre class="highlight" aria-hidden="true"><span></span></pre>
+            <textarea id="gsr-source" aria-label="GSR assembly equivalent" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
+          </div>
+        </div>
+        <div id="simplicity-pane" class="code-editor" hidden>
+          <pre class="gutter" aria-hidden="true"><span></span></pre>
+          <div class="input-area">
+            <pre class="highlight" aria-hidden="true"><span></span></pre>
+            <textarea id="simplicity-source" aria-label="SimplicityHL equivalent" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
+          </div>
+        </div>
         <section id="completion" aria-label="Assembly suggestions" hidden></section>
-        <div class="code-meta"><span id="program-size">Loading program…</span><span id="cursor"></span></div>
+        <div class="code-meta"><span id="comparison-status" role="status" hidden></span><a id="comparison-article" hidden>Comparison notes</a><span id="program-size">Loading program…</span><span id="cursor"></span></div>
         <div class="diagnostic" id="diagnostic" role="status" hidden></div>
         <div class="editor-actions"><button id="run" class="button primary" type="button" disabled><span aria-hidden="true">▷</span>Run script</button><button id="debug-start" class="button" type="button" aria-expanded="false" aria-controls="debug-panel" disabled>Debug script</button><button id="reset" type="button" class="button quiet" disabled>Reset example</button><span class="shortcut">Ctrl / ⌘ + Enter</span></div>
       </section>

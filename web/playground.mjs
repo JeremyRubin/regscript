@@ -1,4 +1,5 @@
 import {assembleWithMap, disassemble} from "./editor/assembly.mjs";
+import {attachCodeBuffer} from "./editor/code-buffer.mjs";
 import {attachCompletion} from "./editor/completion.mjs";
 import {createDebugger} from "./debugger.mjs";
 
@@ -27,28 +28,6 @@ function parseStream(input) {
   return bytes;
 }
 
-function editorMark() {
-  const text = source.value;
-  const highlight = el("highlight");
-  const lines = text.split("\n");
-  const escaped = s => s.replace(/[&<>]/g, x => ({"&":"&amp;", "<":"&lt;", ">":"&gt;"}[x]));
-  if (text.length < 80_000 && lines.length <= 2000) {
-    highlight.innerHTML = escaped(text).replace(/#[^\n]*|\b0x[\da-f]*\b|\b(?:r\d+|stack|i)\b|\b[A-Z][A-Z\d_|]*\b/gi, token => {
-      const style = token.startsWith("#") ? "comment" : /^0x/i.test(token) ? "literal" :
-        /^(?:r\d+|stack|i)$/i.test(token) ? "reg" : /^[A-Z][A-Z\d_|]*$/.test(token) ? "op" : "";
-      return style ? `<span class="tok-${style}">${token}</span>` : token;
-    }) + "\n";
-  } else highlight.textContent = text + "\n";
-  el("gutter").textContent = lines.length <= 5000 ? lines.map((_, index) => index + 1).join("\n") : "";
-  syncScroll(); cursor();
-}
-
-function syncScroll() {
-  el("highlight").scrollTop = source.scrollTop; el("highlight").scrollLeft = source.scrollLeft;
-  el("gutter").scrollTop = source.scrollTop;
-  if (debugLine !== null) positionLine(false);
-}
-
 function positionLine(reveal) {
   if (debugLine === null || el("assembly-pane").hidden) return;
   const style = getComputedStyle(source);
@@ -68,12 +47,6 @@ function showDebugLine(line) {
   marker.hidden = line === null;
   if (line === null) delete marker.dataset.line;
   else { marker.dataset.line = line; positionLine(true); }
-}
-
-function cursor() {
-  if (el("assembly-pane").hidden) { el("cursor").textContent = "Hexadecimal"; return; }
-  const before = source.value.slice(0, source.selectionStart);
-  el("cursor").textContent = `Ln ${before.split("\n").length}, Col ${before.length - before.lastIndexOf("\n")}`;
 }
 
 function resultView(state, title, message, outcome) {
@@ -186,29 +159,104 @@ function run() {
   current.postMessage(runInput());
 }
 
-const editorViews = ["assembly", "byte", "gsr", "simplicity"];
+const extensions = {assembly:"asm", byte:"hex", gsr:"gsr", simplicity:"simf"};
+const views = [...Object.keys(extensions), "transaction"];
+const buffers = Object.fromEntries(["assembly", "gsr", "simplicity"].map(name => [
+  name, attachCodeBuffer(el(name + "-pane"), name, text => { el("cursor").textContent = text; }),
+]));
+const listings = new Map();
+const comparisonEdits = new Map();
+let activeView = "assembly";
+
+function isComparison(view) {
+  return view === "gsr" || view === "simplicity";
+}
+
+function comparisonKey(view) {
+  return selected + "." + extensions[view];
+}
+
+function openSource(view, text, initial) {
+  const buffer = buffers[view];
+  const entry = initial && view === "simplicity" ? text.indexOf("\nfn main()") + 1 : 0;
+  buffer.field.disabled = false;
+  buffer.load(text, entry);
+}
+
+async function showComparison(view) {
+  const key = comparisonKey(view);
+  const field = buffers[view].field;
+  const status = el("comparison-status");
+  const ready = view === "gsr" ? "GSR assembly · source only" : "SimplicityHL · source only";
+  if (field.dataset.listing === key) {
+    status.textContent = ready;
+    buffers[view].draw();
+    buffers[view].cursor();
+    return;
+  }
+  field.disabled = true;
+  delete field.dataset.listing;
+  buffers[view].load("");
+  status.textContent = "Loading source…";
+  el("copy").disabled = el("save").disabled = el("reset").disabled = true;
+  try {
+    if (!listings.has(key)) {
+      const request = fetch(new URL("./equivalents/" + key, import.meta.url)).then(response => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.text();
+      }).catch(error => { listings.delete(key); throw error; });
+      listings.set(key, request);
+    }
+    const original = await listings.get(key);
+    if (activeView !== view || key !== comparisonKey(view) || field.dataset.listing === key) return;
+    field.dataset.listing = key;
+    openSource(view, comparisonEdits.get(key) ?? original, !comparisonEdits.has(key));
+    status.textContent = ready;
+    el("copy").disabled = el("save").disabled = el("reset").disabled = false;
+  } catch (error) {
+    if (activeView === view && key === comparisonKey(view))
+      status.textContent = "Source unavailable (" + error.message + "). Select this view to retry.";
+  }
+}
 
 function editorView(view) {
+  activeView = view;
   completion.close();
-  for (const name of editorViews) {
-    el(name + "-pane").hidden = name !== view;
+  const comparison = isComparison(view);
+  const transaction = view === "transaction";
+  scriptPanel.dataset.mode = comparison ? "comparison" : transaction ? "transaction" : "script";
+  for (const name of views) {
+    const pane = name === "transaction" ? delegationPanel : el(name + "-pane");
+    pane.hidden = name !== view;
     el(name + "-tab").setAttribute("aria-pressed", String(name === view));
   }
-  el("file-actions").hidden = view !== "assembly" && view !== "byte";
+  el("complete").hidden = comparison || transaction;
   el("complete").disabled = view !== "assembly" || source.disabled;
-  cursor(); syncScroll();
-  if (debugLine !== null && view === "assembly") positionLine(true);
+  el("file-actions").hidden = transaction;
+  el("reset").textContent = comparison ? "Reset translation" : "Reset example";
+  el("reset").disabled = el("save").disabled = el("copy").disabled = comparison
+    ? buffers[view].field.dataset.listing !== comparisonKey(view) : !fixture;
+  el("comparison-status").hidden = el("comparison-article").hidden = !comparison;
+  if (comparison) {
+    el("comparison-article").href = "posts/regscript-vs-" + view + ".html";
+    if (selected) showComparison(view);
+  } else if (view === "assembly") {
+    buffers.assembly.draw();
+    buffers.assembly.cursor();
+    if (debugLine !== null) positionLine(true);
+  } else if (view === "byte") {
+    el("cursor").textContent = "Hexadecimal";
+  }
 }
 
 function loadInputs(draft) {
-  source.value = draft?.source ?? fixture.assembly;
+  buffers.assembly.load(draft?.source ?? fixture.assembly);
   stream.value = draft?.stream ?? fixture.streamHex;
   context.value = draft?.context ?? (fixture.context ? "fixed" : "local");
   context.disabled = !fixture.context; context.options[0].disabled = !fixture.context;
-  source.scrollTop = source.scrollLeft = 0; source.setSelectionRange(0, 0);
-  editorMark(); editorView("assembly");
+  editorView(activeView);
   resultView("ready", "Ready to run", "Run the script to verify the witness.");
-  if (validate() && !draft) run();
+  if (validate() && !draft && !isComparison(activeView)) run();
 }
 
 async function loadExample(id) {
@@ -225,18 +273,11 @@ async function loadExample(id) {
   el("debug-start").disabled = el("complete").disabled = runButton.disabled = source.disabled = stream.disabled = context.disabled = el("reset").disabled = true;
   info.hidden = true;
   const preset = presets.get(id);
-  scriptPanel.hidden = false;
-  delegationPanel.hidden = true;
-  const pending = `${preset.label} — translation and execution pending.`;
-  el("simplicity-comparison").textContent = id === "hashlock"
-    ? "Policy sketch for the original example: take a witness of type [u8; 7], hash its seven bytes with SHA-256, and assert that the result equals the committed digest. Execution pending."
-    : pending;
-  const gsr = {
-    hashlock: "Stack script for the original example (hex literals denote pushes): OP_SIZE OP_7 OP_EQUALVERIFY OP_SHA256 <6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b> OP_EQUAL. Execution pending.",
-    "shrincs-stateful": "The historical GSR BXMSS-8 verifier uses macros and OP_TX. Its 336-byte program spends in 1,447 WU. The prototype uses an earlier grind rule. Playground execution pending.",
-    "shrincs-stateless": "The historical GSR fallback uses a 514-byte program and a 5,777-byte signature. The transaction weighs 6,742 WU. Playground execution pending.",
-  };
-  el("gsr-comparison").textContent = gsr[id] ?? pending;
+  const transaction = preset.kind === "transaction";
+  el("transaction-tab").hidden = !transaction;
+  el("assembly-tab").hidden = el("byte-tab").hidden = transaction;
+  if (transaction) delegationPanel.textContent = "Loading transaction…";
+  editorView(isComparison(activeView) ? activeView : transaction ? "transaction" : "assembly");
   el("example-description").textContent = preset.description;
   const draftLink = el("example-draft");
   draftLink.href = `guide/text/${preset.doc}.html`;
@@ -250,10 +291,7 @@ async function loadExample(id) {
       if (preset.kind === "transaction") {
         const {showDelegation} = await import("./delegation.mjs");
         if (request !== loading) return;
-        await showDelegation(delegationPanel, data);
-        if (request !== loading) return;
-        scriptPanel.hidden = true;
-        delegationPanel.hidden = false;
+        showDelegation(delegationPanel, data);
         return;
       }
       const bytes = parseStream(data.programHex);
@@ -270,11 +308,18 @@ async function loadExample(id) {
     source.disabled = stream.disabled = el("reset").disabled = false;
     loadInputs(drafts.get(id));
   } catch (e) {
-    if (request === loading) resultView("error", "Example unavailable", e.message);
+    if (request === loading) {
+      resultView("error", "Example unavailable", e.message);
+      if (transaction) delegationPanel.textContent = "Transaction unavailable: " + e.message;
+    }
   }
 }
 
-source.addEventListener("input", () => { editorMark(); edited(); });
+source.addEventListener("input", () => edited());
+for (const name of ["gsr", "simplicity"]) {
+  const field = buffers[name].field;
+  field.addEventListener("input", () => comparisonEdits.set(field.dataset.listing, field.value));
+}
 stream.addEventListener("input", () => edited());
 context.addEventListener("change", () => edited({immediate: true}));
 useLocal.onclick = () => {
@@ -282,18 +327,30 @@ useLocal.onclick = () => {
   edited({immediate: true});
   context.focus();
 };
-source.addEventListener("scroll", syncScroll);
-for (const event of ["keyup", "click", "select"]) source.addEventListener(event, cursor);
+source.addEventListener("scroll", () => { if (debugLine !== null) positionLine(false); });
 document.addEventListener("keydown", event => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); run(); }
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && (activeView === "assembly" || activeView === "byte")) {
+    event.preventDefault(); run();
+  }
 });
-for (const view of editorViews) {
+for (const view of views) {
   el(view + "-tab").onclick = () => {
     if (view === "byte" && fixture) validate();
     editorView(view);
   };
 }
-el("reset").onclick = () => { cancel(); inspector.close(); drafts.delete(selected); loadInputs(null); };
+el("reset").onclick = async () => {
+  if (isComparison(activeView)) {
+    const view = activeView, key = comparisonKey(view);
+    const original = await listings.get(key);
+    if (activeView === view && comparisonKey(view) === key) {
+      comparisonEdits.delete(key);
+      openSource(view, original, true);
+    }
+    return;
+  }
+  cancel(); inspector.close(); drafts.delete(selected); loadInputs(null);
+};
 el("debug-start").onclick = () => {
   if (inspector.isOpen()) { inspector.close(); return; }
   if (!fixture || !validate()) return;
@@ -305,7 +362,7 @@ el("debug-start").onclick = () => {
 };
 runButton.onclick = run;
 el("copy").onclick = async () => {
-  const field = el("byte-pane").hidden ? source : el("bytecode");
+  const field = activeView === "byte" ? el("bytecode") : buffers[activeView].field;
   const label = el("copy");
   try {
     await navigator.clipboard.writeText(field.value);
@@ -316,12 +373,10 @@ el("copy").onclick = async () => {
   setTimeout(() => { label.textContent = "Copy"; }, 1300);
 };
 el("save").onclick = () => {
-  if (!fixture) return;
-  const assembly = el("byte-pane").hidden;
-  const value = assembly ? source.value : el("bytecode").value;
+  const value = activeView === "byte" ? el("bytecode").value : buffers[activeView].field.value;
   const url = URL.createObjectURL(new Blob([value], {type:"text/plain"}));
   const link = document.createElement("a");
-  link.href = url; link.download = selected + (assembly ? ".asm" : ".hex"); link.click();
+  link.href = url; link.download = selected + "." + extensions[activeView]; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 example.onchange = () => {

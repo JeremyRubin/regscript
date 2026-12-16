@@ -43,7 +43,7 @@ def main():
             "icon.png", "index.html", "playground.html", "proving-safety.html",
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "playground.mjs", "play-worker.mjs",
-            "debugger.mjs", "completion.css", "editor/completion.mjs", "delegation.mjs",
+            "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name
