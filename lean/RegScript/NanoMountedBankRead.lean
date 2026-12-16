@@ -10,7 +10,7 @@ open CandidateProbe OperandFrame PresentedExecution TapeRefinement TapeWalk Cont
 
 private abbrev cs := RawSpend.cells
 
-private theorem publishRead {bs cs m : Nat} (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (dst : Fin 15) (age : Fin cs)
+theorem publishRead {bs cs m : Nat} (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (dst : Fin 15) (age : Fin cs)
     (f : Frame m) (st : ReleaseMachine.State) (v : Bank) (x : Bytes)
     (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st) (bank : st.banks[id.val]?=some v)
     (seen : BankStorage.peek v.values age.val=some x) :
