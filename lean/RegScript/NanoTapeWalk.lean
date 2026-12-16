@@ -50,9 +50,39 @@ private def top (dst : Layout 64 m) : List (Ordinal m) → Body m
   | .index slot :: _ =>
     slot.load dst (fun i => if h : i.val<8 then .pin ⟨i.val,h⟩ else .literal false) (List.finRange 64)
 
+def snapshot : List (Ordinal m) → Frame m → Frame 64
+  | [],_ => fun _ => false
+  | .index slot::_,f => fun i => if bit : i.val<8 then slot.get f ⟨i.val,bit⟩ else false
+
+theorem top_eq (dst : Layout 64 m) (ords : List (Ordinal m)) (f : Frame m)
+    (off : ∀ slot, ords.head?=some (.index slot) → ∀ i, dst.localPin (slot.pin i)=none) :
+    run (top dst ords) f=some (dst.put f (snapshot ords f)) := by
+  cases ords with
+  | nil => simp [top,setWord,Layout.link_eq,Product.constant_eq,snapshot]
+  | cons o os =>
+    obtain ⟨slot⟩ := o
+    rw [top,Layout.load_all _ _ (off slot rfl)]
+    congr 2;funext i
+    by_cases h : i.val<8 <;> simp [snapshot,h,Source.read]
+
 def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
   .action ((setWord p.origin origin).seq ((setWord p.position pc).seq ((setWord p.endPos (pc+len)).seq
     ((.literal p.ordinalPresent (!ords.isEmpty) : Body m).seq (top p.ordinal ords)))))
+
+/-- Control writes are independent of decoded operand rows. The active
+loop ordinal is read after the cursor and presence flag are installed. -/
+def cursorFrame (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) (f : Frame m) : Frame m :=
+  let base := p.origin.put f (fun i => origin.testBit i.val)
+  let atPc := p.position.put base (fun i => pc.testBit i.val)
+  let last := p.endPos.put atPc (fun i => (pc+len).testBit i.val)
+  fun j => if j=p.ordinalPresent then !ords.isEmpty else last j
+
+theorem seek_eq (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) (f : Frame m)
+    (off : ∀ slot, ords.head?=some (.index slot) → ∀ i, p.ordinal.localPin (slot.pin i)=none) :
+    let g := cursorFrame p origin pc len ords f
+    eval (seek p origin pc len ords) f=some (p.ordinal.put g (snapshot ords g)) := by
+  simp only [seek,eval,run,setWord,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
+  exact top_eq _ _ _ off
 
 def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
 
