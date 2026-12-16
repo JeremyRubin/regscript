@@ -4,13 +4,13 @@ namespace RegScript.NanoBase.WalkStack
 open OperandFrame ControlBranch
 open WalkValue (fail withBank)
 
-private def index (row : Layout Width m) (tag limit : Nat) (k : Nat → Plan m) : Plan m :=
+def index (row : Layout Width m) (tag limit : Nat) (k : Nat → Plan m) : Plan m :=
   if 16≤tag ∧ tag<32 then k (tag-16)
   else if 32≤tag ∧ tag<48 then k 0
   else if tag=48 then .word (fun i : Fin 8 => row.pin ⟨11+i.val,by have := i.isLt; change _<4171; omega⟩) limit k
   else .word (rowSize row.pin) 8 (fun len => if len=8 then .word (WalkBank.wordPins row) limit k else fail)
 
-private def stackAt (state : Layout (StoreFrame.size bs cs) m) (scratch : Layout Width m)
+def stackAt (state : Layout (StoreFrame.size bs cs) m) (scratch : Layout Width m)
     (short : 8≤bs) (fee : Nat → Body m) (take : Bool) (dst age : Nat) : Plan m :=
   withBank state ⟨0,by omega⟩ fun b count =>
     if good : age<count ∧ age<cs then
