@@ -25,7 +25,7 @@ private theorem stateBit_eq (f : Frame width) (i : Fin 256) :
 /-- A complete SHA invocation reads its message from immutable physical
 pins. Cache the output state once while retaining the exact values of
 all internal gates for callers that subsequently address the workspace. -/
-def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
+private def digestAction (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
     (apart : before src w) : Checked m where
   body _ := lower (digest src wire len w)
   evaluate f :=
@@ -58,5 +58,13 @@ def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len :
         simp only [lane]
         exact (congrArg g pin.symm).trans
           ((stateBit_eq (w.get g) i).symm.trans (congrArg (fun bs : Bytes => stateBit bs.toArray i) hash))
+
+def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
+    (apart : before src w) : Checked m :=
+  (digestAction src wire len w apart).withRegions [.layout w] (by
+    intro f g ran j miss
+    have off := PinRegion.local_none (l := w) (miss _ (by simp))
+    cases ran
+    simp [off])
 
 end RegScript.NanoBase.WalkSha

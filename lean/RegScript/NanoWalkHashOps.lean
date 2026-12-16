@@ -33,11 +33,18 @@ private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right 
 theorem dataBeforeSha (w : Layout width m) : before (data w) (sha w) :=
   embedding_before w _ _ (adjacent _ _)
 
-def digestRow (w : Layout width m) (size : Nat) : Checked m where
+private def rowAction (w : Layout width m) (size : Nat) : Checked m where
   body _ := (sha w).load ((data w).inside node) (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width)
   evaluate f := some (((data w).inside node).put f (fun i =>
     (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩) i).read ((sha w).get f)))
   correct f := Layout.load_all _ _ (fun i => by simp [Layout.inside,before_symm _ _ (dataBeforeSha w) i]) _ _
+
+def digestRow (w : Layout width m) (size : Nat) : Checked m :=
+  (rowAction w size).withRegions [.layout ((data w).inside node)] (by
+    intro f g ran j miss
+    have off := PinRegion.local_none (l := (data w).inside node) (miss _ (by simp))
+    cases ran
+    simp [Layout.put,off])
 
 def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
   (Plan.checked (WalkSha.compiledDigest (data w) input len (sha w) (dataBeforeSha w))).seq (.checked (digestRow w size))
