@@ -1,4 +1,4 @@
-import RegScript.NanoFreshStore
+import RegScript.NanoFreshEvaluation
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
 import RegScript.NanoWalkPayload
@@ -23,7 +23,7 @@ def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedScan.size
   ⟨word DirectoryMachine.banks,fun i => word (DirectoryMachine.bankRow i 1),
     fun i => word (DirectoryMachine.bankRow i 2),fun i => word (DirectoryMachine.bankRow i 3)⟩
 
-def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
+private def freshStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBranch.Checked (Machine s cells extra) :=
   let w := workspace extra
   let ext := PresentedWalk.extension s 64 cells w
   let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count active) : Layout FreshBank.count shared)
@@ -32,7 +32,14 @@ def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells
   let store := PresentedWalk.store s 64 cells w
   let away : before src scratch := outside_embedding ext local_ src (PresentedWalk.scanned_extension s 64 cells w)
   let free : before scratch store := before_symm _ _ (outside_embedding ext local_ store (before_symm _ _ (PresentedWalk.extension_store s 64 cells w)))
-  FreshBank.start (descriptors s) cells src store scratch away free (PresentedWalk.scanned_store s 64 cells w)
+  let outside_ := PresentedWalk.scanned_store s 64 cells w
+  let table := FreshBank.table cells src store scratch away free outside_
+  ⟨fun _ => FreshBank.start (descriptors s) cells src store scratch away free outside_,
+   fun f => some (FreshBank.startFrame (descriptors s) table cells store f),
+   FreshBank.startFrame_eq (descriptors s) cells src store scratch away free outside_⟩
+
+def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
+  (freshStep s cells extra).body ()
 
 theorem fresh_eq (s : PresentedFrame.Shape) (cells extra : Nat) (f : Frame (Machine s cells extra)) :
     let sc := PresentedWalk.scanned s 64 cells (workspace extra)
@@ -90,13 +97,19 @@ def execute (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Hand
     Body (Machine s cells extra) :=
   PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms)
 
+private def initialStore (s : PresentedFrame.Shape) (cells extra : Nat) := run (fresh s cells extra)
+private def fillStore (s : PresentedFrame.Shape) (cells extra : Nat) := (freshStep s cells extra).evaluate
+
+@[csimp] private theorem initialStore_fast : initialStore=fillStore := by
+  funext s cells extra f;exact (freshStep s cells extra).correct f
+
 /-- Install the checked scan on the original caller before initializing
 its bank descriptors and entering the mounted instruction walker. -/
 def afterScan (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
     (f : Frame (Machine s cells extra)) (scanned : Frame (PresentedScan.size s)) := do
   let w := workspace extra
   let scan := PresentedWalk.scanned s 64 cells w
-  let installed ← run (fresh s cells extra) (scan.put f scanned)
+  let installed ← initialStore s cells extra (scan.put f scanned)
   let start ← run (PresentedWalk.seed s 64 cells w) installed
   let word := fun row => (PresentedWalk.word s 64 cells w row).pin
   let a := PresentedWalk.arms s 64 cells w (by decide) (handlers s cells extra arms)

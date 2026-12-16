@@ -17,7 +17,7 @@ def table (cs : Nat) (src : Layout n m) (machine : Layout (StoreFrame.size 64 cs
   sourceFree _ := outside_embedding machine _ src inputsFree
   distinct i j h := embedding_before machine _ _ (StoreFrame.configs_before i j cs h)
 
-private def registers (reg : Fin 15 → Layout w m) (v : Frame w) : List (Fin 15) → Body m
+def registers (reg : Fin 15 → Layout w m) (v : Frame w) : List (Fin 15) → Body m
   | [] => .skip
   | i::is => .seq ((reg i).link (Product.constant v)) (registers reg v is)
 
