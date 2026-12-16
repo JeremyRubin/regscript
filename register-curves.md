@@ -12,11 +12,11 @@
 
 ## Abstract
 
-This proposal defines two instructions for P2MR Register Script. `LOADCURVE`
-selects a named curve or a committed set of explicit parameters.
-`BIP340SCHNORR` checks an x-only signature on the selected curve over a
-32-byte message. The initial assignments are secp256k1 and NIST P-521.
-A fixed-key P-521 spend needs an 83-byte program and a 132-byte signature.
+A program can choose a curve with `LOADCURVE`, then check a Schnorr
+signature with `BIP340SCHNORR`. The check uses the public key’s
+x-coordinate and a 32-byte message. The program can select secp256k1
+or NIST P-521 by number, or include the curve parameters directly. The
+fixed-key P-521 example uses an 83-byte program and a 132-byte signature.
 
 ## Copyright
 
@@ -24,12 +24,14 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A program can use `SIGHASH` to obtain a transaction digest or supply a
-message computed within the program. A single signature instruction lets
-a validator decompress the key once and use joint scalar multiplication.
-Naming common curves lets the work schedule account for specialized
-implementations. Explicit parameters let authors select another curve
-without allocating a registry entry. [Signed implementation comparisons](studies/custom-curve/README.md)
+A program can get the transaction digest from `SIGHASH` or compute a
+message itself. A node can check the signature in one instruction. It
+recovers the full public point from its x-coordinate once and can compute
+both scalar products together. Registered curves have work charges that
+account for specialized implementations. Programs can also give the
+parameters for a curve outside the registry.
+[`SIGHASH` specification](register-script.md#op-sighash) ·
+[Signed implementation comparisons](studies/custom-curve/README.md)
 
 ## Specification
 
@@ -51,12 +53,11 @@ selectors. The header destination receives the boolean result.
 
 ### Load and structural scan
 
-For a numbered load, parse a minimally encoded unsigned 64-bit
-CompactSize. During the pre-execution scan, an unassigned ID immediately
-succeeds the leaf when encountered in main, including in an unselected branch or a loop body.
-Every routine definition must pass its own structural scan. A success
-marker, including an unassigned curve ID, invalidates a routine definition.
-A malformed CompactSize encountered before a success marker fails.
+For a numbered load, read an unsigned 64-bit CompactSize in its shortest
+encoding. An unassigned ID is a `SUCCESS` marker. When the scan finds
+one in main, it accepts the leaf immediately, even inside a branch or
+loop body. When it finds one in a routine, it rejects the leaf. Reject
+a malformed CompactSize when the scan reaches it.
 An executed load of an assigned ID selects that entry and its charge.
 The complete headers `b1 23` through `bf 23` are themselves success
 markers. Wallets must treat reserved encodings and IDs as unavailable.
@@ -84,10 +85,11 @@ The integer $n$ bounds the response and defines challenge reduction.
 The six integers for IDs 0 and 1 are the field prime, curve coefficients,
 affine coordinates of the specified base point and its order in SEC 2,
 version 2.0, sections 2.4.1 and 2.6.1, respectively. Implementations may
-cache these domains. Each input receives the general Register Script
-balance of `656 + 4W`, where `W` is the serialized input witness size.
-The table includes the one-unit instruction dispatch. Initializing `C`
-costs zero. Let $k=\lceil w/8\rceil$ and $l=\lceil w/4\rceil$.
+cache these domains. Charge the transaction’s shared RegScript budget.
+The values below are in ticks and include the one-tick instruction
+charge. The initial value of `C` costs zero ticks.
+Let $k=\lceil w/8\rceil$ and $l=\lceil w/4\rceil$.
+[Work accounting](register-script.md#work-accounting) ·
 [SEC 2 domain parameters](https://www.secg.org/sec2-v2.pdf) · [Exact registry constants](demo/curves/curve_registry.py)
 
 | Selection | Coordinate width | Load work | Signature check work |
@@ -173,12 +175,11 @@ The 4,000,000 CU block limit permits at most 16,000,000 executed ticks. The timi
 repeated operations on one Apple M4.
 [Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
-The explicit checks establish a deterministic verification result. They
-do not certify the field, the generator's order or the security of the
-signature scheme. A funder choosing explicit parameters is responsible
-for those properties. Named curves provide classical discrete-log
-security. Applications requiring post-quantum security must evaluate
-every authorization path in the spending policy.
+The explicit checks make every node return the same result for the same
+parameters. A wallet choosing those parameters is responsible for
+checking the field, the generator’s order, and the signature scheme’s
+security. The registered curves rely on discrete-log hardness against
+classical attackers. For a post-quantum policy, assess every spending path.
 
 ## Backward compatibility and deployment
 

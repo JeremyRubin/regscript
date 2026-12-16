@@ -190,8 +190,11 @@ selector list denotes either one scalar source or a group of entries from bank 0
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
-`HASH160`. In the current leaf (`0xda`), encountering one of their
-instruction encodings during the structural scan rejects the spend.
+`HASH160`. In the current leaf (`0xda`), those headers are reserved
+`SUCCESS` markers. A marker in main accepts the spend as soon as the scan
+reaches it. A marker in a routine rejects the spend.
+[Scan rules](../../register-script.md#scan-for-success) ·
+[Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 
 Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.

@@ -12,21 +12,19 @@
 
 ## Abstract
 
-This proposal allows Pay-to-Merkle-Root (P2MR) spends to carry leaf
-programs as raw bytes or as one **4HALF Compression** stream. 4HALF
-is this proposal’s name for Julian Moik’s **4H** wire format, published
-as *stage 4h*. Read the name as “For Hal Finney” or “four halves.”
-Four successive halvings leave `(1/2)^4 = 1/16` of the original size.
-Depending on the program, a 4HALF stream can be smaller or larger
-than that.
+This proposal lets a spender send a Pay-to-Merkle-Root (P2MR) program
+either as raw bytes or as a compressed stream prefixed by `0x04`. The
+output commits to the decoded program. A relay or miner can change the
+encoding and preserve the signature digest.
 
-The P2MR program item prefixes the stream with the one-byte selector
-`0x04`.
-The leaf commits to the decoded program, so relayers and miners can
-change its encoding without changing the signature digest. Applying
-the encoding rule in BIP 360's common authentication step makes it
-available to every P2MR leaf version. A separate hash-in-leaf version
-provides a deployment path after BIP 360 activation.
+**4HALF Compression** is this proposal’s name for Julian Moik’s **4H**
+format, published as *stage 4h*. The name reads “For Hal Finney” or
+“four halves.” Four halvings leave `1/16` of the original size. Actual
+compression depends on the program.
+
+Applying the rule when P2MR checks the commitment makes compression
+available to every leaf version. A separate leaf version could support
+compression after BIP 360 activates.
 
 The common rule requires coordination before BIP 360 activation. A wallet
 using the separate hash leaf must wait for its execution rules to activate
@@ -39,13 +37,11 @@ This document is licensed under the BSD-3-Clause license.
 
 ## Motivation
 
-P2MR ordinarily reveals the exact bytes of the executed leaf. Large
-verifier scripts can contain repeated instruction sequences that
-compress well, but committing to a particular encoding would fix
-those bytes when the output is created. Committing to the decoded
-program lets relay converge on a standard witness encoding and lets
-miners choose among encodings when constructing a block. Small or
-incompressible programs can travel verbatim.
+Large verifiers often repeat sequences of instructions, which makes
+them good candidates for compression. A wallet can commit to the
+program once. Nodes can then relay a standard encoding, and a miner can
+choose an encoding when building a block. Small or incompressible
+programs can still travel as raw bytes.
 
 ## Specification
 
@@ -83,10 +79,9 @@ the same leaf.
 
 ### Compressed program format
 
-After direct TapLeaf authentication misses, the entire item must be
-a single byte `0x04` followed by one 4HALF stream. The selector is
-outside the stream. The [worked stream](#worked-4half-stream) gives
-bit offsets for a complete example.
+If the raw bytes fail the TapLeaf commitment check, read the item as a
+single `0x04` selector byte followed by one 4HALF stream. The stream
+starts after the selector. [Worked example with bit offsets](#worked-4half-stream)
 
 #### Bits and decoded size
 
@@ -382,23 +377,24 @@ different wtxid and leaves the original transaction available for relay.
 
 ## Verification
 
-The Python 4HALF decoder and the independent native decoder check the
-same valid and malformed streams. The tests cover Julian Moik's published
-worked example, duplicate recent distances, overlapping and long-distance
-matches, malformed trees, exact output size, physical-witness expansion
-limits, raw-first authentication, siblings, and termination. The Stwo study
-also compares the decoded programs with Moik's pinned Python decoder.
-For every candidate item and physical witness size, the Lean model of
-the optimized C++ decoder agrees with the independent bit-by-bit 4HALF
-specification on rejection and on every output byte. The ABI theorem
-also covers a missing input, incorrect output capacity, an empty output
-and arbitrary prior contents of backed caller storage. It models the
-public rule to discard partial output on failure. Clang imports the
-native reader, canonical table construction, 9-bit lookup and overlapping
-match-copy loop. A separate proof bounds table indexes even after a
-truncated read sets the native error flag. The wire theorem gives exact
-output length, both expansion limits and at most one command per output
-byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
+The Python and native decoders run the same valid and malformed streams.
+The tests include Moik’s worked example, duplicate recent distances,
+overlapping and long-distance copies, malformed trees, and the size and
+termination limits. They also check that P2MR tries the raw program first
+and verifies the sibling hashes. The Stwo study checks decoded programs
+against Moik’s pinned Python decoder.
+
+For every input and serialized witness size, Lean proves that the C++
+decoder model and a bit-by-bit specification either both reject or return
+the same bytes. The C interface proof covers a missing input, a buffer
+with the wrong capacity, an empty output, and any prior bytes in a valid
+buffer. On failure the caller discards any partial result.
+
+Lean reads the native bit reader, table construction, 9-bit lookup, and
+overlapping copy loop through Clang. A separate proof checks that a read
+past the end of the stream keeps table indexes in bounds. The wire proof
+establishes the exact output length, both size limits, and at most one
+command per output byte. [C++ decoder correspondence](lean/RegScript/FourHNativeDecode.lean) ·
 [Native index bounds](lean/RegScript/FourHNativeSymbolBounds.lean) ·
 [Wire specification](lean/RegScript/FourHWire.lean) · [Transport tests](demo/test_p2mr_transport.py) ·
 [4HALF wire tests](studies/stark/ladder/test_wire.py) ·

@@ -19,27 +19,28 @@ The version number and activation are open. [Base RegScript draft](register-scri
 
 ## Motivation
 
-A protocol may already know the HASH160 of a serialized public key or
-redeem script. A RegScript spending condition could require the same
-preimage, for example to bind a new protocol to a key identified by a
-P2WPKH output. This requires the exact byte serialization used for the
-original commitment. Spending the original output follows its own Script
-rules. Direct RIPEMD-160 and SHA-1 serve protocols where a counterparty
-or another system has already fixed a commitment with that particular
-hash. [BIP 16](https://bips.dev/16/) · [BIP 141](https://bips.dev/141/#p2wpkh)
+A wallet may want a new RegScript output to require the public key
+already committed to by a P2WPKH output. It can copy the HASH160
+commitment and require the spender to reveal a key whose exact bytes
+hash to it. The original output still has its own spending rules.
+RIPEMD-160 and SHA-1 serve the same purpose when another party or system
+already chose one of those hashes.
+[BIP 16](https://bips.dev/16/) · [BIP 141](https://bips.dev/141/#p2wpkh)
 
 ## Specification
 
-Apply the declared-deque RegScript rules to the authenticated extension
-leaf with one change. The extension assigns instructions to three
-two-byte headers that are `SUCCESS` markers in the base leaf.
-All bytes are hexadecimal. At an instruction boundary, the scanner reads
-the two-byte header and one scalar source selector, including inside
-routine definitions. On execution, read the source as a byte string of length
-`L` from 0 through 520, debit the work, and write the 20 digest bytes
-in standard digest order. Destination nibble `D` selects register 0–14
-or a strict push to bank 0 for `f`. The ordinary selector, destination,
-and failure rules apply. [Operand encoding](register-script.md#encoding-and-operands) ·
+Apply the base RegScript rules after authenticating the extension leaf.
+This leaf assigns the following three hexadecimal headers to hash
+instructions. In the base leaf those headers are `SUCCESS` markers.
+At each instruction boundary, including in routines, scan the two-byte
+header and one scalar source selector.
+
+To execute the instruction, read the selected string of `L` bytes, with
+`L` in 0 through 520. Debit the work and write the 20 digest bytes in
+standard order. Destination `D` names register 0–14 or, for `f`, a push
+to bank 0 that fails when the bank is full. Apply the ordinary selector,
+destination, and failure rules.
+[Operand encoding](register-script.md#encoding-and-operands) ·
 [RIPEMD-160 specification](https://homes.esat.kuleuven.be/~bosselae/ripemd160.html) ·
 [SHA-1 and SHA-256 specification](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
 

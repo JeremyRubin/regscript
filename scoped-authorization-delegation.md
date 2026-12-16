@@ -12,12 +12,12 @@
 
 ## Abstract
 
-A Pay-to-Merkle-Root (P2MR) output can commit to a delegation leaf that
-requires an earlier input of the same transaction to spend through a
-specified Merkle subtree. The leaf selects its sibling, an ancestor, or
-its complete output root. An earlier input can authorize several later
-inputs, including inputs with different output roots. A transaction
-validator resolves the dependencies from the authenticated input paths.
+One input can authorize several others in the same transaction. A wallet
+adds a delegation leaf to the later output’s Pay-to-Merkle-Root (P2MR)
+tree. That leaf requires an earlier input to spend through a specified
+subtree. The target can be a sibling, an ancestor, or the entire tree.
+The node checks each requirement against the paths revealed by the
+earlier inputs, including paths under different output roots.
 
 ## Copyright
 
@@ -115,10 +115,10 @@ executes its own leaf, in its own input context.
 
 ### Backward authorization resolution
 
-The following scan is equivalent to the preceding rule. It receives the
-paths computed above, after successful framing, commitment, selector
-and active-witness checks. Ordinary input validation can be scheduled
-independently.
+After checking the witness structure, commitment, selector, and
+active-witness rules, a node can check all delegation requirements by
+scanning from the last input to the first. It can run ordinary input
+validation independently of this scan.
 
 ```python
 pending = set()
@@ -131,14 +131,12 @@ for inp in reversed(inputs):
 require(len(pending) == 0)
 ```
 
-Before each iteration, the set contains targets requested by the
-already visited suffix that still need an earlier source. Removing
-exports first satisfies all outstanding requests for those commitments.
-Adding the current target afterwards ensures that an input cannot
-satisfy its own requirement. Equivalently, for each distinct target,
-an exporter must appear before the earliest input requesting it.
-An invalid source makes the transaction invalid regardless of when its
-ordinary Script executes.
+The pending set holds commitments that later inputs still need an
+earlier input to provide. For each input, remove the commitments it
+provides, then add the commitment it requests, if any. That order
+requires an earlier input to satisfy the new request. The set must be
+empty when the scan finishes. Every input still needs to pass its own
+validation rules, including an input that satisfies another’s request.
 
 ## Rationale
 

@@ -12,10 +12,11 @@
 
 ## Abstract
 
-A wallet can use the proposed Pay-to-Merkle-Root (P2MR) leaf `0xda` to
-commit a coin to a program. To validate a spend, a node authenticates the
-program and runs it on the spender’s witness data. One program can check
-a hash-based signature alongside other conditions, such as a timelock.
+A wallet can choose a program that checks how a coin is spent. It commits
+to the program in a Pay-to-Merkle-Root (P2MR) output, using the proposed
+leaf version `0xda`. A node checks that the revealed program matches the
+commitment, then runs it on the data the spender supplied. The same
+program can check a hash-based signature and a timelock.
 
 The program has fifteen registers, reads witness bytes from left to right,
 and can repeat a bounded sequence of instructions. It declares how much
@@ -29,14 +30,13 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-Verifying a hash-based signature requires many applications of the same
-small operation. A counted loop lets the output commit to that operation
-once. Registers can hold the public seed, current address and intermediate
-roots while the verifier consumes the signature in wire order. A standard
-SLH-DSA-SHA2-128s verifier occupies 197 bytes and reserves 560 bytes
-for 35 chain tips. Ordinary
-transaction signatures, timelocks and hashlocks can share the same
-execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
+To verify a hash-based signature, a node runs the same hash operations
+many times. A loop lets the wallet store those instructions once in the
+program and specify how many times they run. Registers can hold the
+public seed and intermediate roots while the verifier reads the
+signature in order. For example, the SLH-DSA-SHA2-128s program is 197
+bytes and reserves 560 bytes to hold 35 hash-chain endpoints.
+[Signed application](slh-dsa-sha2-128s-script.md) ·
 [Signed spending policy examples](#signed-spending-policy-examples)
 
 ## Specification
@@ -44,31 +44,34 @@ execution path. [Signed application](slh-dsa-sha2-128s-script.md) ·
 ### Entry and exit
 
 BIP 360 version 0.13.0 executes depth-zero leaves. At every path depth,
-authenticate the selected leaf against the spent output and apply its leaf-version rules. At depth zero the Merkle
-root is the TapLeaf hash itself. [BIP 360 depth-zero execution](https://github.com/bitcoin/bips/pull/2388)
+check the selected leaf against the spent output and apply the rules for
+its leaf version. At depth zero, the output root is the TapLeaf hash.
+[BIP 360 depth-zero execution](https://github.com/bitcoin/bips/pull/2388)
 
-For a register leaf the witness elements, in order, are one **witness
-stream**, the **program**, the **control block**, and an optional **annex**.
-The control block has a one-byte header followed by 0 through 128 sibling
-hashes of 32 bytes each. The header is the leaf version OR 1. A
-depth-zero control block is exactly `db`. The TapLeaf hash
-commits to the leaf version, the CompactSize length of the program and
-the exact program bytes.
+The witness for a register leaf contains these items in order.
 
-After annex removal, the witness must contain exactly three elements.
-An empty stream is serialized with a zero length byte. A cursor starts
-at byte zero and advances on each read. Reading past the end fails.
-The 520-byte value limit applies to values read into the VM. The stream
-itself is bounded by the physical serialized input witness limit of
-4,000,000 bytes, including the item count and all element length prefixes.
+1. The **witness stream** holds the bytes the program will read.
+2. The **program** holds the code the output commits to. The TapLeaf
+   hash covers the leaf version, the CompactSize length, and those bytes.
+3. The **control block** begins with the leaf version OR 1 and contains
+   zero through 128 sibling hashes of 32 bytes each. At depth zero, it
+   is the single byte `db`.
+4. An optional **annex** follows the control block.
 
-After authentication, parse the bank declarations and routine sizes, then
-scan the routine bodies and main. A SUCCESS marker in main completes
-validation immediately. Otherwise execute main. A failed check, invalid
-operand, unavailable value or unaffordable charge fails the input.
-Normal exit requires the witness cursor to reach the end of the stream.
-Registers and declared banks may retain values. Enforce computed
-authorization predicates with an instruction such as `VERIFY`.
+After annex removal, require exactly three items. Encode an empty stream
+with a zero length byte. Start reading at byte zero and advance the stream
+position on each read. Reject a read past the end or a value over 520
+bytes. The entire serialized input witness is limited to 4,000,000 bytes,
+including the item count and every element length prefix.
+
+After checking the commitment, read the bank declarations and routine
+sizes. Scan each routine and then the main program. A `SUCCESS` marker
+in main accepts the spend immediately. Otherwise, run main. Reject the
+spend if a check fails, an operand is invalid, a value is unavailable,
+or a charge exceeds the remaining budget. At normal exit, the program
+must have read the entire stream. Registers and banks may still hold
+values. Use `VERIFY` or another checking instruction to enforce a
+condition computed by the program.
 
 An empty directory and main encode as `00 00`. With an empty stream at
 depth zero the complete witness is `03 00 02 00 00 01 db`. It spends
@@ -701,15 +704,14 @@ input without a serialized witness field. In a transaction containing a
 `da` input, a sibling with an empty witness serializes a one-byte zero
 item count and contributes 165 CU. [BIP 144 serialization](https://bips.dev/144/#serialization)
 
-Each transaction containing a `da` input reserves one compute allowance
-before VM execution. Every
-input contributes once: an authenticated decoded `da` header can specify
-0 through 4,000,000 compute units (CU). Otherwise its contribution is
-`164 + W`. Other input types contribute the default and retain their
-own execution rules. A transaction without a participating input
-reserves zero. Reject if the sum of transaction reservations in the
-block exceeds **4,000,000 CU**. Apply the physical block weight and
-existing Bitcoin sigop limits independently.
+If the transaction contains a `da` input, reserve a shared work budget
+before executing any RegScript program. Add one contribution per input.
+Use the amount in an authenticated, decoded `da` header when present. It
+can specify 0 through 4,000,000 compute units (CU). For all other inputs,
+use `164 + W` CU and apply their own execution rules. A transaction with
+no participating input reserves zero. Reject the block if its total
+reservations exceed **4,000,000 CU**. Apply Bitcoin’s block-weight and
+signature-operation limits independently.
 
 Initialize one transaction balance to **four ticks per reserved CU**.
 Debit the shared balance in ticks, with no per-input rounding. Each
@@ -889,13 +891,15 @@ The default compute contribution uses the physically transmitted witness.
 
 ## Verification
 
-For the declared `0xda` leaf, the source-linked models of standalone
-`rs_verify` and pooled `rs_verify_pooled` agree with the executable
-specification on acceptance and every public receipt field. The proof
-follows directory admission, both arms of structural preflight, routine
-depth checks, BATCH cursor storage, REPEAT rewinds and the SIGSITE rescan.
-A successful pooled spend returns the caller’s original tick balance
-minus the published work spent. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
+For the `0xda` leaf, Lean checks models of two C entry points against
+the executable specification. `rs_verify` verifies a standalone input,
+and `rs_verify_pooled` uses a transaction’s shared work budget. The
+models agree on whether the spend passes and on all reported work counts.
+The proof follows the verifier as it checks the directory, scans both
+branches of conditionals, bounds routine depth, tracks `BATCH` cursors,
+repeats loop bodies, and counts positions for `SIGSITE`. On pooled
+success, the difference between the starting and returned tick balance
+equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
 The optimized native 4HALF decoder and the independent bit reader

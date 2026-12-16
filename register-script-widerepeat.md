@@ -12,10 +12,10 @@
 
 ## Abstract
 
-This optional extension adds `WIDEREPEAT` for loop bodies that exceed
-the 255-byte limit of Register Script's `REPEAT`. Both instructions
-support one through 256 visits and share the same nesting and work
-limits. [Base Register Script draft](register-script.md)
+Use `WIDEREPEAT` when a loop body needs more than the 255 bytes allowed
+by `REPEAT`. Both instructions run the body one through 256 times and
+share the same nesting and work limits.
+[Base Register Script draft](register-script.md)
 
 ## Deployment
 
@@ -24,10 +24,11 @@ rules treat `51` at an instruction boundary as a `SUCCESS` marker. After
 this extension activates, `51` is `WIDEREPEAT` at every instruction
 boundary in a Register Script program.
 
-The extension restricts a subset of spends accepted by the base rules.
-An otherwise well-framed program that reaches a `51` instruction during
-the base structural scan succeeds at that byte. Wallets must wait for
-extension activation before relying on a wide loop for authorization.
+Before activation, a base scan that reaches `51` at an instruction
+boundary in main accepts immediately. After activation, the verifier
+checks the loop’s length and contents and applies its execution rules.
+Wallets must wait for activation before relying on a wide loop for
+authorization.
 
 ## Wire format and execution
 
