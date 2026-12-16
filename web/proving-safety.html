@@ -16,10 +16,10 @@
   <main id="main" class="shell safety">
     <header class="safety-intro">
       <div>
-        <p class="eyebrow">Lean 4 walkthrough · revision e93dc658</p>
-        <h1>Proving Safety</h1>
-        <p class="lead">A wallet wants to know who can spend its coins. For the historical flat-leaf key-hash template, Lean proves that every spend requires a matching key and a signature on this transaction. The wallet can fill in any 20-byte HASH160 commitment and use the same proof.</p>
-        <div class="proof-actions"><a class="button primary" href="#certificate">Read the safety theorem</a><a href="posts/proving-the-regscript-verifier.html">Read the universal verifier proof</a><a href="playground.html?example=signed-key-hash">Run the current SHA-256 template</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
+        <p class="eyebrow">Lean 4 walkthrough · historical revision e93dc658</p>
+        <h1>Prove what a spend requires</h1>
+        <p class="lead">How can a wallet tell that its program requires a signature? Start with a coin locked to the hash of a public key. Lean proves that anyone who spends it must reveal a matching key and a signature on this transaction. The same proof works for any 20-byte key hash in the template.</p>
+        <div class="proof-actions"><a class="button primary" href="#certificate">See what Lean proves</a><a href="posts/proving-the-regscript-verifier.html">Read the verifier proof</a><a href="playground.html?example=signed-key-hash">Run the current signed example</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
       </div>
       <aside class="theorem-card" aria-labelledby="claim">
         <h2 id="claim">What this template requires</h2>
@@ -33,28 +33,28 @@
 
     <section class="proof-section" id="certificate" aria-labelledby="certificate-title">
       <h2 id="certificate-title">Five questions a wallet can ask of any script</h2>
-      <p><code>Proof.StandardMiniscriptSafety</code> states five properties of the actual program bytes. A script author proves each one for a template. A wallet can then use the certificate without analyzing those instructions again. Here is what the signed key-hash certificate says.</p>
+      <p><code>Proof.StandardMiniscriptSafety</code> collects five facts that a script author can prove about a template. Once the author proves them, a wallet can apply them to the same program with any allowed key hash.</p>
       <dl class="guarantees">
-        <div><dt>Which streams can spend the output?<code>implements</code></dt><dd>A funded run accepts exactly a matching public key followed by its valid signature. This gives the wallet a way to build a witness and rules out any other way through the program.</dd></div>
-        <div><dt>Is a transaction signature essential?<code>signed · Miniscript s</code></dt><dd>Make the verifier refuse every witness signature on a digest of this transaction. The script now rejects every stream, even if unrelated signature checks can succeed.</dd></div>
-        <div><dt>Can someone replace the published witness?<code>nonMalleable · Miniscript m analogue</code></dt><dd>Fix the transaction, leaf, path and annex. Assume an observer who sees the spend can replay it but cannot produce a second matching key or a different valid signature for that key and digest. Whenever the wallet can spend, it can publish a stream for which this observer has no accepted replacement.</dd></div>
+        <div><dt>What does the spender supply?<code>implements</code></dt><dd>With enough work budget, the program accepts exactly a matching public key followed by a valid signature from that key.</dd></div>
+        <div><dt>Is a transaction signature essential?<code>signed · Miniscript s</code></dt><dd>If the verifier refuses every signature on a digest of this transaction, the program rejects every witness, even when unrelated signature checks succeed.</dd></div>
+        <div><dt>Can someone replace the published witness?<code>nonMalleable · Miniscript m analogue</code></dt><dd>Keep the transaction, leaf, path, and annex fixed. Assume an observer can copy the spend, and that finding another matching key or another valid signature for the same key and digest is beyond their ability. The wallet can choose a valid witness stream that this observer has no way to replace.</dd></div>
         <div><dt>Can a path require incompatible timelocks?<code>compatibleLocks · Miniscript k</code></dt><dd>A single path cannot require both a block height and a time for the same lock field. The check treats absolute and relative locks separately and permits alternative branches to use different units. This template has no timelocks.</dd></div>
         <div><dt>How much does verification cost?<code>resources</code></dt><dd>Every success consumes the 96-byte stream, empties both stacks and spends exactly 241 work units. The complete witness also carries the program, control block, framing and any annex.</dd></div>
       </dl>
       <p>These are RegScript counterparts of Miniscript’s wallet guarantees. BIP 379 separately defines fragment types, dissatisfaction, witness selection and relay limits for P2WSH and Tapscript. <a href="https://bips.dev/379/">BIP 379</a> · <a href="https://bitcoin.sipa.be/miniscript/">Miniscript reference</a></p>
       <h3 class="proof-subtitle">Read the proof with the key hash left blank</h3>
-      <p>In the first example, <code>h</code> can be any 20-byte hash. <code>funded</code> supplies at least 241 work units and <code>access</code> states what the observer can do. For an authenticated P2MR input, the transaction supplies the digest and the witness size sets the budget.</p>
+      <p>In the first example, <code>h</code> is the key hash. <code>funded</code> says the verifier has at least 241 work units, and <code>access</code> records the assumptions about the observer. For a P2MR spend, the transaction determines the digest and the witness size sets the budget.</p>
       <pre class="lean-source"><code id="signed-proof"><!-- checked-signed-example --></code></pre>
       <p>The second example shows how a wallet uses the certificate. Given a witness that meets the policy, <code>safe.policy_has_signature hw</code> proves it contains a valid signature on a transaction digest. The same line works for any script with this certificate.</p>
       <div class="proof-actions"><a class="button" href="SignedSafetyDemo.lean" download>Download the signed proof example</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/MiniscriptSafety.lean">Read the contract</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/HostSafety.lean">Authenticated-input theorem</a></div>
-      <p>The current declared-bank example commits to the first 20 bytes of SHA-256 of the key. Its 96-byte witness stream costs 246 ticks to verify, including six ticks for its 47-byte program. The Lean certificate above covers the earlier flat-leaf HASH160 program. Run the current example, then change the last signature byte. The public key still matches its hash. The signature check now fails. The example publishes its test key so anyone can reproduce it. <a href="playground.html?example=signed-key-hash">Try the signed spend</a></p>
+      <p>The Lean proof above covers the earlier HASH160 program. The current example uses the first 20 bytes of SHA-256 of the public key. It verifies a 96-byte witness stream in 246 ticks, including six ticks to enter the 47-byte program. Run the current example, then change the last signature byte. The key still matches its hash and the signature check fails. <a href="playground.html?example=signed-key-hash">Try the signed spend</a></p>
       <p>Try removing all 64 signature bytes in the single-leaf example. The output commits directly to the program at depth zero, so the leaf still authenticates. Execution fails when it tries to read the missing signature. <a href="playground.html?example=signed-key-hash-depth-zero">Try the single-leaf spend</a> · <a href="https://github.com/bitcoin/bips/pull/2388">Proposed depth-zero rule</a></p>
     </section>
 
     <div class="safety-lab">
       <section aria-labelledby="program-title">
-        <h2 id="program-title">A hashlock anyone with the preimage can open</h2>
-        <p>Try a smaller spending policy. The witness must contain exactly 32 bytes whose SHA-256 begins with <code>66687aad</code>. A stream of 32 zero bytes works. Anyone who knows those bytes can spend without a signature.</p>
+        <h2 id="program-title">Spend with a secret</h2>
+        <p>This hashlock asks for exactly 32 bytes whose SHA-256 digest begins with <code>66687aad</code>. A stream of 32 zero bytes works. Anyone who knows a matching value can spend without signing.</p>
         <figure class="asm">
           <pre><code>READ r0 32
 HASH r0 4 r0
@@ -89,11 +89,11 @@ VERIFY_EQUAL r0 0x66687aad</code></pre>
 
     <section class="proof-section" aria-labelledby="proof-title">
       <h2 id="proof-title">From one preimage to every witness</h2>
-      <p>Replace <code>66687aad</code> with an arbitrary four-byte commitment <code>h</code>. Three facts explain exactly which streams the resulting program accepts.</p>
+      <p>Replace <code>66687aad</code> with any four-byte digest prefix <code>h</code>. The proof checks what happens for every value of <code>h</code>.</p>
       <ol class="proof-steps">
-        <li><h3>The parameter is always data.</h3><p>The <code>ff 04</code> after <code>VERIFY_EQUAL</code> marks four literal bytes. Even if those bytes contain an encoding for <code>SUCCESS</code>, the scanner sees the same three instructions.</p></li>
-        <li><h3>Every success has the right preimage.</h3><p>The read and the final empty-stream check force the length to be 32. The comparison forces the first four digest bytes to equal <code>h</code>. Together the instructions cost eight work units.</p></li>
-        <li><h3>Every qualifying preimage succeeds.</h3><p>Give the program any 32-byte stream whose digest begins with <code>h</code>, and at least eight units. The comparison passes with an empty stream and empty stacks, even when the last instruction spends the last unit.</p></li>
+        <li><h3>The digest prefix stays data</h3><p>The <code>ff 04</code> after <code>VERIFY_EQUAL</code> means that the next four bytes are literal data. The scanner sees the same three instructions even if one of those bytes matches a <code>SUCCESS</code> opcode.</p></li>
+        <li><h3>Every accepted witness has the right length and hash</h3><p>The program reads 32 bytes and checks that the stream ends there. The first four bytes of the digest must equal <code>h</code>. The three instructions use eight work units.</p></li>
+        <li><h3>Every matching witness passes with enough work</h3><p>Supply any 32-byte stream whose digest begins with <code>h</code>. With at least eight work units, the comparison passes and the program returns with an empty stream and empty stacks.</p></li>
       </ol>
     </section>
 
@@ -114,11 +114,11 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
 
     <section class="proof-section" id="slh-message" aria-labelledby="slh-title">
       <h2 id="slh-title">Who chooses the message in an SLH-DSA spend?</h2>
-      <p>This proof covers the 199-byte SLH-DSA-SHA2-128s program at revision <code>e93dc658</code>. How can a wallet tell that it checks a signature on <em>this transaction</em>? Lean traces the signed message from the transaction into the hash calculation for every 32-byte key commitment.</p>
+      <p>How can a wallet tell that a signature covers this transaction? Lean follows the transaction digest into the 199-byte SLH-DSA-SHA2-128s verifier at revision <code>e93dc658</code>. The proof applies to every 32-byte key commitment.</p>
       <ol class="proof-steps">
         <li><h3>The transaction supplies the message.</h3><p>Every accepted spend executes <code>SIGHASH r7 0</code> at byte 56. Register 7 receives the default 32-byte digest for the input, its authenticated leaf and its optional annex, at the initial signature site <code>0xffffffff</code>. Other sites and modes can return different digests without affecting this run.</p></li>
         <li><h3>The program hashes that message.</h3><p>The witness supplies a public seed, a committed header and the signature randomizer <code>R</code>. At byte 58, <code>r1</code> receives <code>SHA256(R || header || r7)</code>. At byte 64, <code>r8</code> receives the first 30 bytes of <code>SHA256(R || seed || r1 || 00000000)</code>. That value selects the leaves and tree used to verify the signature.</p></li>
-        <li><h3>What would it take to reuse the signature?</h3><p>Suppose the same key and signature verify on two different messages. Lean identifies an event in those two runs. The message hashes collide, or the challenges agree on all 231 bits used to choose the tree and its leaves, or two paths merge through a truncated-hash collision or a hash chain returning to its starting block. Ruling out these events binds the signature to one digest.</p></li>
+        <li><h3>What would it take to reuse the signature?</h3><p>Suppose the same key and signature verify on two different messages. Lean shows that at least one of three things happened. The message hashes collided, the challenges matched on all 231 bits that choose the tree and leaves, or two paths reached the same hash value. The last case requires either a collision after truncation or a hash chain returning to its starting value. Ruling out these events binds the signature to one digest.</p></li>
       </ol>
       <p>If only the intended 128 bytes open the public-key commitment, every accepted stream contains a 7,856-byte signature that the independent SLH-DSA verifier accepts on the input’s SIGHASH. This proves the signature requirement. A full wallet certificate still needs the other properties, including policy completeness, resource bounds and protection against witness replacement.</p>
       <p>In the Lean example, two accepted inputs reuse the same witness stream. The proof extracts both transaction digests. Once the binding events above are excluded, they must be equal. A companion theorem lets the streams supply different key data with the same signature. If either stream opens the commitment differently from the specified key, it identifies a SHA-256 collision.</p>
@@ -131,7 +131,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
       <h2 id="native-title">From a wallet proof to the optimized C verifier</h2>
       <p>Suppose you have proved that your script rejects every unsigned spend. To use that result with a fast verifier, you need to know it makes the same decision. At revision <code>e93dc658</code>, Lean proves this once for every program and witness stream. The source-level model of handwritten <code>rs_verify</code> and the specification agree on acceptance, work spent and work remaining.</p>
       <p>The theorem covers both arms of an <code>IF</code>, nested loops, signature sites and malformed inputs. Applying it to a binary relies on valid input buffers, a fully backed workspace on a 32- or 64-bit target, successful cleanup, matching host and cryptographic services, and the C toolchain. <a href="posts/proving-the-regscript-verifier.html">Read the proof and its assumptions</a> · <a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceipt.lean">Read the Lean theorem</a></p>
-      <p>A depth-zero example exercises both stacks and saves the signature site on each loop iteration. Its 24 instruction dispatches include final checks for site 23 and the witness byte <code>0x78</code>. Lean and the compiled verifier report 61 work units spent and 771 left. Change that byte to <code>0x79</code> and both reject with zero counters. <a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceiptDemo.lean">Read the example</a></p>
+      <p>One example spends a single-leaf output. Its loop moves a byte through both stacks and saves a position in the program called the signature site. After 24 instructions, the program has checked the final site, 23, and the witness byte, <code>0x78</code>. Lean and the compiled verifier report 61 work units used and 771 left. Change the byte to <code>0x79</code> and both reject with zero counters. <a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceiptDemo.lean">Read the example</a></p>
       <details><summary>Independent C checks for two templates</summary>
       <div class="proof-steps">
       <p>The seven-byte program <code>00 02 c0 ff 02 aa bb</code> accepts the two-byte stream <code>aa bb</code>. It spends 3 units and leaves 709 at depth zero or 837 at depth one. One Merkle sibling adds 32 witness bytes and funds 128 more work units. Changing either stream byte makes the verifier reject with zero counters.</p>

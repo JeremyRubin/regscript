@@ -1,8 +1,9 @@
 # Register Script assembly
 
-What must a spender reveal to open this hashlock? The program asks for
-seven bytes whose SHA-256 digest matches the value in its last line.
-Try the word `bitcoin`, encoded as `62 69 74 63 6f 69 6e`.
+A hashlock lets someone spend a coin by revealing a value with a given
+hash. This one asks for seven bytes whose SHA-256 digest matches the
+value in the last line. The word `bitcoin` works. Its bytes in hexadecimal
+are `62 69 74 63 6f 69 6e`.
 
 ```regscript
 MAIN {
@@ -20,9 +21,10 @@ MAIN {
    `r1` with the digest in the program. With `bitcoin`, the check passes
    and the stream is empty, so the program succeeds.
 
-[Run the hashlock](../playground.html?example=hashlock). Change the first
-witness byte from `62` to `63` and run it again. The read still succeeds,
-but the digest changes and the final comparison fails.
+Open the example and expand **Witness stream**. Change the first byte
+from `62` to `63`, then select **Run script**. The program reads seven
+bytes as before. This time the digest differs and the final check fails.
+[Run the hashlock](../playground.html?example=hashlock)
 
 ## Editing a program
 
@@ -30,8 +32,9 @@ In the playground, type a mnemonic and press Tab to accept its completion.
 The editor selects the first operand hint. Type a value and press Tab to
 advance. Fill any remaining underscores before running the program.
 
-An optional opening `BUDGET` statement declares this input’s contribution
-to the [shared transaction compute pool](../../register-script.md#work-accounting).
+Inputs contribute work to a budget shared across the transaction. Use
+`BUDGET` at the start of a program to set this input’s contribution.
+[Work accounting](../../register-script.md#work-accounting)
 
 ```text
 BUDGET 763CU;
@@ -39,16 +42,21 @@ BANK b0 16:16;
 MAIN {}
 ```
 
-This input contributes 763 compute units (3,052 ticks). Omitting `BUDGET` uses the default
-of 164 CU plus the physically serialized input witness length in bytes.
+This input contributes 763 compute units (3,052 ticks). Without a budget
+declaration, the input contributes 164 CU plus one CU per byte in its
+serialized witness.
 
 ## Banks and shared code
 
-Use `BANK` for an empty bank or `ARRAY` for a bank that starts full.
-Declare each as `width:capacity` for fixed-width values or
-`varMax:capacity` for values up to the stated width. Declare banks in consecutive order from `b0`, then shared routines in
-consecutive order from `f0`. Omitting, repeating, or reordering an ID is an
-error within each sequence. The final `MAIN` block is the entry point. The assembler computes the size vector and body offsets.
+A bank holds values a program wants to keep past one instruction. Use
+`BANK` for a bank that starts empty and `ARRAY` for one that starts full.
+`1:2` means each entry is one byte and the bank can hold two. Use
+`var1:2` for up to two entries of at most one byte each.
+
+Declare banks in order starting at `b0`, then routines in order starting
+at `f0`. Use each ID once and keep the IDs consecutive. Execution starts
+at `MAIN`. The assembler works out the encoded sizes and offsets.
+[Bank and routine rules](../../register-script.md#declared-deques-and-shared-code)
 
 ```text
 BANK b0 1:2;
@@ -67,11 +75,14 @@ MAIN {
 }
 ```
 
-The third write evicts `01`. Popping the oldest entry returns `02` and leaves
-`03` live at exit. `PUSH b0 r0;` would instead fail when the bank is full.
-`POP r1 b0;` takes the newest entry, `BREAD r1 b0 2;` copies the third newest,
-`BWRITE b0 2 r1;` replaces that entry without changing the count,
-and `COUNT r1 b0;` writes the live count as a word.
+The routine writes `01`, `02`, and `03` in order. The third `WRITE`
+makes room by dropping `01`. `POPFRONT` takes the oldest remaining entry,
+`02`, and leaves `03` in the bank. A `PUSH` on a full bank fails.
+
+An entry’s **age** is the number of newer entries. Age 0 is the newest,
+which `POP` removes. `BREAD r1 b0 2;` copies the third newest entry into
+`r1`. `BWRITE b0 2 r1;` replaces that entry in place. `COUNT r1 b0;`
+writes the number of entries into `r1` as an eight-byte word.
 
 ```text
 ARRAY b0 2:3;
@@ -82,22 +93,26 @@ MAIN {
 }
 ```
 
-This array starts with three live two-byte zeros. A variable-width array
-starts with empty values. Both indexed operations require a live age.
-Use a register destination followed by a named bank operation to place
-a result in any bank. The compact result and vector operands are
-`push(b0)` and `pop(b0):N`.
+This array starts with three two-byte zeros. A variable-width array
+starts with empty byte strings in all its slots. `BREAD` and `BWRITE`
+require an existing entry at the requested age. To write a result to a
+specific bank, save it in a register, then use a bank instruction. The
+shorthand `push(b0)` sends a result to bank 0, and `pop(b0):N` takes the
+newest `N` entries for an instruction with a list of operands.
 
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
 The caller sees register and bank writes when the routine returns.
 
-For repeated calls carrying different arguments, `BATCH(0..=last, f0:arity, c0:bN, …)`
-opens a braced block of `INVOKE fN operands…;` statements.
-Each invocation writes its arguments into consecutive registers starting at `r0`,
-then runs its routine with the batch visit ordinal as `i`.
-Declare every invoked routine’s arity in the batch header, including zero
-for a call with no arguments. The assembler checks each invocation against
-that declaration. An unused routine defaults to arity zero.
+Use `BATCH` to run a list of routine calls several times. Write each call
+as `INVOKE fN operands…;` inside the block. The header gives the last
+visit index and each routine’s argument count, or **arity**. For example,
+`BATCH(0..=1, f0:2)` visits the calls twice and gives `f0` two arguments.
+Declare zero for a call that takes no arguments. An unused routine’s
+arity defaults to zero.
+
+Each call copies its arguments into registers starting at `r0`. The
+routine sees the current visit index as `i`. Use a cursor such as
+`c0:bN` in the header to read arguments from bank `bN`.
 
 Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
 The size field is zero, so the directory stores one body. Consecutive

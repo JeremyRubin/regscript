@@ -15,10 +15,10 @@
     <section class="intro" aria-labelledby="overview-title">
       <div class="hero-copy">
         <p class="eyebrow">Draft Bitcoin upgrade</p>
-        <h1 id="overview-title">Choose how a bitcoin can be spent</h1>
-        <p class="lead">With Register Script, a wallet can lock a coin to a program. To spend the coin, someone must supply data that passes its checks. Try a three-instruction program that asks for a secret, or explore a wallet that accepts two kinds of post-quantum signature.</p>
+        <h1 id="overview-title">Choose how your coins can be spent</h1>
+        <p class="lead">With Register Script, a wallet can lock a coin to a program. The program can check a secret, a timelock, or a signature. Start with a hashlock. It releases the coin when the spender supplies bytes that match the expected hash.</p>
         <div class="actions"><a class="button primary" href="playground.html?example=hashlock">Run the hashlock</a><a class="button" href="guide/text/web/editor/reference.html">Follow the three instructions</a></div>
-        <p class="availability">Deployment on Bitcoin requires activation of <a href="https://bitcoin.org/bip/360/">P2MR (BIP 360)</a> and Register Script.</p>
+        <p class="availability">You can try the draft today in the browser. Using it on Bitcoin would require activation of Pay-to-Merkle-Root (P2MR) and Register Script. <a href="https://bitcoin.org/bip/360/">BIP 360</a> · <a href="guide/index.html">RegScript draft BIPs</a></p>
       </div>
       <section class="policy-panel" aria-labelledby="policy-title">
         <header>
@@ -28,19 +28,19 @@
         <ul class="policy-paths">
           <li>
             <a href="playground.html?example=hybrid-wots">
-              <span><strong>One-time Winternitz</strong><span>Use a fresh key for a compact spend.</span></span>
+              <span><strong>One-time Winternitz</strong><span>Use a fresh key to spend with a small signature.</span></span>
               <span class="policy-size">584 B<small>witness</small></span>
             </a>
           </li>
           <li>
             <a href="playground.html?example=hybrid-fips">
-              <span><strong>Standard SLH-DSA</strong><span>Use a reusable key for wallet recovery or transaction replacement.</span></span>
+              <span><strong>Standard SLH-DSA</strong><span>Use a reusable key to replace a transaction or spend after restoring a backup.</span></span>
               <span class="policy-size">8,220 B<small>witness</small></span>
             </a>
           </li>
         </ul>
         <footer>
-          <p>The compact path's concrete multi-key quantum security bound remains open.</p>
+          <p>How much quantum work it takes to attack the compact scheme across many keys remains an open question.</p>
           <a href="guide/text/p2mr-hybrid-signatures.html">Read the two-branch draft</a>
         </footer>
       </section>
@@ -49,8 +49,8 @@
       <div class="section-head"><h2 id="spend-title">Verification and migration</h2></div>
       <div class="numbers">
         <div><div class="metric-name">Standard signature verifier</div><strong>197 <small>B</small></strong><p>The program verifies a 7,856-byte FIPS 205 signature over the transaction digest. Its 8,220-byte witness pays for the maximum verification work.</p><a class="text-link" href="guide/text/slh-dsa-sha2-128s-script.html">Read the signature draft</a></div>
-        <div><div class="metric-name">Migration batch example</div><strong>39<small>% less weight</small></strong><p>Deferring individual payouts makes the funding transaction for 800 legacy inputs lighter than a direct batch.</p><a class="text-link" href="posts/pq-migration-congestion-control.html">See the migration tradeoffs</a></div>
-        <div><div class="metric-name">Verifier equivalence</div><strong>Lean</strong><p>For the current leaf, Lean checks that the C verifier model and the specification agree on whether a spend passes and how much work it uses.</p><a class="text-link" href="guide/text/register-script.html#verification">Read the proof and its assumptions</a></div>
+        <div><div class="metric-name">Moving 800 legacy coins</div><strong>39<small>% less weight up front</small></strong><p>The first transaction funds one shared output. Wallets create their own payouts later.</p><a class="text-link" href="posts/pq-migration-congestion-control.html">See the migration tradeoffs</a></div>
+        <div><div class="metric-name">Checking the verifier</div><strong>Lean</strong><p>For the current leaf, Lean checks that the C verifier model and the specification agree on whether a spend passes and how much work it uses.</p><a class="text-link" href="guide/text/register-script.html#verification">Read the proof and its assumptions</a></div>
       </div>
     </section>
     <section class="walkthrough" aria-labelledby="walk-title">
@@ -60,8 +60,8 @@
         <p><a class="text-link" href="https://github.com/JeremyRubin/regscript/tree/main/interpreter#embedding-the-vm">Embed the C verifier</a></p>
       </div>
       <ul class="process-list">
-        <li><h3><a href="playground.html?example=introspection-vault-withdraw">Step through a vault withdrawal</a></h3><p>Inspect the transaction and the relative timelock that guards the delayed spend.</p></li>
-        <li><h3><a href="playground.html?example=lightning-htlc-success">Run a Lightning HTLC spend</a></h3><p>Check the payment preimage and the receiver's signature in the debugger.</p></li>
+        <li><h3><a href="playground.html?example=introspection-vault-withdraw">Step through a vault withdrawal</a></h3><p>See how the program checks the six-block delay and the withdrawal destination.</p></li>
+        <li><h3><a href="playground.html?example=lightning-htlc-success">Settle a Lightning payment</a></h3><p>Follow the program as it checks the receiver’s secret and signature.</p></li>
         <li><h3><a href="proving-safety.html">Prove a spending rule in Lean</a></h3><p>See how a reusable proof requires a matching key and signature for any chosen key hash.</p></li>
       </ul>
     </section>

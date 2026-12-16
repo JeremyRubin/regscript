@@ -96,11 +96,11 @@ function updateContext(programHex) {
   if (fixture && context.value === "fixed") {
     commitmentChanged = programHex !== null && programHex !== fixture.programHex;
     help = commitmentChanged
-      ? "Your edit changes the bytecode. The example’s spent output commits to the original bytecode, so verification will stop before the script runs."
-      : "The example’s spent output commits to the original bytecode. You can edit the witness stream here, or use a local test transaction to try script changes.";
+      ? "The example output expects the original program bytes. Switch to a local test transaction to run your edited program."
+      : "Replay the original program with the example transaction. You can edit the witness bytes here.";
   } else if (fixture) {
-    help = "The playground builds a one-input, one-output transaction whose spent output commits to your current bytecode.";
-    if (fixture.context) help += " Example signatures and transaction checks may fail in this context.";
+    help = "Test your current program in a new transaction with one input and one output.";
+    if (fixture.context) help += " Signatures and checks tied to the original transaction may fail.";
   }
   if (contextHelp.textContent !== help) contextHelp.textContent = help;
   useLocal.hidden = !commitmentChanged;
@@ -138,7 +138,7 @@ function run() {
   catch (e) { resultView("error", "Interpreter unavailable", e.message); return; }
   worker = current;
   runButton.textContent = "Stop";
-  resultView("running", "Running…", "Executing the program in a local WebAssembly worker.");
+  resultView("running", "Running…", "The browser is checking the spend.");
   current.onmessage = ({data}) => {
     if (worker !== current) return;
     cancel();
@@ -147,7 +147,7 @@ function run() {
     if (!r.ok) {
       resultView("rejected", "Rejected", r.reason, r);
     } else if (r.successMarker) {
-      resultView("reserved", "Reserved success", "The pre-execution scan found an upgrade marker. No instructions executed.", r);
+      resultView("reserved", "Accepted by a SUCCESS marker", "The scan found a reserved marker that accepts the spend before the program runs.", r);
     } else resultView("accepted", "Accepted", context.value === "fixed"
       ? "The program and witness verified against the example transaction."
       : "The program and witness verified against the local test transaction.", r);
@@ -287,9 +287,9 @@ async function loadExample(id) {
     for (const n of [script, taggedProgram, args, witness, taggedWitness])
       row.insertCell().textContent = n === undefined ? "—" : pretty.format(n);
   });
-  el("encoding-scope").textContent = transaction ? "Totals across both input witnesses, including each script reveal." :
-    preset.kind === "scan" ? "Encoding of the scan vector, including cases that reject the spend." :
-    "One input witness, using the example’s spending path.";
+  el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
+    preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
+    "Sizes for the input that runs this program.";
   el("encoding-sizes").hidden = false;
   el("transaction-tab").hidden = !transaction;
   el("assembly-tab").hidden = el("byte-tab").hidden = transaction;

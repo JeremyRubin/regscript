@@ -1,21 +1,27 @@
 # Transaction introspection in Register Script
 
-A vault only works if the spending program can check where the money
-goes. The current RegScript draft gives the program a hash of the
-transaction. That is enough to build a working vault. The cost shows up in
-the witness. Triggering the vault and then withdrawing takes **1,113 bytes** across the two contract inputs. A proposed
-Tapscript design does the same job in **316 bytes**.
+A vault lets a wallet choose a payout but gives its recovery key time
+to intervene. The program has to check the payout and the delay. In the
+current RegScript example, the trigger and withdrawal witnesses together
+take **1,113 bytes**. The comparable inputs in the proposed Tapscript vault
+take **316 bytes**.
 
 ## What RegScript can do today
 
-The program builds the outputs it wants, reconstructs the transaction
-digest with those outputs, and compares it with [`SIGHASH DEFAULT`](../../register-script.md#op-sighash).
-Equality ties the witness-supplied fields and the program's chosen outputs
-to the actual spend. [Digest reconstruction](introspection-notes.md#reconstructing-the-transaction-digest)
+The program builds the outputs the vault allows. It hashes those outputs
+with the other transaction fields supplied in the witness. `SIGHASH DEFAULT`
+gives it the digest of the actual transaction. A match confirms that the
+spender supplied the right data and is paying the outputs the vault allows.
+[`SIGHASH` specification](../../register-script.md#op-sighash) ·
+[Digest reconstruction](introspection-notes.md#reconstructing-the-transaction-digest)
 
-- **Trigger.** The hot key chooses a payout. The script constructs a pending output with a delayed withdrawal leaf and the original recovery leaf. [Run the trigger](../playground.html?example=introspection-vault-trigger)
-- **Withdraw.** After six blocks, the pending funds can go to the chosen payout. [Run the withdrawal](../playground.html?example=introspection-vault-withdraw)
-- **Recover.** Either the vault or the pending output can pay the fixed cold destination immediately. [Run recovery](../playground.html?example=introspection-vault-recover)
+- **Trigger.** The wallet signs with its hot key to choose a payout and
+  move the funds to a pending output. That output offers a delayed
+  withdrawal and an immediate recovery. [Run the trigger](../playground.html?example=introspection-vault-trigger)
+- **Withdraw.** After six blocks, the pending output can pay the chosen
+  destination. [Run the withdrawal](../playground.html?example=introspection-vault-withdraw)
+- **Recover.** Either the vault or the pending output can pay a fixed
+  recovery destination immediately. [Run recovery](../playground.html?example=introspection-vault-recover)
 
 `OP_VAULT` does the leaf replacement and value accounting inside one
 opcode, and the Tapscript withdrawal checks a delay and a CTV hash. In
@@ -65,12 +71,11 @@ template hash into the withdrawal leaf.
 [BIP 119](https://bitcoin.org/bip/119/) ·
 [Trigger and recovery sizing](introspection-notes.md#sizing-the-trigger-and-recovery)
 
-The NOINPUT family makes a different trade. `ANYPREVOUT` still binds the
-executing leaf, which creates a hash cycle if the leaf embeds its own
-expected digest. `ANYPREVOUTANYSCRIPT` permits the same short sketch, but
-two compatible inputs could both count the same payout. The 77-byte
-estimate for that mode therefore needs a separate one-input check to match
-the vault's policy. [BIP 118](https://bitcoin.org/bip/118/) ·
+The `ANYPREVOUT` digest includes the executing leaf. Putting the expected
+digest in that leaf would make it depend on itself. `ANYPREVOUTANYSCRIPT`
+allows a short withdrawal program, but two compatible inputs could both
+claim the same payout. The 77-byte estimate needs an additional check that
+the withdrawal has exactly one input. [BIP 118](https://bitcoin.org/bip/118/) ·
 [Field comparison and exact hashes](introspection-notes.md#noinput-and-ctv-digests)
 
 Recovery keeps the existing `DEFAULT` leaf so it can return the actual
@@ -134,7 +139,12 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 ## Two ways to carry state
 
 - **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 600 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
-- **State in a caboose.** RegScript reads the old counter through the parent TXID and writes the new counter to `OP_RETURN`. The example is 198 vB. The published 309 vB `OP_CAT` example uses a P2WSH state output and a Schnorr check to bind the transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
+- **State in a separate output.** An extra output, called a *caboose*, holds
+  the counter in an `OP_RETURN` script. RegScript checks the parent
+  transaction ID to verify the old value, then puts the incremented value
+  in the new output. The example is 198 vB. The published 309 vB `OP_CAT`
+  example uses a P2WSH state output and a Schnorr check to bind the
+  transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 
 ## What OP_VAULT charges for the extra work
 

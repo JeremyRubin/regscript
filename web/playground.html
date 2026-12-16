@@ -27,7 +27,7 @@
     <div id="script-panel">
     <section class="context-card run-context" aria-labelledby="context-label">
       <div>
-        <label class="field-label" id="context-label" for="context">Transaction context</label>
+        <label class="field-label" id="context-label" for="context">Transaction to test</label>
         <select id="context" aria-describedby="context-help" disabled>
           <option value="fixed">Replay example transaction</option>
           <option value="local">Local test transaction</option>
@@ -43,7 +43,7 @@
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
           <button id="transaction-tab" aria-pressed="false" type="button" hidden>Transaction</button>
           <button id="assembly-tab" aria-pressed="true" type="button">RegScript</button>
-          <button id="byte-tab" aria-pressed="false" type="button">ByteCode</button>
+          <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
           <button id="gsr-tab" aria-pressed="false" type="button">GSR Equivalent</button>
           <button id="simplicity-tab" aria-pressed="false" type="button">Simplicity Equivalent</button>
         </div><div class="file-actions" id="file-actions"><button type="button" class="small-action" id="complete" title="Show assembly suggestions (Ctrl+Space)" disabled>Suggestions</button><button type="button" class="small-action" id="copy">Copy</button><button type="button" class="small-action" id="save">Save file</button></div></div>
@@ -105,8 +105,8 @@
           <div id="debug-state" hidden>
             <dl class="result-stats debug-stats">
               <div><dt>Instructions completed</dt><dd id="debug-count"></dd></div>
-              <div><dt>Witness cursor</dt><dd id="debug-stream"></dd></div>
-              <div><dt>Work spent / available</dt><dd id="debug-work"></dd></div>
+              <div><dt>Witness bytes read</dt><dd id="debug-stream"></dd></div>
+              <div><dt>Ticks used / budget</dt><dd id="debug-work"></dd></div>
               <div id="debug-loop-row" hidden><dt>Loop index <code>i</code></dt><dd id="debug-loop"></dd></div>
             </dl>
             <h3>Registers</h3><div id="debug-registers"></div>
@@ -122,7 +122,8 @@
       </table>
       <p id="encoding-scope"></p>
       <details><summary>What counts toward the witness?</summary>
-        <p>The tagged size includes the 4HALF selector, even when encoding increases the size. The full witness includes the script, arguments, CompactSize framing, control block and any example annex. Simplicity also reveals a 32-byte commitment root. The translations use Taproot control blocks at the example’s Merkle depth. Simplicity sizes use unpruned compiler output, including fields for unused branches. Figures apply to the built-in source and exclude extra execution-budget padding and base transaction bytes.</p>
+        <p>The full witness includes the script, its arguments, item counts and lengths, the control block, and any annex. The 4HALF column includes the format’s selector byte, even if the compressed form is larger.</p>
+        <p>The translations use Taproot control blocks at the same Merkle depth as the example. Simplicity also includes its 32-byte commitment root and keeps fields for unused branches. The figures count the built-in witnesses before any padding to pay for execution.</p>
       </details>
     </section>
     <section class="below-editor">
@@ -132,7 +133,7 @@
         <textarea id="stream" rows="5" aria-describedby="stream-error" spellcheck="false" autocapitalize="off" disabled></textarea><p id="stream-error" role="status"></p>
       </details>
       <details class="fold"><summary>Assembly help</summary>
-        <p>End instructions with <code>;</code> and enclose blocks in braces. Spacing and line breaks between tokens are optional wherever the tokens remain distinct. <code>REPEAT(0..=34)</code> visits 35 indices, including 34. Registers are <code>r0</code> through <code>r14</code>. Use <code>push(b0)</code> to append a result to bank 0 and <code>#</code> for a line comment. An optional opening <code>BUDGET 763CU;</code> declares 763 compute units (3,052 transaction ticks).</p>
+        <p>End each instruction with <code>;</code> and wrap groups of instructions in braces. Use spaces, commas, or line breaks between operands. Registers run from <code>r0</code> through <code>r14</code>. Start a comment with <code>#</code>.</p>
         <p>Type part of an instruction and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
         <p><strong>Debug script</strong> pauses before the first instruction. Select <strong>Step</strong> to execute the highlighted line, <strong>Back</strong> to revisit a step, or <strong>Finish</strong> to see the final state.</p>
         <p>Try the <a href="?example=hashlock">three-instruction hashlock</a>. Change one witness byte and step through the final comparison.</p>

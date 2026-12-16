@@ -64,15 +64,15 @@ export function createDebugger(highlightLine) {
     const line = statement?.line ?? null;
     const code = statement ? source.slice(statement.from, statement.to) : "";
     highlightLine(line);
-    const titles = {paused:"Paused", accepted:"Accepted", reserved:"Reserved success", rejected:"Rejected"};
+    const titles = {paused:"Paused", accepted:"Accepted", reserved:"Accepted by a SUCCESS marker", rejected:"Rejected"};
     el("debug-status").textContent = titles[point.state];
     const opLabel = point.state === "paused" ? "Next" : point.state === "reserved" ? "Success marker" : "Stopped";
     const phaseText = point.phase === "exit" ? "Program exit" : "Witness and commitment checks";
     el("debug-location").textContent = line === null ? phaseText : `${opLabel} · line ${line} · byte ${point.offset}`;
     el("debug-instruction").textContent = code.length > 220 ? code.slice(0, 219) + "…" : code;
     el("debug-instruction").hidden = !code;
-    const help = point.state === "reserved" ? "The structural scan found an upgrade marker before execution began." :
-      point.state === "accepted" ? "The input passed verification and consumed the witness stream." :
+    const help = point.state === "reserved" ? "The scan found a reserved marker that accepts the spend before the program runs." :
+      point.state === "accepted" ? "All checks passed and the program read the entire witness stream." :
       point.reason || instructionHelp(code);
     el("debug-help").textContent = help;
     const previousLine = statementAt(point.previousOffset)?.line ?? null;

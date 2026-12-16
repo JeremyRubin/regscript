@@ -1,152 +1,138 @@
 # Proposal website and WebAssembly playground
 
-The homepage introduces a three-instruction hashlock and a wallet with two
-signed spending paths. Browse the [draft BIPs](guide/index.html) by topic and
-layer, follow a [guide](guides.md), or read the [articles](../posts/index.md).
-The build renders the specifications from the suite's Markdown and exports
-the signed examples from its reference vectors. All site assets use relative
-URLs, including the worker and the WebAssembly module.
+Read the draft BIPs, follow a spending example, or edit a program and run
+it in the browser. The build renders the draft Markdown and prepares the
+playground examples from the repository’s test vectors.
+[Draft BIPs](guide/index.html) · [Guides](guides.md) · [Articles](../posts/index.md)
 
 ## Build and preview
 
-Run these commands from the proposal directory, the one containing
-`register-script.md`, `interpreter/` and `web/`. The build uses Python
-3.10 or newer, Node.js 20 or newer, Ruby with Kramdown, Clang with the wasm32
-target, and `wasm-ld`. On Ubuntu, the compiler packages are `clang` and `lld`.
-On macOS with Homebrew, install `llvm` and `lld`. Set `WASM_CC` to select
-a specific Clang installation. Install the SimplicityHL 0.10.0 compiler on
-your PATH as `simc`, or set `SIMC` to its executable path. The build uses
-its Bitcoin target to measure the encoded examples.
+Run these commands from the repository root, the directory that contains
+`register-script.md`, `interpreter/`, and `web/`.
+
+The build uses Python 3.10 or newer, Node.js 20 or newer, Ruby with Kramdown,
+Clang with support for `wasm32`, and `wasm-ld`. The compiler packages are
+`clang` and `lld` on Ubuntu and `llvm` and `lld` with Homebrew. Set `WASM_CC`
+if you need to select a particular Clang executable. The size comparisons
+use SimplicityHL 0.10.0. Put `simc` on your `PATH` or set `SIMC` to its path.
 [Compiler downloads](https://github.com/BlockstreamResearch/SimplicityHL/releases/tag/simplicityhl-0.10.0)
+
+Install the Ruby packages once.
 
 ```sh
 gem install --user-install --no-document kramdown -v 2.5.2
 gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+```
+
+Build the site and serve the generated files.
+
+```sh
 python3 -B web/build.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build/pages
 ```
 
-Open `http://127.0.0.1:8000/`. Serving the site over HTTP lets the
-browser load the module worker and Wasm artifact. Rebuilding replaces the
-generated contents of `build/pages/`.
+Open [the local preview](http://127.0.0.1:8000/). After changing Markdown,
+HTML, or JavaScript, run `python3 -B web/build.py` again from the same
+checkout and refresh the page. The server reads `build/pages/` on each
+request, so it can keep running while you rebuild. If the page looks out
+of date, check that the server is serving `build/pages/` from this checkout
+and that the build finished successfully.
 
 ## GitHub Pages deployment
 
-The `Proposal site` workflow checks the Lean proofs and builds and tests
-the site on pushes. The safety page displays and offers downloads of both
-checked examples. [Signed key hash](../lean/RegScript/SignedSafetyDemo.lean) ·
-[Hashlock](../lean/RegScript/SafetyDemo.lean)
-
-A successful run on the default branch deploys its artifact to GitHub
-Pages. The site uses **GitHub Actions** as its publishing source.
+The **Proposal site** workflow checks the Lean proofs and builds and tests
+the site. When the default branch passes, GitHub Actions publishes the
+build to GitHub Pages. The proof walkthrough includes the checked examples
+and lets readers download the Lean source.
 [Live site](https://jeremyrubin.github.io/regscript/) ·
-[Deployment history](https://github.com/JeremyRubin/regscript/actions/workflows/pages.yml)
+[Deployment history](https://github.com/JeremyRubin/regscript/actions/workflows/pages.yml) ·
+[Proof walkthrough](proving-safety.html)
 
 ## Using the editor
 
-Choose an example to see the program and replay its witness. Each
-rendered draft links to its examples. The structural scan examples use
-the exact bytes from the Register Script BIP, including malformed
-encodings. The delegation example checks the signed two-input
-transaction and shows each step of the authorization scan. It also
-replays the draft's witness mutations and scope cases.
-The current examples use the declared-bank leaf. The two-signature routine
-pops a committed public key from the front of a two-slot bank on each call. The debugger shows each executed instruction at its
-byte offset in the authenticated table.
-The Lightning examples follow a signed HTLC from its commitment output
-through the timeout transaction and its delayed or revocation spend.
-[Lightning spending paths](editor/lightning.md)
+Start with the SHA-256 hashlock. Expand **Witness stream**, change the
+first byte from `62` to `63`, and select **Run script**. The program can
+still read seven bytes, but the digest comparison fails.
+[Run the hashlock](playground.html?example=hashlock) ·
+[Follow the three instructions](editor/reference.md)
 
-The introspection examples enforce a vault and advance a counter using
-either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
-the full vault path and sizes the trigger and withdrawal for hypothetical
-CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
+### Edit and run
 
-**GSR Equivalent** and **Simplicity Equivalent** open editable source for the
-selected example. Switching examples or languages keeps each edit for the
-current page session. **Reset translation** restores the selected listing.
-**Copy** and **Save file** use the visible buffer.
-The byte table measures the shipped example. Script and argument columns
-show payload lengths. The full witness includes both, CompactSize framing,
-the control block, any fixture annex and the Simplicity CMR where applicable.
-Translations use the same sibling depth with a Taproot internal key.
-Simplicity sizes use the unpruned compiler output with fixed-width values
-for unused branches. The table excludes transaction base bytes and extra
-padding a validation budget might require. Delegation sums both inputs.
-Each comparison opens at the spending condition. Scroll up to read its helpers.
+Edit the program under **RegScript**. Choose **Suggestions** or press
+**Ctrl+Space** to see instruction forms and operands. Use the arrow keys
+to pick a suggestion, **Tab** to insert it, and **Escape** to close the
+list. **Bytecode** shows the encoded program bytes. **Save file** downloads
+the current view.
 
-The build translates the published programs into GSR macro assembly and
-Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`
-declares a length-prefixed body and `OP_CALLMACRO name` names its index in
-declaration order. `N * [ ... ]` repeats instructions at assembly time.
-Standalone Winternitz openings form one fixed-size witness field per batch.
-The listings feed recovered chain tips into the public-key hash in wire order.
-SimplicityHL uses `for_while` for the remaining hash rounds and
-`array_fold` for the openings and Merkle siblings. The SLH-DSA examples
-group the FORS trees and hypertree layers into two ordered proof arrays.
-Each tree and layer has one verifier shared by every iteration.
-The layered RING verifier decodes its challenge in base five and walks
-44 ring edges with a single step, doubling the offset modulo 16,381.
-Ordinary Schnorr spends
-use `OP_CHECKSIG` with a 64-byte default-sighash signature.
-Simplicity uses typed witness fields and its native transaction digest for
-signatures. The signature-site examples bind the site to that digest.
-The covenants inspect transaction fields through GSR's `OP_TX` and the
-Bitcoin Simplicity jets. They retain the original fee, sequence, output
-script templates and counter limit. The caboose counter also rebuilds
-the parent TXID to authenticate its previous state. The wide-curve examples check an additional
-witness field for the even affine nonce coordinate. The delegation listing
-covers the published signed two-input case. Scan listings include the
-original bytes and identify the instruction or scan rule that decides them.
-To compile a saved Simplicity listing, use
-`simc --target bitcoin example.simf` with SimplicityHL 0.10.0.
+**Replay example transaction** keeps the original transaction and spent
+output. You can change the witness stream. If you change the program bytes,
+the original output’s commitment check fails before execution. Switch to
+**Local test transaction** to try the edited program in a new transaction
+with one input and one output. A signature on the original transaction
+may fail in the new one.
 
-**RegScript** is editable. **ByteCode** shows the decoded program, the
-bytes covered by the leaf commitment. The playground puts that raw program
-in the witness. Use **Save file** to download either view. Expand
-**Witness stream** to edit the bytes the program reads. **Run script** or
-Ctrl/Command+Enter executes it in a
-local worker. The results show acceptance, instruction dispatches, hash
-work and ticks spent and remaining. For a declared-bank script, the
-playground runs a single-input transaction. Its pool contains four ticks
-per declared CU, or four times `164 + serialized witness bytes` when the
-header uses the default. Assembly errors identify the source line.
+Select **Run script** or press **Ctrl/Command+Enter**. The result shows
+whether the spend passed, how many instructions ran, and how much hashing
+and work it used. For a current RegScript program, each compute unit (CU)
+adds four ticks. The default contribution is 164 CU plus one CU per byte
+of serialized witness. Assembly errors identify the source line.
+[Work accounting](../register-script.md#work-accounting)
 
-To step through a spend, select **Debug script**. The highlighted line is
-the next instruction. **Step** executes it and shows the witness cursor,
-work budget, registers and declared banks. **Back** revisits the previous execution
-boundary, including earlier iterations of the same source line. **Finish**
-runs through to verification or failure. Register values expand to show
-their full hex. Each bank shows its live count and up to its three newest
-entries, starting at age zero. The debugger
-replays the same C verifier in its worker when navigating, keeping memory
-bounded as loops run. Changing the assembly, stream or transaction context
-closes the session.
+### Debug a spend
 
-Use **Suggestions** or **Ctrl+Space** in the assembly editor to see
-instruction forms and operands. Type a prefix, choose a match with the
-arrow keys and press **Tab** to insert it. **Escape** dismisses suggestions.
-The [SHA-256 hashlock](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock)
-is a three-instruction example to try first.
+Select **Debug script** to pause before the first instruction. **Step** runs
+the highlighted instruction and shows the registers, banks, witness bytes
+read, and remaining budget. **Back** revisits the previous step, which can
+be another visit to the same line inside a loop. **Finish** runs the rest
+of the example. Expand a register value to see all its bytes. Each bank
+shows how many entries it holds and up to its three newest entries.
 
-**Replay example transaction** checks the program against the original
-spent output. You can edit the witness stream in this mode. If an assembly
-edit changes the bytecode, the playground explains why replay stops before
-execution and offers to switch to a **Local test transaction**. In that
-mode the playground builds a one-input, one-output transaction whose spent
-output commits to the edited program. Signatures and checks that depend on
-the original transaction may fail. The SHA-256 hashlock gives a short
-policy to modify without signing. The curve examples show the
-registered secp256k1 and P-521 paths and the generic tariff when loading
-explicit parameters. Finney-384 uses an explicit descriptor with no
-registered ID. The adapter bundles a pinned Noble library for hashes and
-registered curve arithmetic and implements the draft's Jacobian trace
-for explicit domains.
-[Assembly syntax](editor/reference.md) · [C interpreter](../interpreter/README.md)
+The debugger replays the C verifier to revisit a step. Changing the program,
+witness, or transaction closes the current debugging session.
+
+### Choose an example
+
+- **Two signatures.** A routine takes the oldest public key from a
+  two-slot bank and checks its signature. The debugger shows where each
+  instruction appears in the committed bytecode.
+- **Delegation.** Replay the signed two-input transaction. See which
+  earlier input authorizes the later one, then try the altered witnesses.
+- **Lightning.** Follow a payment that settles, times out, or uses the
+  revocation key. [Lightning spending paths](editor/lightning.md)
+- **Vault and counters.** See how a program can check where a withdrawal
+  goes, or insist that a counter increases when a coin moves.
+  [Vault and counter comparison](editor/introspection.md)
+- **Instruction scan.** See how the draft handles truncated instructions,
+  malformed operands, and reserved success markers.
+  [Scan rules](../register-script.md#scan-for-success)
+
+### Compare programs
+
+**GSR Equivalent** and **Simplicity Equivalent** show editable code for the
+selected example. Edits persist while the page is open. **Reset translation**
+restores the published version. **Copy** and **Save file** use the visible
+code. Each view opens at the spending condition. Scroll up to see the
+functions or macros it calls.
+
+The size table measures the built-in example. The full witness counts the
+program, arguments, item counts and lengths, control block, and any annex.
+Simplicity also includes its 32-byte commitment root (CMR). Both translations
+use a Taproot control block at the same Merkle depth as the RegScript
+example. Simplicity figures include the compiler’s fields for unused
+branches. Delegation totals cover both inputs. All figures count witness
+bytes before any extra padding to pay for execution.
+
+In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
+`N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`
+for hash rounds and `array_fold` when processing chain openings or Merkle
+siblings. To compile a saved listing with SimplicityHL 0.10.0, run
+`simc --target bitcoin example.simf`.
+[Great Script Restoration comparison](../posts/regscript-vs-gsr.md) ·
+[Simplicity comparison](../posts/regscript-vs-simplicity.md)
 
 ## Reproduce the checks
 
-With Node.js 20 or newer, run these after building.
+After building, run these commands from the repository root.
 
 ```sh
 node --test web/editor/*.test.mjs
@@ -154,22 +140,18 @@ node web/wasm/test.mjs build/pages/wasm
 node web/equivalents/test.mjs build/pages
 ```
 
-The fixture generator checks serialized witnesses, input digests and
-work against the signed vectors. The seven policy witnesses come from
-the draft's signed policy tests, which generate fresh keys on each run.
-The Wasm tests compare the browser interpreter's counters with the
-Python reference and check the published scan outcomes. They also
-change signatures and commitments to check rejection and exercise all
-seven sighash modes. The introspection checks replay the vault and both
-counters and verify that the interpreter rejects early withdrawal, a
-redirected recovery and forged state.
+The build checks witness bytes, transaction digests, and work counts
+against the signed test vectors. The browser tests compare the C
+interpreter’s results with the Python reference. They replay signed
+spends, try changes that should fail, and check all seven signature-hash
+modes. The vault and counter tests check that early withdrawals,
+redirected recoveries, and forged counter values fail.
 
-The browser supports the historical flat and routine leaves, whose hash
-operations still require SHA-1 and RIPEMD-160. The current declared-bank
-leaf uses SHA-256. The public-key and historical hash adapter is checked in as
-`web/wasm/crypto.mjs` with its upstream license. To reproduce that
-bundle after inspecting or updating the adapter, run `npm ci --ignore-scripts` and
-`npm run bundle` in `web/wasm/crypto/`. A normal Pages build uses the
-existing bundle and requires no npm packages.
+The browser uses the checked-in `web/wasm/crypto.mjs` bundle for public-key
+checks and the SHA-1 and RIPEMD-160 instructions in historical leaves. The
+current leaf uses SHA-256 for hash instructions. See the adapter notes for
+rebuild commands and details about curve selection.
+[Browser cryptography](wasm/crypto/README.md)
 
-For guides, articles and draft summaries, follow the [editorial manual](EDITORIAL.md).
+For guides, articles, and draft summaries, use the
+[editorial manual](EDITORIAL.md).

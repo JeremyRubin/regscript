@@ -20,10 +20,21 @@ terms an implementer needs to reproduce the behavior.
 
 ## Write the first example before the overview
 
-“The verifier reads three bytes from the witness into register r0” gives
-the reader an actor, an input and a destination. Show that step before
-explaining the general witness format. Introduce a term when the reader
-first needs it, then use the same name throughout.
+“The verifier reads seven witness bytes into `r0`” gives the reader an
+actor, an input, and a destination. Show that step before explaining the
+general witness format. Define a register as soon as the reader needs a
+place to store those bytes. Use the same name for it throughout.
+
+Keep each paragraph on one idea. Give the result first and explain how
+you checked it in the next paragraph. For a claim about work, name the
+starting budget and the cost of the instruction. “This instruction costs
+five ticks. With four left, the verifier rejects the spend” explains
+the boundary in terms the reader can check.
+
+Use a table for choices, limits, and measurements. Describe the result in
+one sentence before asking the reader to compare the numbers. Keep units
+and any version or fixture information close to the figures. Long proof
+names and wire layouts can follow the explanation that motivates them.
 
 Link the first meaningful use of an opcode in each independently readable
 section to its specification row. Use descriptive links for tasks, such
