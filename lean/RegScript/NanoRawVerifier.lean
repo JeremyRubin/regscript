@@ -24,7 +24,8 @@ def cryptoFrame (t : TransactionFields.Shape) (p : PresentedFrame.Shape) := cryp
 theorem cryptoFrame_eq (t : TransactionFields.Shape) (p : PresentedFrame.Shape) (f : Frame (Machine t p work)) :
     run (init t p) f=some (cryptoFrame t p f) := cryptoInit_eq ..
 
-private def handlers (t : TransactionFields.Shape) (p : PresentedFrame.Shape) : TapeWalk.Handlers (Machine t p work) :=
+/-- Physical instruction dispatch used by both the closed program and its evaluator. -/
+def handlers (t : TransactionFields.Shape) (p : PresentedFrame.Shape) : TapeWalk.Handlers (Machine t p work) :=
   let extra := storage t work
   let w := PresentedExecution.workspace extra
   let ports := PresentedExecution.ports p cells extra
