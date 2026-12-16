@@ -1,0 +1,363 @@
+"""Translate the finite control flow and byte operations in catalog fixtures."""
+
+from dataclasses import dataclass
+
+from operations import (
+    BOOL,
+    OPTIONAL,
+    SHORT,
+    bool_const,
+    chain,
+    choose,
+    digest,
+    digits,
+    equal,
+    fit,
+    join,
+    merkle_path,
+    negate,
+    pad_le,
+    permute,
+    raw_call,
+    reverse,
+    sha_prefix,
+    slice_bits,
+    sum_distances,
+    word_op,
+)
+from source import Body, Library, Value, literal, number, uint
+from transaction import sighash, timelock
+
+
+def sections(assembly):
+    groups = []
+    for line in assembly.splitlines():
+        tokens = line.partition("#")[0].split()
+        if not tokens or tokens[0] == "BANKS":
+            continue
+        op, *args = tokens
+        if op in ("ROUTINE", "MAIN"):
+            groups.append([])
+            blocks = [groups[-1]]
+        elif op in ("IF", "REPEAT"):
+            node = (op, args, [], [])
+            blocks[-1].append(node)
+            blocks.append(node[2])
+        elif op == "ELSE":
+            blocks[-1] = blocks[-2][-1][3]
+        elif op == "END":
+            blocks.pop()
+        else:
+            blocks[-1].append((op, args, (), ()))
+    return groups
+
+
+@dataclass
+class Phi:
+    flag: Value
+    yes: object
+    no: object
+
+
+class Verifier:
+    def __init__(self, body, fixture, routines, bitcoin_preimage):
+        self.b = body
+        self.fixture = fixture
+        self.routines = routines
+        self.bitcoin_preimage = bitcoin_preimage
+        self.reg = dict.fromkeys((f"r{i}" for i in range(15)), literal(b""))
+        self.stack = []
+        self.alt = []
+        self.site = 0xFFFFFFFF
+        self.curve = ["P-521"]
+        self.pc = 0
+        self.messages = {}
+
+    def resolve(self, v):
+        if isinstance(v, Phi):
+            x, y = self.resolve(v.yes), self.resolve(v.no)
+            if x.width != y.width and (
+                x.width == BOOL or y.width == BOOL or (x.data in (b"", b"\x01") and y.data in (b"", b"\x01"))
+            ):
+                x, y = self.flag(x), self.flag(y)
+            return choose(self.b, v.flag, x, y)
+        return v
+
+    def flag(self, v):
+        if v.width == BOOL:
+            return v
+        if v.data is not None:
+            return bool_const(self.b, v.data not in (b"", b"\x00", b"\x80"))
+        # Dynamic byte conditions in these programs are single extracted bits.
+        return equal(self.b, v, uint(1, v.width))
+
+    def get(self, t):
+        if t in self.reg:
+            self.reg[t] = self.resolve(self.reg[t])
+            return self.reg[t]
+        if t.startswith("0x"):
+            return literal(bytes.fromhex(t[2:]))
+        if t.startswith("b"):
+            return uint(int(t[1:]), 1)
+        if t.startswith("z"):
+            return literal(bytes(int(t[1:])))
+        raise ValueError(f"Unknown source {t}")
+
+    def vector(self, tokens):
+        parts = []
+        for t in tokens:
+            if t.startswith("pop:"):
+                n = int(t[4:])
+                assert len(self.stack) >= n
+                parts.extend(self.stack[-n:])
+                del self.stack[-n:]
+            else:
+                parts.append(self.get(t))
+        return parts
+
+    def read(self, n, stem):
+        return self.b.witness(n, f"{self.b.name}_{stem}_{len(self.b.inputs) + 1}")
+
+    def branch(self, cond, yes, no):
+        if cond.data is not None:
+            self.execute(yes if cond.data == b"\x01" else no)
+            return
+        original = self.reg.copy()
+        self.execute(yes)
+        yes_regs = self.reg
+        self.reg = original
+        self.execute(no)
+        for r, y in yes_regs.items():
+            n = self.reg[r]
+            if n is not y:
+                self.reg[r] = Phi(cond, y, n)
+
+    def execute(self, code):
+        b, g = self.b, self.get
+        for instruction, (op, args, yes, no) in enumerate(code):
+            pos = self.pc
+            self.pc += op != "REPEAT"
+            dst, *a = args
+            if op == "REPEAT":
+                previous = self.reg.get("i")
+                for i in range(int(dst) + 1):
+                    self.reg["i"] = uint(i, 1)
+                    self.execute(yes)
+                if previous is None:
+                    del self.reg["i"]
+                else:
+                    self.reg["i"] = previous
+                continue
+            if op == "IF":
+                self.branch(g(dst), yes, no)
+                continue
+            if op == "CALL":
+                self.execute(self.routines[int(dst)])
+                self.pc = pos + 1
+                continue
+            if op == "READ":
+                v = self.read(int(a[0]), "bytes")
+            elif op == "ARG":
+                v = self.read(OPTIONAL, "cosignature")
+            elif op in ("CONST", "MOVE"):
+                v = g(a[0])
+            elif op == "SIGHASH":
+                assert a == ["DEFAULT"]
+                if self.site not in self.messages:
+                    self.messages[self.site] = sighash(b, self.site, self.fixture, self.bitcoin_preimage)
+                v = self.messages[self.site]
+            elif op == "SIGSITE":
+                self.site = pos if dst == "here" else int.from_bytes(g(dst).data, "big")
+                if a:
+                    self.reg[a[0]] = uint(self.site, 4)
+                continue
+            elif op == "LOADCURVE":
+                self.curve = args
+                continue
+            elif op == "TIMELOCK":
+                timelock(b, dst, g(a[0]))
+                continue
+            elif op == "BIP340SCHNORR":
+                public, sig, msg = map(g, a)
+                if self.curve == ["secp256k1"] or (self.curve[0] == "EXPLICIT" and public.width == 32):
+                    # The only explicit 32-byte domain in the fixtures is the
+                    # standard secp256k1 descriptor, checked by the curve module.
+                    if self.curve[0] == "EXPLICIT":
+                        from curve_source import check_k1
+
+                        check_k1(self.curve)
+                    signature = f"<[u8; 64]>::into({sig.name})"
+                    check = f"jet::bip_0340_verify(({public.name}, {msg.name}), {signature})"
+                    script = "OP_CHECKSIGFROMSTACK OP_VERIFY"
+                    if sig.width == OPTIONAL:
+                        check = (
+                            f"match {sig.name} {{ None => (), Some(s: Signature) => "
+                            f"jet::bip_0340_verify(({public.name}, {msg.name}), s), }}"
+                        )
+                        script = (
+                            "OP_2 OP_PICK OP_SIZE OP_NIP OP_0NOTEQUAL OP_IF OP_CHECKSIGFROMSTACK OP_VERIFY "
+                            "OP_ELSE OP_2DROP OP_DROP OP_ENDIF"
+                        )
+                    b.emit("signature", None, [sig, msg, public], script, check)
+                else:
+                    from curve_source import verify_curve
+
+                    verify_curve(b, self.curve, public, sig, msg)
+                v = uint(1, 1)
+            elif op == "VERIFY":
+                checked = g(dst)
+                if checked.data != b"\x01":
+                    b.require(self.flag(checked))
+                continue
+            elif op == "VERIFY_EQUAL":
+                b.require(equal(b, g(dst), g(a[0])))
+                continue
+            elif op == "HASH":
+                v = digest(b, self.vector(a[1:]), int(a[0]))
+            elif op == "HASH256":
+                v = digest(b, [digest(b, [g(a[0])])])
+            elif op == "JOIN":
+                v = join(b, self.vector(a))
+            elif op == "SLICE":
+                mode, src, start, length, width = a
+                start, length, width = map(int, (start, length, width))
+                if "[i]" in mode:
+                    start += g("i").data[0] * length
+                scale = 8 if mode.startswith("bytes") else 1
+                v = slice_bits(b, g(src), start * scale, length * scale, width)
+            elif op == "JOIN_BITS":
+                hi, lo = map(g, a[:2])
+                shift, width = map(int, a[2:])
+                if lo.width == BOOL:
+                    lo = choose(b, lo, uint(1, 1), uint(0, 1))
+                bits = []
+                for p in reversed(range(8 * width)):
+                    idx, q, val = (0, p - shift, hi) if p >= shift else (1, p, lo)
+                    bits.append((idx, 8 * val.width - 1 - q) if q < 8 * val.width else None)
+                # Require that both fields fit; the wire operation rejects overflow.
+                for val, allowed in [(hi, width * 8 - shift), (lo, shift)]:
+                    if val.width * 8 > allowed:
+                        b.require(word_op(b, "le", val, uint((1 << allowed) - 1, 8)))
+                script = f"OP_BYTEREV OP_SWAP OP_BYTEREV {number(shift)} OP_UPSHIFT OP_OR {pad_le(width)} OP_BYTEREV"
+                v = permute(b, f"join_bits_{shift}_{width}", [hi, lo], bits, script)
+            elif op == "DIGITS":
+                v = digits(b, g(a[0]), *map(int, a[1:]))
+            elif op == "SUM_ABS":
+                v = sum_distances(b, g(a[0]), *map(int, a[1:]))
+            elif op == "CHAIN":
+                state, start = map(g, a[:2])
+                counter, size = map(int, a[3].split(":"))
+                v = chain(b, sha_prefix(b, self.vector(a[4:])), state, start, int(a[2]), counter, size)
+            elif op == "PATH":
+                prefix, index = map(g, a[:2])
+                mode, depth = a[2].split(":")
+                depth = int(depth)
+                width, size = map(int, a[3].split(":"))
+                node = self.read(size, "leaf") if a[4] == "witness" else g(a[4])
+                tape = self.read(depth * size, "siblings")
+                v = merkle_path(b, prefix, index, node, tape, depth, width, size, mode == "leaf")
+            elif op in ("ADD", "SUB", "LT"):
+                v = word_op(b, op.lower(), *map(g, a))
+            elif op in ("EQUAL", "NUMEQUAL"):
+                x, y = map(g, a)
+                if op == "NUMEQUAL":
+                    x, y = fit(b, x, 8), fit(b, y, 8)
+                if x.data is not None and y.data is not None:
+                    v = literal(b"\x01" if x.data == y.data else b"")
+                else:
+                    v = equal(b, x, y)
+            elif op == "BYTEREV":
+                v = reverse(b, g(a[0]))
+            elif op == "UNPACK":
+                v = g(a[0])
+                v = fit(b, reverse(b, v) if a[1] == "ule" else v, 8)
+            elif op == "PACK":
+                val = g(a[0])
+                if a[1] == "ube":
+                    # Specialize only the proven one-byte case in the two
+                    # counters. Preserve PACK's variable width elsewhere.
+                    size, equality, verify = (step[:2] for step in code[instruction + 1 : instruction + 4])
+                    assert size[0] == "SIZE" and size[1][1:] == [dst]
+                    assert equality[0] == "NUMEQUAL" and equality[1][1:] == [size[1][0], "b1"]
+                    assert verify == ("VERIFY", [equality[1][0]])
+                    b.require(word_op(b, "le", uint(1, 1), val))
+                    b.require(word_op(b, "le", val, uint(255, 1)))
+                    v = fit(b, val, 1)
+                else:
+                    assert a[1] == "scriptnum"
+                    v = ring_address(b, val)
+            elif op == "SIZE":
+                v = uint(g(a[0]).width, 8)
+            elif op == "TRUTH":
+                v = self.flag(g(a[0]))
+            elif op == "NOT":
+                v = negate(b, self.flag(g(a[0])))
+            elif op == "PEEK":
+                age = g(a[0])
+                b.require(word_op(b, "le", age, uint(len(self.stack) - 1, 8)))
+                v = self.stack[-1]
+                for i, candidate in enumerate(reversed(self.stack[:-1]), 1):
+                    v = choose(b, equal(b, age, uint(i, 8)), candidate, v)
+            elif op == "TAKE":
+                # The BXMSS verifier moves one of two nodes to the top.
+                assert len(self.stack) == 2 and dst == "stack"
+                first, last = self.stack
+                swap = self.flag(g(a[0]))
+                self.stack[:] = [choose(b, swap, last, first), choose(b, swap, first, last)]
+                continue
+            elif op in ("TOALT", "PUSH"):
+                (self.alt if op == "TOALT" else self.stack).append(g(dst if op == "TOALT" else a[0]))
+                continue
+            elif op in ("FROMALT", "POPFRONT"):
+                v = self.alt.pop() if op == "FROMALT" else self.stack.pop(0)
+            else:
+                raise ValueError(f"Untranslated instruction {op}")
+            if dst == "stack":
+                self.stack.append(v)
+            else:
+                self.reg[dst] = v
+
+
+def ring_address(b, v):
+    # Ring indices lie in [0, 16381); the minimal positive ScriptNum
+    # requires a second byte already at 128 (including a zero sign byte).
+    name = "ring_address"
+    script = (
+        "OP_BYTEREV OP_0 OP_ADD OP_DUP OP_0NOTEQUAL OP_IF OP_DUP OP_SIZE OP_NIP OP_1 "
+        "OP_EQUAL OP_IF OP_DUP 0x80 OP_GREATERTHANOREQUAL OP_IF 0x00 OP_CAT OP_ENDIF OP_ENDIF OP_ENDIF"
+    )
+    sim = """fn ring_address(index: u64) -> List<u8, 4> {
+    let [_, _, _, _, _, _, hi, lo]: [u8; 8] = <u64>::into(index);
+    match jet::eq_64(index, 0) {
+        true => list![],
+        false => match jet::lt_64(index, 128) {
+            true => list![lo],
+            false => list![lo, hi],
+        },
+    }
+}"""
+    return raw_call(b, name, [v], SHORT, script, sim)
+
+
+def translate(assembly, fixture, entry):
+    library = Library()
+    *routines, main = sections(assembly)
+    preimage = entry["kind"] == "introspection"
+    if main[0][0] == "ARG" and main[1][0] == "IF":
+        assert len(main) == 2
+        calls = []
+        for name, code in zip(("one_time", "recovery"), main[1][2:]):
+            body = Body(library, name)
+            Verifier(body, fixture, routines, preimage).execute(code)
+            library.functions[name] = body.finish()
+            args = ", ".join("witness::" + v.name.upper() for v in body.inputs)
+            calls.append(f"{name}({args})")
+        source = (
+            "OP_IF @one_time OP_ELSE @recovery OP_ENDIF OP_TRUE",
+            f"fn main() {{\n    match witness::ONE_TIME {{\n        true => {calls[0]},\n        false => {calls[1]},\n    }};\n}}",
+        )
+    else:
+        body = Body(library, "main")
+        Verifier(body, fixture, routines, preimage).execute(main)
+        source = body.finish()
+    return library.render(source, entry["label"])
