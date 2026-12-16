@@ -2,6 +2,7 @@ import RegScript.NanoCandidateHeader
 import RegScript.NanoCandidateInput
 import RegScript.NanoEnvelope
 import RegScript.NanoProduct
+import RegScript.NanoEntry
 
 namespace RegScript.NanoBase.PresentedFrame
 open CandidateProbe
@@ -12,6 +13,8 @@ structure Shape where
   candidate : CandidateFrame.Shape
   stream : Nat
   annex : Option Nat
+  admissionSize : Thunk Nat
+  admissionSize_eq : admissionSize.get=EntryProgram.fundedSize ⟨stream,candidate.item,candidate.siblings+1,annex⟩
 
 def rows (s : Shape) := 1+s.annex.getD 0+s.stream
 def size (s : Shape) := CandidateHeader.size s.candidate + rows s*8
@@ -64,7 +67,10 @@ def body (s : Shape) : Body (size s) :=
 
 def forWidth (scriptLength : Nat) (stream item control : Bytes) (annex : Option Bytes) : Shape :=
   let paid := Host.witnessSize ([stream,item,control] ++ annex.toList)
-  ⟨CandidateFrame.forWidth item (control.drop 1) scriptLength paid,stream.length,annex.map List.length⟩
+  let candidate := CandidateFrame.forWidth item (control.drop 1) scriptLength paid
+  let lengths := annex.map List.length
+  let admission := Thunk.mk fun _ => EntryProgram.fundedSize ⟨stream.length,candidate.item,candidate.siblings+1,lengths⟩
+  ⟨candidate,stream.length,lengths,admission,rfl⟩
 
 def shape (script stream item control : Bytes) (annex : Option Bytes) : Shape :=
   forWidth script.length stream item control annex

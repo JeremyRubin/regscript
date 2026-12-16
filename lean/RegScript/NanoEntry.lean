@@ -54,6 +54,12 @@ def expected (s : Shape) (control annex : UInt8) (decoded ticks directory : Nat)
     (1#1 ++ (BitVec.ofNat 32 cost ++ BitVec.ofNat 32 (ticks-cost)))
   else 0
 
+/-- Word expression used by the physical admission port with a live
+directory charge. Its gate count depends only on public witness widths. -/
+def fundedExpression (s : Shape) := result s (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)
+
+def fundedSize (s : Shape) := (Circuit.wordProgram (fundedExpression s)).size
+
 private theorem same_eq (x : BVExpr 8) (c : UInt8) (a : BVExpr.Assignment) :
     ((same x c).eval a).getLsbD 0 = (x.eval a == c.toBitVec) := by
   simp only [same,wide,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,

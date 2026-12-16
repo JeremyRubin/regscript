@@ -16,14 +16,14 @@ private def tree (p : Ports n) : Lean.RArray (Port n) :=
   .branch 2 (.branch 1 (.leaf ⟨8,p.control⟩) (.leaf ⟨8,p.annex⟩))
     (.branch 3 (.leaf ⟨32,p.decoded⟩) (.branch 4 (.leaf ⟨32,p.ticks⟩) (.leaf ⟨32,p.charge⟩)))
 
-private def expr (s : EntryProgram.Shape) := EntryProgram.result s (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)
+private abbrev expr := EntryProgram.fundedExpression
 private def cost (s : EntryProgram.Shape) (p : Ports n) (f : Frame n) :=
   EntryProgram.expected s (octet f p.control) (octet f p.annex) (PinnedWord.value p.decoded f).toNat
     (PinnedWord.value p.ticks f).toNat (PinnedWord.value p.charge f).toNat
 
 private theorem expr_eq (s : EntryProgram.Shape) (p : Ports n) (f : Frame n) :
     (expr s).eval (assign f (tree p)) = cost s p f := by
-  rw [expr,EntryProgram.result_eq]; rfl
+  rw [expr,EntryProgram.fundedExpression,EntryProgram.result_eq]; rfl
 
 private def kernel (shape : EntryProgram.Shape) (p : Ports n) (input : Layout n frame)
     (work : Layout (Circuit.wordProgram (expr shape)).size frame) (output : Layout 65 frame) : Body frame :=
@@ -46,6 +46,11 @@ exact sibling bytes. The transmitted item and stream retain their own extents. -
 def shape (s : PresentedFrame.Shape) : EntryProgram.Shape := ⟨s.stream,s.candidate.item,s.candidate.siblings+1,s.annex⟩
 private def nArgs (s : PresentedFrame.Shape) := PresentedDirectory.size s+32
 private def work (s : PresentedFrame.Shape) := (Circuit.wordProgram (expr (shape s))).size
+private def cachedWork (s : PresentedFrame.Shape) := s.admissionSize.get
+
+@[csimp] private theorem work_cached : work=cachedWork := by
+  funext s;exact s.admissionSize_eq.symm
+
 def size (s : PresentedFrame.Shape) := nArgs s + work s +65
 private def args (s : PresentedFrame.Shape) : Layout (nArgs s) (size s) := .slice 0 (by unfold size; omega)
 private def scratch (s : PresentedFrame.Shape) : Layout (work s) (size s) := .slice (nArgs s) (by unfold size; omega)
