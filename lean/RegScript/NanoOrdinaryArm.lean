@@ -77,7 +77,8 @@ theorem policyOrdinary (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8
     | bytes k => cases k <;> decide
     | logic k => cases k <;> decide
     | _ => decide
-  simp only [arms,if_neg (onlyRow op).1,if_neg (onlyRow op).2,OrdinaryRow.decoded]
+  delta arms
+  simp only [if_neg (onlyRow op).1,if_neg (onlyRow op).2,OrdinaryRow.decoded]
   exact WalkOrdinary.mounted (ordinaryPorts s bs cs extra) short (scanned_store s bs cs extra) (store_work s bs cs extra) op h pc len f host
     st ords tail ready fit bound code
 
