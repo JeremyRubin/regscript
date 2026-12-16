@@ -48,3 +48,48 @@ cmake --build "$sqi_build" --target sqisign_test_kat_p324_3 --parallel
 llvm-profdata show --all-functions --counts "$sqi_build/verify.profraw" | \
   rg -A3 'fp_p324_3.c:(modmul|modadd|modsub|modsqr):'
 ```
+
+## Executed RegScript components
+
+These programs run on the declared-bank VM with the full Level I prime
+and an explicit compute reservation. Sizes include the input/output check
+harness and the routine directory. The tagged size includes the selector.
+The programs share field routines, so adding the rows would double-count
+code. Each harness checks its own inputs and outputs. Only a complete
+signature verifier could authorize a spend.
+
+| Operation | Schedule | Raw program B | Tagged 4HALF B | Executed ticks |
+|---|---|---:|---:|---:|
+| Base-field Montgomery product | Nested REPEAT | 251 | 221 | up to 1,906 over 80 cases |
+| Normalized projective x-coordinate doubling over Fp² | CALL | 1,204 | 576 | 37,607 |
+| Same doubling | BATCH | 881 | 431 | 37,573 |
+| Construct a degree-four isogeny and evaluate it on one point | CALL | 2,194 | 956 | 92,335 |
+| Same isogeny and evaluation | BATCH | 1,253 | 544 | 92,229 |
+| SHAKE256 challenge over the key, commitment coefficient and 32-byte digest | BATCH | 1,118 | 375 | 51,753 |
+
+Both curve schedules use the same modular arithmetic. The CALL schedule
+loads two named array entries per operation and stores each result at a
+literal index. The BATCH schedule advances two read cursors and appends
+results in order. Using a bank sized to the oldest live operand and omitting destination
+indices saves 412 tagged bytes
+on the isogeny example. Its execution still costs 92,229 ticks.
+
+The curve fixture records the first doubling and first four-isogeny in the
+reference verifier's challenge chain for KAT zero. Each coordinate has the
+reference library's 82-byte `fp2_encode` representation. For the doubling,
+`dx,dz` are the input, `a24` the normalized curve constant, and `ex,ez`
+the result. For the isogeny, `kx,kz` generate the kernel, `qx,qz` are the
+first point to transport, `bx,bz` are the codomain constants, and `rx,rz`
+are the transported point. The harness converts these coordinates to the
+VM's Montgomery representation, executes the formulas, checks both output
+coordinates, and rejects an altered result. The signature-level kernel
+validation and basis reconstruction would have to precede these formulas
+in a verifier. [Pinned challenge-chain implementation](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/ec/ref/lvlx/isog.c)
+
+From the repository root, run the three component replays using these commands.
+
+```sh
+python3 demo/sqisign/field_mul.py
+python3 demo/sqisign/kummer.py
+PYTHONPATH=demo python3 -m sqisign.shake_check
+```

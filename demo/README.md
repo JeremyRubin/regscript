@@ -224,9 +224,9 @@ maps to (10:3), which represents x = 1 in F₇. Both infinity (1:0) and
 the kernel point (0:1) map to infinity. This arithmetic example assumes
 valid input coordinates.
 
-A full RegScript SQIsign verifier would also need multiword modular and
-quadratic-extension arithmetic, point and basis decoding, the challenge
-isogeny and the two-dimensional isogeny chain, and the SHAKE256 challenge
-check. LOADCURVE selects parameters for the built-in Schnorr equation.
-Its internal field operations have no register-level interface.
-[Reference verifier at the tested revision](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/verification/ref/lvlx/verify.c)
+The Level I RegScript components use the full SQIsign field to replay
+a doubling and a degree-four isogeny from official known-answer vector zero.
+A separate RegScript program checks the SHAKE256 challenge transcript. The
+direct reference port exceeds the block work budget before completing the
+signature check. The component replays compare raw and tagged 4HALF sizes
+and report the execution charges. [Measurements and replay commands](sqisign/cost.md)
