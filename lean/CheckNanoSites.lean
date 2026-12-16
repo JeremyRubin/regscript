@@ -44,10 +44,16 @@ private def expect (leading xs : Bytes) (ord : List Nat) (pc expected : Nat) : I
   unless scalar==some expected ∧ release==some expected do
     throw (IO.userError s!"site {pc} in {xs}, ordinals {ord}: scalar {scalar}, release {release}, expected {expected}")
 
-private def blocked (xs : Bytes) := match ProgramTokens.range (ProgramTokens.source (directory xs) true xs) true
-    xs.length 0 xs.length ⟨0,0⟩ [] with
-  | .invalid => true
+private def blocked (xs : Bytes) :=
+  let d := directory xs
+  let n := xs.length
+  let record := run (RecordPorts.body n 0 n 0) (RecordPorts.input d true xs)
+  match ReleaseControl.scan d true xs with
+  | .invalid => record.isNone
   | _ => false
+
+private def oversized (leading xs : Bytes) (pc : Nat) : Bool :=
+  physical leading xs [] pc == none && ReleaseSite.siteAt (directory xs) [] pc == some (2^32)
 
 end SiteCheck
 
@@ -69,6 +75,8 @@ def main : IO Unit := do
   SiteCheck.expect leading nested [] (nested.length-3) 16
   let branch := conditional (repeat_ 3 op) (op++here)
   SiteCheck.expect leading branch [] (branch.length-3) 6
+  let huge := repeat_ 255 (repeat_ 255 (repeat_ 255 (repeat_ 255 op)))++here
+  unless SiteCheck.oversized leading huge (huge.length-3) do throw (IO.userError "32-bit site overflow")
   unless SiteCheck.blocked here && SiteCheck.blocked save do
     throw (IO.userError "A definition containing SIGSITE was admitted")
-  IO.println "7 located sites and 2 definition-mode rejections matched release"
+  IO.println "7 located sites, 1 overflow and 2 definition-mode scan rejections matched release"
