@@ -1,4 +1,5 @@
 import RegScript.NanoFreshEvaluation
+import RegScript.NanoFreshOutside
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
 import RegScript.NanoWalkPayload
@@ -51,6 +52,21 @@ theorem fresh_eq (s : PresentedFrame.Shape) (cells extra : Nat) (f : Frame (Mach
       (∀ id j, let slot := (machine.bank id).slots j
         slot.get (st.get g)=slot.get (st.get f)) := by
   exact FreshBank.start_eq _ _ _ _ _ _ _ _ _
+
+theorem fresh_extension (s : PresentedFrame.Shape) (cells extra : Nat) (f g : Frame (Machine s cells extra))
+    (ran : run (fresh s cells extra) f=some g) :
+    (extension s cells extra).get g=(extension s cells extra).get f := by
+  let ext := PresentedWalk.extension s 64 cells (workspace extra)
+  let data := Product.left shared extra
+  let saved := Product.right shared extra
+  let local_ := data.inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count active) : Layout FreshBank.count shared)
+  have separate : before saved data := before_symm _ _ (by
+    intro i; simp [saved,data,Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt])
+  have readOnly : before (extension s cells extra) (ext.inside local_) :=
+    embedding_before ext _ _ (outside_embedding data _ saved separate)
+  have bank := PresentedWalk.extension_store s 64 cells (workspace extra)
+  exact FreshBank.start_keep _ cells _ _ _ _ _ _ (extension s cells extra)
+    (fun i => bank (saved.pin i)) readOnly f g ran
 
 private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
   if h : pc<s.stream then (PresentedScan.authenticated s).pin (PresentedFrame.streamPin s ⟨pc,h⟩ i)
