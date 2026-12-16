@@ -1,15 +1,17 @@
 # Recursive Stwo in Register Script
 
-The declared-deque compiler verifies the original 224,896-byte proof and
-hints in both interpreters. Its 107,333-byte program encodes to **5,866
-bytes under external 4HALF**, against 15,322 bytes for macro GSR. The
-execution reserves 36,451 bytes for banks and cursors. [Release and diagnostic replays, timings and memory](../declared-deque-results.md)
+For the original 224,896-byte proof and hints, the current RegScript
+verifier uses a 107,333-byte program and compresses to **5,866 bytes**
+with 4HALF. The GSR macro program for the same proof compresses to
+15,322 bytes. Both the C and Python RegScript interpreters verify the
+proof using 36,451 bytes for banks and cursors.
+[Current replays, timings, and memory](../declared-deque-results.md)
 
-The earlier result-tape compiler verifies the original 224,896-byte proof
-and hints in both public RegScript interpreters. Its **74,720-byte raw
-program** produces a **6,054-byte external 4HALF stream**, giving serialized
-spends of 300,007 and 231,340 WU, respectively. Native execution timings
-use the authenticated raw program. [Release replay and measurements](routines/release.md)
+The earlier result-tape verifier used a 74,720-byte program. The raw
+spend weighed 300,007 WU. With a 6,054-byte 4HALF stream, the spend
+weighed 231,340 WU. The native execution timings for that version use the
+authenticated, decoded program.
+[Fixed-word routine replay and measurements](routines/release.md)
 
 ## Historical measurements
 

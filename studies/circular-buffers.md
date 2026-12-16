@@ -4,12 +4,13 @@ These measurements use the prototype and fixtures at `b5947f6d`.
 For the current declared-bank format, see the [Stwo replay](stark/deque_replay.py)
 and [Finney replay](finney-ring/deque_replay.py).
 
-The release Stwo verifier saves 598 bytes under 4HALF with fixed circular
-buffers for routine results. The Finney-384 arithmetic verifier adds 616
-bytes under 4HALF when its stack accesses carry explicit history operands.
-The existing instruction bytes already contain enough information to use
-one ring on 22 playground paths. FIPS 205 keeps its 199-byte program,
-original TapLeaf and signatures. [Per-example measurements](circular-buffers.csv)
+This experiment replaces stored routine results with fixed-size circular
+buffers. The Stwo program compresses to 598 fewer bytes in 4HALF. For
+Finney-384, writing the bank index and entry age into stack accesses adds
+616 compressed bytes. On 22 playground paths, the existing instructions
+already provide enough information to use one ring. The FIPS 205 example
+keeps the same 199-byte program, TapLeaf, and signatures.
+[Per-example measurements](circular-buffers.csv)
 
 ## Routine results
 

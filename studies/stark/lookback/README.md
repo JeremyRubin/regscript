@@ -1,17 +1,16 @@
 # LZ4 with a 16 KiB lookback and WIDEREPEAT
 
-This archived experiment uses RegScript at `e93dc658`. Run its
-reproduction commands from the historical checkout. The fixed-word
-release uses an external transport. [Create the pinned checkout](../README.md#historical-measurements) ·
-[Release Stwo replay](../routines/release.md)
+This experiment used LZ4 with a 16 KiB window to decode the Recursive
+Stwo program. Reproduce it with RegScript at `e93dc658`. The current
+draft checks a 4HALF program in the P2MR transport step before running it.
+[Pinned checkout](../README.md#historical-measurements) ·
+[Current Stwo replay](../../declared-deque-results.md)
 
-We chose 16 KiB frames with a wide loop for bounded-memory validation.
-The 16 KiB cache is one quarter the size of the 64 KiB cache, with
-nearly the same measured validation time and a funded spend of
-**354,555 WU**.
-The mined GSR spend weighs 370,387 WU. The whole-leaf LZ4 prototype
-uses 284,293 WU and keeps the 882,309-byte decoded leaf in memory.
-[Stwo comparison](../README.md)
+The 16 KiB cache uses one quarter of the memory of the 64 KiB cache,
+with nearly the same measured validation time. Its signed spend weighs
+**354,555 WU**. On the same proof, the mined GSR spend weighs 370,387 WU.
+The whole-leaf LZ4 prototype weighs 284,293 WU and keeps all 882,309
+decoded program bytes in memory. [Stwo comparison](../README.md)
 
 ## Codec and framing
 

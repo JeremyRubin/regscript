@@ -1,16 +1,17 @@
 # A batched register leaf for the SHA2-128s verifier
 
-A **199-byte program** with batched WOTS+ chains verifies an OpenSSL-generated SLH-DSA-SHA2-128s
-Pure signature on the current input's TapSighash. The program includes
-the instructions, both loop bodies, all operands and a 32-byte commitment
-to the public key and context fields. Its signed, depth-one P2MR input
-has an **8,713-byte witness**, with no annex or external code dictionary.
-The leaf introduces a register interpreter. The alternative that retains
-Script achieves 625 bytes with two new hash operations or 387 bytes with
-a third operation for bit extraction. [Fixed signed register spend](../demo/vectors/studies/register_fips205_spend.json) · [Script comparison](compact-fips205.md)
+This prototype verifies a standard SLH-DSA-SHA2-128s signature on a
+transaction digest with a **199-byte program**. It processes WOTS+
+chains in batches. The program includes both loops, all operands, and a
+32-byte commitment to the public key and context. The input has an
+**8,713-byte witness** at depth one without an annex. The stack Script
+prototype uses a 625-byte program with two new hash instructions, or 387
+bytes with a third instruction for reading bits.
+[Signed prototype spend](../demo/vectors/studies/register_fips205_spend.json) ·
+[Stack Script comparison](compact-fips205.md)
 
-The application BIP specifies a separate 199-byte program that executes a
-scalar chain for each WOTS+ digit. [Application BIP](../slh-dsa-sha2-128s-script.md)
+The current application draft uses a **197-byte program** that runs
+one `CHAIN` per WOTS+ digit. [Current application draft](../slh-dsa-sha2-128s-script.md)
 
 | Serialized witness component | Bytes |
 | --- | ---: |

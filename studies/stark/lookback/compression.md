@@ -1,10 +1,10 @@
 # Framed program compression in the RegScript prototype
 
-The retired `OP_DECOMPRESS` experiment carried a Register Script program
-in independently decodable LZ4 frames. Its TapLeaf committed to the
-encoded bytes. Indexing and expanding frames used the input's VM work
-balance. The rules below document the verifier used in the historical
-benchmarks and proofs.
+The retired `OP_DECOMPRESS` experiment split a RegScript program into
+LZ4 frames that the verifier could decode individually. The output
+committed to the compressed bytes. Finding and decoding a frame cost
+work from the input’s budget. The rules below define the version used
+in the earlier benchmarks and proofs.
 [Stwo replay](README.md) · [Prototype implementation](lookback.patch)
 
 The current compression proposal puts decoding in BIP 360's P2MR

@@ -1,8 +1,9 @@
 # 4HALF Compression on the Recursive Stwo verifier
 
-The main declared-deque RegScript leaf produces **5,866 codec bytes**
-on this proof using 4HALF Compression. Julian Moik calls the format
-4H. P2MR uses the name 4HALF in honor of Hal Finney.
+The current RegScript verifier for this proof compresses to **5,866
+bytes** in 4HALF. The P2MR proposal calls Julian Moik’s 4H format 4HALF
+in honor of Hal Finney. The compressed stream size excludes the one-byte
+P2MR selector.
 [C and Python replay and matched timings](../../declared-deque-results.md)
 
 The earlier fixed-word tape release produces **6,054 codec bytes** on this

@@ -1,14 +1,16 @@
 # Recursive Stwo on the fixed-word routine leaf
 
-The release compiler emits a 74,720-byte routine program for the original
-224,896-byte proof and hints. The raw depth-zero P2MR spend weighs
-**300,007 WU**. The native and Python Register Script verifiers both
-authenticate and execute this program through their public entry points.
-Using the 4h encoder outside the interpreter gives a **6,054-byte
-stream**, a **6,055-byte tagged item**, and **231,340 WU** in the
-serialized external P2MR presentation. The external selector remains
-experimental. [Compiler](compiler.py) · [Replay](release_replay.py) ·
-[4h encoder and published decoder](../ladder/README.md)
+The earlier fixed-word routine leaf (`0xf6`) verifies the original
+224,896-byte Recursive Stwo proof and hints with a 74,720-byte program.
+The raw depth-zero spend weighs **300,007 WU**. The C and Python
+verifiers both check the commitment and run the program. Compressing
+the same program outside the interpreter produces a **6,054-byte 4HALF
+stream**. The proposed selector makes it a 6,055-byte item and the
+transaction weighs **231,340 WU**. The current declared-bank example
+uses a different program.
+[Compiler](compiler.py) · [Replay](release_replay.py) ·
+[4HALF comparison](../ladder/README.md) ·
+[Current example](../../declared-deque-results.md)
 
 | Pinned Stwo verifier | Decoded program | 4h stream | External spend WU | Body dispatches | Peak result tape |
 | --- | ---: | ---: | ---: | ---: | ---: |

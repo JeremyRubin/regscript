@@ -1,8 +1,9 @@
 # Compressing the Stwo routine call schedule
 
-This experiment uses the ScriptNum ISA at commit `e93dc658`. The
-[fixed-word release replay](release.md) compiles the same proof for
-the current routine leaf.
+This experiment uses the ScriptNum instruction set at `e93dc658`.
+A later compiler runs the same proof on the fixed-word routine leaf
+(`0xf6`). [Fixed-word replay](release.md) ·
+[Current declared-bank replay](../../declared-deque-results.md)
 
 The pinned Recursive Stwo verifier fits in a **6,113-byte P2MR program
 item** with 4h and a **7,740-byte item** with the native byte grammar.

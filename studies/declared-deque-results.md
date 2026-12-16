@@ -1,6 +1,13 @@
 # Declared deques on Recursive Stwo and Finney-384
 
-The Recursive Stwo release verifier fits in **5,866 bytes under 4HALF**. It checks the original 224,896-byte proof with a declared 36,379-byte bank arena and 72 bytes for 18 live address cursors. The program runs in the Python and C interpreters through the authenticated `0xda` entry point. [Compiler](stark/deque_compiler.py) · [Proof replay](stark/deque_replay.py) · [Measurements and timing samples](declared-deque-results.json)
+How much code and memory does RegScript need to verify the original
+224,896-byte Recursive Stwo proof and hints? The current program
+compresses to **5,866 bytes** in 4HALF. It reserves 36,379 bytes for bank
+entries and 72 bytes for 18 cursors that track which entries to read.
+The C and Python interpreters both check the program commitment and
+run the proof through leaf version `0xda`.
+[Compiler](stark/deque_compiler.py) · [Proof replay](stark/deque_replay.py) ·
+[Measurements and timing samples](declared-deque-results.json)
 
 ## Recursive Stwo
 

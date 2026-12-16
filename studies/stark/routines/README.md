@@ -1,11 +1,12 @@
 # Reusable RegScript routines for Recursive Stwo
 
-The release fixed-word compiler produces a **6,054-byte 4H stream**. The
-current P2MR draft calls this format 4HALF Compression.
-The original proof runs through both public RegScript entry points at
-private leaf version `f6`. The following measurements use the earlier
-ScriptNum ISA at commit `e93dc658`.
-[Release compiler, replay and timings](release.md) · [4HALF wire specification](../../../p2mr-program-compression.md)
+This page describes the ScriptNum routine experiment at `e93dc658`.
+A later fixed-word routine program uses leaf version `0xf6` and
+compresses to **6,054 bytes** with the same 4HALF format. Both the C and
+Python verifiers replay that later program. The current declared-bank
+leaf runs the same Stwo proof with a different program and layout.
+[Fixed-word routine replay](release.md) ·
+[Current Stwo measurements](../../declared-deque-results.md)
 
 Keeping extension-field products in shared routines and specializing
 operand-distance predictors gives a **7,740-byte program item** under

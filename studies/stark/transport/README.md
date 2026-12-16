@@ -1,9 +1,10 @@
 # A byte grammar for P2MR program compression
 
-This experiment measures the private `02` byte grammar on the historical
-ScriptNum programs. The current fixed-word program has a separate
-external 4h measurement of **6,054 codec bytes** and **231,340 WU**.
-[Release program, replay and measurements](../routines/release.md)
+This experiment measures an encoding that uses selector `02` on the
+earlier ScriptNum programs. The later fixed-word routine program
+compresses to **6,054 bytes** in 4HALF and weighs **231,340 WU** as a
+signed spend. [Fixed-word program and replay](../routines/release.md) ·
+[Current Stwo comparison](../../declared-deque-results.md)
 
 The ScriptNum routine experiment brings the recursive Stwo program
 item to **7,740 bytes**, below the **24,619

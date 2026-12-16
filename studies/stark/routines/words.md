@@ -1,9 +1,11 @@
 # Keeping Stwo arithmetic in 64-bit words
 
-This model and its native controls use the pre-release ScriptNum ISA
-at `e93dc658`. Reproduce them in the historical checkout. The
-fixed-word routine program now runs through both release verifiers.
-[Create the pinned checkout](../README.md#historical-measurements) · [Release measurements](release.md)
+Run this comparison in the checkout for `e93dc658`. It measures the
+ScriptNum interpreter and trials that keep arithmetic values in 64-bit
+words. The later fixed-word routine program runs through both the C
+and Python verifiers.
+[Pinned checkout](../README.md#historical-measurements) ·
+[Fixed-word measurements](release.md)
 
 The ScriptNum ISA computed wrapping 64-bit sums and differences and
 both halves of a 64-bit multiplication. Its arithmetic read and wrote

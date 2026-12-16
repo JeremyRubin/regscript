@@ -1,10 +1,11 @@
 # What the Stwo verifier executes
 
-The fixed-word release compiler emits 99 definitions containing 1,298
-ordinary instructions. The original Stwo proof invokes these routines
-43,210 times, executing 225,324 body instructions. Each of the 4,332
-numerical hints uses one `LOAD32`. The verifier uses `BYTEREV` twice.
-[Release replay and measurements](release.md) · [Word lowering](field_words.py)
+The fixed-word routine compiler for leaf `0xf6` emits 99 routines with
+1,298 instructions between them. To check the original Stwo proof, the
+verifier calls those routines 43,210 times and runs 225,324 instructions
+inside them. It reads each of the 4,332 numeric hints with one `LOAD32`
+and uses `BYTEREV` twice.
+[Fixed-word replay and measurements](release.md) · [Word compiler](field_words.py)
 
 The comparison column uses the earlier scalar ScriptNum compiler at
 `e93dc658`. Its 68 definitions contain 186 instructions. The proof
