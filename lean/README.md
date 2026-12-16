@@ -14,47 +14,57 @@ lake build
 lake env leanchecker --fresh RegScript.Release
 ```
 
-To run a spend yourself, [send a transaction to RegScript Base](#run-regscript-base).
-The table lists the properties checked by the release build.
+To see the spec in action, run the two-instruction example below. It
+reads seven bytes and checks that they spell `bitcoin`. The table lists
+what the release build proves about the current rules.
+[Run RegScript Base](#run-regscript-base)
 
 | Component | Checked property |
 | --- | --- |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
-| Program header and compute pool | For every byte string, the C header and ULEB32 reader model agrees with the canonical declaration parser on acceptance, bank count, contribution and the exact remaining suffix. Every successful ULEB parse has a unique encoding. Repeated debits accept exactly within the available balance. Summed execution in an admitted block is bounded by four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
-| Release C admission | For validated input contributions, the C driver's cutoff after the first excess sum gives the same rejection or remaining CU and available ticks as exact transaction reservation. The accumulator fits uint32 on admitted physical witness sizes. [Reservation model and imported driver](RegScript/Admission.lean) |
-| Declared C verifier | The standalone and pooled entry models agree with the executable ISA on rejection, acceptance and all five receipt fields for every witness. On pooled success, remaining ticks plus spent ticks equal the incoming transaction balance. Pooled failure clears the balance and receipt. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
-| Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
-| Declared banks and routines | Admission bounds the shared arena at 520,000 bytes. The verifier uses the measured BATCH cursor prefix and runs both main and callees with the C frame and rewind rules. The physical SIGSITE rescan gives the specified expanded position at each reachable site. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Callee and main](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
+| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, bank count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Reservation proof](RegScript/Admission.lean) |
+| C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
+| Banks and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
 | 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
-For the declared-bank leaf, `BANK` begins empty and `ARRAY` begins full.
-The directory and initialization proofs relate zero-backed fixed and
-variable-width slots to their initial live values. The indexed-write
-proof relates the selected circular slot to its logical age and
-preserves the count, order and contents of all other slots.
+The bank proof checks that `BANK` starts empty and `ARRAY` starts full.
+It also checks that a write by age changes the right entry and keeps the
+count, order, and other entries intact. The proof applies to both
+fixed-width and variable-width values.
 
-**What the verifier theorem compares.** The source model reads the current
-C declarations using Clang. Its hand-translated operations include byte
-reads and writes, frame changes, opcode dispatch and native counter
-updates. The other side parses the program into instructions and executes
-them against logical registers and banks. The public observations record
-the return flag, pooled balance, work spent, work remaining, dispatches,
-hash calls and SHA compression blocks. Standalone verification reserves
-work for one raw input. Pooled verification receives an admitted transaction
-balance, the decoded program and the original transmitted item length.
-The transaction theorem authenticates the prevout and tries the raw
-commitment before decoding a 4HALF candidate. [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+### What the verifier theorem compares
+
+One side models the C source. Lean reads the C declarations through
+Clang and models how the verifier reads and writes bytes, runs
+instructions, and updates counters. The other side parses the program
+and runs it on the specification’s registers and banks. The two sides
+agree on acceptance, the transaction balance, and five counters. The
+counters record work spent, work remaining, instructions executed, hash
+calls, and SHA compression blocks.
+
+The standalone verifier reserves work for one raw input. The pooled
+verifier receives the transaction’s balance, the decoded program, and
+the program item’s transmitted length. The transaction theorem checks
+the program against the spent output. It tries the raw bytes first and
+decodes 4HALF only if the raw bytes fail to match.
+[Public observations](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
-**Assumptions.** The verifier theorem concerns the declared-leaf branch
-on supported 32- or 64-bit targets, with backed, disjoint ABI objects and
-the resident register backend. The caller supplies any bounded allocation
-the directory needs. The model lets authentication or finalization fail.
-Hash, signature, curve and transaction services have the stated host
-semantics, including any CHAIN accelerator. Compiler lowering, libc,
-crypto providers and external cell storage are outside this source
-theorem. The block bound starts from the transaction's admitted
-contributions. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
+### What the proof assumes
+
+The proof covers the declared leaf on supported 32- and 64-bit targets
+with a resident register workspace. The caller supplies valid, separate
+buffers and any bounded storage the directory requests. The model covers
+authentication and cleanup failures. It assumes that the host supplies
+the specified transaction, hash, signature, and curve services, including
+any `CHAIN` accelerator.
+
+Applying the result to a binary also relies on the compiler, C library,
+and selected crypto provider. External cell storage has its own proof
+boundary. The block-level bound assumes the transaction contributions
+have passed the admission checks. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
 [Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
 
 **4HALF Compression** is the P2MR name for Julian Moik’s 4H format, in
@@ -88,24 +98,22 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
-Pass `--nano` to run the integrated Nano verifier on the same JSON
-request. It authenticates the presented transaction and executes the
-program with Nano services for scanning, registers and banks, control
-and instruction effects, hashing, curve arithmetic, and tick accounting.
-`NanoBase.verify_eq` proves equality of the public observation for every
-transaction, witness, input index and incoming tick balance. The C-source
-theorem adds the resident workspace and host-finalization assumptions.
+Pass `--nano` to use the integrated Nano verifier for the same JSON.
+It checks the commitment, then runs Nano’s implementations of the scan,
+registers, banks, instructions, cryptography, and work accounting.
+`NanoBase.verify_eq` proves the result agrees with Base for every
+transaction, witness, input index, and starting balance. The C theorem
+also assumes a resident workspace and successful cleanup.
 [Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
-Pass `--nano-raw` to run `RawSpend.verify` on the same request. For each
-public input shape, `RawSpend.program` is one program over fixed bits.
-It selects the spent script from the transaction, authenticates the
-presented raw or 4HALF program, scans its routines and main, installs
-the declared banks, executes all instruction families and publishes the
-161 receipt bits. The caller supplies the original witness and tick
-balance. Hashes, scan records, bank contents, signature sites and curve
-results are computed inside the program. Its primitives are literals,
-NAND, sequencing, branching, bounded repetition and rejection.
+Pass `--nano-raw` to run `RawSpend.verify` for the same request. For each
+input shape, `RawSpend.program` expresses the whole verifier as one
+program over bits. Give it the original transaction, witness, and
+starting balance. It checks the raw or compressed program against the
+spent output, scans the code, sets up the banks, and runs the instructions.
+It computes hashes, signature sites, and curve results within the program
+and returns the complete 161-bit receipt. Its basic operations include
+literals, NAND, sequences, branches, bounded loops, and rejection.
 [Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
 [Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
@@ -127,9 +135,10 @@ To time one complete FIPS-205 verification in each mode with a
 one-minute process limit, run
 `python3 -B bench_modes.py --nano-raw --spend fips --single-pass --timeout-seconds 60`.
 
-The scalar evaluator indexes physical pins in a persistent range tree.
-A disjoint copy can share its source frame, and a write replaces only
-its proven destination region. Overlapping copies follow gate order.
+The scalar evaluator keeps its bits in a tree indexed by storage address.
+A copy between separate ranges can share the source frame. A write
+replaces only the addressed bits. When the ranges overlap, the evaluator
+copies the bits in the same order as the gates.
 [Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
 
 The normal `check_spends.py` run compares all seven raw receipt fields
@@ -160,7 +169,14 @@ separate malformed Huffman headers. With a generated Stwo fixture, run
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-Lean authenticates and executes all 52 published one-input examples and three signed 4HALF presentations. It reconstructs the BIP 341 digest and reservation from the physical witness, then compares work remaining, dispatches, hash calls and SHA compression blocks with the reference receipts. The two-output counter transaction covers commitments to both outputs. The signed key-hash and SLH examples also reject the original signatures after a locktime change. [Authenticated execution](RegScript/ReleaseSpend.lean) · [Spend replay](ReplaySpends.lean)
+Lean checks the program commitment and runs all 52 published one-input
+examples and three signed 4HALF presentations. It computes the BIP 341
+digest and the budget for the serialized witness, then compares ticks
+left, instructions executed, hash calls, and SHA compression blocks with
+the expected results. The counter example checks commitments to two
+outputs. In the signed key-hash and SLH-DSA examples, changing the locktime
+makes the original signature fail. [Authenticated execution](RegScript/ReleaseSpend.lean) ·
+[Spend replay](ReplaySpends.lean)
 
 ## Reproduce the previous complete C-source theorem
 
@@ -297,20 +313,20 @@ hash enforces. [Interactive walkthrough](https://jeremyrubin.github.io/regscript
 
 ## Prove a property of your own bytes
 
-1. Define the byte string, optionally as a function of symbolic parameters.
-   State an acceptance equivalence for an exact spending policy, or a one-way
-   implication for a necessary condition.
-2. Use `Proof.leafVC_iff` to replace a claim about execution with verification
-   conditions. Reduce `Wire.scan` on the bytes. For a template, prove the
-   scan result once for every allowed parameter, including values containing
-   reserved opcode bytes.
-3. Reduce the obligations for each instruction. Use `codeVC_append` for a
-   sequence and `repeat_invariant` for a body with a symbolic iteration
-   number. The conditions distinguish rejection, marker success and normal
-   exit with a specific remaining work balance.
-4. For a claim about spending an actual output, use `Host.checkInput` and
-   `Proof.inputVC_iff`. These include P2MR authentication, witness framing,
-   physical witness size and the transaction signature message.
+1. Write the program as bytes. Leave any template parameters as variables.
+   State the claim you want to prove. An exact policy says which witnesses
+   pass. A necessary condition says what must hold whenever a witness passes.
+2. Apply `Proof.leafVC_iff` to replace the execution claim with the checks
+   you need to prove. Evaluate `Wire.scan` on the program. For a template,
+   show the scan result for every allowed parameter, including literal bytes
+   that match reserved opcode values.
+3. Prove the checks for each instruction. Use `codeVC_append` to join
+   sequences and `repeat_invariant` to reason about an arbitrary iteration.
+   Account for rejection, success during the scan, and normal return with
+   the expected work balance.
+4. Use `Host.checkInput` and `Proof.inputVC_iff` to make a claim about
+   spending an output. These checks include the P2MR commitment and
+   control path, witness encoding and size, and the transaction digest.
 
 A seven-byte program that reads and checks each loop ordinal has a short
 proof over arbitrary streams and budgets. The signed key-hash example uses

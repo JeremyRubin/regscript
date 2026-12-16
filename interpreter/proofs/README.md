@@ -2,20 +2,20 @@
 
 ## Current release
 
-CI builds the current `RegScript.Release` target and rechecks it with the
-Lean kernel. For the declared `0xda` leaf, the standalone and pooled C
-source models agree with the executable specification on acceptance, tick
-balance and the full receipt. The C++ 4HALF decoder agrees on rejection and
-output bytes with an independent bit-by-bit decoder. CI also checks the
-generated curve kernels and native/reference executions.
+CI builds `RegScript.Release` and checks its proofs with the Lean kernel.
+For the `0xda` leaf, both C entry point models agree with the executable
+specification on whether a spend passes, the budget it leaves, and each
+work counter. A separate proof checks that the C++ 4HALF decoder model
+and an independent bit reader reject the same inputs and produce the
+same output bytes. CI also checks the generated curve kernels and runs the
+native and reference verifiers on the published examples.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
 [Native checks](../README.md#building-and-testing)
 
-Harnesses that compare symbolic
-operands, stack state, or instruction headers to the flat-leaf oracle set
-the machine's deque context to null. The wrapper comparison covers the
-flat leaf and invalid control paths. Run the flat-storage and
-call-boundary checks from the current repository root.
+The flat-leaf checks compare operands, stack state, and instruction
+headers against the earlier interpreter model. They set the machine’s
+bank context to null. The wrapper check covers the flat leaf and invalid
+Merkle paths. Run these checks from the current repository root.
 
 ```sh
 for family in operand operand_sequence read write segment_group policy_stack execute_header sigsite verify_wrapper
@@ -167,22 +167,22 @@ sh interpreter/proofs/check_sighash_receipt.sh
 | Public C wrapper across all item lengths | Lean derives witness size and authentication arguments from the C entry point. CBMC compares final publication to the compiled Lean receipt rule under contracts for both walk calls and workspace finish. [Funding](../../lean/RegScript/CSourceFunding.lean) · [Admission](../../lean/RegScript/CSourceAdmission.lean) · [Receipt](../../lean/RegScript/CVerifyResult.lean) · [Wrapper check](check_verify_wrapper.sh) |
 | Specific whole-C program families | Empty programs and immediate success markers are checked at every depth from 0 through 128. Further checks cover arbitrary named READ sequences and the ordinal loop. [READ sequences](check_read_walk.sh) · [Marker receipts](check_marker_receipt.sh) · [Ordinal receipt](check_ordinals.sh) |
 
-`Resident.checkWire_program` runs raw scripts that use READ, VERIFY_EQUAL,
-SIGHASH, ADD, SUB, NUMEQUAL, LT, MUL, TOALT, FROMALT, PEEK, TAKE,
-ABS_HEIGHT, ABS_TIME, REL_BLOCKS and REL_TIME512.
-Arbitrary IF and REPEAT nesting is supported within the wire rules. The
-state relation spans the physical witness cursor, spent and remaining work,
-both stacks, registers, free cells and the digest cache. The compiler
-returns a distinct result for unsupported instructions. These proofs
-compose across operations, including MUL writing both results to the
-same destination and TAKE reusing the source cell for its result.
-`Resident.checkInput_of_eligible` guarantees the public transaction
-receipt for every admitted program whose instructions the resident
-evaluator recognizes. `Resident.compileCode_iff_atoms` characterizes this
-condition for every decoded instruction tree by the ordinary handlers in its
-branches and loop bodies. This covers every witness and initial workspace
-in the model, including rejection. The two-byte literal and 32-byte
-SIGHASH templates each have an exact receipt.
+`Resident.checkWire_program` runs raw bytecode for reads, comparisons,
+arithmetic, signature digests, stack movement, and timelocks. It covers
+`READ`, `VERIFY_EQUAL`, `SIGHASH`, `ADD`, `SUB`, `NUMEQUAL`, `LT`,
+`MUL`, `TOALT`, `FROMALT`, `PEEK`, `TAKE`, `ABS_HEIGHT`, `ABS_TIME`,
+`REL_BLOCKS`, and `REL_TIME512`, with `IF` and `REPEAT` nesting within
+the wire limits. The compiler reports unsupported instructions separately.
+
+The proof checks the two stacks, registers, free cells, witness position,
+work counters, and cached digests after each instruction. It covers a
+`MUL` that writes both results to one destination and a `TAKE` that reuses
+the source cell. `Resident.compileCode_iff_atoms` identifies the programs
+this evaluator can run by checking the instructions in each branch and
+loop body. For each admitted program in that set,
+`Resident.checkInput_of_eligible` gives the same receipt for every witness
+and initial workspace in the model. The two-byte literal and 32-byte
+`SIGHASH` examples have proofs of their exact receipts.
 [Public theorem](../../lean/RegScript/ResidentReceipt.lean) · [Opcode coverage](../../lean/RegScript/NativeCoverage.lean) · [Raw program theorem](../../lean/RegScript/NativeProgram.lean) · [Template proofs](../../lean/RegScript/NativeSpends.lean) · [Arithmetic](../../lean/RegScript/NativeArithmetic.lean) · [Stack operations](../../lean/RegScript/NativeStack.lean) · [Timelocks](../../lean/RegScript/NativeTimelock.lean)
 
 The Lean build imports Clang declarations from the production C translation

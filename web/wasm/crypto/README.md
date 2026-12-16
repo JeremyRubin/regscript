@@ -1,19 +1,21 @@
 # Browser cryptographic callbacks
 
-The WebAssembly host delegates public Schnorr verification for registered
-and explicit curves to this module. The historical flat and routine leaves
-also use its SHA-1 and RIPEMD-160 callbacks. SHA-256 for RegScript
-instructions and P2MR transaction hashing runs inside WebAssembly.
+The browser verifier asks this module to check Schnorr signatures for
+registered and explicit curves. The historical flat and routine leaves
+also ask it for SHA-1 and RIPEMD-160. The WebAssembly interpreter runs
+SHA-256 itself for RegScript instructions and P2MR transaction hashing.
 
-The adapter uses the prime-field and point operations in `@noble/curves`
-and the digest functions in `@noble/hashes`. It checks the draft's scalar
-bounds, lifts the public x coordinate to the even point, constructs the
-width-dependent tagged challenge, and checks the resulting nonce point.
-The rebuild reads the registered domains from the same table as the
-Python reference. Explicit descriptors use the draft's Jacobian formulas
-and joint multiplication order, which also define verification for
-composite moduli. The C VM charges the explicit tariff for every such
-load and signature check. [Explicit verifier](explicit.mjs)
+For registered curves, the adapter uses point operations from
+`@noble/curves` and digests from `@noble/hashes`. It checks the scalar
+bounds, finds the point with the given public x-coordinate and even
+y-coordinate, builds the tagged challenge, and checks the nonce point.
+The build reads the registered parameters from the Python reference’s
+table.
+
+Explicit curves use the draft’s Jacobian formulas and multiplication
+order. Those rules also define the result for composite moduli. C charges
+the explicit-curve price for every load and signature check on one of
+these domains. [Explicit verifier](explicit.mjs)
 
 The two MIT-licensed packages are pinned by version
 and integrity hash in the lockfile. Their license is embedded in the

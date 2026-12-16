@@ -1,10 +1,11 @@
 # Reproducing the P2MR signature spends
 
-Run these commands from the root of this repository. The recorded spends
-use Python's standard library and the repository's BIP 340 reference. The
-full test suite also uses RIPEMD-160 through `hashlib`. Python 3.13 and
-3.14 have been tested. Replay runs offline using the public keys, signatures
-and fixed transaction parameters in this checkout. [Transaction fixture](fips205_spend.py)
+To check a signed spend yourself, run one of these commands from the
+repository root. Replay works offline with the keys, signatures, and
+transactions in this checkout. It uses Python’s standard library and
+the bundled BIP 340 reference. The full suite also needs RIPEMD-160 in
+`hashlib`. The replays have been tested with Python 3.13 and 3.14.
+[Example transaction](fips205_spend.py)
 
 ```sh
 python3 demo/register_stream.py --bip
@@ -20,10 +21,10 @@ python3 demo/deque_signatures.py
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
-Use `python3 demo/deque_signatures.py --transport` to reproduce the
-physical sizes. It builds the 4HALF Compression encoder with a C++ compiler
-and checks the selected witness against its actual reservation. The report
-uses `4h` for the five 4HALF witnesses and `raw` for the other fourteen.
+Run `python3 demo/deque_signatures.py --transport` to measure the bytes
+sent in the witness. The script builds the 4HALF encoder with a C++
+compiler and checks that each selected encoding has enough work budget.
+The report marks five witnesses `4h` and the other fourteen `raw`.
 [4HALF wire format](../p2mr-program-compression.md)
 
 Pass one or more fixture names to select examples, such as
@@ -59,13 +60,13 @@ Finney ring study replays the declared-bank layouts.
 python3 -m unittest discover -s demo
 ```
 
-The host entry `verify_register_transaction` takes inputs in transaction
-order and the block's remaining CU. Supply the actual witness items for
-each declared-bank input and the physical witness size for each other
-input. The host authenticates raw or 4HALF program items, reserves CU, and
-executes the participating inputs against one shared tick balance. The
-returned block balance deducts the full reservation. The signed FIPS
-regression spends the same output with both presentations.
+Give `verify_register_transaction` the inputs in transaction order and
+the block’s remaining compute units (CU). For each declared-bank input,
+provide the witness items. For other inputs, provide the serialized
+witness size. The host checks the raw or compressed program commitment,
+reserves CU, and runs the participating inputs with one shared budget.
+The returned block balance charges the full reservation. The signed FIPS
+test spends the same output with both raw and compressed programs.
 [Transaction entry](register_validation.py) · [Mixed-input tests](test_register_validation.py)
 
 The tests check the hex listings in the drafts, all 512 directory

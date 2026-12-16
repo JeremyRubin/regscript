@@ -1,10 +1,10 @@
 # Optional hash-backed cell runner
 
-A host with a small trusted memory budget can keep large register and
-stack values off device. The ordinary C interpreter keeps these values
-in memory. An application that links the optional runner chooses a
-workspace for each worker. The same Script and witness run in either
-workspace and pay the same consensus work charges.
+A host can use the optional C runner to store large register and stack
+values on another device. The verifier keeps each value’s length and
+SHA-256 digest locally and checks any bytes it reads back. Choose a
+workspace for each worker. A script and witness pay the same consensus
+work charges with either workspace.
 [Runner source](hash_cells.c) · [Runner API](hash_cells.h)
 
 ## Using the runner
@@ -42,11 +42,11 @@ digest, and sends the value to the store under that digest. The length
 determines which representation to read. Releasing a stack cell reuses
 its length entry for the free list.
 
-A read fetches into trusted scratch. The verifier checks the returned
-length and recomputes the digest locally before exposing the bytes to an
-instruction. Its `RsVerifier.digest` must supply trusted SHA256 when a
-large value is used. The backing medium may return arbitrary data. The
-host's transport callbacks must obey the C buffer bounds and lifetimes.
+A read copies the returned bytes into a trusted buffer. Check their
+length and recompute the digest before the instruction uses them. The
+`RsVerifier.digest` callback must supply trusted SHA-256 for this check.
+The store can return arbitrary data. Its callbacks must respect the C
+buffer sizes and lifetimes.
 
 The scratch holds the two largest scalar operands (2 × 520 bytes).
 Valid `HASH` and `CHAIN` vectors total at most 1,024 bytes, and `JOIN`

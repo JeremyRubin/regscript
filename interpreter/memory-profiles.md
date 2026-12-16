@@ -1,10 +1,10 @@
 # Alternative memory profiles for Register Script
 
-A verifier can keep values on an untrusted device if it can recover the
-exact bytes last assigned to each live slot. The optional C hash-cell
-runner implements this with inline values and a flat table of SHA256
-digests. Two proposed alternatives trade local memory for proof traffic
-or a session secret.
+A verifier can store values elsewhere if it can check that the bytes it
+reads belong to the current slot. The optional C runner keeps short values
+locally and stores a SHA-256 digest for each large value. Two alternatives
+use a Merkle proof or an authentication tag on each read. The table shows
+how much local state each needs and what the store has to send back.
 [Hash-backed cell runner](hash-cells.md)
 
 | Profile | Trusted state for the 1,015 slot payloads | What an external read returns |
@@ -47,15 +47,13 @@ running digest is the left or right child. Release the bytes to the VM
 only after the computed root equals the device's current root. The ordered
 path binds the value to its physical slot. [Merkle hash domain separation](https://datatracker.ietf.org/doc/html/rfc9162#section-2.1.1)
 
-An overwrite needs the **old leaf digest** and its current path, even when
-the instruction never reads the old value. Fold that path twice, once with
-the old digest to verify the current root, and once with the new leaf to
-compute its replacement. Keep the replacement root only after the old
-root verifies and the store accepts the write. An uncached overwrite thus
-receives 352 B of hashes and can stream the siblings through two running
-digests. Popping a stack slot may leave its leaf untouched. Local liveness
-makes that slot inaccessible until a subsequent push overwrites it using
-the same authenticated update. This profile needs no secret or entropy.
+To overwrite a slot, ask the store for its old leaf digest and the ten
+sibling hashes. Check those hashes against the current root, then use
+the same siblings to compute the root with the new leaf. Save the new
+root only after the old root matches and the store accepts the write.
+An uncached overwrite receives 352 bytes of hashes and needs just two
+running digests. A pop can leave the leaf in place because the local
+stack marks the slot unavailable until the next authenticated write.
 
 ## Signed-session cells
 

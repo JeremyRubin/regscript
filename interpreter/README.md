@@ -1,10 +1,11 @@
 # Register Script in C11
 
-The interpreter validates P2MR Register Script spends at depths 0 through 128. It
-implements the encoded success scan, all assigned instructions, stream and
-declared-bank and routine rules, curve selection, and the pooled compute meter. The core
-builds with the C standard library. Bitcoin transaction data and cryptographic
-primitives enter through a per-input `RsVerifier`.
+The C interpreter checks a P2MR spend, scans the program, and runs it
+within the available work budget. It handles control paths from depth 0
+through 128 and implements the assigned instructions, banks, routines,
+and curve selection. The core builds with the C standard library. The host
+provides transaction data and cryptography through an `RsVerifier` for
+each input.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
 
 ## Building and testing
@@ -52,19 +53,21 @@ A host that keeps cell payloads off device can link the optional
 
 ## Embedding the VM
 
-Create one workspace per worker and reuse it across inputs. For example,
-`rs_workspace_create_memory(1000)` reserves the full in-memory stack. Check
-the returned pointer for allocation failure, and call
-`rs_workspace_destroy(workspace)` when retiring the worker. The VM
-initializes its own state on each call, including after a previous failure.
-Supply the complete parsed witness in wire order. For this leaf the elements
-are the stream (including an empty one), program, control block and optional
-annex. The host parses canonical transaction serialization and selects the
-leaf version. The VM checks the witness shape, physical size, control
-header, path length and annex marker before calling the authenticator.
-The provisional declared-bank control header is `db`. Historical flat
-and result-tape fixtures use `e9` and `f7` respectively. With a one-byte control block, the authenticator checks the TapLeaf hash directly
-against the output's root. [Depth-zero P2MR rule](https://github.com/bitcoin/bips/pull/2388)
+Create one workspace per worker and reuse it across inputs.
+`rs_workspace_create_memory(1000)` reserves the full in-memory stack.
+Check the result for allocation failure and call
+`rs_workspace_destroy(workspace)` when the worker stops. The VM
+initializes its state on every call, including after a failed spend.
+
+The host parses the transaction’s canonical encoding and selects the
+leaf version. Pass the parsed witness in wire order, including an empty
+stream if present, then the program, control block, and optional annex.
+The VM checks the witness structure and size, control header, path length,
+and annex marker before asking the host to verify the commitment. The
+current control header is provisionally `db`. Historical flat and
+result-tape examples use `e9` and `f7`. A one-byte control block means
+the TapLeaf hash must match the output root directly.
+[Depth-zero P2MR rule](https://github.com/bitcoin/bips/pull/2388)
 
 For example, a host using the bundled crypto providers can initialize its
 per-input verifier as follows. The `app_` functions and `input` object
@@ -88,24 +91,23 @@ bool valid = rs_verify(workspace, &verifier, witness, item_count, &counters);
 RsWorkspaceError storage_error = rs_workspace_error(workspace);
 ```
 
-`rs_verify` executes a raw single-input transaction with its declared or
-default allowance. To validate a block, initialize a CU balance to
-`RS_BLOCK_COMPUTE_LIMIT` (4,000,000). For each transaction, authenticate
-and decode its participating leaves, then call `rs_reserve_transaction`
-once with one entry per input. Each entry contains its physically
-serialized witness size and the decoded program for a `0xda` input.
-Supply a null program for the other inputs. They contribute the default
-when the transaction contains a participating input. A failed reservation
-leaves both output balances unchanged.
+`rs_verify` runs a raw single-input transaction with its declared or
+default budget. Use the pooled API to validate a block.
 
-The reservation is deducted from the block in CU. The returned
-transaction balance is in ticks (four per CU). Pass that balance by
-address to `rs_verify_pooled` for each participating input in turn.
-The program span supplied to the callback
-contains the authenticated decoded bytes. If the raw item misses its
-commitment, the host can decode selector `0x04` with 4HALF Compression
-and authenticate the result. Pass the transmitted item's payload length
-separately, excluding its CompactSize prefix.
+1. Start the block with `RS_BLOCK_COMPUTE_LIMIT` (4,000,000 CU).
+2. For each transaction, check the program commitments. Try the bytes
+   from the witness first. If the raw commitment check fails, the host
+   can decode a tagged `0x04` item with 4HALF and check the decoded bytes.
+3. Call `rs_reserve_transaction` once with the serialized witness size
+   of each input. Supply the decoded program for each `0xda` input and a
+   null program for the others. The other inputs contribute the default
+   if the transaction contains any `0xda` input. If reservation fails,
+   both output balances retain their original values.
+4. A successful reservation deducts CU from the block and returns a
+   transaction balance in ticks, at four ticks per CU. Pass that balance
+   by address to `rs_verify_pooled` for each participating input. The
+   callback sees the authenticated decoded program. Pass the transmitted
+   item’s payload length separately, excluding its CompactSize prefix.
 [4HALF wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/four_h.h)
 
 A failed input zeros the transaction balance and invalidates the
@@ -126,14 +128,14 @@ The two transaction callbacks have distinct responsibilities.
   when the site changes. The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
 
-Set the remaining callbacks to the cryptographic operations available to
-the host. A missing callback fails an instruction that needs it. A missing
-`chain` callback selects the digest-based implementation. A mathematically
-invalid Schnorr signature is a successful callback with `*valid = false`;
-the program can inspect that boolean. A callback failure aborts execution
-even if the next instruction would negate its result. The API returns a
-boolean authorization result. A host that distinguishes a backend outage
-from an invalid spend must preserve its operational error separately.
+Set the remaining callbacks to the host’s cryptographic operations. An
+instruction fails if it needs a callback the host omitted. An omitted
+`chain` callback selects the digest-based fallback. When Schnorr
+verification runs successfully and finds an invalid signature, the
+callback returns success with `*valid = false`. The program can inspect
+that value. An unsuccessful callback ends execution immediately. The
+API reports whether the spend passed. If the host needs to distinguish
+an outage from a rejected spend, it records its operational error separately.
 
 The optional hash backend processes segments directly and snapshots a
 SHA256 context after the common chain prefix. The curve backend uses
