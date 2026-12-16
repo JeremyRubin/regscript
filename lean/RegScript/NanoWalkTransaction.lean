@@ -157,12 +157,28 @@ theorem change_source (w : Layout width m) (f : Frame m) :
   SiteCache.select_source _ _ _ _ f (slices_before _ _ _ _ _ _ _ (by omega)) (slices_before _ _ _ _ _ _ _ (by omega))
     (before_symm _ _ (site_mask w)) (fun i => before_symm _ _ (site_retained w i).1) (slot_mask w) _ rfl
 
-private def explicit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (tag : Nat) :=
-  let a := valueRow w
-  WalkValue.source p.store a short p.fee tag (.word (rowSize a.pin) 4 fun size =>
-    let raw := fun i : Fin 32 =>
-      if i.val/8<size then WalkFields.payload (SignatureStream.all Width) (size-1-i.val/8) (i.val%8) else .literal false
-    .action (.seq (a.load (nextSite w) raw (List.finRange 32)) (change w)))
+def siteWord (size : Nat) (i : Fin 32) : Source Width :=
+  if i.val/8<size then WalkFields.payload (SignatureStream.all Width) (size-1-i.val/8) (i.val%8) else .literal false
+
+def explicitValue (w : Layout width m) : Plan m :=
+  .word (rowSize (valueRow w).pin) 4 fun size =>
+    .action (.seq ((valueRow w).load (nextSite w) (siteWord size) (List.finRange 32)) (change w))
+
+def explicit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (tag : Nat) :=
+  WalkValue.source p.store (valueRow w) short p.fee tag (explicitValue w)
+
+theorem row_next (w : Layout width m) : before (valueRow w) (nextSite w) :=
+  slices_before _ _ _ _ _ _ _ (by omega)
+theorem site_next (w : Layout width m) : before (site w) (nextSite w) :=
+  slices_before _ _ _ _ _ _ _ (by omega)
+theorem mask_next (w : Layout width m) : before (mask w) (nextSite w) :=
+  slices_before _ _ _ _ _ _ _ (by omega)
+theorem slot_next (w : Layout width m) (i : Fin 7) : before (slot w i) (nextSite w) :=
+  slices_before _ _ _ _ _ _ _ (by have := i.isLt;omega)
+theorem off_next (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (nextSite w).localPin j=none := by
+  simp [nextSite,slice,state,Layout.inside,h]
+theorem off_site (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (site w).localPin j=none := by
+  simp [site,slice,state,Layout.inside,h]
 
 private def save (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) : Plan m :=
   let row := WalkFields.row 4 fun b j => if h : 8*(3-b)+j<32 then .pin ⟨8*(3-b)+j,h⟩ else .literal false
@@ -195,5 +211,13 @@ def plan {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : L
     | 0x1b => sigSite p w short mainSize here pc len
     | _ => next h pc len
   else next h pc len
+
+/-- A SIGHASH family tag routes independently of the policy extension. -/
+theorem signature_route {s : Shape} {ann : Option Nat} (p : WalkPayload.Ports n m bs cs) (w : Layout width m)
+    (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m)
+    (short : 8≤bs) (size : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m)
+    (fallback : UInt8 → Nat → Nat → Plan m) (h : UInt8) (pc len : Nat) (family : h.toNat/16=13) :
+    plan p w raw leaf a short size here fallback h pc len=signature p s ann raw leaf a w short pc len (h.toNat%16) := by
+  rw [plan,if_pos family]
 
 end RegScript.NanoBase.WalkTransaction
