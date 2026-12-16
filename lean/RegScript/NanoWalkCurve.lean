@@ -43,10 +43,9 @@ def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short :
         (.literal verdict true) (.literal verdict false)) : Plan m).seq
           ((.branch verdict (.action (boolean pk true)) (.action (boolean pk false)) : Plan m).seq (WalkValue.write st pk (by omega) dst)))
 
-def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
-  let read := fun i off next => Plan.word (code (pc+off)) 255 fun sel => WalkValue.source st (argument t i) short fee sel next
-  read 0 2 (read 1 3 (read 2 4 (.word (mode t).pin 67 fun id =>
+def selected (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+    (fee : Nat → Body m) (dst : Nat) : Plan m :=
+  .word (mode t).pin 67 fun id =>
     if h : id<2 then
       if id=0 then verify st t short fee dst (.named 0) [] 32 199 (by decide)
       else verify st t short fee dst (.named 1) [] 66 2999 (by decide)
@@ -54,7 +53,12 @@ def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (shor
       let w := id-1
       let cost := (VM.schnorrParams (.explicit w [])).2
       verify st t short fee dst (.explicit w) (fieldPins t w cap) w cost cap
-    else WalkValue.fail)))
+    else WalkValue.fail
+
+def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
+  let read := fun i off next => Plan.word (code (pc+off)) 255 fun sel => WalkValue.source st (argument t i) short fee sel next
+  read 0 2 (read 1 3 (read 2 4 (selected st t short fee dst)))
 
 /-- LOADCURVE changes the persistent domain. CHECKSCHNORR reads three
 live operands, charges the selected domain's tariff, and writes its
