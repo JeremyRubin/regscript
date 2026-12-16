@@ -35,7 +35,6 @@ private theorem sameSize_eq (x : Row) (n : Nat) (a : BVExpr.Assignment) (small :
   simp only [BVExpr.eval_extract,BVExpr.eval_bin,BVBinOp.eval_xor,BVExpr.eval_const,eqv,←BitVec.toNat_inj,
     BitVec.toNat_ofNat,Nat.mod_eq_of_lt small]
 
-private def accepts (condition : Bit) (x : Row) : Row := .append (.extract 1 4170 x) condition rfl
 
 private def canonical (xs : List ByteExpr) (x : Row) : Bit :=
   band (sameSize x xs.length) (equal xs (live x xs.length))
@@ -70,15 +69,15 @@ private theorem packWord_eq (f : Format) (w : Word) (a : BVExpr.Assignment) :
 def build (op : Op) (x : Row) (n : Nat) : Row :=
   let xs := live x n
   match op with
-  | .compact => if n=8 then accepts (.const 1) (compact (input x)) else .const 0
-  | .pack f => if n=8 then accepts (.const 1) (packWord f (input x)) else .const 0
+  | .compact => if n=8 then withPresence (.const 1) (compact (input x)) else .const 0
+  | .pack f => if n=8 then withPresence (.const 1) (packWord f (input x)) else .const 0
   | .unpack .signed =>
     if n≤9 then
       let d := decodeSigned xs
-      accepts (band d.accept (canonical xs (signed d.value))) (ValueALU.word d.value)
+      withPresence (band d.accept (canonical xs (signed d.value))) (ValueALU.word d.value)
     else .const 0
   | .unpack f =>
-    if n≤8 then accepts (.const 1) (ValueALU.word (input (fixed (match f with | .little => xs.reverse | _ => xs)))) else .const 0
+    if n≤8 then withPresence (.const 1) (ValueALU.word (input (fixed (match f with | .little => xs.reverse | _ => xs)))) else .const 0
 
 def observe (x : BitVec Width) : Option Bytes := if x.getLsbD 0 then some (read x) else none
 
@@ -86,30 +85,9 @@ private theorem observeZero (a : BVExpr.Assignment) : observe ((BVExpr.const (0:
   simp [observe]
 
 private theorem observeAccepts (b : Bit) (x : Row) (a : BVExpr.Assignment) :
-    observe ((accepts b x).eval a)=if flag a b then some (read (x.eval a)) else none := by
-  let v := (accepts b x).eval a
-  have bits (j : Nat) (lo : 0<j) (hi : j<4171) : v.getLsbD j=(x.eval a).getLsbD j := by
-    change ((x.eval a).extractLsb' 1 4170 ++ b.eval a).getLsbD j=_
-    rw [BitVec.getLsbD_append (x:=(x.eval a).extractLsb' 1 4170) (y:=b.eval a),if_neg (by omega),BitVec.getLsbD_extractLsb',show 1+(j-1)=j by omega]
-    simp [show j-1<4170 by omega]
-  have payload (j k : Nat) (pos : 0<j) : v.extractLsb' j k=(x.eval a).extractLsb' j k := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    simp only [BitVec.getLsbD_extractLsb',hi,decide_true,Bool.true_and]
-    by_cases room : j+i<4171
-    · exact bits _ (by omega) room
-    · simp [BitVec.getLsbD_of_ge _ _ (show Width≤j+i by change 4171≤_;omega)]
-  have low : v.getLsbD 0=flag a b := by
-    change ((x.eval a).extractLsb' 1 4170 ++ b.eval a).getLsbD 0=_
-    rw [BitVec.getLsbD_append (x:=(x.eval a).extractLsb' 1 4170) (y:=b.eval a),if_pos (by decide)];rfl
-  have same : ValueProgram.read v=ValueProgram.read (x.eval a) := by
-    apply List.ext_getElem
-    · simp only [ValueProgram.read,List.length_ofFn,payload 1 10 (by decide)]
-    · intro i _ _
-      simp only [ValueProgram.read,List.getElem_ofFn]
-      exact congrArg UInt8.ofBitVec (payload _ 8 (by omega))
-  change (if v.getLsbD 0 then some (ValueProgram.read v) else none)=_
-  rw [low,same]
+    observe ((withPresence b x).eval a)=if flag a b then some (read (x.eval a)) else none := by
+  unfold observe
+  rw [presence_eq,read_withPresence]
 
 private theorem packedLive (x : Row) (a : BVExpr.Assignment) (fit : (read (x.eval a)).length≤8) :
     UInt64.ofBitVec ((input x).eval a)=(VM.unsigned (read (x.eval a))).toUInt64 := by
