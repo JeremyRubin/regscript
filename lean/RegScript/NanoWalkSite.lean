@@ -10,7 +10,7 @@ private def atom (prev : Range m) (out : Layout 32 m) (pc len width depth factor
     (add out factor).seq (prev (pc+width) (len-width) depth factor target)
 
 private def loop (p : Pins n m) (prev : Range m) (pc len size depth factor : Nat) (target : Option Nat) : Plan m :=
-  if size=0 then reject else if h : depth<RoutineDepth.repeatLimit then
+  if h : depth<RoutineDepth.repeatLimit then
     let begin_ := pc+3
     let end_ := begin_+size
     let rest := len-3-size

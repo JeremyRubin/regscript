@@ -75,8 +75,10 @@ def main : IO Unit := do
   SiteCheck.expect leading nested [] (nested.length-3) 16
   let branch := conditional (repeat_ 3 op) (op++here)
   SiteCheck.expect leading branch [] (branch.length-3) 6
+  let skipped := conditional (repeat_ 255 []) save
+  SiteCheck.expect leading skipped [] (skipped.length-save.length) 1
   let huge := repeat_ 255 (repeat_ 255 (repeat_ 255 (repeat_ 255 op)))++here
   unless SiteCheck.oversized leading huge (huge.length-3) do throw (IO.userError "32-bit site overflow")
   unless SiteCheck.blocked here && SiteCheck.blocked save do
     throw (IO.userError "A definition containing SIGSITE was admitted")
-  IO.println "7 located sites, 1 overflow and 2 definition-mode scan rejections matched release"
+  IO.println "8 located sites, 1 overflow and 2 definition-mode scan rejections matched release"

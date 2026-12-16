@@ -1,4 +1,4 @@
-"""Replay authenticated word-encoding and explicit-curve spends in each VM.
+"""Replay authenticated word, signature-site and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
 --nano-raw to include the closed scalar program on original spend inputs.
@@ -14,7 +14,7 @@ from inline_repeat import compact_size
 from register_deque import deque_program
 from register_fips205 import LITERAL, emit
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import DEQUE_LEAF_VERSION, Op, policy_op
+from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, policy_arg, policy_if, policy_op
 from sample_common import signed_sample
 
 
@@ -28,6 +28,13 @@ def cases():
              + policy_op(PolicyOp.PACKCOMPACT, 3, 2)
              + emit(Op.VERIFY_EQUAL, 3, LITERAL, len(expected), *expected))
     yield "compact-size-64", codec, word(value), word(value + 1)
+
+    # An empty argument selects the SAVE arm. A true argument reaches
+    # the empty REPEAT, which fails only when executed.
+    skipped = emit(Op.REPEAT, 0, 255, 0)
+    save = policy_op(PolicyOp.SIGSITE, 0, SIGSITE_SAVE, 0)
+    site = policy_arg(0) + policy_if(0, skipped, save)
+    yield "site-after-empty-repeat", site, b"\x00", b"\x01\x01"
 
     # On this one-byte explicit domain, the witness (r=0,s=1) verifies
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
