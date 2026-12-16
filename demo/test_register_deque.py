@@ -42,6 +42,31 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "full"):
             run(deque_program([(1, 3)], static_repeat(4, push)), b"abcd")
 
+    def test_indexed_write_preserves_count_and_neighbors_after_wrap(self):
+        push = emit(Op.READ, 0, 1) + bank_op(BankOp.WRITE, 0, 0)
+        prefix = static_repeat(4, push) + policy_const(2, word(1)) + policy_const(0, b"x")
+        body = (prefix + bank_op(BankOp.BWRITE, 0, 0, 0xc2)
+                + bank_op(BankOp.COUNT, 0, 1) + verify(1, word(3))
+                + bank_op(BankOp.POPFRONT, 0, 1) + verify(1, b"b")
+                + bank_op(BankOp.POPFRONT, 0, 1) + verify(1, b"x")
+                + bank_op(BankOp.POP, 0, 1) + verify(1, b"d"))
+        run(deque_program([(1, 3)], body), b"abcd")
+        with self.assertRaisesRegex(ScriptFailure, "age"):
+            run(deque_program([(1, 3)], prefix + bank_op(BankOp.BWRITE, 0, 0, 3)), b"abcd")
+        with self.assertRaisesRegex(ScriptFailure, "width"):
+            run(deque_program([(1, 3)], prefix + bank_op(BankOp.BWRITE, 0, 2, 0)), b"abcd")
+
+    def test_indexed_write_uses_variable_slot_length(self):
+        bank = 17
+        body = (policy_const(0, b"abc") + bank_op(BankOp.PUSH, bank, 0)
+                + bank_op(BankOp.BWRITE, bank, 1, literal_age=0)
+                + bank_op(BankOp.READ, bank, 2, 0) + verify(2, b"")
+                + bank_op(BankOp.BWRITE, bank, 0, 0) + bank_op(BankOp.READ, bank, 1, 0)
+                + verify(1, b"abc"))
+        run(deque_program([(523, 1)] * (bank + 1), body))
+        with self.assertRaisesRegex(ScriptFailure, "age"):
+            run(deque_program([(523, 1)], bank_op(BankOp.BWRITE, 0, 0, 0)))
+
     def test_variable_width_slots_and_wide_bank_id(self):
         declarations = [(1, 1)] * 63 + [(MAX_ITEM + 4, 2)]
         push_arg = policy_op(P.ARG, 0) + bank_op(BankOp.PUSH, 63, 0)

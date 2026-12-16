@@ -17,7 +17,7 @@ private theorem policyHeader (h : UInt8) (f : h.toNat/16=11) (dst : h.toNat%16=0
 private theorem bank (dst kind : Nat) (input : Bytes) (a : Atom) (suffix : Bytes)
     (hit : bankFrame dst kind input=some (.special a suffix)) : ∃ id age,a=.bank dst kind id age := by
   let parse (id : Nat) (bs : Bytes) : Option ReleaseControl.Frame := do
-    if kind/16=4 || kind=160 then
+    if kind/16=4 || (kind=160 || kind = 166) then
       let age::bs := bs | none
       if age=255 then
         let (n,rest) ← ReleaseBatch.u32 bs
@@ -26,7 +26,7 @@ private theorem bank (dst kind : Nat) (input : Bytes) (a : Atom) (suffix : Bytes
     return .special (.bank dst kind id none) bs
   have output (id : Nat) (bs : Bytes) (ok : parse id bs=some (.special a suffix)) :
       ∃ id age,a=.bank dst kind id age := by
-    by_cases age : kind/16=4 || kind=160
+    by_cases age : kind/16=4 || (kind=160 || kind = 166)
     · cases bs with
       | nil => simp [parse,age] at ok
       | cons x xs =>
@@ -168,7 +168,7 @@ theorem batchPrefix (d : Directory) (bs : Bytes) (pc len depth w : Nat) (b : Rel
 theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w dst kind id : Nat) (age : Option (UInt8 × Nat))
     (hit : source d mode bs pc len depth=.atom w (.bank dst kind id age)) :
     ∃ h k wire rest,(bs.drop pc).take len=h::k::wire ∧ h.toNat/16=11 ∧ dst=h.toNat%16 ∧
-      kind=k.toNat ∧ 64≤kind ∧ kind≤165 ∧ bankFrame dst kind wire=some (.special (.bank dst kind id age) rest) ∧
+      kind=k.toNat ∧ 64≤kind ∧ kind≤166 ∧ bankFrame dst kind wire=some (.special (.bank dst kind id age) rest) ∧
       w=2+wire.length-rest.length := by
   obtain ⟨h,tail,rest,part,raw,wid,fam,dest,k,head,code⟩ :=
     specialPrefix d mode bs pc len depth w (.bank dst kind id age) (by intro _ _ eq;cases eq) hit
@@ -198,18 +198,18 @@ theorem ordinary (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w
 
 theorem policy (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
     (ifs : Nat) (f : Frame m) (h k : UInt8) (header : octet f (p.bytes pc)=h) (kind : octet f (p.bytes (pc+1))=k)
-    (family : h.toNat/16=11) (code : k.toNat<62 ∨ 165<k.toNat) :
+    (family : h.toNat/16=11) (code : k.toNat<62 ∨ 166<k.toNat) :
     eval (atom p a defs call pc w refs ifs) f=eval (a.policy h k pc w) f := by
   rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat header) (by have := h.toNat_lt;omega),if_pos family,
       TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat kind) (by have := k.toNat_lt;omega)]
-  simp [show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬(64≤k.toNat ∧ k.toNat≤165) by omega]
+  simp [show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬(64≤k.toNat ∧ k.toNat≤166) by omega]
 
 private def selected (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (p : Pins n m) (h k : UInt8) : Plan m :=
   if k.toNat=62 then if defs then reject else a.batch pc w (fun id ord => call (.index ord::refs) ifs id)
   else if k.toNat=63 then if defs then reject else
     .uleb (fun j => p.bytes (pc+2+j)) (w-2) 254 fun id used => if used+2=w then call refs ifs id else reject
-  else if 64≤k.toNat ∧ k.toNat≤165 then a.bank h k pc w else a.policy h k pc w
+  else if 64≤k.toNat ∧ k.toNat≤166 then a.bank h k pc w else a.policy h k pc w
 
 private theorem selected_eq (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m) (h k : UInt8) (fam : h.toNat/16=11)
@@ -221,7 +221,7 @@ private theorem selected_eq (p : Pins n m) (a : Arms m) (defs : Bool) (call : Ca
 
 theorem named (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat)
     (refs : List (Ordinal m)) (ifs : Nat) (f : Frame m) (h k : UInt8) (fam : h.toNat/16=11)
-    (bound : 64≤k.toNat ∧ k.toNat≤165) (physical : octet f (p.bytes pc)=h ∧ octet f (p.bytes (pc+1))=k) :
+    (bound : 64≤k.toNat ∧ k.toNat≤166) (physical : octet f (p.bytes pc)=h ∧ octet f (p.bytes (pc+1))=k) :
     eval (atom p a defs call pc w refs ifs) f=eval (a.bank h k pc w) f := by
   rw [selected_eq _ _ _ _ _ _ _ _ _ _ _ fam physical]
   simp [selected,show k.toNat≠62 by omega,show k.toNat≠63 by omega,bound]

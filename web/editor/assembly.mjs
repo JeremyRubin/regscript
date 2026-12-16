@@ -4,7 +4,7 @@ export {AssemblyError};
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
 const REGISTER_LEAF = 0xda;
-const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT"];
+const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE"];
 const BASE = new Map();
 const POLICY = new Map();
 const NAMES = new Map();
@@ -55,6 +55,7 @@ const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
 export function operandGrammar(name) {
+    if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
     if (BANK_OPS.includes(name)) return ["register", "bank"];
@@ -519,7 +520,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
                 decodeBatch(reader, lines, indent);
                 continue;
             }
-            if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa5)) {
+            if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa6)) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine) + ";");
                 continue;
             }
@@ -648,6 +649,13 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
         out.push(0xb0, 0x3f, ...uleb(id));
         return;
     }
+    if (name === "BWRITE") {
+        const id = directoryId(tokens.take("bank"), "b", 63);
+        const age = encodeAge(tokens.take("age"), looping);
+        const src = register(tokens.take("source register"), false);
+        out.push(0xb0 + src, 0xa6, id, ...age);
+        return;
+    }
     const op = BANK_OPS.indexOf(name);
     const first = tokens.take("operand");
     const second = tokens.take("operand");
@@ -674,6 +682,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
     const op = extended ? kind - 0xa0 : (kind - 0x40) >> 4;
     const id = extended ? reader.byte() : kind & 15;
     if (id >= 64) reader.fail("Bank ID exceeds 63.");
+    if (op === 6) return `BWRITE b${id} ${decodeAge(reader, looping)} r${dst}`;
     const bank = extended && id < 16 ? `long:b${id}` : `b${id}`;
     const args = op === 1 || op === 2 ? `${bank} r${dst}` : `r${dst} ${bank}`;
     return BANK_OPS[op] + " " + args + (op === 0 ? " " + decodeAge(reader, looping) : "");

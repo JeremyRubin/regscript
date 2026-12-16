@@ -8,13 +8,13 @@ open ReleaseControl ProgramTokens
 /-- The age selector and optional ULEB distance consume exactly the
 prefix before the next opcode. Extended banks consume one explicit ID. -/
 def AgeFields (kind : Nat) (age : Option (UInt8 × Nat)) (wire rest : Bytes) : Prop :=
-  if kind/16=4 ∨ kind=160 then
+  if kind/16=4 ∨ kind=160 ∨ kind=166 then
     ∃ b payload,wire=b::payload ∧ ∃ n,age=some (b,n) ∧
       if b=255 then ReleaseBatch.u32 payload=some (n,rest) else n=0 ∧ payload=rest
   else age=none ∧ wire=rest
 
 private def parseAge (dst kind id : Nat) (wire : Bytes) : Option ReleaseControl.Frame := do
-  if kind/16=4 || kind=160 then
+  if kind/16=4 || (kind=160 || kind = 166) then
     let age::bs := wire | none
     if age=255 then
       let (n,rest) ← ReleaseBatch.u32 bs
@@ -25,8 +25,8 @@ private def parseAge (dst kind id : Nat) (wire : Bytes) : Option ReleaseControl.
 private theorem ageFields (dst kind selected id : Nat) (wire rest : Bytes) (age : Option (UInt8 × Nat))
     (read : parseAge dst kind selected wire=some (.special (.bank dst kind id age) rest)) :
     id=selected ∧ AgeFields kind age wire rest := by
-  by_cases aged : kind/16=4 ∨ kind=160
-  · have yes : (decide (kind/16=4) || decide (kind=160))=true := by simpa using aged
+  by_cases aged : kind/16=4 ∨ kind=160 ∨ kind=166
+  · have yes : (decide (kind/16=4) || (decide (kind=160) || decide (kind=166)))=true := by simpa using aged
     cases wire with
     | nil => simp [parseAge,yes] at read
     | cons b bs =>
@@ -45,7 +45,7 @@ private theorem ageFields (dst kind selected id : Nat) (wire rest : Bytes) (age 
         refine ⟨rfl,?_⟩
         rw [AgeFields,if_pos aged]
         exact ⟨b,bs,rfl,0,rfl,by simp [far]⟩
-  · have no : (decide (kind/16=4) || decide (kind=160))=false := by simpa using aged
+  · have no : (decide (kind/16=4) || (decide (kind=160) || decide (kind=166)))=false := by simpa using aged
     simp [parseAge,no] at read
     obtain ⟨⟨rfl,rfl⟩,rfl⟩ := read
     simp [AgeFields,aged]
@@ -86,17 +86,17 @@ abbrev family (kind : Nat) := if kind<160 then (kind-64)/16 else kind-160
 third physical byte, including a rejected out-of-range label. -/
 theorem select (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
     (h k : UInt8) (pc width id : Nat) (f : Frame m) (dest : h.toNat%16<15)
-    (kind : 64≤k.toNat ∧ k.toNat≤165)
+    (kind : 64≤k.toNat ∧ k.toNat≤166)
     (operand : if k.toNat<160 then id=k.toNat%16 else 3≤width ∧ (octet f (bytes (pc+2))).toNat=id) :
     eval (plan state bytes fee h k pc width) f=eval (use state bytes fee
       (state.inside ((StoreFrame.store bs cs).register ⟨h.toNat%16,dest⟩)) (family k.toNat) pc width (k.toNat<160) id) f := by
   by_cases short : k.toNat<160
   · rw [if_pos short] at operand
     subst id
-    simp [plan,dest,family,short,show ¬ k.toNat<64 by omega,show ¬165<k.toNat by omega]
+    simp [plan,dest,family,short,show ¬ k.toNat<64 by omega,show ¬166<k.toNat by omega]
   · rw [if_neg short] at operand
     have numeric : TapeInvocation.readWord f (bytes (pc+2))=id := operand.2
-    simp only [plan,dest,dif_pos,show ¬(k.toNat<64 ∨ 165<k.toNat) by omega,if_false,
+    simp only [plan,dest,dif_pos,show ¬(k.toNat<64 ∨ 166<k.toNat) by omega,if_false,
       short,decide_false,show ¬width<3 by omega,family]
     by_cases inRange : id≤bs-1
     · exact TapeInvocation.selectWord _ _ _ _ _ numeric inRange

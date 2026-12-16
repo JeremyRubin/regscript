@@ -131,7 +131,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, `2f–3d`, or `a6–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `10`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
@@ -221,7 +221,9 @@ entry. `PUSH` appends and fails at capacity. `WRITE` appends, first
 discarding the oldest entry if full. `POP` removes and returns the
 newest, and `POPFRONT` removes and returns the oldest. Both fail on an
 empty bank. An eviction is permanent, including after a subsequent pop.
-`BREAD` returns a copy at the requested age. `COUNT` returns the live
+`BREAD` returns a copy at the requested age. `BWRITE` replaces the value
+at the same age, preserving count and order. Both require a live entry.
+The replacement must satisfy the declared width. `COUNT` returns the live
 count as an eight-byte word.
 
 | Short encoding | Extended encoding | Operation |
@@ -232,6 +234,7 @@ count as an eight-byte word.
 | `bR (70+b)` | `bR a3 bank` | `POP R, bank` |
 | `bR (80+b)` | `bR a4 bank` | `POPFRONT R, bank` |
 | `bR (90+b)` | `bR a5 bank` | `COUNT R, bank` |
+| — | `bR a6 bank age` | `BWRITE bank, age, R` |
 
 Hexadecimal `R` is a named register number 0–14. Short forms encode a
 bank number 0–15 in the operation byte. Extended forms take one
@@ -741,7 +744,7 @@ length `L` of those segments.
 | `SIGHASH` | 25 |
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
 | `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
-| `BREAD`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
+| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
 | `TAKE` | `U(value bytes) + i × U(bank 0 slot stride)` |
 | `LOAD32` | 1 |

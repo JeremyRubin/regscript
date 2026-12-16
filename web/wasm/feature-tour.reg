@@ -59,7 +59,7 @@ MAIN {
   }
   VERIFY_EQUAL r12 0x2a;
   VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;  # Same six bytes on each visit
-  WRITE b2 r0; COUNT r4 b2;
+  WRITE b2 r0; BWRITE b2 0 r0; COUNT r4 b2;
   REPEAT(0..=1) {
     BREAD r5 b2 i; MOVE r6 b2[oldest+i];
     SLICE BYTES[i] r7 r11 0 1; SLICE BITS[i] r8 r11 0 1;

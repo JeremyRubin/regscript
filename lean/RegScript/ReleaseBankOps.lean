@@ -20,6 +20,11 @@ def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
   guard (0xd0 ≤ n ∧ n < 0xf0)
   return n-0xd0+2*ordinal
 
+def replace (id age : Nat) (value : Bytes) : Op Unit := do
+  let b ← bank id
+  guard (age < b.values.length ∧ b.shape.accepts value)
+  setBank id {b with values := b.values.set (b.values.length-1-age) value}
+
 /-- Short and extended bank kinds have the same operations. READ pays
 for the value it obtains; WRITE, PUSH and POP pay for the moved value. -/
 def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) : Op Unit := do
@@ -41,6 +46,12 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (age : Option (UInt8 × Nat)) 
     write dst value
   | 5 =>
     write dst (ReleaseWords.word n.toUInt32.toNat)
+  | 6 =>
+    let (operand, extended) ← liftM age
+    let distance ← bankAge ord operand extended
+    let value ← source ord dst.toUInt8
+    debit (VM.units value.length)
+    replace id distance value
   | _ => failure
 
 end RegScript.ReleaseMachine

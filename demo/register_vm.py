@@ -407,12 +407,12 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_layout.routine_count:
                     raise ScriptFailure("invalid deque routine call")
                 continue
-            if deque_layout is not None and BankOp.READ <= kind <= EXTENDED + 5:
+            if deque_layout is not None and BankOp.READ <= kind <= BankOp.BWRITE:
                 if header == 0xbf:
                     raise ScriptFailure("deque operation requires a named register")
                 if kind >= EXTENDED:
                     reader.byte()
-                if (kind >> 4 == 4 or kind == EXTENDED) and reader.byte() == 0xff:
+                if (kind >> 4 == 4 or kind in (EXTENDED, BankOp.BWRITE)) and reader.byte() == 0xff:
                     reader.routine_uint()
                 continue
             if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
@@ -1037,14 +1037,21 @@ class _DequeMachine(_Machine):
         return values
 
     def policy_value(self, kind, dst, reader, iteration):
-        if BankOp.READ <= kind <= EXTENDED + 5:
+        if BankOp.READ <= kind <= BankOp.BWRITE:
             if kind >= EXTENDED:
                 number = reader.byte()
-                kind = BankOp.READ + 16 * (kind - EXTENDED)
+                if kind != BankOp.BWRITE:
+                    kind = BankOp.READ + 16 * (kind - EXTENDED)
             else:
                 number = kind & 15
                 kind &= 0xf0
             bank = self.bank(number)
+            if kind == BankOp.BWRITE:
+                age = self.age(reader, iteration)
+                value = self.registers[dst]
+                self.debit(_units(len(value), 8))
+                bank.replace(age, value)
+                return None
             if kind == BankOp.COUNT:
                 return word(bank.count)
             if kind in (BankOp.WRITE, BankOp.PUSH):

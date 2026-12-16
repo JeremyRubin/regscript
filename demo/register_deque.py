@@ -21,6 +21,7 @@ class BankOp(IntEnum):
     POP = 0x70
     POPFRONT = 0x80
     COUNT = 0x90
+    BWRITE = 0xa6
 
 
 def uint(value):
@@ -60,18 +61,23 @@ def deque_program(banks, main, *, routines=(), contribution=None):
 
 
 def bank_op(operation, bank, register, age=None, *, literal_age=None):
-    """For READ, give an age-mode byte or a literal age of arbitrary uint32 size."""
+    """For BREAD or BWRITE, give an age-mode byte or a literal age of arbitrary uint32 size."""
     operation = BankOp(operation)
     if not 0 <= bank < MAX_BANKS or not 0 <= register < 15:
         raise ValueError("invalid deque bank or register")
     if age is not None and not 0 <= age < 0xff:
         raise ValueError("invalid short age operand")
-    if operation == BankOp.READ:
+    if operation in (BankOp.READ, BankOp.BWRITE):
         if (age is None) == (literal_age is None):
-            raise ValueError("READ takes one age")
+            raise ValueError("indexed bank operations take one age")
     elif age is not None or literal_age is not None:
-        raise ValueError("only READ carries an age")
-    code = (operation + bank,) if bank < 16 else (EXTENDED + (operation - BankOp.READ) // 16, bank)
+        raise ValueError("only indexed bank operations carry an age")
+    if operation == BankOp.BWRITE:
+        code = (operation, bank)
+    elif bank < 16:
+        code = (operation + bank,)
+    else:
+        code = (EXTENDED + (operation - BankOp.READ) // 16, bank)
     result = bytes((0xb0 + register, *code))
     if literal_age is not None:
         return result + b"\xff" + uint(literal_age)
@@ -138,7 +144,17 @@ class DequeBank:
             self.head = (self.head + 1) % self.capacity
         else:
             self.count += 1
-        offset = slot * self.stride
+        self._store(slot * self.stride, value)
+
+    def replace(self, age, value):
+        if not 0 <= age < self.count:
+            raise ScriptFailure("deque age out of range")
+        if len(value) > self.width or (not self.variable and len(value) != self.width):
+            raise ScriptFailure("deque value has wrong width")
+        self._store(self._offset(age), value)
+
+    def _store(self, offset, value):
+        size = len(value)
         if self.variable:
             self.storage[offset:offset + 2] = size.to_bytes(2, "little")
             offset += 2

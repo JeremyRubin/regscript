@@ -62,6 +62,7 @@ MAIN {
 The third write evicts `01`. Popping the oldest entry returns `02` and leaves
 `03` live at exit. `PUSH b0 r0;` would instead fail when the bank is full.
 `POP r1 b0;` takes the newest entry, `BREAD r1 b0 2;` copies the third newest,
+`BWRITE b0 2 r1;` replaces that entry without changing the count,
 and `COUNT r1 b0;` writes the live count as a word. Bank 0 supplies the
 ordinary stack instructions and bank 1 the alternate-stack instructions.
 The debugger shows the newest live entries from those banks.

@@ -195,7 +195,7 @@ static bool deque_batch(Machine *m, WalkState *s, bool scan);
 static bool scan_deque_op(Reader *r, unsigned kind)
 {
     if (kind >= 0xa0 && !rs_take(r, 1, NULL)) return false; /* explicit bank ID */
-    if ((kind >> 4) != 4 && kind != 0xa0) return true;
+    if ((kind >> 4) != 4 && kind != 0xa0 && kind != 0xa6) return true;
     uint8_t age;
     uint32_t distance;
     return rs_byte(r, &age) && (age != 0xff || rs_uleb32(r, &distance));
@@ -246,7 +246,7 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
                     return INVALID;
                 return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;
             }
-            if (kind >= 0x40 && kind <= 0xa5) {
+            if (kind >= 0x40 && kind <= 0xa6) {
                 if (dst == RS_REGISTERS) return INVALID;
                 return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
             }

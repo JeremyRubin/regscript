@@ -63,7 +63,7 @@ private def policy (p : Ports n) (args : BytePins n) (len loops : Nat) (header k
   else if v=63 then
     if dst=0 then .branch p.mode .reject (SpecialWidth.call args p.zero p.routines len (fun w => k (.atom w)))
     else .reject
-  else if 64≤v ∧ v≤165 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
+  else if 64≤v ∧ v≤166 then SpecialWidth.bank args dst v len (fun w => k (.atom w))
   else if v=27 then .branch p.mode .reject (regular args len header kind k)
   else regular args len header kind k
 
@@ -108,7 +108,7 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
             ok,shape,failure,show 1+(bs.length+1-q.2.length)=2+(bs.length-q.2.length) by omega]
     · simp [dst,guard,failure,run]
   simp only [isCall,if_false]
-  by_cases bank : 64≤kind.toNat ∧ kind.toNat≤165
+  by_cases bank : 64≤kind.toNat ∧ kind.toNat≤166
   · rw [if_pos bank,if_pos bank,SpecialWidth.bank_eq _ _ _ _ _ _ enc,← BankFrame.read_eq header kind bs,BankFrame.read]
     cases result : run BankFrame.body (BankFrame.inputFrame header kind bs) with
     | none => rfl

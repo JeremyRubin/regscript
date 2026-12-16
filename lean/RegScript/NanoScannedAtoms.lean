@@ -10,7 +10,7 @@ bounds and active directory that the scanner used when decoding them. -/
 inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
   | core (h args) (form : Core h args) : Admitted d mode (.ordinary h args)
   | policy (h k args) (group : h.toNat/16=11) (form : Policy k args)
-      (allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤165))
+      (allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166))
       (definition : mode=true → k≠27) (dst : (42≤k.toNat ∧ k.toNat≤46) ∨ h=176 ∨ requiresZero k=false) :
       Admitted d mode (.ordinary h (k::args))
   | call (id : Nat) (main : mode=false) (target : id<d.routines.length) : Admitted d mode (.call id)
@@ -18,13 +18,13 @@ inductive Admitted (d : Directory) (mode : Bool) : Atom → Prop where
       (records : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) wire=some (b,rest)) :
       Admitted d mode (.batch b)
   | bank (dst kind id : Nat) (age : Option (UInt8 × Nat)) (wire rest : Bytes)
-      (kindRange : 64≤kind ∧ kind≤165) (encoded : bankFrame dst kind wire=some (.special (.bank dst kind id age) rest)) :
+      (kindRange : 64≤kind ∧ kind≤166) (encoded : bankFrame dst kind wire=some (.special (.bank dst kind id age) rest)) :
       Admitted d mode (.bank dst kind id age)
 
 private theorem bankOrdinary (dst kind : Nat) (xs args rest : Bytes) :
     bankFrame dst kind xs≠some (.ordinary (.op args rest)) := by
   let parse (id : Nat) (bs : Bytes) : Option ReleaseControl.Frame := do
-    if kind/16=4 || kind=160 then
+    if kind/16=4 || (kind=160 || kind = 166) then
       let age::bs := bs | none
       if age=255 then
         let (n,suffix) ← ReleaseBatch.u32 bs
@@ -32,7 +32,7 @@ private theorem bankOrdinary (dst kind : Nat) (xs args rest : Bytes) :
       return .special (.bank dst kind id (some (age,0))) bs
     return .special (.bank dst kind id none) bs
   have no (id : Nat) (bs : Bytes) : parse id bs≠some (.ordinary (.op args rest)) := by
-    by_cases age : kind/16=4 || kind=160
+    by_cases age : kind/16=4 || (kind=160 || kind = 166)
     · cases bs with
       | nil => simp [parse,age]
       | cons a bs =>
@@ -71,7 +71,7 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       obtain ⟨shape,raw,out⟩ := hit
       cases Option.some.inj out
       obtain ⟨a,rfl,form,dst⟩ := policyOperands h k input args rest raw
-      have allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤165) := by
+      have allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166) := by
         simp only [Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at live bank
         refine ⟨?_,?_,?_,?_,?_,by omega⟩ <;> intro eq <;> subst k <;> simp at *
       have site : mode=true → k≠27 := by intro on eq;subst mode;subst k;simp at defn

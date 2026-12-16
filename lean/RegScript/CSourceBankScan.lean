@@ -14,7 +14,7 @@ private def Rules.lines (f : Rules) : List String := [
   "static _Bool scan_deque_op(Reader *r, unsigned int kind) {",
   s!"    if (kind >= {f.explicitId} && !rs_take(r, 1, ((void *)0)))",
   "        return 0;",
-  s!"    if ((kind >> {f.shift}) != {f.indexed} && kind != {f.explicitId})",
+  s!"    if ((kind >> {f.shift}) != {f.indexed} && kind != {f.explicitId} && kind != 166)",
   "        return 1;",
   "    uint8_t age;",
   "    uint32_t distance;",
@@ -50,7 +50,7 @@ private def index (kind : Nat) (wire : Bytes) : Option (Nat × Bytes) := do
 /-- Structural scanning only tests the existence of the explicit bank byte.
 Read its immutable contents when annotating the successfully framed atom. -/
 private def after (dst kind id : Nat) (tail : Bytes) : Option Frame := do
-  if (kind >>> imported.val.shift) != imported.val.indexed && kind != imported.val.explicitId then
+  if (kind >>> imported.val.shift) != imported.val.indexed && kind != imported.val.explicitId && kind != 166 then
     return .special (.bank dst kind id none) tail
   let (age, rest) ← ReleaseReaders.byte tail
   if age.toNat != imported.val.escape then return .special (.bank dst kind id (some (age,0))) rest
@@ -75,7 +75,7 @@ private theorem index_eq (kind : Nat) (wire : Bytes) :
 theorem operands_eq (dst kind : Nat) (wire : Bytes) :
     operands dst kind wire = bankFrame dst kind wire := by
   let spec (id : Nat) (bs : Bytes) : Option Frame := do
-    if kind / 16 = 4 || kind = 0xa0 then
+    if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
       let age :: tail := bs | none
       if age = 0xff then
         let (n, rest) ← ReleaseBatch.u32 tail
@@ -83,9 +83,9 @@ theorem operands_eq (dst kind : Nat) (wire : Bytes) :
       return .special (.bank dst kind id (some (age,0))) tail
     return .special (.bank dst kind id none) bs
   have eq (id : Nat) (bs : Bytes) : after dst kind id bs = spec id bs := by
-    by_cases form : kind / 16 = 4 || kind = 0xa0
-    · have disj : kind/16 = 4 ∨ kind = 160 := by simpa using form
-      have neg : ¬(kind/16 ≠ 4 ∧ kind ≠ 160) := by omega
+    by_cases form : kind / 16 = 4 || (kind = 0xa0 || kind = 166)
+    · have disj : kind/16 = 4 ∨ kind = 160 ∨ kind = 166 := by simpa using form
+      have neg : ¬((kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166) := by omega
       cases bs with
       | nil => simp [after, spec, form, imported, ReleaseReaders.byte_eq, Nat.shiftRight_eq_div_pow, neg]
       | cons age tail =>
@@ -93,7 +93,7 @@ theorem operands_eq (dst kind : Nat) (wire : Bytes) :
         · subst age; simp [after,spec,form,imported,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,distance_eq]
         · have byte : age.toNat ≠ 255 := fun he => esc (UInt8.toNat_inj.mp he)
           simp [after,spec,form,imported,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
-    · have fail : kind/16 ≠ 4 ∧ kind ≠ 160 := by simpa using form
+    · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
       simp [after,spec,imported, Nat.shiftRight_eq_div_pow, fail]
   by_cases reg : dst < 15
   · by_cases ext : kind ≥ 160

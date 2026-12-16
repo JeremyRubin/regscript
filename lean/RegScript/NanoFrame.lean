@@ -22,7 +22,7 @@ private def kindRoute (k : Nat) : Route :=
   if k = 12 || k = 13 || k = 15 then .invalid
   else if k = 62 then .batch
   else if k = 63 then .call
-  else if 64 ≤ k && k ≤ 165 then .bank
+  else if 64 ≤ k && k ≤ 166 then .bank
   else .policy
 
 private def flag : Route → Fin 22
@@ -123,7 +123,7 @@ theorem frame_eq : frame = ReleaseControl.frame := by
       by_cases invalid : k.toNat = 12 ∨ k.toNat = 13 ∨ k.toNat = 15
       · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc, invalid]
       · by_cases batch : k.toNat = 62 <;> by_cases call : k.toNat = 63 <;>
-          by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 165 <;>
+          by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
           simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
             invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]

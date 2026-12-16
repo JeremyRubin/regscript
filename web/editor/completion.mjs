@@ -64,6 +64,7 @@ const descriptions = {
   BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
   INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
   CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
+  BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register, evicting the oldest entry if the bank is full.",
   PUSH: "Append the register. A full bank fails execution.",

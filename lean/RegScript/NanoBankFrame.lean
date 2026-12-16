@@ -76,7 +76,7 @@ private def action (extra age : Bool) : Body N :=
 
 def body : Body N :=
   .seq (select (byteBits (row 0)) 0 fun h => if h%16<15 then .skip else .reject)
-    (select (byteBits (row 1)) 0 fun k => action (decide (160 ≤ k)) (decide (k/16=4 ∨ k=160)))
+    (select (byteBits (row 1)) 0 fun k => action (decide (160 ≤ k)) (decide (k/16=4 ∨ k=160 ∨ k=166)))
 
 private def present : List UInt8 → UInt8
   | [] => 0
@@ -135,7 +135,7 @@ private theorem distance_eq (m : Frame 48) (x y : Frame 56) (extra : Bool) :
 
 private theorem entered (h k : UInt8) (bs : List UInt8) :
     run body (inputFrame h k bs) =
-      if h.toNat%16 < 15 then run (action (decide (160 ≤ k.toNat)) (decide (k.toNat/16=4 ∨ k.toNat=160))) (inputFrame h k bs)
+      if h.toNat%16 < 15 then run (action (decide (160 ≤ k.toNat)) (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166))) (inputFrame h k bs)
       else none := by
   have header (i : Fin 8) : inputFrame h k bs (row 0 i) = h.toBitVec.getLsbD i.val := by
     simp only [inputFrame,data,row_eq]; rfl
@@ -191,7 +191,7 @@ private theorem action_eq (h k a b flags : UInt8) (extra age : Bool) (x y : Fram
 private def modeled (h k : UInt8) (bs : List UInt8) := do
   guard (h.toNat%16 < 15)
   let tok ← trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs) (decide (160 ≤ k.toNat))
-    (decide (k.toNat/16=4 ∨ k.toNat=160)) (taken (bs.drop 1)) (taken (bs.drop 2))
+    (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166)) (taken (bs.drop 1)) (taken (bs.drop 2))
   return ReleaseControl.Frame.special tok.1 (bs.drop tok.2)
 
 private theorem read_model (h k : UInt8) (bs : List UInt8) : read h k bs = modeled h k bs := by
@@ -200,7 +200,7 @@ private theorem read_model (h k : UInt8) (bs : List UInt8) : read h k bs = model
   by_cases valid : h.toNat%16 < 15
   · simp only [valid,if_true,inputFrame,data,action_eq,Packet.source_cursor,modeled,taken,guard,pure,bind,Option.bind_some]
     cases trace h k (bs.headD 0) (bs[1]?.getD 0) (present bs) (decide (160 ≤ k.toNat))
-      (decide (k.toNat/16=4 ∨ k.toNat=160))
+      (decide (k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166))
       ((ReleaseBatch.u32 (bs.drop 1)).map fun p => (p.1,(bs.drop 1).length-p.2.length))
       ((ReleaseBatch.u32 (bs.drop 2)).map fun p => (p.1,(bs.drop 2).length-p.2.length)) <;> rfl
   · simp [modeled,valid,guard,failure]
@@ -215,7 +215,7 @@ theorem read_eq (h k : UInt8) (bs : List UInt8) :
     read h k bs = ReleaseControl.bankFrame (h.toNat%16) k.toNat bs := by
   rw [read_model]
   by_cases dst : h.toNat%16 < 15
-  · by_cases ext : 160 ≤ k.toNat <;> by_cases age : k.toNat/16=4 ∨ k.toNat=160
+  · by_cases ext : 160 ≤ k.toNat <;> by_cases age : k.toNat/16=4 ∨ k.toNat=160 ∨ k.toNat=166
     all_goals cases bs with
     | nil => simp [modeled,ReleaseControl.bankFrame,trace,dst,ext,age,present,guard,failure]
     | cons a tail =>

@@ -24,14 +24,11 @@ private def deque_valueText := r#"static RsSpan deque_value(const Deques *d, con
     return (RsSpan){slot + HEADER, size};
 }"#
 
-private def deque_pushText := r#"static _Bool deque_push(Deques *d, unsigned int id, RsSpan value, _Bool overwrite) {
-    if (id >= d->count)
-        return 0;
-    DequeBank *bank = &d->banks[id];
+private def deque_storeText := r#"static _Bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value) {
     _Bool fixed = bank->stride == bank->width;
-    if (value.len > bank->width || (fixed && value.len != bank->width) || (!overwrite && bank->count == bank->capacity))
+    if (value.len > bank->width || (fixed && value.len != bank->width))
         return 0;
-    uint8_t *slot = deque_slot(d, bank, bank->count);
+    uint8_t *slot = deque_slot(d, bank, forward);
     if (!fixed) {
         slot[LO] = (uint8_t)value.len;
         slot[HI] = (uint8_t)(value.len >> BITS);
@@ -39,6 +36,15 @@ private def deque_pushText := r#"static _Bool deque_push(Deques *d, unsigned int
     }
     if (value.len)
         memmove(slot, value.data, value.len);
+    return 1;
+}"#
+
+private def deque_pushText := r#"static _Bool deque_push(Deques *d, unsigned int id, RsSpan value, _Bool overwrite) {
+    if (id >= d->count)
+        return 0;
+    DequeBank *bank = &d->banks[id];
+    if ((!overwrite && bank->count == bank->capacity) || !deque_store(d, bank, bank->count, value))
+        return 0;
     if (bank->count < bank->capacity)
         ++bank->count;
     else
@@ -94,7 +100,7 @@ private def spelling (f : Format) (s : String) :=
 
 private def sourceFormat (file : String) : IO Format := do
   let f : Format := ⟨0,1,2,8,8⟩
-  for (name, expected) in [("deque_slot", deque_slotText), ("deque_value", deque_valueText), ("deque_push", deque_pushText), ("deque_pop", deque_popText), ("rs_deque_peek", rs_deque_peekText), ("deque_stack_at", deque_stack_atText)] do
+  for (name, expected) in [("deque_slot", deque_slotText), ("deque_value", deque_valueText), ("deque_store", deque_storeText), ("deque_push", deque_pushText), ("deque_pop", deque_popText), ("rs_deque_peek", rs_deque_peekText), ("deque_stack_at", deque_stack_atText)] do
     let body ← clangDefinition name file "memory.c" #["-D_FORTIFY_SOURCE=0"]
     unless body == spelling f expected do throw <| IO.userError s!"unsupported {name}: {body}"
   return f

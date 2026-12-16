@@ -19,20 +19,26 @@ static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forwa
     return (RsSpan){slot + 2, size};
 }
 
-static bool deque_push(Deques *d, unsigned id, RsSpan value, bool overwrite)
+static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value)
 {
-    if (id >= d->count) return false;
-    DequeBank *bank = &d->banks[id];
     bool fixed = bank->stride == bank->width;
-    if (value.len > bank->width || (fixed && value.len != bank->width) ||
-        (!overwrite && bank->count == bank->capacity)) return false;
-    uint8_t *slot = deque_slot(d, bank, bank->count);
+    if (value.len > bank->width || (fixed && value.len != bank->width)) return false;
+    uint8_t *slot = deque_slot(d, bank, forward);
     if (!fixed) {
         slot[0] = (uint8_t)value.len;
         slot[1] = (uint8_t)(value.len >> 8);
         slot += 2;
     }
     if (value.len) memmove(slot, value.data, value.len);
+    return true;
+}
+
+static bool deque_push(Deques *d, unsigned id, RsSpan value, bool overwrite)
+{
+    if (id >= d->count) return false;
+    DequeBank *bank = &d->banks[id];
+    if ((!overwrite && bank->count == bank->capacity) ||
+        !deque_store(d, bank, bank->count, value)) return false;
     if (bank->count < bank->capacity) ++bank->count;
     else bank->first = deque_index(bank, 1);
     return true;
@@ -122,7 +128,7 @@ static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
 
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
 {
-    enum { READ, WRITE, PUSH, POP, POPFRONT, COUNT };
+    enum { READ, WRITE, PUSH, POP, POPFRONT, COUNT, BWRITE };
     unsigned op, bank;
     if (kind < 0xa0) {
         op = (kind - 0x40) >> 4;
@@ -137,11 +143,14 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
     if (bank >= d->count) return false;
     RsSpan value;
     switch (op) {
-    case READ: {
+    case READ: case BWRITE: {
         uint8_t operand;
         uint64_t age;
-        return rs_byte(r, &operand) && deque_age(m, r, operand, &age) &&
-               deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);
+        if (!rs_byte(r, &operand) || !deque_age(m, r, operand, &age)) return false;
+        if (op == READ) return deque_read(m, bank, age, &value) && rs_write_value(m, reg, value);
+        DequeBank *target = &d->banks[bank];
+        return age < target->count && read_cell(m, reg, &value) && debit(m, units(value.len, 8)) &&
+               deque_store(d, target, target->count - 1 - (uint32_t)age, value);
     }
     case WRITE: case PUSH:
         return read_cell(m, reg, &value) && debit(m, units(value.len, 8)) &&

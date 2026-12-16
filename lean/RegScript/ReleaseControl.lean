@@ -34,7 +34,7 @@ def bankFrame (dst kind : Nat) (rest : Bytes)
     | [] => none
     | i::bs => some (i.toNat, bs)
     else some (kind % 16, rest)
-  if kind / 16 = 4 || kind = 0xa0 then
+  if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
     let age :: bs := rest | none
     if age = 0xff then
       let (distance, bs) ← readU32 bs
@@ -64,7 +64,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     let (id, rest) ← ReleaseBatch.u32 rest
     guard (id < d.routines.length)
     return .special (.call id) rest
-  else if 0x40 ≤ kind && kind ≤ 0xa5 then bankFrame dst kind rest
+  else if 0x40 ≤ kind && kind ≤ 0xa6 then bankFrame dst kind rest
   else if definition && kind = 0x1b then none
   else return .ordinary (← policy header k rest)
 

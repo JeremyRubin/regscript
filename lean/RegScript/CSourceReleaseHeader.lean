@@ -101,7 +101,7 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "}"]
 
 private def imported : {d : Dispatch // cFunctionLines! "walk_header" = d.lines} :=
-  ⟨⟨4, 15, 2, 8, 15, 207, 1, 64, 165⟩, by decide +kernel⟩
+  ⟨⟨4, 15, 2, 8, 15, 207, 1, 64, 166⟩, by decide +kernel⟩
 
 private inductive Route where
   | marker | loop | policy | base
@@ -188,7 +188,7 @@ private def specialSpec (definition : Bool) (k : UInt8) : Special :=
   if k.toNat = 0x0c || k.toNat = 0x0d || k.toNat = 0x0f then .retired
   else if k.toNat = 0x3e then .batch
   else if k.toNat = 0x3f then .call
-  else if 0x40 ≤ k.toNat && k.toNat ≤ 0xa5 then .bank
+  else if 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 then .bank
   else if definition && k.toNat = 0x1b then .forbiddenSite
   else .ordinary
 
@@ -299,7 +299,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
           by_cases call : k.toNat = 0x3f
           · simp [call]
           · simp only [call, if_false]
-            by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa5 <;>
+            by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;>
               by_cases site : definition && k.toNat = 0x1b <;> simp [bank, site]
 
 end RegScript.CSource.ReleaseHeader

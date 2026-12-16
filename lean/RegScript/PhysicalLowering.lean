@@ -65,6 +65,7 @@ macro "opcodeStep" : tactic => `(tactic|
     | exact debit _
     | exact peek _ _
     | exact readBank _ _
+    | exact replace _ _ _
     | exact push _ _ _
     | exact pop _ _
     | exact stackAt _ _
