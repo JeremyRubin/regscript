@@ -2,7 +2,7 @@
 
 ## Verification
 
-- [Running the specification of a RegScript spend](running-regscript-base.md). Follow a hash-based spend from its witness bytes to the all-input NanoBase receipt theorem, with measured timings for scalar NanoBase, Base and C.
+- [Running the specification of a RegScript spend](running-regscript-base.md). Why must two verifiers agree on the work charged as well as whether a spend passes? Follow a hash chain through the proof and compare execution times.
 
 - [What Lean proves about the RegScript verifier](proving-the-regscript-verifier.md).
   A one-byte example from revision `e93dc658` shows how a wallet spending

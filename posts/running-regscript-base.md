@@ -1,25 +1,24 @@
 # Running the specification of a RegScript spend
 
-A wallet can commit to a hash-based signature with one RegScript
-`CHAIN` instruction. A node can verify it in optimized C. To reason
-about what the wallet signed, we can go all the way down to a bounded
-program operating on bits. Lean now proves that this program and the
-executable RegScript Base verifier return the same receipt for every
-transaction, input index, witness and starting budget.
+Can a faster verifier change whether a coin can be spent? Suppose a
+wallet funds a hash-based signature check with exactly enough work to
+run it. A verifier that computes the right hash but charges one extra
+tick can reject a valid spend.
 
-That receipt matters to a wallet author. Two implementations might agree
-on a Merkle root and still disagree on the spend if one reads an extra
-sibling or charges an extra tick. The proof starts with the original
-transaction fields and witness. Authentication, scanning, bank storage,
-control flow and cryptography are part of the lowering. The C source
-model gives the same public result with its workspace available and its
-host finalizer succeeding.
+Lean proves that the bounded program that operates on bits and the
+executable RegScript Base verifier return the same result for every
+transaction, input index, witness and starting budget. The result
+includes both the spending decision and the work counters. The proof
+starts with the transaction fields and witness bytes, so it covers
+reading the program, authenticating it and running its instructions.
+The C source model gives the same public result when its workspace is
+available and its host finalizer succeeds.
 [Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Run the two-instruction example](../lean/README.md#run-regscript-base)
 
 ## One instruction, two rounds
 
-Take a chain with a one-byte counter, a 16-byte state, start index 3
+The [`CHAIN` instruction](../register-script.md#op-chain) hashes a value repeatedly. Take a chain with a one-byte counter, a 16-byte state, start index 3
 and end index 5. Its complete round computation is
 
 ```text
@@ -31,7 +30,7 @@ The intermediate truncation matters. Carrying the full first digest into
 round two would commit the wallet to a different signature scheme.
 Equal start and end indices give back the initial state. The outer
 instruction still checks the prefix and charges setup. Base expresses
-the rounds with a bounded fold. The same fold runs PATH, where the low
+the rounds with a bounded fold. The same fold runs [`PATH`](../register-script.md#op-path), where the low
 bit of the index chooses the child order and each level consumes a
 sibling. The round proofs cover arbitrary initial values. For PATH they
 also account for the remaining input.

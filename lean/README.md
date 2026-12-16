@@ -2,13 +2,20 @@
 
 ## Coverage of the current release
 
-For the declared-bank leaf, `BANK` begins empty and `ARRAY` begins full.
-The directory and initialization proofs relate zero-backed fixed and
-variable-width slots to their initial live values. The indexed-write
-proof relates the selected circular slot to its logical age and
-preserves the count, order and contents of all other slots.
+Would the verifier accept the same spend as the specification? For the
+current RegScript leaf (`0xda`), Lean proves that the C source model and
+the executable specification agree on acceptance and on the work recorded
+for every witness, under the workspace and host assumptions below.
 
-Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this directory. The current target checks the following properties.
+To check the release proofs, run these commands from this directory:
+
+```sh
+lake build
+lake env leanchecker --fresh RegScript.Release
+```
+
+To run a spend yourself, [send a transaction to RegScript Base](#run-regscript-base).
+The table lists the properties checked by the release build.
 
 | Component | Checked property |
 | --- | --- |
@@ -19,6 +26,12 @@ Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this di
 | Addressed SHA-256 | Lean reads the release C arithmetic helper bodies through Clang and checks agreement with the tariff using exact natural arithmetic on admitted sizes. The chain charge covers full-preimage SHA blocks. Rounding the initial Merkle leaf to the parent rate adds at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Declared banks and routines | Admission bounds the shared arena at 520,000 bytes. The verifier uses the measured BATCH cursor prefix and runs both main and callees with the C frame and rewind rules. The physical SIGSITE rescan gives the specified expanded position at each reachable site. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Callee and main](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
 | 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
+
+For the declared-bank leaf, `BANK` begins empty and `ARRAY` begins full.
+The directory and initialization proofs relate zero-backed fixed and
+variable-width slots to their initial live values. The indexed-write
+proof relates the selected circular slot to its logical age and
+preserves the count, order and contents of all other slots.
 
 **What the verifier theorem compares.** The source model reads the current
 C declarations using Clang. Its hand-translated operations include byte
