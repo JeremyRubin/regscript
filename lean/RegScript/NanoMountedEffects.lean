@@ -35,7 +35,7 @@ theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origi
     obtain ⟨early,hit,rec⟩ := h.1.record
     have isFalse := Option.some.inj (hit.symm.trans ordinary)
     exact TapeBytes.loaded s 64 RawSpend.cells (workspace extra) f i.admission i.directory (isFalse ▸ rec) defs
-  length _ _ _ _ h := h.2.length
+  length _ _ _ _ h := h.2.1.length
   seek refs os f st h pc len := seek i refs os f st h origin pc len
   dispatch := steps.dispatch
   debit := steps.debit
@@ -45,7 +45,7 @@ theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origi
     obtain ⟨_,_,rec⟩ := h.1.record
     exact TapeBytes.count s 64 RawSpend.cells (workspace extra) f i.admission i.directory rec.2 false pc len refs.length last w tok
   keep refs os f st room v h := writeLoop i refs os f st room v h
-  enter refs os f st room k valid h := ⟨h.1.1,CursorState.Bindings.enter (MountedCursor.loops s 64 RawSpend.cells (workspace extra)) h.1.2 room k valid h.2⟩
-  leave _ _ _ _ _ _ h := ⟨⟨h.1,h.2.leave.1⟩,h.2.leave.2⟩
+  enter refs os f st room k valid h := ⟨h.1.1,CursorState.Bindings.enter (MountedCursor.loops s 64 RawSpend.cells (workspace extra)) h.1.2.1 room k valid h.2,h.1.2.2.push _⟩
+  leave _ _ _ _ _ _ h := ⟨⟨h.1,h.2.1.leave.1,h.2.2.pop⟩,h.2.1.leave.2⟩
 
 end RegScript.NanoBase.MountedTrace

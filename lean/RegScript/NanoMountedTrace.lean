@@ -1,6 +1,7 @@
 import RegScript.NanoCursorStore
 import RegScript.NanoMountedExecution
 import RegScript.NanoTapeBytes
+import RegScript.NanoTraceScope
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedTrace
@@ -15,7 +16,8 @@ structure Input (s : PresentedFrame.Shape) (extra : Nat) where
   directory : Directory
   stream : Bytes
   streamSize : stream.length=s.stream
-  context : Frame extra → ReleaseMachine.State → Prop
+  context : Frame extra → CSource.Sighash.Cache → VM.Domain → Prop
+  borrowed : Option (Layout 8 (M s extra))
 
 def streamAt (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (M s extra)) :=
   (bits ((ports s extra).streamPosition.get f)).toNat
@@ -28,11 +30,11 @@ structure State (i : Input s extra) (f : Frame (M s extra)) (st : ReleaseMachine
   room : st.remaining<2^32
   atStream : streamAt s extra f≤i.stream.length
   stream : st.stream=i.stream.drop (streamAt s extra f)
-  context : i.context ((PresentedExecution.extension s cs extra).get f) st
+  context : i.context ((PresentedExecution.extension s cs extra).get f) st.cache st.curve
   overflow : f (PresentedWalk.zero s 64 cs (workspace extra))=false
 
 def holds (i : Input s extra) : Relation (M s extra) ReleaseMachine.State := fun refs os f st =>
-  State i f st ∧ Bindings (ports s extra) refs os f
+  State i f st ∧ Bindings (ports s extra) refs os f ∧ Scoped (ports s extra) i.borrowed refs
 
 private theorem zeroBits (n : Nat) : bits (fun _ : Fin n => false)=0 := by
   apply BitVec.eq_of_getLsbD_eq
@@ -43,12 +45,12 @@ theorem start (i : Input s extra) (p : DirectorySpans.Plan) (paid : PooledEntry.
     (early : Bool) (scan : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some early)
     (ready : MountedDirectory.Result s i.admission i.directory ((MountedSeed.scan s extra).get f) early)
     (initial : MountedSeed.Initially s extra p i.stream paid f)
-    (context : i.context ((PresentedExecution.extension s cs extra).get f) (MountedSeed.initial p i.stream paid)) :
+    (context : i.context ((PresentedExecution.extension s cs extra).get f) (MountedSeed.initial p i.stream paid).cache (MountedSeed.initial p i.stream paid).curve) :
     holds i [] [] f (MountedSeed.initial p i.stream paid) := by
   have position : streamAt s extra f=0 := by
     change (bits ((PresentedWalk.streamPosition s 64 cs (workspace extra)).get f)).toNat=0
     rw [initial.position,zeroBits];rfl
-  refine ⟨⟨⟨early,scan,ready⟩,initial.values,?_,paid.remaining.toNat_lt,?_,?_,context,initial.overflow⟩,.nil f⟩
+  refine ⟨⟨⟨early,scan,ready⟩,initial.values,?_,paid.remaining.toNat_lt,?_,?_,context,initial.overflow⟩,.nil f,Scoped.nil _ _⟩
   · simpa [MountedSeed.initial,ExecMeter.ofState] using initial.meter
   · rw [position];omega
   · rw [position,List.drop_zero];rfl
@@ -81,7 +83,7 @@ theorem seek (i : Input s extra) (refs : Ordinals (M s extra)) (os : List Nat) (
   let p := ports s extra
   let w := workspace extra
   let g := updated p origin pc len refs f
-  obtain ⟨ran,cursor⟩ := positioned p (MountedCursor.separate s 64 cs w) refs os f h.2 origin pc len
+  obtain ⟨ran,cursor⟩ := positioned p (MountedCursor.separate s 64 cs w) refs os f h.2.1 origin pc len
   have free {k} (l : Layout k (M s extra)) (off : Free p l) : l.get g=l.get f := unchanged p l off origin pc len refs f
   have zero := congrFun (free _ (MountedCursor.guardFree s 64 cs w)) 0
   change g ((MountedCursor.guardSlot s 64 cs w).pin 0)=f ((MountedCursor.guardSlot s 64 cs w).pin 0) at zero
@@ -89,7 +91,7 @@ theorem seek (i : Input s extra) (refs : Ordinals (M s extra)) (os : List Nat) (
   exact ⟨g,ran,⟨move i f g st h.1 (free _ (MountedCursor.scanned s 64 cs w))
     (MountedCursor.operandStore s 64 cs w origin pc len refs f st h.1.values) (free _ (MountedCursor.counters s 64 cs w))
     (free _ (MountedCursor.stream s 64 cs w)) (free _ (MountedCursor.external s 64 cs w)) zero,
-    h.2.seek origin pc len refs⟩,cursor⟩
+    h.2.1.seek origin pc len refs,h.2.2⟩,cursor⟩
 
 private theorem keep (a : Layout k m) (b : Layout j m) (off : before a b) (f : Frame m) (v : Frame j) :
     a.get (b.put f v)=a.get f := by funext i;simp only [Layout.put,Layout.get,off i]
@@ -132,6 +134,6 @@ theorem writeLoop (i : Input s extra) (refs : Ordinals (M s extra)) (os : List N
   have values : StoreHolds (StoreFrame.store 64 cs) ((MountedSeed.store s extra).get g) st :=
     (congrArg (fun v => StoreHolds (StoreFrame.store 64 cs) v st) store).mpr h.1.values
   have moved := move i f g st h.1 scan values (congrArg (StoreFrame.counters 64 cs).get store) stream extension zero
-  exact ⟨moved,h.2.write slot (Nat.le_refl _) (LoopOrdinal.encode v)⟩
+  exact ⟨moved,h.2.1.write slot (Nat.le_refl _) (LoopOrdinal.encode v),h.2.2⟩
 
 end RegScript.NanoBase.MountedTrace
