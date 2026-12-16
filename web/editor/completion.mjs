@@ -309,6 +309,29 @@ export function completionAt(text, caret, leafVersion) {
   return {start,end,signature:form, typeHint:label + ":" + operandTypes[field], hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
 }
 
+// Inline placeholders are editable source. A skipped operand stays visibly incomplete.
+export function instructionTemplate(name) {
+  if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
+  if (name === "PAD") return "PAD ‹resultBytes:u8›";
+  if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
+  const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
+  const holes = fields.map((field, i) => {
+    const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
+    return `‹${label}:${operandTypes[field] ?? field}›`;
+  });
+  const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH"].includes(name);
+  return [name, ...holes].join(" ") + (block ? " { }" : ";");
+}
+
+export function nextHole(text, start) {
+  const rest = text.slice(start);
+  const boundary = rest.search(/[;{}#]/);
+  const match = /‹[^‹›]*›/.exec(boundary < 0 ? rest : rest.slice(0, boundary));
+  if (!match) return null;
+  const from = start + match.index;
+  return [from, from + match[0].length];
+}
+
 // Only consume Tab when there is an open, selectable suggestion.
 export function insertionKey(event, optionCount, explicitSelection) {
   if (!optionCount || event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
@@ -322,7 +345,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const typeHint = document.createElement("span");
   typeHint.className = "operand-type";
   form.append(title, typeHint);
-  keys.textContent = "↑ ↓ choose · Tab inserts · Esc closes";
+  keys.textContent = "↑ ↓ choose · Tab inserts or advances · Esc closes";
   keys.className = "completion-keys";
   hint.id = panel.id + "-hint";
   list.id = panel.id + "-list";
@@ -336,6 +359,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const descriptions = [source.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" ");
   source.setAttribute("aria-describedby", descriptions);
 
+  let editingHoles = false;
   let model = null, selected = 0, chooseWithEnter = false;
   function close() {
     model = null;
@@ -393,6 +417,23 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!chosen) return;
     const {start, end} = model;
     const next = source.value[end] ?? "";
+    const tail = source.value.slice(end);
+    const following = /^\s*\n\s*(\w+)/.exec(tail);
+    const beforeInstruction = following && mnemonics.includes(following[1].toUpperCase());
+    if ((model.signature === "Instruction" || chosen.word === "PAD") &&
+        (/^\s*(?:$|[;}#])/.test(tail) || beforeInstruction)) {
+      const template = instructionTemplate(chosen.word);
+      const semicolon = template.endsWith(";") && tail.match(/^[ \t]*;/);
+      source.setRangeText(template, start, end + (semicolon ? semicolon[0].length : 0), "end");
+      source.focus({preventScroll:true});
+      source.dispatchEvent(new Event("input", {bubbles:true}));
+      const hole = nextHole(source.value, start);
+      editingHoles = !!hole;
+      if (hole) source.setSelectionRange(...hole);
+      else if (template.endsWith("{ }")) source.setSelectionRange(start + template.length - 1, start + template.length - 1);
+      close();
+      return;
+    }
     const needsSpace = !next || !/[\s,#;{}(]/.test(next);
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
@@ -412,6 +453,26 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   source.addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (event.ctrlKey && event.code === "Space") { event.preventDefault(); show(true); return; }
+    if (event.key === "Escape") editingHoles = false;
+    if (editingHoles && event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      const start = source.selectionStart, end = source.selectionEnd;
+      if (/^‹[^‹›]*›$/.test(source.value.slice(start, end))) {
+        source.setRangeText("_", start, end, "end");
+        source.dispatchEvent(new Event("input", {bubbles:true}));
+      }
+      const at = source.selectionEnd;
+      const hole = nextHole(source.value, at);
+      if (hole) source.setSelectionRange(...hole);
+      else {
+        editingHoles = false;
+        const finish = source.value.slice(at).match(/^[ \t)]*(?:;|\{ ?)/);
+        if (finish) source.setSelectionRange(at + finish[0].length, at + finish[0].length);
+      }
+      close();
+      return;
+    }
+    if (event.key === "Tab" && event.shiftKey) editingHoles = false;
     if (!model) return;
     if (event.key === "Escape") { event.preventDefault(); close(); return; }
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || !model.options.length) {
@@ -426,8 +487,8 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
       event.preventDefault(); insert();
     } else if (["ArrowLeft", "ArrowRight", "Home", "End", "PageDown", "PageUp"].includes(event.key)) close();
   });
-  source.addEventListener("click", close);
-  source.addEventListener("blur", close);
+  source.addEventListener("click", () => { editingHoles = false; close(); });
+  source.addEventListener("blur", () => { editingHoles = false; close(); });
   list.addEventListener("mousedown", event => event.preventDefault());
   list.addEventListener("click", event => {
     const option = event.target.closest('[role="option"]');

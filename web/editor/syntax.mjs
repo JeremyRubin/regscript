@@ -49,6 +49,8 @@ export function parseAssembly(text, deque) {
         if (!head) fail("Expected a statement.", statement ? start : line);
         const op = head[1].toUpperCase();
         let args = operands(head[2]);
+        if (args.includes("_") || statement.includes("‹"))
+            fail(`Fill the unfinished operand in ${op}.`);
         if (blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
         if (op === "SLICE") {
             const [mode, dst, src, start, length, pad, width] = args;

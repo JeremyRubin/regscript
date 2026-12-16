@@ -26,3 +26,4 @@
 .assembly-completion .operand-type {
   color: #98332e; margin-inline-start: .75rem; font: 600 .85rem var(--mono);
 }
+.tok-hole { color: #98332e; }

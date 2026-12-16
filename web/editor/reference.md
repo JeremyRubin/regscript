@@ -12,6 +12,11 @@ MAIN {
 }
 ```
 
+In the playground, type a mnemonic and press Tab to accept its completion.
+The editor selects the first inline operand hint. Type a value and press Tab
+to advance. Pressing Tab on an untouched hint leaves an editable `_`.
+Fill required operands before running the program.
+
 Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a

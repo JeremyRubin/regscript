@@ -1,7 +1,7 @@
 // The native textarea owns selection, undo, scrolling and accessibility.
 // Paint just its visible lines so the full signature verifiers stay editable.
 const tokens = {
-  assembly: /(?<comment>#[^\n]*)|(?<literal>\b0[xX][\da-fA-F]*\b|\b\d+(?:[cC][uU])?\b)|(?<reg>\b(?:r\d+|b\d+|stack|i)\b)|(?<op>\b[A-Z][A-Z\d_|]*\b)/g,
+  assembly: /(?<hole>‹[^‹›\n]*›)|(?<comment>#[^\n]*)|(?<literal>\b0[xX][\da-fA-F]*\b|\b\d+(?:[cC][uU])?\b)|(?<reg>\b(?:r\d+|b\d+|stack|i)\b)|(?<op>\b[A-Z][A-Z\d_|]*\b)/g,
   gsr: /(?<comment>#[^\n]*)|(?<literal>\b0x[\da-f]+\b|\b\d+\b)|(?<reg>(?<=\bOP_MACRO\s|\bOP_CALLMACRO\s)\w+)|(?<op>\bOP_[A-Z0-9]+\b)/gi,
   simplicity: /(?<comment>\/\/[^\n]*)|(?<literal>\b0x[\da-fA-F]+\b|\b\d+\b|"[^"\n]*")|(?<reg>\b(?:jet|witness)::\w+|\bu\d+\b|\b(?:bool|Ctx8|Signature|Option|Either|List)\b)|(?<op>\b(?:fn|let|type|match|true|false|simc|Some|None|Left|Right|assert|panic|array_fold|fold|for_while|unwrap(?:_left|_right)?)\b)/g,
 };
