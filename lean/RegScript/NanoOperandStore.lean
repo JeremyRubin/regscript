@@ -117,7 +117,7 @@ private theorem regs_after_push (w : WriteInputs frame cells) (apart : WriteApar
   obtain ⟨k,_,rfl⟩ := List.mem_map.mp (List.mem_of_mem_take mem)
   exact apart.regSlot i k j
 
-private theorem register_snapshot (w : WriteInputs frame cells) (f : Frame frame) (st : State)
+theorem register_snapshot (w : WriteInputs frame cells) (f : Frame frame) (st : State)
     (apart : WriteApart w) (ok : WriteHolds w f st) (r : Fin 15) :
     snapshot w (written w f (.register r)) st =
       {st with registers := fun i => if i.val=r.val then valueOf w.value f else st.registers i} := by
@@ -135,7 +135,7 @@ private theorem register_snapshot (w : WriteInputs frame cells) (f : Frame frame
   | nil => rfl
   | cons b rest => simp [ok.values b (by simp [h])]
 
-private theorem stack_snapshot (w : WriteInputs frame cells) (f : Frame frame) (st : State)
+theorem stack_snapshot (w : WriteInputs frame cells) (f : Frame frame) (st : State)
     (apart : WriteApart w) (ok : WriteHolds w f st) (b : Bank) (tail : List Bank)
     (keep : st.banks=b::tail) (room : b.values.length < cells) (bound : b.values.length+1 < 2^64) :
     snapshot w (written w f (.stack b.values.length)) st =
@@ -168,7 +168,7 @@ theorem nativePush (st : State) (value : Bytes) (b : Bank) (rest : List Bank) (h
       rw [haveBank]; rfl
   · simp only [BankStorage.push,room,decide_false,Bool.false_or,Bool.and_false,guard,Bool.false_eq_true,if_false,bind]; rfl
 
-private theorem pushAction_eq (w : WriteInputs frame cells) (f : Frame frame) (st : State) (ok : WriteHolds w f st)
+theorem pushAction_eq (w : WriteInputs frame cells) (f : Frame frame) (st : State) (ok : WriteHolds w f st)
     (b : Bank) (hd : st.banks.head?=some b) (len : Nat) :
     (pushAction w len).eval f =
       if (len ≤ b.shape.width ∧ (b.shape.isVariable ∨ len = b.shape.width) ∧ b.values.length < b.shape.capacity) then
