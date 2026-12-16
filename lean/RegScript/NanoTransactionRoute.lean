@@ -1,4 +1,5 @@
 import RegScript.NanoAtomBytes
+import RegScript.NanoArithmeticArm
 import RegScript.NanoRawVerifier
 import RegScript.NanoMountedLocated
 
@@ -68,7 +69,8 @@ theorem signatureRoute (s : PresentedFrame.Shape) (t : TransactionFields.Shape) 
     octet f (tape.bytes pc)=h → eval (atom tape arm defs call pc len refs ifs) f=eval ((handlers t s).ordinary h pc len) f := by
   dsimp only;intro hd
   rw [TapeBytes.ordinary _ _ _ _ _ _ _ _ _ _ hd (by omega)]
-  simp only [PresentedWalk.arms,PresentedExecution.handlers,WalkHashOps.plan,WalkFields.plan,WalkPayload.plan,
+  delta PresentedWalk.arms
+  simp only [PresentedExecution.handlers,WalkHashOps.plan,WalkFields.plan,WalkPayload.plan,
     family,if_neg (by decide : ¬13=12),if_neg (by decide : ¬13=10)]
 
 end RegScript.NanoBase.RawSpend
