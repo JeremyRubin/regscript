@@ -26,13 +26,10 @@ structure PushView (state : Layout (size bs cs) m) (id : Fin bs) (used : Nat) (f
 /-- Only the selected bank count and its first used age rows are
 mutable. All 140 header bits of every other bank are preserved,
 including its capacity, descriptor and live count. -/
-theorem insertion_view (state : Layout (size bs cs) m) (id : Fin bs) (used : Nat) (src : Layout Width m) (f g : Frame m)
-    (change_ : WalkBank.Insertion src (state.inside (bank id cs).count) (WalkBank.rows state (bank id cs) used) used f g) :
+theorem mutation_view (state : Layout (size bs cs) m) (id : Fin bs) (used : Nat) (f g : Frame m)
+    (keep : ∀ j : Fin (size bs cs), (bank id cs).count.localPin j=none →
+      (∀ i : Fin cs,i.val<used → ((bank id cs).slots i).localPin j=none) → state.get g j=state.get f j) :
     PushView state id used f g := by
-  have keep (j : Fin (size bs cs)) (count : (bank id cs).count.localPin j=none)
-      (slots : ∀ i : Fin cs,i.val<used → ((bank id cs).slots i).localPin j=none) : state.get g j=state.get f j :=
-    WalkBank.keep_pin state (bank id cs) src used f g change_ _ (by simp [Layout.inside,state.read_pin,count])
-      (fun i hi => by simp [Layout.inside,state.read_pin,slots i hi])
   have header (b : Fin bs) (j : Fin 140) (r : Fin (size bs cs)) (pin : r=(bankConfig b cs).pin j)
       (clear : unrelated (store bs cs) b r) : state.get g r=state.get f r := by
     by_cases same : b=id
@@ -59,5 +56,13 @@ theorem insertion_view (state : Layout (size bs cs) m) (id : Fin bs) (used : Nat
     · by_cases other : b=id
       · subst b; exact slots_before _ i k (fun eq => by subst k; omega) j
       · exact banks_slots b id i k other j
+
+theorem insertion_view (state : Layout (size bs cs) m) (id : Fin bs) (used : Nat) (src : Layout Width m) (f g : Frame m)
+    (change_ : WalkBank.Insertion src (state.inside (bank id cs).count) (WalkBank.rows state (bank id cs) used) used f g) :
+    PushView state id used f g := by
+  apply mutation_view state id used f g
+  intro j count slots
+  exact WalkBank.keep_pin state (bank id cs) src used f g change_ _ (by simp [Layout.inside,state.read_pin,count])
+      (fun i hi => by simp [Layout.inside,state.read_pin,slots i hi])
 
 end RegScript.NanoBase.OperandFrame.StoreFrame
