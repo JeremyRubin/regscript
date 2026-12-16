@@ -174,3 +174,5 @@ leaf uses SHA-256. The public-key and historical hash adapter is checked in as
 bundle after inspecting or updating the adapter, run `npm ci --ignore-scripts` and
 `npm run bundle` in `web/wasm/crypto/`. A normal Pages build uses the
 existing bundle and requires no npm packages.
+
+For guides, articles and draft summaries, follow the [editorial manual](EDITORIAL.md).
