@@ -17,7 +17,7 @@ private theorem otherState (bs cs : Nat) (stack : 0<bs) (st : ReleaseMachine.Sta
 preserves the full recursive release-machine trace relation. -/
 theorem arithmetic (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (host : Host) (k h : UInt8) (supported : handles k.toNat) (pc len : Nat) (ops : TapeWalk.Handlers (M s extra))
-    (start : holds i refs os f st) (positioned : Positioned (ports s extra) origin pc len os f)
+    (start : holds i refs os f st) (positioned : Positioned (ports s extra) origin pc remaining os f)
     (header : h.toNat/16=11) (width : len=if k=32 then 5 else 4)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (engine s extra)) :
     Option.Rel (holds i refs os)

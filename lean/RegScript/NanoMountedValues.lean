@@ -76,7 +76,7 @@ recursive-walk relation. Preserve the directory, bindings, context and
 stream alongside the register, bank and meter result from the C model. -/
 theorem ordinary (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (host : Host) (op : OrdinaryRow.Op) (h : UInt8) (pc len : Nat) (ops : TapeWalk.Handlers (M s extra))
-    (start : holds i refs os f st) (positioned : Positioned (ports s extra) origin pc len os f)
+    (start : holds i refs os f st) (positioned : Positioned (ports s extra) origin pc remaining os f)
     (header : h.toNat/16=11) (width : len=if OrdinaryRow.binary op then 4 else 3)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (W s extra).store ∧ before slot (W s extra).temp) :
     Option.Rel (holds i refs os)
