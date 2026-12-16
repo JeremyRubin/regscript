@@ -45,7 +45,7 @@ function authenticate({spentScriptHex, witness}, index) {
     if (end !== witness.length || end !== 2)
       throw new Error(`Input ${index} must contain only the delegation leaf and control block.`);
     scope = selector === undefined ? path.length - 1 : Math.max(1, selector);
-    if (scope >= path.length) throw new Error(`Input ${index} has insufficient path depth for its selector.`);
+    if (scope >= path.length) throw new Error(`Input ${index} needs more sibling hashes for this delegation rule.`);
     target = selector === 0 ? hex(control.subarray(1, 33)) : path[scope];
   }
   return {path, exports: path.slice(scope), target, spentScriptHex, witness};
@@ -63,9 +63,9 @@ function sourceDigest(fixture, leaf) {
 
 export const mutations = new Map([
   ["source-signature", "Change the first signature byte"],
-  ["extra-argument", "Add an empty delegate argument"],
-  ["delegate-annex", "Add a delegate annex"],
-  ["delegate-control", "Change the delegate control path"],
+  ["extra-argument", "Add an empty item to the second witness"],
+  ["delegate-annex", "Add an annex to the second witness"],
+  ["delegate-control", "Change the second input’s control block"],
 ]);
 
 export function verifyDelegation(fixture, selected) {
@@ -97,8 +97,8 @@ export function verifyDelegation(fixture, selected) {
       if (target !== null) pending.add(target);
       steps.push({i, cleared, target, pending: pending.size});
     }
-    if (pending.size) throw new Error("A requested commitment has no earlier source.");
-    return {ok:true, inputs, verified, steps, reason:scopeCase?.reason ?? "Input 0’s signature and both Merkle paths verified. Input 0 satisfied the commitment requested by input 1."};
+    if (pending.size) throw new Error("An input requires a commitment that no earlier input provides.");
+    return {ok:true, inputs, verified, steps, reason:scopeCase?.reason ?? "Input 0’s signature and both Merkle paths passed. The path used by input 0 provides the commitment that input 1 requires."};
   } catch (error) {
     return {ok:false, inputs, verified, steps, reason:error.message};
   }
@@ -119,7 +119,7 @@ export function showDelegation(container, fixture) {
   signed.append(new Option("Original signed transaction", "signed"));
   for (const [id, title] of mutations) signed.append(new Option(title, id));
   const scope = element("optgroup");
-  scope.label = "Scope resolution";
+  scope.label = "Which inputs can authorize a spend?";
   fixture.scopeCases.forEach(({notation}, i) => scope.append(new Option(notation, String(i))));
   picker.append(signed, scope);
   const label = element("label", "Delegation case");
@@ -135,17 +135,18 @@ export function showDelegation(container, fixture) {
     state.dataset.state = result.ok ? "accepted" : "rejected";
     report.replaceChildren(state, element("p", result.reason));
     if (typeof selected === "number")
-      report.append(element("p", "In the scope cases, ordinary spending conditions are assumed to have passed."));
+      report.append(element("p", "These examples assume each input has passed its own spending rules."));
     if (result.steps.length) {
       const trace = element("ol");
       for (const step of result.steps) {
         const actions = [];
         if (step.cleared.length) actions.push(`satisfied ${step.cleared.length} request${step.cleared.length === 1 ? "" : "s"}`);
-        if (step.target !== null) actions.push("requested its target");
-        const line = `Input ${step.i}${actions.length ? " " + actions.join(" and ") : " exported its selected path"}. Pending commitments: ${step.pending}.`;
+        if (step.target !== null) actions.push("requested a commitment from an earlier input");
+        const pending = `${step.pending} ${step.pending === 1 ? "request" : "requests"} still open.`;
+        const line = `Input ${step.i}${actions.length ? " " + actions.join(" and ") : " offered commitments from its path"}. ${pending}`;
         trace.append(element("li", line));
       }
-      report.append(element("h3", "Backward authorization scan"), trace);
+      report.append(element("h3", "Check authorization from last input to first"), trace);
     }
     for (const [i, input] of result.inputs.entries()) {
       const list = element("ol");

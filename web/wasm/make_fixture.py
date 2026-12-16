@@ -21,20 +21,20 @@ from delegation_fixture import export as delegation_vector
 GROUPS = [
     ("Getting started", [
         ("register-script", [
-            ("signed-key-hash", "Signed key hash", "Check a 20-byte SHA-256 key commitment and a Schnorr signature in a 96-byte stream."),
+            ("signed-key-hash", "Signed key hash", "Check that the public key matches a 20-byte hash, then verify its Schnorr signature."),
             ("routine-two-signatures", "Two signatures, one routine", "Step through the same routine twice as it checks signatures for two different public keys."),
             ("signed-key-hash-depth-zero", "Single-leaf signed key hash", "Verify the same spending rule with a one-byte control block and a signature for the single-leaf output."),
         ]),
     ]),
     ("SLH-DSA and certified directories", [
         ("slh-dsa-sha2-128s-script", [
-            ("fips", "SLH-DSA-SHA2-128s", "Read the committed 128-byte opening before the standard signature."),
-            ("fips-embedded", "SLH-DSA · embedded opening", "Load the expanded seed and header from program constants."),
-            ("fips-reconstructed", "SLH-DSA · reconstructed opening", "Build the padded seed from the embedded public seed."),
+            ("fips", "SLH-DSA-SHA2-128s", "Check the public key and context, then verify the 7,856-byte standard signature."),
+            ("fips-embedded", "SLH-DSA · key data in the program", "Read the expanded seed and signing context from the program."),
+            ("fips-reconstructed", "SLH-DSA · smaller seed encoding", "Use the public seed in the program to rebuild the padded seed."),
             ("fips-funded", "SLH-DSA-SHA2-128s with annex", "Verify the same spending rule with a signed annex."),
         ]),
         ("compact-slh-signatures", [
-            ("compact-slh", "Certified SLH-DSA directory", "Check an enrolled directory entry and its shortened signature."),
+            ("compact-slh", "Certified SLH-DSA directory", "Check a directory proof that lets the wallet spend with a shorter signature."),
         ]),
     ]),
     ("One-time and two-path policies", [
@@ -42,12 +42,12 @@ GROUPS = [
             ("wots", "One-time Winternitz", "Verify a 432-byte signature with 26 radix-32 chains."),
         ]),
         ("p2mr-hybrid-signatures", [
-            ("hybrid-wots", "Hybrid · one-time path", "Spend the hybrid output through its one-time Winternitz leaf."),
-            ("hybrid-fips", "Hybrid · SLH-DSA recovery", "Spend the same output through its stateless FIPS 205 recovery leaf."),
+            ("hybrid-wots", "Two-path wallet · one-time spend", "Spend with the wallet’s one-time Winternitz key."),
+            ("hybrid-fips", "Two-path wallet · SLH-DSA recovery", "Spend the same output with the wallet’s reusable recovery key."),
         ]),
         ("shrincs-signatures", [
-            ("shrincs-stateful", "SHRINCS · BXMSS-8", "Spend through one of the 256 stateful leaf indices."),
-            ("shrincs-stateless", "SHRINCS · stateless fallback", "Spend the same SHRINCS output through its fallback leaf."),
+            ("shrincs-stateful", "SHRINCS · BXMSS-8", "Spend with one of the key’s 256 one-time signing positions."),
+            ("shrincs-stateless", "SHRINCS · stateless fallback", "Spend the same output with a signature that needs no record of prior signing positions."),
         ]),
     ]),
     ("Code trees and layered rings", [
@@ -60,7 +60,7 @@ GROUPS = [
         ]),
         ("fast-wct-signatures", [
             ("wct-fast", "Grouped WCT · three layers", "Verify the 3,468-byte grouped code-tree signature."),
-            ("wct-cold", "Cold-signing WCT · five layers", "Verify the radix-32 profile designed to reduce cold signing work."),
+            ("wct-cold", "Winternitz code trees · five layers", "Verify a signature designed to cost less to produce when the signer has no cached trees."),
         ]),
         ("layered-ring-signatures", [
             ("ring", "Layered RING", "Check a 44-layer ring opening and two Winternitz trees."),
@@ -84,14 +84,14 @@ GROUPS = [
             ("p521", "P-521 · default", "Verify a Schnorr signature with the curve register at its initial value."),
             ("p521-named", "P-521 · registered ID", "Select P-521 by ID before verifying its signature."),
             ("secp256k1", "secp256k1 · registered ID", "Select secp256k1 by ID for BIP 340 verification."),
-            ("p521-explicit", "P-521 · explicit parameters", "Load the full P-521 descriptor and pay the generic curve tariff."),
+            ("p521-explicit", "P-521 · explicit parameters", "Load the P-521 parameters from the program and see the work charge for an explicit curve."),
             ("secp256k1-explicit", "secp256k1 · explicit parameters", "Verify the explicit-domain spend using its descriptor and challenge rules."),
             ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
         ]),
     ]),
     ("Lightning", [
         ("web/editor/lightning", [
-            ("lightning-htlc-success", "Offered HTLC · payment preimage", "The receiver reveals the payment preimage and signs the claim."),
+            ("lightning-htlc-success", "Offered HTLC · payment secret", "The receiver reveals the secret that matches the payment hash and signs the claim."),
             ("lightning-htlc-timeout", "Offered HTLC · timeout", "At lock time 900,000, both HTLC keys authorize payment to the delayed output."),
             ("lightning-htlc-revocation", "Offered HTLC · revocation", "The revocation key claims the HTLC directly from a revoked commitment."),
             ("lightning-delayed-sweep", "Timeout output · delayed sweep", "The sender signs a sweep with an input sequence of 144 blocks."),
@@ -103,13 +103,13 @@ GROUPS = [
             ("introspection-vault-trigger", "Vault · trigger a withdrawal", "The hot key chooses a payout. The output commits to the delayed withdrawal leaf and the original recovery leaf."),
             ("introspection-vault-withdraw", "Vault · delayed withdrawal", "Spend the trigger output to the chosen payout key after a six-block relative delay."),
             ("introspection-vault-recover", "Vault · immediate recovery", "Move the trigger output to the cold destination without waiting for the withdrawal delay."),
-            ("introspection-matt-counter", "MATT-style counter · state in the P2MR root", "Open counter 41 in the spent root and commit to counter 42 beside the same program."),
-            ("introspection-caboose-counter", "State caboose · counter in an OP_RETURN", "Authenticate counter 41 against the parent TXID and write counter 42 to the second output."),
+            ("introspection-matt-counter", "Counter · state in the P2MR root", "Check that the spent output commits to 41 and the next output commits to 42."),
+            ("introspection-caboose-counter", "Counter · state in an OP_RETURN output", "Check the previous transaction’s counter of 41 and write 42 to the second output."),
         ]),
     ]),
     ("Delegation", [
         ("scoped-authorization-delegation", [
-            ("delegation", "Sibling delegation across two inputs", "Replay the tapscript source and sibling delegation against both spent outputs."),
+            ("delegation", "Sibling delegation across two inputs", "See how the first input’s spend authorizes the second input."),
         ]),
     ]),
     ("Winternitz parameter study", [
@@ -160,7 +160,7 @@ def build(directory):
     entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
                     label="RegScript feature tour", description="Step through the instruction set in a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
-                    label="SHA-256 hashlock", description="An editable seven-byte preimage spending condition.")]
+                    label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
     for group, documents in GROUPS:
         for doc, examples in documents:
             for key, label, description in examples:
