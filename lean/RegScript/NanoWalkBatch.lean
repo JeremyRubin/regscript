@@ -41,7 +41,7 @@ structure Locations (n m storeWidth scratchWidth : Nat) where
 
 abbrev Ports (n m banks cells : Nat) := Locations n m (StoreFrame.size banks cells) width
 
-private def getByte (p : Ports n m bs cs) (atByte : Nat) (i : Fin 8) := p.source.pin (p.bytes atByte i)
+def getByte (p : Ports n m bs cs) (atByte : Nat) (i : Fin 8) := p.source.pin (p.bytes atByte i)
 private def stop : Plan m := .action .reject
 private def pass : Plan m := .action .skip
 private def set (dst : Layout w m) (v : Nat) : Body m := dst.link (Product.constant fun i => v.testBit i.val)
@@ -116,7 +116,7 @@ private def header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : 
         .action (set (dest p.scratch) 0),.action (set (pc p.scratch) (off+w)),
         if count=0 then call id (visit p.scratch) else pass]
 
-private def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (first routines : Nat) (fields : BatchFrame.Fields) : Plan m :=
   let arities := first+1+fields.sizeWidth
   let ids := arities+routines+fields.countWidth

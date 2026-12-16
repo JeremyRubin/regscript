@@ -248,6 +248,9 @@ def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
   WalkMeter.plan lanes work ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩ (before_symm work lanes off) off
 
+def batchPorts (s : PresentedFrame.Shape) (bs cs extra : Nat) : WalkBatch.Ports (PresentedScan.size s) (size s bs cs extra) bs cs :=
+  ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,store s bs cs extra,batchWork s bs cs extra⟩
+
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
   let local_ := (arithmetic s bs cs extra).inside MeteredArithmetic.caller
@@ -274,9 +277,7 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
       | none => if 22≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
-  let batch : WalkBatch.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,
-    store s bs cs extra,batchWork s bs cs extra⟩
-  (⟨⟨simple⟩,policy,bank,WalkBatch.plan batch (cost s bs cs extra),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
+  (⟨⟨simple⟩,policy,bank,WalkBatch.plan (batchPorts s bs cs extra) (cost s bs cs extra),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
     fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
 
