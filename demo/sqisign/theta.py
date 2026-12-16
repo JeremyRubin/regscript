@@ -5,6 +5,7 @@ verification in nist-v3 (6d017708). Each fp2_encode field contains the real
 and imaginary coordinates as two 41-byte little-endian residues.
 """
 
+import argparse
 import json
 from pathlib import Path
 
@@ -19,8 +20,8 @@ def hadamard(schedule, point):
             schedule.sub(xy_plus, zt_plus), schedule.sub(xy_minus, zt_minus))
 
 
-def theta_isogeny_eval(batched, dual_domain):
-    schedule = Schedule(batched)
+def theta_isogeny_eval(batched, dual_domain, limbs=11):
+    schedule = Schedule(batched, limbs)
     point = [(schedule.input(), schedule.input()) for _ in range(4)]
     inverse_dual_null = [(schedule.input(), schedule.input()) for _ in range(4)]
     if dual_domain:
@@ -32,7 +33,7 @@ def theta_isogeny_eval(batched, dual_domain):
     return schedule.compile()
 
 
-def main():
+def main(limbs=11):
     def decode(coordinates):
         fields = map(bytes.fromhex, coordinates)
         return [(int.from_bytes(f[:41], "little"), int.from_bytes(f[41:], "little")) for f in fields]
@@ -40,12 +41,14 @@ def main():
     vectors = json.loads(Path(__file__).with_name("theta_kat0.json").read_text())
     for mode, fixture in vectors.items():
         for batched in (False, True):
-            code = theta_isogeny_eval(batched, mode == "dual")
+            code = theta_isogeny_eval(batched, mode == "dual", limbs)
             tagged, ticks = replay(code, decode(fixture["point"] + fixture["inverse_dual_null"]),
-                                   decode(fixture["image"]))
+                                   decode(fixture["image"]), limbs)
             print(f"theta_isogeny_eval {mode} {'BATCH' if batched else 'CALL'}: "
                   f"{len(code)} raw bytes, {tagged} tagged bytes, {ticks} ticks")
 
 
 if __name__ == "__main__":
-    main()
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--limbs", type=int, choices=(6, 11), default=11)
+    main(cli.parse_args().limbs)

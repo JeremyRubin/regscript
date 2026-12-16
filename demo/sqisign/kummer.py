@@ -1,8 +1,12 @@
 """Lower Level I SQIsign Montgomery x-line operations to RegScript."""
 
+import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
 import json
 from pathlib import Path
 
+import field_fast
 from field_mul import BANKS, PRIME, RADIX, ROUTINE, digits
 from sample_common import assemble_program
 from register_vm import DEQUE_LEAF_VERSION, execute_register
@@ -50,10 +54,30 @@ def linear_routine(number, subtract):
     }}"""
 
 
+@dataclass(frozen=True)
+class FieldLayout:
+    width: int
+    banks: str
+    bodies: tuple[str, str, str]
+    digits: Callable[[int], bytes]
+
+
+def field_layout(limbs):
+    if limbs == 11:
+        return FieldLayout(44, BANKS, (ROUTINE, linear_routine(1, False), linear_routine(2, True)), digits)
+    if limbs == 6:
+        # Both schedules place their field-value history in b3.
+        return FieldLayout(48, field_fast.BANKS + " BANK b2 1:1;",
+                           (field_fast.routine(), field_fast.linear_routine(1, False),
+                            field_fast.linear_routine(2, True)), field_fast.digits)
+    raise ValueError("expected 6 or 11 field limbs")
+
+
 class Schedule:
     """Store Fp intermediates in b3 and schedule operations on their limbs."""
 
-    def __init__(self, batched):
+    def __init__(self, batched, limbs=11):
+        self.layout = field_layout(limbs)
         self.batched = batched
         self.rows = []
         self.calls = []
@@ -84,7 +108,7 @@ class Schedule:
         self.flush()
         slot = self.allocate()
         write = "WRITE b3 r0;" if self.batched else f"BWRITE b3 {slot} r0;"
-        self.rows.append(f"READ r0 44; {write}")
+        self.rows.append(f"READ r0 {self.layout.width}; {write}")
         return slot
 
     def operation(self, routine, a, b):
@@ -123,24 +147,25 @@ class Schedule:
         for slot in pair:
             age = self.slots - 1 - slot if self.batched else slot
             self.max_age = max(self.max_age, age)
-            self.rows.append(f"BREAD r0 b3 {age}; READ r1 44; VERIFY_EQUAL r0 r1;")
+            self.rows.append(f"BREAD r0 b3 {age}; READ r1 {self.layout.width}; VERIFY_EQUAL r0 r1;")
 
     def compile(self):
         self.flush()
-        bodies = [ROUTINE, linear_routine(1, False), linear_routine(2, True)]
+        bodies = list(self.layout.bodies)
         if self.batched:
             for number, body in enumerate(bodies):
                 bodies[number] = body.rstrip().removesuffix("}") + " WRITE b3 r0; }"
         source = "\n".join(self.rows)
-        storage = f"BANK b3 44:{self.max_age + 1};" if self.batched else f"ARRAY b3 44:{self.slots};"
-        return assemble_program(f"""BUDGET 100000CU; {BANKS} {storage}
+        storage = (f"BANK b3 {self.layout.width}:{self.max_age + 1};" if self.batched else
+                   f"ARRAY b3 {self.layout.width}:{self.slots};")
+        return assemble_program(f"""BUDGET 100000CU; {self.layout.banks} {storage}
             {" ".join(bodies)}
             MAIN {{ {source} }}""")
 
 
-def xdouble(batched):
+def xdouble(batched, limbs=11):
     """ec_xDBL_A24 with normalized A24 = (A+2)/4 over Fp2."""
-    s = Schedule(batched)
+    s = Schedule(batched, limbs)
     x, z, a24 = [(s.input(), s.input()) for _ in range(3)]
     plus = s.square(s.add(x, z))
     minus = s.square(s.sub(x, z))
@@ -150,9 +175,9 @@ def xdouble(batched):
     return s.compile()
 
 
-def four_isogeny(batched):
+def four_isogeny(batched, limbs=11):
     """Construct iso_xisog_4 and evaluate iso_xeval_4 on one point."""
-    s = Schedule(batched)
+    s = Schedule(batched, limbs)
     x, z, qx, qz = [(s.input(), s.input()) for _ in range(4)]
     xx, zz = s.square(x), s.square(z)
     s.check(s.mul(s.add(zz, xx), s.sub(zz, xx)))
@@ -170,9 +195,11 @@ def four_isogeny(batched):
     return s.compile()
 
 
-def replay(program_bytes, inputs, outputs):
+def replay(program_bytes, inputs, outputs, limbs=11):
+    pack = field_layout(limbs).digits
+
     def encode(value):
-        return digits(value * RADIX % PRIME)
+        return pack(value * RADIX % PRIME)
 
     stream = b"".join(encode(value) for pair in (*inputs, *outputs) for value in pair)
     tx = make_p2mr_transaction(program_bytes, leaf_version=DEQUE_LEAF_VERSION)
@@ -195,7 +222,7 @@ def replay(program_bytes, inputs, outputs):
     return len(tagged), receipt.budget_spent
 
 
-def check():
+def check(limbs=11):
     kat = json.loads(Path(__file__).with_name("kummer_kat0.json").read_text())
     points = {}
     for name, hex_string in kat.items():
@@ -206,11 +233,13 @@ def check():
         (four_isogeny, ("kx", "kz", "qx", "qz"), ("bx", "bz", "rx", "rz")),
     ):
         for batched in (False, True):
-            code = kernel(batched)
-            tagged, work = replay(code, [points[k] for k in inputs], [points[k] for k in outputs])
+            code = kernel(batched, limbs)
+            tagged, work = replay(code, [points[k] for k in inputs], [points[k] for k in outputs], limbs)
             print(f"{kernel.__name__} {'BATCH' if batched else 'CALL'}: {len(code)} raw, "
                   f"{tagged} tagged bytes, {work} ticks")
 
 
 if __name__ == "__main__":
-    check()
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--limbs", type=int, choices=(6, 11), default=11)
+    check(cli.parse_args().limbs)
