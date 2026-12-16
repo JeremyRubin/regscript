@@ -33,7 +33,7 @@ private def controlWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billi
 def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right controls WalkOrdinary.width)
 private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left scalar WalkBatch.width)
 private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right scalar WalkBatch.width)
-private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
+def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
 private def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
 private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right charges _)
 def arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.left (MeteredCall.Size bs cs false) extra)
@@ -156,14 +156,31 @@ def charge (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter.Cou
 def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) : Body (size s bs cs extra) :=
   charge s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
-private theorem meter_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
-    before (meter s bs cs extra) (store s bs cs extra) := by
+private theorem meter_engine (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (meter s bs cs extra) (engine s bs cs extra) := by
   have separated : before (billing s bs cs extra) (engine s bs cs extra) :=
     siblings (heap s bs cs extra) _ _ (adjacent _ _)
-  have sub : before (meter s bs cs extra) (engine s bs cs extra) := fun i =>
-    separated ((Product.left controls WalkOrdinary.width).pin
-      ((Product.left scalar WalkBatch.width).pin ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
-  exact outside _ _ _ (outside _ _ _ (outside _ _ _ sub))
+  exact fun i => separated ((Product.left controls WalkOrdinary.width).pin
+    ((Product.left scalar WalkBatch.width).pin ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
+
+theorem meter_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (meter s bs cs extra) (store s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (meter_engine s bs cs extra)))
+
+theorem scanned_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (meter s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))))
+
+theorem controlField_meter (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (room : x+a≤controlSize) :
+    before (controlField s bs cs extra x a room) (meter s bs cs extra) := by
+  have off : before (ctrl s bs cs extra) (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
+  have layout : before (ctrl s bs cs extra) (meter s bs cs extra) :=
+    outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ off)))
+  exact fun i => layout ((Layout.slice x room).pin i)
+
+theorem extension_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (extension s bs cs extra) (meter s bs cs extra) :=
+  before_symm _ _ (outside _ _ _ (meter_engine s bs cs extra))
 
 def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   let lanes := counters s bs cs extra
