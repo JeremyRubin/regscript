@@ -59,10 +59,10 @@ const descriptions = {
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
   BANK: "Declare one bank in order from b0, using width:capacity or varWidth:capacity.",
-  ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from r0.",
+  ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
-  BATCH: "Repeat a list of routine calls. Each cursor tracks an age in its declared bank.",
-  INVOKE: "Load the listed literal or cursor arguments into registers and run the routine.",
+  BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
+  INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
   CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
   WRITE: "Append the register, evicting the oldest entry if the bank is full.",
@@ -88,7 +88,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"rN", declaration:"width:capacity", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
 const operandTypes = {
   destination:"reg|stack", dest:"reg|stack", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
@@ -122,7 +122,7 @@ function signature(name) {
   if (name === "BUDGET") return "BUDGET amountCU;";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
   if (name === "BANK") return "BANK bN width:capacity;";
-  if (name === "ROUTINE") return "ROUTINE rN { ... }";
+  if (name === "ROUTINE") return "ROUTINE fN { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
@@ -141,10 +141,10 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
   }
   switch (field) {
     case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
-    case "routine": return Array.from({length:routines}, (_, i) => `r${i}`);
+    case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
     case "bankId": return [`b${banks}`];
-    case "routineId": return [`r${routines}`];
+    case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
     case "declaration": return ["8:1", "var32:1"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];

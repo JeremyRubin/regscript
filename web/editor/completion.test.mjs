@@ -74,11 +74,11 @@ test("deque completion follows the directory, section and inherited ordinal", ()
   assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANK", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
   assert.deepEqual(words(context("BANK b0 8:6; BANK ¦")), ["b1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE ¦")), ["r0"]);
-  assert.deepEqual(words(context("ROUTINE r0 { READ r0 1; } ROUTINE ¦")), ["r1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE r0 { cal¦")), []);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE r0 { MOVE r0 b0[i¦")), ["b0[i]"]);
-  assert.deepEqual(words(context("ROUTINE r0 { MOVE r0 i; } MAIN { CALL ¦")), ["r0"]);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE ¦")), ["f0"]);
+  assert.deepEqual(words(context("ROUTINE f0 { READ r0 1; } ROUTINE ¦")), ["f1"]);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE f0 { cal¦")), []);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE f0 { MOVE r0 b0[i¦")), ["b0[i]"]);
+  assert.deepEqual(words(context("ROUTINE f0 { MOVE r0 i; } MAIN { CALL ¦")), ["f0"]);
   assert.deepEqual(words(context("BANK b0 8:6; BANK b1 var32:2; MAIN { PUSH ¦")), ["b0", "b1"]);
   assert.deepEqual(words(context("BANK b0 8:6; MAIN { SLICE bytes r0 b0[¦")), []);
   assert.deepEqual(words(context("MAIN{ha¦")), ["HASH", "HASH256"]);

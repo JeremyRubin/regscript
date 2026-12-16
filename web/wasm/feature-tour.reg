@@ -7,7 +7,7 @@ BANK b0 var32:4;   # Main stack
 BANK b1 var32:2;   # Alternate stack
 BANK b2 1:4;       # A deque of one-byte entries
 
-ROUTINE r0 { PUSH b2 r0; }
+ROUTINE f0 { PUSH b2 r0; }
 
 MAIN {
   # The witness begins with a length-prefixed 2a, LE32(2), and CompactSize(3).
@@ -37,9 +37,11 @@ MAIN {
   TOALT r3; FROMALT stack; HASH r4 16 pop:1;
   HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
 
-  # A normal call appends 2a. BATCH takes one argument per invocation.
-  CALL r0;
-  BATCH 0 0x01 0x02 { INVOKE r0 c0; INVOKE r0 0x03; }
+  # CALL uses the 2a already in r0. BATCH 0 runs its list once.
+  # 0x01 gives f0 one argument, and 0x02 maps cursor c0 to bank b2.
+  # The first INVOKE loads the newest bank entry into r0. The second loads 03.
+  CALL f0;
+  BATCH 0 0x01 0x02 { INVOKE f0 c0; INVOKE f0 0x03; }
   WRITE b2 r0; COUNT r4 b2;
   REPEAT(0..=1) {
     BREAD r5 b2 i; MOVE r6 b2[oldest+i];

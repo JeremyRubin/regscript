@@ -76,7 +76,7 @@ export function parseAssembly(text, deque) {
                 banks++;
             } else if (op === "ROUTINE") {
                 if (routines === 255) fail("At most 255 routines can be declared.");
-                if (args.length !== 1 || args[0].toLowerCase() !== `r${routines}`) fail(`Expected ROUTINE r${routines} { ... }.`);
+                if (args.length !== 1 || args[0].toLowerCase() !== `f${routines}`) fail(`Expected ROUTINE f${routines} { ... }.`);
                 routines++;
             } else if (op === "MAIN") {
                 if (args.length) fail("Use MAIN { ... }.");

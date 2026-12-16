@@ -39,21 +39,21 @@ of 164 CU plus the physically serialized input witness length in bytes.
 
 Declare each bank as `width:capacity` for fixed-width values or
 `varMax:capacity` for values up to the stated width. Declare banks in consecutive order from `b0`, then shared routines in
-consecutive order from `r0`. Omitting, repeating, or reordering an ID is an
+consecutive order from `f0`. Omitting, repeating, or reordering an ID is an
 error within each sequence. The final `MAIN` block is the entry point. The assembler computes the size vector and body offsets.
 
 ```text
 BANK b0 1:2;
-ROUTINE r0 {
+ROUTINE f0 {
   WRITE b0 r0;
 }
 MAIN {
   MOVE r0 b1;
-  CALL r0;
+  CALL f0;
   MOVE r0 b2;
-  CALL r0;
+  CALL f0;
   MOVE r0 b3;
-  CALL r0;
+  CALL f0;
   POPFRONT r1 b0;
   VERIFY_EQUAL r1 b2;
 }
@@ -66,14 +66,19 @@ and `COUNT r1 b0;` writes the live count as a word. Bank 0 supplies the
 ordinary stack instructions and bank 1 the alternate-stack instructions.
 The debugger shows the newest live entries from those banks.
 
+`CALL f0;` runs the routine once with the current registers and loop ordinal.
+The caller sees register and bank writes when the routine returns.
+
 For repeated calls carrying different arguments, `BATCH last arities banks`
-opens a braced block of `INVOKE rN operands…;` statements.
+opens a braced block of `INVOKE fN operands…;` statements.
+Each invocation writes its arguments into consecutive registers starting at `r0`,
+then runs its routine with the batch visit ordinal as `i`.
 Both tables are hex byte strings. The first gives one arity per routine.
 The second names one bank per cursor. `0x` means an empty table.
 For example, `BATCH 1 0x01 0x00` runs two visits using one routine
 with a single argument and one cursor on bank 0. In its body,
-`INVOKE r0 c0+2;` advances cursor 0 by two ages and copies the selected
-value into r0. `INVOKE r0 0xab;` passes a literal. Cursors restart at age
+`INVOKE f0 c0+2;` advances cursor 0 by two ages and copies the selected
+value into r0. `INVOKE f0 0xab;` passes a literal. Cursors restart at age
 zero each visit.
 
 ## Operands
@@ -95,7 +100,7 @@ End each instruction, bank declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
 The operand position determines the meaning of a bare ID. For example,
-`PUSH b0 r0;` names bank zero and register zero, while `CALL r0;` names
+`PUSH b0 r0;` names bank zero and register zero, while `CALL f0;` names
 routine zero and `MOVE r0 b0;` copies the byte constant zero. Mnemonics and register names accept
 either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
 

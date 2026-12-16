@@ -137,10 +137,10 @@ test("the default register leaf has a bank and routine directory", () => {
 
 test("declared bank operations, shared routine ordinal and fused selectors round-trip", () => {
     const source = [
-        "BANK b0 8:6;", "BANK b1 var32:3;", "ROUTINE r0 {", "  MOVE r0 i;", "  BREAD r4 b0 2i+7;", "}",
+        "BANK b0 8:6;", "BANK b1 var32:3;", "ROUTINE f0 {", "  MOVE r0 i;", "  BREAD r4 b0 2i+7;", "}",
         "MAIN {", "  PUSH b0 r1;", "  WRITE b1 r0;", "  BREAD r1 long:b0 long:5;",
         "  BREAD r2 b17 330;", "  POP r2 b0;", "  POPFRONT r3 b0;", "  COUNT r4 b0;",
-        "  REPEAT(0..=5) {", "    CALL r0;", "    ADD r5 b0[i] b1[oldest+i];", "  }",
+        "  REPEAT(0..=5) {", "    CALL f0;", "    ADD r5 b0[i] b1[oldest+i];", "  }",
         "  JOIN r1 b1[0] b0[5];", "  BREAD r0 b1 r3;", "}"
     ].join("\n");
     const bytes = Buffer.from("020806a804030106b01530b440d7" +
@@ -158,9 +158,9 @@ test("declared bank operations, shared routine ordinal and fused selectors round
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {
     for (const [source, line] of [
         ["MAIN", 1], ["BANK b0 0:1; MAIN {}", 1], ["BANK b0 var520:1000; MAIN {}", 1],
-        ["ROUTINE r0 {} MAIN {}", 1], ["ROUTINE r0 {\nSIGSITE here; } MAIN {}", 2],
-        ["ROUTINE r0 {\nCALL r0; } MAIN {}", 2], ["MAIN {\nCALL r0; }", 2],
-        ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE r0 {}", 2],
+        ["ROUTINE f0 {} MAIN {}", 1], ["ROUTINE f0 {\nSIGSITE here; } MAIN {}", 2],
+        ["ROUTINE f0 {\nCALL f0; } MAIN {}", 2], ["MAIN {\nCALL f0; }", 2],
+        ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE f0 {}", 2],
         ["MAIN {\nSLICE BITS r0 b0[0] 0 4 PAD 1; }", 2],
         ["MAIN {\nBREAD stack b0 0; }", 2], ["MAIN {\nBREAD r0 b0 i+4; }", 2],
         ["MAIN {\nMOVE r0 b8[0]; }", 2], ["MAIN {\nMOVE r0 b0[6]; }", 2],
@@ -197,14 +197,14 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
     assert.equal(sourceLineAt(0), 2);
     const marker = Buffer.from("000103b01500b014110101f0ff", "hex");
     const source = disassemble(marker, deque);
-    assert.match(source, /^ROUTINE r0 \{\n  MOVE r0 r0;\n\}\nMAIN \{\n  RAW /);
+    assert.match(source, /^ROUTINE f0 \{\n  MOVE r0 r0;\n\}\nMAIN \{\n  RAW /);
     assert.deepEqual(Buffer.from(assemble(source, deque)), marker);
 });
 
 test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
-    const source = ["BANK b0 8:4;", "ROUTINE r0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH 1 0x01 0x00 {",
-        "    INVOKE r0 0x0000000000000001;", "    INVOKE r0 c0+2;", "    INVOKE r0 c0-1;",
-        "    INVOKE r0 c0;", "  }", "}"].join("\n");
+    const source = ["BANK b0 8:4;", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH 1 0x01 0x00 {",
+        "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+2;", "    INVOKE f0 c0-1;",
+        "    INVOKE f0 c0;", "  }", "}"].join("\n");
     const raw = Buffer.from("0108040102b060b03e0114010100" + "0000080000000000000001" +
                             "000104000101000100", "hex");
     const {bytes, sourceLineAt} = assembleWithMap(source, deque);
@@ -218,18 +218,18 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
     for (const [original, replacement] of [
         ["BANK b0 8:4", "BANK b0 520:1000"], ["0x01 0x00", "0x10 0x00"],
         ["0x01 0x00", "0x0101 0x00"], ["0x01 0x00", "0x01 0x01"],
-        ["INVOKE r0 c0-1", "INVOKE r0 c1"], ["INVOKE r0 c0", "INVOKE r1 c0"],
-        ["INVOKE r0 c0-1", "INVOKE r0 c0-2147483649"], ["  }", ""]
+        ["INVOKE f0 c0-1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"],
+        ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
     assert.throws(() => disassemble(Buffer.from("000101f0", "hex"), deque), /routine/);
     assert.throws(() => disassemble(Buffer.from("000102b016b03e00030100000080", "hex"), deque), /Truncated/);
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
-    const source = `BANK b0 16 : 35; ROUTINE r0 {
+    const source = `BANK b0 16 : 35; ROUTINE f0 {
         READ
            r1 16; PUSH b0 r1; }
-      MAIN {REPEAT ( 0 ..= 34 ) { CALL r0; }}`;
+      MAIN {REPEAT ( 0 ..= 34 ) { CALL f0; }}`;
     const {bytes, sourceLineAt, sourceAt} = assembleWithMap(source);
     assert.deepEqual(Buffer.from(bytes), Buffer.from("01102301040110b160502203b03f00", "hex"));
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)),
@@ -249,4 +249,13 @@ test("SLICE source units and optional padding preserve wire operands", () => {
         assert.equal(encode(source), bytes);
         assert.equal(decode(bytes), source);
     }
+});
+
+test("routine and register operands use distinct namespaces", () => {
+    for (const source of [
+        "ROUTINE r0 { MOVE r0 b1; } MAIN {}",
+        "ROUTINE f0 { MOVE r0 b1; } MAIN { CALL r0; }",
+        "ROUTINE f0 { MOVE r0 b1; } MAIN { BATCH 0 0x00 0x { INVOKE r0; } }",
+        "MAIN { MOVE f0 b1; }"
+    ]) assert.throws(() => assemble(source), AssemblyError);
 });

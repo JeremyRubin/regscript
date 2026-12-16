@@ -633,7 +633,7 @@ function directoryId(token, prefix, limit) {
 function encodeDequeInstruction(name, tokens, looping, out, context) {
     if (name === "CALL") {
         if (context.routine) invalid("CALL is forbidden in a routine.");
-        const id = directoryId(tokens.take("routine ID"), "r", 254);
+        const id = directoryId(tokens.take("routine ID"), "f", 254);
         if (id >= context.count) invalid("CALL references an undeclared routine.");
         out.push(0xb0, 0x3f, ...uleb(id));
         return;
@@ -657,7 +657,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
         if (dst || reader.deque.routine) reader.fail("Invalid CALL context or header.");
         const id = readUleb(reader);
         if (id >= reader.deque.count) reader.fail("CALL references an undeclared routine.");
-        return `CALL r${id}`;
+        return `CALL f${id}`;
     }
     if (dst === 15) reader.fail("Deque instructions require a named register.");
     const extended = kind >= 0xa0;
@@ -750,7 +750,7 @@ function disassembleDeque(bytes) {
         if (!size) reader.fail("Empty routine.");
         const body = reader.child(size);
         body.deque = {routine: true, count};
-        lines.push(`ROUTINE r${id} {`);
+        lines.push(`ROUTINE f${id} {`);
         try {
             decodeBlock(body, lines, 1, 0, 0);
         } catch (error) {
@@ -783,7 +783,7 @@ function checkBatchTables(context, arities, cursors) {
 }
 
 function encodeInvocation(tokens, arities, cursors, payload) {
-    const id = directoryId(tokens.take("routine ID"), "r", 254);
+    const id = directoryId(tokens.take("routine ID"), "f", 254);
     if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
     append(payload, uleb(id));
     for (let i = 0; i < arities[id]; ++i) {
@@ -830,7 +830,7 @@ function decodeBatch(reader, lines, indent) {
                 args.push(`c${cursor - 1}${n ? delta : ""}`);
             }
         }
-        lines.push(pad + "  " + ["INVOKE", `r${id}`, ...args].join(" ") + ";");
+        lines.push(pad + "  " + ["INVOKE", `f${id}`, ...args].join(" ") + ";");
     }
     lines.push(pad + "}");
 }
