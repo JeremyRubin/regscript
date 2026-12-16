@@ -1,0 +1,71 @@
+# Field work in the signed SQIsign benchmark
+
+The reference verifier accepts the shipped 200-byte RegScript signature
+on its 32-byte transaction digest. The two-dimensional response chain
+accounts for **110,024 of 165,716 base-field multiplications (66.4%)**.
+The challenge curve and response basis reconstruction each contribute
+about 28,000. [Signed fixture](rv_fixture/spend.json) ·
+[Verification stages](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/verification/ref/lvlx/verify.c)
+
+| Verifier phase | Fp mul | Fp square | Fp add | Fp sub | Fp² mul | Fp² square |
+|---|---:|---:|---:|---:|---:|---:|
+| Decode | 5 | 0 | 0 | 0 | 0 | 0 |
+| Matrix and curve checks | 20 | 0 | 2 | 0 | 0 | 0 |
+| Challenge curve | 27,687 | 973 | 28,817 | 31,541 | 6,717 | 3,711 |
+| Response bases | 27,955 | 1,294 | 26,726 | 29,223 | 5,935 | 3,422 |
+| Two-dimensional chain and splitting | 110,024 | 652 | 140,436 | 142,374 | 22,318 | 19,896 |
+| Final challenge hash | 25 | 326 | 3 | 3 | 1 | 0 |
+| **Total** | **165,716** | **3,245** | **195,984** | **203,141** | **34,971** | **27,029** |
+
+The base-field columns count the innermost modular routines, including
+calls from inversions, square roots and Fp² arithmetic. The extension-field
+columns count a separate level in the same call tree. For example, many Fp²
+squares call two base-field multiplications. The script also counts 35,979
+Fp² additions, 35,598 Fp² subtractions, four inversions and three square
+roots on this fixture.
+
+## Evaluating arithmetic schedules
+
+For a direct port following this verifier's calls, the four base-field
+terms alone cost
+`165716 M + 3245 S + 195984 A + 203141 D` ticks, with per-operation
+costs for multiplication, squaring, addition and subtraction. With the
+six-limb reference schoolbook schedule, accounting for just 97 ticks per
+product and six per addition or subtraction yields **18,469,202 ticks**
+before squaring, bank access or modular reduction.
+[Six-limb derivation](cost.md#direct-port-work-estimate)
+
+If a new schedule could perform every addition and subtraction in six
+ticks, products and squares together could average at most **80.52 ticks**
+within a 16-million-tick block even if all other work were free. As a
+scale comparison, budgeting 1,906 ticks per product and square would
+consume **322,039,666 ticks** for those terms alone. That price is the
+highest observed *standalone Montgomery benchmark* cost over 80 inputs.
+It includes the per-example scan and I/O. A port with shared routines,
+different state representation or dedicated squaring should measure
+its own incremental costs. [Montgomery product benchmark](field_mul.py)
+
+Alternatively, at the Fp² layer the four basic operations contribute
+`34971 M2 + 27029 S2 + 35979 A2 + 35598 D2`. They could average at most
+**119.78 ticks** each if given the entire block. This estimate leaves out
+inversions, square roots, all other field operations, point/basis and
+control work, and SHAKE256. These are budget thresholds for the measured
+call sequence. Only an end-to-end VM receipt measures an entire leaf.
+[Complete RegScript receipt](cost.md#complete-signed-spend)
+
+## Reproduce
+
+Use the pinned NIST v3 checkout, CMake, a 64-bit Clang toolchain and its
+matching llvm-profdata. Set `CLANG` or `LLVM_PROFDATA` to override their
+executable names. The script exports a temporary clean source tree and
+writes separate LLVM function profiles at the verification stage boundaries.
+
+```sh
+python3 demo/sqisign/native_profile.py build/the-sqisign
+```
+
+Pass `--ladder build/challenge-ladder.json` to also capture the challenge's
+three-point ladder in a second verification. The coordinate fields use
+the upstream 82-byte Fp² encoding and the 16-byte challenge coefficient
+uses little-endian order. Capturing the vector separately keeps its field
+encoding calls outside the measurement.
