@@ -6,7 +6,7 @@ open Auth CandidatePorts CandidateProbe
 private def buffer (xs : Bytes) : ByteArray := ⟨xs.toArray⟩
 
 def forWidth (item path : Bytes) (scriptLength limit : Nat) : Shape :=
-  ⟨(buffer item).size,path.length,scriptLength,limit⟩
+  prepareShape ⟨(buffer item).size,path.length,scriptLength,limit⟩
 
 def shape (item path script : Bytes) (limit : Nat) : Shape := forWidth item path script.length limit
 
@@ -65,7 +65,7 @@ theorem encode_eq (item p k : Bytes) (paid limit : Nat) :
   have spent : (scriptRegion s).get ((src s).get f) = kv := by rw [argsView,Layout.get_put]
   change programInput s f = item ∧ pathInput s f = p ∧ scriptInput s f = k ∧ amount s f = _
   constructor
-  · apply roundtrip item (show s.item=item.length by simp [s,shape,forWidth,buffer,ByteArray.size])
+  · apply roundtrip item (show s.item=item.length by simp [s,shape,forWidth,prepareShape,buffer,ByteArray.size])
     intro i j
     let at_ : Fin (8*s.item) := ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩
     change (decoder s).get ((src s).get f) ((DecodedFrame.raw s.item).pin at_) = _
@@ -94,7 +94,7 @@ theorem evaluate_eq (item path script : Bytes) (paid : Nat) :
   let s := shape item path script paid
   let f := encode item path script paid paid
   obtain ⟨raw,pathEq,scriptEq,budget⟩ := encode_eq item path script paid paid
-  have length : s.item=item.length := by simp [s,shape,forWidth,buffer,ByteArray.size]
+  have length : s.item=item.length := by simp [s,shape,forWidth,prepareShape,buffer,ByteArray.size]
   unfold evaluate
   rw [body_eq s f paid (Nat.le_refl _) budget,raw,pathEq,scriptEq,length]
 

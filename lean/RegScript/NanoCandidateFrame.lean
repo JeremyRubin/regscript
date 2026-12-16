@@ -4,16 +4,29 @@ import RegScript.NanoSizedProbe
 namespace RegScript.NanoBase.CandidateFrame
 open Auth CandidateProbe CandidatePorts CompiledMerkle
 
-abbrev Shape := CandidatePorts.Shape
-private def rawExpr (s : Shape) := CandidateProbe.expr (raw s).length (path s).length (script s).length
-private def rawWork (s : Shape) := (Circuit.wordProgram (rawExpr s)).size
-private def sizedWork (s : Shape) := (Circuit.wordProgram (SizedProbe.expr s)).size
-private def work (s : Shape) := max (rawWork s) (sizedWork s)
+private def rawExpr (s : CandidatePorts.Shape) := CandidateProbe.expr (raw s).length (path s).length (script s).length
+private def rawWork (s : CandidatePorts.Shape) := (Circuit.wordProgram (rawExpr s)).size
+private def sizedWork (s : CandidatePorts.Shape) := (Circuit.wordProgram (SizedProbe.expr s)).size
+
+/-- The two authentication branches share scratch. Cache the exact size
+once per public shape, since it requires bit-blasting both commitments. -/
+structure Shape extends CandidatePorts.Shape where
+  scratchSize : Thunk Nat
+  scratchSize_eq : scratchSize.get=max (rawWork toShape) (sizedWork toShape)
+
+instance : Coe Shape CandidatePorts.Shape := ⟨Shape.toShape⟩
+
+def prepareShape (s : CandidatePorts.Shape) : Shape := ⟨s,Thunk.mk (fun _ => max (rawWork s) (sizedWork s)),rfl⟩
+
+@[simp] theorem prepare_base (s : CandidatePorts.Shape) : (prepareShape s).toShape=s := rfl
+
+private def work (s : Shape) := s.scratchSize.get
+private theorem work_eq (s : Shape) : work s=max (rawWork s) (sizedWork s) := s.scratchSize_eq
 def size (s : Shape) := args s + work s + 264
 
 def src (s : Shape) : Layout (args s) (size s) := Layout.slice 0 (by unfold size; omega)
-private def rawScratch (s : Shape) : Layout (rawWork s) (size s) := Layout.slice (args s) (by unfold size work; omega)
-private def sizedScratch (s : Shape) : Layout (sizedWork s) (size s) := Layout.slice (args s) (by unfold size work; omega)
+private def rawScratch (s : Shape) : Layout (rawWork s) (size s) := Layout.slice (args s) (by unfold size;rw [work_eq];omega)
+private def sizedScratch (s : Shape) : Layout (sizedWork s) (size s) := Layout.slice (args s) (by unfold size;rw [work_eq];omega)
 def receipt (s : Shape) : Layout 264 (size s) := Layout.slice (args s+work s) (Nat.le_refl _)
 
 def lengthPin (s : Shape) (i : Fin 64) := (src s).pin ((decoder s).pin (DecodedFrame.lengthPin s.item i))
@@ -47,7 +60,7 @@ private theorem observe_put (s : Shape) (f : Frame (size s)) (g : Frame (Decoded
   unfold observe putLocal
   rw [Stream.elsewhere (src s) (receipt s) (fun i => off _ _ (.inl (by omega)) i)]
 
-private def dataOf (q : List (BytePins (args s))) (f : Frame (size s)) := q.map (octet ((src s).get f))
+private def dataOf {s : Shape} (q : List (BytePins (args s))) (f : Frame (size s)) := q.map (octet ((src s).get f))
 
 private theorem bytes_put (s : Shape) (r : Layout (8*n) (args s))
     (offDecoder : ∀ i, (decoder s).localPin (r.pin i) = none) (f : Frame (size s)) (g : Frame (DecodedFrame.size s.item)) :
@@ -101,7 +114,7 @@ private theorem sized_eq (s : Shape) (f : Frame (size s))
       if committed prog (dataOf (path s) f) (dataOf (script s) f) then some ⟨prog,Candidate.tapLeaf prog⟩ else none := by
   obtain ⟨g,ran,val,rest⟩ := SizedProbe.body_eq s (src s) (sizedScratch s) (receipt s) f
     (fun i => off _ _ (.inr (by omega)) i)
-    (fun i => off _ _ (.inr (by change args s+sizedWork s ≤ args s+work s; unfold work; omega)) i) fits
+    (fun i => off _ _ (.inr (by change args s+sizedWork s ≤ args s+work s; rw [work_eq];omega)) i) fits
   have kept : (src s).get g = (src s).get f := by
     funext i; apply rest
     · exact off _ _ (.inr (by omega)) _
@@ -141,7 +154,7 @@ private theorem choose_eq (s : Shape) (fit : s.item ≤ DecodedFrame.maximum) (f
       (dataOf (path s) f) (dataOf (script s) f) (FourHWire.decode (wireItem s f) paid) := by
   obtain ⟨g,ran,val,rest⟩ := CandidateProbe.body_eq (raw s) (path s) (script s) (src s)
     (rawScratch s) (receipt s) f (fun i => off _ _ (.inr (by omega)) i)
-    (fun i => off _ _ (.inr (by change args s+rawWork s ≤ args s+work s; unfold work; omega)) i)
+    (fun i => off _ _ (.inr (by change args s+rawWork s ≤ args s+work s; rw [work_eq];omega)) i)
   have kept : (src s).get g = (src s).get f := by
     funext i; apply rest
     · exact off _ _ (.inr (by omega)) _
