@@ -23,7 +23,7 @@ private theorem set_count (l : Layout 64 m) (v : Nat) (f : Frame m) :
     run (setWord l v) f=some (l.put f (fun i => v.testBit i.val)) := by
   rw [setWord,Layout.link_eq,Product.constant_eq]; rfl
 
-private theorem commit (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width m)) (used : Nat) (f : Frame m)
+theorem commit (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width m)) (used : Nat) (f : Frame m)
     (off : (src::rs).Pairwise before) :
     eval (match rs with
       | [] => (.action .reject : Plan m)
