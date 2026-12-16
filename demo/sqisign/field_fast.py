@@ -57,9 +57,11 @@ def routine():
 
 
 
-def row_routine():
+def row_routine(*, lazy=False):
     """Integrated Montgomery product using seven rotating column registers."""
     code = ["ROUTINE f0 {"]
+    if lazy:
+        code.append("ADD r14 b0 b0;")
     # Keeping three right digits in registers leaves room for all seven
     # columns of a row. Only the other three digits need a bank read.
     for j in range(6):
@@ -85,7 +87,11 @@ def row_routine():
         empty.difference_update((low, high))
 
     for i in range(6):
-        code.append(f"SLICE BYTES r10 r0 {8*(5-i)} 8; JOIN_BITS r10 r10 z0 9 8;")
+        code.append(f"SLICE BYTES r10 r0 {8*(5-i)} 8;")
+        if lazy:
+            code.append("ADD r10 r10 r14; MUL r10 r14 r10 b2[0];")
+        else:
+            code.append("JOIN_BITS r10 r10 z0 9 8;")
         for j in range(6):
             right = f"b0[{j}]" if j < 3 else f"r{8+j}"
             accumulate(j, "r10", right)
@@ -103,6 +109,21 @@ def row_routine():
         code.append(f"SLICE BITS r8 r{low} 0 9 PAD 8; ADD r{high} r{high} r8;")
         code.append(f"SLICE BITS r{low} r{low} 9 55 PAD 8;")
     top = columns[5]
+    if lazy:
+        # The caller bounds each digit by 18 times the corresponding digit
+        # of p. b2[0] is 512. MUL by 512 both shifts the left digit and
+        # carries its excess into the next digit. Right digits may remain
+        # redundant. The normalized top of the product is below 17*D.
+        code.extend(["CONST r13 0x0006000000000000;", f"LT r8 r{top} r13; NOT r8 r8; IF r8 {{",
+                     f"SLICE BITS r8 r{top} 0 15 PAD 8; CONST r10 0x00000000000000ab;",
+                     "MUL r8 r9 r8 r10; SLICE BITS r8 r8 0 55 PAD 8;",
+                     f"MUL r9 r10 r8 r13; SUB r{top} r{top} r9; ADD r{columns[0]} r{columns[0]} r8;"])
+        for low, high in zip(columns[:5], columns[1:]):
+            code.extend([f"SLICE BITS r8 r{low} 0 9 PAD 8; TRUTH r8 r8; IF r8 {{",
+                         f"SLICE BITS r{low} r{low} 9 55 PAD 8; ADD r{high} r{high} b1;"])
+        code.extend([f"NUMEQUAL r8 r{top} r13; IF r8 {{ MOVE r{top} z8; ADD r{columns[0]} r{columns[0]} b1; }}",
+                     "}" * 6, "JOIN r0 " + " ".join(f"r{i}" for i in reversed(columns[:6])) + "; }"])
+        return "\n".join(code)
     # As in correction(), the normalized product cannot be exactly p.
     code.extend(["CONST r13 0x0006000000000000;", f"LT r8 r{top} r13; NOT r8 r8; IF r8 {{",
                  f"SUB r{top} r{top} r13; ADD r8 b1 b0;"])
