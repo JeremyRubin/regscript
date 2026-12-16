@@ -147,14 +147,14 @@ private theorem stack_snapshot (w : WriteInputs frame cells) (f : Frame frame) (
   rw [regs,values_stack _ apart f _ (ok.count b hd) room bound,ok.values b hd,keep]
   rfl
 
-private theorem nativeReg (st : State) (dst : Nat) (value : Bytes) (ordinary : dst ≠ 15) :
+theorem nativeReg (st : State) (dst : Nat) (value : Bytes) (ordinary : dst ≠ 15) :
     ReleaseMachine.write dst value st = if dst < 15 ∧ value.length ≤ 520 then
       some ((),{st with registers := fun i => if i.val=dst then value else st.registers i}) else none := by
   unfold ReleaseMachine.write
   rw [if_neg ordinary]
   by_cases h : dst < 15 ∧ value.length ≤ 520 <;> simp only [guard,h,↓reduceIte] <;> rfl
 
-private theorem nativePush (st : State) (value : Bytes) (b : Bank) (rest : List Bank) (haveBank : st.banks=b::rest) :
+theorem nativePush (st : State) (value : Bytes) (b : Bank) (rest : List Bank) (haveBank : st.banks=b::rest) :
     ReleaseMachine.write 15 value st = if b.shape.accepts value && b.values.length < b.shape.capacity then
       some ((),{st with banks := {b with values:=b.values++[value]}::rest}) else none := by
   have bank_ : bank 0 st = some (b,st) := by simp [bank,haveBank]
