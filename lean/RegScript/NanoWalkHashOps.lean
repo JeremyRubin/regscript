@@ -73,11 +73,11 @@ def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8
         ((hash w 32 size (rowByte node)).seq ((hash w 32 32 (rowByte node)).seq (writeNode p w short dst))))
   else WalkValue.fail
 
-private def allZero (row : Layout Width m) (n : Nat) (next : Plan m) : Plan m :=
+def allZero (row : Layout Width m) (n : Nat) (next : Plan m) : Plan m :=
   (List.range n).foldr (fun i tail => .word (fun j : Fin 8 => row.pin ⟨11+8*(i%520)+j.val,by have := j.isLt; change _<4171; omega⟩)
     0 (fun _ => tail)) next
 
-private def lowByte (r : Layout Width m) (size : Nat) (next : Nat → Plan m) : Plan m :=
+def lowByte (r : Layout Width m) (size : Nat) (next : Nat → Plan m) : Plan m :=
   if size=0 then next 0 else allZero r (size-1) (.word (fun j : Fin 8 =>
     r.pin ⟨11+8*((size-1)%520)+j.val,by have := j.isLt; change _<4171; omega⟩) 255 next)
 
