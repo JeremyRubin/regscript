@@ -31,7 +31,7 @@ private def payload (r : Layout Width m) {n : Nat} (fits : n≤520) (i : Fin (8*
 def compare (left right : Layout Width m) (n : Nat) (fits : n≤520) : Body m :=
   comparePins (payload left fits) (payload right fits) (List.finRange (8*n))
 
-private theorem row_byte (r : Layout Width m) (f : Frame m) (j : Nat) (inside : j<(valueOf r f).length)
+theorem row_byte (r : Layout Width m) (f : Frame m) (j : Nat) (inside : j<(valueOf r f).length)
     (k : Fin 8) (bound : j<520) :
     (valueOf r f)[j].toBitVec.getLsbD k.val = f (r.pin ⟨11+8*j+k.val,by have := k.isLt;change _<4171;omega⟩) := by
   let v := bits (r.get f)

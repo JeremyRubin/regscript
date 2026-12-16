@@ -69,16 +69,16 @@ cache flags clear. Slot contents also match the release initialization. -/
 def initializeCache (w : Layout width m) : Body m :=
   (state w).link (Product.constant fun i => decide (i.val<32))
 
-private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) := fun i => p.source.pin (p.code pc i)
-private def payload (r : Layout Width m) (j : Nat) (i : Fin 8) :=
+def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) := fun i => p.source.pin (p.code pc i)
+def operandByte (r : Layout Width m) (j : Nat) (i : Fin 8) :=
   r.pin ⟨11+8*(j%520)+i.val,by have := i.isLt; change _<4171; omega⟩
 
-private def locks (p : WalkPayload.Ports n m bs cs) (s : Shape) (r : Layout (total s*8) m)
+def locks (p : WalkPayload.Ports n m bs cs) (s : Shape) (r : Layout (total s*8) m)
     (w : Layout width m) (short : 8≤bs) (mode : VM.CTimelock.Mode) (pc len : Nat) : Plan m :=
   if len≠3 then WalkValue.fail else
     let a := valueRow w
     .word (code p (pc+2)) 255 fun selector => WalkValue.source p.store a short p.fee selector
-      (.word (rowSize a.pin) 5 fun n => TimelockCompare.check s r (payload a) n mode)
+      (.word (rowSize a.pin) 5 fun n => TimelockCompare.check s r (operandByte a) n mode)
 
 def lane (p : Fin n → BytePins m) : SignatureStream.Lanes m :=
   List.ofFn fun i j => .pin (p i j)
