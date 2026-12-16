@@ -6,6 +6,8 @@ import RegScript.NanoTransactionStep
 import RegScript.NanoMountedDepth
 import RegScript.NanoMountedAltPop
 import RegScript.NanoMountedAltPush
+import RegScript.NanoMountedPick
+import RegScript.NanoPayloadRead
 
 namespace RegScript.NanoBase.RawSpend
 open MountedTrace PresentedScan ReleaseControl TapeWalk OperandFrame
@@ -17,6 +19,9 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
+  | read (h n : UInt8) (header : h.toNat/16=0) : DataAtom (.ordinary h [n])
+  | pick (h : UInt8) (take : Bool) (args : Bytes) (header : h.toNat/16=11) :
+    DataAtom (.ordinary h ((if take then 24 else 23)::args))
   | depth (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (22::args))
   | toAlt (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (25::args))
   | fromAlt (h : UInt8) (args : Bytes) (header : h.toNat/16=11) : DataAtom (.ordinary h (26::args))
@@ -35,6 +40,7 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     (selected : tx.inputs[idx.toNat]?=some input) (v : Funded)
     (i : Input s (TransactionArm.extra (TransactionFields.shape tx))) (context : i.context=Context tx idx) (unborrowed : i.borrowed=none)
     (auth : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some v.layout.1)
+    (inputStream : v.layout.1.stream=i.stream ∧ i.stream.length<2^64)
     (directory : i.directory=v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
     (report : DirectoryMachine.Reports (v.layout.1.program.map UInt8.toFin) v.layout.2.1.header (MountedScan.registers s i.admission) v.layout.2)
     (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
@@ -60,6 +66,12 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok (fun x bad => (impossible x bad).elim)
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok (fun x bad => (impossible x bad).elim)
+  | read head width family =>
+    exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
+      pc len w ifs _ family tok (fun slot bad => (impossible slot bad).elim)
+  | pick head take args family =>
+    exact pickAtom i ops callee call refs os f st h _ head take args pc len w ifs _ family tok positioned
+      (fun slot bad => (impossible slot bad).elim) (fun slot bad => (impossible slot bad).elim)
   | depth head args family =>
     exact depthAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok (fun slot bad => (impossible slot bad).elim)
   | toAlt head args family =>
@@ -77,13 +89,13 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
 
 theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (selected : tx.inputs[idx.toNat]?=some input) (s : PresentedFrame.Shape)
     (stream : Bytes) (v : Funded) (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
-    (covered : DataProgram v) : InstructionAgreement tx idx input s stream v := by
+    (inputStream : v.layout.1.stream=stream ∧ stream.length<2^64) (covered : DataProgram v) : InstructionAgreement tx idx input s stream v := by
   intro ad fits defs authenticated reported routines ordinary
   let t := TransactionFields.shape tx
   let ext := TransactionArm.extra t
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   let i : Input s ext := ⟨ad,d,stream,fits,Context tx idx,none⟩
-  let one := dataStep s tx idx input selected v i rfl rfl authenticated rfl reported parsed
+  let one := dataStep s tx idx input selected v i rfl rfl authenticated inputStream rfl reported parsed
   constructor
   intro refs os f st h pc len w op ifs depth span ordered located positioned tok
   obtain ⟨body,scanned,leaf⟩ := located
@@ -113,7 +125,8 @@ theorem data_receipt_eq (tx : Host.Tx) (idx : UInt32) (i : Host.Input) (chosen :
     intro input selected v funded
     have same := Option.some.inj (chosen.symm.trans selected)
     subst input
-    exact data_instructions _ _ _ selected _ _ _ (parseFunded _ _ _ _ _ _ _ funded) (covered v funded)
+    exact data_instructions _ _ _ selected _ _ _ (parseFunded _ _ _ _ _ _ _ funded)
+      (fundedStream _ _ _ _ _ _ v funded) (covered v funded)
   cases ann with
   | none => exact verify_eq_of_instructions tx idx [stream,item,control] ticks installed
   | some a => exact verify_eq_of_instructions tx idx [stream,item,control,a] ticks installed
