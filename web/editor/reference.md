@@ -1,27 +1,34 @@
 # Register Script assembly
 
-A three-instruction hashlock is enough to learn the playground’s assembly.
-The spender must supply the bytes `61 62 63` (“abc”) or another
-three-byte input with the same SHA-256 digest.
+What must a spender reveal to open this hashlock? The program asks for
+seven bytes whose SHA-256 digest matches the value in its last line.
+Try the word `bitcoin`, encoded as `62 69 74 63 6f 69 6e`.
 
-```text
+```regscript
 MAIN {
-  READ r0 3;
+  READ r0 7;
   HASH r1 32 r0;
-  VERIFY_EQUAL r1 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad;
+  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;
 }
 ```
 
-In the playground, type a mnemonic and press Tab to accept its completion.
-The editor selects the first inline operand hint. Type a value and press Tab
-to advance. Pressing Tab on an untouched hint leaves an editable `_`.
-Fill required operands before running the program.
+1. [`READ`](../../register-script.md#op-read "Read bytes from the witness stream.") takes the next seven bytes
+   from the witness stream and stores them in register `r0`.
+2. [`HASH`](../../register-script.md#op-hash "Hash the input with SHA-256 and keep the requested number of bytes.") hashes those bytes and puts
+   all 32 bytes of the digest in `r1`.
+3. [`VERIFY_EQUAL`](../../register-script.md#op-verify-equal "Fail the spend if the two byte strings differ.") compares
+   `r1` with the digest in the program. With `bitcoin`, the check passes
+   and the stream is empty, so the program succeeds.
 
-Read the operands from left to right. `READ` puts the next three witness
-bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
-instruction checks `r1` against the digest in the program. Leaving a
-hash in a register would enforce nothing by itself. At normal exit the
-witness stream must be exhausted. This program needs no bank declarations.
+[Run the hashlock](../playground.html?example=hashlock). Change the first
+witness byte from `62` to `63` and run it again. The read still succeeds,
+but the digest changes and the final comparison fails.
+
+## Editing a program
+
+In the playground, type a mnemonic and press Tab to accept its completion.
+The editor selects the first operand hint. Type a value and press Tab to
+advance. Fill any remaining underscores before running the program.
 
 An optional opening `BUDGET` statement declares this input’s contribution
 to the shared transaction compute pool.

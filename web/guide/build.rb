@@ -106,11 +106,36 @@ class DraftGuide
     node.children.each { |child| rewrite_links(child, source) }
   end
 
+  # Each linked listing uses the definitions cited in its own walkthrough.
+  def link_assembly(doc)
+    definitions = doc.root.children.flat_map { |node| definition_links(node) }.to_h
+    doc.root.children.each do |node|
+      next unless node.type == :codeblock && node.attr['class'] == 'language-regscript'
+      listing = CGI.escapeHTML(node.value).gsub(/^( +)([A-Z_]+)\b/) do
+        indent, mnemonic = Regexp.last_match.captures
+        link = definitions.fetch(mnemonic)
+        href = CGI.escapeHTML(link.fetch('href'))
+        preview = CGI.escapeHTML(link.fetch('title'))
+        %(#{indent}<a href="#{href}" data-definition="#{preview}">#{mnemonic}</a>)
+      end
+      node.type = :raw
+      node.value = "<pre><code>#{listing}</code></pre>"
+    end
+  end
+
+  def definition_links(node)
+    if node.type == :a && node.attr['href'].include?('#op-') && node.children.first&.type == :codespan
+      return [[node.children.first.value, node.attr]]
+    end
+    node.children.flat_map { |child| definition_links(child) }
+  end
+
   def render_document(path, destination)
     source = path.read
     doc = Kramdown::Document.new(source, input: 'GFM', hard_wrap: false,
                                  syntax_highlighter: nil, math_engine: nil)
     rewrite_links(doc.root, path)
+    link_assembly(doc) if doc.root.children.any? { |node| node.attr['class'] == 'language-regscript' }
     first_heading = doc.root.children.find { |node| node.type == :header && node.options[:level] == 1 }
     title = source[/^\s*Title: (.+)$/, 1] || first_heading&.options&.fetch(:raw_text) || path.basename.to_s
     # The page supplies its own top-level heading; keep source heading

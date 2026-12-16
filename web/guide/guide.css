@@ -79,3 +79,12 @@
   .guide-contents strong { width: 100%; margin: 0; }
   .draft-toc ul { columns: 1; }
 }
+.definition-preview {
+  position: fixed;
+  z-index: 2;
+  max-width: min(24rem, calc(100vw - 1rem));
+  padding: .45rem .7rem;
+  border-radius: .3rem;
+  background: #20382a;
+  color: white;
+}

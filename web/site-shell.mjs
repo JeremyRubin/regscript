@@ -26,3 +26,47 @@ class SiteFooter extends HTMLElement {
 }
 customElements.define("rs-header", SiteHeader);
 customElements.define("rs-footer", SiteFooter);
+
+// Keep the listing selectable. The preview lives outside its code block.
+const definitionLinks = document.querySelectorAll("a[data-definition]");
+if (definitionLinks.length) {
+  const preview = document.createElement("div");
+  preview.className = "definition-preview";
+  preview.id = "definition-preview";
+  preview.setAttribute("role", "tooltip");
+  preview.hidden = true;
+  document.body.append(preview);
+  let current;
+  function hidePreview() {
+    current?.removeAttribute("aria-describedby");
+    current = null;
+    preview.hidden = true;
+  }
+  function showPreview(link) {
+    hidePreview();
+    current = link;
+    preview.textContent = link.dataset.definition;
+    preview.hidden = false;
+    link.setAttribute("aria-describedby", preview.id);
+    const rect = link.getBoundingClientRect();
+    preview.style.left = Math.min(rect.left, innerWidth - preview.offsetWidth - 8) + "px";
+    preview.style.top = (rect.bottom + preview.offsetHeight > innerHeight
+      ? rect.top - preview.offsetHeight : rect.bottom) + "px";
+  }
+  for (const link of definitionLinks) {
+    link.addEventListener("focus", () => showPreview(link));
+    link.addEventListener("blur", hidePreview);
+    link.addEventListener("pointerenter", event => {
+      if (event.pointerType === "mouse") showPreview(link);
+    });
+    link.addEventListener("pointerleave", event => {
+      if (event.relatedTarget !== preview && link !== document.activeElement) hidePreview();
+    });
+  }
+  preview.addEventListener("pointerleave", hidePreview);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") hidePreview();
+  });
+  window.addEventListener("scroll", hidePreview, true);
+  window.addEventListener("resize", hidePreview);
+}

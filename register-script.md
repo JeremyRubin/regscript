@@ -387,7 +387,7 @@ bytes unless specified otherwise.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `b? 00` | `CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
-| `0?` | `READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
+| `0?` | <a id="op-read"></a>`READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
 | `b? 01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
 | `b? 2a` | `LOAD32` | Consume four stream bytes as an unsigned little-endian integer and return its eight-byte word. |
 | `b? 2b` | `LOADCOMPACT` | Consume one shortest-form Bitcoin CompactSize integer from the stream and return its eight-byte word. All uint64 values are allowed. |
@@ -451,7 +451,7 @@ its live endpoints.
 | `b? 25`, `b? 26`, `b? 27` | `XOR a b`, `AND a b`, `OR a b` | Apply the named bitwise operation to each pair of corresponding bytes as specified below. |
 | `b? 28` | `INVERT a` | Return each byte of `a` XORed with `ff`, in order. |
 | `b? 02` | `EQUAL a b` | Return byte-string equality. |
-| `c?` | `VERIFY_EQUAL rhs` | The low nibble selects the left register and must be in `0–e`. Compare with scalar source `rhs`. If `rhs = ff`, instead read a one-byte length and that many inline literal bytes. Fail on inequality. |
+| `c?` | <a id="op-verify-equal"></a>`VERIFY_EQUAL rhs` | The low nibble selects the left register and must be in `0–e`. Compare with scalar source `rhs`. If `rhs = ff`, instead read a one-byte length and that many inline literal bytes. Fail on inequality. |
 
 `XOR`, `AND` and `OR` align their inputs at byte zero.
 Let `n = max(len(a), len(b))`. For each position `i` from zero to
@@ -516,7 +516,7 @@ operand of arithmetic or bit slicing.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `1?` | `HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
+| `1?` | <a id="op-hash"></a>`HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
 | `b? 0e` | `HASH256 a` | Return SHA256 of the 32-byte SHA256 digest of `a`. |
 | `e?` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
 | `7?` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
