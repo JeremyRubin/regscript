@@ -12,7 +12,7 @@ theorem gatherAll (i : Input s extra) (regions : BorrowedRegions i) (refs os) (o
     (count : UInt8) (tags : Bytes) (at_ : Nat) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (wire : GatherBytes i refs os at_ (count::tags)) (code : st.code=count::tags) (size : count.toNat=tags.length)
     (boundedCount : tags.length≤64) (held : holds i refs os f st) (pos : Positioned (ports s extra) o pc len os f)
-    (done_ : ∀ g qs t,holds i refs os g t → Positioned (ports s extra) o pc len os g →
+    (done_ : ∀ g qs (t : ReleaseMachine.State),t.code=[] → holds i refs os g t → Positioned (ports s extra) o pc len os g →
       Prefix (hashArea s extra) g qs.flatten → HashRows (hashArea s extra) f g → qs.flatten.length≤cap → qs.length≤64 →
       Option.Rel rel (eval (next qs.flatten.length qs.length) g) (finish_ qs t)) :
     let w := hashArea s extra
@@ -47,7 +47,7 @@ theorem gatherAll (i : Input s extra) (regions : BorrowedRegions i) (refs os) (o
     congrArg (fun v => a.get ((Product.left Data WalkSha.width).get v)) all
   apply gatherFold i regions refs os o pc len cap limit (bulkSegments i regions refs os o pc len) next finish_ rel tags (at_+1) g t []
     wire.tail codeT (by simp) old (MeterViews.positioned stable pos) input (by simp)
-  intro z qs u out place prefix_ rows small count_
-  exact done_ z qs u out place prefix_ (HashRows.trans ⟨keep node,keep indexRow⟩ rows) small count_
+  intro z qs u empty out place prefix_ rows small count_
+  exact done_ z qs u empty out place prefix_ (HashRows.trans ⟨keep node,keep indexRow⟩ rows) small count_
 
 end RegScript.NanoBase.MountedTrace

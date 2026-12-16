@@ -47,7 +47,7 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
     (wire : GatherBytes i refs os at_ tags) (code : st.code=tags) (count : ps.length≤64)
     (held : holds i refs os f st) (pos : Positioned (ports s extra) o pc len os f)
     (pre : Prefix (hashArea s extra) f ps.flatten) (room : ps.flatten.length≤cap)
-    (done_ : ∀ g qs t,holds i refs os g t → Positioned (ports s extra) o pc len os g →
+    (done_ : ∀ g qs (t : ReleaseMachine.State),t.code=[] → holds i refs os g t → Positioned (ports s extra) o pc len os g →
       Prefix (hashArea s extra) g qs.flatten → HashRows (hashArea s extra) f g → qs.flatten.length≤cap → qs.length≤64 →
       Option.Rel rel (eval (next qs.flatten.length qs.length) g) (finish_ qs t)) :
     let w := hashArea s extra
@@ -64,11 +64,12 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
       rw [guard,if_pos room];rfl
     rw [show ([]:Bytes).length=0 from rfl,WalkSegments.gather,eval,source,Option.bind_some]
     apply bindLive (segmentFee i regions refs os f st held _ bound)
-    rintro g ⟨_,paid⟩ _ ⟨h,stable⟩
+    rintro g ⟨_,paid⟩ got ⟨h,stable⟩
+    have empty : paid.code=[] := by unfold debit at got;split at got <;> cases got;exact code
     have all := hashRetained s extra stable
     have keep {k : Nat} (a : Layout k Data) : ((data w).inside a).get g=((data w).inside a).get f :=
       congrArg (fun v => a.get ((Product.left Data WalkSha.width).get v)) all
-    exact done_ g ps paid h (MeterViews.positioned stable pos) (keepPrefix pre (keep buffer)) ⟨keep node,keep indexRow⟩ room count
+    exact done_ g ps paid empty h (MeterViews.positioned stable pos) (keepPrefix pre (keep buffer)) ⟨keep node,keep indexRow⟩ room count
   | cons tag tags ih =>
     let start := {st with code:=tags}
     have startHeld := framedCode i refs os f st held tags
@@ -108,8 +109,8 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
             rw [if_pos fitsBytes]
             rw [mount,←bytes_,←sizes]
             apply ih (at_+1) g t qs wire.tail rfl (by omega) h p (bytes_ ▸ a) fitsBytes
-            intro z vs u rep here assembled cells bound sizes_
-            exact done_ z vs u rep here assembled (kept.trans cells) bound sizes_
+            intro z vs u empty rep here assembled cells bound sizes_
+            exact done_ z vs u empty rep here assembled (kept.trans cells) bound sizes_
           · rw [if_neg (show ¬(ps.flatten++add.flatten).length≤cap from bytes_ ▸ fitsBytes)] at stage
             rw [stage,if_neg fitsBytes];exact .none
         · dsimp only [n] at fits
@@ -136,8 +137,8 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
         have loop := ih (at_+1) g t (ps++[x]) wire.tail after size live here (bytes_ ▸ assembled) (by simpa only [bytes_,List.length_append] using space)
         simp only [bytes_,List.length_append,List.length_cons,List.length_nil,Nat.zero_add] at loop
         apply loop
-        intro z vs u rep place out cells bound count_
-        exact done_ z vs u rep place out (saved.trans cells) bound count_
+        intro z vs u empty rep place out cells bound count_
+        exact done_ z vs u empty rep place out (saved.trans cells) bound count_
       · rw [if_neg before,if_neg before];exact .none
 
 end RegScript.NanoBase.MountedTrace
