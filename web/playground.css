@@ -16,8 +16,9 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 .desk { display: grid; grid-template-columns: minmax(0,2.08fr) minmax(265px,1fr); align-items: start; gap: 1.1rem; }
 .editor-card,.result-card,.context-card,.fold { border: 1px solid var(--line); border-radius: .75rem; background: white; }
 .editor-card { min-width: 0; overflow: hidden; }
-.editor-bar { display: flex; justify-content: space-between; align-items: center; padding: 0 1.1rem; background: #21382f; color: #d3e4da; border-bottom: 1px solid #395247; }
-.views { display: flex; }
+.editor-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 0 1.1rem; background: #21382f; color: #d3e4da; border-bottom: 1px solid #395247; }
+.views { display: flex; flex-wrap: wrap; }
+.comparison-pane { padding: 1rem; overflow-wrap: anywhere; }
 .views button,.small-action { background: none; color: #c5d9cc; border: none; font-size: .9rem; }
 .views button { padding: .85rem .75rem .72rem; border-bottom: 3px solid transparent; }
 .views button[aria-pressed=true] { color: #f2fff5; border-bottom-color: #99d9ac; }
