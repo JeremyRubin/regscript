@@ -143,6 +143,7 @@ With Node.js 20 or newer, run these after building.
 ```sh
 node --test web/editor/*.test.mjs
 node web/wasm/test.mjs build/pages/wasm
+node web/equivalents/test.mjs build/pages
 ```
 
 The fixture generator checks serialized witnesses, input digests and
