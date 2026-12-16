@@ -16,7 +16,7 @@ theorem fill (length : Nat) (stream item control : Bytes) (annex : Option Bytes)
       PresentedFrame.inputWith length new stream item control annex := by
   exact patch _ _ _ _ _ _ _ _ _
 
-private theorem shape_bits (xs : Bytes) : scriptBits xs xs.length =
+theorem scriptPins (xs : Bytes) : scriptBits xs xs.length =
     (fun q => Auth.Symbol.bitAt ⟨xs.toArray⟩ q.val) := by
   funext q
   have fit : q.val/8<xs.length := by have := q.isLt; omega
@@ -88,7 +88,7 @@ private theorem selected_layout (tx : Host.Tx) (idx : UInt32) (script stream ite
     (fun _ : Fin (DirectoryMachine.size (PresentedDirectory.capacity p)) => false)
   have wired : PresentedFrame.inputWith script.length (scriptBits script script.length) stream item control annex =
     PresentedFrame.input script stream item control annex := congrArg
-      (fun v => PresentedFrame.inputWith script.length v stream item control annex) (shape_bits script)
+      (fun v => PresentedFrame.inputWith script.length v stream item control annex) (scriptPins script)
   dsimp only
   erw [wired]
   let emit (x : Frame (PresentedDirectory.size p)) := Product.pack (encode tx idx) x
