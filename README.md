@@ -1,41 +1,25 @@
-# Register Script, a working Script VM for Bitcoin
+# Register Script for Bitcoin
 
-Run wallet-chosen spending programs in a **native C verifier** or in
-the **browser VM**. Signed examples cover post-quantum signatures,
-timelocks, vault withdrawals, and Lightning HTLCs. The draft BIPs
-specify the bytecode, witness format, work meter, and execution rules.
-[Try a signed spend](https://jeremyrubin.github.io/regscript/playground.html?example=fips) ·
-[Embed the C verifier](interpreter/README.md#embedding-the-vm) · [Draft BIPs](#drafts)
-
-The main leaf, provisionally `0xda`, has fifteen registers and up to
-520,000 bytes of declared storage. A `BANK` starts empty and can act as a
-stack, FIFO or circular history. An `ARRAY` starts full of zero values.
-`BREAD` and `BWRITE` access any live entry by age. Routines share the
-declared banks, and batched calls can encode the change in age between
-two reads. [Wire format](register-script.md#declared-deques-and-shared-code) ·
-[Native memory bounds](interpreter/README.md#memory-bound)
-
-A **197-byte program** verifies a standard SLH-DSA signature on the
-transaction digest. **4HALF Compression** is this proposal’s name for
-Julian Moik’s **4H** format, in honor of Hal Finney. On the original
-224,896-byte proof and hints, 4HALF encodes the bounded Recursive Stwo
-verifier in **5,866 bytes**, or **5,867 bytes including the P2MR selector**.
-On the same fixture, GSR with function macros uses 15,322 bytes under
-4HALF and inline GSR uses 16,540. The older result-tape RegScript
-encoding used 6,054 bytes. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md#script) ·
-[Declared-bank measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
-
-The implementation is available today for testing and integration.
-Deployment on Bitcoin requires activation of P2MR and Register Script.
-[Pay-to-Merkle-Root](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+Register Script is a proposed way for a wallet to choose the program
+that checks a Bitcoin spend. A node runs that program on the data the
+spender supplies. The simplest example reads seven bytes, hashes them,
+and checks the result against a digest. A wallet can also use a program
+to verify a post-quantum signature over the transaction.
 
 ## Website and playground
 
-Run the signed spend in the browser, or step through a three-instruction
-hashlock to see how the machine reads, hashes and compares bytes.
-[Proposal site](https://jeremyrubin.github.io/regscript/) ·
-[Signed SLH-DSA example](https://jeremyrubin.github.io/regscript/playground.html?example=fips) ·
-[Hashlock playground](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock) · [Build the site locally](web/README.md)
+- [Step through the hashlock](https://jeremyrubin.github.io/regscript/playground.html?example=hashlock)
+  or [read the three instructions](web/editor/reference.md).
+- [Browse the draft BIPs](#drafts) to see which proposals change node
+  validation and which describe wallet or signer behavior.
+- [Replay a signed spend locally](demo/README.md) or
+  [embed the C verifier](interpreter/README.md#embedding-the-vm).
+- [Check the Lean proofs](lean/README.md#coverage-of-the-current-release)
+  or [build the site locally](web/README.md).
+
+The implementation is available for testing. Deployment on Bitcoin
+requires activation of P2MR and Register Script.
+[Pay-to-Merkle-Root](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
 
 ## Lean proof system
 
@@ -100,21 +84,42 @@ Repeated visits to prefix segments are grouped once per chain.
 
 ## Drafts
 
-| Draft | What it specifies |
-| --- | --- |
-| [4HALF Compression for P2MR](p2mr-program-compression.md) | Wire format, decoder rules and worked vectors for hash-committed program compression |
-| [P2MR Register Script](register-script.md) | Instruction encoding, witness reads, failure rules and the transaction compute pool used by the signature applications |
-| [Register Script curve instructions](register-curves.md) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
-| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
-| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | The exact 197-byte verifier, public-key substitution, Pure signing context and witness |
-| [Certified subtree directory](compact-slh-signatures.md) | A stateless compact signature that uses a public directory enrolled before funding |
-| [Compact one-time Winternitz](one-time-wots.md) | A 26-chain, fixed-sum signature template and the signer's key-retirement rules |
-| [Two-branch SHRINCS signatures](shrincs-signatures.md) | Stateful BXMSS-8 spending and a stateless fallback under one P2MR root |
-| [Two-branch P2MR signatures](p2mr-hybrid-signatures.md) | A wallet policy with one fresh Winternitz key and a reusable standard SLH-DSA recovery key |
-| [Succinct stateless signatures](yukon-register-signatures.md) | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
-| [Grouped Winternitz code trees](fast-wct-signatures.md) | Three- and five-layer profiles that trade signature bytes for cold signing work |
-| [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 598-byte RegScript program with a 561-byte tagged 4HALF presentation |
-| [Scoped authorization delegation](scoped-authorization-delegation.md) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
+Consensus drafts specify rules for validating nodes. Application drafts describe how
+wallets and signers use those rules. [Read the draft summaries](https://jeremyrubin.github.io/regscript/guide/index.html).
+
+### Program execution and encoding
+
+| Draft | Layer | What it specifies |
+| --- | --- | --- |
+| [P2MR Register Script](register-script.md) | Consensus (soft fork) | Instruction encoding, witness reads, failure rules and the transaction compute pool used by the signature applications |
+| [4HALF Compression for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Wire format, decoder rules and worked vectors for hash-committed program compression |
+| [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Extends the maximum encoded loop body length while keeping the existing iteration bound. |
+
+### Hashes and signature verification
+
+| Draft | Layer | What it specifies |
+| --- | --- | --- |
+| [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
+| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
+| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | The exact 197-byte verifier, public-key substitution, Pure signing context and witness |
+| [Certified subtree directory](compact-slh-signatures.md) | Applications | A stateless compact signature that uses a public directory enrolled before funding |
+| [Compact one-time Winternitz](one-time-wots.md) | Applications | A 26-chain, fixed-sum signature template and the signer's key-retirement rules |
+| [Succinct stateless signatures](yukon-register-signatures.md) | Applications | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
+| [Grouped Winternitz code trees](fast-wct-signatures.md) | Applications | Three- and five-layer profiles that trade signature bytes for cold signing work |
+| [Layered-ring signatures (RING)](layered-ring-signatures.md) | Applications | A 44-layer ring and two Winternitz trees verified by a 598-byte RegScript program with a 561-byte tagged 4HALF presentation |
+
+### Wallet spending and recovery
+
+| Draft | Layer | What it specifies |
+| --- | --- | --- |
+| [Two-branch P2MR signatures](p2mr-hybrid-signatures.md) | Applications | A wallet policy with one fresh Winternitz key and a reusable standard SLH-DSA recovery key |
+| [Two-branch SHRINCS signatures](shrincs-signatures.md) | Applications | Stateful BXMSS-8 spending and a stateless fallback under one P2MR root |
+
+### Sharing authorization
+
+| Draft | Layer | What it specifies |
+| --- | --- | --- |
+| [Scoped authorization delegation](scoped-authorization-delegation.md) | Consensus (soft fork) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
 
 Register Script and delegation use BIP 360’s depth-zero execution rule. A single-leaf
 output authenticates its TapLeaf hash directly and applies that leaf's
@@ -132,6 +137,24 @@ The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
 three-byte body length for loops that need more than 255 body bytes.
 
 ## Measured sizes
+
+The main leaf, provisionally `0xda`, has fifteen registers and up to
+520,000 bytes of declared storage. A `BANK` starts empty and can act as a
+stack, FIFO or circular history. An `ARRAY` starts full of zero values.
+`BREAD` and `BWRITE` access any live entry by age. Routines share the
+declared banks, and batched calls can encode the change in age between
+two reads. [Wire format](register-script.md#declared-deques-and-shared-code) ·
+[Native memory bounds](interpreter/README.md#memory-bound)
+
+A **197-byte program** verifies a standard SLH-DSA signature on the
+transaction digest. **4HALF Compression** is this proposal’s name for
+Julian Moik’s **4H** format, in honor of Hal Finney. On the original
+224,896-byte proof and hints, 4HALF encodes the bounded Recursive Stwo
+verifier in **5,866 bytes**, or **5,867 bytes including the P2MR selector**.
+On the same fixture, GSR with function macros uses 15,322 bytes under
+4HALF and inline GSR uses 16,540. The older result-tape RegScript
+encoding used 6,054 bytes. [SLH-DSA verifier](slh-dsa-sha2-128s-script.md#script) ·
+[Declared-bank measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
 All sizes are bytes. The first witness column uses the raw program. The
 second uses the relay-selected program item for the same signed spend.

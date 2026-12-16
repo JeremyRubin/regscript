@@ -33,5 +33,9 @@ article, link to the revision discussed or identify the link as current.
 ## Review the page
 
 Read the opening aloud. Can a reader say what they will learn or decide?
+When adding a BIP, check both the repository README and the site’s draft
+index against its Layer field. Give a wallet author and a node implementer
+a clear starting point when a topic contains both kinds of draft.
+
 Check one example against its source, follow its definition links, and
 make sure a reader can tell which claims apply to today's draft.

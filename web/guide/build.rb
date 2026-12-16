@@ -177,7 +177,7 @@ class DraftGuide
     base = @site.relative_path_from(destination.dirname).to_s + '/'
     title = CGI.escapeHTML(title)
     back_path, back_label =
-      if destination == @site.join('posts/index.html')
+      if [@site.join('posts/index.html'), @text.join('web/guides.html')].include?(destination)
         ['index.html', 'Register Script overview']
       elsif active == 'guides'
         ['guide/text/web/guides.html', 'All guides']

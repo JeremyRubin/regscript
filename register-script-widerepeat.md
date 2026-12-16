@@ -1,3 +1,4 @@
+```
   BIP: ?
   Layer: Consensus (soft fork)
   Title: Wide REPEAT for P2MR Register Script
@@ -7,6 +8,7 @@
   Assigned: ?
   License: BSD-3-Clause
   Requires: P2MR Register Script
+```
 
 ## Abstract
 
