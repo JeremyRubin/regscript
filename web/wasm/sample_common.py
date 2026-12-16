@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 DEMO = Path(__file__).resolve().parents[2] / "demo"
@@ -13,6 +14,17 @@ from inline_repeat import compact_size
 from p2mr_hybrid_signatures import tapleaf
 from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import SighashContext, serialize_witness, tagged_hash
+
+
+def assemble_program(source):
+    """Use the same assembly grammar as the browser editor."""
+    compiler = """
+        import {readFileSync} from 'node:fs';
+        import {assemble} from './editor/assembly.mjs';
+        process.stdout.write(assemble(readFileSync(0, 'utf8'), 0xda));
+    """
+    return subprocess.run(["node", "--input-type=module", "-e", compiler], input=source.encode(),
+                          stdout=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1], check=True).stdout
 
 
 def context_for(tx):

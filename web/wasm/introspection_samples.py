@@ -1,11 +1,9 @@
 """Assemble and replay the transaction-bound programs in the introspection guide."""
 
 from hashlib import sha256
-from pathlib import Path
-import subprocess
 from textwrap import indent
 
-from sample_common import branch, signed_sample, spending_tx, txout
+from sample_common import assemble_program, branch, signed_sample, spending_tx, txout
 
 from curves.fixture_signer import bip340
 from inline_repeat import compact_size
@@ -36,14 +34,7 @@ def main_source(body):
 
 
 def assemble(source):
-    """Use the same assembly grammar as the browser editor."""
-    compiler = """
-        import {readFileSync} from 'node:fs';
-        import {assemble} from './editor/assembly.mjs';
-        process.stdout.write(assemble(readFileSync(0, 'utf8'), 0xda));
-    """
-    return subprocess.run(["node", "--input-type=module", "-e", compiler], input=main_source(source).encode(),
-                          stdout=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1], check=True).stdout
+    return assemble_program(main_source(source))
 
 
 READ_INPUT = """\
