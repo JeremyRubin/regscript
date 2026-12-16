@@ -7,7 +7,7 @@ namespace RegScript.NanoBase.TapeBytes
 open MountedScan ProgramTokens CandidateProbe TapeWalk ReleaseControl
 
 private theorem tokenLoop (h : UInt8) (tail : Bytes) (o : Option ReleaseControl.Frame) (last : UInt8) (size : Nat)
-    (hit : token h tail o=.loop last size) : ∃ body rest, o=some (.ordinary (.loop last body rest)) := by
+    (hit : token h tail o=.loop last size) : ∃ body rest, o=some (.ordinary (.loop last body rest)) ∧ size=body.length := by
   cases o with
   | none => contradiction
   | some v =>
@@ -15,21 +15,24 @@ private theorem tokenLoop (h : UInt8) (tail : Bytes) (o : Option ReleaseControl.
     | special => contradiction
     | ordinary w =>
       cases w <;> simp [token] at hit
-      obtain ⟨rfl,_⟩ := hit;exact ⟨_,_,rfl⟩
+      obtain ⟨rfl,rfl⟩ := hit;exact ⟨_,_,rfl,rfl⟩
 
 /-- Every accepted repeat count is the physical byte immediately after
 the opcode, over the precise bounded input interval. -/
-theorem repeatByte (d : Directory) (mode : Bool) (bytes : Bytes) (pc len loops : Nat) (last : UInt8) (w : Nat)
-    (op : source d mode bytes pc len loops=.loop last w) : bytes[pc+1]?=some last := by
-  have atOne : ((bytes.drop pc).take len)[1]?=some last := by
+theorem repeatFields (d : Directory) (mode : Bool) (bytes : Bytes) (pc len loops : Nat) (last : UInt8) (w : Nat)
+    (op : source d mode bytes pc len loops=.loop last w) : bytes[pc+1]?=some last ∧ w<256 := by
+  have inside : ((bytes.drop pc).take len)[1]?=some last ∧ w<256 := by
     cases parts : (bytes.drop pc).take len with
     | nil => simp [source,parts] at op
     | cons h tail =>
       simp only [source,parts] at op
-      obtain ⟨body,rest,decoded⟩ := tokenLoop h tail _ last w op
+      obtain ⟨body,rest,decoded,rfl⟩ := tokenLoop h tail _ last w op
       rw [CompiledScan.read_eq,Scanner.frame_eq] at decoded
-      have k := (ReleaseControl.loop_operands d mode loops h last tail body rest decoded).1
+      obtain ⟨k,bound⟩ := ReleaseControl.loop_operands d mode loops h last tail body rest decoded
+      refine ⟨?_,bound⟩
       cases tail with | nil => contradiction | cons a as => exact k
+  obtain ⟨atOne,bound⟩ := inside
+  refine ⟨?_,bound⟩
   rw [List.getElem?_take] at atOne
   split at atOne
   · simpa only [List.getElem?_drop] using atOne
@@ -65,7 +68,7 @@ theorem count (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (Present
     (mode : Bool) (pc len loops : Nat) (last : UInt8) (w : Nat)
     (op : source d mode (registers s a).bytes.toList pc len loops=.loop last w) :
     octet f ((PresentedWalk.pins s bs cs extra).bytes (pc+1))=last := by
-  obtain ⟨inside,raw⟩ := List.getElem?_eq_some_iff.mp (repeatByte _ _ _ _ _ _ _ _ op)
+  obtain ⟨inside,raw⟩ := List.getElem?_eq_some_iff.mp (repeatFields _ _ _ _ _ _ _ _ op).1
   have bound : pc+1<PresentedScan.cap s := by simpa using inside
   exact (byte s bs cs extra f a retained (pc+1) bound).trans raw
 
