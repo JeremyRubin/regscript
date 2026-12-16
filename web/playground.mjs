@@ -278,13 +278,14 @@ async function loadExample(id) {
   const rows = el("encoding-rows");
   rows.replaceChildren();
   const names = [transaction ? "Delegation fixture" : "RegScript", "GSR", "Simplicity"];
-  preset.sizes.forEach(({script, arguments:args, witness}, index) => {
+  preset.sizes.forEach(({script, taggedProgram, arguments:args, witness, taggedWitness}, index) => {
     const row = rows.insertRow();
     const label = document.createElement("th");
     label.scope = "row";
     label.textContent = names[index];
     row.append(label);
-    for (const n of [script, args, witness]) row.insertCell().textContent = pretty.format(n);
+    for (const n of [script, taggedProgram, args, witness, taggedWitness])
+      row.insertCell().textContent = n === undefined ? "—" : pretty.format(n);
   });
   el("encoding-scope").textContent = transaction ? "Totals across both input witnesses, including each script reveal." :
     preset.kind === "scan" ? "Encoding of the scan vector, including cases that reject the spend." :

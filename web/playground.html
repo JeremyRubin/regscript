@@ -117,12 +117,12 @@
     </div>
     <section class="context-card encoding-sizes" id="encoding-sizes" hidden>
       <table><caption>Built-in example · encoded bytes before budget padding</caption>
-        <thead><tr><th scope="col">Language</th><th scope="col">Script</th><th scope="col">Arguments</th><th scope="col">Full witness</th></tr></thead>
+        <thead><tr><th scope="col">Language</th><th scope="col">Script</th><th scope="col">Tagged 4HALF script</th><th scope="col">Arguments</th><th scope="col">Full witness</th><th scope="col">4HALF full witness</th></tr></thead>
         <tbody id="encoding-rows"></tbody>
       </table>
       <p id="encoding-scope"></p>
       <details><summary>What counts toward the witness?</summary>
-        <p>The full witness includes the script, arguments, CompactSize framing, control block and any example annex. Simplicity also reveals a 32-byte commitment root. The translations use Taproot control blocks at the example’s Merkle depth. Simplicity sizes use unpruned compiler output, including fields for unused branches. Figures apply to the built-in source and exclude extra execution-budget padding and base transaction bytes.</p>
+        <p>The tagged size includes the 4HALF selector, even when encoding increases the size. The full witness includes the script, arguments, CompactSize framing, control block and any example annex. Simplicity also reveals a 32-byte commitment root. The translations use Taproot control blocks at the example’s Merkle depth. Simplicity sizes use unpruned compiler output, including fields for unused branches. Figures apply to the built-in source and exclude extra execution-budget padding and base transaction bytes.</p>
       </details>
     </section>
     <section class="below-editor">

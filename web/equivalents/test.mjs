@@ -32,8 +32,19 @@ for (const {id, sizes} of catalog) {
 // Seven argument bytes, a 43-byte RegScript program or 38-byte GSR
 // program, and control blocks of 33 (P2MR) and 65 (Taproot) bytes.
 const hashlock = catalog.find(entry => entry.id === "hashlock").sizes;
-assert.deepEqual(hashlock.slice(0, 2), [
+assert.equal(hashlock[0].taggedWitness, 87 - 43 + hashlock[0].taggedProgram);
+assert.deepEqual(hashlock.slice(0, 2).map(({script, arguments:args, witness}) => ({script, arguments:args, witness})), [
   {script:43, arguments:7, witness:87},
   {script:38, arguments:7, witness:114},
 ]);
 assert.equal(hashlock[2].arguments, 7);
+
+for (const [id, raw, tagged, witness, taggedWitness] of [
+  ["fips", 197, 217, 8220, 8240],
+  ["fips-embedded", 287, 255, 8184, 8152],
+  ["fips-reconstructed", 227, 252, 8122, 8147],
+]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
+    [raw, tagged, witness, taggedWitness], id);
+}

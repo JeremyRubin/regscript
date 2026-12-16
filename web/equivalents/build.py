@@ -12,7 +12,10 @@ WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB.parent / "demo"))
 
 
-from sizes import measure
+from tempfile import TemporaryDirectory
+from p2mr_transport import encode_program
+from studies.stark.ladder.parse import build_parser
+from sizes import framed, measure
 
 
 def scan(fixture):
@@ -88,7 +91,7 @@ fn main() {{
     )
 
 
-def build(site):
+def build(site, parser):
     directory = site / "wasm"
     out = site / "equivalents"
     out.mkdir(exist_ok=True)
@@ -110,10 +113,16 @@ def build(site):
         for lang, ext in (("gsr", "gsr"), ("simplicity", "simf")):
             (out / f"{id_}.{ext}").write_text(source[lang])
 
-        reg_size = asm[id_]["size"] if id_ in asm else len(fixture.get("programHex", "")) // 2
-        entry["sizes"] = measure(entry, fixture, source, layout, reg_size, out / f"{id_}.simf")
+        program = bytes.fromhex(asm[id_]["hex"] if id_ in asm else fixture.get("programHex", ""))
+        entry["sizes"] = measure(entry, fixture, source, layout, len(program), out / f"{id_}.simf")
+        if program:
+            tagged = len(encode_program(program, parser))
+            reg = entry["sizes"][0]
+            reg["taggedProgram"] = tagged
+            reg["taggedWitness"] = reg["witness"] - framed(len(program)) + framed(tagged)
     (directory / "examples.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    with TemporaryDirectory() as tmp:
+        build(Path(sys.argv[1]), build_parser(tmp))
