@@ -14,7 +14,8 @@ def debit (e : Effects σ) (fuel dispatch : Nat) (st : σ) :=
 call preserves the caller's BATCH registers while mutating registers,
 banks, stream, fee counters and transaction context. -/
 structure Runtime (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) : Prop where
+    (e : Effects σ) (rel : Frame m → σ → Prop) (available : Nat) : Prop where
+  bound : available≤255
   source : before p.source p.scratch
   inputStore : before p.source p.state
   store : before p.state p.scratch
@@ -27,7 +28,7 @@ structure Runtime (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : N
       (e.write dst.val (BankProgram.decodeRow 520 row) st)
   peek : ∀ f st id age,rel f st → (cellAt p f id age).map (fun c => valueOf (c.row p) f)=
     (if 0≤age then e.peek id age.toNat st else none)
-  invoke : ∀ f st id ord,rel f st → id<255 → Register.ordinal.read p f=ord →
+  invoke : ∀ f st id ord,rel f st → id<available → Register.ordinal.read p f=ord →
     Option.Rel (fun g t => rel g t ∧ ∀ r:Register,r.read p g=r.read p f)
       (eval (call id (visitOrdinal p.scratch)) f) (e.call id ord st)
 
@@ -53,7 +54,7 @@ theorem Register.afterRow (p : Ports n m bs cs) (r : Register) (apart : before p
   simp only [Layout.put,show (p.state.inside _).localPin ((r.slot p).pin i)=none from free]
 
 theorem Runtime.put {p : Ports n m bs cs} {fee : Nat → Nat → Body m} {call : Nat → Layout 8 m → Plan m}
-    {e : Effects σ} {rel : Frame m → σ → Prop} (model : Runtime p fee call e rel) (r : Register) (v : Nat) (f : Frame m) (s : σ) (h : rel f s) :
+    {e : Effects σ} {rel : Frame m → σ → Prop} {available : Nat} (model : Runtime p fee call e rel available) (r : Register) (v : Nat) (f : Frame m) (s : σ) (h : rel f s) :
     rel (r.write p v f) s := by
   apply model.localWrite f _ s h
   intro j out
@@ -67,8 +68,8 @@ private theorem mapRight {x : Option α} {y : Option β} (related : Option.Rel r
 The ordinal is its live byte slot. The next record sees the post-call
 store and exactly the caller's previous control registers. -/
 theorem Runtime.finish (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) (model : Runtime p fee call e rel)
-    (ord id dst k next : Nat) (f : Frame m) (ages : List Nat) (st : σ) (live : id<255)
+    (e : Effects σ) (rel : Frame m → σ → Prop) {available : Nat} (model : Runtime p fee call e rel available)
+    (ord id dst k next : Nat) (f : Frame m) (ages : List Nat) (st : σ) (live : id<available)
     (state : Context p rel ord (phase id dst k) k next f ages st) :
     Option.Rel (fun g x => Context p rel ord (phase id dst k) k next g x.1 x.2)
       (if k=0 then eval (call id (visitOrdinal p.scratch)) f else some f) (finishStep e ord id k (ages,st)) := by
@@ -91,10 +92,10 @@ private theorem openOrdinal (p : Ports n m bs cs) (id argc next : Nat) (f : Fram
 /-- A decoded record, including an argument-free one, takes the
 corresponding release step on the live frame. -/
 theorem Runtime.header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) (model : Runtime p fee call e rel)
+    (e : Effects σ) (rel : Frame m → σ → Prop) {available : Nat} (model : Runtime p fee call e rel available)
     (ord arities routines off finish id argc : Nat) (f : Frame m) (ages : List Nat) (st : σ)
     (wire rest : Bytes) (h : Context p rel ord .ready 0 off f ages st)
-    (maxID : routines≤255) (live : id<routines) (arity : argc≤15) (stopBound : finish<2^32)
+    (maxID : routines≤255) (live : id<routines) (active : id<available) (arity : argc≤15) (stopBound : finish<2^32)
     (parse : u32 wire=some (id,rest)) (end_ : off+wire.length=finish)
     (data : ∀ j (ok:j<finish-off),octet f (getByte p (off+j))=wire[j]'(by omega))
     (width : TapeInvocation.readWord f (getByte p (arities+id))=argc) :
@@ -117,6 +118,6 @@ theorem Runtime.header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (cal
   have file := File.opened p off id argc (finish-rest.length) g ages
     (File.respects p .ready 0 off f g ages h.2.1 paid.2.1) (by omega) (by omega) (by omega)
   have ord_ := (openOrdinal p id argc (finish-rest.length) g (by omega) (by omega) (by omega)).trans ((paid.2.1 .ordinal).trans h.2.2)
-  exact model.finish p fee call e rel ord id 0 argc _ _ ages t (by omega) ⟨local_,file,ord_⟩
+  exact model.finish p fee call e rel ord id 0 argc _ _ ages t active ⟨local_,file,ord_⟩
 
 end RegScript.NanoBase.WalkBatch

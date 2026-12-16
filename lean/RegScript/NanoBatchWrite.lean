@@ -7,9 +7,9 @@ private theorem existsOfSome (h : Option.Rel r (some x) y) : ∃ z,y=some z ∧ 
   cases h with | some ok => exact ⟨_,rfl,ok⟩
 
 theorem Runtime.writeArgument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) (model : Runtime p fee call e rel)
+    (e : Effects σ) (rel : Frame m → σ → Prop) {available : Nat} (model : Runtime p fee call e rel available)
     (ord id off next k : Nat) (dst : Fin 15) (f : Frame m) (ages : List Nat) (st : σ) (row : Frame Width)
-    (h : Context p rel ord (.args id dst.val) (k+1) off f ages st) (live : id<255)
+    (h : Context p rel ord (.args id dst.val) (k+1) off f ages st) (live : id<available)
     (pos : next<2^32) (size : (BankProgram.decodeRow 520 row).length≤520) :
     let dest := p.state.inside ((StoreFrame.store bs cs).register dst)
     let g := advance p (dest.put f row) next (dst.val+1)
@@ -34,16 +34,16 @@ theorem Runtime.writeArgument (p : Ports n m bs cs) (fee : Nat → Nat → Body 
   have last : dst.val+1=dst.val+(k+1) ↔ k=0 := by omega
   rw [wrote,Option.bind_some]
   change Option.Rel _ (continueAfter p call g dst.val (dst.val+(k+1))) _
-  simp only [continueAfter,last,routine,show id≤254 by omega,if_true]
+  simp only [continueAfter,last,routine,show id≤254 by have := model.bound;omega,if_true]
   exact model.finish p fee call e rel ord id (dst.val+1) k next g ages u live ⟨gheld,advanced,go⟩
 
 /-- Loading a literal uses the actual frame slice as the release
 argument, including its byte-dependent fee and its destination row. -/
 theorem Runtime.literal (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) (model : Runtime p fee call e rel)
+    (e : Effects σ) (rel : Frame m → σ → Prop) {available : Nat} (model : Runtime p fee call e rel available)
     (ord id bankStart count off stopAt k : Nat) (dst : Fin 15) (size : Nat) (wire suffix code banks : Bytes)
     (f : Frame m) (ages : List Nat) (st : σ) (h : Context p rel ord (.args id dst.val) (k+1) off f ages st)
-    (live : id<255) (mode : octet f (getByte p off)=0) (parsed : ReleaseBatch.u32 wire=some (size,suffix)) (fits : size≤520)
+    (live : id<available) (mode : octet f (getByte p off)=0) (parsed : ReleaseBatch.u32 wire=some (size,suffix)) (fits : size≤520)
     (field : wire.length-suffix.length≤stopAt-(off+1)) (room : stopAt-(off+1)≤wire.length)
     (data : ∀ j (ok : j<stopAt-(off+1)),octet f (getByte p (off+1+j))=wire[j]'(by omega))
     (limit : off+1+(wire.length-suffix.length)+size≤stopAt) (inCode : stopAt≤code.length) (small : stopAt<2^32)

@@ -42,10 +42,10 @@ private theorem bankLoad (e : Effects σ) (banks : Bytes) (ord routine dst k : N
 register copy and signed cursor update refine the BATCH load, ending
 in the callee when this is the record's last argument. -/
 theorem Runtime.fromBank (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
-    (e : Effects σ) (rel : Frame m → σ → Prop) (model : Runtime p fee call e rel)
+    (e : Effects σ) (rel : Frame m → σ → Prop) {available : Nat} (model : Runtime p fee call e rel available)
     (ord routine ids off stopAt k : Nat) (dst : Fin 15) (slot : Fin 255) (old value : Nat)
     (wire tail banks : Bytes) (b : UInt8) (f : Frame m) (ages : List Nat) (st : σ)
-    (h : Context p rel ord (.args routine dst.val) (k+1) off f ages st) (live : routine<255)
+    (h : Context p rel ord (.args routine dst.val) (k+1) off f ages st) (live : routine<available)
     (tag : TapeInvocation.readWord f (getByte p off)=slot.val+1)
     (valid : slot.val+1≤banks.length) (parsed : u32 wire=some (value,tail)) (valBound : value<2^32)
     (field : wire.length-tail.length≤stopAt-(off+1)) (room : stopAt-(off+1)≤wire.length)
