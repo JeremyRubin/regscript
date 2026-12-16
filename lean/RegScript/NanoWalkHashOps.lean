@@ -42,10 +42,10 @@ def digestRow (w : Layout width m) (size : Nat) : Checked m where
 def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
   (Plan.checked (WalkSha.compiledDigest (data w) input len (sha w) (dataBeforeSha w))).seq (.checked (digestRow w size))
 
-private def writeNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) :=
+def writeNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) :=
   WalkValue.write p.store ((data w).inside node) (by omega) dst
 
-private def gather (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+def gather (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (pc stop cap : Nat) (next : WalkSegments.Next m) :=
   WalkSegments.plan p.store ((data w).inside temp) ((data w).inside buffer) short (code p) p.fee pc stop cap next
 
@@ -56,7 +56,7 @@ private def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (s
       (charge (Compute.blocks used+VM.units parts) 1 (Compute.blocks used)).seq
         ((hash w size used prefixByte).seq (writeNode p w short dst))
 
-private def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst pc len : Nat) : Plan m :=
+def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst pc len : Nat) : Plan m :=
   gather p w short (pc+1) (pc+len) 520 fun used _ =>
     let table := (data w).inside buffer
     let out := (data w).inside node
