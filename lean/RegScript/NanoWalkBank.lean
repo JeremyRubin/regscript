@@ -77,18 +77,24 @@ theorem insert_eq (src head : Layout Width m) (tail : List (Layout Width m)) (f 
   change (run (OperandFrame.shift src (head::tail)) f).bind (run (.literal (head.pin live) true))=_
   rw [OperandFrame.shift_eq src (head::tail) f apart];rfl
 
+def storePush (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (src : Layout Width m) (used len : Nat) (fee : Nat → Body m) : Plan m :=
+  let rows := ((List.finRange cs).take used).map (fun i => state.inside (b.slots i))
+  match rows with
+  | [] => fail
+  | head::tail => .action ((fee (VM.units len)).seq ((insert src head tail).seq (setWord (state.inside b.count) used)))
+
+def roomFor (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (src : Layout Width m) (count len : Nat) (overwrite : Bool) (fee : Nat → Body m) : Plan m :=
+  .word (fun i => state.pin (b.capacity i)) cs fun cap =>
+    if cap=0 ∨ count>cap ∨ (!overwrite && count=cap) then fail
+    else storePush state b src (min (count+1) cap) len fee
+
 def push (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (count : Nat) (overwrite : Bool) (fee : Nat → Body m) : Plan m :=
-  let countOut := state.inside b.count
   .word (rowSize src.pin) 520 fun len => .word (fun i => state.pin (b.width i)) 520 fun size =>
     if len>size then fail else
-    let room := Plan.word (fun i => state.pin (b.capacity i)) cs fun capacity =>
-      if capacity=0 ∨ count>capacity ∨ (!overwrite && count=capacity) then fail else
-      let used := min (count+1) capacity
-      let rows := ((List.finRange cs).take used).map (fun i => state.inside (b.slots i))
-      match rows with
-      | [] => fail
-      | head::tail => .action ((fee (VM.units len)).seq ((insert src head tail).seq (setWord countOut used)))
+    let room := roomFor state b src count len overwrite fee
     if len=size then room else .branch (state.pin b.variableWidth) room fail
 
 def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
