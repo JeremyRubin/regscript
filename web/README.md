@@ -77,6 +77,8 @@ SimplicityHL uses `for_while` for the remaining hash rounds and
 `array_fold` for the openings and Merkle siblings. The SLH-DSA examples
 group the FORS trees and hypertree layers into two ordered proof arrays.
 Each tree and layer has one verifier shared by every iteration.
+The layered RING verifier decodes its challenge in base five and walks
+44 ring edges with a single step, doubling the offset modulo 16,381.
 Ordinary Schnorr spends
 use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for

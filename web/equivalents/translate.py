@@ -30,7 +30,7 @@ from source import Body, Library, ProofArray, Value, literal, number, uint
 from slh import fors_depth, fors_public_key, hypertree, is_hypertree
 from transaction import sighash, timelock
 from winternitz import ChainBatch
-from ring import complementary_pairs, ring_address
+from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
 
 
 def sections(assembly):
@@ -54,6 +54,16 @@ def sections(assembly):
         else:
             blocks[-1].append((op, args, (), ()))
     return groups
+
+
+def instruction_count(code):
+    total = 0
+    for op, args, yes, no in code:
+        if op == "REPEAT":
+            total += (1 + int(args[0])) * instruction_count(yes)
+        else:
+            total += 1 + instruction_count(yes) + instruction_count(no)
+    return total
 
 
 @dataclass
@@ -231,6 +241,14 @@ class Verifier:
                 count = int(dst) + 1
                 if self.chain_batch(count, yes) or self.base_five_pairs(count, yes):
                     continue
+                if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
+                    assert g("r1") == uint(16381, 8)
+                    proof = self.read(16 * count, "ring_openings")
+                    self.reg["r5"], self.reg["r11"] = ring_walk(
+                        b, g("r0"), g("r3"), g("r13"), g("r2"), g("r5"), g("r11"), proof,
+                    )
+                    self.pc += count * instruction_count(yes)
+                    continue
                 depth = fors_depth(count, yes, code[instruction + 1:])
                 if depth:
                     _, (_, digest_args, _, _) = next(instructions)
@@ -244,7 +262,7 @@ class Verifier:
                     self.reg["r13"], self.reg["r10"] = hypertree(
                         b, g("r2"), g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
                     )
-                    self.pc += count * (len(yes) - 1 + 35 * len(yes[5][2]))
+                    self.pc += count * instruction_count(yes)
                     continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):
