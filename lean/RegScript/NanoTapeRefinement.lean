@@ -12,6 +12,14 @@ private def test (e : Effects σ) (ords : List Nat) (cond : UInt8) (s : σ) := d
 
 private def charged (e : Effects σ) (s : σ) := (e.debit 1 s).map e.dispatch
 
+/-- The cursor and ordinal are freshly written by seek before each
+dispatch. A returned loop body can leave its own values in these pins. -/
+structure Positioned (p : Pins n m) (origin pc len : Nat) (ords : List Nat) (f : Frame m) : Prop where
+  base : p.origin.get f=fun i => origin.testBit i.val
+  cursor : p.position.get f=fun i => pc.testBit i.val
+  endPos : p.endPos.get f=fun i => (pc+len).testBit i.val
+  ordinal : (if f p.ordinalPresent then some (CandidateProbe.bits (p.ordinal.get f)).toNat else none)=ords.head?
+
 /-- Primitive effects relate caller-owned physical state to a release
 state. Loop slots are indexed by their live depth and remain disjoint
 from the ordinary state and from their parents. -/
@@ -21,21 +29,22 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
   loaded : ∀ refs ords f s, rel refs ords f s → (TapeStep.table p defs).get f=ProgramFrame.inputFrame n rd mode
   length : ∀ refs ords f s, rel refs ords f s → refs.length=ords.length
   seek : ∀ refs ords f s, rel refs ords f s → ∀ pc len,
-    ∃ g, eval (TapeWalk.seek p origin pc len refs) f=some g ∧ rel refs ords g s
-  dispatch : ∀ refs ords f s, rel refs ords f s → Option.Rel (rel refs ords) (run a.dispatch f) (charged e s)
+    ∃ g, eval (TapeWalk.seek p origin pc len refs) f=some g ∧ rel refs ords g s ∧ Positioned p origin pc len ords g
+  dispatch : ∀ refs ords f s, rel refs ords f s → ∀ pc len, Positioned p origin pc len ords f →
+    Option.Rel (fun g t => rel refs ords g t ∧ Positioned p origin pc len ords g) (run a.dispatch f) (charged e s)
   debit : ∀ refs ords f s, rel refs ords f s → ∀ k, Option.Rel (rel refs ords) (run (a.repeatDebit k) f) (e.debit k s)
   atom : ∀ refs ords f s, rel refs ords f s → ∀ pc len w op ifs,
-    rd pc len refs.length=.atom w op →
+    Positioned p origin pc len ords f → rd pc len refs.length=.atom w op →
     Option.Rel (rel refs ords) (eval (TapeWalk.atom p a defs call pc w refs ifs) f) (runAtom e invoke ords ifs pc s op)
   condition : ∀ refs ords f s, rel refs ords f s → ∀ pc len c h y z,
-    rd pc len refs.length=.branch c h y z →
+    Positioned p origin pc len ords f → rd pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × σ) => rel refs ords g v.2 ∧ g p.condition=v.1)
       (run (a.loadCondition (pc+2)) f) (test e ords c s)
   count : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
     CandidateProbe.octet f (p.bytes (pc+1))=last
   keep : ∀ refs ords f s (room : refs.length<RoutineDepth.repeatLimit) v, rel refs ords f s →
     rel refs ords ((p.loopIndex ⟨refs.length,room⟩).put f (LoopOrdinal.encode v)) s
-  enter : ∀ refs ords f s (room : refs.length<RoutineDepth.repeatLimit) i,
+  enter : ∀ refs ords f s (room : refs.length<RoutineDepth.repeatLimit) i, i<256 →
     let slot := p.loopIndex ⟨refs.length,room⟩
     rel refs ords f s ∧ slot.get f=LoopOrdinal.encode i →
       rel (.index slot::refs) (i::ords) f s
@@ -114,16 +123,16 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
   induction fuel generalizing pc len refs os ifs f s with
   | zero =>
     cases len with
-    | zero => obtain ⟨g,ran,h⟩ := v.seek _ _ _ _ start pc 0; simp only [TapeWalk.range,if_true,ran]; exact .some h
+    | zero => obtain ⟨g,ran,h,_⟩ := v.seek _ _ _ _ start pc 0; simp only [TapeWalk.range,if_true,ran]; exact .some h
     | succ k => exact .none
   | succ fuel ih =>
     cases len with
     | zero =>
-      obtain ⟨g,ran,h⟩ := v.seek _ _ _ _ start pc 0
+      obtain ⟨g,ran,h,_⟩ := v.seek _ _ _ _ start pc 0
       simp only [TapeWalk.range,if_neg (Nat.not_lt_of_ge room),if_true,ran]
       exact .some h
     | succ k =>
-      obtain ⟨g,ran,hg⟩ := v.seek _ _ _ _ start pc (k+1)
+      obtain ⟨g,ran,hg,cursor⟩ := v.seek _ _ _ _ start pc (k+1)
       have loaded u (h : eval (TapeWalk.seek p origin pc (k+1) refs) f=some u) :
           (TapeStep.table p defs).get u=ProgramFrame.inputFrame n rd mode := by
         rw [ran] at h; cases h; exact v.loaded _ _ g s hg
@@ -139,10 +148,10 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
       | atom w op =>
         rw [tok] at size; change 0<w ∧ w≤k+1 at size
         rw [TapeStep.decoded,first,single]
-        apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg)
+        apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
         intro u t rep
         rw [first,next]
-        apply LoopOrdinal.bind (v.atom _ _ _ _ rep _ _ _ _ _ tok)
+        apply LoopOrdinal.bind (v.atom _ _ _ _ rep.1 _ _ _ _ _ rep.2 tok)
         intro out t' good
         rw [last]
         apply ih <;> first | exact good | exact deep | omega
@@ -150,10 +159,10 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         rw [tok] at size; change 0<h ∧ h+y+z≤k+1 at size
         by_cases cap : ifs<RoutineDepth.conditionalLimit
         · rw [TapeStep.decoded,if_neg (by omega),first,single]
-          apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg)
+          apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
           intro u t rep
           rw [first,single,next,if_pos cap]
-          apply LoopOrdinal.bind (v.condition _ _ _ _ rep _ _ _ _ _ _ tok)
+          apply LoopOrdinal.bind (v.condition _ _ _ _ rep.1 _ _ _ _ _ _ rep.2 tok)
           intro u' pair condition
           obtain ⟨b,t'⟩ := pair
           simp only [first,eval,condition.2,bind]
@@ -167,10 +176,10 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         by_cases cap : refs.length<RoutineDepth.repeatLimit
         · by_cases positive : 0<w
           · rw [TapeStep.decoded,dif_pos cap,if_neg (by omega),first,single]
-            apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg)
+            apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
             intro u t rep
             rw [first,single,next,if_pos (And.intro (lengths ▸ cap) positive)]
-            apply LoopOrdinal.bind (v.debit _ _ _ _ rep _)
+            apply LoopOrdinal.bind (v.debit _ _ _ _ rep.1 _)
             intro u' t' rep'
             let slot := p.loopIndex ⟨refs.length,cap⟩
             let cleared := slot.put u' (LoopOrdinal.encode 0)
@@ -183,7 +192,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
               (rel refs os) cleared t' (lastByte.toNat+1) (by rw [v.count _ _ _ _ saved _ _ _ _ tok]) saved
               (Layout.get_put ..) (fun g t b h => v.keep _ _ _ _ cap b h) (by
                 intro i pos fNow tNow active ordinal
-                have inner := v.enter _ _ _ _ cap i ⟨active,ordinal⟩
+                have inner := v.enter _ _ _ _ cap i (by have := lastByte.toNat_lt; omega) ⟨active,ordinal⟩
                 exact changeRel _ _ (ih _ _ _ _ _ _ _ (by omega) (by simp; omega) inner)
                   (fun _ _ hit => v.leave _ _ _ _ cap i hit))
             rw [correct] at counted
