@@ -118,3 +118,11 @@ button { color: inherit; }
   .numbers > div { padding: 1.1rem 0; } .numbers > div + div { border-left: 0; border-top: 1px solid var(--line); }
   .numbers strong { margin: .2rem 0; } .walkthrough { gap: 1.4rem; } .foot-detail { display: none; }
 }
+
+.search-page { max-width: 52rem; padding-block: 3rem; min-height: 65vh; }
+.search-page form { display: flex; gap: .5rem; margin-block: 1.5rem; }
+.search-page input { flex: 1; min-width: 0; padding: .65rem; border: 1px solid var(--muted); border-radius: .3rem; }
+.search-page button { padding-inline: 1rem; border: 0; border-radius: .3rem; background: var(--green); color: white; }
+.search-page ol { padding-left: 1.75rem; }
+.search-page li { margin-block: 1rem; overflow-wrap: anywhere; }
+.search-page li a { font-weight: 650; }

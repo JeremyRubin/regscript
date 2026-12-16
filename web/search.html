@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search · Register Script</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="site-shell.mjs"></script>
+  <script type="module" src="search.mjs"></script>
+</head>
+<body>
+  <rs-header active="search"></rs-header>
+  <main class="shell search-page" id="main">
+    <h1>Search the site</h1>
+    <form role="search" action="search.html">
+      <input type="search" name="q" aria-label="Search the site" placeholder="Keyword or opcode">
+      <button>Search</button>
+    </form>
+    <noscript>Enable JavaScript to search the site.</noscript>
+    <p id="status" role="status"></p>
+    <ol id="results"></ol>
+  </main>
+  <rs-footer></rs-footer>
+</body>
+</html>

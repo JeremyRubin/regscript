@@ -1,7 +1,9 @@
 """Build the portable GitHub Pages artifact from this proposal checkout."""
 
 from hashlib import sha256
+import json
 from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,6 +13,44 @@ from tempfile import TemporaryDirectory
 WEB = Path(__file__).resolve().parent
 SUITE = WEB.parent
 BUILD = SUITE / "build"
+
+
+class SearchText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.region = None
+        self.title = []
+        self.main = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("title", "main"):
+            self.region = tag
+
+    def handle_endtag(self, tag):
+        if tag == self.region:
+            self.region = None
+
+    def handle_data(self, data):
+        if self.region == "title":
+            self.title.append(data)
+        elif self.region == "main":
+            self.main.append(data)
+
+
+def write_search_index(site):
+    entries = []
+    for page in sorted(site.rglob("*.html")):
+        if page == site / "search.html":
+            continue
+        parser = SearchText()
+        parser.feed(page.read_text())
+        parser.close()
+        entries.append({
+            "url": page.relative_to(site).as_posix(),
+            "title": "".join(parser.title).removesuffix(" · Register Script"),
+            "body": " ".join(" ".join(parser.main).split()),
+        })
+    (site / "search-index.json").write_text(json.dumps(entries, ensure_ascii=False))
 
 
 def pin_runtime_assets(site):
@@ -41,7 +81,7 @@ def main():
         for name in (
             "icon.png", "index.html", "playground.html", "proving-safety.html",
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
-            "site-shell.mjs", "playground.mjs", "play-worker.mjs",
+            "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/completion.mjs", "delegation.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
@@ -65,6 +105,7 @@ def main():
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)
         subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
+        write_search_index(site)
         pin_runtime_assets(site)
         (site / ".nojekyll").touch()
         # Only replace the previous generated site after all build steps pass.
