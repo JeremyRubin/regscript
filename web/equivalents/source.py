@@ -1,0 +1,204 @@
+"""Render finite verifier expressions as GSR macro assembly and SimplicityHL.
+
+A value is either a fixed-width big-endian byte string or one of the few
+explicit sum types used by a policy. Only the GSR renderer assigns stack
+depths. Neither renderer reads witness values when selecting instructions.
+"""
+
+from dataclasses import dataclass
+from itertools import count
+from collections import Counter
+
+
+WORDS = (1, 2, 4, 8, 16, 32)
+
+
+def type_name(width):
+    if width in WORDS:
+        return f"u{width * 8}"
+    if isinstance(width, int):
+        return f"[u8; {width}]" if width else "()"
+    return width
+
+
+def array_type(n):
+    return f"[u8; {n}]"
+
+
+def from_array(expr, n):
+    return f"<{array_type(n)}>::into({expr})" if n in WORDS else expr
+
+
+def to_array(expr, n):
+    return f"<{type_name(n)}>::into({expr})" if n in WORDS else expr
+
+
+def sim_literal(data):
+    if len(data) in WORDS:
+        return "0x" + data.hex()
+    if not data:
+        return "()"
+    return "[" + ", ".join(f"0x{b:02x}" for b in data) + "]"
+
+
+def push(data):
+    return "0x" + data.hex() if data else "OP_0"
+
+
+def number(n):
+    if 0 <= n <= 16:
+        return f"OP_{n}"
+    return push(n.to_bytes((n.bit_length() + 7) // 8, "little"))
+
+
+@dataclass(frozen=True)
+class Value:
+    name: str
+    width: int | str
+    data: bytes | None = None
+
+
+def literal(data):
+    return Value(sim_literal(data), len(data), data)
+
+
+def uint(n, size):
+    return literal(n.to_bytes(size, "big"))
+
+
+class Body:
+    def __init__(self, library, name, params=()):
+        self.library = library
+        self.name = name
+        self.params = [Value(k, w) for k, w in params]
+        self.inputs = []
+        self.steps = []
+        self.serial = count(1)
+
+    def witness(self, width, name):
+        value = Value(name.lower(), width)
+        self.inputs.append(value)
+        return value
+
+    def emit(self, name, width, args, script, expression):
+        value = Value(f"{name}_{next(self.serial)}", width) if width is not None else None
+        self.steps.append((value, args, script, expression))
+        return value
+
+    def call(self, name, args, width):
+        return self.emit(name, width, args, "@" + name, f"{name}({', '.join(v.name for v in args)})")
+
+    def require(self, value):
+        self.emit("verify", None, [value], "OP_VERIFY", f"assert!({value.name})")
+
+    def finish(self, result=None):
+        # The GSR witness places the first field on top. A macro consumes
+        # its parameters in their declaration order (last parameter on top).
+        stack = self.params.copy() + self.inputs[::-1]
+        remaining = Counter(v for _, args, _, _ in self.steps for v in args)
+        if result:
+            remaining[result] += 1
+        unread = set(self.inputs)
+        gs, sim = [], []
+        if self.inputs or self.name == "main":
+            gs.append(f"OP_DEPTH {number(len(stack))} OP_NUMEQUALVERIFY")
+
+        def operand(v):
+            if v.data is not None:
+                stack.append(None)
+                return push(v.data)
+            depth = len(stack) - 1 - stack.index(v)
+            remaining[v] -= 1
+            if remaining[v]:
+                load = pick(depth)
+            else:
+                stack.pop(len(stack) - 1 - depth)
+                load = {0: "", 1: "OP_SWAP", 2: "OP_ROT"}.get(depth)
+                if load is None:
+                    load = number(depth) + " OP_ROLL"
+            stack.append(None)
+            if v in unread:
+                unread.remove(v)
+                if self.name == "main":
+                    sim.append(f"let {v.name}: {type_name(v.width)} = witness::{v.name.upper()};")
+                if isinstance(v.width, int):
+                    load += f" OP_SIZE {number(v.width)} OP_NUMEQUALVERIFY"
+            return load.strip()
+
+        for v in self.inputs:
+            if not remaining[v] and isinstance(v.width, int):
+                gs.append(
+                    f"{pick(len(stack) - 1 - stack.index(v))} OP_SIZE {number(v.width)} OP_NUMEQUALVERIFY OP_DROP"
+                )
+        for var, args, code, expr in self.steps:
+            tokens = [operand(arg) for arg in args]
+            if args:
+                del stack[-len(args) :]
+            if var:
+                stack.append(var)
+            tokens.append(code)
+            line = " ".join(t for t in tokens if t)
+            if line:
+                gs.append(line + ("  # " + var.name if var else ""))
+            sim.append((f"let {var.name}: {type_name(var.width)} = " if var else "") + expr + ";")
+        if result:
+            load = operand(result)
+            stack.pop()
+            if load:
+                gs.append(load)
+            if stack:
+                gs.append("OP_TOALTSTACK")
+            sim.append(result.name)
+        pairs, last = divmod(len(stack), 2)
+        if pairs:
+            gs.append("OP_2DROP" if pairs == 1 else f"{pairs} * [ OP_2DROP ]")
+        if last:
+            gs.append("OP_DROP")
+        if result and stack:
+            gs.append("OP_FROMALTSTACK")
+        elif not result and self.name == "main":
+            gs.append("OP_TRUE")
+        params = self.params if self.name == "main" else self.params + self.inputs
+        args = ", ".join(f"{p.name}: {type_name(p.width)}" for p in params)
+        out = f" -> {type_name(result.width)}" if result else ""
+        sim = f"fn {self.name}({args}){out} {{\n" + "\n".join("    " + s for s in sim) + "\n}"
+        return "\n".join(gs), sim
+
+
+def pick(depth):
+    return {0: "OP_DUP", 1: "OP_OVER"}.get(depth) or number(depth) + " OP_PICK"
+
+
+class Library:
+    def __init__(self):
+        self.functions = {}
+
+    def define(self, name, params, build):
+        if name not in self.functions:
+            body = Body(self, name, params)
+            result = build(body, *body.params)
+            self.functions[name] = body.finish(result)
+        return name
+
+    def raw(self, name, gsr, simplicity):
+        self.functions.setdefault(name, (gsr, simplicity))
+        return name
+
+    def render(self, main, label):
+        script, sim = main
+        macros = [f"macro {k}\n{g}\nendmacro" for k, (g, _) in self.functions.items() if g]
+        functions = [s for _, s in self.functions.values() if s]
+        gsr = [
+            f"# {label}\n# Split the witness at each read, with the first field on top.",
+            "# GSR assembly: 0x pushes raw bytes, @name expands a macro, N * [ body ] repeats it.",
+            script,
+            *macros,
+        ]
+        if any("even_nonce_y" in text for text in (script, sim)):
+            gsr[0] += "\n# Add the canonical even affine nonce y below the signature."
+            sim = "// EVEN_NONCE_Y opens the affine nonce checked by the projective equation.\n" + sim
+        return dict(
+            gsr="\n\n".join(gsr) + "\n",
+            simplicity="\n\n".join([f'simc "0.10.0";\n// {label} · SimplicityHL (Bitcoin)', *functions, sim])
+            + "\n",
+        )
