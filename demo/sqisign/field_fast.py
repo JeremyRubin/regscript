@@ -1,12 +1,13 @@
 """Six-limb SQIsign Level I Montgomery product for RegScript."""
 
+from operator import add, sub
 from random import Random
 
 from field_mul import (PRIME, RADIX, assemble_program, encode_program, execute_register,
                        make_p2mr_transaction, DEQUE_LEAF_VERSION)
 
 # f0 takes r0 and r1 as six big-endian 55-bit limbs in eight-byte slots.
-# It returns the canonical Montgomery product in r0 and uses r0-r14.
+# It returns the canonical Montgomery product in r0 and preserves r14.
 BANKS = "ARRAY b0 8:6; ARRAY b1 8:6;"
 LIMB_BITS = 55
 
@@ -73,6 +74,45 @@ def correction(bank):
     """
 
 
+def linear_routine(number, subtract):
+    """Add or subtract canonical operands from r0,r1, preserving r12-r14."""
+    # Store the six result limbs in registers r2-r7, low to high.
+    # Addition starts with a carry of one: if the high limb reaches D,
+    # subtract D*B^5 to get (a+b)-p directly, including a+b=p.
+    # A negative subtraction adds p = D*B^5-1. Each operation thus has
+    # one branch requiring a decrement through the low limbs.
+    code = [f"ROUTINE f{number} {{",
+            "CONST r10 0x007fffffffffffff; CONST r11 0x0006000000000000;",
+            "MOVE r9 z8;" if subtract else "ADD r9 b1 b0;"]
+    operation = "SUB" if subtract else "ADD"
+    for i in range(6):
+        offset = 8 * (5 - i)
+        digit = f"r{2+i}"
+        code.extend([f"SLICE BYTES {digit} r0 {offset} 8;",
+                     f"SLICE BYTES r8 r1 {offset} 8;",
+                     f"{operation} {digit} {digit} r8;",
+                     f"{operation} {digit} {digit} r9;"])
+        if i < 5:
+            # The sign bit gives the borrow. Nonnegative sums give their
+            # carry in bit 55. The result limb uses just the low 55 bits.
+            width = 1 if subtract else 9
+            code.extend([f"SLICE BITS r9 {digit} 0 {width} PAD 8;",
+                         f"AND {digit} {digit} r10;"])
+    if subtract:
+        code += ["LT r9 r7 b0; IF r9 { ADD r7 r7 r11;"]
+    else:
+        code += ["LT r9 r7 r11; IF r9 {"]
+    # A borrow into the next limb is needed only if every lower
+    # limb was zero. The propagated borrow is always 0 or 1.
+    code.append("SUB r2 r2 b1;")
+    for i in range(2, 7):
+        code.extend([f"SLICE BITS r9 r{i} 0 1 PAD 8;", f"AND r{i} r{i} r10;",
+                     f"SUB r{i+1} r{i+1} r9;"])
+    code.append("}" if subtract else "} ELSE { SUB r7 r7 r11; }")
+    code.extend(["JOIN r0 r7 r6 r5 r4 r3 r2;", "}"])
+    return "\n".join(code)
+
+
 def batch_program():
     # Cursor ages walk the same columns as f0. This shares the
     # four-instruction product body across all thirty-six products.
@@ -114,24 +154,50 @@ def batch_program():
                                        "READ r1 48; VERIFY_EQUAL r0 r1; }"]))
 
 
-def replay(label, program):
+def replay(label, program, operation):
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
     rng = Random(324)
-    inputs = [0, 1, PRIME - 2, PRIME - 1, (1 << 275) - 1, 1 << 275]
+    inputs = [0, 1, PRIME - 2, PRIME - 1]
+    for bit in range(55, 276, 55):
+        inputs.extend([(1 << bit) - 1, 1 << bit, (1 << bit) + 1])
     cases = [(a, b) for a in inputs for b in inputs]
-    cases.extend((rng.randrange(PRIME), rng.randrange(PRIME)) for _ in range(128))
-    inverse = pow(RADIX, -1, PRIME)
+    cases.extend((PRIME - a, a) for a in inputs if a)
+    cases.extend((rng.randrange(PRIME), rng.randrange(PRIME)) for _ in range(200))
     costs = []
     for a, b in cases:
-        stream = digits(a) + digits(b) + digits(a * b * inverse % PRIME)
+        stream = digits(a) + digits(b) + digits(operation(a, b) % PRIME)
         result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context)
         costs.append(result.budget_spent)
-    print(f"{label}: {len(cases)} products checked; {len(program)} raw / "
+    print(f"{label}: {len(cases)} results checked; {len(program)} raw / "
           f"{len(encode_program(program))} tagged program bytes; {min(costs)}-{max(costs)} ticks")
 
 
+def check_callers_registers():
+    code = (f"BUDGET 10000CU; {BANKS} {routine()} "
+            f"{linear_routine(1, False)} {linear_routine(2, True)} "
+            "MAIN { CONST r14 0xcafe; READ r0 48; READ r1 48; CALL f0; VERIFY_EQUAL r14 0xcafe; "
+            "CONST r12 0x12; CONST r13 0x13; READ r0 48; READ r1 48; CALL f1; "
+            "VERIFY_EQUAL r12 0x12; VERIFY_EQUAL r13 0x13; VERIFY_EQUAL r14 0xcafe; "
+            "READ r0 48; READ r1 48; CALL f2; "
+            "VERIFY_EQUAL r12 0x12; VERIFY_EQUAL r13 0x13; VERIFY_EQUAL r14 0xcafe; }")
+    program = assemble_program(code)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    for a, b in ((1, PRIME - 1), (PRIME - 1, 2)):
+        execute_register(program, [(digits(a) + digits(b)) * 3], tx.control_block,
+                         sighash_context=tx.context)
+
+
 if __name__ == "__main__":
-    direct = assemble_program(f"BUDGET 10000CU; {BANKS} {routine()} MAIN {{ "
-                              "READ r0 48; READ r1 48; CALL f0; READ r1 48; VERIFY_EQUAL r0 r1; }")
-    replay("routine", direct)
-    replay("batch", batch_program())
+    main = "MAIN { READ r0 48; READ r1 48; CALL f0; READ r1 48; VERIFY_EQUAL r0 r1; }"
+    direct = assemble_program(f"BUDGET 10000CU; {BANKS} {routine()} {main}")
+    inverse = pow(RADIX, -1, PRIME)
+
+    def product(a, b):
+        return a * b * inverse
+
+    replay("routine", direct, product)
+    replay("batch", batch_program(), product)
+    for name, operation in (("addition", add), ("subtraction", sub)):
+        program = assemble_program(f"BUDGET 10000CU; {linear_routine(0, operation == sub)} {main}")
+        replay(name, program, operation)
+    check_callers_registers()
