@@ -15,7 +15,7 @@ private theorem register (ord : Option Nat) (dst : Fin 15) (st : State) :
   have exact_ : dst.val.toUInt8.toNat=dst.val := UInt8.toNat_ofNat_of_lt' (by change dst.val<256;omega)
   simp only [source,exact_,dif_pos small];rfl
 
-private theorem pushValue (id : Nat) (v : Bank) (x : Bytes) (st : State) (overwrite : Bool)
+theorem pushValue (id : Nat) (v : Bank) (x : Bytes) (st : State) (overwrite : Bool)
     (has : st.banks[id]?=some v) :
     ReleaseMachine.push id overwrite x st=
       if v.shape.accepts x && (overwrite || v.values.length<v.shape.capacity) then some ((),inserted id v x st) else none := by

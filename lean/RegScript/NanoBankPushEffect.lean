@@ -71,6 +71,42 @@ theorem pushPlan (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.
     pushPaid state b reg v.values.length v.shape overwrite fee f (rep.capacity id v has) (rep.width id v has)
       (rep.variableWidth id v has) alloc.2 alloc.1 (rows_apart state id dst _),val]
 
+theorem pushFrom (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (r : Layout Width m)
+    (f : Frame m) (st : State) (v : Bank) (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st)
+    (has : st.banks[id.val]?=some v) (offRows : ∀ j,before r (state.inside ((StoreFrame.bank id cs).slots j))) :
+    let b := StoreFrame.bank id cs
+    let used := min (v.values.length+1) v.shape.capacity
+    ∃ g, placed (state.inside b.count) r (rows state b used) used f=some g ∧
+      StoreHolds (StoreFrame.store bs cs) (state.get g) (inserted id.val v (valueOf r f) st) ∧
+      ∀ j,StoreFrame.unrelated ((StoreFrame.store bs cs).embed state) id j → g j=f j := by
+  intro b used
+  have apart : (r::rows state b used).Pairwise before := by
+    apply List.pairwise_cons.mpr
+    refine ⟨?_,(List.pairwise_cons.mp (rows_apart state id 0 used)).2⟩
+    intro row member
+    obtain ⟨j,_,rfl⟩ := List.mem_map.mp member
+    exact offRows j
+  have room := rep.room id v has
+  have bounded : used≤cs := Nat.le_trans (Nat.min_le_right ..) room.2.2.1
+  have width := row_count state b used bounded
+  have nonempty : rows state b used≠[] := by
+    intro empty;rw [empty] at width
+    change 0=min _ _ at width
+    omega
+  have off (p : Layout Width m) (h : p∈rows state b used) : before p (state.inside b.count) := by
+    obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
+    exact embedding_before state _ _ (StoreFrame.slot_count_off id id i)
+  obtain ⟨g,ok,ins⟩ := placed_eq r (state.inside b.count) _ used f nonempty apart off
+  refine ⟨g,ok,?_,fun j clear => keep_pin state b r used f g ins j clear.2.1 (fun i _ => clear.2.2 i)⟩
+  by_cases short : v.values.length<v.shape.capacity
+  · have inc : used=v.values.length+1 := Nat.min_eq_left short
+    rw [inc] at ins
+    simpa only [inserted,nextValues,if_pos short] using StoreFrame.after_push state id r f g st v rep has short ins
+  · have full : v.values.length=v.shape.capacity := by omega
+    have same : used=v.values.length := by dsimp [used];omega
+    rw [same] at ins
+    simpa only [inserted,nextValues,if_neg short] using StoreFrame.after_overwrite state id r f g st v rep has full ins
+
 theorem push_effect (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (dst : Fin 15)
     (f : Frame m) (st : State) (v : Bank) (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st)
     (has : st.banks[id.val]?=some v) :
@@ -82,26 +118,7 @@ theorem push_effect (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (ds
       ∀ j,StoreFrame.unrelated ((StoreFrame.store bs cs).embed state) id j → g j=f j := by
   intro r b used
   have val : valueOf r f=st.registers dst := rep.reg dst
-  have room := rep.room id v has
-  have bounded : used≤cs := Nat.le_trans (Nat.min_le_right ..) room.2.2.1
-  have width := row_count state b used bounded
-  have nonempty : rows state b used≠[] := by
-    intro empty;rw [empty] at width
-    change 0=min _ _ at width
-    omega
-  have off (p : Layout Width m) (h : p∈rows state b used) : before p (state.inside b.count) := by
-    obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
-    exact embedding_before state _ _ (StoreFrame.slot_count_off id id i)
-  obtain ⟨g,ok,ins⟩ := placed_eq r (state.inside b.count) _ used f nonempty (rows_apart state id dst used) off
-  refine ⟨g,ok,?_,fun j clear => keep_pin state b r used f g ins j clear.2.1 (fun i _ => clear.2.2 i)⟩
   rw [←val]
-  by_cases short : v.values.length<v.shape.capacity
-  · have inc : used=v.values.length+1 := Nat.min_eq_left short
-    rw [inc] at ins
-    simpa only [inserted,nextValues,if_pos short] using StoreFrame.after_push state id r f g st v rep has short ins
-  · have full : v.values.length=v.shape.capacity := by omega
-    have same : used=v.values.length := by dsimp [used];omega
-    rw [same] at ins
-    simpa only [inserted,nextValues,if_neg short] using StoreFrame.after_overwrite state id r f g st v rep has full ins
+  exact pushFrom state id r f st v rep has (fun j => embedding_before state _ _ (StoreFrame.register_slot_before dst id j))
 
 end RegScript.NanoBase.WalkBank
