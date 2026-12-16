@@ -5,6 +5,7 @@ from contextlib import closing
 import ctypes as C
 import json
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
 from time import perf_counter
@@ -28,6 +29,29 @@ from conformance import Authenticate, Differential, Host, Result, Span, Verifier
 
 def array_to_ring(base, count):
     return f"REPEAT(0..={count-1}) {{ BREAD r0 b4 i+{base}; WRITE b3 r0; }}"
+
+
+def field_batch(fields, rounds, prepare, finish, outputs, formula_lines):
+    """Call scalar routines with live operands, then collect the named outputs."""
+    batch = [f"BATCH(0..={rounds-1}, f0:2, f1:2, f2:2, f{prepare}:0, "
+             f"f{finish}:{len(outputs)}, c0:b3, c1:b3) {{", f"INVOKE f{prepare};"]
+    cursors = [0, 0]
+    oldest = 0
+
+    def operand(cursor, age):
+        nonlocal oldest
+        oldest = max(oldest, age)
+        delta = age - cursors[cursor]
+        cursors[cursor] = age
+        return f"c{cursor}{delta:+}"
+
+    for index, (routine, a, b, dst) in enumerate(fields.calls):
+        if index in formula_lines:
+            batch.append(formula_lines[index])
+        batch.append(f"INVOKE f{routine} {operand(0, dst-1-a)} {operand(1, dst-1-b)};")
+    batch.append(f"INVOKE f{finish} " + " ".join(operand(0, fields.slots-1-slot) for slot in outputs) + ";")
+    batch.append("}")
+    return "\n        ".join(batch), oldest + 1
 
 
 def ladder_assembly(formula, limbs):
@@ -66,24 +90,8 @@ def ladder_assembly(formula, limbs):
       {write_point(0, 0)}
       IF r12 {{ {write_point(4, 4)} }} ELSE {{ {write_point(8, 4)} }}
     }}"""
-    batch = ["BATCH(0..=127, f0:2, f1:2, f2:2, f3:0, f4:8, c0:b3, c1:b3) {", "INVOKE f3;"]
-    cursors = [0, 0]
-    oldest = 0
-
-    def operand(cursor, age):
-        nonlocal oldest
-        oldest = max(oldest, age)
-        delta = age - cursors[cursor]
-        cursors[cursor] = age
-        return f"c{cursor}{delta:+}"
-
-    for index, (routine, a, b, dst) in enumerate(fields.calls):
-        if index in formula_lines:
-            batch.append(formula_lines[index])
-        batch.append(f"INVOKE f{routine} {operand(0, dst-1-a)} {operand(1, dst-1-b)};")
     outputs = [slot for name in names[:4] for slot in values[name]]
-    batch.append("INVOKE f4 " + " ".join(operand(0, fields.slots-1-slot) for slot in outputs) + ";")
-    batch.append("}")
+    ladder_loop, slots = field_batch(fields, 128, 3, 4, outputs, formula_lines)
     width = fields.layout.width
     # ec_ladder3pt rejects a difference point with X=0 or Z=0.
     checks = []
@@ -91,8 +99,7 @@ def ladder_assembly(formula, limbs):
         checks.append(f"BREAD r0 b4 {age}; BREAD r1 b4 {age+1}; OR r0 r0 r1; "
                       "EQUAL r0 r0 r10; NOT r0 r0; VERIFY r0;")
     emit = "\n".join(body.rstrip().removesuffix("}") + " WRITE b3 r0; }" for body in fields.layout.bodies)
-    ladder_loop = "\n        ".join(batch)
-    return f"""BUDGET 4000000CU; {fields.layout.banks} BANK b3 {width}:{oldest+1}; ARRAY b4 {width}:14;
+    return f"""BUDGET 4000000CU; {fields.layout.banks} BANK b3 {width}:{slots}; ARRAY b4 {width}:14;
     {emit} {prepare} {finish}
     MAIN {{
       READ r13 16; BYTEREV r13 r13; MOVE r14 z0;
@@ -126,10 +133,7 @@ def stream(vector, limbs, zero=False):
     return bytes(result)
 
 
-def replay(vm, source, vector, limbs):
-    code = assemble_program(source)
-    item = encode_program(code)
-    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+def replay(vm, source, vector, limbs, runs=1):
     signed = stream(vector, limbs)
     inputs = [
         ("signed challenge", signed, True),
@@ -140,34 +144,47 @@ def replay(vm, source, vector, limbs):
         invalid = {**vector, name: bytes(82).hex()}
         inputs.append((f"zero {name}", stream(invalid, limbs), False))
 
+    return replay_cases(vm, source, inputs, f"{limbs} limbs", runs)
+
+
+def replay_cases(vm, source, inputs, variant, runs):
+    """Time the first positive case and check all cases through the stock VM."""
+    if runs < 1:
+        raise ValueError("expected a positive run count")
+    code = assemble_program(source)
+    item = encode_program(code)
+    tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
     host = Host(tx.context)
     verifier = Verifier()
     verifier.authenticate = host.callback(Authenticate, host.authenticate)
-    for label, data, expected in inputs:
+    for index, (label, data, expected) in enumerate(inputs):
         physical, decoded = RegisterInput(tx.context, (data, item, tx.control_block)).resolve()
         _, ticks = reserve_transaction([(physical, decoded)], BLOCK_COMPUTE_LIMIT)
-        balance = C.c_uint32(ticks)
         items = (Span * 3)(*(Span.of(v) for v in (data, decoded, tx.control_block)))
-        result = Result()
-        start = perf_counter()
-        valid = vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
-                                        C.byref(balance), C.byref(result))
-        elapsed = perf_counter() - start
-        if host.error:
-            raise host.error
-        if vm.lib.rs_workspace_error(vm.workspace) or valid != expected:
-            raise ValueError(f"unexpected VM result for {label}")
+        times = []
+        for _ in range(runs if index == 0 else 1):
+            balance = C.c_uint32(ticks)
+            result = Result()
+            start = perf_counter()
+            valid = vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
+                                            C.byref(balance), C.byref(result))
+            times.append(perf_counter() - start)
+            if host.error:
+                raise host.error
+            if vm.lib.rs_workspace_error(vm.workspace) or valid != expected:
+                raise ValueError(f"unexpected VM result for {label}")
         if valid:
-            print(f"{limbs} limbs, {label}: {len(code)} raw / {len(item)} tagged program bytes, "
-                  f"{physical} witness bytes, {result.spent:,} ticks, {elapsed:.4f} s")
+            print(f"{variant}, {label}: {len(code)} raw / {len(item)} tagged program bytes, "
+                  f"{physical} witness bytes, {result.spent:,} ticks, {median(times):.4f} s ({len(times)} runs)")
         else:
-            print(f"{limbs} limbs, {label}: rejected")
+            print(f"{variant}, {label}: rejected")
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--source", type=Path, help="recompile the pinned upstream field formula with Clang")
     cli.add_argument("--export", type=Path, help="directory for the two readable RegScript listings")
+    cli.add_argument("--runs", type=int, default=1, help="median timing over this many signed challenges")
     args = cli.parse_args()
     formula = json.loads(FORMULA.read_text())
     if args.source:
@@ -184,7 +201,7 @@ def main():
             if args.export:
                 args.export.mkdir(parents=True, exist_ok=True)
                 (args.export / f"ladder-{limbs}.reg").write_text(source)
-            replay(vm, source, vector, limbs)
+            replay(vm, source, vector, limbs, args.runs)
 
 
 if __name__ == "__main__":
