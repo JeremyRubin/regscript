@@ -24,7 +24,7 @@ private def lift (src : Layout n m) : Source n → Source m
 
 private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) (i : Fin 8) := p.source.pin (p.code pc i)
 
-private def rowByte (r : Layout Width Data) (i : Nat) (j : Fin 8) := WalkFields.payload r i j.val
+def rowByte (r : Layout Width Data) (i : Nat) (j : Fin 8) := WalkFields.payload r i j.val
 private def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i j)
 
 private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right a b) :=
