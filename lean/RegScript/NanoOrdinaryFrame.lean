@@ -13,17 +13,17 @@ unfolding the selected gate graph. -/
 private opaque gates (op : OrdinaryRow.Op) : {n : Nat // n=(OrdinaryRow.circuit op).size} := ⟨_,rfl⟩
 def width (op : OrdinaryRow.Op) := InputWidth+OrdinaryRow.PacketWidth+(gates op).val
 
-private def args (op : OrdinaryRow.Op) : Layout InputWidth (width op) := .slice 0 (by unfold width;omega)
-private def left (op : OrdinaryRow.Op) : Layout TransferWidth (width op) := .slice 0 (by unfold width InputWidth;omega)
-private def right (op : OrdinaryRow.Op) : Layout TransferWidth (width op) := .slice TransferWidth (by unfold width InputWidth;omega)
-private def old (op : OrdinaryRow.Op) : Layout 128 (width op) := .slice (TransferWidth+TransferWidth) (by unfold width InputWidth;omega)
-private def out (op : OrdinaryRow.Op) : Layout OrdinaryRow.PacketWidth (width op) := .slice InputWidth (by unfold width;omega)
-private def row (op : OrdinaryRow.Op) : Layout Width (width op) := .slice (InputWidth+129) (by unfold width OrdinaryRow.PacketWidth Width ValueProgram.Width;omega)
-private def next (op : OrdinaryRow.Op) : Layout 128 (width op) := .slice InputWidth (by unfold width OrdinaryRow.PacketWidth;omega)
+def args (op : OrdinaryRow.Op) : Layout InputWidth (width op) := .slice 0 (by unfold width;omega)
+def left (op : OrdinaryRow.Op) : Layout TransferWidth (width op) := .slice 0 (by unfold width InputWidth;omega)
+def right (op : OrdinaryRow.Op) : Layout TransferWidth (width op) := .slice TransferWidth (by unfold width InputWidth;omega)
+def old (op : OrdinaryRow.Op) : Layout 128 (width op) := .slice (TransferWidth+TransferWidth) (by unfold width InputWidth;omega)
+def out (op : OrdinaryRow.Op) : Layout OrdinaryRow.PacketWidth (width op) := .slice InputWidth (by unfold width;omega)
+def row (op : OrdinaryRow.Op) : Layout Width (width op) := .slice (InputWidth+129) (by unfold width OrdinaryRow.PacketWidth Width ValueProgram.Width;omega)
+def next (op : OrdinaryRow.Op) : Layout 128 (width op) := .slice InputWidth (by unfold width OrdinaryRow.PacketWidth;omega)
 private def scratch (op : OrdinaryRow.Op) : Layout (OrdinaryRow.circuit op).size (width op) :=
   .slice (InputWidth+OrdinaryRow.PacketWidth) (by unfold width;rw [(gates op).property];exact Nat.le_refl _)
 
-private def ports : OrdinaryRow.Inputs InputWidth where
+def ports : OrdinaryRow.Inputs InputWidth where
   left i := ⟨i.val,by have bound := i.isLt;unfold InputWidth TransferWidth Width;change _ < BankProgram.bits 520 at bound;omega⟩
   right i := ⟨TransferWidth+i.val,by have bound := i.isLt;unfold InputWidth TransferWidth Width;change _ < BankProgram.bits 520 at bound;omega⟩
   leftCost i := ⟨Width+i.val,by have := i.isLt;unfold InputWidth TransferWidth;omega⟩
@@ -63,7 +63,7 @@ def body (op : OrdinaryRow.Op) (bs cs : Nat) (short : 8≤bs) (store : Layout (S
     (.seq (temp.link (calculate op))
     (.seq (if OrdinaryRow.writes op then write (writer op bs cs (by omega) store temp) else .skip) (copy (embedding temp (next op)) meter)))))
 
-private def steps (a b c d e g : Frame m → Option (Frame m)) (f : Frame m) :=
+def steps (a b c d e g : Frame m → Option (Frame m)) (f : Frame m) :=
   (a f).bind fun x => (b x).bind fun y => (c y).bind fun z => (d z).bind fun u => (e u).bind g
 
 private theorem ordered (a b c d e g : Body m) (f : Frame m) :
