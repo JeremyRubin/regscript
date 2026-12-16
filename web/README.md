@@ -117,10 +117,11 @@ header uses the default. Assembly errors identify the source line.
 
 To step through a spend, select **Debug script**. The highlighted line is
 the next instruction. **Step** executes it and shows the witness cursor,
-work budget, registers and stacks. **Back** revisits the previous execution
+work budget, registers and declared banks. **Back** revisits the previous execution
 boundary, including earlier iterations of the same source line. **Finish**
 runs through to verification or failure. Register values expand to show
-their full hex. The stack previews start with the top value. The debugger
+their full hex. Each bank shows its live count and up to its three newest
+entries, starting at age zero. The debugger
 replays the same C verifier in its worker when navigating, keeping memory
 bounded as loops run. Changing the assembly, stream or transaction context
 closes the session.

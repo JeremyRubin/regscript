@@ -150,11 +150,17 @@ assert.equal(receipt.dispatches, 11);
 assert.equal(receipt.spent, 25);
 assert.equal(receipt.successMarker, false);
 const after = runner.debug(deque, "end");
-assert.deepEqual(after.mainTop, ["03"]);
+assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
 assert.equal(after.registers[1], "02");
 assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program ended with unread witness bytes.");
 assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
+
+const arrays = {program: assemble("BANK b0 1:1; ARRAY b1 var2:2; ARRAY b2 2:3; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
+assert.deepEqual(runner.debug(arrays, 0).banks, [
+  {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},
+]);
+assert.deepEqual(runner.debug(arrays, "end").banks[2], {count: 3, newest: ["0000", "cafe", "0000"]});
 
 const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH(0..=1, f0:1) { INVOKE f0 0x78; } }", 0xda);
 const batchInput = {program: batched, stream: hex("")};

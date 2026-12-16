@@ -34,10 +34,12 @@ function renderRegisters(registers, prior) {
   el("debug-registers").replaceChildren(...(rows.length ? rows : [element("p", "All 15 registers are empty.", "debug-empty")]));
 }
 
-function renderStack(id, name, depth, top) {
-  const label = depth > top.length ? `${name} · top ${top.length} of ${depth}` : `${name} · ${depth}`;
-  const rows = top.map((value, n) => cellRow(n ? `−${n}` : "Top", value));
-  el(id).replaceChildren(element("p", label, "debug-stack"), ...rows);
+function storageGroup(name, count, top, bank) {
+  const label = count > top.length ? `${name} · newest ${top.length} of ${count}` : `${name} · ${count}`;
+  const rows = top.map((value, n) => cellRow(bank ? `age ${n}` : (n ? `−${n}` : "Top"), value));
+  const group = element("div");
+  group.append(element("p", label, "debug-stack"), ...rows);
+  return group;
 }
 
 export function createDebugger(highlightLine) {
@@ -70,7 +72,7 @@ export function createDebugger(highlightLine) {
     el("debug-instruction").textContent = code.length > 220 ? code.slice(0, 219) + "…" : code;
     el("debug-instruction").hidden = !code;
     const help = point.state === "reserved" ? "The structural scan found an upgrade marker before execution began." :
-      point.state === "accepted" ? "The input passed verification. The stream is exhausted and both stacks are empty." :
+      point.state === "accepted" ? "The input passed verification and consumed the witness stream." :
       point.reason || instructionHelp(code);
     el("debug-help").textContent = help;
     const previousLine = statementAt(point.previousOffset)?.line ?? null;
@@ -83,8 +85,12 @@ export function createDebugger(highlightLine) {
       el("debug-loop-row").hidden = point.ordinal === null;
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
-      renderStack("debug-main", "Main", point.mainDepth, point.mainTop);
-      renderStack("debug-alt", "Alternate", point.altDepth, point.altTop);
+      el("debug-storage-title").textContent = point.deque ? "Banks" : "Stacks";
+      const groups = point.deque
+        ? point.banks.map(({count, newest}, id) => storageGroup(`b${id}`, count, newest, true))
+        : [storageGroup("Main", point.mainDepth, point.mainTop, false),
+           storageGroup("Alternate", point.altDepth, point.altTop, false)];
+      el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No banks declared.", "debug-empty")]));
     }
     controls(false);
     // Disabling the active step control during replay can move focus to the body.
