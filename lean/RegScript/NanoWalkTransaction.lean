@@ -3,6 +3,7 @@ import RegScript.NanoTimelockCompare
 import RegScript.NanoWalkPayload
 import RegScript.NanoWalkFields
 import RegScript.CSourceSighash
+import RegScript.NanoSiteCache
 
 namespace RegScript.NanoBase.WalkTransaction
 open OperandFrame CandidateProbe ControlBranch TransactionFields SignatureTemplate
@@ -108,11 +109,14 @@ private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Optio
       .branch installed write cold
     else WalkValue.fail)
 
-private def change (w : Layout width m) : Body m :=
-  let clear := (mask w).link (Product.constant fun _ => false)
-  let cmp := (List.finRange 32).foldr (fun i tail => .branch ((site w).pin i)
-    (.branch ((selected w).pin i) tail clear) (.branch ((selected w).pin i) clear tail)) .skip
-  .seq cmp ((selected w).load (site w) (fun i => .pin i) (List.finRange 32))
+def change (w : Layout width m) : Body m := SiteCache.select (site w) (selected w) (mask w)
+
+/-- The installed slot mask survives exactly when the new site equals
+the old site. The selected value always becomes the current site. -/
+theorem change_eq (w : Layout width m) (f : Frame m) :
+    run (change w) f=some ((site w).put
+      (if ∀ i,(site w).get f i=(selected w).get f i then f else (mask w).put f (fun _ => false)) ((selected w).get f)) :=
+  SiteCache.select_eq _ _ _ f (slices_before _ _ _ _ _ _ _ (by omega)) (slices_before _ _ _ _ _ _ _ (by omega))
 
 private def explicit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (tag : Nat) :=
   let a := value w
