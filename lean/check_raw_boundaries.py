@@ -1,10 +1,11 @@
-"""Replay authenticated bank, word, signature-site and curve spends in each VM.
+"""Replay authenticated bank, hash, word, signature-site and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
 --nano-raw to include the closed scalar program on original spend inputs.
 """
 
 import argparse
+import hashlib
 import os
 import subprocess
 
@@ -12,9 +13,9 @@ from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_fips205 import LITERAL, emit
+from register_fips205 import LITERAL, byte, emit
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, policy_arg, policy_if, policy_op
+from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, hash_widths, policy_arg, policy_if, policy_op
 from sample_common import signed_sample
 
 
@@ -43,6 +44,31 @@ def cases():
                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
                + policy_op(PolicyOp.VERIFY, 0, 3))
     yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
+
+    siblings = bytes.fromhex("1020304050607080")
+    width = hash_widths(1, 4)
+
+    def digest(message):
+        return hashlib.sha256(message).digest()[:4]
+
+    node = digest(bytes([6]))
+    for counter in (1, 2):
+        node = digest(bytes([9, counter]) + node)
+    node = digest(bytes([9, 0, 1]) + node)
+    node = digest(bytes([9, 1, 0]) + siblings[:4] + node)
+    root = digest(bytes([9, 2, 0]) + node + siblings[4:])
+    merkle = (emit(Op.HASH, 0, 4, 1, byte(6))
+              + emit(Op.CHAIN, 1, 0, byte(1), 3, width, 1, byte(9))
+              + emit(Op.PATH, 2, byte(9), byte(1), 128 + 2, width, 1)
+              + emit(Op.VERIFY_EQUAL, 2, LITERAL, len(root), *root))
+    yield "hash-chain-path", deque_program([], merkle), siblings, siblings[:-1] + bytes([siblings[-1] ^ 1])
+
+    # Both counts form complete instructions. Only the selected arm pays
+    # for its selectors and enforces the execution limit of 64 segments.
+    count_limit = emit(Op.JOIN, 1, 64, *([byte(1)] * 64))
+    above_limit = emit(Op.JOIN, 1, 65, *([byte(1)] * 65))
+    choose_count = policy_arg(0) + policy_if(0, above_limit, count_limit)
+    yield "join-segment-limit", deque_program([], choose_count), b"\x00", b"\x01\x01"
 
     yield "call-batch-bank", call_batch_bank(), b"ab", b"ac"
 
