@@ -28,7 +28,7 @@ private def ports (p : Inputs n) : Lean.RArray (PortProgram.Port n) :=
 def observe (v : BitVec PacketWidth) := (ExecMeter.answer (v.extractLsb' 0 129)).map
   (fun counters => (counters,read (v.extractLsb' 129 Width)))
 
-private def funded (op : Op) (p : Inputs n) (f : Frame n) := do
+def funded (op : Op) (p : Inputs n) (f : Frame n) := do
   let x := read (bits fun i => f (p.left i))
   let y := if binary op then read (bits fun i => f (p.right i)) else []
   let r := if binary op then OperandFrame.number f p.rightCost else 0
