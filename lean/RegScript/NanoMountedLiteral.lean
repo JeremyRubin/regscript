@@ -23,19 +23,18 @@ private theorem bindResult {x : Option α} {y : Option β} (rel : Option.Rel r x
   | none => exact .none
   | some h => exact step _ _ rfl h
 
-private theorem debitAnd (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
-    (old : holds i refs os f st) (safe : BorrowedSafe i) (n : Nat) (small : n≤520)
+theorem payloadFee (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
+    (old : holds i refs os f st) (safe : BorrowedSafe i) (fuel : Nat) (bound : fuel<2^32)
     (actual : Frame (M s extra) → Option (Frame (M s extra))) (expected : ReleaseMachine.State → Option ReleaseMachine.State)
-    (next : ∀ g t,holds i refs os g t → t=WalkMeter.paid st (VM.units n) 0 → Option.Rel (holds i refs os) (actual g) (expected t)) :
-    Option.Rel (holds i refs os) ((run ((payload s extra).fee (VM.units n)) f).bind actual)
-      ((WalkMeter.chargeState st (VM.units n) 0).bind expected) := by
-  have paid := charge i safe refs os f st old (VM.units n) 0 (by unfold VM.units;omega)
+    (next : ∀ g t,holds i refs os g t → t=WalkMeter.paid st fuel 0 → Option.Rel (holds i refs os) (actual g) (expected t)) :
+    Option.Rel (holds i refs os) ((run ((payload s extra).fee fuel) f).bind actual)
+      ((WalkMeter.chargeState st fuel 0).bind expected) := by
+  have paid := charge i safe refs os f st old fuel 0 bound
   rw [←ControlBranch.correct] at paid
   apply bindResult paid actual expected
   intro g t balance held
-  have value : t=WalkMeter.paid st (VM.units n) 0 := by unfold WalkMeter.chargeState at balance;split at balance <;> simp_all
+  have value : t=WalkMeter.paid st fuel 0 := by unfold WalkMeter.chargeState at balance;split at balance <;> simp_all
   exact next g t held.1 value
-
 
 private theorem literalCode (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (old : holds i refs os f st) (pc len w : Nat) (h : UInt8) (args : Bytes)
@@ -112,7 +111,7 @@ theorem literalAtom (i : Input s extra) (e : ReleaseHost.Envelope) (auth : Prese
       simp only [Option.bind_some,if_true,guard,bind,pure]
       by_cases fits : n≤520 ∧ n=r.length
       · rw [if_pos fits,if_pos fits,Option.bind_some]
-        apply debitAnd i refs os f base cleared safe n fits.1
+        apply payloadFee i refs os f base cleared safe (VM.units n) (by unfold VM.units;omega)
         intro g t held _
         let used := args.length-r.length
         have wire := literalCode i refs os g t held pc len w h args tok
@@ -141,7 +140,7 @@ theorem literalAtom (i : Input s extra) (e : ReleaseHost.Envelope) (auth : Prese
       simp only [Option.bind_some,Bool.false_eq_true,if_false,guard,bind,pure]
       by_cases fits : n≤520 ∧ n≤r.length
       · rw [if_pos fits,if_pos fits,Option.bind_some]
-        apply debitAnd i refs os f base cleared safe n fits.1
+        apply payloadFee i refs os f base cleared safe (VM.units n) (by unfold VM.units;omega)
         intro g t held _
         let used := st.stream.length-r.length
         let finish := pos+used+n
