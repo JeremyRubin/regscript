@@ -4,7 +4,7 @@ import os
 from statistics import median
 import subprocess
 
-from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, positive
+from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain_path, positive
 from fips205_spend import make_p2mr_transaction
 from register_deque import deque_program
 from register_fips205 import emit
@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
-    spends = ("early-success", "read-byte", "call-batch-bank", "signed-key-hash", "shrincs-stateful", "fips")
+    spends = ("early-success", "read-byte", "call-batch-bank", "hash-chain-path", "signed-key-hash", "shrincs-stateful", "fips")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")
@@ -76,6 +76,9 @@ def main():
     program = call_batch_bank()
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     cases["call-batch-bank"] = signed_sample({}, program, b"ab", tx, None)
+    program, stream = hash_chain_path()
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    cases["hash-chain-path"] = signed_sample({}, program, stream, tx, 28)
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
