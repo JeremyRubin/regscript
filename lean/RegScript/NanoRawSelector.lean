@@ -10,11 +10,6 @@ private theorem strengthen {r p : α → β → Prop} {x : Option α} {y : Optio
     (step : ∀ g v,y=some v → r g v → p g v) : Option.Rel p x y := by
   cases h with | none => exact .none | some v => exact .some (step _ _ rfl v)
 
-private theorem scanByte (s : PresentedFrame.Shape) (cs extra pc : Nat)
-    (f : Frame (PresentedExecution.Machine s cs extra)) :
-    let p := PresentedExecution.ports s cs extra
-    octet (p.source.get f) (p.code pc)=octet f ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes pc) := rfl
-
 /-- Execute the four timelocks or an explicit signature-site selector
 from the raw policy dispatcher, with the complete source state after
 operand acquisition and the transaction-specific predicate. -/
@@ -72,8 +67,8 @@ theorem selectorAtom (s : PresentedFrame.Shape) (tx : RegScript.Host.Tx) (idx : 
         _ (TransactionArm.here sh s) (TransactionArm.next sh s) h family sel (small rfl) pc f host os (h.toNat%16) (pc-base)
         init [] rfl old.1.room op data values old.1.counters cache current.ordinal
     | some m =>
-      have typedOp : octet (p.source.get f) (p.code (pc+1))=m.op := (scanByte s cells extra (pc+1) f).trans op
-      have typedData : octet (p.source.get f) (p.code (pc+2))=sel := (scanByte s cells extra (pc+2) f).trans data
+      have typedOp : octet (p.source.get f) (p.code (pc+1))=m.op := (TransactionArm.scanByte s cells extra (pc+1) f).trans op
+      have typedData : octet (p.source.get f) (p.code (pc+2))=sel := (TransactionArm.scanByte s cells extra (pc+2) f).trans data
       have locked := mounted_lock s cells extra tx idx input active raw work (TransactionArm.separate sh)
         (ann:=s.annex) (TransactionArm.leaf sh s) (TransactionArm.annex sh s) (TransactionArm.word sh s DirectoryMachine.mainSize) (TransactionArm.here sh s) (TransactionArm.next sh s)
         h family m sel pc f host os (h.toNat%16) (pc-base) init [] rfl old.1.room version time seq_

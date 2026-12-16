@@ -53,6 +53,11 @@ theorem selected (t : Shape) (s : PresentedFrame.Shape) (h : UInt8) (pc len : Na
     (WalkCurve.plan p.store (state.inside high) (by decide) p.fee (fun pc bit => p.source.pin (p.code pc bit)) (fun _ _ _ => WalkValue.fail)) h pc len=_
   rw [site,curve,rawAssociation];rfl
 
+theorem scanByte (s : PresentedFrame.Shape) (cs extra pc : Nat)
+    (f : Frame (PresentedExecution.Machine s cs extra)) :
+    let p := PresentedExecution.ports s cs extra
+    octet (p.source.get f) (p.code pc)=octet f ((PresentedWalk.pins s 64 cs (PresentedExecution.workspace extra)).bytes pc) := rfl
+
 theorem rawInput (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (f : Frame (M (shape tx) s))
     (cache_ curve_) (ctx : Context tx idx ((PresentedExecution.extension s cells (extra (shape tx))).get f) cache_ curve_) :
     ((mounted (shape tx) s).inside (raw (shape tx))).get f=encode tx idx := by
