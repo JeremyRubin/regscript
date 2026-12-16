@@ -49,7 +49,7 @@ def gather (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤b
     (pc stop cap : Nat) (next : WalkSegments.Next m) :=
   WalkSegments.plan p.store ((data w).inside temp) ((data w).inside buffer) short (code p) p.fee pc stop cap next
 
-private def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (dst pc len : Nat) : Plan m :=
   .word (code p (pc+1)) 32 fun size => if size=0 then WalkValue.fail else
     gather p w short (pc+2) (pc+len) 1024 fun used parts =>
@@ -91,7 +91,7 @@ def chainSteps (w : Layout width m) (pre addressWidth size : Nat) (next : Plan m
     (hash w size (pre+addressWidth+size) (chainMessage pre addressWidth step)).seq
       (chainSteps w pre addressWidth size next rounds (step+1))
 
-private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
+def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
     (dst pc len : Nat) : Plan m :=
   let a := (data w).inside node
   let b := (data w).inside indexRow
@@ -138,11 +138,11 @@ def pathSteps (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (pos len in
     (Plan.action copy).seq ((parentHash w len indexSize width size level).seq
       (pathSteps p w pos len indexSize width size next d (level+1)))
 
-private def levels (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+def levels (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (pos len indexSize width size depth dst : Nat) : Plan m :=
   pathSteps p w pos len indexSize width size (writeNode p w short dst) depth 0
 
-private def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (sel dst len indexSize width size depth leaf : Nat) : Plan m :=
   let a := (data w).inside node
   let parent := len+2*width+2*size
@@ -160,7 +160,7 @@ private def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (sho
     else WalkValue.fail
   if parent≤1024 then .word p.cursor.pin p.length runNode else WalkValue.fail
 
-private def path (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
+def path (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
     (dst pc len : Nat) : Plan m :=
   let a := (data w).inside temp
   let b := (data w).inside indexRow
