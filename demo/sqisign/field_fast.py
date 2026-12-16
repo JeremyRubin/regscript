@@ -56,6 +56,64 @@ def routine():
     return "\n".join([*code, correction("b1"), "}"])
 
 
+
+def row_routine():
+    """Integrated Montgomery product using seven rotating column registers."""
+    code = ["ROUTINE f0 {"]
+    # Keeping three right digits in registers leaves room for all seven
+    # columns of a row. Only the other three digits need a bank read.
+    for j in range(6):
+        if j < 3:
+            code.append(f"SLICE BYTES r8 r1 {8*(5-j)} 8; BWRITE b0 {j} r8;")
+        else:
+            code.append(f"SLICE BYTES r{8+j} r1 {8*(5-j)} 8;")
+
+    columns = list(range(1, 8))
+    empty = set(columns)
+
+    def accumulate(j, left, right):
+        low, high = columns[j:j+2]
+        # The first term may write directly into an empty column.
+        high_dst = high if high in empty else 9
+        code.append(f"MUL r8 r{high_dst} {left} {right};")
+        if high not in empty:
+            code.append(f"ADD r{high} r{high} r9;")
+        low_dst = low if low in empty else 8
+        code.append(f"SLICE BITS r{low_dst} r8 0 55 PAD 8;")
+        if low not in empty:
+            code.append(f"ADD r{low} r{low} r8;")
+        empty.difference_update((low, high))
+
+    for i in range(6):
+        code.append(f"SLICE BYTES r10 r0 {8*(5-i)} 8; JOIN_BITS r10 r10 z0 9 8;")
+        for j in range(6):
+            right = f"b0[{j}]" if j < 3 else f"r{8+j}"
+            accumulate(j, "r10", right)
+        # T += a[i]*b. To cancel its low digit m, add m*p and advance
+        # by one radix digit. The high part of m*p feeds columns 5 and
+        # 6. At most fourteen 55-bit partials ever occupy one column.
+        low, next_low = columns[:2]
+        code.append(f"SLICE BITS r8 r{low} 0 9 PAD 8; ADD r{next_low} r{next_low} r8;")
+        code.append(f"SLICE BITS r{low} r{low} 9 55 PAD 8; CONST r10 0x0c00000000000000;")
+        accumulate(5, "r10", f"r{low}")
+        columns = columns[1:] + columns[:1]
+        empty.add(low)
+
+    for low, high in zip(columns[:5], columns[1:]):
+        code.append(f"SLICE BITS r8 r{low} 0 9 PAD 8; ADD r{high} r{high} r8;")
+        code.append(f"SLICE BITS r{low} r{low} 9 55 PAD 8;")
+    top = columns[5]
+    # As in correction(), the normalized product cannot be exactly p.
+    code.extend(["CONST r13 0x0006000000000000;", f"LT r8 r{top} r13; NOT r8 r8; IF r8 {{",
+                 f"SUB r{top} r{top} r13; ADD r8 b1 b0;"])
+    for low in columns[:5]:
+        code.append(f"ADD r{low} r{low} r8; SLICE BITS r8 r{low} 0 9 PAD 8;")
+        code.append(f"SLICE BITS r{low} r{low} 9 55 PAD 8;")
+    result = " ".join(f"r{slot}" for slot in reversed(columns[:6]))
+    code.extend([f"ADD r{top} r{top} r8; }}", f"JOIN r0 {result}; }}"])
+    return "\n".join(code)
+
+
 def correction(bank):
     # u < p + p^2/R < 2p. Exactly u=p is impossible: for nonzero
     # operands, p does not divide their product; a zero input gives u=0.
@@ -172,8 +230,8 @@ def replay(label, program, operation):
           f"{len(encode_program(program))} tagged program bytes; {min(costs)}-{max(costs)} ticks")
 
 
-def check_callers_registers():
-    code = (f"BUDGET 10000CU; {BANKS} {routine()} "
+def check_callers_registers(multiplier):
+    code = (f"BUDGET 10000CU; {BANKS} {multiplier} "
             f"{linear_routine(1, False)} {linear_routine(2, True)} "
             "MAIN { CONST r14 0xcafe; READ r0 48; READ r1 48; CALL f0; VERIFY_EQUAL r14 0xcafe; "
             "CONST r12 0x12; CONST r13 0x13; READ r0 48; READ r1 48; CALL f1; "
@@ -196,8 +254,10 @@ if __name__ == "__main__":
         return a * b * inverse
 
     replay("routine", direct, product)
+    replay("rows", assemble_program(f"BUDGET 10000CU; {BANKS} {row_routine()} {main}"), product)
     replay("batch", batch_program(), product)
     for name, operation in (("addition", add), ("subtraction", sub)):
         program = assemble_program(f"BUDGET 10000CU; {linear_routine(0, operation == sub)} {main}")
         replay(name, program, operation)
-    check_callers_registers()
+    check_callers_registers(routine())
+    check_callers_registers(row_routine())
