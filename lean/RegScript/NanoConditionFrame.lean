@@ -173,6 +173,36 @@ theorem body_eq (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size 
     simp only [Option.bind_some,run,copy_eq _ _ _ mOff]
     exact finish meter extra truth _ wOff mFlag
 
+/-- The conditional reader writes only its private transfer/decoder area,
+the meter receipt and the chosen truth bit. -/
+theorem outside (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) m)
+    (extra : Layout scratchWidth m) (truth : Fin m) (f g : Frame m) (off : before store extra)
+    (ran : run (body bs cs short store extra truth) f=some g) (j : Fin m)
+    (scratch : extra.localPin j=none) (free : (embedding store (StoreFrame.counters bs cs)).localPin j=none)
+    (skip : j≠truth) : g j=f j := by
+  let p := (ArithmeticCall.args bs cs short).left
+  let meter := embedding store (StoreFrame.counters bs cs)
+  let dest := embedding extra xfer
+  have src := outside_embedding extra xfer store off
+  have met := separated store extra (StoreFrame.counters bs cs) old off
+  have output : before (embedding extra receipt) meter := fun i =>
+    outside_embedding store (StoreFrame.counters bs cs) extra (before_symm _ _ off) (receipt.pin i)
+  rw [body,run,OperandFrame.source_eq p store dest f src] at ran
+  cases q : (selector p (number (store.get f) p.selector)).eval (store.get f) with
+  | none => rw [q] at ran;contradiction
+  | some pair =>
+    have skipDest : dest.localPin j=none := by simp [dest,embedding,scratch]
+    have skipOld : (embedding extra old).localPin j=none := by simp [embedding,scratch]
+    simp only [q,Option.map_some,Option.bind_some,run,copy_eq _ _ _ met,Layout.link_eq] at ran
+    simp only [Option.bind_eq_some_iff,Option.map_eq_some_iff] at ran
+    obtain ⟨_,⟨x,_,rfl⟩,_,copied,published⟩ := ran
+    rw [copy_eq _ _ _ output,Option.some.injEq] at copied
+    subst_vars
+    rw [copyBit_eq,Option.some.injEq] at published
+    rw [←published]
+    change meter.localPin j=none at free
+    simp [Layout.put,skip,free,scratch,skipOld,skipDest]
+
 private theorem unchanged (r : Layout n frame) (w : Layout k frame) (f : Frame frame) (v : Frame k)
     (off : before r w) : r.get (w.put f v) = r.get f := by
   funext i; simp [Layout.get,Layout.put,off i]
