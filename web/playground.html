@@ -115,6 +115,16 @@
         </section>
       </aside>
     </div>
+    <section class="context-card encoding-sizes" id="encoding-sizes" hidden>
+      <table><caption>Built-in example · encoded bytes before budget padding</caption>
+        <thead><tr><th scope="col">Language</th><th scope="col">Script</th><th scope="col">Arguments</th><th scope="col">Full witness</th></tr></thead>
+        <tbody id="encoding-rows"></tbody>
+      </table>
+      <p id="encoding-scope"></p>
+      <details><summary>What counts toward the witness?</summary>
+        <p>The full witness includes the script, arguments, CompactSize framing, control block and any example annex. Simplicity also reveals a 32-byte commitment root. The translations use Taproot control blocks at the example’s Merkle depth. Simplicity sizes use unpruned compiler output, including fields for unused branches. Figures apply to the built-in source and exclude extra execution-budget padding and base transaction bytes.</p>
+      </details>
+    </section>
     <section class="below-editor">
       <details class="fold" id="witness-panel"><summary>Witness stream <span id="stream-size"></span></summary>
         <p>Enter hexadecimal bytes in read order. Spaces and newlines are optional.</p>

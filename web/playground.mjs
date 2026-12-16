@@ -275,6 +275,21 @@ async function loadExample(id) {
   info.hidden = true;
   const preset = presets.get(id);
   const transaction = preset.kind === "transaction";
+  const rows = el("encoding-rows");
+  rows.replaceChildren();
+  const names = [transaction ? "Delegation fixture" : "RegScript", "GSR", "Simplicity"];
+  preset.sizes.forEach(({script, arguments:args, witness}, index) => {
+    const row = rows.insertRow();
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = names[index];
+    row.append(label);
+    for (const n of [script, args, witness]) row.insertCell().textContent = pretty.format(n);
+  });
+  el("encoding-scope").textContent = transaction ? "Totals across both input witnesses, including each script reveal." :
+    preset.kind === "scan" ? "Encoding of the scan vector, including cases that reject the spend." :
+    "One input witness, using the example’s spending path.";
+  el("encoding-sizes").hidden = false;
   el("transaction-tab").hidden = !transaction;
   el("assembly-tab").hidden = el("byte-tab").hidden = transaction;
   if (transaction) delegationPanel.textContent = "Loading transaction…";

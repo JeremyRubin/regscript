@@ -122,3 +122,10 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 #script-panel:is([data-mode="comparison"], [data-mode="transaction"])
   :is(.run-context, .side-panels, .below-editor, #run, #debug-start, .shortcut, #diagnostic, #program-size),
 #script-panel[data-mode="transaction"] :is(.editor-actions, .code-meta) { display: none; }
+
+.encoding-sizes { margin-block: 1rem; }
+.encoding-sizes table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.encoding-sizes caption { text-align: left; font-weight: 700; margin-bottom: .6rem; }
+.encoding-sizes :is(th, td) { text-align: right; padding: .35rem .2rem; border-bottom: 1px solid var(--line); }
+.encoding-sizes th:first-child { text-align: left; }
+.encoding-sizes :is(p, summary) { font-size: .85rem; }
