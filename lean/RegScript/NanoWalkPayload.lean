@@ -74,20 +74,20 @@ def argument (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (len : Nat) : P
 
 /-- READ_U32 and READ_COMPACT return an eight-byte big-endian word.
 The encoded input bytes are little-endian. -/
-private def littleWord (wire : UlebSelect.BytePins n) (pc width : Nat) (j : Fin Width) : Source n :=
+def littleWord (wire : UlebSelect.BytePins n) (pc width : Nat) (j : Fin Width) : Source n :=
   let byte := (j.val-11)/8
   if 11≤j.val ∧ byte<8 ∧ 7-byte<width then
     .pin (wire (pc+(7-byte)) ⟨(j.val-11)%8,by omega⟩)
   else constant (ReleaseWords.word 0) j
 
-private def word (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16)
+def word (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16)
     (pos headerSize width ticks : Nat) : Plan m :=
   if pos+headerSize+width≤p.length then
     (Plan.action (p.fee ticks)).seq ((Plan.action (setWord p.cursor (pos+headerSize+width))).seq
       (putRow p stack dst (littleWord p.stream (pos+headerSize) width)))
   else WalkValue.fail
 
-private def readWord (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (compact : Bool) (len : Nat) : Plan m :=
+def readWord (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (compact : Bool) (len : Nat) : Plan m :=
   if len=2 then seek p fun pos =>
     if compact then
       .compact (fun j => byteAt p p.stream (pos+j)) (p.length-pos) 252
