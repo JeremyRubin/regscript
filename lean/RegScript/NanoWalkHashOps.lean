@@ -14,8 +14,8 @@ def sha (w : Layout width m) := w.inside (Product.right Data WalkSha.width)
 private def rows := Product.left (Width+(Width+Width)) WalkSegments.Buffer
 def node := rows.inside (Product.left Width (Width+Width))
 private def other := rows.inside (Product.right Width (Width+Width))
-private def indexRow := other.inside (Product.left Width Width)
-private def temp := other.inside (Product.right Width Width)
+def indexRow := other.inside (Product.left Width Width)
+def temp := other.inside (Product.right Width Width)
 def buffer := Product.right (Width+(Width+Width)) WalkSegments.Buffer
 
 private def lift (src : Layout n m) : Source n → Source m
@@ -109,17 +109,17 @@ private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short 
                 (charge (Compute.chain used parts width size rounds) rounds (rounds*Compute.blocks blockLen)).seq
                   (chainSteps w used width size (writeNode p w short dst) rounds first)))
 
-private def indexBit (size bit : Nat) : Source Data :=
+def indexBit (size bit : Nat) : Source Data :=
   if bit<8*size then WalkFields.payload indexRow (size-1-bit/8) (bit%8) else .literal false
 
-private def address (len indexSize width level shift : Nat)
+def address (len indexSize width level shift : Nat)
     (tail : Nat → Fin 8 → Source Data) (pc : Nat) (j : Fin 8) : Source Data :=
   if pc<len then prefixByte pc j else
   if pc<len+width then .literal (level.testBit (8*(len+width-1-pc)+j.val)) else
   if pc<len+2*width then indexBit indexSize (shift+8*(len+2*width-1-pc)+j.val)
   else tail (pc-len-2*width) j
 
-private def children (size : Nat) (swap : Bool) (pc : Nat) (j : Fin 8) : Source Data :=
+def children (size : Nat) (swap : Bool) (pc : Nat) (j : Fin 8) : Source Data :=
   if pc<size then rowByte (if swap then temp else node) pc j
   else rowByte (if swap then node else temp) (pc-size) j
 
