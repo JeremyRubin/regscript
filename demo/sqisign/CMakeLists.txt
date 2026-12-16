@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.15)
+project(regscript_sqisign_example C)
+set(SQISIGN_SOURCE "" CACHE PATH "Path to the official SQIsign nist-v3 checkout")
+set(SQISIGN_BUILD_TYPE ref)
+add_subdirectory("${SQISIGN_SOURCE}" sqisign EXCLUDE_FROM_ALL)
+add_executable(sqisign_example example.c)
+target_include_directories(sqisign_example PRIVATE
+    "${SQISIGN_SOURCE}/include" "${SQISIGN_SOURCE}/src/nistapi/p324_3")
+target_compile_definitions(sqisign_example PRIVATE ENABLE_SIGN SQISIGN_BUILD_TYPE_REF SQISIGN_VARIANT=p324_3)
+target_link_libraries(sqisign_example PRIVATE sqisign_p324_3_nistapi)

@@ -1,0 +1,11 @@
+MAIN {
+  # On E: y^2 = x^3 + x over F7, quotient by <(0,0)>.
+  # The x-line map is (X:Z) -> (X^2 + Z^2 : X Z).
+  READ r0 1; READ r1 1;
+  SLICE BYTES r0 r0 0 1 PAD 8; SLICE BYTES r1 r1 0 1 PAD 8;
+  MUL r2 r5 r0 r0; MUL r3 r5 r1 r1; ADD r2 r2 r3;
+  MUL r3 r5 r0 r1;
+  # Compare unreduced integer representatives of the image coordinates.
+  READ r4 8; VERIFY_EQUAL r2 r4;
+  READ r4 8; VERIFY_EQUAL r3 r4;
+}
