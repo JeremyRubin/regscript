@@ -84,6 +84,53 @@ theorem compress_eq (work : Layout width m) (f : Frame m) :
     rw [←(compress work).correct,compress,Layout.link_eq,ran]; rfl
   · rw [Layout.inside_get,Layout.get_put,out]
 
+private def compressedFrame (f : Frame width) : Option (Frame width) :=
+  let intermediate := Thunk.mk fun _ => ShaBlock.circuit.localCall data heap state (PortProgram.wire ports) f
+  let untouched := fun j => if (heap.localPin j).isSome then
+    match intermediate.get with | some g => g j | none => false else f j
+  let result := ShaBlock.encoding (ShaBlock.compression (words f))
+  some (state.put untouched (fun j => result.getLsbD j.val))
+
+private theorem compressedFrame_eq (f : Frame width) :
+    ShaBlock.circuit.localCall data heap state (PortProgram.wire ports) f=compressedFrame f := by
+  let a := PortProgram.assign (data.get f) ports
+  obtain ⟨g,ran,output,kept⟩ := ShaBlock.call_result data heap state (PortProgram.wire ports) f a
+    disjointLeft disjointState (PortProgram.wire_eq _ _)
+  have localRun := (ShaBlock.circuit.localCall_eq data heap state (PortProgram.wire ports) f disjointLeft disjointState).symm.trans ran
+  have vars (w : Fin 24) : ShaBlock.value a (.var w.val)=words f w :=
+    congrArg UInt32.ofBitVec (PortProgram.word_at pin (by decide) w (data.get f))
+  rw [localRun]
+  unfold compressedFrame
+  apply congrArg some
+  funext j
+  unfold Layout.put
+  cases hit : state.localPin j with
+  | some i =>
+    rw [←state.pin_read j i hit]
+    exact (output i).trans (congrArg (fun x => (ShaBlock.encoding (ShaBlock.compression x)).getLsbD i.val) (funext vars))
+  | none =>
+    cases temp : heap.localPin j with
+    | none => simpa [temp] using kept j hit temp
+    | some k => simp [temp,Thunk.get,localRun]
+
+/-- Evaluate the 256 chaining bits once per message block. All other
+pins, including gate intermediates if subsequently read, are exact. -/
+private def sharedCompression (work : Layout width m) : Checked m where
+  body := (compress work).body
+  evaluate f := (compressedFrame (work.get f)).map (work.put f)
+  correct f := ((compress work).correct f).trans (by
+    change (ShaBlock.circuit.localCall data heap state (PortProgram.wire ports) _).map _=_
+    rw [compressedFrame_eq])
+
+@[csimp] private theorem compress_shared : @compress=@sharedCompression := by
+  funext m work
+  have same (x y : Checked m) (b : x.body=y.body) : x=y := by
+    rcases x with ⟨bx,ex,cx⟩;rcases y with ⟨by_,ey,cy⟩
+    change bx=by_ at b;subst by_
+    have eq : ex=ey := funext fun f => (cx f).symm.trans (cy f)
+    subst ey;rfl
+  exact same _ _ rfl
+
 def padded (wire : Nat → Fin 8 → Source n) (len block : Nat) (i : Fin 512) : Source n :=
   let pos := 64*block+i.val/8
   let j : Fin 8 := ⟨i.val%8,by omega⟩
