@@ -1,4 +1,4 @@
-"""Replay authenticated word, signature-site and curve spends in each VM.
+"""Replay authenticated bank, word, signature-site and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
 --nano-raw to include the closed scalar program on original spend inputs.
@@ -11,7 +11,7 @@ import subprocess
 from bench_vm import LEAN, ROOT, encode
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
-from register_deque import deque_program
+from register_deque import BankOp, bank_op, batch, call_routine, deque_program
 from register_fips205 import LITERAL, emit
 from register_policy import PolicyOp, WordFormat, word
 from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, policy_arg, policy_if, policy_op
@@ -27,14 +27,14 @@ def cases():
              + policy_op(PolicyOp.UNPACK, 2, 1, fmt)
              + policy_op(PolicyOp.PACKCOMPACT, 3, 2)
              + emit(Op.VERIFY_EQUAL, 3, LITERAL, len(expected), *expected))
-    yield "compact-size-64", codec, word(value), word(value + 1)
+    yield "compact-size-64", deque_program([], codec), word(value), word(value + 1)
 
     # An empty argument selects the SAVE arm. A true argument reaches
     # the empty REPEAT, which fails only when executed.
     skipped = emit(Op.REPEAT, 0, 255, 0)
     save = policy_op(PolicyOp.SIGSITE, 0, SIGSITE_SAVE, 0)
     site = policy_arg(0) + policy_if(0, skipped, save)
-    yield "site-after-empty-repeat", site, b"\x00", b"\x01\x01"
+    yield "site-after-empty-repeat", deque_program([], site), b"\x00", b"\x01\x01"
 
     # On this one-byte explicit domain, the witness (r=0,s=1) verifies
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
@@ -42,7 +42,15 @@ def cases():
                + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32)
                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
                + policy_op(PolicyOp.VERIFY, 0, 3))
-    yield "explicit-curve", schnorr, bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
+    yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
+
+    # Two calls fill bank 0. Each BATCH visit starts its cursor at the
+    # newest slot, moves one slot older, and passes both bytes to routine 1.
+    push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
+    checks = emit(Op.VERIFY_EQUAL, 0, LITERAL, 1, ord("a")) + emit(Op.VERIFY_EQUAL, 1, LITERAL, 1, ord("b"))
+    schedule = batch(2, [0, 2], [0], [(1, [(0, 1), (0, -1)])])
+    main = call_routine(0) * 2 + schedule
+    yield "call-batch-bank", deque_program([(1, 2)], main, routines=[push, checks]), b"ab", b"ac"
 
 
 def main():
@@ -55,8 +63,7 @@ def main():
     if args.nano_raw:
         modes["Scalar Nano"] = [lean, "--nano-raw"]
 
-    for name, code, good, changed in cases():
-        program = deque_program([], code)
+    for name, program, good, changed in cases():
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         case = signed_sample({}, program, good, tx, None)
         ctx, expected = case["context"], case["expected"]
