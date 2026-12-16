@@ -61,6 +61,20 @@ open OperandFrame CandidateProbe ReleaseMachine WalkOrdinary
 def ordinaryPorts (s : PresentedFrame.Shape) (bs cs extra : Nat) : Ports (PresentedScan.size s) (size s bs cs extra) bs cs :=
   ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
 
+theorem ordinaryRoute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
+    (ops : TapeWalk.Handlers (size s bs cs extra)) (op : OrdinaryRow.Op) (h : UInt8) (pc len : Nat) :
+    (arms s bs cs extra short ops).policy h (OrdinaryRow.opcode op) pc len =
+      WalkOrdinary.plan (ordinaryPorts s bs cs extra) short (store_work s bs cs extra) op h pc len := by
+  have onlyRow (x : OrdinaryRow.Op) : ¬WalkArithmetic.handles (OrdinaryRow.opcode x).toNat ∧
+      ¬(44≤(OrdinaryRow.opcode x).toNat ∧ (OrdinaryRow.opcode x).toNat≤46) := by
+    cases x with
+    | bytes k => cases k <;> decide
+    | logic k => cases k <;> decide
+    | _ => decide
+  delta arms
+  simp only [if_neg (onlyRow op).1,if_neg (onlyRow op).2,OrdinaryRow.decoded]
+  rfl
+
 theorem policyOrdinary (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
     (ops : TapeWalk.Handlers (size s bs cs extra)) (op : OrdinaryRow.Op) (h : UInt8) (pc len : Nat)
     (f : Frame (size s bs cs extra)) (host : ReleaseMachine.Host) (st : State) (ords : List Nat) (tail : Bytes)
@@ -71,14 +85,7 @@ theorem policyOrdinary (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8
         {st with code:=tail}) =
     if len=(if OrdinaryRow.binary op then 4 else 3) then
       runArm false host ords (OrdinaryRow.opcode op) (h.toNat%16) (OrdinaryRow.arm op) st else none := by
-  have onlyRow (x : OrdinaryRow.Op) : ¬WalkArithmetic.handles (OrdinaryRow.opcode x).toNat ∧
-      ¬(44≤(OrdinaryRow.opcode x).toNat ∧ (OrdinaryRow.opcode x).toNat≤46) := by
-    cases x with
-    | bytes k => cases k <;> decide
-    | logic k => cases k <;> decide
-    | _ => decide
-  delta arms
-  simp only [if_neg (onlyRow op).1,if_neg (onlyRow op).2,OrdinaryRow.decoded]
+  rw [ordinaryRoute s bs cs extra short ops op h pc len]
   exact WalkOrdinary.mounted (ordinaryPorts s bs cs extra) short (scanned_store s bs cs extra) (store_work s bs cs extra) op h pc len f host
     st ords tail ready fit bound code
 
