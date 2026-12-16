@@ -4,7 +4,7 @@ import RegScript.NanoFramedValues
 namespace RegScript.NanoBase.TapeBytes
 open ReleaseControl VM
 
-private theorem fixedLength (n : Nat) (wire args rest : Bytes) (yes : Wire.fixed n wire=some (.op args rest)) : args.length=n := by
+theorem fixedLength (n : Nat) (wire args rest : Bytes) (yes : Wire.fixed n wire=some (.op args rest)) : args.length=n := by
   by_cases has : (wire.take n).length=n
   · simp [Wire.fixed,Wire.span,has] at yes
     obtain ⟨rfl,rfl⟩ := yes
@@ -38,7 +38,7 @@ private theorem classified (h k : UInt8) (input : Bytes)
   · rcases nums k a with rfl|rfl|rfl|rfl|rfl <;>
       simp [ReleaseControl.policy,Wire.policyFrame,operandCount] <;> rfl
 
-private theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
+theorem classify (d : Directory) (mode : Bool) (depth : Nat) (h k : UInt8) (rest : Bytes)
     (hdr : h.toNat/16=11) (known : k.toNat<62 ∧ k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠27) :
     frame d mode depth h (k::rest)=(ReleaseControl.policy h k rest).map Frame.ordinary := by
   obtain ⟨small,a,b,c,e⟩ := known
