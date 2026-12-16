@@ -193,7 +193,7 @@ class DraftGuide
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>#{title} · Register Script</title>
-        <link rel="icon" href="#{base}icon.png" type="image/png">
+        <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
         <link rel="stylesheet" href="#{base}style.css">
         <link rel="stylesheet" href="#{base}guide/guide.css">
         <script type="module" src="#{base}site-shell.mjs"></script>

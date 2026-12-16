@@ -80,7 +80,7 @@ def main():
     with TemporaryDirectory(dir=BUILD) as temporary:
         site = Path(temporary) / "pages"
         for name in (
-            "icon.png", "index.html", "playground.html", "proving-safety.html",
+            "icon.png", "icon.svg", "index.html", "playground.html", "proving-safety.html",
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",

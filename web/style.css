@@ -22,9 +22,6 @@ button { color: inherit; }
 .nav-row,.footer-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .nav-row { min-height: 76px; }
 .brand { display: inline-flex; align-items: center; gap: .66rem; font-weight: 720; font-size: 1.27rem; letter-spacing: -.05em; color: var(--ink); text-decoration: none; white-space: nowrap; }
-.brand-mark { width: 32px; height: 32px; border-radius: 8px; background: var(--green-dark); display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
-.brand-mark i { width: 4px; height: 12px; background: #a6e8be; transform: skew(-17deg); }
-.brand-mark i:first-child { height: 8px; margin-top: 6px; } .brand-mark i:last-child { height: 16px; margin-top: -5px; }
 .site-header nav { display: flex; align-items: stretch; align-self: stretch; gap: 2rem; }
 .site-header nav a { display: inline-flex; align-items: center; border-bottom: 3px solid transparent; padding: 3px .1rem 0; color: var(--muted); font-size: .95rem; font-weight: 560; text-decoration: none; }
 .site-header nav a[aria-current] { color: var(--green); border-bottom-color: var(--green); }

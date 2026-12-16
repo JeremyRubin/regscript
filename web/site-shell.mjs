@@ -11,7 +11,7 @@ class SiteHeader extends HTMLElement {
     ];
     this.innerHTML = `<a class="skip" href="#main">Skip to content</a>
       <header class="site-header"><div class="shell nav-row">
-      <a class="brand" href="${base}index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Register Script</a>
+      <a class="brand" href="${base}index.html"><img src="${base}icon.svg" alt="" width="32" height="32">Register Script</a>
       <nav aria-label="Main navigation">${links.map(([id, title, path]) => `<a ${id === active ? 'aria-current="page"' : ''} href="${base}${path}">${title}</a>`).join("")}</nav>
       </div></header>`;
   }
