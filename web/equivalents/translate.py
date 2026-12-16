@@ -7,7 +7,6 @@ from covenants import covenant
 from operations import (
     BOOL,
     OPTIONAL,
-    SHORT,
     bool_const,
     chain,
     choose,
@@ -21,7 +20,6 @@ from operations import (
     negate,
     pad_le,
     permute,
-    raw_call,
     reverse,
     sha_prefix,
     slice_bits,
@@ -32,7 +30,7 @@ from source import Body, Library, ProofArray, Value, literal, number, uint
 from slh import fors_depth, fors_public_key, hypertree, is_hypertree
 from transaction import sighash, timelock
 from winternitz import ChainBatch
-from ring import complementary_pairs
+from ring import complementary_pairs, ring_address
 
 
 def sections(assembly):
@@ -430,27 +428,6 @@ class Verifier:
                 self.stack.append(v)
             else:
                 self.reg[dst] = v
-
-
-def ring_address(b, v):
-    # Ring indices lie in [0, 16381); the minimal positive ScriptNum
-    # requires a second byte already at 128 (including a zero sign byte).
-    name = "ring_address"
-    script = (
-        "OP_BYTEREV OP_0 OP_ADD OP_DUP OP_0NOTEQUAL OP_IF OP_DUP OP_SIZE OP_NIP OP_1 "
-        "OP_EQUAL OP_IF OP_DUP 0x80 OP_GREATERTHANOREQUAL OP_IF 0x00 OP_CAT OP_ENDIF OP_ENDIF OP_ENDIF"
-    )
-    sim = """fn ring_address(index: u64) -> List<u8, 4> {
-    let [_, _, _, _, _, _, hi, lo]: [u8; 8] = <u64>::into(index);
-    match jet::eq_64(index, 0) {
-        true => list![],
-        false => match jet::lt_64(index, 128) {
-            true => list![lo],
-            false => list![lo, hi],
-        },
-    }
-}"""
-    return raw_call(b, name, [v], SHORT, script, sim)
 
 
 def translate(assembly, fixture, entry):

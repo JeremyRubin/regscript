@@ -1,6 +1,6 @@
 """Native operations for the base-five challenge in the layered RING policy."""
 
-from operations import array_shift, pad_le, raw_call
+from operations import SHORT, array_shift, pad_le, raw_call
 from source import to_array, type_name
 
 
@@ -31,3 +31,24 @@ def complementary_pairs(b, digits, count):
     script = (f"OP_0\n{count} * [ OP_OVER OP_1 OP_LEFT @{step} OP_CAT "
               "OP_SWAP OP_DUP OP_SIZE OP_NIP OP_1SUB OP_RIGHT OP_SWAP ] OP_NIP")
     return raw_call(b, name, [digits], 2 * count, script, code)
+
+
+def ring_address(b, v):
+    # Ring indices lie in [0, 16381); the minimal positive ScriptNum
+    # requires a second byte already at 128 (including a zero sign byte).
+    name = "ring_address"
+    script = (
+        "OP_BYTEREV OP_0 OP_ADD OP_DUP OP_0NOTEQUAL OP_IF OP_DUP OP_SIZE OP_NIP OP_1 "
+        "OP_EQUAL OP_IF OP_DUP 0x80 OP_GREATERTHANOREQUAL OP_IF 0x00 OP_CAT OP_ENDIF OP_ENDIF OP_ENDIF"
+    )
+    sim = """fn ring_address(index: u64) -> List<u8, 4> {
+    let [_, _, _, _, _, _, hi, lo]: [u8; 8] = <u64>::into(index);
+    match jet::eq_64(index, 0) {
+        true => list![],
+        false => match jet::lt_64(index, 128) {
+            true => list![lo],
+            false => list![lo, hi],
+        },
+    }
+}"""
+    return raw_call(b, name, [v], SHORT, script, sim)
