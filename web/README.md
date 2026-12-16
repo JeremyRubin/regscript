@@ -62,7 +62,24 @@ either a P2MR state leaf or an `OP_RETURN` caboose. The comparison covers
 the full vault path and sizes the trigger and withdrawal for hypothetical
 CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 
-**Assembly** is editable. **Bytecode** shows the decoded program, the
+**GSR Equivalent** and **Simplicity Equivalent** open editable source for the
+selected example. Switching examples or languages keeps each edit for the
+current page session. **Reset translation** restores the selected listing.
+**Copy** and **Save file** use the visible buffer.
+
+The build translates the published programs into GSR macro assembly and
+Bitcoin-target SimplicityHL. The GSR witness splits the stream at its reads.
+Simplicity uses typed witness fields and its native transaction digest for
+signatures. The signature-site examples bind the site to that digest.
+The covenants reconstruct the Bitcoin signature preimage and retain the
+original output templates. The wide-curve examples check an additional
+witness field for the even affine nonce coordinate. The delegation listing
+covers the published signed two-input case. Scan listings include the
+original bytes and identify the instruction or scan rule that decides them.
+To compile a saved Simplicity listing, use
+`simc --target bitcoin example.simf` with SimplicityHL 0.10.0.
+
+**RegScript** is editable. **ByteCode** shows the decoded program, the
 bytes covered by the leaf commitment. The playground puts that raw program
 in the witness. Use **Save file** to download either view. Expand
 **Witness stream** to edit the bytes the program reads. **Run script** or
