@@ -38,7 +38,7 @@ def sections(assembly):
     groups = []
     for line in assembly.splitlines():
         tokens = line.partition("#")[0].split()
-        if not tokens or tokens[0] == "BANKS":
+        if not tokens or tokens[0] in ("BANKS", "BUDGET"):
             continue
         op, *args = tokens
         if op in ("ROUTINE", "MAIN"):

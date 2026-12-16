@@ -44,7 +44,7 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, "BANKS", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const dequeInstructions = [...BANK_OPS, "BANKS", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "END", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -59,6 +59,7 @@ export function operandGrammar(name) {
     if (name === "BATCH") return ["lastOrdinal", "arityTable", "cursorTable"];
     if (name === "INVOKE") return ["routine", "argument"];
     if (name === "BANKS") return ["declaration"];
+    if (name === "BUDGET") return ["computeUnits"];
     const spec = NAMES.get(name);
     if (!spec) return [];
     return spec.destination ? [spec.destination, ...spec.fields] : [...spec.fields];
@@ -671,6 +672,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
 
 function assembleDeque(lines, lineBytes) {
     let directory, headerLine, main, bankCount, bankBytes;
+    let budget = null;
     const routines = [];
     let last;
     for (let i = 0; i < lines.length; ++i) {
@@ -678,8 +680,16 @@ function assembleDeque(lines, lineBytes) {
         if (!text) continue;
         const [name, ...args] = text.split(/[\s,]+/);
         try {
+            if (name.toUpperCase() === "BUDGET") {
+                if (budget !== null || directory) invalid("Declare BUDGET once, before BANKS.");
+                const units = /^(\d+)CU$/i.exec(args[0]);
+                if (args.length !== 1 || !units) invalid("Use BUDGET followed by a compute amount, such as 763CU.");
+                budget = uleb(integer(units[1], 0, 4000000));
+                if (lineBytes) lineBytes[i] = 1 + budget.length;
+                continue;
+            }
             if (!directory) {
-                if (name.toUpperCase() === "RAW") {
+                if (name.toUpperCase() === "RAW" && budget === null) {
                     // The debugger uses this form to display malformed committed bytes.
                     for (let j = i + 1; j < lines.length; ++j)
                         if (lines[j].split("#", 1)[0].trim())
@@ -687,11 +697,9 @@ function assembleDeque(lines, lineBytes) {
                     return assembleLines(lines, lineBytes, i, i + 1);
                 }
                 if (name.toUpperCase() !== "BANKS") invalid("Start a deque leaf with BANKS.");
-                const hasCU = args.length && /^cu=/i.test(args[0]);
-                const cu = hasCU ? integer(args.shift().slice(3), 0, 4000000) : null;
                 if (args.length > 64) invalid("At most 64 banks can be declared.");
                 bankCount = args.length;
-                directory = cu === null ? [bankCount] : [0x80 | bankCount, ...uleb(cu)];
+                directory = budget === null ? [bankCount] : [0x80 | bankCount, ...budget];
                 headerLine = i;
                 bankBytes = 0;
                 for (const arg of args) {
@@ -737,7 +745,7 @@ function assembleDeque(lines, lineBytes) {
             throw new AssemblyError(section.start, "Program exceeds the physical witness limit.");
         bodies.push(body);
     }
-    if (lineBytes) lineBytes[headerLine] = directory.length;
+    if (lineBytes) lineBytes[headerLine] = directory.length - (budget === null ? 0 : 1 + budget.length);
     const bytes = new Uint8Array(directory.length + length);
     bytes.set(directory);
     let at = directory.length;
@@ -764,7 +772,8 @@ function disassembleDeque(bytes) {
     const count = readUleb(reader);
     if (count > 255) reader.fail("Too many declared routines.");
     const sizes = Array.from({length: count}, () => readUleb(reader));
-    const lines = [["BANKS", ...(cu === null ? [] : [`CU=${cu}`]), ...declarations].join(" ")];
+    const lines = cu === null ? [] : [`BUDGET ${cu}CU`];
+    lines.push(["BANKS", ...declarations].join(" "));
     for (const size of sizes) {
         if (!size) reader.fail("Empty routine.");
         const body = reader.child(size);

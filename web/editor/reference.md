@@ -16,10 +16,19 @@ Read the operands from left to right. `READ` puts the next three witness
 bytes in `r0`. `HASH` writes their 32-byte digest to `r1`. The final
 instruction checks `r1` against the digest in the program. Leaving a
 hash in a register would enforce nothing by itself. At normal exit the
-witness stream must be exhausted. The empty `BANKS` line reserves no slots. An optional first field, for
-example `BANKS CU=695 16:16`, commits this input’s contribution to the
-transaction compute pool. Without it, the contribution is 164 CU plus
-the physically serialized witness length.
+witness stream must be exhausted. The empty `BANKS` line reserves no slots.
+
+An optional `BUDGET` line before `BANKS` declares this input’s contribution
+to the shared transaction compute pool.
+
+```text
+BUDGET 763CU
+BANKS 16:16
+MAIN
+```
+
+This input contributes 3,052 ticks. Omitting `BUDGET` uses the default
+of 164 CU plus the physically serialized input witness length in bytes.
 
 ## Banks and shared code
 
@@ -134,7 +143,8 @@ REPEAT 34
 END
 ```
 
-This is the Winternitz loop in the published SLH-DSA verifier. Each iteration
+This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
+`REPEAT 34` runs 35 times with `i` from 0 through 34. Each iteration
 reads a chain state from the witness and leaves its endpoint on the stack.
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.

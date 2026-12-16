@@ -71,7 +71,7 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANKS", "RAW"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANKS", "BUDGET", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
   assert.deepEqual(words(context("BANKS 8:6 var32:2\nma¦")), ["MAIN"]);
   assert.deepEqual(words(context("BANKS 8:6\nROUTINE\ncal¦")), []);
@@ -84,8 +84,9 @@ test("deque completion follows the directory, section and inherited ordinal", ()
     assert.equal(context(`BANKS\nMAIN\n${name} ¦`), null);
 });
 
-test("CU precedes bank declarations and does not allocate a bank ID", () => {
-  assert.deepEqual(words(context("BANKS c¦")), ["CU="]);
-  assert.deepEqual(words(context("BANKS CU=763 ¦")), ["8:1", "var32:1"]);
-  assert.deepEqual(words(context("BANKS CU=763 8:6\nMAIN\nPUSH ¦")), ["0"]);
+test("budget accepts a unit-bearing amount and precedes the bank directory", () => {
+  assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
+  assert.deepEqual(words(context("BUDGET 763CU\n¦")), ["BANKS"]);
+  assert.deepEqual(words(context("BUDGET 763CU\nBANKS ¦")), ["8:1", "var32:1"]);
+  assert.deepEqual(words(context("BUDGET 763CU\nBANKS 8:6\nMAIN\nPUSH ¦")), ["0"]);
 });

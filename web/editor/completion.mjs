@@ -54,10 +54,11 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index, with an optional register to save it.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
-  REPEAT: "Run the enclosed instructions a fixed number of times. The loop index i starts at zero.",
+  REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT 34 runs 35 times.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
   END: "Close the innermost IF or REPEAT block.",
+  BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
   BANKS: "Declare bounded storage in bank ID order, using width:capacity or varWidth:capacity.",
   ROUTINE: "Begin the next shared instruction body. Its position gives its zero-based CALL ID.",
   MAIN: "Begin execution after all routine definitions.",
@@ -106,7 +107,7 @@ function grammar(name) {
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
-  if (name === "BANKS") return "BANKS [CU=units] [width:capacity…]";
+  if (name === "BUDGET") return "BUDGET amountCU";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -139,6 +140,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "routine": return Array.from({length:routines}, (_, i) => String(i));
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
     case "declaration": return ["8:1", "var32:1"];
+    case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "siteRegister": return registers;
     case "dest": case "destination": return [...registers, "stack"];
@@ -172,6 +174,7 @@ function operandHelp(field, name, arg) {
     case "bank": return "Choose a declared bank by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
+    case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
     case "declaration": return "Enter width:capacity for fixed entries or varWidth:capacity for variable entries.";
     case "site": return "Choose an unsigned source or here for this instruction’s index.";
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
@@ -221,7 +224,8 @@ export function completionAt(text, caret, leafVersion) {
   const earlier = text.slice(0, lineStart);
   const frames = blockContext(earlier);
   const directory = /^[^\S\n]*BANKS\b([^#\n]*)/im.exec(earlier);
-  const deque = leafVersion === undefined ? !!directory || /^\s*BANKS\b/i.test(before) : leafVersion === 0xda;
+  const budget = /^[^\S\n]*BUDGET\b/im.test(earlier);
+  const deque = leafVersion === undefined ? budget || !!directory || /^\s*(?:BANKS|BUDGET)\b/i.test(before) : leafVersion === 0xda;
   const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(token => /^(?:var)?\d+:\d+$/i.test(token)).length ?? 0);
   const routines = deque ? Math.min(255, (earlier.match(/^[^\S\n]*ROUTINE\b/gim) ?? []).length) : 0;
   const inMain = deque && /^[^\S\n]*MAIN\b/im.test(earlier);
@@ -229,8 +233,8 @@ export function completionAt(text, caret, leafVersion) {
   function available(name) {
     if (!deque) return !dequeInstructions.includes(name);
     if (legacyHashInstructions.includes(name)) return false;
-    if (!directory) return name === "BANKS" || name === "RAW";
-    if (name === "BANKS") return false;
+    if (!directory) return name === "BANKS" || (!budget && (name === "BUDGET" || name === "RAW"));
+    if (name === "BANKS" || name === "BUDGET") return false;
     if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";
     if (name === "INVOKE") return false;
     if (name === "MAIN" || name === "ROUTINE") return !inMain && !frames.length;
@@ -272,10 +276,6 @@ export function completionAt(text, caret, leafVersion) {
       const pop = /^pop:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
-  }
-  if (name === "BANKS" && arg === 0) {
-    const hint = "CU sets this input’s compute contribution (0–4,000,000). Each CU funds four transaction ticks.";
-    return {start, end, signature:form, hint, options:choices(["CU=", "8:1", "var32:1"], word => word === "CU=" ? hint : operandHelp(field, name, arg))};
   }
   const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
   return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
@@ -362,10 +362,10 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!chosen) return;
     const {start, end} = model;
     const next = source.value[end] ?? "";
-    const needsSpace = chosen.word !== "CU=" && (!next || !/[\s,#]/.test(next));
+    const needsSpace = !next || !/[\s,#]/.test(next);
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
-    if (chosen.word !== "CU=" && !needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
+    if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
     source.focus({preventScroll:true});
     source.dispatchEvent(new Event("input", {bubbles:true}));
     close();
