@@ -8,6 +8,19 @@ import RegScript.NanoMountedDepth
 import RegScript.NanoMountedAltPop
 import RegScript.NanoMountedAltPush
 import RegScript.NanoMountedPick
+import RegScript.NanoDoubleHashAtom
+import RegScript.NanoEqualAtom
+import RegScript.NanoEncodingBoundary
+import RegScript.NanoDigitsAtom
+import RegScript.NanoSumAtom
+import RegScript.NanoJoinAtom
+import RegScript.NanoSliceAtom
+import RegScript.NanoJoinBitsAtom
+import RegScript.NanoCurveRejected
+import RegScript.NanoRawSchnorr
+import RegScript.NanoMountedWordRead
+import RegScript.NanoMountedLiteral
+import RegScript.NanoReservedAtom
 import RegScript.NanoPayloadRead
 
 namespace RegScript.NanoBase.RawSpend
@@ -20,6 +33,29 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
+  | slice (h flags start width out : UInt8) (group : h.toNat/16=3) : DataAtom (.ordinary h [flags,start,width,out])
+  | joinBits (h x y shift out : UInt8) (group : h.toNat/16=4) : DataAtom (.ordinary h [x,y,shift,out])
+  | join (h count : UInt8) (tags : Bytes) (group : h.toNat/16=6) (extent : count.toNat=tags.length) :
+    DataAtom (.ordinary h (count::tags))
+  | sum (h sel pivot out : UInt8) (group : h.toNat/16=10) : DataAtom (.ordinary h [sel,pivot,out])
+  | digits (h sel off bits count : UInt8) (group : h.toNat/16=9) : DataAtom (.ordinary h [sel,off,bits,count])
+  | encoding (h k : UInt8) (args : Bytes) (group : h.toNat/16=11) (lo : 44≤k.toNat) (hi : k.toNat≤46)
+      (width : args.length=if k.toNat=44 then 1 else 2) : DataAtom (.ordinary h (k::args))
+  | hash256 (h sel : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [14,sel])
+  | equal (h : UInt8) (rhs : WalkEqual.Right) (group : h.toNat/16=12) : DataAtom (.ordinary h rhs.wire)
+  | namedCurve (h : UInt8) (id : Fin 2) (group : h.toNat/16=11) : DataAtom (.ordinary h [35,0,id.val.toUInt8])
+  | schnorr (h a b c : UInt8) (group : h.toNat/16=11) : DataAtom (.ordinary h [36,a,b,c])
+  | wideCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11) (big : 66<b.toNat) :
+    DataAtom (.ordinary h (35::b::fields))
+  | explicitCurve (h b : UInt8) (fields : Bytes) (group : h.toNat/16=11)
+      (positive : 0<b.toNat) (fit : b.toNat≤66) (extent : fields.length=6*b.toNat) :
+    DataAtom (.ordinary h (35::b::fields))
+  | literal (h : UInt8) (inline_ : Bool) (args : Bytes) (group : h.toNat/16=11)
+      (arg : inline_=false → args=[]) : DataAtom (.ordinary h ((if inline_ then 0 else 1)::args))
+  | readNumber (h : UInt8) (compact : Bool) (group : h.toNat/16=11) :
+    DataAtom (.ordinary h [if compact then 43 else 42])
+  | reserved (h argument : UInt8) (high : Bool) (group : h.toNat/16=11) :
+    DataAtom (.ordinary h [if high then 31 else 30,argument])
   | read (h n : UInt8) (header : h.toNat/16=0) : DataAtom (.ordinary h [n])
   | pick (h : UInt8) (take : Bool) (args : Bytes) (header : h.toNat/16=11) :
     DataAtom (.ordinary h ((if take then 24 else 23)::args))
@@ -61,11 +97,55 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
       (runAtom (TapeInvocation.relative origin (MountedRelease.effects (hostFor tx idx input v.layout.1) i.directory)) invoke os ifs pc st op) := by
   let sh := TransactionFields.shape tx
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
+  let d := i.directory
+  let body := match scan d false d.main with | .code c => c | _ => []
+  let host := {hostFor tx idx input v.layout.1 with mainSize:=d.main.length,siteAt:=fun ords offset => (VM.ExecFrame.mk (layoutCode body) d.main.length ords).siteAt offset}
   cases member with
   | value op head args group =>
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
+  | slice head flags pos_ width out group =>
+    exact sliceAtom i regions (handlers sh s) callee call refs os f st h host head flags pos_ width out pc len w ifs _
+      group positioned tok
+  | joinBits head x y shift out group =>
+    exact joinBitsAtom i regions (handlers sh s) callee call refs os f st h host head x y shift out pc len w ifs _
+      group positioned tok
+  | join head count tags group extent =>
+    exact joinAtom i regions (handlers sh s) callee call refs os f st h host head count tags pc len w ifs _ group extent positioned tok
+  | sum head sel pivot out group =>
+    exact sumAtom i regions (handlers sh s) callee call refs os f st h host head sel pivot out pc len w ifs _ group positioned tok
+  | digits head sel off bits count group =>
+    exact digitsAtom i regions (handlers sh s) callee call refs os f st h _ head sel off bits count pc len w ifs _
+      group positioned tok
+  | encoding head k args group lo hi width =>
+    exact WalkEncoding.scannedAtom i ops callee call refs os f st h regions _ head k args pc len w ifs _ positioned group lo hi width tok
+  | hash256 head sel group =>
+    exact doubleHashAtom i regions (handlers sh s) callee call refs os f st h host rfl
+      head sel pc len w ifs _ group positioned tok
+  | equal head rhs group =>
+    exact WalkEqual.atomStep i ops callee call refs os f st h _ head rhs pc len w ifs _ positioned group tok
+      regions.meter regions.arithmetic
+  | namedCurve head id group =>
+    exact namedCurveAtom s tx idx refs os i context f st h _ head id pc len w ifs _ callee call group tok
+      (fun slot borrow => (regions.transaction slot borrow).1)
+  | schnorr head key sig msg group =>
+    exact schnorrAtom s tx idx refs os i context f st h host (fun _ _ _ _ => rfl)
+      head key sig msg pc len w ifs _ callee call group tok positioned (fun slot borrow =>
+        ⟨(regions.transaction slot borrow).1,regions.store slot borrow⟩) regions.meter
+  | wideCurve head width fields group big =>
+    exact wideCurveAtom s tx refs os i f st h _ head width fields big pc len w ifs _ callee call group tok
+  | explicitCurve head width fields group positive fit extent =>
+    exact explicitCurveAtom s tx idx refs os i context f st h host rfl head width fields
+      positive fit extent pc len w ifs _ callee call group tok (fun slot borrow => (regions.transaction slot borrow).1) regions.meter
+  | literal head inline_ args group arg =>
+    exact literalAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head
+      inline_ args pc len w ifs _ group tok arg regions.payload regions.meter
+  | readNumber head compact group =>
+    exact readNumberAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head
+      compact pc len w ifs _ group tok regions.payload regions.meter
+  | reserved head argument high group =>
+    exact reservedAtom i (handlers sh s) callee call refs os f st h _ head argument high pc len w ifs _ group tok
   | read head width family =>
     exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
       pc len w ifs _ family tok regions.payload
