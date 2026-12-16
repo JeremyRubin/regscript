@@ -1,11 +1,8 @@
 # Proposal website and WebAssembly playground
 
-The homepage introduces Register Script's post-quantum signature
-framework and links to two signed paths for the same output. The
-playground also has a three-instruction hashlock you can edit.
-Resources collects the verifier proof, the signed key-hash walkthrough,
-the transaction introspection guide and the language comparison.
-[Browse resources](https://jeremyrubin.github.io/regscript/posts/index.html)
+The homepage introduces a three-instruction hashlock and a wallet with two
+signed spending paths. Browse the [draft BIPs](guide/index.html) by topic and
+layer, follow a [guide](guides.md), or read the [articles](../posts/index.md).
 The build renders the specifications from the suite's Markdown and exports
 the signed examples from its reference vectors. All site assets use relative
 URLs, including the worker and the WebAssembly module.

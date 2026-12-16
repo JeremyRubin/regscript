@@ -22,7 +22,7 @@ class DraftGuide
   def build
     catalog = File.read(File.join(__dir__, 'index.html'))
     files = catalog.scan(%r{href="text/([\w-]+)\.html"}).flatten.map { |name| "#{name}.md" }
-    files += ['web/editor/reference.md', 'web/editor/lightning.md',
+    files += ['web/guides.md', 'web/editor/reference.md', 'web/editor/lightning.md',
               'web/editor/introspection.md', 'LICENSE', 'posts/index.md']
     files.each { |path| publish(@source.join(path)) }
   end
@@ -138,8 +138,13 @@ class DraftGuide
       end
       %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
     end
-    resource = doc_id.start_with?('posts/') || %w[web/editor/introspection web/editor/introspection-notes].include?(doc_id)
-    active = resource ? 'resources' : 'drafts'
+    active = if doc_id.start_with?('posts/')
+      'articles'
+    elsif doc_id == 'web/guides' || doc_id.start_with?('web/editor/')
+      'guides'
+    else
+      'drafts'
+    end
     write_page(destination.sub_ext('.html'), title, "#{toc}#{example_links}#{doc.to_html}", edit_link, active: active)
   end
 
@@ -149,10 +154,12 @@ class DraftGuide
     back_path, back_label =
       if destination == @site.join('posts/index.html')
         ['index.html', 'Register Script overview']
-      elsif active == 'resources'
-        ['posts/index.html', 'All resources']
+      elsif active == 'guides'
+        ['guide/text/web/guides.html', 'All guides']
+      elsif active == 'articles'
+        ['posts/index.html', 'All articles']
       else
-        ['guide/index.html', 'All proposal drafts']
+        ['guide/index.html', 'All draft BIPs']
       end
     destination.write(<<~HTML)
       <!doctype html>

@@ -3,10 +3,10 @@ class SiteHeader extends HTMLElement {
     const base = this.getAttribute("base") || "./";
     const active = this.getAttribute("active");
     const links = [
-      ["overview", "Overview", "index.html"],
-      ["drafts", "Drafts", "guide/index.html"],
+      ["guides", "Guides", "guide/text/web/guides.html"],
+      ["drafts", "Draft BIPs", "guide/index.html"],
       ["playground", "Playground", "playground.html"],
-      ["resources", "Resources", "posts/index.html"],
+      ["articles", "Articles", "posts/index.html"],
       ["search", "Search", "search.html"],
     ];
     this.innerHTML = `<a class="skip" href="#main">Skip to content</a>
@@ -21,7 +21,7 @@ class SiteFooter extends HTMLElement {
   connectedCallback() {
     const base = this.getAttribute("base") || "./";
     this.innerHTML = `<footer class="site-footer"><div class="shell footer-row"><span>Register Script <span class="foot-detail">/ P2MR proposal suite</span></span>
-      <a href="${base}guide/index.html">Draft specifications</a></div></footer>`;
+      <a href="${base}guide/index.html">Draft BIPs</a></div></footer>`;
   }
 }
 customElements.define("rs-header", SiteHeader);
