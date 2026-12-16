@@ -1,0 +1,27 @@
+import RegScript.NanoMountedBankPop
+
+namespace RegScript.NanoBase.MountedTrace
+open CandidateProbe OperandFrame PresentedExecution TapeRefinement TapeWalk ControlBranch ReleaseMachine
+
+/-- Every scanned named bank instruction, with either ID encoding and
+all admissible ages, executes exactly the corresponding release effect. -/
+theorem namedBankAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
+    (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (start : holds i refs os f st)
+    (pc len w ifs dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (positioned : Positioned (ports s extra) origin pc len os f) (tok : reader i pc len refs.length=.atom w (.bank dst kind id age))
+    (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) (safe : BorrowedSafe i) :
+    Option.Rel (holds i refs os)
+      (eval (atom (ports s extra) (PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
+      ((ReleaseMachine.bankOp os.head? dst kind id age st).map Prod.snd) := by
+  obtain ⟨_,_,_,_,_,_,_,_,lo,hi,_,_⟩ := TapeBytes.bankPrefix _ _ _ _ _ _ _ _ _ _ tok
+  have bound : WalkBank.family kind≤5 := by unfold WalkBank.family;split <;>omega
+  rcases (show WalkBank.family kind=0 ∨ WalkBank.family kind=1 ∨ WalkBank.family kind=2 ∨
+      WalkBank.family kind=3 ∨ WalkBank.family kind=4 ∨ WalkBank.family kind=5 by omega) with rd|wr|push|young|old|count
+  · exact bankReadAtom i ops defs call refs os f st start pc len w ifs dst kind id age positioned tok rd borrow safe
+  · exact pushAtom i ops defs call refs os f st start pc len w ifs dst kind id age true tok wr borrow safe
+  · exact pushAtom i ops defs call refs os f st start pc len w ifs dst kind id age false tok push borrow safe
+  · exact popAtom i ops defs call refs os f st start pc len w ifs dst kind id age false tok young borrow safe
+  · exact popAtom i ops defs call refs os f st start pc len w ifs dst kind id age true tok old borrow safe
+  · exact countAtom i ops defs call refs os f st start pc len w ifs dst kind id age tok count borrow
+
+end RegScript.NanoBase.MountedTrace
