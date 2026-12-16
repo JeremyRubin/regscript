@@ -1,16 +1,7 @@
-import RegScript.NanoTapeWalk
+import RegScript.NanoSiteCounter
 
 namespace RegScript.NanoBase.WalkSite
 open ControlBranch TapeWalk
-
-/-- Add one power of two. Carry beyond the 32-bit site rejects. -/
-private def bump (start : Fin 32) : Body 32 := (List.finRange 32).foldr (fun i tail =>
-  if i.val<start.val then tail else
-    .branch i ((.literal i false : Body 32).seq tail) (.literal i true)) .reject
-
-def add (out : Layout 32 m) (amount : Nat) : Plan m :=
-  if amount≥2^32 then reject else .action (out.link ((List.finRange 32).foldr (fun i tail =>
-    if amount.testBit i.val then (bump i).seq tail else tail) .skip))
 
 abbrev Range (m : Nat) := Nat → Nat → Nat → Nat → Option Nat → Plan m
 
