@@ -55,8 +55,8 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "        if (!rs_byte(r, &kind))",
   "            return INVALID;",
   "        if (m->deques) {",
-  "            if (is_retired_deque_op(kind))",
-  "                return kind >= P_DEPTH ? SUCCESS_MARKER : INVALID;",
+  "            if (is_deque_policy_marker(kind))",
+  "                return SUCCESS_MARKER;",
   "            if (kind == RS_DEQUE_BATCH)",
   "                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;",
   "            if (kind == RS_DEQUE_CALL) {",
@@ -143,12 +143,12 @@ theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
 def dispatchCost : Nat := imported.val.cost
 
 
-private def legacy (k : UInt8) :=
+private def markerKind (k : UInt8) :=
   k.toNat == cEnumValue! "P_RIPEMD160" || k.toNat == cEnumValue! "P_SHA1" ||
   k.toNat == cEnumValue! "P_HASH160" ||
   (cEnumValue! "P_DEPTH" ≤ k.toNat && k.toNat ≤ cEnumValue! "P_FROMALT")
 
-private theorem legacySource : cFunction! "is_retired_deque_op" = r#"static _Bool is_retired_deque_op(unsigned int kind) {
+private theorem markerKindSource : cFunction! "is_deque_policy_marker" = r#"static _Bool is_deque_policy_marker(unsigned int kind) {
     return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160 || (kind >= P_DEPTH && kind <= P_FROMALT);
 }"# := rfl
 
@@ -175,10 +175,10 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
     · rw [if_neg isIf, if_neg isIf, PolicyRead.ordinary_policy live]
 
 private inductive Special where
-  | retired | batch | call | bank | forbiddenSite | ordinary
+  | policyMarker | batch | call | bank | forbiddenSite | ordinary
 
 private def special (definition : Bool) (k : UInt8) : Special :=
-  if legacy k then .retired
+  if markerKind k then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
   else if imported.val.firstBank ≤ k.toNat && k.toNat ≤ imported.val.lastBank then .bank
@@ -186,7 +186,7 @@ private def special (definition : Bool) (k : UInt8) : Special :=
   else .ordinary
 
 private def specialSpec (definition : Bool) (k : UInt8) : Special :=
-  if ReleaseControl.retired k.toNat then .retired
+  if ReleaseControl.policyMarker k.toNat then .policyMarker
   else if k.toNat = 0x3e then .batch
   else if k.toNat = 0x3f then .call
   else if 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 then .bank
@@ -200,7 +200,7 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   let bytes := r.unread mem
   match special definition k with
-  | .retired => if cEnumValue! "P_DEPTH" ≤ k.toNat then some (.ordinary .success) else none
+  | .policyMarker => some (.ordinary .success)
   | .forbiddenSite => none
   | .batch =>
     guard (dst h = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
@@ -292,9 +292,9 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
         dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, BankScan.distance_eq, rest]
-      by_cases retired : ReleaseControl.retired k.toNat
-      · simp [retired]
-      · simp only [retired, Bool.false_eq_true, if_false]
+      by_cases policyMarker : ReleaseControl.policyMarker k.toNat
+      · simp [policyMarker]
+      · simp only [policyMarker, Bool.false_eq_true, if_false]
         by_cases batch : k.toNat = 0x3e
         · simp [batch]
         · simp only [batch, if_false]

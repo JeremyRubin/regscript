@@ -157,8 +157,8 @@ requires an exhausted stream. [Admission and markers](../register-script.md#scan
 
 **Companion proposals.** The legacy hash extension assigns SHA1 and
 RIPEMD160 their own bounded compression folds and derives HASH160 as
-RIPEMD160 of a full SHA-256 digest. All three encodings reject during
-scan on the current leaf. WIDEREPEAT would reuse REPEAT execution with
+RIPEMD160 of a full SHA-256 digest. All three headers are SUCCESS markers in
+the base leaf. WIDEREPEAT would reuse REPEAT execution with
 a three-byte body length, a minimum body length of 256 and its specified
 entry debit. Its header is a SUCCESS marker on the current leaf.
 Historical flat and result-tape leaf versions have different state

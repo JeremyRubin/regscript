@@ -42,8 +42,8 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
-RETIRED_DEQUE_OPS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
-                     PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
+DEQUE_POLICY_MARKERS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
+                        PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
 SIGSITE_SAVE = 0xfe
 SIGSITE_HERE = 0xff
 
@@ -397,10 +397,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_layout is not None and kind in RETIRED_DEQUE_OPS:
-                if kind >= PolicyOp.DEPTH:
-                    return True
-                raise ScriptFailure("disabled operation in declared-bank leaf")
+            if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
+                return True
             if deque_layout is not None and kind == BATCH:
                 if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
                     raise ScriptFailure("invalid batch position")

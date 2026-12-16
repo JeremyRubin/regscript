@@ -62,7 +62,7 @@ static bool requires_zero_destination(unsigned kind)
     }
 }
 
-static bool is_retired_deque_op(unsigned kind)
+static bool is_deque_policy_marker(unsigned kind)
 {
     return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160 ||
            (kind >= P_DEPTH && kind <= P_FROMALT);
@@ -237,7 +237,7 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
-            if (is_retired_deque_op(kind)) return kind >= P_DEPTH ? SUCCESS_MARKER : INVALID;
+            if (is_deque_policy_marker(kind)) return SUCCESS_MARKER;
             if (kind == RS_DEQUE_BATCH)
                 return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
                     ? COMPLETE : INVALID;

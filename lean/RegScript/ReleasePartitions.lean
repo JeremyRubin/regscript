@@ -81,7 +81,7 @@ theorem frame_parts (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8
     | cons k bs =>
       simp only [family, Bool.false_eq_true, if_false] at ok
       split at ok
-      · split at ok <;> cases ok
+      · cases ok
         trivial
       split at ok
       · cases rd : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bs with

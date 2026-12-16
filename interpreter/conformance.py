@@ -324,11 +324,7 @@ def host_contract_tests(vm):
             # Empty bank/routine tables, then HASH256 r0 r0. None of its
             # callbacks may run if the scan ends at a marker or invalid opcode.
             prefix = bytes.fromhex("00 00 b0 0e 00")
-            for kind in (0x0c, 0x0d, 0x0f):
-                with self.subTest(kind=kind):
-                    self.assertFalse(execute(prefix + bytes((0xb0, kind, 0)), verifier, control=b"\xdb"))
-                    self.assertEqual(digest_calls, [])
-            for kind in range(0x16, 0x1b):
+            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1b)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
                     self.assertTrue(execute(prefix + marker, verifier, control=b"\xdb"))

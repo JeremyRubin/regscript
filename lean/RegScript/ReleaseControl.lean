@@ -49,10 +49,10 @@ def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
   else Wire.policyFrame header (kind::args)
 
 /-- These policy bytes fail structural validation on the declared-bank leaf. -/
-def retired (k : Nat) : Bool := k=12 || k=13 || k=15 || (22≤k && k≤26)
+def policyMarker (k : Nat) : Bool := k=12 || k=13 || k=15 || (22≤k && k≤26)
 
-@[simp] theorem call_live : retired 63=false := rfl
-@[simp] theorem batch_live : retired 62=false := rfl
+@[simp] theorem call_live : policyMarker 63=false := rfl
+@[simp] theorem batch_live : policyMarker 62=false := rfl
 
 def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
     (tail : Bytes) : Option Frame := do
@@ -60,7 +60,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none
   let kind := k.toNat
-  if retired kind then (if 22 ≤ kind then some (.ordinary .success) else none)
+  if policyMarker kind then some (.ordinary .success)
   else if kind = 0x3e then
     guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest

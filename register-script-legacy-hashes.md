@@ -14,7 +14,7 @@
 
 This optional extension lets a RegScript program verify an existing
 RIPEMD-160, SHA-1 or Bitcoin HASH160 commitment. It proposes a separate
-P2MR leaf version with the instruction encodings used in earlier drafts.
+P2MR leaf version.
 The version number and activation are open. [Base RegScript draft](register-script.md)
 
 ## Motivation
@@ -31,8 +31,8 @@ hash. [BIP 16](https://bips.dev/16/) · [BIP 141](https://bips.dev/141/#p2wpkh)
 ## Specification
 
 Apply the declared-deque RegScript rules to the authenticated extension
-leaf with one change. For the three encodings below, replace the base
-structural rejection rule with the following instruction definitions.
+leaf with one change. The extension assigns instructions to three
+two-byte headers that are `SUCCESS` markers in the base leaf.
 All bytes are hexadecimal. At an instruction boundary, the scanner reads
 the two-byte header and one scalar source selector, including inside
 routine definitions. On execution, read the source as a byte string of length
@@ -50,7 +50,7 @@ and failure rules apply. [Operand encoding](register-script.md#encoding-and-oper
 | `bD 0f a` | `HASH160 a` | RIPEMD-160 of the 32 raw bytes of SHA-256 of `a` | `1 + B(L) + 1 + B(32) + 1` |
 
 Here `B(L) = ceil((L + 9)/64)` counts padded compression blocks.
-The proposed prices carry forward the earlier tariff. Add the base
+Add the base
 dispatch unit and any inline bank-source charge. For an empty operand
 selected with `20` and a register destination, the total charges are 4,
 3 and 6 units respectively. [Base work accounting](register-script.md#work-accounting)
@@ -104,9 +104,7 @@ with `b0 00 03 61 62 63`, then select it with `00` in place of `20`.
 
 ## Backward compatibility and deployment
 
-Base RegScript (`0xda`) fails its structural scan on these three
-operation bytes. Re-enabling those same encodings in that leaf would
-accept previously invalid spends. A distinct version permits separate
+A distinct version permits separate
 soft-fork activation under the P2MR future-leaf rules. The leaf version
 is part of the TapLeaf commitment, so a wallet must choose the version
 before funding and use it when signing. An authenticated unknown leaf

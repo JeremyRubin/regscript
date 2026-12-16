@@ -43,7 +43,7 @@ theorem batch_wire (d : Directory) (definition : Bool) (loops : Nat)
       simp only [List.drop_succ_cons, List.drop_zero]
       dsimp only at got
       split at got
-      · split at got <;> cases got
+      · cases got
       · split at got
         · cases read : ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) args with
           | none => simp [read, Option.bind_eq_some_iff] at got

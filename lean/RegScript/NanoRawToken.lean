@@ -56,7 +56,7 @@ private def policy (p : Ports n) (args : BytePins n) (len loops : Nat) (header k
     (batch : (Nat → Body n) → Body n) (k : Shape → Body n) : Body n :=
   let v := kind.toNat
   let dst := header.toNat%16
-  if ReleaseControl.retired v then (if 22 ≤ v then k .marker else .reject)
+  if ReleaseControl.policyMarker v then k .marker
   else if v=62 then
     if dst=0 ∧ loops<RoutineDepth.repeatLimit then .branch p.mode .reject (batch (fun w => k (.atom w)))
     else .reject
@@ -77,8 +77,8 @@ private theorem policy_eq (p : Ports n) (args : BytePins n) (header kind : UInt8
       (ReleaseControl.frame d mode loops header (kind::bs)).bind (fun x => run (k (shape (kind::bs) x)) f) := by
   simp only [policy,ReleaseControl.frame,fam,bne_self_eq_false,Bool.false_eq_true,if_false,
     decide_eq_true_eq,Bool.and_eq_true,bind,pure]
-  by_cases invalid : ReleaseControl.retired kind.toNat = true
-  · by_cases marker : 22 ≤ kind.toNat <;> simp [invalid,marker,run,shape,observe]
+  by_cases invalid : ReleaseControl.policyMarker kind.toNat = true
+  · simp [invalid,shape,observe]
   rw [if_neg invalid,if_neg invalid]
   by_cases isBatch : kind.toNat=62
   · simp only [isBatch,if_true]

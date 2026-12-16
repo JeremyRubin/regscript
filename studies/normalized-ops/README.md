@@ -97,8 +97,7 @@ For Stwo, ten batched inputs execute 3,818,640 operations but reserve
 tenth. The batched form completed each verification in 9.5–14.8%
 less wall time than the plain-call form across the two runs.
 
-Before SHA-1, RIPEMD-160 and HASH160 were removed from the base draft,
-the digest benchmark issued **four million calls per timed sample** to
+The digest benchmark issued **four million calls per timed sample** to
 the verifier's native digest service. Each case has five
 samples after warm-up, with the case order rotated. Times are medians in
 seconds. The input buffers are reused. This measures the digest service

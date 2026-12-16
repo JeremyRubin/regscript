@@ -15,7 +15,7 @@ theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) 
     | cons k bs =>
       simp only [family, Bool.false_eq_true, if_false] at read
       split at read
-      · split at read <;> cases read
+      · cases read
       split at read
       · simp [Option.bind_eq_some_iff] at read
       split at read

@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble, instructionNames, retiredDequeInstructions, sighashNames} from "../editor/assembly.mjs";
+import {assemble, disassemble, instructionNames, flatOnlyInstructions, sighashNames} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
@@ -23,7 +23,7 @@ assert.equal(examples[0].id, "feature-tour");
 const tour = await readFixture(examples[0].id);
 const tourCode = parseAssembly(tour.assembly, true);
 const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
-for (const name of instructionNames.filter(name => !retiredDequeInstructions.includes(name)))
+for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
   assert.ok(covered.has(name), "feature tour covers " + name);
 assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
 
@@ -287,8 +287,8 @@ assert.equal(local("f0").successMarker, true);
 assert.equal(local("0001", "ab").ok, true);
 assert.equal(local("0001", "").ok, false);
 assert.equal(local("", "ab").ok, false);
-// The historical flat leaf uses the host callbacks. The current leaf
-// rejects these operation kinds during the structural scan.
+// These headers invoke hash callbacks in the flat leaf and are SUCCESS
+// markers in the declared-bank leaf.
 for (const [kind, expected] of [
   [0x0d, "a9993e364706816aba3e25717850c26c9cd0d89d"],
   [0x0c, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"],
@@ -296,7 +296,8 @@ for (const [kind, expected] of [
 ]) {
   const program = "0003b1" + kind.toString(16).padStart(2, "0") + "00c1ff14" + expected;
   assert.ok(local(program, "616263").ok);
-  assert.equal(runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda}).ok, false);
+  const result = runner.run({program: hex("0000" + program), stream: hex("616263"), leafVersion: 0xda});
+  assert.ok(result.ok && result.successMarker);
 }
 const doubleHash = "00000003b10e00c1ff20" + hash(hash(Buffer.from("abc"))).toString("hex");
 assert.ok(runner.run({program: hex(doubleHash), stream: hex("616263"), leafVersion: 0xda}).ok);

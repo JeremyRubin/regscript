@@ -91,7 +91,7 @@ private inductive PolicyAction
 
 private def policyAction (zero : Bool) (k : UInt8) : PolicyAction :=
   let n := k.toNat
-  if ReleaseControl.retired n then (if 22 ≤ n then .marker else .invalid)
+  if ReleaseControl.policyMarker n then .marker
   else if n = 27 || n = 62 || n = 63 || (64 ≤ n && n ≤ 166) then .context
   else if 42 ≤ n && n ≤ 46 then .fixed (if n ≤ 43 then 1 else if n = 44 then 2 else 3)
   else if !zero && Wire.CPolicyFrame.requiresZero k then .marker
@@ -382,8 +382,8 @@ private theorem policy_sound (d : ReleaseControl.Directory) (mode : Bool) (loops
       | none => rfl
       | some f => cases f <;> rfl
     simp only [tagPolicy,policyAction,ReleaseControl.frame,ReleaseControl.policy,family,Wire.CPolicyFrame.frame_eq]
-    by_cases invalid : ReleaseControl.retired k.toNat = true
-    · by_cases marker : 22 ≤ k.toNat <;> simp [invalid,marker,observed]
+    by_cases invalid : ReleaseControl.policyMarker k.toNat = true
+    · simp [invalid,observed]
     · by_cases extra : k.toNat=27 ∨ k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
       · simp [invalid,extra,or_assoc]
       · simp only [Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at *
@@ -715,7 +715,7 @@ theorem scan_eq (bytes : List UInt8) :
 #guard scan [0xc0, 255, 2, 0x20] == .invalid
 #guard scan [0x60, 2, 0x50, 0xb0, 0x20, 0x00] == .success
 #guard scan [0x50, 0, 1, 0x20] == .needsContext
-#guard scan [0xb0, 12] == .invalid
+#guard scan [0xb0, 12] == .success
 #guard scan [0xb0, 255, 0xb0] == .success
 #guard scan [0xb0, 42] == .complete
 
@@ -1420,8 +1420,8 @@ private theorem geometry_frame (d : ReleaseControl.Directory) (mode : Bool) (loo
       split at op <;> first | contradiction | skip
       rename_i w act
       have zero : (h.toNat%16=0) ↔ h=176 := by rw [← UInt8.toNat_inj]; change _ ↔ h.toNat=176; omega
-      by_cases invalid : ReleaseControl.retired k.toNat = true
-      · by_cases marker : 22 ≤ k.toNat <;> simp [policyAction,invalid,marker] at act
+      by_cases invalid : ReleaseControl.policyMarker k.toNat = true
+      · simp [policyAction,invalid] at act
       · by_cases extra : k.toNat=27 ∨ k.toNat=62 ∨ k.toNat=63 ∨ 64 ≤ k.toNat ∧ k.toNat ≤ 166
         · simp [policyAction,invalid,extra,or_assoc] at act
         · have nc : ¬k.toNat=62 := by omega

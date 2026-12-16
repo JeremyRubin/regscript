@@ -136,13 +136,14 @@ def main():
     encoded_cases = []
     with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
         parser = parse.build_parser(tmp)
-        program = deque_program([(1, 2)], bytes.fromhex("bf1a"), routines=(emit(Op.READ, 0, 1),))
-        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        marker = receipt("early-bank-and-routine", signed_sample({}, program, b"unused", tx, 4))
-        packed = encode_program(program, parser)
-        stream, _, *tail = marker["witness"]
-        check_base([marker, {**marker, "name": "4HALF " + marker["name"], "witness": [stream, list(packed), *tail]}],
-                   [modes[0], raw_mode], check_index=True)
+        for header in ("bf1a", "bf0f"):
+            program = deque_program([(1, 2)], bytes.fromhex(header), routines=(emit(Op.READ, 0, 1),))
+            tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+            marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 4))
+            packed = encode_program(program, parser)
+            stream, _, *tail = marker["witness"]
+            check_base([marker, {**marker, "name": "4HALF " + marker["name"], "witness": [stream, list(packed), *tail]}],
+                       [modes[0], raw_mode], check_index=True)
         read = deque_program([], emit(Op.READ, 0, 1))
         tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))

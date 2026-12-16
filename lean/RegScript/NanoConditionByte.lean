@@ -65,7 +65,7 @@ private theorem release (d : Directory) (defn : Bool) (n : Nat) (h sel : UInt8) 
     | cons k args =>
       simp only [family,Bool.false_eq_true,if_false] at read
       split at read
-      · split at read <;> cases read
+      · cases read
       split at read
       · simp [Option.bind_eq_some_iff] at read
       split at read

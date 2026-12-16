@@ -10,8 +10,8 @@ theorem noStackAtom (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w
     ProgramTokens.source d mode wire pc len depth≠.atom w (.ordinary h (k::args)) := by
   intro hit
   obtain ⟨_,rest,part⟩ := ordinaryPrefix _ _ _ _ _ _ _ _ _ hit
-  have dead : retired k.toNat=true := by simp [retired,lo,hi]
+  have dead : policyMarker k.toNat=true := by simp [policyMarker,lo,hi]
   simp only [ProgramTokens.source,part,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq] at hit
-  simp [frame,hdr,dead,lo,ProgramTokens.token] at hit
+  simp [frame,hdr,dead,ProgramTokens.token] at hit
 
 end RegScript.NanoBase.TapeBytes

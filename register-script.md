@@ -18,8 +18,7 @@ reads and a transaction compute pool. It can express hash-based signature
 verification and ordinary spending conditions in the same program. The
 unified leaf, provisionally `0xda`, declares a bounded arena of named
 deques and an optional table of shared code. The same bank supports
-stack, queue and recent-result access. The earlier flat and result-tape
-profiles use `0xe8` and `0xf6` respectively.
+stack, queue and recent-result access.
 
 ## Copyright
 
@@ -71,8 +70,7 @@ authorization predicates with an instruction such as `VERIFY`.
 An empty directory and main encode as `00 00`. With an empty stream at
 depth zero the complete witness is `03 00 02 00 00 01 db`. It spends
 one entry tick and leaves 683 in a single-input transaction using the
-default contribution. The two earlier leaf formats used different entry
-and exit rules. [Historical profiles](#historical-profiles)
+default contribution.
 
 ### Encoding and operands
 
@@ -131,7 +129,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `0c–0d`, `0f–10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
@@ -142,12 +140,6 @@ is also a complete marker, including in an unselected body. A nonzero
 width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
-
-If the scan reaches policy byte `0c`, `0d`, or `0f` after a
-`b?` header, fail immediately for every destination nibble. This applies in
-main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
-These three encodings belonged to hash instructions.
-[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
 
 For every preceding instruction, use its wire layout in the tables
 below to locate the next boundary. Consume fixed-width operands, vector
@@ -879,46 +871,7 @@ The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
 pooled compute reservations and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
-admit spends that failed the active work limit. A network that had
-already activated the earlier four-byte operand limit would need a new
-leaf version to introduce the wider valid inputs by soft fork.
-
-Earlier drafts encoded a visit count in the `REPEAT` operand. Programs
-from those drafts must encode each count as the last ordinal by
-subtracting one. The new bytes change the TapLeaf commitment and its
-signature digests, so rebuild and sign affected spends again.
-
-An earlier draft split the witness stream into 240-byte pages. Reframing
-the same bytes as one witness element preserves the program, TapLeaf
-hash and transaction signature digest when the annex is unchanged.
-Changing witness serialization changes the wtxid. If the paged rules
-were already active, deploying this format by soft fork would require
-a new leaf version.
-
-An earlier revision of this draft used `10` in family `b` for a
-transaction signature check. Under this draft, reaching that operation
-during the structural scan succeeds the entire leaf, even in an
-unselected branch. Wallets using such draft programs must rebuild the
-program and output commitment before funding. A network already enforcing
-the old check would need a new leaf version to introduce these semantics
-by soft fork.
-
-Earlier drafts supported `RIPEMD160`, `SHA1` and `HASH160`. The base
-leaf now rejects their encodings during scanning. Treating them as
-`SUCCESS` would allow an earlier hashlocked leaf to pass without checking
-the supplied preimage. For a new 20-byte commitment, `HASH 20` returns
-the first 20 bytes of SHA256. Migrating a draft spend requires computing
-the new commitment from its original preimage, rebuilding the output
-and signing again. The companion BIP covers protocols that must verify
-the original digest. [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
-
-Programs assembled for the earlier operandless `SIGSITE` format must
-be reassembled and signed for the new program commitment.
-Earlier drafts used Script numbers for arithmetic inputs and results.
-Recompile affected programs, rebuild their output commitments, and
-regenerate signatures. Format `00` preserves signed-magnitude fields at
-an application boundary. Operation byte `2a`, previously experimental,
-now encodes `LOAD32`. The leaf identifiers are provisional.
+admit spends that failed the active work limit.
 
 ### Program transport
 
@@ -978,7 +931,7 @@ item. Each row gives **main only**. Prefix it with `00 00` for the complete prog
 | `b0 00 01 f0 b0 13 20` | Fail during execution. The `f0` is a one-byte literal, and `VERIFY` receives the empty string. |
 | `b0 00 02 f0` | Fail during the scan. The two-byte literal is truncated. |
 | `f0 b0 00 02` | Succeed at the first byte. |
-| `b0 0f 20 f0` | Fail at the retired `HASH160` header before reaching the success marker. |
+| `b0 0f 20 f0` | Succeed at `b0 0f`. The scan stops before `20 f0`. |
 | `b0 00 02 b0 0f` | Succeed after execution. The two literal bytes are data. |
 | `bf 10` | Succeed upon reading the reserved operation byte. |
 | `bf 21` | Succeed upon reading the reserved operation byte. |

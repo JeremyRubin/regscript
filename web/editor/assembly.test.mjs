@@ -183,15 +183,14 @@ test("legacy hash instructions round-trip only in the historical flat leaf", () 
         const bytes = Buffer.from([0xb1, kind, 0]);
         assert.deepEqual(Buffer.from(assemble(instruction, flat)), bytes);
         assert.equal(disassemble(bytes, flat), instruction);
-        assert.throws(() => assemble("MAIN { " + instruction + " }", deque), /disabled in leaf 0xda/);
-        assert.throws(() => disassemble(Buffer.from([0, 0, ...bytes]), deque), /disabled in leaf 0xda/);
+        assert.throws(() => assemble("MAIN { " + instruction + " }", deque), /no instruction encoding/);
     }
     const hash256 = "MAIN {\n  HASH256 r1 r0;\n}";
     assert.equal(disassemble(assemble(hash256)), hash256);
 });
 
 test("unassigned policy bytes terminate main and invalidate a routine", () => {
-    for (let kind = 0x16; kind <= 0x1a; ++kind) {
+    for (const kind of [0x0c, 0x0d, 0x0f, 0x16, 0x17, 0x18, 0x19, 0x1a]) {
         const main = Uint8Array.of(0, 0, 0xbf, kind, 0xb0);
         assert.deepEqual(assemble(disassemble(main, deque), deque), main);
         assert.throws(() => disassemble(Uint8Array.of(0, 1, 2, 0xb0, kind), deque), /SUCCESS/);
