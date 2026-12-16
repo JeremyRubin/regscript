@@ -265,6 +265,39 @@ private theorem keep {m n : Nat} (a : Layout m frame) (b : Layout n frame) (away
     (f : Frame frame) (v : Frame n) : a.get (b.put f v)=a.get f := by
   funext i; simp only [Layout.get,Layout.put,away i]
 
+def seedFrame (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :=
+  (counters s bs cs extra).put ((ctrl s bs cs extra).put f (fun _ => false))
+    (initialCounters ((receipt s bs cs extra).get f))
+
+theorem seedFrame_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
+    run (seed s bs cs extra) f=some (seedFrame s bs cs extra f) := by
+  let sc := scanned s bs cs extra
+  let control := ctrl s bs cs extra
+  let money := receipt s bs cs extra
+  let out := counters s bs cs extra
+  have scCtrl : before sc control := outside _ _ _ (adjacent _ _)
+  have scOut : before sc out := outside _ _ _ (scanned_store s bs cs extra)
+  have cashCtrl : before money control := fun i => scCtrl ((PresentedScan.receipt s).pin i)
+  have cashOut : before money out := fun i => scOut ((PresentedScan.receipt s).pin i)
+  let clear := control.put f (fun _ => false)
+  have unchanged : money.get clear=money.get f := keep _ _ cashCtrl _ _
+  rw [seed,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.load_all _ _ cashOut]
+  change some (out.put clear (fun i => (if h : i.val<32 then (Source.pin ⟨i.val,by omega⟩ : Source 65) else .literal false).read (money.get clear)))=_
+  rw [unchanged]
+  congr 2
+  funext i
+  by_cases low : i.val<32 <;> simp [low,initialCounters,Source.read,money]
+
+theorem seed_extension (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
+    (extension s bs cs extra).get (seedFrame s bs cs extra f)=(extension s bs cs extra).get f := by
+  let ext := extension s bs cs extra
+  let control := ctrl s bs cs extra
+  have off : before control (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
+  have apart : before control ext := outside _ _ _ (outside _ _ _ off)
+  have bank := extension_store s bs cs extra
+  have out : before ext (counters s bs cs extra) := outside _ _ _ bank
+  exact (keep ext _ out _ _).trans (keep ext control (before_symm _ _ apart) _ _)
+
 theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size s bs cs extra)) :
     let st := store s bs cs extra
     let slots := initialCounters ((receipt s bs cs extra).get f)
@@ -282,20 +315,12 @@ theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size 
   have ctrlStore : before control st := ctrl_store s bs cs extra
   have scOut : before sc out := outside _ _ _ (scanned_store s bs cs extra)
   have ctrlOut : before control out := outside _ _ _ ctrlStore
-  have cashCtrl : before money control := fun i => scCtrl ((PresentedScan.receipt s).pin i)
-  have cashOut : before money out := fun i => scOut ((PresentedScan.receipt s).pin i)
   let clear := control.put f (fun _ => false)
   let slots := initialCounters (money.get f)
   let g := out.put clear slots
-  have unchanged : money.get clear=money.get f := keep _ _ cashCtrl _ _
   have controls : control.get g=(fun _ => false) := (keep _ _ ctrlOut _ _).trans (Layout.get_put ..)
   refine ⟨g,?_,(keep _ _ scOut _ _).trans (keep _ _ scCtrl _ _),?_,Layout.get_put ..,?_,?_⟩
-  · rw [seed,run,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some,Layout.load_all _ _ cashOut]
-    change some (out.put clear (fun i => (if h : i.val<32 then (Source.pin ⟨i.val,by omega⟩ : Source 65) else .literal false).read (money.get clear)))=some g
-    rw [unchanged]
-    congr 2
-    funext i
-    by_cases low : i.val<32 <;> simp [low,slots,initialCounters,Source.read]
+  · exact seedFrame_eq ..
   · change st.get ((st.inside (StoreFrame.counters bs cs)).put clear slots)=_
     rw [Layout.inside_put,Layout.get_put,keep st control (before_symm _ _ ctrlStore)]
   · exact congrArg (Layout.get (Layout.slice 96 (by decide) : Layout 64 controlSize)) controls

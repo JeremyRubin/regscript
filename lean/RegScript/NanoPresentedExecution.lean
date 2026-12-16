@@ -103,6 +103,13 @@ private def fillStore (s : PresentedFrame.Shape) (cells extra : Nat) := (freshSt
 @[csimp] private theorem initialStore_fast : initialStore=fillStore := by
   funext s cells extra f;exact (freshStep s cells extra).correct f
 
+private def seedStore (s : PresentedFrame.Shape) (cells w : Nat) := run (PresentedWalk.seed s 64 cells w)
+private def seedValues (s : PresentedFrame.Shape) (cells w : Nat) (f : Frame (PresentedWalk.size s 64 cells w)) :=
+  some (PresentedWalk.seedFrame s 64 cells w f)
+
+@[csimp] private theorem seedStore_fast : seedStore=seedValues := by
+  funext s cells w f;exact PresentedWalk.seedFrame_eq ..
+
 /-- Install the checked scan on the original caller before initializing
 its bank descriptors and entering the mounted instruction walker. -/
 def afterScan (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
@@ -110,7 +117,7 @@ def afterScan (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Ha
   let w := workspace extra
   let scan := PresentedWalk.scanned s 64 cells w
   let installed ← initialStore s cells extra (scan.put f scanned)
-  let start ← run (PresentedWalk.seed s 64 cells w) installed
+  let start ← seedStore s cells w installed
   let word := fun row => (PresentedWalk.word s 64 cells w row).pin
   let a := PresentedWalk.arms s 64 cells w (by decide) (handlers s cells extra arms)
   ControlBranch.eval (TapeWalk.plan (PresentedWalk.pins s 64 cells w) a
