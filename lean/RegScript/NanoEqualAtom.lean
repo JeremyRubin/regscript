@@ -69,7 +69,7 @@ theorem atomStep (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) 
       (start : holds i refs os g t) (place : Positioned tape origin pc len os g) (sel : UInt8) :=
     operand i (row s extra which) refs os g t sel start place safe (storeRow s extra which)
       (rowOutside which (PresentedWalk.scanned_arithmetic s 64 cs ws))
-      (rowOutside which (PresentedWalk.extension_arithmetic s 64 cs ws))
+      (fun j => rowOutside which (PresentedWalk.extension_arithmetic s 64 cs ws) ((Product.right _ extra).pin j))
       (fun j n b => rowOutside which (PresentedWalk.controlField_arithmetic s 64 cs ws j n b))
       (fun slot active => rowOutside which (borrow slot active))
   have answer (g : Frame (M s extra)) (t : ReleaseMachine.State) (held : holds i refs os g t)

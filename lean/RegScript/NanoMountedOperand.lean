@@ -16,7 +16,7 @@ theorem operand (i : Input s extra) (row : Layout Width (M s extra))
     (safe : BorrowedSafe i)
     (free : before (MountedSeed.store s extra) row)
     (scan : before (MountedSeed.scan s extra) row)
-    (external : before (PresentedWalk.extension s 64 cs (workspace extra)) row)
+    (external : before (PresentedExecution.extension s cs extra) row)
     (control : ∀ j n (bound : j+n≤162+8*RoutineDepth.repeatLimit),
       before (PresentedWalk.controlField s 64 cs (workspace extra) j n bound) row)
     (borrow : ∀ slot,i.borrowed=some slot → before slot row) :
@@ -49,13 +49,11 @@ theorem operand (i : Input s extra) (row : Layout Width (M s extra))
     rintro g ⟨value,store,lanes,bill,stable,keep⟩
     have read {n} (port : Layout n (M s extra)) (off : before port row) : port.get g=port.get bill :=
       funext fun j => keep _ (off j)
-    have meter : ExecMeter.unpack (bits ((PresentedWalk.counters s 64 cs w).get g))=ExecMeter.ofState (WalkMeter.paid st cost 0) := by
-      rw [lanes]
-      have encoded (a : ExecMeter.Counters) : bits (fun j : Fin 128 => (ExecMeter.encode a).getLsbD j.val)=ExecMeter.encode a :=
-        BitVec.eq_of_getLsbD_eq fun k inside => bits_at _ ⟨k,inside⟩
-      rw [encoded,ExecMeter.unpack_encode]
-    refine ⟨value,dataEffect s extra i refs os f g st _ h store h.1.fits meter ?_ rfl rfl rfl
-      ((read _ scan).trans (MeterViews.scanned stable)) ((read _ external).trans (MeterViews.external stable))
+    have stationary : (extension s cs extra).get bill=(extension s cs extra).get f :=
+      congrArg (fun v => (Product.right _ extra).get v) (MeterViews.external stable)
+    have ext := (read _ external).trans stationary
+    refine ⟨value,stateEffect s extra i refs os f g st _ h store h.1.fits lanes ?_ rfl
+      ((read _ scan).trans (MeterViews.scanned stable)) (ext ▸ h.1.context)
       (fun j n b => (read _ (control j n b)).trans (MeterViews.field stable j n b))
       (fun slot used => (read _ (borrow slot used)).trans (MeterViews.view stable slot (safe slot used).1 (safe slot used).2)),
       bill,stable,keep⟩

@@ -57,7 +57,7 @@ theorem readTemp (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Rel
   let w := workspace extra
   have related := operand i tmp refs os f st sel old pos safe (before_symm _ _ (rowTemp_store s 64 cs w))
     (beforeRow _ _ _ _ _ (PresentedWalk.scanned_arithmetic s 64 cs w))
-    (beforeRow _ _ _ _ _ (PresentedWalk.extension_arithmetic s 64 cs w))
+    (fun j => beforeRow _ _ _ _ _ (PresentedWalk.extension_arithmetic s 64 cs w) ((Product.right _ extra).pin j))
     (fun j n bound => beforeRow _ _ _ _ _ (PresentedWalk.controlField_arithmetic s 64 cs w j n bound))
     (fun slot used => beforeRow _ _ _ _ _ (borrow slot used))
   exact weaken related (fun _ _ known => ⟨known.1,known.2.1⟩)

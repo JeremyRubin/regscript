@@ -89,12 +89,15 @@ def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (Pr
   ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
 
+def hashWork (s : PresentedFrame.Shape) (cells extra : Nat) :=
+  (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
+
 def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
   let w := workspace extra
   let arithmetic := numbers s cells extra
   let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
   let sum := arithmetic.inside (Product.right WalkFields.width WalkSum.width)
-  let hashing := (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_right fieldWork WalkHashOps.width) : Layout WalkHashOps.width active)
+  let hashing := hashWork s cells extra
   let p := ports s cells extra
   let next := WalkPayload.plan p (by decide) arms.ordinary
   let next := fun (h : UInt8) pc len => if h.toNat/16=10 then
