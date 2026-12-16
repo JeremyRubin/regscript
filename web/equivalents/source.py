@@ -148,7 +148,7 @@ class Body:
             if v in unread:
                 unread.remove(v)
                 if self.name == "main":
-                    sim.append(f"let {v.name}: {type_name(v.width)} = witness::{v.name.upper()};")
+                    sim.append(f"let {v.name}: {self.library.witness_type(v.width)} = witness::{v.name.upper()};")
                 if v.byte_width is not None:
                     load += f" OP_SIZE {number(v.byte_width)} OP_NUMEQUALVERIFY"
             return load.strip()
@@ -217,6 +217,13 @@ class Library:
         if self.aliases.setdefault(name, definition) != definition:
             raise ValueError(f"Conflicting SimplicityHL type {name}")
         return name
+
+    def witness_type(self, width):
+        if isinstance(width, ProofArray):
+            for name, definition in self.aliases.items():
+                if definition == width.element:
+                    return f"[{name}; {width.count}]"
+        return type_name(width)
 
     def define(self, name, params, build):
         if name not in self.functions:

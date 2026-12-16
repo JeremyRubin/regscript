@@ -1,7 +1,7 @@
 """Fold the linked nodes of the Yukon graph proof in traversal order."""
 
 from operations import array_shift
-from source import number, type_name
+from source import number
 
 
 def is_graph_walk(body, tail):
@@ -31,6 +31,7 @@ def graph_root(b, seed, position, descriptors, proof, child):
     frames = f"[u32; {count}]"
     packed = b.emit("graph_nodes", frames, descriptors, " ".join(["OP_CAT"] * (count - 1)),
                     "[" + ", ".join(v.name for v in descriptors) + "]")
+    proof_type = b.library.alias("GraphNodeProof", proof.width.element)
     shift = array_shift(b.library, count, "u32")
     state = b.library.alias("GraphState", f"(u128, u64, {frames}, u128)")
     # Each node's macro reads the checksum opening first, followed by its
@@ -40,15 +41,15 @@ def graph_root(b, seed, position, descriptors, proof, child):
 {' '.join(openings)} @recover_graph_node OP_NIP OP_TOALTSTACK
 OP_DUP OP_SIZE OP_NIP {number(80)} OP_SUB OP_RIGHT OP_TOALTSTACK
 OP_DUP OP_SIZE OP_NIP OP_4 OP_SUB OP_RIGHT OP_FROMALTSTACK OP_FROMALTSTACK"""
-    b.library.raw("next_graph_node", advance, f"""fn next_graph_node(proof: {proof.width.element}, state: {state}) -> {state} {{
+    b.library.raw("next_graph_node", advance, f"""fn next_graph_node(proof: {proof_type}, state: {state}) -> {state} {{
     let (seed, position, nodes, child): {state} = state;
     let (node, rest): (u32, {frames}) = {shift}(nodes, 0);
-    let (checksum, [a, b, c, d]): {proof.width.element} = proof;
+    let (checksum, [a, b, c, d]): {proof_type} = proof;
     let root: u128 = recover_graph_node(seed, position, node, child, checksum, a, b, c, d);
     (seed, position, rest, root)
 }}""")
     b.library.raw("walk_graph", f"{count} * [ @next_graph_node ]\nOP_TOALTSTACK OP_2DROP OP_2DROP OP_FROMALTSTACK",
-                  f"""fn walk_graph(seed: u128, position: u64, nodes: {frames}, proof: {type_name(proof.width)}, child: u128) -> u128 {{
+                  f"""fn walk_graph(seed: u128, position: u64, nodes: {frames}, proof: [{proof_type}; {count}], child: u128) -> u128 {{
     let (_, _, _, root): {state} = array_fold::<next_graph_node, {count}>(proof, (seed, position, nodes, child));
     root
 }}""")
