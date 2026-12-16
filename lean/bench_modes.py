@@ -36,7 +36,10 @@ def ratio(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--samples", type=positive, default=7)
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument("--samples", type=positive, default=7)
+    sampling.add_argument("--single-pass", action="store_true",
+                          help="time one receipt-checked spend per mode, without warmup or calibration")
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
@@ -60,6 +63,9 @@ def main():
     elif args.nano_frame:
         nano_mode = "--nano-frame"
     modes = [(lean, "--transaction", nano_mode), (lean, "--transaction"), (native, "--transaction")]
+    samples = 1 if args.single_pass else args.samples
+    if args.single_pass:
+        modes = [(*command, "--single-pass") for command in modes]
     cases = dict(policy_samples())
     cases.update(wct_samples())
     for name, code, stream, spent in [("early-success", bytes([0xf0]), b"", 1),
@@ -86,11 +92,14 @@ def main():
         counts = []
         times = [[] for _ in modes]
         for command in modes:
+            if args.single_pass:
+                counts.append(1)
+                continue
             try:
                 counts.append(calibrate(command, data, invalid, args.target_ms, args.timeout_seconds))
             except subprocess.TimeoutExpired:
                 counts.append(None)
-        for sample in range(args.samples):
+        for sample in range(samples):
             for offset in range(len(modes)):
                 i = (sample + offset) % len(modes)
                 if counts[i] is None:
@@ -100,7 +109,7 @@ def main():
                     times[i].append(ns / counts[i] / 1000)
                 except subprocess.TimeoutExpired:
                     counts[i] = None
-        values = [median(t) if len(t) == args.samples else None for t in times]
+        values = [median(t) if len(t) == samples else None for t in times]
         cells = [f"{v:,.2f}" if v is not None else f"{args.timeout_seconds} s process limit" for v in values]
         nano, base, regular = values
         print(f"| {name} | {' | '.join(cells)} | {ratio(nano,base)} | {ratio(base,regular)} | "

@@ -120,10 +120,13 @@ static uint64_t nanoseconds(void)
 
 int main(int argc, char **argv)
 {
+    bool single = argc > 1 && strcmp(argv[argc - 1], "--single-pass") == 0;
+    if (single) --argc;
     bool tx_mode = argc == 3 && strcmp(argv[2], "--transaction") == 0;
-    if (argc != 2 && !tx_mode) fail("usage: regscript_bench ITERATIONS [--transaction] < fixture");
+    if (argc != 2 && !tx_mode) fail("usage: regscript_bench ITERATIONS [--transaction] [--single-pass] < fixture");
     uint32_t iterations = number(argv[1]);
     if (iterations == 0) fail("expected at least one iteration");
+    if (single && iterations != 1) fail("single pass requires one iteration");
 
     Fixture fixture = {0};
     fixture.witness[1] = read_bytes(); /* program */
@@ -167,7 +170,7 @@ int main(int argc, char **argv)
 
     RsWorkspace *workspace = rs_workspace_create_memory(RS_STACK_LIMIT);
     if (!workspace) fail("could not allocate workspace");
-    verify(workspace, &verifier, &fixture);
+    if (!single) verify(workspace, &verifier, &fixture);
     uint64_t start = nanoseconds();
     for (uint32_t i = 0; i < iterations; ++i) verify(workspace, &verifier, &fixture);
     uint64_t elapsed = nanoseconds() - start;
