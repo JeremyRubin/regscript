@@ -4,8 +4,9 @@ Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
 tick, the smallest unit of work, and the spend fails.
 
-RegScript Base is an executable specification. NanoBase expresses the
-same verification rules as operations on bits. Lean proves that the two
+RegScript Base is an executable specification. For the instruction set
+preceding `SIGHASH_ANCESTOR_DEPTH_N`, NanoBase expresses the same
+verification rules as operations on bits. Lean proves that the two
 return the same **receipt** for every transaction, input index, witness,
 and starting budget. The receipt records whether the spend passes and how
 much work it uses, including the number of hash calls. The proof covers
@@ -175,7 +176,7 @@ the next instruction.
 [Operand selection](../lean/RegScript/NanoPathChoice.lean) ·
 [Witness and register node proofs](../lean/RegScript/NanoPathNode.lean)
 
-`PATH` completed the proof that every instruction reached by the scan
+`PATH` completed the proof that every instruction in that dialect reached by the scan
 behaves the same in Base and NanoBase. Lean matches the two verifiers
 one instruction at a time, including instructions in called routines.
 The comparison also covers malformed witnesses. An implementer can run
