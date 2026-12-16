@@ -43,7 +43,7 @@ def sections(statements):
         if op in ("ROUTINE", "MAIN"):
             groups.append([])
             blocks = [groups[-1]]
-        elif op in ("IF", "REPEAT"):
+        elif op in ("IF", "REPEAT", "BATCH"):
             node = (op, args, [], [])
             blocks[-1].append(node)
             blocks.append(node[2])
@@ -476,6 +476,28 @@ class Verifier:
                 self.reg[dst] = v
 
 
+def tour_policy(body, main):
+    # The opening checks fix all seven bytes consumed by ARG, LOAD32 and
+    # LOADCOMPACT. The arithmetic, bank and hash exercises then run on constants.
+    verifier = Verifier(body, [])
+    for name, data in (("tagged_byte", b"\x01\x2a"), ("little_endian_two", b"\x02\x00\x00\x00"),
+                       ("compact_three", b"\x03")):
+        body.require(equal(body, verifier.read(len(data), name), literal(data)))
+    choice = verifier.read(1, "lock_unit")
+    _, _, height, time = next(node for node in main if node[:2] == ("IF", ["r12"]))
+    for name, arm in (("height_locks", height), ("time_locks", time)):
+        branch = Body(body.library, name)
+        Verifier(branch, []).execute(arm)
+        body.library.functions[name] = branch.finish()
+    body.emit("lock", None, [choice], "OP_1 OP_EQUAL OP_IF @height_locks OP_ELSE @time_locks OP_ENDIF",
+              f"match jet::eq_8({choice.name}, 1) {{ true => height_locks(), false => time_locks(), }}")
+    # Computing SINGLE requires an output at the current input index.
+    body.emit("single_output", None, [], "0x000001000000 OP_TX 0x004000000000 OP_TX OP_LESSTHAN OP_VERIFY",
+              "assert!(jet::lt_32(jet::current_index(), jet::num_outputs()))")
+    site = next(i for i, node in enumerate(main) if node[:2] == ("SIGSITE", ["b1"]))
+    verifier.execute(main[site:])
+
+
 def translate(statements, fixture, entry, witness_layout=None):
     if entry["kind"] == "introspection":
         return covenant(entry, fixture["policy"])
@@ -502,7 +524,10 @@ def translate(statements, fixture, entry, witness_layout=None):
         if any(op == "REPEAT" and is_hypertree(loop, main[i + 1:]) for i, (op, _, loop, _) in enumerate(main)):
             read_labels = {"r0": "stateless_marker", "r2": "padded_seed", "r3": "header", "r4": "public_seed",
                            "r5": "public_root", "r6": "randomizer"}
-        Verifier(body, routines, read_labels).execute(main)
+        if entry["id"] == "feature-tour":
+            tour_policy(body, main)
+        else:
+            Verifier(body, routines, read_labels).execute(main)
         source = body.finish()
         if witness_layout is not None:
             witness_layout["main"] = body.inputs

@@ -1,0 +1,78 @@
+# Choose Debug script, then Step to watch the registers as each instruction runs.
+# Then try “Two signatures, one routine” for key authorization or the vault
+# trigger under Transaction introspection to see a contract enforce its payout.
+
+BUDGET 1000CU;
+BANK b0 var32:4;   # Main stack
+BANK b1 var32:2;   # Alternate stack
+BANK b2 1:4;       # A deque of one-byte entries
+
+ROUTINE r0 { PUSH b2 r0; }
+
+MAIN {
+  # The witness begins with a length-prefixed 2a, LE32(2), and CompactSize(3).
+  ARG r0;           VERIFY_EQUAL r0 0x2a;
+  LOAD32 r1;        NUMEQUAL r3 r1 b2; VERIFY r3;
+  LOADCOMPACT r2;   NUMEQUAL r3 r2 b3; VERIFY r3;
+  PACKCOMPACT r3 r2;
+
+  # Compute (2 + 3 - 1) × 2. MUL writes the low and high words separately.
+  ADD r3 r1 r2; SUB r3 r3 b1; MUL r4 r5 r3 r1;
+  PACK r6 r4 ule; UNPACK r6 r6 ule;
+  PACK r6 r6 scriptnum; UNPACK r6 r6 scriptnum;
+  PACK r6 r6 ube; UNPACK r6 r6 ube;
+  LT r7 r1 r2; NUMEQUAL r8 r6 b8;
+  BOOLAND r7 r7 r8; NOT r8 r7; BOOLOR r7 r7 r8; VERIFY r7;
+
+  # Turn 2a into two nibbles, rejoin them, and inspect their distance from 0.
+  SLICE BITS r1 r0 0 4; SLICE BITS r2 r0 4 4;
+  JOIN_BITS r3 r1 r2 4 1; EQUAL r4 r3 r0; VERIFY r4;
+  DIGITS r3 r0 0 4 2; MOVE r11 r3; SUM_ABS r4 r3 0 1;
+  SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 0x0000000000000008;
+  XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
+  BYTEREV r4 r3; JOIN r4 r3 r4;
+
+  # Stack destinations, indexed access, and a transfer through the alternate stack.
+  MOVE stack r0; DEPTH r1; PEEK r2 b0; TAKE r3 b0;
+  TOALT r3; FROMALT stack; HASH r4 16 pop:1;
+  HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
+
+  # A normal call appends 2a. BATCH takes one argument per invocation.
+  CALL r0;
+  BATCH 0 0x01 0x02 { INVOKE r0 c0; INVOKE r0 0x03; }
+  WRITE b2 r0; COUNT r4 b2;
+  REPEAT(0..=1) {
+    BREAD r5 b2 i; MOVE r6 b2[oldest+i];
+    SLICE BYTES[i] r7 r11 0 1; SLICE BITS[i] r8 r11 0 1;
+    TRUTH r9 i;
+    IF r9 { POP r10 b2; } ELSE { POPFRONT r10 b2; }
+  }
+
+  # Witness byte 01 selects height and block delay. Other byte values select
+  # timestamp and 512-second delay. The supplied transaction takes the first arm.
+  READ r12 1; EQUAL r12 r12 b1;
+  IF r12 { TIMELOCK ABS_HEIGHT b1; TIMELOCK REL_BLOCKS b1; }
+  ELSE { CONST r1 0x0065cd1d; TIMELOCK ABS_TIME r1; TIMELOCK REL_TIME512 b1; }
+
+  # RAW embeds exact bytes. These three bytes encode MOVE r0 r0.
+  RAW 0xb01500;
+  # Save this instruction’s signature site in r2. Each SIGHASH below uses it.
+  SIGSITE here r2;
+  LOADCURVE P-521;
+  # An explicit domain has six fields: p, a, b, Gx, Gy and n.
+  LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;
+  # Inspect the message for each commitment mode. SINGLE needs a matching output.
+  SIGHASH r4 ALL; SIGHASH r5 NONE; SIGHASH r6 SINGLE;
+  SIGHASH r7 ALL|ANYONECANPAY; SIGHASH r8 NONE|ANYONECANPAY;
+  SIGHASH r9 SINGLE|ANYONECANPAY;
+
+  # Select site 1 for authorization. Open leaf zero with its 16-byte witness
+  # value and two siblings, then check the root committed by this script.
+  SIGSITE b1;
+  PATH r7 b2 b0 leaf:2 1:16 witness;
+  VERIFY_EQUAL r7 0x6c5f8019e5a7dd1b3cc867c4c33017c6;
+  LOADCURVE secp256k1;
+  CONST r0 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798;
+  SIGHASH r2 DEFAULT;
+  READ r1 64; BIP340SCHNORR r3 r0 r1 r2; VERIFY r3;
+}

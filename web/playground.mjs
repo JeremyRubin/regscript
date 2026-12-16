@@ -421,7 +421,7 @@ async function loadCatalog() {
     example.replaceChildren(...groups.values());
     example.disabled = false;
     const wanted = new URL(location.href).searchParams.get("example");
-    await loadExample(presets.has(wanted) ? wanted : "fips");
+    await loadExample(presets.has(wanted) ? wanted : choices[0].id);
   } catch (error) {
     resultView("error", "Could not load examples", error.message);
   }

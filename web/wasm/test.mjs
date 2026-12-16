@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble} from "../editor/assembly.mjs";
+import {assemble, disassemble, instructionNames, legacyHashInstructions, sighashNames} from "../editor/assembly.mjs";
+import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
 const directory = process.argv[2];
@@ -17,6 +18,14 @@ const runner = await createRunner({wasmBytes});
 const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
 const readFixture = async name => JSON.parse(await readFile(join(directory, name + ".json"), "utf8"));
 const examples = await readFixture("examples");
+
+assert.equal(examples[0].id, "feature-tour");
+const tour = await readFixture(examples[0].id);
+const tourCode = parseAssembly(tour.assembly, true);
+const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+for (const name of instructionNames.filter(name => !legacyHashInstructions.includes(name)))
+  assert.ok(covered.has(name), "feature tour covers " + name);
+assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
 
 const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
