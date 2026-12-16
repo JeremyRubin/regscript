@@ -106,4 +106,12 @@ theorem body_eq (p : Inputs n cells) (f : Frame (Size n nx ny))
     (saved f) (run (compute nx ny (pins p) args scratch packet)) observe (outcome p (state.get f))
     (fun x y hl hr => after_sources p f x y (hx x hl) (hy y hr))
 
+theorem body_live (p : Inputs n cells) (f g : Frame (Size n nx ny)) (ran : run (body nx ny p) f=some g) :
+    ValueALU.livePacket (CandidateProbe.bits (packet.get g)) := by
+  rw [body,run] at ran
+  obtain ⟨v,_,computed⟩ := Option.bind_eq_some_iff.mp ran
+  apply compute_live nx ny (pins p) args scratch packet v g _ _ computed
+  · apply slices;omega
+  · intro i; simp [scratch,packet,Layout.slice]
+
 end RegScript.NanoBase.ArithmeticFrame

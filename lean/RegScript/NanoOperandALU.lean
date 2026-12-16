@@ -46,4 +46,19 @@ theorem compute_eq (nx ny : Nat) (p : ALUPins n) (src : Layout n frame)
   rw [eq]
   exact ValueALU.instruction_eq nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) a hx hy
 
+theorem compute_live (nx ny : Nat) (p : ALUPins n) (src : Layout n frame)
+    (scratch : Layout (ValueALU.circuit nx ny).size frame) (out : Layout PacketWidth frame)
+    (f g : Frame frame) (apart : before src scratch) (off : before scratch out)
+    (ran : run (compute nx ny p src scratch out) f=some g) : ValueALU.livePacket (bits (out.get g)) := by
+  let a := assign (src.get f) (ports p)
+  obtain ⟨u,step,observed,_⟩ := Circuit.call_eq (expression nx ny) src scratch out
+    (wire (ports p)) f a apart off (wire_eq _ _)
+  change run (compute nx ny p src scratch out) f=some u at step
+  have agreed : u=g := Option.some.inj (step.symm.trans ran)
+  subst g
+  have packet : bits (out.get u)=(expression nx ny).eval a := BitVec.eq_of_getLsbD_eq
+    (fun i hi => (bits_at _ ⟨i,hi⟩).trans (observed ⟨i,hi⟩))
+  rw [packet]
+  apply ValueALU.instruction_live
+
 end RegScript.NanoBase.OperandFrame

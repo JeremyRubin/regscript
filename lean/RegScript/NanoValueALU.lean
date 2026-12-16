@@ -231,6 +231,66 @@ theorem instruction_eq (nx ny : Nat) (op sx sy : ByteExpr) (x y : Row) (a : BVEx
         outcome _ left right)
   cases hl : l.getLsbD 64 <;> cases hr : r.getLsbD 64 <;> rfl
 
+/-- Every writable arithmetic result is a live row, including the
+high word of MUL and the empty representation of Boolean false. -/
+def livePacket (v : BitVec (1+(1+(Width+Width)))) :=
+  v.getLsbD (1+(Width+Width))=true → v.getLsbD 0=true ∧ (v.getLsbD (Width+Width)=true → v.getLsbD Width=true)
+
+private theorem fixedLive (xs : List ByteExpr) (a : BVExpr.Assignment) : ((fixed xs).eval a).getLsbD 0=true := by
+  change (((BVExpr.eval a (.extract 0 4160 (ByteOutput.pack xs))) ++ (BitVec.ofNat 10 xs.length ++ 1#1)).getLsbD 0)=true
+  simp only [BitVec.getLsbD_append,show 0<11 by decide,show 0<1 by decide,if_true];rfl
+
+private theorem boolLive (b : Bit) (a : BVExpr.Assignment) : ((boolean b).eval a).getLsbD 0=true := by
+  rw [boolean,HeaderFacts.select_eq];split <;> apply fixedLive
+
+private theorem packedLive (v : Row) (h : Option Row) (a : BVExpr.Assignment)
+    (lo : (v.eval a).getLsbD 0=true) (hi : ∀ x,h=some x → (x.eval a).getLsbD 0=true) :
+    livePacket ((pack ⟨v,h⟩).eval a) := by
+  have parts (l top : BitVec Width) (tag : BitVec 1) :
+      livePacket (1#1 ++ (tag ++ (top ++ l))) ↔ (l.getLsbD 0=true ∧ (tag.getLsbD 0=true → top.getLsbD 0=true)) := by
+    let v := 1#1 ++ (tag ++ (top ++ l))
+    have lo_ : v.getLsbD 0=l.getLsbD 0 := by
+      simp only [v,BitVec.getLsbD_append,show 0<1+(Width+Width) by decide,show 0<Width+Width by decide,show 0<Width by decide,if_true]
+    have hi_ : v.getLsbD Width=top.getLsbD 0 := by
+      simp only [v,BitVec.getLsbD_append,show Width<1+(Width+Width) by decide,show Width<Width+Width by decide,if_true,Nat.lt_irrefl,if_false,Nat.sub_self]
+    have wide_ : v.getLsbD (Width+Width)=tag.getLsbD 0 := by
+      simp only [v,BitVec.getLsbD_append,show Width+Width<1+(Width+Width) by omega,if_true,Nat.lt_irrefl,if_false,Nat.sub_self]
+    have ok : v.getLsbD (1+(Width+Width))=true := by simp [v,BitVec.getLsbD_append]
+    change (_ → v.getLsbD 0=true ∧ (v.getLsbD (Width+Width)=true → v.getLsbD Width=true)) ↔ _
+    rw [ok,lo_,wide_,hi_];simp
+  cases h with
+  | none =>
+    apply (parts (v.eval a) 0 0).2
+    exact ⟨lo,by decide⟩
+  | some x =>
+    apply (parts (v.eval a) (x.eval a) 1).2
+    exact ⟨lo,fun _ => hi x rfl⟩
+
+private theorem aluLive (kind : Kind) (x y : Word) (a : BVExpr.Assignment) :
+    livePacket ((pack (alu kind x y)).eval a) := by
+  cases kind <;> apply packedLive <;> first
+    | apply fixedLive
+    | apply boolLive
+    | intro r eq; contradiction
+    | intro r eq; cases eq; apply fixedLive
+
+private theorem routedLive (op : ByteExpr) (x y : Word) (ks : List (UInt8 × Kind)) (a : BVExpr.Assignment) :
+    livePacket ((route op x y ks).eval a) := by
+  induction ks with
+  | nil => simp [route,livePacket]
+  | cons item ks ih =>
+    obtain ⟨tag,k⟩ := item
+    rw [route,HeaderFacts.select_eq]
+    split
+    · exact aluLive k x y a
+    · exact ih
+
+theorem instruction_live (nx ny : Nat) (op sx sy : ByteExpr) (x y : Row) (a : BVExpr.Assignment) :
+    livePacket ((instruction nx ny op sx sy x y).eval a) := by
+  rw [instruction,HeaderFacts.select_eq];split
+  · apply routedLive
+  · simp [livePacket]
+
 def circuit (nx ny : Nat) := Circuit.wordProgram (instruction nx ny (.var 0) (.var 1) (.var 2) (.var 3) (.var 4))
 
 private def args (op sx sy : UInt8) (x y : BitVec Width) : BVExpr.Assignment :=
