@@ -202,7 +202,7 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
 });
 
 test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
-    const source = ["BANK b0 8:4;", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH 1 0x01 0x00 {",
+    const source = ["BANK b0 8:4;", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH(0..=1, c0:b0) {",
         "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+2;", "    INVOKE f0 c0-1;",
         "    INVOKE f0 c0;", "  }", "}"].join("\n");
     const raw = Buffer.from("0108040102b060b03e0114010100" + "0000080000000000000001" +
@@ -216,8 +216,8 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
         assert.equal(disassemble(assemble(edge, deque), deque), edge);
     }
     for (const [original, replacement] of [
-        ["BANK b0 8:4", "BANK b0 520:1000"], ["0x01 0x00", "0x10 0x00"],
-        ["0x01 0x00", "0x0101 0x00"], ["0x01 0x00", "0x01 0x01"],
+        ["BANK b0 8:4", "BANK b0 520:1000"], ["c0:b0", "f0:16, c0:b0"],
+        ["c0:b0", "f0:2, c0:b0"], ["c0:b0", "c0:b1"],
         ["INVOKE f0 c0-1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"],
         ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
@@ -255,7 +255,20 @@ test("routine and register operands use distinct namespaces", () => {
     for (const source of [
         "ROUTINE r0 { MOVE r0 b1; } MAIN {}",
         "ROUTINE f0 { MOVE r0 b1; } MAIN { CALL r0; }",
-        "ROUTINE f0 { MOVE r0 b1; } MAIN { BATCH 0 0x00 0x { INVOKE r0; } }",
+        "ROUTINE f0 { MOVE r0 b1; } MAIN { BATCH(0..=0) { INVOKE r0; } }",
         "MAIN { MOVE f0 b1; }"
     ]) assert.throws(() => assemble(source), AssemblyError);
+});
+
+test("batch arity is local and unused nonzero wire entries survive disassembly", () => {
+    const source = `BANK b0 1:1; ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 { MOVE r1 r1; }
+        MAIN { BATCH (0 ..= 1, c0 : b0, f1:2) { INVOKE f0; }
+               BATCH(0..=0) { INVOKE f0 0xab; } }`;
+    const bytes = assemble(source);
+    assert.match(disassemble(bytes), /BATCH\(0\.\.=1, c0:b0, f1:2\)/);
+    assert.deepEqual(assemble(disassemble(bytes)), bytes);
+    for (const bad of ["c1:b0", "c0:b0, c0:b0", "c0:b1", "f1:2, f1:2", ""]) {
+        assert.throws(() => assemble(source.replace("c0 : b0, f1:2", bad)), AssemblyError);
+    }
+    assert.throws(() => assemble(source.replace("INVOKE f0;", "INVOKE f0; INVOKE f0 0x00;")), AssemblyError);
 });

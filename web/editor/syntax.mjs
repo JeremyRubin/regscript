@@ -58,10 +58,13 @@ export function parseAssembly(text, deque) {
                 fail("Use SLICE unit dst src start length [PAD resultBytes];");
             args = [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
         }
-        if (op === "REPEAT") {
-            const range = /^\s*\(\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(head[2]);
-            if (!range) fail("Use an inclusive range such as REPEAT(0..=34) { ... }.");
-            args = [range[1]];
+        if (op === "REPEAT" || op === "BATCH") {
+            const header = /^\s*\((.*)\)\s*$/.exec(head[2]);
+            const parts = header?.[1].split(",") ?? [];
+            const range = /^\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*$/i.exec(parts.shift() ?? "");
+            if (!range || (op === "REPEAT" && parts.length))
+                fail(`Use an inclusive range such as ${op}(0..=1) { ... }.`);
+            args = [range[1], ...parts.map(part => part.trim().replace(/\s*:\s*/g, ":"))];
         }
         if (op === "ELSE") {
             if (closed !== "IF" || args.length) fail("Expected ELSE { immediately after an IF block.");

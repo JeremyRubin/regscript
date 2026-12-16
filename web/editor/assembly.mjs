@@ -59,7 +59,7 @@ export function operandGrammar(name) {
     if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
     if (BANK_OPS.includes(name)) return ["register", "bank"];
     if (name === "CALL") return ["routine"];
-    if (name === "BATCH") return ["lastOrdinal", "arityTable", "cursorTable"];
+    if (name === "BATCH") return ["range", "binding"];
     if (name === "INVOKE") return ["routine", "argument"];
     if (name === "BANK") return ["bankId", "declaration"];
     if (name === "ROUTINE") return ["routineId"];
@@ -267,22 +267,31 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 if (!deque || deque.routine || loops === 4)
                     invalid("BATCH requires main and an available REPEAT level.");
                 const last = integer(tokens.take("last ordinal"));
-                const arities = literal(tokens.take("arity table"), 255);
-                const banks = literal(tokens.take("cursor bank table"), 255);
-                tokens.end();
-                checkBatchTables(deque, arities, banks);
+                const banks = [], arities = Array(deque.count).fill(null);
+                while (tokens.more) {
+                    const binding = tokens.take("batch binding").toLowerCase();
+                    const match = /^(c|f)(0|[1-9]\d*):(b(?:0|[1-9]\d*)|\d+)$/.exec(binding);
+                    if (!match) invalid("Use a cursor binding such as c0:b2 or a routine arity such as f0:1.");
+                    const id = Number(match[2]);
+                    if (match[1] === "c") {
+                        if (id !== banks.length) invalid(`Expected cursor c${banks.length}.`);
+                        banks.push(directoryId(match[3], "b", 63));
+                    } else {
+                        if (id >= arities.length || arities[id] !== null) invalid("Invalid or duplicate routine binding.");
+                        arities[id] = integer(match[3], 0, 15);
+                    }
+                }
                 const payload = [], header = i;
                 while (records[++i].op !== "}") {
                     const {op, args} = records[i];
                     if (op !== "INVOKE") invalid("Expected INVOKE inside BATCH.");
-                    const record = new Tokens(args);
                     const start = payload.length;
-                    encodeInvocation(record, arities, banks.length, payload);
-                    record.end();
+                    encodeInvocation(args, arities, banks.length, payload);
                     if (bodySizes) bodySizes[i] = payload.length - start;
                 }
+                checkBatchTables(deque, arities, banks);
                 if (!payload.length) invalid("A BATCH needs at least one INVOKE.");
-                const bytes = [0xb0, 0x3e, last, ...uleb(payload.length), ...arities,
+                const bytes = [0xb0, 0x3e, last, ...uleb(payload.length), ...arities.map(n => n ?? 0),
                                ...uleb(banks.length), ...banks];
                 if (bodySizes) bodySizes[header] = bytes.length;
                 append(out, bytes);
@@ -782,9 +791,14 @@ function checkBatchTables(context, arities, cursors) {
         invalid("Bank values and BATCH cursors exceed 520,000 bytes.");
 }
 
-function encodeInvocation(tokens, arities, cursors, payload) {
+function encodeInvocation(args, arities, cursors, payload) {
+    const tokens = new Tokens(args);
     const id = directoryId(tokens.take("routine ID"), "f", 254);
     if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
+    const count = args.length - 1;
+    if (count > 15 || (arities[id] !== null && arities[id] !== count))
+        invalid(`Inconsistent or oversized argument count for f${id} in this BATCH.`);
+    arities[id] = count;
     append(payload, uleb(id));
     for (let i = 0; i < arities[id]; ++i) {
         const arg = tokens.take("literal or cursor");
@@ -814,10 +828,12 @@ function decodeBatch(reader, lines, indent) {
     if (!size) reader.fail("Empty BATCH payload.");
     const data = reader.child(size);
     const pad = "  ".repeat(indent);
-    lines.push(`${pad}BATCH ${last} ${hex(arities)} ${hex(cursors)} {`);
+    const header = lines.length, used = new Set();
+    lines.push("");
     while (data.pos < data.end) {
         const id = readUleb(data);
         if (id >= arities.length) data.fail("INVOKE references an undeclared routine.");
+        used.add(id);
         const args = [];
         for (let j = 0; j < arities[id]; ++j) {
             const cursor = data.byte(), n = readUleb(data);
@@ -832,5 +848,9 @@ function decodeBatch(reader, lines, indent) {
         }
         lines.push(pad + "  " + ["INVOKE", `f${id}`, ...args].join(" ") + ";");
     }
+    const bindings = Array.from(cursors, (bank, id) => `c${id}:b${bank}`);
+    for (const [id, count] of arities.entries())
+        if (count && !used.has(id)) bindings.push(`f${id}:${count}`);
+    lines[header] = pad + "BATCH(" + [`0..=${last}`, ...bindings].join(", ") + ") {";
     lines.push(pad + "}");
 }

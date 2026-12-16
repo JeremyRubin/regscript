@@ -88,7 +88,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", binding:"cursor", argument:"[literal or cursor…]"};
 const operandTypes = {
   destination:"reg|stack", dest:"reg|stack", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
@@ -96,7 +96,7 @@ const operandTypes = {
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
   age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
-  literal:"hex", curveField:"hex", arityTable:"hex", cursorTable:"hex",
+  literal:"hex", curveField:"hex", binding:"cursor:bank",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
@@ -120,6 +120,7 @@ function grammar(name) {
 function signature(name) {
   if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
   if (name === "BUDGET") return "BUDGET amountCU;";
+  if (name === "BATCH") return "BATCH(0..=N, c0:bN, …) { ... }";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
   if (name === "BANK") return "BANK bN width:capacity;";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
@@ -176,8 +177,6 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
     case "register": return "Choose a named register from r0 through r14.";
-    case "arityTable": return "Enter one hex byte per routine giving its argument count from 0 to 15.";
-    case "cursorTable": return "Enter one bank ID byte per cursor, starting with cursor c0.";
     case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
     case "bank": return "Choose a declared bank by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
@@ -246,7 +245,7 @@ export function completionAt(text, caret, leafVersion) {
     }
   }
   const before = clean.slice(at);
-  const range = /^\s*REPEAT\s*(\([^)]*\)?)$/i.exec(before);
+  const range = /^\s*(?:REPEAT|BATCH)\s*(\([^,)]*\)?)$/i.exec(before);
   const prefix = range ? range[1] : before.match(/[^\s,]*$/)[0];
   const start = caret - prefix.length;
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
@@ -271,6 +270,14 @@ export function completionAt(text, caret, leafVersion) {
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
+  const bindings = /^\s*BATCH\s*\([^)]*,/i.exec(before);
+  if (bindings && available("BATCH")) {
+    const cursor = (bindings[0].match(/,\s*c\d+\s*:/gi) ?? []).length;
+    const values = Array.from({length:banks}, (_, id) => `c${cursor}:b${id}`);
+    return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
+      signature:signature("BATCH"), hint:"Bind the next cursor to a declared bank.",
+      typeHint:"cursor:bank", options:choices(values, () => "Cursor bank binding")};
+  }
   if (!words.length) {
     const allowed = mnemonics.filter(available);
     return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
@@ -313,7 +320,7 @@ export function completionAt(text, caret, leafVersion) {
 export function instructionTemplate(name) {
   if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
   if (name === "PAD") return "PAD ‹resultBytes:u8›";
-  if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
+  if (name === "REPEAT" || name === "BATCH") return name + "(0..=‹last:u8›) { }";
   const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
   const holes = fields.map((field, i) => {
     const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);

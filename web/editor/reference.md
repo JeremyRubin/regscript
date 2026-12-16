@@ -69,15 +69,19 @@ The debugger shows the newest live entries from those banks.
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
 The caller sees register and bank writes when the routine returns.
 
-For repeated calls carrying different arguments, `BATCH last arities banks`
+For repeated calls carrying different arguments, `BATCH(0..=last, c0:bN, …)`
 opens a braced block of `INVOKE fN operands…;` statements.
 Each invocation writes its arguments into consecutive registers starting at `r0`,
 then runs its routine with the batch visit ordinal as `i`.
-Both tables are hex byte strings. The first gives one arity per routine.
-The second names one bank per cursor. `0x` means an empty table.
-In the feature tour, `BATCH 1 0x0102 0x0203` runs its list twice. The arity
-bytes give `f0` one argument and `f1` two. The bank bytes map `c0` to
-`b2` and `c1` to `b3`. Each cursor remembers an **age** in its bank.
+The assembler derives each routine’s arity from the number of arguments on
+its invocations within the batch. All invocations of that routine in the same
+batch must agree. An explicit binding such as `f0:2` declares the arity even
+when that batch never invokes the routine.
+
+In the feature tour, `BATCH(0..=1, c0:b2, c1:b3)` runs its list twice.
+Cursor bindings start at `c0` and proceed in order. A batch that uses only
+literal arguments can omit the bindings, as in `BATCH(0..=1)`.
+Each cursor remembers an **age** in its bank.
 Age zero reads the newest entry. A positive delta moves toward older entries,
 a negative delta moves toward newer ones, and a bare cursor reuses its age.
 Reading copies the entry into an argument register. The bank keeps the entry.

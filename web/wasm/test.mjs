@@ -154,7 +154,7 @@ assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program
 assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
 
-const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH 1 0x01 0x { INVOKE f0 0x78; } }", 0xda);
+const batched = assemble("ROUTINE f0 { CONST r1 0x; } MAIN { BATCH(0..=1) { INVOKE f0 0x78; } }", 0xda);
 const batchInput = {program: batched, stream: hex("")};
 const batchReceipt = runner.run(batchInput);
 assert.ok(batchReceipt.ok);
