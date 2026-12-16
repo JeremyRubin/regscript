@@ -12,13 +12,12 @@ structure Operations (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (o
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.atom w op →
     Option.Rel (holds i refs os) (eval (TapeWalk.atom (ports s extra) a defs call pc w refs ifs) f)
       (runAtom e invoke os ifs pc st op)
+structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
+    (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop extends Operations i a defs origin call e invoke where
   condition : ∀ refs os f st, holds i refs os f st → ∀ pc len c h y z,
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × ReleaseMachine.State) => holds i refs os g v.2 ∧ g (ports s extra).condition=v.1)
       (run (a.loadCondition (pc+2)) f) (do let (value,t) ← e.source os c st;return (← ValueTest.choose value,t))
-
-structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
-    (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop extends Operations i a defs origin call e invoke where
   dispatch : ∀ refs os f st, holds i refs os f st → ∀ pc len, Positioned (ports s extra) origin pc len os f →
     Option.Rel (fun g t => holds i refs os g t ∧ Positioned (ports s extra) origin pc len os g)
       (eval a.dispatch f) ((e.debit 1 st).map e.dispatch)

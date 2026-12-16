@@ -1,4 +1,4 @@
-import RegScript.NanoMountedMeter
+import RegScript.NanoMountedCondition
 
 namespace RegScript.NanoBase.MountedTrace
 open PresentedExecution MountedScan MountedSeed OperandFrame ReleaseControl TapeWalk
@@ -41,6 +41,6 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     intro defs found ordinary
     have safe : BorrowedSafe i := by intro cell h;contradiction
     exact assemble i _ false plan.main.start _ _ _ ordinary
-      (chargedSteps i safe arms false plan.main.start _ host _ (steps defs found ordinary))
+      (chargedSteps i safe (by intro cell h;contradiction) arms false plan.main.start _ host _ (steps defs found ordinary))
 
 end RegScript.NanoBase.MountedTrace
