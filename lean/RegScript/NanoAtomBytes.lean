@@ -69,11 +69,11 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
         exact ⟨fam,rfl,k,rfl,rfl⟩
       split at hit <;> first | contradiction | simp [Option.bind_eq_some_iff] at hit
 
-/-- Header and operand bytes of the ordinary release atom occupy the
-same contiguous prefix that the physical dispatcher reads. -/
-theorem ordinaryPrefix (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth w : Nat) (h : UInt8) (args : Bytes)
+/-- Recover the exact successful release frame at an ordinary token. -/
+theorem ordinaryFrame (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth w : Nat) (h : UInt8) (args : Bytes)
     (hit : source d mode bytes pc len depth=.atom w (.ordinary h args)) :
-    w=1+args.length ∧ ∃ rest,(bytes.drop pc).take len=(h::args)++rest := by
+    w=1+args.length ∧ ∃ tail rest,(bytes.drop pc).take len=h::tail ∧
+      frame d mode depth h tail=some (.ordinary (.op args rest)) := by
   cases part : (bytes.drop pc).take len with
   | nil => simp [source,part] at hit
   | cons hdr tail =>
@@ -90,7 +90,15 @@ theorem ordinaryPrefix (d : Directory) (mode : Bool) (bytes : Bytes) (pc len dep
       | ordinary wf =>
         cases wf <;> simp [scan,token] at hit
         obtain ⟨rfl,rfl,rfl⟩ := hit
-        exact ⟨rfl,_,congrArg (List.cons _) (ReleaseControl.frame_parts _ _ _ _ _ _ raw)⟩
+        exact ⟨rfl,_,_,rfl,raw⟩
+
+/-- Header and operand bytes of the ordinary release atom occupy the
+same contiguous prefix that the physical dispatcher reads. -/
+theorem ordinaryPrefix (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth w : Nat) (h : UInt8) (args : Bytes)
+    (hit : source d mode bytes pc len depth=.atom w (.ordinary h args)) :
+    w=1+args.length ∧ ∃ rest,(bytes.drop pc).take len=(h::args)++rest := by
+  obtain ⟨size,tail,rest,part,raw⟩ := ordinaryFrame d mode bytes pc len depth w h args hit
+  exact ⟨size,rest,part.trans (congrArg (List.cons _) (ReleaseControl.frame_parts _ _ _ _ _ _ raw))⟩
 
 private theorem specialPrefix (d : Directory) (mode : Bool) (bs : Bytes) (pc len depth w : Nat) (op : Atom)
     (typed : ∀ h args, op≠.ordinary h args)
@@ -114,6 +122,23 @@ private theorem specialPrefix (d : Directory) (mode : Bool) (bs : Bytes) (pc len
       | ordinary wf =>
         cases wf <;> simp [scan,token] at hit
         exact False.elim (typed _ _ hit.2.symm)
+
+/-- CALL and BATCH are rejected in definitions at scan time, including
+when control flow would skip the instruction during execution. -/
+theorem invokeMode (d : Directory) (mode : Bool) (bs : Bytes) (pc len depth w : Nat) (op : Atom)
+    (kind : (∃ id,op=.call id) ∨ ∃ batch,op=.batch batch) (hit : source d mode bs pc len depth=.atom w op) : mode=false := by
+  cases mode with
+  | false => rfl
+  | true =>
+    rcases kind with ⟨id,rfl⟩|⟨b,rfl⟩
+    · obtain ⟨_,tail,_,_,raw,_,rfl,head,_⟩ := specialPrefix d true bs pc len depth w (.call id) (by intro _ _ h;cases h) hit
+      cases tail with
+      | nil => contradiction
+      | cons k data => cases head;simp [frame,guard,failure] at raw
+    · obtain ⟨_,tail,_,_,raw,_,rfl,head⟩ := specialPrefix d true bs pc len depth w (.batch b) (by intro _ _ h;cases h) hit
+      cases tail with
+      | nil => contradiction
+      | cons k data => cases head;simp [frame,guard,failure] at raw
 
 theorem callPrefix (d : Directory) (bs : Bytes) (pc len depth w id : Nat)
     (hit : source d false bs pc len depth=.atom w (.call id)) :
@@ -140,13 +165,13 @@ theorem batchPrefix (d : Directory) (bs : Bytes) (pc len depth w : Nat) (b : Rel
     obtain ⟨bound,read⟩ := framed
     exact ⟨wire,rest,part,read,by simpa [Nat.add_comm,Nat.add_left_comm,Nat.add_assoc] using size,bound⟩
 
-theorem bankPrefix (d : Directory) (bs : Bytes) (pc len depth w dst kind id : Nat) (age : Option (UInt8 × Nat))
-    (hit : source d false bs pc len depth=.atom w (.bank dst kind id age)) :
+theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w dst kind id : Nat) (age : Option (UInt8 × Nat))
+    (hit : source d mode bs pc len depth=.atom w (.bank dst kind id age)) :
     ∃ h k wire rest,(bs.drop pc).take len=h::k::wire ∧ h.toNat/16=11 ∧ dst=h.toNat%16 ∧
       kind=k.toNat ∧ 64≤kind ∧ kind≤165 ∧ bankFrame dst kind wire=some (.special (.bank dst kind id age) rest) ∧
       w=2+wire.length-rest.length := by
   obtain ⟨h,tail,rest,part,raw,wid,fam,dest,k,head,code⟩ :=
-    specialPrefix d false bs pc len depth w (.bank dst kind id age) (by intro _ _ eq;cases eq) hit
+    specialPrefix d mode bs pc len depth w (.bank dst kind id age) (by intro _ _ eq;cases eq) hit
   cases tail with
   | nil => contradiction
   | cons k' wire =>
