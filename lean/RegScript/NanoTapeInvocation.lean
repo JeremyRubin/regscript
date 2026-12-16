@@ -87,7 +87,9 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
   have table := effects.loaded _ _ _ _ rep
   change p.definition.get f=_ at table
   rw [correct,TapeWalk.invoke,dif_pos id.isLt,selectWord _ _ _ _ _ start (by omega),
-    selectWord _ _ _ _ _ size (by omega),eval,eval,CallDepth.check_eq _ _ _ _ _ _ _ _ admitted physical cap table]
+    selectWord _ _ _ _ _ size (by omega),eval,eval]
+  dsimp only [ProgramFrame.checkDepthRun]
+  rw [CallDepth.check_eq _ _ _ _ _ _ _ _ admitted physical cap table]
   rw [ReleaseControl.invoke,selected,routine d program pc len code inside admitted]
   simp only [Option.bind_some,bind]
   let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)

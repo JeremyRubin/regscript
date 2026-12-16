@@ -133,20 +133,35 @@ private def evalOne (prev : Prior) (rd : Reader) (mode : Bool) (start len : Nat)
     advance (prev (start+head) y inner) (advance (prev (start+head+y) no inner)
       (prev (start+head+y+no) (len-head-y-no) depth))
 
-private def buildOne (n : Nat) (prev : Builder n) (start len : Nat) (depth : Depth) : Body (size n) :=
-  let get := selectField n start len depth.loops
-  get 0 4 fun tag => match tag with
-    | 1 => marked n
-    | 2 => get 1 len fun w => prev (start+w) (len-w) depth
+private inductive ScanNode where
+  | reject | marker
+  | span (pc len : Nat) (depth : Depth)
+  | both (a b : ScanNode)
+  | choose (field : Fin 4) (cap : Nat) (next : Nat → ScanNode)
+
+private def node (start len : Nat) (depth : Depth) : ScanNode :=
+  .choose 0 4 fun tag => match tag with
+    | 1 => .marker
+    | 2 => .choose 1 len fun w => .span (start+w) (len-w) depth
     | 3 => if depth.loops≥RoutineDepth.repeatLimit then .reject else
-      get 1 (len-3) fun w => continueWith n (prev (start+3) w {depth with loops:=depth.loops+1})
-        (prev (start+3+w) (len-3-w) depth)
+      .choose 1 (len-3) fun w => .both (.span (start+3) w {depth with loops:=depth.loops+1})
+        (.span (start+3+w) (len-3-w) depth)
     | 4 => if depth.branches≥RoutineDepth.conditionalLimit then .reject else
       let inner := {depth with branches:=depth.branches+1}
-      get 1 len fun head => get 2 (len-head) fun y => get 3 (len-head-y) fun no =>
-        continueWith n (prev (start+head) y inner) (continueWith n (prev (start+head+y) no inner)
-          (prev (start+head+y+no) (len-head-y-no) depth))
+      .choose 1 len fun head => .choose 2 (len-head) fun y => .choose 3 (len-head-y) fun no =>
+        .both (.span (start+head) y inner) (.both (.span (start+head+y) no inner)
+          (.span (start+head+y+no) (len-head-y-no) depth))
     | _ => .reject
+
+private def ScanNode.render (n pc len loops : Nat) (child : Builder n) : ScanNode → Body (size n)
+  | .reject => .reject
+  | .marker => marked n
+  | .span start length depth => child start length depth
+  | .both a b => continueWith n (a.render n pc len loops child) (b.render n pc len loops child)
+  | .choose r cap k => selectField n pc len loops r cap (fun v => (k v).render n pc len loops child)
+
+private def buildOne (n : Nat) (prev : Builder n) (start len : Nat) (depth : Depth) :=
+  (node start len depth).render n start len depth.loops prev
 
 private def Safe (rd : Reader) := ∀ start len loops, (rd start len loops).fits len
 
@@ -159,22 +174,23 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
   have ⟨hn,h4⟩ := limit n
   have select (r : Fin 4) (cap) (k) (fits : field (rd start len d.loops) r < 2^(bits n)) :=
     select_eq rd n start len d.loops mode false r cap k (by omega) (by omega) deep fits
-  unfold buildOne evalOne
+  unfold buildOne node evalOne
+  simp only [ScanNode.render]
   cases ht : rd start len d.loops with
   | invalid => simp [ht] at select; rw [select 0]; rfl; simp [field]; omega
   | marker =>
     simp only [ht] at select
     rw [select 0 _ _ (by simpa [field] using (show 1<2^(bits n) by omega))]
-    simp only [field,if_true,show 1≤4 by decide,marked_eq]
+    simp only [ScanNode.render,field,if_true,show 1≤4 by decide,marked_eq]
     cases mode <;> rfl
   | atom w a =>
     rw [ht] at ok
     obtain ⟨_,wfit⟩ := ok
     simp only [ht] at select
     rw [select 0 _ _ (by simpa [field] using (show 2<2^(bits n) by omega))]
-    simp only [field,if_true,show 2≤4 by decide]
+    simp only [ScanNode.render,field,if_true,show 2≤4 by decide]
     rw [select 1 _ _ (by simpa [field] using (show w<2^(bits n) by omega))]
-    simpa [field,wfit] using ih (start+w) (len-w) d (by omega) deep branches
+    simpa [ScanNode.render,field,wfit] using ih (start+w) (len-w) d (by omega) deep branches
   | loop last w =>
     rw [ht] at ok
     change 3+w≤len at ok
@@ -182,8 +198,8 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
     rw [select 0 _ _ (by simpa [field] using (show 3<2^(bits n) by omega))]
     simp only [field,if_true,show 3≤4 by decide]
     by_cases limitD : d.loops≥RoutineDepth.repeatLimit
-    · simp [limitD,run,effect]
-    · simp only [limitD,if_false]
+    · simp [ScanNode.render,limitD,run,effect]
+    · simp only [limitD,if_false,ScanNode.render]
       rw [select 1 _ _ (by simpa [field] using (show w<2^(bits n) by omega))]
       simp only [field,show (1 : Fin 4)≠0 by decide,if_false,if_true,show w≤len-3 by omega]
       apply continue_eq
@@ -196,8 +212,8 @@ private theorem buildOne_eq (rd : Reader) (safe : Safe rd) (n : Nat) (mode : Boo
     rw [select 0 _ _ (by simpa [field] using (show 4<2^(bits n) by omega))]
     simp only [field,if_true,show 4≤4 by decide]
     by_cases limitD : d.branches≥RoutineDepth.conditionalLimit
-    · simp [limitD,run,effect]
-    · simp only [limitD,if_false]
+    · simp [ScanNode.render,limitD,run,effect]
+    · simp only [limitD,if_false,ScanNode.render]
       rw [select 1 _ _ (by simpa [field] using (show header<2^(bits n) by omega))]
       simp only [field,show (1 : Fin 4)≠0 by decide,if_false,if_true,show header≤len by omega]
       rw [select 2 _ _ (by simpa [field] using (show y<2^(bits n) by omega))]
@@ -590,6 +606,61 @@ theorem useField_eq (n pc len loops : Nat) (table : Layout (size n) m) (r : Fin 
   simp only [Nat.zero_add,eqn]
 
 
+private abbrev ReadFrame n := Frame (size n) → Option (Frame (size n))
+
+private def ScanNode.read (n pc len loops : Nat) (child : Nat → Nat → Depth → ReadFrame n) :
+    ScanNode → ReadFrame n
+  | .reject, _ => none
+  | .marker, f => run (marked n) f
+  | .span start length depth, f => child start length depth f
+  | .both a b, f => (a.read n pc len loops child f).bind fun g =>
+      if g (stopPin n) then some g else b.read n pc len loops child g
+  | .choose r cap k, f =>
+      let v := number f (pin n pc len loops r)
+      if v≤cap then (k v).read n pc len loops child f else none
+
+private theorem ScanNode.read_eq (n pc len loops : Nat) (prev : Builder n) (child : Nat → Nat → Depth → ReadFrame n)
+    (calls : ∀ start length depth f,run (prev start length depth) f=child start length depth f) (t : ScanNode) (f : Frame (size n)) :
+    run (t.render n pc len loops prev) f=t.read n pc len loops child f := by
+  induction t generalizing f with
+  | reject | marker => rfl
+  | span start length depth => exact calls ..
+  | both a b ha hb =>
+    change (run _ f).bind (fun g => if g (stopPin n) then some g else run _ g)=_
+    simp only [ScanNode.read,ha,hb]
+  | choose r cap k next =>
+    let pins := pin n pc len loops r
+    let val := BitVec.ofBoolListLE (List.ofFn fun i => f (pins i))
+    have enc (i) : f (pins i)=val.toNat.testBit i.val := by
+      change _=val.getLsbD i.val
+      simp only [val,BitVec.getLsbD_ofBoolListLE,List.getD_eq_getElem?_getD,List.getElem?_ofFn,i.isLt,dif_pos,Option.getD_some]
+    have bound : val.toNat<2^(bits n) := by simpa [val] using val.isLt
+    rw [ScanNode.render,selectField,choose_eq _ _ _ _ _ _ _ _ enc,Nat.mod_eq_of_lt bound,Nat.zero_add]
+    change (if val.toNat≤cap then _ else _)=if val.toNat≤cap then _ else _
+    split <;> first | apply next | rfl
+
+private def readDepth (n : Nat) : Nat → Nat → Nat → Depth → ReadFrame n
+  | 0, _, len, _, f => if len=0 then some f else none
+  | fuel+1, pc, len, depth, f =>
+    if len=0 then some f else
+    (node pc len depth).read n pc len depth.loops (fun start length d g =>
+      let s := min n start
+      let l := min n length
+      if s+l≤n then readDepth n fuel s l ⟨min RoutineDepth.repeatLimit d.loops,min RoutineDepth.conditionalLimit d.branches⟩ g
+      else none) f
+
+private theorem readDepth_eq (n fuel pc len : Nat) (d : Depth) (f : Frame (size n)) :
+    run (compile n fuel pc len d) f=readDepth n fuel pc len d f := by
+  induction fuel generalizing pc len d f with
+  | zero => by_cases h : len=0 <;> simp [compile,readDepth,h,run]
+  | succ fuel ih =>
+    by_cases h : len=0
+    · simp [compile,readDepth,h,run]
+    simp only [compile,readDepth,h,if_false,buildOne]
+    apply ScanNode.read_eq
+    intro start length depth g
+    by_cases fits : min n start+min n length≤n <;> simp [memo,cursor,fits,ih,run]
+
 /-- Re-enter a validated routine at its caller's accumulated depths.
 Both IF arms and all nested REPEAT bodies are checked before invocation.
 A successful check preserves the complete caller frame. -/
@@ -597,6 +668,31 @@ def checkDepth (n pc len : Nat) (d : Depth) (table : Layout (size n) m) : Body m
   if pc+len≤n ∧ d.loops≤RoutineDepth.repeatLimit ∧ d.branches≤RoutineDepth.conditionalLimit then
     (table.link (compile n len pc len d)).seq (.branch (table.pin (stopPin n)) .reject .skip)
   else .reject
+
+/-- Execute the same physical depth check by following the extent bits
+on the live tape. Unreachable combinations of record fields and caller
+depths never allocate their decision trees. -/
+def checkDepthRun (n pc len : Nat) (depth : Depth) (table : Layout (size n) m) (f : Frame m) :=
+  run (checkDepth n pc len depth table) f
+
+private def evaluateDepth (n pc len : Nat) (d : Depth) (table : Layout (size n) m) (f : Frame m) :=
+  if pc+len≤n ∧ d.loops≤RoutineDepth.repeatLimit ∧ d.branches≤RoutineDepth.conditionalLimit then do
+    let sub ← readDepth n len pc len d (table.get f)
+    if sub (stopPin n) then none else some (table.put f sub)
+  else none
+
+@[csimp] private theorem checkDepthRun_fast : @checkDepthRun=@evaluateDepth := by
+  funext m n pc len d table f
+  unfold checkDepthRun checkDepth evaluateDepth
+  split
+  · rw [run,Layout.link_eq,readDepth_eq]
+    cases readDepth n len pc len d (table.get f) with
+    | none => rfl
+    | some g =>
+      simp only [Option.map_some,Option.bind_some,bind,run]
+      change (if table.get (table.put f g) (stopPin n) then none else some (table.put f g))=_
+      rw [Layout.get_put]
+  · rfl
 
 theorem checkDepth_eq (n pc len : Nat) (d : Depth) (table : Layout (size n) m) (rd : Reader) (mode : Bool)
     (f : Frame m) (fit : ∀ p w l, (rd p w l).fits w) (loaded : table.get f=inputFrame n rd mode) :

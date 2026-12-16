@@ -169,7 +169,8 @@ def invoke (p : Pins n m) (a : Arms m) (ords : List (Ordinal m)) (ifs id : Nat) 
   if bound : id<255 then
     let index := (⟨id,bound⟩ : Fin 255)
     .word (p.routineStart index) n fun pc => .word (p.routineLength index) (n-pc) fun len =>
-      (Plan.action (ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition)).seq
+      (Plan.checked ⟨fun _ => ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition,
+        ProgramFrame.checkDepthRun n pc len ⟨ords.length,ifs⟩ p.definition,fun _ => rfl⟩).seq
         (range p a true (fun _ _ _ => reject) len pc pc len ords ifs)
   else reject
 
