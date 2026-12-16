@@ -69,6 +69,38 @@ theorem expected_entry (e : Input) (t : UInt32) :
     · erw [if_neg funded]; rfl
   · simp [admiss,unpack]
 
+/-- Debit the directory from the receipt produced by the imported pooled
+entry, retaining all counters and rejecting an insufficient balance. -/
+def directoryReceipt (pre : Receipt) (cost : Nat) : Option Receipt :=
+  if cost ≤ pre.remaining.toNat then
+    some {pre with spent := (pre.spent.toNat+cost).toUInt32, remaining := (pre.remaining.toNat-cost).toUInt32}
+  else none
+
+/-- Charging both stages on the 65-bit port gives the same funding
+decision and every counter as charging the imported entry first. -/
+theorem expected_directory (e : Input) (t : UInt32) (cost : Nat) :
+    unpack (expected (Shape.ofInput e) (heads e).1 (heads e).2 e.decoded.length t.toNat cost) =
+    (if e.admissible t then (atEntry e.decoded.length t).bind (directoryReceipt · cost) else none) := by
+  rw [expected,guard_eq,atEntry_eq]
+  let size := (e.decoded.length+7)/8
+  change (unpack (if e.admissible t && decide (size+cost≤t.toNat) then _ else 0)) =
+    (if e.admissible t then (if size≤t.toNat then some _ else none).bind _ else none)
+  by_cases allowed : e.admissible t=true
+  · simp only [allowed,if_true,Bool.true_and,decide_eq_true_eq]
+    by_cases first : size≤t.toNat
+    · rw [if_pos first,Option.bind_some]
+      have fits := UInt32.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt first t.toNat_lt)
+      have le : size.toUInt32≤t := by simpa [UInt32.le_iff_toNat_le,fits] using first
+      simp only [directoryReceipt,show Compute.entry e.decoded.length = size from rfl,UInt32.toNat_sub_of_le _ _ le,
+        show size.toUInt32.toNat=size from fits]
+      by_cases funded : size+cost≤t.toNat
+      · rw [if_pos funded,unpack_some,if_pos (by omega)]
+        have sub : t.toNat-(size+cost)=t.toNat-size-cost := by omega
+        rw [sub];rfl
+      · rw [if_neg funded,if_neg (by omega)];rfl
+    · rw [if_neg first,if_neg (by omega)];rfl
+  · simp [allowed,unpack]
+
 private def expr (s : Shape) := result s (.var 0) (.var 1) (.var 2) (.var 3) (.const 0)
 private def args (e : Input) (t : UInt32) : BVExpr.Assignment :=
   .branch 2 (.branch 1 (.leaf ⟨(heads e).1.toBitVec⟩) (.leaf ⟨(heads e).2.toBitVec⟩))
