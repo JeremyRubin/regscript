@@ -199,6 +199,21 @@ Replay uses the nonce already recorded in the fixture. [Nonce search source](wot
 
 ### SQIsign and isogeny arithmetic
 
+Run a complete **SQIsign v3 Level I** signature check in the native RegScript
+interpreter from the repository root. The signed fixture uses a benchmark-only
+work allowance. Replay requires Python 3 and a C compiler.
+
+```sh
+python3 demo/sqisign/benchmark.py
+```
+
+The signed spend took a median of 35.20 seconds over three runs on an arm64 Mac. Its 200-byte
+signature and 47,990-byte tagged 4HALF program occupy a 48,229-byte
+depth-one witness. Use `--checks` for the altered transaction, signature
+and block-limit runs. Use `--export build/sqisign/spend` with Node.js
+installed to inspect the RegScript assembly, decoded bytes and serialized
+transaction. [Execution receipt, scope and rebuild instructions](sqisign/cost.md#complete-signed-spend)
+
 The native example signs a 32-byte transaction digest with the SQIsign
 NIST v3 Level I reference library, verifies the detached signature, and
 checks rejection after changing the digest. Run from the repository root

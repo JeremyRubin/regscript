@@ -1,5 +1,71 @@
 # SQIsign Level I verification work
 
+## Complete signed spend
+
+The high-budget benchmark executes the NIST v3 `p324_3` verifier from
+its entry point through its final challenge comparison in one RegScript
+leaf. It translates the freestanding RV64IM image to word and byte
+instructions. A declared array holds the guest registers, a second
+array holds 448 KiB of RAM, and a routine dispatches to basic blocks
+through a balanced IF tree. Counted loops stop dispatching when the
+guest returns. Acceptance requires a successful verifier return and
+exact witness consumption. The leaf contains the public key, reads the
+200-byte signature and loads the transaction message with SIGHASH_DEFAULT.
+The fixture uses the published KAT-0 test key.
+
+| Quantity | Signed fixture |
+|---|---:|
+| Decoded program | 315,492 B |
+| Tagged 4HALF program item | 47,990 B |
+| Signature argument | 200 B |
+| Serialized depth-one witness | 48,229 B |
+| Executed RegScript instructions | 2,200,453,208 |
+| VM work | 4,072,609,971 ticks |
+| VM elapsed time, three runs on an arm64 Mac | 33.84 s, 35.20 s, 36.01 s |
+
+Timing covers the native interpreter's structural scan, bank setup,
+execution and final checks. Transaction construction, 4HALF decoding,
+leaf authentication, signing and C compilation happen outside the timer.
+The harness checks the committed spent output and computes the actual
+transaction digest before calling the VM. All SQIsign field, isogeny and
+SHAKE computations execute in RegScript. Instruction translation and
+software guest-memory access contribute to the measured time. Increasing
+the transaction locktime by one caused rejection after 4,072,606,557 ticks.
+Flipping the low bit of the first response scalar caused rejection after
+1,724,421,824 ticks. Both checks kept the original public key.
+
+The isolated runner widens the native meter and supplies an explicit
+benchmark balance. The checked-in fixture consumes 254.54 times the
+16,000,000 ticks available to a block under the current rules. Its leaf
+header declares the maximum ordinary reservation. The default benchmark
+limit is ten billion ticks.
+
+```sh
+python3 demo/sqisign/benchmark.py
+python3 demo/sqisign/benchmark.py --ticks 10000000000 --checks --export build/sqisign/spend
+```
+
+The first command uses the shipped signed fixture and builds the C
+runner locally. The second also checks two mutations and the current
+block cap. It writes `sqisign.reg`, `sqisign.regbin` and `sqisign.tx`.
+Exporting the assembly uses the playground disassembler and needs Node.js.
+To regenerate from source, install LLVM Clang with RISC-V support, LLD,
+LLVM objdump, CMake and the dependencies for the native reference signer.
+Set `CLANG` and `LLVM_OBJDUMP` if the LLVM tools have nonstandard names.
+Compiler versions can change the emitted program and hence its signing
+digest. The shipped fixture was generated using Homebrew LLVM 21.1.8.
+
+```sh
+git clone --depth 1 --branch nist-v3 https://github.com/SQISign/the-sqisign.git build/the-sqisign
+python3 demo/sqisign/benchmark.py --rebuild-from build/the-sqisign
+```
+
+[Signed fixture](rv_fixture/spend.json) · [Upstream attribution](rv_fixture/NOTICE) ·
+[Guest build](rv_image/README.md) · [RegScript translation](rv_leaf.py) ·
+[Benchmark entry point](benchmark.py)
+
+## Direct-port work estimate
+
 A direct RegScript port of the NIST v3 reference verifier's six-limb
 schoolbook arithmetic would exhaust a block's 16,000,000 ticks on a
 valid signature. The following counts come from running the 64-bit
