@@ -37,7 +37,7 @@ private def freshStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBr
   let table := FreshBank.table cells src store scratch away free outside_
   ⟨fun _ => FreshBank.start (descriptors s) cells src store scratch away free outside_,
    fun f => some (FreshBank.startFrame (descriptors s) table cells store f),
-   FreshBank.startFrame_eq (descriptors s) cells src store scratch away free outside_⟩
+   FreshBank.startFrame_eq (descriptors s) cells src store scratch away free outside_,none,by simp⟩
 
 def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
   (freshStep s cells extra).body ()

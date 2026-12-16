@@ -46,7 +46,7 @@ abbrev controls (p : Ports n m bs cs) :=
 private def scope (slot : Layout d m) (callee : Plan m) : Plan m :=
   .checked ⟨fun _ => save ((List.finRange d).map slot.pin) (lower callee),
     fun f => (eval callee f).map (fun g => slot.put g (slot.get f)),fun f => by
-      rw [save_eq,correct];congr 1;funext g;exact pins_eq slot f g⟩
+      rw [save_eq,correct];congr 1;funext g;exact pins_eq slot f g,none,by simp⟩
 
 def scopedCall (p : Ports n m bs cs) (call : Nat → Layout 8 m → Plan m) (id : Nat) (ord : Layout 8 m) : Plan m :=
   scope (controls p) (call id ord)

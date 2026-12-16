@@ -50,8 +50,21 @@ theorem evaluate_eq (old : Layout 128 m) (work : Layout Width m) (d : Counters) 
         | none => simp only [Layout.put,here,scratch,Option.isSome_none,Bool.false_eq_true,if_false]
                   exact outside old work d f g off apart ran j here scratch
 
+def checked (old : Layout 128 m) (work : Layout Width m) (d : Counters)
+    (off : ∀ i,work.localPin (old.pin i)=none) (apart : ∀ i,old.localPin (work.pin i)=none) : ControlBranch.Checked m :=
+  let action : ControlBranch.Checked m := {
+    body := fun _ => body old work d
+    evaluate := evaluate old work d
+    correct := fun f => evaluate_eq old work d f off apart }
+  action.withRegions [.layout old, .layout work] (by
+    intro f g ran j miss
+    apply outside old work d f g off apart
+    · exact (evaluate_eq old work d f off apart).trans ran
+    · exact PinRegion.local_none (miss _ (by simp))
+    · exact PinRegion.local_none (miss _ (by simp)))
+
 def plan (old : Layout 128 m) (work : Layout Width m) (d : Counters)
     (off : ∀ i,work.localPin (old.pin i)=none) (apart : ∀ i,old.localPin (work.pin i)=none) : ControlBranch.Plan m :=
-  .checked ⟨fun _ => body old work d,evaluate old work d,fun f => evaluate_eq old work d f off apart⟩
+  .checked (checked old work d off apart)
 
 end RegScript.NanoBase.WalkMeter

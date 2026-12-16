@@ -87,7 +87,7 @@ def plan (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
       intro i;simp [selected,Layout.inside,free i]
     .seq (.action (prepare p op h pc)) (.checked
       ⟨fun _ => OrdinaryFrame.body op bs cs short p.store (selected op p.temp),
-       OrdinaryFrame.execute op bs cs short p.store (selected op p.temp) apart,fun _ => rfl⟩)
+       OrdinaryFrame.execute op bs cs short p.store (selected op p.temp) apart,fun _ => rfl,none,by simp⟩)
   else .action .reject
 
 theorem plan_eq (p : Ports n m bs cs) (short : 8≤bs) (free : before p.store p.temp)
