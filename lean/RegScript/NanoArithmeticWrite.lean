@@ -43,6 +43,12 @@ def publish (s : MachineStore (Size n nx ny) banks cells) (stack : 0<banks)
   .branch valid (.seq (.branch wide (write (s.writer stack high upper)) .skip)
     (write (s.writer stack low dst))) .reject
 
+theorem publish_steps (s : MachineStore (Size n nx ny) banks cells) (stack : 0<banks)
+    (dst upper : BytePins (Size n nx ny)) (f : Frame (Size n nx ny)) :
+    run (publish s stack dst upper) f=if f valid then
+      (if f wide then run (write (s.writer stack high upper)) f else some f).bind (run (write (s.writer stack low dst))) else none := by
+  rfl
+
 theorem publish_eq (s : MachineStore (Size n nx ny) banks cells) (stack : 0<banks)
     (dst upper : BytePins (Size n nx ny)) (f : Frame (Size n nx ny))
     (lo : WriteApart (s.writer stack low dst)) (hi : WriteApart (s.writer stack high upper)) :
@@ -55,7 +61,7 @@ theorem publish_eq (s : MachineStore (Size n nx ny) banks cells) (stack : 0<bank
     funext (fun g => evalWrite_eq _ g lo.valueReg lo.slots)
   simp only [publish,run,lower,evalWrite_eq _ f hi.valueReg hi.slots]
 
-private theorem unchanged_pin (w : WriteInputs frame cells) (apart : WriteApart w)
+theorem unchanged_pin (w : WriteInputs frame cells) (apart : WriteApart w)
     (f g : Frame frame) (ok : run (write w) f = some g)
     (j : Fin frame) (off : stable w j) : g j = f j := by
   rw [write_eq _ _ apart.valueReg apart.slots] at ok
@@ -63,7 +69,7 @@ private theorem unchanged_pin (w : WriteInputs frame cells) (apart : WriteApart 
   | none => rw [h] at ok; contradiction
   | some d => rw [h,Option.map_some,Option.some.injEq] at ok; exact ok ▸ written_other w f d j off
 
-private theorem snapshot_next (a b : WriteInputs frame cells) (f g : Frame frame)
+theorem snapshot_next (a b : WriteInputs frame cells) (f g : Frame frame)
     (st : ReleaseMachine.State) :
     snapshot b g (snapshot a f st) = snapshot b g st := by
   cases head : st.banks <;> simp [snapshot,head]
