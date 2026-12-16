@@ -48,7 +48,7 @@ private def writer (bs cs : Nat) (stack : 0<bs) :=
 def observe (enter : Bool) (bs cs : Nat) (stack : 0<bs) (st : State) (f : Frame (Size bs cs enter)) :=
   ((),snapshot (writer bs cs stack) (caller.get f) (recover enter st (readCounters bs cs f)))
 
-private theorem counter_bits (bs cs : Nat) (f : Frame (Size bs cs enter)) :
+theorem counter_bits (bs cs : Nat) (f : Frame (Size bs cs enter)) :
     readCounters bs cs f = ExecMeter.unpack (bits ((StoreFrame.counters bs cs).get (ArithmeticFrame.state.get (caller.get f)))) := by
   apply congrArg ExecMeter.unpack
   apply BitVec.eq_of_getLsbD_eq
@@ -57,7 +57,7 @@ private theorem counter_bits (bs cs : Nat) (f : Frame (Size bs cs enter)) :
     bits_at _ ⟨i,by omega⟩,bits_at _ ⟨i,hi⟩]
   rfl
 
-private theorem after_publish (bs cs : Nat) (stack : 0<bs) (f : Frame (Size bs cs enter))
+theorem after_publish (bs cs : Nat) (stack : 0<bs) (f : Frame (Size bs cs enter))
     (u : Frame (FrameSize bs cs)) (h : run (writing bs cs stack) (caller.get f) = some u) :
     readCounters bs cs (caller.put f u) = readCounters bs cs f := by
   rw [counter_bits,counter_bits,Layout.get_put]

@@ -4,7 +4,7 @@ import RegScript.NanoFramedValues
 namespace RegScript.NanoBase.WalkArithmetic
 open OperandFrame CandidateProbe ReleaseMachine
 
-private theorem executed (src : Layout n m) (wire : UlebSelect.BytePins n) (block : Layout (MeteredCall.Size bs cs false) m)
+theorem executed (src : Layout n m) (wire : UlebSelect.BytePins n) (block : Layout (MeteredCall.Size bs cs false) m)
     (short : 8≤bs) (h k : UInt8) (pc len : Nat) (f g : Frame m) (ran : run (body src wire block short h k pc len) f=some g) :
     ∃ t u,run (prepare src wire block h k pc) f=some t ∧ run (MeteredCall.window bs cs short false) (block.get t)=some u ∧ g=block.put t u := by
   let step := (prepare src wire block h k pc).seq (block.link (MeteredCall.window bs cs short false))
