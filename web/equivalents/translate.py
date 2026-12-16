@@ -477,7 +477,7 @@ class Verifier:
                 self.reg[dst] = v
 
 
-def translate(assembly, fixture, entry):
+def translate(assembly, fixture, entry, witness_layout=None):
     if entry["kind"] == "introspection":
         return covenant(entry, fixture["policy"])
     library = Library()
@@ -489,6 +489,8 @@ def translate(assembly, fixture, entry):
             body = Body(library, name)
             Verifier(body, routines).execute(code)
             library.functions[name] = body.finish()
+            if witness_layout is not None:
+                witness_layout[name] = body.inputs
             args = ", ".join("witness::" + v.name.upper() for v in body.inputs)
             calls.append(f"{name}({args})")
         source = (
@@ -503,4 +505,6 @@ def translate(assembly, fixture, entry):
                            "r5": "public_root", "r6": "randomizer"}
         Verifier(body, routines, read_labels).execute(main)
         source = body.finish()
+        if witness_layout is not None:
+            witness_layout["main"] = body.inputs
     return library.render(source, entry["label"])

@@ -17,7 +17,10 @@ Run these commands from the proposal directory, the one containing
 3.10 or newer, Node.js 20 or newer, Ruby with Kramdown, Clang with the wasm32
 target, and `wasm-ld`. On Ubuntu, the compiler packages are `clang` and `lld`.
 On macOS with Homebrew, install `llvm` and `lld`. Set `WASM_CC` to select
-a specific Clang installation.
+a specific Clang installation. Install the SimplicityHL 0.10.0 compiler on
+your PATH as `simc`, or set `SIMC` to its executable path. The build uses
+its Bitcoin target to measure the encoded examples.
+[Compiler downloads](https://github.com/BlockstreamResearch/SimplicityHL/releases/tag/simplicityhl-0.10.0)
 
 ```sh
 gem install --user-install --no-document kramdown -v 2.5.2
@@ -66,6 +69,13 @@ CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 selected example. Switching examples or languages keeps each edit for the
 current page session. **Reset translation** restores the selected listing.
 **Copy** and **Save file** use the visible buffer.
+The byte table measures the shipped example. Script and argument columns
+show payload lengths. The full witness includes both, CompactSize framing,
+the control block, any fixture annex and the Simplicity CMR where applicable.
+Translations use the same sibling depth with a Taproot internal key.
+Simplicity sizes use the unpruned compiler output with fixed-width values
+for unused branches. The table excludes transaction base bytes and extra
+padding a validation budget might require. Delegation sums both inputs.
 Each comparison opens at the spending condition. Scroll up to read its helpers.
 
 The build translates the published programs into GSR macro assembly and

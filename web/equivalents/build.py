@@ -12,6 +12,9 @@ WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB.parent / "demo"))
 
 
+from sizes import measure
+
+
 def scan(fixture):
     program = fixture["programHex"][4:]
     state = fixture["expectedState"]
@@ -96,15 +99,20 @@ def build(site):
     for entry in catalog:
         id_ = entry["id"]
         fixture = json.loads((directory / f"{id_}.json").read_text())
+        layout = {}
         if entry["kind"] == "scan":
             source = scan(fixture)
         elif entry["kind"] == "transaction":
             assert id_ == "delegation"
             source = delegation(fixture)
         else:
-            source = translate(asm[id_], fixture, entry)
+            source = translate(asm[id_]["assembly"], fixture, entry, layout)
         for lang, ext in (("gsr", "gsr"), ("simplicity", "simf")):
             (out / f"{id_}.{ext}").write_text(source[lang])
+
+        reg_size = asm[id_]["size"] if id_ in asm else len(fixture.get("programHex", "")) // 2
+        entry["sizes"] = measure(entry, fixture, source, layout, reg_size, out / f"{id_}.simf")
+    (directory / "examples.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 
 if __name__ == "__main__":
