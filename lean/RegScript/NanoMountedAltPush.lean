@@ -30,7 +30,7 @@ private theorem appendTemp {bs cs m : Nat} (state : Layout (StoreFrame.size bs c
     (rep.variableWidth id v has) room.2 room.1 sorted,value]
   simp only [Bool.false_or];rfl
 
-private theorem meterKeepsRow (s : PresentedFrame.Shape) (bs cs w : Nat) (f g : Frame (PresentedWalk.size s bs cs w))
+theorem meterKeepsRow (s : PresentedFrame.Shape) (bs cs w : Nat) (f g : Frame (PresentedWalk.size s bs cs w))
     (stable : MeterViews.Stable s bs cs w f g) : (rowTemp s bs cs w).get g=(rowTemp s bs cs w).get f :=
   MeterViews.view stable _ (outside_embedding (PresentedWalk.store s bs cs w) (StoreFrame.counters bs cs) _ (rowTemp_store s bs cs w))
     (before_symm _ _ (beforeRow s bs cs w _ (before_symm _ _ (PresentedWalk.arithmetic_meter s bs cs w))))
