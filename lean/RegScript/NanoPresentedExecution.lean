@@ -9,7 +9,7 @@ import RegScript.NanoWalkSum
 namespace RegScript.NanoBase.PresentedExecution
 open OperandFrame CandidateProbe PooledEntry
 
-private abbrev fieldWork := WalkFields.width+WalkSum.width
+abbrev fieldWork := WalkFields.width+WalkSum.width
 private abbrev active := max fieldWork WalkHashOps.width
 private abbrev shared := max FreshBank.count active
 abbrev workspace (extra : Nat) := shared+extra
@@ -77,12 +77,18 @@ private def live (s : PresentedFrame.Shape) (cells extra : Nat) :=
   ((PresentedWalk.extension s 64 cells w).inside (Product.left shared extra)).inside
     (Layout.slice 0 (by simpa using Nat.le_max_right FreshBank.count active) : Layout active shared)
 
-private def numbers (s : PresentedFrame.Shape) (cells extra : Nat) :=
+def numbers (s : PresentedFrame.Shape) (cells extra : Nat) :=
   (live s cells extra).inside (Layout.slice 0 (by simpa using Nat.le_max_left fieldWork WalkHashOps.width) : Layout fieldWork active)
+
+def fieldArea (s : PresentedFrame.Shape) (cells extra : Nat) :=
+  (numbers s cells extra).inside (Product.left WalkFields.width WalkSum.width)
+
+def sumArea (s : PresentedFrame.Shape) (cells extra : Nat) :=
+  (numbers s cells extra).inside (Product.right WalkFields.width WalkSum.width)
 
 def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (PresentedScan.size s) (Machine s cells extra) 64 cells :=
   let w := workspace extra
-  let fields := (numbers s cells extra).inside (Product.left WalkFields.width WalkSum.width)
+  let fields := fieldArea s cells extra
   let scratch := fields.inside (Product.right (Width+Width) Width)
   let store := PresentedWalk.store s 64 cells w
   let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
@@ -94,9 +100,8 @@ def hashWork (s : PresentedFrame.Shape) (cells extra : Nat) :=
 
 def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra)) :=
   let w := workspace extra
-  let arithmetic := numbers s cells extra
-  let fields := arithmetic.inside (Product.left WalkFields.width WalkSum.width)
-  let sum := arithmetic.inside (Product.right WalkFields.width WalkSum.width)
+  let fields := fieldArea s cells extra
+  let sum := sumArea s cells extra
   let hashing := hashWork s cells extra
   let p := ports s cells extra
   let next := WalkPayload.plan p (by decide) arms.ordinary
