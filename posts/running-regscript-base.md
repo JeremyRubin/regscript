@@ -1,18 +1,21 @@
 # Running the specification of a RegScript spend
 
-A wallet opens a hash-based signature by hashing a value repeatedly.
-In RegScript it can put one `CHAIN` instruction in the committed
-program. A C verifier can prepare the common prefix once and reuse
-it. But a wallet author trying to prove what the coin accepts needs a
-precise answer to a smaller question. Which bytes go into each round?
+A wallet can commit to a hash-based signature with one RegScript
+`CHAIN` instruction. A node can verify it in optimized C. To reason
+about what the wallet signed, we can go all the way down to a bounded
+program operating on bits. Lean now proves that this program and the
+executable RegScript Base verifier return the same receipt for every
+transaction, input index, witness and starting budget.
 
-RegScript Base answers that question with a verifier you can run. It
-accepts the same declared-bank leaf as the C interpreter. Give it the
-transaction, spent outputs, witness, input index and available ticks,
-and it returns the decision and the work receipt. A Lean theorem connects
-that entry point to the source model of the C verifier.
-[Run the two-instruction example](../lean/README.md#run-regscript-base) ·
-[Entry theorem](../lean/RegScript/BaseModeProof.lean)
+That receipt matters to a wallet author. Two implementations might agree
+on a Merkle root and still disagree on the spend if one reads an extra
+sibling or charges an extra tick. The proof starts with the original
+transaction fields and witness. Authentication, scanning, bank storage,
+control flow and cryptography are part of the lowering. The C source
+model gives the same public result with its workspace available and its
+host finalizer succeeding.
+[Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
+[Run the two-instruction example](../lean/README.md#run-regscript-base)
 
 ## One instruction, two rounds
 
@@ -142,23 +145,41 @@ the bytes read from the circuit pins and packs curve arithmetic. Lean
 checks these substitutions against execution of the closed bit program.
 [Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/NanoSparseFrame.lean)
 
-Lean proves that integrated Nano agrees with Base for every spend. For
-scalar Nano, a failed admission or terminal scan, including early SUCCESS,
-has an unconditional receipt theorem. On an ordinary spend, the proof
-connects the original transaction, witness, authenticated directory, empty
-banks, signature cache and curve to the C source model. A whole-spend
-theorem discharges the instruction hypothesis for programs using the
-covered register and arithmetic operations, all six named-bank operations,
-READ, PICK, ROLL, DEPTH, the alternate-stack transfers, the four timelocks,
-SIGSITE, SIGHASH, HASH and CHAIN. These programs can branch, repeat, call a routine
-directly or schedule its execution with BATCH. The proof tracks which
-state a callee borrows and which writes the caller can observe on return.
-PATH is the last decoded instruction whose complete state transition
-still has to be connected to the general theorem. The signed corpus checks all seven fields
-for the same key-hash spend in raw and 4HALF form, including a changed
-signature on the committed program.
-[Original-spend theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
-[Whole-spend instruction coverage](../lean/RegScript/NanoDataProgram.lean) ·
+## What the last instruction had to prove
+
+Consider the measured HASH/CHAIN/PATH spend above. CHAIN produces a
+four-byte node. PATH takes that node from a register, hashes the leaf,
+then consumes two four-byte siblings from the witness. At index one the
+first sibling goes on the left. At the next level the shifted index is
+zero, so the second sibling goes on the right. Changing the last sibling
+byte makes the final root comparison reject. All four runners accept the
+original with 784 ticks remaining and reject the changed witness.
+[Fixture with expected root](../lean/bench_vm.py) · [Receipt replay](../lean/check_raw_boundaries.py)
+
+The general proof also covers the selector that reads the initial node
+directly from the witness. In that case the first sibling starts one node
+width later. A register or bank read leaves the witness cursor in place,
+although a bank read can spend ticks. The instruction proof tracks both
+paths to the same parent hash loop. A short node or sibling tape rejects.
+On success the next instruction sees the same root, unread witness bytes
+and remaining budget in both machines.
+[Operand selection](../lean/RegScript/NanoPathChoice.lean) ·
+[Witness and register node proofs](../lean/RegScript/NanoPathNode.lean)
+
+This was the last opcode needed for the scanner proof. For each funded
+program, Lean takes the instructions the scanner can reach in main and
+in its routines and supplies the matching machine-step proof. That lets
+a wallet author prove a spending condition at the Base level and carry
+a statement about its public receipt to scalar NanoBase. A verifier
+implementer can run the fast C path on the same inputs and compare all
+seven fields, including the decision on malformed witnesses.
+
+The three statements are `RawSpend.verify_eq` for the two verifier
+entries, `RawSpend.program_eq` for the closed bit program, and
+`RawSpend.cSource_eq` for the source-linked C entry under the workspace
+and finalizer contract. Their Lean axiom reports include the native
+bit-vector decision procedure used for word and circuit lemmas.
+[Read the theorem statements](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Bank and routine regression spends](../lean/check_raw_boundaries.py)
 
 To reproduce the comparison, run `python3 -B bench_modes.py --samples 5` in `lean/`.

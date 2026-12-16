@@ -43,13 +43,13 @@ routines, updates its banks, executes its instructions and emits all
 161 receipt bits. This gives an optimization a precise target. For
 example, a faster implementation of PATH has to reproduce each truncated
 digest, the witness cursor and the charge. Lean proves scalar and Base
-receipt equality for terminal scans and for programs built from the
-covered instructions, including HASH and CHAIN, through direct calls,
-scheduled BATCH visits and nested control flow. PATH runs in all three
-modes. Its leaf and parent rounds have proofs, while its full instruction
-transition still has to be connected to the scalar receipt theorem. The integrated Nano
-runner has an unconditional receipt theorem for every spend.
-[Proved program class](../lean/RegScript/NanoDataProgram.lean) ·
-[Raw verifier and proof boundary](../lean/RegScript/NanoOriginalVerify.lean) ·
+receipt equality for every transaction, witness and budget. The theorem
+includes direct calls, scheduled BATCH visits and nested control flow.
+For PATH it covers both ways of obtaining the first node, the optional
+leaf hash, every parent round, and rejection when the sibling tape runs
+short. An implementer can use that same receipt to check an optimized
+verifier against the executable specification.
+[All-input receipt theorem](../lean/RegScript/NanoProgramReceipt.lean) ·
+[PATH instruction proof](../lean/RegScript/NanoPathAtom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)

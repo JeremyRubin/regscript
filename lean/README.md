@@ -90,19 +90,15 @@ NAND, sequencing, branching, bounded repetition and rejection.
 [Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
 [Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
-`RawSpend.terminal_receipt_eq` proves that a terminal scalar scan,
-including early SUCCESS, returns the Base receipt. For ordinary execution,
-`RawSpend.cSource_eq_of_instructions` connects the same input to the C
-source model. The theorem requires agreement for the decoded
-instructions of the selected funded program. `RawSpend.data_receipt_eq`
-discharges it for the supported data and transaction instructions,
-including HASH and CHAIN. PATH is the only decoded instruction still
-requiring a proof that its complete machine transition agrees with Base. This includes IF, REPEAT and
-routines reached through direct calls and BATCH visits.
-The proof derives transaction
-selection, authentication, funding, curve and cache initialization, and
-receipt publication from the original input.
-[Closed bit-program receipt theorem](RegScript/NanoProgramReceipt.lean) · [Whole-spend program coverage](RegScript/NanoDataProgram.lean)
+`RawSpend.verify_eq` proves that scalar NanoBase and Base return the same
+receipt for every transaction, input index, witness item list and tick budget.
+`RawSpend.program_eq` states the result on the original transaction and
+witness pins of the closed bit program. Scanner membership supplies the
+instruction proof for every reachable main and routine opcode, including
+PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
+same observation to the source-linked C entry with its workspace available
+and successful host finalization.
+[All-input theorems](RegScript/NanoProgramReceipt.lean) · [Scanner membership](RegScript/NanoProgramMembership.lean) · [PATH instruction](RegScript/NanoPathAtom.lean)
 
 From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add

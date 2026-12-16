@@ -61,21 +61,16 @@ observation includes all 161 receipt bits. `RawSpend.spend_program`
 identifies the public raw spend with execution of this program.
 [Closed program](../lean/RegScript/NanoRawVerifier.lean) · [Wire inputs](../lean/RegScript/NanoRawSpend.lean)
 
-`RawSpend.cSource_eq_of_instructions` goes from the C source model to
-the original scalar verifier under the C workspace assumption and one
-dispatch hypothesis for the funded program selected by that witness.
-The proof derives the original transaction, initial cache and curve,
-bank initialization, budget bounds, control flow and receipt. A terminal
-scan, including early SUCCESS, has an unconditional Base receipt theorem.
-For covered data and transaction operations, the whole-spend theorem
-discharges the dispatch obligation through arbitrary IF and REPEAT bodies,
-direct calls and BATCH visits. It tracks the shared bank state and meter
-across each routine return. HASH and CHAIN are covered. PATH is the last instruction whose
-operand handling must still be connected to the whole-spend proof. Once
-the prefix, index and initial node are supplied, the PATH proof covers
-cursor advancement, metering, leaf and parent hashes, and the root write.
-[Mounted PATH execution](../lean/RegScript/NanoMountedPathWork.lean) · The integrated runner has an unconditional all-input receipt theorem.
-[Whole-spend program theorem](../lean/RegScript/NanoDataProgram.lean) ·
+`RawSpend.verify_eq` equates the raw scalar verifier and Base on every
+transaction, input index, witness list and starting budget. For a funded
+program, the scanner identifies the operand form of each instruction it
+can reach. Each form has a physical step proof, including both sources
+of a PATH node and the failure cases for a short sibling tape. The routine
+proof carries the shared banks and meter through direct calls and BATCH.
+`RawSpend.cSource_eq` transfers the public result to the source-linked C
+entry under its workspace and finalization contract.
+[All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
+[PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
 [Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
 [All six named-bank operations](../lean/RegScript/NanoNamedBankAtom.lean) ·

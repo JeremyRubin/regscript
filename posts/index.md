@@ -11,7 +11,7 @@
 
 ## Articles
 
-- [Running the specification of a RegScript spend](running-regscript-base.md). Follow two hash rounds from a wallet’s signature rule to the Base and C verification receipt.
+- [Running the specification of a RegScript spend](running-regscript-base.md). Follow a hash-based spend from its witness bytes to the all-input NanoBase receipt theorem, with measured timings for scalar NanoBase, Base and C.
 
 - [RegScript and Simplicity](regscript-vs-simplicity.md). Compare data flow, repetition and validation costs, starting with the same seven-byte hashlock.
 
