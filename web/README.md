@@ -66,6 +66,7 @@ CTV and NOINPUT digests. [Vault and counter comparison](editor/introspection.md)
 selected example. Switching examples or languages keeps each edit for the
 current page session. **Reset translation** restores the selected listing.
 **Copy** and **Save file** use the visible buffer.
+Each comparison opens at the spending condition. Scroll up to read its helpers.
 
 The build translates the published programs into GSR macro assembly and
 Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`

@@ -148,6 +148,8 @@ OP_1 0x000000030002 OP_TX OP_EQUAL""")
     assert!(jet::eq_256(unwrap(jet::output_script_hash(1)), caboose_hash(next)));""")
     else:
         raise ValueError(f"Unknown covenant {kind}")
+    if gsr_defs:
+        gsr[0] = "# Spending condition\n" + gsr[0]
     return dict(
         gsr="\n\n".join([f"# {entry['label']}", *gsr_defs, *gsr]) + "\n",
         simplicity="\n\n".join([f'simc "0.10.0";\n// {entry["label"]}', *functions,

@@ -244,7 +244,7 @@ class Library:
         gsr = [
             f"# {label}\n# The first witness field is on top.",
             *macros.values(),
-            script,
+            "# Spending condition\n" + script if macros else script,
         ]
         if any(name.startswith("wots_tips_") for name in macros):
             gsr[0] += "\n# Each Winternitz batch supplies its chain openings as one stack item."

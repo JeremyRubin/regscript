@@ -178,7 +178,8 @@ function comparisonKey(view) {
 
 function openSource(view, text, initial) {
   const buffer = buffers[view];
-  const entry = initial && view === "simplicity" ? text.indexOf("\nfn main()") + 1 : 0;
+  const start = view === "gsr" ? "\n# Spending condition\n" : "\nfn main()";
+  const entry = initial ? text.indexOf(start) + 1 : 0;
   buffer.field.disabled = false;
   buffer.load(text, entry);
 }
