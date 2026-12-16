@@ -32,7 +32,8 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
     ∃ g, eval (TapeWalk.seek p origin pc len refs) f=some g ∧ rel refs ords g s ∧ Positioned p origin pc len ords g
   dispatch : ∀ refs ords f s, rel refs ords f s → ∀ pc len, Positioned p origin pc len ords f →
     Option.Rel (fun g t => rel refs ords g t ∧ Positioned p origin pc len ords g) (run a.dispatch f) (charged e s)
-  debit : ∀ refs ords f s, rel refs ords f s → ∀ k, Option.Rel (rel refs ords) (run (a.repeatDebit k) f) (e.debit k s)
+  debit : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
+    Option.Rel (rel refs ords) (run (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) s)
   atom : ∀ refs ords f s, rel refs ords f s → ∀ pc len w op ifs,
     Positioned p origin pc len ords f → rd pc len refs.length=.atom w op →
     Option.Rel (rel refs ords) (eval (TapeWalk.atom p a defs call pc w refs ifs) f) (runAtom e invoke ords ifs pc s op)
@@ -179,7 +180,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
             apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
             intro u t rep
             rw [first,single,next,if_pos (And.intro (lengths ▸ cap) positive)]
-            apply LoopOrdinal.bind (v.debit _ _ _ _ rep.1 _)
+            apply LoopOrdinal.bind (v.debit _ _ _ _ rep.1 _ _ _ _ tok)
             intro u' t' rep'
             let slot := p.loopIndex ⟨refs.length,cap⟩
             let cleared := slot.put u' (LoopOrdinal.encode 0)
