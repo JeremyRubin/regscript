@@ -105,6 +105,23 @@ theorem controlField_extension (s : PresentedFrame.Shape) (bs cs extra x a : Nat
   have rest : before (ctrl s bs cs extra) (extension s bs cs extra) := outside _ _ _ (outside _ _ _ off)
   exact fun i => rest ((Layout.slice x xa).pin i)
 
+theorem scanned_rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (rowWork s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))
+
+theorem extension_rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (extension s bs cs extra) (rowWork s bs cs extra) := by
+  have across := before_symm _ _ (siblings (heap s bs cs extra) _ _ (adjacent _ _))
+  have from_ : before (extension s bs cs extra) (billing s bs cs extra) :=
+    fun i => across ((Product.right (MeteredCall.Size bs cs false) extra).pin i)
+  exact outside _ _ _ from_
+
+theorem controlField_rowWork (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
+    before (controlField s bs cs extra x a xa) (rowWork s bs cs extra) := by
+  have rest : before (ctrl s bs cs extra) (rowWork s bs cs extra) :=
+    outside _ _ _ (outside _ _ _ (siblings (more s bs cs extra) _ _ (adjacent _ _)))
+  exact fun i => rest ((Layout.slice x xa).pin i)
+
 theorem scanned_controlField (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
     before (scanned s bs cs extra) (controlField s bs cs extra x a xa) :=
   outside _ _ _ (outside _ _ _ (adjacent _ _))
