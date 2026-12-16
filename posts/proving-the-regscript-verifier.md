@@ -1,23 +1,20 @@
 # What Lean proves about the RegScript verifier
 
-This article describes revision `e93dc658`. The current declared-bank
-ISA has a separate source-linked verifier theorem covering its complete
-receipt, and a native 4HALF decoder theorem covering all input bytes.
-[Current proof scope and historical build](../lean/README.md)
+If I prove a wallet’s spending rule in Lean, when can I rely on the C
+verifier to enforce it? Suppose the wallet locks a coin to a public-key
+hash. Lean can prove, for every 20-byte key hash the wallet might use,
+that a spender must supply a matching key and sign the transaction.
+[Signed template walkthrough][wallet]
 
-Suppose you’re writing a wallet that locks a coin to a public-key hash.
-You want to know that anyone who spends it must supply a matching key
-and sign the transaction. In Lean you can prove that rule once for every
-20-byte key hash the wallet will use. The question for a wallet author
-is whether the optimized, handwritten C verifier enforces the rule you
-proved. [Signed template walkthrough][wallet]
+At revision `e93dc658`, **the model of the C verifier and the RegScript
+specification agree for every program and witness** on whether the spend
+passes, how much work it uses, and how much work remains. Under the
+assumptions below, that agreement carries the wallet’s proof over to the
+C implementation. [Universal theorem at that revision][theorem]
 
-**For every program and every witness, the model of the C verifier and
-the RegScript specification agree** on acceptance, work spent and work
-remaining. That lets you carry a proof about your script over to the C
-implementation under the assumptions below. You can reason about keys,
-signatures and bytes while the interpreter moves pointers and reuses
-storage. [Universal theorem][theorem]
+The current instruction set has a separate proof covering the verifier’s
+full result. The current 4HALF decoder proof covers every possible input
+byte string. [Current proof scope and historical build](../lean/README.md)
 
 ## What counts as the same answer?
 
