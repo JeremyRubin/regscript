@@ -42,7 +42,7 @@ theorem after_write (bs cs : Nat) (stack : 0<bs) (state : Layout (size bs cs) m)
       rw [stack_snapshot w f st sep rep v tail installed space bound]
       have ins := written_insertion w f v.values.length space sep live_
       have physical : firstSlots w v.values.length=WalkBank.rows state (bank b cs) (v.values.length+1) := by
-        simp only [firstSlots,WalkBank.rows,List.map_take];rfl
+        simp only [firstSlots,WalkBank.rows,liveAges_eq,List.map_take];rfl
       rw [physical] at ins
       have result := after_push state b src f _ st v old has room ins
       rw [show w.value=src from rfl]
