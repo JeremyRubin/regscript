@@ -48,9 +48,11 @@ theorem hashOperand (i : Input s extra) (regions : BorrowedRegions i) (r : Layou
     Option.Rel (fun g (v : Bytes × ReleaseMachine.State) => valueOf row g=v.1 ∧ holds i refs os g v.2 ∧
       ∃ paid,Stable s 64 cs (workspace extra) f paid ∧ ∀ j,row.localPin j=none → g j=paid j)
       (eval (WalkValue.source (MountedSeed.store s extra) row (by decide)
-        (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) sel.toNat (.action .skip)) f)
+        (PresentedWalk.fee s 64 cs (workspace extra)) sel.toNat (.action .skip)) f)
       (ReleaseMachine.source os.head? sel st) := by
   let w := workspace extra
+  dsimp only
+  rw [WalkValue.source_fee]
   exact operand i _ refs os f st sel old pos regions.meter (down _ _ _ (hashStore s extra))
     (down _ _ _ (hashOutside s extra _ (PresentedWalk.scanned_extension s 64 cs w)))
     (down _ _ _ (hashContext s extra))

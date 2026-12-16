@@ -8,7 +8,7 @@ theorem fromField (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pos : Nat
     eval (word p stack dst pos field.tagBytes field.width field.fee) f=(run (p.fee field.fee) f).bind fun g =>
       eval (putRow p stack dst (littleWord p.stream (pos+field.tagBytes) field.width))
         (p.cursor.put g (fun j => (pos+field.tagBytes+field.width).testBit j.val)) := by
-  rw [word,if_pos fit,eval,eval]
+  rw [word,if_pos fit,eval,Fee.eval_plan]
   apply congrArg (Option.bind (run (p.fee field.fee) f))
   funext g
   change ((run (p.cursor.link (Product.constant _)) g).bind _)=_

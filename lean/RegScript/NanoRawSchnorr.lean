@@ -11,9 +11,11 @@ attribute [local irreducible] PresentedScan.cap PresentedScan.size MeteredCall.S
 
 private theorem readByteSource (p : WalkPayload.Ports n m bs cs) (row : Layout Width m) (short : 8≤bs)
     (pins : BytePins m) (sel : UInt8) (next : Plan m) (f : Frame m) (read : octet f pins=sel) :
-    eval (.word pins 255 (fun v => WalkValue.source p.store row short p.fee v next)) f=
+    eval (.word pins 255 (fun v => WalkValue.source p.store row short (fun n => p.fee n) v next)) f=
       (eval (WalkValue.source p.store row short p.fee sel.toNat (.action .skip)) f).bind (eval next) := by
   rw [WalkCurve.byteWord _ _ _ _ _ read,if_pos (by have := sel.toNat_lt;omega),WalkValue.source_bind]
+  rw [WalkValue.source,WalkValue.route_eq,WalkValue.source,WalkValue.route_eq]
+  rfl
 
 /-- CHECKSCHNORR in the public interpreter follows the three selectors
 on authenticated wires. All domains, alias combinations and verdicts
@@ -36,7 +38,7 @@ theorem schnorrAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (re
   let t := shape tx;let extra := TransactionArm.extra t;let p := TransactionArm.ports t s
   let code := (ports s extra).bytes;let row := curveRow t s
   let verify := WalkCurve.selected p.store (curveState t s) (by decide) p.fee (h.toNat%16)
-  let read := fun (id : Fin 3) (off : Nat) (next : Plan _) => Plan.word (code (pc+off)) 255 (fun sel => WalkValue.source p.store (row id) (by decide) p.fee sel next)
+  let read := fun (id : Fin 3) (off : Nat) (next : Plan _) => Plan.word (code (pc+off)) 255 (fun sel => WalkValue.source p.store (row id) (by decide) (fun n => p.fee n) sel next)
   obtain ⟨width,wire⟩ := ordinaryPins i refs os f st old token
   have head_ : octet f (code pc)=h := wire 0 (by simp)
   have kind : octet f (code (pc+1))=36 := wire 1 (by simp)

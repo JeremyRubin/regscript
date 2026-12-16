@@ -46,7 +46,7 @@ theorem joinPublish (i : Input s extra) (regions : BorrowedRegions i) (refs os) 
     let out := (data area).inside node
     let map := WalkFields.row xs.length (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩)
     Option.Rel (holds i refs os)
-      (eval ((Plan.action (table.load out map (List.finRange Width))).seq (writeNode (PresentedExecution.ports s cs extra) area (by decide) dst)) f)
+      (eval ((table.loadPlan out map).seq (writeNode (PresentedExecution.ports s cs extra) area (by decide) dst)) f)
       ((ReleaseMachine.write dst xs st).map Prod.snd) := by
   intro area table out map
   have byte := (prefix_encoded area f xs).mp input
@@ -56,7 +56,7 @@ theorem joinPublish (i : Input s extra) (regions : BorrowedRegions i) (refs os) 
     simpa only [Nat.mod_eq_of_lt hj,BitVec.getLsbD,UInt8.toNat] using read)
   have copy := Layout.load_all table out (embedding_before (data area) buffer node bufferNode) map f
   rw [show (fun j => (map j).read (table.get f))=BankProgram.encodeValue 520 xs from encoded] at copy
-  rw [eval,eval,copy,Option.bind_some]
+  rw [eval,Layout.eval_loadPlan,copy,Option.bind_some]
   let g := out.put f (BankProgram.encodeValue 520 xs)
   have held := hashState i regions refs os f g st old (fun j off => by change area.localPin j=none at off;simp [g,out,data,Layout.put,Layout.inside,off])
   have value : valueOf out g=xs := by rw [valueOf,show out.get g=BankProgram.encodeValue 520 xs from Layout.get_put ..,BankProgram.decode_encode _ _ fit fit]

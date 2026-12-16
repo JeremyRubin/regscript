@@ -82,6 +82,7 @@ theorem curveRead (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (refs
     exact eq ▸ ctx ▸ old.1.context) ctl (fun l hit => beforeCurveRow t s index l (borrow l hit))
   have lift {α β : Type} {x : Option α} {y : Option β} {r q : α → β → Prop} (hit : Option.Rel r x y)
       (post : ∀ a b,r a b → q a b) : Option.Rel q x y := by cases hit with | none => exact .none | some h => exact .some (post _ _ h)
+  erw [WalkValue.source_fee s 64 cells (PresentedExecution.workspace (extra t))]
   apply lift read
   intro g v seen
   obtain ⟨value,held,bill,stable,keep⟩ := seen

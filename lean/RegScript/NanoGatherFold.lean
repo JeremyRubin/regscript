@@ -36,7 +36,7 @@ def BulkSegments (i : Input s extra) (refs : Ordinals (M s extra)) (os : List Na
     let value := pre++(v.values.drop (v.values.length-count)).flatten
     let t := {st with banks:=st.banks.set 0 {v with values:=v.values.take (v.values.length-count)}}
     let body := takeRows (machine s extra) b buf cap
-      (fun n => (Plan.action (trim (machine s extra) b v.values.length count)).seq (next n)) count pre.length
+      (fun n => (trimPlan (machine s extra) b v.values.length count).seq (next n)) count pre.length
     if value.length≤cap then ∃ g,eval body f=eval (next value.length) g ∧ holds i refs os g t ∧
       Positioned (ports s extra) o pc len os g ∧ Prefix w g value ∧ HashRows w f g else eval body f=none
 
@@ -52,7 +52,7 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
       Option.Rel rel (eval (next qs.flatten.length qs.length) g) (finish_ qs t)) :
     let w := hashArea s extra
     Option.Rel rel (eval (WalkSegments.gather (machine s extra) ((data w).inside temp) ((data w).inside buffer) (by decide)
-      (ports s extra).bytes (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) cap next tags.length at_ ps.flatten.length ps.length) f)
+      (ports s extra).bytes (PresentedWalk.fee s 64 cs (workspace extra)) cap next tags.length at_ ps.flatten.length ps.length) f)
       ((bounded os.head? cap tags.length ps st).bind fun q =>
         (ReleaseMachine.debit (VM.units q.1.length) q.2).bind fun paid => finish_ q.1 paid.2) := by
   intro w
@@ -100,7 +100,7 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
           have sizes : qs.length=ps.length+n := by simp [qs,add];omega
           have bytes_ : qs.flatten=ps.flatten++add.flatten := List.flatten_append ..
           have stage := bulk f start v ps.flatten n cap (fun used => WalkSegments.gather (machine s extra) ((data w).inside temp)
-            ((data w).inside buffer) (by decide) (ports s extra).bytes (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0)
+            ((data w).inside buffer) (by decide) (ports s extra).bytes (PresentedWalk.fee s 64 cs (workspace extra))
             cap next tags.length (at_+1) used (ps.length+n)) startHeld pos pre seen (by dsimp [n];omega) fits limit room
           by_cases fitsBytes : qs.flatten.length≤cap
           · have ok : (ps.flatten++add.flatten).length≤cap := bytes_ ▸ fitsBytes
@@ -119,7 +119,7 @@ theorem gatherFold (i : Input s extra) (regions : BorrowedRegions i) (refs os) (
       by_cases before : ps.length<64
       · simp only [if_pos before,Option.bind_map,Function.comp_def]
         let tailPlan := fun used => WalkSegments.gather (machine s extra) ((data w).inside temp) ((data w).inside buffer)
-          (by decide) (ports s extra).bytes (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) cap next tags.length (at_+1) used (ps.length+1)
+          (by decide) (ports s extra).bytes (PresentedWalk.fee s 64 cs (workspace extra)) cap next tags.length (at_+1) used (ps.length+1)
         let finish := fun (x : Bytes) (t : ReleaseMachine.State) => (bounded os.head? cap tags.length (ps++[x]) t).bind fun q =>
           (debit (VM.units q.1.length) q.2).bind fun paid => finish_ q.1 paid.2
         have norm (q : Bytes × ReleaseMachine.State) : ((if (ps++[q.1]).flatten.length≤cap then bounded os.head? cap tags.length (ps++[q.1]) q.2 else none).bind

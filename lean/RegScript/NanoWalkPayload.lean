@@ -16,7 +16,7 @@ structure Locations (n m storeWidth rowWidth : Nat) where
   cursor : Layout 64 m
   store : Layout storeWidth m
   scratch : Layout rowWidth m
-  fee : Nat → Body m
+  fee : Fee m
 
 abbrev Ports (n m banks cells : Nat) := Locations n m (StoreFrame.size banks cells) Width
 
@@ -26,15 +26,15 @@ private def setWord (out : Layout w m) (value : Nat) : Body m :=
 /-- Ordinary destinations receive the row directly. The stack snapshots
 the payload before shifting bank zero. -/
 def putRow (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (value : RowSource n) : Plan m :=
-  let copy (out : Layout Width m) := p.source.load out value (List.finRange Width)
-  if h : dst.val<15 then .action (copy (p.store.inside ((StoreFrame.store bs cs).register ⟨dst.val,h⟩)))
-  else (Plan.action (copy p.scratch)).seq (WalkValue.write p.store p.scratch stack dst.val)
+  let copy (out : Layout Width m) := p.source.loadPlan out value
+  if h : dst.val<15 then copy (p.store.inside ((StoreFrame.store bs cs).register ⟨dst.val,h⟩))
+  else (copy p.scratch).seq (WalkValue.write p.store p.scratch stack dst.val)
 
 theorem put_register (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (h : dst.val<15)
     (value : RowSource n) (f : Frame m) (off : before p.source (p.store.inside ((StoreFrame.store bs cs).register ⟨dst.val,h⟩))) :
     let r := p.store.inside ((StoreFrame.store bs cs).register ⟨dst.val,h⟩)
     eval (putRow p stack dst value) f = some (r.put f (fun i => (value i).read (p.source.get f))) := by
-  simp only [putRow,dif_pos h,eval]
+  simp only [putRow,dif_pos h,Layout.eval_loadPlan]
   exact Layout.load_all p.source _ off value f
 
 private def byteAt (p : Ports n m bs cs) (wire : UlebSelect.BytePins n) (pc : Nat) :=
@@ -47,7 +47,7 @@ private def bytes (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16)
   if pos+start+count≤p.length then
     let copy := putRow p stack dst (LiteralRow.pins p.stream (pos+start) count)
     let advance := (Plan.action (setWord p.cursor (pos+start+count))).seq copy
-    if charge then (Plan.action (p.fee (VM.units count))).seq advance else advance
+    if charge then (p.fee.plan (VM.units count)).seq advance else advance
   else WalkValue.fail
 
 /-- READ consumes an exact single-byte nonzero width. CONST consumes the
@@ -63,7 +63,7 @@ def inline (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (pc len : Nat) : 
   if len<3 then WalkValue.fail else
     .compact (fun j => byteAt p p.code (pc+2+j)) (len-2) (min 520 (len-3))
       (fun count used => if 2+used+count=len then
-        (Plan.action (p.fee (VM.units count))).seq (putRow p stack dst (LiteralRow.pins p.code (pc+2+used) count))
+        (p.fee.plan (VM.units count)).seq (putRow p stack dst (LiteralRow.pins p.code (pc+2+used) count))
         else WalkValue.fail) (fun _ => WalkValue.fail)
 
 def argument (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (len : Nat) : Plan m :=
@@ -83,7 +83,7 @@ def littleWord (wire : UlebSelect.BytePins n) (pc width : Nat) (j : Fin Width) :
 def word (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16)
     (pos headerSize width ticks : Nat) : Plan m :=
   if pos+headerSize+width≤p.length then
-    (Plan.action (p.fee ticks)).seq ((Plan.action (setWord p.cursor (pos+headerSize+width))).seq
+    (p.fee.plan ticks).seq ((Plan.action (setWord p.cursor (pos+headerSize+width))).seq
       (putRow p stack dst (littleWord p.stream (pos+headerSize) width)))
   else WalkValue.fail
 

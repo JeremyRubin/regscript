@@ -134,7 +134,7 @@ def fetch (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m) (leaf : Fi
 private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
     (short : 8≤bs) (pc len dst : Nat) : Plan m :=
-  if len≠2 then WalkValue.fail else (Plan.action (p.fee 25)).seq (.word (code p (pc+1)) 255 fun f =>
+  if len≠2 then WalkValue.fail else (p.fee.plan 25).seq (.word (code p (pc+1)) 255 fun f =>
     let flag := f.toUInt8
     let index := (VM.CCrypto.sighashSlot flag).toNat
     if valid : index<7 then
@@ -190,7 +190,7 @@ private def sigSite (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (shor
     if len=3 then explicit p w short tag else WalkValue.fail
   else
     let locate := fun tail => .word mainSize 4000000 fun size =>
-      (Plan.action (p.fee (VM.units size))).seq ((here pc (nextSite w)).seq
+      (p.fee.plan (VM.units size)).seq ((here pc (nextSite w)).seq
         ((Plan.action (TimelockCompare.le (fun i => if h : i<32 then .pin ((nextSite w).pin ⟨i,h⟩) else .literal false)
           (TimelockCompare.constant 0xfffffffe) 32)).seq (tail.seq (.action (change w)))))
     if tag=255 then if len=3 then locate (.action .skip) else WalkValue.fail

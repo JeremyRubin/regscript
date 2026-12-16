@@ -14,7 +14,7 @@ theorem gatherCount (i : Input s extra) (regions : BorrowedRegions i) (refs os) 
       Option.Rel rel (eval (next qs.flatten.length qs.length) g) (finish_ qs t)) :
     let w := hashArea s extra
     Option.Rel rel (eval (WalkSegments.plan (MountedSeed.store s extra) ((WalkHashOps.data w).inside WalkHashOps.temp) ((WalkHashOps.data w).inside WalkHashOps.buffer) (by decide)
-      (ports s extra).bytes (fun n => PresentedWalk.cost s 64 RawSpend.cells (workspace extra) n 0) at_ (at_+1+tags.length) cap next) f)
+      (ports s extra).bytes (PresentedWalk.fee s 64 RawSpend.cells (workspace extra)) at_ (at_+1+tags.length) cap next) f)
       ((limited os.head? cap st).bind fun q => finish_ q.1 q.2) := by
   by_cases room : tags.length≤64
   · exact gatherAll i regions refs os o pc len cap limit next finish_ rel count tags at_ f st wire code size room held pos done_

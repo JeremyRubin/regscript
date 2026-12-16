@@ -15,7 +15,7 @@ theorem selectHash (i : Input s extra) (regions : BorrowedRegions i) (r : Layout
     let w := hashArea s extra
     let row := (data w).inside r
     Option.Rel rel (eval (WalkValue.source (MountedSeed.store s extra) row (by decide)
-      (fun n => PresentedWalk.cost s 64 RawSpend.cells (workspace extra) n 0) sel.toNat next) f)
+      (PresentedWalk.fee s 64 RawSpend.cells (workspace extra)) sel.toNat next) f)
       ((ReleaseMachine.source os.head? sel st).bind fun q => finish_ q.1 q.2) := by
   intro w row
   let slot := (Product.left Data WalkSha.width).inside r

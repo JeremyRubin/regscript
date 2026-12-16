@@ -79,6 +79,6 @@ theorem pathSteps_eq (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (apa
       have digest : hashN ctx size msg=some result := by simp [hashN,auth,guard,result]
       rw [show hashN ctx size (pre++bigEndian (level+1) aw++bigEndian (unsigned idx >>> (level+1)) aw++pair)=some result from digest]
       exact rec_
-    · rw [pathSteps,eval,eval,loaded,Option.bind_some,eval,run_,Option.bind_some,loop_]
+    · rw [pathSteps,eval,Layout.eval_loadPlan,loaded,Option.bind_some,eval,run_,Option.bind_some,loop_]
 
 end RegScript.NanoBase.WalkHashOps

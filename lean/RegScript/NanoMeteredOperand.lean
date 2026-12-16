@@ -9,13 +9,22 @@ open ControlBranch CandidateProbe ReleaseMachine OperandFrame MeterViews
 /-- Factor a continuation at the point where its selected value is
 available on the caller-owned row. -/
 theorem source_bind (store : Layout (StoreFrame.size bs cs) m) (row : Layout Width m)
-    (short : 8≤bs) (fee : Nat → Body m) (sel : Nat) (next : Plan m) (f : Frame m) :
+    (short : 8≤bs) (fee : Fee m) (sel : Nat) (next : Plan m) (f : Frame m) :
     eval (source store row short fee sel next) f=
       (eval (source store row short fee sel (.action .skip)) f).bind (eval next) := by
   simp only [source,route_eq,eval,run,Option.bind_assoc]
   cases (selector (ArithmeticCall.args bs cs short).left sel).eval (store.get f) with
   | none => rfl
   | some q => simp only [Option.bind_some]
+
+theorem source_fee (s : PresentedFrame.Shape) (bs cs w : Nat)
+    (store : Layout (StoreFrame.size bs cs) (PresentedWalk.size s bs cs w))
+    (row : Layout Width (PresentedWalk.size s bs cs w)) (short : 8 ≤ bs) (sel : Nat)
+    (next : Plan (PresentedWalk.size s bs cs w)) (f : Frame (PresentedWalk.size s bs cs w)) :
+    eval (source store row short (PresentedWalk.fee s bs cs w) sel next) f =
+      eval (source store row short (fun n => PresentedWalk.cost s bs cs w n 0) sel next) f := by
+  rw [source,route_eq,source,route_eq]
+  rfl
 
 private theorem counterPin {b c : Nat} (r : Layout k (StoreFrame.size b c))
     (safe : ∀ i,r.localPin ((StoreFrame.counterResult b c).pin i)=none) :

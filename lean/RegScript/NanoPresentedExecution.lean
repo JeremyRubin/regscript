@@ -92,7 +92,7 @@ def ports (s : PresentedFrame.Shape) (cells extra : Nat) : WalkPayload.Ports (Pr
   let fields := fieldArea s cells extra
   let scratch := fields.inside (Product.right (Width+Width) Width)
   let store := PresentedWalk.store s 64 cells w
-  let fee := fun fuel => PresentedWalk.cost s 64 cells w fuel 0
+  let fee := PresentedWalk.fee s 64 cells w
   ⟨PresentedWalk.scanned s 64 cells w,PresentedWalk.wire s,
     streamWire s,s.stream,PresentedWalk.streamPosition s 64 cells w,store,scratch,fee⟩
 

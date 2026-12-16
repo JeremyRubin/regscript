@@ -40,7 +40,7 @@ theorem pluralBank (i : Input s extra) (regions : BorrowedRegions i) (refs os)
     let b := StoreFrame.bank id cs
     let parts := v.values.drop (v.values.length-remove)
     let all := initialBytes++parts.flatten
-    let pop := fun used => (Plan.action (trim state b v.values.length remove)).seq (next used)
+    let pop := fun used => (trimPlan state b v.values.length remove).seq (next used)
     Encoded buf f initialBytes →
     if all.length≤cap then ∃ g,eval (takeRows state b buf cap pop remove initialBytes.length) f=eval (next all.length) g ∧
       Encoded buf g all ∧ holds i refs os g (trimmed 0 v remove st) ∧ Positioned (ports s extra) origin pc len os g ∧
@@ -54,7 +54,7 @@ theorem pluralBank (i : Input s extra) (regions : BorrowedRegions i) (refs os)
   let b := StoreFrame.bank id cs
   let parts := v.values.drop (v.values.length-remove)
   let all := initialBytes++parts.flatten
-  let pop := fun used => (Plan.action (trim state b v.values.length remove)).seq (next used)
+  let pop := fun used => (trimPlan state b v.values.length remove).seq (next used)
   have before_ := outside_embedding (hashArea s extra) region state (hashStore s extra)
   have count : parts.length=remove := by simp [parts];omega
   have bankRoom := held.1.values.room id v present
@@ -68,7 +68,10 @@ theorem pluralBank (i : Input s extra) (regions : BorrowedRegions i) (refs os)
     have preserved := hashState i regions refs os f work st held (fun j off => same _ (by simp [buf,Layout.inside,off]))
     obtain ⟨g,removed,rep,keep⟩ := trimStore state id st v remove positive take_ work preserved.1.values present (Nat.lt_of_le_of_lt room capacity)
     refine ⟨g,?_,?_,?_,?_,fun j off free => (keep j free).trans (same j off)⟩
-    · rw [ran];change (run (trim state b v.values.length remove) work).bind _=_;rw [removed];rfl
+    · rw [ran]
+      change (eval (trimPlan state b v.values.length remove) work).bind _ = _
+      rw [←correct,trimPlan_eq,removed]
+      rfl
     · have stable : buf.get g=buf.get work := funext fun j => keep _ (StoreFrame.stable_outside (StoreFrame.store 64 cs) state (by decide) (state.inside ((StoreFrame.store 64 cs).register 0))
         (fun _ => state.pin (StoreFrame.ordinalPresent 64 cs)) _ (before_symm state buf before_ j))
       intro j hj k;change (byte j k).read (buf.get g)=_;rw [stable];exact saved j hj k

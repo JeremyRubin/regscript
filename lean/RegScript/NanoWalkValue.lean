@@ -1,4 +1,6 @@
+import RegScript.NanoFee
 import RegScript.NanoWalkBank
+import RegScript.NanoCheckedLoad
 import RegScript.NanoArithmeticCall
 
 namespace RegScript.NanoBase.WalkValue
@@ -30,10 +32,10 @@ theorem route_eq (state : Layout n m) (k : α → Plan m) (r : Route n α) (f : 
       · simp [ok,show ¬v<cap+1 by omega]
 
 def source (state : Layout (StoreFrame.size bs cs) m) (scratch : Layout Width m)
-    (short : 8≤bs) (fee : Nat → Body m) (tag : Nat) (next : Plan m) :=
+    (short : 8≤bs) (fee : Fee m) (tag : Nat) (next : Plan m) :=
   let input := (ArithmeticCall.args bs cs short).left
-  route state (fun q => (Plan.action (fee q.2.toNat)).seq
-    ((Plan.action (state.load scratch q.1 (List.finRange _))).seq next)) (selector input tag)
+  route state (fun q => (fee.plan q.2.toNat).seq
+    ((state.loadPlan scratch q.1).seq next)) (selector input tag)
 
 def withBank (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs)
     (next : BankRegion (StoreFrame.size bs cs) cs → Nat → Plan m) : Plan m :=
@@ -41,7 +43,7 @@ def withBank (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs)
   .branch (state.pin b.present) (.word (state.inside b.count).pin cs (next b)) fail
 
 def write (state : Layout (StoreFrame.size bs cs) m) (scratch : Layout Width m) (stack : 0<bs) (dst : Nat) : Plan m :=
-  if reg : dst<15 then .action (WalkBank.copy scratch (state.inside ((StoreFrame.store bs cs).register ⟨dst,reg⟩)))
+  if reg : dst<15 then scratch.loadPlan (state.inside ((StoreFrame.store bs cs).register ⟨dst,reg⟩)) (fun i => .pin i)
   else if dst=15 then withBank state ⟨0,by omega⟩ fun b count =>
     WalkBank.push state b scratch count false (fun _ => .skip)
   else fail

@@ -64,9 +64,10 @@ theorem Temporary.operand {row : Layout Width (M s extra)} (tmp : Temporary s ex
     Option.Rel (fun g (v : Bytes × ReleaseMachine.State) => valueOf row g=v.1 ∧ MountedTrace.holds i refs os g v.2 ∧
       ∃ paid,Stable s 64 cs (workspace extra) f paid ∧ ∀ j,row.localPin j=none → g j=paid j)
       (eval (WalkValue.source (MountedSeed.store s extra) row (by decide)
-        (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) sel.toNat (.action .skip)) f)
-      (ReleaseMachine.source os.head? sel st) :=
-  MountedTrace.operand i row refs os f st sel old pos regions.meter tmp.store
+        (PresentedWalk.fee s 64 cs (workspace extra)) sel.toNat (.action .skip)) f)
+      (ReleaseMachine.source os.head? sel st) := by
+  rw [WalkValue.source_fee]
+  exact MountedTrace.operand i row refs os f st sel old pos regions.meter tmp.store
     (tmp.outside _ (PresentedWalk.scanned_extension s 64 cs (workspace extra))) tmp.context
     (fun j n b => tmp.outside _ (PresentedWalk.controlField_extension s 64 cs (workspace extra) j n b))
     (fun slot used => tmp.outside _ (regions.transaction slot used).1)
@@ -86,7 +87,7 @@ theorem fieldEmit (i : Input s extra) (regions : BorrowedRegions i) (refs os) (f
     intro k;simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt k.isLt])
   have fill := Layout.load_all src out sep map f
   rw [encoded] at fill
-  rw [WalkFields.emit,eval,eval,fill,Option.bind_some]
+  rw [WalkFields.emit,eval,Layout.eval_loadPlan,fill,Option.bind_some]
   let g := out.put f (BankProgram.encodeValue 520 v)
   have held := tmp.holds i regions refs os f g st old (fun j h => by simp only [g,Layout.put,h])
   have dec : valueOf out g=v := by

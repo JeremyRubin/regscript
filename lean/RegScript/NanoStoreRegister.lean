@@ -55,7 +55,7 @@ theorem write_register (state : Layout (StoreFrame.size bs cs) m) (scratch : Lay
   let next := {st with registers := fun i => if i.val=dst.val then valueOf scratch f else st.registers i}
   have apart : before scratch r := outside_embedding state reg scratch off
   refine ⟨g,next,?_,?_,?_,?_⟩
-  · simp only [write,dif_pos dst.isLt,eval,WalkBank.copy]; exact Layout.load_all scratch r apart _ f
+  · simp only [write,dif_pos dst.isLt,Layout.eval_loadPlan]; exact Layout.load_all scratch r apart _ f
   · have small := dst.isLt
     simp [ReleaseMachine.write,show dst.val≠15 by omega,small,bounded,guard,next]
     rfl

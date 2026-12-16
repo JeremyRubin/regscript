@@ -58,6 +58,7 @@ theorem mounted_lock (s : PresentedFrame.Shape) (cells extra : Nat) (tx : RegScr
   have value := WalkValue.metered_source s 64 cells span (by decide) row f st' tag ords.head? rowFree
     (ArithmeticCall.preservedStore rep _ rfl rfl) ord ledger room
   rw [correct,lock_gate _ _ _ _ _ _ _ _ _ _ _ _ _ _ family cmd sel,source_lock host ords offset dst st mode tag rest code_,WalkValue.source_bind]
+  erw [WalkValue.source_fee s 64 cells span p.store row (by decide) tag.toNat (.action .skip) f]
   apply LoopOrdinal.bind value
   intro g v agree
   obtain ⟨operand,store,counters,charged,stable,safe⟩ := agree
