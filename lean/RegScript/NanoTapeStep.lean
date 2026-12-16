@@ -19,7 +19,7 @@ def decoded (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (next : Ra
         .counted (p.bytes (pc+1)) iteration,next origin (pc+3+size) (len-3-size) ords ifs]
     else reject
   | .branch _ h y z =>
-    if ifs≥RoutineDepth.conditionalLimit then reject else series [a.dispatch,.action (a.loadCondition (pc+2)),
+    if ifs≥RoutineDepth.conditionalLimit then reject else series [a.dispatch,.checked (a.conditionStep (pc+2)),
       .branch p.condition (next origin (pc+h) y ords (ifs+1)) (next origin (pc+h+y) z ords (ifs+1)),
       next origin (pc+h+y+z) (len-h-y-z) ords ifs]
 

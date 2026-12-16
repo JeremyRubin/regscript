@@ -35,7 +35,12 @@ structure Arms (m : Nat) extends Handlers m where
   batch : Nat → Nat → (Nat → Layout 8 m → Plan m) → Plan m
   dispatch : Plan m
   repeatDebit : Nat → Plan m
-  loadCondition : Nat → Body m
+  conditionStep : Nat → Checked m
+
+def Arms.loadCondition (a : Arms m) (pc : Nat) : Body m := (a.conditionStep pc).body ()
+
+theorem Arms.condition_eq (a : Arms m) (pc : Nat) (f : Frame m) :
+    eval (.checked (a.conditionStep pc)) f=run (a.loadCondition pc) f := ((a.conditionStep pc).correct f).symm
 
 def skip : Plan m := .action .skip
 def reject : Plan m := .action .reject
@@ -149,7 +154,7 @@ def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range 
       if ifs≥RoutineDepth.conditionalLimit then reject else
       .word (field 1) len fun h => if h=0 then reject else
       .word (field 2) (len-h) fun yes => .word (field 3) (len-h-yes) fun no =>
-        series [a.dispatch,.action (a.loadCondition (pc+2)),
+        series [a.dispatch,.checked (a.conditionStep (pc+2)),
           .branch p.condition (prev origin (pc+h) yes ords (ifs+1)) (prev origin (pc+h+yes) no ords (ifs+1)),
           prev origin (pc+h+yes+no) (len-h-yes-no) ords ifs]
     | _ => reject))

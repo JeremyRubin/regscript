@@ -278,8 +278,13 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
   (⟨⟨simple⟩,policy,bank,WalkBatch.plan (batchPorts s bs cs extra) (cost s bs cs extra),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
-    fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
-      (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
+    fun pc => ⟨fun _ => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
+      (test s bs cs extra) (condition s bs cs extra)), fun f => (run (loadByte s bs cs extra 1 pc) f).bind
+        (ConditionFrame.evaluate bs cs short (store s bs cs extra) (test s bs cs extra) (condition s bs cs extra)),
+      fun f => by
+        rw [run]
+        exact congrArg (Option.bind (run (loadByte s bs cs extra 1 pc) f)) (funext fun g =>
+          ConditionFrame.evaluate_eq _ _ _ _ _ _ g (before_symm _ _ (test_store s bs cs extra)))⟩⟩ : TapeWalk.Arms (size s bs cs extra))
 
 /-- Seed the remaining budget from the admitted receipt. Dispatch, hash
 counters and the stream cursor begin at zero, including on early SUCCESS. -/

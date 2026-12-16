@@ -163,7 +163,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         · rw [TapeStep.decoded,if_neg (by omega),first]
           apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
           intro u t rep
-          rw [first,single,next,if_pos cap]
+          rw [first,Arms.condition_eq,next,if_pos cap]
           apply LoopOrdinal.bind (v.condition _ _ _ _ rep.1 _ _ _ _ _ _ rep.2 tok)
           intro u' pair condition
           obtain ⟨b,t'⟩ := pair

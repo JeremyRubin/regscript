@@ -126,6 +126,35 @@ private def publish (meter : Layout 128 frame) (extra : Layout scratchWidth fram
 def observe (meter : Layout 128 frame) (truth : Fin frame) (f : Frame frame) :=
   (ExecMeter.unpack (bits (meter.get f)),f truth)
 
+/-- Run only the selected transfer. The private gate frame and both
+published outputs have exactly the values written by the scalar body. -/
+def evaluate (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) frame)
+    (extra : Layout scratchWidth frame) (truth : Fin frame) (f : Frame frame) : Option (Frame frame) := do
+  let meter := embedding store (StoreFrame.counters bs cs)
+  let g ← evalSource (ArithmeticCall.args bs cs short).left store (embedding extra xfer) f
+  let h := (embedding extra old).put g (meter.get g)
+  let v ← run checked (extra.get h)
+  return publish meter extra truth (extra.put h v)
+
+theorem evaluate_eq (bs cs : Nat) (short : 8≤bs) (store : Layout (StoreFrame.size bs cs) frame)
+    (extra : Layout scratchWidth frame) (truth : Fin frame) (f : Frame frame) (off : before store extra) :
+    run (body bs cs short store extra truth) f=evaluate bs cs short store extra truth f := by
+  let p := (ArithmeticCall.args bs cs short).left
+  let meter := embedding store (StoreFrame.counters bs cs)
+  have a := outside_embedding extra xfer store off
+  have b := separated store extra (StoreFrame.counters bs cs) old off
+  have c := outside_embedding store (StoreFrame.counters bs cs) extra (before_symm _ _ off)
+  have d : before (embedding extra receipt) (embedding store (StoreFrame.counters bs cs)) := fun i => c (receipt.pin i)
+  rw [body,run,evalSource_eq p store (embedding extra xfer) f a]
+  unfold evaluate
+  cases evalSource p store (embedding extra xfer) f with
+  | none => rfl
+  | some g =>
+    simp only [bind,Option.bind_some,run,copy_eq _ _ _ b,Layout.link_eq]
+    cases run checked (extra.get ((embedding extra old).put g (meter.get g))) with
+    | none => rfl
+    | some v => simp only [Option.map_some,Option.bind_some,copy_eq _ _ _ d,copyBit_eq];rfl
+
 private theorem publish_eq (meter : Layout 128 frame) (extra : Layout scratchWidth frame)
     (truth : Fin frame) (f : Frame frame) (off : before extra meter) (flag : meter.localPin truth=none) :
     observe meter truth (publish meter extra truth f) = result (extra.get f) := by
