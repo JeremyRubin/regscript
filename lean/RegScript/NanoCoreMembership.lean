@@ -25,9 +25,7 @@ private theorem five (xs : Bytes) (width : xs.length=5) : ∃ a b c d e,xs=[a,b,
 operand count. A vector may declare any byte count, including counts
 which the instruction subsequently rejects. -/
 theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args)
-    (vector : ∀ size count tags,h.toNat/16=1 → count.toNat=tags.length → DataAtom (.ordinary h (size::count::tags)))
-    (path : ∀ a b c d e,h.toNat/16=7 → DataAtom (.ordinary h [a,b,c,d,e]))
-    (chain : ∀ a b c d count tags,h.toNat/16=14 → count.toNat=tags.length → DataAtom (.ordinary h (a::b::c::d::count::tags))) :
+    (path : ∀ a b c d e,h.toNat/16=7 → DataAtom (.ordinary h [a,b,c,d,e])) :
     DataAtom (.ordinary h args) := by
   cases form with
   | one family width =>
@@ -51,10 +49,10 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args)
   | vector base count family at_ width =>
     rcases family with ⟨g,rfl⟩|⟨g,rfl⟩|⟨g,rfl⟩
     · rcases args with _|⟨a,_|⟨b,tail⟩⟩ <;> simp at at_
-      subst b;exact vector _ _ _ g (by simp only [List.length_cons] at width;omega)
+      subst b;exact .vector h _ _ _ g (by simp only [List.length_cons] at width;omega)
     · rcases args with _|⟨b,tail⟩ <;> simp at at_
       subst b;exact .join _ _ _ g (by simp only [List.length_cons] at width;omega)
     · rcases args with _|⟨a,_|⟨b,_|⟨c,_|⟨d,_|⟨e,tail⟩⟩⟩⟩⟩ <;> simp at at_
-      subst e;exact chain _ _ _ _ _ _ g (by simp only [List.length_cons] at width;omega)
+      subst e;exact .chain h _ _ _ _ _ _ g (by simp only [List.length_cons] at width;omega)
 
 end RegScript.NanoBase.RawSpend

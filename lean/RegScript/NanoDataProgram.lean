@@ -8,6 +8,8 @@ import RegScript.NanoMountedDepth
 import RegScript.NanoMountedAltPop
 import RegScript.NanoMountedAltPush
 import RegScript.NanoMountedPick
+import RegScript.NanoChainAtom
+import RegScript.NanoVectorAtom
 import RegScript.NanoDoubleHashAtom
 import RegScript.NanoEqualAtom
 import RegScript.NanoEncodingBoundary
@@ -33,6 +35,10 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (OrdinaryRow.opcode op::args))
   | numeric (h k : UInt8) (args : Bytes) (header : h.toNat/16=11) (kind : WalkArithmetic.handles k.toNat) :
     DataAtom (.ordinary h (k::args))
+  | vector (h size count : UInt8) (tags : Bytes) (group : h.toNat/16=1) (extent : count.toNat=tags.length) :
+    DataAtom (.ordinary h (size::count::tags))
+  | chain (h a b stop packed count : UInt8) (tags : Bytes) (group : h.toNat/16=14) (extent : count.toNat=tags.length) :
+    DataAtom (.ordinary h (a::b::stop::packed::count::tags))
   | slice (h flags start width out : UInt8) (group : h.toNat/16=3) : DataAtom (.ordinary h [flags,start,width,out])
   | joinBits (h x y shift out : UInt8) (group : h.toNat/16=4) : DataAtom (.ordinary h [x,y,shift,out])
   | join (h count : UInt8) (tags : Bytes) (group : h.toNat/16=6) (extent : count.toNat=tags.length) :
@@ -105,6 +111,12 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>
     exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
+  | vector head size count tags group extent =>
+    exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head size count tags pc len w ifs _
+      group extent positioned tok
+  | chain head a b stop packed count tags group extent =>
+    exact chainAtom i regions (handlers sh s) callee call refs os f st h host rfl head a b stop packed count tags pc len w ifs _
+      group extent positioned tok
   | slice head flags pos_ width out group =>
     exact sliceAtom i regions (handlers sh s) callee call refs os f st h host head flags pos_ width out pc len w ifs _
       group positioned tok
