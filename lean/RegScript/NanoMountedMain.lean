@@ -46,7 +46,7 @@ theorem execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
       let pins := PresentedWalk.pins s bs cs extra
       let ops := PresentedWalk.arms s bs cs extra short arms
       EffectsAt pins ops false false (ProgramTokens.source d false (registers s a).bytes.toList) p.main.start
-        (TapeWalk.invoke pins ops) (relative p.main.start e) (ReleaseControl.invoke e defs) rel) :
+        (TapeWalk.invoke pins ops) (relative p.main.start e) (ReleaseControl.invoke e defs) rel (AtomPath.Located d false p.main.start)) :
     let d := p.materialize (live.map UInt8.toFin)
     Option.Rel (rel [] []) (run (PresentedWalk.execute s bs cs extra short arms) f)
       (match ReleaseControl.scan d false d.main with
@@ -92,10 +92,16 @@ theorem execute (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs)
     cases raw : ProgramTokens.range (ProgramTokens.source d false backing) false p.main.size p.main.start p.main.size ⟨0,0⟩ [] with
     | invalid | success => simp [raw,ScanOffsets.parsed] at connected
     | code tree =>
+      have scannedCode : ScanOffsets.code p.main.start tree=code := by
+        rw [raw] at connected;exact Parsed.code.inj connected
+      have coverage : AtomPath.Covers (AtomPath.Located d false p.main.start) [] tree := by
+        intro inner target op leaf
+        refine ⟨code,main,?_⟩
+        simpa only [List.append_nil,←scannedCode] using leaf.localize p.main.start
       have result := TapeMain.regular d backing pins ops e defs rel finish
         (PresentedWalk.word s bs cs extra DirectoryMachine.position).pin (PresentedWalk.word s bs cs extra DirectoryMachine.mainSize).pin
         p.main.start p.main.size tree f initial rep status (first.trans report.start.symm) (size.trans report.extent.symm)
-        backingRoom (by change _≤cap s;rw [←backingLen];exact backingRoom) raw checks (effects no)
+        backingRoom (by change _≤cap s;rw [←backingLen];exact backingRoom) raw checks (effects no) coverage
       have source := LiveWindow.slice backing live p.main.start p.main.size pref fit
       rw [source,←actual,main] at result
       exact result

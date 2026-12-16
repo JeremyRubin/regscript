@@ -10,6 +10,7 @@ structure Operations (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (o
     (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop where
   atom : ∀ refs os f st, holds i refs os f st → ∀ pc len w op ifs,
     refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit →
+    origin≤pc → (defs=false → Ordered (ports s extra) refs) → AtomPath.Located i.directory defs origin os pc op →
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.atom w op →
     Option.Rel (holds i refs os) (eval (TapeWalk.atom (ports s extra) a defs call pc w refs ifs) f)
       (runAtom e invoke os ifs pc st op)
@@ -31,7 +32,7 @@ theorem assemble (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origi
     (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State)
     (ordinary : ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some false)
     (steps : Steps i a defs origin call e invoke) :
-    EffectsAt (ports s extra) a defs false (reader i) origin call e invoke (holds i) where
+    EffectsAt (ports s extra) a defs false (reader i) origin call e invoke (holds i) (AtomPath.Located i.directory defs origin) where
   safe pc len depth := source_fits i.directory false _ pc len depth
   loaded refs os f st h := by
     obtain ⟨early,hit,rec⟩ := h.1.record

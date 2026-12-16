@@ -79,7 +79,8 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     (selected : defs[id.val]?=ReleaseControl.routine d ((program.drop pc).take len))
     (admitted : ProgramTokens.range (source d true program) true len pc len ⟨0,0⟩ []=.code code)
     (effects : EffectsAt p a true false (source d false program) pc (fun _ _ _ => reject)
-      (relative pc e) (fun _ _ _ _ => none) rel) :
+      (relative pc e) (fun _ _ _ _ => none) rel allow)
+    (scope : AtomPath.Covers allow os code) :
     Option.Rel (rel refs os) (run (lower (TapeWalk.invoke p a refs ifs id)) f)
       (ReleaseControl.invoke e defs os ifs id s) := by
   have lens := effects.length _ _ _ _ rep
@@ -97,7 +98,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     rw [lens] at shared fit
     dsimp only [peak] at fit
     simp only [Option.bind_some,guard,fit,pure]
-    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s physical cap.1 cap.2 rep code shared
+    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s physical cap.1 cap.2 rep code shared (Nat.le_refl _) (by intro h;cases h) scope
     rwa [correct,codeOffset] at result
   · rw [if_neg fit]
     rw [lens] at fit

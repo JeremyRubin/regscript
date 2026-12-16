@@ -136,7 +136,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
       ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
         ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
         EffectsAt pins ops false false (ProgramTokens.source d false (registers s a).bytes.toList) plan.main.start
-          (TapeWalk.invoke pins ops) (relative plan.main.start e) (ReleaseControl.invoke e defs) rel) :
+          (TapeWalk.invoke pins ops) (relative plan.main.start e) (ReleaseControl.invoke e defs) rel (AtomPath.Located d false plan.main.start)) :
     Option.Rel (rel [] []) (run (PresentedExecution.execute s cs extra arms) f)
       (ReleaseInterpreter.run host live stream available) := by
   let d := plan.materialize (live.map UInt8.toFin)
