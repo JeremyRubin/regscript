@@ -58,6 +58,21 @@ private theorem bankBounds (wire : ReleaseDirectory.Wire) (plan : DirectorySpans
   obtain ⟨count,room⟩ := allocated _ _ _ _ _ _ _ table
   exact ⟨count ▸ (PresentedFrame.header_bounds _ _ _ header).1,room⟩
 
+/-- All initially allocated banks have representable shape and empty
+values. The paid transaction enters with empty registers as well. -/
+theorem fresh_fits (wire : ReleaseDirectory.Wire) (plan : DirectorySpans.Plan) (charge : Nat)
+    (parsed : DirectoryPosition.parse wire=some (plan,charge)) (stream : Bytes) (remaining : Nat) :
+    StoreFrame.fits 64 RawSpend.cells
+      ({banks:=plan.banks.map ReleaseInterpreter.freshBank,stream,remaining} : ReleaseMachine.State) := by
+  obtain ⟨bound,shape⟩ := bankBounds wire plan charge parsed
+  simp only [StoreFrame.fits,List.length_map,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_finRange,forall_const]
+  refine ⟨⟨bound,by decide⟩,?_⟩
+  intro b has
+  obtain ⟨d,declared,rfl⟩ := List.mem_map.mp has
+  obtain ⟨positive,cap,width⟩ := shape d declared
+  have limit : d.capacity<2^64 := Nat.lt_of_le_of_lt cap (by decide)
+  simp [StoreFrame.validBank,ReleaseInterpreter.freshBank,positive,cap,width,limit]
+
 private theorem storeState (p : FreshBank.Ports n) (source : Frame n) (st : Frame (StoreFrame.size 64 RawSpend.cells))
     (bs : List ReleaseDirectory.Bank) (stream : Bytes) (remaining : Nat) (bound : bs.length≤64)
     (well : ∀ b∈bs, Fits b) (count : (PinnedWord.value p.count source).toNat=bs.length)

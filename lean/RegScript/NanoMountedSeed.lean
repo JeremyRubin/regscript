@@ -17,6 +17,7 @@ overflow flag at the first instruction, including early SUCCESS. -/
 structure Initially (s : PresentedFrame.Shape) (extra : Nat) (plan : Plan) (stream : Bytes)
     (paid : PooledEntry.Receipt) (g : Frame (Machine s RawSpend.cells extra)) : Prop where
   values : StoreHolds (StoreFrame.store 64 RawSpend.cells) ((store s extra).get g) (initial plan stream paid)
+  fits : StoreFrame.fits 64 RawSpend.cells (initial plan stream paid)
   meter : (PresentedWalk.counters s 64 RawSpend.cells (workspace extra)).get g =
     fun i => (ExecMeter.encode ⟨paid.remaining,0,0,0⟩).getLsbD i.val
   position : (PresentedWalk.streamPosition s 64 RawSpend.cells (workspace extra)).get g=(fun _ => false)
@@ -89,7 +90,7 @@ theorem start (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (Machine s Raw
   have receipt : (PresentedWalk.receipt s 64 RawSpend.cells w).get installed=(PresentedAdmission.receipt s).get a := by
     change (PresentedAdmission.receipt s).get ((PresentedScan.retained s).get (sc.get installed))=_
     rw [same,ready.2]
-  refine ⟨g,by rw [run,ran,Option.bind_some,seeded],rep,?_,?_,pos,high⟩
+  refine ⟨g,by rw [run,ran,Option.bind_some,seeded],rep,?_,PresentedExecution.fresh_fits _ _ _ parsed stream paid.remaining.toNat,?_,pos,high⟩
   · rw [show st.get g=_ from storeSet]
     exact metered _ _ _ _ _ holds
   · rw [counterSet,receipt];exact receiptBits _ _ funded
