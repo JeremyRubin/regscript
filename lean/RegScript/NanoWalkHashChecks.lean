@@ -36,7 +36,7 @@ private def check (head : UInt8) (args stream : Bytes) (regs : List Bytes) (stac
   let charge := fun (ticks calls blocks : Nat) => WalkMeter.body counters meter ⟨ticks.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   let p : WalkPayload.Ports Raw Total 8 3 := ⟨src,wire 0,wire 16,stream.length,cursor,store,
     store.inside ((StoreFrame.store 8 3).register 14),fun n => charge n 0 0⟩
-  let actual := (evalVector (plan p scratch (by decide) charge (fun _ _ _ => .action .reject) head 0 code.length)
+  let actual := (evalVector (plan p scratch (by decide) (fun ticks calls blocks => .action (charge ticks calls blocks)) (fun _ _ _ => .action .reject) head 0 code.length)
     (Vector.ofFn f)).map fun v =>
       let g := readVector v
       let bk := StoreFrame.bank (0 : Fin 8) 3
