@@ -38,7 +38,7 @@ def uint(value):
 def deque_program(banks, main, *, routines=(), contribution=None):
     """Encode (width code, slot count) declarations and the routine size vector."""
     banks, routines = tuple(banks), tuple(routines)
-    if len(banks) > MAX_BANKS or len(routines) > 255 or any(not body for body in routines):
+    if len(banks) > MAX_BANKS or len(routines) > 255 or (routines and not routines[0]):
         raise ValueError("invalid deque program directory")
     total = 0
     prefix = bytearray([len(banks)])

@@ -16,15 +16,15 @@ private theorem follow {a : Option α} {b : Option β} {P : α → β → Prop} 
     | some y => exact next _ _ h j (by rw [h,j] at same; exact Option.rel_some_some.mp same)
 
 private theorem split_end (n pos : Nat) (sizes : List Nat) (rs : List Span) (main : Span)
-    (source : DirectorySpans.split n pos sizes=some (rs,main)) (ok : pos≤n) : main.start≤n := by
-  induction sizes generalizing pos rs main with
+    (prev : Option Span) (source : DirectorySpans.split n pos sizes prev=some (rs,main)) (ok : pos≤n) : main.start≤n := by
+  induction sizes generalizing pos rs main prev with
   | nil => cases source; exact ok
   | cons k tail ih =>
     by_cases room : pos+k≤n
     · simp only [DirectorySpans.split,guard,room,if_true,bind,Option.bind_eq_some_iff] at source
-      obtain ⟨_,_,⟨_,_⟩,rest,last⟩ := source
+      obtain ⟨_,_,_,_,⟨_,_⟩,rest,last⟩ := source
       cases last
-      exact ih _ _ _ rest room
+      exact ih _ _ _ _ rest room
     · simp [DirectorySpans.split,guard,room,failure] at source
 
 private theorem after_rows (w : ReleaseDirectory.Wire) (h : Compute.Header) (pos : Nat) :
@@ -124,13 +124,13 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
       have bytes := input.size
       omega
     have dCount : val d routines=n := (congrArg (fun p : Fixed => p.routines.toNat) dFixed).trans cCount
-    have checked := span_prefix w d dIn ns (dCount ▸ dLen) fits (by
+    have checked := span_prefix w d dIn (dPos ▸ DirectoryPosition.sizes_bound _ _ _ _ _ refSizes stop) ns (dCount ▸ dLen) fits (by
       intro i prior; simpa only [Nat.sub_zero] using sizesAt i (Nat.zero_le _) (by change i.val<0+n; omega))
     rw [dPos] at checked
     apply follow checked
     intro f pair _ splitOK final
     obtain ⟨rs,main⟩ := pair
-    obtain ⟨fIn,fPos,fSize,fFixed,_,rLen,_,rSlots⟩ := final
+    obtain ⟨fIn,fPos,fSize,fFixed,rLen,_,rSlots⟩ := final
     have params := fFixed.trans dFixed
     have getBanks : val f banks=h.banks := (congrArg (fun p : Fixed => p.banks.toNat) params).trans
       (congrArg BitVec.toNat (cBanks.trans (bankEq.trans aBanks)) |>.trans header)
@@ -138,7 +138,7 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
     have getArena : val f arena=used := (congrArg (fun p : Fixed => p.arena.toNat) params).trans
       ((congrArg BitVec.toNat cArena).trans arenaEq)
     have getSlot (i : Fin 64) : descriptorAt f i=descriptorAt b i := (congrArg (fun p : Fixed => p.slots i) params).trans (cSlots i)
-    have endFits := split_end _ _ _ _ _ splitOK (DirectoryPosition.sizes_bound _ _ _ _ _ refSizes stop)
+    have endFits := split_end _ _ _ _ _ none splitOK (DirectoryPosition.sizes_bound _ _ _ _ _ refSizes stop)
     have usedFits : (f.word position).toNat≤(f.word live).toNat := by
       change val f position≤val f live; rw [fPos,←fIn.size]; exact endFits
     have diff : val (finish f) mainSize = w.length-val f position := by
@@ -162,7 +162,7 @@ theorem rows_release (s : Registers cap) (w : ReleaseDirectory.Wire) (h : Comput
       have row := rSlots i (Nat.zero_le _) (show i.val<0+ns.length from by change i.val<rs.length at within; omega)
       have keep (k : Fin 2) : (finish f).word (routineRow i k)=f.word (routineRow i k) :=
         stableSlot _ _ (Nat.le_trans (by decide : 9≤265) (routine_low i k))
-      simpa only [Nat.sub_zero,beginAt,lengthAt,val,keep] using row
+      simpa only [Nat.sub_zero,rowSpan,beginAt,lengthAt,val,keep] using row
 
 /-- The authenticated byte buffer and header feed one scalar body. The
 source relation agrees on all failure cases and all emitted directory

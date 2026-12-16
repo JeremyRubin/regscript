@@ -145,10 +145,14 @@ static bool deque_definitions(Machine *m, Reader *r, DequeRoutine defs[MAX_ROUTI
     m->deques->routine_count = count;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t size;
-        if (!rs_uleb32(r, &size) || !size) return false;
+        if (!rs_uleb32(r, &size) || (i == 0 && !size)) return false;
         defs[i].body.len = size;
     }
     for (uint32_t i = 0; i < count; ++i) {
+        if (!defs[i].body.len) {
+            defs[i] = defs[i - 1];
+            continue;
+        }
         if (!rs_take(r, defs[i].body.len, &defs[i].body) || !scan_deque_routine(m, &defs[i])) return false;
     }
     return true;

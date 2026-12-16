@@ -954,9 +954,14 @@ class _DequeMachine(_Machine):
         sizes = [reader.routine_uint() for _ in range(count)]
         self.routines = []
         for size in sizes:
+            if not size:
+                if not self.routines:
+                    raise ScriptFailure("first routine cannot inherit a body")
+                self.routines.append(self.routines[-1])
+                continue
             start, end = reader.span(size)
             routine = _Routine(0, 0, start, end)
-            if not size or _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
+            if _scan_success(code, start, end, routine=routine, deque_layout=self.directory):
                 raise ScriptFailure("invalid deque routine definition")
             self.routines.append(routine)
         self.main_start = reader.pos

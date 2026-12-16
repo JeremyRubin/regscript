@@ -22,19 +22,22 @@ deriving DecidableEq, Repr
 def Plan.materialize (p : Plan) (wire : Wire) : ReleaseDirectory.Directory :=
   ⟨p.header,p.banks,p.bankBytes,p.routines.map (·.bytes wire),p.main.bytes wire⟩
 
-/-- Each routine advances the code cursor. The unconsumed suffix is main,
-including an empty main when the last definition ends at the limit. -/
-def split (limit start : Nat) : List Nat → Option (List Span × Span)
+/-- Positive lengths advance the physical cursor. An alias reuses the last
+resolved span; the suffix after the physical bodies belongs to main. -/
+def split (limit start : Nat) (sizes : List Nat) (prev : Option Span := none) : Option (List Span × Span) :=
+  match sizes with
   | [] => some ([],⟨start,limit-start⟩)
   | n::ns => do
     guard (start+n≤limit)
-    let (r,m) ← split limit (start+n) ns
-    return (⟨start,n⟩::r,m)
+    let span ← inheritBody n prev ⟨start,n⟩
+    let (r,m) ← split limit (start+n) ns (some span)
+    return (span::r,m)
 
-theorem split_eq (wire : Wire) (ns : List Nat) (start : Nat) (fits : start ≤ wire.length) :
-    (split wire.length start ns).map (fun (r,m) => (r.map (·.bytes wire),m.bytes wire)) =
-      splitBodies ns (wire.drop start) := by
-  induction ns generalizing start with
+theorem split_eq (wire : Wire) (ns : List Nat) (start : Nat) (fits : start ≤ wire.length)
+    (prev : Option Span := none) :
+    (split wire.length start ns prev).map (fun (r,m) => (r.map (·.bytes wire),m.bytes wire)) =
+      splitBodies ns (wire.drop start) (prev.map (·.bytes wire)) := by
+  induction ns generalizing start prev with
   | nil =>
     change some ([],ReleaseDirectory.bytes ((wire.drop start).take (wire.length-start))) = _
     rw [←List.length_drop,List.take_length]; rfl
@@ -42,17 +45,25 @@ theorem split_eq (wire : Wire) (ns : List Nat) (start : Nat) (fits : start ≤ w
     by_cases ok : start+n≤wire.length
     · have room : n ≤ (wire.drop start).length := by simp; omega
       simp only [split,splitBodies,ok,room,guard,if_true,bind,List.drop_drop]
-      have ref := ih (start+n) ok
-      cases hr : split wire.length (start+n) ns with
-      | none => rw [hr] at ref; rw [←ref]; rfl
-      | some p =>
-        obtain ⟨r,m⟩ := p
-        rw [hr,Option.map_some] at ref
-        rw [←ref]; rfl
+      have select : inheritBody n (prev.map (·.bytes wire)) (bytes ((wire.drop start).take n)) =
+          (inheritBody n prev ⟨start,n⟩).map (·.bytes wire) := by
+        by_cases z : n=0 <;> simp [inheritBody,z,Span.bytes]
+      rw [select]
+      cases choose : inheritBody n prev ⟨start,n⟩ with
+      | none => rfl
+      | some span =>
+        have ref := ih (start+n) ok (some span)
+        simp only [Option.map_some] at ref
+        cases hr : split wire.length (start+n) ns (some span) with
+        | none => rw [hr] at ref; simp [←ref,hr]
+        | some p =>
+          obtain ⟨r,m⟩ := p
+          rw [hr,Option.map_some] at ref
+          simp [←ref,hr]
     · have room : ¬n ≤ (wire.drop start).length := by simp; omega
       simp only [split,splitBodies,ok,room,guard,if_false,failure,bind,Option.bind_none,Option.map_none]
 
-private theorem u32_suffix {wire rest : Wire} {n : Nat} (ok : Header.readU32 wire = some (n,rest)) : rest <:+ wire := by
+theorem u32_suffix {wire rest : Wire} {n : Nat} (ok : Header.readU32 wire = some (n,rest)) : rest <:+ wire := by
   unfold Header.readU32 at ok
   cases h : Compute.readUleb 5 wire with
   | none => simp [h] at ok
@@ -64,7 +75,7 @@ private theorem u32_suffix {wire rest : Wire} {n : Nat} (ok : Header.readU32 wir
       exact ⟨Compute.uleb n',(Compute.read_canonical h).symm⟩
     · simp [h,Option.filter_some,good] at ok
 
-private theorem banks_suffix (count used : Nat) (wire : Wire) (bs : List Bank) (arena : Nat) (endWire : Wire)
+theorem banks_suffix (count used : Nat) (wire : Wire) (bs : List Bank) (arena : Nat) (endWire : Wire)
     (ok : bankTable Header.readU32 ReleaseDirectory.place count used wire = some (bs,arena,endWire)) :
     endWire <:+ wire := by
   induction count generalizing used wire bs arena endWire with
@@ -85,8 +96,7 @@ private theorem sizes_suffix (count : Nat) (wire : Wire) (sizes : List Nat) (rem
   | succ count ih =>
     simp only [lengths,bind] at ok
     rcases Option.bind_eq_some_iff.mp ok with ⟨⟨size,rest⟩,read,tail⟩
-    rcases Option.bind_eq_some_iff.mp tail with ⟨_,_,more⟩
-    rcases Option.bind_eq_some_iff.mp more with ⟨⟨ns,code⟩,recRead,fin⟩
+    rcases Option.bind_eq_some_iff.mp tail with ⟨⟨ns,code⟩,recRead,fin⟩
     cases fin; exact (ih _ _ _ recRead).trans (u32_suffix read)
 
 def parse (wire : Wire) : Option (Plan × Nat) := do
@@ -128,6 +138,7 @@ theorem parse_eq (wire : Wire) :
             have drop : wire.drop (wire.length-code.length)=code := by obtain ⟨pre,rfl⟩ := suffix; simp
             have ref := split_eq wire ns (wire.length-code.length) (Nat.sub_le ..)
             rw [drop] at ref
+            simp only [Option.map_none] at ref
             simp only [Option.bind_some]
             cases win : split wire.length (wire.length-code.length) ns with
             | none => rw [win] at ref; rw [←ref]; rfl

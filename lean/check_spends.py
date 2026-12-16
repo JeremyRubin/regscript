@@ -22,7 +22,7 @@ from inline_repeat import read_compact_size
 from p2mr_transport import encode_program, parse
 from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU
 from fips205_spend import make_p2mr_transaction
-from register_deque import deque_program
+from register_deque import call_routine, deque_program
 from register_fips205 import emit
 from sample_common import signed_sample
 from script_vm import witness_size
@@ -146,7 +146,10 @@ def main():
         read = deque_program([], emit(Op.READ, 0, 1))
         tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
-        check_base([ordinary], [modes[0], raw_mode], check_index=True)
+        shared = deque_program([], call_routine(2), routines=[emit(Op.READ, 0, 1), b"", b""])
+        tx = make_p2mr_transaction(shared, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        alias = receipt("read-through-alias", signed_sample({}, shared, b"Z", tx, None))
+        check_base([ordinary, alias], [modes[0], raw_mode], check_index=True)
         for case in cases:
             if case["name"] not in {"signed-key-hash", "routine-two-signatures", "fips-funded"}:
                 continue

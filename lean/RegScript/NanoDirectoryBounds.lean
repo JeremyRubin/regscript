@@ -57,7 +57,7 @@ theorem sizes_space (wire : Wire) (k pos : Nat) (ns : List Nat) (next : Nat)
   | zero => cases ok; simp
   | succ k ih =>
     simp only [sizes,bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨⟨_,i⟩,field,_,_,⟨_,_⟩,rec,final⟩ := ok
+    obtain ⟨⟨_,i⟩,field,⟨_,_⟩,rec,final⟩ := ok
     cases final
     have one_ := (read_limits _ _ _ _ field).1
     have tail := ih _ _ _ rec

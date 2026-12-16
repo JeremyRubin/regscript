@@ -192,10 +192,12 @@ The low seven bits give the bank count. Bit 7 commits an explicit compute
 contribution from 0 through 4,000,000 CU. When clear, use the physical
 witness default defined below. The remainder of the directory follows the
 optional contribution. Bank IDs and routine IDs start at zero, in declaration order. Accept
-0–64 banks and 0–255 routines. Require every body size and slot count to
-be positive, and the sum of all body sizes to fit the bytes remaining
-after the size vector. Consecutive body ranges are obtained by prefix
-summing the sizes. Main may be empty. Program `00 00` is an empty
+0–64 banks and 0–255 routines. Require every slot count and the first routine size, if present, to
+be positive. The sum of the sizes must fit the bytes remaining after the
+size vector. A positive size consumes the next contiguous body. A zero
+size inherits the preceding ID’s resolved body range and scan summary,
+consuming no body bytes. Consecutive zeros inherit the same body. Each
+ID has its own entry in the BATCH arity table. Main may be empty. Program `00 00` is an empty
 unified program. Debit one tick per declared bank and per routine.
 
 | Width code | Accepted value lengths | Bytes reserved per slot |

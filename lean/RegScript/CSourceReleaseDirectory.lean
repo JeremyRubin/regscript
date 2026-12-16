@@ -33,11 +33,15 @@ private def defsBody (limit : Nat) := r#"static _Bool deque_definitions(Machine 
     m->deques->routine_count = count;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t size;
-        if (!rs_uleb32(r, &size) || !size)
+        if (!rs_uleb32(r, &size) || (i == 0 && !size))
             return 0;
         defs[i].body.len = size;
     }
     for (uint32_t i = 0; i < count; ++i) {
+        if (!defs[i].body.len) {
+            defs[i] = defs[i - 1];
+            continue;
+        }
         if (!rs_take(r, defs[i].body.len, &defs[i].body) || !scan_deque_routine(m, &defs[i]))
             return 0;
     }
@@ -120,33 +124,59 @@ private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000)
 
 /-- Physical loop for taking a span immediately followed by scanning that
 definition. This preserves the caller's exact remaining span at each step. -/
-private def scanBodies (scan : Bytes → Option α) : List Nat → Wire →
-    Option (List Bytes × List α × Bytes)
-  | [], wire => some ([], [], bytes wire)
-  | n::ns, wire => do
-    guard (n ≤ wire.length)
-    let body := bytes (wire.take n)
-    let summary ← scan body
-    let (routines, summaries, main) ← scanBodies scan ns (wire.drop n)
-    return (body::routines, summary::summaries, main)
+private def scanEntry (scan : Bytes → Option α) (n : Nat) (prev : Option (Bytes × α)) (fresh : Bytes) :=
+  if n = 0 then prev else (scan fresh).map (fun a => (fresh,a))
 
-private theorem bodies_eq (scan : Bytes → Option α) (sizes : List Nat) (wire : Wire) :
-    scanBodies scan sizes wire = (do
-      let (routines, main) ← splitBodies sizes wire
+private def scanBodies (scan : Bytes → Option α) (sizes : List Nat) (wire : Wire)
+    (previous : Option (Bytes × α) := none) : Option (List Bytes × List α × Bytes) := do
+  match sizes with
+  | [] => return ([], [], bytes wire)
+  | n::ns =>
+    guard (n ≤ wire.length)
+    let pair ← scanEntry scan n previous (bytes (wire.take n))
+    let (defs, summaries, main) ← scanBodies scan ns (wire.drop n) (some pair)
+    return (pair.1::defs, pair.2::summaries, main)
+
+private theorem bodies_eq (scan : Bytes → Option α) (sizes : List Nat) (wire : Wire)
+    (prev : Option (Bytes × α) := none) (valid : ∀ p ∈ prev, scan p.1 = some p.2 := by simp) :
+    scanBodies scan sizes wire prev = (do
+      let (routines, main) ← splitBodies sizes wire (prev.map Prod.fst)
       let summaries ← routines.mapM scan
       return (routines, summaries, main)) := by
-  induction sizes generalizing wire with
+  induction sizes generalizing wire prev with
   | nil => rfl
   | cons n ns ih =>
-    by_cases enough : n ≤ wire.length
-    · simp only [scanBodies, splitBodies, guard, enough, ↓reduceIte, bind, pure, Option.bind_some, ih]
-      cases r : splitBodies ns (List.drop n wire) with
-      | none => cases scan (bytes (wire.take n)) <;> rfl
-      | some pair =>
-        obtain ⟨defs, main⟩ := pair
-        cases a : scan (bytes (wire.take n)) <;> cases xs : defs.mapM scan <;>
-          simp [List.mapM_cons, a, xs, bind]
-    · simp [scanBodies, splitBodies, guard, enough, failure]
+    by_cases room : n ≤ wire.length
+    · let fresh := bytes (wire.take n)
+      let chosen := inheritBody n (prev.map Prod.fst) fresh
+      have entry : scanEntry scan n prev fresh = (do
+          let b ← chosen
+          return (b, ← scan b)) := by
+        by_cases zero : n=0
+        · cases prev with
+          | none => simp [chosen,inheritBody,scanEntry,zero]
+          | some p => obtain ⟨b,a⟩ := p; simp [chosen,inheritBody,scanEntry,zero,valid _ rfl]
+        · cases h : scan fresh <;> simp [chosen,inheritBody,scanEntry,zero,h]
+      simp only [scanBodies, splitBodies, room, guard, if_true, bind]
+      change ((scanEntry scan n prev fresh).bind _) = ((chosen.bind _).bind _)
+      rw [entry]
+      cases c : chosen with
+      | none => rfl
+      | some b =>
+        cases h : scan b with
+        | none =>
+          cases r : splitBodies ns (wire.drop n) (some b) with
+          | none => simp [bind,h,r]
+          | some p => obtain ⟨ds,m⟩ := p; simp [bind,h,r,List.mapM_cons]
+        | some a =>
+          simp only [bind,Option.bind_some,h,pure]
+          rw [ih _ (some (b,a)) (by simpa using h)]
+          cases r : splitBodies ns (wire.drop n) (some b) with
+          | none => simp [r,bind]
+          | some p =>
+            obtain ⟨ds,m⟩ := p
+            cases t : ds.mapM scan <;> simp [bind,r,h,List.mapM_cons,t]
+    · simp [scanBodies,splitBodies,room,guard,failure]
 
 /-- Translate the bank and routine loops from the two checked declarations.
 Arithmetic uses their checked ranges. A false result discards partial writes;

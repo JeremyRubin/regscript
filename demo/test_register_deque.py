@@ -122,15 +122,27 @@ class RegisterDequeTest(unittest.TestCase):
 
     def test_call_and_batch_combined_if_depth(self):
         body = policy_if(0x20, policy_const(0, b""))
-        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
+        for invoke in (call_routine(1), batch(1, [0, 0], [], [(1, [])])):
             with self.subTest(invoke=invoke.hex()):
                 main = invoke
                 for _ in range(31):
                     main = policy_if(0x11, main)
-                run(deque_program([], main, routines=[body]))
+                run(deque_program([], main, routines=[body, b""]))
                 # The callee's second IF counts even inside its skipped arm.
                 with self.assertRaisesRegex(ScriptFailure, "nesting limit"):
-                    run(deque_program([], main, routines=[policy_if(0x20, body)]))
+                    run(deque_program([], main, routines=[policy_if(0x20, body), b""]))
+
+    def test_previous_routine_body_with_distinct_batch_arities(self):
+        body = verify(0, b"a") + verify(1, b"b")
+        calls = batch(1, [2, 1, 0, 1, 0], [], [
+            (0, [b"a", b"b"]), (1, [b"a"]), (2, []), (3, [b"x"]), (4, []),
+        ])
+        other = verify(0, b"x")
+        shared = deque_program([], calls, routines=[body, b"", b"", other, b""])
+        expanded = deque_program([], calls, routines=[body, body, body, other, other])
+        self.assertEqual(len(expanded) - len(shared), 2 * len(body) + len(other))
+        run(shared)
+        run(expanded)
 
     def test_batch_cursors_and_visits(self):
         # Both calls read r0 then r1. Each visit restarts cursor 0 at newest.

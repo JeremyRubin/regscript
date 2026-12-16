@@ -53,11 +53,7 @@ private theorem keeps (i : Nat) (s t : Registers cap) (ok : sizeIndex i s=some t
   unfold sizeIndex at ok
   split at ok
   · rename_i lo
-    simp only [sizeStep,bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨tmp,read,if_⟩ := ok
-    split at if_
-    · cases if_; exact field_preserves _ _ _ _ read (sep_small (show routines.val<9 by decide) ⟨i,lo⟩ 1) (by decide)
-    · contradiction
+    exact field_preserves _ _ _ _ ok (sep_small (show routines.val<9 by decide) ⟨i,lo⟩ 1) (by decide)
   · contradiction
 
 structure SizeTable (w : ReleaseDirectory.Wire) (s : Registers cap) (first k : Nat) (t : Registers cap)
@@ -94,35 +90,32 @@ theorem size_table (w : ReleaseDirectory.Wire) (k first : Nat) (s : Registers ca
       have pc : val t position=next := by simp [t,setNat,val,DirectoryFile.State.set,Nat.mod_eq_of_lt nc]
       have keep : fixed t=fixed s := (fixed_cursor _ _).trans (fixed_routine _ _ _ _)
       have valid : Input t w := (input.set (sep_small (show live.val<9 by decide) i 1) _).set (by decide : live≠position) _
-      change Option.Rel _ (((if 0<lengthAt t i then some t else none)).bind _) _
-      rw [counted]
-      by_cases positive : n>0
-      · have tail := ih (first+1) t valid (by omega)
-        rw [pc] at tail
-        simp only [positive,if_true,Option.bind_some,bind,guard] 
-        have wrap := correspondence (Q:=SizeTable w s first (k+1)) tail (fun (ns,pos) => (n::ns,pos))
-        rw [Option.map_eq_bind] at wrap
-        apply wrap
-        intro u pair agree
-        obtain ⟨ns,endPos⟩ := pair
-        obtain ⟨back,pc2,params,len,before,stored⟩ := agree
-        refine ⟨back,pc2,params.trans keep,congrArg Nat.succ len,?_,?_⟩
-        · intro j prior
-          have diff : j≠i := fun eq => by have := congrArg Fin.val eq; change j.val=first at this; omega
-          apply (before j (by omega)).trans
-          simp [t,setNat,lengthAt,val,DirectoryFile.State.set,routine_fields,diff,
-            Ne.symm (sep_small (show position.val<9 by decide) j 1)]
-        · intro j low high
-          by_cases eq : j.val=first
-          · have same : j=i := Fin.ext eq
-            subst j
-            have at_ := before i (show i.val<first+1 from by dsimp [i]; omega)
-            change (n::ns)[first-first]? = some (lengthAt u i)
-            simpa only [Nat.sub_self,List.getElem?_cons_zero] using congrArg some (at_.trans counted).symm
-          · have off : j.val-first=(j.val-(first+1))+1 := by omega
-            rw [off,List.getElem?_cons_succ]
-            exact stored j (by omega) (by omega)
-      · simp [positive,guard,failure]
+      have tail := ih (first+1) t valid (by omega)
+      rw [pc] at tail
+      simp only [Option.bind_some,bind]
+      have wrap := correspondence (Q:=SizeTable w s first (k+1)) tail (fun (ns,pos) => (n::ns,pos))
+      rw [Option.map_eq_bind] at wrap
+      apply wrap
+      intro u pair agree
+      obtain ⟨ns,endPos⟩ := pair
+      obtain ⟨back,pc2,params,len,before,stored⟩ := agree
+      refine ⟨back,pc2,params.trans keep,congrArg Nat.succ len,?_,?_⟩
+      · intro j prior
+        have diff : j≠i := fun eq => by have := congrArg Fin.val eq; change j.val=first at this; omega
+        apply (before j (by omega)).trans
+        simp [t,setNat,lengthAt,val,DirectoryFile.State.set,routine_fields,diff,
+          Ne.symm (sep_small (show position.val<9 by decide) j 1)]
+      · intro j low high
+        by_cases eq : j.val=first
+        · have same : j=i := Fin.ext eq
+          subst j
+          have at_ := before i (show i.val<first+1 from by dsimp [i]; omega)
+          change (n::ns)[first-first]? = some (lengthAt u i)
+          simpa only [Nat.sub_self,List.getElem?_cons_zero] using congrArg some (at_.trans counted).symm
+        · have off : j.val-first=(j.val-(first+1))+1 := by omega
+          rw [off,List.getElem?_cons_succ]
+          exact stored j (by omega) (by omega)
+
 
 theorem size_prefix (w : ReleaseDirectory.Wire) (s : Registers cap) (input : Input s w)
     (start : val s position≤w.length) :

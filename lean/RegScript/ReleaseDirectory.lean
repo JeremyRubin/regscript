@@ -48,20 +48,24 @@ def lengths (read : Read) : Nat → Wire → Option (List Nat × Wire)
   | 0, wire => some ([], wire)
   | count+1, wire => do
     let (n, wire) ← read wire
-    guard (0 < n)
     let (sizes, rest) ← lengths read count wire
     return (n :: sizes, rest)
 
 def bytes (bs : Wire) : Bytes := bs.map UInt8.ofFin
 
+def inheritBody (size : Nat) (previous : Option α) (fresh : α) :=
+  if size = 0 then previous else some fresh
+
 /-- The directory describes contiguous code slices in declaration order.
 All bytes after the last slice belong to main. -/
-def splitBodies : List Nat → Wire → Option (List Bytes × Bytes)
-  | [], wire => some ([], bytes wire)
-  | n :: sizes, wire => do
+def splitBodies (sizes : List Nat) (wire : Wire) (previous : Option Bytes := none) : Option (List Bytes × Bytes) :=
+  match sizes with
+  | [] => some ([], bytes wire)
+  | n :: sizes => do
     guard (n ≤ wire.length)
-    let (defs, main) ← splitBodies sizes (wire.drop n)
-    return (bytes (wire.take n) :: defs, main)
+    let body ← inheritBody n previous (bytes (wire.take n))
+    let (defs, main) ← splitBodies sizes (wire.drop n) (some body)
+    return (body :: defs, main)
 
 def layout (wire : Wire) : Option (Directory × Nat) := do
   let (header, wire) ← Compute.readHeader wire
