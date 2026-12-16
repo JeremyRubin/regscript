@@ -15,7 +15,8 @@ def binary : Op → Bool
 
 def output (op : Op) (x y : Row) : Row :=
   match op with
-  | .move | .verify => x
+  | .move => withPresence (.const 1) x
+  | .verify => x
   | .size => ValueALU.word (.extract 0 64 (length x))
   | .bytes k => ValueBytes.output k x y
   | .logic k => ValueALU.boolean (LogicRow.test k x y)
@@ -31,7 +32,8 @@ theorem output_eq (op : Op) (x y : Row) (a : BVExpr.Assignment)
     (hx : (read (x.eval a)).length≤520) (hy : (read (y.eval a)).length≤520) :
     read ((output op x y).eval a) = result op (read (x.eval a)) (read (y.eval a)) := by
   cases op with
-  | move | verify => rfl
+  | move => exact read_withPresence ..
+  | verify => rfl
   | bytes k => exact ValueBytes.output_eq k x y a hx hy
   | logic k => rw [output,ValueALU.boolean_eq,LogicRow.test_eq k x y a hx hy,result]
   | size =>
@@ -81,6 +83,24 @@ theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
 def writes : Op → Bool
   | .verify => false
   | _ => true
+
+/-- Every result that can be published has a live row, including MOVE
+from a register with arbitrary private presence metadata. -/
+theorem output_present (op : Op) (x y : Row) (a : BVExpr.Assignment) (published : writes op=true) :
+    ((output op x y).eval a).getLsbD 0=true := by
+  have makeLive (n : BVExpr 10) (p : BVExpr 4160) :
+      ((make n p).eval a).getLsbD 0=true := by
+    change ((p.eval a ++ (n.eval a ++ 1#1)).getLsbD 0)=_
+    simp only [BitVec.getLsbD_append,show 0<11 by decide,show 0<1 by decide,if_true];rfl
+  cases op with
+  | verify => contradiction
+  | move => rw [output,presence_eq];simp [CompiledMerkle.flag]
+  | size => exact makeLive _ _
+  | bytes k =>
+    rw [output,ValueBytes.output]
+    split <;> exact makeLive _ _
+  | logic k =>
+    rw [output,ValueALU.boolean,HeaderFacts.select_eq];split <;> exact makeLive _ _
 
 def validates : Op → Row → BVExpr 129 → BVExpr 129
   | .verify, x, paid => HeaderFacts.select (RowTruth.truth x) paid (.const 0)
