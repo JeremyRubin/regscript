@@ -107,6 +107,30 @@ def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.s
     (move (if oldest then last else head) dst fee).seq (.action (update.seq (setWord (state.inside b.count) (count-1))))
   else fail
 
+/-- All six named operations share the same installed bank and live count. -/
+def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
+    (b : BankRegion (StoreFrame.size bs cs) cs) (reg : Layout Width m) (op pc width count : Nat) (short : Bool) : Plan m :=
+  match op with
+  | 0 =>
+    let start := if short then pc+2 else pc+3
+    if start≥pc+width then fail else
+    readAge state bytes start (pc+width) fun age =>
+      if good : age<count ∧ age<cs then move (state.inside (b.slots ⟨age,good.2⟩)) reg fee else fail
+  | 1 => push state b reg count true fee
+  | 2 => push state b reg count false fee
+  | 3 => pop state b reg count false fee
+  | 4 => pop state b reg count true fee
+  | 5 => .action (reg.link (Product.constant (BankProgram.encodeValue 520 (ReleaseWords.word count.toUInt32.toNat))))
+  | _ => fail
+
+def use (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
+    (reg : Layout Width m) (op pc width : Nat) (short : Bool) (id : Nat) : Plan m :=
+  if valid : id<bs then
+    let b := StoreFrame.bank (⟨id,valid⟩ : Fin bs) cs
+    .branch (state.pin b.present) (.word (state.inside b.count).pin cs fun count =>
+      operation state bytes fee b reg op pc width count short) fail
+  else fail
+
 /-- Both compact and extended labels use one bank store. The enclosing
 walker already charges instruction dispatch. COUNT has no value-copy fee. -/
 def plan {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m)
@@ -117,25 +141,9 @@ def plan {bs cs : Nat} (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebS
     let k := kind.toNat
     let short := k<160
     let operation := if short then (k-64)/16 else k-160
-    let use := fun id =>
-      if valid : id<bs then
-        let b := StoreFrame.bank (⟨id,valid⟩ : Fin bs) cs
-        .branch (state.pin b.present) (.word (state.inside b.count).pin cs fun count =>
-          match operation with
-          | 0 =>
-            let start := if short then pc+2 else pc+3
-            if start≥pc+width then fail else
-            readAge state bytes start (pc+width) fun age =>
-              if good : age<count ∧ age<cs then move (state.inside (b.slots ⟨age,good.2⟩)) reg fee else fail
-          | 1 => push state b reg count true fee
-          | 2 => push state b reg count false fee
-          | 3 => pop state b reg count false fee
-          | 4 => pop state b reg count true fee
-          | 5 => .action (reg.link (Product.constant (BankProgram.encodeValue 520 (ReleaseWords.word count.toUInt32.toNat))))
-          | _ => fail) fail
-      else fail
-    if k<64 ∨ 165<k then fail else if short then use (k%16) else
-      if width<3 then fail else .word (bytes (pc+2)) (bs-1) use
+    let selected := use state bytes fee reg operation pc width short
+    if k<64 ∨ 165<k then fail else if short then selected (k%16) else
+      if width<3 then fail else .word (bytes (pc+2)) (bs-1) selected
   else fail
 
 end RegScript.NanoBase.WalkBank
