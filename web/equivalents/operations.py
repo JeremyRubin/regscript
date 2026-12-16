@@ -244,7 +244,7 @@ def sha_prefix(b, values):
         lines += ["    ctx", "}"]
         b.library.raw(
             name,
-            " ".join(["OP_CAT"] * (len(values) - 1)) or ("OP_0" if not values else "# identity"),
+            " ".join(["OP_CAT"] * (len(values) - 1)) or ("OP_0" if not values else ""),
             "\n".join(lines),
         )
     return b.call(name, values, "Ctx8")

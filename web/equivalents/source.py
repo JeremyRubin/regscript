@@ -86,7 +86,13 @@ class Body:
         return value
 
     def call(self, name, args, width):
-        return self.emit(name, width, args, "@" + name, f"{name}({', '.join(v.name for v in args)})")
+        return self.emit(
+            name,
+            width,
+            args,
+            "@" + name if self.library.functions[name][0] else "",
+            f"{name}({', '.join(v.name for v in args)})",
+        )
 
     def require(self, value):
         self.emit("verify", None, [value], "OP_VERIFY", f"assert!({value.name})")

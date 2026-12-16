@@ -16,7 +16,8 @@ BUILD = SUITE / "build"
 def pin_runtime_assets(site):
     """Keep each demo, its proof source and runtime on the same cache generation."""
     assets = sorted((*site.glob("*.lean"), *site.glob("*.mjs"), *site.glob("*.css"),
-                     *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir()))
+                     *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir(),
+                     *(site / "equivalents").iterdir()))
     digest = sha256()
     for asset in assets:
         digest.update(asset.relative_to(site).as_posix().encode() + b"\0")
@@ -64,6 +65,7 @@ def main():
 
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)
+        subprocess.run([sys.executable, "-B", WEB / "equivalents/build.py", site], check=True)
         subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
         pin_runtime_assets(site)
         (site / ".nojekyll").touch()
