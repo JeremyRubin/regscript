@@ -1,14 +1,16 @@
 # RegScript vs. Great Script Restoration
 
-Take a SHRINCS spend with its usual 660-byte signature. The Register
-Script example uses a 228-byte program to check it. The Great Script
-Restoration example uses 336 bytes. What accounts for the difference?
+The stateful SHRINCS spend needs a 238-byte program in Register Script
+and 336 bytes in Great Script Restoration (GSR). The signature is
+660 bytes in either case. RegScript advances hash chains inside a
+single instruction and runs loop bodies in place. GSR uses macros
+that expand into stack instructions. Sized for the same P2MR tree,
+the RegScript example saves **100 weight units** on this spend.
 
-Register Script gives the verifier named registers, counted loops and
-instructions for hashing. Great Script Restoration (GSR) extends Bitcoin’s
-existing stack language with reusable code, wider arithmetic and access
-to transaction fields. Both are draft proposals. We can compare them on
-signed transactions prepared for each prototype.
+The tradeoff goes the other way when a program needs wide arithmetic or
+transaction fields. GSR can multiply two wide operands or read a field
+directly. RegScript programs have to assemble those operations from
+smaller steps. Both designs are proposals.
 [RegScript draft][regscript] · [GSR proposal overview][gsr]
 
 ## A measured comparison with SHRINCS
@@ -35,16 +37,16 @@ root. [SHRINCS draft][submitted-shrincs] ·
 
 | Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Stateful (BXMSS-8) | 660 B | 336 B | 228 B | 1,447 WU | 1,305 WU |
+| Stateful (BXMSS-8) | 660 B | 336 B | 238 B | 1,447 WU | 1,315 WU |
 | Stateless fallback | 5,777 B | 514 B | 235 B | 6,742 WU | 6,429 WU |
 
-The RegScript transactions save **142 weight units (9.8%)** on the usual
+The RegScript transactions save **132 weight units (9.1%)** on the usual
 path and **313 (4.6%)** on fallback. Part of that difference comes from
 the output type. The GSR prototype runs on Taproot, whose control block
 carries a 32-byte internal key. Its authors also envisage a keyless
 Pay-to-Merkle-Root (P2MR) output. With both transactions sized for the
 same two-leaf P2MR tree, the savings attributable to the program and
-witness encoding are **110 and 281 weight units**. Verification speed
+witness encoding are **100 and 281 weight units**. Verification speed
 would take a separate benchmark on the same hardware.
 [Size breakdown][comparison] · [GSR prototype][gsr-shrincs]
 
@@ -92,9 +94,9 @@ Each input contributes `164 + W` compute units (CU) by default, where
 `W` counts bytes in the serialized witness. A RegScript program can
 declare a different contribution in its header. The validator adds the
 input contributions to a shared budget of four ticks per CU.
-The 927-byte stateful SHRINCS witness contributes 1,091 CU and spends
-1,199 ticks. The 6,051-byte fallback contributes 6,215 CU and spends
-5,693 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
+The 937-byte stateful SHRINCS witness contributes 1,101 CU and spends
+1,224 ticks. The 6,051-byte fallback contributes 6,215 CU and spends
+5,764 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
 GSR also pools work across eligible inputs. Its proposed prices draw on
 native benchmarks across 14 systems. RegScript still needs comparable

@@ -1,15 +1,17 @@
 # Congestion control for Bitcoin's post-quantum migration
 
-Suppose 800 wallets each want to move a coin to a post-quantum (PQ)
-address. A direct batch spends 800 inputs and creates 800 outputs at
-once. A RegScript batch could spend the same inputs into one output.
-Its program fixes the amount and address for each eventual payout.
-After the batch confirms, each wallet can create its own output when
-it needs to spend it.
-[The original CTV congestion-control design][congestion]
+Moving 800 coins to post-quantum (PQ) spending rules can take **39% less
+block space upfront** if their owners agree to create the payouts
+later. A direct batch in this example takes 355,258 weight units. A
+RegScript batch takes 217,822 by spending the same 800 inputs into one
+output whose program fixes every recipient’s amount and destination.
 
-The design assumes that P2MR and RegScript are active and that each
-wallet checks its payout before signing. [RegScript draft][regscript]
+Publishing all the payouts costs more block space overall. The point is
+to confirm the vulnerable inputs first. After that, each owner can
+publish their branch of the payout tree as needed, without waiting for
+the other owners to act. The example assumes that P2MR and RegScript
+are active and every wallet verifies its payout before signing.
+[The original CTV congestion-control design][congestion] · [RegScript draft][regscript]
 
 ## How RegScript fixes the payouts
 
@@ -65,14 +67,11 @@ costs 172 WU for its amount, script length and scriptPubKey.
 | Direct batch | 800 | 800 | 355,258 WU |
 | Covenant batch | 800 | 1 | 217,822 WU |
 
-The first transaction uses **39% less weight** to confirm the same 800
-legacy spends. At a fixed block-weight allocation, that lets wallets
-move about **1.63× as many old inputs** behind PQ spending rules in that
-window. The legacy signatures still account for most of the first
-transaction’s weight. Each later split adds its own inputs, witnesses,
-and outputs. Publishing the whole tree uses more block space overall
-than the direct batch. A recipient who needs an independent output can
-publish their branch while the rest of the tree stays unspent.
+At a fixed block-weight allocation, the smaller funding transaction
+lets wallets move about **1.63× as many old inputs** behind post-quantum
+rules in the same window. The batch still needs a legacy signature for
+each input. The later splits add their own inputs, witnesses, and outputs.
+Those costs fall outside the initial confirmation window.
 
 ## What it takes to migrate the old UTXO set
 

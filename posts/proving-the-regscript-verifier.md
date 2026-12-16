@@ -1,16 +1,19 @@
 # What Lean proves about the RegScript verifier
 
-If I prove a wallet’s spending rule in Lean, when can I rely on the C
-verifier to enforce it? Suppose the wallet locks a coin to a public-key
-hash. Lean can prove, for every 20-byte key hash the wallet might use,
-that a spender must supply a matching key and sign the transaction.
+A wallet can prove a spending rule against the RegScript specification
+and carry that proof over to the C verifier model. For a public-key
+hash lock, Lean proves that every accepted spend must reveal a matching
+key and supply its signature on the transaction digest. The proof works
+for every 20-byte key hash the wallet might use.
 [Signed template walkthrough][wallet]
 
-At revision `e93dc658`, **the model of the C verifier and the RegScript
-specification agree for every program and witness** on whether the spend
-passes, how much work it uses, and how much work remains. Under the
-assumptions below, that agreement carries the wallet’s proof over to the
-C implementation. [Universal theorem at that revision][theorem]
+That step rests on a theorem at revision `e93dc658`. For every program
+and witness, the C model and the specification agree on whether the
+spend passes, how much work it uses, and how much work remains. This
+includes malformed witnesses and spends that exhaust their budgets.
+Applying the theorem to deployed code also requires the compiler,
+workspace, and host assumptions below.
+[Universal theorem at that revision][theorem]
 
 The current instruction set has a separate proof covering the verifier’s
 full result. The current 4HALF decoder proof covers every possible input
@@ -27,9 +30,9 @@ annex that starts with `0x50`. [Witness layout][entry] · [Lean constructor][lea
 
 `ProgramReceipt.verifier_eq` covers every modeled transaction, every
 32-bit input index, and every list of witness items. Omit the program
-item or supply a program that fails to match the output’s commitment,
-and both verifiers reject. They also agree when an authenticated program
-contains a truncated instruction or runs out of work. [Public verifier][theorem] · [Bytecode scan][preflight]
+item or change a byte so it fails to match the output’s commitment and
+both verifiers reject. The proof covers authentication as well as what
+happens after the interpreter starts. [Public verifier][theorem] · [Bytecode scan][preflight]
 
 The equation below compares the C entry point with the specification.
 Both report three values, called the receipt. The work budget starts at

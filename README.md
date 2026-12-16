@@ -1,11 +1,12 @@
 # Register Script for Bitcoin
 
-Register Script is a proposed spending language for Pay-to-Merkle-Root
-(P2MR) outputs. A wallet can choose a hash-based signature scheme by
-committing to a program that verifies it. The same program can check a
-timelock or require another signature. Nodes run these programs with one
-instruction set and charge for their work against a shared transaction
-budget.
+Register Script proposes a way to verify post-quantum signatures in
+Bitcoin spending programs. One Pay-to-Merkle-Root (P2MR) output can
+offer a 584-byte witness with a fresh one-time key and an 8,220-byte
+standard SLH-DSA path for transaction replacement or backup recovery.
+The wallet commits to both verifiers when it funds the output. Nodes
+run either program with the same instruction set and charge its work
+against a shared transaction budget. [Two-branch policy](p2mr-hybrid-signatures.md)
 
 ## Website and playground
 
@@ -33,8 +34,8 @@ describe what wallets and signers can do with those rules.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
-| [4HALF Compression for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Wire format, decoder rules and worked vectors for hash-committed program compression |
-| [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Extends the maximum encoded loop body length while keeping the existing iteration bound. |
+| [4HALF Compression for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
+| [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
 ### Hashes and signature verification
 
@@ -43,10 +44,10 @@ describe what wallets and signers can do with those rules.
 | [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
 | [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for verifying existing RIPEMD-160, SHA-1 and Bitcoin HASH160 commitments |
 | [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 197-byte program that checks a standard signature on the transaction digest |
-| [Certified subtree directory](compact-slh-signatures.md) | Applications | A stateless compact signature that uses a public directory enrolled before funding |
-| [Compact one-time Winternitz](one-time-wots.md) | Applications | A 26-chain, fixed-sum signature template and the signer's key-retirement rules |
+| [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
+| [Compact one-time Winternitz](one-time-wots.md) | Applications | A 584-byte witness with a key the wallet retires before signing |
 | [Succinct stateless signatures](yukon-register-signatures.md) | Applications | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
-| [Grouped Winternitz code trees](fast-wct-signatures.md) | Applications | Two layouts that trade larger signatures for less work when signing from scratch |
+| [Grouped Winternitz code trees](fast-wct-signatures.md) | Applications | Add 494 signature bytes to cut signing work from about 71 million to 3.04 million SHA-256 compressions on the recorded examples |
 | [Layered-ring signatures (RING)](layered-ring-signatures.md) | Applications | A 598-byte program that checks a signature over a path through a ring of hash chains |
 
 ### Wallet spending and recovery

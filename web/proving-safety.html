@@ -18,7 +18,7 @@
       <div>
         <p class="eyebrow">Lean 4 walkthrough · historical revision e93dc658</p>
         <h1>Prove what a spend requires</h1>
-        <p class="lead">How can a wallet tell that its program requires a signature? Start with a coin locked to the hash of a public key. Lean proves that anyone who spends it must reveal a matching key and a signature on this transaction. The same proof works for any 20-byte key hash in the template.</p>
+        <p class="lead">Prove once that a spending template requires a matching key and a signature on the transaction. Then use the same proof for any 20-byte key hash a wallet puts in that template.</p>
         <div class="proof-actions"><a class="button primary" href="#certificate">See what Lean proves</a><a href="posts/proving-the-regscript-verifier.html">Read the verifier proof</a><a href="playground.html?example=signed-key-hash">Run the current signed example</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
       </div>
       <aside class="theorem-card" aria-labelledby="claim">
@@ -33,7 +33,7 @@
 
     <section class="proof-section" id="certificate" aria-labelledby="certificate-title">
       <h2 id="certificate-title">Five questions a wallet can ask of any script</h2>
-      <p><code>Proof.StandardMiniscriptSafety</code> collects five facts that a script author can prove about a template. Once the author proves them, a wallet can apply them to the same program with any allowed key hash.</p>
+      <p>A script author can prove these five facts about a template and give wallet authors the result as a <code>Proof.StandardMiniscriptSafety</code> certificate.</p>
       <dl class="guarantees">
         <div><dt>What does the spender supply?<code>implements</code></dt><dd>With enough work budget, the program accepts exactly a matching public key followed by a valid signature from that key.</dd></div>
         <div><dt>Is a transaction signature essential?<code>signed · Miniscript s</code></dt><dd>If the verifier refuses every signature on a digest of this transaction, the program rejects every witness, even when unrelated signature checks succeed.</dd></div>

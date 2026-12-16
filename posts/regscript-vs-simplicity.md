@@ -1,8 +1,9 @@
 # RegScript and Simplicity
 
-Consider a coin that anyone can spend by revealing a seven-byte secret.
-The output commits to the secret’s SHA-256 digest. How does each language
-check that the spender supplied exactly seven bytes?
+For a seven-byte hashlock, RegScript rejects six bytes when it tries to
+read the secret and eight bytes when it finds one left over at exit.
+In Simplicity, neither value has the type declared for the witness. The
+two languages enforce the same length in different places.
 
 In RegScript, `READ r0 7` takes seven bytes from the witness stream.
 `HASH r1 32 r0` hashes them and `VERIFY_EQUAL` compares the digest with
@@ -13,11 +14,10 @@ bytes unread at the end makes the spend fail.
 [`VERIFY_EQUAL`](../register-script.md#op-verify-equal) ·
 [Run the hashlock](../web/playground.html?example=hashlock)
 
-In Simplicity, the author gives the witness a type that holds exactly
-seven bytes. The width is fixed before the program hashes the value and
-checks the digest. In Great Script Restoration (GSR), the secret arrives
-as a stack item. The script checks its size, hashes it with `OP_SHA256`,
-and compares the digest.
+Simplicity checks the digest of a value whose type only holds seven
+bytes. In Great Script Restoration (GSR), the secret arrives as a stack
+item. The script checks its size, hashes it with `OP_SHA256`, and compares
+the digest.
 [RegScript assembly reference](../web/editor/reference.md) ·
 [Simplicity types and witnesses](https://docs.simplicity-lang.org/)
 

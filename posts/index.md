@@ -13,8 +13,8 @@
 ## Language design
 
 - [RegScript and Simplicity](regscript-vs-simplicity.md).
-  Write the same seven-byte hashlock in both languages and see where
-  each checks its input.
+  A seven-byte hashlock shows what RegScript checks at runtime and
+  what Simplicity fixes in the witness type.
 
 - [RegScript vs. Great Script Restoration](regscript-vs-gsr.md).
   See why the two prototypes need different amounts of code to verify a
@@ -23,8 +23,8 @@
 ## Post-quantum migration
 
 - [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
-  Confirm a batch of legacy spends into a single RegScript output, then
-  create the individual post-quantum outputs as block space allows.
+  See how a batch of 800 spends can use 39% less weight upfront by
+  confirming one output and distributing the payouts later.
 
 ## Guides
 

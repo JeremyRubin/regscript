@@ -64,12 +64,18 @@ verification receipt.
 
 ## How fast are the executable paths?
 
-Each row times the same transaction, spent output, witness, and starting
-budget in three verifiers. The median time includes checking the output’s
-commitment, building the message for any signature check, and running
-the program. The early-success example ends when the scan finds a
-`SUCCESS` marker. Base and integrated Nano run as native Lean executables.
-The C verifier uses OpenSSL, libsecp256k1, and its `CHAIN` accelerator.
+The biggest timing gap comes from one Schnorr signature. Integrated
+Nano took 2.18 seconds on the signed key-hash spend. Base took 2.42 ms
+and C took 21.48 µs. Nano computes the point formulas in machine words.
+C calls an optimized curve library. On the FIPS 205 spend, where most
+of the work is SHA-256, integrated Nano took about four times as long
+as Base.
+
+Each row uses the same transaction, spent output, witness, and starting
+budget in all three verifiers. The median includes commitment checking,
+signature digest construction, and program execution. Base and integrated
+Nano run as native Lean executables. The C verifier uses OpenSSL,
+libsecp256k1, and its `CHAIN` accelerator.
 
 | Spend | Integrated Nano | Base | Regular C | Nano / Base | Base / C | Nano / C |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -77,11 +83,6 @@ The C verifier uses OpenSSL, libsecp256k1, and its `CHAIN` accelerator.
 | Signed key hash | 2,175.24 ms | 2.423 ms | 21.48 µs | 898× | 113× | 101,259× |
 | SHRINCS stateful | 7.678 ms | 1.874 ms | 19.29 µs | 4.10× | 97.2× | 398× |
 | SLH-DSA FIPS 205 | 59.660 ms | 15.162 ms | 119.89 µs | 3.93× | 126× | 498× |
-
-The signed key-hash spend is where the timings diverge most. Nano computes
-the Schnorr point formulas by splitting large numbers into machine words.
-C calls an optimized curve library. For SHRINCS and FIPS 205, most of the
-verification time goes to repeated SHA-256 rounds.
 
 The Nano column uses `--nano`. Lean runs the verifier and calls faster
 word-based evaluators for several bit circuits. The `--nano-raw` mode

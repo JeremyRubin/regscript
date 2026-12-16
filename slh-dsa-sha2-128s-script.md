@@ -13,10 +13,11 @@
 ## Abstract
 
 A 197-byte RegScript program verifies a standard 7,856-byte Pure
-SLH-DSA-SHA2-128s signature on the spending input’s TapSighash. The
-wallet puts its 32-byte public key in the program before funding the
-P2MR output. At depth one, the full 8,220-byte witness covers the work
-of checking any valid signature without an annex.
+SLH-DSA-SHA2-128s signature on the spending input’s TapSighash. Before
+funding the P2MR output, the wallet puts a 32-byte commitment to its
+public key and signing context in the program. At depth one, the full
+8,220-byte witness covers the work of checking any valid signature
+without an annex.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
 ## Copyright
@@ -28,8 +29,8 @@ This document is licensed under BSD-3-Clause.
 The signer only needs the standard FIPS 205 Pure interface. It signs
 the transaction digest in a Bitcoin-specific context, and the wallet
 can copy the signature into the witness in its original byte order.
-All wallets can use the same verifier template by replacing the
-public-key literal.
+All wallets can use the same verifier template by replacing that one
+32-byte commitment.
 
 ## Specification
 
