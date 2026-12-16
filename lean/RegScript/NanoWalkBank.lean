@@ -46,7 +46,7 @@ def wordPins (r : Layout Width m) (i : Fin 64) : Fin m :=
 
 /-- Ages are selected on the live machine. A register must contain
 exactly eight bytes, including when its numeric value would fit in less. -/
-private def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m)
+def readAge (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m)
     (start limit : Nat) (read : Nat → Plan m) : Plan m :=
   .word (bytes start) 255 fun mode =>
     if mode<64 then read mode
@@ -107,6 +107,10 @@ def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.s
     (move (if oldest then last else head) dst fee).seq (.action (update.seq (setWord (state.inside b.count) (count-1))))
   else fail
 
+def read (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (reg : Layout Width m) (count age : Nat) (fee : Nat → Body m) : Plan m :=
+  if good : age<count ∧ age<cs then move (state.inside (b.slots ⟨age,good.2⟩)) reg fee else fail
+
 /-- All six named operations share the same installed bank and live count. -/
 def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
     (b : BankRegion (StoreFrame.size bs cs) cs) (reg : Layout Width m) (op pc width count : Nat) (short : Bool) : Plan m :=
@@ -114,8 +118,7 @@ def operation (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.Byt
   | 0 =>
     let start := if short then pc+2 else pc+3
     if start≥pc+width then fail else
-    readAge state bytes start (pc+width) fun age =>
-      if good : age<count ∧ age<cs then move (state.inside (b.slots ⟨age,good.2⟩)) reg fee else fail
+    readAge state bytes start (pc+width) fun age => read state b reg count age fee
   | 1 => push state b reg count true fee
   | 2 => push state b reg count false fee
   | 3 => pop state b reg count false fee
