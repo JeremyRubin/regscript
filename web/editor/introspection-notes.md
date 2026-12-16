@@ -21,8 +21,8 @@ program was given and enforces the outputs it constructed.
 ```text
 expected = TaggedHash("TapSighash", 00 || SigMsg(DEFAULT, 1)
                        || current_leaf_hash || 00 || ffffffff)
-SIGHASH r14 DEFAULT
-VERIFY_EQUAL r14 r13      # r13 contains expected
+SIGHASH r14 DEFAULT;
+VERIFY_EQUAL r14 r13;      # r13 contains expected
 ```
 
 Each fixture builds the output vector before computing `sha_outputs`.
@@ -93,9 +93,9 @@ the amount, scriptPubKey and leaf. This example uses BIP 118's exact
 [BIP 118 signature message and revisions](https://bitcoin.org/bip/118/#signature-message)
 
 ```text
-TIMELOCK REL_BLOCKS b6
-SIGHASH r0 ALL|ANYPREVOUTANYSCRIPT
-VERIFY_EQUAL r0 0x157ed9357fc2ee6885837b6789565ae801a73ba8c73d3e7ca92b5e576c1d3c7a
+TIMELOCK REL_BLOCKS b6;
+SIGHASH r0 ALL|ANYPREVOUTANYSCRIPT;
+VERIFY_EQUAL r0 0x157ed9357fc2ee6885837b6789565ae801a73ba8c73d3e7ca92b5e576c1d3c7a;
 ```
 
 The same template could satisfy that check at any input position with
@@ -115,9 +115,9 @@ input and output counts are both one, and the current input index is zero.
 [BIP 119 template hash](https://bitcoin.org/bip/119/#detailed-specification)
 
 ```text
-TIMELOCK REL_BLOCKS b6
-SIGHASH r0 CTV
-VERIFY_EQUAL r0 0x3caba7c0d29b99f2d4a5e2288b41fe3beb8dbf928c7086de6a0cb154a84d8ca6
+TIMELOCK REL_BLOCKS b6;
+SIGHASH r0 CTV;
+VERIFY_EQUAL r0 0x3caba7c0d29b99f2d4a5e2288b41fe3beb8dbf928c7086de6a0cb154a84d8ca6;
 ```
 
 ```text
@@ -152,14 +152,14 @@ a positive payout and hashes the serialized payout chosen by the hot key.
 [Current trigger source](../wasm/introspection_samples.py)
 
 ```text
-READ r10 32
-BYTEREV r8 r6
-LT r11 r7 r8
-VERIFY r11
-SUB r8 r8 r7
-BYTEREV r8 r8
-CONST r9 0x225120
-HASH r8 32 r8 r9 r10
+READ r10 32;
+BYTEREV r8 r6;
+LT r11 r7 r8;
+VERIFY r11;
+SUB r8 r8 r7;
+BYTEREV r8 r8;
+CONST r9 0x225120;
+HASH r8 32 r8 r9 r10;
 ```
 
 The trigger uses that output hash to calculate the CTV or APOAS digest
@@ -194,8 +194,8 @@ for each of these proposed instructions:
 
 ```text
 # r7 holds the replacement TapLeaf hash.
-GETP2MRPATH r8 b0 b1     # Sibling zero, require path depth one.
-TAPBRANCH r7 r7 r8       # Tagged hash of the lexicographically sorted children.
+GETP2MRPATH r8 b0 b1;     # Sibling zero, require path depth one.
+TAPBRANCH r7 r7 r8;       # Tagged hash of the lexicographically sorted children.
 ```
 
 `GETP2MRPATH` reads the authenticated control block, so the 246 other
@@ -223,7 +223,7 @@ replaces the executing leaf and preserves every sibling branch.
 
 ```text
 # r7 holds the replacement TapLeaf hash.
-REPLACERELATIVEATDEPTH r7 b0 r7
+REPLACERELATIVEATDEPTH r7 b0 r7;
 ```
 
 At four bytes, this replaces the 35-byte sibling literal and the
@@ -267,18 +267,18 @@ single input, single output, sequence and annex rules. The input-count
 check makes the current input index zero. Both leaves use these guards:
 
 ```text
-TXGET r0 VERSION
-VERIFY_EQUAL r0 0x02000000
-TXGET r0 LOCKTIME
-VERIFY_EQUAL r0 z4
-TXGET r0 INPUT_COUNT
-VERIFY_EQUAL r0 0x01000000
-TXGET r0 OUTPUT_COUNT
-VERIFY_EQUAL r0 0x01000000
-TXGET r0 INPUT_SEQUENCE b0
-VERIFY_EQUAL r0 0xfdffffff
-TXGET r0 HAS_ANNEX
-VERIFY_EQUAL r0 b0
+TXGET r0 VERSION;
+VERIFY_EQUAL r0 0x02000000;
+TXGET r0 LOCKTIME;
+VERIFY_EQUAL r0 z4;
+TXGET r0 INPUT_COUNT;
+VERIFY_EQUAL r0 0x01000000;
+TXGET r0 OUTPUT_COUNT;
+VERIFY_EQUAL r0 0x01000000;
+TXGET r0 INPUT_SEQUENCE b0;
+VERIFY_EQUAL r0 0xfdffffff;
+TXGET r0 HAS_ANNEX;
+VERIFY_EQUAL r0 b0;
 ```
 
 After those 51 bytes, the four-byte `INPUT_AMOUNT` read supplies the
