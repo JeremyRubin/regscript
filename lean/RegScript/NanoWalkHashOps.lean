@@ -16,7 +16,7 @@ def node := rows.inside (Product.left Width (Width+Width))
 private def other := rows.inside (Product.right Width (Width+Width))
 private def indexRow := other.inside (Product.left Width Width)
 private def temp := other.inside (Product.right Width Width)
-private def buffer := Product.right (Width+(Width+Width)) WalkSegments.Buffer
+def buffer := Product.right (Width+(Width+Width)) WalkSegments.Buffer
 
 private def lift (src : Layout n m) : Source n → Source m
   | .literal b => .literal b
@@ -25,7 +25,7 @@ private def lift (src : Layout n m) : Source n → Source m
 private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) (i : Fin 8) := p.source.pin (p.code pc i)
 
 def rowByte (r : Layout Width Data) (i : Nat) (j : Fin 8) := WalkFields.payload r i j.val
-private def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i j)
+def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i j)
 
 private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right a b) :=
   fun i => by simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt]
@@ -81,6 +81,16 @@ private def lowByte (r : Layout Width m) (size : Nat) (next : Nat → Plan m) : 
   if size=0 then next 0 else allZero r (size-1) (.word (fun j : Fin 8 =>
     r.pin ⟨11+8*((size-1)%520)+j.val,by have := j.isLt; change _<4171; omega⟩) 255 next)
 
+def chainMessage (pre addressWidth step i : Nat) (j : Fin 8) : Source Data :=
+  if i<pre then prefixByte i j else if i<pre+addressWidth then
+    .literal (step.testBit (8*(pre+addressWidth-1-i)+j.val)) else rowByte node (i-pre-addressWidth) j
+
+def chainSteps (w : Layout width m) (pre addressWidth size : Nat) (next : Plan m) : Nat → Nat → Plan m
+  | 0, _ => next
+  | rounds+1, step =>
+    (hash w size (pre+addressWidth+size) (chainMessage pre addressWidth step)).seq
+      (chainSteps w pre addressWidth size next rounds (step+1))
+
 private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (charge : Charge m)
     (dst pc len : Nat) : Plan m :=
   let a := (data w).inside node
@@ -96,12 +106,8 @@ private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short 
               if parts>62 then WalkValue.fail else
                 let rounds := stop-first
                 let blockLen := used+width+size
-                let one := fun step tail =>
-                  let msg := fun i j => if i<used then prefixByte i j else if i<used+width then
-                    .literal ((first+step).testBit (8*(used+width-1-i)+j.val)) else rowByte node (i-used-width) j
-                  (hash w size blockLen msg).seq tail
                 (charge (Compute.chain used parts width size rounds) rounds (rounds*Compute.blocks blockLen)).seq
-                  ((List.range rounds).foldr one (writeNode p w short dst))))
+                  (chainSteps w used width size (writeNode p w short dst) rounds first)))
 
 private def indexBit (size bit : Nat) : Source Data :=
   if bit<8*size then WalkFields.payload indexRow (size-1-bit/8) (bit%8) else .literal false
