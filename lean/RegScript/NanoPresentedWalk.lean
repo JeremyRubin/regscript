@@ -122,6 +122,20 @@ theorem controlField_rowWork (s : PresentedFrame.Shape) (bs cs extra x a : Nat) 
     outside _ _ _ (outside _ _ _ (siblings (more s bs cs extra) _ _ (adjacent _ _)))
   exact fun i => rest ((Layout.slice x xa).pin i)
 
+theorem scanned_arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (arithmetic s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))
+
+theorem extension_arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (extension s bs cs extra) (arithmetic s bs cs extra) :=
+  before_symm _ _ (siblings (engine s bs cs extra) _ _ (adjacent _ _))
+
+theorem controlField_arithmetic (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
+    before (controlField s bs cs extra x a xa) (arithmetic s bs cs extra) := by
+  have rest : before (ctrl s bs cs extra) (arithmetic s bs cs extra) :=
+    outside _ _ _ (outside _ _ _ (siblings (more s bs cs extra) _ _ (adjacent _ _)))
+  exact fun i => rest ((Layout.slice x xa).pin i)
+
 theorem scanned_controlField (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
     before (scanned s bs cs extra) (controlField s bs cs extra x a xa) :=
   outside _ _ _ (outside _ _ _ (adjacent _ _))
