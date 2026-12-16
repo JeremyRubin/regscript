@@ -9,10 +9,10 @@ abbrev Data := (Width+(Width+Width))+WalkSegments.Buffer
 abbrev width := Data+WalkSha.width
 abbrev Charge (m : Nat) := Nat → Nat → Nat → Plan m
 
-private def data (w : Layout width m) := w.inside (Product.left Data WalkSha.width)
-private def sha (w : Layout width m) := w.inside (Product.right Data WalkSha.width)
+def data (w : Layout width m) := w.inside (Product.left Data WalkSha.width)
+def sha (w : Layout width m) := w.inside (Product.right Data WalkSha.width)
 private def rows := Product.left (Width+(Width+Width)) WalkSegments.Buffer
-private def node := rows.inside (Product.left Width (Width+Width))
+def node := rows.inside (Product.left Width (Width+Width))
 private def other := rows.inside (Product.right Width (Width+Width))
 private def indexRow := other.inside (Product.left Width Width)
 private def temp := other.inside (Product.right Width Width)
@@ -30,16 +30,16 @@ private def prefixByte (i : Nat) (j : Fin 8) := lift buffer (WalkSegments.byte i
 private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right a b) :=
   fun i => by simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt i.isLt]
 
-private theorem dataBeforeSha (w : Layout width m) : before (data w) (sha w) :=
+theorem dataBeforeSha (w : Layout width m) : before (data w) (sha w) :=
   embedding_before w _ _ (adjacent _ _)
 
-private def digestRow (w : Layout width m) (size : Nat) : Checked m where
+def digestRow (w : Layout width m) (size : Nat) : Checked m where
   body _ := (sha w).load ((data w).inside node) (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width)
   evaluate f := some (((data w).inside node).put f (fun i =>
     (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩) i).read ((sha w).get f)))
   correct f := Layout.load_all _ _ (fun i => by simp [Layout.inside,before_symm _ _ (dataBeforeSha w) i]) _ _
 
-private def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
+def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
   (Plan.checked (WalkSha.compiledDigest (data w) input len (sha w) (dataBeforeSha w))).seq (.checked (digestRow w size))
 
 private def writeNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) :=
