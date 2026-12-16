@@ -75,6 +75,11 @@ theorem encodePin_eq (e : Row) (i : Fin Width) (a : BVExpr.Assignment) :
       · simp only [dif_neg j,if_neg j,GateTransfer.bit_eq]
         exact congrArg (fun b : UInt8 => b.toNat.testBit (pin i).val) (ValueBytes.get_eq e (lane i) a)
 
+theorem serialized_value (v : Bytes) (fit : v.length≤520) :
+    serialized (some v)=BankProgram.encodeValue 520 v := by
+  funext i
+  by_cases z : i.val=0 <;> simp [serialized,z,BankProgram.encodeValue,fit]
+
 theorem serialized_eq (xs : Option Bytes) (bound : ∀ v,xs=some v → v.length≤520) :
     observe (CandidateProbe.bits (serialized xs))=xs := by
   have low := CandidateProbe.bits_at (serialized xs) (⟨0,by decide⟩ : Fin Width)
@@ -82,10 +87,7 @@ theorem serialized_eq (xs : Option Bytes) (bound : ∀ v,xs=some v → v.length�
   | none => simp only [observe,low];rfl
   | some v =>
     have fit := bound v rfl
-    have row : serialized (some v)=BankProgram.encodeValue 520 v := by
-      funext i
-      by_cases z : i.val=0 <;> simp [serialized,z,BankProgram.encodeValue,fit]
-    rw [observe,low,show serialized (some v) ⟨0,by decide⟩=true from rfl,if_pos rfl,row]
+    rw [observe,low,show serialized (some v) ⟨0,by decide⟩=true from rfl,if_pos rfl,serialized_value v fit]
     exact congrArg some (read_bank v fit)
 
 end RegScript.NanoBase.RowEncoding

@@ -30,6 +30,14 @@ def transfer (src dst : Layout Width m) (off : before src dst) (op : Op) (n : Na
   GateTransfer.projected src dst unary (encodePin e) off
     (fun f => serialized (evaluated op n f)) (by intro f i;rw [evaluated_eq,encodePin_eq])
 
+/-- The circuit also specifies every destination pin, including the
+presence bit for an invalid format and bits beyond the encoded value. -/
+theorem transferState (src dst : Layout Width m) (off : before src dst) (op : Op)
+    (n : Nat) (f : Frame m) (size : (valueOf src f).length=n) :
+    (transfer src dst off op n).evaluate f=some (dst.put f (serialized (result op (valueOf src f)))) := by
+  change some (dst.put f (serialized (if (valueOf src f).length=n then packed op (valueOf src f) else _)))=_
+  rw [if_pos size,packed_eq]
+
 theorem transfer_eq (src dst : Layout Width m) (off : before src dst) (op : Op) (n : Nat) (f : Frame m)
     (size : (valueOf src f).length=n) :
     (run ((transfer src dst off op n).body ()) f).bind (fun g => RowEncoding.observe (CandidateProbe.bits (dst.get g))) =
@@ -41,13 +49,13 @@ theorem transfer_eq (src dst : Layout Width m) (off : before src dst) (op : Op) 
   rw [if_pos size,packed_eq,serialized_eq]
   exact fun v h => Nat.le_trans (resultBound op _ v h) (by decide)
 
-private def tariff (op : Op) (input output : Nat) :=
+def tariff (op : Op) (input output : Nat) :=
   match op with
   | .compact => VM.units output
   | .pack _ => VM.units (max 8 output)
   | .unpack _ => VM.units (max 8 input)
 
-private def kernel (st : Layout (StoreFrame.size bs cs) m) (src out : Layout Width m) (off : before src out)
+def kernel (st : Layout (StoreFrame.size bs cs) m) (src out : Layout Width m) (off : before src out)
     (short : 8≤bs) (fee : Nat → Body m) (dst : Nat) (op : Op) (n : Nat) : Plan m :=
   (.checked (transfer src out off op n) : Plan m).seq
     (.branch (out.pin ⟨0,by decide⟩) (.word (rowSize out.pin) 9 fun size =>
