@@ -1,4 +1,4 @@
-import RegScript.NanoMountedEffects
+import RegScript.NanoMountedMeter
 
 namespace RegScript.NanoBase.MountedTrace
 open PresentedExecution MountedScan MountedSeed OperandFrame ReleaseControl TapeWalk
@@ -25,7 +25,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
       let ops := PresentedWalk.arms s 64 RawSpend.cells (workspace extra) (by decide) (handlers s RawSpend.cells extra arms)
       ∀ defs, d.routines.mapM (ReleaseControl.routine d)=some defs →
         ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some false →
-        Steps i ops false plan.main.start (TapeWalk.invoke (ports s extra) ops) (TapeInvocation.relative plan.main.start e) (ReleaseControl.invoke e defs)) :
+        Operations i ops false plan.main.start (TapeWalk.invoke (ports s extra) ops) (TapeInvocation.relative plan.main.start e) (ReleaseControl.invoke e defs)) :
     let i : Input s extra := ⟨a,plan.materialize (live.map UInt8.toFin),stream,streamSize,context,none⟩
     Option.Rel (holds i [] []) (run (PresentedExecution.execute s RawSpend.cells extra arms) f)
       (ReleaseInterpreter.run host live stream available) := by
@@ -39,6 +39,8 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
   · exact exhausted i
   · dsimp only
     intro defs found ordinary
-    exact assemble i _ false plan.main.start _ _ _ ordinary (steps defs found ordinary)
+    have safe : BorrowedSafe i := by intro cell h;contradiction
+    exact assemble i _ false plan.main.start _ _ _ ordinary
+      (chargedSteps i safe arms false plan.main.start _ host _ (steps defs found ordinary))
 
 end RegScript.NanoBase.MountedTrace

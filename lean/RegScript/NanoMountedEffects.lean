@@ -5,15 +5,9 @@ open ReleaseControl CandidateProbe ProgramTokens TapeWalk TapeRefinement Control
 
 abbrev reader (i : Input s extra) := ProgramTokens.source i.directory false (registers s i.admission).bytes.toList
 
-/-- The four instruction transitions used by the recursive walker.
-Each contract applies at the raw opcode, cursor and live loop ordinal. -/
-structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
+/-- The machine operations of an already scanned and charged instruction. -/
+structure Operations (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
     (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop where
-  dispatch : ∀ refs os f st, holds i refs os f st → ∀ pc len, Positioned (ports s extra) origin pc len os f →
-    Option.Rel (fun g t => holds i refs os g t ∧ Positioned (ports s extra) origin pc len os g)
-      (eval a.dispatch f) ((e.debit 1 st).map e.dispatch)
-  debit : ∀ refs os f st, holds i refs os f st → ∀ pc len last w, reader i pc len refs.length=.loop last w →
-    Option.Rel (holds i refs os) (eval (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) st)
   atom : ∀ refs os f st, holds i refs os f st → ∀ pc len w op ifs,
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.atom w op →
     Option.Rel (holds i refs os) (eval (TapeWalk.atom (ports s extra) a defs call pc w refs ifs) f)
@@ -22,6 +16,14 @@ structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.branch c h y z →
     Option.Rel (fun g (v : Bool × ReleaseMachine.State) => holds i refs os g v.2 ∧ g (ports s extra).condition=v.1)
       (run (a.loadCondition (pc+2)) f) (do let (value,t) ← e.source os c st;return (← ValueTest.choose value,t))
+
+structure Steps (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
+    (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop extends Operations i a defs origin call e invoke where
+  dispatch : ∀ refs os f st, holds i refs os f st → ∀ pc len, Positioned (ports s extra) origin pc len os f →
+    Option.Rel (fun g t => holds i refs os g t ∧ Positioned (ports s extra) origin pc len os g)
+      (eval a.dispatch f) ((e.debit 1 st).map e.dispatch)
+  debit : ∀ refs os f st, holds i refs os f st → ∀ pc len last w, reader i pc len refs.length=.loop last w →
+    Option.Rel (holds i refs os) (eval (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) st)
 
 /-- Program bytes, the scanner record, REPEAT counts and storage for live
 loop ordinals all come from the same physical frame as the operands. -/
