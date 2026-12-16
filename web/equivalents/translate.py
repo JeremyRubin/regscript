@@ -31,6 +31,7 @@ from slh import fors_depth, fors_public_key, hypertree, is_hypertree
 from transaction import sighash, timelock
 from winternitz import ChainBatch
 from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
+from yukon import graph_root, is_graph_walk
 
 
 def sections(assembly):
@@ -216,6 +217,19 @@ class Verifier:
                               f"jet::sha_256_ctx_8_add_{v.width}({ctx.name}, {v.name})")
         return finish_hash(self.b, ctx, width)
 
+    def graph_walk(self, count, code):
+        body = Body(self.b.library, "recover_graph_node", [("seed", 16), ("position", 8), ("node", 4), ("child", 16)])
+        seed, position, frame, child = body.params
+        step = Verifier(body, self.routines)
+        step.reg.update(r0=seed, r4=position, r7=child)
+        step.alt.append(frame)
+        step.execute(code)
+        assert [v.width for v in body.inputs] == [16] * 5 and not step.alt
+        self.b.library.functions[body.name] = body.finish(step.get("r7"))
+        nodes = [self.alt.pop() for _ in range(count)]
+        proof = self.read(ProofArray(count, (1, 4), 16), "graph_openings")
+        return graph_root(self.b, self.get("r0"), self.get("r4"), nodes, proof, self.get("r7"))
+
     def branch(self, cond, yes, no):
         if cond.data is not None:
             self.execute(yes if cond.data == b"\x01" else no)
@@ -240,6 +254,10 @@ class Verifier:
             if op == "REPEAT":
                 count = int(dst) + 1
                 if self.chain_batch(count, yes) or self.base_five_pairs(count, yes):
+                    continue
+                if count == 12 and is_graph_walk(yes, code[instruction + 1:]):
+                    self.reg["r7"] = self.graph_walk(count, yes)
+                    self.pc += count * instruction_count(yes)
                     continue
                 if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
                     assert g("r1") == uint(16381, 8)
