@@ -9,6 +9,24 @@ def signaturePorts {s : Shape} {ann : Option Nat} (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m) : SignatureFrame.Ports s ann m :=
   ⟨raw,leaf,a,fun i j => (site w).pin ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩⟩
 
+theorem current_site {s : Shape} {ann : Option Nat} (raw : Layout (total s*8) m)
+    (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m) (f : Frame m) :
+    (SignatureFrame.part (signaturePorts (s:=s) (ann:=ann) raw leaf a w) .site).map (octet f)=
+      Host.le 4 (bits ((site w).get f)).toNat := by
+  apply List.ext_getElem
+  · simp [SignatureFrame.part,Host.le]
+  · intro i hi _
+    have bound : i<4 := by simpa [SignatureFrame.part] using hi
+    simp only [SignatureFrame.part,signaturePorts,List.getElem_map,List.getElem_ofFn,Host.le,List.getElem_range]
+    apply UInt8.toBitVec_inj.mp
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    rw [octet_at _ _ ⟨j,hj⟩]
+    change _=(BitVec.ofNat 8 ((bits ((site w).get f)).toNat >>> (8*i))).getLsbD j
+    rw [BitVec.getLsbD_ofNat,Nat.testBit_shiftRight]
+    simp only [hj,decide_true,Bool.true_and]
+    exact (bits_at ((site w).get f) ⟨8*i+j,by omega⟩).symm
+
 private theorem values {s : Shape} {ann : Option Nat} (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m) (f : Frame m) (k : Part s) :
     SignatureStream.value f (fields s ann raw leaf a w k)=(SignatureFrame.part (signaturePorts raw leaf a w) k).map (octet f) := by
@@ -30,6 +48,27 @@ private theorem fields_free {s : Shape} {ann : Option Nat} (raw : Layout (total 
   | leaf => exact freeLane _ _ (fun i j => off _ (leafSafe i j))
   | annex => exact freeLane _ _ (fun i j => off _ (annSafe i j))
   | site => exact freeLane _ _ (fun _ _ => distinct _)
+
+/-- A cold lookup only changes the compressor, intermediate digest
+rows and its selected cache slot. The next opcode retains its original
+transaction and all other machine state. -/
+theorem freshDigest_preserves (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
+    (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
+    (i : Fin s.inputs.length) (flag : UInt8) (cell : Fin 7) (f g : Frame m)
+    (original : before raw w) (leafSafe : ∀ i j,w.localPin (leaf i j)=none)
+    (annSafe : ∀ i j,w.localPin (a i j)=none)
+    (ran : eval (freshDigest s ann raw leaf a w i flag cell) f=some g) :
+    ∀ j,(slot w cell).localPin j=none → (sha w).localPin j=none → (∀ i,(temp w i).localPin j=none) → g j=f j := by
+  unfold freshDigest at ran
+  cases h : make s i ann flag with
+  | none => rw [h] at ran; contradiction
+  | some v =>
+    rw [h] at ran
+    have memory := fields_free raw leaf a w (sha w) (off_sha w) (site_work w) original leafSafe annSafe
+    have temps (i : Fin 7) := fields_free raw leaf a w (temp w i) (off_temp w i) (site_temp w i) original leafSafe annSafe
+    obtain ⟨r,completed,_,keep⟩ := SignatureStream.plan_eq (sha w) (temp w) _ memory temps (work_temp w) (temp_pair w) v
+      (SignatureStream.make_fits _ _ _ _ _ h) (slot w cell) (work_slot w cell) f
+    rw [completed] at ran; cases ran; exact keep
 
 /-- This is the cache-miss arm called by the ordinary opcode. All
 transaction fields, previous intermediate hashes and the current site

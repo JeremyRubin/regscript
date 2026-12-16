@@ -3,7 +3,7 @@ import RegScript.NanoTimelockInput
 import RegScript.NanoWalkPayload
 import RegScript.NanoWalkFields
 import RegScript.CSourceSighash
-import RegScript.NanoSiteCache
+import RegScript.NanoCacheFill
 
 namespace RegScript.NanoBase.WalkTransaction
 open OperandFrame CandidateProbe ControlBranch TransactionFields SignatureTemplate
@@ -19,7 +19,7 @@ def site (w : Layout width m) := slice w 0 32 (by decide)
 def mask (w : Layout width m) := slice w 32 8 (by decide)
 def slot (w : Layout width m) (i : Fin 7) := slice w (40+256*i.val) 256 (by have := i.isLt; unfold stateWidth; omega)
 def temp (w : Layout width m) (i : Fin 7) := slice w (40+7*256+256*i.val) 256 (by have := i.isLt; unfold stateWidth; omega)
-private def selected (w : Layout width m) := slice w (40+14*256) 32 (by decide)
+def nextSite (w : Layout width m) := slice w (40+14*256) 32 (by decide)
 private def value (w : Layout width m) := slice w (40+14*256+32) Width (by decide)
 
 private theorem slices_before (w : Layout width m) (x y a b : Nat) (xa : x+a≤stateWidth) (yb : y+b≤stateWidth)
@@ -44,6 +44,24 @@ theorem off_sha (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (sha 
   simp [sha,Layout.inside,h]
 theorem off_temp (w : Layout width m) (i : Fin 7) (j : Fin m) (h : w.localPin j=none) : (temp w i).localPin j=none := by
   simp [temp,slice,state,Layout.inside,h]
+
+/-- The cache miss writes a slot, seven temporary digests and one
+compressor. Other resident slots, site and mask are outside this set. -/
+def retained (w : Layout width m) (cell : Fin 7) (p : Layout k m) :=
+  before p (slot w cell) ∧ before p (sha w) ∧ ∀ i,before p (temp w i)
+
+theorem site_retained (w : Layout width m) (cell : Fin 7) : retained w cell (site w) :=
+  ⟨slices_before _ _ _ _ _ _ _ (by omega),site_work w,site_temp w⟩
+
+theorem mask_retained (w : Layout width m) (cell : Fin 7) : retained w cell (mask w) :=
+  ⟨slices_before _ _ _ _ _ _ _ (by omega),before_symm _ _ (sha_slice w _ _ _),fun _ => slices_before _ _ _ _ _ _ _ (by omega)⟩
+
+theorem slot_retained (w : Layout width m) (cell other : Fin 7) (off : cell≠other) : retained w cell (slot w other) :=
+  ⟨slices_before _ _ _ _ _ _ _ (by have diff : cell.val≠other.val := fun e => off (Fin.ext e); omega),
+   before_symm _ _ (work_slot w other),fun i => slices_before _ _ _ _ _ _ _ (by have := other.isLt; omega)⟩
+
+theorem site_mask (w : Layout width m) : before (site w) (mask w) := slices_before _ _ _ _ _ _ _ (by omega)
+theorem slot_mask (w : Layout width m) (i : Fin 7) : before (slot w i) (mask w) := slices_before _ _ _ _ _ _ _ (by omega)
 
 /-- Release starts at the unsigned no-site sentinel with all seven
 cache flags clear. Slot contents also match the release initialization. -/
@@ -85,6 +103,13 @@ def freshDigest (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
   | none => WalkValue.fail
   | some v => SignatureStream.plan (sha w) (temp w) (fields s ann raw leaf annex w) v (slot w cell)
 
+/-- Fetch from the live cache, computing from the transaction pins
+only on a miss. The caller writes the selected slot after this plan. -/
+def fetch (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m) (leaf : Fin 32 → BytePins m)
+    (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m) (flag : UInt8) (cell : Fin 7) :=
+  SiteCache.fill (mask w) cell
+    (WalkValue.route raw (fun j => freshDigest s ann raw leaf a w j flag cell) (chosen s))
+
 private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
     (leaf : Fin 32 → BytePins m) (annex : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
     (short : 8≤bs) (pc len dst : Nat) : Plan m :=
@@ -93,32 +118,34 @@ private def signature (p : WalkPayload.Ports n m bs cs) (s : Shape) (ann : Optio
     let index := (VM.CCrypto.sighashSlot flag).toNat
     if valid : index<7 then
       let cell : Fin 7 := ⟨index,valid⟩
-      let installed := (mask w).pin ⟨index,by omega⟩
-      let write := emit p w short cell dst
-      let cold := WalkValue.route raw (fun j => (freshDigest s ann raw leaf annex w j flag cell).seq
-        ((Plan.action (.literal installed true)).seq write)) (chosen s)
-      .branch installed write cold
+      (fetch s ann raw leaf annex w flag cell).seq (emit p w short cell dst)
     else WalkValue.fail)
 
-def change (w : Layout width m) : Body m := SiteCache.select (site w) (selected w) (mask w)
+def change (w : Layout width m) : Body m := SiteCache.select (site w) (nextSite w) (mask w)
 
 /-- The installed slot mask survives exactly when the new site equals
 the old site. The selected value always becomes the current site. -/
 theorem change_eq (w : Layout width m) (f : Frame m) :
     run (change w) f=some ((site w).put
-      (if ∀ i,(site w).get f i=(selected w).get f i then f else (mask w).put f (fun _ => false)) ((selected w).get f)) :=
+      (if ∀ i,(site w).get f i=(nextSite w).get f i then f else (mask w).put f (fun _ => false)) ((nextSite w).get f)) :=
   SiteCache.select_eq _ _ _ f (slices_before _ _ _ _ _ _ _ (by omega)) (slices_before _ _ _ _ _ _ _ (by omega))
+
+theorem change_source (w : Layout width m) (f : Frame m) :
+    (run (change w) f).map (SiteCache.view (site w) (mask w) (slot w))=
+      some (CSource.Sighash.select (SiteCache.physical (site w) (mask w) (slot w) f) ⟨bits ((nextSite w).get f)⟩).view :=
+  SiteCache.select_source _ _ _ _ f (slices_before _ _ _ _ _ _ _ (by omega)) (slices_before _ _ _ _ _ _ _ (by omega))
+    (before_symm _ _ (site_mask w)) (fun i => before_symm _ _ (site_retained w i).1) (slot_mask w) _ rfl
 
 private def explicit (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (tag : Nat) :=
   let a := value w
   WalkValue.source p.store a short p.fee tag (.word (rowSize a.pin) 4 fun size =>
     let raw := fun i : Fin 32 =>
       if i.val/8<size then WalkFields.payload (SignatureStream.all Width) (size-1-i.val/8) (i.val%8) else .literal false
-    .action (.seq (a.load (selected w) raw (List.finRange 32)) (change w)))
+    .action (.seq (a.load (nextSite w) raw (List.finRange 32)) (change w)))
 
 private def save (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst : Nat) : Plan m :=
   let row := WalkFields.row 4 fun b j => if h : 8*(3-b)+j<32 then .pin ⟨8*(3-b)+j,h⟩ else .literal false
-  (Plan.action ((selected w).load (value w) row (List.finRange Width))).seq (WalkValue.write p.store (value w) (by omega) dst)
+  (Plan.action ((nextSite w).load (value w) row (List.finRange Width))).seq (WalkValue.write p.store (value w) (by omega) dst)
 
 private def sigSite (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (mainSize : Fin 32 → Fin m) (here : Nat → Layout 32 m → Plan m) (pc len : Nat) : Plan m :=
@@ -126,8 +153,8 @@ private def sigSite (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (shor
     if len=3 then explicit p w short tag else WalkValue.fail
   else
     let locate := fun tail => .word mainSize 4000000 fun size =>
-      (Plan.action (p.fee (VM.units size))).seq ((here pc (selected w)).seq
-        ((Plan.action (TimelockCompare.le (fun i => if h : i<32 then .pin ((selected w).pin ⟨i,h⟩) else .literal false)
+      (Plan.action (p.fee (VM.units size))).seq ((here pc (nextSite w)).seq
+        ((Plan.action (TimelockCompare.le (fun i => if h : i<32 then .pin ((nextSite w).pin ⟨i,h⟩) else .literal false)
           (TimelockCompare.constant 0xfffffffe) 32)).seq (tail.seq (.action (change w)))))
     if tag=255 then if len=3 then locate (.action .skip) else WalkValue.fail
     else if len=4 then .word (code p (pc+3)) 14 (fun dst => locate (save p w short dst)) else WalkValue.fail
