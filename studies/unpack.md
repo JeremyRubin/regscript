@@ -14,12 +14,10 @@
 
 ## Abstract
 
-This proposal defines `OP_UNPACK` for a future P2MR Compressed Tapleaf.
-It extracts a bounded sequence of fixed-width unsigned symbols from one
-packed stack item and pushes each as a minimal ScriptNum. The caller
-chooses a bit offset, symbol width, count, and bit order. The opcode
-does not hash or authenticate the packed item; its byte and final work
-charge remain unassigned.
+Use `OP_UNPACK` to read fixed-width unsigned numbers from a packed stack
+item. The program chooses the starting bit, width, count, and bit order.
+The instruction pushes each number as a minimal ScriptNum. The opcode
+byte and work charge are unassigned.
 
 ## Copyright
 

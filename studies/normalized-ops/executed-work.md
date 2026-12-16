@@ -1,18 +1,19 @@
 # Worst-case work in the base RegScript leaf
 
-These measurements compare the old per-input verifier with the proposed
-executed-tick model. The release adopted the entry and chain charges and
-charges a flagged `PATH` leaf at its parent rate. The historical scoring
-below uses its exact leaf rate. [Release rules](../../register-script.md#work-accounting) ·
+This study compares the original per-input budget with charges based on
+the work each instruction performs. The current draft adopted the entry
+and chain charges. It charges an optional initial `PATH` hash at the
+same rate as a parent hash. The historical tables use the exact charge
+for that leaf hash. [Current rules](../../register-script.md#work-accounting) ·
 [PATH rounding comparison](../chain-path/pricing.md#how-much-conservatism-costs)
 
-**The per-input operand-sensitive execution meter was the starting point.**
-The largest discrepancy we found is in `CHAIN`. The current tariff assumes
-that the host prepares the SHA-256 prefix once. The native API also supports
-a verifier that submits the entire prefix on every round. Both return the
-same digest. With a 64-byte prefix split into 62 segments and 15 rounds, the
-two paths took 0.748 and 4.143 µs respectively on an Apple M4. Even with
-identical logical SHA-256 block counts, segment traversal matters.
+The biggest gap in the earlier charges came from `CHAIN`. The old price
+assumed that the host cached the SHA-256 state after the common prefix.
+The native API can also hash the entire prefix again on each round. Both
+give the same digest. For 15 rounds with a 64-byte prefix split into 62
+segments, the Apple M4 ran the chain in 0.748 µs with a cached prefix and
+4.143 µs when it reread the prefix on each round. Reading the segments
+repeatedly costs time even when the logical hash block counts agree.
 [Measured samples](sha_cost.csv) · [Hash implementations](../../interpreter/hash.c)
 
 This study covers leaf `0xda` at `c0d9ff8c`, including its own named and

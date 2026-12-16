@@ -3,16 +3,14 @@
 The [full GSR comparison](gsr.md) covers BIP 440, BIP 441 and Julian
 Moik's reusable macros, including transaction-bound SHRINCS spends.
 
-GreatRSI shows how a restored Bitcoin stack language can verify a one-time
-Winternitz signature. Its generator emits a 20,160-byte verifier. Our
-closest historical comparison has the same radix, chain count, state size
-and raw signature length, and fits in 101 program bytes. The current
-93-byte verifier goes further by changing the signature construction.
-Those are two distinct sources of savings. The comparison uses GreatRSI at `15c11f7` and the Register Script
-programs studied at `4387da09`. Register Script measurements below use
-the current single-item witness format and work tariff.
+GreatRSI generates a 20,160-byte stack program to check a one-time
+Winternitz signature. The closest RegScript comparison uses the same
+base, number of chains, state width, and signature length. Its program
+is 101 bytes. Changing the signature construction gives the 93-byte
+flat-leaf verifier measured below. The study uses GreatRSI at `15c11f7`
+and RegScript programs from `4387da09`.
 [GreatRSI](https://github.com/jonasnick/GreatRSI/tree/15c11f7a796fd2140a43701ee78dbf2b6c45f4ec) ·
-[Suite measurements](../README.md#measured-sizes)
+[Current suite measurements](../README.md#measured-sizes)
 
 ## One-time spending paths
 

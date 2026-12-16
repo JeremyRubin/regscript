@@ -1,13 +1,13 @@
 # Finney-384 compiled for circular histories
 
-The declared-bank leaf supports bounded stacks and rings with the same
-instructions. On the signed four-root, 16-bit fused-ring spend, a
-62,000-CU declaration in the committed program funds **244,706 ticks**
-against the physical 4HALF witness. The program is 87,891 bytes decoded,
-2,488 bytes as a 4HALF stream and **2,489 bytes as a transmitted item**.
-The 46,470-byte witness and 584-byte bank allocation fit under the
-release limits. The C and Python VMs agree on the receipt and reject
-three changes to the signature scalar or Merkle siblings.
+The current RegScript leaf uses the same bank instructions for stacks
+and circular histories. In the signed Finney-384 example with four roots
+and 16-bit windows, the program declares 62,000 CU and verification uses
+**244,706 ticks**. The 87,891-byte program compresses to 2,488 bytes, or
+**2,489 bytes** with the 4HALF selector. The full witness is 46,470 bytes
+and the banks need 584 bytes. The C and Python interpreters agree on the
+receipt and reject the three test changes to the signature scalar or
+Merkle siblings.
 [Signed transaction](../../demo/vectors/finney_4h.tx) · [Release replay](deque_replay.py)
 
 The original fused-ring program had no declaration. Its 4HALF item was

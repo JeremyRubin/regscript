@@ -1,12 +1,12 @@
 # Arithmetic in Register Script
 
-The 199-byte FIPS 205 verifier consumes unsigned fields directly. Its
-54-bit tree index passes from `SLICE` to the address and hash instructions.
-It never goes through policy arithmetic. Software field multiplication
-has different requirements. The Finney-384 verifier propagates both halves
-of a 64-bit product and repeatedly converts encoded coordinates into
-numeric limbs. These are separate reasons to evaluate field widths,
-general arithmetic width and the `MUL` instruction. [FIPS assembler](../../demo/register_fips205.py) · [Finney multiplier](../../demo/finney_mul.py)
+The historical 199-byte FIPS 205 verifier needs to read a 54-bit tree
+index. `SLICE` extracts it for the address and hash instructions.
+Finney-384 needs to do arithmetic with numbers wider than a machine word.
+Its verifier splits coordinates into words and uses both halves of each
+64-bit product to carry into the next word. The two examples show why a verifier may need wide fields and when
+it also needs wide multiplication.
+[FIPS assembler](../../demo/register_fips205.py) · [Finney multiplier](../../demo/finney_mul.py)
 
 ## Which signed programs use arithmetic?
 

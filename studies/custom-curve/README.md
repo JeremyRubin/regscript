@@ -1,10 +1,11 @@
 # Register Script curve verification measurements
 
-The Register Script curve BIP specifies `LOADCURVE`, `BIP340SCHNORR`,
-the initial P-521 curve register and the charges for explicit and
-registered parameters. This study records the historical `0xe8` pricing
-fixtures and their native timings. The curve BIP gives the signed
-`0xda` declared-deque examples. [Curve BIP](../../register-curves.md) · [Register Script](../../register-script.md) · [Explicit test domains](domain.md)
+How much work does a signature check take when the program names a curve
+or supplies its parameters? This study measures the native verifier for
+the historical `0xe8` leaf. The curve draft gives the current `0xda`
+rules, including the initial P-521 setting and the charges for loading
+parameters and checking signatures.
+[Curve draft and current spends](../../register-curves.md) · [Explicit test domains](domain.md)
 
 ## Signed spends
 

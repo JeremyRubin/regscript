@@ -1,20 +1,24 @@
 # Scalar chains, vector maps and sequential read pricing
 
-The register programs below verify SLH-DSA-SHA2-128s Pure signatures
-on their P2MR transaction digest. These historical measurements charge
-the full common prefix on every round. The current scalar draft charges
-complete prefix blocks once per nonempty `CHAIN` and includes bounded
-per-round bookkeeping in the price of the remaining compression blocks.
-Its 199-byte program verifies every valid signature with an 8,222-byte
-witness and no annex. [Current rule](../register-script.md#work-accounting) ·
-[Current signed examples](../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
+This study compares ways to run the 35 Winternitz chains in each layer
+of an SLH-DSA-SHA2-128s signature. All examples verify the standard
+signature on their P2MR transaction digest. The first measurements
+charge for hashing the full common prefix on every round.
 
-For the standard scalar verifier the current charge is
-`3,886 + R + A ≤ 7,701` units, where `R` counts rounds and `A`
-counts nonempty chains. An intermediate tariff credited prefix reuse
-and charged separately for handling every round. It gave
-`4,285 + 2R + A ≤ 11,670`, requiring an 11,620-byte witness to cover
-that bound. [Block-wide work bounds](../validation-dos-audit.md#where-the-register-bound-comes-from)
+A later flat verifier reused the full prefix blocks within each
+nonempty chain. Its 199-byte program fit every valid signature into an
+8,222-byte witness without an annex. The verifier charged
+`3,886 + R + A ≤ 7,701` units, with `R` rounds and `A` nonempty chains.
+A trial that also charged separately for each round used
+`4,285 + 2R + A ≤ 11,670` units and needed an 11,620-byte witness for
+the upper bound.
+
+Today’s 197-byte program returns to charging the full padded input on
+each round. Its 8,220-byte witness covers every valid signature under
+the current work rules.
+[Historical work bounds](../validation-dos-audit.md#where-the-register-bound-comes-from) ·
+[Current work rules](../register-script.md#work-accounting) ·
+[Current signed example](../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 
 The first three historical programs differ in the code
 that produces the 35 WOTS+ endpoints in each of seven layers. All use

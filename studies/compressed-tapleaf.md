@@ -14,24 +14,16 @@
 
 ## Abstract
 
-This proposal defines a compressed Script encoding for a new P2MR Tapleaf
-version. A wallet places the encoded Script in the ordinary Script witness
-item. A validator checks the encoding and its exact expanded length before
-decompressing it, then executes the resulting Script under tapscript rules.
-The codec copies ordinary bytes and uses an escape marker for static repeated
-byte sequences and optional iteration-index pushes. These are compression
-instructions, not runtime Script opcodes.
+A wallet can reveal a compressed Tapscript program in a proposed P2MR
+leaf version. The node checks the encoding and its exact expanded length,
+decompresses it, and applies Tapscript rules to the result. The format
+copies ordinary bytes and uses an escape byte to mark repeated sequences.
+A sequence can also push the current repetition index.
 
-The P2MR TapLeaf commits to the **encoded** item. An output therefore commits
-to one representation of its Script before funding. A different encoding,
-even if it expands to the same Script, changes the TapLeaf hash and cannot
-spend that output under its original commitment.
-
-The PQ suite retains this draft as an explored alternative for ordinary
-stack Script. The suite's signature applications all use native register
-loops. The stack codec, its accompanying stack opcodes and its work
-schedule are outside the proposed PQ deployment.
-[Suite scope and design comparison](../README.md)
+The output commits to the **compressed bytes**. Changing the encoding
+changes the TapLeaf hash even when both versions expand to the same
+program. The current RegScript proposal checks a commitment to the
+decoded program. [Current program compression draft](../p2mr-program-compression.md)
 
 ## Copyright
 

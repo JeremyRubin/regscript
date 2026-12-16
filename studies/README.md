@@ -1,10 +1,12 @@
 # Explored instruction sets and compression designs
 
-The candidate [Register Script draft](../register-script.md) uses counted
-loops, scalar hash chains and a sequential witness stream. The studies here
-record the other designs tested during its development. Some use the same
-program length or provisional leaf byte as a later design. Each signed
-fixture must be replayed using the rules under which it was created.
+These studies record how RegScript’s instruction set, work charges, and
+program encoding changed during development. Start with the current draft
+for the proposed rules. To reproduce a historical measurement, use its
+pinned interpreter and signed transaction. A leaf byte or program size
+can recur in different experiments.
+[Current Register Script draft](../register-script.md) ·
+[Replay guide](../demo/README.md)
 
 | Design question | Study |
 | --- | --- |

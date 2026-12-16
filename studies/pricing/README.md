@@ -1,16 +1,15 @@
 # Register Script work pricing
 
-The adopted schedule funds each executing input with four work units per
-serialized witness byte and a base credit of 656. It reprices Schnorr
-verification and RIPEMD-160 and retains the explicit curve load and
-SHA-256 charges. These measurements cover the pre-word ISA, including its
-Lean model. The RIPEMD-160 and HASH160 rows document that earlier ISA.
-The base leaf reserves these two-byte headers as `SUCCESS` markers.
-[Legacy Cryptographic Hashes for RegScript](../../register-script-legacy-hashes.md)
-
-The current C and Python interpreters retain this starting allowance
-and add provisional charges for word conversion and routine schedules.
-[Register Script work accounting](../../register-script.md#work-accounting) · [Replay](replay.py)
+These Apple M4 measurements compare the old and revised instruction
+charges for the flat leaf, before the move to fixed-width words and a
+shared transaction budget. The experiment gave each input 656 work
+units plus four per serialized witness byte. The current draft reserves
+work across the transaction and can use a declared contribution.
+The legacy hash extension proposes SHA-1, RIPEMD-160, and HASH160 for
+protocols that already use those commitments.
+[Current work accounting](../../register-script.md#work-accounting) ·
+[Legacy hash extension](../../register-script-legacy-hashes.md) ·
+[Replay](replay.py)
 
 ## Funding and charges
 

@@ -1,6 +1,13 @@
 # Do CHAIN and PATH still earn their opcodes?
 
-Keep both in the declared-deque ISA. Compact FIPS code can express both with ordinary operations for **65 additional serialized witness bytes**. The smallest such verifier takes 283 µs against 88 µs for the published one. Giving the compiler a SHA-256 midstate and spending more bytes on faster code brings that down to 191 µs. The stronger case for removal is `PATH`. Its cost depends heavily on how much of the application is Merkle verification.
+How much do `CHAIN` and `PATH` save on a standard SLH-DSA spend? The
+published program runs in **88 µs**. The smallest replacement that uses
+ordinary instructions adds **65 witness bytes** and runs in **283 µs**.
+A larger replacement that reuses the SHA-256 state after hashing a
+common prefix runs in **191 µs**. This study recommends keeping both
+opcodes. The effect of removing `PATH` depends on how much of the
+application’s work goes to checking Merkle paths.
+[`CHAIN`](../../register-script.md#op-chain) · [`PATH`](../../register-script.md#op-path)
 
 These measurements use revision `1540d5c5`. The release selects raw/4HALF
 transport, pools compute in each transaction and charges a flagged PATH
@@ -11,7 +18,14 @@ A separate comparison measures the cost of charging each invocation for its own 
 
 ## The same FIPS signature in two ISAs
 
-These are whole SLH-DSA-SHA2-128s verifications of the published unpadded spend. The decoded baseline is exactly the published 197 bytes. “Current” uses leaf `da`. “Midstate” uses an experimental `MIDSTATE` on a block-aligned prefix and `FINAL` on a register context and a vector of tail segments. The context is 32 bytes of SHA state and an eight-byte absorbed-length field. The second ISA can still run every current program. [Compiler](current.py) · [Context implementation](../hash_routines_native.inc) · [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
+Both instruction sets verify the same published SLH-DSA-SHA2-128s spend.
+The baseline is the 197-byte program for leaf `da`. The experimental
+instruction set also lets a program save the SHA-256 state after a
+prefix of whole blocks with `MIDSTATE`. `FINAL` uses that state and the
+rest of the input to finish the digest. The saved state holds 32 bytes
+of SHA-256 state and an eight-byte count of bytes already processed.
+[Compiler](current.py) · [Context implementation](../hash_routines_native.inc) ·
+[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
 The first table selects the smallest program item under the historical raw/framed-LZ4 rule for each opcode choice. All these particular programs travel raw. W includes the argument stream, program, control block, item count and CompactSize lengths. The program crossing 252 bytes explains why adding 63 program bytes adds 65 witness bytes. Study CU is the smallest single-input reservation covering the recorded execution under the tested tariff. [Transport rule](../../p2mr-program-compression.md#deterministic-relay) · [Executed tariff](../normalized-ops/executed-work.md#proposed-executed-charge)
 

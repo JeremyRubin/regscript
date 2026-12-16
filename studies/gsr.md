@@ -1,22 +1,20 @@
 # Great Script Restoration and Register Script
 
-Julian Moik's GSR prototype verifies both branches of SHRINCS in
-general-purpose stack Script. We implemented the same signature checks
-in the published Register Script VM. On a one-input, one-output spend,
-the register implementation saves **146 WU (10.1%) on the stateful path**
-and **317 WU (4.7%) on stateless fallback**. Each saving includes 32 WU
-from the shorter P2MR control block. The register program bytes come from `903c5d29`. Their witnesses use
-the current single-item framing and work tariff.
-The earlier 20,160-byte GreatRSI
-verifier measured a different implementation. [GSR measurements][results] ·
+This study compares two ways to check a SHRINCS signature. Julian Moik’s
+Great Script Restoration (GSR) prototype uses stack operations and
+macros. The RegScript prototype at `903c5d29` uses registers and loops.
+Each example spends one input into one output. The RegScript spend saves
+**146 WU (10.1%)** on the stateful path and **317 WU (4.7%)** on the
+fallback path. In both cases, 32 WU of the saving comes from the shorter
+P2MR control block. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 
-This comparison pins SHRINCS commit `4cd63a6`. Its stateful `H_grind`
-uses four zero bytes; SHRINCS BIP draft 0.2.0 uses eight. The byte-size
-comparison remains representative, but these historical stateful
-signatures do not verify under the submitted BIP. The current P2MR
-application and signed vectors use draft 0.2.0.
+This comparison uses SHRINCS at `4cd63a6`, which uses four zero bytes
+in the hash for selecting a stateful signature. The current RegScript
+examples use SHRINCS draft 0.2.0, which uses eight. That change causes the
+old stateful signatures to fail under the submitted draft. The size
+comparison below reflects the earlier programs. [Current comparison](../posts/regscript-vs-gsr.md)
 
 ## What the SHRINCS transactions measure
 

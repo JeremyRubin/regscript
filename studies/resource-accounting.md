@@ -14,11 +14,11 @@
 
 ## Abstract
 
-This proposal specifies one witness-funded work counter for executable P2MR
-Compressed Tapleaves. Signature checks, existing hash opcodes and the
-proposed sighash, vector-SHA256, bit-unpacking and indexed SHA256
-operations draw from that counter. The numerical tariff below is illustrative
-and requires block-level benchmarks before activation.
+This proposal gives each compressed P2MR Tapleaf one work budget based
+on its serialized witness size. Existing signatures and hashes draw
+from that budget alongside the proposed sighash, vector hashing, bit
+unpacking, and indexed hashing instructions. The example prices need
+block-level benchmarks before activation.
 
 ## Copyright
 

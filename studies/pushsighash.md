@@ -14,11 +14,11 @@
 
 ## Abstract
 
-This proposal defines `OP_PUSHSIGHASH` for an activated P2MR Compressed
-Tapleaf. It consumes a BIP 341 signature-hash type and pushes the
-corresponding 32-byte BIP 341/342 Script-path `TapSighash` digest for the
-current input. It performs no signature check and adds no field to the
-signature message. Its opcode byte and final work charge remain unassigned.
+A signature verifier needs the digest of the transaction it is checking.
+In this compressed Tapscript proposal, `OP_PUSHSIGHASH` reads a BIP 341
+hash type and pushes the corresponding 32-byte script-path TapSighash for
+the current input. The rest of the program can use that digest in a
+signature check. The opcode byte and work charge are unassigned.
 
 ## Copyright
 

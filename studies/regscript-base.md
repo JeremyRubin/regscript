@@ -1,34 +1,33 @@
 # RegScript Base
 
-RegScript Base executes the current declared-bank leaf as a reference
-verifier. Give it a transaction, the spent outputs, an input index, the
-presented witness and the available ticks. It returns the public receipt.
-Base authenticates the committed program and runs its logical register
-and bank machine. The C implementation uses physical storage, a byte
-walker and optimized handlers for the same spend.
+RegScript Base is a reference verifier you can run. Give it a transaction,
+the outputs it spends, an input index, the witness, and the available
+ticks. It checks the program commitment, runs the instructions, and
+returns a receipt with the decision and work counts. This page shows
+how Base expresses the opcodes and how Lean checks it against the C
+verifier.
 [Run Base locally](../lean/README.md#run-regscript-base) ·
 [Public equivalence theorem](../lean/RegScript/BaseModeProof.lean)
 
 ## What belongs in Base?
 
-The executable definitions are functions in Lean over words, bytes and
-explicit machine effects. This is a shallow embedding: a context is a
-typed function, and its private loop is a bounded function iteration.
-There is one public wire language. The following decisions keep Base
-practical to run and keep implementation choices out of that language.
+Base defines the work of each instruction as a Lean function over
+words, bytes, and machine state. It can use a helper to express how an
+instruction works, even when that helper has no bytecode of its own.
+For example, `CHAIN` and `PATH` can share the same loop function while
+keeping their own operands and charges.
 
 | Operation useful to the spec author | Where it belongs and why |
 | --- | --- |
-| Indexed bounded fold with early failure | Private Base operation. CHAIN and PATH instantiate it with different state. The common induction step covers a failed round as well as success. Its iterations have no independent consensus charge. |
-| 32-bit rotate, wrapping add, shifts and Boolean operations | Private word operations in the SHA-256 definition. They let the native compiler operate on a word at a time. The spend commits to HASH or an addressed operation. |
-| Checked byte-span read and fixed-width encoding | Shared Base helpers. A failed read rejects and a successful read returns a value and the remaining input. This expresses both PATH sibling order and where witness exhaustion is checked. |
-| NAND on fixed bit registers | NanoBase proof primitive. It can establish small finite identities such as XOR on every pair of input bits. Materializing bit frames for each SHA round would serve a different execution goal. |
+| Loop with an index and a bound | `CHAIN` and `PATH` use the same loop with different state. The proof covers success and failure in a round. The opcode’s charge covers its rounds. |
+| 32-bit rotations, sums, shifts, and Boolean operations | Base uses these to implement SHA-256. The compiler can run them a word at a time while the spend uses `HASH` or an addressed hash instruction. |
+| Bounded reads and fixed-width encodings | A read returns the requested value and the remaining input, or fails if the input is too short. For `PATH` this lets the proof track both sibling order and unread witness bytes. |
+| NAND on single-bit registers | NanoBase builds operations from NAND gates. For example, it proves that an XOR circuit gives the expected output for each of the four input pairs. |
 
-A new wire opcode requires an independent spending use and a tariff.
-The operations above already express the reference computations without
-assigning another byte of opcode space. For instance, the Base operator
-can number hash rounds from the supplied start index, whereas wire
-REPEAT also changes the public ordinal and dispatch accounting.
+A new opcode would need a use in spending programs and its own work
+charge. Base can number hash rounds from the supplied start index as
+part of an instruction’s definition. A bytecode `REPEAT` also changes
+the loop index visible to the program and charges its body instructions.
 [Base round bodies](../lean/RegScript/BaseRounds.lean) ·
 [Executable SHA-256](../lean/RegScript/Hash.lean)
 
@@ -61,14 +60,14 @@ observation includes all 161 receipt bits. `RawSpend.spend_program`
 identifies the public raw spend with execution of this program.
 [Closed program](../lean/RegScript/NanoRawVerifier.lean) · [Wire inputs](../lean/RegScript/NanoRawSpend.lean)
 
-`RawSpend.verify_eq` equates the raw scalar verifier and Base on every
-transaction, input index, witness list and starting budget. For a funded
-program, the scanner identifies the operand form of each instruction it
-can reach. Each form has a physical step proof, including both sources
-of a PATH node and the failure cases for a short sibling tape. The routine
-proof carries the shared banks and meter through direct calls and BATCH.
-`RawSpend.cSource_eq` transfers the public result to the source-linked C
-entry under its workspace and finalization contract.
+`RawSpend.verify_eq` proves that the raw scalar verifier and Base agree
+for every transaction, input index, witness, and starting budget. For
+each instruction the scan can reach, Lean checks how both machines read
+the operands and update their state. For `PATH`, that includes where the
+starting node comes from and what happens if the witness runs out of
+siblings. For `CALL` and `BATCH`, the proof tracks the shared banks and
+budget across the routine. `RawSpend.cSource_eq` gives the same result for
+the C source model under its workspace and cleanup assumptions.
 [All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
@@ -94,10 +93,10 @@ entry under its workspace and finalization contract.
 
 ## Operation inventory
 
-Each row gives the proposed reduction and the observable condition it
-must preserve. Instructions sharing a row reuse a helper. The release
-definitions remain the executable source for exact operand sequencing
-and debit points. [Ordinary instructions](../lean/RegScript/ReleaseOrdinary.lean) ·
+Each row describes a group of instructions, the calculation Base uses,
+and what the caller observes. The executable definitions show exactly
+when an instruction reads each operand and charges its work.
+[Ordinary instructions](../lean/RegScript/ReleaseOrdinary.lean) ·
 [Policy instructions](../lean/RegScript/ReleasePolicy.lean) ·
 [Wire specification](../register-script.md)
 

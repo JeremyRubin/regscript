@@ -1,16 +1,16 @@
 # Compact stack Script experiments for SLH-DSA-SHA2-128s
 
-Two bounded hash operations bring the complete verifier to **625 encoded
-bytes, 5,016 expanded bytes and a 9,340-byte input witness** in a signed
-depth-one P2MR spend. Both operations reconstruct intermediate hash values.
-Script still binds the transaction, checks the WOTS+ checksum, supplies the
-hash addresses and compares the final root with the committed public key.
-The signature uses the 7,856-byte Pure SHA2-128s format with the suite's
-original context. [Fixed spend](../demo/vectors/studies/compact_fips205_hints_spend.json) ·
+Two new hash instructions let this stack Script prototype verify a
+standard 7,856-byte Pure SLH-DSA-SHA2-128s signature. One advances
+Winternitz chains and the other checks Merkle paths. The script supplies
+the hash addresses, checks the Winternitz checksum, binds the transaction
+digest, and checks the root against the public key. The signed depth-one
+spend has a **9,340-byte input witness**. Its 625-byte program expands
+to 5,016 bytes. [Fixed spend](../demo/vectors/studies/compact_fips205_hints_spend.json) ·
 [FIPS 205, Algorithms 8, 11, 13, 17 and 20 and §11.2.1](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf)
 
-The application BIP specifies a subsequent 199-byte scalar register
-program. [Application BIP](../slh-dsa-sha2-128s-script.md)
+The current application draft specifies a 197-byte RegScript program
+for the same signature format. [Application BIP](../slh-dsa-sha2-128s-script.md)
 
 ## Proposed operations
 

@@ -1,12 +1,12 @@
 # Opcode design space for exact FIPS 205 verification
 
-The target is a P2MR Script-path spend authenticated by a
-[FIPS 205] SLH-DSA-SHA2-128s **Pure** signature on the current input's
-BIP 341/342 digest. Exact compatibility requires the standard public
-key, signature format, fixed context, raw addressed hash inputs,
-WOTS+ checksum, and FORS/XMSS paths. The application BIP specifies the
-199-byte scalar register program. The measurements below compare the
-earlier designs. [Application BIP](../slh-dsa-sha2-128s-script.md)
+How much code does it take to check a standard SLH-DSA-SHA2-128s
+signature on a Bitcoin transaction digest? Each design uses the Pure
+signature format, the same application context, and the standard hash
+addresses, checksums, and Merkle paths. The table compares early
+prototypes with an estimate for a dedicated opcode. The current
+application draft specifies a 197-byte RegScript program.
+[Current application BIP](../slh-dsa-sha2-128s-script.md) · [FIPS 205]
 
 ## Full Script and witness comparison
 

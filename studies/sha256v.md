@@ -14,13 +14,12 @@
 
 ## Abstract
 
-This proposal defines `OP_SHA256V` for a future P2MR Compressed Tapleaf.
-It hashes an ordered vector of existing stack items as one SHA256 message
-and pushes a selected prefix of the digest. The concatenated message is
-never a Script stack element, so its total length may exceed the existing
-520-byte per-element limit. The opcode exposes neither intermediate hash
-state nor the concatenated bytes. Its byte and final work charge remain
-unassigned.
+Use `OP_SHA256V` to hash several stack items in order as one message.
+The instruction feeds each item into SHA-256 and pushes the requested
+leading digest bytes. Because the verifier reads the items separately,
+their total length can exceed the 520-byte limit on a single item.
+The digest prefix is the only result. The opcode byte and work charge
+are unassigned.
 
 ## Copyright
 

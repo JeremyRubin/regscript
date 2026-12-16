@@ -1,6 +1,11 @@
 # Charging CHAIN and PATH before their first hash
 
-Keep the current encodings and debit each invocation once, after resolving its operands and before hashing. Block admission can use the transaction's reserved CU. The evaluator enforces that reservation as it executes and rejects a debit that exceeds the remaining balance. A validator can make both decisions without expanding the program. [Transaction and block reservations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
+Charge `CHAIN` and `PATH` after reading their operands and before the
+first hash. The operand sizes and round count give the full charge for
+the instruction, so the node can reject an unaffordable call up front.
+The node checks the block’s total reserved work when it admits each
+transaction. Both checks can use the encoded program directly.
+[Transaction and block reservations](../normalized-ops/README.md#per-input-contributions-to-a-transaction-compute-ceiling)
 
 ## Exact charge from lengths and counts
 

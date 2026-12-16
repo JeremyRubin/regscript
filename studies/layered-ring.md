@@ -1,10 +1,12 @@
 # Annex-free layered-ring signatures
 
-The [RING application draft](../layered-ring-signatures.md) uses a
-**3,157-byte depth-one witness**. The earlier two-layer prototype used
-3,259 bytes for the same graph and signature parameters. A three-layer
-alternative uses a 3,760-byte witness and takes one thirty-second as many
-upper-tree chain rounds during cold signing.
+These historical measurements compare ways to connect a layered-ring
+signature to a public key. In the two-layer design, a smaller verifier
+cut the witness from 3,259 to **3,157 bytes** at depth one. The
+three-layer alternative uses a **3,760-byte** witness and takes about
+one thirty-second as many upper-tree chain rounds when signing from
+scratch. The current RING draft uses a 3,165-byte raw witness.
+[Current RING application draft](../layered-ring-signatures.md)
 
 ## Signed spends
 

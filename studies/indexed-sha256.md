@@ -14,12 +14,11 @@
 
 ## Abstract
 
-This proposal defines two opcodes for a P2MR Compressed Tapleaf.
-`OP_SHA256V_CHAINS` advances independent hash chains from individually
-specified starting steps. `OP_SHA256V_PATH` computes a node from a leaf
-and an ordered binary authentication path. Each SHA256 call incorporates
-an application-supplied prefix and two fixed-width address fields.
-Script selects the address width and digest length.
+Two instructions help a stack program verify a hash-based signature.
+`OP_SHA256V_CHAINS` advances several independent hash chains, each from
+its own starting step. `OP_SHA256V_PATH` computes a Merkle root from a
+leaf and its sibling hashes. Each SHA-256 call includes a prefix and two
+address fields. The program chooses the address width and digest length.
 
 ## Copyright
 

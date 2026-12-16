@@ -1,14 +1,14 @@
 # SHA-256 midstates and the two addressed hash instructions
 
-In the December 11 RegScript baseline, both addressed instructions can
-be expressed with ordinary HASH, REPEAT, byte operations and control
-flow. CHAIN also handles a witness-dependent starting digit, constructs
-the big-endian round counter and feeds each truncated digest into a
-fresh padded SHA-256 computation. PATH reads the sibling, orders the
-children and encodes the height and shifted parent index at each level.
-A SHA-256 midstate supplies the reusable prefix for these computations.
-The program would still implement the addressing and loop control.
-[Baseline C handlers](../interpreter/hash.c)
+The December 11 study replaced `CHAIN` and `PATH` with ordinary
+instructions. To replace `CHAIN`, a program reads the starting digit,
+builds each round’s counter, and hashes the counter with the previous
+round’s truncated result. To replace `PATH`, it reads the next sibling,
+orders the child hashes, and encodes the height and parent index. A
+saved SHA-256 state, called a midstate, can reuse work on the common
+prefix. The program still has to build each address and run each loop.
+[`CHAIN`](../register-script.md#op-chain) ·
+[`PATH`](../register-script.md#op-path) · [Baseline C handlers](../interpreter/hash.c)
 
 ## Measured controls
 

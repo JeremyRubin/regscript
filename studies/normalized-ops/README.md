@@ -1,10 +1,11 @@
 # Four million normalized RegScript operations per block
 
-This directory preserves the normalized-operation scanner, digest reservations
-and early header experiments on the per-input-meter interpreter. The release
-uses execution ticks, committed contributions, transaction pooling and a
-block reservation. See the [release rules](../../register-script.md#work-accounting)
-and the [historical reproduction instructions](#reproduce).
+This experiment used an initial scan to reserve work before running an
+input. It counted instructions, loop visits, and hash work using the
+earlier interpreter. The current draft adds contributions to a shared
+transaction budget and charges the work as the program runs.
+[Current rules](../../register-script.md#work-accounting) ·
+[Reproduce the earlier measurements](#reproduce)
 
 On an Apple M4, the batched Recursive Stwo verifier took **5.55 ms** under
 the experimental rule and reserved **400,588 operations**. The same proof
