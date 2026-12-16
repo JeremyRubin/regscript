@@ -8,6 +8,7 @@ import RegScript.NanoMountedDepth
 import RegScript.NanoMountedAltPop
 import RegScript.NanoMountedAltPush
 import RegScript.NanoMountedPick
+import RegScript.NanoPathAtom
 import RegScript.NanoChainAtom
 import RegScript.NanoVectorAtom
 import RegScript.NanoDoubleHashAtom
@@ -37,6 +38,7 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h (k::args))
   | vector (h size count : UInt8) (tags : Bytes) (group : h.toNat/16=1) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (size::count::tags))
+  | path (h a b mode packed sel : UInt8) (group : h.toNat/16=7) : DataAtom (.ordinary h [a,b,mode,packed,sel])
   | chain (h a b stop packed count : UInt8) (tags : Bytes) (group : h.toNat/16=14) (extent : count.toNat=tags.length) :
     DataAtom (.ordinary h (a::b::stop::packed::count::tags))
   | slice (h flags start width out : UInt8) (group : h.toNat/16=3) : DataAtom (.ordinary h [flags,start,width,out])
@@ -114,6 +116,9 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   | vector head size count tags group extent =>
     exact vectorAtom i regions (handlers sh s) callee call refs os f st h host rfl head size count tags pc len w ifs _
       group extent positioned tok
+  | path head a b mode packed sel group =>
+    exact pathAtom i regions (handlers sh s) callee call refs os f st h host rfl v.layout.1 auth inputStream.1 inputStream.2
+      head a b mode packed sel pc len w ifs _ group positioned tok
   | chain head a b stop packed count tags group extent =>
     exact chainAtom i regions (handlers sh s) callee call refs os f st h host rfl head a b stop packed count tags pc len w ifs _
       group extent positioned tok

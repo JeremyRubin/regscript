@@ -1,7 +1,6 @@
 import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation
-import RegScript.NanoMountedPathWork
 import RegScript.NanoProgramReceipt
 import RegScript.NanoAddress
 import RegScript.NanoBaseXor

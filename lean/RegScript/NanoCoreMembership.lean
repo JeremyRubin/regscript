@@ -24,8 +24,7 @@ private theorem five (xs : Bytes) (width : xs.length=5) : ∃ a b c d e,xs=[a,b,
 /-- Reconstruct each typed instruction directly from the committed
 operand count. A vector may declare any byte count, including counts
 which the instruction subsequently rejects. -/
-theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args)
-    (path : ∀ a b c d e,h.toNat/16=7 → DataAtom (.ordinary h [a,b,c,d,e])) :
+theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args) :
     DataAtom (.ordinary h args) := by
   cases form with
   | one family width =>
@@ -44,7 +43,7 @@ theorem coreMembership (h : UInt8) (args : Bytes) (form : Core h args)
     exact .sum h a b c g
   | path g width =>
     obtain ⟨a,b,c,d,e,rfl⟩ := five args width
-    exact path a b c d e g
+    exact .path h a b c d e g
   | equal g _ rhs eq => subst args;exact .equal h rhs g
   | vector base count family at_ width =>
     rcases family with ⟨g,rfl⟩|⟨g,rfl⟩|⟨g,rfl⟩
