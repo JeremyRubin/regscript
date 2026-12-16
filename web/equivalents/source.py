@@ -14,7 +14,25 @@ import re
 WORDS = (1, 2, 4, 8, 16, 32)
 
 
+@dataclass(frozen=True)
+class ProofArray:
+    count: int
+    parts: tuple[int, ...]
+    node_bytes: int
+
+    @property
+    def size(self):
+        return self.count * sum(self.parts) * self.node_bytes
+
+    @property
+    def element(self):
+        node = type_name(self.node_bytes)
+        return "(" + ", ".join(node if n == 1 else f"[{node}; {n}]" for n in self.parts) + ")"
+
+
 def type_name(width):
+    if isinstance(width, ProofArray):
+        return f"[{width.element}; {width.count}]"
     if width in WORDS:
         return f"u{width * 8}"
     if isinstance(width, int):
@@ -51,8 +69,14 @@ def number(n):
 @dataclass(frozen=True)
 class Value:
     name: str
-    width: int | str
+    width: int | str | ProofArray
     data: bytes | None = None
+
+    @property
+    def byte_width(self):
+        if isinstance(self.width, ProofArray):
+            return self.width.size
+        return self.width if isinstance(self.width, int) else None
 
 
 def literal(data):
@@ -125,14 +149,14 @@ class Body:
                 unread.remove(v)
                 if self.name == "main":
                     sim.append(f"let {v.name}: {type_name(v.width)} = witness::{v.name.upper()};")
-                if isinstance(v.width, int):
-                    load += f" OP_SIZE {number(v.width)} OP_NUMEQUALVERIFY"
+                if v.byte_width is not None:
+                    load += f" OP_SIZE {number(v.byte_width)} OP_NUMEQUALVERIFY"
             return load.strip()
 
         for v in self.inputs:
-            if not remaining[v] and isinstance(v.width, int):
+            if not remaining[v] and v.byte_width is not None:
                 gs.append(
-                    f"{pick(len(stack) - 1 - stack.index(v))} OP_SIZE {number(v.width)} OP_NUMEQUALVERIFY OP_DROP"
+                    f"{pick(len(stack) - 1 - stack.index(v))} OP_SIZE {number(v.byte_width)} OP_NUMEQUALVERIFY OP_DROP"
                 )
         for var, args, code, expr in self.steps:
             tokens = [operand(arg) for arg in args]

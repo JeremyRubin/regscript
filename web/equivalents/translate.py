@@ -28,7 +28,8 @@ from operations import (
     sum_distances,
     word_op,
 )
-from source import Body, Library, Value, literal, number, uint
+from source import Body, Library, ProofArray, Value, literal, number, uint
+from slh import fors_depth, fors_public_key, hypertree, is_hypertree
 from transaction import sighash, timelock
 from winternitz import ChainBatch
 from ring import complementary_pairs
@@ -223,13 +224,29 @@ class Verifier:
 
     def execute(self, code):
         b, g = self.b, self.get
-        for instruction, (op, args, yes, no) in enumerate(code):
+        instructions = iter(enumerate(code))
+        for instruction, (op, args, yes, no) in instructions:
             pos = self.pc
             self.pc += op != "REPEAT"
             dst, *a = args
             if op == "REPEAT":
                 count = int(dst) + 1
                 if self.chain_batch(count, yes) or self.base_five_pairs(count, yes):
+                    continue
+                depth = fors_depth(count, yes, code[instruction + 1:])
+                if depth:
+                    _, (_, digest_args, _, _) = next(instructions)
+                    ctx = sha_prefix(b, self.vector(digest_args[2:-1]))
+                    proof = self.read(ProofArray(count, (1, depth), 16), "fors")
+                    self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
+                    self.pc += count * len(yes) + 1
+                    continue
+                if is_hypertree(yes, code[instruction + 1:]):
+                    proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
+                    self.reg["r13"], self.reg["r10"] = hypertree(
+                        b, g("r2"), g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
+                    )
+                    self.pc += count * (len(yes) - 1 + 35 * len(yes[5][2]))
                     continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):

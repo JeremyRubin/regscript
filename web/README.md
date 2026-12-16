@@ -74,7 +74,10 @@ declaration order. `N * [ ... ]` repeats instructions at assembly time.
 Winternitz openings form one fixed-size witness field per batch. The
 listings feed recovered chain tips into the public-key hash in wire order.
 SimplicityHL uses `for_while` for the remaining hash rounds and
-`array_fold` for the openings and Merkle siblings. Ordinary Schnorr spends
+`array_fold` for the openings and Merkle siblings. The SLH-DSA examples
+group the FORS trees and hypertree layers into two ordered proof arrays.
+Each tree and layer has one verifier shared by every iteration.
+Ordinary Schnorr spends
 use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for
 signatures. The signature-site examples bind the site to that digest.
