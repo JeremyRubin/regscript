@@ -8,19 +8,6 @@ open CandidateProbe PooledEntry PresentedScan OperandFrame
 set_option maxRecDepth 8192
 attribute [local irreducible] PresentedAdmission.size DirectoryMachine.size PresentedDirectory.capacity CandidateFrame.size
 
-private theorem parseFunded (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) (v : Funded)
-    (ok : fundedInput script stream item control annex ticks=some v) :
-    DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2 := by
-  obtain ⟨r,arrived,funded⟩ := Option.bind_eq_some_iff.mp ok
-  obtain ⟨paid,_,rfl⟩ := Option.map_eq_some_iff.mp funded
-  change (do let e ← CompiledEnvelope.frame FourHWire.decode script stream item control annex
-             let (p,k) ← DirectoryPosition.parse (e.program.map UInt8.toFin)
-             pure (e,p,k))=some r at arrived
-  simp only [bind,Option.bind_eq_some_iff] at arrived
-  obtain ⟨e,_,⟨p,k⟩,found,out⟩ := arrived
-  cases Option.some.inj out
-  exact found
-
 private def scanDecision (v : Funded) := MountedTerminal.decision (v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
 
 /-- Failure and early SUCCESS have terminal receipts. A successfully

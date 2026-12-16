@@ -31,6 +31,19 @@ def fund (s : PresentedFrame.Shape) (control : Bytes) (annex : Option Bytes) (ti
 def fundedInput (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) : Option Funded :=
   (source script stream item control annex).bind (fund (PresentedFrame.shape script stream item control annex) control annex ticks)
 
+theorem parseFunded (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) (v : Funded)
+    (ok : fundedInput script stream item control annex ticks=some v) :
+    DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2 := by
+  obtain ⟨r,arrived,funded⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨paid,_,rfl⟩ := Option.map_eq_some_iff.mp funded
+  change (do let e ← CompiledEnvelope.frame FourHWire.decode script stream item control annex
+             let (p,k) ← DirectoryPosition.parse (e.program.map UInt8.toFin)
+             pure (e,p,k))=some r at arrived
+  simp only [bind,Option.bind_eq_some_iff] at arrived
+  obtain ⟨e,_,⟨p,k⟩,found,out⟩ := arrived
+  cases Option.some.inj out
+  exact found
+
 private theorem thenRel {P : α → β → Prop} {Q : γ → δ → Prop} {a : Option α} {b : Option β}
     (h : Option.Rel P a b) (left : α → Option γ) (right : β → Option δ)
     (step : ∀ x y, P x y → Option.Rel Q (left x) (right y)) : Option.Rel Q (a.bind left) (b.bind right) := by

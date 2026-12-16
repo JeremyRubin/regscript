@@ -1,4 +1,6 @@
 import RegScript.NanoRawReceipt
+import RegScript.NanoOriginalScan
+import RegScript.NanoMountedWitness
 import RegScript.NanoWalkCurve
 import RegScript.NanoWalkSite
 import RegScript.NanoCryptoInit
@@ -59,17 +61,37 @@ private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes)
   let p := PresentedFrame.forWidth 34 stream item control annex
   ((do
     let i ← tx.inputs[idx.toNat]?
-    guard (i.spent.script.length=34)
-    let f := input tx idx stream item control annex ticks work
-    let g := cryptoFrame t p ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
-    let u ← PresentedExecution.evaluate p cells (storage t work) (handlers t p) g
-    return observation (PresentedExecution.receipt p cells (storage t work)) u)).getD CSource.ReleasePublic.zero
+    if width : i.spent.script.length=34 then
+      let checked ← PresentedScan.checkedWidth i.spent.script stream item control annex ticks 34 width
+      let f := input tx idx stream item control annex ticks work
+      let g := cryptoFrame t p ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
+      let u ← PresentedExecution.afterScan p cells (storage t work) (handlers t p) g checked
+      return observation (PresentedExecution.receipt p cells (storage t work)) u
+    else none)).getD CSource.ReleasePublic.zero
 
 @[csimp] private theorem spend_evaluate : spend=evaluate := by
   funext tx idx stream item control annex ticks
+  let t := TransactionFields.shape tx
+  let p := PresentedFrame.forWidth 34 stream item control annex
+  let sc := PresentedWalk.scanned p 64 cells (PresentedExecution.workspace (storage t work))
   unfold spend
   rw [presented_eq]
-  simp only [evaluate,PresentedExecution.evaluate_eq,cryptoFrame_eq,bind,Option.bind_some]
+  unfold evaluate
+  apply congrArg (fun o : Option Observation => o.getD CSource.ReleasePublic.zero)
+  apply congrArg (tx.inputs[idx.toNat]?).bind
+  funext i
+  by_cases width : i.spent.script.length=34
+  · let f := input tx idx stream item control annex ticks work
+    let bits := TransactionFields.scriptBits i.spent.script 34
+    let selected := (script t p work).put f bits
+    obtain ⟨g,ran,read,_⟩ := initializeStore t p selected
+    have same := Option.some.inj ((cryptoFrame_eq t p selected).symm.trans ran)
+    have view := (congrArg sc.get same).trans (read.trans (selectedScan tx idx stream item control annex ticks work bits))
+    simp only [guard,width,if_true,dif_pos,bind,Option.bind_some,cryptoFrame_eq,PresentedExecution.evaluate_eq,
+      PresentedExecution.evaluate,Option.bind_assoc,PresentedScan.checkedWidth_eq]
+    rw [show sc.get (cryptoFrame t p selected)=_ from view]
+    rfl
+  · simp [width,guard,bind,failure]
 
 /-- Public raw verifier. The witness's number of items determines its
 input shape. The selected shape authenticates the actual marker bytes. -/

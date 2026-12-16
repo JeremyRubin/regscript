@@ -90,19 +90,24 @@ def execute (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Hand
     Body (Machine s cells extra) :=
   PresentedWalk.body s 64 cells (workspace extra) (by decide) (fresh s cells extra) (handlers s cells extra arms)
 
-/-- Select a walker branch on its live pins before constructing its
-opcode program. The scalar result includes the exact scratch state. -/
-def evaluate (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
-    (f : Frame (Machine s cells extra)) := do
+/-- Install the checked scan on the original caller before initializing
+its bank descriptors and entering the mounted instruction walker. -/
+def afterScan (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
+    (f : Frame (Machine s cells extra)) (scanned : Frame (PresentedScan.size s)) := do
   let w := workspace extra
   let scan := PresentedWalk.scanned s 64 cells w
-  let scanned ← run (PresentedScan.body s) (scan.get f)
   let installed ← run (fresh s cells extra) (scan.put f scanned)
   let start ← run (PresentedWalk.seed s 64 cells w) installed
   let word := fun row => (PresentedWalk.word s 64 cells w row).pin
   let a := PresentedWalk.arms s 64 cells w (by decide) (handlers s cells extra arms)
   ControlBranch.eval (TapeWalk.plan (PresentedWalk.pins s 64 cells w) a
     (word DirectoryMachine.position) (word DirectoryMachine.mainSize)) start
+
+/-- Select a branch on its live pins before constructing its opcode program. -/
+def evaluate (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
+    (f : Frame (Machine s cells extra)) :=
+  let scan := PresentedWalk.scanned s 64 cells (workspace extra)
+  (run (PresentedScan.body s) (scan.get f)).bind (afterScan s cells extra arms f)
 
 theorem evaluate_eq (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Handlers (Machine s cells extra))
     (f : Frame (Machine s cells extra)) : run (execute s cells extra arms) f = evaluate s cells extra arms f := by
