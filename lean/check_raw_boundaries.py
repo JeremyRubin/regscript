@@ -8,10 +8,10 @@ import argparse
 import os
 import subprocess
 
-from bench_vm import LEAN, ROOT, encode
+from bench_vm import LEAN, ROOT, call_batch_bank, encode
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
-from register_deque import BankOp, bank_op, batch, call_routine, deque_program
+from register_deque import deque_program
 from register_fips205 import LITERAL, emit
 from register_policy import PolicyOp, WordFormat, word
 from register_vm import DEQUE_LEAF_VERSION, SIGSITE_SAVE, Op, policy_arg, policy_if, policy_op
@@ -44,13 +44,7 @@ def cases():
                + policy_op(PolicyOp.VERIFY, 0, 3))
     yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
 
-    # Two calls fill bank 0. Each BATCH visit starts its cursor at the
-    # newest slot, moves one slot older, and passes both bytes to routine 1.
-    push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
-    checks = emit(Op.VERIFY_EQUAL, 0, LITERAL, 1, ord("a")) + emit(Op.VERIFY_EQUAL, 1, LITERAL, 1, ord("b"))
-    schedule = batch(2, [0, 2], [0], [(1, [(0, 1), (0, -1)])])
-    main = call_routine(0) * 2 + schedule
-    yield "call-batch-bank", deque_program([(1, 2)], main, routines=[push, checks]), b"ab", b"ac"
+    yield "call-batch-bank", call_batch_bank(), b"ab", b"ac"
 
 
 def main():

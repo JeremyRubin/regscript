@@ -15,9 +15,19 @@ sys.path.insert(0, str(ROOT / "web" / "wasm"))
 from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
 from register_fips205 import ITERATION, LITERAL, emit, static_repeat
+from register_deque import BankOp, bank_op, batch, call_routine, deque_program
 from register_vm import Op, STACK_LEAF_VERSION
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
+
+
+def call_batch_bank():
+    # Each direct call stores a witness byte. Both BATCH visits reset the
+    # cursor and pass the same pair of deque values to routine 1.
+    push = emit(Op.READ, 0, 1) + bank_op(BankOp.PUSH, 0, 0)
+    checks = emit(Op.VERIFY_EQUAL, 0, LITERAL, 1, ord("a")) + emit(Op.VERIFY_EQUAL, 1, LITERAL, 1, ord("b"))
+    schedule = batch(2, [0, 2], [0], [(1, [(0, 1), (0, -1)])])
+    return deque_program([(1, 2)], call_routine(0) * 2 + schedule, routines=[push, checks])
 
 
 def workloads():
