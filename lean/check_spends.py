@@ -3,6 +3,7 @@
 Run python3 check_spends.py in the lean directory after lake build.
 """
 
+import argparse
 from itertools import chain
 import json
 from pathlib import Path
@@ -19,7 +20,11 @@ from signature_samples import samples as signature_samples
 from wct_samples import samples as wct_samples
 from inline_repeat import read_compact_size
 from p2mr_transport import encode_program, parse
-from register_vm import transaction_reservation, TICKS_PER_CU
+from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU
+from fips205_spend import make_p2mr_transaction
+from register_deque import deque_program
+from register_fips205 import emit
+from sample_common import signed_sample
 from script_vm import witness_size
 from tempfile import TemporaryDirectory
 
@@ -78,7 +83,7 @@ def base_request(case):
             "witness": [bytes(item).hex() for item in case["witness"]]}
 
 
-def check_base(cases):
+def check_base(cases, modes, check_index=False):
     fields = ("spent", "remaining", "dispatches", "hashCalls", "hashBlocks")
     rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0}
     checks = []
@@ -89,12 +94,13 @@ def check_base(cases):
         checks.append((case["name"] + " exact budget", request | {"ticks": case["spent"]},
                        expected | {"ok": True, "balance": 0, "remaining": 0}))
         checks.append((case["name"] + " short budget", request | {"ticks": case["spent"] - 1}, rejected))
+        if check_index:
+            checks.append((case["name"] + " missing input", request | {"inputIndex": 2}, rejected))
         changed = list(request["witness"])
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
     runner = ROOT / ".lake" / "build" / "bin" / "regscript_base"
-    for mode, args in [("Base", []), ("Nano hash", ["--nano-hash"]),
-                       ("Nano frame and hash", ["--nano-frame"]), ("Nano verifier", ["--nano"])]:
+    for mode, args in modes:
         result = subprocess.run([runner, *args], cwd=ROOT, check=True,
                                 input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
                                 stdout=subprocess.PIPE, text=True)
@@ -106,6 +112,14 @@ def check_base(cases):
 
 
 def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--nano-raw", action="store_true", help="also run every signed fixture through the closed raw evaluator")
+    args = cli.parse_args()
+    modes = [("Base", []), ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
+             ("Nano verifier", ["--nano"])]
+    raw_mode = ("Raw Nano", ["--nano-raw"])
+    if args.nano_raw:
+        modes.append(raw_mode)
     subprocess.run(["lake", "build", "regscript_base", "RegScript.ReleaseSpend", "RegScript.SLHSpec"], cwd=ROOT, check=True)
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
@@ -117,6 +131,17 @@ def main():
     encoded_cases = []
     with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
         parser = parse.build_parser(tmp)
+        program = deque_program([(1, 2)], bytes([0xf0]), routines=(emit(Op.READ, 0, 1),))
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        marker = receipt("early-bank-and-routine", signed_sample({}, program, b"unused", tx, 3))
+        packed = encode_program(program, parser)
+        stream, _, *tail = marker["witness"]
+        check_base([marker, {**marker, "name": "4HALF " + marker["name"], "witness": [stream, list(packed), *tail]}],
+                   [modes[0], raw_mode], check_index=True)
+        read = deque_program([], emit(Op.READ, 0, 1))
+        tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
+        check_base([ordinary], [modes[0], raw_mode], check_index=True)
         for case in cases:
             if case["name"] not in {"signed-key-hash", "routine-two-signatures", "fips-funded"}:
                 continue
@@ -131,7 +156,7 @@ def main():
                                   "witnessBytes": physical, "remaining": ticks - case["spent"]})
     raw = len(cases)
     cases.extend(encoded_cases)
-    check_base(cases)
+    check_base(cases, modes)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
                    input=lines, text=True, cwd=ROOT, check=True)
