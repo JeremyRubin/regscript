@@ -28,7 +28,11 @@ theorem rowTemp_store (s : PresentedFrame.Shape) (bs cs w : Nat) :
   change before ((root.inside ArithmeticFrame.first).inside (Product.left Width 64)) (root.inside ArithmeticFrame.state)
   exact subrow _ _ (Product.left Width 64) apart
 
-private theorem beforeRow (s : PresentedFrame.Shape) (bs cs w : Nat) (l : Layout n (PresentedWalk.size s bs cs w))
+theorem beforeStore (s : PresentedFrame.Shape) (bs cs w : Nat) (l : Layout n (PresentedWalk.size s bs cs w))
+    (off : before l (PresentedWalk.arithmetic s bs cs w)) : before l (PresentedWalk.store s bs cs w) :=
+  outside_embedding _ _ l (outside_embedding _ _ l off)
+
+theorem beforeRow (s : PresentedFrame.Shape) (bs cs w : Nat) (l : Layout n (PresentedWalk.size s bs cs w))
     (away : before l (PresentedWalk.arithmetic s bs cs w)) : before l (rowTemp s bs cs w) :=
   outside_embedding _ _ l (outside_embedding _ _ l (outside_embedding _ _ l away))
 

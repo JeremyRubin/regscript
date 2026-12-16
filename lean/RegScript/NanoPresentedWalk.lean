@@ -209,6 +209,10 @@ theorem controlField_meter (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (r
     outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ off)))
   exact fun i => layout ((Layout.slice x room).pin i)
 
+theorem arithmetic_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (arithmetic s bs cs extra) (meter s bs cs extra) :=
+  before_symm _ _ (outside _ _ _ (meter_engine s bs cs extra))
+
 theorem extension_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (extension s bs cs extra) (meter s bs cs extra) :=
   before_symm _ _ (outside _ _ _ (meter_engine s bs cs extra))
