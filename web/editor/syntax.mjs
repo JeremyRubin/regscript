@@ -77,12 +77,12 @@ export function parseAssembly(text, deque) {
             if (closed !== "IF" || args.length) fail("Expected ELSE { immediately after an IF block.");
             records.pop(); // ELSE separates the two arms of one encoded IF.
         }
-        if (sections.has(op) || op === "BANK" || op === "BUDGET") {
+        if (sections.has(op) || op === "BANK" || op === "ARRAY" || op === "BUDGET") {
             if (!deque || stack.length || main || raw) fail(`Unexpected ${op} declaration.`);
-            if (op === "BANK") {
+            if (op === "BANK" || op === "ARRAY") {
                 if (banks === 64) fail("At most 64 banks can be declared.");
                 if (routines) fail("Declare all banks before routines.");
-                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected BANK b${banks} width:capacity;`);
+                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected ${op} b${banks} width:capacity;`);
                 banks++;
             } else if (op === "ROUTINE") {
                 if (routines === 255) fail("At most 255 routines can be declared.");

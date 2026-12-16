@@ -283,3 +283,11 @@ test("zero lengths reuse the previous body and preserve routine IDs", () => {
     assert.throws(() => assemble(source.replace("f2 = f1", "f2 = f0")), AssemblyError);
     assert.throws(() => disassemble(Uint8Array.of(0, 1, 0)), /routine/i);
 });
+
+
+test("fixed and variable arrays share bank ordinals and preserve their width flag", () => {
+    const source = "BANK b0 1:1; ARRAY b1 2:3; ARRAY b2 var2:2; MAIN { BWRITE b1 1 r0; }";
+    const program = assemble(source, deque);
+    assert.deepEqual(assemble(disassemble(program, deque), deque), program);
+    assert.throws(() => assemble(source.replace("ARRAY b1", "ARRAY b2"), deque), AssemblyError);
+});

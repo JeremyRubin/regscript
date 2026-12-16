@@ -2,6 +2,7 @@ import RegScript.NanoStoreFrame
 import RegScript.NanoDirectoryCompare
 import RegScript.NanoPortProgram
 import RegScript.NanoField
+import RegScript.NanoCurveRoot
 
 namespace RegScript.NanoBase.FreshBank
 open Std.Tactic.BVDecide CandidateProbe OperandFrame
@@ -19,14 +20,18 @@ private def expression : BVExpr 140 :=
   let cap : BVExpr 32 := .var 0
   let width : BVExpr 32 := .var 1
   let stride : BVExpr 32 := .var 2
-  let variableWidth := Field.nonzero (.bin width .xor stride)
-  .append (.append (.const 0#32) cap rfl) (.append (.const 0#64)
+  let plain : BVExpr 32 := .append (.const 0#22) (.extract 0 10 width) rfl
+  let used := CurveRoot.pick (.extract 10 1 width) cap (.const 0#32)
+  let variableWidth := Field.nonzero (.bin plain .xor stride)
+  .append (.append (.const 0#32) cap rfl) (.append (.append (.const 0#32) used rfl)
     (.append (.extract 0 10 width) (.append variableWidth (.const 1#1) rfl) rfl) rfl) rfl
 
 def count := (Circuit.wordProgram expression).size
 
 def config (cap width stride : BitVec 32) : BitVec 140 :=
-  (0#32 ++ cap) ++ (0#64 ++ (width.extractLsb' 0 10 ++ (BitVec.ofBool (width != stride) ++ 1#1)))
+  let plain := (0#22 ++ width.extractLsb' 0 10)
+  let used := if width.getLsbD 10 then cap else 0
+  (0#32 ++ cap) ++ ((0#32 ++ used) ++ (width.extractLsb' 0 10 ++ (BitVec.ofBool (plain != stride) ++ 1#1)))
 
 private theorem variable_eq (x y : BVExpr 32) (a : BVExpr.Assignment) :
     (Field.nonzero (.bin x .xor y)).eval a = BitVec.ofBool (x.eval a != y.eval a) := by
@@ -47,7 +52,12 @@ private theorem expr_eq (p : Ports n) (i : Fin 64) (f : Frame n) :
     expression.eval (PortProgram.assign f (sources p i)) =
       config (PinnedWord.value (p.capacity i) f) (PinnedWord.value (p.width i) f) (PinnedWord.value (p.stride i) f) := by
   simp only [expression,BVExpr.eval_append,BVExpr.eval_extract,BVExpr.eval_const,variable_eq]
-  rfl
+  simp only [CurveRoot.pick_eq,BVExpr.eval_extract,BVExpr.eval_var,BVExpr.eval_const,config]
+  congr 2
+  congr 2
+  congr 1
+  change ((PinnedWord.value (p.width i) f).extractLsb' 10 1).getLsbD 0=_
+  simp
 
 private def build (p : Ports n) (i : Fin 64) (src : Layout n frame) (scratch : Layout count frame) (out : Layout 140 frame) :=
   (Circuit.wordProgram expression).call src scratch out (PortProgram.wire (sources p i))

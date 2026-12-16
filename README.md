@@ -8,10 +8,11 @@ specify the bytecode, witness format, work meter, and execution rules.
 [Embed the C verifier](interpreter/README.md#embedding-the-vm) · [Draft BIPs](#drafts)
 
 The main leaf, provisionally `0xda`, has fifteen registers and up to
-520,000 bytes of declared storage. A bank can act as a strict stack, a FIFO
-or a circular history. Routines share those banks, and batched calls can
-encode the change in age between two reads. The native verifier can reuse
-one fixed workspace for the entire input. [Wire format](register-script.md#declared-deques-and-shared-code) ·
+520,000 bytes of declared storage. A `BANK` starts empty and can act as a
+stack, FIFO or circular history. An `ARRAY` starts full of zero values.
+`BREAD` and `BWRITE` access any live entry by age. Routines share the
+declared banks, and batched calls can encode the change in age between
+two reads. [Wire format](register-script.md#declared-deques-and-shared-code) ·
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 A **197-byte program** verifies a standard SLH-DSA signature on the

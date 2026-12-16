@@ -154,14 +154,16 @@ and a cursor costs four bytes. The largest batch determines the cursor
 reserve. Bank descriptors, routine spans, the register workspace and
 bounded control frames are additional.
 
-With `rs_workspace_create_memory(1000)`, the interpreter reuses the
-520,000-byte resident stack reserve as the deque arena. After workspace
-creation, validating a declared-bank input requires **zero heap
-allocations in the core interpreter**. With `rs_workspace_create_memory(0)`
-the interpreter allocates the declared byte count once after the scan
-and releases it when the input ends. A smaller resident reserve also
-suffices when the full declaration fits. Both ends and indexed reads
-take a constant number of slot accesses.
+Programs containing only initially empty `BANK` declarations reuse the
+resident reserve when it covers the declared bytes. With a smaller
+reserve, the interpreter obtains the bank allocation after the scan and
+releases it at input exit. When a program declares an `ARRAY`, it obtains
+a fresh zero-backed allocation for the whole bank arena. Even a reused
+workspace therefore exposes only the specified initial values. Fixed
+slots contain zero bytes at their declared width. A variable slot's
+zero length word denotes the empty value. The ring's count and first
+index stay in the descriptor. Both endpoints and indexed reads and
+writes access a constant number of slots.
 
 For the archived flat profile, `rs_workspace_create_memory(prealloc)` reserves all 15 registers and
 `prealloc` of the 1,000 cells shared by the main and alternate stacks.

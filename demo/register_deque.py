@@ -6,6 +6,7 @@ from script_vm import ScriptFailure
 
 
 MAX_BANKS = 64
+ARRAY_FLAG = 2048
 ARENA_BYTES = 520_000
 MAX_WIDTH = 520
 BLOCK_COMPUTE_LIMIT = 4_000_000
@@ -48,12 +49,13 @@ def deque_program(banks, main, *, routines=(), contribution=None):
             raise ValueError("invalid compute contribution")
         prefix[0] |= 128
         prefix.extend(uint(contribution))
-    for code, capacity in banks:
+    for wire_code, capacity in banks:
+        code = wire_code - ARRAY_FLAG if wire_code >= ARRAY_FLAG else wire_code
         if not 1 <= code <= 2 * MAX_WIDTH or capacity < 1:
             raise ValueError("invalid deque declaration")
         stride = code if code <= MAX_WIDTH else code - MAX_WIDTH + 2
         total += stride * capacity
-        prefix.extend(uint(code) + uint(capacity))
+        prefix.extend(uint(wire_code) + uint(capacity))
     if total > ARENA_BYTES:
         raise ValueError("deque declarations exceed arena")
     sizes = b"".join(uint(len(body)) for body in routines)
@@ -124,14 +126,14 @@ def batch(visits, arities, cursor_banks, records):
 class DequeBank:
     """Slots use fixed strides; age zero always names the newest live value."""
 
-    def __init__(self, width, capacity, *, variable):
+    def __init__(self, width, capacity, *, variable, array=False):
         self.width = width
         self.capacity = capacity
         self.variable = variable
         self.stride = width + (2 if variable else 0)
         self.storage = bytearray(self.stride * capacity)
         self.head = 0
-        self.count = 0
+        self.count = capacity if array else 0
 
     def push(self, value, *, overwrite=False):
         size = len(value)

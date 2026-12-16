@@ -441,7 +441,7 @@ def setNat (st : DirectoryFile.State cap rows) (r : Row) (n : Nat) := st.set r (
 
 def putBank (i : Fin 64) (st : DirectoryFile.State cap rows) (b : ReleaseDirectory.Bank) (endPos : Nat) :=
   setNat (setNat (setNat (setNat (setNat st (bankRow i 0) b.offset) (bankRow i 1) b.capacity)
-    (bankRow i 2) b.width) (bankRow i 3) b.stride) arena endPos
+    (bankRow i 2) b.widthWord) (bankRow i 3) b.stride) arena endPos
 
 private def setup (st : DirectoryFile.State cap rows) (a b c : Row) : BVExpr.Assignment :=
   .leaf ⟨argument st a b c⟩

@@ -71,7 +71,7 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANK", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
   assert.deepEqual(words(context("BANK b0 8:6; BANK ¦")), ["b1"]);
   assert.deepEqual(words(context("BANK b0 8:6; ROUTINE ¦")), ["f0"]);
@@ -90,7 +90,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
 
 test("budget accepts a unit-bearing amount and precedes the bank directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
-  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["BANK", "ROUTINE", "MAIN"]);
+  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["BANK", "ARRAY", "ROUTINE", "MAIN"]);
   assert.deepEqual(words(context("BUDGET 763CU; BANK b0 ¦")), ["8:1", "var32:1"]);
   assert.deepEqual(words(context("BUDGET 763CU; BANK b0 8:6; MAIN { PUSH ¦")), ["b0"]);
 });

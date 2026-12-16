@@ -2,6 +2,12 @@
 
 ## Coverage of the current release
 
+For the declared-bank leaf, `BANK` begins empty and `ARRAY` begins full.
+The directory and initialization proofs relate zero-backed fixed and
+variable-width slots to their initial live values. The indexed-write
+proof relates the selected circular slot to its logical age and
+preserves the count, order and contents of all other slots.
+
 Run `lake build` and `lake env leanchecker --fresh RegScript.Release` in this directory. The current target checks the following properties.
 
 | Component | Checked property |

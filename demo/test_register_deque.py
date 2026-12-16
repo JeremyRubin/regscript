@@ -5,7 +5,7 @@ from hashlib import sha256
 from unittest.mock import patch
 
 from fips205_spend import make_p2mr_transaction
-from register_deque import BankOp, bank_op, bank_source, batch, call_routine, deque_program, uint
+from register_deque import ARRAY_FLAG, BankOp, bank_op, bank_source, batch, call_routine, deque_program, uint
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
 from register_vm import (
@@ -102,6 +102,27 @@ class RegisterDequeTest(unittest.TestCase):
         ):
             with self.subTest(code=code.hex()), self.assertRaises(ScriptFailure):
                 run(code)
+
+    def test_zero_filled_arrays_and_empty_banks(self):
+        arrays = [(ARRAY_FLAG + 2, 3), (ARRAY_FLAG + 522, 2), (2, 3)]
+        body = (bank_op(BankOp.COUNT, 0, 1) + verify(1, word(3))
+                + bank_op(BankOp.READ, 0, 1, 2) + verify(1, bytes(2))
+                + bank_op(BankOp.POPFRONT, 1, 1) + verify(1, b"")
+                + bank_op(BankOp.COUNT, 1, 1) + verify(1, word(1))
+                + policy_const(0, b"xy") + bank_op(BankOp.BWRITE, 0, 0, 1)
+                + bank_op(BankOp.READ, 0, 1, 1) + verify(1, b"xy")
+                + bank_op(BankOp.POP, 0, 1) + verify(1, bytes(2))
+                + bank_op(BankOp.PUSH, 0, 0) + bank_op(BankOp.COUNT, 2, 1) + verify(1, word(0)))
+        run(deque_program(arrays, body))
+        for op in (BankOp.READ, BankOp.BWRITE):
+            with self.assertRaisesRegex(ScriptFailure, "out of range"):
+                run(deque_program(arrays, bank_op(op, 2, 0, 0)))
+        for capacity in (1, 520000):
+            program = deque_program([(ARRAY_FLAG + 1, capacity)], b"")
+            self.assertEqual(run(program).budget_spent, (len(program) + 7) // 8 + 1)
+        for code in (1041, ARRAY_FLAG, ARRAY_FLAG + 1041):
+            with self.assertRaises(ValueError):
+                deque_program([(code, 1)], b"")
 
     def test_indexed_read_and_aliases(self):
         # TAKE removes an interior element even after wrap and rotates only

@@ -37,7 +37,8 @@ of 164 CU plus the physically serialized input witness length in bytes.
 
 ## Banks and shared code
 
-Declare each bank as `width:capacity` for fixed-width values or
+Use `BANK` for an empty bank or `ARRAY` for a bank that starts full.
+Declare each as `width:capacity` for fixed-width values or
 `varMax:capacity` for values up to the stated width. Declare banks in consecutive order from `b0`, then shared routines in
 consecutive order from `f0`. Omitting, repeating, or reordering an ID is an
 error within each sequence. The final `MAIN` block is the entry point. The assembler computes the size vector and body offsets.
@@ -63,9 +64,22 @@ The third write evicts `01`. Popping the oldest entry returns `02` and leaves
 `03` live at exit. `PUSH b0 r0;` would instead fail when the bank is full.
 `POP r1 b0;` takes the newest entry, `BREAD r1 b0 2;` copies the third newest,
 `BWRITE b0 2 r1;` replaces that entry without changing the count,
-and `COUNT r1 b0;` writes the live count as a word. Bank 0 supplies the
-ordinary stack instructions and bank 1 the alternate-stack instructions.
-The debugger shows the newest live entries from those banks.
+and `COUNT r1 b0;` writes the live count as a word.
+
+```text
+ARRAY b0 2:3;
+MAIN {
+  BREAD r2 b0 1; VERIFY_EQUAL r2 0x0000;
+  CONST r1 0xcafe; BWRITE b0 1 r1;
+  BREAD r2 b0 1; VERIFY_EQUAL r2 0xcafe;
+}
+```
+
+This array starts with three live two-byte zeros. A variable-width array
+starts with empty values. Both indexed operations require a live age.
+Use a register destination followed by a named bank operation to place
+a result in any bank. The compact result and vector operands are
+`push(b0)` and `pop(b0):N`.
 
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
 The caller sees register and bank writes when the routine returns.
@@ -113,7 +127,7 @@ each visit starts with both ages at zero and proceeds as follows.
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
 | `bN[0]` through `bN[5]` | Read a recent value directly from bank 0–7. |
 | `bN[i]`, `bN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
-| `pop(b0):N` | In a segment list, consume the last N stack entries, oldest first. |
+| `pop(b0):N` | Consume the newest N entries of bank 0, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
@@ -130,7 +144,7 @@ either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
 In the forms below, `dst` means a register or `push(b0)`. A scalar source may
 be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
 counts, literal lengths and block lengths. Each byte of a vector's encoded
-selector list denotes either one scalar source or a stack group.
+selector list denotes either one scalar source or a group of entries from bank 0.
 
 | Operation | Assembly |
 | --- | --- |
@@ -185,7 +199,7 @@ REPEAT(0..=34) {
 
 This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
 `REPEAT(0..=34)` runs 35 times with `i` from 0 through 34. Each iteration
-reads a chain state from the witness and leaves its endpoint on the stack.
+reads a chain state from the witness and pushes its endpoint onto bank 0.
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 

@@ -1,4 +1,4 @@
-import RegScript.ReleaseDirectory
+import RegScript.BankPlan
 
 namespace RegScript.ReleaseDirectory
 
@@ -12,14 +12,21 @@ private def layoutBody (variableBytes : Nat) := r#"static _Bool deque_layout(Mac
     *size = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t code, cap;
-        if (!rs_uleb32(r, &code) || code == 0 || code > 2 * RS_VALUE_BYTES || !rs_uleb32(r, &cap) || cap == 0)
+        if (!rs_uleb32(r, &code) || !rs_uleb32(r, &cap) || !cap)
+            return 0;
+        _Bool array = code >= RS_ARRAY_FLAG;
+        if (array)
+            code -= RS_ARRAY_FLAG;
+        if (!code || code > 2 * RS_VALUE_BYTES)
             return 0;
         _Bool variable = code > RS_VALUE_BYTES;
         unsigned int width = variable ? code - RS_VALUE_BYTES : code;
         unsigned int stride = variable ? width + "# ++ toString variableBytes ++ r#" : width;
         if (cap > (RS_DEQUE_BYTES - *size) / stride)
             return 0;
-        d->banks[i] = (DequeBank){.offset = *size, .capacity = cap, .width = width, .stride = stride};
+        d->banks[i] = (DequeBank){.offset = *size, .capacity = cap, .width = width, .stride = stride, .count = array ? cap : 0};
+        if (array)
+            d->has_arrays = 1;
         *size += cap * stride;
     }
     return 1;
@@ -61,21 +68,24 @@ private def cDefs : CDefinitions := ⟨255, by decide +kernel, rfl⟩
 private def cMax := cEnumValue! "RS_DEQUE_BYTES"
 private def cWidth := cEnumValue! "RS_VALUE_BYTES"
 
-private def nativePlace (used code cap : Nat) : Option Bank := do
+private def nativeBank (used code cap : Nat) (array : Bool) : Option Bank := do
   guard (code ≠ 0 ∧ code ≤ 2*cWidth ∧ cap ≠ 0)
   let isVariable := code > cWidth
   let width := if isVariable then code-cWidth else code
   let stride := if isVariable then width+cLayout.lengthBytes else width
   guard (cap ≤ (cMax-used)/stride)
-  return ⟨used, cap, width, stride⟩
+  return ⟨used, cap, width+(if array then 1024 else 0), stride⟩
+
+private def nativePlace (used code cap : Nat) := nativeBank used
+  (if code≥cEnumValue! "RS_ARRAY_FLAG" then code-cEnumValue! "RS_ARRAY_FLAG" else code) cap (code≥cEnumValue! "RS_ARRAY_FLAG")
 
 /-- The C division guard checks the product before multiplying it. An
 accepted prefix keeps every intermediate offset and product below 2³². -/
-theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
-    nativePlace used code cap = place used code cap := by
+private theorem nativeBank_eq (used code cap : Nat) (array : Bool) (hu : used ≤ 520000) :
+    nativeBank used code cap array = placeBank used code cap array := by
   have input : (code ≠ 0 ∧ code ≤ 2*cWidth ∧ cap ≠ 0) ↔
       (0 < code ∧ code ≤ 1040 ∧ 0 < cap) := by change (_ ∧ code ≤ 1040 ∧ _) ↔ _; omega
-  unfold nativePlace place
+  unfold nativeBank placeBank
   simp only [input]
   by_cases valid : 0 < code ∧ code ≤ 1040 ∧ 0 < cap
   · by_cases fixed : code ≤ 520
@@ -89,11 +99,14 @@ theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
       simp [guard, valid, cWidth, cMax, cLayout, fixed, var, bound]
   · simp [guard, valid, failure]
 
+theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
+    nativePlace used code cap = place used code cap :=
+  nativeBank_eq _ _ _ _ hu
+
 private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place used code cap = some b) :
     used + cap*b.stride ≤ 520000 := by
-  unfold place at ok
-  split at ok <;> simp only [guard, bind, pure, failure] at ok
-  all_goals repeat first | split at ok | contradiction | cases ok; assumption
+  obtain ⟨off,capacity,admitted,_⟩ := place_ok ok
+  simpa [Bank.endOffset,off,capacity,Nat.mul_comm] using admitted.2.2.2.2
 
 private def cRead : Read := cUleb32!
 private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq

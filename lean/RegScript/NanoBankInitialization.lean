@@ -71,17 +71,34 @@ private theorem declaredShape_eq (b : ReleaseDirectory.Bank) :
   · simp [declaredShape, ReleaseInterpreter.freshBank, ReleaseDirectory.Bank.variable, gt, Nat.ne_of_gt gt]
 
 def fresh (b : ReleaseDirectory.Bank) : Record :=
-  if b.width < 2^64 ∧ b.capacity < 2^64 then
-    (freshFrom b.capacity (declaredShape b) (fun _ => false)).getD ⟨declaredShape b, []⟩
-  else ⟨declaredShape b, []⟩
+  let v : Record := ⟨declaredShape b, b.initialValues⟩
+  if b.array then
+    if b.width≤520 ∧ b.capacity<2^64 then decode b.capacity (encode b.capacity v) else v
+  else if b.width < 2^64 ∧ b.capacity < 2^64 then
+    (freshFrom b.capacity (declaredShape b) (fun _ => false)).getD v
+  else v
 
 @[csimp] theorem fresh_eq : fresh = ReleaseInterpreter.freshBank := by
   funext b
-  unfold fresh
-  split
-  · rename_i h
-    rw [freshFrom_eq _ _ _ h.1 h.2, Option.getD_some, declaredShape_eq]
-    rfl
-  · rw [declaredShape_eq]; rfl
+  rw [fresh,declaredShape_eq]
+  cases filled : b.array
+  · simp only [Bool.false_eq_true,if_false]
+    split
+    · rename_i h
+      rw [freshFrom_eq _ _ _ h.1 h.2,Option.getD_some]
+      simp [ReleaseInterpreter.freshBank,ReleaseDirectory.Bank.initialValues,ReleaseDirectory.Bank.count,filled]
+    · rfl
+  · simp only [if_true]
+    split
+    · rename_i h
+      apply decode_encode
+      · simp [ReleaseDirectory.Bank.initialValues,ReleaseDirectory.Bank.count,filled]
+      · simp only [valid,ReleaseInterpreter.freshBank,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true]
+        refine ⟨⟨decide_eq_true (by omega : b.width<2^64),decide_eq_true h.2⟩,?_⟩
+        intro x mem
+        have eq : x=b.zeroValue := (List.mem_replicate.mp mem).2
+        rw [eq,ReleaseDirectory.Bank.zeroValue]
+        split <;> simp_all
+    · rfl
 
 end RegScript.NanoBase.BankArena

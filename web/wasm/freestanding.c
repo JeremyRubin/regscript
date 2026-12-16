@@ -2,6 +2,7 @@
  * for the active leaf (declared banks or the historical result tape). */
 #include "internal.h"
 #include <stdlib.h>
+#include <string.h>
 
 _Alignas(max_align_t) static uint8_t workspace[sizeof(RsWorkspace)
     + (RS_REGISTERS + RS_STACK_LIMIT) * RS_VALUE_BYTES];
@@ -17,6 +18,15 @@ void *malloc(size_t n)
     if (arena_in_use || n > sizeof(arena)) return NULL;
     arena_in_use = true;
     return arena;
+}
+
+void *calloc(size_t count, size_t width)
+{
+    if (width && count > SIZE_MAX / width) return NULL;
+    size_t n = count * width;
+    void *p = malloc(n);
+    if (p) memset(p, 0, n);
+    return p;
 }
 
 void *realloc(void *p, size_t n)

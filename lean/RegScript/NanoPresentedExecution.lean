@@ -1,4 +1,5 @@
 import RegScript.NanoFreshEvaluation
+import RegScript.NanoFreshArray
 import RegScript.NanoFreshOutside
 import RegScript.NanoPresentedWalk
 import RegScript.NanoReceiptStage
@@ -24,7 +25,7 @@ def descriptors (s : PresentedFrame.Shape) : FreshBank.Ports (PresentedScan.size
   ⟨word DirectoryMachine.banks,fun i => word (DirectoryMachine.bankRow i 1),
     fun i => word (DirectoryMachine.bankRow i 2),fun i => word (DirectoryMachine.bankRow i 3)⟩
 
-private def freshStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBranch.Checked (Machine s cells extra) :=
+private def baseStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBranch.Checked (Machine s cells extra) :=
   let w := workspace extra
   let ext := PresentedWalk.extension s 64 cells w
   let local_ := (Product.left shared extra).inside (Layout.slice 0 (by exact Nat.zero_add _ ▸ Nat.le_max_left FreshBank.count active) : Layout FreshBank.count shared)
@@ -40,9 +41,19 @@ private def freshStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBr
    fun f => (FreshBank.startFrame_eq (descriptors s) cells src store scratch away free outside_ f).trans
      (FreshBank.startResult_eq ..).symm,none,by simp⟩
 
+private def freshStep (s : PresentedFrame.Shape) (cells extra : Nat) : ControlBranch.Checked (Machine s cells extra) :=
+  let base := baseStep s cells extra
+  let filled := FreshBank.fillArrays (PresentedWalk.store s 64 cells (workspace extra))
+  ⟨fun _ => (base.body ()).seq (ControlBranch.lower filled),
+    fun f => (base.evaluate f).bind (ControlBranch.eval filled),
+    fun f => by rw [run,base.correct];exact congrArg _ (funext (ControlBranch.correct filled)),none,by simp⟩
+
 def fresh (s : PresentedFrame.Shape) (cells extra : Nat) : Body (Machine s cells extra) :=
   (freshStep s cells extra).body ()
 
+attribute [local irreducible] FreshBank.initializedRow FreshBank.fillArrays
+
+set_option maxHeartbeats 800000 in
 theorem fresh_eq (s : PresentedFrame.Shape) (cells extra : Nat) (f : Frame (Machine s cells extra)) :
     let sc := PresentedWalk.scanned s 64 cells (workspace extra)
     let st := PresentedWalk.store s 64 cells (workspace extra)
@@ -51,8 +62,15 @@ theorem fresh_eq (s : PresentedFrame.Shape) (cells extra : Nat) (f : Frame (Mach
       (∀ i, CandidateProbe.bits ((StoreFrame.bankConfig i cells).get (st.get g))=FreshBank.expected (descriptors s) i (sc.get f)) ∧
       (∀ i, (machine.register i).get (st.get g)=BankProgram.encodeValue 520 []) ∧
       (∀ id j, let slot := (machine.bank id).slots j
-        slot.get (st.get g)=slot.get (st.get f)) := by
-  exact FreshBank.start_eq _ _ _ _ _ _ _ _ _
+        slot.get (st.get g)=FreshBank.initializedRow ((StoreFrame.bankConfig id cells).get (st.get g)) j (slot.get (st.get f))) := by
+  intro sc st machine
+  obtain ⟨h,base,source,configs,regs,old⟩ := FreshBank.start_eq (descriptors s) cells sc st _ f _ _ _
+  obtain ⟨g,done_,headers,rows,rest⟩ := FreshBank.fillArrays_eq st h
+  refine ⟨g,?_,?_⟩
+  · change ((run ((baseStep s cells extra).body ()) f).bind (run (ControlBranch.lower (FreshBank.fillArrays st))))=some g
+    rw [show run ((baseStep s cells extra).body ()) f=some h from base,Option.bind_some,ControlBranch.correct,done_]
+  · exact FreshBank.filledViews (descriptors s) sc st f h g source configs regs old headers rows rest
+      (PresentedWalk.scanned_store s 64 cells (workspace extra))
 
 theorem fresh_extension (s : PresentedFrame.Shape) (cells extra : Nat) (f g : Frame (Machine s cells extra))
     (ran : run (fresh s cells extra) f=some g) :
@@ -66,8 +84,19 @@ theorem fresh_extension (s : PresentedFrame.Shape) (cells extra : Nat) (f g : Fr
   have readOnly : before (extension s cells extra) (ext.inside local_) :=
     embedding_before ext _ _ (outside_embedding data _ saved separate)
   have bank := PresentedWalk.extension_store s 64 cells (workspace extra)
-  exact FreshBank.start_keep _ cells _ _ _ _ _ _ (extension s cells extra)
-    (fun i => bank (saved.pin i)) readOnly f g ran
+  let st := PresentedWalk.store s 64 cells (workspace extra)
+  change (run ((baseStep s cells extra).body ()) f).bind (run (ControlBranch.lower (FreshBank.fillArrays st)))=some g at ran
+  obtain ⟨h,base,done_⟩ := Option.bind_eq_some_iff.mp ran
+  rw [ControlBranch.correct] at done_
+  obtain ⟨u,actual,_,_,rest⟩ := FreshBank.fillArrays_eq st h
+  have same := Option.some.inj (actual.symm.trans done_)
+  subst u
+  have previous := FreshBank.start_keep (descriptors s) cells _ st _ _ _ _ (extension s cells extra)
+    (fun i => bank (saved.pin i)) readOnly f h base
+  refine Eq.trans ?_ previous
+  funext i
+  exact rest _ (fun id j => outside_embedding st _ (extension s cells extra) (fun k => bank (saved.pin k)) i)
+
 
 private def streamWire (s : PresentedFrame.Shape) (pc : Nat) (i : Fin 8) :=
   if h : pc<s.stream then (PresentedScan.authenticated s).pin (PresentedFrame.streamPin s ⟨pc,h⟩ i)

@@ -58,6 +58,7 @@ const descriptions = {
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
+  ARRAY: "Declare a full bank of zero values. Variable-width entries initially contain the empty string.",
   BANK: "Declare one bank in order from b0, using width:capacity or varWidth:capacity.",
   ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
@@ -123,7 +124,7 @@ function signature(name) {
   if (name === "BUDGET") return "BUDGET amountCU;";
   if (name === "BATCH") return "BATCH(0..=N, fN:arity, c0:bN, …) { ... }";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
-  if (name === "BANK") return "BANK bN width:capacity;";
+  if (name === "BANK" || name === "ARRAY") return name + " bN width:capacity;";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
@@ -247,7 +248,7 @@ export function completionAt(text, caret, leafVersion) {
       if (op === "MAIN") main = true;
     } else if (!frames.length) {
       if (op === "ROUTINE") routines++;
-      if (op === "BANK") banks++;
+      if (op === "BANK" || op === "ARRAY") banks++;
       if (op === "BUDGET") budget = true;
       if (op === "RAW") raw = true;
     }
@@ -259,7 +260,7 @@ export function completionAt(text, caret, leafVersion) {
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
   const words = clean.slice(at, start).trim().split(/[\s,]+/).filter(Boolean);
   const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
-    /^\s*(?:BANK|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
+    /^\s*(?:BANK|ARRAY|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
   const inRoutine = frames.includes("ROUTINE");
   function available(name) {
     if (name === "ELSE") return closed === "IF";
@@ -268,11 +269,11 @@ export function completionAt(text, caret, leafVersion) {
     if (!frames.length) {
       if (main) return false;
       if (name === "BUDGET" || name === "RAW") return !budget && !banks && !routines;
-      if (name === "BANK") return !routines && banks < 64;
+      if (name === "BANK" || name === "ARRAY") return !routines && banks < 64;
       return name === "MAIN" || (name === "ROUTINE" && routines < 255);
     }
     if (frames.at(-1) === "BATCH") return name === "INVOKE";
-    if (["BUDGET", "BANK", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
+    if (["BUDGET", "BANK", "ARRAY", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
     return !inRoutine || !["CALL", "SIGSITE", "BATCH"].includes(name);
   }
   const choices = (values, describe) => values

@@ -22,7 +22,7 @@ from inline_repeat import read_compact_size
 from p2mr_transport import encode_program, parse
 from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU
 from fips205_spend import make_p2mr_transaction
-from register_deque import call_routine, deque_program
+from register_deque import ARRAY_FLAG, BankOp, bank_op, call_routine, deque_program
 from register_fips205 import emit
 from sample_common import signed_sample
 from script_vm import witness_size
@@ -149,7 +149,18 @@ def main():
         shared = deque_program([], call_routine(2), routines=[emit(Op.READ, 0, 1), b"", b""])
         tx = make_p2mr_transaction(shared, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         alias = receipt("read-through-alias", signed_sample({}, shared, b"Z", tx, None))
-        check_base([ordinary, alias], [modes[0], raw_mode], check_index=True)
+        # Both entry shapes are live before the first opcode. Overwrite an
+        # interior fixed-width cell and keep the adjacent value unchanged.
+        array = deque_program([(ARRAY_FLAG + 2, 3), (ARRAY_FLAG + 522, 2)], b"".join((
+            bank_op(BankOp.READ, 0, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0),
+            bank_op(BankOp.READ, 1, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 0),
+            emit(Op.READ, 0, 2), bank_op(BankOp.BWRITE, 0, 0, 1),
+            bank_op(BankOp.READ, 0, 1, 1), emit(Op.VERIFY_EQUAL, 1, 0),
+            bank_op(BankOp.READ, 0, 1, 0), emit(Op.VERIFY_EQUAL, 1, 0xff, 2, 0, 0),
+        )))
+        tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
+        check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
         for case in cases:
             if case["name"] not in {"signed-key-hash", "routine-two-signatures", "fips-funded"}:
                 continue

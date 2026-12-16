@@ -1,3 +1,4 @@
+import RegScript.BankPlan
 import RegScript.NanoDirectoryLoop
 
 namespace RegScript.NanoBase.DirectoryMachine
@@ -31,16 +32,14 @@ theorem field_preserves (r q : Row) (s t : Registers cap) (ok : fieldStep r s=so
 
 theorem place_facts (used c k : Nat) (b : ReleaseDirectory.Bank) (ok : ReleaseDirectory.place used c k=some b) :
     b.offset=used ∧ b.capacity=k ∧ b.width≤520 ∧ b.stride≤522 ∧ used+k*b.stride≤520000 := by
-  unfold ReleaseDirectory.place at ok
-  by_cases legal : 0<c ∧ c≤1040 ∧ 0<k
-  · by_cases short : c≤520
-    · by_cases room : used+k*c≤520000
-      · simp [guard,legal,short,room] at ok; cases ok; exact ⟨rfl,rfl,short,show c≤522 from by omega,room⟩
-      · simp [guard,failure,legal,short,room] at ok
-    · by_cases room : used+k*(c-520+2)≤520000
-      · simp [guard,legal,short,room] at ok; cases ok; exact ⟨rfl,rfl,show c-520≤520 from by omega,show c-520+2≤522 from by omega,room⟩
-      · simp [guard,failure,legal,short,room] at ok
-  · simp [guard,failure,legal] at ok
+  obtain ⟨off,cap,valid,_⟩ := ReleaseDirectory.place_ok ok
+  have stride := valid.2.2.2.1
+  have width := valid.2.1
+  have room := valid.2.2.2.2
+  rw [ReleaseDirectory.Bank.endOffset,off,cap,Nat.mul_comm] at room
+  refine ⟨off,cap,width,?_,room⟩
+  rw [←stride,BankStorage.Shape.stride];change b.width+(if b.variable then 2 else 0)≤522
+  split <;> omega
 
 private theorem bank_val (i : Fin 64) (field : Fin 4) : (bankRow i field).val≥9 := by
   show 9≤9+4*i.val+field.val; omega
@@ -73,7 +72,7 @@ private theorem different (s : Registers cap) (i j : Fin 64) (b : ReleaseDirecto
   simp only [descriptorAt,val,same]
 
 private theorem current (s : Registers cap) (i : Fin 64) (b : ReleaseDirectory.Bank) (next : Nat)
-    (offset : b.offset<2^32) (amt : b.capacity<2^32) (width : b.width<2^32) (stride : b.stride<2^32) :
+    (offset : b.offset<2^32) (amt : b.capacity<2^32) (width : b.widthWord<2^32) (stride : b.stride<2^32) :
     descriptorAt (putBank i s b next) i=b := by
   have away (c : Fin 4) : bankRow i c ≠ arena := fun eq => by have h := bank_val i c; rw [eq] at h; contradiction
   cases b
@@ -135,7 +134,8 @@ theorem bank_source (s : Registers cap) (w : ReleaseDirectory.Wire) (i : Fin 64)
       cases loc : ReleaseDirectory.place (val s arena) c k with
       | none => exact .none
       | some row =>
-        obtain ⟨off,capacity,width,stride,room⟩ := place_facts _ _ _ _ loc
+        obtain ⟨off,capacity,_,stride,room⟩ := place_facts _ _ _ _ loc
+        have width := (ReleaseDirectory.place_ok loc).2.2.2
         let endPos := val s arena+k*row.stride
         have endEq : row.offset+row.capacity*row.stride=endPos := by simp [off,capacity,endPos]
         let out := putBank i b row endPos

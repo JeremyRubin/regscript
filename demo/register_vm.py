@@ -11,7 +11,7 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from register_auth import RegisterAuth
-from register_deque import ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
+from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
     PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -936,6 +936,9 @@ class _DequeMachine(_Machine):
         used = 0
         for _ in range(count):
             width, capacity = reader.routine_uint(), reader.routine_uint()
+            array = width >= ARRAY_FLAG
+            if array:
+                width -= ARRAY_FLAG
             variable = width > MAX_ITEM
             if variable:
                 width -= MAX_ITEM
@@ -944,7 +947,7 @@ class _DequeMachine(_Machine):
             used += (width + 2 * variable) * capacity
             if used > ARENA_BYTES:
                 raise ScriptFailure("deque declarations exceed arena")
-            self.banks.append(DequeBank(width, capacity, variable=variable))
+            self.banks.append(DequeBank(width, capacity, variable=variable, array=array))
 
         count = reader.routine_uint()
         if count > 255:

@@ -1,3 +1,4 @@
+import RegScript.BankPlan
 import RegScript.NanoPresentedExecution
 import RegScript.NanoSpentScript
 
@@ -9,19 +10,15 @@ abbrev cells := 520000
 
 theorem capacity_bound (used code cap : Nat) (b : ReleaseDirectory.Bank)
     (ok : ReleaseDirectory.place used code cap = some b) : cap ≤ cells := by
-  by_cases declared : 0 < code ∧ code ≤ 1040 ∧ 0 < cap
-  · let width := if code ≤ 520 then code else code-520
-    let stride := if code ≤ 520 then width else width+2
-    have nonzero : 1 ≤ stride := by dsimp [stride,width]; split <;> omega
-    have fits : used + cap*stride ≤ 520000 := by
-      by_cases fit : used+cap*stride≤520000
-      · exact fit
-      · simp [ReleaseDirectory.place, declared, guard, failure, fit, stride, width] at ok
-    have room := Nat.mul_le_mul_left cap nonzero
-    simp only [Nat.mul_one] at room
-    unfold cells
+  obtain ⟨off,capEq,valid,_⟩ := ReleaseDirectory.place_ok ok
+  have stride : 0<b.stride := by
+    rw [←valid.2.2.2.1,BankStorage.Shape.stride]
+    have width : 0<b.shape.width := valid.1
     omega
-  · simp [ReleaseDirectory.place, declared, guard, failure] at ok
+  have room := valid.2.2.2.2
+  rw [ReleaseDirectory.Bank.endOffset,off,capEq,Nat.mul_comm] at room
+  have h := Nat.le_mul_of_pos_right cap stride
+  unfold cells; omega
 
 abbrev storage (t : TransactionFields.Shape) (work : Nat) := TransactionFields.total t*8+work
 abbrev Machine (t : TransactionFields.Shape) (p : PresentedFrame.Shape) (work : Nat) :=

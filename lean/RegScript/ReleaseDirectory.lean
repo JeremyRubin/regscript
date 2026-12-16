@@ -8,7 +8,7 @@ abbrev Bytes := List UInt8
 structure Bank where
   offset : Nat
   capacity : Nat
-  width : Nat
+  widthWord : Nat
   stride : Nat
 deriving DecidableEq, Repr
 
@@ -20,19 +20,30 @@ structure Directory where
   main : Bytes
 deriving DecidableEq, Repr
 
+/-- The directory machine keeps the fill bit alongside the ten width bits. -/
+def Bank.width (b : Bank) := b.widthWord % 1024
+def Bank.array (b : Bank) := b.widthWord.testBit 10
+def Bank.count (b : Bank) := if b.array then b.capacity else 0
 def Bank.variable (b : Bank) : Bool := b.width != b.stride
+
+def Bank.zeroValue (b : Bank) : Bytes := if b.variable then [] else List.replicate b.width 0
+
+def Bank.initialValues (b : Bank) := List.replicate b.count b.zeroValue
 
 abbrev Read := Wire → Option (Nat × Wire)
 abbrev Place := Nat → Nat → Nat → Option Bank
 
 /-- Account the full arena for each declared slot, including the length word
 of a variable-width slot. Offset zero is the base of the bank allocation. -/
-def place (used code cap : Nat) : Option Bank := do
+def placeBank (used code cap : Nat) (array : Bool) : Option Bank := do
   guard (0 < code ∧ code ≤ 1040 ∧ 0 < cap)
   let width := if code ≤ 520 then code else code - 520
   let stride := if code ≤ 520 then width else width + 2
   guard (used + cap * stride ≤ 520000)
-  return ⟨used, cap, width, stride⟩
+  return ⟨used, cap, width + (if array then 1024 else 0), stride⟩
+
+def place (used code cap : Nat) : Option Bank :=
+  placeBank used (if code ≥ 2048 then code-2048 else code) cap (code ≥ 2048)
 
 def bankTable (read : Read) (make : Place) :
     Nat → Nat → Wire → Option (List Bank × Nat × Wire)

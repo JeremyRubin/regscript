@@ -7,6 +7,7 @@ BANK b0 var32:4;   # Main stack
 BANK b1 var32:2;   # Alternate stack
 BANK b2 1:4;       # Source for cursor c0 in the batch below
 BANK b3 1:2;       # Source for cursor c1
+ARRAY b4 2:3;      # Three live entries, each initialized to 0000
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
 ROUTINE f1 { JOIN r13 r13 r0 r1; }    # Append a pair to the trace in r13
@@ -38,6 +39,8 @@ MAIN {
   # Stack destinations, indexed access, and a transfer through the alternate stack.
   MOVE push(b0) r0; DEPTH r1; PEEK r2 b0; TAKE r3 b0;
   TOALT r3; FROMALT push(b0); HASH r4 16 pop(b0):1;
+  BREAD r5 b4 1; VERIFY_EQUAL r5 0x0000;
+  CONST r5 0xcafe; BWRITE b4 1 r5; BREAD r5 b4 1; VERIFY_EQUAL r5 0xcafe;
   HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
 
   # CALL passes the existing registers. Save 2a, then seed the two banks.
@@ -59,7 +62,7 @@ MAIN {
   }
   VERIFY_EQUAL r12 0x2a;
   VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;  # Same six bytes on each visit
-  WRITE b2 r0; BWRITE b2 0 r0; COUNT r4 b2;
+  WRITE b2 r0; COUNT r4 b2;
   REPEAT(0..=1) {
     BREAD r5 b2 i; MOVE r6 b2[oldest+i];
     SLICE BYTES[i] r7 r11 0 1; SLICE BITS[i] r8 r11 0 1;

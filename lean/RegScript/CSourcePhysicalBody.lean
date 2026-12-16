@@ -29,7 +29,7 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
   match scan.1 with
   | .marker => return PhysicalReceipt.early entry paid
   | .complete =>
-    let backing ← BatchCursor.reserve w scan.2 d.bankBytes
+    let backing ← BatchCursor.reserve (w.forBanks d.banks) scan.2 d.bankBytes
     let start := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
     let e := engine d lexical
@@ -111,9 +111,9 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     | code code =>
       simp only [ReleaseControl.Parsed.status,ReleaseRange.status,Driver.scanTag,
         BatchScratch.preflight_eq _ _ _ mainSize sc,BatchScratch.main_eq _ _ sc,Option.bind_some]
-      have src := BatchCursor.reserve_bank w (BatchScratch.peak code) a.directory.bankBytes
+      have src := BatchCursor.reserve_bank (w.forBanks a.directory.banks) (BatchScratch.peak code) a.directory.bankBytes
       rw [←src]
-      cases alloc : BatchCursor.reserve w (BatchScratch.peak code) a.directory.bankBytes with
+      cases alloc : BatchCursor.reserve (w.forBanks a.directory.banks) (BatchScratch.peak code) a.directory.bankBytes with
       | none => rfl
       | some backing =>
         simp only [Option.map_some,Option.bind_some]

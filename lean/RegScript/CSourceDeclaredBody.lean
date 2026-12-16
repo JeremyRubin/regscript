@@ -42,7 +42,7 @@ def run (workspace : DeclaredWorkspace.Workspace) (scratch : Scratch) (host : Re
   | .marker => return {banks := d.banks.map ReleaseInterpreter.freshBank,stream,remaining := a.remaining}
   | .complete =>
     let cursors ← BatchScratch.measure d d.main.length ⟨0,0⟩ d.main 0
-    let arena ← DeclaredWorkspace.reserve workspace cursors d.bankBytes
+    let arena ← DeclaredWorkspace.reserve (workspace.forBanks d.banks) cursors d.bankBytes
     let fresh := DeclaredBanks.Table.fresh arena d.banks
     let start : ReleaseMachine.State := {banks := fresh.view,stream,remaining := a.remaining}
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
@@ -78,7 +78,7 @@ theorem run_eq (w : DeclaredWorkspace.Workspace) (available : w.available) (scra
             BatchScratch.main_eq d code scanned,Option.bind_some]
           have ready := DeclaredWorkspace.start_eq parsed w available stream (ticks-cost) code scanned
           unfold DeclaredWorkspace.start at ready
-          cases reserve : DeclaredWorkspace.reserve w (BatchScratch.peak code) d.bankBytes with
+          cases reserve : DeclaredWorkspace.reserve (w.forBanks d.banks) (BatchScratch.peak code) d.bankBytes with
           | none => rw [reserve] at ready; cases ready
           | some arena =>
             simp only [Option.bind_some,DeclaredBanks.fresh_view,invoke_eq]

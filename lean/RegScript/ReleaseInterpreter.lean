@@ -18,10 +18,10 @@ def effects (host : ReleaseMachine.Host) : ReleaseControl.Effects State where
   bank := fun ords dst kind id age => modifyState (bankOp ords.head? dst kind id age)
 
 def freshBank (b : ReleaseDirectory.Bank) : Bank :=
-  ⟨⟨b.width, b.capacity, b.variable⟩, []⟩
+  ⟨⟨b.width, b.capacity, b.variable⟩, b.initialValues⟩
 
 /-- Body execution starts after the pooled entry charge. Each declaration
-creates an empty bank. The structural scan settles early success before
+supplies its initial live count. The structural scan settles early success before
 ordinary main execution or the witness-exhaustion check. -/
 def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects State)
     (reader : ReleaseControl.FrameReader) (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do

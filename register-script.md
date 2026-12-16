@@ -174,7 +174,7 @@ requirements are checked only when an instruction executes.
 
 The unified leaf uses the ordinary witness framing, register file, stream,
 signature context, hash functions and work balance. It starts with empty
-registers and banks, curve P-521 and signature site `ffffffff`. Its program
+registers, the live bank entries declared below, curve P-521 and signature site `ffffffff`. Its program
 has the following wire layout. The first byte is a flags-and-count byte.
 All following directory integers use shortest-form unsigned LEB128 in the uint32 range.
 
@@ -200,12 +200,22 @@ consuming no body bytes. Consecutive zeros inherit the same body. Each
 ID has its own entry in the BATCH arity table. Main may be empty. Program `00 00` is an empty
 unified program. Debit one tick per declared bank and per routine.
 
-| Width code | Accepted value lengths | Bytes reserved per slot |
-| --- | --- | ---: |
-| 1–520 | Exactly the width code | width code |
-| 521–1040 | 0 through `width_code − 520` | `width_code − 520 + 2` |
+The width code also selects the initial live count. `BANK` starts empty.
+`ARRAY` adds 2,048 to the same width code and starts with all declared
+slots live. Both support the same bank instructions.
 
-Other width codes fail. The total of `slot_count × bytes_per_slot`
+| Wire width code | Assembly | Initial value in each live slot | Bytes reserved per slot |
+| --- | --- | --- | ---: |
+| 1–520 | `BANK bN w:cap` | No live slots | `w` |
+| 521–1040 | `BANK bN varW:cap` | No live slots | `W + 2` |
+| 2049–2568 | `ARRAY bN w:cap` | `w` zero bytes | `w` |
+| 2569–3088 | `ARRAY bN varW:cap` | Empty byte string | `W + 2` |
+
+All other width codes fail. Fixed-width entries must have exactly the
+declared width. Variable-width entries accept zero through their maximum
+width, inclusive. Initializing the live prefix incurs the ordinary
+declaration charge and no per-slot execution charge. A zero-backed
+allocation encodes both kinds of initial value. The total of `slot_count × bytes_per_slot`
 across all banks must be at most **520,000 bytes**. Each variable-length
 slot reserves a two-byte length and space for its maximum value. A bank
 cannot borrow spare capacity from another bank. Descriptors, the fifteen
@@ -239,7 +249,7 @@ count as an eight-byte word.
 Hexadecimal `R` is a named register number 0–14. Short forms encode a
 bank number 0–15 in the operation byte. Extended forms take one
 unsigned bank-ID byte. In both forms the selected bank must exist at
-execution. Each explicit read, append or pop charges `U(actual value
+execution. Each explicit read, replacement, append or pop charges `U(actual value
 length)` in addition to dispatch. COUNT charges dispatch only. All
 width, fullness and age checks apply before exposing a result.
 

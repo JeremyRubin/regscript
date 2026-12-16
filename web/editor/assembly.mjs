@@ -47,7 +47,7 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, "BANK", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const dequeInstructions = [...BANK_OPS, "BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -62,7 +62,7 @@ export function operandGrammar(name) {
     if (name === "CALL") return ["routine"];
     if (name === "BATCH") return ["range", "binding"];
     if (name === "INVOKE") return ["routine", "argument"];
-    if (name === "BANK") return ["bankId", "declaration"];
+    if (name === "BANK" || name === "ARRAY") return ["bankId", "declaration"];
     if (name === "ROUTINE") return ["routineId"];
     if (name === "BUDGET") return ["computeUnits"];
     const spec = NAMES.get(name);
@@ -691,7 +691,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
 function assembleDeque(records, lineBytes, mapBytes) {
     if (records[0].op === "RAW") return assembleBody(records, lineBytes);
     const directory = [], routines = [], bodies = [];
-    const banks = records.filter(record => record.op === "BANK");
+    const banks = records.filter(record => record.op === "BANK" || record.op === "ARRAY");
     const hasBudget = records[0].op === "BUDGET";
     let bankBytes = 0;
     function emit(record, bytes) {
@@ -714,7 +714,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
         bankBytes += (width + (spec[1] ? 2 : 0)) * capacity;
         if (!width || width > 520 || !capacity || bankBytes > 520000)
             throw new AssemblyError(line, "Invalid bank dimensions or total storage exceeds 520,000 bytes.");
-        emit(bank, [...uleb(width + (spec[1] ? 520 : 0)), ...uleb(capacity)]);
+        emit(bank, [...uleb(width + (spec[1] ? 520 : 0) + (bank.op === "ARRAY" ? 2048 : 0)), ...uleb(capacity)]);
     }
     let main;
     for (const [index, record] of records.entries()) {
@@ -757,12 +757,13 @@ function disassembleDeque(bytes) {
     const declarations = [];
     let total = 0;
     for (let i = 0; i < banks; ++i) {
-        const code = readUleb(reader), capacity = readUleb(reader);
+        const word = readUleb(reader), capacity = readUleb(reader);
+        const array = word >= 2048, code = array ? word - 2048 : word;
         const variable = code > 520;
         const width = variable ? code - 520 : code;
         total += capacity * (width + (variable ? 2 : 0));
         if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid bank dimensions.");
-        declarations.push(`BANK b${i} ${variable ? "var" : ""}${width}:${capacity};`);
+        declarations.push(`${array ? "ARRAY" : "BANK"} b${i} ${variable ? "var" : ""}${width}:${capacity};`);
     }
     const count = readUleb(reader);
     if (count > 255) reader.fail("Too many declared routines.");
