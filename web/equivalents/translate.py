@@ -59,6 +59,11 @@ class Phi:
     no: object
 
 
+@dataclass(frozen=True)
+class TransactionDigest:
+    site: int
+
+
 class Verifier:
     def __init__(self, body, fixture, routines, bitcoin_preimage):
         self.b = body
@@ -74,6 +79,10 @@ class Verifier:
         self.messages = {}
 
     def resolve(self, v):
+        if isinstance(v, TransactionDigest):
+            if v.site not in self.messages:
+                self.messages[v.site] = sighash(self.b, v.site, self.fixture, self.bitcoin_preimage)
+            return self.messages[v.site]
         if isinstance(v, Phi):
             x, y = self.resolve(v.yes), self.resolve(v.no)
             if x.width != y.width and (
@@ -163,9 +172,7 @@ class Verifier:
                 v = g(a[0])
             elif op == "SIGHASH":
                 assert a == ["DEFAULT"]
-                if self.site not in self.messages:
-                    self.messages[self.site] = sighash(b, self.site, self.fixture, self.bitcoin_preimage)
-                v = self.messages[self.site]
+                v = TransactionDigest(self.site)
             elif op == "SIGSITE":
                 self.site = pos if dst == "here" else int.from_bytes(g(dst).data, "big")
                 if a:
@@ -178,7 +185,8 @@ class Verifier:
                 timelock(b, dst, g(a[0]))
                 continue
             elif op == "BIP340SCHNORR":
-                public, sig, msg = map(g, a)
+                public, sig = map(g, a[:2])
+                native = not self.bitcoin_preimage and self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
                 if self.curve == ["secp256k1"] or (self.curve[0] == "EXPLICIT" and public.width == 32):
                     # The only explicit 32-byte domain in the fixtures is the
                     # standard secp256k1 descriptor, checked by the curve module.
@@ -186,23 +194,29 @@ class Verifier:
                         from curve_source import check_k1
 
                         check_k1(self.curve)
+                    msg = None if native else g(a[2])
+                    message = msg.name if msg else "jet::sig_all_hash()"
+                    inputs = [sig, msg, public] if msg else [sig, public]
                     signature = f"<[u8; 64]>::into({sig.name})"
-                    check = f"jet::bip_0340_verify(({public.name}, {msg.name}), {signature})"
-                    script = "OP_CHECKSIGFROMSTACK OP_VERIFY"
+                    check = f"jet::bip_0340_verify(({public.name}, {message}), {signature})"
+                    script = "OP_CHECKSIGFROMSTACK OP_VERIFY" if msg else "OP_CHECKSIGVERIFY"
                     if sig.width == OPTIONAL:
                         check = (
                             f"match {sig.name} {{ None => (), Some(s: Signature) => "
-                            f"jet::bip_0340_verify(({public.name}, {msg.name}), s), }}"
+                            f"jet::bip_0340_verify(({public.name}, {message}), s), }}"
                         )
                         script = (
                             "OP_2 OP_PICK OP_SIZE OP_NIP OP_0NOTEQUAL OP_IF OP_CHECKSIGFROMSTACK OP_VERIFY "
                             "OP_ELSE OP_2DROP OP_DROP OP_ENDIF"
+                        ) if msg else (
+                            "OP_OVER OP_SIZE OP_NIP OP_0NOTEQUAL OP_IF OP_OVER OP_SIZE 0x40 OP_NUMEQUALVERIFY "
+                            "OP_DROP OP_CHECKSIGVERIFY OP_ELSE OP_2DROP OP_ENDIF"
                         )
-                    b.emit("signature", None, [sig, msg, public], script, check)
+                    b.emit("signature", None, inputs, script, check)
                 else:
                     from curve_source import verify_curve
 
-                    verify_curve(b, self.curve, public, sig, msg)
+                    verify_curve(b, self.curve, public, sig, g(a[2]))
                 v = uint(1, 1)
             elif op == "VERIFY":
                 checked = g(dst)

@@ -68,7 +68,11 @@ current page session. **Reset translation** restores the selected listing.
 **Copy** and **Save file** use the visible buffer.
 
 The build translates the published programs into GSR macro assembly and
-Bitcoin-target SimplicityHL. The GSR witness splits the stream at its reads.
+Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`
+declares a length-prefixed body and `OP_CALLMACRO name` names its index in
+declaration order. `N * [ ... ]` repeats instructions at assembly time.
+The GSR witness splits the stream at its reads. Ordinary Schnorr spends
+use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for
 signatures. The signature-site examples bind the site to that digest.
 The covenants reconstruct the Bitcoin signature preimage and retain the

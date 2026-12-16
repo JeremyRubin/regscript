@@ -8,6 +8,7 @@ depths. Neither renderer reads witness values when selecting instructions.
 from dataclasses import dataclass
 from itertools import count
 from collections import Counter
+import re
 
 
 WORDS = (1, 2, 4, 8, 16, 32)
@@ -86,11 +87,14 @@ class Body:
         return value
 
     def call(self, name, args, width):
+        script = self.library.functions[name][0]
+        if script and not re.fullmatch(r"OP_[A-Z0-9]+", script):
+            script = "@" + name
         return self.emit(
             name,
             width,
             args,
-            "@" + name if self.library.functions[name][0] else "",
+            script,
             f"{name}({', '.join(v.name for v in args)})",
         )
 
@@ -106,8 +110,6 @@ class Body:
             remaining[result] += 1
         unread = set(self.inputs)
         gs, sim = [], []
-        if self.inputs or self.name == "main":
-            gs.append(f"OP_DEPTH {number(len(stack))} OP_NUMEQUALVERIFY")
 
         def operand(v):
             if v.data is not None:
@@ -145,7 +147,7 @@ class Body:
             tokens.append(code)
             line = " ".join(t for t in tokens if t)
             if line:
-                gs.append(line + ("  # " + var.name if var else ""))
+                gs.append(line)
             sim.append((f"let {var.name}: {type_name(var.width)} = " if var else "") + expr + ";")
         if result:
             load = operand(result)
@@ -163,7 +165,13 @@ class Body:
         if result and stack:
             gs.append("OP_FROMALTSTACK")
         elif not result and self.name == "main":
-            gs.append("OP_TRUE")
+            # A terminal predicate already supplies the clean-stack result.
+            if gs and gs[-1] == "OP_VERIFY":
+                gs.pop()
+            elif gs and gs[-1].endswith("OP_CHECKSIGVERIFY"):
+                gs[-1] = gs[-1].removesuffix("VERIFY")
+            else:
+                gs.append("OP_TRUE")
         params = self.params if self.name == "main" else self.params + self.inputs
         args = ", ".join(f"{p.name}: {type_name(p.width)}" for p in params)
         out = f" -> {type_name(result.width)}" if result else ""
@@ -192,13 +200,26 @@ class Library:
 
     def render(self, main, label):
         script, sim = main
-        macros = [f"macro {k}\n{g}\nendmacro" for k, (g, _) in self.functions.items() if g]
+        # GSR macro bodies can reference only earlier declarations. Emit the
+        # reachable definitions in dependency order and give their indices names.
+        macros = {}
+
+        def calls(code):
+            def reference(match):
+                name = match[1]
+                if name not in macros:
+                    body = calls(self.functions[name][0])
+                    macros[name] = f"OP_MACRO {name} {{\n{body}\n}}"
+                return "OP_CALLMACRO " + name
+
+            return re.sub(r"@(\w+)", reference, code)
+
+        script = calls(script)
         functions = [s for _, s in self.functions.values() if s]
         gsr = [
             f"# {label}\n# Split the witness at each read, with the first field on top.",
-            "# GSR assembly: 0x pushes raw bytes, @name expands a macro, N * [ body ] repeats it.",
+            *macros.values(),
             script,
-            *macros,
         ]
         if any("even_nonce_y" in text for text in (script, sim)):
             gsr[0] += "\n# Add the canonical even affine nonce y below the signature."

@@ -126,11 +126,13 @@ def timelock(b, mode, amount):
     if mode.startswith("REL"):
         operand = n | (1 << 22 if mode == "REL_TIME512" else 0)
         script = f"{number(operand)} OP_CHECKSEQUENCEVERIFY OP_DROP"
-        flag = operand & 0x400000
-        expr = f"""{{ let s: u32 = jet::current_sequence();
-        assert!(jet::le_32(2, jet::version()));
-        assert!(jet::eq_32(jet::and_32(s, 0x80400000), {flag}));
-        assert!(jet::le_32({n}, jet::and_32(s, 0x0000ffff))); }}"""
+        jet = "check_lock_duration" if mode == "REL_TIME512" else "check_lock_distance"
+        # At zero these jets also succeed for a disabled or mismatched lock.
+        if n:
+            expr = f"jet::{jet}({n})"
+        else:
+            expr = ("{ assert!(jet::le_32(2, jet::version())); "
+                    f"assert!(jet::eq_32(jet::and_32(jet::current_sequence(), 0x80400000), {operand})); }}")
     else:
         script = f"{number(n)} OP_CHECKLOCKTIMEVERIFY OP_DROP"
         expr = f"""{{ let lock: u32 = jet::lock_time();
