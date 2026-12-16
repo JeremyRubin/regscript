@@ -12,13 +12,16 @@
 
 ## Abstract
 
-This proposal defines a Pay-to-Merkle-Root (P2MR) leaf that executes a
-bytecode program with fifteen registers, bounded loops, forward witness
-reads and a transaction compute pool. It can express hash-based signature
-verification and ordinary spending conditions in the same program. The
-unified leaf, provisionally `0xda`, declares a bounded arena of named
-deques and an optional table of shared code. The same bank supports
-stack, queue and recent-result access.
+A wallet can use the proposed Pay-to-Merkle-Root (P2MR) leaf `0xda` to
+commit a coin to a program. To validate a spend, a node authenticates the
+program and runs it on the spender’s witness data. One program can check
+a hash-based signature alongside other conditions, such as a timelock.
+
+The program has fifteen registers, reads witness bytes from left to right,
+and can repeat a bounded sequence of instructions. It declares how much
+storage each named bank needs and can share code between routines. A bank
+can hold a stack, a queue, or a history of recent results. Executed
+instructions draw from the transaction’s shared work budget.
 
 ## Copyright
 
@@ -369,7 +372,7 @@ together count as one main instruction.
 ### Instructions
 
 [Constants and witness reads](#constants-and-witness-reads) ·
-[Control flow](#control-flow) · [Registers and stacks](#registers-and-stacks) ·
+[Control flow](#control-flow) · [Registers and result destinations](#registers-and-result-destinations) ·
 [Byte strings and bitwise operations](#byte-strings-and-bitwise-operations) ·
 [Arithmetic and comparisons](#arithmetic-and-comparisons) ·
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
@@ -527,7 +530,7 @@ For both instructions the byte `widths` encodes the two widths
 `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`. Let `H(x)` be
 the first `n` bytes of SHA256 of `x`.
 
-**CHAIN.** Take the initial `n`-byte state and the starting index from
+<a id="op-chain"></a>**CHAIN.** Take the initial `n`-byte state and the starting index from
 their scalar sources. The start source is at most eight bytes. `end` is
 an immediate unsigned byte. Require `start ≤ end ≤ 2^(8w)`. Let `P`
 be the concatenation of the expanded vector and `p` its number of
@@ -536,7 +539,7 @@ for a zero-round chain. For each integer `j` from `start` inclusive
 to `end` exclusive set `state = H(P || BE(j,w) || state)`. Return the
 final state.
 
-**PATH.** Read `prefix` and `index` as scalar sources. The index is
+<a id="op-path"></a>**PATH.** Read `prefix` and `index` as scalar sources. The index is
 at most eight bytes and its unsigned value must fit `w` bytes. Let
 `P` be the prefix bytes and `d = mode & 127` the depth. Read the
 `n`-byte initial node from the witness stream when `node = ff`, or
@@ -557,7 +560,7 @@ the parent address usable in an enclosing tree.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `d?` | `SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
+| `d?` | <a id="op-sighash"></a>`SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
 | `b0 1b` | `SIGSITE site [register]` | Set the signature site from a scalar source or the current instruction's index, as defined below. |
 | `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
 | `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |

@@ -9,13 +9,13 @@ These examples implement those three ways to spend an offered HTLC
 (hash time-locked contract) as three leaves of a P2MR tree. Each spend
 reveals its chosen program and Merkle path. You can replay the transactions
 with the public test keys and inspect the BIP 340 signatures that bind
-the input and destination through `SIGHASH DEFAULT`.
+the input and destination through [`SIGHASH DEFAULT`](../../register-script.md#op-sighash).
 [BOLT 3 offered HTLC](https://github.com/lightning/bolts/blob/master/03-transactions.md#offered-htlc-outputs)
 
 | Spend | Checks | Witness |
 | --- | --- | ---: |
 | Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 257 B |
-| HTLC timeout | `TIMELOCK ABS_HEIGHT` checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 270 B |
+| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 270 B |
 | HTLC revocation | The revocation key signs a claim of the commitment output. | 184 B |
 | Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 160 B |
 | Timeout revocation | The revocation key signs a claim of the timeout output, with no relative delay. | 152 B |

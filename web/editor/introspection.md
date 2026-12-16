@@ -9,7 +9,7 @@ Tapscript design does the same job in **316 bytes**.
 ## What RegScript can do today
 
 The program builds the outputs it wants, reconstructs the transaction
-digest with those outputs, and compares it with `SIGHASH DEFAULT`.
+digest with those outputs, and compares it with [`SIGHASH DEFAULT`](../../register-script.md#op-sighash).
 Equality ties the witness-supplied fields and the program's chosen outputs
 to the actual spend. [Digest reconstruction](introspection-notes.md#reconstructing-the-transaction-digest)
 

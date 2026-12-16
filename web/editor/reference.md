@@ -13,7 +13,7 @@ MAIN {
 ```
 
 1. [`READ`](../../register-script.md#op-read "Read bytes from the witness stream.") takes the next seven bytes
-   from the witness stream and stores them in register `r0`.
+   from the [witness stream](../../register-script.md#entry-and-exit) and stores them in register `r0`.
 2. [`HASH`](../../register-script.md#op-hash "Hash the input with SHA-256 and keep the requested number of bytes.") hashes those bytes and puts
    all 32 bytes of the digest in `r1`.
 3. [`VERIFY_EQUAL`](../../register-script.md#op-verify-equal "Fail the spend if the two byte strings differ.") compares
@@ -31,7 +31,7 @@ The editor selects the first operand hint. Type a value and press Tab to
 advance. Fill any remaining underscores before running the program.
 
 An optional opening `BUDGET` statement declares this input’s contribution
-to the shared transaction compute pool.
+to the [shared transaction compute pool](../../register-script.md#work-accounting).
 
 ```text
 BUDGET 763CU;

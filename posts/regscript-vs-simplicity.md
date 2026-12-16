@@ -4,8 +4,8 @@ Consider a coin that anyone can spend by revealing a seven-byte secret.
 The output commits to its SHA-256 digest. Both languages can express
 the same spending condition, but put the length check in different places.
 
-In the RegScript playground, `READ r0 7` consumes seven bytes from the
-witness stream. `HASH r1 32 r0` hashes them and `VERIFY_EQUAL` compares
+In the RegScript playground, [`READ r0 7`](../register-script.md#op-read) consumes seven bytes from the
+witness stream. [`HASH r1 32 r0`](../register-script.md#op-hash) hashes them and [`VERIFY_EQUAL`](../register-script.md#op-verify-equal) compares
 the digest to a program constant. Successful completion requires the
 stream to be exhausted. In Simplicity, the author can give the witness
 a product type containing seven bytes, feed that value to SHA-256, and
