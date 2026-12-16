@@ -1,0 +1,132 @@
+import RegScript.NanoMountedSelector
+import RegScript.NanoMountedEffects
+import RegScript.NanoTapeCall
+
+namespace RegScript.NanoBase.TapeBytes
+open ProgramTokens ReleaseControl ControlBranch TapeWalk CandidateProbe
+
+private def special (d : Directory) (h : UInt8) (tail : Bytes) : Atom → Prop
+  | .ordinary .. => False
+  | .call id => h=176 ∧ tail.head?=some 63 ∧ id<d.routines.length
+  | .batch _ => h=176 ∧ tail.head?=some 62
+  | .bank dst kind _ _ => h.toNat/16=11 ∧ dst=h.toNat%16 ∧ ∃ k,tail.head?=some k ∧ kind=k.toNat
+
+private theorem policyHeader (h : UInt8) (f : h.toNat/16=11) (dst : h.toNat%16=0) : h=176 :=
+  UInt8.toNat_inj.mp (by change h.toNat=176;omega)
+
+private theorem bank (dst kind : Nat) (input : Bytes) (a : Atom) (suffix : Bytes)
+    (hit : bankFrame dst kind input=some (.special a suffix)) : ∃ id age,a=.bank dst kind id age := by
+  let parse (id : Nat) (bs : Bytes) : Option ReleaseControl.Frame := do
+    if kind/16=4 || kind=160 then
+      let age::bs := bs | none
+      if age=255 then
+        let (n,rest) ← ReleaseBatch.u32 bs
+        return .special (.bank dst kind id (some (age,n))) rest
+      return .special (.bank dst kind id (some (age,0))) bs
+    return .special (.bank dst kind id none) bs
+  have output (id : Nat) (bs : Bytes) (ok : parse id bs=some (.special a suffix)) :
+      ∃ id age,a=.bank dst kind id age := by
+    by_cases age : kind/16=4 || kind=160
+    · cases bs with
+      | nil => simp [parse,age] at ok
+      | cons x xs =>
+        by_cases far : x=255
+        · simp [parse,age,far,Option.bind_eq_some_iff] at ok
+          grind
+        · simp [parse,age,far] at ok;grind
+    · simp [parse,age] at ok;grind
+  by_cases reg : dst<15
+  · by_cases ext : kind≥160
+    · cases input with
+      | nil => simp [bankFrame,reg,ext,guard] at hit
+      | cons id bs => exact output id.toNat bs (by cases bs <;> simpa [bankFrame,parse,reg,ext,guard] using hit)
+    · exact output (kind%16) input (by cases input <;> simpa [bankFrame,parse,reg,ext,guard] using hit)
+  · simp [bankFrame,reg,guard,failure] at hit
+
+private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (r : Bytes)
+    (hit : frame d mode depth h tail=some (.special a r)) : special d h tail a := by
+  unfold frame at hit
+  by_cases family : h.toNat/16 != 11
+  · simp [family,Option.bind_eq_some_iff] at hit
+  · have fam : h.toNat/16=11 := by simpa using family
+    cases tail with
+    | nil => simp [family] at hit
+    | cons k rest =>
+      simp only [family,Bool.false_eq_true,if_false] at hit
+      split at hit <;> first | contradiction | skip
+      split at hit
+      · rename_i batch
+        simp [Option.bind_eq_some_iff,guard] at hit
+        obtain ⟨⟨dst,_,_⟩,_,_,_,rfl,_⟩ := hit
+        exact ⟨policyHeader _ fam dst,congrArg some (UInt8.toNat_inj.mp batch)⟩
+      split at hit
+      · rename_i call
+        simp [Option.bind_eq_some_iff,guard] at hit
+        obtain ⟨⟨dst,_⟩,id,_,_,bound,rfl,_⟩ := hit
+        exact ⟨policyHeader _ fam dst,congrArg some (UInt8.toNat_inj.mp call),bound⟩
+      split at hit
+      · obtain ⟨id,age,rfl⟩ := bank _ _ _ _ _ hit
+        exact ⟨fam,rfl,k,rfl,rfl⟩
+      split at hit <;> first | contradiction | simp [Option.bind_eq_some_iff] at hit
+
+/-- Header and operand bytes of the ordinary release atom occupy the
+same contiguous prefix that the physical dispatcher reads. -/
+theorem ordinaryPrefix (d : Directory) (mode : Bool) (bytes : Bytes) (pc len depth w : Nat) (h : UInt8) (args : Bytes)
+    (hit : source d mode bytes pc len depth=.atom w (.ordinary h args)) :
+    w=1+args.length ∧ ∃ rest,(bytes.drop pc).take len=(h::args)++rest := by
+  cases part : (bytes.drop pc).take len with
+  | nil => simp [source,part] at hit
+  | cons hdr tail =>
+    simp only [source,part] at hit
+    cases scan : CompiledScan.read d mode depth hdr tail with
+    | none => simp [scan,token] at hit
+    | some item =>
+      have raw := scan
+      rw [CompiledScan.read_eq,Scanner.frame_eq] at raw
+      cases item with
+      | special a rest =>
+        simp only [scan,token,Token.atom.injEq] at hit
+        obtain ⟨_,rfl⟩ := hit;exact False.elim (specialHeader _ _ _ _ _ _ _ raw)
+      | ordinary wf =>
+        cases wf <;> simp [scan,token] at hit
+        obtain ⟨rfl,rfl,rfl⟩ := hit
+        exact ⟨rfl,_,congrArg (List.cons _) (ReleaseControl.frame_parts _ _ _ _ _ _ raw)⟩
+
+theorem policy (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (pc w : Nat) (refs : List (Ordinal m))
+    (ifs : Nat) (f : Frame m) (h k : UInt8) (header : octet f (p.bytes pc)=h) (kind : octet f (p.bytes (pc+1))=k)
+    (family : h.toNat/16=11) (code : k.toNat<62 ∨ 165<k.toNat) :
+    eval (atom p a defs call pc w refs ifs) f=eval (a.policy h k pc w) f := by
+  rw [atom,TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat header) (by have := h.toNat_lt;omega),if_pos family,
+      TapeInvocation.selectWord _ _ _ _ _ (congrArg UInt8.toNat kind) (by have := k.toNat_lt;omega)]
+  simp [show k.toNat≠62 by omega,show k.toNat≠63 by omega,show ¬(64≤k.toNat ∧ k.toNat≤165) by omega]
+
+end RegScript.NanoBase.TapeBytes
+
+namespace RegScript.NanoBase.MountedTrace
+open ProgramTokens ReleaseControl CandidateProbe MountedScan PresentedExecution TapeWalk
+
+private theorem prefixAt (s : PresentedFrame.Shape) (extra : Nat) (f : Frame (M s extra))
+    (a : Frame (PresentedAdmission.size s))
+    (kept : (PresentedScan.retained s).get ((MountedSeed.scan s extra).get f)=a)
+    (pc len : Nat) (data rest : Bytes) (part : (((registers s a).bytes.toList).drop pc).take len=data++rest) :
+    ∀ j (fit : j<data.length),octet f ((ports s extra).bytes (pc+j))=data[j] := by
+  intro j fit
+  let bs := (registers s a).bytes.toList
+  have local_ : ((bs.drop pc).take len)[j]?=some data[j] := by rw [part,List.getElem?_append_left fit,List.getElem?_eq_getElem fit]
+  rw [List.getElem?_take] at local_
+  split at local_
+  · rw [List.getElem?_drop] at local_
+    obtain ⟨inside,b⟩ := List.getElem?_eq_some_iff.mp local_
+    have bound : pc+j<PresentedScan.cap s := by simpa [bs] using inside
+    exact (TapeBytes.byte s 64 RawSpend.cells (workspace extra) f a kept (pc+j) bound).trans b
+  · contradiction
+
+theorem ordinaryPins (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
+    (held : holds i refs os f st) {pc len w : Nat} {h : UInt8} {args : Bytes}
+    (tok : reader i pc len refs.length=.atom w (.ordinary h args)) :
+    w=1+args.length ∧ ∀ j (hj : j<(h::args).length),octet f ((ports s extra).bytes (pc+j))=(h::args)[j] := by
+  obtain ⟨_,_,record⟩ := held.1.record
+  obtain ⟨width,rest,part⟩ := TapeBytes.ordinaryPrefix _ _ _ _ _ _ _ _ _ tok
+  exact ⟨width,prefixAt s extra f i.admission record.2 pc len (h::args) rest part⟩
+
+end RegScript.NanoBase.MountedTrace
