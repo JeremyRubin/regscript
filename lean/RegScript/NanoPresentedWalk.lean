@@ -1,3 +1,4 @@
+import RegScript.NanoFee
 import RegScript.NanoPresentedScan
 import RegScript.NanoConditionFrame
 import RegScript.NanoRoutineTape
@@ -256,6 +257,12 @@ def chargePlan (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter
   have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
   WalkMeter.plan lanes work delta (before_symm work lanes off) off
 
+def fee (s : PresentedFrame.Shape) (bs cs extra : Nat) : ControlBranch.Fee (size s bs cs extra) :=
+  let lanes := counters s bs cs extra
+  let work := meter s bs cs extra
+  have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
+  ⟨fun fuel => WalkMeter.checked lanes work ⟨fuel.toUInt32,0,0,0⟩ (before_symm work lanes off) off⟩
+
 def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   chargePlan s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
@@ -290,13 +297,15 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
     (fun fuel => cost s bs cs extra fuel 0)
   let batch := batchPorts s bs cs extra
   (⟨⟨simple⟩,policy,bank,(fun pc width call => WalkBatch.plan batch (cost s bs cs extra) pc width (WalkBatch.scopedCall batch call)),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
-    fun pc => ⟨fun _ => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
-      (test s bs cs extra) (condition s bs cs extra)), fun f => (run (loadByte s bs cs extra 1 pc) f).bind
-        (ConditionFrame.evaluate bs cs short (store s bs cs extra) (test s bs cs extra) (condition s bs cs extra)),
-      fun f => by
+    fun pc => {
+      body := fun _ => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
+      (test s bs cs extra) (condition s bs cs extra))
+      evaluate := fun f => (run (loadByte s bs cs extra 1 pc) f).bind
+        (ConditionFrame.evaluate bs cs short (store s bs cs extra) (test s bs cs extra) (condition s bs cs extra))
+      correct := fun f => by
         rw [run]
         exact congrArg (Option.bind (run (loadByte s bs cs extra 1 pc) f)) (funext fun g =>
-          ConditionFrame.evaluate_eq _ _ _ _ _ _ g (before_symm _ _ (test_store s bs cs extra)))⟩⟩ : TapeWalk.Arms (size s bs cs extra))
+          ConditionFrame.evaluate_eq _ _ _ _ _ _ g (before_symm _ _ (test_store s bs cs extra))) }⟩ : TapeWalk.Arms (size s bs cs extra))
 
 /-- Seed the remaining budget from the admitted receipt. Dispatch, hash
 counters and the stream cursor begin at zero, including on early SUCCESS. -/

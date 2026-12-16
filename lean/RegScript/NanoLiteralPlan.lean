@@ -56,9 +56,9 @@ theorem argumentAt (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (f : Fram
     by_cases valid : n≤520 ∧ n≤tail.length
     · rw [if_pos valid,if_neg (by omega)]
       change eval (if pos+(input.length-tail.length)+n≤p.length then
-        (Plan.action (p.fee (VM.units n))).seq ((Plan.action (p.cursor.link (Product.constant (fun j =>
+        (p.fee.plan (VM.units n)).seq ((Plan.action (p.cursor.link (Product.constant (fun j =>
           (pos+(input.length-tail.length)+n).testBit j.val)))).seq _) else WalkValue.fail) f=_
-      rw [if_pos (by omega),eval,eval]
+      rw [if_pos (by omega),eval,Fee.eval_plan]
       apply congrArg (Option.bind (run (p.fee (VM.units n)) f))
       funext g;simp only [eval,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
     · rw [if_neg valid];split

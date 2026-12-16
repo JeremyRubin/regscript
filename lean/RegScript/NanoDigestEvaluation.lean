@@ -25,15 +25,19 @@ private theorem stateBit_eq (f : Frame width) (i : Fin 256) :
 /-- A complete SHA invocation reads its message from immutable physical
 pins. Cache the output state once while retaining the exact values of
 all internal gates for callers that subsequently address the workspace. -/
-def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
+private def digestAction (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
     (apart : before src w) : Checked m where
   body _ := lower (digest src wire len w)
   evaluate f :=
     let bytes := (Hash.sha256 (message src wire len f)).toArray
     let full := Thunk.mk fun _ => eval (digest src wire len w) f
-    let scratch := fun j => if (w.localPin j).isSome then
-      match full.get with | some g => g j | none => false else f j
-    some ((w.inside state).put scratch (stateBit bytes))
+    some fun j =>
+      match w.localPin j with
+      | none => f j
+      | some k =>
+        match state.localPin k with
+        | some i => stateBit bytes i
+        | none => match full.get with | some g => g j | none => false
   correct f := by
     let xs := message src wire len f
     have length : xs.length=len := List.length_ofFn
@@ -44,14 +48,23 @@ def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len :
     rw [correct,ran]
     congr 1
     funext j
-    cases lane : (w.inside state).localPin j with
-    | some i =>
-      simp only [Layout.put,lane]
-      exact (congrArg g ((w.inside state).pin_read j i lane).symm).trans
-        ((stateBit_eq (w.get g) i).symm.trans (congrArg (fun bs : Bytes => stateBit bs.toArray i) hash))
-    | none =>
-      cases scratch : w.localPin j with
-      | none => simp only [Layout.put,lane,scratch,Option.isSome_none,Bool.false_eq_true,if_false];exact keep j scratch
-      | some k => simp [Layout.put,lane,scratch];rfl
+    cases loc : w.localPin j with
+    | none => simpa only [loc] using keep j loc
+    | some k =>
+      cases lane : state.localPin k with
+      | none => simp [lane]; rfl
+      | some i =>
+        have pin := (congrArg w.pin (state.pin_read k i lane)).trans (w.pin_read j k loc)
+        simp only [lane]
+        exact (congrArg g pin.symm).trans
+          ((stateBit_eq (w.get g) i).symm.trans (congrArg (fun bs : Bytes => stateBit bs.toArray i) hash))
+
+def compiledDigest (src : Layout n m) (wire : Nat → Fin 8 → Source n) (len : Nat) (w : Layout width m)
+    (apart : before src w) : Checked m :=
+  (digestAction src wire len w apart).withRegions [.layout w] (by
+    intro f g ran j miss
+    have off := PinRegion.local_none (l := w) (miss _ (by simp))
+    cases ran
+    simp [off])
 
 end RegScript.NanoBase.WalkSha

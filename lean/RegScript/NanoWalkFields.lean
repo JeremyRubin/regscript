@@ -48,10 +48,10 @@ def zeroAbove (t : Layout (Width+Width) m) (side : Layout Width (Width+Width))
 
 def emit (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (dst : Nat) (map : RowSource (Width+Width)) : Plan m :=
-  (Plan.action ((inputs t).load (output t) map (List.finRange Width))).seq (WalkValue.write st (output t) (by omega) dst)
+  ((inputs t).loadPlan (output t) map).seq (WalkValue.write st (output t) (by omega) dst)
 
 def slice (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
+    (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
   .word (code (pc+1)) 255 fun flags =>
     let a := (inputs t).inside left
     WalkValue.source st a short fee (flags%64) (.word (rowSize a.pin) 520 fun size =>
@@ -61,22 +61,22 @@ def slice (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 
           let offset := (start+ord*len)*unit
           let bits := len*unit
           if out>0 ∧ bits≤8*out ∧ offset+bits≤8*size then
-            (Plan.action (fee (VM.units out))).seq (emit st t short dst (sliced size offset bits out))
+            (fee.plan (VM.units out)).seq (emit st t short dst (sliced size offset bits out))
           else WalkValue.fail
         if flags%128≥64 then .branch (st.pin (StoreFrame.ordinalPresent bs cs))
           (.word (st.pin ∘ StoreFrame.ordinal bs cs) 255 take) WalkValue.fail else take 0)
 
 def splitDigits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
+    (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
   let a := (inputs t).inside left
   .word (code (pc+1)) 255 fun sel =>
     WalkValue.source st a short fee sel (.word (rowSize a.pin) 520 fun size =>
       .word (code (pc+2)) 255 fun off => .word (code (pc+3)) 8 fun bits => .word (code (pc+4)) 64 fun n =>
         if 0<bits ∧ 0<n ∧ off+bits*n≤8*size then
-          (Plan.action (fee n)).seq (emit st t short dst (digits size off bits n)) else WalkValue.fail)
+          (fee.plan n).seq (emit st t short dst (digits size off bits n)) else WalkValue.fail)
 
 def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
+    (fee : Fee m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
   let a := (inputs t).inside left
   let b := (inputs t).inside right
   .word (code (pc+1)) 255 fun x => WalkValue.source st a short fee x
@@ -88,7 +88,7 @@ def joinBits (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short
             (emit st t short dst (joined asize bsize shift out)))))
 
 def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
-    (fee : Nat → Body m) (code : UlebSelect.BytePins m) (next : UInt8 → Nat → Nat → Plan m)
+    (fee : Fee m) (code : UlebSelect.BytePins m) (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=
   let dst := h.toNat%16
   match h.toNat/16 with

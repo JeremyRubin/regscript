@@ -64,6 +64,8 @@ theorem mounted_explicit (s : PresentedFrame.Shape) (cells extra : Nat)
   rw [correct,explicit_gate p w raw leaf annex (by decide) mainSize here fallback h pc f family tag small cmd tag_,source_explicit host ords offset dst st tag small rest code_,WalkValue.source_bind]
   let reader := WalkValue.source p.store row (by decide) p.fee tag.toNat (.action .skip)
   change Option.Rel _ ((eval reader f).bind _) ((ReleaseMachine.source ords.head? tag st').bind _)
+  dsimp only at read
+  erw [←WalkValue.source_fee s 64 cells span p.store row (by decide) tag.toNat (.action .skip) f] at read
   change Option.Rel _ (eval reader f) (ReleaseMachine.source ords.head? tag st') at read
   cases got : ReleaseMachine.source ords.head? tag st' with
   | none =>

@@ -17,14 +17,14 @@ theorem gatherAll (i : Input s extra) (regions : BorrowedRegions i) (refs os) (o
       Option.Rel rel (eval (next qs.flatten.length qs.length) g) (finish_ qs t)) :
     let w := hashArea s extra
     Option.Rel rel (eval (WalkSegments.plan (MountedSeed.store s extra) ((data w).inside temp) ((data w).inside buffer) (by decide)
-      (ports s extra).bytes (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) at_ (at_+1+tags.length) cap next) f)
+      (ports s extra).bytes (PresentedWalk.fee s 64 cs (workspace extra)) at_ (at_+1+tags.length) cap next) f)
       ((limited os.head? cap st).bind fun q => finish_ q.1 q.2) := by
   intro w
   let start := {st with code:=tags}
   have read := wire f st held 0 (by simp)
   rw [Nat.add_zero] at read
   have byte : TapeInvocation.readWord f ((ports s extra).bytes at_)=count.toNat := congrArg UInt8.toNat read
-  rw [WalkSegments.plan,TapeInvocation.selectWord _ 64 count.toNat _ f byte (by omega),size,if_pos rfl,eval,eval,
+  rw [WalkSegments.plan,TapeInvocation.selectWord _ 64 count.toNat _ f byte (by omega),size,if_pos rfl,eval,Fee.eval_plan,
     limited_read os.head? cap st count tags code (by omega),size,Option.bind_assoc]
   have initial := framedCode i refs os f st held tags
   have fee := segmentFee i regions refs os f start initial (VM.units tags.length) (by unfold VM.units;omega)

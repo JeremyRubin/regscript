@@ -31,7 +31,7 @@ theorem gatherScalar (i : Input s extra) (regions : BorrowedRegions i) (refs os)
     let value := (data w).inside temp
     let table := (data w).inside buffer
     Option.Rel result (eval (WalkValue.source (MountedSeed.store s extra) value (by decide)
-      (fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0) sel.toNat (.word (rowSize value.pin) 520 fun n =>
+      (PresentedWalk.fee s 64 cs (workspace extra)) sel.toNat (.word (rowSize value.pin) 520 fun n =>
         if pre.length+n≤cap then WalkSegments.append value table cap pre.length n (next (pre.length+n)) else WalkValue.fail)) f)
       ((ReleaseMachine.source os.head? sel st).bind (fun q => if pre.length+q.1.length≤cap then finish_ q.1 q.2 else none)) := by
   intro w row table

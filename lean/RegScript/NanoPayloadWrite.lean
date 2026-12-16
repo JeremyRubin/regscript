@@ -99,7 +99,7 @@ theorem payloadWrite (i : Input s extra) (refs os) (f : Frame (M s extra)) (st :
     rw [read] at result
     have copied := Layout.load_all p.source p.scratch (workBefore s extra p.source (PresentedWalk.scanned_extension s 64 cs w)) src f
     rw [row] at copied
-    rw [WalkPayload.putRow,dif_neg reg,eval,eval,copied,Option.bind_some]
+    rw [WalkPayload.putRow,dif_neg reg,eval,Layout.eval_loadPlan,copied,Option.bind_some]
     change Option.Rel _ (eval (WalkValue.write state p.scratch (by decide) dst.val) f') _
     cases saved : ReleaseMachine.write dst.val v st with
     | none => rw [saved] at result;rw [result];exact .none

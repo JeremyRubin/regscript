@@ -7,11 +7,29 @@ namespace RegScript.NanoBase.Layout
 def inside (outer : Layout m n) (inner : Layout k m) : Layout k n where
   pin i := outer.pin (inner.pin i)
   localPin j := (outer.localPin j).bind inner.localPin
+  offset := do return (← outer.offset) + (← inner.offset)
+  at_offset := by
+    intro start h i
+    cases a : outer.offset with
+    | none => simp [a] at h
+    | some x =>
+      cases b : inner.offset with
+      | none => simp [a,b] at h
+      | some y =>
+        simp [a,b] at h
+        subst start
+        exact (outer.at_offset x a _).trans (by rw [inner.at_offset y b, Nat.add_assoc])
   read_pin i := by simp [outer.read_pin,inner.read_pin]
   pin_read j i h := by
     rw [Option.bind_eq_some_iff] at h
     obtain ⟨r,hr,hi⟩ := h
     rw [inner.pin_read _ _ hi,outer.pin_read _ _ hr]
+
+private def physical (outer : Layout m n) (inner : Layout k m) := (inside outer inner).compact
+
+@[csimp] private theorem inside_physical : @inside = @physical := by
+  funext n m k outer inner
+  exact (Layout.compact_eq _).symm
 
 @[simp] theorem inside_get (outer : Layout m n) (inner : Layout k m) (f : Frame n) :
     (outer.inside inner).get f = inner.get (outer.get f) := rfl

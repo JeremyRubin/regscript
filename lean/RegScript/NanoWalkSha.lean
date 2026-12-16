@@ -124,12 +124,12 @@ private def sharedCompression (work : Layout width m) : Checked m where
 
 @[csimp] private theorem compress_shared : @compress=@sharedCompression := by
   funext m work
-  have same (x y : Checked m) (b : x.body=y.body) : x=y := by
-    rcases x with ⟨bx,ex,cx⟩;rcases y with ⟨by_,ey,cy⟩
+  have same (x y : Checked m) (b : x.body=y.body) (r : x.regions=y.regions) : x=y := by
+    rcases x with ⟨bx,ex,cx,rx,hx⟩;rcases y with ⟨by_,ey,cy,ry,hy⟩
     change bx=by_ at b;subst by_
     have eq : ex=ey := funext fun f => (cx f).symm.trans (cy f)
-    subst ey;rfl
-  exact same _ _ rfl
+    change rx=ry at r;subst ey;subst ry;rfl
+  exact same _ _ rfl rfl
 
 def padded (wire : Nat → Fin 8 → Source n) (len block : Nat) (i : Fin 512) : Source n :=
   let pos := 64*block+i.val/8

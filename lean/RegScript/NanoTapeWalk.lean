@@ -1,4 +1,4 @@
-import RegScript.NanoControlBranch
+import RegScript.NanoCheckedLoad
 import RegScript.NanoRecordTape
 import RegScript.NanoCallDepth
 import RegScript.NanoLoopOrdinal
@@ -99,14 +99,37 @@ private theorem fastTop_eq (dst : Layout 64 m) (refs : List (Ordinal m)) (f : Fr
     · simp only [fastTop,if_pos apart]; exact top_eq dst (.index slot::rs) f (by intro other h;cases h;exact apart)
     · simp only [fastTop,if_neg apart]
 
+private theorem fastTop_preserves (dst : Layout 64 m) (refs : List (Ordinal m)) (f g : Frame m)
+    (ran : fastTop dst refs f = some g) (j : Fin m) (miss : dst.localPin j = none) : g j = f j := by
+  cases refs with
+  | nil => cases ran; simp [Layout.put,miss]
+  | cons o refs =>
+    cases o with
+    | index slot =>
+      simp only [fastTop] at ran
+      split at ran
+      · cases ran; simp [Layout.put,miss]
+      · exact Layout.load_outside _ dst _ _ _ g j miss ran
+
 /-- Interpret each live cursor transition on the actual physical pins.
 Only an overlapping source in a custom pin layout needs the ordered
 ordinal-copy gates. Mounted loop slots are disjoint. -/
 def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
-  .checked ⟨fun _ => seekBody p origin pc len ords,fun f => fastTop p.ordinal ords (cursorFrame p origin pc len ords f),by
-    intro f
-    simp only [seekBody,run,setWord,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
-    exact fastTop_eq _ _ _⟩
+  let step : Checked m :=
+    { body := fun _ => seekBody p origin pc len ords
+      evaluate := fun f => fastTop p.ordinal ords (cursorFrame p origin pc len ords f)
+      correct := by
+        intro f
+        simp only [seekBody,run,setWord,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
+        exact fastTop_eq _ _ _ }
+  .checked (step.withRegions [.layout p.origin, .layout p.position, .layout p.endPos,
+    .pin p.ordinalPresent, .layout p.ordinal] fun f g ran j miss => by
+    rw [fastTop_preserves _ _ _ _ ran j (PinRegion.local_none (miss _ (by simp)))]
+    have ne : j ≠ p.ordinalPresent := fun h => by
+      subst j; exact miss _ (by simp) (PinRegion.contains_self _)
+    simp only [cursorFrame,ne,if_false,Layout.put,PinRegion.local_none (miss (.layout p.origin) (by simp)),
+      PinRegion.local_none (miss (.layout p.endPos) (by simp)),
+      PinRegion.local_none (miss (.layout p.position) (by simp))])
 
 theorem seek_eq (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) (f : Frame m)
     (off : ∀ slot, ords.head?=some (.index slot) → ∀ i, p.ordinal.localPin (slot.pin i)=none) :
@@ -169,8 +192,10 @@ def invoke (p : Pins n m) (a : Arms m) (ords : List (Ordinal m)) (ifs id : Nat) 
   if bound : id<255 then
     let index := (⟨id,bound⟩ : Fin 255)
     .word (p.routineStart index) n fun pc => .word (p.routineLength index) (n-pc) fun len =>
-      (Plan.checked ⟨fun _ => ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition,
-        ProgramFrame.checkDepthRun n pc len ⟨ords.length,ifs⟩ p.definition,fun _ => rfl⟩).seq
+      (Plan.checked {
+        body := fun _ => ProgramFrame.checkDepth n pc len ⟨ords.length,ifs⟩ p.definition
+        evaluate := ProgramFrame.checkDepthRun n pc len ⟨ords.length,ifs⟩ p.definition
+        correct := fun _ => rfl }).seq
         (range p a true (fun _ _ _ => reject) len pc pc len ords ifs)
   else reject
 

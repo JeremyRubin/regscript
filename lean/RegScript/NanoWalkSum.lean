@@ -50,7 +50,7 @@ def one (row : Layout Width m) (work : Layout width m) (i : Nat) (tail : Plan m)
   (Plan.action ((row.load (value work) pins (List.finRange 8)).seq (step work))).seq tail
 
 def plan (src : Layout n m) (wire : UlebSelect.BytePins n) (st : Layout (StoreFrame.size bs cs) m)
-    (row : Layout Width m) (work : Layout width m) (short : 8≤bs) (fee : Nat → Body m)
+    (row : Layout Width m) (work : Layout width m) (short : 8≤bs) (fee : Fee m)
     (h : UInt8) (pc len : Nat) : Plan m :=
   if len=4 then .word (src.pin ∘ wire (pc+1)) 255 fun tag =>
     WalkValue.source st row short fee tag (.word (rowSize row.pin) 64 fun size =>

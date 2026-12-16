@@ -19,7 +19,7 @@ theorem append_eq (row : Layout Width m) (buffer : Layout Buffer m) (apart : bef
   let wire := fun (i : Fin (8*segment.length)) => if h : 11+i.val<Width then Source.pin ⟨11+i.val,h⟩ else .literal false
   let g := window.put f (fun i => (wire i).read (row.get f))
   refine ⟨g,?_,?_,?_⟩
-  · rw [append,dif_pos room,eval,eval,Layout.load_all row window (outside_embedding buffer chunk row apart),Option.bind_some]
+  · rw [append,dif_pos room,eval,Layout.eval_loadPlan,Layout.load_all row window (outside_embedding buffer chunk row apart),Option.bind_some]
   · intro pos inside bit
     have total : pos<1024 := by simp only [List.length_append] at inside;omega
     let pin : Fin Buffer := ⟨8*pos+bit.val,by have := bit.isLt;unfold Buffer;omega⟩

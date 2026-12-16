@@ -1,4 +1,5 @@
 import RegScript.NanoSparseFrame
+import RegScript.NanoPinRegion
 import RegScript.NanoProgramFrame
 import RegScript.NanoCandidateProbe
 import RegScript.NanoCompactSelect
@@ -12,6 +13,29 @@ structure Checked (m : Nat) where
   body : Unit → Body m
   evaluate : Frame m → Option (Frame m)
   correct : ∀ f, run (body ()) f=evaluate f
+  regions : Option (List (PinRegion m)) := none
+  outside : ∀ rs, regions=some rs → ∀ f g, evaluate f=some g →
+    ∀ i, (∀ r∈rs, ¬r.contains i) → g i=f i := by simp_all
+
+def Checked.withRegions (a : Checked m) (regions : List (PinRegion m))
+    (outside : ∀ f g, a.evaluate f=some g → ∀ i, (∀ r∈regions, ¬r.contains i) → g i=f i) : Checked m :=
+  { a with regions := some regions, outside := by intro rs h;cases h;exact outside }
+
+private def Checked.update (a : Checked m) (s : PinStore m) : Option (PinStore m) :=
+  (a.evaluate s.read).map fun g => match a.regions with
+    | none => PinStore.ofFrame g
+    | some rs => PinRegion.update g rs s
+
+private theorem Checked.update_eq (a : Checked m) (s : PinStore m) :
+    (a.update s).map PinStore.read=a.evaluate s.read := by
+  unfold update
+  cases ran : a.evaluate s.read with
+  | none => rfl
+  | some g =>
+    simp only [Option.map_some,Option.some.injEq]
+    cases reg : a.regions with
+    | none => rfl
+    | some rs => exact PinRegion.update_eq _ _ _ (a.outside rs reg _ _ ran)
 
 /-- A bounded word jump omits destinations above its public capacity.
 Bits remain in the live machine frame between physical opcode arms. -/
@@ -148,5 +172,56 @@ theorem evalVector_eq (p : Plan m) (f : Vector Bool m) :
     by_cases ok : (bits (fun i => readVector f (p i))).toNat≤cap
     · rw [if_pos ok,if_pos ok,ih]
     · rw [if_neg ok,if_neg ok,Option.map_none]
+
+def evalStore : Plan m → PinStore m → Option (PinStore m)
+  | .action b, f => SparseFrame.storeRun b f
+  | .checked a, f => a.update f
+  | .seq a b, f => (evalStore a f).bind (evalStore b)
+  | .branch i a b, f => if f.read i then evalStore a f else evalStore b f
+  | .uleb p avail cap k, f =>
+    (UlebSelect.bounded (inputBytes p (min avail 5) (PinStore.read f)) cap).bind (fun v => evalStore (k v.1 v.2) f)
+  | .compact p avail cap hit large, f =>
+    (compactPrefix p avail (PinStore.read f)).bind (fun v => if cap<v.1 then evalStore (large v.2) f else evalStore (hit v.1 v.2) f)
+  | .counted p step, f => ((octet (PinStore.read f) p).toNat+1).foldM (fun _ _ s => evalStore step s) f
+  | .word p cap k, f =>
+    let v := (bits (fun i => PinStore.read f (p i))).toNat
+    if v≤cap then evalStore (k v) f else none
+
+theorem evalStore_eq (p : Plan m) (f : PinStore m) :
+    (evalStore p f).map PinStore.read = eval p (PinStore.read f) := by
+  induction p generalizing f with
+  | action b => exact SparseFrame.storeRun_eq b f
+  | checked a => exact a.update_eq f
+  | seq a b ha hb =>
+    rw [eval,evalStore,←ha]
+    cases evalStore a f with
+    | none => rfl
+    | some g => exact hb g
+  | branch p yes no hy hn => cases h : f.read p <;> simp [eval,evalStore,h,hy,hn]
+  | uleb p avail cap k ih =>
+    unfold evalStore eval
+    cases UlebSelect.bounded (inputBytes p (min avail 5) (PinStore.read f)) cap with
+    | none => rfl
+    | some v => exact ih _ _ f
+  | compact p avail cap hit large small big =>
+    unfold evalStore eval
+    cases compactPrefix p avail (PinStore.read f) with
+    | none => rfl
+    | some v =>
+      simp only [Option.bind_some]
+      split <;> first | apply big | apply small
+  | counted p step ih => exact foldM_map PinStore.read _ _ ih _ f
+  | word p cap k ih =>
+    unfold evalStore eval
+    by_cases ok : (bits (fun i => PinStore.read f (p i))).toNat≤cap
+    · rw [if_pos ok,if_pos ok,ih]
+    · rw [if_neg ok,if_neg ok,Option.map_none]
+
+private def evaluateStore (p : Plan m) (f : Frame m) : Option (Frame m) :=
+  (evalStore p (PinStore.ofFrame f)).map PinStore.read
+
+@[csimp] private theorem eval_store : @eval=@evaluateStore := by
+  funext m p f
+  exact (evalStore_eq p (PinStore.ofFrame f)).symm
 
 end RegScript.NanoBase.ControlBranch

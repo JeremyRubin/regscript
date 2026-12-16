@@ -26,7 +26,7 @@ witness. Every unspecified scratch pin still has its scalar value. -/
 private def checkedAfter (s : PresentedFrame.Shape) (f : Frame (size s)) (admitted : Option Funded) := do
   let v ← admitted
   let slow := Thunk.mk fun _ => run (prepare s) f
-  MountedDirectory.evaluate s v.layout.1.program v.layout.2.1 (physical slow (livePins s v))
+  MountedDirectory.evaluate s v.layout.1.program v.layout.2.1 (physical slow (capturePins s v).read)
 
 def checkedInput (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) :=
   checkedAfter (PresentedFrame.shape script stream item control annex) (input script stream item control annex ticks)
@@ -49,8 +49,8 @@ private theorem after_eq (s : PresentedFrame.Shape) (f : Frame (size s)) (admitt
     obtain ⟨g,ran,rep⟩ := relSome entry
     let slow := Thunk.mk fun _ => run (prepare s) f
     have same := physical_eq slow (livePins s v) g ran (livePins_ok s v g rep)
-    change MountedDirectory.evaluate s v.layout.1.program v.layout.2.1 (physical slow (livePins s v))=_
-    rw [same,ran,Option.bind_some]
+    change MountedDirectory.evaluate s v.layout.1.program v.layout.2.1 (physical slow (capturePins s v).read)=_
+    rw [capturePins_eq,same,ran,Option.bind_some]
     exact MountedDirectory.evaluate_eq s v.layout.1.program v.layout.2.1 v.layout.2.2 g rep.2.2 (parsed v v_)
 
 theorem checkedInput_eq (script stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) :

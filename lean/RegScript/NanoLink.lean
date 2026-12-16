@@ -9,6 +9,9 @@ structure Layout (n m : Nat) where
   localPin : Fin m → Option (Fin n)
   read_pin : ∀ i, localPin (pin i) = some i
   pin_read : ∀ j i, localPin j = some i → pin i = j
+  /-- Physical base for contiguous layouts; arbitrary wiring may omit it. -/
+  offset : Option Nat := none
+  at_offset : ∀ start, offset = some start → ∀ i, (pin i).val = start+i.val := by simp_all
 
 namespace Layout
 variable (l : Layout n m)
@@ -78,9 +81,49 @@ theorem link_eq (p : Body n) (f : Frame m) :
 def slice (start : Nat) (fits : start+n ≤ m) : Layout n m where
   pin i := ⟨start+i.val, by have := i.isLt; omega⟩
   localPin j := if h : start ≤ j.val ∧ j.val < start+n then some ⟨j.val-start, by omega⟩ else none
+  offset := some start
+  at_offset := by simp_all
   read_pin i := by have := i.isLt; simp_all
   pin_read j i := by
     split <;> simp_all [Fin.ext_iff] <;> omega
+
+/-- Resolve composed contiguous pin mappings to one physical offset. -/
+def compact (l : Layout n m) : Layout n m :=
+  match off : l.offset with
+  | none => l
+  | some start => {
+    l with
+    pin := fun i => ⟨start+i.val, by rw [← l.at_offset start off]; exact (l.pin i).isLt⟩
+    localPin := fun j => if h : start ≤ j.val ∧ j.val < start+n then
+      some ⟨j.val-start, by omega⟩ else none
+    read_pin := by intro i; have := i.isLt; simp_all
+    pin_read := by intro j i h; split at h <;> simp_all [Fin.ext_iff] <;> omega
+    at_offset := by simp_all }
+
+theorem compact_eq (l : Layout n m) : compact l = l := by
+  cases off : l.offset with
+  | none => unfold compact; split <;> simp_all
+  | some start =>
+    have forward (i : Fin n) := l.at_offset start off i
+    have backward (j : Fin m) (i : Fin n) : l.localPin j = some i ↔ j.val = start+i.val := by
+      constructor
+      · intro h; rw [← l.pin_read j i h, forward]
+      · intro h; have eq : j=l.pin i := Fin.ext (h.trans (forward i).symm)
+        rw [eq,l.read_pin]
+    unfold compact
+    split
+    · rfl
+    · rename_i s h
+      have := Option.some.inj (off.symm.trans h)
+      subst s
+      congr
+      · funext i; exact Fin.ext (forward i).symm
+      · funext j
+        split
+        · rename_i hit; symm; apply (backward j _).2; simp; omega
+        · rename_i miss; cases h : l.localPin j with
+          | none => rfl
+          | some i => have := (backward j i).1 h; have := i.isLt; omega
 
 end Layout
 end RegScript.NanoBase

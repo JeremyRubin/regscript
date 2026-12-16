@@ -33,11 +33,18 @@ private theorem adjacent (a b : Nat) : before (Product.left a b) (Product.right 
 theorem dataBeforeSha (w : Layout width m) : before (data w) (sha w) :=
   embedding_before w _ _ (adjacent _ _)
 
-def digestRow (w : Layout width m) (size : Nat) : Checked m where
+private def rowAction (w : Layout width m) (size : Nat) : Checked m where
   body _ := (sha w).load ((data w).inside node) (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩)) (List.finRange Width)
   evaluate f := some (((data w).inside node).put f (fun i =>
     (WalkFields.row size (fun byte bit => WalkSha.digestPin byte ⟨bit%8,by omega⟩) i).read ((sha w).get f)))
   correct f := Layout.load_all _ _ (fun i => by simp [Layout.inside,before_symm _ _ (dataBeforeSha w) i]) _ _
+
+def digestRow (w : Layout width m) (size : Nat) : Checked m :=
+  (rowAction w size).withRegions [.layout ((data w).inside node)] (by
+    intro f g ran j miss
+    have off := PinRegion.local_none (l := (data w).inside node) (miss _ (by simp))
+    cases ran
+    simp [Layout.put,off])
 
 def hash (w : Layout width m) (size len : Nat) (input : Nat → Fin 8 → Source Data) : Plan m :=
   (Plan.checked (WalkSha.compiledDigest (data w) input len (sha w) (dataBeforeSha w))).seq (.checked (digestRow w size))
@@ -60,9 +67,8 @@ def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
   gather p w short (pc+1) (pc+len) 520 fun used _ =>
     let table := (data w).inside buffer
     let out := (data w).inside node
-    (Plan.action (p.fee (VM.units used))).seq
-      ((Plan.action (table.load out (WalkFields.row used (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩))
-        (List.finRange Width))).seq (writeNode p w short dst))
+    (p.fee.plan (VM.units used)).seq
+      ((table.loadPlan out (WalkFields.row used (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩))).seq (writeNode p w short dst))
 
 def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (dst pc len : Nat) : Plan m :=
@@ -134,8 +140,8 @@ def pathSteps (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (pos len in
     (next : Plan m) : Nat → Nat → Plan m
   | 0,_ => next
   | d+1,level =>
-    let copy := p.source.load ((data w).inside temp) (LiteralRow.pins p.stream (pos+level*size) size) (List.finRange Width)
-    (Plan.action copy).seq ((parentHash w len indexSize width size level).seq
+    let copy := p.source.loadPlan ((data w).inside temp) (LiteralRow.pins p.stream (pos+level*size) size)
+    copy.seq ((parentHash w len indexSize width size level).seq
       (pathSteps p w pos len indexSize width size next d (level+1)))
 
 def levels (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)

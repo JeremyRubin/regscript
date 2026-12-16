@@ -103,6 +103,16 @@ and successful host finalization.
 From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add
 `--nano-raw --samples 3 --timeout-seconds 90` for the scalar entry.
+
+To time one complete FIPS-205 verification in each mode with a
+one-minute process limit, run
+`python3 -B bench_modes.py --nano-raw --spend fips --single-pass --timeout-seconds 60`.
+
+The scalar evaluator indexes physical pins in a persistent range tree.
+A disjoint copy can share its source frame, and a write replaces only
+its proven destination region. Overlapping copies follow gate order.
+[Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
+
 The normal `check_spends.py` run compares all seven raw receipt fields
 on the signed key-hash spend in both wire formats, including exact
 and insufficient funding and a changed signature. Run

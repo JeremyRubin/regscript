@@ -103,6 +103,16 @@ spend executes eight instructions, runs a transaction sighash and verifies
 a Schnorr signature. For that spend the public receipt records 246 ticks,
 1,146 remaining, eight dispatches, one hash call and one hash block.
 
+With indexed physical frames, `--nano-raw` verified the full FIPS-205
+spend in **12.592 seconds** on arm64 macOS with Lean 4.33.1. The same
+single-pass benchmark measured 14.470 ms for Base and 110 µs for C.
+All three returned the same seven receipt fields. The scalar evaluator
+now looks up pins by physical address and shares the source frame when
+copying between disjoint pin ranges.
+[Physical pin store](../lean/RegScript/NanoPinStore.lean) · [Scalar copies](../lean/RegScript/NanoCheckedLoad.lean)
+
+The following measurements predate the indexed frame implementation.
+
 | Spend | Scalar Nano | Base | Regular C | Scalar / Base | Base / C | Scalar / C |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Early SUCCESS | 16.05 µs | 13.50 µs | 2.03 µs | 1.19× | 6.65× | 7.90× |
@@ -133,7 +143,7 @@ the second witness byte. From `lean/`, these commands reproduce the timed routin
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
 python3 -B bench_modes.py --nano-raw --spend call-batch-bank --samples 3
 python3 -B bench_modes.py --nano-raw --spend shrincs-stateful --samples 1 --timeout-seconds 900
-python3 -B bench_modes.py --nano-raw --spend fips --single-pass
+python3 -B bench_modes.py --nano-raw --spend fips --single-pass --timeout-seconds 60
 ```
 
 The last command times one verification in each mode and checks all seven

@@ -72,7 +72,7 @@ open ControlBranch CandidateProbe ReleaseMachine OperandFrame
 input row before running an arbitrary physical continuation. The charge
 may modify both the live budget and meter scratch. -/
 theorem source_capture (store : Layout (StoreFrame.size bs cs) m) (row : Layout Width m)
-    (short : 8≤bs) (fee : Nat → Body m) (sel : Nat) (next : Plan m) (f : Frame m) (off : before store row)
+    (short : 8≤bs) (fee : Fee m) (sel : Nat) (next : Plan m) (f : Frame m) (off : before store row)
     (preserved : ∀ v g,run (fee v) f=some g → PayloadSame (ArithmeticCall.args bs cs short).left (store.get f) (store.get g)) :
     eval (source store row short fee sel next) f=
       ((selector (ArithmeticCall.args bs cs short).left sel).eval (store.get f)).bind (fun q =>

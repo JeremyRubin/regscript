@@ -7,6 +7,8 @@ namespace RegScript.NanoBase.Layout
 theorem inside_assoc (outer : Layout m n) (mid : Layout k m) (inner : Layout j k) :
     (outer.inside mid).inside inner=outer.inside (mid.inside inner) := by
   simp only [inside,Option.bind_assoc]
+  congr 1
+  cases outer.offset <;> cases mid.offset <;> cases inner.offset <;> simp [Nat.add_assoc]
 
 end RegScript.NanoBase.Layout
 
