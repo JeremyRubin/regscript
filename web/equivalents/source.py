@@ -35,11 +35,7 @@ def to_array(expr, n):
 
 
 def sim_literal(data):
-    if len(data) in WORDS:
-        return "0x" + data.hex()
-    if not data:
-        return "()"
-    return "[" + ", ".join(f"0x{b:02x}" for b in data) + "]"
+    return "0x" + data.hex() if data else "()"
 
 
 def push(data):

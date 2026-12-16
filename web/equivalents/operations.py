@@ -1,6 +1,7 @@
 """Byte, word and hash operations used by the published verifier programs."""
 
 from itertools import groupby
+from textwrap import fill
 
 from source import Body, WORDS, array_type, from_array, literal, number, push, to_array, type_name, uint
 
@@ -260,6 +261,22 @@ def finish_hash(b, ctx, width):
     return slice_bits(b, full, 0, width * 8, width)
 
 
+def array_shift(lib, count, ty):
+    """Move one element in and return the previous head of a fixed array."""
+    name = f"shift_{ty}_{count}"
+    rest = [f"x{i}" for i in range(1, count)]
+
+    def row(items):
+        return fill(", ".join(items), width=82, subsequent_indent="        ")
+
+    arr = f"[{ty}; {count}]"
+    lib.raw(name, "", f"""fn {name}(items: {arr}, next: {ty}) -> ({ty}, {arr}) {{
+    let [{row(["first", *rest])}]: {arr} = items;
+    (first, [{row([*rest, "next"])}])
+}}""")
+    return name
+
+
 def digits(b, value, start, bits, count):
     skip = 8 * value.width - start - bits * count
     if skip < 0 or not 1 <= bits <= 8:
@@ -269,9 +286,54 @@ def digits(b, value, start, bits, count):
     script = (f"OP_BYTEREV {number(skip)} OP_DOWNSHIFT OP_0\n"
               f"{count} * [ OP_OVER {number((1 << bits) - 1)} OP_AND {pad_le(1)} "
               f"OP_SWAP OP_CAT OP_SWAP {number(bits)} OP_DOWNSHIFT OP_SWAP ] OP_NIP")
-    wiring = [p for i in range(count) for p in
-              ([None] * (8 - bits) + [(0, start + i * bits + j) for j in range(bits)])]
-    return permute(b, f"digits_{start}_{bits}_{count}", [value], wiring, script)
+    if bits == 8:
+        return slice_bits(b, value, start, bits * count, count)
+    name = f"digits_{value.width}_{start}_{bits}_{count}"
+    # Aligned power-of-two digits are already a typed Simplicity array.
+    # Read packed 5-, 6- and 7-bit digits MSB first with one shared step.
+    aligned = bits in (1, 2, 4) and start % bits == 0
+    unit = bits if aligned else 1
+    size = 8 * value.width // unit
+    first, end = start // unit, (start + count * bits) // unit
+    shift = array_shift(b.library, count, "u8")
+    result = f"[u8; {count}]"
+    tag = f"(u16, {result})" if aligned else f"(u16, u8, u8, {result})"
+    fields = "digits" if aligned else "used, partial, digits"
+    step = name + "_step"
+    zeroes = to_array(uint(0, count).name, count)
+    initial = f"0, {zeroes}" if aligned else f"0, 0, 0, {zeroes}"
+    result_pattern = "_, digits" if aligned else "_, _, _, digits"
+    if aligned:
+        digit = "part"
+        for k in (1, 2, 4):
+            if unit <= k:
+                digit = f"<(u{k}, u{k})>::into((0, {digit}))"
+        accept = f"let (_, digits): (u8, {result}) = {shift}(digits, {digit});\n    (next, digits)"
+    else:
+        accept = f"""let (_, digit): (u1, u8) = jet::full_left_shift_8_1(partial, part);
+    match jet::eq_8(used, {bits - 1}) {{
+        true => {{ let (_, digits): (u8, {result}) = {shift}(digits, digit); (next, 0, 0, digits) }}
+        false => {{ let (_, used): (bool, u8) = jet::increment_8(used); (next, used, digit, digits) }}
+    }}"""
+    if first or end != size:
+        inside = f"jet::lt_16(pos, {end})"
+        if first:
+            inside = f"match jet::lt_16(pos, {first}) {{ true => false, false => {inside}, }}"
+        accept = (f"match {inside} {{\n        false => (next, {fields}),\n"
+                  + "        true => {\n            " + accept.replace("\n", "\n        ") + "\n        }\n    }")
+    code = f"""fn {step}(part: u{unit}, state: {tag}) -> {tag} {{
+    let (pos, {fields}): {tag} = state;
+    let (_, next): (bool, u16) = jet::increment_16(pos);
+    {accept}
+}}
+
+fn {name}(message: {type_name(value.width)}) -> {type_name(count)} {{
+    let parts: [u{unit}; {size}] = <{type_name(value.width)}>::into(message);
+    let ({result_pattern}): {tag} =
+        array_fold::<{step}, {size}>(parts, ({initial}));
+    {from_array('digits', count)}
+}}"""
+    return raw_call(b, name, [value], count, script, code)
 
 
 def sum_distances(b, value, pivot, width):

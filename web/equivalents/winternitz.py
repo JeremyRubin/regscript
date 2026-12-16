@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from operations import chain_function, pad_le
+from operations import array_shift, chain_function, pad_le
 from source import Value, number, to_array, type_name
 
 
@@ -33,14 +33,14 @@ OP_DUP OP_SIZE OP_NIP {number(size)} OP_SUB OP_RIGHT
 OP_SWAP OP_DUP OP_SIZE OP_NIP OP_1SUB OP_RIGHT OP_SWAP
 OP_FROMALTSTACK OP_FROMALTSTACK"""
             state = f"(Ctx8, [u8; {count}], u8, Ctx8)"
-            rest = ", ".join(f"d{i}" for i in range(1, count))
+            shift = array_shift(body.library, count, "u8")
             body.library.raw(step, script, f"""fn {step}(opening: {ty}, state: {state}) -> {state} {{
     let (address, digits, index, public_key): {state} = state;
-    let [digit, {rest}]: [u8; {count}] = digits;
+    let (digit, rest): (u8, [u8; {count}]) = {shift}(digits, 0);
     let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(address, index);
     let tip: {ty} = {single}(ctx, digit, opening);
     let (_, next): (bool, u8) = jet::increment_8(index);
-    (address, [{rest}, 0], next, jet::sha_256_ctx_8_add_{size}(public_key, tip))
+    (address, rest, next, jet::sha_256_ctx_8_add_{size}(public_key, tip))
 }}""")
             tape = type_name(self.openings.width)
             digits = type_name(count)
