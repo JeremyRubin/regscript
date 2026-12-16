@@ -35,6 +35,8 @@ const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
+  if (name === "fips" || name === "fips-funded")
+    assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
   assert.deepEqual(assemble(fixture.assembly ?? disassemble(program, leafVersion), leafVersion), program, name + " assembly round-trip");

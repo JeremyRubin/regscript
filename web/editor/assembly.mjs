@@ -95,10 +95,11 @@ function hex(data) {
     return "0x" + Array.from(data, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function register(token, allowStack) {
-    if (allowStack && token.toLowerCase() === "stack") return 15;
+function register(token, allowStack, deque = null) {
+    const push = deque ? "push(b0)" : "stack";
+    if (allowStack && token.toLowerCase() === push) return 15;
     const match = /^r(\d+)$/i.exec(token);
-    if (!match) invalid(`Expected r0 through r14${allowStack ? " or stack" : ""}, received "${token}".`);
+    if (!match) invalid(`Expected r0 through r14${allowStack ? " or " + push : ""}, received "${token}".`);
     return integer(match[1], 0, 14);
 }
 
@@ -148,7 +149,7 @@ function encodeField(type, tokens, looping, out, deque) {
         let expanded = 0;
         while (tokens.more) {
             const token = tokens.take("segment");
-            const pop = /^pop:(\d+)$/i.exec(token);
+            const pop = (deque ? /^pop\(b0\):(\d+)$/i : /^pop:(\d+)$/i).exec(token);
             const count = pop ? integer(pop[1], 1, 64) : 1;
             expanded += count;
             if (expanded > 64) invalid("A vector expands to at most 64 segments.");
@@ -159,7 +160,7 @@ function encodeField(type, tokens, looping, out, deque) {
     }
     const token = tokens.take(type);
     switch (type) {
-    case "dest": out.push(register(token, true)); break;
+    case "dest": out.push(register(token, true, deque)); break;
     case "src": out.push(source(token, looping, deque)); break;
     case "site":
         if (token.toLowerCase() !== "here") out.push(source(token, looping, deque));
@@ -246,7 +247,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
-    const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
+    const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination", deque) : 0;
     out.push(spec.family * 16 + dst);
     if (spec.family === 11) out.push(spec.number);
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
@@ -441,7 +442,7 @@ function decodeField(type, reader, loops, offset) {
         return value === 255 ? "here" : showSource(value, reader, loops);
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
-        return value === 15 ? "stack" : `r${value}`;
+        return value === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${value}`;
     case "immediate": return String(value);
     case "wordFormat":
         if (value >= wordFormats.length) reader.fail("Unknown word format.");
@@ -459,7 +460,7 @@ function decodeField(type, reader, loops, offset) {
         for (const selector of reader.take(value)) {
             if (selector >= 128 && selector <= 191) {
                 expanded += selector - 127;
-                parts.push(`pop:${selector - 127}`);
+                parts.push((reader.deque ? "pop(b0):" : "pop:") + (selector - 127));
             } else {
                 expanded++;
                 parts.push(showSource(selector, reader, loops));
@@ -551,7 +552,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
         if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
-        if (spec.destination) words.push(dst === 15 ? "stack" : `r${dst}`);
+        if (spec.destination) words.push(dst === 15 ? (reader.deque ? "push(b0)" : "stack") : `r${dst}`);
         for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);

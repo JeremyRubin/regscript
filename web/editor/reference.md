@@ -106,13 +106,13 @@ each visit starts with both ages at zero and proceeds as follows.
 | Notation | Meaning |
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
-| `stack` | Push an instruction's result onto the main stack. |
+| `push(b0)` | Push an instruction's result onto bank 0. |
 | `b0` through `b15` | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
 | `bN[0]` through `bN[5]` | Read a recent value directly from bank 0–7. |
 | `bN[i]`, `bN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
-| `pop:N` | In a segment list, consume the last N stack entries, oldest first. |
+| `pop(b0):N` | In a segment list, consume the last N stack entries, oldest first. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
@@ -126,7 +126,7 @@ either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
 
 ## Instruction forms
 
-In the forms below, `dst` means a register or `stack`. A scalar source may
+In the forms below, `dst` means a register or `push(b0)`. A scalar source may
 be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
 counts, literal lengths and block lengths. Each byte of a vector's encoded
 selector list denotes either one scalar source or a stack group.
@@ -178,7 +178,7 @@ last three with `|ANYONECANPAY`.
 REPEAT(0..=34) {
   SLICE BYTES[i] r0 r12 0 1;
   READ r6 16;
-  CHAIN stack r6 r0 15 4:16 r11 i;
+  CHAIN push(b0) r6 r0 15 4:16 r11 i;
 }
 ```
 

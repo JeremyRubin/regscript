@@ -36,8 +36,8 @@ MAIN {
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
   # Stack destinations, indexed access, and a transfer through the alternate stack.
-  MOVE stack r0; DEPTH r1; PEEK r2 b0; TAKE r3 b0;
-  TOALT r3; FROMALT stack; HASH r4 16 pop:1;
+  MOVE push(b0) r0; DEPTH r1; PEEK r2 b0; TAKE r3 b0;
+  TOALT r3; FROMALT push(b0); HASH r4 16 pop(b0):1;
   HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
 
   # CALL passes the existing registers. Save 2a, then seed the two banks.

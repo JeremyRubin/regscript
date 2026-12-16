@@ -60,7 +60,7 @@ The listing is the complete Script for public key
 Read the hex bytes in order, omitting whitespace and comments beginning
 with `#`. Each `REPEAT` gives its last zero-based ordinal and its body's byte
 length. In the comments, `i` is the innermost loop index, `r0` through
-`r14` are byte-string registers, and `stack` selects bank 0.
+`r14` are byte-string registers, and `push(b0)` appends a result to bank 0.
 
 ```text
 01 10 23 00                       # bank 0: 35 fixed 16-byte slots, zero routines

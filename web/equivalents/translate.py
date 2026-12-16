@@ -143,8 +143,8 @@ class Verifier:
     def vector(self, tokens):
         parts = []
         for t in tokens:
-            if t.startswith("pop:"):
-                n = int(t[4:])
+            if t.startswith("pop(b0):"):
+                n = int(t[8:])
                 items = []
                 while n > 0:
                     item = self.stack.pop()
@@ -169,7 +169,7 @@ class Verifier:
         digit, mode, source, *window = take
         node, node_size = read
         dst, opening, start, end, widths, *prefix = run
-        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["stack", node, digit]
+        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(b0)", node, digit]
                 or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
                 or {node, digit, "i"}.intersection(prefix[:-1])):
             return False
@@ -192,7 +192,7 @@ class Verifier:
         (_, take, _, _), (_, add, _, _), (_, peek, _, _) = code
         reg, mode, src, start, bits, width = take
         if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
-                or add != [reg, reg, "i"] or peek != ["stack", reg]
+                or add != [reg, reg, "i"] or peek != ["push(b0)", reg]
                 or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
             return False
         # Each PEEK skips earlier results, then counts down from (4, 4).
@@ -458,7 +458,7 @@ class Verifier:
                     v = choose(b, equal(b, age, uint(i, 8)), candidate, v)
             elif op == "TAKE":
                 # The BXMSS verifier moves one of two nodes to the top.
-                assert len(self.stack) == 2 and dst == "stack"
+                assert len(self.stack) == 2 and dst == "push(b0)"
                 first, last = self.stack
                 swap = self.flag(g(a[0]))
                 self.stack[:] = [choose(b, swap, last, first), choose(b, swap, first, last)]
@@ -470,7 +470,7 @@ class Verifier:
                 v = self.alt.pop() if op == "FROMALT" else self.stack.pop(0)
             else:
                 raise ValueError(f"Untranslated instruction {op}")
-            if dst == "stack":
+            if dst == "push(b0)":
                 self.stack.append(v)
             else:
                 self.reg[dst] = v

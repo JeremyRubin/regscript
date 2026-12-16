@@ -11,7 +11,7 @@ const sections = new Set(["MAIN", "ROUTINE"]);
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
-    return text.trim().replace(/\s*([:+|\-])\s*/g, "$1")
+    return text.trim().replace(/\b(push|pop)\s*\(\s*(b\d+)\s*\)/gi, "$1($2)").replace(/\s*([:+|\-])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 

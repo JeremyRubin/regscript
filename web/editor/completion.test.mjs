@@ -96,7 +96,7 @@ test("budget accepts a unit-bearing amount and precedes the bank directory", () 
 });
 
 test("operand hints distinguish slice destinations and bank operands", () => {
-  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|stack");
+  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|bank");
   assert.equal(context("MAIN { SLICE bytes r2 r0 0 4 PAD ¦").typeHint, "resultBytes:u8");
   assert.equal(context("BANK b0 8:1; MAIN { PUSH ¦").typeHint, "bank:bank");
 });
@@ -104,7 +104,7 @@ test("operand hints distinguish slice destinations and bank operands", () => {
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
-  assert.equal(text.slice(...first), "‹dst:reg|stack›");
+  assert.equal(text.slice(...first), "‹dst:reg|bank›");
   text = text.slice(0, first[0]) + "_" + text.slice(first[1]);
   const second = nextHole(text, first[0] + 1);
   assert.equal(text.slice(...second), "‹byteCount:uint›");

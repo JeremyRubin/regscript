@@ -90,7 +90,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
   wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", binding:"cursor", argument:"[literal or cursor…]"};
 const operandTypes = {
-  destination:"reg|stack", dest:"reg|stack", register:"reg", siteRegister:"reg",
+  destination:"reg|bank", dest:"reg|bank", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
@@ -132,7 +132,7 @@ function signature(name) {
   return [name, ...fields].join(" ");
 }
 
-function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankSources) {
+function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque, bankSources) {
   const scalar = insideLoop ? [...sources, "i"] : [...sources];
   if (bankSources && /^b/i.test(prefix)) {
     for (let id = 0; id < Math.min(banks, 8); ++id) {
@@ -151,11 +151,15 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "siteRegister": return registers;
-    case "dest": case "destination": return [...registers, "stack"];
+    case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(b0)"] : []) : ["stack"])];
     case "src": case "rhs": return scalar;
     case "site": return ["here", ...scalar];
-    case "vector": return room > 0 ? [...scalar, ...(prefix.toLowerCase().startsWith("pop:")
-      ? Array.from({length:room}, (_, i) => `pop:${i+1}`) : ["pop:1"])] : [];
+    case "vector": {
+      const pop = deque ? "pop(b0):" : "pop:";
+      const groups = deque && !banks ? [] : prefix.toLowerCase().startsWith(pop)
+        ? Array.from({length:room}, (_, i) => pop + (i+1)) : [pop + "1"];
+      return room > 0 ? [...scalar, ...groups] : [];
+    }
     case "node": return [...scalar, "witness"];
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
@@ -175,7 +179,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
 
 function operandHelp(field, name, arg) {
   switch (field) {
-    case "dest": case "destination": return "Choose r0–r14 to store the result, or stack to push it.";
+    case "dest": case "destination": return "Choose r0–r14 to store the result, or choose a bank push destination.";
     case "register": return "Choose a named register from r0 through r14.";
     case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
     case "bank": return "Choose a declared bank by its zero-based ID.";
@@ -187,7 +191,7 @@ function operandHelp(field, name, arg) {
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
     case "src": return "Use a register, a byte constant (b0–b15), or a run of zeros (z0–z15).";
-    case "vector": return "Add sources in order. Use pop:N to consume N main-stack values.";
+    case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
@@ -215,8 +219,10 @@ function valueHelp(word, field) {
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "push(b0)") return "Push onto bank 0";
   if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
+  if (word.startsWith("pop(b0):")) return "Consume " + word.slice(8) + " entries from bank 0";
   if (word.startsWith("pop:")) return "Consume " + word.slice(4) + " main-stack entries";
   if (word === "EXPLICIT") return "Six curve fields; unavailable in the browser host";
   return "";
@@ -319,11 +325,11 @@ export function completionAt(text, caret, leafVersion) {
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {
     for (const segment of words.slice(1 + fields.indexOf("vector"))) {
-      const pop = /^pop:(\d+)$/i.exec(segment);
+      const pop = /^pop(?:\(b0\))?:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
+  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
   const label = argumentNames[name]?.[arg] ?? labels[field] ?? field;
   return {start,end,signature:form, typeHint:label + ":" + operandTypes[field], hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
 }
