@@ -1,4 +1,4 @@
-import {AssemblyError, parseAssembly} from "./syntax.mjs";
+import {AssemblyError, parseAssembly, sliceWidth} from "./syntax.mjs";
 export {AssemblyError};
 
 // Assembly notation for register leaves. The C VM owns execution.
@@ -547,7 +547,12 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);
         }
-        emit(words.join(" ") + ";");
+        if (spec.name === "SLICE") {
+            const [, dst, field, start, length, width] = words;
+            const [mode, src] = field.split(" ");
+            const pad = Number(width) === sliceWidth(mode, length) ? "" : " PAD " + width;
+            emit(`SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`);
+        } else emit(words.join(" ") + ";");
     }
 }
 

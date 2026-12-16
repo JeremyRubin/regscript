@@ -161,7 +161,7 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["ROUTINE r0 {} MAIN {}", 1], ["ROUTINE r0 {\nSIGSITE here; } MAIN {}", 2],
         ["ROUTINE r0 {\nCALL r0; } MAIN {}", 2], ["MAIN {\nCALL r0; }", 2],
         ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE r0 {}", 2],
-        ["MAIN {\nSLICE r0 bits b0[0] 0 4 1; }", 2],
+        ["MAIN {\nSLICE BITS r0 b0[0] 0 4 PAD 1; }", 2],
         ["MAIN {\nBREAD stack b0 0; }", 2], ["MAIN {\nBREAD r0 b0 i+4; }", 2],
         ["MAIN {\nMOVE r0 b8[0]; }", 2], ["MAIN {\nMOVE r0 b0[6]; }", 2],
         ["RAW 0x01;\nMAIN {}", 2]
@@ -238,4 +238,15 @@ test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
     assert.equal(source.slice(statement.from, statement.to), "PUSH b0 r1;");
     assert.deepEqual(assemble(disassemble(bytes)), bytes);
     assert.throws(() => assemble("MAIN { READ r0 1\nREAD r1 1; }"), /Unexpected operand/);
+});
+
+test("SLICE source units and optional padding preserve wire operands", () => {
+    for (const [source, bytes] of [
+        ["SLICE BYTES r2 r0 4 2;", "3280040202"],
+        ["SLICE BITS r2 r0 4 9;", "3200040902"],
+        ["SLICE BITS r2 r0 4 2 PAD 8;", "3200040208"]
+    ]) {
+        assert.equal(encode(source), bytes);
+        assert.equal(decode(bytes), source);
+    }
 });

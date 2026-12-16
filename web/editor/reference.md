@@ -106,7 +106,7 @@ selector list denotes either one scalar source or a stack group.
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x…`, `MOVE dst src` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
-| Field extraction | `SLICE dst mode src start length outBytes` |
+| Field extraction | `SLICE unit dst src start length [PAD resultBytes]` |
 | Field composition | `JOIN_BITS dst high low shift outBytes` |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count`, `SUM_ABS dst src pivot outBytes` |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
@@ -133,6 +133,8 @@ external encoding with `scriptnum` (minimal signed Script number), `ule`
 (unsigned little-endian) or `ube` (unsigned big-endian). `PACKCOMPACT`
 writes CompactSize bytes to its destination.
 
+Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
+
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
 indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
@@ -144,7 +146,7 @@ last three with `|ANYONECANPAY`.
 
 ```text
 REPEAT(0..=34) {
-  SLICE r0 bytes[i] r12 0 1 1;
+  SLICE BYTES[i] r0 r12 0 1;
   READ r6 16;
   CHAIN stack r6 r0 15 4:16 r11 i;
 }

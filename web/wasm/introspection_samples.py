@@ -91,8 +91,8 @@ MOVE r10 z0;
 REPEAT(0..=7) {{
   IF r9 {{
   }} ELSE {{
-    SLICE r11 bytes[i] r7 0 4 8;
-    SLICE r12 bytes[i] r8 0 4 8;
+    SLICE BYTES[i] r11 r7 0 4 PAD 8;
+    SLICE BYTES[i] r12 r8 0 4 PAD 8;
     EQUAL r13 r11 r12;
     IF r13 {{
     }} ELSE {{

@@ -17,6 +17,10 @@ function operands(text) {
 
 // The assembler and the catalog translator consume the same statement stream.
 // Section boundaries organize bodies. Other closing braces frame encoded blocks.
+export function sliceWidth(mode, length) {
+    return mode.toLowerCase().startsWith("bytes") ? Number(length) : Math.max(1, Math.ceil(Number(length) / 8));
+}
+
 export function parseAssembly(text, deque) {
     const records = [], stack = [];
     let words = [], line = 1, start = 1, from = 0, closed = "";
@@ -46,6 +50,12 @@ export function parseAssembly(text, deque) {
         const op = head[1].toUpperCase();
         let args = operands(head[2]);
         if (blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        if (op === "SLICE") {
+            const [mode, dst, src, start, length, pad, width] = args;
+            if (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD"))
+                fail("Use SLICE unit dst src start length [PAD resultBytes];");
+            args = [dst, mode.toLowerCase(), src, start, length, width ?? String(sliceWidth(mode, length))];
+        }
         if (op === "REPEAT") {
             const range = /^\s*\(\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(head[2]);
             if (!range) fail("Use an inclusive range such as REPEAT(0..=34) { ... }.");

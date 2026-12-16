@@ -56,8 +56,8 @@ test("structured instructions and the ordinal reflect enclosing blocks", () => {
   assert.deepEqual(words(context("# REPEAT(0..=4) {\nMOVE r0 i¦")), []);
   assert.deepEqual(words(context("REPEAT(0..=2){ IF b1 {} MOVE r0 i¦")), ["i"]);
   assert.deepEqual(words(context("REPEAT(0..=2){ READ r0 1; } MOVE r0 i¦")), []);
-  assert.deepEqual(words(context("SLICE r0 bytes¦")), ["bytes"]);
-  assert.deepEqual(words(context("REPEAT(0..=2){ SLICE r0 bytes¦")), ["bytes", "bytes[i]"]);
+  assert.deepEqual(words(context("SLICE bytes¦")), ["bytes"]);
+  assert.deepEqual(words(context("REPEAT(0..=2){ SLICE bytes¦")), ["bytes", "bytes[i]"]);
 });
 
 test("Tab keeps native focus navigation when the list is dismissed, empty, or Shift is held", () => {
@@ -80,7 +80,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
   assert.deepEqual(words(context("BANK b0 8:6; ROUTINE r0 { MOVE r0 b0[i¦")), ["b0[i]"]);
   assert.deepEqual(words(context("ROUTINE r0 { MOVE r0 i; } MAIN { CALL ¦")), ["r0"]);
   assert.deepEqual(words(context("BANK b0 8:6; BANK b1 var32:2; MAIN { PUSH ¦")), ["b0", "b1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; MAIN { SLICE r0 bytes b0[¦")), []);
+  assert.deepEqual(words(context("BANK b0 8:6; MAIN { SLICE bytes r0 b0[¦")), []);
   assert.deepEqual(words(context("MAIN{ha¦")), ["HASH", "HASH256"]);
   assert.deepEqual(words(context("MAIN{} ¦")), []);
   assert.deepEqual(words(context("MAIN { REPEAT(0..=3¦")), ["(0..=34)"]);
@@ -96,7 +96,7 @@ test("budget accepts a unit-bearing amount and precedes the bank directory", () 
 });
 
 test("operand hints distinguish slice destinations and bank operands", () => {
-  assert.equal(context("MAIN { SLICE ¦").typeHint, "dst:reg|stack");
-  assert.equal(context("MAIN { SLICE r2 bytes r0 0 4 ¦").typeHint, "outBytes:u8");
+  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|stack");
+  assert.equal(context("MAIN { SLICE bytes r2 r0 0 4 PAD ¦").typeHint, "resultBytes:u8");
   assert.equal(context("BANK b0 8:1; MAIN { PUSH ¦").typeHint, "bank:bank");
 });

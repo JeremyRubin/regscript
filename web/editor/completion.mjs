@@ -92,7 +92,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
 const operandTypes = {
   destination:"reg|stack", dest:"reg|stack", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
-  sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
+  pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
   age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
@@ -102,7 +102,7 @@ const operandTypes = {
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
 };
 const argumentNames = {
-  SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
+  SLICE: ["unit", "dst", "src", "start", "length", "PAD", "resultBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
   CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
@@ -111,13 +111,14 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
+  if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
   if (name === "BUDGET") return "BUDGET amountCU;";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
   if (name === "BANK") return "BANK bN width:capacity;";
@@ -164,6 +165,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "lockMode": return timelocks;
     case "curve": return ["secp256k1", "P-521", "EXPLICIT"];
     case "hashType": return sighashNames;
+    case "pad": return ["PAD"];
     case "sliceMode": return sliceModes.filter(mode => insideLoop || !mode.endsWith("[i]"));
     case "wordFormat": return wordFormats;
     default: return [];
@@ -292,6 +294,7 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
+  if (name === "SLICE" && arg === 6 && words[6]?.toUpperCase() !== "PAD") return null;
   const field = fields[arg] ?? (["vector", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
