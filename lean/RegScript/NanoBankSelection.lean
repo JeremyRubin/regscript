@@ -42,14 +42,14 @@ theorem count (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.Byt
     (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st) (has : st.banks[id.val]?=some v)
     (kind : Nat) (ord : Option Nat) (age : Option (UInt8 × Nat)) (op : (if kind<160 then (kind-64)/16 else kind-160)=5) :
     let r := state.inside ((StoreFrame.store bs cs).register dst)
-    ∃ g t,eval (use state bytes fee r 5 pc w short id.val) f=some g ∧
+    let t := {st with registers := fun i => if i.val=dst.val then ReleaseWords.word v.values.length.toUInt32.toNat else st.registers i}
+    ∃ g,eval (use state bytes fee r 5 pc w short id.val) f=some g ∧
       ReleaseMachine.bankOp ord dst.val kind id.val age st=some ((),t) ∧
       StoreHolds (StoreFrame.store bs cs) (state.get g) t ∧
       ∀ j,r.localPin j=none → g j=f j := by
-  intro r
+  intro r t
   let val := ReleaseWords.word v.values.length.toUInt32.toNat
   let row := BankProgram.encodeValue 520 val
-  let t := {st with registers := fun i => if i.val=dst.val then val else st.registers i}
   let g := r.put f row
   have fits : val.length≤520 := by simp [val,ReleaseWords.word,VM.bigEndian]
   have banked : bankCount id.val st=some (v.values.length,st) := by
@@ -58,7 +58,7 @@ theorem count (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.Byt
   have saved : ReleaseMachine.write dst.val val st=some ((),t) := by
     have small := dst.isLt
     simp [ReleaseMachine.write,show dst.val≠15 by omega,small,fits,guard];rfl
-  refine ⟨g,t,?_,?_,?_,?_⟩
+  refine ⟨g,?_,?_,?_,?_⟩
   · rw [use_installed state bytes fee r 5 pc w short id f st v rep has]
     change run (r.link (Product.constant row)) f=some g
     rw [Layout.link_eq,Product.constant_eq];rfl
