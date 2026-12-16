@@ -1,0 +1,88 @@
+export class AssemblyError extends Error {
+    constructor(line, detail) {
+        super(`Line ${line}: ${detail}`);
+        this.name = "AssemblyError";
+        this.line = line;
+    }
+}
+
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH"]);
+const sections = new Set(["MAIN", "ROUTINE"]);
+
+// Keep compound operands together while allowing whitespace around punctuation.
+export function operands(text) {
+    return text.trim().replace(/\s*([:+|\-])\s*/g, "$1")
+        .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
+}
+
+// The assembler and the catalog translator consume the same statement stream.
+// END records mark encoded block boundaries and never occur as source tokens.
+export function parseAssembly(text, deque) {
+    const records = [], stack = [];
+    let words = [], line = 1, start = 1, closed = "";
+    let banks = 0, routines = 0, main = false, budget = false, raw = false;
+    function fail(detail, at = start) { throw new AssemblyError(at, detail); }
+    for (const match of text.matchAll(/#[^\r\n]*|\r\n|[\r\n]|[^\s#;{}]+|[;{}]/g)) {
+        const token = match[0];
+        if (token.startsWith("#")) continue;
+        if (/^[\r\n]/.test(token)) { line++; continue; }
+        if (token === "}") {
+            if (words.length) fail("Expected ';' or '{' before '}'.");
+            const open = stack.pop();
+            if (!open) fail("Unexpected '}'.", line);
+            closed = open.op;
+            if (!sections.has(closed)) records.push({op: "END", args: [], line});
+            continue;
+        }
+        if (token !== ";" && token !== "{") {
+            if (!words.length) start = line;
+            words.push(token);
+            continue;
+        }
+        const statement = words.join(" ");
+        words = [];
+        const head = /^(\w+)\b(.*)$/.exec(statement);
+        if (!head) fail("Expected a statement.", statement ? start : line);
+        const op = head[1].toUpperCase();
+        let args = operands(head[2]);
+        if (op === "END" || op === "BANKS") fail(`Unknown instruction ${op}.`);
+        if (blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        if (op === "REPEAT") {
+            const range = /^\s*\(\s*0\s*\.\.\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(head[2]);
+            if (!range) fail("Use an inclusive range such as REPEAT(0..34) { ... }.");
+            args = [range[1]];
+        }
+        if (op === "ELSE") {
+            if (closed !== "IF" || args.length) fail("Expected ELSE { immediately after an IF block.");
+            records.pop(); // ELSE separates the two arms of one encoded IF.
+        }
+        if (sections.has(op) || op === "BANK" || op === "BUDGET") {
+            if (!deque || stack.length || main || raw) fail(`Unexpected ${op} declaration.`);
+            if (op === "BANK") {
+                if (routines) fail("Declare all banks before routines.");
+                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected BANK b${banks} width:capacity;.`);
+                banks++;
+            } else if (op === "ROUTINE") {
+                if (args.length !== 1 || args[0].toLowerCase() !== `r${routines}`) fail(`Expected ROUTINE r${routines} { ... }.`);
+                routines++;
+            } else if (op === "MAIN") {
+                if (args.length) fail("Use MAIN { ... }.");
+                main = true;
+            } else {
+                if (budget || banks || routines) fail("Declare BUDGET once, before banks and routines.");
+                budget = true;
+            }
+        } else if (deque && !stack.length) {
+            if (op !== "RAW" || records.length) fail("Expected a declaration or MAIN { ... }.");
+            raw = true;
+        }
+        closed = "";
+        const record = {op, args, line: start};
+        records.push(record);
+        if (token === "{") stack.push(record);
+    }
+    if (words.length) fail("Expected ';' or '{' after the statement.");
+    if (stack.length) fail(`Missing '}' for ${stack.at(-1).op}.`, stack.at(-1).line);
+    if (deque && !main && !raw) fail("A deque leaf requires MAIN { ... }.", line);
+    return records;
+}
