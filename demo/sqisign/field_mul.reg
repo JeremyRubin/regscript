@@ -1,0 +1,54 @@
+# p = 3*2^324 - 1, B = 2^30, R = B^11. Inputs r0 and r1 are
+# canonical Montgomery residues (11 four-byte BE digits, MSB first).
+# Return a*b/R mod p in r0. Scratch banks b0,b1,b2 are fixed arrays
+# with 11,11,22 slots of eight bytes. Clobbers r0-r10.
+ROUTINE f0 {
+  REPEAT(0..=10) {
+    SLICE BYTES[i] r2 r0 0 4 PAD 8; BWRITE b0 10-i r2;
+    SLICE BYTES[i] r2 r1 0 4 PAD 8; BWRITE b1 10-i r2;
+  }
+  MOVE r2 z8;
+  REPEAT(0..=21) { BWRITE b2 i r2; }
+
+  # With at most eleven products of 30-bit digits each column fits
+  # in a 64-bit word, including deferred carries and reduction below.
+  REPEAT(0..=10) {
+    ADD r2 i b0; BREAD r3 b0 i;
+    REPEAT(0..=10) {
+      MUL r4 r5 r3 b1[i]; BREAD r6 b2 r2;
+      ADD r6 r6 r4; BWRITE b2 r2 r6; ADD r2 r2 b1;
+    }
+  }
+
+  # For each low column t = m + B*h, add m*p. The -m term
+  # cancels the digit and the other term goes ten columns higher.
+  CONST r9 0x0000000003000000;
+  CONST r10 0x000000003fffffff;
+  REPEAT(0..=10) {
+    BREAD r2 b2 i; AND r3 r2 r10; SLICE BITS r4 r2 0 34 PAD 8;
+    BREAD r5 b2 i+1; ADD r5 r5 r4; BWRITE b2 i+1 r5;
+    MUL r6 r7 r3 r9; BREAD r5 b2 i+10; ADD r5 r5 r6;
+    BWRITE b2 i+10 r5;
+  }
+
+  # The remaining value u is below p+p^2/R < 2p. Normalize u,
+  # and compute (u+1)'s digits for the possible subtraction of p.
+  MOVE r3 z8; ADD r4 b1 b0;
+  REPEAT(0..=10) {
+    BREAD r2 b2 i+11; ADD r2 r2 r3;
+    SLICE BITS r3 r2 0 34 PAD 8; AND r2 r2 r10;
+    BWRITE b0 i r2; ADD r4 r4 r2; AND r5 r4 r10;
+    BWRITE b1 i r5; SLICE BITS r4 r4 0 34 PAD 8;
+  }
+  MOVE r0 z0; LT r2 r5 r9;
+  IF r2 {
+    REPEAT(0..=10) {
+      BREAD r2 b0 10-i; SLICE BYTES r2 r2 4 4; JOIN r0 r0 r2;
+    }
+  } ELSE {
+    SUB r5 r5 r9; BWRITE b1 10 r5;
+    REPEAT(0..=10) {
+      BREAD r2 b1 10-i; SLICE BYTES r2 r2 4 4; JOIN r0 r0 r2;
+    }
+  }
+}
