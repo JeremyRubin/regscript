@@ -1,5 +1,6 @@
 import RegScript.NanoLiteralRow
 import RegScript.NanoBatchAge
+import RegScript.NanoBatchDeltaWidth
 import RegScript.NanoLoopOrdinal
 import RegScript.NanoBatchFrame
 import RegScript.NanoControlBranch
@@ -28,9 +29,9 @@ def visitOrdinal (p : Layout width m) := field p 48 8 (by decide)
 def cursorAge (p : Layout width m) (i : Fin 255) := field p (56+i.val*32) 32 (by have := i.isLt; unfold dataWidth; omega)
 
 private def math (p : Layout width m) := p.inside (Product.right dataWidth aux)
-private def args (p : Layout width m) := (math p).inside (Product.left 64 (33+BatchAge.width))
-private def computed (p : Layout width m) := ((math p).inside (Product.right 64 _)).inside (Product.left 33 BatchAge.width)
-private def work (p : Layout width m) := ((math p).inside (Product.right 64 _)).inside (Product.right 33 BatchAge.width)
+def deltaInput (p : Layout width m) := (math p).inside (Product.left 64 (33+BatchAge.width))
+def ageResult (p : Layout width m) := ((math p).inside (Product.right 64 _)).inside (Product.left 33 BatchAge.width)
+def ageWork (p : Layout width m) := ((math p).inside (Product.right 64 _)).inside (Product.right 33 BatchAge.width)
 
 structure Locations (n m storeWidth scratchWidth : Nat) where
   source : Layout n m
@@ -55,25 +56,13 @@ private def sequence (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq pass
 private def u32 (p : Ports n m bs cs) (off avail bound : Nat) (next : Nat → Nat → Plan m) : Plan m :=
   .uleb (fun j => getByte p (off+j)) avail bound next
 
-private def bankDeltaWidth (p : Ports n m bs cs) (start stopAt : Nat) (next : Nat → Plan m) : Plan m :=
-  let step := fun (i : Fin 5) (later : Plan m) =>
-    let row := getByte p (start+i.val)
-    if start+i.val≥stopAt then stop else
-    let accepted := next (i.val+1)
-    let nonzero := if i.val=0 then accepted else (List.finRange 7).foldr
-      (fun j tail => .branch (row (j.castLE (by decide))) accepted tail) stop
-    let last := if i.val=4 then (List.finRange 3).foldr
-      (fun j tail => .branch (row ⟨4+j.val,by have := j.isLt; omega⟩) stop tail) nonzero else nonzero
-    .branch (row 7) later last
-  (List.finRange 5).foldr step stop
-
-private def bankDelta (p : Ports n m bs cs) (slot : Fin 255) (off w : Nat) : Body m :=
-  let input := args p.scratch
+def applyDelta (p : Ports n m bs cs) (slot : Fin 255) (off w : Nat) : Body m :=
+  let input := deltaInput p.scratch
   let low := input.inside (Product.left 32 32)
   let high := input.inside (Product.right 32 32)
   (copy (cursorAge p.scratch slot) low).seq
     ((p.source.load high (fun i => if i.val/7<w then .pin (p.bytes (off+i.val/7) ⟨i.val%7,by omega⟩)
-      else .literal false) (List.finRange 32)).seq (BatchAge.body input (work p.scratch) (computed p.scratch)))
+      else .literal false) (List.finRange 32)).seq (BatchAge.body input (ageWork p.scratch) (ageResult p.scratch)))
 
 private def finishArg (p : Ports n m bs cs) (call : Nat → Layout 8 m → Plan m) (destId count nextPC : Nat) : Plan m :=
   (Plan.action ((set (byteCursor p.scratch) nextPC).seq (set (destination p.scratch) (destId+1)))).seq
@@ -92,9 +81,9 @@ def argument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat �
             finishArg p call destId argc (start+len)]
       else if room : mode-1<255 then
         let slot : Fin 255 := ⟨mode-1,room⟩
-        bankDeltaWidth p (off+1) stopAt fun w =>
-          (Plan.action (bankDelta p slot (off+1) w)).seq
-            (.word (computed p.scratch).pin (min (cs-1) (2^32-1)) fun idx =>
+        BatchDeltaWidth.plan (fun j => getByte p (off+1+j)) (stopAt-(off+1)) fun w =>
+          (Plan.action (applyDelta p slot (off+1) w)).seq
+            (.word (ageResult p.scratch).pin (min (cs-1) (2^32-1)) fun idx =>
               if atCell : idx<cs then .word (getByte p (bankStart+slot.val)) (bs-1) fun id =>
                 if idOk : id<bs then
                   let bank := StoreFrame.bank (⟨id,idOk⟩ : Fin bs) cs
