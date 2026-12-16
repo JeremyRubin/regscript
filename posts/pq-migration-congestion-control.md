@@ -1,27 +1,25 @@
 # Congestion control for Bitcoin's post-quantum migration
 
-Suppose 800 wallets each have an old coin they want to move to a
-post-quantum (PQ) address. An ordinary batch spends 800 inputs and
-creates 800 outputs in the same block. With RegScript, that first
-transaction could spend the same 800 inputs into a single output. Its
-spending program commits to a tree of transactions that can pay each
-wallet its agreed amount at its own PQ address. Once the funding batch
-confirms, the old coins have been spent and the payouts are fixed.
-Wallets can create their individual outputs as they need them.
+Suppose 800 wallets each want to move a coin to a post-quantum (PQ)
+address. A direct batch spends 800 inputs and creates 800 outputs at
+once. A RegScript batch could spend the same inputs into one output.
+Its program fixes the amount and address for each eventual payout.
+After the batch confirms, each wallet can create its own output when
+it needs to spend it.
 [The original CTV congestion-control design][congestion]
 
-This would require both P2MR and RegScript to be active and wallets
-that can verify the payout tree before signing. [RegScript draft][regscript]
+The design assumes that P2MR and RegScript are active and that each
+wallet checks its payout before signing. [RegScript draft][regscript]
 
 ## How RegScript fixes the payouts
 
-Start with the final outputs. Each wallet supplies a scriptPubKey and
-checks the amount it will receive after fees. For example, a wallet
-could supply a Pay-to-Merkle-Root (P2MR) output whose only spending path
-verifies an SLH-DSA signature. Every intermediate output is also P2MR,
-with a RegScript leaf that allows only the next split. The split can
-create more covenant outputs, final PQ outputs, or both. A batch of
-four payouts could look like this.
+Start with the final payouts. Each wallet supplies its output script
+(`scriptPubKey`) and checks the amount after fees. For example, the
+wallet could use a Pay-to-Merkle-Root (P2MR) output that requires an
+SLH-DSA signature. Each intermediate output has a RegScript program
+that allows exactly one split. A split can pay recipients directly,
+create more outputs with fixed splits, or do both. Here is a tree
+that pays four wallets.
 [BIP 360][p2mr] · [SLH-DSA in RegScript][slh]
 
 ```text
@@ -42,19 +40,17 @@ Anyone with the data can publish a split. Doing so only advances the
 agreed payouts. The wallets sign the funding transaction with their old
 keys, while only the recipients' PQ keys can spend the final payouts.
 
-The current RegScript draft implements this kind of check through
-`SIGHASH DEFAULT`. For a one-input split, the spender supplies the
-outpoint, spent amount, spent scriptPubKey, and executing leaf hash. The
-program combines those fields with the committed output hash and the
-prescribed version, locktime, and sequence to reconstruct the digest.
-It compares the result with the digest of the actual transaction. A
-different destination, amount, or extra output changes the digest and
-fails the check. The program can also enforce the expected funding
-amount so the split pays its intended fee. The existing vault uses the
-same digest reconstruction to constrain its payout. An optional
-`SIGHASH CTV` mode would shorten the check by returning a template hash
-directly. That mode is a design sketch in the introspection guide.
-[Vault walkthrough][introspection] · [Digest layout][digest] · [BIP 119][ctv]
+For a split with one input, the spender supplies the outpoint, spent
+amount, spent script, and executing leaf hash. The program combines those
+fields with the agreed output hash, version, locktime, and sequence. It
+computes the digest it expects and checks it against `SIGHASH DEFAULT`,
+the digest of the actual spend. Change a destination or amount, or add
+an output, and the digests differ. The program can also check the funding
+amount to enforce the intended fee. The vault example uses this same
+check. The introspection guide sketches a shorter check that would use
+`SIGHASH CTV` to obtain a template hash directly.
+[`SIGHASH` specification][sighash] · [Vault walkthrough][introspection] ·
+[Digest layout][digest] · [BIP 119][ctv]
 
 ## What moves out of the urgent window?
 
@@ -69,14 +65,14 @@ costs 172 WU for its amount, script length and scriptPubKey.
 | Direct batch | 800 | 800 | 355,258 WU |
 | Covenant batch | 800 | 1 | 217,822 WU |
 
-In this example, **39% less weight** confirms the same 800 legacy
-spends. At the same block-weight allocation, that puts about **1.63×
-as many old inputs** behind PQ spending conditions during the migration
-window. The legacy signatures still account for most of the initial
-weight. Later splits pay for their own inputs and witnesses as well as
-their outputs. If the full tree is expanded, it uses more total block
-space than the direct batch. A recipient who needs an independent
-output can expand their branch while other subtrees stay unspent.
+The first transaction uses **39% less weight** to confirm the same 800
+legacy spends. At a fixed block-weight allocation, that lets wallets
+move about **1.63× as many old inputs** behind PQ spending rules in that
+window. The legacy signatures still account for most of the first
+transaction’s weight. Each later split adds its own inputs, witnesses,
+and outputs. Publishing the whole tree uses more block space overall
+than the direct batch. A recipient who needs an independent output can
+publish their branch while the rest of the tree stays unspent.
 
 ## What it takes to migrate the old UTXO set
 
@@ -109,6 +105,7 @@ payout, but each split creates more outputs together.
 
 [congestion]: https://rubin.io/bitcoin/2021/12/09/advent-12/
 [regscript]: ../register-script.md
+[sighash]: ../register-script.md#op-sighash
 [p2mr]: https://bips.dev/360/
 [slh]: ../slh-dsa-sha2-128s-script.md
 [introspection]: ../web/editor/introspection.md

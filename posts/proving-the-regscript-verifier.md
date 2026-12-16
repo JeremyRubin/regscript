@@ -18,12 +18,12 @@ byte string. [Current proof scope and historical build](../lean/README.md)
 
 ## What counts as the same answer?
 
-**The witness contains the program.** Choose any two byte strings,
-`stream` and `program`. When the output commits directly to the leaf,
-the witness can be `[stream, program, [0xe9]]`. The program reads the
-first item as data. The third item is the control block, here with no
-Merkle siblings. Other witnesses can supply a longer path and an optional
-fourth item, the annex, starting with `0x50`. [Witness layout][entry] · [Lean constructor][leaf-witness]
+In this revision, the simplest witness is `[stream, program, [0xe9]]`.
+The program reads its input from `stream`. The last item is the control
+block. Here the output commits directly to the program’s leaf, so the
+control block needs only the `0xe9` byte. A longer path includes sibling
+hashes in the control block. The witness can also end with an optional
+annex that starts with `0x50`. [Witness layout][entry] · [Lean constructor][leaf-witness]
 
 `ProgramReceipt.verifier_eq` covers every modeled transaction, every
 32-bit input index, and every list of witness items. Omit the program
@@ -31,9 +31,9 @@ item or supply a program that fails to match the output’s commitment,
 and both verifiers reject. They also agree when an authenticated program
 contains a truncated instruction or runs out of work. [Public verifier][theorem] · [Bytecode scan][preflight]
 
-The left side models the public C entry point. The right side converts
-the specification’s result into the same three-field receipt. The budget
-is 656 plus four times the serialized witness size in bytes.
+The equation below compares the C entry point with the specification.
+Both report three values, called the receipt. The work budget starts at
+656 units and adds four for each byte in the serialized witness.
 
 ```lean
 ProgramReceipt.verifyInput resources scratch bits tx idx items =
@@ -65,10 +65,10 @@ record 5, 11, 17 and **23**. Counting only the instructions in the chosen
 arm would give the wrong final number.
 
 The program checks that register 2 holds 23 and register 1 holds `0x78`.
-Give it `0x78` and it accepts after 24 dispatches, spending 61 of its 832
-units and leaving 771. Give it `0x79` and it reaches the last comparison,
-fails, and reports zero for both work counters. Lean proves those exact
-receipts. The native test runs both cases against the compiled C verifier.
+Give it `0x78`. It executes 24 instructions, uses 61 of its 832 units,
+and succeeds with 771 left. Give it `0x79` and the last comparison fails.
+The returned receipt reports zero for both work counters. Lean proves
+both results, and a test checks them against the compiled C verifier.
 [Lean proof][demo] · [Native test][native-test]
 
 ## How the proof gets past one instruction
@@ -79,11 +79,13 @@ a pointer to a cell, shifts the stack indices and releases the cell.
 The destination can immediately reuse it. Could `TAKE` overwrite the very
 bytes it is about to copy?
 
-Lean checks that releasing the cell changes its length field and preserves
-the borrowed bytes. After the write, the stack order and remaining work
-agree with the specification. Each instruction proof establishes the same condition. If the two machines
-start in agreement, they either fail together or agree on the state for
-the next instruction. [Physical `TAKE` proof][take] · [Instruction proofs][simulation]
+Lean checks that releasing the cell changes its length field while the
+bytes remain available for the write. The C interpreter finishes the
+instruction with the same stack contents and work balance as the
+specification. This is how the proof moves through a program. Start the
+two machines in the same state and they either fail together or agree
+again after the next instruction.
+[Physical `TAKE` proof][take] · [Instruction proofs][simulation]
 
 The initial scan finds the instruction boundaries in both arms of every
 `IF`. A loop proof shows that every program admitted for execution
@@ -93,24 +95,23 @@ apply. The proof adds no instruction-count cutoff.
 
 ## What has to be true outside Lean?
 
-**C source and compiler.** The project’s *source importer* asks Clang to
-print named declarations from the production C after preprocessing. For
-the helper that rounds up a work charge, Lean checks the entire printed
-definition against one that returns `(n + width - 1) / width`. Changing
-the `1` to a `2` breaks that check. A second proof uses fixed-width
-arithmetic to show the helper gives the specified charge at width 8 for
-every permitted value length. Applying this result to a binary relies on
-Clang printing the declaration faithfully, our model giving those C
-operations their proper meaning, and correct compilation and linking.
-The Lean specification itself must express the intended draft rules.
+**C source and compiler.** Lean uses Clang to read selected definitions
+from the C source after preprocessing. For example, it checks that the
+helper for rounding up a work charge returns `(n + width - 1) / width`.
+Change the `1` to `2` and the check fails. A second proof checks the
+charge at width 8 for every permitted value length using the same
+fixed-width arithmetic as C. Applying the result to a binary assumes
+that Clang reports the source faithfully, the model matches C, and the
+compiler and linker preserve the behavior. The Lean specification must
+also express the intended draft rules.
 [Source importer][frontend] · [Rounding proof][charge]
 
-**Caller and storage.** The caller supplies separate, immutable witness
-items and valid, disjoint storage as required by the C API. The machine
-has a 32- or 64-bit `size_t` and 1,015 cells backed at 520 bytes each
-(15 registers and 1,000 shared stack slots). Cleanup must succeed. In a
-checked example, a spend that would report 7 units spent and 949 remaining
-instead rejects with zero counters if external storage cleanup fails.
+**Caller and storage.** The caller supplies separate witness items that
+stay fixed during execution. The workspace uses valid, separate buffers
+on a machine with a 32- or 64-bit `size_t`. It backs 1,015 cells with 520
+bytes each for 15 registers and 1,000 shared stack slots. Cleanup must
+succeed. One example uses 7 units and leaves 949. If external storage
+cleanup fails, that example rejects with zero counters.
 [Workspace contract][resident] · [Cleanup example][cleanup]
 
 **Host and cryptography.** The host must supply the correct spent output,
@@ -123,8 +124,8 @@ unforgeable makes a further cryptographic assumption. [Transaction functions][cr
 
 ## What a wallet can do with this
 
-Once we have proved what the byte-and-loop program does in the
-specification, the proof about its C implementation takes two more lines.
+Once you have proved how the example runs in the specification, two more
+lines give the result for the C model.
 
 ```lean
 rw [verifier_eq r scratch bits abi resident]

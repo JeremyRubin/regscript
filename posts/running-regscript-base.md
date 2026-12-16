@@ -1,75 +1,75 @@
 # Running the specification of a RegScript spend
 
-Can a faster verifier change whether a coin can be spent? Suppose a
-wallet funds a hash-based signature check with exactly enough work to
-run it. A verifier that computes the right hash but charges one extra
-tick can reject a valid spend.
+Two verifiers can compute the same hash and still disagree about a spend.
+Suppose a signature check uses the entire work budget. Charge one extra
+tick, the smallest unit of work, and the spend fails.
 
-Lean proves that the bounded program that operates on bits and the
-executable RegScript Base verifier return the same result for every
-transaction, input index, witness and starting budget. The result
-includes both the spending decision and the work counters. The proof
-starts with the transaction fields and witness bytes, so it covers
-reading the program, authenticating it and running its instructions.
-The C source model gives the same public result when its workspace is
-available and its host finalizer succeeds.
+RegScript Base is an executable specification. NanoBase expresses the
+same verification rules as operations on bits. Lean proves that the two
+return the same **receipt** for every transaction, input index, witness,
+and starting budget. The receipt records whether the spend passes and how
+much work it uses, including the number of hash calls. The proof covers
+checking that the program matches the output’s commitment, reading its
+instructions, and running them. The C source model returns the same
+receipt under the workspace, host, and cleanup assumptions.
 [Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Run the two-instruction example](../lean/README.md#run-regscript-base)
 
 ## One instruction, two rounds
 
-The [`CHAIN` instruction](../register-script.md#op-chain) hashes a value repeatedly. Take a chain with a one-byte counter, a 16-byte state, start index 3
-and end index 5. Its complete round computation is
+Start with a 16-byte value `s3`. Run `CHAIN` with a one-byte counter that
+starts at 3 and stops before 5. Each round hashes the prefix, counter,
+and current value, then keeps the first 16 bytes of the digest.
+[`CHAIN` specification](../register-script.md#op-chain)
 
 ```text
 s4 = first16(SHA256(prefix || 03 || s3))
 s5 = first16(SHA256(prefix || 04 || s4))
 ```
 
-The intermediate truncation matters. Carrying the full first digest into
-round two would commit the wallet to a different signature scheme.
-Equal start and end indices give back the initial state. The outer
-instruction still checks the prefix and charges setup. Base expresses
-the rounds with a bounded fold. The same fold runs [`PATH`](../register-script.md#op-path), where the low
-bit of the index chooses the child order and each level consumes a
-sibling. The round proofs cover arbitrary initial values. For PATH they
-also account for the remaining input.
-[Executable rounds and proofs](../lean/RegScript/BaseRounds.lean) ·
-[Outer instruction handlers](../lean/RegScript/ReleaseOrdinary.lean)
+Round two uses the 16 bytes in `s4`. Using the full digest would change
+the signature scheme. When the start and end are equal, `CHAIN` returns
+the starting value after checking the prefix and charging for setup.
 
-Charging each private iteration as another Script instruction would
-create a consensus difference. An exactly funded signature could pass in
-C and fail in Base. The public instruction owns its tariff in both modes.
-On the published FIPS signature fixture, Base spent 8,731 ticks across
-871 dispatches and counted 2,116 hashes and 4,299 compression blocks.
-Those numbers let an implementer compare the result of optimizing
-the verifier while the wallet keeps the same program and witness.
+Base runs the rounds in a loop with a fixed upper bound. `PATH` uses the
+same loop structure to compute a Merkle root. Each round reads one sibling
+hash and uses the low bit of the index to decide which child goes first.
+Lean checks the rounds for every starting value and tracks the bytes
+`PATH` leaves unread.
+[`PATH` specification](../register-script.md#op-path) ·
+[Executable rounds and proofs](../lean/RegScript/BaseRounds.lean) ·
+[Instruction handlers](../lean/RegScript/ReleaseOrdinary.lean)
+
+Both verifiers charge for the `CHAIN` instruction as a whole. If Base
+charged each round as another instruction, a spend with exactly enough
+ticks could pass in C and fail in Base. In the published FIPS 205 spend,
+Base used 8,731 ticks, executed 871 instructions, called SHA-256 2,116
+times, and processed 4,299 SHA-256 blocks. An optimized verifier can
+check these same counters with the same program and witness.
 [Signed SLH-DSA spend](../slh-dsa-sha2-128s-script.md) ·
 [Receipt replay](../lean/check_spends.py)
 
 ## How small should the language be?
 
-A bounded fold with an index is worth having inside Base even if a script
-author never asks to encode it. It gives CHAIN and PATH a common
-termination argument. Word rotations are worth keeping for another
-reason. They let the executable SHA-256 definition use ordinary 32-bit
-arithmetic. NanoBase can express the additions with a carry network
-and the Boolean functions with NAND gates. The executable Nano hash
-backend packs 32 independent gates into one word operation. Lean proves
-the result equal to Base SHA-256 for every message. Substituting that
-digest at the verifier entry preserves acceptance and every receipt field.
+Base gives `CHAIN` and `PATH` the same loop structure so one proof can
+show that both finish within their limits. Its SHA-256 implementation
+uses 32-bit operations, including word rotations. NanoBase builds the
+same computation from bit operations, including NAND gates. To run it
+faster, the Nano hash evaluator handles 32 independent gates in a single
+word operation. Lean proves the digest agrees with Base SHA-256 for every
+message. Using the Nano hash evaluator therefore preserves the entire
+verification receipt.
 [Word circuits](../lean/RegScript/NanoWord.lean) ·
 [Digest substitution](../lean/RegScript/BaseMode.lean)
 
 ## How fast are the executable paths?
 
-The table reports median wall time per authenticated spend. Every column
-starts with the same parsed transaction, spent output, raw witness and
-tick balance. The timed call checks the commitment, constructs any required
-signature message, executes the selected path and returns the receipt.
-The early-success case stops during the structural scan. The C
-column uses OpenSSL, libsecp256k1 and the CHAIN accelerator. The two Lean
-columns are native executables.
+Each row times the same transaction, spent output, witness, and starting
+budget in three verifiers. The median time includes checking the output’s
+commitment, building the message for any signature check, and running
+the program. The early-success example ends when the scan finds a
+`SUCCESS` marker. Base and integrated Nano run as native Lean executables.
+The C verifier uses OpenSSL, libsecp256k1, and its `CHAIN` accelerator.
 
 | Spend | Integrated Nano | Base | Regular C | Nano / Base | Base / C | Nano / C |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -78,36 +78,34 @@ columns are native executables.
 | SHRINCS stateful | 7.678 ms | 1.874 ms | 19.29 µs | 4.10× | 97.2× | 398× |
 | SLH-DSA FIPS 205 | 59.660 ms | 15.162 ms | 119.89 µs | 3.93× | 126× | 498× |
 
-The signed key-hash example runs a curve signature in all three modes.
-Nano evaluates the point formulas with limb arithmetic. The C verifier
-calls its optimized curve provider. The two hash-based signatures instead
-spend most of their time in repeated SHA-256 rounds. These three workloads
-give markedly different answers to how expensive the smaller model is.
+The signed key-hash spend is where the timings diverge most. Nano computes
+the Schnorr point formulas by splitting large numbers into machine words.
+C calls an optimized curve library. For SHRINCS and FIPS 205, most of the
+verification time goes to repeated SHA-256 rounds.
 
-The Nano column measures `--nano`, which schedules instructions using
-structured Lean state and runs proved packed implementations of several
-circuits. `--nano-raw` runs a second representation of the same verifier.
-Its input pins hold the transaction fields, input index, witness and
-budget. A single bounded program selects the spent script, authenticates
-and scans the leaf, builds its banks, executes the main and its callees,
-and publishes the receipt. The raw and 4HALF branches stream the TapLeaf
-through the same SHA-256 workspace. A register write records just the
-bits it touches. Lean checks both implementations against the bit-register
-semantics.
+The Nano column uses `--nano`. Lean runs the verifier and calls faster
+word-based evaluators for several bit circuits. The `--nano-raw` mode
+expresses the whole verifier as one bounded bit program. Its inputs are
+the transaction fields, input index, witness, and budget. It finds the
+spent output, checks the program commitment, prepares the banks, and
+runs the program and any routines it calls. Both the raw and 4HALF
+program paths use the same SHA-256 workspace to hash the leaf. A register
+write records only the bits it updates. Lean checks that these evaluators
+follow the bit-level rules.
 [Integrated verifier](../lean/RegScript/NanoVerifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
 
-The scalar entry has its own timings. A one-byte READ crosses the ordinary
-scanner, meter, register write and stream-exhaustion check. The signed-key
-spend executes eight instructions, runs a transaction sighash and verifies
-a Schnorr signature. For that spend the public receipt records 246 ticks,
-1,146 remaining, eight dispatches, one hash call and one hash block.
+The scalar evaluator has its own timings. Even a one-byte `READ` must
+pass the scan, check the budget, write a register, and check for leftover
+witness bytes. The signed key-hash spend executes eight instructions,
+computes a transaction digest, and verifies a Schnorr signature. It uses
+246 ticks and leaves 1,146. It records one hash call and one SHA-256 block.
 
-With indexed physical frames, `--nano-raw` verified the full FIPS-205
+Using the newer storage layout, `--nano-raw` verified the full FIPS 205
 spend in **12.592 seconds** on arm64 macOS with Lean 4.33.1. The same
 single-pass benchmark measured 14.470 ms for Base and 110 µs for C.
 All three returned the same seven receipt fields. The scalar evaluator
-now looks up pins by physical address and shares the source frame when
-copying between disjoint pin ranges.
+now looks up bits by their storage addresses and can reuse the source
+frame when it copies bits between separate ranges.
 [Physical pin store](../lean/RegScript/NanoPinStore.lean) · [Scalar copies](../lean/RegScript/NanoCheckedLoad.lean)
 
 The following measurements predate the indexed frame implementation.
@@ -122,21 +120,23 @@ The following measurements predate the indexed frame implementation.
 | SHRINCS stateful | 148.524 s | 3.740 ms | 28.99 µs | 39,707× | 129× | 5,124,154× |
 | SLH-DSA FIPS 205 | 41 min 22 s | 19.056 ms | 753.00 µs | 130,273× | 25.31× | 3,296,703× |
 
-Early SUCCESS, READ and signed key hash used three timed batches at
-`0be17697`. The CALL/BATCH run used three batches with the routine
-cursor save at `e60ede0f`. It calls two routines and visits the same
-two-entry deque twice. SHRINCS used one timed batch at `f7c31dc6`.
-Its scalar receipt records 1,199 ticks spent, 3,165 remaining, 180
-dispatches, 252 hash calls and 512 compression blocks. The FIPS receipt
-records 8,731 ticks spent, 24,805 remaining, 871 dispatches, 2,116 hash
-calls and 4,299 compression blocks. The FIPS row used one in-process verification per mode at
-`0be17697`, with concurrent proof builds. The scalar timer returned
-2,482.417 seconds. A separate receipt replay at `1400f1a1` took
-1,881.708 seconds including startup. The table uses the single-pass
-measurement for each of its three FIPS columns.
+The early `SUCCESS`, one-byte `READ`, and signed key-hash examples each
+used three timed batches at `0be17697`. The `CALL` and `BATCH` example
+used three batches at `e60ede0f`. It calls two routines and visits the
+same two-entry bank twice.
 
-On the CALL/BATCH spend, all four verifiers also reject a change to
-the second witness byte. From `lean/`, these commands reproduce the timed routine and signature runs.
+SHRINCS used one timed batch at `f7c31dc6`. Its scalar run used 1,199
+ticks with 3,165 left, executed 180 instructions, and recorded 252 hash
+calls and 512 SHA-256 blocks. The FIPS run had 24,805 ticks left after the
+8,731 ticks and hash work reported above.
+
+The FIPS row times one verification per mode at `0be17697`, while other
+proof builds were running. The scalar run took 2,482.417 seconds. A
+separate replay at `1400f1a1` took 1,881.708 seconds including startup.
+
+All four verifiers reject the `CALL` and `BATCH` example when the second
+witness byte changes. Run these commands from `lean/` to time the hash,
+routine, and signature examples.
 
 ```sh
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
@@ -149,51 +149,49 @@ The last command times one verification in each mode and checks all seven
 receipt fields. It skips calibration and warmup so a long scalar spend
 only runs once. Parsing the fixture still happens outside the timer.
 
-The native evaluator follows live scanner ranges, applies SHA-256 to
-the bytes read from the circuit pins and packs curve arithmetic. Lean
-checks these substitutions against execution of the closed bit program.
+The native evaluator uses the scan to find instruction ranges, hashes
+bytes from the bit program, and runs curve arithmetic in machine words.
+Lean checks each shortcut against the bit program.
 [Raw evaluator](../lean/RegScript/NanoRawEvaluation.lean) · [Gate evaluator](../lean/RegScript/NanoSparseFrame.lean)
 
 ## What the last instruction had to prove
 
-Consider the measured HASH/CHAIN/PATH spend above. CHAIN produces a
-four-byte node. PATH takes that node from a register, hashes the leaf,
-then consumes two four-byte siblings from the witness. At index one the
-first sibling goes on the left. At the next level the shifted index is
-zero, so the second sibling goes on the right. Changing the last sibling
-byte makes the final root comparison reject. All four runners accept the
-original with 784 ticks remaining and reject the changed witness.
+In the timed hash example, `CHAIN` produces a four-byte value. `PATH`
+reads that value from a register, hashes it, and reads two four-byte
+sibling hashes from the witness. The index starts at one, so the first
+sibling goes on the left. Shifting the index gives zero, so the next
+sibling goes on the right. All four runners accept with 784 ticks left.
+Change the final sibling byte and the root comparison fails in all four.
 [Fixture with expected root](../lean/bench_vm.py) · [Receipt replay](../lean/check_raw_boundaries.py)
 
-The general proof also covers the selector that reads the initial node
-directly from the witness. In that case the first sibling starts one node
-width later. A register or bank read leaves the witness cursor in place,
-although a bank read can spend ticks. The instruction proof tracks both
-paths to the same parent hash loop. A short node or sibling tape rejects.
-On success the next instruction sees the same root, unread witness bytes
-and remaining budget in both machines.
+`PATH` can also read its starting value from the witness. The first
+sibling then starts after that value. Reading from a register or bank
+keeps the witness position fixed, though a bank read can cost ticks.
+Lean checks both ways of getting the starting value. The spend fails if
+the witness ends before the value or a sibling is complete. On success,
+both verifiers leave the same root, unread bytes, and work balance for
+the next instruction.
 [Operand selection](../lean/RegScript/NanoPathChoice.lean) ·
 [Witness and register node proofs](../lean/RegScript/NanoPathNode.lean)
 
-This was the last opcode needed for the scanner proof. For each funded
-program, Lean takes the instructions the scanner can reach in main and
-in its routines and supplies the matching machine-step proof. That lets
-a wallet author prove a spending condition at the Base level and carry
-a statement about its public receipt to scalar NanoBase. A verifier
-implementer can run the fast C path on the same inputs and compare all
-seven fields, including the decision on malformed witnesses.
+`PATH` completed the proof that every instruction reached by the scan
+behaves the same in Base and NanoBase. Lean matches the two verifiers
+one instruction at a time, including instructions in called routines.
+The comparison also covers malformed witnesses. An implementer can run
+the fast C verifier on the same inputs and compare all seven fields.
 
-The three statements are `RawSpend.verify_eq` for the two verifier
-entries, `RawSpend.program_eq` for the closed bit program, and
-`RawSpend.cSource_eq` for the source-linked C entry under the workspace
-and finalizer contract. Their Lean axiom reports include the native
-bit-vector decision procedure used for word and circuit lemmas.
+`RawSpend.verify_eq` compares the two verifier entry points.
+`RawSpend.program_eq` covers the single bit program. `RawSpend.cSource_eq`
+covers the C source model under the workspace and cleanup assumptions.
+The Lean axiom reports include the native bit-vector decision procedure
+used to prove facts about words and circuits.
 [Read the theorem statements](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Bank and routine regression spends](../lean/check_raw_boundaries.py)
 
-To reproduce the comparison, run `python3 -B bench_modes.py --samples 5` in `lean/`.
-The harness warms and calibrates each executable, rotates execution
-order over five batches, and checks the result on every iteration.
+To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`
+in `lean/`. The harness warms up each executable and chooses how many
+iterations to time. It rotates the execution order across five batches
+and checks the receipt on every iteration.
 It also checks rejection with a changed prevout commitment and a budget
 one tick short. Fixture construction and process startup occur outside
 the timer. This run used revision `6136717f` on arm64 macOS (Darwin
@@ -204,23 +202,18 @@ partial substitutions. [Benchmark harness](../lean/bench_modes.py)
 
 ## What this buys a wallet author
 
-Simplicity also gives contract authors a formal language and efficient
-operations called jets. RegScript offers a different object for a proof:
-a register program with a witness cursor, bounded banks and an explicit
-work balance. A wallet can reason that a signature path consumes the
-right siblings and accepts at a specific balance. The verifier theorem
-then carries the public outcome across to the C source model under its
-workspace and host assumptions. Cryptographic providers, compiler
-lowering and transaction admission have their own boundaries.
-[Simplicity jets](https://docs.simplicity-lang.org/documentation/jets/) ·
+A wallet author can prove in Base that a signature check reads the right
+Merkle siblings and succeeds with a specific work budget. The verifier
+theorem gives the same result for the C source model under its workspace
+and host assumptions. The release proof notes explain what the theorem
+assumes about cryptography, compilation, and transaction admission.
 [Verifier assumptions](../lean/README.md#coverage-of-the-current-release)
 
-You can try the budget boundary directly. Replay a signed spend with
-its measured tick cost, then subtract one tick. The Base corpus check
-does both for 52 raw spends and three 4HALF presentations. It also
-alters the committed program while retaining the original control
-block. Each rejected input must return a zero balance and zero receipt.
-The replay exercises the executable. The entry theorem quantifies over
-the transaction, witness and incoming balance.
+Replay a signed spend with the exact number of ticks it needs. It passes.
+Subtract one tick and it fails. The Base tests check both cases for 52
+raw spends and three 4HALF presentations. They also change the program
+while keeping the original control block. Each rejection returns a zero
+balance and zero receipt. The theorem covers every transaction, witness,
+and starting balance.
 [Operation inventory](../studies/regscript-base.md) ·
 [Authenticated verifier](../lean/RegScript/BaseMode.lean)

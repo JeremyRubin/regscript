@@ -1,54 +1,57 @@
 # RegScript and Simplicity
 
 Consider a coin that anyone can spend by revealing a seven-byte secret.
-The output commits to its SHA-256 digest. Both languages can express
-the same spending condition, but put the length check in different places.
+The output commits to the secret’s SHA-256 digest. How does each language
+check that the spender supplied exactly seven bytes?
 
-In the RegScript playground, [`READ r0 7`](../register-script.md#op-read) consumes seven bytes from the
-witness stream. [`HASH r1 32 r0`](../register-script.md#op-hash) hashes them and [`VERIFY_EQUAL`](../register-script.md#op-verify-equal) compares
-the digest to a program constant. Successful completion requires the
-stream to be exhausted. In Simplicity, the author can give the witness
-a product type containing seven bytes, feed that value to SHA-256, and
-assert equality with the constant. The witness type fixes the width
-before evaluation. In GSR, the preimage arrives as a stack item. A script
-can check its size, hash it with `OP_SHA256`, and compare the digest.
+In RegScript, `READ r0 7` takes seven bytes from the witness stream.
+`HASH r1 32 r0` hashes them and `VERIFY_EQUAL` compares the digest with
+the one in the program. Running out of bytes during the read or leaving
+bytes unread at the end makes the spend fail.
+[`READ`](../register-script.md#op-read) ·
+[`HASH`](../register-script.md#op-hash) ·
+[`VERIFY_EQUAL`](../register-script.md#op-verify-equal) ·
+[Run the hashlock](../web/playground.html?example=hashlock)
+
+In Simplicity, the author gives the witness a type that holds exactly
+seven bytes. The width is fixed before the program hashes the value and
+checks the digest. In Great Script Restoration (GSR), the secret arrives
+as a stack item. The script checks its size, hashes it with `OP_SHA256`,
+and compares the digest.
 [RegScript assembly reference](../web/editor/reference.md) ·
 [Simplicity types and witnesses](https://docs.simplicity-lang.org/)
 
 | Design question | RegScript | Simplicity |
 | --- | --- | --- |
 | How does data move? | Instructions read named operands and write results to registers. Declared banks store values across iterations. | Each expression has an input and output type. Composition passes one expression’s output to the next, and pairing sends an input to two expressions. |
-| How do you reuse work? | Counted repeats execute a body multiple times. Routines let call sites share instructions. | A program graph can share a subexpression. Composing a function with itself twice can share its encoding while still evaluating it twice. |
+| How do you reuse code? | A loop can run one body several times. Several parts of the program can call the same routine. | A program can store one copy of an expression and use it in several places. Applying a function twice still requires two evaluations. |
 | Where do hash operations come from? | The instruction set specifies hashing and its work charge. | A jet supplies an efficient implementation of a specified expression. Available jets matter when comparing concrete verifiers. |
 | What constrains validation? | The interpreter charges executed operations against the spend’s work budget. Loop bounds and bank capacities constrain the program. | Types and the finite program graph permit static bounds on evaluation cost and memory. |
 
-A size comparison needs a concrete spend. For a signature verifier,
-fix the signature scheme revision, signed message and public key, then
-report the serialized program, witness data and commitment proof
-separately. A repeated hash chain illustrates why these measurements
-matter. Sharing its body can save program bytes while the validator
-still hashes once per step. The GSR study includes measured spends.
-A corresponding Simplicity signature fixture is pending.
+A size comparison starts with a specific spend. Use the same signature
+scheme revision, message, and public key, and count the bytes for the
+program, witness data, and proof of commitment separately. A hash chain
+shows why the breakdown matters. Sharing the loop body saves program bytes
+while the verifier still hashes once per step. The GSR study includes
+measured signature spends. A Simplicity example for the same signature
+scheme is still pending.
 [RegScript specification](../register-script.md) ·
 [Simplicity implementation and semantics](https://github.com/BlockstreamResearch/simplicity) ·
 [GSR signature measurements](regscript-vs-gsr.md)
 
-A RegScript implementer can run the same authenticated spend in the
-regular C verifier, RegScript Base and the integrated Nano verifier.
-A Lean theorem equates the public receipt, including the work charged
-when a CHAIN or PATH instruction performs many private hash rounds.
-The raw Nano form goes further. The same transaction and witness become
-input bits to one bounded program that authenticates the leaf, scans its
-routines, updates its banks, executes its instructions and emits all
-161 receipt bits. This gives an optimization a precise target. For
-example, a faster implementation of PATH has to reproduce each truncated
-digest, the witness cursor and the charge. Lean proves scalar and Base
-receipt equality for every transaction, witness and budget. The theorem
-includes direct calls, scheduled BATCH visits and nested control flow.
-For PATH it covers both ways of obtaining the first node, the optional
-leaf hash, every parent round, and rejection when the sibling tape runs
-short. An implementer can use that same receipt to check an optimized
-verifier against the executable specification.
+RegScript Base, the C verifier, and the integrated Nano verifier can
+all run the same spend. Lean checks that they agree on the outcome and
+work recorded, including the charge for hash rounds inside an instruction.
+The raw Nano version expresses the entire verifier as a single program
+over bits. It takes the transaction and witness and produces a 161-bit
+receipt. Lean proves that scalar Nano and Base agree for every transaction,
+witness, and budget, including programs with direct calls, `BATCH`, and
+nested loops or conditions.
+
+For example, a faster `PATH` has to produce the same intermediate
+digests, read the same witness bytes, and charge the same work. The proof
+covers both sources for the first node, the optional leaf hash, each
+parent hash, and rejection if the witness runs out of sibling hashes.
 [All-input receipt theorem](../lean/RegScript/NanoProgramReceipt.lean) ·
 [PATH instruction proof](../lean/RegScript/NanoPathAtom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·

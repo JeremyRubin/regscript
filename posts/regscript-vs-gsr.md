@@ -1,9 +1,8 @@
 # RegScript vs. Great Script Restoration
 
-The usual SHRINCS spend carries a 660-byte signature. To check it, the
-Register Script prototype uses a 228-byte program. The Great Script
-Restoration prototype needs 336 bytes. Both verify the signature. Where
-does the difference come from?
+Take a SHRINCS spend with its usual 660-byte signature. The Register
+Script example uses a 228-byte program to check it. The Great Script
+Restoration example uses 336 bytes. What accounts for the difference?
 
 Register Script gives the verifier named registers, counted loops and
 instructions for hashing. Great Script Restoration (GSR) extends Bitcoin’s
@@ -15,19 +14,23 @@ signed transactions prepared for each prototype.
 ## A measured comparison with SHRINCS
 
 Both prototypes implement SHRINCS, a hash-based signature scheme with
-two spending paths. The wallet normally signs with one of 256
-one-time keys. It can use a larger stateless signature as a fallback. We
-compared one-input, one-output transactions for both paths. Each verifier
-checks a signature over its own transaction digest. Changing the payment
-invalidates the signature. The GSR measurements use its pinned SHRINCS draft. The current declared-bank RegScript examples use the submitted draft, which changes the stateful grind hash. Both RegScript programs travel raw under the 4HALF transport rule. [Method and replay][comparison] · [Signed examples][shrincs]
+two spending paths. The wallet normally signs with one of 256 one-time
+keys. Its fallback uses a larger signature whose key can sign again
+without tracking which positions it has used.
 
-The submitted SHRINCS BIP specifies a 48-byte public key and the
-signature algorithm, but no Bitcoin opcode. A hypothetical dedicated
-check with the key in its leaf would take 50 script bytes: one push,
-48 key bytes and one opcode, if the check fixes the `bitcoin-tx`
-context. The RegScript programs embed all 48 key bytes and 12 bytes
-of encoded context. The 32-byte P2MR root lives in the output,
-not in the revealed verifier leaf. [SHRINCS draft][submitted-shrincs] ·
+We measured one-input, one-output transactions for both paths. Each
+prototype signs its own transaction digest, so changing the payment
+invalidates the signature. GSR uses its pinned SHRINCS draft. The
+RegScript examples use the submitted draft, which changes the hash used
+to search for a valid stateful signature. Both RegScript programs are
+transmitted uncompressed. [Method and replay][comparison] · [Signed examples][shrincs]
+
+The submitted SHRINCS draft specifies the signature algorithm and a
+48-byte public key. A design with a dedicated Bitcoin opcode and a fixed
+`bitcoin-tx` context could use a 50-byte script, with one push byte,
+48 key bytes, and one opcode. The RegScript programs store all 48 key
+bytes and 12 bytes of encoded context. The output stores the 32-byte P2MR
+root. [SHRINCS draft][submitted-shrincs] ·
 [Native layout model][comparison]
 
 | Spending path | Signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
@@ -48,20 +51,22 @@ would take a separate benchmark on the same hardware.
 ## Why these programs differ in size
 
 A hash-based verifier repeats the same few operations many times. It
-advances a chain of hashes, computes a root from a Merkle path and keeps
-intermediate values for the next round. RegScript’s `CHAIN` and `PATH` instructions do the hash work, and
-`REPEAT` encodes the loop body once. The program reads the signature in
+advances a chain of hashes, computes a root from a Merkle path, and keeps
+intermediate values for the next round. In RegScript, `CHAIN` advances
+the hash chain, `PATH` computes the Merkle root, and `REPEAT` stores the
+loop body once in the program. The program reads the signature in
 order and can keep a seed in one register while updating the hash in
 another. The same design fits a standard SLH-DSA-SHA2-128s verifier in
 197 bytes. Its complete witness is 8,220 bytes, including the 7,856-byte
-signature. [Instruction set][regscript] · [SLH-DSA verifier][fips]
+signature. [`CHAIN`][chain] · [`PATH`][path] · [SLH-DSA verifier][fips]
 
 GSR lets an author define a sequence of stack operations once and call it
 from several places. On the two SHRINCS paths, 336 and 514 committed
-program bytes expand to 8,279 and 38,462 bytes. The spender pays witness
-weight for the short programs. Validation charges for expansion, including
-code in branches execution skips. RegScript’s counted loops reuse one
-body in place. A shared routine can also serve multiple call sites. The verifier charges an entry scan and the operations it executes.
+program bytes expand to 8,279 and 38,462 bytes. Witness weight counts the
+short encoded programs. The verifier charges to expand them, including
+branches the spend never takes. RegScript loops run the same body in
+place, and several parts of the program can call one routine. Its verifier
+charges to scan the program and run the instructions the spend uses.
 [Macro expansion measurements][comparison]
 
 ## What else can the language express?
@@ -84,9 +89,9 @@ information that GSR exposes directly.
 ## Who pays for verification?
 
 Each input contributes `164 + W` compute units (CU) by default, where
-`W` counts physical witness bytes. A RegScript leaf can commit a lower
-or higher contribution in its header. The validator pools all input
-contributions within the transaction and charges four ticks per CU.
+`W` counts bytes in the serialized witness. A RegScript program can
+declare a different contribution in its header. The validator adds the
+input contributions to a shared budget of four ticks per CU.
 The 927-byte stateful SHRINCS witness contributes 1,091 CU and spends
 1,199 ticks. The 6,051-byte fallback contributes 6,215 CU and spends
 5,693 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
@@ -105,6 +110,8 @@ spend can declare more in its program. The P-521 example declares 763 CU.
 [Curve pricing][curves] · [Block-wide work bound][block-work]
 
 [regscript]: ../register-script.md
+[chain]: ../register-script.md#op-chain
+[path]: ../register-script.md#op-path
 [work]: ../register-script.md#work-accounting
 [curves]: ../register-curves.md#registry-and-work
 [p521]: ../studies/custom-curve/README.md#signed-spends
