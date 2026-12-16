@@ -24,7 +24,7 @@ FORMULA = HERE / "ladder_formula.json"
 VECTOR = HERE / "ladder_vector.json"
 INTERPRETER = HERE.parents[1] / "interpreter"
 sys.path.insert(0, str(INTERPRETER))
-from conformance import Authenticate, Differential, Host, Result, Span, Verifier
+from conformance import Authenticate, Differential, Digest, Host, Result, Span, Verifier, python_digest
 
 
 def array_to_ring(base, count):
@@ -54,9 +54,9 @@ def field_batch(fields, rounds, prepare, finish, outputs, formula_lines):
     return "\n        ".join(batch), oldest + 1
 
 
-def ladder_assembly(formula, limbs):
+def ladder_assembly(formula, limbs, fast=False):
     # Each bit sees X0, the selected X1 or X2, the other point, and A24.x.
-    fields = Schedule(True, limbs)
+    fields = Schedule(True, limbs, fast)
     names = ("P.x", "P.z", "Q.x", "Q.z", "PQ.x", "PQ.z", "A24.x")
     values = {name: (fields.allocate(), fields.allocate()) for name in names}
     methods = {"add": fields.add, "sub": fields.sub, "mul": fields.mul, "sqr": fields.square}
@@ -157,6 +157,7 @@ def replay_cases(vm, source, inputs, variant, runs):
     host = Host(tx.context)
     verifier = Verifier()
     verifier.authenticate = host.callback(Authenticate, host.authenticate)
+    verifier.digest = host.callback(Digest, python_digest)
     for index, (label, data, expected) in enumerate(inputs):
         physical, decoded = RegisterInput(tx.context, (data, item, tx.control_block)).resolve()
         _, ticks = reserve_transaction([(physical, decoded)], BLOCK_COMPUTE_LIMIT)
@@ -185,6 +186,7 @@ def main():
     cli.add_argument("--source", type=Path, help="recompile the pinned upstream field formula with Clang")
     cli.add_argument("--export", type=Path, help="directory for the two readable RegScript listings")
     cli.add_argument("--runs", type=int, default=1, help="median timing over this many signed challenges")
+    cli.add_argument("--fast", action="store_true", help="use the optimized six-limb arithmetic routines")
     args = cli.parse_args()
     formula = json.loads(FORMULA.read_text())
     if args.source:
@@ -196,11 +198,12 @@ def main():
     library = Path("build/libregister.so")
     subprocess.run(["make", "-s", str(library)], cwd=INTERPRETER, check=True)
     with closing(Differential(INTERPRETER / library, False, False)) as vm:
-        for limbs in (11, 6):
-            source = ladder_assembly(formula, limbs)
+        for limbs in ((6,) if args.fast else (11, 6)):
+            source = ladder_assembly(formula, limbs, args.fast)
             if args.export:
                 args.export.mkdir(parents=True, exist_ok=True)
-                (args.export / f"ladder-{limbs}.reg").write_text(source)
+                suffix = "-fast" if args.fast else ""
+                (args.export / f"ladder-{limbs}{suffix}.reg").write_text(source)
             replay(vm, source, vector, limbs, args.runs)
 
 
