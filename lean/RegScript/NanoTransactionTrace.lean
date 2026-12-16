@@ -2,6 +2,14 @@ import RegScript.NanoCacheContext
 import RegScript.NanoMountedValues
 import RegScript.NanoMeterViews
 
+namespace RegScript.NanoBase.Layout
+
+theorem inside_assoc (outer : Layout m n) (mid : Layout k m) (inner : Layout j k) :
+    (outer.inside mid).inside inner=outer.inside (mid.inside inner) := by
+  simp only [inside,Option.bind_assoc]
+
+end RegScript.NanoBase.Layout
+
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend
 open TransactionFields MountedTrace WalkTransaction OperandFrame CandidateProbe
