@@ -194,6 +194,10 @@ private theorem meter_engine (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   exact fun i => separated ((Product.left controls WalkOrdinary.width).pin
     ((Product.left scalar WalkBatch.width).pin ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
 
+theorem meter_arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (meter s bs cs extra) (arithmetic s bs cs extra) :=
+  outside _ _ _ (meter_engine s bs cs extra)
+
 theorem meter_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (meter s bs cs extra) (store s bs cs extra) :=
   outside _ _ _ (outside _ _ _ (outside _ _ _ (meter_engine s bs cs extra)))
