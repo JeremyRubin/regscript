@@ -19,6 +19,13 @@ private def expression (enter : Bool) := ArithmeticCharge.update enter (.var 0) 
 
 def count (enter : Bool) := (Circuit.wordProgram (expression enter)).size
 
+private def countByMode : Bool → Nat
+  | false => (Circuit.wordProgram (expression false)).size
+  | true => (Circuit.wordProgram (expression true)).size
+
+@[csimp] private theorem count_cached : count=countByMode := by
+  funext mode;cases mode <;> rfl
+
 private def calculate (enter : Bool) (p : Ports n) (src : Layout n frame)
     (scratch : Layout (count enter) frame) (out : Layout 129 frame) : Body frame :=
   (Circuit.wordProgram (expression enter)).call src scratch out (PortProgram.wire (inputs p))

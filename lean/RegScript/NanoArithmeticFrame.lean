@@ -14,8 +14,12 @@ structure Inputs (n cells : Nat) where
 abbrev Args n := n+TransferWidth+TransferWidth
 /-- Frame arithmetic uses the gate count without unfolding the ALU graph
 while Lean checks the separation of adjacent regions. -/
+private def wordGateCount := (ValueALU.circuit 8 8).size
+
 private opaque gateCount (nx ny : Nat) : {k : Nat // k = (ValueALU.circuit nx ny).size} :=
-  ⟨_,rfl⟩
+  if hx : nx=8 then
+    if hy : ny=8 then ⟨wordGateCount,by rw [hx,hy];rfl⟩ else ⟨_,rfl⟩
+  else ⟨_,rfl⟩
 
 abbrev Size n nx ny := Args n+PacketWidth+(gateCount nx ny).val
 
