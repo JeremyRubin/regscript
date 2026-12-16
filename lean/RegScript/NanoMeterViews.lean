@@ -45,7 +45,7 @@ theorem field (ok : Stable s bs cs w f g) (offset len : Nat) (bound : offset+len
     (controlField s bs cs w offset len bound).get g=(controlField s bs cs w offset len bound).get f :=
   view ok _ (outside_embedding _ _ _ (controlField_store s bs cs w offset len bound)) (controlField_meter s bs cs w offset len bound)
 
-private theorem storeBit (ok : Stable s bs cs w f g) (k : Fin (StoreFrame.size bs cs))
+theorem storeBit (ok : Stable s bs cs w f g) (k : Fin (StoreFrame.size bs cs))
     (off : (StoreFrame.counters bs cs).localPin k=none) : (store s bs cs w).get g k=(store s bs cs w).get f k := by
   let st := store s bs cs w
   exact ok (st.pin k) (by change (st.inside _).localPin (st.pin k)=none;simp [Layout.inside,st.read_pin,off])
