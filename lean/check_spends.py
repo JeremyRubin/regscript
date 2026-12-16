@@ -94,6 +94,11 @@ def check_base(cases, modes, check_index=False):
         checks.append((case["name"] + " exact budget", request | {"ticks": case["spent"]},
                        expected | {"ok": True, "balance": 0, "remaining": 0}))
         checks.append((case["name"] + " short budget", request | {"ticks": case["spent"] - 1}, rejected))
+        if case["name"] == "signed-key-hash":
+            stream = bytearray.fromhex(request["witness"][0])
+            stream[-1] ^= 1
+            witness = [stream.hex(), *request["witness"][1:]]
+            checks.append((case["name"] + " changed signature", request | {"witness": witness}, rejected))
         if check_index:
             checks.append((case["name"] + " missing input", request | {"inputIndex": 2}, rejected))
         changed = list(request["witness"])
