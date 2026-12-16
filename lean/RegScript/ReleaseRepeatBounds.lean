@@ -3,12 +3,12 @@ import RegScript.ReleasePartitions
 
 namespace RegScript.ReleaseControl
 
-theorem loop_bytes (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (tail body rest : Bytes)
-    (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : body.length < 256 := by
+theorem loop_operands (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (tail body rest : Bytes)
+    (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : tail.head?=some count ∧ body.length < 256 := by
   unfold frame at read
   by_cases family : h.toNat / 16 != 11
   · simp [family, Option.bind_eq_some_iff] at read
-    exact CSource.ExecuteControl.loop_length read
+    exact CSource.ExecuteControl.loop_operands read
   · have pol : h.toNat / 16 = 11 := by simpa using family
     cases tail with
     | nil => simp [family] at read
@@ -26,7 +26,11 @@ theorem loop_bytes (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (ta
       unfold policy at read
       split at read
       · exact False.elim (CSource.ExecuteControl.never_fixed_loop _ _ _ _ _ read)
-      · exact CSource.ExecuteControl.loop_length (header := h) (tail := k::bs)
+      · exact CSource.ExecuteControl.loop_operands (header := h) (tail := k::bs)
           (by simpa [Wire.frame, pol] using read)
+
+theorem loop_bytes (d : Directory) (defn : Bool) (n : Nat) (h count : UInt8) (tail body rest : Bytes)
+    (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : body.length < 256 :=
+  (loop_operands d defn n h count tail body rest read).2
 
 end RegScript.ReleaseControl

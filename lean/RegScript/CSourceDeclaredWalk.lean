@@ -66,7 +66,7 @@ theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
       x.summary.peak = RoutineDepth.bounds (ReleaseControl.traceList ⟨0,0⟩ x.summary.code) := by
   have eq := x.checked
   rw [← ReleaseControl.routine_independent d] at eq
-  unfold ReleaseControl.routine at eq
+  unfold ReleaseControl.routine ReleaseControl.routineUsing at eq
   cases parsed : ReleaseControl.scan d true x.bytes with
   | invalid | success => rw [parsed] at eq; cases eq
   | code xs =>

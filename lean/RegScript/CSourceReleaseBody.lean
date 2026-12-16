@@ -34,7 +34,7 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
   have ops (host : ReleaseMachine.Host) : sourceOrdinary host = ordinary host := by
     funext ords offset h
     exact sourceOrdinary_eq host ords offset h
-  unfold translated run
+  unfold translated run runUsing runWithEffects
   rw [ReleaseDirectory.native_admit_eq]
   unfold ReleaseDirectory.admit
   cases p : ReleaseDirectory.parse program with
@@ -42,7 +42,7 @@ theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (rem
   | some pair =>
     obtain ⟨d, cost⟩ := pair
     simp only [bind, Option.bind_some]
-    rw [routine_independent d]
+    rw [show routineUsing frame d = scanDefinition from routine_independent d]
     by_cases enough : cost ≤ remaining
     · simp only [guard, enough, if_true, pure, Option.bind_some]
       cases defs : d.routines.mapM scanDefinition with

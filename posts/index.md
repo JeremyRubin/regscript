@@ -11,6 +11,10 @@
 
 ## Articles
 
+- [Running the specification of a RegScript spend](running-regscript-base.md). Follow a hash-based spend from its witness bytes to the all-input NanoBase receipt theorem, with measured timings for scalar NanoBase, Base and C.
+
+- [RegScript and Simplicity](regscript-vs-simplicity.md). Compare data flow, repetition and validation costs, starting with the same seven-byte hashlock.
+
 - [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
   Confirm a batch of legacy spends into a single RegScript output, then
   create the individual post-quantum outputs as block space allows.

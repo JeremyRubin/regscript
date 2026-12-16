@@ -62,7 +62,7 @@ theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
   cases src : scan d true wire with
   | invalid | success =>
     all_goals
-      have no : scanDefinition wire = none := by simp [scanDefinition,routine,← show d = emptyDirectory from rfl,src]
+      have no : scanDefinition wire = none := by simp [scanDefinition,routine,routineUsing,← show d = emptyDirectory from rfl,src]
       simp only [no,Option.map_none]
       have absent : visits = none := by rw [src] at good; cases visits <;> first | rfl | cases good
       subst visits
@@ -72,7 +72,7 @@ theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
     have measured := measure_eq decoder wire _ _ _ _ _ run calls ⟨0,0⟩
     simp only [Option.map_some,peaks] at measured
     have checked : scanDefinition wire = some ⟨code,RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩ := by
-      simp [scanDefinition,routine,← show d = emptyDirectory from rfl,src]
+      simp [scanDefinition,routine,routineUsing,← show d = emptyDirectory from rfl,src]
     rw [checked,measured]
     rfl
 

@@ -55,8 +55,8 @@ $(BUILD)/libregister_native.so $(BUILD)/libregister_native_hash_cells.so: $(OBJE
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -shared $(LDFLAGS) \
 	    $(filter %.o %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-$(BUILD)/regscript_bench: benchmark.c $(NATIVE) $(BUILD)/libregister_script.a openssl_hash.h $(CURVE_HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) benchmark.c $(NATIVE) \
+$(BUILD)/regscript_bench: benchmark.c ../web/wasm/one_input_host.h $(NATIVE) $(BUILD)/libregister_script.a openssl_hash.h $(CURVE_HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) -I. benchmark.c $(NATIVE) \
 	    "$(BUILD)/libregister_script.a" $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
 $(BUILD)/workspace_test: workspace_test.c $(HASH_CELLS) $(BUILD)/libregister_script.a $(HEADERS) hash_cells.h

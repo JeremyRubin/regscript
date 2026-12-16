@@ -47,6 +47,72 @@ output bytes and nullable buffers. A separate bound covers symbol indexes
 during truncated reads. The earlier LZ4 results are historical.
 [Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
 
+### Run RegScript Base
+
+From `lean/`, build the native executable with `lake build regscript_base`.
+Run `.lake/build/bin/regscript_base` and send one JSON object per line
+on stdin. Each reply is one JSON verification receipt. The following
+request runs a two-instruction example that reads and checks seven
+bytes. Paste it as one line.
+
+```json
+{"version":2,"lockTime":0,"inputs":[{"txid":"0000000000000000000000000000000000000000000000000000000000000000","index":0,"spent":{"amount":1000,"script":"522001ea84d2ed04bbadf00a860d192f248fcc5ec5f38a6ee171fd10d35c145e447f"},"sequence":4294967295}],"outputs":[{"amount":900,"script":"51"}],"inputIndex":0,"ticks":1000,"witness":["626974636f696e","00000007c0ff07626974636f696e","db"]}
+```
+
+The expected reply has `ok: true`, 5 ticks spent, 995 remaining, two
+dispatches and zero hashes. Change the first witness byte to see a
+rejection with a zero balance and zero receipt. The runner verifies one
+input of a supplied transaction. Supply every input and spent output for
+signature hashing. Transaction IDs use serialized outpoint byte order.
+Amounts are integer satoshis, scripts and witness items are hex strings,
+and `ticks` is the admitted transaction balance available at this input.
+JSON parsing errors terminate the process with an input error.
+[CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
+
+Pass `--nano` to run the integrated Nano verifier on the same JSON
+request. It authenticates the presented transaction and executes the
+program with Nano services for scanning, registers and banks, control
+and instruction effects, hashing, curve arithmetic, and tick accounting.
+`NanoBase.verify_eq` proves equality of the public observation for every
+transaction, witness, input index and incoming tick balance. The C-source
+theorem adds the resident workspace and host-finalization assumptions.
+[Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+
+Pass `--nano-raw` to run `RawSpend.verify` on the same request. For each
+public input shape, `RawSpend.program` is one program over fixed bits.
+It selects the spent script from the transaction, authenticates the
+presented raw or 4HALF program, scans its routines and main, installs
+the declared banks, executes all instruction families and publishes the
+161 receipt bits. The caller supplies the original witness and tick
+balance. Hashes, scan records, bank contents, signature sites and curve
+results are computed inside the program. Its primitives are literals,
+NAND, sequencing, branching, bounded repetition and rejection.
+[Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
+[Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
+
+`RawSpend.verify_eq` proves that scalar NanoBase and Base return the same
+receipt for every transaction, input index, witness item list and tick budget.
+`RawSpend.program_eq` states the result on the original transaction and
+witness pins of the closed bit program. Scanner membership supplies the
+instruction proof for every reachable main and routine opcode, including
+PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
+same observation to the source-linked C entry with its workspace available
+and successful host finalization.
+[All-input theorems](RegScript/NanoProgramReceipt.lean) · [Scanner membership](RegScript/NanoProgramMembership.lean) · [PATH instruction](RegScript/NanoPathAtom.lean)
+
+From `lean/`, run `python3 -B bench_modes.py` for the authenticated
+integrated Nano, Base and regular C comparison. Add
+`--nano-raw --samples 3 --timeout-seconds 90` for the scalar entry.
+The normal `check_spends.py` run compares all seven raw receipt fields
+on the signed key-hash spend in both wire formats, including exact
+and insufficient funding and a changed signature. Run
+`python3 -B check_raw_boundaries.py --nano-raw` after building the
+benchmark executables to replay CompactSize, a skipped repeat before
+SIGSITE, an explicit curve, and direct and batched calls over a shared bank.
+The harness prints a limit separately from a measured latency. The
+`--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
+[Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
+
 ### Replay current spend fixtures
 
 Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.

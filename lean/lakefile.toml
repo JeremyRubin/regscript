@@ -293,3 +293,7 @@ needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
 [[lean_exe]]
 name = "regscript_bench"
 root = "Benchmark"
+
+[[lean_exe]]
+name = "regscript_base"
+root = "BaseRunner"

@@ -8,6 +8,7 @@ fixture must be replayed using the rules under which it was created.
 
 | Design question | Study |
 | --- | --- |
+| Can a smaller register language define the opcode semantics? | [RegScript Base and C equivalence](regscript-base.md) |
 | Which primitives can express the complete FIPS verifier, and how large are the resulting spends? | [Opcode and program comparison](opcode-design-space.md) |
 | How small can the verifier get in compressed stack Script? | [Compact stack programs and signed transactions](compact-fips205.md) |
 | What changes when operations can name registers? | [Batched register verifier](register-leaf-experiment.md) |

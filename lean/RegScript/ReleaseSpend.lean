@@ -7,11 +7,13 @@ remaining tick balance. The host uses its authenticated decoded leaf for
 SIGHASH and its original physical witness for admission. -/
 namespace RegScript.ReleaseHost
 
-def context (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (e : Envelope) : VM.Context :=
-  { sha256 := Hash.sha256, sha1 := Hash.sha1, ripemd160 := Hash.ripemd160
-    schnorr := VM.Schnorr.verify Hash.sha256
-    sighash := Host.sighash Hash.sha256 tx idx e.leaf e.annex
+def contextUsing (sha : Bytes → Bytes) (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (e : Envelope) : VM.Context :=
+  { sha256 := sha, sha1 := Hash.sha1, ripemd160 := Hash.ripemd160
+    schnorr := VM.Schnorr.verify sha
+    sighash := Host.sighash sha tx idx e.leaf e.annex
     lockTime := tx.lockTime, sequence := input.sequence, version := tx.version.toNat }
+
+abbrev context := contextUsing Hash.sha256
 
 def execute (tx : Host.Tx) (idx : UInt32) (e : Envelope) (ticks : Nat) :
     Option ReleaseMachine.State := do

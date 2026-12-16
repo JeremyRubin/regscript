@@ -1,0 +1,119 @@
+import RegScript.NanoBankInitialization
+import RegScript.ReleaseInterpreter
+import RegScript.NanoLayout
+import RegScript.NanoArithmetic
+import RegScript.NanoDirectory
+import RegScript.NanoRecordTape
+import RegScript.NanoTokenWalk
+
+namespace RegScript.NanoBase.Control
+
+open ReleaseControl Arithmetic
+
+def scan (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) : Parsed :=
+  RecordTape.scan d definition wire
+
+theorem scan_eq (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes) :
+    scan d definition wire = ReleaseControl.scan d definition wire Scanner.frame :=
+  RecordTape.scan_eq d definition wire
+
+private def routine (d : ReleaseControl.Directory) (body : Bytes) : Option Routine := do
+  let .code code := scan d true body | none
+  return ⟨code, Layout.peaks ⟨0,0⟩ ⟨0,0⟩ code⟩
+
+private theorem routine_eq (d : ReleaseControl.Directory) : routine d = routineUsing Scanner.frame d := by
+  funext body
+  simp only [routine, routineUsing, scan_eq, Layout.peaks_eq]
+  cases ReleaseControl.scan d true body Scanner.frame <;> rfl
+
+private theorem range_scanned (d : Directory) (mode : Bool) (wire : Bytes) (xs : List Instr)
+    (ok : scan d mode wire=.code xs) :
+    ProgramTokens.range (ProgramTokens.source d mode wire) mode wire.length 0 wire.length ⟨0,0⟩ [] = .code xs := by
+  simpa only [scan,RecordTape.scan_packed,ProgramTokens.scan] using ok
+
+private def executeBytes (e : Effects σ) (call : Invoke σ) (d : Directory) (mode : Bool) (wire : Bytes)
+    (ords : List Nat) (ifs : Nat) (s : σ) := TokenWalk.execute (ProgramTokens.source d mode wire)
+      e call wire.length 0 wire.length ⟨0,0⟩ ords ifs s
+
+private theorem executeBytes_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (mode : Bool) (wire : Bytes)
+    (code : List Instr) (ok : scan d mode wire=.code code) (ords : List Nat) (ifs : Nat) (s : σ) :
+    executeBytes e call d mode wire ords ifs s = execList e call ords ifs s code :=
+  TokenWalk.execute_eq _ mode e call _ _ _ _ code (range_scanned _ _ _ _ ok) ords ifs s
+
+private def invokeBytes (e : Effects σ) (d : Directory) (defs : List Routine) (ords : List Nat) (ifs id : Nat)
+    (s : σ) : Option σ := do
+  let defn ← defs[id]?
+  guard (defn.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧ defn.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
+  let wire ← d.routines[id]?
+  executeBytes e (fun _ _ _ _ => none) d true wire ords ifs s
+
+private theorem mapped (d : Directory) (xs : List Bytes) (rs : List Routine)
+    (ok : xs.mapM (routine d)=some rs) (id : Nat) :
+    (xs[id]?).bind (routine d) = rs[id]? := by
+  induction xs generalizing rs id with
+  | nil => cases ok; simp
+  | cons x xs ih =>
+    simp only [List.mapM_cons,bind,Option.bind_eq_some_iff] at ok
+    rcases ok with ⟨r,head,tail,done,eqn⟩
+    cases eqn
+    cases id with
+    | zero => simpa using head
+    | succ id => simpa using ih tail done id
+
+private theorem invokeBytes_eq (e : Effects σ) (d : Directory) (defs : List Routine)
+    (parsed : d.routines.mapM (routine d)=some defs) : invokeBytes e d defs = invoke e defs := by
+  funext ords ifs id s
+  cases found : defs[id]? with
+  | none => simp [invokeBytes,invoke,found]
+  | some r =>
+    have match_ := (mapped d d.routines defs parsed id).trans found
+    rcases Option.bind_eq_some_iff.mp match_ with ⟨wire,raw,known⟩
+    unfold routine at known
+    cases framed : scan d true wire with
+    | invalid | success => simp [framed] at known
+    | code code =>
+      simp [framed] at known
+      subst r
+      simp [invokeBytes,invoke,found,raw,executeBytes_eq _ _ _ _ _ _ framed]
+
+open ReleaseMachine
+
+def runWithEffects (services : ReleaseMachine.Host → ReleaseControl.Effects State)
+    (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) : Option State := do
+  let (d, cost) ← Directory.parse program
+  guard (!lt remaining cost)
+  let start : State := {banks := d.banks.map BankArena.fresh, stream, remaining := sub remaining cost}
+  let defs ← d.routines.mapM (routine d)
+  match scan d false d.main with
+  | .invalid => none
+  | .success => some start
+  | .code main =>
+    let siteAt := Layout.siteAt main
+    let e := services {host with mainSize := d.main.length, siteAt}
+    let result ← executeBytes e (invokeBytes e d defs) d false d.main [] 0 start
+    guard result.stream.isEmpty
+    return result
+
+theorem runWithEffects_eq (services : ReleaseMachine.Host → ReleaseControl.Effects State) :
+    runWithEffects services = ReleaseInterpreter.runWithEffects services Scanner.frame := by
+  funext host program stream remaining
+  unfold runWithEffects ReleaseInterpreter.runWithEffects
+  simp only [Directory.parse_eq,BankArena.fresh_eq]
+  congr 1
+  funext pair
+  rcases pair with ⟨d,cost⟩
+  simp only [lt_eq,sub_eq]
+  rw [← routine_eq]
+  cases parsed : d.routines.mapM (routine d) with
+  | none => simp
+  | some defs =>
+    cases framed : scan d false d.main with
+    | invalid | success => simp [← scan_eq,framed]
+    | code main =>
+      have sites : Layout.siteAt main = fun ords pc =>
+          (VM.ExecFrame.mk (layoutCode main) d.main.length ords).siteAt pc :=
+        funext fun _ => funext fun _ => Layout.siteAt_eq _ _ _ _
+      simp [← scan_eq,framed,sites,executeBytes_eq _ _ _ _ _ _ framed,
+        invokeBytes_eq _ _ _ parsed]
+
+end RegScript.NanoBase.Control

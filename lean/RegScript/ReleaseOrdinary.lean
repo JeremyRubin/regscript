@@ -10,7 +10,7 @@ open VM CSource
 
 def readValue (fromC : Bool) (ord : Option Nat) : Op Bytes := ReleaseWords.operand (ReleaseEffects.choose fromC ord)
 
-private def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
+def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
   let unit := if byteMode then 8 else 1
   let i := start * unit
   let bits := len * unit
@@ -18,7 +18,7 @@ private def sliceOut (fromC : Bool) (v : Bytes) (byteMode : Bool) (start len out
   return if fromC then CSource.ReleaseFieldOps.slice v byteMode start len out
     else bigEndian (field (unsigned v) (8*v.length) i bits) out
 
-private theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
+theorem sliceOut_eq (v : Bytes) (bytes : Bool) (start len out : Nat) :
     sliceOut true v bytes start len out = sliceOut false v bytes start len out := by
   let u : Nat := if bytes then 8 else 1
   by_cases good : out > 0 ∧ len*u ≤ 8*out ∧ start*u+len*u ≤ 8*v.length
@@ -40,12 +40,12 @@ def slice (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   debit (units out)
   (ReleaseEffects.choose fromC ord).write dst result
 
-private def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
+def digitsOut (fromC : Bool) (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) : Option Bytes := do
   guard (1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ 1 ≤ n ∧ n ≤ 64 ∧ off+w.toNat*n ≤ 8*v.length)
   return if fromC then CSource.ReleaseFieldOps.digits v off w n else
     (List.range n).map (fun i => (field (unsigned v) (8*v.length) (off+i*w.toNat) w.toNat).toUInt8)
 
-private theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
+theorem digitsOut_eq (v : Bytes) (off : Nat) (w : UInt8) (n : Nat) :
     digitsOut true v off w n = digitsOut false v off w n := by
   unfold digitsOut
   simp only [guard, Bool.false_eq_true, ↓reduceIte]
@@ -63,12 +63,12 @@ def digits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   debit n
   (ReleaseEffects.choose fromC ord).write dst out
 
-private def joinOut (fromC : Bool) (a b : Bytes) (shift width : UInt8) : Option Bytes := do
+def joinOut (fromC : Bool) (a b : Bytes) (shift width : UInt8) : Option Bytes := do
   guard (a.length ≤ 8 ∧ b.length ≤ 8)
   if fromC then CSource.ReleaseFieldOps.joined a b shift width
   else CSource.ReleaseFieldOps.joinedSpec a b shift.toNat width.toNat
 
-private theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
+theorem joinOut_eq (a b : Bytes) (shift w : UInt8) :
     joinOut true a b shift w = joinOut false a b shift w := by
   unfold joinOut
   simp only [guard, Bool.false_eq_true, ↓reduceIte]
@@ -84,13 +84,13 @@ def joinBits (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let w ← (ReleaseEffects.choose fromC ord).codeByte
   (ReleaseEffects.choose fromC ord).write dst (← liftM (joinOut fromC high low shift w))
 
-private def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
+def sumOut (fromC : Bool) (v : Bytes) (pivot w : UInt8) : Option Bytes := do
   guard (v.length ≤ 64)
   if fromC then CSource.ReleaseFieldOps.sum v pivot w
   else
     CSource.ReleaseFieldOps.fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat
 
-private theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
+theorem sumOut_eq (v : Bytes) (pivot w : UInt8) :
     sumOut true v pivot w = sumOut false v pivot w := by
   unfold sumOut
   simp only [guard, Bool.false_eq_true, ↓reduceIte]

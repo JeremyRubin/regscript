@@ -6,7 +6,7 @@ abbrev Bytes := List UInt8
 private abbrev Read (α : Type) := Bytes → Option (α × Bytes)
 
 /-- Little-endian canonical uint32, consumed from a program cursor. -/
-private def readDigits : Nat → Bytes → Option (Nat × Bytes)
+def readDigits : Nat → Bytes → Option (Nat × Bytes)
   | 0, _ | _, [] => none
   | fuel+1, b::bs => do
     if b.toNat < 128 then return (b.toNat, bs)
@@ -20,7 +20,7 @@ def u32 (bs : Bytes) : Option (Nat × Bytes) :=
 private def take (n : Nat) (bs : Bytes) : Option (Bytes × Bytes) :=
   if n ≤ bs.length then some (bs.take n, bs.drop n) else none
 
-private theorem digits_suffix {fuel : Nat} {wire rest : Bytes} {v : Nat}
+theorem digits_suffix {fuel : Nat} {wire rest : Bytes} {v : Nat}
     (ok : readDigits fuel wire = some (v, rest)) : rest <:+ wire := by
   induction fuel generalizing wire rest v with
   | zero => contradiction
@@ -77,36 +77,36 @@ structure Batch where
   records : List Call
 deriving DecidableEq, Repr
 
-def readArg (cursors : Nat) : Read Arg
-  | [] => none
-  | source::tail => do
+def readArg (cursors : Nat) : Bytes → optParam (Read Nat) u32 → Option (Arg × Bytes)
+  | [], _ => none
+  | source::tail, readU32 => do
     guard (source.toNat ≤ cursors)
-    let (argument, rest) ← u32 tail
+    let (argument, rest) ← readU32 tail
     if source = 0 then
       guard (argument ≤ 520)
       let (value, rest) ← take argument rest
       return (.literal value, rest)
     return (.fromBank (source.toNat-1) argument, rest)
 
-private def arguments (cursors : Nat) : Nat → Read (List Arg)
-  | 0, bs => some ([], bs)
-  | n+1, bs => do
-    let (arg, rest) ← readArg cursors bs
-    let (tail, rest) ← arguments cursors n rest
+private def arguments (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Arg × Bytes)
+  | 0, bs, _ => some ([], bs)
+  | n+1, bs, readU32 => do
+    let (arg, rest) ← readArg cursors bs readU32
+    let (tail, rest) ← arguments cursors n rest readU32
     return (arg :: tail, rest)
 
-def record (arities : Bytes) (cursors : Nat) (bs : Bytes) : Option (Call × Bytes) := do
-  let (id, bs) ← u32 bs
+def record (arities : Bytes) (cursors : Nat) (bs : Bytes) (readU32 : Read Nat := u32) : Option (Call × Bytes) := do
+  let (id, bs) ← readU32 bs
   let count ← arities[id]?
-  let (args, rest) ← arguments cursors count.toNat bs
+  let (args, rest) ← arguments cursors count.toNat bs readU32
   return (⟨id, args⟩, rest)
 
-def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → Option (List Call)
-  | _, [] => some []
-  | 0, _::_ => none
-  | fuel+1, b::bs => do
-    let (call, rest) ← record arities cursors (b::bs)
-    return call :: (← records arities cursors fuel rest)
+def records (arities : Bytes) (cursors : Nat) : Nat → Bytes → optParam (Read Nat) u32 → Option (List Call)
+  | _, [], _ => some []
+  | 0, _::_, _ => none
+  | fuel+1, b::bs, readU32 => do
+    let (call, rest) ← record arities cursors (b::bs) readU32
+    return call :: (← records arities cursors fuel rest readU32)
 
 structure Raw where
   visits : Nat
@@ -116,28 +116,28 @@ structure Raw where
 deriving Repr
 
 /-- All three bounded spans share the enclosing instruction cursor. -/
-def readRaw (routines : Nat) : Read Raw
-  | [] => none
-  | last::rest => do
-    let (size, rest) ← u32 rest
+def readRaw (routines : Nat) : Bytes → optParam (Read Nat) u32 → Option (Raw × Bytes)
+  | [], _ => none
+  | last::rest, readU32 => do
+    let (size, rest) ← readU32 rest
     guard (size > 0)
     let (arities, rest) ← take routines rest
-    let (cursors, rest) ← u32 rest
+    let (cursors, rest) ← readU32 rest
     guard (cursors ≤ 255)
     let (ids, rest) ← take cursors rest
     let (payload, rest) ← take size rest
     return (⟨last.toNat+1, arities, ids, payload⟩, rest)
 
-def Raw.decode (raw : Raw) (banks free : Nat) : Option Batch := do
+def Raw.decode (raw : Raw) (banks free : Nat) (readU32 : Read Nat := u32) : Option Batch := do
   guard (4*raw.banks.length ≤ free)
   guard (raw.arities.all (fun b => b.toNat ≤ 15))
   guard (raw.banks.all (fun b => b.toNat < banks))
-  let schedule ← records raw.arities raw.banks.length raw.payload.length raw.payload
+  let schedule ← records raw.arities raw.banks.length raw.payload.length raw.payload readU32
   return ⟨raw.visits, raw.banks, raw.arities, schedule⟩
 
-def read (routines banks free : Nat) (bs : Bytes) : Option (Batch × Bytes) := do
-  let (raw, rest) ← readRaw routines bs
-  return (← raw.decode banks free, rest)
+def read (routines banks free : Nat) (bs : Bytes) (readU32 : Read Nat := u32) : Option (Batch × Bytes) := do
+  let (raw, rest) ← readRaw routines bs readU32
+  return (← raw.decode banks free readU32, rest)
 
 /-- The full batch metadata and payload occupy one contiguous prefix. -/
 theorem read_suffix {routines banks free : Nat} {wire rest : Bytes} {b : Batch}
@@ -158,6 +158,42 @@ theorem read_suffix {routines banks free : Nat} {wire rest : Bytes} {b : Batch}
         _, b5, h5, _, rfl⟩ := raw
       exact (take_suffix h5).trans ((take_suffix h4).trans
         ((u32_suffix h3).trans ((take_suffix h2).trans ((u32_suffix h1).trans (List.suffix_cons last bs)))))
+
+/-- An admitted BATCH visits at least one record. Even a zero-arity
+routine consumes its routine ID from the positive-length payload. -/
+theorem read_nonempty {routines banks free : Nat} {wire rest : Bytes} {b : Batch}
+    (ok : read routines banks free wire=some (b,rest)) : 0<b.visits ∧ b.records≠[] := by
+  unfold read at ok
+  cases got : readRaw routines wire with
+  | none => simp [got] at ok
+  | some pair =>
+    obtain ⟨raw,tail⟩ := pair
+    have spans : 0<raw.visits ∧ raw.payload≠[] := by
+      cases wire with
+      | nil => contradiction
+      | cons last bs =>
+        simp only [readRaw,bind,pure,Option.bind_eq_some_iff,Prod.exists,Option.some.injEq,Prod.mk.injEq] at got
+        obtain ⟨size,_,_,one,positive,_,_,_,_,_,_,_,_,_,_,field,suffix,remaining,end_,rfl,_⟩ := got
+        have valid : 0<size := by unfold guard at positive;split at positive <;> first | assumption | contradiction
+        refine ⟨Nat.zero_lt_succ _,?_⟩
+        simp only [take] at end_
+        split at end_ <;> first | contradiction | skip
+        cases end_
+        intro empty
+        have nothing := congrArg List.length empty
+        simp only [List.length_take,List.length_nil] at nothing
+        omega
+    simp only [got,bind,Option.bind_some,Option.bind_eq_some_iff,pure,Option.some.injEq,Prod.mk.injEq] at ok
+    obtain ⟨x,checked,rfl,_⟩ := ok
+    simp only [Raw.decode,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at checked
+    obtain ⟨_,_,_,_,_,_,schedule,read,rfl⟩ := checked
+    refine ⟨spans.1,?_⟩
+    cases eq : raw.payload with
+    | nil => exact False.elim (spans.2 eq)
+    | cons v vs =>
+      simp only [eq,List.length_cons,records,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at read
+      obtain ⟨_,_,_,_,_,rfl⟩ := read
+      simp
 
 private def asFin (p : Nat × Bytes) := (p.1, p.2.map UInt8.toFin)
 
@@ -344,6 +380,32 @@ def execute (e : Effects σ) (b : Batch) (st : σ) : Option σ := do
   (List.range b.visits).foldlM (fun state ordinal => do
     let reset ← e.debit ((4*b.banks.length+7)/8) state
     visit e b.banks ordinal b.records (List.replicate b.banks.length 0) reset) start
+
+/-- A routine that forbids nested calls rejects every admitted BATCH,
+including failures before the first invocation. -/
+theorem disabled (e : Effects σ) (b : Batch) (st : σ) (used : 0<b.visits ∧ b.records≠[])
+    (off : ∀ id ord s,e.call id ord s=none) : execute e b st=none := by
+  have firstRecord (banks : Bytes) (ord : Nat) (r : Call) (rs : List Call) (ages : List Nat) (t : σ) :
+      visit e banks ord (r::rs) ages t=none := by
+    simp only [visit,invoke,off,bind,Option.bind_none]
+    cases e.debit 1 t with
+    | none => rfl
+    | some paid =>
+      simp only [Option.bind_some]
+      cases loadArgs e banks r.arguments 0 ages (e.dispatch paid) <;> rfl
+  obtain ⟨visits,banks,arity,calls⟩ := b
+  cases visits with
+  | zero => exact False.elim (Nat.not_lt_zero _ used.1)
+  | succ visits =>
+    cases calls with
+    | nil => exact False.elim (used.2 rfl)
+    | cons r rs =>
+      simp only [execute,List.range_succ_eq_map,List.foldlM_cons,bind]
+      cases e.debit ((arity.length+banks.length+7)/8) st with
+      | none => rfl
+      | some charged =>
+        simp only [Option.bind_some]
+        cases e.debit ((4*banks.length+7)/8) charged <;> simp [firstRecord]
 
 /-- The streaming implementation repeats the raw payload and zeros its
 cursor array before each ordinal, including the first. -/

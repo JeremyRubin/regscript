@@ -38,16 +38,17 @@ private theorem tables (k : UInt8) :
 
 /-- Interpret an opcode's framing class. Retain both ranges for IF and
 return the exact operand prefix and untouched suffix for ordinary cases. -/
-def framed (shape : Nat) (kind : UInt8) (args : Bytes) : Option Frame :=
+def framed (shape : Nat) (kind : UInt8) (args : Bytes)
+    (readCompact : Bytes → Option (Nat × Bytes) := VM.readCompact) : Option Frame :=
   let wire := kind :: args
   match shape with
   | 4 => do
-    let (n, _) ← VM.readCompact args
+    let (n, _) ← readCompact args
     fixed (1 + compactWidth n + n) wire
   | 5 => do
     let cond :: sizes := args | none
-    let (t, sizes) ← VM.readCompact sizes
-    let (f, bodies) ← VM.readCompact sizes
+    let (t, sizes) ← readCompact sizes
+    let (f, bodies) ← readCompact sizes
     let (yes, rest) ← span t bodies
     let (no, rest) ← span f rest
     return .branch cond (3 + compactWidth t + compactWidth f) yes no rest
@@ -55,7 +56,7 @@ def framed (shape : Nat) (kind : UInt8) (args : Bytes) : Option Frame :=
     let width :: desc := args | none
     if width != 0 then fixed (2 + 6 * width.toNat) wire
     else
-      let (id, _) ← VM.readCompact desc
+      let (id, _) ← readCompact desc
       if id > 1 then return .success
       fixed (2 + compactWidth id) wire
   | 7 => fixed (if args.head? == some 0xfe then 3 else 2) wire

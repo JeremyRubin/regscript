@@ -110,7 +110,7 @@ def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind)
     debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
 
-private theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
+theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
     bytesOp true ords dst k = bytesOp false ords dst k := by
   by_cases binary : k.binary = true
   · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
