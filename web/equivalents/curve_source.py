@@ -19,6 +19,15 @@ def check_k1(selection):
     assert descriptor(selection) == REGISTRY[SECP256K1][1:]
 
 
+def prime_operand(p):
+    bits = p.bit_length()
+    gap = (1 << bits) - p
+    if gap.bit_length() > 32:
+        return number(p)
+    subtract = "OP_1SUB" if gap == 1 else f"{number(gap)} OP_SUB"
+    return f"OP_1 {number(bits)} OP_UPSHIFT {subtract}"
+
+
 def wide_arithmetic(lib, width):
     ty = type_name(width)
     limbs = width // 2
@@ -64,7 +73,8 @@ def modular_ops(lib, width, modulus, prefix):
     ty = type_name(width)
     mod = uint(modulus, width).name
     le = "OP_BYTEREV OP_SWAP OP_BYTEREV OP_SWAP"
-    reduced = f"{number(modulus)} OP_MOD {pad_le(width)} OP_BYTEREV"
+    prime = prime_operand(modulus)
+    reduced = f"{prime} OP_MOD {pad_le(width)} OP_BYTEREV"
     add, sub = prefix + "_add", prefix + "_sub"
     lib.raw(
         add,
@@ -77,7 +87,7 @@ def modular_ops(lib, width, modulus, prefix):
     )
     lib.raw(
         sub,
-        f"{le} OP_SWAP {number(modulus)} OP_ADD OP_SWAP OP_SUB {reduced}",
+        f"{le} OP_SWAP {prime} OP_ADD OP_SWAP OP_SUB {reduced}",
         f"""fn {sub}(x: {ty}, y: {ty}) -> {ty} {{
     let (borrow, diff): (bool, {ty}) = wide_sub(x, y);
     match borrow {{
@@ -114,7 +124,7 @@ def field_ops(lib, width, p):
     )
     lib.raw(
         "field_mul",
-        f"OP_BYTEREV OP_SWAP OP_BYTEREV OP_MUL {number(p)} OP_MOD {pad_le(width)} OP_BYTEREV",
+        f"OP_BYTEREV OP_SWAP OP_BYTEREV OP_MUL {prime_operand(p)} OP_MOD {pad_le(width)} OP_BYTEREV",
         f"""fn field_mul(x: {ty}, y: {ty}) -> {ty} {{
     let (_, product): {state} = array_fold::<product_byte, {width}>(y, (x, {zero}));
     product
@@ -205,7 +215,11 @@ def verify_curve(b, selection, public, signature, message):
 
     lib.define("reduce_bit", [("bit", BOOL), ("acc", width)], reduce)
     bit_fold(lib, "reduce_challenge", "reduce_bit", width, width)
-    e = b.call("reduce_challenge", [e, zero], width)
+    # GSR reduces the complete unsigned challenge in one modular operation.
+    # SimplicityHL processes the same scalar a bit at a time.
+    lib.raw("challenge_scalar", f"OP_BYTEREV {prime_operand(n)} OP_MOD {pad_le(width)} OP_BYTEREV",
+            f"fn challenge_scalar(raw: {type_name(width)}) -> {type_name(width)} {{ reduce_challenge(raw, {zero.name}) }}")
+    e = b.call("challenge_scalar", [e], width)
 
     def multiple(scalar, x, y, name):
         point = literal(b"".join(v.to_bytes(width, "big") for v in (x, y, 1)))

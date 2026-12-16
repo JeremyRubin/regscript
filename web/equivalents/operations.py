@@ -25,6 +25,9 @@ def raw_call(b, name, args, width, script, code):
 
 
 def pad_le(n):
+    if n >= 16:
+        # Set a bit beyond the last requested byte before taking the low n.
+        return f"OP_1 {number(8 * n)} OP_UPSHIFT OP_OR {number(n)} OP_LEFT"
     return f"{push(bytes(n))} OP_CAT {number(n)} OP_LEFT"
 
 
