@@ -21,13 +21,19 @@ where
       decode rest (byte :: acc)
     | _, _ => none
 
+private structure TxCase where
+  tx : Host.Tx
+  witness : List Bytes
+  ticks : UInt32
+  expected : PooledEntry.Observation
+
 private structure Case where
   context : VM.Context
   program : Bytes
   stream : Bytes
   budget : Nat
   declaredWitness : Option (List Bytes)
-  spend : Option (Host.Tx × List Bytes × UInt32)
+  spend : Option TxCase
   expected : Option VM.Result
 
 private def readCase (nanoHash transaction : Bool) : IO Case := do
@@ -74,6 +80,8 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
     let script ← bytes "spent script"
     let payment ← bytes "serialized output"
     let ticks ← word "available ticks"
+    let receipt : PooledEntry.Receipt := ⟨← word "spent", remaining, ← word "dispatches",
+      ← word "hash calls", ← word "compression blocks"⟩
     unless outpoint.length == 36 && amount.length == 8 && payment.length ≥ 9 do
       throw (IO.userError "malformed transaction fields")
     let some (len, outputScript) := VM.readCompact (payment.drop 8)
@@ -84,7 +92,7 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
       let prev : Host.Input := ⟨⟨id,h⟩, (little (outpoint.drop 32)).toUInt32,
         ⟨(little amount).toUInt64, script⟩, sequence⟩
       let tx : Host.Tx := ⟨version, lockTime, [prev], [⟨(little (payment.take 8)).toUInt64, outputScript⟩]⟩
-      pure (some (tx, witness, ticks))
+      pure (some (⟨tx, witness, ticks, ⟨expected.isSome, remaining, receipt⟩⟩ : TxCase))
     else throw (IO.userError "invalid outpoint")
     else pure none
   unless (← input.getLine).isEmpty do throw (IO.userError "unexpected input after fixture")
@@ -101,18 +109,20 @@ private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → P
   -- Fetch the operands inside each iteration so the native compiler cannot
   -- hoist the pure scanner or evaluator out of the measurement loop.
   let c ← input.get
-  let result := match c.spend, c.declaredWitness with
-    | none, none => VM.evalLeaf c.context c.program c.stream c.budget
-    | none, some witness =>
+  if let some spend := c.spend then
+    let result := verify spend.tx 0 spend.witness spend.ticks
+    unless result == spend.expected do
+      throw (IO.userError s!"expected {repr spend.expected}, got {repr result}")
+    return
+  let result := match c.declaredWitness with
+    | none => VM.evalLeaf c.context c.program c.stream c.budget
+    | some witness =>
       let host : ReleaseMachine.Host := {
         context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
         mainSize := 0, siteAt := fun _ _ => none }
       let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
         ReleaseInterpreter.run host (fun _ _ _ => true) true witness
       if ok then some (.normal receipt.remaining.toNat) else none
-    | some (tx, witness, ticks), _ =>
-      let res := verify tx 0 witness ticks
-      if res.ok then some (.normal res.result.remaining.toNat) else none
   unless result == c.expected do
     throw (IO.userError s!"expected {repr c.expected}, got {repr result}")
 

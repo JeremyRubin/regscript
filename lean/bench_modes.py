@@ -4,7 +4,7 @@ import os
 from statistics import median
 import subprocess
 
-from bench_vm import LEAN, ROOT, call_batch_bank, encode, positive
+from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, positive
 from fips205_spend import make_p2mr_transaction
 from register_deque import deque_program
 from register_fips205 import emit
@@ -78,17 +78,11 @@ def main():
         case = cases[name]
         ctx = case["context"]
         expected = case["expected"]
-        fields = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
-                  ctx["spentScriptHex"], ctx["outputHex"], str(expected["spent"] + expected["remaining"])]
-        data = encode(case) + ("\n".join(fields) + "\n").encode("ascii")
+        data = encode_transaction(case)
         changed = bytearray.fromhex(ctx["spentScriptHex"])
         changed[-1] ^= 1
-        wrong_root = fields.copy()
-        wrong_root[2] = changed.hex()
-        short = fields.copy()
-        short[-1] = str(expected["spent"] - 1)
-        invalid = [encode(case, reject=True) + ("\n".join(fields) + "\n").encode("ascii")
-                   for fields in (wrong_root, short)]
+        invalid = [encode_transaction(case, reject=True, script=changed.hex()),
+                   encode_transaction(case, reject=True, ticks=expected["spent"] - 1)]
         counts = []
         times = [[] for _ in modes]
         for command in modes:

@@ -55,6 +55,16 @@ def encode(case, reject=False):
     return ("\n".join(map(str, fields)) + "\n").encode("ascii")
 
 
+def encode_transaction(case, *, reject=False, script=None, ticks=None):
+    ctx, expected = case["context"], case["expected"]
+    fields = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
+              ctx["spentScriptHex"] if script is None else script, ctx["outputHex"],
+              expected["spent"] + expected["remaining"] if ticks is None else ticks]
+    for field in ("spent", "dispatches", "hashCalls", "hashBlocks"):
+        fields.append(0 if reject else expected[field])
+    return encode(case, reject=reject) + ("\n".join(map(str, fields)) + "\n").encode("ascii")
+
+
 def measure(binary, fixture, iterations):
     elapsed = subprocess.check_output([binary, str(iterations)], input=fixture)
     return int(elapsed)

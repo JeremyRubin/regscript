@@ -8,7 +8,7 @@ import argparse
 import os
 import subprocess
 
-from bench_vm import LEAN, ROOT, call_batch_bank, encode
+from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
@@ -60,13 +60,10 @@ def main():
     for name, program, good, changed in cases():
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         case = signed_sample({}, program, good, tx, None)
-        ctx, expected = case["context"], case["expected"]
-        transaction = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
-                       ctx["spentScriptHex"], ctx["outputHex"], str(expected["spent"] + expected["remaining"])]
-        suffix = ("\n".join(transaction) + "\n").encode("ascii")
+        expected = case["expected"]
         for label, (binary, *flags) in modes.items():
             for stream, reject in ((good, False), (changed, True)):
-                data = encode({**case, "streamHex": stream.hex()}, reject=reject) + suffix
+                data = encode_transaction({**case, "streamHex": stream.hex()}, reject=reject)
                 subprocess.run([binary, "1", "--transaction", *flags], input=data, check=True,
                                stdout=subprocess.DEVNULL)
             print(f"{label}: {name} accepted with {expected['remaining']} remaining, "

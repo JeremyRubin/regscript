@@ -16,7 +16,7 @@ typedef struct {
     bool normal, use_transaction;
     Tx tx;
     uint32_t ticks;
-    uint32_t remaining;
+    RsResult expected;
 } Fixture;
 
 static _Noreturn void fail(const char *message)
@@ -101,8 +101,14 @@ static void verify(RsWorkspace *workspace, const RsVerifier *verifier, const Fix
     /* The transaction interface reports both early and ordinary acceptance. */
     const bool marker = !fixture->use_transaction && accepted &&
                         fixture->witness[1].len && result.dispatches == 0;
-    if (marker || accepted != fixture->normal || result.remaining != fixture->remaining)
+    const RsResult *expected = &fixture->expected;
+    if (marker || accepted != fixture->normal || result.remaining != expected->remaining)
         fail("outcome or remaining work differs from the fixture");
+    if (fixture->use_transaction &&
+        (ticks != expected->remaining || result.spent != expected->spent ||
+         result.dispatches != expected->dispatches || result.hash_calls != expected->hash_calls ||
+         result.hash_blocks != expected->hash_blocks))
+        fail("pooled balance or verification receipt differs from the fixture");
 }
 
 static uint64_t nanoseconds(void)
@@ -136,7 +142,7 @@ int main(int argc, char **argv)
     fixture.normal = strcmp(outcome, "normal") == 0;
     if (!fixture.normal && strcmp(outcome, "reject") != 0) fail("expected normal or reject");
     free(outcome);
-    fixture.remaining = read_number();
+    fixture.expected.remaining = read_number();
     if (tx_mode) {
         fixture.use_transaction = true;
         const uint16_t endian = 1;
@@ -149,6 +155,10 @@ int main(int argc, char **argv)
         if (fixture.tx.fields[OUTPOINT].len != 36 || fixture.tx.fields[AMOUNT].len != 8 ||
             fixture.tx.fields[SPENT_SCRIPT].len != 34) fail("invalid transaction fixture");
         fixture.ticks = read_number();
+        fixture.expected.spent = read_number();
+        fixture.expected.dispatches = read_number();
+        fixture.expected.hash_calls = read_number();
+        fixture.expected.hash_blocks = read_number();
         verifier.user = &fixture.tx;
         verifier.authenticate = authenticate;
         verifier.sighash = sighash;
