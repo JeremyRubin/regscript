@@ -69,18 +69,18 @@ The debugger shows the newest live entries from those banks.
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
 The caller sees register and bank writes when the routine returns.
 
-For repeated calls carrying different arguments, `BATCH(0..=last, c0:bN, …)`
+For repeated calls carrying different arguments, `BATCH(0..=last, f0:arity, c0:bN, …)`
 opens a braced block of `INVOKE fN operands…;` statements.
 Each invocation writes its arguments into consecutive registers starting at `r0`,
 then runs its routine with the batch visit ordinal as `i`.
-The assembler derives each routine’s arity from the number of arguments on
-its invocations within the batch. All invocations of that routine in the same
-batch must agree. An explicit binding such as `f0:2` declares the arity even
-when that batch never invokes the routine.
+Declare every invoked routine’s arity in the batch header, including zero
+for a call with no arguments. The assembler checks each invocation against
+that declaration. An unused routine defaults to arity zero.
 
-In the feature tour, `BATCH(0..=1, c0:b2, c1:b3)` runs its list twice.
-Cursor bindings start at `c0` and proceed in order. A batch that uses only
-literal arguments can omit the bindings, as in `BATCH(0..=1)`.
+In the feature tour, `BATCH(0..=1, f0:1, f1:2, c0:b2, c1:b3)` runs its list twice.
+Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
+Cursor bindings start at `c0` and proceed in order. A batch using only literal
+arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
 Each cursor remembers an **age** in its bank.
 Age zero reads the newest entry. A positive delta moves toward older entries,
 a negative delta moves toward newer ones, and a bare cursor reuses its age.

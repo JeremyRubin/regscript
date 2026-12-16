@@ -116,5 +116,5 @@ test("batch headers offer the next cursor and preserve the closing parenthesis",
   const model = context("BANK b0 1:1; MAIN { BATCH(0..=1, c0:b0, c1:¦) { } }");
   assert.deepEqual(words(model), ["c1:b0"]);
   assert.equal(model.end - model.start, 3);
-  assert.equal(instructionTemplate("BATCH"), "BATCH(0..=‹last:u8›) { }");
+  assert.equal(instructionTemplate("BATCH"), "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }");
 });

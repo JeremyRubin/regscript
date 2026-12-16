@@ -796,9 +796,8 @@ function encodeInvocation(args, arities, cursors, payload) {
     const id = directoryId(tokens.take("routine ID"), "f", 254);
     if (id >= arities.length) invalid("INVOKE references an undeclared routine.");
     const count = args.length - 1;
-    if (count > 15 || (arities[id] !== null && arities[id] !== count))
-        invalid(`Inconsistent or oversized argument count for f${id} in this BATCH.`);
-    arities[id] = count;
+    if (arities[id] === null) invalid(`Declare the arity of f${id} in the BATCH header.`);
+    if (arities[id] !== count) invalid(`Expected ${arities[id]} arguments for f${id}, received ${count}.`);
     append(payload, uleb(id));
     for (let i = 0; i < arities[id]; ++i) {
         const arg = tokens.take("literal or cursor");
@@ -848,9 +847,10 @@ function decodeBatch(reader, lines, indent) {
         }
         lines.push(pad + "  " + ["INVOKE", `f${id}`, ...args].join(" ") + ";");
     }
-    const bindings = Array.from(cursors, (bank, id) => `c${id}:b${bank}`);
+    const bindings = [];
     for (const [id, count] of arities.entries())
-        if (count && !used.has(id)) bindings.push(`f${id}:${count}`);
+        if (count || used.has(id)) bindings.push(`f${id}:${count}`);
+    for (const [id, bank] of cursors.entries()) bindings.push(`c${id}:b${bank}`);
     lines[header] = pad + "BATCH(" + [`0..=${last}`, ...bindings].join(", ") + ") {";
     lines.push(pad + "}");
 }

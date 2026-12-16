@@ -120,7 +120,7 @@ function grammar(name) {
 function signature(name) {
   if (name === "SLICE") return "SLICE unit dst src start length [PAD resultBytes]";
   if (name === "BUDGET") return "BUDGET amountCU;";
-  if (name === "BATCH") return "BATCH(0..=N, c0:bN, …) { ... }";
+  if (name === "BATCH") return "BATCH(0..=N, fN:arity, c0:bN, …) { ... }";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
   if (name === "BANK") return "BANK bN width:capacity;";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
@@ -274,9 +274,13 @@ export function completionAt(text, caret, leafVersion) {
   if (bindings && available("BATCH")) {
     const cursor = (bindings[0].match(/,\s*c\d+\s*:/gi) ?? []).length;
     const values = Array.from({length:banks}, (_, id) => `c${cursor}:b${id}`);
+    for (let id = 0; id < routines; id++) {
+      if (!bindings[0].toLowerCase().match(new RegExp(`,\\s*f${id}\\s*:`)))
+        for (let arity = 0; arity <= 15; arity++) values.push(`f${id}:${arity}`);
+    }
     return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
-      signature:signature("BATCH"), hint:"Bind the next cursor to a declared bank.",
-      typeHint:"cursor:bank", options:choices(values, () => "Cursor bank binding")};
+      signature:signature("BATCH"), hint:"Declare a routine arity or bind the next cursor to a bank.",
+      typeHint:"routine:arity | cursor:bank", options:choices(values, word => word.startsWith("f") ? "Routine argument count" : "Cursor bank binding")};
   }
   if (!words.length) {
     const allowed = mnemonics.filter(available);
@@ -320,7 +324,8 @@ export function completionAt(text, caret, leafVersion) {
 export function instructionTemplate(name) {
   if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
   if (name === "PAD") return "PAD ‹resultBytes:u8›";
-  if (name === "REPEAT" || name === "BATCH") return name + "(0..=‹last:u8›) { }";
+  if (name === "BATCH") return "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }";
+  if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
   const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
   const holes = fields.map((field, i) => {
     const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
