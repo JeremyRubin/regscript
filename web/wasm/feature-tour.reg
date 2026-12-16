@@ -10,6 +10,7 @@ BANK b3 1:2;       # Source for cursor c1
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
 ROUTINE f1 { JOIN r13 r13 r0 r1; }    # Append a pair to the trace in r13
+ROUTINE f2 = f1;                      # Same body. Zero additional body bytes.
 
 MAIN {
   # The witness begins with a length-prefixed 2a, LE32(2), and CompactSize(3).
@@ -47,16 +48,17 @@ MAIN {
   MOVE r13 z0;
 
   # Last ordinal 1 means two visits. In this batch f0 takes one argument,
-  # f1 takes two. Cursor c0 reads b2 and c1 reads b3.
+  # f1 takes two, and its alias f2 takes one. Cursor c0 reads b2 and c1 reads b3.
   # Each cursor starts at age 0 (newest) on each visit. Reads leave entries in place.
-  BATCH(0..=1, f0:1, f1:2, c0:b2, c1:b3) {
+  BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3) {
     INVOKE f0 0xab;       # A literal passes ab directly. Both ages stay at 0.
     INVOKE f0 c0+1;       # c0 moves to age 1: r0 = 2a. c1 stays at age 0.
     INVOKE f1 c0 c1;      # Reuse both ages: append 2a b1.
     INVOKE f1 c0-1 c1+1;  # c0 moves newer, c1 moves older: append 03 a0.
+    INVOKE f2 0xff;       # Load only r0. The same JOIN uses r1 = a0: append ff a0.
   }
   VERIFY_EQUAL r12 0x2a;
-  VERIFY_EQUAL r13 0x2ab103a02ab103a0;  # Same four bytes on each visit
+  VERIFY_EQUAL r13 0x2ab103a0ffa02ab103a0ffa0;  # Same six bytes on each visit
   WRITE b2 r0; COUNT r4 b2;
   REPEAT(0..=1) {
     BREAD r5 b2 i; MOVE r6 b2[oldest+i];

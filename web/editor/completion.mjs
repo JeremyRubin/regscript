@@ -239,6 +239,7 @@ export function completionAt(text, caret, leafVersion) {
       if (op === "ROUTINE") routines++;
       if (op === "MAIN") main = true;
     } else if (!frames.length) {
+      if (op === "ROUTINE") routines++;
       if (op === "BANK") banks++;
       if (op === "BUDGET") budget = true;
       if (op === "RAW") raw = true;
@@ -270,6 +271,13 @@ export function completionAt(text, caret, leafVersion) {
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
+  const alias = /^\s*ROUTINE\s+f\d+\s*=\s*(\w*)$/i.exec(before);
+  if (alias && routines && available("ROUTINE")) {
+    const target = `f${routines - 1}`;
+    return {start:caret - alias[1].length, end, signature:"ROUTINE fN = previous;",
+      hint:"Reuse the preceding routine body.", options:target.startsWith(alias[1].toLowerCase()) ?
+        [{word:target, detail:"Previous routine"}] : []};
+  }
   const bindings = /^\s*BATCH\s*\([^)]*,/i.exec(before);
   if (bindings && available("BATCH")) {
     const cursor = (bindings[0].match(/,\s*c\d+\s*:/gi) ?? []).length;

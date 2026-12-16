@@ -41,7 +41,7 @@ def sections(statements):
         if op in ("BANK", "BUDGET"):
             continue
         if op in ("ROUTINE", "MAIN"):
-            groups.append([])
+            groups.append(groups[-1] if op == "ROUTINE" and len(args) == 2 else [])
             blocks = [groups[-1]]
         elif op in ("IF", "REPEAT", "BATCH"):
             node = (op, args, [], [])

@@ -51,7 +51,14 @@ export function parseAssembly(text, deque) {
         let args = operands(head[2]);
         if (args.includes("_") || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
-        if (blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        const alias = op === "ROUTINE" && token === ";";
+        if (alias) {
+            const mapping = /^\s*(f\d+)\s*=\s*(f\d+)\s*$/i.exec(head[2]);
+            if (!mapping || !routines || mapping[2].toLowerCase() !== `f${routines - 1}`)
+                fail("A routine alias must name the immediately preceding routine.");
+            args = [mapping[1], mapping[2]];
+        }
+        if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
         if (op === "SLICE") {
             const [mode, dst, src, start, length, pad, width] = args;
             if (![5, 7].includes(args.length) || (pad && pad.toUpperCase() !== "PAD"))
@@ -79,7 +86,7 @@ export function parseAssembly(text, deque) {
                 banks++;
             } else if (op === "ROUTINE") {
                 if (routines === 255) fail("At most 255 routines can be declared.");
-                if (args.length !== 1 || args[0].toLowerCase() !== `f${routines}`) fail(`Expected ROUTINE f${routines} { ... }.`);
+                if (args.length !== (alias ? 2 : 1) || args[0].toLowerCase() !== `f${routines}`) fail(`Expected ROUTINE f${routines} { ... }.`);
                 routines++;
             } else if (op === "MAIN") {
                 if (args.length) fail("Use MAIN { ... }.");

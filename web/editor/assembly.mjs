@@ -716,6 +716,10 @@ function assembleDeque(records, lineBytes, mapBytes) {
     let length = 0;
     for (const [i, index] of sections.entries()) {
         const routine = index !== main;
+        if (routine && records[index].args.length === 2) {
+            emit(records[index], [0]);
+            continue;
+        }
         const body = assembleBody(records, lineBytes, index + 1, sections[i + 1] ?? records.length,
             {routine, count: routines.length, bankCount: banks.length, bankBytes});
         if (routine) {
@@ -756,7 +760,11 @@ function disassembleDeque(bytes) {
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
     for (const [id, size] of sizes.entries()) {
-        if (!size) reader.fail("Empty routine.");
+        if (!size) {
+            if (!id) reader.fail("Empty routine: the first ID cannot inherit a body.");
+            lines.push(`ROUTINE f${id} = f${id - 1};`);
+            continue;
+        }
         const body = reader.child(size);
         body.deque = {routine: true, count};
         lines.push(`ROUTINE f${id} {`);

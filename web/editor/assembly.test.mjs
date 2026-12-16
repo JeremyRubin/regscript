@@ -273,3 +273,13 @@ test("batch arity is local and unused nonzero wire entries survive disassembly",
     assert.throws(() => assemble(source.replace("f0:0, ", "")), /Declare the arity/);
     assert.throws(() => assemble(source.replace("INVOKE f0;", "INVOKE f0; INVOKE f0 0x00;")), AssemblyError);
 });
+
+test("zero lengths reuse the previous body and preserve routine IDs", () => {
+    const source = "ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 = f0; ROUTINE f2 = f1; MAIN { CALL f2; }";
+    const wire = assemble(source);
+    assert.deepEqual(Array.from(wire.slice(0, 5)), [0, 3, 3, 0, 0]);
+    assert.match(disassemble(wire), /ROUTINE f2 = f1;/);
+    assert.deepEqual(assemble(disassemble(wire)), wire);
+    assert.throws(() => assemble(source.replace("f2 = f1", "f2 = f0")), AssemblyError);
+    assert.throws(() => disassemble(Uint8Array.of(0, 1, 0)), /routine/i);
+});

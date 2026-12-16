@@ -77,7 +77,11 @@ Declare every invoked routine’s arity in the batch header, including zero
 for a call with no arguments. The assembler checks each invocation against
 that declaration. An unused routine defaults to arity zero.
 
-In the feature tour, `BATCH(0..=1, f0:1, f1:2, c0:b2, c1:b3)` runs its list twice.
+Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
+The size field is zero, so the directory stores one body. Consecutive
+aliases inherit the same body. Each ID has its own batch arity.
+
+In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its list twice.
 Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
 Cursor bindings start at `c0` and proceed in order. A batch using only literal
 arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
@@ -95,6 +99,7 @@ each visit starts with both ages at zero and proceeds as follows.
 | `INVOKE f0 c0+1;` | 1, 0 | `r0 = 2a` |
 | `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 2a`, `r1 = b1` |
 | `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 03`, `r1 = a0` |
+| `INVOKE f2 0xff;` | 0, 1 | `r0 = ff`; the shared body still sees `r1 = a0` |
 
 ## Operands
 
