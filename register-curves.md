@@ -16,7 +16,7 @@ A program can choose a curve with `LOADCURVE`, then check a Schnorr
 signature with `BIP340SCHNORR`. The check uses the public key’s
 x-coordinate and a 32-byte message. The program can select secp256k1
 or NIST P-521 by number, or include the curve parameters directly. The
-fixed-key P-521 example uses an 83-byte program and a 132-byte signature.
+fixed-key P-521 example uses an 85-byte program and a 132-byte signature.
 
 ## Copyright
 

@@ -1,15 +1,9 @@
 # Worst-case validation cost of the P2MR suite
 
-This audit covers the proposed register leaf and its Python model, including
-native policy instructions. The comparison table and signed calibrations
-describe the historical scalar leaf (`0xe8`). The current declared-deque
-leaf (`0xda`) uses SHA-256 for its explicit hash instructions. The earlier
-digest timings also inform the proposed legacy hash leaf.
-[Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
-
-The audit asks how much work a validator can be made to do for one weight-checked block,
-including arbitrary programs, mixed input types and witnesses that fail
-late. A separate question is how often a peer can make a node do that work.
+How much verification work can fit in one block? The bound must cover
+mixed input types, any allowed program, and witnesses that fail after
+doing most of their work. Relay policy has a separate job of limiting
+how often a peer can submit candidates for validation.
 
 **The declared-bank release caps block reservations at 4,000,000 CU, or
 16,000,000 executed ticks.** Each participating transaction reserves the
@@ -18,21 +12,28 @@ input with physical witness size `W`. A declaration in an authenticated
 RegScript header replaces that contribution. An input can use the
 transaction's shared balance. [Release work accounting](register-script.md#work-accounting)
 
-Entry costs `ceil(D/8)` ticks for `D` decoded program bytes. The VM
-charges executed instructions, including visits to shared code and
-loop bodies. The full-preimage SHA-256 work in base hash instructions
-is bounded by 85 logical compression blocks per 86 ticks, giving
-at most **15,813,953 blocks**. Authentication, transaction hashing
-and curve internals are accounted for separately. External 4HALF transport
-bounds each decoded program by 4,000,000 bytes and 16 times its
-physical witness. Summed over a block, this allows at most 64 MB
-of decoded bytes per pass. Validators can retain one input's decoded
-code for random access through loops and calls. [Executed-work bounds](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly) · [Program transport](p2mr-program-compression.md)
+The verifier charges `ceil(D/8)` ticks before running a program of `D`
+decoded bytes. It then charges for each executed instruction, including
+instructions in loops and shared routines. Base hash instructions can
+process at most 85 SHA-256 compression blocks per 86 ticks, counting the
+full padded hash inputs. A block can therefore fund at most **15,813,953**
+such blocks. The audit counts authentication, transaction hashing, and
+curve work separately.
 
-The scalar-leaf comparisons and calibrations below use the older
-per-input meter. Their slowest median near a full block was 1.25 s on
-an Apple M4. That is a measurement of the tested workloads and backend.
-[Historical pricing measurements](studies/pricing/README.md)
+4HALF limits each decoded program to 4,000,000 bytes and 16 times the
+size of its serialized witness. Across a block, at most 64 MB can be
+decoded in one pass. A verifier can keep one program in memory while its
+loops and calls return to earlier instructions.
+[Executed-work bounds](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly) ·
+[Program transport](p2mr-program-compression.md)
+
+The comparisons and signed measurements below use the earlier scalar
+leaf (`0xe8`), which budgeted each input separately. The slowest median
+among the near-full-block workloads was 1.25 s on the tested Apple M4.
+The current leaf (`0xda`) uses SHA-256 for its hash instructions. The
+earlier digest timings also inform the separate legacy hash proposal.
+[Historical pricing measurements](studies/pricing/README.md) ·
+[Legacy hash proposal](register-script-legacy-hashes.md)
 
 ## Worst case against deployed tapscript
 
@@ -433,21 +434,21 @@ Its hash input is bounded by the decoded-size limits above. Cache the selected l
 ancestors. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation validation](scoped-authorization-delegation.md#transaction-level-validation)
 
-**A flat sighash charge relies on transaction-wide precomputation.** Share
-the prevouts, amounts, spent scriptPubKeys, sequences and outputs between
-inputs. Reuse the matching single-output hash, selected leaf and annex
-across checks of an input. Without that reuse, charging 25 per request
-can conceal repeated scans of transaction-sized data and superlinear total
-work. In mixed transactions the spent scriptPubKeys come from the UTXO
-set and their total size need not fit in the spending block's bytes.
-The model receives the aggregates already computed. Each register sighash
-request pays 25 units plus one dispatch, giving the 615,384-request cap.
-The register VM can cache up to seven final digests for the current
-signature site. The default site is `0xffffffff`. Executing `SIGSITE`
-sets the site from an unsigned scalar or the current instruction index.
-Changing sites clears the final-digest
-cache, so memory stays bounded and revisiting a site can require a new
-hash. A cache hit still incurs the full `SIGHASH` debit.
+**The sighash charge assumes shared transaction hashes.** Hash the
+outpoints, amounts, spent scripts, sequences, and outputs once for all
+inputs. Reuse the applicable single-output hash, leaf, and annex for
+checks in the same input. Hashing the same transaction fields for each
+request could make total work grow faster than the input count. Spent
+scripts come from the UTXO set and can occupy more bytes than the block
+that spends them. The model receives these hashes already computed.
+Each `SIGHASH` pays 25 units plus one for the instruction, giving the
+615,384-request cap.
+
+The VM caches up to seven digests for the current signature site. The
+site starts at `0xffffffff`. `SIGSITE` sets it from an unsigned scalar
+or the expanded instruction index. Changing the site clears those cached
+digests, so returning to a previous site can require another hash.
+`SIGHASH` charges the full amount on a cache hit.
 `SIGSITE here`, with or without a register, can count the conceptual
 `REPEAT` expansion with one more scan of the encoded program and the
 same bounded control depth. Each invocation funds that scan at one

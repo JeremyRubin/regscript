@@ -1,6 +1,16 @@
 # Winternitz parameter comparisons in Register Script
 
-The current one-time draft uses 26 radix-32 chains and digit sum 543. Its depth-one witness is **584 bytes**, including a 97-byte program. Profile `0x0e` reaches **520 bytes** with 22 radix-64 chains, 245 verification steps and about 789 million expected signing trials. The 27-chain zero-suffix verifier uses 586 witness bytes. Each profile stores its fixed 16-byte chain endpoints in one bank. The 0x08 profile commits 695 CU in a two-byte contribution field. [One-time draft](one-time-wots.md) · [Radix-64 vector](demo/vectors/deque/wots-0e.json) · [27-chain vector](demo/vectors/deque/wots-27.json)
+How much signing work buys a smaller witness? The one-time draft uses
+26 chains and a fixed sum of 543 for its base-32 challenge digits. It
+fits a 97-byte program into a **584-byte** witness at depth one. The
+22-chain base-64 profile (`0x0e`) saves another 64 bytes. It takes 245
+steps to verify and about 789 million trials on average to sign.
+[One-time draft](one-time-wots.md) · [Base-64 vector](demo/vectors/deque/wots-0e.json)
+
+The 27-chain example uses 586 witness bytes and omits zero digits at the
+end of the signed challenge. Each profile stores its 16-byte chain
+endpoints in one bank. Profile `0x08` declares 695 compute units in a
+two-byte field. [27-chain vector](demo/vectors/deque/wots-27.json)
 
 Run `python3 demo/compact_wots.py` for the current draft profile. The remaining current comparisons replay with:
 
@@ -72,7 +82,8 @@ a hypothetical layout, not a proposed consensus or fee rule. The
 | Control block, with length | 34 | 34 | 34 |
 | Total bytes | **637** | **582** | **580** |
 
-The 26-chain draft saves **57 witness bytes** on the first stateful spend.
+The historical 26-chain example saves **57 witness bytes** on the first
+stateful spend in this comparison.
 SHRINCS also supports many stateful authorizations under one key and
 has a stateless fallback inside the same signature algorithm. Under
 the proposed restoration of executable depth-zero P2MR leaves, that

@@ -1,22 +1,24 @@
 # How many signatures can the stateless research profiles expose?
 
-A repeat of a forest position allows a second opening at that position.
-The information in two openings depends on what they reveal. For example,
-a FORS signature reveals one secret in each of ten trees. A new challenge
-at the same position needs a particular secret in *each* tree. The chance
-that all ten have already appeared can stay small long after positions
-start to repeat. [SPHINCS+ specification, §9.3.3](https://sphincs.org/data/sphincs%2B-r3.1-specification.pdf#page=51)
+How much does an observer learn from earlier signatures under one key?
+In the FORS example, a signature reveals one secret from each of ten
+trees. A new challenge at the same forest position asks for a specific
+secret in every tree. The position may repeat many times while an
+observer still has little chance of seeing all ten secrets needed for
+the new challenge.
+[SPHINCS+ specification, §9.3.3](https://sphincs.org/data/sphincs%2B-r3.1-specification.pdf#page=51)
 
 ## The quantity measured
 
-Consider one key, a history of `q` distinct honest signing queries and
-one additional independent, uniformly random 256-bit challenge digest.
-What is the probability that the history covers the new digest's bottom
-opening? For FORS, coverage means exposure of the required secrets. For
-WCT it allows advancing previously exposed states at the same logical
-leaf. For the guarded graph we use necessary conditions for that kind of
-reuse and grant additional information to simplify the upper bound.
-All probabilities average over both the history and the fresh digest.
+Take `q` honest signing queries for distinct messages under one key.
+Then draw one independent, uniformly random 256-bit challenge. We ask
+whether the previous signatures revealed enough to supply the part of
+the signature below the upper trees, called the **bottom opening**. In
+FORS, that means all the required secrets. In a Winternitz code tree, it
+can also mean taking a disclosed chain value and hashing it forward at
+the same leaf. The guarded-graph estimate gives the observer extra
+information so we can compute an upper bound. We average over both the
+signing history and the new challenge.
 
 Assume fresh independent hashes in the signer's challenge search.
 The WCT signer takes the first digest passing five local codeword checks.

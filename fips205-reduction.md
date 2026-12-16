@@ -1,22 +1,20 @@
 # FIPS 205 reduction target for P2MR authorization
 
-This note states a conditional reduction for a P2MR Script path that
-verifies **exact** SLH-DSA-SHA2-128s signatures. The relevant standard is
-[FIPS 205][fips205], especially Algorithms 20 and 24 and Section 11.
+Suppose someone spends a P2MR output with a signature on a digest that
+the wallet never signed. If the leaf checks the standard SLH-DSA-SHA2-128s
+signature exactly, that spend supplies a forgery for the signature scheme.
+The argument below spells out the conditions on the verifier, transaction
+digest, and commitments. [FIPS 205][fips205]
 
 ## Exact verification target
 
-Fix the context byte string
-`C = b"Bitcoin/P2MR/SLH-DSA-SHA2-128s"` (30 bytes). Fix
-`SIGHASH_DEFAULT` and the executable compact scalar leaf. For
-transaction `T` with its spent outputs, input
-index `i`, exact encoded Script item `e`, and optional annex `a`, let
-`d(T,i,e,a)` be the 32-byte BIP 341/342-style
-`TapSighash` with `ext_flag=1`, the TapLeaf hash of `e`, and
-`codesep_pos=0xffffffff`. The digest includes the BIP 341 annex
-commitment when an annex is present. The scalar program's `SIGHASH`
-instruction obtains this digest for the current input. BIP 341 defines
-the covered fields, and BIP 342 defines the Script-path extension.
+Use the 30-byte context `C = b"Bitcoin/P2MR/SLH-DSA-SHA2-128s"` and
+the standard SLH-DSA RegScript program. Let `T` be the transaction with
+its spent outputs, `i` the input index, `e` the committed program bytes,
+and `a` the annex, if present. The program’s `SIGHASH_DEFAULT` obtains the
+32-byte digest `d(T,i,e,a)`. It uses BIP 341/342-style `TapSighash` with
+`ext_flag=1`, the TapLeaf hash of `e`, and `codesep_pos=0xffffffff`. When
+an annex is present, the digest includes its BIP 341 commitment.
 [Application BIP](slh-dsa-sha2-128s-script.md) · [BIP 341][bip341] · [BIP 342][bip342]
 
 The authorization key must be the full 32-byte FIPS public key
@@ -38,11 +36,12 @@ before either enters the FIPS computation. [Pure interface, Algorithms
 
 Every accepting spend through this template yields a standard-valid
 signature on the same digest. Conversely, a standard-valid signature
-supplies an accepting witness when the metadata and signature occupy the single
-stream item in the specified order, the leaf and control path authenticate, and the witness
-funds execution. The 8,220-byte depth-one witness supplies 33,536 units,
-covering the verifier's upper bound of 7,684 for every valid signature.
-An optional annex must be fixed before signing because it changes the digest. [Application BIP](slh-dsa-sha2-128s-script.md)
+supplies an accepting witness when the stream has the right metadata and
+signature in order, the leaf matches its commitment, and the budget
+covers execution. The 8,220-byte depth-one witness supplies 33,536 ticks.
+The current verifier needs at most 13,239 ticks for any valid signature.
+Fix the annex before signing because it changes the digest.
+[Application BIP](slh-dsa-sha2-128s-script.md)
 
 ## Conditional reduction game
 
@@ -84,17 +83,16 @@ Adv(unauthorized covered spend)
    + Adv(SHA256 key/context commitment binding).
 ```
 
-This is a **conditional composition argument**, not a proof of the
-underlying FIPS security claim, SHA256 collision resistance, P2MR
-binding, or correctness of an implementation.
-[FIPS 205 Section 11][fips205-params] describes its category-1 EUF-CMA
-claim for at most `2^64` signatures per key. Its Section 10.2 notes that an application
-digest signed by the pure interface needs at least `2n` bytes to retain
-`8n` bits of classical collision strength; 32-byte `d` meets this
-**length** condition for `n=16`. That does not by itself establish the
-security or FIPS approval status of Bitcoin's tagged, composite
-TapSighash construction. [FIPS 205 Section 10.2][fips205-prehash]
-also warns that collisions in an application digest can forge messages.
+The bound assumes the FIPS signature claim, binding of the transaction
+digest and commitments, and correct implementation. FIPS 205 Section 11
+gives its category-1 unforgeability claim for up to `2^64` signatures
+per key. Section 10.2 requires an application digest of at least `2n`
+bytes to retain `8n` bits of classical collision strength. The 32-byte
+digest meets the length requirement for `n=16`. Security and approval of
+the specific TapSighash construction are separate questions. A collision
+in the application digest is enough to reuse a signature on a different
+covered message. [FIPS 205 Section 11][fips205-params] ·
+[FIPS 205 Section 10.2][fips205-prehash]
 
 ## Scope of the claim
 

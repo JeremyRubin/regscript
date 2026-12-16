@@ -1,20 +1,20 @@
 # Transaction introspection reference
 
-The vault has to recognize its promised payout. The counter has to recognize
-its previous value. In both examples the spender supplies transaction data,
-so the program must check that the data describes the actual spend. This
-reference gives the byte layouts, hash inputs and size calculations behind
-the examples. [Read the comparison](introspection.md)
+The vault checks where the spend pays. The counter checks the previous
+value and requires the next one. In both examples the spender supplies
+transaction fields, and the program checks them against the actual spend.
+Here are the byte layouts, hash inputs, and size calculations behind those
+checks. [Read the comparison](introspection.md)
 
 ## Reconstructing the transaction digest
 
-`SIGHASH r14 DEFAULT` returns the digest of the spending transaction,
-including all outputs, the spent outputs and the executing leaf. The
-program reads the fields it needs from the witness, constructs the
-outputs its policy allows, and hashes the resulting BIP 341 message
-with the Register Script extension. `VERIFY_EQUAL` checks that this
-digest matches the host's digest. This authenticates the fields the
-program was given and enforces the outputs it constructed.
+`SIGHASH r14 DEFAULT` puts the actual transaction digest in `r14`. It
+commits to the outputs, the spent outputs, and the executing leaf. The
+program computes its own expected digest from the fields in the witness
+and the outputs it allows. It hashes them as a BIP 341 message with the
+RegScript extension. `VERIFY_EQUAL` checks the actual and expected
+digests. When they match, the witness fields and the required outputs
+describe the actual transaction.
 [BIP 341 signature message](https://bitcoin.org/bip/341/#common-signature-message) ·
 [Register Script `SIGHASH`](../../register-script.md#transaction-signatures)
 
@@ -35,13 +35,15 @@ prevents two inputs from counting the same successor output.
 
 ## Checking the counter state
 
-The P2MR counter reconstructs the spent root from its executing leaf and
-a sibling that commits to the old counter and always fails if executed.
-It constructs a new root with the same executing leaf and the incremented
-state sibling. The caboose counter instead hashes the stripped parent
-transaction and uses output index zero to authenticate the old state
-against the spend's actual outpoint. It copies the contract script into
-the new output and increments the byte in the adjacent `OP_RETURN`.
+The P2MR counter keeps its old value in a sibling leaf that always fails
+if executed. Combine that sibling with the executing leaf to check the
+spent root. Combine the same executing leaf with a sibling for the next
+counter value to compute the new root.
+
+The caboose counter stores its value in a separate output. It hashes the
+parent transaction without its witness and uses output index zero to
+check the current outpoint. It copies the contract script to the new
+output and increments the counter in the adjacent `OP_RETURN` output.
 [The state caboose pattern](https://delvingbitcoin.org/t/the-path-to-general-computation-on-bitcoin-with-op-cat/1106)
 
 In either example, change the final byte of the witness stream from `29`
@@ -346,16 +348,16 @@ spends four of those bytes on a three-byte longer program and the empty
 stream's length prefix. That saves 28 bytes overall relative to the
 Tapscript withdrawal.
 
-These totals include item counts and length prefixes in the
-published transactions. The trigger uses one Schnorr check in both
-implementations. The 533-byte RegScript trigger also carries 149 bytes
-of the withdrawal program as a literal so it can construct the next
-leaf at spend time. `OP_VAULT` builds the leaf, verifies the updated
-Taproot key and accounts for the vault value inside the opcode. The
-BIP 345 trigger and recovery preserve the vault input value, so their
-fee inputs or anchors can add weight beyond the contract-input totals.
-The proposal also supports partial withdrawals, revaulting and batching.
-The RegScript fixture moves the full amount less a fixed fee.
+The totals include the published witnesses’ item counts and length
+prefixes. Both triggers check one Schnorr signature. The 533-byte
+RegScript trigger embeds 149 bytes of the withdrawal program to build
+the next leaf at spend time. `OP_VAULT` handles this inside the opcode,
+along with checking the updated Taproot key and accounting for value.
+
+The BIP 345 trigger and recovery preserve the vault input value. Any fee
+inputs or anchors add weight beyond these figures. BIP 345 also supports
+partial withdrawals, revaulting, and batching. In the RegScript example,
+the program moves the full amount minus a fixed fee.
 [BIP 345](https://bitcoin.org/bip/345/) ·
 [Published OP_VAULT test transactions](https://gist.github.com/jamesob/ad7e9b7096388eb0c8bfd34715bb87e9)
 
@@ -433,6 +435,6 @@ Its tapscript encodes 265 instructions, including 53 `OP_CAT` instructions and o
 conditionals. The Schnorr check binds the reconstructed transaction
 digest. The state uses a 43-byte P2WSH output with 330 sats and room for
 a four-byte counter and four-byte randomizer in its committed script.
-The 197 vB RegScript increment uses a one-byte public counter in a
-zero-value output and binds the digest directly with `SIGHASH DEFAULT`.
+The 198 vB RegScript example puts a one-byte counter in a zero-value
+output and checks the digest directly with `SIGHASH DEFAULT`.
 [Raw transaction and state format](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md#step-6-assemble-the-state-update-transaction-using-test_consistency)
