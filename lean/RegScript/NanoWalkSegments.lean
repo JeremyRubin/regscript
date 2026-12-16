@@ -15,18 +15,20 @@ def append (row : Layout Width m) (buffer : Layout Buffer m) (capacity offset n 
     (Plan.action (row.load window wire (List.finRange _))).seq next
   else WalkValue.fail
 
-private def trim (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
-    (count remove : Nat) : Body m :=
-  let move := fun i tail =>
+def trimSlot (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (count remove i : Nat) (tail : Body m) : Body m :=
     if hi : i<cs then
       let dst := st.inside (b.slots ⟨i,hi⟩)
       if src : i+remove<count ∧ i+remove<cs then
         (WalkBank.copy (st.inside (b.slots ⟨i+remove,src.2⟩)) dst).seq tail
       else (dst.link (Product.constant (fun _ => false))).seq tail
     else tail
-  (List.range count).foldr move (WalkBank.setWord (st.inside b.count) (count-remove))
 
-private def takeRows (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+def trim (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
+    (count remove : Nat) : Body m :=
+  (List.range count).foldr (trimSlot st b count remove) (WalkBank.setWord (st.inside b.count) (count-remove))
+
+def takeRows (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (buffer : Layout Buffer m) (cap : Nat) (next : Nat → Plan m) : Nat → Nat → Plan m
   | 0, offset => next offset
   | age+1, offset =>
