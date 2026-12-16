@@ -9,7 +9,7 @@ def is_graph_walk(body, tail):
         return [" ".join([op, *args]) for op, args, _, _ in code]
 
     if lines(body) != [
-        "FROMALT r5", "SLICE r6 bytes r5 0 2 2", "JOIN r6 r0 r4 r6", "SLICE r8 bytes r5 2 1 1",
+        "POP r5 b1", "SLICE r6 bytes r5 0 2 2", "JOIN r6 r0 r4 r6", "SLICE r8 bytes r5 2 1 1",
         "DIGITS r9 r5 24 2 4", "SUM_ABS r10 r9 3 1", "READ r11 16",
         "CHAIN r11 r11 r10 12 1:16 b11 r6 r8", "HASH r7 16 b12 r6 r8 r11 r7", "REPEAT 3",
     ]:

@@ -112,7 +112,7 @@ Repeated visits to prefix segments are grouped once per chain.
 | [Two-branch P2MR signatures](p2mr-hybrid-signatures.md) | A wallet policy with one fresh Winternitz key and a reusable standard SLH-DSA recovery key |
 | [Succinct stateless signatures](yukon-register-signatures.md) | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
 | [Grouped Winternitz code trees](fast-wct-signatures.md) | Three- and five-layer profiles that trade signature bytes for cold signing work |
-| [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 597-byte RegScript program with a 559-byte tagged 4HALF presentation |
+| [Layered-ring signatures (RING)](layered-ring-signatures.md) | A 44-layer ring and two Winternitz trees verified by a 598-byte RegScript program with a 561-byte tagged 4HALF presentation |
 | [Scoped authorization delegation](scoped-authorization-delegation.md) | An independent leaf through which an earlier input can authorize later inputs that select a matching subtree |
 
 Register Script and delegation use BIP 360’s depth-zero execution rule. A single-leaf
@@ -144,16 +144,16 @@ all outputs using the same key.
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Standard SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 8,220 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 228 | 660 | 927 | 927 | 256 leaf indices per key§ | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 238 | 660 | 937 | 937 | 256 leaf indices per key§ | — |
 | [SHRINCS, stateless fallback](shrincs-signatures.md) | 235 | 5,777 | 6,051 | 6,051 | 2⁴⁰ in draft analysis§ | — |
 | Compact Winternitz code trees, radix 128 | 223 | 2,424 | **2,686** | **2,686** | Proof open | 2⁴⁰ |
 | Compact Winternitz code trees, radix 64 | 223 | 2,520 | 2,782 | 2,782 | Proof open | 2⁴⁰ |
-| [Layered ring (RING)](layered-ring-signatures.md) | 597 | 2,526 | 3,164 | 3,126 | Proof open | Unestablished‡ |
+| [Layered ring (RING)](layered-ring-signatures.md) | 598 | 2,526 | 3,165 | 3,128 | Proof open | Unestablished‡ |
 | Grouped Winternitz code trees | 249 | 3,468 | 3,756 | 3,739 | Proof open | 2⁴³ |
 | Five-layer radix-32 code trees for cold signing | 249 | 3,962 | 4,250 | 4,230 | Proof open | 2⁴³ |
 | Winternitz code trees (WCT5) | 232 | 3,068 | 3,355 | 3,353 | Proof open | 2⁴⁰ |
 | Yukon-inspired FORS and fixed-sum hypertree | 174 | 4,320 | 4,549 | 4,549 | Proof open | 2³⁵ |
-| Yukon-inspired guarded graph and fixed-sum hypertree | 339 | 3,120 | 3,516 | 3,486 | Proof open | 2³⁸ |
+| Yukon-inspired guarded graph and fixed-sum hypertree | 338 | 3,120 | 3,515 | 3,487 | Proof open | 2³⁸ |
 | Certified directory | 243 | 7,440 | 7,850 | 7,850 | Up to 2^64 − 65,536 | — |
 | One-time Winternitz draft, 26 radix-32 chains | 97 | 432 | 584 | 584 | **1** | — |
 | One-time Winternitz study, 22 radix-64 chains | 97 | 368 | 520 | 520 | **1** | — |

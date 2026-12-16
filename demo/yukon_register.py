@@ -8,6 +8,7 @@ import json
 from compare_fips205 import funding_annex
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
+from register_deque import BankOp, bank_op
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat
 from register_policy import PolicyOp
 from register_vm import (
@@ -124,7 +125,7 @@ def sign(key, seed, message):
     return salt + opening + sign_hypertree(key, seed, position, child)
 
 
-def bottom_program():
+def bottom_program(*, declared=False):
     seed, digest, position, packet, address, child = 0, 3, 4, 5, 6, 7
     index, digits, digit, sibling, even, parent, other = range(8, 15)
     width = hash_widths(1, N)
@@ -133,7 +134,7 @@ def bottom_program():
         emit(Op.SLICE, index, INDEX_BY_ITERATION | digest, 176, 4, 1),
         emit(Op.SLICE, digits, BYTE_UNITS | INDEX_BY_ITERATION | digest, 0, 1, 1),
         emit(Op.JOIN, packet, 4, ITERATION, parent, index, digits),
-        policy_op(PolicyOp.TOALT, 0, packet),
+        bank_op(BankOp.PUSH, 1, packet) if declared else policy_op(PolicyOp.TOALT, 0, packet),
         emit(Op.SLICE, parent, parent, 4, 4, 1),
         emit(Op.JOIN_BITS, parent, parent, index, 4, 1))
 
@@ -153,7 +154,7 @@ def bottom_program():
         policy_op(PolicyOp.MOVE, index, parent))
 
     rows = static_repeat(ROWS,
-        policy_op(PolicyOp.FROMALT, packet),
+        bank_op(BankOp.POP, 1, packet) if declared else policy_op(PolicyOp.FROMALT, packet),
         emit(Op.SLICE, address, BYTE_UNITS | packet, 0, 2, 2),
         emit(Op.JOIN, address, 3, seed, position, address),
         emit(Op.SLICE, index, BYTE_UNITS | packet, 2, 1, 1),
@@ -170,12 +171,12 @@ def bottom_program():
         emit(Op.PATH, child, address, index, TOP_HEIGHT, width, child)))
 
 
-def program(commitment):
+def program(commitment, *, declared=False):
     return b"".join((
         emit(Op.READ, 0, N), emit(Op.READ, 1, N), emit(Op.SIGHASH, 2, 0),
         emit(Op.HASH, 3, 32, 4, byte(0), 0, 1, 2),
         emit(Op.SLICE, 4, BYTE_UNITS | 3, 17, 5, 8),
-        bottom_program(), hypertree_program(commitment)))
+        bottom_program(declared=declared), hypertree_program(commitment)))
 
 
 def _transaction(code, annex):

@@ -73,7 +73,7 @@ def is_ring_walk(body, tail):
                                 "CHAIN r12 r12 r14 4 1:16 b3 r0 i r9", "HASH r11 16 b4 r0 i r8 r11 r12"]
             and not left[2][2] and lines(left[2][3]) == ["SUB r9 r9 r1"]
             and lines(tail[:4]) == ["VERIFY_EQUAL r5 r4", "JOIN r0 b5 r0",
-                                    "PATH r11 r0 r4 node:14 2:16 r11", "FROMALT r1"])
+                                    "PATH r11 r0 r4 node:14 2:16 r11", "POP r1 b1"])
 
 
 def ring_edge(b, base, layer, index, right, start, offset, node, opening):

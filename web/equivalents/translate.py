@@ -187,19 +187,19 @@ class Verifier:
         return True
 
     def base_five_pairs(self, count, code):
-        if [op for op, *_ in code] != ["SLICE", "ADD", "PEEK"]:
+        if [op for op, *_ in code] != ["SLICE", "ADD", "BREAD", "PUSH"]:
             return False
-        (_, take, _, _), (_, add, _, _), (_, peek, _, _) = code
+        (_, take, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
         reg, mode, src, start, bits, width = take
         if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
-                or add != [reg, reg, "i"] or peek != ["push(b0)", reg]
+                or add != [reg, reg, "i"] or read != [reg, "b0", reg] or push != ["b0", reg]
                 or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
             return False
-        # Each PEEK skips earlier results, then counts down from (4, 4).
+        # The bank age skips earlier results, then counts down from (4, 4).
         fields = digits(self.b, self.get(src), int(start), 5, count)
-        self.stack.append(PackedCells(complementary_pairs(self.b, fields, count), count))
-        last = slice_bits(self.b, fields, (count - 1) * 8, 8, 1)
-        self.reg[reg] = word_op(self.b, "add", last, uint(count - 1, 8))
+        pairs = complementary_pairs(self.b, fields, count)
+        self.stack.append(PackedCells(pairs, count))
+        self.reg[reg] = slice_bits(self.b, pairs, (count - 1) * 16, 16, 2)
         self.pc += count * len(code)
         return True
 
@@ -450,24 +450,12 @@ class Verifier:
                 v = self.flag(g(a[0]))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
-            elif op == "PEEK":
-                age = g(a[0])
-                b.require(word_op(b, "le", age, uint(len(self.stack) - 1, 8)))
-                v = self.stack[-1]
-                for i, candidate in enumerate(reversed(self.stack[:-1]), 1):
-                    v = choose(b, equal(b, age, uint(i, 8)), candidate, v)
-            elif op == "TAKE":
-                # The BXMSS verifier moves one of two nodes to the top.
-                assert len(self.stack) == 2 and dst == "push(b0)"
-                first, last = self.stack
-                swap = self.flag(g(a[0]))
-                self.stack[:] = [choose(b, swap, last, first), choose(b, swap, first, last)]
+            elif op == "PUSH":
+                {"b0": self.stack, "b1": self.alt}[dst].append(g(a[0]))
                 continue
-            elif op in ("TOALT", "PUSH"):
-                (self.alt if op == "TOALT" else self.stack).append(g(dst if op == "TOALT" else a[0]))
-                continue
-            elif op in ("FROMALT", "POPFRONT"):
-                v = self.alt.pop() if op == "FROMALT" else self.stack.pop(0)
+            elif op in ("POP", "POPFRONT"):
+                bank = {"b0": self.stack, "b1": self.alt}[a[0]]
+                v = bank.pop(-1 if op == "POP" else 0)
             else:
                 raise ValueError(f"Untranslated instruction {op}")
             if dst == "push(b0)":

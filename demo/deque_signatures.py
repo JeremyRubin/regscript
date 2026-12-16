@@ -12,6 +12,7 @@ import compact_slh_signatures as slh
 import compact_wots
 import golf_wots
 import layered_ring
+import layered_ring_program
 import shrincs_spend
 import wct_compact
 import wct_fast
@@ -100,9 +101,16 @@ def record_spend(program, sibling, annex_size, self_transfer, sign_stream):
 def tree_spend(name, builder):
     filename, banks = TREES[name]
     old = load_vector(filename + ".json")
-    program = deque_program(banks, bytes.fromhex(old["program_hex"]))
     def field(key):
         return bytes.fromhex(old[key])
+    if name == "ring":
+        main = layered_ring_program.program(field("ring_seed_hex"), field("upper_seed_hex"),
+                                            field("upper_root_hex"), declared=True)
+    elif name == "yukon-graph":
+        main = yukon_register.program(field("commitment_hex"), declared=True)
+    else:
+        main = field("program_hex")
+    program = deque_program(banks, main)
     if name in ("wct", "wct-radix64"):
         profile = wct_compact.RADIX128 if name == "wct" else wct_compact.TREE
         key, seed = wct_compact.keys(field("test_master_hex"), profile)
@@ -184,9 +192,9 @@ def shrincs(reference_path):
     reference = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference)
     # A separate fixture key keeps the stateful leaf index unique to this spend.
-    seed = sha256(b"SHRINCS deque / secret").digest() + sha256(b"SHRINCS deque / seed").digest()[:16]
+    seed = sha256(b"SHRINCS named banks / secret").digest() + sha256(b"SHRINCS named banks / seed").digest()[:16]
     secret, public = reference.shrincs_keygen(seed, bytes([1, 8]))
-    policies = [deque_program([(16, 32)], shrincs_spend.stateful_program(public)),
+    policies = [deque_program([(16, 32)], shrincs_spend.stateful_program(public, declared=True)),
                 deque_program([(16, 35)], shrincs_spend.stateless_program(public))]
     for i, name in enumerate(("shrincs-stateful", "shrincs-stateless")):
         sibling = tapleaf(policies[1 - i])
