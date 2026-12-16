@@ -50,16 +50,16 @@ structure Layouts (n m bs cs storeSize workSize : Nat) where
 
 abbrev Ports (n m bs cs : Nat) := Layouts n m bs cs (StoreFrame.size bs cs) width
 
-private def load (p : Ports n m bs cs) (slot : Fin 16) (pc : Nat) :=
+def load (p : Ports n m bs cs) (slot : Fin 16) (pc : Nat) :=
   p.source.load (p.store.inside (StoreFrame.instructionLayout bs cs slot))
     (fun i => .pin (p.wire pc i)) (List.finRange 8)
 
-private def prepare (p : Ports n m bs cs) (op : Op) (h : UInt8) (pc : Nat) :=
+def prepare (p : Ports n m bs cs) (op : Op) (h : UInt8) (pc : Nat) :=
   (load p 1 (pc+2)).seq ((if binary op then load p 2 (pc+3) else .skip).seq
     ((p.store.inside (StoreFrame.instructionLayout bs cs 3)).link
       (Product.constant (fun i => (h.toNat%16).testBit i.val))))
 
-private def selected (op : Op) (temp : Layout width m) : Layout (OrdinaryFrame.width op) m :=
+def selected (op : Op) (temp : Layout width m) : Layout (OrdinaryFrame.width op) m :=
   temp.inside (.slice 0 (by simpa using fits op))
 
 /-- The policy byte selects the row operation and the header nibble
