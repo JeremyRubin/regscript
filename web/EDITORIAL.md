@@ -10,17 +10,18 @@ terms an implementer needs to reproduce the behavior.
   by topic and show the draft's Layer beside its title. Name the actor
   and the task. A wallet may prepare a spend whose validation requires
   a consensus change. Take the layer from the draft itself.
-- A BIP abstract names the proposed change, what it makes possible,
-  and the main constraint. Use a concrete example when it shows why the
-  change matters. The motivation explains the problem and the design
-  choices. Put register counts and byte layouts in the specification.
+- A BIP abstract names the proposed change and the reason to use it.
+  Show the payoff and what it costs. The motivation explains the problem
+  and why the draft chose this design. Put wire layouts and algorithms
+  in the specification.
 - A specification defines what an implementation must do. Keep operand
   limits, failure conditions and activation scope beside the rule.
 - A guide takes the reader through one task. Follow the same input from
   start to finish. Change one thing and explain the observable result.
-- An article opens with the question it answers. Put the revision beside
-  a proof claim and state what the theorem covers. For measurements, name
-  the fixture and what the number includes.
+- An article or study leads with what it found or what it argues. Explain
+  the setup once the reader knows why the result matters. Put the revision
+  beside a proof claim and state what the theorem covers. For measurements,
+  name the fixture and what the number includes.
 
 ## Write the first example before the overview
 
@@ -47,7 +48,11 @@ article, link to the revision discussed or identify the link as current.
 
 ## Review the page
 
-Read the opening aloud. Can a reader say what they will learn or decide?
+Read the opening aloud. Can a reader name the decision, the result, or
+the task? If the opening could introduce another proposal just as well,
+give it a specific observation or example. State open questions plainly,
+including any proof or measurement still needed to know the answer.
+
 When adding a BIP, check both the repository README and the site’s draft
 index against its Layer field. Give a wallet author and a node implementer
 a clear starting point when a topic contains both kinds of draft.

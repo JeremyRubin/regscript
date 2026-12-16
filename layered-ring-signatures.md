@@ -12,13 +12,13 @@
 
 ## Abstract
 
-A wallet can use one public key to commit to `2^33` lower-level signing
-keys. A challenge derived from the transaction digest selects a key and
-a route through its ring of hash chains. Two Winternitz signatures link
-that ring’s root to the public key. The 598-byte P2MR program checks a
-2,526-byte signature.
-At depth one, the 3,165-byte witness pays for every valid route without
-an annex. [Register Script](register-script.md)
+A **2,526-byte** signature opens a route through a ring of hash chains
+and proves that the ring belongs to a single public key. Two tall
+Winternitz trees keep that proof short. Rebuilding them from the secret
+costs over 94 million chain rounds per signature. At depth one, the
+**3,165-byte** witness funds every valid route without an annex. A
+safe signing limit for the proposed profile remains open.
+[Register Script](register-script.md)
 
 ## Copyright
 
@@ -26,11 +26,11 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-Bram Cohen’s layered ring provides a few-time signing key whose openings disclose
-parts of a wide graph. A wallet can authenticate many such keys under
-one public root and select a bottom key from the transaction digest.
-Two tall upper trees reduce the number of Winternitz states carried by
-each spend at the cost of building larger trees when signing.
+One layered ring is a few-time key. Its signatures reveal parts of the
+same graph, so repeated openings can expose enough states to compute
+another one. The two upper trees commit to `2^33` rings and let the
+transaction challenge select one. Only two Winternitz signatures are
+needed to connect the selected ring to the public root.
 [Layered-ring construction](https://github.com/bramcohen/layered-ring-hash-signatures/blob/a7f50dd6cb7350d2795037260483747396971be1/paper/ring-fts.tex) ·
 [Measured tradeoffs](studies/layered-ring.md)
 

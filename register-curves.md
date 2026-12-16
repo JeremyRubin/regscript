@@ -12,11 +12,12 @@
 
 ## Abstract
 
-A program can choose a curve with `LOADCURVE`, then check a Schnorr
-signature with `BIP340SCHNORR`. The check uses the public key’s
-x-coordinate and a 32-byte message. The program can select secp256k1
-or NIST P-521 by number, or include the curve parameters directly. The
-fixed-key P-521 example uses an 85-byte program and a 132-byte signature.
+One Schnorr instruction can check signatures on secp256k1, NIST P-521,
+or a curve whose parameters appear in the committed program. The check
+takes the public key’s x-coordinate and a 32-byte message. The fixed-key
+P-521 example uses an 85-byte program and a 132-byte signature. It costs
+3,050 ticks with the named curve. The same check with explicit P-521
+parameters costs 80,271 ticks under the generic arithmetic tariff.
 
 ## Copyright
 
@@ -24,12 +25,13 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A program can get the transaction digest from `SIGHASH` or compute a
-message itself. A node can check the signature in one instruction. It
-recovers the full public point from its x-coordinate once and can compute
-both scalar products together. Registered curves have work charges that
-account for specialized implementations. Programs can also give the
-parameters for a curve outside the registry.
+Putting the point operations in one instruction lets a node recover the
+public point once and compute both scalar products together. `LOADCURVE`
+selects the domain for `BIP340SCHNORR`. Named curves can use specialized
+backends and work charges. For explicit parameters, nodes must agree on
+the arithmetic even when those parameters fail to define a secure
+curve. A program can verify a transaction digest from `SIGHASH` or pass
+in a 32-byte message it computed itself.
 [`SIGHASH` specification](register-script.md#op-sighash) ·
 [Signed implementation comparisons](studies/custom-curve/README.md)
 

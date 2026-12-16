@@ -12,14 +12,14 @@
 
 ## Abstract
 
-A wallet can shorten a Pure SLH-DSA-SHA2-128s signature from 7,856 to
-**7,440 bytes** without tracking which signatures it has already made.
-Before funding the output, it commits to a directory of the key’s 512
-upper subtrees. Each spend uses one 288-byte Merkle proof from that
-directory in place of the 704-byte XMSS signature. The signer still
-makes one ordinary FIPS signature per spend. With the archived public
-certificate, anyone can expand an accepted compact signature to a
-standard one on the same transaction digest.
+Committing to a directory of 512 subtrees before funding lets a wallet
+remove 416 bytes from every Pure SLH-DSA-SHA2-128s signature. The signer
+still makes one standard signature per spend and can reuse the key
+without tracking signing positions. The wallet replaces the 704-byte
+XMSS signature at the top of the tree with a 288-byte Merkle proof,
+leaving a **7,440-byte** signature. A reusable 360 KiB public archive
+holds the certificates needed to recover the standard signature on
+the same transaction digest.
 
 ## Copyright
 
@@ -27,11 +27,11 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-Each of the 512 WOTS+ keys in the top layer signs one fixed child root.
-For a given key, every standard signature uses the same WOTS+ signature
-and nine sibling hashes there. The wallet can commit to the child roots
-once, before funding. When it spends, the node checks only the directory
-proof for the child root the signature uses.
+In a standard signature, the top layer proves that one child root
+belongs to the key. For a given child root, those 704 bytes repeat
+unchanged across transactions. The directory lets the wallet check the
+certificates once when it prepares the address. A node needs only the
+shorter proof for the child root used in that spend.
 [FIPS 205, sections 6–7](https://doi.org/10.6028/NIST.FIPS.205)
 
 ## Specification

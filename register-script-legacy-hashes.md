@@ -12,19 +12,18 @@
 
 ## Abstract
 
-This optional extension lets a RegScript program verify an existing
-RIPEMD-160, SHA-1 or Bitcoin HASH160 commitment. It proposes a separate
-P2MR leaf version.
-The version number and activation are open. [Base RegScript draft](register-script.md)
+A RegScript output could require the same key bytes committed to by a
+P2WPKH output. This draft reserves a separate P2MR leaf for checking
+existing HASH160, RIPEMD-160 and SHA-1 commitments. The leaf version
+number and activation are open. [Base RegScript draft](register-script.md)
 
 ## Motivation
 
-A wallet may want a new RegScript output to require the public key
-already committed to by a P2WPKH output. It can copy the HASH160
-commitment and require the spender to reveal a key whose exact bytes
-hash to it. The original output still has its own spending rules.
-RIPEMD-160 and SHA-1 serve the same purpose when another party or system
-already chose one of those hashes.
+The creator of the new output can copy the 20-byte HASH160 commitment
+without knowing the key. On spend, the RegScript program can check both
+the exact key encoding against that commitment and a signature from
+the revealed key. The same interoperability problem arises when another
+system has already chosen RIPEMD-160 or SHA-1 for its commitment.
 [BIP 16](https://bips.dev/16/) · [BIP 141](https://bips.dev/141/#p2wpkh)
 
 ## Specification

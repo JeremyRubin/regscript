@@ -12,29 +12,24 @@
 
 ## Abstract
 
-How much signing work can a wallet save by carrying a larger signature?
-This draft places 64 forests in each group. Each forest consists of
-small hash trees. Three Winternitz signatures link the group to the
-public key, and a six-level Merkle path identifies a forest within the
-group. To make a key, the wallet builds only the top tree.
-
-In the three-layer example, key generation takes **326,153 SHA-256
-compressions** for a 16-byte public key. Signing from the secret without
-cached trees takes about 71 million compressions. The signature,
-including the public seed, is **3,468 bytes**. The signed one-input,
-one-output transaction is **3,852 bytes**. The five-layer version uses
-a 3,962-byte signature and takes 235,017 compressions to make the key
-and 3,038,524 to sign the example. Both profiles have open security
-bounds. [Register Script](register-script.md) ·
+Adding 494 bytes to a Winternitz code tree signature cuts the work of
+signing from scratch from about **71 million to 3.04 million SHA-256
+compressions** on the signed examples. The three-layer profile uses a
+3,468-byte signature. The five-layer profile uses 3,962 bytes. Shorter
+trees also cut key generation from 326,153 to 235,017 compressions for
+a 16-byte public key. Both profiles still need concrete forgery bounds.
+[Register Script](register-script.md) ·
 [Signed transaction](demo/vectors/deque/wct-fast.json)
 
 ## Motivation
 
-The succinct Winternitz code tree (WCT) profile uses two height-21 trees
-to connect a forest to the public key. Making its top tree takes over
-2.9 billion chain steps. This profile uses three trees of heights 15, 15,
-and 9. To make the public key, the wallet builds the 512 leaves of the
-height-nine tree.
+The succinct Winternitz code tree (WCT) profile saves signature bytes
+by using two height-21 trees. Making its top tree alone takes over
+2.9 billion chain steps. The three-layer profile below builds just 512
+leaves to make a key. It groups 64 forests under each root and adds a
+six-level Merkle proof to identify the selected forest. The five-layer
+profile makes the upper trees smaller again, at the cost of more
+Winternitz signatures in each spend.
 
 The Yukon SHRINCS+ benchmark starts both key generation and signing from
 the 32-byte secret. Signing starts with the message and secret, so the

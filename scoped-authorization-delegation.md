@@ -12,12 +12,12 @@
 
 ## Abstract
 
-One input can authorize several others in the same transaction. A wallet
-adds a delegation leaf to the later output’s Pay-to-Merkle-Root (P2MR)
-tree. That leaf requires an earlier input to spend through a specified
-subtree. The target can be a sibling, an ancestor, or the entire tree.
-The node checks each requirement against the paths revealed by the
-earlier inputs, including paths under different output roots.
+One signature can authorize several inputs in the same transaction.
+This soft fork adds a Pay-to-Merkle-Root (P2MR) leaf that lets an input
+spend when an earlier input proves a valid spend through a specified
+subtree. The two outputs can have different roots. At depth one, a
+delegating input needs just 36 or 37 witness bytes. The source input
+carries its own witness and satisfies its own spending rule.
 
 ## Copyright
 
@@ -25,13 +25,13 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A transaction spending several outputs under a common signing policy
-ordinarily carries a signature for each input. This is expensive for
-large post-quantum signatures. A one-time key must also avoid signing
-two distinct input digests. An output whose creator wants one signature
-to authorize a group can offer delegation as an alternative spending
-path. The source can belong to an existing policy whose script and tree
-were constructed before the delegated output.
+Several outputs can share a signing policy and still require distinct
+input digests. That can mean repeating a large post-quantum signature
+for each input, or using a separate one-time key for each signature.
+The creator of a new output can instead let it follow a spend from an
+existing tree. The delegation leaf fixes which subtree can authorize
+the spend. Merely showing that subtree as a sibling in a control block
+does not prove that the source spent through it.
 
 ## Specification
 

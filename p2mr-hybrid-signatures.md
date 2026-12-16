@@ -12,11 +12,12 @@
 
 ## Abstract
 
-A wallet can fund one P2MR output with two ways to spend it. The small
-spend uses a fresh one-time Winternitz key. The recovery path uses a
-reusable Pure SLH-DSA-SHA2-128s key. The spender reveals the program and
-witness for the chosen path and the other program’s 32-byte leaf hash.
-Both programs use the same Register Script leaf version.
+A wallet can make its first spend with a **584-byte** witness and keep
+a way to replace it after the one-time key is used. The output commits
+to two RegScript leaves. One checks a fresh Winternitz key. The other
+checks a reusable Pure SLH-DSA-SHA2-128s key and takes an **8,220-byte**
+witness. Each witness includes the chosen program and the other
+program’s leaf hash.
 [Register Script](register-script.md) · [One-time verifier](one-time-wots.md) ·
 [SLH-DSA verifier](slh-dsa-sha2-128s-script.md)
 
@@ -26,11 +27,11 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-One-time signatures can reduce the size of an ordinary spend. A wallet
-may also need to replace a signed transaction, recover from a backup, or
-spend a second payment sent to the same address. A stateless signing path
-lets the wallet do so without producing a second signature under a
-one-time key.
+Signing uses up a Winternitz key before anything appears on chain. A
+wallet that has to raise the fee or restore a backup with incomplete
+signing records needs another way to authorize the still-unspent
+output. The reusable key also covers a second payment to the same
+address, even after the one-time key has been retired.
 
 ## Specification
 

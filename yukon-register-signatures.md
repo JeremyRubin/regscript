@@ -12,16 +12,12 @@
 
 ## Abstract
 
-A wallet can sign repeatedly with one Winternitz code tree key without
-keeping a record of used signing positions. Five small signatures encode
-the message in hash-chain positions. Two more layers of trees connect
-those signatures to the public key. The 223-byte RegScript program
-checks a 2,424-byte signature.
-
-At depth one, the witness is **2,686 bytes** without an annex. The full
-one-input transaction paying a 34-byte P2MR output script is **2,782
-bytes**. The related grouped profile measures how to reduce the work of
-making a key. Concrete forgery bounds for these designs remain open.
+A 223-byte RegScript verifier checks a **2,424-byte** stateless
+Winternitz code tree signature. The full P2MR witness at depth one is
+**2,686 bytes** without an annex. The signature is 420 bytes shorter
+than the accepted Yukon entry used for comparison. It uses a larger
+public key and two tall trees that are expensive to build from scratch.
+Concrete forgery bounds remain open.
 [Register Script](register-script.md) · [Signed vectors](#test-vectors) ·
 [Grouped Winternitz code trees](fast-wct-signatures.md)
 
@@ -31,12 +27,12 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-The accepted Yukon entry used for the comparison below has a
-2,844-byte reusable signature and a 16-byte public key. Yukon's score
-prioritizes signature length, with ties settled by the combined sizes of
-the key generator, signer and verifier. A Bitcoin input must also pay for
-its verifier program, witness framing and execution. The templates
-compare those objectives under the same validation tariff.
+Yukon ranks entries by raw signature length, then by the combined size
+of the key generator, signer and verifier. A Bitcoin spend pays for the
+program and witness framing too, and the witness must fund verification.
+For example, the radix-128 profile saves 96 witness bytes over radix 64
+but spends 858 more execution ticks on the signed vectors below. The
+Yukon entry uses a 16-byte key. Compact WCT uses 32 bytes.
 [Competition](https://www.yukon.org/shrincspl-us) ·
 [Accepted entry](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09) ·
 [Scoring and security experiment](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md)
@@ -58,10 +54,9 @@ The standard verifier also funds its 13,239-tick upper bound.
 The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.
 Witness sizes include the 33-byte control block and all CompactSize
-framing. Transaction base bytes are additional. The radix-128 raw
-signature is 420 bytes shorter than the Yukon entry's. Compact WCT
-carries 32 bytes of public-key material and has no corresponding
-security certificate. [Standard signature template](slh-dsa-sha2-128s-script.md) ·
+framing. Including base bytes, the radix-128 example takes 2,782 bytes
+for one input and one 34-byte P2MR output script. The experimental
+profiles still need security analysis. [Standard signature template](slh-dsa-sha2-128s-script.md) ·
 [Security considerations](#security-considerations)
 
 ## Specification

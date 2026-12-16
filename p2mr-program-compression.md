@@ -12,23 +12,16 @@
 
 ## Abstract
 
-This proposal lets a spender send a Pay-to-Merkle-Root (P2MR) program
-either as raw bytes or as a compressed stream prefixed by `0x04`. The
-output commits to the decoded program. A relay or miner can change the
-encoding and preserve the signature digest.
+A Pay-to-Merkle-Root (P2MR) output can commit to one program and let
+spenders send it raw or compressed. A relay or miner can change the
+encoding without changing the signature digest. In the Recursive Stwo
+example, 4HALF cuts the program item from 107,333 bytes to 5,867 bytes,
+including the compression tag. The node bounds the decoded size before
+authenticating the program.
 
-**4HALF Compression** is this proposal’s name for Julian Moik’s **4H**
-format, published as *stage 4h*. The name reads “For Hal Finney” or
-“four halves.” Four halvings leave `1/16` of the original size. Actual
-compression depends on the program.
-
-Applying the rule when P2MR checks the commitment makes compression
-available to every leaf version. A separate leaf version could support
-compression after BIP 360 activates.
-
-The common rule requires coordination before BIP 360 activation. A wallet
-using the separate hash leaf must wait for its execution rules to activate
-before funding it.
+Making this rule available to every P2MR leaf version requires
+activating it with BIP 360. This draft also describes a separate leaf
+version that could add compression in a later soft fork.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Copyright
@@ -37,11 +30,13 @@ This document is licensed under the BSD-3-Clause license.
 
 ## Motivation
 
-Large verifiers often repeat sequences of instructions, which makes
-them good candidates for compression. A wallet can commit to the
-program once. Nodes can then relay a standard encoding, and a miner can
-choose an encoding when building a block. Small or incompressible
-programs can still travel as raw bytes.
+Large verifiers often repeat instruction sequences. Committing to the
+decoded program lets a wallet take advantage of that repetition without
+locking in the wire encoding when it funds the output. The validator
+tries the raw commitment first, so small programs can stay raw. For a
+compressed witness it checks both the decoded size and the leaf's work
+budget. A smaller witness can leave less room for execution.
+[Resource limits](#resource-limits) · [Compression measurements](#compression-measurements)
 
 ## Specification
 
@@ -312,6 +307,10 @@ reconstruction use the mined witness and the consensus encoding rules.
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
 
 ## Rationale
+
+**4HALF** names Julian Moik’s **4H** format, published as *stage 4h*.
+The name reads “For Hal Finney” or “four halves.” Four halvings leave
+`1/16` of the original size. Actual compression depends on the program.
 
 ### Decompression and execution costs
 

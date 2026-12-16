@@ -12,12 +12,12 @@
 
 ## Abstract
 
-A SHRINCS wallet can spend the same P2MR output in two ways. It can use
-one of 256 one-time keys in the depth-eight BXMSS-8 tree for a 937-byte
-witness. If those keys are exhausted or the wallet loses track of which
-ones it has used, it can use the stateless signature for a 6,051-byte
-witness. The output commits to a RegScript verifier for each path.
-Both sizes cover the full witness without an annex.
+One SHRINCS public key gives a wallet 256 stateful signing positions
+and a stateless fallback. A fresh BXMSS-8 position produces a
+**937-byte** witness. A wallet that has exhausted those positions or
+lost its signing records can still spend with a **6,051-byte** witness.
+The P2MR output commits to one RegScript verifier for each path. Both
+sizes include the entire witness without an annex.
 [SHRINCS specification][scheme] · [Register Script](register-script.md)
 
 ## Copyright
@@ -29,13 +29,11 @@ draft and reference signer are separately available under
 
 ## Motivation
 
-A single one-time key gives its holder one compact signing opportunity.
-A wallet may need to sign several independent spends under the same key,
-including replacements for transactions that never confirm. BXMSS-8
-authenticates 256 one-time keys to a single root. Its fixed eight-node
-authentication path makes every stateful signature the same size. Putting
-each verifier in a separate TapLeaf lets the spender reveal only the
-program for the chosen signature.
+A wallet might need several signatures under one public key, including
+replacements for transactions that never confirm. Each stateful attempt
+consumes one position. BXMSS-8 keeps the proof of that position at eight
+sibling hashes, regardless of how many positions are left. A separate
+TapLeaf for each verifier keeps the unused program out of the witness.
 
 ## Specification
 

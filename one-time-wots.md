@@ -12,12 +12,11 @@
 
 ## Abstract
 
-A wallet can spend a P2MR output with a 432-byte Winternitz signature
-under a key reserved for one signing operation. The signer searches for
-a 16-byte randomizer that makes the transaction’s challenge yield 26
-base-32 digits whose sum is 543. The signature contains that randomizer
-and 26 hash-chain values. The 97-byte program verifies an accepted
-signature in 263 chain steps. At depth one, the full witness is 584 bytes.
+A fresh Winternitz key gives a wallet one signing opportunity and a
+**584-byte** P2MR witness at depth one. The wallet must retire the key
+before signing, even if the transaction never confirms. The signer
+searches for a challenge with a fixed digit sum, so the 97-byte program
+checks every valid 432-byte signature in exactly 263 chain steps.
 [Register Script](register-script.md)
 
 ## Copyright
@@ -26,11 +25,12 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A wallet can commit directly to a fresh one-time key. This saves the
-bytes a signature would otherwise need to prove membership in a tree of
-keys. The signer does extra work to find a small signature whose
-verification fits the default budget. A separate recovery leaf can use a
-reusable key if the wallet later needs to replace the transaction.
+Committing to one fresh key saves the proof that a signing key belongs
+to a tree. Searching for the required digit sum also saves the separate
+checksum chains in the signature. Under the uniform challenge model,
+the signer needs about 10,408 randomizer trials on average. A wallet
+that may need to sign a replacement can fund a separate leaf with a
+reusable key in the same output.
 [Two-branch policy](p2mr-hybrid-signatures.md)
 
 ## Specification
