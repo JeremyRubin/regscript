@@ -32,7 +32,7 @@ OP_TOALTSTACK OP_1ADD OP_TOALTSTACK
 OP_DUP OP_SIZE OP_NIP {number(size)} OP_SUB OP_RIGHT
 OP_SWAP OP_DUP OP_SIZE OP_NIP OP_1SUB OP_RIGHT OP_SWAP
 OP_FROMALTSTACK OP_FROMALTSTACK"""
-            state = f"(Ctx8, [u8; {count}], u8, Ctx8)"
+            state = body.library.alias(f"WinternitzState{count}", f"(Ctx8, [u8; {count}], u8, Ctx8)")
             shift = array_shift(body.library, count, "u8")
             body.library.raw(step, script, f"""fn {step}(opening: {ty}, state: {state}) -> {state} {{
     let (address, digits, index, public_key): {state} = state;

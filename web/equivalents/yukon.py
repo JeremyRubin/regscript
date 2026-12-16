@@ -32,7 +32,7 @@ def graph_root(b, seed, position, descriptors, proof, child):
     packed = b.emit("graph_nodes", frames, descriptors, " ".join(["OP_CAT"] * (count - 1)),
                     "[" + ", ".join(v.name for v in descriptors) + "]")
     shift = array_shift(b.library, count, "u32")
-    state = f"(u128, u64, {frames}, u128)"
+    state = b.library.alias("GraphState", f"(u128, u64, {frames}, u128)")
     # Each node's macro reads the checksum opening first, followed by its
     # four edge openings. The first field goes on top of the GSR stack.
     openings = [f"{number(9-i)} OP_PICK {number(16*i)} OP_16 OP_SUBSTR" for i in reversed(range(5))]

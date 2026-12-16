@@ -211,6 +211,12 @@ def pick(depth):
 class Library:
     def __init__(self):
         self.functions = {}
+        self.aliases = {}
+
+    def alias(self, name, definition):
+        if self.aliases.setdefault(name, definition) != definition:
+            raise ValueError(f"Conflicting SimplicityHL type {name}")
+        return name
 
     def define(self, name, params, build):
         if name not in self.functions:
@@ -240,6 +246,7 @@ class Library:
             return re.sub(r"@(\w+)", reference, code)
 
         script = calls(script)
+        types = [f"type {name} = {definition};" for name, definition in self.aliases.items()]
         functions = [s for _, s in self.functions.values() if s]
         gsr = [
             f"# {label}\n# The first witness field is on top.",
@@ -259,6 +266,6 @@ class Library:
             sim = "// EVEN_NONCE_Y opens the affine nonce checked by the projective equation.\n" + sim
         return dict(
             gsr="\n\n".join(gsr) + "\n",
-            simplicity="\n\n".join([f'simc "0.10.0";\n// {label} · SimplicityHL (Bitcoin)', *functions, sim])
+            simplicity="\n\n".join([f'simc "0.10.0";\n// {label} · SimplicityHL (Bitcoin)', *types, *functions, sim])
             + "\n",
         )

@@ -118,7 +118,7 @@ def ring_walk(b, base, flags, starts, offsets, index, node, proof):
                              ("start", 1), ("offset", 2), ("node", 16), ("opening", 16)], ring_edge)
     shift = array_shift(lib, count, "u8")
     base_ty = type_name(base.width)
-    state = f"({base_ty}, u64, [u8; {count}], u8, u16, u64, u128)"
+    state = lib.alias("RingState", f"({base_ty}, u64, [u8; {count}], u8, u16, u64, u128)")
     # GSR carries base, direction bits, starts, openings, layer, offset
     # and a pair containing the current index and root.
     advance = f"""OP_6 OP_PICK OP_3 OP_PICK {pad_le(1)} OP_2 OP_PICK OP_8 OP_LEFT

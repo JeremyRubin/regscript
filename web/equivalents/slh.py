@@ -29,8 +29,8 @@ def fors_public_key(b, address, challenge, proof, public_key, depth):
     ], lambda f, a, i, s, p: merkle_path(f, a, i, s, p, depth, 4, 16, True))
     step = f"next_fors_tree_{depth}"
     addr = type_name(address.width)
-    state = f"({addr}, [u64; 3], u32, Ctx8)"
-    tree_proof = proof.width.element
+    state = b.library.alias("ForsState", f"({addr}, [u64; 3], u32, Ctx8)")
+    tree_proof = b.library.alias("ForsTreeProof", proof.width.element)
     # Keep the challenge in a 192-bit window. Each tree consumes its top
     # 'depth' bits and authenticates the secret at tree * 2^depth + digit.
     advance = f"""OP_4 OP_PICK OP_4 OP_PICK {number(192 - depth)} OP_DOWNSHIFT
@@ -59,7 +59,7 @@ OP_FROMALTSTACK OP_FROMALTSTACK OP_FROMALTSTACK"""
     b.library.raw(name, f"""OP_TOALTSTACK OP_TOALTSTACK OP_BYTEREV OP_0 OP_FROMALTSTACK OP_FROMALTSTACK
 {count} * [ @{step} ]
 OP_TOALTSTACK OP_2DROP OP_2DROP OP_FROMALTSTACK""",
-                  f"""fn {name}(address: {addr}, challenge: [u8; 24], proof: {type_name(proof.width)}, public_key: Ctx8) -> Ctx8 {{
+                  f"""fn {name}(address: {addr}, challenge: [u8; 24], proof: [{tree_proof}; {count}], public_key: Ctx8) -> Ctx8 {{
     let bits: [u64; 3] = <[u8; 24]>::into(challenge);
     let (_, _, _, result): {state} =
         array_fold::<{step}, {count}>(proof, (address, bits, 0, public_key));
@@ -119,7 +119,8 @@ def hypertree(b, seed, tree, leaf, root, proof, keep_leaf):
     ], recover_layer)
     layout = proof.width
     count = layout.count
-    state = "([u8; 64], u8, u64, u32, u128)"
+    state = lib.alias("HypertreeState", "([u8; 64], u8, u64, u32, u128)")
+    layer_proof = lib.alias("LayerProof", layout.element)
     # Stack between GSR iterations: seed, tree, leaf, root, proof tape, layer.
     advance = f"""OP_5 OP_PICK OP_OVER {pad_le(1)} OP_6 OP_PICK OP_6 OP_PICK OP_6 OP_PICK
 OP_6 OP_PICK {number(560)} OP_LEFT OP_7 OP_PICK {number(560)} {number(144)} OP_SUBSTR
@@ -128,9 +129,9 @@ OP_DUP OP_SIZE OP_NIP {number(704)} OP_SUB OP_RIGHT OP_TOALTSTACK OP_2DROP
 OP_BYTEREV OP_DUP OP_9 OP_DOWNSHIFT {pad_le(8)} OP_BYTEREV
 OP_SWAP 0xff01 OP_AND {pad_le(4)} OP_BYTEREV
 OP_FROMALTSTACK OP_FROMALTSTACK OP_FROMALTSTACK OP_ROT OP_ROT"""
-    lib.raw("next_slh_layer", advance, f"""fn next_slh_layer(proof: {layout.element}, state: {state}) -> {state} {{
+    lib.raw("next_slh_layer", advance, f"""fn next_slh_layer(proof: {layer_proof}, state: {state}) -> {state} {{
     let (seed, layer, tree, leaf, message): {state} = state;
-    let (openings, siblings): {layout.element} = proof;
+    let (openings, siblings): {layer_proof} = proof;
     let root: u128 = recover_slh_layer(seed, layer, tree, leaf, message,
         <[u128; 35]>::into(openings), <[u128; 9]>::into(siblings));
     let (_, next): (bool, u8) = jet::increment_8(layer);
@@ -142,7 +143,7 @@ OP_FROMALTSTACK OP_FROMALTSTACK OP_FROMALTSTACK OP_ROT OP_ROT"""
     last = "OP_SWAP OP_CAT" if keep_leaf else "OP_NIP"
     result = "(root, next_leaf)" if keep_leaf else "root"
     lib.raw(name, f"OP_0\n{count} * [ @next_slh_layer ]\nOP_2DROP {last} OP_NIP OP_NIP",
-            f"""fn {name}(seed: [u8; 64], tree: u64, leaf: u32, message: u128, proof: {type_name(layout)}) -> {type_name(output)} {{
+            f"""fn {name}(seed: [u8; 64], tree: u64, leaf: u32, message: u128, proof: [{layer_proof}; {count}]) -> {type_name(output)} {{
     let (_, _, _, {'next_leaf' if keep_leaf else '_'}, root): {state} =
         array_fold::<next_slh_layer, {count}>(proof, (seed, 0, tree, leaf, message));
     {result}

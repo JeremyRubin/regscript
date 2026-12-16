@@ -441,7 +441,7 @@ def merkle_path(b, prefix, index, node, siblings, depth, width, size, leaf):
         add = f"jet::sha_256_ctx_8_add_{width}(ctx, {n})"
     b.library.raw(word, "", f"fn {word}(ctx: Ctx8, n: u32) -> Ctx8 {{\n    {add}\n}}")
     ty = type_name(size)
-    state = f"(Ctx8, u32, {ty}, u32)"
+    state = b.library.alias(f"MerkleState{size * 8}", f"(Ctx8, u32, {ty}, u32)")
     step = f"merkle_parent_{width}_{size}"
     node_hash = "jet::sha_256_ctx_8_finalize(ctx)"
     if size == 16:
