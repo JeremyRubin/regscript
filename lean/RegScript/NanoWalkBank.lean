@@ -1,6 +1,7 @@
 import RegScript.NanoControlBranch
 import RegScript.NanoStoreFrame
 import RegScript.ReleaseBankOps
+import RegScript.NanoLiveAges
 
 namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch
@@ -79,7 +80,7 @@ theorem insert_eq (src head : Layout Width m) (tail : List (Layout Width m)) (f 
 
 def storePush (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (used len : Nat) (fee : Nat → Body m) : Plan m :=
-  let rows := ((List.finRange cs).take used).map (fun i => state.inside (b.slots i))
+  let rows := (liveAges cs used).map (fun i => state.inside (b.slots i))
   match rows with
   | [] => fail
   | head::tail => .action ((fee (VM.units len)).seq ((insert src head tail).seq (setWord (state.inside b.count) used)))
@@ -102,7 +103,7 @@ def pop (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.s
   if inside : 0<count ∧ count≤cs then
     let last := state.inside (b.slots ⟨count-1,by omega⟩)
     let head := state.inside (b.slots ⟨0,by omega⟩)
-    let tail := (((List.finRange cs).take count).drop 1).map (fun i => state.inside (b.slots i))
+    let tail := ((liveAges cs count).drop 1).map (fun i => state.inside (b.slots i))
     let update := if oldest then last.link (Product.constant (fun _ => false)) else removeYoung head tail
     (move (if oldest then last else head) dst fee).seq (.action (update.seq (setWord (state.inside b.count) (count-1))))
   else fail

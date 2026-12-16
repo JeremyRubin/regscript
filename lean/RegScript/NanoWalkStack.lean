@@ -18,7 +18,7 @@ private def stackAt (state : Layout (StoreFrame.size bs cs) m) (scratch : Layout
       let capture := WalkBank.move row scratch fee
       let publish := WalkValue.write state scratch (by omega) dst
       if take then
-        let older := (((List.finRange cs).take count).drop (age+1)).map (fun i => state.inside (b.slots i))
+        let older := ((liveAges cs count).drop (age+1)).map (fun i => state.inside (b.slots i))
         let roll := fun stride => (Plan.action (fee (age*VM.units stride))).seq
           ((Plan.action ((WalkBank.removeYoung row older).seq (WalkBank.setWord (state.inside b.count) (count-1)))).seq publish)
         capture.seq (.word (fun i => state.pin (b.width i)) 520 fun w =>

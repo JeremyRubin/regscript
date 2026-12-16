@@ -1,4 +1,5 @@
 import RegScript.NanoOperandSource
+import RegScript.NanoLiveAges
 import RegScript.NanoFourHBook
 
 namespace RegScript.NanoBase.OperandFrame
@@ -67,6 +68,13 @@ def destination (w : WriteInputs frame cells) : Route frame Destination :=
     if h : dst < 15 then .send (.register ⟨dst,h⟩) else pushAction w len))
 
 def firstSlots (w : WriteInputs frame cells) (count : Nat) := ((List.finRange cells).map w.slots).take (count+1)
+
+private def liveSlots (w : WriteInputs frame cells) (count : Nat) :=
+  (liveAges cells (count+1)).map w.slots
+
+@[csimp] private theorem firstSlots_live : @firstSlots=@liveSlots := by
+  funext frame cells w count
+  simp [firstSlots,liveSlots,List.map_take]
 
 private def commitDst (w : WriteInputs frame cells) : Destination → Body frame
   | .register i => copy w.value (w.register i)

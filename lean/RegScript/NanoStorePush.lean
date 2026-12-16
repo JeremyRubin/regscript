@@ -4,7 +4,7 @@ namespace RegScript.NanoBase.WalkBank
 open OperandFrame ControlBranch ReleaseMachine
 
 def rows (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs) (used : Nat) :=
-  ((List.finRange cs).take used).map (fun i => state.inside (b.slots i))
+  (liveAges cs used).map (fun i => state.inside (b.slots i))
 
 /-- The count word, slot order and live marker produced by a push. -/
 def placed (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width m)) (used : Nat) (f : Frame m) : Option (Frame m) :=
