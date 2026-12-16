@@ -16,6 +16,30 @@ private theorem selected_input (tx : Host.Tx) (id : UInt32) (active : id.toNat<(
   rw [same,if_pos active]
   simp [send,bound,active,Route.eval]
 
+/-- A fetch preserves every caller input and store pin outside the
+signature workspace, including when it reads a previously cached slot. -/
+theorem fetch_outside (tx : Host.Tx) (id : UInt32) (active : id.toNat<(shape tx).inputs.length)
+    (ann : Option Nat) (raw : Layout (total (shape tx)*8) m) (leaf : Fin 32 → BytePins m)
+    (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m) (flag : UInt8) (cell : Fin 7) (f g : Frame m)
+    (source : raw.get f=encode tx id) (original : before raw w) (leafSafe : ∀ i j,w.localPin (leaf i j)=none)
+    (annSafe : ∀ i j,w.localPin (a i j)=none)
+    (ran : eval (fetch (shape tx) ann raw leaf a w flag cell) f=some g) :
+    ∀ j,w.localPin j=none → g j=f j := by
+  rw [fetch,SiteCache.fill_eq,selected_input tx id active raw f source] at ran
+  split at ran
+  · cases ran; simp
+  · cases fresh : eval (freshDigest _ _ raw leaf a w ⟨id.toNat,active⟩ flag cell) f with
+    | none => rw [fresh] at ran; contradiction
+    | some out =>
+      rw [fresh,Option.map_some] at ran; cases ran
+      intro j outside
+      have off : j≠SiteCache.flagPin (mask w) cell := by
+        intro eq; have clear := off_mask w j outside; rw [eq] at clear; simp [SiteCache.flagPin,(mask w).read_pin] at clear
+      change (if j=SiteCache.flagPin (mask w) cell then true else out j)=_
+      rw [if_neg off]
+      exact freshDigest_preserves _ _ raw leaf a w _ flag cell f out original leafSafe annSafe fresh j
+        (off_slot w cell j outside) (off_sha w j outside) (fun i => off_temp w i j outside)
+
 /-- The digest provider of the imported C cache reads the same full
 transaction and returns a typed, 32-byte BIP341 digest. -/
 def provider (tx : Host.Tx) (id : UInt32) (leaf : Bytes) (ann : Option Bytes) : CSource.Sighash.HostDigest :=
