@@ -52,18 +52,18 @@ structure Readable (p : Pins n m) (out : Layout 32 m) (f : Frame m) (rd : Reader
   tableApart : ∀ i,out.localPin (p.main.pin i)=none
   byteApart : ∀ a i,out.localPin (p.bytes a i)=none
   ordApart : ∀ a i,out.localPin ((p.loopIndex a).pin i)=none
-  bytes : ∀ a, number f (p.bytes a)=byte a
+  bytes : ∀ a, a<n → number f (p.bytes a)=byte a
   ords : ∀ a, number f (p.loopIndex a).pin=ord a.val
 
 private theorem step_tally {p : Pins n m} {out : Layout 32 m} {f : Frame m} {rd : Reader}
     {byte ord : Nat → Nat} (r : Readable p out f rd byte ord) (next : Range m) (pure_ : Prefix)
     (ih : ∀ a b d k t,d≤RoutineDepth.repeatLimit → Tally out f (next a b d k t) (pure_ a b d k t))
-    (pc len depth k : Nat) (t : Option Nat) (tok : Token) (deep : depth≤RoutineDepth.repeatLimit) :
+    (pc len depth k : Nat) (t : Option Nat) (tok : Token) (deep : depth≤RoutineDepth.repeatLimit) (inBounds : pc+len≤n) (shape : tok.fits len) :
     Tally out f (record p out next pc len depth k t tok) (measureStep byte ord pure_ pc len depth k t tok) := by
-  have byteJump (a : Nat) (action : Nat → Plan m) (delta : Option Nat) (hit : Tally out f (action (byte a)) delta) :
+  have byteJump (a : Nat) (within : a<n) (action : Nat → Plan m) (delta : Option Nat) (hit : Tally out f (action (byte a)) delta) :
       Tally out f (.word (p.bytes a) 255 action) delta :=
-    Tally.jump _ _ _ _ _ _ _ (r.byteApart a) (r.bytes a) (by
-      rw [←r.bytes a]; exact Nat.le_of_lt_succ ((bits (fun i => f (p.bytes a i))).isLt)) hit
+    Tally.jump _ _ _ _ _ _ _ (r.byteApart a) (r.bytes a within) (by
+      rw [←r.bytes a within]; exact Nat.le_of_lt_succ ((bits (fun i => f (p.bytes a i))).isLt)) hit
   have ordJump (a : Fin RoutineDepth.repeatLimit) (action : Nat → Plan m) (delta : Option Nat)
       (hit : Tally out f (action (ord a.val)) delta) : Tally out f (.word (p.loopIndex a).pin 255 action) delta :=
     Tally.jump _ _ _ _ _ _ _ (r.ordApart a) (r.ords a) (by
@@ -78,19 +78,20 @@ private theorem step_tally {p : Pins n m} {out : Layout 32 m} {f : Frame m} {rd 
     · exact Tally.zero out f
     exact (Tally.plus out f k).seq (ih _ _ _ _ _ deep)
   | loop _ size =>
+    have index : pc+1<n := by change 3+size≤len at shape;omega
     simp only [record,loop,measureStep]
     split
     · rename_i nested
       have down : depth+1≤RoutineDepth.repeatLimit := by omega
       cases t with
-      | none => apply byteJump; exact (ih _ _ _ _ _ down).seq (ih _ _ _ _ _ deep)
+      | none => apply byteJump _ index; exact (ih _ _ _ _ _ down).seq (ih _ _ _ _ _ deep)
       | some t =>
         dsimp only
         split
         · split
           · exact Tally.invalid out f
           apply ordJump; exact (ih _ _ _ _ _ down).seq (ih _ _ _ _ _ down)
-        apply byteJump; exact (ih _ _ _ _ _ down).seq (ih _ _ _ _ _ deep)
+        apply byteJump _ index; exact (ih _ _ _ _ _ down).seq (ih _ _ _ _ _ deep)
     · exact Tally.invalid out f
   | branch _ h yes no =>
     simp only [record,arms,measureStep]
@@ -135,6 +136,6 @@ theorem measure_eq (p : Pins n m) (out : Layout 32 m) (f : Frame m) (rd : Reader
     have table : p.main.get (out.put f (siteBits x))=ProgramFrame.inputFrame n rd false := by
       rw [←r.table];funext i;simp [Layout.get,Layout.put,r.tableApart]
     rw [record_eq _ _ _ _ _ _ _ _ _ _ false r.safe table deep (by omega) free empty]
-    exact step_tally r _ _ ih pc len depth factor t (rd pc len depth) deep x small
+    exact step_tally r _ _ ih pc len depth factor t (rd pc len depth) deep (by omega) (r.safe pc len depth) x small
 
 end RegScript.NanoBase.WalkSite

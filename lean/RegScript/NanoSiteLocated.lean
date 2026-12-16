@@ -7,7 +7,7 @@ open ReleaseControl ReleaseSite ProgramTokens ControlBranch TapeWalk OperandFram
 on the mounted scanner frame. The register write is checked at 32 bits,
 and no other input or scratch pin changes. -/
 theorem plan_release (d : Directory) (wire : Bytes) (base target : Nat) (code : List Instr) (ords : List Nat)
-    (p : Pins wire.length m) (start len : Fin 32 → Fin m) (out : Layout 32 m) (f : Frame m)
+    (p : Pins n m) (size : wire.length=n) (start len : Fin 32 → Fin m) (out : Layout 32 m) (f : Frame m)
     (ord : Nat → Nat) (parsed : ReleaseControl.scan d false d.main=.code code)
     (anchor : ProgramTokens.At wire base d.main) (hit : Focus target ords code)
     (live : Native.Layout.Slots ord 0 ords)
@@ -15,6 +15,7 @@ theorem plan_release (d : Directory) (wire : Bytes) (base target : Nat) (code : 
     (position : number f start=base) (length : number f len=d.main.length) :
     run (lower (plan p start len (base+target) out)) f = (ReleaseSite.siteAt d ords.reverse target).bind fun v =>
       if v<2^32 then some (out.put f (siteBits v)) else none := by
+  subst n
   have s := mainShape d parsed
   have inside := s.focus_inside hit
   have gen := focus_eq s wire base ord d.main.length target ords (by simpa using anchor) (Nat.le_refl _) live hit
