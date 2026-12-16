@@ -132,16 +132,21 @@ def correction(bank):
     """
 
 
-def linear_routine(number, subtract):
+def linear_routine(number, subtract, *, fast=False):
     """Add or subtract canonical operands from r0,r1, preserving r12-r14."""
     # Store the six result limbs in registers r2-r7, low to high.
     # Addition starts with a carry of one: if the high limb reaches D,
     # subtract D*B^5 to get (a+b)-p directly, including a+b=p.
     # A negative subtraction adds p = D*B^5-1. Each operation thus has
     # one branch requiring a decrement through the low limbs.
-    code = [f"ROUTINE f{number} {{",
-            "CONST r10 0x007fffffffffffff; CONST r11 0x0006000000000000;",
-            "MOVE r9 z8;" if subtract else "ADD r9 b1 b0;"]
+    code = [f"ROUTINE f{number} {{"]
+    if not fast:
+        code.append("CONST r10 0x007fffffffffffff;")
+    code.append("CONST r11 0x0006000000000000;")
+    if subtract:
+        code.append("ADD r9 b0 b0;" if fast else "MOVE r9 z8;")
+    else:
+        code.append("ADD r9 b1 b0;")
     operation = "SUB" if subtract else "ADD"
     for i in range(6):
         offset = 8 * (5 - i)
@@ -154,18 +159,26 @@ def linear_routine(number, subtract):
             # The sign bit gives the borrow. Nonnegative sums give their
             # carry in bit 55. The result limb uses just the low 55 bits.
             width = 1 if subtract else 9
-            code.extend([f"SLICE BITS r9 {digit} 0 {width} PAD 8;",
-                         f"AND {digit} {digit} r10;"])
+            code.append(f"SLICE BITS r9 {digit} 0 {width} PAD 8;")
+            code.append(f"SLICE BITS {digit} {digit} 9 55 PAD 8;" if fast else f"AND {digit} {digit} r10;")
     if subtract:
         code += ["LT r9 r7 b0; IF r9 { ADD r7 r7 r11;"]
     else:
         code += ["LT r9 r7 r11; IF r9 {"]
     # A borrow into the next limb is needed only if every lower
     # limb was zero. The propagated borrow is always 0 or 1.
-    code.append("SUB r2 r2 b1;")
-    for i in range(2, 7):
-        code.extend([f"SLICE BITS r9 r{i} 0 1 PAD 8;", f"AND r{i} r{i} r10;",
-                     f"SUB r{i+1} r{i+1} r9;"])
+    if fast:
+        # A nonzero digit absorbs the borrow. The nested arms propagate
+        # it precisely across the initial run of zero low digits.
+        for i in range(2, 7):
+            code.extend([f"SUB r{i} r{i} b1;", f"LT r9 r{i} b0;",
+                         f"IF r9 {{ SLICE BITS r{i} r{i} 9 55 PAD 8;"])
+        code.extend(["SUB r7 r7 b1;", "}" * 5])
+    else:
+        code.append("SUB r2 r2 b1;")
+        for i in range(2, 7):
+            code.extend([f"SLICE BITS r9 r{i} 0 1 PAD 8;", f"AND r{i} r{i} r10;",
+                         f"SUB r{i+1} r{i+1} r9;"])
     code.append("}" if subtract else "} ELSE { SUB r7 r7 r11; }")
     code.extend(["JOIN r0 r7 r6 r5 r4 r3 r2;", "}"])
     return "\n".join(code)
@@ -230,9 +243,9 @@ def replay(label, program, operation):
           f"{len(encode_program(program))} tagged program bytes; {min(costs)}-{max(costs)} ticks")
 
 
-def check_callers_registers(multiplier):
+def check_callers_registers(multiplier, fast=False):
     code = (f"BUDGET 10000CU; {BANKS} {multiplier} "
-            f"{linear_routine(1, False)} {linear_routine(2, True)} "
+            f"{linear_routine(1, False, fast=fast)} {linear_routine(2, True, fast=fast)} "
             "MAIN { CONST r14 0xcafe; READ r0 48; READ r1 48; CALL f0; VERIFY_EQUAL r14 0xcafe; "
             "CONST r12 0x12; CONST r13 0x13; READ r0 48; READ r1 48; CALL f1; "
             "VERIFY_EQUAL r12 0x12; VERIFY_EQUAL r13 0x13; VERIFY_EQUAL r14 0xcafe; "
@@ -257,7 +270,9 @@ if __name__ == "__main__":
     replay("rows", assemble_program(f"BUDGET 10000CU; {BANKS} {row_routine()} {main}"), product)
     replay("batch", batch_program(), product)
     for name, operation in (("addition", add), ("subtraction", sub)):
-        program = assemble_program(f"BUDGET 10000CU; {linear_routine(0, operation == sub)} {main}")
-        replay(name, program, operation)
+        for fast in (False, True):
+            body = linear_routine(0, operation == sub, fast=fast)
+            program = assemble_program(f"BUDGET 10000CU; {body} {main}")
+            replay(("early-borrow " if fast else "") + name, program, operation)
     check_callers_registers(routine())
-    check_callers_registers(row_routine())
+    check_callers_registers(row_routine(), fast=True)

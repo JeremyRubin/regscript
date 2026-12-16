@@ -60,7 +60,7 @@ In this signed verification the upstream caller invokes `theta_isogeny_eval`
 The profiler counts each call site's domain argument and checks the sum
 against the independent callee entry counter.
 
-The fixed inner instructions in the current six-limb schedule for those
+The fixed inner instructions in the column-product six-limb schedule for those
 1,570 evaluations alone cost at least **17,763,064 ticks**. Every image
 uses four Fp² squares and four Fp² multiplies. The ordinary image uses
 one Hadamard transform and the dual image uses two. Each square lowers to
@@ -88,6 +88,19 @@ correction, result checks, program scans, and every other verifier
 operation. The lower bound applies to this six-limb translation. A
 different multiplication routine or point-map schedule needs its own count.
 [Six-limb instruction generator](field_fast.py) · [VM work accounting](../../register-script.md#work-accounting)
+
+The fast six-limb schedule gives a second bound for the same canonical
+point maps. After loading the right operand and before final correction,
+its row product executes 70 eight-byte slices, 83 additions, 42 word
+multiplies with 18 inline bank operands, six JOIN_BITS and six eight-byte
+constants. This costs `70×2 + 83 + 42×2 + 18 + 6 + 6×2 = 343` ticks.
+Changing the five low-limb masks in the linear routine to slices reduces
+its counted core to 56 ticks. Early borrow termination changes only the
+correction, which both bounds omit. The measured call counts therefore give
+**16,382,744 ticks** for this row schedule:
+`16 × (20×343 + 48×56) + 1554 × (20×343 + 64×56)`.
+This accounting assumes canonical base-field outputs between operations.
+[Row product and linear routines](field_fast.py)
 
 ## Reproduce
 

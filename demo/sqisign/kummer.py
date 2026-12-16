@@ -62,22 +62,25 @@ class FieldLayout:
     digits: Callable[[int], bytes]
 
 
-def field_layout(limbs):
+def field_layout(limbs, fast=False):
+    if fast and limbs != 6:
+        raise ValueError("the fast schedule requires six limbs")
     if limbs == 11:
         return FieldLayout(44, BANKS, (ROUTINE, linear_routine(1, False), linear_routine(2, True)), digits)
     if limbs == 6:
         # Both schedules place their field-value history in b3.
+        multiply = field_fast.row_routine if fast else field_fast.routine
         return FieldLayout(48, field_fast.BANKS + " BANK b2 1:1;",
-                           (field_fast.routine(), field_fast.linear_routine(1, False),
-                            field_fast.linear_routine(2, True)), field_fast.digits)
+                           (multiply(), field_fast.linear_routine(1, False, fast=fast),
+                            field_fast.linear_routine(2, True, fast=fast)), field_fast.digits)
     raise ValueError("expected 6 or 11 field limbs")
 
 
 class Schedule:
     """Store Fp intermediates in b3 and schedule operations on their limbs."""
 
-    def __init__(self, batched, limbs=11):
-        self.layout = field_layout(limbs)
+    def __init__(self, batched, limbs=11, fast=False):
+        self.layout = field_layout(limbs, fast=fast)
         self.batched = batched
         self.rows = []
         self.calls = []

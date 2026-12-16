@@ -13,10 +13,14 @@ before squaring.
 | Ordinary | 11 | BATCH | 1,070 | 471 | 59,178 |
 | Ordinary | 6 | CALL | 2,705 | 962 | 15,408 |
 | Ordinary | 6 | BATCH | 2,101 | 663 | 15,335 |
+| Ordinary | 6, fast | CALL | 2,821 | 1,016 | 13,066 |
+| Ordinary | 6, fast | BATCH | 2,217 | 730 | 12,994 |
 | Dual domain | 11 | CALL | 1,922 | 839 | 66,849 |
 | Dual domain | 11 | BATCH | 1,158 | 493 | 66,756 |
 | Dual domain | 6 | CALL | 2,953 | 1,038 | 17,452 |
 | Dual domain | 6 | BATCH | 2,189 | 682 | 17,359 |
+| Dual domain | 6, fast | CALL | 3,069 | 1,096 | 14,642 |
+| Dual domain | 6, fast | BATCH | 2,305 | 749 | 14,550 |
 
 For the ordinary BATCH schedule, six limbs save 43,843 ticks at a cost of
 192 extra tagged bytes. For the dual-domain BATCH schedule they save
@@ -25,7 +29,13 @@ its three base-field routines. A chain reusing those routines pays their
 program bytes once. Computing kernels, generating coefficients and
 checking the terminal split require additional work.
 
-From the repository root, run both field layouts with the commands below.
+The fast six-limb schedule accumulates product rows in registers. Its
+addition and subtraction routines stop propagating a modular correction
+when a nonzero limb absorbs the borrow. This saves 2,341 ticks on the
+ordinary BATCH point and 2,809 on the dual point. Both tagged programs
+grow by 67 bytes.
+
+From the repository root, run the field layouts with the commands below.
 Each replay authenticates the tagged program against its leaf, executes
 the stock VM, compares all four image coordinates with the trace, and
 checks rejection of a modified image.
@@ -33,4 +43,5 @@ checks rejection of a modified image.
 ```sh
 python3 demo/sqisign/theta.py --limbs 11
 python3 demo/sqisign/theta.py --limbs 6
+python3 demo/sqisign/theta.py --fast
 ```

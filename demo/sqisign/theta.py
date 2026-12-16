@@ -20,8 +20,8 @@ def hadamard(schedule, point):
             schedule.sub(xy_plus, zt_plus), schedule.sub(xy_minus, zt_minus))
 
 
-def theta_isogeny_eval(batched, dual_domain, limbs=11):
-    schedule = Schedule(batched, limbs)
+def theta_isogeny_eval(batched, dual_domain, limbs=11, fast=False):
+    schedule = Schedule(batched, limbs, fast=fast)
     point = [(schedule.input(), schedule.input()) for _ in range(4)]
     inverse_dual_null = [(schedule.input(), schedule.input()) for _ in range(4)]
     if dual_domain:
@@ -33,7 +33,7 @@ def theta_isogeny_eval(batched, dual_domain, limbs=11):
     return schedule.compile()
 
 
-def main(limbs=11):
+def main(limbs=11, fast=False):
     def decode(coordinates):
         fields = map(bytes.fromhex, coordinates)
         return [(int.from_bytes(f[:41], "little"), int.from_bytes(f[41:], "little")) for f in fields]
@@ -41,7 +41,7 @@ def main(limbs=11):
     vectors = json.loads(Path(__file__).with_name("theta_kat0.json").read_text())
     for mode, fixture in vectors.items():
         for batched in (False, True):
-            code = theta_isogeny_eval(batched, mode == "dual", limbs)
+            code = theta_isogeny_eval(batched, mode == "dual", limbs, fast=fast)
             tagged, ticks = replay(code, decode(fixture["point"] + fixture["inverse_dual_null"]),
                                    decode(fixture["image"]), limbs)
             print(f"theta_isogeny_eval {mode} {'BATCH' if batched else 'CALL'}: "
@@ -50,5 +50,9 @@ def main(limbs=11):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--limbs", type=int, choices=(6, 11), default=11)
-    main(cli.parse_args().limbs)
+    cli.add_argument("--limbs", type=int, choices=(6, 11))
+    cli.add_argument("--fast", action="store_true", help="use row products and early borrow termination (six limbs)")
+    args = cli.parse_args()
+    if args.fast and args.limbs == 11:
+        cli.error("--fast requires six limbs")
+    main(args.limbs or (6 if args.fast else 11), fast=args.fast)
