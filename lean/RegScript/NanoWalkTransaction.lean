@@ -1,5 +1,5 @@
 import RegScript.NanoSignatureStream
-import RegScript.NanoTimelockCompare
+import RegScript.NanoTimelockInput
 import RegScript.NanoWalkPayload
 import RegScript.NanoWalkFields
 import RegScript.CSourceSighash
@@ -50,25 +50,16 @@ cache flags clear. Slot contents also match the release initialization. -/
 def initializeCache (w : Layout width m) : Body m :=
   (state w).link (Product.constant fun i => decide (i.val<32))
 
-private def readLive (raw : Layout (total s*8) m) (k : Key s) (i : Nat) : Source m :=
-  if h : i<TransactionFields.width s k*8 then .pin (raw.pin (wordPin s k ⟨i,h⟩)) else .literal false
-
 private def code (p : WalkPayload.Ports n m bs cs) (pc : Nat) := fun i => p.source.pin (p.code pc i)
 private def payload (r : Layout Width m) (j : Nat) (i : Fin 8) :=
   r.pin ⟨11+8*(j%520)+i.val,by have := i.isLt; change _<4171; omega⟩
-
-private def canonical (a : Layout Width m) (n : Nat) (k : Plan m) : Plan m :=
-  if n=0 then k else .word (payload a (n-1)) 127 fun high =>
-    if high≠0 then k else if n=1 then WalkValue.fail else .branch (payload a (n-2) 7) k WalkValue.fail
 
 private def locks (p : WalkPayload.Ports n m bs cs) (s : Shape) (r : Layout (total s*8) m)
     (w : Layout width m) (short : 8≤bs) (mode : VM.CTimelock.Mode) (pc len : Nat) : Plan m :=
   if len≠3 then WalkValue.fail else
     let a := value w
     .word (code p (pc+2)) 255 fun selector => WalkValue.source p.store a short p.fee selector
-      (.word (rowSize a.pin) 5 fun n => canonical a n (.action (withInput s r fun i =>
-        TimelockCompare.accepts mode (readLive r .version) (readLive r .lockTime) (readLive r (.sequence i))
-          (fun k => if k<8*n then .pin (payload a (k/8) ⟨k%8,by omega⟩) else .literal false))))
+      (.word (rowSize a.pin) 5 fun n => TimelockCompare.check s r (payload a) n mode)
 
 def lane (p : Fin n → BytePins m) : SignatureStream.Lanes m :=
   List.ofFn fun i j => .pin (p i j)
