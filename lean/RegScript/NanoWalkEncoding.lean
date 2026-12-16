@@ -27,8 +27,19 @@ private theorem evaluated_eq (op : Op) (n : Nat) (f : Frame Width) :
 
 def transfer (src dst : Layout Width m) (off : before src dst) (op : Op) (n : Nat) : Checked m :=
   let e := RowEncoding.build op (.var 0) n
-  GateTransfer.projected src dst unary (encodePin e) off
+  let gates := GateTransfer.projected src dst unary (encodePin e) off
     (fun f => serialized (evaluated op n f)) (by intro f i;rw [evaluated_eq,encodePin_eq])
+  let action : Checked m := {
+    body := gates.body
+    evaluate := fun f =>
+      let bytes := evaluated op n (src.get f)
+      some (dst.put f (serialized bytes))
+    correct := gates.correct }
+  action.withRegions [.layout dst] (by
+    intro f g ran i miss
+    cases ran
+    have off : dst.localPin i = none := PinRegion.local_none (miss _ (by simp))
+    simp [Layout.put,off])
 
 /-- The circuit also specifies every destination pin, including the
 presence bit for an invalid format and bits beyond the encoded value. -/
