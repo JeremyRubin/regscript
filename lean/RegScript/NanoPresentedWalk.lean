@@ -1,3 +1,4 @@
+import RegScript.NanoFee
 import RegScript.NanoPresentedScan
 import RegScript.NanoConditionFrame
 import RegScript.NanoRoutineTape
@@ -255,6 +256,12 @@ def chargePlan (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter
   let work := meter s bs cs extra
   have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
   WalkMeter.plan lanes work delta (before_symm work lanes off) off
+
+def fee (s : PresentedFrame.Shape) (bs cs extra : Nat) : ControlBranch.Fee (size s bs cs extra) :=
+  let lanes := counters s bs cs extra
+  let work := meter s bs cs extra
+  have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
+  ⟨fun fuel => WalkMeter.checked lanes work ⟨fuel.toUInt32,0,0,0⟩ (before_symm work lanes off) off⟩
 
 def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   chargePlan s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
