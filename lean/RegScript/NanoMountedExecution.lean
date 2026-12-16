@@ -123,7 +123,8 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     (budget : cost≤available) (balance : paid.remaining.toNat=available-cost)
     (empty : ∀ id j, let cell := ((StoreFrame.store 64 cs).bank id).slots j
       (store s extra).get f (cell.pin OperandFrame.live)=false)
-    (initialRep : ∀ g early,
+    (initialRep : let d := plan.materialize (live.map UInt8.toFin)
+      ∀ g early, ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some early →
       MountedDirectory.Result s a (plan.materialize (live.map UInt8.toFin)) ((scan s extra).get g) early →
       Initially s extra plan stream paid g → rel [] [] g (initial plan stream paid))
     (checks : ∀ g st, rel [] [] g st →
@@ -164,7 +165,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     · intro g early accepted ready
       obtain ⟨proved,liveState⟩ := ready
       exact MountedMain.execute s 64 cs (workspace extra) (by decide) ops g a live plan cost defs e
-        (fun st => st.stream.isEmpty) rel _ (initialRep g early proved liveState) report parsed early proved accepted checks
+        (fun st => st.stream.isEmpty) rel _ (initialRep g early accepted proved liveState) report parsed early proved accepted checks
         (fun ordinary => effects defs found (ordinary ▸ accepted))
 
 end RegScript.NanoBase.MountedExecution
