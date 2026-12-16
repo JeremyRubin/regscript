@@ -7,7 +7,7 @@ image. In all runs the VM executes the same BATCH schedule, operand reads,
 bank writes and output checks. Scalar routines are the only substitution.
 
 The prototype uses fixed registers r0 and r1 and returns its result in r0.
-Each operand and result has eleven 30-bit digits in four-byte big-endian
+The default layout gives each operand and result eleven 30-bit digits in four-byte big-endian
 slots, most significant first. The C implementation rejects a set padding
 bit or a representative outside [0,p), for p = 3·2³²⁴ − 1. Its operations
 return the canonical representative of a·b·R⁻¹, a+b or a−b modulo p, with
@@ -24,8 +24,8 @@ the native/VM boundary, including the multiplication-only run.
 | Dual, mul | 935 / 364 | 29,625 | 660 | 20 / 0 / 0 |
 | Dual, mul/add/sub | 593 / 224 | 2,265 | 2,772 | 20 / 32 / 32 |
 
-The illustrative I/O tariff charges one tick for each four-byte digit read
-or written, 33 per invocation. Total modeled work adds both tick columns
+The illustrative I/O tariff charges one tick for every four bytes read
+or written, 33 per invocation in the eleven-digit layout. Total modeled work adds both tick columns
 and the three native call counts multiplied by their respective arithmetic
 tariffs. Those tariffs would have to cover canonicality checks and modular
 arithmetic. VM ticks already include instruction dispatch, directory and
@@ -36,3 +36,24 @@ Their stock meaning is a failing VERIFY on a zero string.
 These measurements cover individual point-image evaluations. They assume the
 inverse dual null coordinates have already been derived by the preceding
 isogeny construction. [Reference theta implementation](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/hd/ref/lvlx/theta_isogenies.c)
+
+## Six-limb comparison
+
+Pass `--limbs 6` to repeat the comparison with the faster stock six-limb
+field routines. Each field element occupies 48 bytes, comprising six
+55-bit digits in eight-byte slots. The C kernel operates directly on these
+digits with 128-bit accumulators. The radix product remains R = 2³³⁰.
+The same I/O price per byte gives 36 ticks per native call.
+
+| Domain and operations in C | Program raw / tagged B | VM ticks | Operand I/O ticks | Native arithmetic calls (mul / add / sub) |
+|---|---:|---:|---:|---:|
+| Ordinary, stock | 2,101 / 663 | 15,335 | 0 | 0 / 0 / 0 |
+| Ordinary, mul | 1,037 / 406 | 6,322 | 720 | 20 / 0 / 0 |
+| Ordinary, mul/add/sub | 504 / 205 | 1,885 | 2,448 | 20 / 24 / 24 |
+| Dual, stock | 2,189 / 682 | 17,359 | 0 | 0 / 0 / 0 |
+| Dual, mul | 1,125 / 419 | 8,279 | 720 | 20 / 0 / 0 |
+| Dual, mul/add/sub | 592 / 223 | 2,264 | 3,024 | 20 / 32 / 32 |
+
+For the dual-domain mul-only row, a native product breaks even against the
+stock schedule at (17,359 − 8,279 − 720) / 20 = 418 additional ticks per
+product. Pricing the native operation in practice requires CPU calibration.

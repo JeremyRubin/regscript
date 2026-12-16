@@ -2,18 +2,29 @@
 #include <stdint.h>
 #include <string.h>
 
+#ifdef SIX_LIMBS
+enum { N = 6, BITS = 55 };
+typedef uint64_t digit_t;
+typedef __uint128_t accum_t;
+#else
 enum { N = 11, BITS = 30 };
-#define MASK ((1u << BITS) - 1)
-#define TOP (3u << 24) /* p + 1 = TOP * 2^300 */
+typedef uint32_t digit_t;
+typedef uint64_t accum_t;
+#endif
+enum { WIDTH = sizeof(digit_t), TOTAL = N * WIDTH };
+#define MASK (((digit_t)1 << BITS) - 1)
+/* p + 1 = TOP * (2^BITS)^(N-1) for either representation. */
+#define TOP ((digit_t)3 << (324 - BITS * (N - 1)))
 
-static uint32_t prime_digit(int i) { return i == N - 1 ? TOP - 1 : MASK; }
+static digit_t prime_digit(int i) { return i == N - 1 ? TOP - 1 : MASK; }
 
-static int unpack(uint32_t d[N], const uint8_t in[4 * N])
+static int unpack(digit_t d[N], const uint8_t in[TOTAL])
 {
     int different = 0;
-    for (int i = N - 1; i >= 0; i--, in += 4) {
-        d[i] = (uint32_t)in[0] << 24 | (uint32_t)in[1] << 16 |
-               (uint32_t)in[2] << 8 | in[3];
+    for (int i = N - 1; i >= 0; i--, in += WIDTH) {
+        d[i] = 0;
+        for (int j = 0; j < WIDTH; ++j)
+            d[i] = (d[i] << 8) | in[j];
         if (d[i] > MASK) return 0;
         if (!different && d[i] != prime_digit(i)) {
             if (d[i] > prime_digit(i)) return 0;
@@ -23,46 +34,46 @@ static int unpack(uint32_t d[N], const uint8_t in[4 * N])
     return different;
 }
 
-static uint32_t subtract(uint32_t d[N], const uint32_t a[N], const uint32_t *b)
+static digit_t subtract(digit_t d[N], const digit_t a[N], const digit_t *b)
 {
-    uint32_t borrow = 0;
+    digit_t borrow = 0;
     for (int i = 0; i < N; ++i) {
-        uint32_t diff = a[i] - (b ? b[i] : prime_digit(i)) - borrow;
-        borrow = diff >> 31;
+        digit_t diff = a[i] - (b ? b[i] : prime_digit(i)) - borrow;
+        borrow = diff >> (8 * WIDTH - 1);
         d[i] = diff & MASK;
     }
     return borrow;
 }
 
-static void add(uint32_t d[N], const uint32_t a[N], const uint32_t *b)
+static void add(digit_t d[N], const digit_t a[N], const digit_t *b)
 {
-    uint32_t carry = 0;
+    digit_t carry = 0;
     for (int i = 0; i < N; ++i) {
-        uint32_t t = a[i] + (b ? b[i] : prime_digit(i)) + carry;
+        digit_t t = a[i] + (b ? b[i] : prime_digit(i)) + carry;
         d[i] = t & MASK;
         carry = t >> BITS;
     }
 }
 
-int theta_field(unsigned operation, const uint8_t left[4*N],
-                const uint8_t right[4*N], uint8_t out[4*N])
+int theta_field(unsigned operation, const uint8_t left[TOTAL],
+                const uint8_t right[TOTAL], uint8_t out[TOTAL])
 {
-    uint32_t a[N], b[N], d[N], reduced[N];
+    digit_t a[N], b[N], d[N], reduced[N];
     if (!unpack(a, left) || !unpack(b, right)) return 0;
     if (operation == 0) {
-        uint64_t t[2*N] = {0};
+        accum_t t[2*N] = {0};
         for (int i = 0; i < N; ++i)
             for (int j = 0; j < N; ++j)
-                t[i+j] += (uint64_t)a[i] * b[j];
+                t[i+j] += (accum_t)a[i] * b[j];
         for (int i = 0; i < N; ++i) {
             /* Add (t[i] mod B) * p * B^i, cancelling the low digit. */
             t[i+1] += t[i] >> BITS;
             t[i+N-1] += (t[i] & MASK) * TOP;
         }
-        uint64_t carry = 0;
+        accum_t carry = 0;
         for (int i = 0; i < N; ++i) {
-            uint64_t t2 = t[i+N] + carry;
-            d[i] = (uint32_t)t2 & MASK;
+            accum_t t2 = t[i+N] + carry;
+            d[i] = (digit_t)t2 & MASK;
             carry = t2 >> BITS;
         }
     } else if (operation == 1) {
@@ -74,9 +85,11 @@ int theta_field(unsigned operation, const uint8_t left[4*N],
     }
     if (operation != 2 && !subtract(reduced, d, NULL))
         memcpy(d, reduced, sizeof d);
-    for (int i = N - 1; i >= 0; i--, out += 4) {
-        out[0] = d[i] >> 24; out[1] = d[i] >> 16;
-        out[2] = d[i] >> 8;  out[3] = d[i];
+    for (int i = N - 1; i >= 0; i--, out += WIDTH) {
+        for (int j = WIDTH - 1; j >= 0; --j) {
+            out[j] = (uint8_t)d[i];
+            d[i] >>= 8;
+        }
     }
     return 1;
 }
