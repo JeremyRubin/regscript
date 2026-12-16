@@ -4,15 +4,15 @@ import RegScript.NanoCurvePorts
 namespace RegScript.NanoBase.WalkCurve
 open OperandFrame ControlBranch
 
-private def fieldPins (t : Layout width m) (w : Nat) (bound : w≤66) : List (CandidateProbe.BytePins m) :=
+def fieldPins (t : Layout width m) (w : Nat) (bound : w≤66) : List (CandidateProbe.BytePins m) :=
   List.ofFn fun i : Fin (6*w) => fun j => (parameters t).pin ⟨8*i.val+j.val,by have := i.isLt;have := j.isLt;omega⟩
 
-private def save (t : Layout width m) (code : UlebSelect.BytePins m) (pc w : Nat) (bound : w≤66) : Body m :=
+def save (t : Layout width m) (code : UlebSelect.BytePins m) (pc w : Nat) (bound : w≤66) : Body m :=
   let region := (parameters t).inside (Layout.slice 0 (by omega) : Layout (6*w*8) (6*66*8))
   (Layout.slice 0 (by omega) : Layout m m).load region
     (fun i => .pin (code (pc+i.val/8) ⟨i.val%8,by omega⟩)) (List.finRange _)
 
-private def load (t : Layout width m) (fee : Nat → Body m) (code : UlebSelect.BytePins m) (pc len : Nat) : Plan m :=
+def load (t : Layout width m) (fee : Nat → Body m) (code : UlebSelect.BytePins m) (pc len : Nat) : Plan m :=
   .word (code (pc+2)) 66 fun w =>
     if w=0 then if len=4 then .word (code (pc+3)) 1 (fun id => .action (setMode t id)) else WalkValue.fail
     else if ok : w≤66 ∧ len=3+6*w then
@@ -21,13 +21,13 @@ private def load (t : Layout width m) (fee : Nat → Body m) (code : UlebSelect.
         ((.checked (CurvePorts.domain w raw .skip .reject) : Plan m).seq (.action ((save t code (pc+3) w ok.1).seq (setMode t (1+w)))))
     else WalkValue.fail
 
-private def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (CandidateProbe.BytePins m) :=
+def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (CandidateProbe.BytePins m) :=
   List.ofFn fun i : Fin n => fun j => r.pin ⟨11+8*i.val+j.val,by have := i.isLt;have := j.isLt;change _<4171;omega⟩
 
-private def boolean (r : Layout Width m) (v : Bool) : Body m :=
+def boolean (r : Layout Width m) (v : Bool) : Body m :=
   r.link (Product.constant (BankProgram.encodeValue 520 (VM.boolValue v)))
 
-private def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (dst : Nat) (sh : CurveSignature.Shape) (fields : List (CandidateProbe.BytePins m))
     (w cost : Nat) (bound : w≤66) : Plan m :=
   let pk := argument t 0
@@ -43,7 +43,7 @@ private def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) 
         (.literal verdict true) (.literal verdict false)) : Plan m).seq
           ((.branch verdict (.action (boolean pk true)) (.action (boolean pk false)) : Plan m).seq (WalkValue.write st pk (by omega) dst)))
 
-private def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (code : UlebSelect.BytePins m) (dst pc : Nat) : Plan m :=
   let read := fun i off next => Plan.word (code (pc+off)) 255 fun sel => WalkValue.source st (argument t i) short fee sel next
   read 0 2 (read 1 3 (read 2 4 (.word (mode t).pin 67 fun id =>

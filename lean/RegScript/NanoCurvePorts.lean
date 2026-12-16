@@ -41,7 +41,7 @@ private def predicate (p : List (BytePins m)) (expr : Unit → BVLogicalExpr)
 def domain (w : Nat) (p : List (BytePins m)) (yes no : Body m) : ControlBranch.Checked m :=
   predicate p (fun _ => domainExpr w p.length) (fun f => curveDomain w (p.map (octet f))) (domain_eq w p) yes no
 
-private def inShape : (sh : CurveSignature.Shape) → Bytes → VM.Domain
+def inShape : (sh : CurveSignature.Shape) → Bytes → VM.Domain
   | .named id,_ => .named id
   | .explicit n,raw => .explicit n raw
 
@@ -84,5 +84,17 @@ def signature (sh : CurveSignature.Shape) (raw pk sig msg : List (BytePins m)) (
   predicate (fs++(pk++(sig++msg))) (fun _ => signedExpr sh fs.length pk.length sig.length msg.length)
     (fun f => schnorr sha256 (inShape sh (raw.map (octet f))) (pk.map (octet f)) (sig.map (octet f)) (msg.map (octet f)))
     (signed_eq sh raw pk sig msg) yes no
+
+theorem domain_result (w : Nat) (p : List (BytePins m)) (yes no : Body m) (f : Frame m) :
+    (domain w p yes no).evaluate f=if VM.validDomain w (p.map (octet f)) then run yes f else run no f := by
+  change (if curveDomain w (p.map (octet f)) then _ else _)=_
+  rw [curveDomain_eq]
+
+theorem signature_result (sh : CurveSignature.Shape) (raw pk sig msg : List (BytePins m)) (yes no : Body m) (f : Frame m) :
+    (signature sh raw pk sig msg yes no).evaluate f=
+      if VM.Schnorr.verify Hash.sha256 (inShape sh (raw.map (octet f))) (pk.map (octet f)) (sig.map (octet f)) (msg.map (octet f))
+      then run yes f else run no f := by
+  change (if schnorr sha256 _ _ _ _ then _ else _)=_
+  rw [schnorr_eq,sha256_eq]
 
 end RegScript.NanoBase.CurvePorts
