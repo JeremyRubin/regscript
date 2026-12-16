@@ -12,17 +12,18 @@
 
 ## Abstract
 
-A wallet can choose a program that checks how a coin is spent. It commits
-to the program in a Pay-to-Merkle-Root (P2MR) output, using the proposed
-leaf version `0xda`. A node checks that the revealed program matches the
-commitment, then runs it on the data the spender supplied. The same
-program can check a hash-based signature and a timelock.
+This BIP defines Register Script, a spending language for a new
+Pay-to-Merkle-Root (P2MR) leaf version. Wallets can use one instruction
+set to verify different signature schemes, including post-quantum
+schemes. A 197-byte program verifies a standard 7,856-byte
+SLH-DSA-SHA2-128s signature on the transaction digest. A signed variant
+adds a block-height check in three more program bytes.
 
-The program has fifteen registers, reads witness bytes from left to right,
-and can repeat a bounded sequence of instructions. It declares how much
-storage each named bank needs and can share code between routines. A bank
-can hold a stack, a queue, or a history of recent results. Executed
-instructions draw from the transaction’s shared work budget.
+Programs read witness bytes in order and use registers and declared
+banks for intermediate values. Counted loops and shared routines let
+them reuse code. Nodes charge verification to a budget shared by the
+transaction's Register Script inputs. A block limits how much work its
+transactions can reserve.
 
 ## Copyright
 
@@ -30,18 +31,39 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-To verify a hash-based signature, a node runs the same hash operations
-many times. A loop lets the wallet store those instructions once in the
-program and specify how many times they run. Registers can hold the
-public seed and intermediate roots while the verifier reads the
-signature in order. For example, the SLH-DSA-SHA2-128s program is 197
-bytes and reserves 560 bytes to hold 35 hash-chain endpoints.
-[Signed application](slh-dsa-sha2-128s-script.md) ·
-[Signed spending policy examples](#signed-spending-policy-examples)
+BIP 360 defines an output that commits to a tree of spending programs.
+Tapscript's signature opcodes use BIP 340 Schnorr with 32-byte public keys.
+With Register Script, a wallet can put a hash-based verifier in a leaf.
+A wallet might normally sign with a one-time Winternitz key and keep a
+reusable SLH-DSA key for transaction replacement or backup recovery.
+Both paths use the same leaf version. Other signature verifiers can use
+it if they fit the instruction set and resource limits.
+[BIP 360](https://bips.dev/360/) · [BIP 342 signature opcodes](https://bips.dev/342/#rules-for-signature-opcodes) ·
+[Two-branch wallet policy](p2mr-hybrid-signatures.md)
+
+SLH-DSA verification repeatedly advances hash chains and combines
+sibling hashes to compute Merkle roots. Counted loops encode the repeated
+instructions once. Named registers let each round read the public seed
+and update the current digest directly. The verifier reads the standard
+signature in order from one witness stream. The complete witness in the
+signed depth-one example takes 8,220 bytes without an annex.
+[Hashing and Merkle paths](#hashing-and-merkle-paths) ·
+[SLH-DSA example](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
+[Signed timelock examples](#signed-spending-policy-examples)
+
+A short program can describe a large number of hash operations. Nodes
+check the storage declarations against a fixed memory limit and charge
+for the decoded program size and the work its instructions perform.
+RegScript inputs share the transaction's reserved work. A block-wide
+limit bounds the sum of those reservations.
+[Storage and routine rules](#declared-deques-and-shared-code) ·
+[Work accounting](#work-accounting)
 
 ## Specification
 
 ### Entry and exit
+
+The provisional leaf version for Register Script is `0xda`.
 
 BIP 360 version 0.13.0 executes depth-zero leaves. At every path depth,
 check the selected leaf against the spent output and apply the rules for
