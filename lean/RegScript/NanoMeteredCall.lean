@@ -92,7 +92,7 @@ private theorem adjacent_eq (s : Layout m n) (c : Layout k m) (p : Layout v n) (
   funext i
   exact h (p.pin i) (by simp [embedding,off i])
 
-private theorem relocated (bs cs : Nat) (f g : Frame (Size bs cs enter)) (h : run (charge enter (StoreFrame.counterResult bs cs)) f = some g) :
+theorem relocated (bs cs : Nat) (f g : Frame (Size bs cs enter)) (h : run (charge enter (StoreFrame.counterResult bs cs)) f = some g) :
     (∀ j, (StoreFrame.counterResult bs cs).localPin j = none →
       ArithmeticFrame.state.get (caller.get g) j = ArithmeticFrame.state.get (caller.get f) j) ∧
     ArithmeticFrame.packet.get (caller.get g) = ArithmeticFrame.packet.get (caller.get f) := by
@@ -177,7 +177,7 @@ private theorem map_three (x : Option α) (k : α → Option β) (l : β → Opt
     | none => simp [bind,y]
     | some b => cases z : l b <;> simp [bind,y,z]
 
-private theorem retained (p : ArithmeticFrame.Inputs n cells) (s : Frame n) (v)
+theorem retained (p : ArithmeticFrame.Inputs n cells) (s : Frame n) (v)
     (h : some v = ArithmeticFrame.result p s) : v.1=s := by
   unfold ArithmeticFrame.result at h
   cases x : ArithmeticFrame.inputs p s with
