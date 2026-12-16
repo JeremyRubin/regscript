@@ -1,5 +1,10 @@
 # Freestanding Level I verifier
 
+The RV64 image supplies the end-to-end compatibility baseline. To inspect
+the same signature’s challenge ladder lowered directly from C field calls
+to RegScript, run `python3 demo/sqisign/native_ladder.py --export build/sqisign/ladder`
+from the repository root. [Native RegScript and ISA measurements](../cost.md#native-regscript-and-the-instruction-set)
+
 The ELF contains the official SQIsign `nist-v3` verification path and
 SHAKE implementation. The guest enters at 0x1000 with 448 KiB of zeroed
 RAM, loads its public key, detached signature and digest from 0x100

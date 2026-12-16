@@ -1,5 +1,99 @@
 # SQIsign Level I verification work
 
+## Native RegScript and the instruction set
+
+The stock VM computes the signed fixture’s three-point challenge ladder in
+**2,714,883 ticks**. The RV64 translation spends **87,303,449 ticks** on
+the corresponding 128 loop iterations. Both use the same challenge and
+projective input points. The native result matches both reference output
+coordinates byte for byte. [Signed fixture and comparison boundaries](native_profile.md)
+
+| Challenge ladder | Work in ticks | Raw program B | Tagged 4HALF program B |
+|---|---:|---:|---:|
+| RV64 region, first 128 iterations | 87,303,449 | Part of full leaf | Part of full leaf |
+| Native, 11 × 30-bit limbs | 10,638,504 | 1,356 | 665 |
+| Native, 6 × 55-bit limbs | 2,714,883 | 2,391 | 865 |
+
+The native rows include input reads, structural scan and checking the
+expected output. The RV region starts at the first loop body. Its complete
+ladder costs 262,033,460 ticks over 384 iterations because the generic
+reference function scans six 64-bit words. For a 16-byte challenge the
+last 256 bits are zero. Each zero bit updates the other two points and
+leaves the returned point untouched. Comparing the first 128 iterations
+isolates the benefit of native execution from that change in loop bounds.
+
+Clang reads the reference C function for simultaneous doubling and
+differential addition (`ec_xDBLADD`). The demo extracts its 19 calls to
+extension-field add, subtract, multiply and square. A hand-written ladder
+driver puts the points in a RegScript array and emits one `BATCH` that
+repeats for each challenge bit. Two cursors read the operands from a ring
+bank. Each base-field routine writes its result back to that bank. This
+front end supports straight-line field formulas. Basis recovery, signature
+decoding and the rest of verification are outside this ladder harness.
+[Clang front end](field_formula.py) · [Ladder driver](native_ladder.py) ·
+[Extracted formula](ladder_formula.json)
+
+Run from the repository root with Python 3, Node.js, Make, and C and C++
+compilers. The command exports the annotated assembly and runs both layouts
+through P2MR authentication and the stock C interpreter. It also checks
+the zero challenge, an altered challenge, and invalid difference points.
+The signed six-limb run took about 25 ms on an arm64 Mac. That timing
+covers the interpreter call, including its leaf authentication callback.
+
+```sh
+python3 demo/sqisign/native_ladder.py --export build/sqisign/ladder
+```
+
+Open `build/sqisign/ladder/ladder-6.reg` to see the `INVOKE` instructions
+grouped under the C field calls that generated them. Supply
+`--source build/the-sqisign` to regenerate the formula from the pinned
+NIST v3 source. The default replay uses the checked-in formula and
+coordinates. [Capture the coordinates from the signed spend](native_profile.md#reproduce)
+
+### Where faster arithmetic would help
+
+The response’s two-dimensional isogeny chain accounts for 110,024 of the
+signed verifier’s 165,716 base-field multiplications. A hand-written native
+implementation of its theta point map lets us change the schedule and
+field arithmetic independently. On the dual-domain test point, changing
+from explicit `CALL`s to a cursor `BATCH` saves 356 tagged bytes and 93
+ticks with six limbs. Changing the batched field routines from eleven limbs
+to six saves **49,397 ticks per map** at a cost of 189 tagged bytes. The
+result matches all four reference coordinates. [Theta point replays](theta.md) ·
+[Signed verifier profile](native_profile.md)
+
+On the signed spend the reference evaluates 16 ordinary point maps and
+1,554 dual-domain maps. Counting just the unavoidable arithmetic within
+our six-limb point-map routines gives **at least 17,763,064 ticks**, already
+above the 16,000,000-tick block budget. That bound applies to these formulas
+and routines. A different field representation, arithmetic algorithm or
+verification strategy can change it. [Counts and derivation](native_profile.md#work-floor-for-the-six-limb-theta-point-maps)
+
+These measurements make wide modular arithmetic the first ISA experiment
+to pursue. The prototype keeps the six-limb dual-domain point map and
+executes selected scalar operations in C at the Level I prime. Each
+call reads two 48-byte operands and writes one 48-byte result. The model
+charges one tick per four bytes moved and leaves the arithmetic tariffs
+open. Let M, A and S be the added prices per multiplication, addition and
+subtraction. [Instruction experiment and cost model](theta_isa.md)
+
+| Six-limb dual-domain point map | Tagged 4HALF B | VM ticks | Modeled I/O ticks | Added arithmetic tariff |
+|---|---:|---:|---:|---|
+| Stock | 682 | 17,359 | 0 | Included in VM |
+| Wide multiply | 419 | 8,279 | 720 | 20 M |
+| Wide multiply, add and subtract | 223 | 2,264 | 3,024 | 20 M + 32 A + 32 S |
+
+The multiply-only candidate beats the stock schedule on this point if
+its arithmetic costs **under 418 ticks per multiplication**. Fitting
+the complete verifier is a stricter test. Reloading two operands and
+storing one result for each of the 568,086 base-field operations in the
+signed reference profile would cost **20,451,096 ticks** for transfers
+alone at that illustrative price, assuming a square uses the multiply
+interface. A useful next experiment is to let a field operation consume
+bank entries directly or reuse a register result in the next operation,
+then count the bytes actually moved. The candidate prices and the full
+native signature-verification cost are still open.
+
 ## Complete signed spend
 
 The high-budget benchmark executes the NIST v3 `p324_3` verifier from

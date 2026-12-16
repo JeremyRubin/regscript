@@ -42,7 +42,9 @@ def ladder_assembly(formula, limbs):
         name, dot, member = expr.partition(".")
         return {"R": "P", "S": "Q"}.get(name, name) + dot + member
 
+    formula_lines = {}
     for operation, dst, *inputs in formula:
+        formula_lines[len(fields.calls)] = f"# {dst} = fp2_{operation}({', '.join(inputs)})"
         values[lvalue(dst)] = methods[operation](*(values[lvalue(arg)] for arg in inputs))
 
     # X1 is the returned point. A zero bit updates X0 and X2, leaving X1
@@ -75,7 +77,9 @@ def ladder_assembly(formula, limbs):
         cursors[cursor] = age
         return f"c{cursor}{delta:+}"
 
-    for routine, a, b, dst in fields.calls:
+    for index, (routine, a, b, dst) in enumerate(fields.calls):
+        if index in formula_lines:
+            batch.append(formula_lines[index])
         batch.append(f"INVOKE f{routine} {operand(0, dst-1-a)} {operand(1, dst-1-b)};")
     outputs = [slot for name in names[:4] for slot in values[name]]
     batch.append("INVOKE f4 " + " ".join(operand(0, fields.slots-1-slot) for slot in outputs) + ";")
@@ -87,6 +91,7 @@ def ladder_assembly(formula, limbs):
         checks.append(f"BREAD r0 b4 {age}; BREAD r1 b4 {age+1}; OR r0 r0 r1; "
                       "EQUAL r0 r0 r10; NOT r0 r0; VERIFY r0;")
     emit = "\n".join(body.rstrip().removesuffix("}") + " WRITE b3 r0; }" for body in fields.layout.bodies)
+    ladder_loop = "\n        ".join(batch)
     return f"""BUDGET 4000000CU; {fields.layout.banks} BANK b3 {width}:{oldest+1}; ARRAY b4 {width}:14;
     {emit} {prepare} {finish}
     MAIN {{
@@ -94,9 +99,10 @@ def ladder_assembly(formula, limbs):
       REPEAT(0..=127) {{ SLICE BITS[i] r0 r13 0 1; JOIN r14 r0 r14; }}
       REPEAT(0..=13) {{ READ r0 {width}; BWRITE b4 i r0; }}
       CONST r10 0x{bytes(width).hex()}; {" ".join(checks)}
-      {" ".join(batch)}
+      {ladder_loop}
       REPEAT(0..=3) {{ BREAD r0 b4 i+4; READ r1 {width}; VERIFY_EQUAL r0 r1; }}
-    }}"""
+    }}
+"""
 
 
 def stream(vector, limbs, zero=False):

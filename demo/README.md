@@ -200,6 +200,16 @@ Replay uses the nonce already recorded in the fixture. [Nonce search source](wot
 
 ### SQIsign and isogeny arithmetic
 
+To inspect SQIsign written for RegScript, run the signed fixture’s
+three-point ladder. This translates the upstream C field formula into
+a repeated `BATCH` and exports assembly annotated with each field call.
+The six-limb program uses 865 tagged 4HALF bytes and 2,714,883 ticks.
+[Native execution and ISA measurements](sqisign/cost.md#native-regscript-and-the-instruction-set)
+
+```sh
+python3 demo/sqisign/native_ladder.py --export build/sqisign/ladder
+```
+
 Run a complete **SQIsign v3 Level I** signature check in the native RegScript
 interpreter from the repository root. The signed fixture uses a benchmark-only
 work allowance. Replay requires Python 3 and a C compiler.
