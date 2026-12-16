@@ -1,12 +1,20 @@
 # SQIsign Level I verification work
 
+The complete SQIsign replay accepts a signed transaction, but takes
+more than four billion RegScript ticks. The current block budget is
+16 million ticks. These experiments measure the full replay and ask
+how much work the verifier could save by writing its field arithmetic
+and point operations directly in RegScript.
+
 ## Native RegScript and the instruction set
 
-The stock VM computes the signed fixture’s three-point challenge ladder in
-**2,714,883 ticks**. The RV64 translation spends **87,303,449 ticks** on
-the corresponding 128 loop iterations. Both use the same challenge and
-projective input points. The native result matches both reference output
-coordinates byte for byte. [Signed fixture and comparison boundaries](native_profile.md)
+A three-point ladder computes a point from the verifier’s challenge.
+For the signed example, the direct RegScript ladder takes
+**2,714,883 ticks**. The translated RISC-V program takes **87,303,449
+ticks** for the corresponding 128 iterations. Both start with the same
+challenge and projective points. The direct program matches both
+reference output coordinates byte for byte.
+[Signed fixture and comparison boundaries](native_profile.md)
 
 | Challenge ladder | Work in ticks | Raw program B | Tagged 4HALF program B |
 |---|---:|---:|---:|
@@ -22,14 +30,13 @@ last 256 bits are zero. Each zero bit updates the other two points and
 leaves the returned point untouched. Comparing the first 128 iterations
 isolates the benefit of native execution from that change in loop bounds.
 
-Clang reads the reference C function for simultaneous doubling and
-differential addition (`ec_xDBLADD`). The demo extracts its 19 calls to
-extension-field add, subtract, multiply and square. A hand-written ladder
-driver puts the points in a RegScript array and emits one `BATCH` that
-repeats for each challenge bit. Two cursors read the operands from a ring
-bank. Each base-field routine writes its result back to that bank. This
-front end supports straight-line field formulas. Basis recovery, signature
-decoding and the rest of verification are outside this ladder harness.
+The demo uses Clang to read the C function `ec_xDBLADD`. It extracts the
+19 field operations the reference uses to double one point and add two
+points with a known difference. The ladder driver stores the points in a
+RegScript array and repeats one `BATCH` for each bit of the challenge.
+Two cursors read values from a circular bank. Each routine writes its
+result back to that bank. The harness starts from the decoded points and
+challenge. It measures the ladder with those inputs.
 [Clang front end](field_formula.py) · [Ladder driver](native_ladder.py) ·
 [Extracted formula](ladder_formula.json)
 
@@ -96,16 +103,16 @@ native signature-verification cost are still open.
 
 ## Complete signed spend
 
-The high-budget benchmark executes the NIST v3 `p324_3` verifier from
-its entry point through its final challenge comparison in one RegScript
-leaf. It translates the freestanding RV64IM image to word and byte
-instructions. A declared array holds the guest registers, a second
-array holds 448 KiB of RAM, and a routine dispatches to basic blocks
-through a balanced IF tree. Counted loops stop dispatching when the
-guest returns. Acceptance requires a successful verifier return and
-exact witness consumption. The leaf contains the public key, reads the
-200-byte signature and loads the transaction message with SIGHASH_DEFAULT.
-The fixture uses the published KAT-0 test key.
+The full benchmark translates the NIST v3 `p324_3` RISC-V verifier to
+RegScript word and byte instructions. One array holds the RISC-V
+registers and another holds 448 KiB of its memory. A routine uses a
+balanced tree of `IF` statements to choose the next block of code to run.
+The loop stops when the translated verifier returns.
+
+The program embeds the public test key from known-answer test zero. It
+reads the 200-byte signature from the witness and obtains the transaction
+digest with `SIGHASH_DEFAULT`. The spend passes only if the signature
+check passes and the witness stream ends there.
 
 | Quantity | Signed fixture |
 |---|---:|

@@ -1,10 +1,11 @@
 # Base-field operations in the SQIsign theta schedule
 
-Run `PYTHONPATH=demo python3 demo/sqisign/theta_isa.py` from the repository
-root with a C99 compiler. The benchmark applies the same genus-two point map
-and compares all four extension-field coordinates to the reference KAT 0
-image. In all runs the VM executes the same BATCH schedule, operand reads,
-bank writes and output checks. Scalar routines are the only substitution.
+How much work could a wider modular arithmetic instruction save on one
+SQIsign point map? This benchmark runs the same `BATCH` sequence, reads,
+bank writes, and output checks in each case. It moves selected field
+operations to C and compares all four result coordinates with known-answer
+test zero. From the repository root with a C99 compiler, run
+`PYTHONPATH=demo python3 demo/sqisign/theta_isa.py`.
 
 The prototype uses fixed registers r0 and r1 and returns its result in r0.
 The default layout gives each operand and result eleven 30-bit digits in four-byte big-endian
@@ -24,14 +25,14 @@ the native/VM boundary, including the multiplication-only run.
 | Dual, mul | 935 / 364 | 29,625 | 660 | 20 / 0 / 0 |
 | Dual, mul/add/sub | 593 / 224 | 2,265 | 2,772 | 20 / 32 / 32 |
 
-The illustrative I/O tariff charges one tick for every four bytes read
-or written, 33 per invocation in the eleven-digit layout. Total modeled work adds both tick columns
-and the three native call counts multiplied by their respective arithmetic
-tariffs. Those tariffs would have to cover canonicality checks and modular
-arithmetic. VM ticks already include instruction dispatch, directory and
-decoded program charges, bank traffic and all scalar operations still in
-the VM. The three-byte candidate encodings exist only in the experiment.
-Their stock meaning is a failing VERIFY on a zero string.
+The example prices data movement at one tick per four bytes. With eleven
+digits, each C call moves enough data to cost 33 ticks. To estimate total
+work, add the VM and data movement ticks, then multiply each C operation’s
+call count by its price and add those costs. A price for arithmetic must
+cover both input checks and the calculation. The VM ticks include the
+program and directory charges, bank reads and writes, and operations that
+still run in the interpreter. The experiment uses three-byte encodings
+that the regular VM reads as a `VERIFY` on a zero string, which fails.
 
 These measurements cover individual point-image evaluations. They assume the
 inverse dual null coordinates have already been derived by the preceding

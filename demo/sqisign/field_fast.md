@@ -1,11 +1,13 @@
 # Six-limb SQIsign field multiplication
 
-Both programs compute the canonical residue of `a*b/R` modulo the Level I
-prime for canonical operands and `R = 2^330`. The six-limb representation
-uses 48 bytes. A routine receives operands in r0 and r1 and returns its
-result in r0. The product preserves r14. The addition and subtraction
-routines preserve r12, r13 and r14 and use no banks. The batch version emits a main-body schedule. Each standalone
-measurement includes the bank directory, operand reads, and result check.
+These routines compare ways to multiply values in the SQIsign Level I
+field. Given inputs in `[0, p)`, they return `a*b/R` modulo the field
+prime `p`, with `R = 2^330` and the result also in `[0, p)`. The six-limb
+version stores each operand in 48 bytes. The routine takes operands in
+`r0` and `r1` and returns the result in `r0`. The product preserves `r14`.
+Addition and subtraction preserve `r12` through `r14` and use no banks.
+The batch version puts its calls in main. Each standalone timing includes
+the bank directory, operand reads, and result check.
 
 | Product implementation | Raw program bytes | Tagged 4HALF bytes | Observed ticks |
 |---|---:|---:|---:|
@@ -20,8 +22,9 @@ occupies the first 55 bits of the low word. Each column accumulator has
 room for all the products and one reduction term. The reduction uses the
 identity `p = (3*2^49)*(2^55)^5 - 1`.
 
-Unrolling saves up to 159 ticks relative to the cursor schedule. It adds
-648 raw program bytes and 70 bytes to the tagged program item. Run
+Writing out each multiplication step saves up to 159 ticks compared with
+the batch schedule. It adds 648 raw program bytes and 70 bytes to the
+tagged program item. Run
 `python3 demo/sqisign/field_fast.py` to assemble both variants and compare
 their VM results against integer arithmetic. The sweep includes operand
 extremes, limb boundaries and seeded random inputs. The tick ranges

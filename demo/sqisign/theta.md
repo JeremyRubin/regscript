@@ -1,10 +1,11 @@
 # SQIsign theta point evaluation
 
-The two Level I KAT-0 points cover both branches of upstream
-`theta_isogeny_eval`. The ordinary branch squares the four coordinates,
-applies a Hadamard transform, and multiplies each coordinate by its field
-coefficient. The dual-domain branch applies another Hadamard transform
-before the squares. The point and four coefficients determine one image.
+These two examples check the branches of `theta_isogeny_eval` from
+SQIsign’s Level I known-answer test zero. Each starts with four point
+coordinates and four field coefficients. The ordinary branch squares the
+coordinates, applies a Hadamard transform, then multiplies each coordinate
+by its coefficient. The dual-domain branch applies a second transform
+before squaring.
 
 | Input | Field limbs | Calls | Raw program B | Tagged 4HALF B | VM ticks |
 |---|---:|---|---:|---:|---:|

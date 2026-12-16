@@ -5,11 +5,11 @@ the same signature’s challenge ladder lowered directly from C field calls
 to RegScript, run `python3 demo/sqisign/native_ladder.py --export build/sqisign/ladder`
 from the repository root. [Native RegScript and ISA measurements](../cost.md#native-regscript-and-the-instruction-set)
 
-The ELF contains the official SQIsign `nist-v3` verification path and
-SHAKE implementation. The guest enters at 0x1000 with 448 KiB of zeroed
-RAM, loads its public key, detached signature and digest from 0x100
-(83, 200 and 32 bytes), and halts at EBREAK with a Boolean in a0.
-The fixed input lengths are part of this calling convention.
+The executable contains the official SQIsign `nist-v3` verification code
+and SHAKE implementation. It starts at address `0x1000` with 448 KiB of
+zeroed RAM. Starting at `0x100`, it reads the 83-byte public key, 200-byte
+signature, and 32-byte digest. It stops at `EBREAK` and leaves the result
+in register `a0`.
 
 Use LLVM Clang with its RISC-V backend and LLD. Build from the repository
 root, setting `SQI` to a checkout of the official `nist-v3` tag.

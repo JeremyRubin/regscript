@@ -1,10 +1,10 @@
 # Field work in the signed SQIsign benchmark
 
-The reference verifier accepts the shipped 200-byte RegScript signature
-on its 32-byte transaction digest. The two-dimensional response chain
-accounts for **110,024 of 165,716 base-field multiplications (66.4%)**.
-The challenge curve and response basis reconstruction each contribute
-about 28,000. [Signed fixture](rv_fixture/spend.json) ·
+Where does the reference SQIsign verifier do the most arithmetic? On the
+published 200-byte signature, checking the two-dimensional response chain
+takes **110,024 of 165,716 base-field multiplications (66.4%)**. Building
+the challenge curve and recovering the response bases each take about
+28,000 multiplications. [Signed fixture](rv_fixture/spend.json) ·
 [Verification stages](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/verification/ref/lvlx/verify.c)
 
 | Verifier phase | Fp mul | Fp square | Fp add | Fp sub | Fp² mul | Fp² square |
@@ -70,8 +70,9 @@ sixteen component sums or differences. This makes **20 products per
 image**, plus **48 or 64 linear operations** respectively.
 [Point map](theta.py) · [Field schedule](kummer.py)
 
-Two input-independent pieces of the six-limb routines give a composable
-floor:
+The table shows instructions that run for every input in these routines.
+Counting just those instructions gives a lower bound we can apply to
+every point-map call.
 
 | Executed portion of one scalar field routine | Ticks |
 |---|---:|
@@ -84,8 +85,8 @@ Each ordinary image therefore costs at least 10,348 ticks and each dual
 image at least 11,324. The total is `16 × 10348 + 1554 × 11324`. It
 excludes loading and decoding operands, calls and batches, conditional
 correction, result checks, program scans, and every other verifier
-operation. The bound applies to the specific six-limb lowering; a
-changed multiplication or point-map schedule needs a new count.
+operation. The lower bound applies to this six-limb translation. A
+different multiplication routine or point-map schedule needs its own count.
 [Six-limb instruction generator](field_fast.py) · [VM work accounting](../../register-script.md#work-accounting)
 
 ## Reproduce
