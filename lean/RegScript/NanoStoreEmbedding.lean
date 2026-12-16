@@ -7,6 +7,18 @@ that has its own operand buffers and execution scratch. -/
 def embedding (outer : Layout n frame) (inner : Layout m n) : Layout m frame where
   pin := outer.pin ∘ inner.pin
   localPin j := (outer.localPin j).bind inner.localPin
+  offset := do return (← outer.offset) + (← inner.offset)
+  at_offset := by
+    intro start h i
+    cases a : outer.offset with
+    | none => simp [a] at h
+    | some x =>
+      cases b : inner.offset with
+      | none => simp [a,b] at h
+      | some y =>
+        simp [a,b] at h
+        subst start
+        exact (outer.at_offset x a _).trans (by rw [inner.at_offset y b, Nat.add_assoc])
   read_pin i := by simp [outer.read_pin,inner.read_pin]
   pin_read j i h := by
     cases k : outer.localPin j with
@@ -14,6 +26,12 @@ def embedding (outer : Layout n frame) (inner : Layout m n) : Layout m frame whe
     | some k =>
       simp only [k,Option.bind_some] at h
       exact (congrArg outer.pin (inner.pin_read _ _ h)).trans (outer.pin_read j _ k)
+
+private def physical (outer : Layout m n) (inner : Layout k m) := (embedding outer inner).compact
+
+@[csimp] private theorem embedding_physical : @embedding = @physical := by
+  funext n m k outer inner
+  exact (Layout.compact_eq _).symm
 
 theorem embedding_get (outer : Layout n frame) (inner : Layout m n) (f : Frame frame) :
     (embedding outer inner).get f = inner.get (outer.get f) := rfl
