@@ -156,6 +156,9 @@ def main():
                                   "witnessBytes": physical, "remaining": ticks - case["spent"]})
     raw = len(cases)
     cases.extend(encoded_cases)
+    if not args.nano_raw:
+        signed = [case for case in cases if case["name"] == "signed-key-hash"]
+        check_base(signed, [raw_mode])
     check_base(cases, modes)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
