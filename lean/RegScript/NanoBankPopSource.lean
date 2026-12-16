@@ -22,7 +22,7 @@ theorem pop_end (v : Bank) (oldest : Bool) :
     · have pos : 0<v.values.length := List.length_pos_iff.mpr nil
       rw [List.getElem?_reverse' (l:=v.values) (j:=0) (show v.values.length-1+0+1=v.values.length by omega),←List.head?_eq_getElem?];rfl
 
-private theorem popState (id : Nat) (st : State) (v : Bank) (oldest : Bool) (has : st.banks[id]?=some v) :
+theorem popState (id : Nat) (st : State) (v : Bank) (oldest : Bool) (has : st.banks[id]?=some v) :
     ReleaseMachine.pop id oldest st=
       (BankStorage.peek v.values (endAge v oldest)).map (fun x => (x,removed id v oldest st)) := by
   have first : bank id st=some (v,st) := by simp [bank,has]
