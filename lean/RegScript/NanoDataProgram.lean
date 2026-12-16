@@ -1,7 +1,8 @@
 import RegScript.NanoOriginalVerify
 import RegScript.NanoMountedAtoms
 import RegScript.NanoNamedBankAtom
-import RegScript.NanoMountedCall
+import RegScript.NanoMountedBatchAtom
+import RegScript.NanoBorrowedRegions
 import RegScript.NanoTransactionStep
 import RegScript.NanoMountedDepth
 import RegScript.NanoMountedAltPop
@@ -28,17 +29,17 @@ inductive DataAtom : Atom → Prop
   | transaction {op : Atom} (covered : TransactionAtom op) : DataAtom op
   | bank (dst kind id age) : DataAtom (.bank dst kind id age)
 
-/-- Membership is determined by the parsed bytecode. A direct call
-may select any admitted routine containing the same data operations. -/
+/-- Membership is determined by the parsed bytecode. Direct and scheduled
+calls may enter any admitted routine containing these operations. -/
 def DataProgram (v : Funded) : Prop :=
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   (∀ code,scan d false d.main=.code code → ∀ pc op os, AtomPath.At pc op os code →
-    DataAtom op ∨ ∃ id,op=.call id) ∧
+    DataAtom op ∨ (∃ id,op=.call id) ∨ (∃ b,op=.batch b)) ∧
   (∀ wire∈d.routines,∀ r,routine d wire=some r → ∀ pc op os, AtomPath.At pc op os r.code → DataAtom op)
 
 private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (input : Host.Input)
     (selected : tx.inputs[idx.toNat]?=some input) (v : Funded)
-    (i : Input s (TransactionArm.extra (TransactionFields.shape tx))) (context : i.context=Context tx idx) (unborrowed : i.borrowed=none)
+    (i : Input s (TransactionArm.extra (TransactionFields.shape tx))) (context : i.context=Context tx idx) (regions : BorrowedRegions i)
     (auth : PresentedFrame.observe s ((PresentedAdmission.authenticated s).get i.admission)=some v.layout.1)
     (inputStream : v.layout.1.stream=i.stream ∧ i.stream.length<2^64)
     (directory : i.directory=v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin))
@@ -60,33 +61,36 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
       (runAtom (TapeInvocation.relative origin (MountedRelease.effects (hostFor tx idx input v.layout.1) i.directory)) invoke os ifs pc st op) := by
   let sh := TransactionFields.shape tx
   let ops := PresentedExecution.handlers s cells (TransactionArm.extra sh) (handlers sh s)
-  have impossible (slot) (bad : i.borrowed=some slot) : False := by rw [unborrowed] at bad;contradiction
   cases member with
   | value op head args group =>
-    exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok (fun x bad => (impossible x bad).elim)
+    exact ordinaryAtom _ refs os f st _ op head args pc len w ifs _ ops callee call h positioned group tok regions.rows
   | numeric head k args group valid =>
-    exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok (fun x bad => (impossible x bad).elim)
+    exact numericAtom _ refs os f st _ head k valid args pc len w ifs _ ops callee call h positioned group tok regions.arithmetic
   | read head width family =>
     exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
-      pc len w ifs _ family tok (fun slot bad => (impossible slot bad).elim)
+      pc len w ifs _ family tok regions.payload
   | pick head take args family =>
     exact pickAtom i ops callee call refs os f st h _ head take args pc len w ifs _ family tok positioned
-      (fun slot bad => (impossible slot bad).elim) (fun slot bad => (impossible slot bad).elim)
+      regions.arithmetic regions.meter
   | depth head args family =>
-    exact depthAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok (fun slot bad => (impossible slot bad).elim)
+    exact depthAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok regions.arithmetic
   | toAlt head args family =>
     exact toAltAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok positioned
-      (fun slot bad => (impossible slot bad).elim) (fun slot bad => (impossible slot bad).elim)
+      regions.arithmetic regions.meter
   | fromAlt head args family =>
     exact fromAltAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok
-      (fun slot bad => (impossible slot bad).elim) (fun slot bad => (impossible slot bad).elim)
+      regions.arithmetic regions.meter
   | transaction covered =>
     exact transactionStep s tx idx input selected v.layout.1 i context auth v.layout.2.1 v.layout.2.2 directory report parsed
-      callee origin main call invoke refs os f st h pc len w ifs _ start ordered path positioned tok covered (fun slot bad => (impossible slot bad).elim)
+      callee origin main call invoke refs os f st h pc len w ifs _ start ordered path positioned tok covered regions.transaction
   | bank dst kind id age =>
     exact namedBankAtom _ ops callee call refs os f st h pc len w ifs dst kind id age positioned tok
-      (fun x bad => (impossible x bad).elim) (fun x bad => (impossible x bad).elim)
+      regions.store regions.meter
 
+private theorem batchRelative (e : Effects σ) (call : Invoke σ) (origin : Nat) (os : List Nat) (ifs pc : Nat) (st : σ) (b : ReleaseBatch.Batch) :
+    runAtom (TapeInvocation.relative origin e) call os ifs pc st (.batch b)=runAtom e call os ifs pc st (.batch b) := rfl
+
+set_option maxHeartbeats 1000000 in
 theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (selected : tx.inputs[idx.toNat]?=some input) (s : PresentedFrame.Shape)
     (stream : Bytes) (v : Funded) (parsed : DirectoryPosition.parse (v.layout.1.program.map UInt8.toFin)=some v.layout.2)
     (inputStream : v.layout.1.stream=stream ∧ stream.length<2^64) (covered : DataProgram v) : InstructionAgreement tx idx input s stream v := by
@@ -95,24 +99,30 @@ theorem data_instructions (tx : Host.Tx) (idx : UInt32) (input : Host.Input) (se
   let ext := TransactionArm.extra t
   let d := v.layout.2.1.materialize (v.layout.1.program.map UInt8.toFin)
   let i : Input s ext := ⟨ad,d,stream,fits,Context tx idx,none⟩
-  let one := dataStep s tx idx input selected v i rfl rfl authenticated inputStream rfl reported parsed
-  constructor
-  intro refs os f st h pc len w op ifs depth span ordered located positioned tok
-  obtain ⟨body,scanned,leaf⟩ := located
-  rcases covered.1 body scanned _ _ _ leaf with data | ⟨id,rfl⟩
-  · exact one false _ (fun _ => rfl) _ _ refs os f st h pc len w ifs op span ordered ⟨body,scanned,leaf⟩ positioned tok data
-  · have safe : BorrowedSafe i := by intro slot bad;contradiction
-    have safeCond : ConditionSafe i := by intro slot bad;contradiction
-    apply mainCall i safe safeCond (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
-      v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
-      refs os f st h pc len w ifs id depth tok
-    intro span _
+  let main := BorrowedRegions.main i rfl
+  let one := dataStep s tx idx input selected v i rfl main authenticated inputStream rfl reported parsed
+  have definition (borrow : Option (Layout 8 (M s ext))) (regions : BorrowedRegions {i with borrowed:=borrow}) (span : DirectorySpans.Span) :
+      Operations {i with borrowed:=borrow} (mountedArms s ext (handlers t s)) true span.start (fun _ _ _ => reject)
+        (TapeInvocation.relative span.start (MountedRelease.effects (hostFor tx idx input v.layout.1) d)) (fun _ _ _ _ => none) := by
     constructor
-    intro rs ords g t held at_ rest width a cond _ start ordered found pos token
+    intro rs ords g state held at_ rest width a cond _ start ordered found pos token
     have membership : DataAtom a := by
       obtain ⟨wire,inDir,r,read,_,_,_,where_⟩ := found
       exact covered.2 wire inDir r read _ _ _ where_
-    exact one true _ (by intro bad;contradiction) _ _ rs ords g t held at_ rest width cond a start ordered found pos token membership
+    exact dataStep s tx idx input selected v {i with borrowed:=borrow} rfl regions authenticated inputStream rfl reported parsed
+      true _ (by intro bad;contradiction) _ _ rs ords g state held at_ rest width cond a start ordered found pos token membership
+  constructor
+  intro refs os f st h pc len w op ifs depth span ordered located positioned tok
+  obtain ⟨body,scanned,leaf⟩ := located
+  rcases covered.1 body scanned _ _ _ leaf with data | ⟨id,rfl⟩ | ⟨b,rfl⟩
+  · exact one false _ (fun _ => rfl) _ _ refs os f st h pc len w ifs op span ordered ⟨body,scanned,leaf⟩ positioned tok data
+  · exact mainCall i main.meter main.condition (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
+      v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
+      refs os f st h pc len w ifs id depth tok (fun span _ => definition none main span)
+  · rw [batchRelative]
+    exact mainBatch i rfl (handlers t s) (hostFor tx idx input v.layout.1) v.layout.1.program
+      v.layout.2.1 v.layout.2.2 rfl reported parsed defs routines ordinary
+      refs os f st h pc len w ifs b depth tok (fun span _ => definition _ (BorrowedRegions.visit i) span)
 
 /-- From the original witness to the Base receipt for a main program
 over the covered atoms. IF and REPEAT may enclose these instructions. -/
