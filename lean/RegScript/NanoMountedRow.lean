@@ -82,17 +82,16 @@ theorem writeFields (dst : Nat) (v : Bytes) (st t : ReleaseMachine.State)
 
 /-- Publish a temporary to either the register file or stack zero while
 retaining the complete recursive walk invariant. -/
-theorem writeTemp (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
+theorem writeRow (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State)
+    (temp : Layout Width (M s extra)) (away : before temp (MountedSeed.store s extra))
     (old : holds i refs os f st) (dst : Nat) (value : Bytes)
-    (read : valueOf (rowTemp s 64 cs (workspace extra)) f=value) (bounded : value.length≤520)
+    (read : valueOf temp f=value) (bounded : value.length≤520)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (MountedSeed.store s extra)) :
     Option.Rel (holds i refs os)
-      (eval (WalkValue.write (MountedSeed.store s extra) (rowTemp s 64 cs (workspace extra)) (by decide) dst) f)
+      (eval (WalkValue.write (MountedSeed.store s extra) temp (by decide) dst) f)
       ((ReleaseMachine.write dst value st).map Prod.snd) := by
-  let w := workspace extra
   let state := MountedSeed.store s extra
-  let temp := rowTemp s 64 cs w
-  have hit := WalkValue.write_source state temp (by decide) dst f st old.1.values (rowTemp_store s 64 cs w) (read ▸ bounded)
+  have hit := WalkValue.write_source state temp (by decide) dst f st old.1.values away (read ▸ bounded)
   rw [read] at hit
   cases saved : ReleaseMachine.write dst value st with
   | none => rw [saved] at hit;rw [hit];exact .none

@@ -25,7 +25,7 @@ theorem finishPick (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : R
   intro state tmp fee b
   have borrowed (slot) (h : i.borrowed=some slot) : before slot state := beforeStore s 64 cs (workspace extra) slot (borrow slot h)
   cases take
-  · exact writeTemp i refs os f st old dst x value size borrowed
+  · exact writeRow i refs os f st _ (rowTemp_store _ _ _ _) old dst x value size borrowed
   · rw [WalkStack.rollFee state tmp 0 (by decide) fee dst age f st v old.1.values seen,WalkStack.resultAt,if_pos rfl]
     have shape := old.1.values.room (0 : Fin 64) v seen
     have bound : v.values.length≤cs := Nat.le_trans shape.1 shape.2.2.1
@@ -52,6 +52,6 @@ theorem finishPick (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : R
     have stable := MeterViews.stable s 64 cs (workspace extra) _ 0 f paid billing
     have before := meterKeepsRow s 64 cs (workspace extra) f paid stable
     have read : valueOf tmp g=x := (congrArg (BankProgram.decodeRow 520) (unchanged.trans before)).trans value
-    exact writeTemp i refs os g (WalkStack.erased v age.val t) final dst x read size borrowed
+    exact writeRow i refs os g (WalkStack.erased v age.val t) _ (rowTemp_store _ _ _ _) final dst x read size borrowed
 
 end RegScript.NanoBase.MountedTrace

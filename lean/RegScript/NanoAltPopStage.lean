@@ -66,6 +66,6 @@ theorem pulled (i : Input s extra) (refs os) (f : Frame (M s extra)) (st : Relea
     have final := bankChange i refs os copied g t _ _ 1 held borrowed rep fit keep
     have equal : tmp.get g=tmp.get copied := funext (fun j => keep _ (scratchFree state 1 tmp off j))
     have word : valueOf tmp g=x := by change BankProgram.decodeRow 520 (tmp.get g)=_;rw [equal,Layout.get_put];exact value
-    exact writeTemp i refs os g (WalkBank.removed 1 v false t) final dst x word size borrowed
+    exact writeRow i refs os g (WalkBank.removed 1 v false t) _ (rowTemp_store _ _ _ _) final dst x word size borrowed
 
 end RegScript.NanoBase.MountedTrace

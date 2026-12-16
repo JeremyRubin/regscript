@@ -59,7 +59,7 @@ theorem depthAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool)
       change BankProgram.decodeRow 520 (tmp.get (tmp.put f encoded))=x
       rw [Layout.get_put];exact BankProgram.decode_encode 520 x fit fit
     have held := tempValue i refs os f t (framedCode i refs os f st old []) encoded borrow
-    apply writeTemp i refs os g t held (h.toNat%16) x get fit
+    apply writeRow i refs os g t _ (rowTemp_store _ _ _ _) held (h.toNat%16) x get fit
     intro slot installed
     exact outside_embedding _ _ slot (outside_embedding _ _ slot (borrow slot installed))
 
