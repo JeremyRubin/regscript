@@ -106,7 +106,7 @@ def build(site):
             assert id_ == "delegation"
             source = delegation(fixture)
         else:
-            source = translate(asm[id_]["assembly"], fixture, entry, layout)
+            source = translate(asm[id_]["statements"], fixture, entry, layout)
         for lang, ext in (("gsr", "gsr"), ("simplicity", "simf")):
             (out / f"{id_}.{ext}").write_text(source[lang])
 

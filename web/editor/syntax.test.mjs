@@ -3,11 +3,11 @@ import test from "node:test";
 import {parseAssembly} from "./syntax.mjs";
 
 test("separators and braces determine structure across lines and comments", () => {
-    const source = "BANK b0 16 : 35; MAIN{REPEAT ( 0 .. 34 ){IF\nb0 [ i ] {READ r2\n64;} # arm\n ELSE {} }}";
+    const source = "BANK b0 16 : 35; MAIN{REPEAT ( 0 ..= 34 ){IF\nb0 [ i ] {READ r2\n64;} # arm\n ELSE {} }}";
     const records = parseAssembly(source, true);
     assert.deepEqual(records.map(({op, args}) => [op, ...args]), [
         ["BANK", "b0", "16:35"], ["MAIN"], ["REPEAT", "34"], ["IF", "b0[i]"],
-        ["READ", "r2", "64"], ["ELSE"], ["END"], ["END"]
+        ["READ", "r2", "64"], ["ELSE"], ["}"], ["}"]
     ]);
     assert.equal(records[4].line, 2);
 });
@@ -21,8 +21,8 @@ test("declarations are consecutive, scoped and ordered", () => {
 });
 
 test("unfinished statements, unmatched braces and implicit ranges fail", () => {
-    for (const source of ["READ r0 1", "IF b0 {READ r0 1}", "IF b0 {", "}", "END;",
-        "REPEAT 3 {}", "REPEAT(1..3) {}", "REPEAT(0..3);", "READ r0 1 {}", "ELSE {}"]) {
+    for (const source of ["READ r0 1", "IF b0 {READ r0 1}", "IF b0 {", "}",
+        "REPEAT 3 {}", "REPEAT(1..=3) {}", "REPEAT(0..3) {}", "REPEAT(0..=3);", "READ r0 1 {}", "ELSE {}"]) {
         assert.throws(() => parseAssembly(source, false), /Line 1/);
     }
 });

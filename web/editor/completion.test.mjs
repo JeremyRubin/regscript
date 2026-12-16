@@ -21,13 +21,13 @@ test("instruction names and help agree with the assembler", () => {
 });
 
 test("the entire token is replaced; whitespace, commas and inline comments stay intact", () => {
-  const text = " # previous line\r\n  READ r4,32 # comment";
+  const text = " # previous line\r\n  READ r4,32; # comment";
   const caret = text.indexOf("r4") + 1;
   const {start, end} = completionAt(text, caret);
   const completed = text.slice(0, start) + "stack" + text.slice(end);
-  assert.equal(completed, " # previous line\r\n  READ stack,32 # comment");
+  assert.equal(completed, " # previous line\r\n  READ stack,32; # comment");
   assert.deepEqual(assemble(completed, 0xe8), Uint8Array.of(15, 32));
-  assert.equal(context("READ r0 7 # ha¦"), null);
+  assert.equal(context("READ r0 7; # ha¦"), null);
   assert.equal(context("CONST r0 0x11 ¦# HA"), null);
   assert.deepEqual([completionAt("\nREAD", 0).start, completionAt("\nREAD", 0).end], [0,0]);
 });
@@ -51,13 +51,13 @@ test("operand completions follow the instruction grammar", () => {
 
 test("structured instructions and the ordinal reflect enclosing blocks", () => {
   assert.deepEqual(words(context("e¦")), ["EQUAL"]);
-  assert.deepEqual(words(context("IF b1\n  e¦")), ["EQUAL", "ELSE", "END"]);
-  assert.deepEqual(words(context("IF b1\nELSE\n  e¦")), ["EQUAL", "END"]);
-  assert.deepEqual(words(context("# REPEAT 4\nMOVE r0 i¦")), []);
-  assert.deepEqual(words(context("REPEAT 2\nIF b1\nEND\nMOVE r0 i¦")), ["i"]);
-  assert.deepEqual(words(context("REPEAT 2\nREAD r0 1\nEND\nMOVE r0 i¦")), []);
+  assert.deepEqual(words(context("IF b1 {} e¦")), ["EQUAL", "ELSE"]);
+  assert.deepEqual(words(context("IF b1 {} ELSE { e¦")), ["EQUAL"]);
+  assert.deepEqual(words(context("# REPEAT(0..=4) {\nMOVE r0 i¦")), []);
+  assert.deepEqual(words(context("REPEAT(0..=2){ IF b1 {} MOVE r0 i¦")), ["i"]);
+  assert.deepEqual(words(context("REPEAT(0..=2){ READ r0 1; } MOVE r0 i¦")), []);
   assert.deepEqual(words(context("SLICE r0 bytes¦")), ["bytes"]);
-  assert.deepEqual(words(context("REPEAT 2\nSLICE r0 bytes¦")), ["bytes", "bytes[i]"]);
+  assert.deepEqual(words(context("REPEAT(0..=2){ SLICE r0 bytes¦")), ["bytes", "bytes[i]"]);
 });
 
 test("Tab keeps native focus navigation when the list is dismissed, empty, or Shift is held", () => {
@@ -71,22 +71,26 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANKS", "BUDGET", "RAW"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANK", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
-  assert.deepEqual(words(context("BANKS 8:6 var32:2\nma¦")), ["MAIN"]);
-  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\ncal¦")), []);
-  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 q0[i¦")), ["q0[i]"]);
-  assert.deepEqual(words(context("BANKS 8:6\nROUTINE\nMOVE r0 i\nMAIN\nCALL ¦")), ["0"]);
-  assert.deepEqual(words(context("BANKS 8:6 var32:2\nMAIN\nPUSH ¦")), ["0", "1"]);
-  assert.deepEqual(words(context("BANKS 8:6\nMAIN\nSLICE r0 bytes q¦")), []);
-  assert.deepEqual(words(context("BANKS\nMAIN\nha¦")), ["HASH", "HASH256"]);
+  assert.deepEqual(words(context("BANK b0 8:6; BANK ¦")), ["b1"]);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE ¦")), ["r0"]);
+  assert.deepEqual(words(context("ROUTINE r0 { READ r0 1; } ROUTINE ¦")), ["r1"]);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE r0 { cal¦")), []);
+  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE r0 { MOVE r0 b0[i¦")), ["b0[i]"]);
+  assert.deepEqual(words(context("ROUTINE r0 { MOVE r0 i; } MAIN { CALL ¦")), ["r0"]);
+  assert.deepEqual(words(context("BANK b0 8:6; BANK b1 var32:2; MAIN { PUSH ¦")), ["b0", "b1"]);
+  assert.deepEqual(words(context("BANK b0 8:6; MAIN { SLICE r0 bytes b0[¦")), []);
+  assert.deepEqual(words(context("MAIN{ha¦")), ["HASH", "HASH256"]);
+  assert.deepEqual(words(context("MAIN{} ¦")), []);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=3¦")), ["(0..=34)"]);
   for (const name of ["RIPEMD160", "SHA1", "HASH160"])
-    assert.equal(context(`BANKS\nMAIN\n${name} ¦`), null);
+    assert.equal(context(`MAIN { ${name} ¦`), null);
 });
 
 test("budget accepts a unit-bearing amount and precedes the bank directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
-  assert.deepEqual(words(context("BUDGET 763CU\n¦")), ["BANKS"]);
-  assert.deepEqual(words(context("BUDGET 763CU\nBANKS ¦")), ["8:1", "var32:1"]);
-  assert.deepEqual(words(context("BUDGET 763CU\nBANKS 8:6\nMAIN\nPUSH ¦")), ["0"]);
+  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["BANK", "ROUTINE", "MAIN"]);
+  assert.deepEqual(words(context("BUDGET 763CU; BANK b0 ¦")), ["8:1", "var32:1"]);
+  assert.deepEqual(words(context("BUDGET 763CU; BANK b0 8:6; MAIN { PUSH ¦")), ["b0"]);
 });

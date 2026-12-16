@@ -79,7 +79,7 @@ for (const {id} of scan) {
   const program = hex(programHex);
   let source;
   try { source = disassemble(program, leafVersion); }
-  catch { source = "RAW 0x" + programHex; }
+  catch { source = "RAW 0x" + programHex + ";"; }
   assert.deepEqual(assemble(source, leafVersion), program, id + " assembly round-trip");
   const input = {program, stream:hex(streamHex), leafVersion};
   const result = runner.run(input);
@@ -145,7 +145,7 @@ assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program
 assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
 
-const batched = assemble("BANKS\nROUTINE\n  CONST r1 0x\nMAIN\n  BATCH 1 0x01 0x\n    INVOKE 0 0x78\n  END", 0xda);
+const batched = assemble("ROUTINE r0 { CONST r1 0x; } MAIN { BATCH 1 0x01 0x { INVOKE r0 0x78; } }", 0xda);
 const batchInput = {program: batched, stream: hex("")};
 const batchReceipt = runner.run(batchInput);
 assert.ok(batchReceipt.ok);
@@ -156,7 +156,7 @@ assert.equal(secondCall.ordinal, 1);
 assert.equal(secondCall.registers[0], "78");
 
 // At input index zero, SINGLE still hashes output zero when a caboose is appended.
-const scopes = assemble("SIGHASH r0 DEFAULT\nSIGHASH r1 SINGLE", 0xe8);
+const scopes = assemble("SIGHASH r0 DEFAULT; SIGHASH r1 SINGLE;", 0xe8);
 const leaf = tagged("TapLeaf", Uint8Array.of(0xe8, scopes.length), scopes);
 const sibling = Buffer.alloc(32);
 const scopesContext = {...delayed.context, controlHex: "e9" + sibling.toString("hex"),

@@ -211,7 +211,7 @@ def catalog():
         assert not inputs
     stream = b"bitcoin"
     code = introspection_samples.assemble(
-        f"READ r0 7\nHASH r1 32 r0\nVERIFY_EQUAL r1 0x{sha256(stream).hexdigest()}")
+        f"READ r0 7;\nHASH r1 32 r0;\nVERIFY_EQUAL r1 0x{sha256(stream).hexdigest()};")
     yield "hashlock", code, stream, make_p2mr_transaction(code, leaf_version=vm.STACK_LEAF_VERSION)
 
 

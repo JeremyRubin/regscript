@@ -10,16 +10,16 @@ const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
 
 // Keep compound operands together while allowing whitespace around punctuation.
-export function operands(text) {
+function operands(text) {
     return text.trim().replace(/\s*([:+|\-])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
 }
 
 // The assembler and the catalog translator consume the same statement stream.
-// END records mark encoded block boundaries and never occur as source tokens.
+// Section boundaries organize bodies. Other closing braces frame encoded blocks.
 export function parseAssembly(text, deque) {
     const records = [], stack = [];
-    let words = [], line = 1, start = 1, closed = "";
+    let words = [], line = 1, start = 1, from = 0, closed = "";
     let banks = 0, routines = 0, main = false, budget = false, raw = false;
     function fail(detail, at = start) { throw new AssemblyError(at, detail); }
     for (const match of text.matchAll(/#[^\r\n]*|\r\n|[\r\n]|[^\s#;{}]+|[;{}]/g)) {
@@ -31,11 +31,11 @@ export function parseAssembly(text, deque) {
             const open = stack.pop();
             if (!open) fail("Unexpected '}'.", line);
             closed = open.op;
-            if (!sections.has(closed)) records.push({op: "END", args: [], line});
+            if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
         if (token !== ";" && token !== "{") {
-            if (!words.length) start = line;
+            if (!words.length) { start = line; from = match.index; }
             words.push(token);
             continue;
         }
@@ -45,11 +45,10 @@ export function parseAssembly(text, deque) {
         if (!head) fail("Expected a statement.", statement ? start : line);
         const op = head[1].toUpperCase();
         let args = operands(head[2]);
-        if (op === "END" || op === "BANKS") fail(`Unknown instruction ${op}.`);
         if (blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
         if (op === "REPEAT") {
-            const range = /^\s*\(\s*0\s*\.\.\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(head[2]);
-            if (!range) fail("Use an inclusive range such as REPEAT(0..34) { ... }.");
+            const range = /^\s*\(\s*0\s*\.\.=\s*(0x[\da-f]+|\d+)\s*\)\s*$/i.exec(head[2]);
+            if (!range) fail("Use an inclusive range such as REPEAT(0..=34) { ... }.");
             args = [range[1]];
         }
         if (op === "ELSE") {
@@ -59,10 +58,12 @@ export function parseAssembly(text, deque) {
         if (sections.has(op) || op === "BANK" || op === "BUDGET") {
             if (!deque || stack.length || main || raw) fail(`Unexpected ${op} declaration.`);
             if (op === "BANK") {
+                if (banks === 64) fail("At most 64 banks can be declared.");
                 if (routines) fail("Declare all banks before routines.");
-                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected BANK b${banks} width:capacity;.`);
+                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected BANK b${banks} width:capacity;`);
                 banks++;
             } else if (op === "ROUTINE") {
+                if (routines === 255) fail("At most 255 routines can be declared.");
                 if (args.length !== 1 || args[0].toLowerCase() !== `r${routines}`) fail(`Expected ROUTINE r${routines} { ... }.`);
                 routines++;
             } else if (op === "MAIN") {
@@ -77,7 +78,7 @@ export function parseAssembly(text, deque) {
             raw = true;
         }
         closed = "";
-        const record = {op, args, line: start};
+        const record = {op, args, line: start, from, to: match.index + 1};
         records.push(record);
         if (token === "{") stack.push(record);
     }

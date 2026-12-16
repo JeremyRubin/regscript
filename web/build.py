@@ -84,7 +84,7 @@ def main():
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
-            "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
+            "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)

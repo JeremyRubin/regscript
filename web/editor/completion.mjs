@@ -54,13 +54,12 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   SIGSITE: "Set the signature site from an unsigned source. Use here for this instruction’s index, with an optional register to save it.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
-  REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT 34 runs 35 times.",
+  REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
-  END: "Close the innermost IF or REPEAT block.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
-  BANKS: "Declare bounded storage in bank ID order, using width:capacity or varWidth:capacity.",
-  ROUTINE: "Begin the next shared instruction body. Its position gives its zero-based CALL ID.",
+  BANK: "Declare one bank in order from b0, using width:capacity or varWidth:capacity.",
+  ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from r0.",
   MAIN: "Begin execution after all routine definitions.",
   BATCH: "Repeat a list of routine calls. Each cursor tracks an age in its declared bank.",
   INVOKE: "Load the listed literal or cursor arguments into registers and run the routine.",
@@ -75,7 +74,7 @@ const descriptions = {
 };
 
 export function instructionHelp(line) {
-  const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,]+/);
+  const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,;(){}]+/);
   const key = name === "TIMELOCK" && Object.hasOwn(descriptions, `TIMELOCK ${mode}`) ? `TIMELOCK ${mode}` : name;
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
@@ -89,7 +88,7 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", declaration:"[width:capacity…]", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"rN", declaration:"width:capacity", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -100,14 +99,18 @@ const argumentNames = {
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {REPEAT:["lastOrdinal"], IF:["src"], ELSE:[], END:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
 
 function grammar(name) {
   return Object.hasOwn(controlGrammar, name) ? controlGrammar[name] :
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
-  if (name === "BUDGET") return "BUDGET amountCU";
+  if (name === "BUDGET") return "BUDGET amountCU;";
+  if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
+  if (name === "BANK") return "BANK bN width:capacity;";
+  if (name === "ROUTINE") return "ROUTINE rN { ... }";
+  if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -115,30 +118,21 @@ function signature(name) {
   return [name, ...fields].join(" ");
 }
 
-function blockContext(text) {
-  const frames = [];
-  for (const match of text.matchAll(/^[^\S\n]*(BATCH|REPEAT|IF|ELSE|END)(?=[\s,#]|$)/gim)) {
-    const keyword = match[1].toUpperCase();
-    if (keyword === "END") frames.pop();
-    else if (keyword === "ELSE") {
-      if (frames.at(-1) === "IF") frames[frames.length - 1] = "ELSE";
-    } else frames.push(keyword);
-  }
-  return frames;
-}
-
 function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankSources) {
   const scalar = insideLoop ? [...sources, "i"] : [...sources];
-  if (bankSources && /^q/i.test(prefix)) {
+  if (bankSources && /^b/i.test(prefix)) {
     for (let id = 0; id < Math.min(banks, 8); ++id) {
       const ages = insideLoop ? [0, 1, 2, 3, 4, 5, "i", "oldest+i"] : [0, 1, 2, 3, 4, 5];
-      for (const age of ages) scalar.push(`q${id}[${age}]`);
+      for (const age of ages) scalar.push(`b${id}[${age}]`);
     }
   }
   switch (field) {
-    case "bank": return Array.from({length:banks}, (_, i) => String(i));
-    case "routine": return Array.from({length:routines}, (_, i) => String(i));
+    case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
+    case "routine": return Array.from({length:routines}, (_, i) => `r${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
+    case "bankId": return [`b${banks}`];
+    case "routineId": return [`r${routines}`];
+    case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
     case "declaration": return ["8:1", "var32:1"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
@@ -185,6 +179,7 @@ function operandHelp(field, name, arg) {
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
+    case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
     case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";
     case "widths": return "Use counterBytes:digestBytes, with widths of 1–8 and 1–32.";
     case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
@@ -202,6 +197,8 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
+  if (field === "bank" || field === "bankId") return "Bank " + word.slice(1);
+  if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
@@ -214,39 +211,54 @@ function valueHelp(word, field) {
 
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
 export function completionAt(text, caret, leafVersion) {
-  const lineStart = caret ? text.lastIndexOf("\n", caret - 1) + 1 : 0;
-  const before = text.slice(lineStart, caret);
-  if (before.includes("#") || text[caret] === "#") return null;
-  const prefix = before.match(/[^\s,#]*$/)[0];
+  const input = text.slice(0, caret);
+  if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
+  const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
+  const frames = [];
+  let at = 0, banks = 0, routines = 0, main = false, budget = false, raw = false, closed = "";
+  for (const match of clean.matchAll(/[{};]/g)) {
+    const op = clean.slice(at, match.index).trimStart().match(/^\w+/)?.[0].toUpperCase();
+    at = match.index + 1;
+    closed = "";
+    if (match[0] === "}") closed = frames.pop();
+    else if (match[0] === "{") {
+      frames.push(op);
+      if (op === "ROUTINE") routines++;
+      if (op === "MAIN") main = true;
+    } else if (!frames.length) {
+      if (op === "BANK") banks++;
+      if (op === "BUDGET") budget = true;
+      if (op === "RAW") raw = true;
+    }
+  }
+  const before = clean.slice(at);
+  const range = /^\s*REPEAT\s*(\([^)]*\)?)$/i.exec(before);
+  const prefix = range ? range[1] : before.match(/[^\s,]*$/)[0];
   const start = caret - prefix.length;
-  const end = caret + (text.slice(caret).match(/^[^\s,#]*/)[0].length);
-  const words = text.slice(lineStart, start).trim().split(/[\s,]+/).filter(Boolean);
-  const earlier = text.slice(0, lineStart);
-  const frames = blockContext(earlier);
-  const directory = /^[^\S\n]*BANKS\b([^#\n]*)/im.exec(earlier);
-  const budget = /^[^\S\n]*BUDGET\b/im.test(earlier);
-  const deque = leafVersion === undefined ? budget || !!directory || /^\s*(?:BANKS|BUDGET)\b/i.test(before) : leafVersion === 0xda;
-  const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(token => /^(?:var)?\d+:\d+$/i.test(token)).length ?? 0);
-  const routines = deque ? Math.min(255, (earlier.match(/^[^\S\n]*ROUTINE\b/gim) ?? []).length) : 0;
-  const inMain = deque && /^[^\S\n]*MAIN\b/im.test(earlier);
-  const inRoutine = routines > 0 && !inMain;
+  const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
+  const words = clean.slice(at, start).trim().split(/[\s,]+/).filter(Boolean);
+  const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
+    /^\s*(?:BANK|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
+  const inRoutine = frames.includes("ROUTINE");
   function available(name) {
+    if (name === "ELSE") return closed === "IF";
     if (!deque) return !dequeInstructions.includes(name);
-    if (legacyHashInstructions.includes(name)) return false;
-    if (!directory) return name === "BANKS" || (!budget && (name === "BUDGET" || name === "RAW"));
-    if (name === "BANKS" || name === "BUDGET") return false;
-    if (frames.at(-1) === "BATCH") return name === "INVOKE" || name === "END";
-    if (name === "INVOKE") return false;
-    if (name === "MAIN" || name === "ROUTINE") return !inMain && !frames.length;
-    if (!inMain && !inRoutine) return false;
-    return !inRoutine || (name !== "CALL" && name !== "SIGSITE" && name !== "BATCH");
+    if (legacyHashInstructions.includes(name) || raw) return false;
+    if (!frames.length) {
+      if (main) return false;
+      if (name === "BUDGET" || name === "RAW") return !budget && !banks && !routines;
+      if (name === "BANK") return !routines && banks < 64;
+      return name === "MAIN" || (name === "ROUTINE" && routines < 255);
+    }
+    if (frames.at(-1) === "BATCH") return name === "INVOKE";
+    if (["BUDGET", "BANK", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
+    return !inRoutine || !["CALL", "SIGSITE", "BATCH"].includes(name);
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
   if (!words.length) {
-    const allowed = mnemonics.filter(name => available(name) && (name !== "ELSE" || frames.at(-1) === "IF") &&
-      (name !== "END" || frames.length));
+    const allowed = mnemonics.filter(available);
     return {start, end, signature:"Instruction", hint:"Type a mnemonic or choose an instruction.",
       options:choices(allowed, instructionHelp)};
   }
@@ -268,7 +280,7 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
-  const field = fields[arg] ?? (["vector", "declaration", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
+  const field = fields[arg] ?? (["vector", "argument"].includes(fields.at(-1)) ? fields.at(-1) : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
   if (field === "vector") {
@@ -362,7 +374,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!chosen) return;
     const {start, end} = model;
     const next = source.value[end] ?? "";
-    const needsSpace = !next || !/[\s,#]/.test(next);
+    const needsSpace = !next || !/[\s,#;{}(]/.test(next);
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
     if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);

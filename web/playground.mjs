@@ -13,7 +13,7 @@ const pretty = new Intl.NumberFormat("en-US");
 const statIds = ["spent", "remaining", "dispatches", "hashes", "blocks", "witness"];
 const drafts = new Map();
 let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = null;
-let program = null, witness = null, sourceLineAt = null;
+let program = null, witness = null, sourceAt = null;
 let debugLine = null;
 const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
 const inspector = createDebugger(showDebugLine);
@@ -71,8 +71,8 @@ function cancel() {
 function validate() {
   clearTimeout(pendingEdit);
   let error = "";
-  try { ({bytes:program, sourceLineAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
-  catch (e) { program = sourceLineAt = null; error = e.message; }
+  try { ({bytes:program, sourceAt} = assembleWithMap(source.value, exampleVersion(fixture))); }
+  catch (e) { program = sourceAt = null; error = e.message; }
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
   el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
@@ -315,7 +315,7 @@ async function loadExample(id) {
       try { assembly = data.assembly ?? disassemble(bytes, exampleVersion(data)); }
       catch (error) {
         if (preset.kind !== "scan") throw error;
-        assembly = `RAW 0x${data.programHex}`;
+        assembly = `RAW 0x${data.programHex};`;
       }
       data.assembly = `# ${preset.label}\n${assembly}`;
     }
@@ -374,7 +374,7 @@ el("debug-start").onclick = () => {
     cancel(); resultView("ready", "Ready to run", "Run the script to verify the witness.");
   }
   editorView("assembly");
-  inspector.open(runInput(), source.value, sourceLineAt);
+  inspector.open(runInput(), source.value, sourceAt);
 };
 runButton.onclick = run;
 el("copy").onclick = async () => {

@@ -34,13 +34,12 @@ from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
 from yukon import graph_root, is_graph_walk
 
 
-def sections(assembly):
+def sections(statements):
     groups = []
-    for line in assembly.splitlines():
-        tokens = line.partition("#")[0].split()
-        if not tokens or tokens[0] in ("BANKS", "BUDGET"):
+    for statement in statements:
+        op, args = statement["op"], statement["args"]
+        if op in ("BANK", "BUDGET"):
             continue
-        op, *args = tokens
         if op in ("ROUTINE", "MAIN"):
             groups.append([])
             blocks = [groups[-1]]
@@ -50,7 +49,7 @@ def sections(assembly):
             blocks.append(node[2])
         elif op == "ELSE":
             blocks[-1] = blocks[-2][-1][3]
-        elif op == "END":
+        elif op == "}":
             blocks.pop()
         else:
             blocks[-1].append((op, args, (), ()))
@@ -299,7 +298,7 @@ class Verifier:
                 self.branch(g(dst), yes, no)
                 continue
             if op == "CALL":
-                self.execute(self.routines[int(dst)])
+                self.execute(self.routines[int(dst[1:])])
                 self.pc = pos + 1
                 continue
             if op == "READ":
@@ -477,11 +476,11 @@ class Verifier:
                 self.reg[dst] = v
 
 
-def translate(assembly, fixture, entry, witness_layout=None):
+def translate(statements, fixture, entry, witness_layout=None):
     if entry["kind"] == "introspection":
         return covenant(entry, fixture["policy"])
     library = Library()
-    *routines, main = sections(assembly)
+    *routines, main = sections(statements)
     if main[0][0] == "ARG" and main[1][0] == "IF":
         assert len(main) == 2
         calls = []
