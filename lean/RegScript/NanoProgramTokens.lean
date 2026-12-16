@@ -144,15 +144,15 @@ theorem source_fits (d : Directory) (mode : Bool) (wire : Bytes) (start len loop
 
 /-- The anchored subrange always denotes exactly its bytes in the
 original program. This ties relative child bounds to SIGSITE offsets. -/
-private def At (wire : Bytes) (start : Nat) (segment : Bytes) :=
+def At (wire : Bytes) (start : Nat) (segment : Bytes) :=
   ∃ pre post : Bytes, pre.length=start ∧ wire=pre++segment++post
 
-private theorem At.view {wire s : Bytes} {start : Nat} (atS : At wire start s) :
+theorem At.view {wire s : Bytes} {start : Nat} (atS : At wire start s) :
     (wire.drop start).take s.length = s := by
   obtain ⟨pre,post,rfl,rfl⟩ := atS
   simp [List.append_assoc]
 
-private theorem At.child {wire s : Bytes} {start : Nat} (atS : At wire start s)
+theorem At.child {wire s : Bytes} {start : Nat} (atS : At wire start s)
     (a child rest : Bytes) (h : s=a++child++rest) : At wire (start+a.length) child := by
   obtain ⟨pre,post,rfl,rfl⟩ := atS
   exact ⟨pre++a,rest++post,by simp,by simp [h,List.append_assoc]⟩
