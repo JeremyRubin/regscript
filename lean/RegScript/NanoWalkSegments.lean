@@ -39,7 +39,7 @@ def takeRows (st : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame
         WalkValue.fail
     else WalkValue.fail
 
-private def gather (st : Layout (StoreFrame.size bs cs) m) (temp : Layout Width m) (buffer : Layout Buffer m)
+def gather (st : Layout (StoreFrame.size bs cs) m) (temp : Layout Width m) (buffer : Layout Buffer m)
     (short : 8≤bs) (wire : UlebSelect.BytePins m) (fee : Nat → Body m) (cap : Nat) (next : Next m) :
     Nat → Nat → Nat → Nat → Plan m
   | 0, _, offset, parts => (Plan.action (fee (VM.units parts))).seq (next offset parts)
