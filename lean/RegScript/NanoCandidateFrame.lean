@@ -1,33 +1,45 @@
 import RegScript.NanoCandidateRaw
-import RegScript.NanoSizedProbe
+import RegScript.NanoCandidateLeaf
+import RegScript.NanoRootProbe
+import RegScript.NanoCandidatePorts
+
+set_option maxRecDepth 8192
 
 namespace RegScript.NanoBase.CandidateFrame
 open Auth CandidateProbe CandidatePorts CompiledMerkle
 
-private def rawExpr (s : CandidatePorts.Shape) := CandidateProbe.expr (raw s).length (path s).length (script s).length
-private def rawWork (s : CandidatePorts.Shape) := (Circuit.wordProgram (rawExpr s)).size
-private def sizedWork (s : CandidatePorts.Shape) := (Circuit.wordProgram (SizedProbe.expr s)).size
+private def rootWidth (s : CandidatePorts.Shape) := (Circuit.wordProgram (RootProbe.expr s.siblings s.script)).size
 
-/-- The two authentication branches share scratch. Cache the exact size
-once per public shape, since it requires bit-blasting both commitments. -/
+/-- Every message block uses the same SHA scratch. Only the Merkle path
+and spent-script widths determine the separate comparison circuit. -/
 structure Shape extends CandidatePorts.Shape where
   scratchSize : Thunk Nat
-  scratchSize_eq : scratchSize.get=max (rawWork toShape) (sizedWork toShape)
+  scratchSize_eq : scratchSize.get=rootWidth toShape
 
 instance : Coe Shape CandidatePorts.Shape := ⟨Shape.toShape⟩
 
-def prepareShape (s : CandidatePorts.Shape) : Shape := ⟨s,Thunk.mk (fun _ => max (rawWork s) (sizedWork s)),rfl⟩
+def prepareShape (s : CandidatePorts.Shape) : Shape := ⟨s,Thunk.mk (fun _ => rootWidth s),rfl⟩
 
 @[simp] theorem prepare_base (s : CandidatePorts.Shape) : (prepareShape s).toShape=s := rfl
 
-private def work (s : Shape) := s.scratchSize.get
-private theorem work_eq (s : Shape) : work s=max (rawWork s) (sizedWork s) := s.scratchSize_eq
+private def work (s : Shape) := WalkSha.width+s.scratchSize.get
 def size (s : Shape) := args s + work s + 264
 
 def src (s : Shape) : Layout (args s) (size s) := Layout.slice 0 (by unfold size; omega)
-private def rawScratch (s : Shape) : Layout (rawWork s) (size s) := Layout.slice (args s) (by unfold size;rw [work_eq];omega)
-private def sizedScratch (s : Shape) : Layout (sizedWork s) (size s) := Layout.slice (args s) (by unfold size;rw [work_eq];omega)
+private def messageSpace (s : Shape) : Layout (args s+WalkSha.width) (size s) :=
+  Layout.slice 0 (by unfold size work;omega)
+private def hashSpace (s : Shape) := (messageSpace s).inside (Product.right (args s) WalkSha.width)
 def receipt (s : Shape) : Layout 264 (size s) := Layout.slice (args s+work s) (Nat.le_refl _)
+
+private def liftPins (s : Shape) (q : List (BytePins (args s))) : List (BytePins (args s+WalkSha.width)) :=
+  q.map fun b i => (Product.left (args s) WalkSha.width).pin (b i)
+
+private def rootSpace (s : Shape) :
+    Layout (Circuit.wordProgram (RootProbe.expr (liftPins s (path s)).length (liftPins s (script s)).length)).size (size s) :=
+  Layout.slice (args s+WalkSha.width) (by
+    simp only [liftPins,List.length_map,path_size,script_size]
+    change _+rootWidth s≤_
+    rw [←s.scratchSize_eq];unfold size work;omega)
 
 def lengthPin (s : Shape) (i : Fin 64) := (src s).pin ((decoder s).pin (DecodedFrame.lengthPin s.item i))
 def bytePin (s : Shape) (i : Fin DecodedFrame.maximum) (j : Fin 8) := (src s).pin ((decoder s).pin (DecodedFrame.bytePin s.item i j))
@@ -70,10 +82,18 @@ private theorem bytes_put (s : Shape) (r : Layout (8*n) (args s))
   change octet (r.get ((decoder s).put ((src s).get f) g)) (fun j => ⟨8*i.val+j.val,by have := i.isLt; have := j.isLt; omega⟩) = _
   rw [Stream.elsewhere _ _ offDecoder]; rfl
 
-private def rawProbe (s : Shape) := CandidateProbe.body (raw s) (path s) (script s) (src s) (rawScratch s) (receipt s)
+private def probe (s : Shape) (program : List (BytePins (args s))) : Body (size s) :=
+  (CandidateLeaf.body program (src s) (hashSpace s)).seq
+    (RootProbe.body (CandidateLeaf.leaf (Product.right (args s) WalkSha.width))
+      (liftPins s (path s)) (liftPins s (script s)) (messageSpace s) (rootSpace s) (receipt s))
+
+private def rawProbe (s : Shape) := probe s (raw s)
+
+private def sizedProbe (s : Shape) := ProgramFrame.choose (lengthPin s) (capacity s)
+  (fun len => probe s ((expanded s).take len)) 64 0 (Nat.le_refl _)
+
 private def expansion (s : Shape) : Body (size s) :=
-  .seq (localBody s (DecodedFrame.body s.item)) (.seq
-    (SizedProbe.body s (src s) (sizedScratch s) (receipt s))
+  .seq (localBody s (DecodedFrame.body s.item)) (.seq (sizedProbe s)
     (.branch ((receipt s).pin 0) .skip .reject))
 
 private def choose (s : Shape) (fit : s.item ≤ DecodedFrame.maximum) : Body (size s) :=
@@ -106,25 +126,60 @@ private theorem decoded (s : Shape) (f : Frame (size s)) (paid : Nat)
     subst n; exact DecodedFrame.body_eq bs paid g input money
   exact adapt _ shape _ (input_bit s ((src s).get f)) budget
 
+private theorem lifted (s : Shape) (q : List (BytePins (args s))) (f : Frame (size s)) :
+    (liftPins s q).map (octet ((messageSpace s).get f))=dataOf q f := by
+  simp [liftPins,List.map_map,dataOf,Function.comp_def,octet,Layout.get,Layout.slice,Product.left,messageSpace,src]
+
+private theorem probe_eq (s : Shape) (program : List (BytePins (args s))) (f : Frame (size s)) :
+    ∃ g,run (probe s program) f=some g ∧ observe (receipt s) g=
+      result (dataOf program f) (dataOf (path s) f) (dataOf (script s) f) ∧ (src s).get g=(src s).get f := by
+  have disjoint (i : Fin (args s)) : (hashSpace s).localPin ((src s).pin i)=none := by
+    have hi := i.isLt
+    simp [hashSpace,messageSpace,src,Product.right,Layout.inside,Layout.slice,hi]
+  obtain ⟨mid,hashed,digest,free⟩ := CandidateLeaf.body_eq program (src s) (hashSpace s) f disjoint
+  have same : (src s).get mid=(src s).get f := funext (fun j => free _ (disjoint j))
+  have room (i) : (receipt s).localPin ((rootSpace s).pin i)=none := by
+    apply off _ _ (.inr ?_)
+    simp only [liftPins,List.length_map,path_size,script_size]
+    change args s+WalkSha.width+rootWidth s≤args s+work s
+    rw [←s.scratchSize_eq];unfold work;omega
+  obtain ⟨g,checked,r,rest⟩ := RootProbe.body_eq _ _ _ (messageSpace s) (rootSpace s) (receipt s) mid
+    (CandidateLeaf.leaf_length _) (fun i => off _ _ (.inr (by omega)) i) room
+  have leafRead : (CandidateLeaf.leaf (Product.right (args s) WalkSha.width)).map (octet ((messageSpace s).get mid))=
+      (CandidateLeaf.leaf (hashSpace s)).map (octet mid) := rfl
+  rw [leafRead,digest,lifted,lifted] at r
+  simp only [dataOf,same] at r ⊢
+  exact ⟨g,by rw [probe,run,hashed,Option.bind_some];exact checked,r,
+    (funext (fun j => rest _ (off _ _ (.inr (by omega)) j) (off _ _ (.inr (by omega)) j))).trans same⟩
+
+private theorem sizedProbe_eq (s : Shape) (f : Frame (size s)) (fits : DecodedFrame.length s.item (localFrame s f)≤capacity s) :
+    ∃ g,run (sizedProbe s) f=some g ∧ observe (receipt s) g=
+      result (DecodedFrame.output s.item (localFrame s f)) (dataOf (path s) f) (dataOf (script s) f) ∧ (src s).get g=(src s).get f := by
+  let n := DecodedFrame.length s.item (localFrame s f)
+  have bounded : n<2^64 := by
+    have lim := Nat.le_trans fits (Nat.min_le_left ..)
+    change n≤4000000 at lim;omega
+  have enc (j) : f (lengthPin s j)=n.testBit j.val := CandidatePorts.length_bit s ((src s).get f) j
+  rw [sizedProbe,ProgramFrame.choose_eq (lengthPin s) _ _ 64 0 _ f n enc,
+    Nat.mod_eq_of_lt bounded,Nat.zero_add,if_pos fits]
+  have selected := CandidatePorts.expanded_prefix s ((src s).get f) n rfl fits
+  rw [←List.map_take] at selected
+  obtain ⟨g,ran,res,same⟩ := probe_eq s ((expanded s).take n) f
+  exact ⟨g,ran,by simpa only [dataOf,selected,localFrame] using res,same⟩
+
 private theorem sized_eq (s : Shape) (f : Frame (size s))
     (fits : DecodedFrame.length s.item (localFrame s f) ≤ capacity s) :
-    (run (.seq (SizedProbe.body s (src s) (sizedScratch s) (receipt s))
+    (run (.seq (sizedProbe s)
       (.branch ((receipt s).pin 0) .skip .reject)) f).map (selected s) =
       let prog := DecodedFrame.output s.item (localFrame s f)
       if committed prog (dataOf (path s) f) (dataOf (script s) f) then some ⟨prog,Candidate.tapLeaf prog⟩ else none := by
-  obtain ⟨g,ran,val,rest⟩ := SizedProbe.body_eq s (src s) (sizedScratch s) (receipt s) f
-    (fun i => off _ _ (.inr (by omega)) i)
-    (fun i => off _ _ (.inr (by change args s+sizedWork s ≤ args s+work s; rw [work_eq];omega)) i) fits
-  have kept : (src s).get g = (src s).get f := by
-    funext i; apply rest
-    · exact off _ _ (.inr (by omega)) _
-    · exact off _ _ (.inr (by omega)) _
+  obtain ⟨g,ran,val,kept⟩ := sizedProbe_eq s f fits
   have tag := tag_eq _ _ _ _ _ val
   rw [run,ran,Option.bind_some,run,tag]
-  dsimp only [dataOf,localFrame]
-  split
-  · rename_i ok; simp only [run,Option.map_some,selected,localFrame,kept,val,result,List.drop_succ_cons,List.drop_zero,ok,if_true]
-  · rename_i failed; simp only [run,Option.map_none]; exact (if_neg failed).symm
+  cases tag : committed (DecodedFrame.output s.item (localFrame s f)) (dataOf (path s) f) (dataOf (script s) f) <;>
+    simp only [tag,if_true,if_false,Bool.false_eq_true,run,Option.map_none,Option.map_some,selected,
+      val,result,List.drop_succ_cons,List.drop_zero]
+  exact congrArg (fun v => some (Candidate.Selected.mk (DecodedFrame.output s.item ((decoder s).get v)) _)) kept
 
 private theorem expansion_eq (s : Shape) (f : Frame (size s)) (paid : Nat) (bound : paid ≤ s.witnessLimit)
     (budget : DecodedFrame.amount s.item (localFrame s f) = min paid 4000001) :
@@ -152,13 +207,7 @@ private theorem choose_eq (s : Shape) (fit : s.item ≤ DecodedFrame.maximum) (f
     (budget : DecodedFrame.amount s.item (localFrame s f) = min paid 4000001) :
     (run (choose s fit) f).map (selected s) = Candidate.spec (dataOf (raw s) f)
       (dataOf (path s) f) (dataOf (script s) f) (FourHWire.decode (wireItem s f) paid) := by
-  obtain ⟨g,ran,val,rest⟩ := CandidateProbe.body_eq (raw s) (path s) (script s) (src s)
-    (rawScratch s) (receipt s) f (fun i => off _ _ (.inr (by omega)) i)
-    (fun i => off _ _ (.inr (by change args s+rawWork s ≤ args s+work s; rw [work_eq];omega)) i)
-  have kept : (src s).get g = (src s).get f := by
-    funext i; apply rest
-    · exact off _ _ (.inr (by omega)) _
-    · exact off _ _ (.inr (by omega)) _
+  obtain ⟨g,ran,val,kept⟩ := probe_eq s (raw s) f
   have localKept : localFrame s g = localFrame s f := congrArg (decoder s).get kept
   have dataKept (q : List (BytePins (args s))) : dataOf q g = dataOf q f := by simp only [dataOf,kept]
   have tag := tag_eq _ _ _ _ _ val
