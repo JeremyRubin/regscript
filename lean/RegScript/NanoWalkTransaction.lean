@@ -112,6 +112,9 @@ theorem off_slot (w : Layout width m) (i : Fin 7) (j : Fin m) (h : w.localPin j=
 theorem off_mask (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (mask w).localPin j=none := by
   simp [mask,slice,state,Layout.inside,h]
 
+theorem off_row (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (valueRow w).localPin j=none := by
+  simp [valueRow,slice,state,Layout.inside,h]
+
 /-- Cold digest computation reads the selected transaction and site and
 writes one cache slot. Publication of its mask bit follows success. -/
 def freshDigest (s : Shape) (ann : Option Nat) (raw : Layout (total s*8) m)
