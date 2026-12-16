@@ -9,17 +9,17 @@ charges and callee execution continue to use the underlying bit frame. -/
 def decoded (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (next : Range m)
     (origin pc len : Nat) (ords : List (Ordinal m)) (ifs : Nat) : Token → Plan m
   | .invalid | .marker => reject
-  | .atom w _ => series [.action a.dispatch,atom p a defs call pc w ords ifs,
+  | .atom w _ => series [a.dispatch,atom p a defs call pc w ords ifs,
       next origin (pc+w) (len-w) ords ifs]
   | .loop _ size =>
     if room : ords.length<RoutineDepth.repeatLimit then if size=0 then reject else
       let slot := p.loopIndex ⟨ords.length,room⟩
       let iteration := (next origin (pc+3) size (.index slot::ords) ifs).seq (.action (LoopOrdinal.bump slot))
-      series [.action a.dispatch,.action (a.repeatDebit ((size+7)/8)),.action (setWord slot 0),
+      series [a.dispatch,a.repeatDebit ((size+7)/8),.action (setWord slot 0),
         .counted (p.bytes (pc+1)) iteration,next origin (pc+3+size) (len-3-size) ords ifs]
     else reject
   | .branch _ h y z =>
-    if ifs≥RoutineDepth.conditionalLimit then reject else series [.action a.dispatch,.action (a.loadCondition (pc+2)),
+    if ifs≥RoutineDepth.conditionalLimit then reject else series [a.dispatch,.action (a.loadCondition (pc+2)),
       .branch p.condition (next origin (pc+h) y ords (ifs+1)) (next origin (pc+h+y) z ords (ifs+1)),
       next origin (pc+h+y+z) (len-h-y-z) ords ifs]
 

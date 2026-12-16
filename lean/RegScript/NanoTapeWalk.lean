@@ -33,8 +33,8 @@ structure Arms (m : Nat) extends Handlers m where
   policy : UInt8 → UInt8 → Nat → Nat → Plan m
   bank : UInt8 → UInt8 → Nat → Nat → Plan m
   batch : Nat → Nat → (Nat → Layout 8 m → Plan m) → Plan m
-  dispatch : Body m
-  repeatDebit : Nat → Body m
+  dispatch : Plan m
+  repeatDebit : Nat → Plan m
   loadCondition : Nat → Body m
 
 def skip : Plan m := .action .skip
@@ -133,7 +133,7 @@ def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range 
   let field (i : Fin 4) := ProgramFrame.fieldPins n pc len ords.length table i
   (seek p origin pc len ords).seq ((.word (field 0) 4 fun
     | 2 => .word (field 1) len fun width =>
-      if width=0 then reject else series [.action a.dispatch,atom p a defs call pc width ords ifs,
+      if width=0 then reject else series [a.dispatch,atom p a defs call pc width ords ifs,
         prev origin (pc+width) (len-width) ords ifs]
     | 3 =>
       if room : ords.length<RoutineDepth.repeatLimit then
@@ -142,14 +142,14 @@ def one (p : Pins n m) (a : Arms m) (defs : Bool) (call : Call m) (prev : Range 
           if size=0 then reject else
           let slot := p.loopIndex ⟨ords.length,room⟩
           let iteration := (prev origin (pc+3) size (.index slot::ords) ifs).seq (.action (LoopOrdinal.bump slot))
-          series [.action a.dispatch,.action (a.repeatDebit ((size+7)/8)),.action (setWord slot 0),
+          series [a.dispatch,a.repeatDebit ((size+7)/8),.action (setWord slot 0),
             .counted (p.bytes (pc+1)) iteration,prev origin (pc+3+size) (len-3-size) ords ifs]
       else reject
     | 4 =>
       if ifs≥RoutineDepth.conditionalLimit then reject else
       .word (field 1) len fun h => if h=0 then reject else
       .word (field 2) (len-h) fun yes => .word (field 3) (len-h-yes) fun no =>
-        series [.action a.dispatch,.action (a.loadCondition (pc+2)),
+        series [a.dispatch,.action (a.loadCondition (pc+2)),
           .branch p.condition (prev origin (pc+h) yes ords (ifs+1)) (prev origin (pc+h+yes) no ords (ifs+1)),
           prev origin (pc+h+yes+no) (len-h-yes-no) ords ifs]
     | _ => reject))

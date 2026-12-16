@@ -7,7 +7,7 @@ import RegScript.NanoWalkBank
 import RegScript.NanoWalkEqual
 import RegScript.NanoWalkEncoding
 import RegScript.NanoWalkBatch
-import RegScript.NanoWalkMeter
+import RegScript.NanoWalkMeterEvaluation
 import RegScript.NanoWalkOrdinary
 import RegScript.NanoWalkStack
 
@@ -156,6 +156,21 @@ def charge (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter.Cou
 def cost (s : PresentedFrame.Shape) (bs cs extra : Nat) (fuel dispatched : Nat) : Body (size s bs cs extra) :=
   charge s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
+private theorem meter_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (meter s bs cs extra) (store s bs cs extra) := by
+  have separated : before (billing s bs cs extra) (engine s bs cs extra) :=
+    siblings (heap s bs cs extra) _ _ (adjacent _ _)
+  have sub : before (meter s bs cs extra) (engine s bs cs extra) := fun i =>
+    separated ((Product.left controls WalkOrdinary.width).pin
+      ((Product.left scalar WalkBatch.width).pin ((Product.left ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
+  exact outside _ _ _ (outside _ _ _ (outside _ _ _ sub))
+
+def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
+  let lanes := counters s bs cs extra
+  let work := meter s bs cs extra
+  have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
+  WalkMeter.plan lanes work ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩ (before_symm work lanes off) off
+
 def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : TapeWalk.Handlers (size s bs cs extra)) :=
   let rows : WalkOrdinary.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,store s bs cs extra,rowWork s bs cs extra⟩
   let local_ := (arithmetic s bs cs extra).inside MeteredArithmetic.caller
@@ -184,7 +199,7 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
     (fun fuel => cost s bs cs extra fuel 0)
   let batch : WalkBatch.Ports _ _ bs cs := ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,
     store s bs cs extra,batchWork s bs cs extra⟩
-  (⟨⟨simple⟩,policy,bank,WalkBatch.plan batch (cost s bs cs extra),cost s bs cs extra 1 1,fun amount => cost s bs cs extra amount 0,
+  (⟨⟨simple⟩,policy,bank,WalkBatch.plan batch (cost s bs cs extra),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
     fun pc => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra))⟩ : TapeWalk.Arms (size s bs cs extra))
 

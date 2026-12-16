@@ -31,9 +31,9 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
   seek : ∀ refs ords f s, rel refs ords f s → ∀ pc len,
     ∃ g, eval (TapeWalk.seek p origin pc len refs) f=some g ∧ rel refs ords g s ∧ Positioned p origin pc len ords g
   dispatch : ∀ refs ords f s, rel refs ords f s → ∀ pc len, Positioned p origin pc len ords f →
-    Option.Rel (fun g t => rel refs ords g t ∧ Positioned p origin pc len ords g) (run a.dispatch f) (charged e s)
+    Option.Rel (fun g t => rel refs ords g t ∧ Positioned p origin pc len ords g) (eval a.dispatch f) (charged e s)
   debit : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
-    Option.Rel (rel refs ords) (run (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) s)
+    Option.Rel (rel refs ords) (eval (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) s)
   atom : ∀ refs ords f s, rel refs ords f s → ∀ pc len w op ifs,
     Positioned p origin pc len ords f → rd pc len refs.length=.atom w op →
     Option.Rel (rel refs ords) (eval (TapeWalk.atom p a defs call pc w refs ifs) f) (runAtom e invoke ords ifs pc s op)
@@ -148,7 +148,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         exact .none
       | atom w op =>
         rw [tok] at size; change 0<w ∧ w≤k+1 at size
-        rw [TapeStep.decoded,first,single]
+        rw [TapeStep.decoded,first]
         apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
         intro u t rep
         rw [first,next]
@@ -159,7 +159,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
       | branch c h y z =>
         rw [tok] at size; change 0<h ∧ h+y+z≤k+1 at size
         by_cases cap : ifs<RoutineDepth.conditionalLimit
-        · rw [TapeStep.decoded,if_neg (by omega),first,single]
+        · rw [TapeStep.decoded,if_neg (by omega),first]
           apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
           intro u t rep
           rw [first,single,next,if_pos cap]
@@ -176,10 +176,10 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         rw [tok] at size; change 3+w≤k+1 at size
         by_cases cap : refs.length<RoutineDepth.repeatLimit
         · by_cases positive : 0<w
-          · rw [TapeStep.decoded,dif_pos cap,if_neg (by omega),first,single]
+          · rw [TapeStep.decoded,dif_pos cap,if_neg (by omega),first]
             apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
             intro u t rep
-            rw [first,single,next,if_pos (And.intro (lengths ▸ cap) positive)]
+            rw [first,next,if_pos (And.intro (lengths ▸ cap) positive)]
             apply LoopOrdinal.bind (v.debit _ _ _ _ rep.1 _ _ _ _ tok)
             intro u' t' rep'
             let slot := p.loopIndex ⟨refs.length,cap⟩
