@@ -79,6 +79,10 @@ private def selectCell (p : Ports n m bs cs) (ids : Nat) (slot : Fin 255) (k : B
       else TapeWalk.reject
   else TapeWalk.reject
 
+/-- Only these arithmetic lanes are written while resolving a delta.
+The pending record, source ordinals and all cursor ages stay live. -/
+def ageMath (p : Ports n m bs cs) := p.scratch.inside (Product.right (32+4+4+8+8+255*32) (64+(33+BatchAge.width)))
+
 private theorem selectCell_eq (p : Ports n m bs cs) (ids : Nat) (slot : Fin 255) (k : BankCell bs cs → Nat → Plan m)
     (a : Nat) (f : Frame m) (cap : a≤min (cs-1) (2^32-1)) :
     eval (selectCell p ids slot k a) f=
@@ -115,7 +119,7 @@ theorem bankArgument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call 
     (data : ∀ j (ok : j<stopAt-(off+1)),octet f (getByte p (off+1+j))=wire[j]'(by omega))
     (stored : (cursorAge p.scratch slot).get f=fun i => old.testBit i.val)
     (apart : before p.source p.scratch) :
-    ∃ g,(∀ j,p.scratch.localPin j=none → g j=f j) ∧
+    ∃ g,(∀ j,(ageMath p).localPin j=none → g j=f j) ∧
       eval (argument p fee call ids count off stopAt dst.val argc) f=
         (cellAt p g (TapeInvocation.readWord g (getByte p (ids+slot.val))) (ReleaseBatch.nextAge old value)).bind
           (copyCell p fee call g slot dst argc (off+1+(wire.length-tail.length))) := by
@@ -126,7 +130,7 @@ theorem bankArgument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call 
     (by dsimp [cap];omega) oldBound valBound stored (fun j h => data j (by omega))
     space.saved space.lower space.upper space.work space.result
   refine ⟨g,?_,?_⟩
-  · intro j out;apply keep j <;> change (((p.scratch.localPin j).bind _).bind _).bind _=none <;> rw [out] <;> rfl
+  · intro j out;apply keep j <;> change (((ageMath p).localPin j).bind _).bind _=none <;> rw [out] <;> rfl
   rw [argument,dif_pos dst.isLt,TapeInvocation.selectWord _ _ _ _ _ mode valid,if_neg (by omega)]
   simp only [Nat.add_sub_cancel,dif_pos slot.isLt]
   rw [BatchDeltaWidth.select _ _ _ f wire tail value parsed valBound field room data]
