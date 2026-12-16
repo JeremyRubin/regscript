@@ -27,6 +27,28 @@ private theorem lanes (r : Frame 128) (c : ExecMeter.Counters) (eq : ExecMeter.u
     unfold ExecMeter.encode ExecMeter.unpack;bv_decide
   funext i;rw [←eq,restore,bits_at]
 
+theorem stateEffect (s : PresentedFrame.Shape) (extra : Nat) (i : Input s extra) (refs os)
+    (f g : Frame (M s extra)) (st t : ReleaseMachine.State) (old : holds i refs os f st)
+    (rep : StoreHolds (StoreFrame.store 64 cs) ((MountedSeed.store s extra).get g) t)
+    (fit : StoreFrame.fits 64 cs t) (meter : (PresentedWalk.counters s 64 cs (workspace extra)).get g=fun j => (ExecMeter.encode (ExecMeter.ofState t)).getLsbD j.val)
+    (bound : t.remaining<2^32) (stream : t.stream=st.stream)
+    (scanned : (MountedSeed.scan s extra).get g=(MountedSeed.scan s extra).get f)
+    (ctx : i.context ((PresentedExecution.extension s cs extra).get g) t.cache t.curve)
+    (ctl : ∀ j n (in_ : j+n≤162+8*RoutineDepth.repeatLimit), (PresentedWalk.controlField s 64 cs (workspace extra) j n in_).get g=
+      (PresentedWalk.controlField s 64 cs (workspace extra) j n in_).get f)
+    (parent : ∀ slot,i.borrowed=some slot → slot.get g=slot.get f) : holds i refs os g t := by
+  let w := workspace extra
+  have at_ : streamAt s extra g=streamAt s extra f := congrArg (fun v => (bits v).toNat) (ctl 96 64 (by decide))
+  have zero := congrFun (ctl 161 1 (by decide)) 0
+  change g ((MountedCursor.guardSlot s 64 cs w).pin 0)=f ((MountedCursor.guardSlot s 64 cs w).pin 0) at zero
+  rw [MountedCursor.guardPin] at zero
+  refine ⟨⟨scanned ▸ old.1.record,rep,fit,meter,bound,at_ ▸ old.1.atStream,?_,ctx,zero.trans old.1.overflow⟩,?_,old.2.2⟩
+  · rw [stream,at_];exact old.1.stream
+  · apply old.2.1.transfer old.2.2
+    · intro slot
+      exact ctl (162+8*slot.val) 8 (by have := slot.isLt;omega)
+    · intro slot installed; exact parent slot installed
+
 theorem dataEffect (s : PresentedFrame.Shape) (extra : Nat) (i : Input s extra) (refs os)
     (f g : Frame (M s extra)) (st t : ReleaseMachine.State) (old : holds i refs os f st)
     (rep : StoreHolds (StoreFrame.store 64 cs) ((MountedSeed.store s extra).get g) t)
@@ -37,20 +59,10 @@ theorem dataEffect (s : PresentedFrame.Shape) (extra : Nat) (i : Input s extra) 
     (ctl : ∀ j n (in_ : j+n≤162+8*RoutineDepth.repeatLimit), (PresentedWalk.controlField s 64 cs (workspace extra) j n in_).get g=
       (PresentedWalk.controlField s 64 cs (workspace extra) j n in_).get f)
     (parent : ∀ slot,i.borrowed=some slot → slot.get g=slot.get f) : holds i refs os g t := by
-  let w := workspace extra
-  have at_ : streamAt s extra g=streamAt s extra f := congrArg (fun v => (bits v).toNat) (ctl 96 64 (by decide))
   have beyond : (PresentedExecution.extension s cs extra).get g=(PresentedExecution.extension s cs extra).get f :=
     congrArg (fun v => (Product.right _ extra).get v) ext
-  have zero := congrFun (ctl 161 1 (by decide)) 0
-  change g ((MountedCursor.guardSlot s 64 cs w).pin 0)=f ((MountedCursor.guardSlot s 64 cs w).pin 0) at zero
-  rw [MountedCursor.guardPin] at zero
-  refine ⟨⟨scanned ▸ old.1.record,rep,fit,lanes _ _ meter,bound,at_ ▸ old.1.atStream,?_,?_,zero.trans old.1.overflow⟩,?_,old.2.2⟩
-  · rw [stream,at_];exact old.1.stream
-  · rw [cache,curve,beyond];exact old.1.context
-  · apply old.2.1.transfer old.2.2
-    · intro slot
-      exact ctl (162+8*slot.val) 8 (by have := slot.isLt;omega)
-    · intro slot installed; exact parent slot installed
+  apply stateEffect s extra i refs os f g st t old rep fit (lanes _ _ meter) bound stream scanned _ ctl parent
+  rw [cache,curve,beyond];exact old.1.context
 
 private theorem preserves_trace (s : PresentedFrame.Shape) (extra : Nat) (i : Input s extra) (refs os)
     (f g : Frame (M s extra)) (st t : ReleaseMachine.State) (old : holds i refs os f st)
