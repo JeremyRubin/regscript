@@ -186,13 +186,18 @@ function run() {
   current.postMessage(runInput());
 }
 
-function editorView(bytes) {
+const editorViews = ["assembly", "byte", "gsr", "simplicity"];
+
+function editorView(view) {
   completion.close();
-  el("complete").disabled = bytes || source.disabled;
-  el("assembly-pane").hidden = bytes; el("byte-pane").hidden = !bytes;
-  el("assembly-tab").setAttribute("aria-pressed", String(!bytes)); el("byte-tab").setAttribute("aria-pressed", String(bytes));
+  for (const name of editorViews) {
+    el(name + "-pane").hidden = name !== view;
+    el(name + "-tab").setAttribute("aria-pressed", String(name === view));
+  }
+  el("file-actions").hidden = view !== "assembly" && view !== "byte";
+  el("complete").disabled = view !== "assembly" || source.disabled;
   cursor(); syncScroll();
-  if (debugLine !== null && !bytes) positionLine(true);
+  if (debugLine !== null && view === "assembly") positionLine(true);
 }
 
 function loadInputs(draft) {
@@ -201,7 +206,7 @@ function loadInputs(draft) {
   context.value = draft?.context ?? (fixture.context ? "fixed" : "local");
   context.disabled = !fixture.context; context.options[0].disabled = !fixture.context;
   source.scrollTop = source.scrollLeft = 0; source.setSelectionRange(0, 0);
-  editorMark(); editorView(false);
+  editorMark(); editorView("assembly");
   resultView("ready", "Ready to run", "Run the script to verify the witness.");
   if (validate() && !draft) run();
 }
@@ -222,9 +227,6 @@ async function loadExample(id) {
   const preset = presets.get(id);
   scriptPanel.hidden = false;
   delegationPanel.hidden = true;
-  const comparisons = el("comparisons");
-  comparisons.hidden = false;
-  for (const details of comparisons.querySelectorAll("details")) details.open = false;
   const pending = `${preset.label} — translation and execution pending.`;
   el("simplicity-comparison").textContent = id === "hashlock"
     ? "Policy sketch for the original example: take a witness of type [u8; 7], hash its seven bytes with SHA-256, and assert that the result equals the committed digest. Execution pending."
@@ -285,8 +287,12 @@ for (const event of ["keyup", "click", "select"]) source.addEventListener(event,
 document.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); run(); }
 });
-el("assembly-tab").onclick = () => editorView(false);
-el("byte-tab").onclick = () => { if (fixture) validate(); editorView(true); };
+for (const view of editorViews) {
+  el(view + "-tab").onclick = () => {
+    if (view === "byte" && fixture) validate();
+    editorView(view);
+  };
+}
 el("reset").onclick = () => { cancel(); inspector.close(); drafts.delete(selected); loadInputs(null); };
 el("debug-start").onclick = () => {
   if (inspector.isOpen()) { inspector.close(); return; }
@@ -294,7 +300,7 @@ el("debug-start").onclick = () => {
   if (worker) {
     cancel(); resultView("ready", "Ready to run", "Run the script to verify the witness.");
   }
-  editorView(false);
+  editorView("assembly");
   inspector.open(runInput(), source.value, sourceLineAt);
 };
 runButton.onclick = run;
