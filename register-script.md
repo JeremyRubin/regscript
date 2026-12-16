@@ -131,7 +131,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `10`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
@@ -143,11 +143,10 @@ width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
 
-If the scan reaches policy byte `0c`, `0d`, `0f`, or `16–1a` after a
+If the scan reaches policy byte `0c`, `0d`, or `0f` after a
 `b?` header, fail immediately for every destination nibble. This applies in
 main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
-The first three encodings belonged to hash instructions. The remaining
-five belonged to positional and alternate-stack operations.
+These three encodings belonged to hash instructions.
 [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
 
 For every preceding instruction, use its wire layout in the tables
@@ -443,9 +442,7 @@ to collect multiple values. Its ID appears explicitly in assembly.
 The short destination `push(b0)` and grouped vector source `pop(b0):N`
 use the encodings described above.
 
-The policy bytes `16–1a` (hexadecimal), formerly `DEPTH`, `PEEK`,
-`TAKE`, `TOALT` and `FROMALT`, fail the structural scan with any
-destination. Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
+Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
 to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
 its live endpoints.
 

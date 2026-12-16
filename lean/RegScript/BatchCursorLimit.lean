@@ -59,7 +59,8 @@ theorem frameBound (d : Directory) (k loops : Nat) (h : UInt8) (tail : Bytes) (f
     | cons kind args =>
       dsimp only at ok ⊢
       split at ok <;> rename_i retired
-      · contradiction
+      · rw [if_pos retired]
+        split at ok <;> first | contradiction | cases ok; simp [*,width]
       rw [if_neg retired]
       split at ok <;> rename_i batch
       · rw [if_pos batch]

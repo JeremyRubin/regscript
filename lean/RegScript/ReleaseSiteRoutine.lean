@@ -27,7 +27,8 @@ private theorem special_def {d : Directory} {loops h tail a rest}
       | nil => cases read
       | cons t ts =>
         dsimp only at read
-        split at read <;> try contradiction
+        split at read
+        · split at read <;> cases read
         split at read
         · simp [guard,failure,bind] at read
         split at read

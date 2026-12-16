@@ -398,6 +398,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
         elif op == Op.POLICY:
             kind = reader.byte()
             if deque_layout is not None and kind in RETIRED_DEQUE_OPS:
+                if kind >= PolicyOp.DEPTH:
+                    return True
                 raise ScriptFailure("disabled operation in declared-bank leaf")
             if deque_layout is not None and kind == BATCH:
                 if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:

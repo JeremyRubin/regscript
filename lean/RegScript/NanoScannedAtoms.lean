@@ -54,7 +54,8 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
     | nil => simp [frame,group] at hit
     | cons k input =>
       simp only [frame,group,bne_self_eq_false,Bool.false_eq_true,if_false] at hit
-      split at hit <;> try contradiction
+      split at hit
+      · split at hit <;> cases hit
       rename_i live
       split at hit
       · simp [guard,Option.bind_eq_some_iff] at hit

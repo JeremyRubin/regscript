@@ -60,7 +60,7 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (header : UInt8)
   if header.toNat / 16 != 11 then return .ordinary (← Wire.frame header tail)
   let k :: rest := tail | none
   let kind := k.toNat
-  if retired kind then none
+  if retired kind then (if 22 ≤ kind then some (.ordinary .success) else none)
   else if kind = 0x3e then
     guard (dst = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) rest

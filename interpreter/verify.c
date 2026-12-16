@@ -237,7 +237,7 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         uint8_t kind;
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
-            if (is_retired_deque_op(kind)) return INVALID;
+            if (is_retired_deque_op(kind)) return kind >= P_DEPTH ? SUCCESS_MARKER : INVALID;
             if (kind == RS_DEQUE_BATCH)
                 return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
                     ? COMPLETE : INVALID;

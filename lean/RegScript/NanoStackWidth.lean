@@ -3,8 +3,8 @@ import RegScript.NanoValueWidths
 namespace RegScript.NanoBase.TapeBytes
 open ReleaseControl VM
 
-/-- The declared-leaf scanner rejects the positional and alternate-stack
-opcodes before constructing an instruction, for every destination. -/
+/-- The declared-leaf scanner recognizes policy bytes 16–1a (hex) as success
+markers for every destination. They cannot enter the instruction tape. -/
 theorem noStackAtom (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w : Nat) (h k : UInt8)
     (args : Bytes) (hdr : h.toNat/16=11) (lo : 22≤k.toNat) (hi : k.toNat≤26) :
     ProgramTokens.source d mode wire pc len depth≠.atom w (.ordinary h (k::args)) := by
@@ -12,6 +12,6 @@ theorem noStackAtom (d : Directory) (mode : Bool) (wire : Bytes) (pc len depth w
   obtain ⟨_,rest,part⟩ := ordinaryPrefix _ _ _ _ _ _ _ _ _ hit
   have dead : retired k.toNat=true := by simp [retired,lo,hi]
   simp only [ProgramTokens.source,part,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq] at hit
-  simp [frame,hdr,dead,ProgramTokens.token] at hit
+  simp [frame,hdr,dead,lo,ProgramTokens.token] at hit
 
 end RegScript.NanoBase.TapeBytes

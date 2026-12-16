@@ -190,6 +190,14 @@ test("legacy hash instructions round-trip only in the historical flat leaf", () 
     assert.equal(disassemble(assemble(hash256)), hash256);
 });
 
+test("unassigned policy bytes terminate main and invalidate a routine", () => {
+    for (let kind = 0x16; kind <= 0x1a; ++kind) {
+        const main = Uint8Array.of(0, 0, 0xbf, kind, 0xb0);
+        assert.deepEqual(assemble(disassemble(main, deque), deque), main);
+        assert.throws(() => disassemble(Uint8Array.of(0, 1, 2, 0xb0, kind), deque), /SUCCESS/);
+    }
+});
+
 test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", () => {
     const malformed = "# invalid directory\nRAW 0x80;";
     const {bytes, sourceLineAt} = assembleWithMap(malformed, deque);

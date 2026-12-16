@@ -101,7 +101,8 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
     let _ :: rest := tail | none
     let dst := h.toNat % 16
     match next with
-    | .ordinary | .invalid => none
+    | .ordinary => none
+    | .invalid => if 22 ≤ k.toNat then some (.ordinary .success) else none
     | .batch =>
       guard (dst = 0 ∧ !definition ∧ Arithmetic.lt loops RoutineDepth.repeatLimit)
       let (b, rest) ← BatchRecord.scan d.routines.length d.banks.length (Arithmetic.sub 520000 d.bankBytes) rest

@@ -53,7 +53,8 @@ private theorem specialHeader (d : Directory) (mode : Bool) (depth : Nat) (h : U
     | nil => simp [family] at hit
     | cons k rest =>
       simp only [family,Bool.false_eq_true,if_false] at hit
-      split at hit <;> first | contradiction | skip
+      split at hit
+      · split at hit <;> cases hit
       split at hit
       · rename_i batch
         simp [Option.bind_eq_some_iff,guard] at hit
@@ -177,7 +178,8 @@ theorem bankPrefix (d : Directory) {mode : Bool} (bs : Bytes) (pc len depth w ds
   | cons k' wire =>
     cases head
     simp only [frame,show (h.toNat/16!=11)=false by simp [fam],Bool.false_eq_true,if_false] at raw
-    split at raw <;> first | contradiction | skip
+    split at raw
+    · split at raw <;> cases raw
     split at raw
     · simp [guard,Option.bind_eq_some_iff] at raw
     split at raw

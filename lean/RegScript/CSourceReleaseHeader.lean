@@ -56,7 +56,7 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "            return INVALID;",
   "        if (m->deques) {",
   "            if (is_retired_deque_op(kind))",
-  "                return INVALID;",
+  "                return kind >= P_DEPTH ? SUCCESS_MARKER : INVALID;",
   "            if (kind == RS_DEQUE_BATCH)",
   "                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;",
   "            if (kind == RS_DEQUE_CALL) {",
@@ -200,7 +200,8 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   let bytes := r.unread mem
   match special definition k with
-  | .retired | .forbiddenSite => none
+  | .retired => if cEnumValue! "P_DEPTH" ≤ k.toNat then some (.ordinary .success) else none
+  | .forbiddenSite => none
   | .batch =>
     guard (dst h = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bytes

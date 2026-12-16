@@ -234,9 +234,17 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "missing operand"):
             run(deque_program([], bytes.fromhex("b0 40")))
 
+    def test_unassigned_policy_markers(self):
+        for kind in range(0x16, 0x1b):
+            for dst in range(16):
+                marker = bytes((0xb0 + dst, kind))
+                run(deque_program([], marker + b"\xb0"))
+                with self.assertRaises(ScriptFailure):
+                    run(deque_program([], b"", routines=[marker]))
+
     def test_disabled_policy_encodings(self):
         success = b"\xf0"
-        for kind in (P.RIPEMD160, P.SHA1, P.HASH160, P.DEPTH, P.PEEK, P.TAKE, P.TOALT, P.FROMALT):
+        for kind in (P.RIPEMD160, P.SHA1, P.HASH160):
             instruction = bytes((0xb1, kind, 0))
             for program in (
                 deque_program([], instruction + success),

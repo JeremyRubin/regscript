@@ -68,7 +68,8 @@ private theorem partition (d : Directory) (mode : Bool) (loops : Nat) (h : UInt8
     | cons k rest =>
       simp only [ReleaseControl.frame,family,bne_self_eq_false,Bool.false_eq_true,if_false] at ok
       split at ok
-      · contradiction
+      · split at ok <;> cases ok
+        trivial
       split at ok
       · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq] at ok
         obtain ⟨_,_,b,r,rawOK,rfl⟩ := ok

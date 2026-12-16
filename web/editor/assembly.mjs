@@ -548,6 +548,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             continue;
         }
         const spec = (family === 11 ? POLICY : BASE).get(operation);
+        if (reader.deque && family === 11 && operation >= 0x16 && operation <= 0x1a) throw new Reserved(start);
         if (reader.deque && family === 11 && retiredDequeInstructions.includes(spec?.name))
             reader.fail(`${spec.name} is disabled in leaf 0xda.`);
         if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
