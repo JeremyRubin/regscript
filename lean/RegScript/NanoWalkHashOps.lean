@@ -64,7 +64,7 @@ private def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short :
       ((Plan.action (table.load out (WalkFields.row used (fun i j => WalkSegments.byte i ⟨j%8,by omega⟩))
         (List.finRange Width))).seq (writeNode p w short dst))
 
-private def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
+def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (dst pc len : Nat) : Plan m :=
   if len=3 then .word (code p (pc+2)) 255 fun tag =>
     let r := (data w).inside node
