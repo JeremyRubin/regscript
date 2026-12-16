@@ -6,7 +6,9 @@ import subprocess
 
 from bench_vm import LEAN, ROOT, encode, positive
 from fips205_spend import make_p2mr_transaction
-from register_vm import DEQUE_LEAF_VERSION
+from register_deque import deque_program
+from register_fips205 import emit
+from register_vm import DEQUE_LEAF_VERSION, Op
 from sample_common import signed_sample
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
@@ -38,7 +40,7 @@ def main():
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
-    spends = ("early-success", "signed-key-hash", "shrincs-stateful", "fips")
+    spends = ("early-success", "read-byte", "signed-key-hash", "shrincs-stateful", "fips")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")
@@ -60,9 +62,11 @@ def main():
     modes = [(lean, "--transaction", nano_mode), (lean, "--transaction"), (native, "--transaction")]
     cases = dict(policy_samples())
     cases.update(wct_samples())
-    early = bytes.fromhex("0000f0")
-    tx = make_p2mr_transaction(early, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-    cases["early-success"] = signed_sample({}, early, b"", tx, 1)
+    for name, code, stream, spent in [("early-success", bytes([0xf0]), b"", 1),
+                                      ("read-byte", emit(Op.READ, 0, 1), b"Z", 2)]:
+        program = deque_program([], code)
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        cases[name] = signed_sample({}, program, stream, tx, spent)
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
