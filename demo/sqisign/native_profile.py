@@ -59,13 +59,35 @@ static void start_phase(const char *file) {
 """ + text)
 
 
+def instrument_theta_calls(path):
+    # Split the caller's profile by the same boolean it passes to the point map.
+    marker = "static int\ntheta_chain_compute_impl("
+    text = path.read_text()
+    if text.count(marker) != 1:
+        raise ValueError("missing generic theta-chain loop")
+    hooks = """
+static void count_ordinary_point_image(void) {}
+static void count_dual_point_image(void) {}
+#define theta_isogeny_eval(out, phi, P, dual) \\
+    ((dual ? count_dual_point_image : count_ordinary_point_image)(), theta_isogeny_eval(out, phi, P, dual))
+
+"""
+    path.write_text(text.replace(marker, hooks + marker))
+
+
 def counts(profile):
     tool = os.getenv("LLVM_PROFDATA", "llvm-profdata")
     report = subprocess.check_output([tool, "show", "--all-functions", "--counts", profile], text=True)
     entries = dict(re.findall(r"^  (\S+):\n    Hash: [^\n]+\n    Counters: \d+\n    Function count: (\d+)",
                               report, re.MULTILINE))
-    return {op: int(entries[("fp_p324_3.c:" if op.startswith("mod") else "sqisign_p324_3_ref_") + op])
+    ops = {op: int(entries[("fp_p324_3.c:" if op.startswith("mod") else "sqisign_p324_3_ref_") + op])
             for op in MEASURE}
+    for mode in ("ordinary", "dual"):
+        ops[mode + "_point_images"] = int(entries[f"theta_isogenies.c:count_{mode}_point_image"])
+    observed = int(entries["theta_isogenies.c:theta_isogeny_eval"])
+    if observed != ops["ordinary_point_images"] + ops["dual_point_images"]:
+        raise ValueError("theta call sites and evaluated point images disagree")
+    return ops
 
 
 def run(checkout, fixture, directory, ladder=None):
@@ -76,6 +98,7 @@ def run(checkout, fixture, directory, ladder=None):
     source.mkdir()
     subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
     instrument(source / "src/verification/ref/lvlx/verify.c", ladder is not None)
+    instrument_theta_calls(source / "src/hd/ref/lvlx/theta_isogenies.c")
     build = directory / "build"
     subprocess.run(["cmake", "-S", source, "-B", build, "-DSQISIGN_BUILD_TYPE=ref", "-DENABLE_SIGN=OFF",
                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=" + os.getenv("CLANG", "clang"),
@@ -101,7 +124,7 @@ def run(checkout, fixture, directory, ladder=None):
     env.pop("SQISIGN_CAPTURE_LADDER", None)
     subprocess.run(verifier, cwd=cwd, check=True, env=env, stdout=subprocess.DEVNULL)
     phases = {phase: counts(cwd / (phase + ".profraw")) for phase in ("decode", *PHASES)}
-    total = {op: sum(row[op] for row in phases.values()) for op in MEASURE}
+    total = {op: sum(row[op] for row in phases.values()) for op in phases["decode"]}
     if ladder:
         report = subprocess.check_output(verifier, cwd=cwd, env={**env, "SQISIGN_CAPTURE_LADDER": "1"}, text=True)
         coordinates = dict(re.findall(r"^(\w+) ([0-9a-f]{164})$", report, re.MULTILINE))

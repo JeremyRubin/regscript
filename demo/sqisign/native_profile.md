@@ -53,6 +53,41 @@ control work, and SHAKE256. These are budget thresholds for the measured
 call sequence. Only an end-to-end VM receipt measures an entire leaf.
 [Complete RegScript receipt](cost.md#complete-signed-spend)
 
+## Work floor for the six-limb theta point maps
+
+In this signed verification the upstream caller invokes `theta_isogeny_eval`
+**16 times on the ordinary domain and 1,554 times on the dual domain**.
+The profiler counts each call site's domain argument and checks the sum
+against the independent callee entry counter.
+
+The fixed inner instructions in the current six-limb schedule for those
+1,570 evaluations alone cost at least **17,763,064 ticks**. Every image
+uses four Fp² squares and four Fp² multiplies. The ordinary image uses
+one Hadamard transform and the dual image uses two. Each square lowers to
+two base products and three sums or differences. Each Fp² multiplication
+uses three products and five sums or differences. Each Hadamard adds
+sixteen component sums or differences. This makes **20 products per
+image**, plus **48 or 64 linear operations** respectively.
+[Point map](theta.py) · [Field schedule](kummer.py)
+
+Two input-independent pieces of the six-limb routines give a composable
+floor:
+
+| Executed portion of one scalar field routine | Ticks |
+|---|---:|
+| Product terms across 11 columns. Each of 36 limb products and 6 reduction terms pays 3 for MUL with one eight-byte bank source and 2 for an eight-byte SLICE. The first term in each column uses one ADD and each other term uses two. | `42 × (3 + 2) + 11 + 31 × 2 = 283` |
+| Eleven column endings in the product. Each executes an eight-byte SLICE (2), ADD (1), word AND (3) and eight-byte BWRITE (2). | `11 × 8 = 88` |
+| Limb arithmetic in either linear routine. Each of six limbs executes two eight-byte slices and two ADD or SUB instructions. Each of the five low limbs also executes a carry or borrow SLICE and a word AND. | `6 × 6 + 5 × 5 = 61` |
+
+This charges 371 ticks per base product and 61 per linear operation.
+Each ordinary image therefore costs at least 10,348 ticks and each dual
+image at least 11,324. The total is `16 × 10348 + 1554 × 11324`. It
+excludes loading and decoding operands, calls and batches, conditional
+correction, result checks, program scans, and every other verifier
+operation. The bound applies to the specific six-limb lowering; a
+changed multiplication or point-map schedule needs a new count.
+[Six-limb instruction generator](field_fast.py) · [VM work accounting](../../register-script.md#work-accounting)
+
 ## Reproduce
 
 Use the pinned NIST v3 checkout, CMake, a 64-bit Clang toolchain and its
