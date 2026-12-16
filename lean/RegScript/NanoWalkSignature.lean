@@ -14,6 +14,23 @@ private theorem values {s : Shape} {ann : Option Nat} (raw : Layout (total s*8) 
     SignatureStream.value f (fields s ann raw leaf a w k)=(SignatureFrame.part (signaturePorts raw leaf a w) k).map (octet f) := by
   cases k <;> simp only [fields,lane,SignatureFrame.part,SignatureStream.value,List.map_ofFn] <;> rfl
 
+private theorem freeLane (l : Layout k m) (p : Fin b → BytePins m) (outside : ∀ i j,l.localPin (p i j)=none) :
+    SignatureStream.Free l (lane p) := by
+  intro b mem i j eq
+  obtain ⟨ix,rfl⟩ := List.mem_ofFn.mp mem
+  cases eq; exact outside ix i
+
+private theorem fields_free {s : Shape} {ann : Option Nat} (raw : Layout (total s*8) m)
+    (leaf : Fin 32 → BytePins m) (a : Fin (ann.getD 0) → BytePins m) (w : Layout width m)
+    (l : Layout len m) (off : ∀ j,w.localPin j=none → l.localPin j=none) (distinct : before (site w) l)
+    (original : before raw w) (leafSafe : ∀ i b,w.localPin (leaf i b)=none)
+    (annSafe : ∀ i b,w.localPin (a i b)=none) (k : Part s) : SignatureStream.Free l (fields s ann raw leaf a w k) := by
+  cases k with
+  | tx key => exact freeLane _ _ (fun i j => off _ (original (pin s key i j)))
+  | leaf => exact freeLane _ _ (fun i j => off _ (leafSafe i j))
+  | annex => exact freeLane _ _ (fun i j => off _ (annSafe i j))
+  | site => exact freeLane _ _ (fun _ _ => distinct _)
+
 /-- This is the cache-miss arm called by the ordinary opcode. All
 transaction fields, previous intermediate hashes and the current site
 are read from the same caller frame. -/
@@ -25,10 +42,8 @@ theorem freshDigest_eq (tx : Host.Tx) (idx : UInt32) (valid : idx.toNat<(shape t
     (leafOK : (List.ofFn leafBits).map (octet f)=leaf)
     (annOK : (List.ofFn annex).map (octet f)=ann.getD [])
     (siteOK : (SignatureFrame.part (signaturePorts raw leafBits annex w) .site).map (octet f)=Host.le 4 siteValue.toNat)
-    (memory : ∀ k,SignatureStream.Free (sha w) (fields (shape tx) (ann.map List.length) raw leafBits annex w k))
-    (temps : ∀ i k,SignatureStream.Free (temp w i) (fields (shape tx) (ann.map List.length) raw leafBits annex w k))
-    (work : ∀ i,before (sha w) (temp w i)) (pair : ∀ i j,i≠j → before (temp w i) (temp w j))
-    (output : before (sha w) (slot w cell)) :
+    (original : before raw w) (leafSafe : ∀ i j,w.localPin (leafBits i j)=none)
+    (annSafe : ∀ i j,w.localPin (annex i j)=none) :
     (eval (freshDigest (shape tx) (ann.map List.length) raw leafBits annex w ⟨idx.toNat,valid⟩ flag cell) f).map
       (fun g => SignatureStream.value g (SignatureStream.bytes (slot w cell))) =
       Host.sighash Hash.sha256 tx idx leaf ann siteValue.toNat flag := by
@@ -45,8 +60,10 @@ theorem freshDigest_eq (tx : Host.Tx) (idx : UInt32) (valid : idx.toNat<(shape t
   cases h : make (shape tx) ⟨idx.toNat,valid⟩ (ann.map List.length) flag with
   | none => rfl
   | some v =>
-    obtain ⟨g,ran,out,_⟩ := SignatureStream.plan_eq (sha w) (temp w) _ memory temps work pair v
-      (SignatureStream.make_fits _ _ _ _ _ h) (slot w cell) output f
+    have memory := fields_free raw leafBits annex w (sha w) (off_sha w) (site_work w) original leafSafe annSafe
+    have temps (i : Fin 7) := fields_free raw leafBits annex w (temp w i) (off_temp w i) (site_temp w i) original leafSafe annSafe
+    obtain ⟨g,ran,out,_⟩ := SignatureStream.plan_eq (sha w) (temp w) _ memory temps (work_temp w) (temp_pair w) v
+      (SignatureStream.make_fits _ _ _ _ _ h) (slot w cell) (work_slot w cell) f
     rw [ran,Option.map_some,Option.map_some,out,funext data]
 
 end RegScript.NanoBase.WalkTransaction

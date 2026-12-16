@@ -21,6 +21,29 @@ def temp (w : Layout width m) (i : Fin 7) := slice w (40+7*256+256*i.val) 256 (b
 private def selected (w : Layout width m) := slice w (40+14*256) 32 (by decide)
 private def value (w : Layout width m) := slice w (40+14*256+32) Width (by decide)
 
+private theorem slices_before (w : Layout width m) (x y a b : Nat) (xa : x+a≤stateWidth) (yb : y+b≤stateWidth)
+    (apart : x+a≤y ∨ y+b≤x) : before (slice w x a xa) (slice w y b yb) := by
+  intro i
+  have hi := i.isLt
+  have gap : ¬(y≤x+i.val ∧ x+i.val<y+b) := by omega
+  simp [slice,Layout.inside,(state w).read_pin,Layout.slice,gap]
+
+theorem sha_slice (w : Layout width m) (x a : Nat) (fit : x+a≤stateWidth) : before (sha w) (slice w x a fit) := by
+  intro i
+  simp [sha,slice,state,Layout.inside,Product.left,Product.right,Layout.slice,w.read_pin] <;> omega
+
+theorem work_temp (w : Layout width m) (i : Fin 7) : before (sha w) (temp w i) := sha_slice w _ _ _
+theorem work_slot (w : Layout width m) (i : Fin 7) : before (sha w) (slot w i) := sha_slice w _ _ _
+theorem site_work (w : Layout width m) : before (site w) (sha w) := before_symm _ _ (sha_slice w _ _ _)
+theorem site_temp (w : Layout width m) (i : Fin 7) : before (site w) (temp w i) := slices_before _ _ _ _ _ _ _ (by omega)
+theorem temp_pair (w : Layout width m) (i j : Fin 7) (off : i≠j) : before (temp w i) (temp w j) :=
+  slices_before _ _ _ _ _ _ _ (by have diff : i.val≠j.val := fun e => off (Fin.ext e); omega)
+
+theorem off_sha (w : Layout width m) (j : Fin m) (h : w.localPin j=none) : (sha w).localPin j=none := by
+  simp [sha,Layout.inside,h]
+theorem off_temp (w : Layout width m) (i : Fin 7) (j : Fin m) (h : w.localPin j=none) : (temp w i).localPin j=none := by
+  simp [temp,slice,state,Layout.inside,h]
+
 /-- Release starts at the unsigned no-site sentinel with all seven
 cache flags clear. Slot contents also match the release initialization. -/
 def initializeCache (w : Layout width m) : Body m :=
