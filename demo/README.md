@@ -200,6 +200,15 @@ Replay uses the nonce already recorded in the fixture. [Nonce search source](wot
 
 ### SQIsign and isogeny arithmetic
 
+For a fixed public key, the fastest challenge-kernel example uses eight
+authenticated point lookups and checks an affine slope for each addition.
+It takes 52,758 ticks on the signed fixture. This command also writes the
+RegScript listing. [Stock VM speed and witness-size comparisons](sqisign/cost.md#stock-vm-optimizations-for-the-challenge-kernel)
+
+```sh
+python3 demo/sqisign/window_ladder.py --bits 16 --runs 21 --export build/sqisign/ladder/window-16.reg
+```
+
 To inspect SQIsign written for RegScript, run the signed fixture’s
 three-point ladder. This translates the upstream C field formula into
 a repeated `BATCH` and exports assembly annotated with each field call.

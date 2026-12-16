@@ -6,6 +6,71 @@ more than four billion RegScript ticks. The current block budget is
 how much work the verifier could save by writing its field arithmetic
 and point operations directly in RegScript.
 
+## Stock VM optimizations for the challenge kernel
+
+The verifier needs the point `P + [k]Q`, where the signature supplies a
+128-bit challenge `k`. The public key and its hint determine the basis
+`P, Q`. A leaf for a known public key can commit to precomputed points.
+Across the same signed challenge, that takes the work down from
+**2,714,883 to 52,758 ticks**. The fastest harness uses **7,822 witness
+bytes** and includes the table openings, slopes and result check.
+
+| Stock RegScript implementation | Ticks | Tagged program B | Framed witness B | Median VM time |
+|---|---:|---:|---:|---:|
+| Six-limb ladder | 2,714,883 | 865 | 1,786 | 23.3 ms |
+| Same ladder with faster field routines | 2,281,186 | 937 | 1,858 | 21.0 ms |
+| Fixed key, 4-tooth comb with inline points | 1,081,143 | 4,580 | 4,731 | 9.9 ms |
+| Fixed key, 5-tooth comb with inline points | 880,812 | 7,303 | 7,454 | 8.2 ms |
+| Fixed key, 6-tooth comb with individual point hashes | 745,722 | 4,122 | 7,883 | 7.0 ms |
+| Fixed key, 12-tooth comb with a Merkle root | 376,528 | 1,833 | 8,014 | 4.0 ms |
+| Fixed key, 16-tooth comb with a Merkle root | 276,050 | 1,833 | 7,394 | 2.9 ms |
+| Fixed key, eight position tables and checked affine slopes | **52,758** | **1,619** | **7,822** | **0.9 ms** |
+
+All fixed-key rows use the faster six-limb field routines. The median
+covers 21 signed calls on an arm64 Mac, including the stock C verifier's
+authentication and SHA-256 host callbacks. Offline table construction,
+4HALF decoding and transaction assembly happen outside the timer. A cold
+run of the eight-table demo, including setup, assembly and all its checks,
+took about 12.5 seconds. Its program reserves 30,000 CU (120,000 ticks).
+Each row is a kernel harness. A complete SQIsign
+leaf must also decode the signature, evaluate the isogeny chains and
+check the final challenge hash. [Complete signed replay](#complete-signed-spend)
+
+The generic speedup comes from accumulating multiplication rows in
+registers and stopping borrow propagation once a limb absorbs the
+borrow. It works with a basis supplied at execution time. The fixed-key
+programs bind the basis and table commitments when the leaf is built.
+Both accept every 128-bit challenge for that basis. [Field routines](field_fast.md)
+
+In the **16-tooth comb**, each digit gathers 16 challenge bits spaced
+eight positions apart. One doubling and one mixed addition per
+digit suffice, for eight rounds. Each of the 65,536 table entries includes
+an offset of `−P`. Starting at `P` keeps the running point in the form
+`P + [m]Q` after every round, including zero digits. The basis builder
+checks that the two points are independent at order two. This rules out
+exceptional additions for those offsets. Building the table and tree took
+about 1.45 seconds for this key. The leaf commits to the 32-byte root.
+For each digit it reads a 164-byte point and checks 16 SHA-256 siblings
+with `PATH`. [Table builder](comb_basis.py) · [RegScript comb](fixed_ladder.py) ·
+[Jacobian doubling and mixed-addition formulas](https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html)
+
+The **position tables** absorb the bit shifts into the points themselves,
+so verification needs just eight affine additions and no doublings.
+For each addition the witness supplies a slope. The program checks
+`λ · (x₂ − x₁) = y₂ − y₁` and verifies the denominator is nonzero,
+then computes both coordinates of the sum. Independent signed-fixture
+replays reject changed points, slopes, paths and outputs. Both fixed-key
+methods compute the same affine x-coordinate as the reference. The
+complete NIST C verifier accepts the signature with that kernel supplied
+as `(x, 1)` at its challenge isogeny. [Window layout and checks](window_ladder.md) ·
+[Reference handoff check](kernel_handoff.py)
+
+```sh
+python3 demo/sqisign/native_ladder.py --fast --runs 21
+python3 demo/sqisign/fixed_ladder.py --fast --table merkle --teeth 16 --runs 21 --export build/sqisign/ladder/comb-16.reg
+python3 demo/sqisign/window_ladder.py --bits 16 --runs 21 --export build/sqisign/ladder/window-16.reg
+```
+
 ## Native RegScript and the instruction set
 
 A three-point ladder computes a point from the verifier’s challenge.
@@ -70,11 +135,23 @@ result matches all four reference coordinates. [Theta point replays](theta.md) �
 [Signed verifier profile](native_profile.md)
 
 On the signed spend the reference evaluates 16 ordinary point maps and
-1,554 dual-domain maps. Counting just the unavoidable arithmetic within
-our six-limb point-map routines gives **at least 17,763,064 ticks**, already
-above the 16,000,000-tick block budget. That bound applies to these formulas
-and routines. A different field representation, arithmetic algorithm or
-verification strategy can change it. [Counts and derivation](native_profile.md#work-floor-for-the-six-limb-theta-point-maps)
+1,554 dual-domain maps. Their inputs depend on the signature, so the
+public-key table used by the challenge kernel does not supply these
+points. For the dual-domain example the faster row multiplier and
+shorter borrow propagation bring the original 17,359 ticks down to
+14,550. Fusing the Hadamard transform and deferring carries brings it
+to **13,256 ticks**, at 1,035 tagged program bytes. The eight scalar
+output coordinates still agree with the reference.
+[Fast canonical replays](theta.md) · [Fused theta study](theta_lazy.md)
+
+Counting only fixed inner operations of the 1,570 point maps gives a
+floor of 17,763,064 ticks for the original six-limb implementation,
+16,382,744 for the faster canonical routines, and 16,489,240 for
+the fused schedule. The bounds count different subsets
+of instructions. All three exceed the 16-million-tick block budget before
+the other verifier work. A new arithmetic algorithm or point map needs
+its own measurement. [Canonical bounds](native_profile.md#work-floor-for-the-six-limb-theta-point-maps) ·
+[Fused bound](theta_lazy.md#work-floor-on-the-signed-verification-schedule)
 
 These measurements make wide modular arithmetic the first ISA experiment
 to pursue. The prototype keeps the six-limb dual-domain point map and
@@ -90,8 +167,10 @@ subtraction. [Instruction experiment and cost model](theta_isa.md)
 | Wide multiply | 419 | 8,279 | 720 | 20 M |
 | Wide multiply, add and subtract | 223 | 2,264 | 3,024 | 20 M + 32 A + 32 S |
 
-The multiply-only candidate beats the stock schedule on this point if
-its arithmetic costs **under 418 ticks per multiplication**. Fitting
+The multiply-only candidate beats the original stock schedule on this
+point if its arithmetic costs **under 418 ticks per multiplication**.
+Against the 13,256-tick fused stock program, this same candidate needs
+to cost **under 212.85 ticks per multiplication**. Fitting
 the complete verifier is a stricter test. Reloading two operands and
 storing one result for each of the 568,086 base-field operations in the
 signed reference profile would cost **20,451,096 ticks** for transfers
