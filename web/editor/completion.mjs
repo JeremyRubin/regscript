@@ -106,6 +106,7 @@ function grammar(name) {
     operandGrammar(name).flatMap(field => field === "slice" ? ["sliceMode", "src"] : [field]);
 }
 function signature(name) {
+  if (name === "BANKS") return "BANKS [CU=units] [width:capacity…]";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -221,7 +222,7 @@ export function completionAt(text, caret, leafVersion) {
   const frames = blockContext(earlier);
   const directory = /^[^\S\n]*BANKS\b([^#\n]*)/im.exec(earlier);
   const deque = leafVersion === undefined ? !!directory || /^\s*BANKS\b/i.test(before) : leafVersion === 0xda;
-  const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(Boolean).length ?? 0);
+  const banks = Math.min(64, directory?.[1].trim().split(/[\s,]+/).filter(token => /^(?:var)?\d+:\d+$/i.test(token)).length ?? 0);
   const routines = deque ? Math.min(255, (earlier.match(/^[^\S\n]*ROUTINE\b/gim) ?? []).length) : 0;
   const inMain = deque && /^[^\S\n]*MAIN\b/im.test(earlier);
   const inRoutine = routines > 0 && !inMain;
@@ -271,6 +272,10 @@ export function completionAt(text, caret, leafVersion) {
       const pop = /^pop:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
+  }
+  if (name === "BANKS" && arg === 0) {
+    const hint = "CU sets this input’s compute contribution (0–4,000,000). Each CU funds four transaction ticks.";
+    return {start, end, signature:form, hint, options:choices(["CU=", "8:1", "var32:1"], word => word === "CU=" ? hint : operandHelp(field, name, arg))};
   }
   const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
   return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
@@ -357,10 +362,10 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!chosen) return;
     const {start, end} = model;
     const next = source.value[end] ?? "";
-    const needsSpace = !next || !/[\s,#]/.test(next);
+    const needsSpace = chosen.word !== "CU=" && (!next || !/[\s,#]/.test(next));
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
-    if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
+    if (chosen.word !== "CU=" && !needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
     source.focus({preventScroll:true});
     source.dispatchEvent(new Event("input", {bubbles:true}));
     close();

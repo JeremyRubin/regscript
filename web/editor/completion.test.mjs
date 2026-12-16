@@ -83,3 +83,9 @@ test("deque completion follows the directory, section and inherited ordinal", ()
   for (const name of ["RIPEMD160", "SHA1", "HASH160"])
     assert.equal(context(`BANKS\nMAIN\n${name} ¦`), null);
 });
+
+test("CU precedes bank declarations and does not allocate a bank ID", () => {
+  assert.deepEqual(words(context("BANKS c¦")), ["CU="]);
+  assert.deepEqual(words(context("BANKS CU=763 ¦")), ["8:1", "var32:1"]);
+  assert.deepEqual(words(context("BANKS CU=763 8:6\nMAIN\nPUSH ¦")), ["0"]);
+});
