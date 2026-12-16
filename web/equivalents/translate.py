@@ -31,6 +31,7 @@ from operations import (
 from source import Body, Library, Value, literal, number, uint
 from transaction import sighash, timelock
 from winternitz import ChainBatch
+from ring import complementary_pairs
 
 
 def sections(assembly):
@@ -73,6 +74,12 @@ class ByteSlice:
     value: Value
     offset: int
     size: int
+
+
+@dataclass(frozen=True)
+class PackedCells:
+    value: Value
+    count: int
 
 
 class Verifier:
@@ -131,9 +138,9 @@ class Verifier:
                 items = []
                 while n > 0:
                     item = self.stack.pop()
-                    items.append(item)
-                    n -= item.count if isinstance(item, ChainBatch) else 1
-                assert n == 0, "Partial Winternitz batch"
+                    items.append(item.value if isinstance(item, PackedCells) else item)
+                    n -= item.count if isinstance(item, (ChainBatch, PackedCells)) else 1
+                assert n == 0, "Partial batch of stack cells"
                 parts.extend(reversed(items))
             else:
                 parts.append(self.get(t))
@@ -163,6 +170,23 @@ class Verifier:
         self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
         digits = slice_bits(self.b, digits, 0, 8 * count, count)
         self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
+        self.pc += count * len(code)
+        return True
+
+    def base_five_pairs(self, count, code):
+        if [op for op, *_ in code] != ["SLICE", "ADD", "PEEK"]:
+            return False
+        (_, take, _, _), (_, add, _, _), (_, peek, _, _) = code
+        reg, mode, src, start, bits, width = take
+        if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
+                or add != [reg, reg, "i"] or peek != ["stack", reg]
+                or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
+            return False
+        # Each PEEK skips earlier results, then counts down from (4, 4).
+        fields = digits(self.b, self.get(src), int(start), 5, count)
+        self.stack.append(PackedCells(complementary_pairs(self.b, fields, count), count))
+        last = slice_bits(self.b, fields, (count - 1) * 8, 8, 1)
+        self.reg[reg] = word_op(self.b, "add", last, uint(count - 1, 8))
         self.pc += count * len(code)
         return True
 
@@ -204,7 +228,8 @@ class Verifier:
             self.pc += op != "REPEAT"
             dst, *a = args
             if op == "REPEAT":
-                if self.chain_batch(int(dst) + 1, yes):
+                count = int(dst) + 1
+                if self.chain_batch(count, yes) or self.base_five_pairs(count, yes):
                     continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):
