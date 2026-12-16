@@ -22,6 +22,13 @@ def samples():
         tx = make_p2mr_transaction(program, recorded_annex(record), leaf_version=DEQUE_LEAF_VERSION)
         yield name, signed_sample(record, program, stream, tx, record["work"])
 
+    fixed = vector("fips205_fixed_openings")
+    key = bytes.fromhex(fixed["public_key_hex"])
+    for opening in ("embedded", "reconstructed"):
+        program = deque_verifier(key, opening=opening)
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+        yield "fips-" + opening, signed_sample({}, program, bytes.fromhex(fixed[opening]), tx, None)
+
     for name in (*TREES, "shrincs-stateful", "shrincs-stateless", "compact-slh",
                  "wots-04", "wots-05", "wots-08", "wots-0c", "wots-0e", "wots-27", "wots-28", "wots-29"):
         record = vector("deque/" + name)

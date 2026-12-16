@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from compact_fips205 import key_fields
 from register_deque import deque_program
-from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
+from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_const, stack_items
 
 ITERATION = 48
 BYTE_UNITS = 128
@@ -92,17 +92,26 @@ def stack_program(public_key, *, indexed_digits=False):
     return _program(public_key, wots, stack_results=True)
 
 
-def deque_verifier(public_key, *, prefix=b""):
+def deque_verifier(public_key, *, prefix=b"", opening="witness"):
     """Collect at most 35 fixed-size FORS roots or WOTS endpoints at a time."""
     # Bank 0 holds the roots, freeing r14 for the common layer address.
     chain_prefix = (Reg.ROOTS, byte(0), Reg.KEYPAIR, zeros(3), ITERATION)
     wots = _stack_wots(False, chain_prefix)
-    body = _program(public_key, wots, stack_results=True, deque_layout=True)
+    body = _program(public_key, wots, stack_results=True, deque_layout=True, opening=opening)
     return deque_program([(16, 35)], prefix + body)
 
 
-def _metadata(public_key, stack_results, split_header):
+def _metadata(public_key, stack_results, split_header, opening):
     r = Reg
+    if opening in ("embedded", "reconstructed"):
+        padded, header = key_fields(public_key)
+        load_pad = (policy_const(r.PADDED_SEED, padded) if opening == "embedded" else
+                    emit(Op.JOIN, r.PADDED_SEED, 5, r.SEED, *([zeros(12)] * 4)))
+        return b"".join((policy_const(r.SEED, header[:16]), load_pad,
+                         policy_const(r.PUBLIC_ROOT, header[16:32]),
+                         policy_const(r.HEADER, header[32:])))
+    if opening != "witness":
+        raise ValueError("unknown SLH opening")
     commitment = sha256(b"".join(key_fields(public_key))).digest()
     verify = emit(Op.VERIFY_EQUAL, r.INNER, LITERAL, len(commitment)) + commitment
     if split_header:
@@ -137,7 +146,7 @@ def _metadata(public_key, stack_results, split_header):
     ))
 
 
-def _program(public_key, wots, *, stack_results, deque_layout=False):
+def _program(public_key, wots, *, stack_results, deque_layout=False, opening="witness"):
     r = Reg
     if stack_results:
         # Stack-producing loops leave roots in ascending FIPS order.
@@ -165,7 +174,7 @@ def _program(public_key, wots, *, stack_results, deque_layout=False):
                       *address, byte(0), r.KEYPAIR, *lane_padding)
         header = (r.HEADER,)
     return b"".join((
-        _metadata(public_key, stack_results, split_header=deque_layout),
+        _metadata(public_key, stack_results, split_header=deque_layout, opening=opening),
         emit(Op.READ, r.R, 16),
         emit(Op.SIGHASH, r.SIGHASH, 0),
         emit(Op.HASH, r.INNER, 32, 2 + len(header), r.R, *header, r.SIGHASH),

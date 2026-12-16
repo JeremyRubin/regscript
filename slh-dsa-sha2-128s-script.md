@@ -144,6 +144,25 @@ and the witness item count below are hexadecimal CompactSize encodings.
 03  fd301f <7984-byte stream>  c5 <197-byte program>  21 <33-byte control block>
 ```
 
+### Alternative key openings
+
+The playground includes three unpadded depth-one spends using the same
+Pure context and 7,856-byte signature format. Changing the program changes
+the TapLeaf and signing digest, so each example has its own signature.
+
+| Key opening | Raw program B | Tagged 4HALF program B | Witness prefix B | Full witness B (raw / 4HALF) |
+|---|---:|---:|---:|---:|
+| Witness-supplied | 197 | 217 | 128 | 8,220 / 8,240 |
+| Embedded | 287 | 255 | 0 | 8,184 / 8,152 |
+| Reconstructed | 227 | 252 | 0 | 8,122 / 8,147 |
+
+The embedded verifier loads the padded seed, public seed, root and Pure
+context prefix as literals. The reconstructed verifier loads the public seed
+once and appends four 12-byte zero segments to form the padded seed. Both
+authenticate their constants through the TapLeaf. Their witness stream begins
+with the signature's randomizer. The tagged column includes the selector.
+The totals include CompactSize framing. Encoded lengths depend on key bytes.
+
 ## Rationale
 
 The public-key commitment authenticates the padded seed and Pure-mode

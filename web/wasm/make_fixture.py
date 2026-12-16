@@ -28,7 +28,9 @@ GROUPS = [
     ]),
     ("SLH-DSA and certified directories", [
         ("slh-dsa-sha2-128s-script", [
-            ("fips", "SLH-DSA-SHA2-128s", "Standard 7,856-byte signature with an unpadded witness."),
+            ("fips", "SLH-DSA-SHA2-128s", "Read the committed 128-byte opening before the standard signature."),
+            ("fips-embedded", "SLH-DSA · embedded opening", "Load the expanded seed and header from program constants."),
+            ("fips-reconstructed", "SLH-DSA · reconstructed opening", "Build the padded seed from the embedded public seed."),
             ("fips-funded", "SLH-DSA-SHA2-128s with annex", "Verify the same spending rule with a signed annex."),
         ]),
         ("compact-slh-signatures", [
