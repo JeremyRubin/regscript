@@ -73,7 +73,9 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
     Ready ports tx idx leaf ann r l a w f st →
     Option.Rel (fun g v =>
       StoreHolds (StoreFrame.store 64 cells) (ports.store.get g) v.2 ∧
-      v.2.cache=SiteCache.physical (site w) (mask w) (slot w) g ∧ ledger.get g=charge v.2)
+      v.2.cache=SiteCache.physical (site w) (mask w) (slot w) g ∧ ledger.get g=charge v.2 ∧
+      ∃ bill,MeterViews.Stable s 64 cells span f bill ∧ ∀ j,w.localPin j=none →
+        StoreFrame.unrelated ((StoreFrame.store 64 cells).embed ports.store) ⟨0,by decide⟩ j → g j=bill j)
       (run (lower (plan ports w r l a (by decide) mainSize here fallback h pc 2)) f)
       (ReleaseMachine.sigHash true host ord (h.toNat%16) st) := by
   dsimp only
@@ -118,8 +120,8 @@ theorem mounted_signature (s : PresentedFrame.Shape) (cells extra : Nat)
   apply mapRelation step
   intro g pair rel
   obtain ⟨store,cache,bill,charged,updated,keep⟩ := rel
-  refine ⟨store,cache,?_⟩
   rw [eqn] at charged
+  refine ⟨store,cache,?_,bill,MeterViews.stable _ _ _ _ 25 0 f bill charged,keep⟩
   rw [charged,Option.map_some] at report
   by_cases enough : 25≤st.remaining
   · rw [WalkMeter.chargeState,if_pos enough,Option.map_some,Option.some.injEq] at report
