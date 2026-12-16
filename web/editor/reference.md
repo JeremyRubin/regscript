@@ -75,11 +75,22 @@ Each invocation writes its arguments into consecutive registers starting at `r0`
 then runs its routine with the batch visit ordinal as `i`.
 Both tables are hex byte strings. The first gives one arity per routine.
 The second names one bank per cursor. `0x` means an empty table.
-For example, `BATCH 1 0x01 0x00` runs two visits using one routine
-with a single argument and one cursor on bank 0. In its body,
-`INVOKE f0 c0+2;` advances cursor 0 by two ages and copies the selected
-value into r0. `INVOKE f0 0xab;` passes a literal. Cursors restart at age
-zero each visit.
+In the feature tour, `BATCH 1 0x0102 0x0203` runs its list twice. The arity
+bytes give `f0` one argument and `f1` two. The bank bytes map `c0` to
+`b2` and `c1` to `b3`. Each cursor remembers an **age** in its bank.
+Age zero reads the newest entry. A positive delta moves toward older entries,
+a negative delta moves toward newer ones, and a bare cursor reuses its age.
+Reading copies the entry into an argument register. The bank keeps the entry.
+
+With `b2` holding `03, 2a` and `b3` holding `b1, a0` (newest first),
+each visit starts with both ages at zero and proceeds as follows.
+
+| Invocation | Ages after the reads (c0, c1) | Arguments passed |
+| --- | --- | --- |
+| `INVOKE f0 0xab;` | 0, 0 | `r0 = ab` (literal) |
+| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 2a` |
+| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 2a`, `r1 = b1` |
+| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 03`, `r1 = a0` |
 
 ## Operands
 
