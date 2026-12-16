@@ -55,11 +55,11 @@ private theorem seeded {P : α → Bool → Prop} {Q : β → γ → Prop} {scan
     (accepted : Option Bool) (h : Option.Rel P scanned accepted)
     (start : α → Option β) (out : Option γ)
     (bad : accepted=none → out=none)
-    (next : ∀ f early, accepted=some early → P f early → Option.Rel Q (start f) out) :
+    (next : ∀ f early, scanned=some f → accepted=some early → P f early → Option.Rel Q (start f) out) :
     Option.Rel Q (scanned.bind start) out := by
   cases accepted with
   | none => cases h;rw [bad rfl];exact .none
-  | some b => cases h with | some match_ => exact next _ _ rfl match_
+  | some b => cases h with | some match_ => exact next _ _ rfl rfl match_
 
 private theorem setup {p : α → β → Prop} {q : γ → β → Prop} {x : Option α} {y : Option β}
     (h : Option.Rel p x y) (step : α → Option γ)
@@ -124,7 +124,7 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     (empty : ∀ id j, let cell := ((StoreFrame.store 64 cs).bank id).slots j
       (store s extra).get f (cell.pin OperandFrame.live)=false)
     (initialRep : let d := plan.materialize (live.map UInt8.toFin)
-      ∀ g early, ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some early →
+      ∀ g early, enter s extra f=some g → ProgramFrame.accepted (ReleaseControl.scan d false d.main)=some early →
       MountedDirectory.Result s a (plan.materialize (live.map UInt8.toFin)) ((scan s extra).get g) early →
       Initially s extra plan stream paid g → rel [] [] g (initial plan stream paid))
     (checks : ∀ g st, rel [] [] g st →
@@ -162,10 +162,10 @@ theorem funded (s : PresentedFrame.Shape) (extra : Nat) (arms : Handlers (M s ex
     · intro no
       change ProgramFrame.accepted (ReleaseControl.scan d false d.main)=none at no
       cases m : ReleaseControl.scan d false d.main <;> simp [m,ProgramFrame.accepted] at no ⊢
-    · intro g early accepted ready
+    · intro g early reached accepted ready
       obtain ⟨proved,liveState⟩ := ready
       exact MountedMain.execute s 64 cs (workspace extra) (by decide) ops g a live plan cost defs e
-        (fun st => st.stream.isEmpty) rel _ (initialRep g early accepted proved liveState) report parsed early proved accepted checks
+        (fun st => st.stream.isEmpty) rel _ (initialRep g early reached accepted proved liveState) report parsed early proved accepted checks
         (fun ordinary => effects defs found (ordinary ▸ accepted))
 
 end RegScript.NanoBase.MountedExecution
