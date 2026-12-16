@@ -123,17 +123,24 @@ def children (size : Nat) (swap : Bool) (pc : Nat) (j : Fin 8) : Source Data :=
   if pc<size then rowByte (if swap then temp else node) pc j
   else rowByte (if swap then node else temp) (pc-size) j
 
+def parentHash (w : Layout width m) (len indexSize width size level : Nat) : Plan m :=
+  let input := fun swap => address len indexSize width (level+1) (level+1) (children size swap)
+  let parent := len+2*width+2*size
+  match indexBit indexSize level with
+  | .literal b => hash w size parent (input b)
+  | .pin pin => .branch ((data w).pin pin) (hash w size parent (input true)) (hash w size parent (input false))
+
+def pathSteps (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (pos len indexSize width size : Nat)
+    (next : Plan m) : Nat → Nat → Plan m
+  | 0,_ => next
+  | d+1,level =>
+    let copy := p.source.load ((data w).inside temp) (LiteralRow.pins p.stream (pos+level*size) size) (List.finRange Width)
+    (Plan.action copy).seq ((parentHash w len indexSize width size level).seq
+      (pathSteps p w pos len indexSize width size next d (level+1)))
+
 private def levels (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (pos len indexSize width size depth dst : Nat) : Plan m :=
-  let parent := len+2*width+2*size
-  let one := fun level tail =>
-    let copy := p.source.load ((data w).inside temp) (LiteralRow.pins p.stream (pos+level*size) size) (List.finRange Width)
-    let input := fun swap => address len indexSize width (level+1) (level+1) (children size swap)
-    let choose := match indexBit indexSize level with
-      | .literal b => hash w size parent (input b)
-      | .pin pin => Plan.branch ((data w).pin pin) (hash w size parent (input true)) (hash w size parent (input false))
-    (Plan.action copy).seq (choose.seq tail)
-  (List.range depth).foldr one (writeNode p w short dst)
+  pathSteps p w pos len indexSize width size (writeNode p w short dst) depth 0
 
 private def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs)
     (charge : Charge m) (sel dst len indexSize width size depth leaf : Nat) : Plan m :=
