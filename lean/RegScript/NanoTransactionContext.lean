@@ -49,7 +49,7 @@ theorem extension_input (tx : Host.Tx) (id : UInt32) (stream item control : Byte
   rw [Layout.inside_put,Layout.get_put,keep ext sc disjoint]
   rfl
 
-private theorem leftBeforeRight (n k : Nat) : before (Product.left n k) (Product.right n k) :=
+theorem leftBeforeRight (n k : Nat) : before (Product.left n k) (Product.right n k) :=
   fun j => by simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt j.isLt]
 
 /-- Interpret the persistent public wires independently of every
