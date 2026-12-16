@@ -30,7 +30,7 @@ private def ctrl (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs
 private def heap (s : PresentedFrame.Shape) (bs cs extra : Nat) := (more s bs cs extra).inside (Product.right controlSize _)
 private def billing (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.left charges _)
 private def controlWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.left controls WalkOrdinary.width)
-private def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right controls WalkOrdinary.width)
+def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs extra).inside (Product.right controls WalkOrdinary.width)
 private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left scalar WalkBatch.width)
 private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right scalar WalkBatch.width)
 private def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
@@ -69,7 +69,7 @@ theorem extension_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (extension s bs cs extra) (store s bs cs extra) :=
   outside _ _ _ (outside _ _ _ (before_symm _ _ (siblings (engine s bs cs extra) _ _ (adjacent _ _))))
 
-private theorem store_work (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+theorem store_work (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (store s bs cs extra) (rowWork s bs cs extra) := by
   have off : before (billing s bs cs extra) (engine s bs cs extra) :=
     siblings (heap s bs cs extra) _ _ (adjacent _ _)
