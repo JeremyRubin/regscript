@@ -1,7 +1,7 @@
 import RegScript.NanoRawReceipt
 import RegScript.NanoWalkCurve
 import RegScript.NanoWalkSite
-import RegScript.NanoWalkTransaction
+import RegScript.NanoCryptoInit
 
 namespace RegScript.NanoBase.RawSpend
 open CandidateProbe PooledEntry
@@ -14,6 +14,13 @@ private def curve (t : TransactionFields.Shape) (p : PresentedFrame.Shape) :=
 
 private def init (t : TransactionFields.Shape) (p : PresentedFrame.Shape) :=
   (WalkTransaction.initializeCache (cache t p)).seq (WalkCurve.init (curve t p))
+
+/-- Initialize the signature cache and curve without enumerating their
+physical bits. All other caller data survives on the same frame. -/
+def cryptoFrame (t : TransactionFields.Shape) (p : PresentedFrame.Shape) := cryptoInit (cache t p) (curve t p)
+
+theorem cryptoFrame_eq (t : TransactionFields.Shape) (p : PresentedFrame.Shape) (f : Frame (Machine t p work)) :
+    run (init t p) f=some (cryptoFrame t p f) := cryptoInit_eq ..
 
 private def handlers (t : TransactionFields.Shape) (p : PresentedFrame.Shape) : TapeWalk.Handlers (Machine t p work) :=
   let extra := storage t work
@@ -54,7 +61,7 @@ private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes)
     let i ← tx.inputs[idx.toNat]?
     guard (i.spent.script.length=34)
     let f := input tx idx stream item control annex ticks work
-    let g ← run (init t p) ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
+    let g := cryptoFrame t p ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
     let u ← PresentedExecution.evaluate p cells (storage t work) (handlers t p) g
     return observation (PresentedExecution.receipt p cells (storage t work)) u)).getD CSource.ReleasePublic.zero
 
@@ -62,7 +69,7 @@ private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes)
   funext tx idx stream item control annex ticks
   unfold spend
   rw [presented_eq]
-  simp only [evaluate,PresentedExecution.evaluate_eq]
+  simp only [evaluate,PresentedExecution.evaluate_eq,cryptoFrame_eq,bind,Option.bind_some]
 
 /-- Public raw verifier. The witness's number of items determines its
 input shape. The selected shape authenticates the actual marker bytes. -/
