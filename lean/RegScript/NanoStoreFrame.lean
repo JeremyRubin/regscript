@@ -62,6 +62,10 @@ def ordinalPresent (banks cells : Nat) := (row (metadata banks cells)).pin ⟨12
 def ordinalLayout (banks cells : Nat) := segment (metadata banks cells) 129 (show 129+64 ≤ Width by decide)
 def ordinal (banks cells : Nat) := (ordinalLayout banks cells).pin
 
+theorem ordinal_before_flag (banks cells : Nat) :
+    (ordinalLayout banks cells).localPin (ordinalPresent banks cells)=none := by
+  simp [ordinalLayout,ordinalPresent,row,segment,Layout.slice]
+
 def counters (banks cells : Nat) : Layout 128 (size banks cells) :=
   segment (metadata banks cells) 193 (by decide)
 

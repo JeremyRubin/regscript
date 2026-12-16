@@ -79,15 +79,36 @@ private theorem store_work (s : PresentedFrame.Shape) (bs cs extra : Nat) :
 
 private def cap (s : PresentedFrame.Shape) := PresentedDirectory.capacity s
 
-private def field (s : PresentedFrame.Shape) (bs cs extra off w : Nat) (h : off+w≤controlSize) :=
+def controlField (s : PresentedFrame.Shape) (bs cs extra off w : Nat) (h : off+w≤controlSize) :=
   (ctrl s bs cs extra).inside (Layout.slice off h : Layout w controlSize)
 
-def position (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 0 32 (by decide)
-def endPos (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 32 32 (by decide)
-def origin (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 64 32 (by decide)
-def streamPosition (s : PresentedFrame.Shape) (bs cs extra : Nat) := field s bs cs extra 96 64 (by decide)
+theorem controlField_before (s : PresentedFrame.Shape) (bs cs extra x y a b : Nat)
+    (xa : x+a≤controlSize) (yb : y+b≤controlSize) (gap : x+a≤y ∨ y+b≤x) :
+    before (controlField s bs cs extra x a xa) (controlField s bs cs extra y b yb) := by
+  apply siblings
+  intro i
+  have := i.isLt
+  have apart : ¬(y≤x+i.val ∧ x+i.val<y+b) := by omega
+  simp [Layout.slice,apart]
+
+private theorem ctrl_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (ctrl s bs cs extra) (store s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (siblings (more s bs cs extra) _ _ (adjacent _ _)))))
+
+theorem controlField_store (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
+    before (controlField s bs cs extra x a xa) (store s bs cs extra) :=
+  fun i => ctrl_store s bs cs extra ((Layout.slice x xa).pin i)
+
+theorem scanned_controlField (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
+    before (scanned s bs cs extra) (controlField s bs cs extra x a xa) :=
+  outside _ _ _ (outside _ _ _ (adjacent _ _))
+
+def position (s : PresentedFrame.Shape) (bs cs extra : Nat) := controlField s bs cs extra 0 32 (by decide)
+def endPos (s : PresentedFrame.Shape) (bs cs extra : Nat) := controlField s bs cs extra 32 32 (by decide)
+def origin (s : PresentedFrame.Shape) (bs cs extra : Nat) := controlField s bs cs extra 64 32 (by decide)
+def streamPosition (s : PresentedFrame.Shape) (bs cs extra : Nat) := controlField s bs cs extra 96 64 (by decide)
 def loopIndex (s : PresentedFrame.Shape) (bs cs extra : Nat) (i : Fin RoutineDepth.repeatLimit) :=
-  field s bs cs extra (162+8*i.val) 8 (by have := i.isLt; unfold controlSize; omega)
+  controlField s bs cs extra (162+8*i.val) 8 (by have := i.isLt; unfold controlSize; omega)
 
 def condition (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 160
 def zero (s : PresentedFrame.Shape) (bs cs extra : Nat) := (ctrl s bs cs extra).pin 161
@@ -191,8 +212,7 @@ theorem seed_eq (s : PresentedFrame.Shape) (bs cs extra : Nat) (f : Frame (size 
   let money := receipt s bs cs extra
   let out := counters s bs cs extra
   have scCtrl : before sc control := outside _ _ _ (adjacent _ _)
-  have ctrlHeap : before control (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
-  have ctrlStore : before control st := outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ ctrlHeap)))
+  have ctrlStore : before control st := ctrl_store s bs cs extra
   have scOut : before sc out := outside _ _ _ (scanned_store s bs cs extra)
   have ctrlOut : before control out := outside _ _ _ ctrlStore
   have cashCtrl : before money control := fun i => scCtrl ((PresentedScan.receipt s).pin i)
