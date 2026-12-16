@@ -3,9 +3,10 @@ import test from "node:test";
 import {highlight} from "./code-buffer.mjs";
 
 test("GSR comments preserve source text and cannot inject markup", () => {
-  const html = highlight("OP_SHA256 0x0102 @node # <img> & OP_DROP", "gsr");
+  const html = highlight("OP_SHA256 0x0102 OP_CALLMACRO node # <img> & OP_DROP", "gsr");
   assert.equal(html, '<span class="tok-op">OP_SHA256</span> <span class="tok-literal">0x0102</span> ' +
-    '<span class="tok-reg">@node</span> <span class="tok-comment"># &lt;img&gt; &amp; OP_DROP</span>');
+    '<span class="tok-op">OP_CALLMACRO</span> <span class="tok-reg">node</span> ' +
+    '<span class="tok-comment"># &lt;img&gt; &amp; OP_DROP</span>');
 });
 
 test("Simplicity highlights native jets and typed witness expressions", () => {

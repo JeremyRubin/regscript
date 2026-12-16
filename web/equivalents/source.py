@@ -217,10 +217,12 @@ class Library:
         script = calls(script)
         functions = [s for _, s in self.functions.values() if s]
         gsr = [
-            f"# {label}\n# Split the witness at each read, with the first field on top.",
+            f"# {label}\n# The first witness field is on top.",
             *macros.values(),
             script,
         ]
+        if any(name.startswith("wots_tips_") for name in macros):
+            gsr[0] += "\n# Each Winternitz batch supplies its chain openings as one stack item."
         if any("even_nonce_y" in text for text in (script, sim)):
             gsr[0] += "\n# Add the canonical even affine nonce y below the signature."
             sim = "// EVEN_NONCE_Y opens the affine nonce checked by the projective equation.\n" + sim

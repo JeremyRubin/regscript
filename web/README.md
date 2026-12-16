@@ -71,7 +71,10 @@ The build translates the published programs into GSR macro assembly and
 Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`
 declares a length-prefixed body and `OP_CALLMACRO name` names its index in
 declaration order. `N * [ ... ]` repeats instructions at assembly time.
-The GSR witness splits the stream at its reads. Ordinary Schnorr spends
+Winternitz openings form one fixed-size witness field per batch. The
+listings feed recovered chain tips into the public-key hash in wire order.
+SimplicityHL uses `for_while` for the remaining hash rounds and
+`array_fold` for the openings and Merkle siblings. Ordinary Schnorr spends
 use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for
 signatures. The signature-site examples bind the site to that digest.

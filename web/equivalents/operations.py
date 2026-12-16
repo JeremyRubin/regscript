@@ -252,18 +252,26 @@ def sha_prefix(b, values):
 
 def digest(b, values, width=32):
     ctx = sha_prefix(b, [v for v in values if v.width])
+    return finish_hash(b, ctx, width)
+
+
+def finish_hash(b, ctx, width):
     full = b.emit("digest", 32, [ctx], "OP_SHA256", f"jet::sha_256_ctx_8_finalize({ctx.name})")
     return slice_bits(b, full, 0, width * 8, width)
 
 
 def digits(b, value, start, bits, count):
-    name = f"digits_{value.width}_{start}_{bits}_{count}"
-
-    def build(f, src):
-        return join(f, [slice_bits(f, src, start + i * bits, bits, 1) for i in range(count)])
-
-    b.library.define(name, [("source", value.width)], build)
-    return b.call(name, [value], count)
+    skip = 8 * value.width - start - bits * count
+    if skip < 0 or not 1 <= bits <= 8:
+        raise ValueError("Digit field outside its message")
+    # GSR can split the complete message as one unsigned integer. Read the
+    # low digit each time and prepend it to keep the wire order.
+    script = (f"OP_BYTEREV {number(skip)} OP_DOWNSHIFT OP_0\n"
+              f"{count} * [ OP_OVER {number((1 << bits) - 1)} OP_AND {pad_le(1)} "
+              f"OP_SWAP OP_CAT OP_SWAP {number(bits)} OP_DOWNSHIFT OP_SWAP ] OP_NIP")
+    wiring = [p for i in range(count) for p in
+              ([None] * (8 - bits) + [(0, start + i * bits + j) for j in range(bits)])]
+    return permute(b, f"digits_{start}_{bits}_{count}", [value], wiring, script)
 
 
 def sum_distances(b, value, pivot, width):
@@ -297,13 +305,16 @@ def chain(b, ctx, state, start, end, counter, size):
     if start.width != 1:
         b.require(word_op(b, "le", start, uint(end, 1)))
         start = fit(b, start, 1)
+    return b.call(chain_function(b.library, end, counter, size), [ctx, start, state], size)
+
+
+def chain_function(library, end, counter, size):
     name = f"chain_{end}_{counter}_{size}"
-    if name not in b.library.functions:
+    if name not in library.functions:
         ty = type_name(size)
-        state_ty = f"(Ctx8, u8, {ty})"
-        step = f"chain_round_{counter}_{size}"
-        if step not in b.library.functions:
-            f = Body(b.library, "round_hash", [("ctx", "Ctx8"), ("j", 1), ("node", size)])
+        round_name = f"round_hash_{counter}_{size}"
+        if round_name not in library.functions:
+            f = Body(library, "round_hash", [("ctx", "Ctx8"), ("j", 1), ("node", size)])
             ctx0, j, node = f.params
             tag = fit(f, j, counter)
             c = f.emit(
@@ -312,26 +323,32 @@ def chain(b, ctx, state, start, end, counter, size):
             c = f.emit("state", "Ctx8", [c, node], "OP_CAT", f"jet::sha_256_ctx_8_add_{size}({c.name}, node)")
             h = f.emit("digest", 32, [c], "OP_SHA256", f"jet::sha_256_ctx_8_finalize({c.name})")
             short = slice_bits(f, h, 0, size * 8, size)
-            round_name = f"round_hash_{counter}_{size}"
             f.name = round_name
-            b.library.functions[round_name] = f.finish(short)
-            b.library.raw(
+            library.functions[round_name] = f.finish(short)
+        # Count from the supplied digit to the end. The narrow counter still
+        # has room to visit the terminal round and return its node.
+        bits = next(k for k in (1, 2, 4, 8) if end < (1 << k))
+        step = f"chain_step_{bits}_{counter}_{size}"
+        if step not in library.functions:
+            elapsed = "elapsed"
+            for k in (1, 2, 4):
+                if bits <= k:
+                    elapsed = f"<(u{k}, u{k})>::into((0, {elapsed}))"
+            library.raw(
                 step,
                 "",
-                f"""fn {step}(j: u8, state: {state_ty}) -> {state_ty} {{
-    let (ctx, start, node): {state_ty} = state;
-    let next: {ty} = match jet::le_8(start, j) {{
-        true => {round_name}(ctx, j, node),
-        false => node,
-    }};
-    (ctx, start, next)
+                f"""fn {step}(node: {ty}, bounds: (Ctx8, u8, u8), elapsed: u{bits}) -> Either<{ty}, {ty}> {{
+    let (ctx, start, end): (Ctx8, u8, u8) = bounds;
+    let (_, round): (bool, u8) = jet::add_8(start, {elapsed});
+    match jet::eq_8(round, end) {{
+        true => Left(node),
+        false => Right({round_name}(ctx, round, node)),
+    }}
 }}""",
             )
         code = f"""fn {name}(ctx: Ctx8, start: u8, node: {ty}) -> {ty} {{
     assert!(jet::le_8(start, {end}));
-    let rounds: [u8; {end}] = [{", ".join(map(str, range(end)))}];
-    let (_, _, last): {state_ty} = array_fold::<{step}, {end}>(rounds, (ctx, start, node));
-    last
+    unwrap_left::<{ty}>(for_while::<{step}>(node, (ctx, start, {end})))
 }}"""
         gsr = (
             f"OP_OVER {number(end)} OP_LESSTHANOREQUAL OP_VERIFY OP_0\n"
@@ -340,30 +357,58 @@ def chain(b, ctx, state, start, end, counter, size):
             f"OP_SHA256 {number(size)} OP_LEFT OP_ROT OP_DROP OP_SWAP\n"
             f"OP_ENDIF OP_1ADD ] OP_DROP OP_NIP OP_NIP"
         )
-        b.library.raw(name, gsr, code)
-    return b.call(name, [ctx, start, state], size)
+        library.raw(name, gsr, code)
+    return name
 
 
 def merkle_path(b, prefix, index, node, siblings, depth, width, size, leaf):
-    name = f"path_{'leaf' if leaf else 'node'}_{depth}_{width}_{size}_{prefix.width}_{index.width}"
-
-    def build(f, addr, idx, cur, path):
-        idx = fit(f, idx, width)
-        if leaf:
-            cur = digest(f, [addr, uint(0, width), idx, cur], size)
-        for h in range(1, depth + 1):
-            sibling = slice_bits(f, path, (h - 1) * size * 8, size * 8, size)
-            right = equal(f, slice_bits(f, idx, width * 8 - 1, 1, 1), uint(1, 1))
-            idx = slice_bits(f, idx, 0, width * 8 - 1, width)
-            cur = digest(
-                f,
-                [addr, uint(h, width), idx, choose(f, right, sibling, cur), choose(f, right, cur, sibling)],
-                size,
-            )
-        return cur
-
-    values = [prefix, index, node, siblings]
-    b.library.define(
-        name, list(zip(("address", "index", "node", "siblings"), (v.width for v in values))), build
-    )
-    return b.call(name, values, size)
+    index = fit(b, index, width)
+    if leaf:
+        node = digest(b, [prefix, uint(0, width), index, node], size)
+    index = fit(b, index, 4)
+    ctx = sha_prefix(b, [prefix])
+    word = f"hash_be{width * 8}"
+    # Addresses serialize the height and parent index in exactly 'width' bytes.
+    if width == 3:
+        add = """let [_, hi, mid, lo]: [u8; 4] = <u32>::into(n);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(ctx, hi);
+    jet::sha_256_ctx_8_add_2(ctx, <(u8, u8)>::into((mid, lo)))"""
+    else:
+        n = "n" if width == 4 else f"jet::rightmost_32_{width * 8}(n)"
+        add = f"jet::sha_256_ctx_8_add_{width}(ctx, {n})"
+    b.library.raw(word, "", f"fn {word}(ctx: Ctx8, n: u32) -> Ctx8 {{\n    {add}\n}}")
+    ty = type_name(size)
+    state = f"(Ctx8, u32, {ty}, u32)"
+    step = f"merkle_parent_{width}_{size}"
+    node_hash = "jet::sha_256_ctx_8_finalize(ctx)"
+    if size == 16:
+        node_hash = f"{{ let (high, _): (u128, u128) = <u256>::into({node_hash}); high }}"
+    assert size in (16, 32)
+    # The GSR stack holds address, index (LE), node, remaining tape, height.
+    step_script = f"""OP_1ADD OP_OVER {number(size)} OP_LEFT OP_3 OP_PICK
+OP_5 OP_PICK OP_1 OP_AND OP_0NOTEQUAL OP_NOTIF OP_SWAP OP_ENDIF OP_CAT OP_TOALTSTACK
+OP_ROT OP_DROP OP_SWAP OP_DUP OP_SIZE OP_NIP {number(size)} OP_SUB OP_RIGHT
+OP_ROT OP_2DIV OP_3 OP_PICK OP_3 OP_PICK {pad_le(width)} OP_BYTEREV OP_CAT
+OP_OVER {pad_le(width)} OP_BYTEREV OP_CAT OP_FROMALTSTACK OP_CAT OP_SHA256 {number(size)} OP_LEFT
+OP_2SWAP OP_SWAP"""
+    b.library.raw(step, step_script, f"""fn {step}(sibling: {ty}, state: {state}) -> {state} {{
+    let (address, index, node, height): {state} = state;
+    let (parent, side): (u32, u1) = jet::full_right_shift_32_1(0, index);
+    let (_, level): (bool, u32) = jet::increment_32(height);
+    let (left, right): ({ty}, {ty}) = match <u1>::into(side) {{
+        true => (sibling, node), false => (node, sibling),
+    }};
+    let ctx: Ctx8 = {word}({word}(address, level), parent);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_{size}(ctx, left);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_{size}(ctx, right);
+    (address, parent, {node_hash}, level)
+}}""")
+    name = f"merkle_root_{depth}_{width}_{size}"
+    script = f"OP_ROT OP_BYTEREV OP_ROT OP_ROT OP_0\n{depth} * [ @{step} ]\nOP_2DROP OP_NIP OP_NIP"
+    tape = type_name(siblings.width)
+    code = f"""fn {name}(address: Ctx8, index: u32, leaf: {ty}, siblings: {tape}) -> {ty} {{
+    let path: [{ty}; {depth}] = <{tape}>::into(siblings);
+    let (_, _, root, _): {state} = array_fold::<{step}, {depth}>(path, (address, index, leaf, 0));
+    root
+}}"""
+    return raw_call(b, name, [ctx, index, node, siblings], size, script, code)

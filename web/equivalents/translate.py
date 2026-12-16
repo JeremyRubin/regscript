@@ -12,6 +12,7 @@ from operations import (
     digest,
     digits,
     equal,
+    finish_hash,
     fit,
     join,
     merkle_path,
@@ -27,6 +28,7 @@ from operations import (
 )
 from source import Body, Library, Value, literal, number, uint
 from transaction import sighash, timelock
+from winternitz import ChainBatch
 
 
 def sections(assembly):
@@ -64,6 +66,13 @@ class TransactionDigest:
     site: int
 
 
+@dataclass(frozen=True)
+class ByteSlice:
+    value: Value
+    offset: int
+    size: int
+
+
 class Verifier:
     def __init__(self, body, fixture, routines, bitcoin_preimage):
         self.b = body
@@ -79,6 +88,8 @@ class Verifier:
         self.messages = {}
 
     def resolve(self, v):
+        if isinstance(v, ByteSlice):
+            return slice_bits(self.b, v.value, 8 * v.offset, 8 * v.size, v.size)
         if isinstance(v, TransactionDigest):
             if v.site not in self.messages:
                 self.messages[v.site] = sighash(self.b, v.site, self.fixture, self.bitcoin_preimage)
@@ -117,15 +128,60 @@ class Verifier:
         for t in tokens:
             if t.startswith("pop:"):
                 n = int(t[4:])
-                assert len(self.stack) >= n
-                parts.extend(self.stack[-n:])
-                del self.stack[-n:]
+                items = []
+                while n > 0:
+                    item = self.stack.pop()
+                    items.append(item)
+                    n -= item.count if isinstance(item, ChainBatch) else 1
+                assert n == 0, "Partial Winternitz batch"
+                parts.extend(reversed(items))
             else:
                 parts.append(self.get(t))
         return parts
 
     def read(self, n, stem):
         return self.b.witness(n, f"{self.b.name}_{stem}_{len(self.b.inputs) + 1}")
+
+    def chain_batch(self, count, code):
+        if [op for op, *_ in code] != ["SLICE", "READ", "CHAIN"]:
+            return False
+        (_, take, _, _), (_, read, _, _), (_, run, _, _) = code
+        digit, mode, source, *window = take
+        node, node_size = read
+        dst, opening, start, end, widths, *prefix = run
+        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["stack", node, digit]
+                or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
+                or {node, digit, "i"}.intersection(prefix[:-1])):
+            return False
+        counter, size = map(int, widths.split(":"))
+        if int(node_size) != size:
+            return False
+        digits = self.get(source)
+        prefix = sha_prefix(self.b, self.vector(prefix[:-1]))
+        openings = self.read(count * size, "chain_openings")
+        self.reg[digit] = ByteSlice(digits, count - 1, 1)
+        self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
+        digits = slice_bits(self.b, digits, 0, 8 * count, count)
+        self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
+        self.pc += count * len(code)
+        return True
+
+    def hash(self, values, width):
+        ctx = None
+        scalar = []
+        for value in values:
+            if isinstance(value, ChainBatch):
+                assert ctx is None, "Multiple Winternitz batches in one hash"
+                ctx = value.hash_into(self.b, sha_prefix(self.b, scalar))
+                scalar = []
+            else:
+                scalar.append(value)
+        if ctx is None:
+            return digest(self.b, scalar, width)
+        for v in scalar:
+            ctx = self.b.emit("append_tip", "Ctx8", [ctx, v], "OP_CAT",
+                              f"jet::sha_256_ctx_8_add_{v.width}({ctx.name}, {v.name})")
+        return finish_hash(self.b, ctx, width)
 
     def branch(self, cond, yes, no):
         if cond.data is not None:
@@ -148,6 +204,8 @@ class Verifier:
             self.pc += op != "REPEAT"
             dst, *a = args
             if op == "REPEAT":
+                if self.chain_batch(int(dst) + 1, yes):
+                    continue
                 previous = self.reg.get("i")
                 for i in range(int(dst) + 1):
                     self.reg["i"] = uint(i, 1)
@@ -227,7 +285,7 @@ class Verifier:
                 b.require(equal(b, g(dst), g(a[0])))
                 continue
             elif op == "HASH":
-                v = digest(b, self.vector(a[1:]), int(a[0]))
+                v = self.hash(self.vector(a[1:]), int(a[0]))
             elif op == "HASH256":
                 v = digest(b, [digest(b, [g(a[0])])])
             elif op == "JOIN":
