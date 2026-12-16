@@ -93,7 +93,7 @@ class PackedCells:
 
 
 class Verifier:
-    def __init__(self, body, routines):
+    def __init__(self, body, routines, read_labels=None):
         self.b = body
         self.routines = routines
         self.reg = dict.fromkeys((f"r{i}" for i in range(15)), literal(b""))
@@ -103,6 +103,7 @@ class Verifier:
         self.curve = ["P-521"]
         self.pc = 0
         self.messages = {}
+        self.read_labels = read_labels or {}
 
     def resolve(self, v):
         if isinstance(v, ByteSlice):
@@ -157,7 +158,10 @@ class Verifier:
         return parts
 
     def read(self, n, stem):
-        return self.b.witness(n, f"{self.b.name}_{stem}_{len(self.b.inputs) + 1}")
+        name = stem if self.b.name == "main" else f"{self.b.name}_{stem}"
+        if stem == "bytes" or any(v.name == name for v in self.b.inputs):
+            name += f"_{len(self.b.inputs) + 1}"
+        return self.b.witness(n, name)
 
     def chain_batch(self, count, code):
         if [op for op, *_ in code] != ["SLICE", "READ", "CHAIN"]:
@@ -299,7 +303,14 @@ class Verifier:
                 self.pc = pos + 1
                 continue
             if op == "READ":
-                v = self.read(int(a[0]), "bytes")
+                stem = self.read_labels.get(dst, "bytes")
+                if instruction + 1 < len(code):
+                    next_op, params = code[instruction + 1][:2]
+                    if next_op == "BIP340SCHNORR" and params[2] == dst:
+                        stem = "signature"
+                    elif next_op == "HASH" and params[2:] == [dst]:
+                        stem = "preimage"
+                v = self.read(int(a[0]), stem)
             elif op == "ARG":
                 v = self.read(OPTIONAL, "cosignature")
             elif op in ("CONST", "MOVE"):
@@ -486,6 +497,10 @@ def translate(assembly, fixture, entry):
         )
     else:
         body = Body(library, "main")
-        Verifier(body, routines).execute(main)
+        read_labels = {}
+        if any(op == "REPEAT" and is_hypertree(loop, main[i + 1:]) for i, (op, _, loop, _) in enumerate(main)):
+            read_labels = {"r0": "stateless_marker", "r2": "padded_seed", "r3": "header", "r4": "public_seed",
+                           "r5": "public_root", "r6": "randomizer"}
+        Verifier(body, routines, read_labels).execute(main)
         source = body.finish()
     return library.render(source, entry["label"])

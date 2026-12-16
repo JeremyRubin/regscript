@@ -158,6 +158,7 @@ class Body:
                 gs.append(
                     f"{pick(len(stack) - 1 - stack.index(v))} OP_SIZE {number(v.byte_width)} OP_NUMEQUALVERIFY OP_DROP"
                 )
+        previous_var, previous_expr = None, None
         for var, args, code, expr in self.steps:
             tokens = [operand(arg) for arg in args]
             if args:
@@ -168,7 +169,11 @@ class Body:
             line = " ".join(t for t in tokens if t)
             if line:
                 gs.append(line)
-            sim.append((f"let {var.name}: {type_name(var.width)} = " if var else "") + expr + ";")
+            if code == "OP_VERIFY" and args == [previous_var] and not remaining[previous_var]:
+                sim[-1] = f"assert!({previous_expr});"
+            else:
+                sim.append((f"let {var.name}: {type_name(var.width)} = " if var else "") + expr + ";")
+            previous_var, previous_expr = var, expr
         if result:
             load = operand(result)
             stack.pop()

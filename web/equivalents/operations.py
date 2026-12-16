@@ -226,25 +226,23 @@ def word_op(b, op, a, c):
 
 
 def sha_prefix(b, values):
+    def append(ctx, name, width):
+        if width in (*WORDS, 64, 128, 256, 512):
+            return f"jet::sha_256_ctx_8_add_{width}({ctx}, {name})"
+        b.library.raw("add_byte", "", "fn add_byte(byte: u8, ctx: Ctx8) -> Ctx8 { jet::sha_256_ctx_8_add_1(ctx, byte) }")
+        fold = "fold::<add_byte, 4>" if width == SHORT else f"array_fold::<add_byte, {width}>"
+        return f"{fold}({name}, {ctx})"
+
+    if len(values) == 1:
+        value = values[0]
+        expr = append("jet::sha_256_ctx_8_init()", value.name, value.width)
+        return b.emit("hash_input", "Ctx8", [value], "", expr)
     name = "prefix_" + key(v.width for v in values)
     if name not in b.library.functions:
         params = ", ".join(f"x{i}: {type_name(v.width)}" for i, v in enumerate(values))
         lines = [f"fn {name}({params}) -> Ctx8 {{", "    let ctx: Ctx8 = jet::sha_256_ctx_8_init();"]
         for i, v in enumerate(values):
-            if v.width in (*WORDS, 64, 128, 256, 512):
-                expr = f"jet::sha_256_ctx_8_add_{v.width}(ctx, x{i})"
-            else:
-                b.library.raw(
-                    "add_byte",
-                    "",
-                    "fn add_byte(byte: u8, ctx: Ctx8) -> Ctx8 { jet::sha_256_ctx_8_add_1(ctx, byte) }",
-                )
-                expr = (
-                    f"fold::<add_byte, 4>(x{i}, ctx)"
-                    if v.width == SHORT
-                    else f"array_fold::<add_byte, {v.width}>(x{i}, ctx)"
-                )
-            lines.append(f"    let ctx: Ctx8 = {expr};")
+            lines.append(f"    let ctx: Ctx8 = {append('ctx', f'x{i}', v.width)};")
         lines += ["    ctx", "}"]
         b.library.raw(
             name,
