@@ -69,3 +69,33 @@ three-point ladder in a second verification. The coordinate fields use
 the upstream 82-byte Fp² encoding and the 16-byte challenge coefficient
 uses little-endian order. Capturing the vector separately keeps its field
 encoding calls outside the measurement.
+
+## Translated ladder inside the signed spend
+
+The complete RV64IM translation spends **262,033,460 ticks** on the
+challenge's three-point ladder, including all field routines it calls.
+The VM dispatches 140,962,433 instructions in this interval. It visits
+the bit-loop body 384 times. The first 128 loop iterations use
+**87,303,449 ticks** and 46,963,270 dispatches. That second interval runs
+from the first loop-body entry to iteration 129 and excludes the
+function prologue, initial point copies, and epilogue. The 16-byte
+challenge has 256 high zero bits when expanded into the reference
+routine's six 64-bit scalar words.
+
+These boundaries use guest PC 0x5d24 at ladder entry, 0x5de0 at each
+bit-loop body entry, and 0xac84 as the return address. The first snapshot
+includes the dispatcher CALL for the ladder entry block. The last is
+taken as soon as the translated return installs the caller's continuation,
+before any of that block runs. The measurements include dispatcher,
+guest-memory and loop overhead during the selected interval. The full
+replay still consumes 4,072,609,971 ticks across 2,200,453,208 dispatches
+and accepts the original signed transaction digest.
+
+```sh
+python3 demo/sqisign/native_profile_rv.py
+```
+
+The profiler checks the decoded program's SHA-256 digest before applying
+its PC mapping. The reference ELF used for that mapping has SHA-256
+`6f826b5fbfe1256b47a594516b7b72d7efcb5cbdf18c71bc2a9601408ce579de`.
+[RV64IM build](rv_image.py) · [Metered signed benchmark](benchmark.py)
