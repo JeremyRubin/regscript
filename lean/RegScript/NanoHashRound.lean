@@ -10,7 +10,7 @@ theorem forbiddenLegacy (d : ReleaseControl.Directory) (mode : Bool) (code args 
   intro decoded
   obtain ⟨_,rest,part⟩ := TapeBytes.ordinaryPrefix _ _ _ _ _ _ _ _ _ decoded
   simp only [ProgramTokens.source,part,List.cons_append,CompiledScan.read_eq,Scanner.frame_eq] at decoded
-  rcases legacy with a|a|a <;> simp [ReleaseControl.frame,family,a,ProgramTokens.token] at decoded
+  rcases legacy with a|a|a <;> simp [ReleaseControl.frame,ReleaseControl.retired,family,a,ProgramTokens.token] at decoded
 
 theorem row_eq (wire : Nat → Nat → Source n) (f : Frame n) (xs : Bytes) (small : xs.length≤520)
     (input : ∀ pos (h : pos<xs.length) (i : Fin 8),(wire pos i.val).read f=xs[pos].toBitVec.getLsbD i.val) :

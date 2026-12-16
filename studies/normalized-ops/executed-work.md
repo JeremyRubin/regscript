@@ -16,7 +16,9 @@ identical logical SHA-256 block counts, segment traversal matters.
 [Measured samples](sha_cost.csv) · [Hash implementations](../../interpreter/hash.c)
 
 This study covers leaf `0xda` at `c0d9ff8c`, including its own named and
-explicit curve instructions. Bitcoin's other script versions and sigop
+explicit curve instructions. The `TAKE` timings describe that revision.
+The current leaf supports indexed replacement and removal at either bank
+endpoint. Bitcoin's other script versions and sigop
 limits have their own accounting. The execution bounds below assume random
 access to the authenticated decoded program and a resident bank arena. They
 apply across programs. Wall-clock measurements apply to the listed workloads

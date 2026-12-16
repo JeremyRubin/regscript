@@ -72,7 +72,7 @@ private theorem fromOrdinary (d : Directory) (mode : Bool) (depth : Nat) (h : UI
       cases Option.some.inj out
       obtain ⟨a,rfl,form,dst⟩ := policyOperands h k input args rest raw
       have allowed : k≠12 ∧ k≠13 ∧ k≠15 ∧ k≠62 ∧ k≠63 ∧ ¬(64≤k.toNat ∧ k.toNat≤166) := by
-        simp only [Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at live bank
+        simp only [ReleaseControl.retired,Bool.or_eq_true,decide_eq_true_eq,Bool.and_eq_true] at live bank
         refine ⟨?_,?_,?_,?_,?_,by omega⟩ <;> intro eq <;> subst k <;> simp at *
       have site : mode=true → k≠27 := by intro on eq;subst mode;subst k;simp at defn
       exact .policy h k a group form allowed site dst

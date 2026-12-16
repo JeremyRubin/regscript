@@ -55,7 +55,7 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "        if (!rs_byte(r, &kind))",
   "            return INVALID;",
   "        if (m->deques) {",
-  "            if (is_legacy_hash(kind))",
+  "            if (is_retired_deque_op(kind))",
   "                return INVALID;",
   "            if (kind == RS_DEQUE_BATCH)",
   "                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;",
@@ -145,10 +145,11 @@ def dispatchCost : Nat := imported.val.cost
 
 private def legacy (k : UInt8) :=
   k.toNat == cEnumValue! "P_RIPEMD160" || k.toNat == cEnumValue! "P_SHA1" ||
-  k.toNat == cEnumValue! "P_HASH160"
+  k.toNat == cEnumValue! "P_HASH160" ||
+  (cEnumValue! "P_DEPTH" ≤ k.toNat && k.toNat ≤ cEnumValue! "P_FROMALT")
 
-private theorem legacySource : cFunction! "is_legacy_hash" = r#"static _Bool is_legacy_hash(unsigned int kind) {
-    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160;
+private theorem legacySource : cFunction! "is_retired_deque_op" = r#"static _Bool is_retired_deque_op(unsigned int kind) {
+    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160 || (kind >= P_DEPTH && kind <= P_FROMALT);
 }"# := rfl
 
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
@@ -185,7 +186,7 @@ private def special (definition : Bool) (k : UInt8) : Special :=
   else .ordinary
 
 private def specialSpec (definition : Bool) (k : UInt8) : Special :=
-  if k.toNat = 0x0c || k.toNat = 0x0d || k.toNat = 0x0f then .retired
+  if ReleaseControl.retired k.toNat then .retired
   else if k.toNat = 0x3e then .batch
   else if k.toNat = 0x3f then .call
   else if 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 then .bank
@@ -290,7 +291,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
         dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, BankScan.distance_eq, rest]
-      by_cases retired : k.toNat = 0x0c || k.toNat = 0x0d || k.toNat = 0x0f
+      by_cases retired : ReleaseControl.retired k.toNat
       · simp [retired]
       · simp only [retired, Bool.false_eq_true, if_false]
         by_cases batch : k.toNat = 0x3e

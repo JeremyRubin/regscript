@@ -3,8 +3,8 @@
 # trigger under Transaction introspection to see a contract enforce its payout.
 
 BUDGET 1000CU;
-BANK b0 var32:4;   # Main stack
-BANK b1 var32:2;   # Alternate stack
+BANK b0 var32:4;   # Variable-width scratch values
+BANK b1 var32:2;   # Independent scratch bank
 BANK b2 1:4;       # Source for cursor c0 in the batch below
 BANK b3 1:2;       # Source for cursor c1
 ARRAY b4 2:3;      # Three live entries, each initialized to 0000
@@ -36,9 +36,9 @@ MAIN {
   XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
-  # Stack destinations, indexed access, and a transfer through the alternate stack.
-  MOVE push(b0) r0; DEPTH r1; PEEK r2 b0; TAKE r3 b0;
-  TOALT r3; FROMALT push(b0); HASH r4 16 pop(b0):1;
+  # A bank can supply operands or collect results. Copy r0 through two banks.
+  MOVE push(b0) r0; COUNT r1 b0; BREAD r2 b0 0; POP r3 b0;
+  PUSH b1 r3; POP r3 b1; MOVE push(b0) r3; HASH r4 16 pop(b0):1;
   BREAD r5 b4 1; VERIFY_EQUAL r5 0x0000;
   CONST r5 0xcafe; BWRITE b4 1 r5; BREAD r5 b4 1; VERIFY_EQUAL r5 0xcafe;
   HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;

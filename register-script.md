@@ -132,7 +132,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
 | `b0–bf` | `10`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
-| `b1–bf` | `11–14`, `19`, `1b–1f`, or `23` | 165 unused destination encodings of operations that require zero |
+| `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
 marker in main, stop scanning immediately. The remaining
@@ -143,10 +143,11 @@ width after `b0 23` frames exactly six fields of that width as data. If
 a family `b` header is the final byte of a code body, the missing
 operation byte causes the scan to fail.
 
-If the scan reaches `b? 0c`, `b? 0d`, or `b? 0f` at an instruction
-boundary, fail immediately for every destination nibble. This applies in
+If the scan reaches policy byte `0c`, `0d`, `0f`, or `16–1a` after a
+`b?` header, fail immediately for every destination nibble. This applies in
 main, both arms of an `IF`, `REPEAT` bodies and every routine definition.
-These encodings belonged to hash instructions in an earlier draft.
+The first three encodings belonged to hash instructions. The remaining
+five belonged to positional and alternate-stack operations.
 [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md)
 
 For every preceding instruction, use its wire layout in the tables
@@ -276,15 +277,13 @@ Mode 7 reads age `count − 1 − i`, so ordinal zero selects the oldest
 eight-byte bank value. A source field that encodes only six selector
 bits, such as SLICE, can use BREAD into a register first.
 
-The ordinary stack instructions give short encodings for common bank
-operations. Result destination `f` strictly pushes to bank 0. DEPTH,
-PEEK, TAKE and the vector stack groups use bank 0. TOALT and FROMALT
-strictly push to and pop from bank 1. Referencing an undeclared bank
-fails. TAKE can remove an interior item, preserving order. Its additional
-charge is `U(value length) + age × U(bytes_per_slot)`. The other aliases
-retain their ordinary charges. All source values are consumed before
-assigning a result, including when a vector removes values from the
-same bank that receives the result.
+Destination nibble `f` is the short encoding of `push(b0)`. A vector
+selector from `80` through `bf` encodes `pop(b0):1` through
+`pop(b0):64`. These forms require a declared bank 0. To store an
+instruction result in another bank, select a register destination and
+use `PUSH`, `WRITE` or `BWRITE` with the chosen bank ID. All source
+values are consumed before assigning the result, including when the
+vector and result use the same bank. Bank 1 has no special operations.
 
 #### Shared code
 
@@ -436,18 +435,19 @@ conditionals may be active, independently of the loop limit.
 `REPEAT` and `VERIFY` write no result. To branch on a byte string,
 use `TRUTH` to get the canonical boolean required by `IF`.
 
-#### Registers and stacks
+#### Registers and result destinations
 
-Bank 0 is the result stack and bank 1 the alternate stack. Declare each
-bank that the program uses. Stack groups remove their entries.
+The fifteen named registers hold byte strings. `MOVE` (`b? 15`)
+copies one scalar source to the encoded destination. Declare a bank
+to collect multiple values. Its ID appears explicitly in assembly.
+The short destination `push(b0)` and grouped vector source `pop(b0):N`
+use the encodings described above.
 
-| Encoding | Instruction and operands in wire order | Execution |
-| --- | --- | --- |
-| `b? 15` | `MOVE a` | Return a copy of the value. |
-| `b? 16` | `DEPTH` | Return the number of result-stack entries as an eight-byte word. |
-| `b? 17`, `b? 18` | `PEEK i`, `TAKE i` | Return the result-stack value at numerical depth `i`, with zero at the top. Require `0 ≤ i < DEPTH`. `TAKE` removes the entry. |
-| `b0 19` | `TOALT a` | Push the value on the alternate stack. |
-| `b? 1a` | `FROMALT` | Remove and return the top value of the alternate stack. |
+The policy bytes `16–1a` (hexadecimal), formerly `DEPTH`, `PEEK`,
+`TAKE`, `TOALT` and `FROMALT`, fail the structural scan with any
+destination. Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
+to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
+its live endpoints.
 
 #### Byte strings and bitwise operations
 
@@ -479,7 +479,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 #### Arithmetic and comparisons
 
-`ADD`, `SUB`, `MUL`, `NUMEQUAL`, `LT`, `PEEK` and `TAKE` have
+`ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
 contain exactly eight big-endian bytes. Selectors `10–1f` supply the
 numbers 0–15, `20–2f` supply zero and `30` supplies the active loop
@@ -753,10 +753,9 @@ length `L` of those segments.
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
-| `CONST`, `ARG`, `MOVE`, `PEEK`, `TOALT`, `FROMALT` | `U(value bytes)` |
+| `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
-| `TAKE` | `U(value bytes) + i × U(bank 0 slot stride)` |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
@@ -766,11 +765,10 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
-| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `DEPTH`, `TIMELOCK`, scalar `SIGSITE` | Zero |
+| `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
 A bank-0 result destination and a stack-group selector pay the containing
-instruction's charges. The stack aliases pay the charges listed for their
-own opcodes.
+instruction's charges.
 
 For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
 their total byte length, `w` the counter width, `n` the digest width and
@@ -1060,8 +1058,8 @@ A minimum threshold tests whether the verified signature count falls
 below its target with `LT` and negates the result with `NOT`.
 A range `lo ≤ x < hi` combines `NOT(x < lo)` and `x < hi` with
 `BOOLAND`. Intermediate results can be reused from named registers,
-indexed on the result stack with `PEEK` or `TAKE`, or saved and
-restored with `TOALT` and `FROMALT`. Descriptor translation, witness
+indexed with `BREAD` and `BWRITE`, or saved and restored with a
+named `PUSH` and `POP`. Descriptor translation, witness
 synthesis and Miniscript type and satisfaction analysis remain
 compiler work. [Miniscript policy fragments](https://github.com/bitcoin/bips/blob/master/bip-0379.md#translation-table)
 

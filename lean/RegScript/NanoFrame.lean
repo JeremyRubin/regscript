@@ -19,7 +19,7 @@ inductive Route where
   deriving DecidableEq, Repr
 
 private def kindRoute (k : Nat) : Route :=
-  if k = 12 || k = 13 || k = 15 then .invalid
+  if ReleaseControl.retired k then .invalid
   else if k = 62 then .batch
   else if k = 63 then .call
   else if 64 ≤ k && k ≤ 166 then .bank
@@ -112,6 +112,9 @@ def frame (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8)
       guard (!(definition && k.toNat = 0x1b))
       return .ordinary (← Framing.policy h k rest)
 
+@[local simp] private theorem zeroKind : ReleaseControl.retired 0=false := rfl
+@[local simp] private theorem siteKind : ReleaseControl.retired 27=false := rfl
+
 theorem frame_eq : frame = ReleaseControl.frame := by
   funext d definition loops h tail
   by_cases fam : h.toNat / 16 = 11
@@ -120,12 +123,12 @@ theorem frame_eq : frame = ReleaseControl.frame := by
     | nil =>
       simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame]
     | cons k rest =>
-      by_cases invalid : k.toNat = 12 ∨ k.toNat = 13 ∨ k.toNat = 15
-      · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc, invalid]
+      by_cases invalid : ReleaseControl.retired k.toNat = true
+      · simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, invalid]
       · by_cases batch : k.toNat = 62 <;> by_cases call : k.toNat = 63 <;>
           by_cases bank : 64 ≤ k.toNat ∧ k.toNat ≤ 166 <;>
           cases definition <;> by_cases site : k.toNat = 27 <;>
-          simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame, or_assoc,
+          simp [frame, route_eq, fam, kindRoute, ReleaseControl.frame,
             invalid, batch, call, bank, site, guard, zero, CallFrame.read_operands, Framing.policy_eq, BankFrame.read_eq, BatchRecord.scan_eq]
   · simp [frame, route_eq, ReleaseControl.frame, fam, Framing.ordinary_eq _ _ fam]
 

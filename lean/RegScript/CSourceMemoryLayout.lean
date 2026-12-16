@@ -83,7 +83,7 @@ private def rs_write_valueText (_ : Format) : List String :=
 private def pushText (_ : Format) : List String :=
   ["static _Bool push(Machine *m, _Bool alt, RsSpan value) {",
    "    if (m->deques)",
-   "        return deque_push(m->deques, alt ? 1 : 0, value, 0);",
+   "        return !alt && deque_push(m->deques, 0, value, 0);",
    "    if (value.len > RS_VALUE_BYTES || m->main_count + m->alt_count == RS_STACK_LIMIT)",
    "        return 0;",
    "    uint16_t id = alloc_cell(m);",

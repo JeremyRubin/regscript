@@ -157,7 +157,7 @@ selector list denotes either one scalar source or a group of entries from bank 0
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Stacks | `DEPTH dst`, `PEEK dst depth`, `TAKE dst depth`, `TOALT src`, `FROMALT dst` |
+| Banks | `COUNT dst bank`, `BREAD dst bank age`, `BWRITE bank age src`, `PUSH bank src`, `WRITE bank src`, `POP dst bank`, `POPFRONT dst bank` |
 | Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |

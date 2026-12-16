@@ -47,7 +47,7 @@ private def Arm.lines (sizeMax : String) : Arm → List String
     "        return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);"]
   | .depth => [
     "        if (m->deques)",
-    "            return m->deques->count && write_word(m, dst, m->deques->banks[0].count);",
+    "            return 0;",
     "        return write_word(m, dst, m->main_count);"]
   | .stackAt => [
     "        if (!numeric_operand(m, r, &n) || n > " ++ sizeMax ++ ")",

@@ -42,7 +42,8 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
-RETIRED_HASH_KINDS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160)
+RETIRED_DEQUE_OPS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
+                     PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
 SIGSITE_SAVE = 0xfe
 SIGSITE_HERE = 0xff
 
@@ -396,8 +397,8 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
                 layout.next_index = begin_index + body_count * count
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_layout is not None and kind in RETIRED_HASH_KINDS:
-                raise ScriptFailure("disabled legacy hash operation")
+            if deque_layout is not None and kind in RETIRED_DEQUE_OPS:
+                raise ScriptFailure("disabled operation in declared-bank leaf")
             if deque_layout is not None and kind == BATCH:
                 if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
                     raise ScriptFailure("invalid batch position")
@@ -1069,26 +1070,6 @@ class _DequeMachine(_Machine):
             self.debit(_units(len(value), 8))
             return value
 
-        if kind == PolicyOp.DEPTH:
-            return word(self.bank(0).count)
-        if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
-            bank = self.bank(0)
-            age = word_value(self.numeric_source(reader.byte(), iteration))
-            value = bank.peek(age)
-            self.debit(_units(len(value), 8))
-            if kind == PolicyOp.TAKE:
-                self.debit(age * _units(bank.stride, 8))
-                bank.remove(age)
-            return value
-        if kind == PolicyOp.TOALT:
-            value = self.raw(reader.byte(), iteration)
-            self.debit(_units(len(value), 8))
-            self.bank(1).push(value)
-            return None
-        if kind == PolicyOp.FROMALT:
-            value = self.bank(1).pop()
-            self.debit(_units(len(value), 8))
-            return value
         return super().policy_value(kind, dst, reader, iteration)
 
 

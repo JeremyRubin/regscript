@@ -10,7 +10,6 @@ structure Format where
   hi : Nat
   header : Nat
   bits : Nat
-  unit : Nat
 
 private def deque_slotText := r#"static uint8_t *deque_slot(const Deques *d, const DequeBank *bank, uint32_t forward) {
     return d->arena + bank->offset + deque_index(bank, forward) * bank->stride;
@@ -71,36 +70,15 @@ private def rs_deque_peekText := r#"_Bool rs_deque_peek(const Deques *d, unsigne
     return 1;
 }"#
 
-private def deque_stack_atText := r#"static _Bool deque_stack_at(Machine *m, size_t age, _Bool remove, RsSpan *out) {
-    Deques *d = m->deques;
-    if (!deque_read(m, 0, age, out))
-        return 0;
-    if (!remove)
-        return 1;
-    DequeBank *bank = &d->banks[0];
-    if (age) {
-        if (!debit(m, age * units(bank->stride, UNIT)))
-            return 0;
-        memcpy(d->removed, out->data, out->len);
-        out->data = d->removed;
-        uint32_t pos = bank->count - 1 - (uint32_t)age;
-        for (; pos + 1 < bank->count; ++pos)
-            memcpy(deque_slot(d, bank, pos), deque_slot(d, bank, pos + 1), bank->stride);
-    }
-    --bank->count;
-    return 1;
-}"#
-
 private def spelling (f : Format) (s : String) :=
   let s := s.replace "[LO]" ("[" ++ toString f.lo ++ "]")
   let s := s.replace "[HI]" ("[" ++ toString f.hi ++ "]")
   let s := s.replace "HEADER" (toString f.header)
-  let s := s.replace "BITS" (toString f.bits)
-  s.replace "UNIT" (toString f.unit)
+  s.replace "BITS" (toString f.bits)
 
 private def sourceFormat (file : String) : IO Format := do
-  let f : Format := ⟨0,1,2,8,8⟩
-  for (name, expected) in [("deque_slot", deque_slotText), ("deque_value", deque_valueText), ("deque_store", deque_storeText), ("deque_push", deque_pushText), ("deque_pop", deque_popText), ("rs_deque_peek", rs_deque_peekText), ("deque_stack_at", deque_stack_atText)] do
+  let f : Format := ⟨0,1,2,8⟩
+  for (name, expected) in [("deque_slot", deque_slotText), ("deque_value", deque_valueText), ("deque_store", deque_storeText), ("deque_push", deque_pushText), ("deque_pop", deque_popText), ("rs_deque_peek", rs_deque_peekText)] do
     let body ← clangDefinition name file "memory.c" #["-D_FORTIFY_SOURCE=0"]
     unless body == spelling f expected do throw <| IO.userError s!"unsupported {name}: {body}"
   return f
@@ -108,7 +86,7 @@ private def sourceFormat (file : String) : IO Format := do
 elab "bankFormat!" : term => do
   let f ← sourceFormat (← getFileName)
   return mkAppN (mkConst ``Format.mk) #[mkNatLit f.lo, mkNatLit f.hi, mkNatLit f.header,
-    mkNatLit f.bits, mkNatLit f.unit]
+    mkNatLit f.bits]
 
 def format : Format := bankFormat!
 

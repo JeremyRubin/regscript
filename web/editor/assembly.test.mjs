@@ -222,7 +222,7 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
         ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
     ]) assert.throws(() => assemble(source.replace(original, replacement), deque), AssemblyError);
     assert.throws(() => disassemble(Buffer.from("000101f0", "hex"), deque), /routine/);
-    assert.throws(() => disassemble(Buffer.from("000102b016b03e00030100000080", "hex"), deque), /Truncated/);
+    assert.throws(() => disassemble(Buffer.from("0001020102b03e00030100000080", "hex"), deque), /Truncated/);
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {

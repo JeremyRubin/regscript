@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, disassemble, instructionNames, legacyHashInstructions, sighashNames} from "../editor/assembly.mjs";
+import {assemble, disassemble, instructionNames, retiredDequeInstructions, sighashNames} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
 
@@ -23,7 +23,7 @@ assert.equal(examples[0].id, "feature-tour");
 const tour = await readFixture(examples[0].id);
 const tourCode = parseAssembly(tour.assembly, true);
 const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
-for (const name of instructionNames.filter(name => !legacyHashInstructions.includes(name)))
+for (const name of instructionNames.filter(name => !retiredDequeInstructions.includes(name)))
   assert.ok(covered.has(name), "feature tour covers " + name);
 assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
 

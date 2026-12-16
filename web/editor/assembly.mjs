@@ -39,7 +39,7 @@ for (const [number, name, fields] of [
 
 const legacyHashes = new Map([[12, "RIPEMD160"], [13, "SHA1"], [15, "HASH160"]]);
 for (const [number, name] of legacyHashes) define(11, number, name, "destination", "src");
-export const legacyHashInstructions = [...legacyHashes.values()];
+export const retiredDequeInstructions = [...legacyHashes.values(), "DEPTH", "PEEK", "TAKE", "TOALT", "FROMALT"];
 
 for (const [number, name, fields] of [
     [17, "TIMELOCK ABS_HEIGHT", "src"], [18, "TIMELOCK REL_BLOCKS", "src"], [19, "VERIFY", "src"],
@@ -243,7 +243,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
     if (name === "SIGSITE" && deque?.routine) invalid("SIGSITE is forbidden in a routine.");
-    if (deque && legacyHashInstructions.includes(name)) invalid(`${name} is disabled in leaf 0xda.`);
+    if (deque && retiredDequeInstructions.includes(name)) invalid(`${name} is disabled in leaf 0xda.`);
     if (name === "RAW") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
@@ -548,7 +548,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
             continue;
         }
         const spec = (family === 11 ? POLICY : BASE).get(operation);
-        if (reader.deque && family === 11 && legacyHashes.has(operation))
+        if (reader.deque && family === 11 && retiredDequeInstructions.includes(spec?.name))
             reader.fail(`${spec.name} is disabled in leaf 0xda.`);
         if (!spec || (!spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);

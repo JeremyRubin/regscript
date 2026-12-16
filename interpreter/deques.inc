@@ -67,26 +67,6 @@ static bool deque_read(Machine *m, unsigned id, uint64_t age, RsSpan *out)
     return rs_deque_peek(m->deques, id, age, out) && debit(m, units(out->len, 8));
 }
 
-/* Vector inputs retain their borrowed spans until the instruction writes
- * its result. Removing a suffix never moves or clears any of its slots. */
-static bool deque_stack_at(Machine *m, size_t age, bool remove, RsSpan *out)
-{
-    Deques *d = m->deques;
-    if (!deque_read(m, 0, age, out)) return false;
-    if (!remove) return true;
-    DequeBank *bank = &d->banks[0];
-    if (age) {
-        if (!debit(m, age * units(bank->stride, 8))) return false;
-        memcpy(d->removed, out->data, out->len);
-        out->data = d->removed;
-        uint32_t pos = bank->count - 1 - (uint32_t)age;
-        for (; pos + 1 < bank->count; ++pos)
-            memcpy(deque_slot(d, bank, pos), deque_slot(d, bank, pos + 1), bank->stride);
-    }
-    --bank->count;
-    return true;
-}
-
 static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     unsigned id = (selector - 0x40u) >> 3;

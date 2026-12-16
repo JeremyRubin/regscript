@@ -180,10 +180,3 @@ class DequeBank:
             self.head = (self.head + 1) % self.capacity
         self.count -= 1
         return value
-
-    def remove(self, age):
-        """Close the hole towards the newest end, moving exactly age slots."""
-        for i in range(age, 0, -1):
-            dst, src = self._offset(i), self._offset(i - 1)
-            self.storage[dst:dst + self.stride] = self.storage[src:src + self.stride]
-        self.count -= 1

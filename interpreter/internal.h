@@ -45,8 +45,6 @@ typedef struct {
     uint8_t *ages;
     const DequeRoutine *routines;
     uint8_t *arena;
-    /* TAKE can shift newer slots over the removed slot before returning it. */
-    uint8_t removed[RS_VALUE_BYTES];
 } Deques;
 typedef struct {
     RsWorkspace *w;

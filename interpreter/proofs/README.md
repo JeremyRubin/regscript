@@ -27,8 +27,9 @@ done
 The historical preflight oracle in `check_scan_header.sh` treats policy kinds
 `0x2a..0x2e` as success markers. They now encode word loads and
 conversions. The historical `check_policy_scalar.sh` oracle expects
-ScriptNum bytes for SIZE and DEPTH. Those instructions now return
-eight-byte big-endian words. Rerun the two historical comparisons at
+ScriptNum bytes for SIZE and DEPTH. The current leaf's SIZE and COUNT
+return eight-byte big-endian words. It rejects the old DEPTH encoding.
+Rerun the two historical comparisons at
 `e93dc658` to check the instruction set their Lean models describe.
 [Historical reproduction and current coverage](../../lean/README.md)
 

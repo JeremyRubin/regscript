@@ -311,7 +311,7 @@ def host_contract_tests(vm):
             self.assertTrue(execute(deque_program(arrays, check + dirty_again), verifier, control=b"\xdb"))
             self.assertTrue(execute(deque_program(arrays, check), verifier, control=b"\xdb"))
 
-        def test_declared_leaf_rejects_legacy_hash_before_execution(self):
+        def test_declared_leaf_rejects_retired_operations_before_execution(self):
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             digest_calls = []
@@ -324,7 +324,7 @@ def host_contract_tests(vm):
             # Empty bank/routine tables, then HASH256 r0 r0. None of its
             # callbacks may run if a later instruction is structurally invalid.
             prefix = bytes.fromhex("00 00 b0 0e 00")
-            for kind in (0x0c, 0x0d, 0x0f):
+            for kind in (0x0c, 0x0d, 0x0f, *range(0x16, 0x1b)):
                 with self.subTest(kind=kind):
                     self.assertFalse(execute(prefix + bytes((0xb0, kind, 0)), verifier, control=b"\xdb"))
                     self.assertEqual(digest_calls, [])

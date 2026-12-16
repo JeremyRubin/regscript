@@ -52,7 +52,7 @@ only the selected arm of a conditional.
 | Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤16,000,000 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
 | Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤80,000, shared |
 | Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤615,384, shared |
-| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | `TAKE` pays for each shifted slot, ≤16,000,000 shifts in total |
+| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | Endpoint removal and indexed replacement each touch one bank slot |
 | Full 64 × 64-bit integer products | — | — | — | ≤8,000,000 products, shared with other charged work |
 | Script bytes | <4 MB physical | ≤8 MB expanded, plus preflight | Same | <4 MB physical, one structural scan, loop bodies revisited during execution |
 
@@ -340,14 +340,13 @@ state. After the scan, only the selected arm executes and can consume
 witness data. [Register Script scan](register-script.md#scan-for-success) ·
 [Register interpreter](demo/register_vm.py)
 
-For a depth-indexed `TAKE`, the debit includes the number of slots
-above the selected value plus `ceil(value_bytes/8)`. An interpreter
-using a contiguous vector therefore has a charge for the shifts needed
-to close the gap. Over a block, at most 16,000,000 such slots can
-be charged even if almost the entire budget is spent on reordering.
-This counts logical slots shifted by `TAKE`. Allocator traffic, other
-stack accesses and the representation of a slot still affect CPU and
-memory use. [Register stack operations](demo/register_vm.py)
+The declared-bank leaf reads and replaces live entries by age using a
+ring index. Removing either endpoint updates the first index or count.
+These operations touch one value regardless of bank depth. `ARRAY`
+initialization makes its zero-backed slots live at entry for one declaration
+tick. Obtaining fresh zeroed storage can still require clearing memory
+in the host. Its size is bounded by the 520,000-byte arena per input.
+[Register bank operations](register-script.md#bank-instructions-and-operands)
 
 ## Compressed stack Script and inherited costs
 
