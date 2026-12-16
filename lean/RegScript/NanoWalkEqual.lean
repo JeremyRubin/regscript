@@ -65,10 +65,34 @@ theorem compare_eq (left right : Layout Width m) (f : Frame m) (n : Nat) (fits :
   rw [compare,comparePins_eq]
   simp only [List.mem_finRange,true_implies,equiv]
 
-private def finish (left right : Layout Width m) (fee : Nat → Body m) : Plan m :=
+def finish (left right : Layout Width m) (fee : Nat → Body m) : Plan m :=
   .word (rowSize left.pin) 520 fun nx => .word (rowSize right.pin) 520 fun ny =>
     (Plan.action (fee (VM.units (max nx ny)))).seq
       (if fit : nx=ny ∧ nx≤520 then .action (compare left right nx fit.2) else WalkValue.fail)
+
+theorem finish_eq (left right : Layout Width m) (fee : Nat → Body m) (f : Frame m)
+    (x y : Bytes) (lx : valueOf left f=x) (ry : valueOf right f=y)
+    (bx : x.length≤520) (by_ : y.length≤520)
+    (keep : ∀ g,run (fee (VM.units (max x.length y.length))) f=some g →
+      valueOf left g=x ∧ valueOf right g=y) :
+    eval (finish left right fee) f =
+      (run (fee (VM.units (max x.length y.length))) f).bind (fun g => if x=y then some g else none) := by
+  have word (p : Fin 10 → Fin m) (k : Nat → Plan m) :
+      eval (.word p 520 k) f=if number f p≤520 then eval (k (number f p)) f else none := rfl
+  rw [finish,word,value_length,lx,if_pos bx,word,value_length,ry,if_pos by_]
+  simp only [eval]
+  cases paid : run (fee (VM.units (max x.length y.length))) f with
+  | none => rfl
+  | some g =>
+    obtain ⟨leftValue,rightValue⟩ := keep g paid
+    simp only [Option.bind_some]
+    by_cases sizes : x.length=y.length
+    · rw [dif_pos ⟨sizes,bx⟩]
+      exact (compare_eq left right g x.length bx (by rw [leftValue]) (by rw [rightValue,sizes])).trans
+        (by rw [leftValue,rightValue])
+    · have different : x≠y := fun e => sizes (congrArg List.length e)
+      rw [dif_neg (fun h => sizes h.1),if_neg different]
+      rfl
 
 /-- The low header nibble is a source. The right side is either a
 second selector or exactly the inline byte count after marker 0xff. -/
