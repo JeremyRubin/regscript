@@ -34,7 +34,7 @@ def rowWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (billing s bs cs e
 private def baseCharge (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.left scalar WalkBatch.width)
 private def batchWork (s : PresentedFrame.Shape) (bs cs extra : Nat) := (controlWork s bs cs extra).inside (Product.right scalar WalkBatch.width)
 def meter (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.left ExecMeter.Width ConditionFrame.scratchWidth)
-private def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
+def test (s : PresentedFrame.Shape) (bs cs extra : Nat) := (baseCharge s bs cs extra).inside (Product.right ExecMeter.Width ConditionFrame.scratchWidth)
 private def engine (s : PresentedFrame.Shape) (bs cs extra : Nat) := (heap s bs cs extra).inside (Product.right charges _)
 def arithmetic (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.left (MeteredCall.Size bs cs false) extra)
 def extension (s : PresentedFrame.Shape) (bs cs extra : Nat) := (engine s bs cs extra).inside (Product.right (MeteredCall.Size bs cs false) extra)
@@ -181,6 +181,35 @@ theorem controlField_meter (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (r
 theorem extension_meter (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     before (extension s bs cs extra) (meter s bs cs extra) :=
   before_symm _ _ (outside _ _ _ (meter_engine s bs cs extra))
+
+private theorem test_engine (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (test s bs cs extra) (engine s bs cs extra) := by
+  have separate : before (billing s bs cs extra) (engine s bs cs extra) :=
+    siblings (heap s bs cs extra) _ _ (adjacent _ _)
+  exact fun i => separate ((Product.left controls WalkOrdinary.width).pin
+    ((Product.left scalar WalkBatch.width).pin ((Product.right ExecMeter.Width ConditionFrame.scratchWidth).pin i)))
+
+theorem test_store (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (test s bs cs extra) (store s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (test_engine s bs cs extra)))
+
+theorem scanned_test (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (scanned s bs cs extra) (test s bs cs extra) :=
+  outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ (scanned_heap s bs cs extra))))
+
+theorem extension_test (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    before (extension s bs cs extra) (test s bs cs extra) :=
+  before_symm _ _ (outside _ _ _ (test_engine s bs cs extra))
+
+theorem controlField_test (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (room : x+a≤controlSize) :
+    before (controlField s bs cs extra x a room) (test s bs cs extra) := by
+  have off : before (ctrl s bs cs extra) (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
+  have layout : before (ctrl s bs cs extra) (test s bs cs extra) :=
+    outside _ _ _ (outside _ _ _ (outside _ _ _ (outside _ _ _ off)))
+  exact fun i => layout ((Layout.slice x room).pin i)
+
+theorem conditionSlot (s : PresentedFrame.Shape) (bs cs extra : Nat) :
+    (controlField s bs cs extra 160 1 (by decide)).pin 0=condition s bs cs extra := rfl
 
 def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
   let lanes := counters s bs cs extra

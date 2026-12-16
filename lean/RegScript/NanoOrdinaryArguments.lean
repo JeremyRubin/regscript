@@ -27,7 +27,7 @@ private theorem changed (bs cs : Nat) (i : Fin 5) (f : Frame (StoreFrame.size bs
   · subst j;simp [field]
   · rw [if_neg same];funext b; simp only [field,Layout.get,Layout.put,apart bs cs j i same b]
 
-private theorem readyAfter (bs cs : Nat) (i : Fin 5) (f : Frame (StoreFrame.size bs cs)) (v : Frame 8)
+theorem readyAfter (bs cs : Nat) (i : Fin 5) (f : Frame (StoreFrame.size bs cs)) (v : Frame 8)
     (st : ReleaseMachine.State) (ord : Option Nat) (ready : Ready bs cs f st ord) :
     Ready bs cs ((slot bs cs i).put f v) st ord := by
   let g := (slot bs cs i).put f v
