@@ -5,11 +5,11 @@ open ControlBranch TapeWalk
 
 abbrev Range (m : Nat) := Nat → Nat → Nat → Nat → Option Nat → Plan m
 
-private def atom (prev : Range m) (out : Layout 32 m) (pc len width depth factor : Nat) (target : Option Nat) : Plan m :=
+def atom (prev : Range m) (out : Layout 32 m) (pc len width depth factor : Nat) (target : Option Nat) : Plan m :=
   if width=0 then reject else if target==some pc then skip else
     (add out factor).seq (prev (pc+width) (len-width) depth factor target)
 
-private def loop (p : Pins n m) (prev : Range m) (pc len size depth factor : Nat) (target : Option Nat) : Plan m :=
+def loop (p : Pins n m) (prev : Range m) (pc len size depth factor : Nat) (target : Option Nat) : Plan m :=
   if h : depth<RoutineDepth.repeatLimit then
     let begin_ := pc+3
     let end_ := begin_+size
@@ -24,7 +24,7 @@ private def loop (p : Pins n m) (prev : Range m) (pc len size depth factor : Nat
         (prev begin_ size (depth+1) (factor*(last+1)) none).seq (prev end_ rest depth factor none)
   else reject
 
-private def arms (prev : Range m) (out : Layout 32 m) (pc len h yes no depth factor : Nat) (target : Option Nat) : Plan m :=
+def arms (prev : Range m) (out : Layout 32 m) (pc len h yes no depth factor : Nat) (target : Option Nat) : Plan m :=
   let begin_ := pc+h
   let split := begin_+yes
   let end_ := split+no
