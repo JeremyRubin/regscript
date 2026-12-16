@@ -42,16 +42,24 @@ if (definitionLinks.length) {
     current = null;
     preview.hidden = true;
   }
+  function positionPreview() {
+    const rect = current.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) {
+      hidePreview();
+      return;
+    }
+    const left = Math.min(rect.left, innerWidth - preview.offsetWidth - 8);
+    const top = rect.bottom + preview.offsetHeight > innerHeight ? rect.top - preview.offsetHeight : rect.bottom;
+    preview.style.left = Math.max(8, left) + "px";
+    preview.style.top = Math.max(0, top) + "px";
+  }
   function showPreview(link) {
     hidePreview();
     current = link;
     preview.textContent = link.dataset.definition;
     preview.hidden = false;
     link.setAttribute("aria-describedby", preview.id);
-    const rect = link.getBoundingClientRect();
-    preview.style.left = Math.min(rect.left, innerWidth - preview.offsetWidth - 8) + "px";
-    preview.style.top = (rect.bottom + preview.offsetHeight > innerHeight
-      ? rect.top - preview.offsetHeight : rect.bottom) + "px";
+    positionPreview();
   }
   for (const link of definitionLinks) {
     link.addEventListener("focus", () => showPreview(link));
@@ -67,6 +75,11 @@ if (definitionLinks.length) {
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") hidePreview();
   });
-  window.addEventListener("scroll", hidePreview, true);
+  window.addEventListener("scroll", () => {
+    if (!current) return;
+    // Focusing an opcode can scroll it into view before the reader sees the preview.
+    if (current === document.activeElement) positionPreview();
+    else hidePreview();
+  }, true);
   window.addEventListener("resize", hidePreview);
 }
