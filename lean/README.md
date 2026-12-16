@@ -78,21 +78,44 @@ transaction, witness, input index and incoming tick balance. The C-source
 theorem adds the resident workspace and host-finalization assumptions.
 [Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
-A compiled NanoBase body has fixed bit registers, literals, NAND,
-sequencing, branching, bounded repetition and rejection. The executable
-uses packed implementations where Lean proves they agree with the bit
-computation. It also uses Lean lists for variable-length data and a
-structured interpreter to schedule instructions. The single-frame
-proofs identify which computations can already run independently on
-pins. For example, a SHA-256 compression takes 24 input words and
-returns all eight output words through a single circuit.
-[Bit evaluator](RegScript/NanoMachine.lean) · [SHA-256 circuit](RegScript/NanoShaBlock.lean) ·
-[Bank frame](RegScript/NanoBankProgram.lean) · [Lowering coverage](../studies/regscript-base.md)
+Pass `--nano-raw` to run `RawSpend.verify` on the same request. For each
+public input shape, `RawSpend.program` is one program over fixed bits.
+It selects the spent script from the transaction, authenticates the
+presented raw or 4HALF program, scans its routines and main, installs
+the declared banks, executes all instruction families and publishes the
+161 receipt bits. The caller supplies the original witness and tick
+balance. Hashes, scan records, bank contents, signature sites and curve
+results are computed inside the program. Its primitives are literals,
+NAND, sequencing, branching, bounded repetition and rejection.
+[Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
+[Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
-From this directory, run `python3 -B bench_modes.py` for the authenticated
-Nano, Base and regular C comparison. Use `--nano-hash` or `--nano-frame`
-to isolate earlier partial substitutions. Each timing includes
-authentication and execution. [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
+`RawSpend.terminal_receipt_eq` proves that a terminal scalar scan,
+including early SUCCESS, returns the Base receipt. For ordinary execution,
+`RawSpend.cSource_eq_of_instructions` connects the same input to the C
+source model. The theorem requires agreement for the decoded
+instructions of the selected funded program. `RawSpend.data_receipt_eq`
+discharges it for the supported data and transaction instructions,
+including HASH and CHAIN. PATH is the only decoded instruction still
+requiring a proof that its complete machine transition agrees with Base. This includes IF, REPEAT and
+routines reached through direct calls and BATCH visits.
+The proof derives transaction
+selection, authentication, funding, curve and cache initialization, and
+receipt publication from the original input.
+[Closed bit-program receipt theorem](RegScript/NanoProgramReceipt.lean) · [Whole-spend program coverage](RegScript/NanoDataProgram.lean)
+
+From `lean/`, run `python3 -B bench_modes.py` for the authenticated
+integrated Nano, Base and regular C comparison. Add
+`--nano-raw --samples 3 --timeout-seconds 90` for the scalar entry.
+The normal `check_spends.py` run compares all seven raw receipt fields
+on the signed key-hash spend in both wire formats, including exact
+and insufficient funding and a changed signature. Run
+`python3 -B check_raw_boundaries.py --nano-raw` after building the
+benchmark executables to replay CompactSize, a skipped repeat before
+SIGSITE, an explicit curve, and direct and batched calls over a shared bank.
+The harness prints a limit separately from a measured latency. The
+`--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
+[Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
 ### Replay current spend fixtures
 

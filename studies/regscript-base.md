@@ -52,11 +52,34 @@ ticks, dispatches, hash calls and compression blocks.
 | Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, runs the 4HALF decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
 | Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
 
-The public equivalence theorem is about the **integrated executable**.
-A stronger statement would exhibit one bit-register program for the
-whole transaction, with the raw inputs initially in pins and the receipt
-in its final pins. The existing entry still passes Lean data structures
-between stages. Timings for `--nano` measure that implementation.
+`RawSpend.program` supplies the complete bit-register program for each
+original transaction and witness shape. The selected input supplies the
+spent commitment. The scanner discovers definitions and the main program,
+the machine allocates the banks from their declarations, and the walker
+reads operands and updates the meter on that same frame. Its terminal
+observation includes all 161 receipt bits. `RawSpend.spend_program`
+identifies the public raw spend with execution of this program.
+[Closed program](../lean/RegScript/NanoRawVerifier.lean) · [Wire inputs](../lean/RegScript/NanoRawSpend.lean)
+
+`RawSpend.cSource_eq_of_instructions` goes from the C source model to
+the original scalar verifier under the C workspace assumption and one
+dispatch hypothesis for the funded program selected by that witness.
+The proof derives the original transaction, initial cache and curve,
+bank initialization, budget bounds, control flow and receipt. A terminal
+scan, including early SUCCESS, has an unconditional Base receipt theorem.
+For covered data and transaction operations, the whole-spend theorem
+discharges the dispatch obligation through arbitrary IF and REPEAT bodies,
+direct calls and BATCH visits. It tracks the shared bank state and meter
+across each routine return. HASH and CHAIN are covered. PATH is the last instruction whose
+operand handling must still be connected to the whole-spend proof. Once
+the prefix, index and initial node are supplied, the PATH proof covers
+cursor advancement, metering, leaf and parent hashes, and the root write.
+[Mounted PATH execution](../lean/RegScript/NanoMountedPathWork.lean) · The integrated runner has an unconditional all-input receipt theorem.
+[Whole-spend program theorem](../lean/RegScript/NanoDataProgram.lean) ·
+[Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
+[Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
+[All six named-bank operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
+[Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
 [Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
 [Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·

@@ -37,9 +37,19 @@ A RegScript implementer can run the same authenticated spend in the
 regular C verifier, RegScript Base and the integrated Nano verifier.
 A Lean theorem equates the public receipt, including the work charged
 when a CHAIN or PATH instruction performs many private hash rounds.
-For a closer look at the computation inside one round, the SHA-256
-lowering gives an executable NAND circuit for the full compression
-function. An implementer can check both the output bits and the public work
-charged to the spend after an optimization.
+The raw Nano form goes further. The same transaction and witness become
+input bits to one bounded program that authenticates the leaf, scans its
+routines, updates its banks, executes its instructions and emits all
+161 receipt bits. This gives an optimization a precise target. For
+example, a faster implementation of PATH has to reproduce each truncated
+digest, the witness cursor and the charge. Lean proves scalar and Base
+receipt equality for terminal scans and for programs built from the
+covered instructions, including HASH and CHAIN, through direct calls,
+scheduled BATCH visits and nested control flow. PATH runs in all three
+modes. Its leaf and parent rounds have proofs, while its full instruction
+transition still has to be connected to the scalar receipt theorem. The integrated Nano
+runner has an unconditional receipt theorem for every spend.
+[Proved program class](../lean/RegScript/NanoDataProgram.lean) ·
+[Raw verifier and proof boundary](../lean/RegScript/NanoOriginalVerify.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)
