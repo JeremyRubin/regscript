@@ -12,13 +12,14 @@
 
 ## Abstract
 
-This document specifies a stateless P2MR signature format that reduces
-a 7,856-byte Pure SLH-DSA-SHA2-128s signature to **7,440 bytes**. A
-wallet enrolls the key's 512 upper subtrees before funding an output.
-Each spend replaces a 704-byte XMSS signature with a 288-byte Merkle
-proof. Ordinary FIPS signing takes place once per spend. An archived
-public certificate expands an accepted compact signature to a standard
-FIPS signature on the same transaction digest.
+A wallet can shorten a Pure SLH-DSA-SHA2-128s signature from 7,856 to
+**7,440 bytes** without tracking which signatures it has already made.
+Before funding the output, it commits to a directory of the key’s 512
+upper subtrees. Each spend uses one 288-byte Merkle proof from that
+directory in place of the 704-byte XMSS signature. The signer still
+makes one ordinary FIPS signature per spend. With the archived public
+certificate, anyone can expand an accepted compact signature to a
+standard one on the same transaction digest.
 
 ## Copyright
 
@@ -26,12 +27,12 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-Each of the 512 WOTS+ keys in the top layer of SHA2-128s signs one
-fixed child subtree root. For a given index, both its WOTS+ signature
-and its nine authentication siblings are identical across genuine
-signatures. A public key descriptor can authenticate these child roots
-in advance. A Bitcoin validator then needs only the selected directory
-opening. [FIPS 205, sections 6–7](https://doi.org/10.6028/NIST.FIPS.205)
+Each of the 512 WOTS+ keys in the top layer signs one fixed child root.
+For a given key, every standard signature uses the same WOTS+ signature
+and nine sibling hashes there. The wallet can commit to the child roots
+once, before funding. When it spends, the node checks only the directory
+proof for the child root the signature uses.
+[FIPS 205, sections 6–7](https://doi.org/10.6028/NIST.FIPS.205)
 
 ## Specification
 

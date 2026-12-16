@@ -12,16 +12,16 @@
 
 ## Abstract
 
-A compact stateless Winternitz code tree signature spends a depth-one
-P2MR input with a **2,686-byte witness and no annex**. The complete
-one-input transaction paying a 34-byte P2MR scriptPubKey occupies
-**2,782 bytes**. Its 223-byte Register Script verifies a 2,424-byte
-signature. Five small one-time signatures carry message bits in their
-hash-chain positions. A two-layer hypertree authenticates the resulting
-forest. A companion grouped profile uses 326,153 SHA-256 compressions
-for key generation and over 71 million for cold signing. Other signed
-profiles provide comparisons. The concrete forgery
-bounds of these constructions remain open.
+A wallet can sign repeatedly with one Winternitz code tree key without
+keeping a record of used signing positions. Five small signatures encode
+the message in hash-chain positions. Two more layers of trees connect
+those signatures to the public key. The 223-byte RegScript program
+checks a 2,424-byte signature.
+
+At depth one, the witness is **2,686 bytes** without an annex. The full
+one-input transaction paying a 34-byte P2MR output script is **2,782
+bytes**. The related grouped profile measures how to reduce the work of
+making a key. Concrete forgery bounds for these designs remain open.
 [Register Script](register-script.md) · [Signed vectors](#test-vectors) ·
 [Grouped Winternitz code trees](fast-wct-signatures.md)
 

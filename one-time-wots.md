@@ -12,12 +12,13 @@
 
 ## Abstract
 
-This document specifies a 97-byte P2MR Register Script for a one-time
-Winternitz signature. A signer searches for a randomizer that encodes the
-transaction digest as 26 radix-32 digits summing to 543. A signature
-contains the 16-byte randomizer and 26 chain states, totaling 432 bytes.
-Every valid signature takes 263 chain steps to verify. The complete
-depth-one input witness occupies 584 bytes. [Register Script](register-script.md)
+A wallet can spend a P2MR output with a 432-byte Winternitz signature
+under a key reserved for one signing operation. The signer searches for
+a 16-byte randomizer that makes the transaction’s challenge yield 26
+base-32 digits whose sum is 543. The signature contains that randomizer
+and 26 hash-chain values. The 97-byte program verifies an accepted
+signature in 263 chain steps. At depth one, the full witness is 584 bytes.
+[Register Script](register-script.md)
 
 ## Copyright
 
@@ -25,11 +26,11 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-An output with a fresh one-time key can authorize a payment without a
-signature-tree authentication path. A signer can do extra work off-chain
-to shorten its signature and fit the verifier's work in the input's
-natural witness budget. A separate stateless recovery leaf can authorize
-a replacement transaction after the one-time key has been retired.
+A wallet can commit directly to a fresh one-time key. This saves the
+bytes a signature would otherwise need to prove membership in a tree of
+keys. The signer does extra work to find a small signature whose
+verification fits the default budget. A separate recovery leaf can use a
+reusable key if the wallet later needs to replace the transaction.
 [Two-branch policy](p2mr-hybrid-signatures.md)
 
 ## Specification
@@ -134,20 +135,20 @@ contribution (2,992 ticks).
 ### Key retirement
 
 Allocate each one-time key to exactly one output. Before signing, the
-signer MUST durably mark the key unavailable for all subsequent signing
-operations, including on other devices or restores from backup. This
-reservation must be atomic across retries and concurrent requests. A crash
-after reservation burns the key. A wallet may retransmit an identical
-signed spend from a saved copy. It MUST NOT generate another signature
-with that key to replace a transaction, adjust an annex, change a fee,
-or respond to a reorganization. A receiving address must not be reused
-for a second deposit.
+signer MUST save a durable record that retires the key. Retire it on all
+devices, and keep it retired when restoring from backup. Reserve the
+key atomically so two concurrent requests or retries cannot both sign.
+The key stays retired if the signer crashes after reservation.
 
-Off-chain disclosure and conflicting transactions can expose multiple
-states from the same chain before a transaction reaches a block. Key
-retirement therefore applies at signing time. A separately authorized
-recovery branch can spend a still-unspent output after key retirement.
-[RFC 8391, §3.1](https://www.rfc-editor.org/rfc/rfc8391#section-3.1) ·
+A wallet may resend a saved copy of the identical signed spend. It MUST
+NOT sign again with that key, including to replace a transaction, change
+the annex or fee, or respond to a reorganization. Use a fresh receiving
+address for every deposit.
+
+Sharing conflicting signatures can expose multiple values from one
+hash chain before any transaction confirms. Retire the key at signing
+time. A separately authorized recovery branch can spend an output that
+remains unspent. [RFC 8391, §3.1](https://www.rfc-editor.org/rfc/rfc8391#section-3.1) ·
 [Two-branch signing state](p2mr-hybrid-signatures.md#one-time-signing-state)
 
 ## Rationale

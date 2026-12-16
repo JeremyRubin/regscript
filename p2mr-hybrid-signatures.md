@@ -12,11 +12,11 @@
 
 ## Abstract
 
-This document specifies a depth-one P2MR output with two independently
-sufficient spending paths. The compact path uses a fresh one-time
-Winternitz key. The reusable path uses a standard Pure
-SLH-DSA-SHA2-128s key. Each spend reveals one verifier, its witness, and
-the other leaf's 32-byte hash. Both paths use the same register leaf.
+A wallet can fund one P2MR output with two ways to spend it. The small
+spend uses a fresh one-time Winternitz key. The recovery path uses a
+reusable Pure SLH-DSA-SHA2-128s key. The spender reveals the program and
+witness for the chosen path and the other program’s 32-byte leaf hash.
+Both programs use the same Register Script leaf version.
 [Register Script](register-script.md) · [One-time verifier](one-time-wots.md) ·
 [SLH-DSA verifier](slh-dsa-sha2-128s-script.md)
 
@@ -86,23 +86,24 @@ branch-selector byte or additional signature format is needed.
 
 ### One-time signing state
 
-A signer MUST produce a signature under a given one-time key for at
-most one distinct signing message over the entire lifetime of that key.
-The unit of state is the one-time key, including uses at other outpoints
-and in other copies of the wallet. Before signing, atomically and
-durably mark the key spent; concurrent signers must share that decision.
-A signer that cannot establish freshness MUST use the stateless path.
-An interrupted signing attempt may burn the compact opportunity.
+A signer MUST sign at most one distinct message with a given one-time
+key, including across different outputs and copies of the wallet. Before
+signing, record the key as used in a durable, atomic operation shared by
+all signers. If the signer cannot confirm the key is fresh, it MUST use
+the stateless path. A signing attempt can use up the key even if it ends
+without a signature.
 
-A wallet may retransmit an already stored signed transaction. An RBF
-replacement that changes the digest, a new annex, a spend of a second
-output at a reused address, or a new transaction after a reorganization
-requires the stateless path once the one-time key has been used. A
-rejected, unconfirmed or disconnected transaction never resets signing
-state. A wallet restoring a backup with uncertain signing history may
-reconstruct old public policies and use their stateless keys. It must
-also prevent an address-derivation rollback from reissuing a retired
-one-time key for a new output. [One-time signing rules](one-time-wots.md)
+A wallet can resend an identical saved transaction. Once the one-time
+key has signed, use the reusable path for any replacement that changes
+the digest, for a new annex, for a second output at the same address, or
+for a new transaction after a reorganization. Keep the key retired even
+if the original transaction was rejected, stayed unconfirmed, or was
+removed from the chain.
+
+After a backup restore, a wallet with incomplete signing records can
+reconstruct the old output policies and spend with their reusable keys.
+It must also keep retired one-time keys out of newly generated addresses.
+[One-time signing rules](one-time-wots.md#key-retirement)
 
 ## Rationale
 

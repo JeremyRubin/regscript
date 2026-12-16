@@ -12,14 +12,13 @@
 
 ## Abstract
 
-This BIP specifies a P2MR output for a SHRINCS public key. Its two
-Register Script leaves verify the balanced depth-eight stateful signature
-(BXMSS-8) and the stateless SHRINCS signature. A key has 256 distinct
-stateful signing positions. A wallet can spend using the stateless path
-after exhausting those positions or losing its signing state. The full
-witness is 937 bytes on the stateful path and 6,051 bytes on the stateless
-path, in each case without an annex. [SHRINCS specification][scheme] ·
-[Register Script](register-script.md)
+A SHRINCS wallet can spend the same P2MR output in two ways. It can use
+one of 256 one-time keys in the depth-eight BXMSS-8 tree for a 937-byte
+witness. If those keys are exhausted or the wallet loses track of which
+ones it has used, it can use the stateless signature for a 6,051-byte
+witness. The output commits to a RegScript verifier for each path.
+Both sizes cover the full witness without an annex.
+[SHRINCS specification][scheme] · [Register Script](register-script.md)
 
 ## Copyright
 
@@ -154,17 +153,15 @@ position can still authorize spends after stateless recovery. Parties accepting
 a receiving policy should verify both templates and all 48 public key
 bytes.
 
-The pinned SHRINCS draft targets NIST security category 1 and gives its
-stateless parameter set a budget of 2⁴⁰ signatures per public key. A
-draft security analysis gives reductions and concrete bounds for the
-scheme. It has not yet been sufficiently peer reviewed or independently
-audited. A Lean formalization of those proofs is also a draft; the
-published machine-checked libshrincs result covers WOTS+C under a
-specified known-message experiment, not the complete SHRINCS scheme.
-The budget describes the signing volume assumed in the parameter
-selection. SHRINCS uses a custom
-SLH-DSA parameter set. Standard SLH-DSA-SHA2-128s has a separate
-verifier in this suite. [SHRINCS security target and parameters][scheme] ·
+The pinned SHRINCS draft targets NIST security category 1. It selects
+the stateless parameters assuming up to 2⁴⁰ signatures per public key.
+The security analysis and its Lean formalization are drafts. The analysis
+still needs independent review and audit. The published libshrincs proof
+covers the WOTS+C component under a specified known-message experiment.
+
+SHRINCS uses custom SLH-DSA parameters. A separate verifier here supports
+the standard SLH-DSA-SHA2-128s parameter set.
+[SHRINCS security target and parameters][scheme] ·
 [Draft security analysis](https://github.com/SHRINCS/Security-Analysis) ·
 [Lean draft](https://github.com/SHRINCS/Security-Analysis/pull/1) ·
 [WOTS+C formalization](https://github.com/SHRINCS/libshrincs) ·

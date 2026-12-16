@@ -12,31 +12,36 @@
 
 ## Abstract
 
-This specification defines a stateless hash-based signature for P2MR
-Register Script. A wallet derives its 16-byte verification key in
-**326,153 SHA-256 compressions**. The complete signature occupies
-**3,468 bytes**, including the public seed. The recorded one-input,
-one-output P2MR transaction occupies **3,852 bytes**. A six-level Merkle
-path binds the selected forest to a group of 64 forests. Three Winternitz
-signatures authenticate that group. Key generation builds only the top
-tree. A signer constructing all trees for a fresh spend performs about
-71 million compressions. A five-layer alternative uses a 3,962-byte
-signature and has much lower cold signing cost. Its signed example
-uses 235,017 compressions to derive the public key. It uses 3,038,524 compressions
-to sign from the secret. Both profiles have open security bounds.
-[Register Script](register-script.md) · [Signed transaction](demo/vectors/deque/wct-fast.json)
+How much signing work can a wallet save by carrying a larger signature?
+This draft places 64 forests in each group. Each forest consists of
+small hash trees. Three Winternitz signatures link the group to the
+public key, and a six-level Merkle path identifies a forest within the
+group. To make a key, the wallet builds only the top tree.
+
+In the three-layer example, key generation takes **326,153 SHA-256
+compressions** for a 16-byte public key. Signing from the secret without
+cached trees takes about 71 million compressions. The signature,
+including the public seed, is **3,468 bytes**. The signed one-input,
+one-output transaction is **3,852 bytes**. The five-layer version uses
+a 3,962-byte signature and takes 235,017 compressions to make the key
+and 3,038,524 to sign the example. Both profiles have open security
+bounds. [Register Script](register-script.md) ·
+[Signed transaction](demo/vectors/deque/wct-fast.json)
 
 ## Motivation
 
-The succinct Winternitz code tree (WCT) profile authenticates a forest
-through two height-21 trees. Key generation for its top tree alone
-takes more than 2.9 billion chain steps. This profile uses upper trees
-of heights 15, 15 and 9. A wallet can derive the funding key by
-constructing the 512 public leaves of the top tree.
-Yukon SHRINCS+ evaluates both key generation and signing from the
-32-byte secret. A signer receives the message and secret in fresh
-memory. Public trees cached by a wallet are unavailable in this
-experiment. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tree-profile) · [Yukon programs and budgets](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md#honest-experiment)
+The succinct Winternitz code tree (WCT) profile uses two height-21 trees
+to connect a forest to the public key. Making its top tree takes over
+2.9 billion chain steps. This profile uses three trees of heights 15, 15,
+and 9. To make the public key, the wallet builds the 512 leaves of the
+height-nine tree.
+
+The Yukon SHRINCS+ benchmark starts both key generation and signing from
+the 32-byte secret. Signing starts with the message and secret, so the
+reported work includes building the trees the signer needs. The table’s
+succinct WCT row uses the earlier flat-leaf
+example. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tree-profile) ·
+[Yukon programs and budgets](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md#honest-experiment)
 
 | Profile | Public key | Signature | Depth-one witness | Full P2MR self-transfer |
 | --- | ---: | ---: | ---: | ---: |

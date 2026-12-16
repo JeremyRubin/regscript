@@ -12,12 +12,13 @@
 
 ## Abstract
 
-This document specifies a 598-byte P2MR Register Script that verifies a
-2,526-byte layered-ring hash-based signature. A transaction challenge
-selects a route through one of `2^33` bottom keys. Two Winternitz
-layers authenticate the selected ring root. At depth one, the
-3,165-byte witness funds every valid route without an annex.
-[Register Script](register-script.md)
+A wallet can use one public key to commit to `2^33` lower-level signing
+keys. A challenge derived from the transaction digest selects a key and
+a route through its ring of hash chains. Two Winternitz signatures link
+that ring’s root to the public key. The 598-byte P2MR program checks a
+2,526-byte signature.
+At depth one, the 3,165-byte witness pays for every valid route without
+an annex. [Register Script](register-script.md)
 
 ## Copyright
 

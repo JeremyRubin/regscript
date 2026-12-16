@@ -12,11 +12,11 @@
 
 ## Abstract
 
-This document specifies a 197-byte P2MR leaf program that verifies a
-Pure SLH-DSA-SHA2-128s signature on the spending input's TapSighash.
-Every public key uses the same program except for one 32-byte literal.
-The program operates on the standard 7,856-byte signature in wire order.
-[FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
+A wallet can lock a P2MR output to a standard Pure SLH-DSA-SHA2-128s
+key. The 197-byte program checks a 7,856-byte signature on the spending
+input’s TapSighash. It reads the signature in its standard byte order.
+For a different public key, the wallet replaces one 32-byte literal in
+the program. [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
 ## Copyright
 
@@ -24,9 +24,9 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A wallet can construct the leaf by substituting a key commitment into a
-fixed byte string. A FIPS 205 signer needs only the transaction digest
-and the application context.
+The wallet builds each leaf from the same template. The signer uses the
+standard FIPS 205 Pure interface with the transaction digest and the
+context string specified below.
 
 ## Specification
 
@@ -112,9 +112,10 @@ values in big-endian order. Each digit occupies one byte.
 number of leading bytes. A stack operand consumes the specified number
 of most recent results, oldest first.
 
-In this program `CHAIN` and `PATH` use four-byte big-endian address
-fields and truncate each SHA256 result to 16 bytes. `CHAIN` hashes
+In this program, `CHAIN` and `PATH` use four-byte big-endian address
+fields and keep the first 16 bytes of each SHA-256 digest. `CHAIN` hashes
 `prefix || step || state` for steps from the start digit through 14.
+
 `PATH` reads siblings nearest the leaf first. For FORS it first hashes
 `prefix || zero(4) || index || secret`. At each height starting at one,
 it orders the current node and sibling by the low bit of the index
