@@ -56,6 +56,11 @@ theorem spend_program (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes
     spend tx idx stream item control annex ticks = FinalReceipt.observe (run (program t p)
       ((FinalReceipt.input _).put (fun _ => false) (input tx idx stream item control annex ticks work))) := rfl
 
+/-- Capture the serialized fields and public frame layout once for
+the physical reads made during an ordinary spend. -/
+private def fieldBits (v : Vector UInt8 n) : Frame (n*8) :=
+  Compile.pack (fun r j => v[r].toBitVec.getLsbD j.val)
+
 private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes) (annex : Option Bytes) (ticks : UInt32) :=
   let t := TransactionFields.shape tx
   let p := PresentedFrame.forWidth 34 stream item control annex
@@ -63,7 +68,9 @@ private def evaluate (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes)
     let i ← tx.inputs[idx.toNat]?
     if width : i.spent.script.length=34 then
       let checked ← PresentedScan.checkedWidth i.spent.script stream item control annex ticks 34 width
-      let f := input tx idx stream item control annex ticks work
+      let raw := PresentedFrame.inputWith 34 (fun _ => false) stream item control annex
+      let base := PresentedExecution.fromFrame p raw ticks cells (storage t work)
+      let f := (transaction t p work).put base (fieldBits (TransactionFields.bytes tx idx))
       let g := cryptoFrame t p ((script t p work).put f (TransactionFields.scriptBits i.spent.script 34))
       let u ← PresentedExecution.afterScan p cells (storage t work) (handlers t p) g checked
       return observation (PresentedExecution.receipt p cells (storage t work)) u
