@@ -1,10 +1,11 @@
 # Register Script for Bitcoin
 
-Register Script is a proposed way for a wallet to choose the program
-that checks a Bitcoin spend. A node runs that program on the data the
-spender supplies. The simplest example reads seven bytes, hashes them,
-and checks the result against a digest. A wallet can also use a program
-to verify a post-quantum signature over the transaction.
+Register Script is a proposed spending language for Pay-to-Merkle-Root
+(P2MR) outputs. A wallet can choose a hash-based signature scheme by
+committing to a program that verifies it. The same program can check a
+timelock or require another signature. Nodes run these programs with one
+instruction set and charge for their work against a shared transaction
+budget.
 
 ## Website and playground
 
@@ -31,7 +32,7 @@ describe what wallets and signers can do with those rules.
 
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
-| [P2MR Register Script](register-script.md) | Consensus (soft fork) | Instruction encoding, witness reads, failure rules and the transaction compute pool used by the signature applications |
+| [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
 | [4HALF Compression for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Wire format, decoder rules and worked vectors for hash-committed program compression |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Extends the maximum encoded loop body length while keeping the existing iteration bound. |
 

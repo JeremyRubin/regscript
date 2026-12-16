@@ -10,6 +10,10 @@ terms an implementer needs to reproduce the behavior.
   by topic and show the draft's Layer beside its title. Name the actor
   and the task. A wallet may prepare a spend whose validation requires
   a consensus change. Take the layer from the draft itself.
+- A BIP abstract names the proposed change, what it makes possible,
+  and the main constraint. Use a concrete example when it shows why the
+  change matters. The motivation explains the problem and the design
+  choices. Put register counts and byte layouts in the specification.
 - A specification defines what an implementation must do. Keep operand
   limits, failure conditions and activation scope beside the rule.
 - A guide takes the reader through one task. Follow the same input from

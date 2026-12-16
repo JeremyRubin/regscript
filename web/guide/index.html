@@ -15,7 +15,7 @@
   <main class="guide-page" id="main">
     <header class="guide-intro">
       <h1>RegScript draft BIPs</h1>
-      <p>These draft Bitcoin Improvement Proposals cover the rules nodes would enforce and the spending programs wallets could use. Start with <a href="text/register-script.html">P2MR Register Script</a> to see how a node runs a program.</p>
+      <p>These draft Bitcoin Improvement Proposals cover the rules nodes would enforce and the spending programs wallets could use. Start with <a href="text/register-script.html">P2MR Register Script</a> for the instruction set and work limits that make the signature verifiers possible.</p>
       <p class="guide-status"><strong>Consensus (soft fork)</strong> means the proposal changes which spends a node accepts. <strong>Applications</strong> describes what a wallet or signer can do once the required rules activate. Leaf versions and work charges are provisional.</p>
     </header>
     <div class="guide-layout">
@@ -32,7 +32,7 @@
           <article id="register-script">
             <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
             <small>Consensus (soft fork)</small>
-            <p>A node checks that the program matches the output’s commitment, then runs it within the transaction’s work budget.</p>
+            <p>Defines a leaf version that lets wallets put hash-based signature verifiers in spending programs and gives nodes a shared transaction work budget.</p>
           </article>
           <article id="p2mr-program-compression">
             <h3><a href="text/p2mr-program-compression.html">4HALF Compression for P2MR programs</a></h3>
@@ -47,7 +47,7 @@
         </section>
         <section id="signatures" aria-labelledby="signatures-title">
           <h2 id="signatures-title">Hashes and signature verification</h2>
-          <p>Implementing a node? Start with the curve and hash extensions. Choosing a signing scheme for a wallet? Start with <a href="#standard-slh">standard SLH-DSA</a>, then compare the alternatives below.</p>
+          <p>For node validation, see the base leaf’s curve instructions and the separate legacy hash proposal. For wallet signing schemes, start with <a href="#standard-slh">standard SLH-DSA</a>.</p>
           <article id="register-curves">
             <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
             <small>Consensus (soft fork)</small>
