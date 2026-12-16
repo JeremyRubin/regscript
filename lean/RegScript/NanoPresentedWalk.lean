@@ -242,11 +242,14 @@ theorem controlField_test (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (ro
 theorem conditionSlot (s : PresentedFrame.Shape) (bs cs extra : Nat) :
     (controlField s bs cs extra 160 1 (by decide)).pin 0=condition s bs cs extra := rfl
 
-def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
+def chargePlan (s : PresentedFrame.Shape) (bs cs extra : Nat) (delta : ExecMeter.Counters) : ControlBranch.Plan (size s bs cs extra) :=
   let lanes := counters s bs cs extra
   let work := meter s bs cs extra
   have off : before work lanes := outside _ _ _ (meter_store s bs cs extra)
-  WalkMeter.plan lanes work ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩ (before_symm work lanes off) off
+  WalkMeter.plan lanes work delta (before_symm work lanes off) off
+
+def costPlan (s : PresentedFrame.Shape) (bs cs extra fuel dispatched : Nat) :=
+  chargePlan s bs cs extra ⟨fuel.toUInt32,dispatched.toUInt32,0,0⟩
 
 def batchPorts (s : PresentedFrame.Shape) (bs cs extra : Nat) : WalkBatch.Ports (PresentedScan.size s) (size s bs cs extra) bs cs :=
   ⟨scanned s bs cs extra,wire s,(word s bs cs extra DirectoryMachine.routines).pin,store s bs cs extra,batchWork s bs cs extra⟩

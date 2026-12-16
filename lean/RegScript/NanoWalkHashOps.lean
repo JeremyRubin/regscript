@@ -7,7 +7,7 @@ open OperandFrame ControlBranch
 
 abbrev Data := (Width+(Width+Width))+WalkSegments.Buffer
 abbrev width := Data+WalkSha.width
-abbrev Charge (m : Nat) := Nat → Nat → Nat → Body m
+abbrev Charge (m : Nat) := Nat → Nat → Nat → Plan m
 
 private def data (w : Layout width m) := w.inside (Product.left Data WalkSha.width)
 private def sha (w : Layout width m) := w.inside (Product.right Data WalkSha.width)
@@ -53,7 +53,7 @@ private def hashVector (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (s
     (charge : Charge m) (dst pc len : Nat) : Plan m :=
   .word (code p (pc+1)) 32 fun size => if size=0 then WalkValue.fail else
     gather p w short (pc+2) (pc+len) 1024 fun used parts =>
-      (Plan.action (charge (Compute.blocks used+VM.units parts) 1 (Compute.blocks used))).seq
+      (charge (Compute.blocks used+VM.units parts) 1 (Compute.blocks used)).seq
         ((hash w size used prefixByte).seq (writeNode p w short dst))
 
 private def join (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short : 8≤bs) (dst pc len : Nat) : Plan m :=
@@ -69,7 +69,7 @@ private def doubleHash (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (s
   if len=3 then .word (code p (pc+2)) 255 fun tag =>
     let r := (data w).inside node
     WalkValue.source p.store r short p.fee tag (.word (rowSize r.pin) 520 fun size =>
-      (Plan.action (charge (VM.policyHashWork 14 size) 2 (Compute.blocks size+1))).seq
+      (charge (VM.policyHashWork 14 size) 2 (Compute.blocks size+1)).seq
         ((hash w 32 size (rowByte node)).seq ((hash w 32 32 (rowByte node)).seq (writeNode p w short dst))))
   else WalkValue.fail
 
@@ -100,7 +100,7 @@ private def chain (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (short 
                   let msg := fun i j => if i<used then prefixByte i j else if i<used+width then
                     .literal ((first+step).testBit (8*(used+width-1-i)+j.val)) else rowByte node (i-used-width) j
                   (hash w size blockLen msg).seq tail
-                (Plan.action (charge (Compute.chain used parts width size rounds) rounds (rounds*Compute.blocks blockLen))).seq
+                (charge (Compute.chain used parts width size rounds) rounds (rounds*Compute.blocks blockLen)).seq
                   ((List.range rounds).foldr one (writeNode p w short dst))))
 
 private def indexBit (size bit : Nat) : Source Data :=
@@ -141,7 +141,7 @@ private def pathNode (p : WalkPayload.Ports n m bs cs) (w : Layout width m) (sho
       let start := if leaf=0 then (Plan.action .skip) else
         hash w size (parent-size) (address len indexSize width 0 0 (rowByte node))
       let walk := (Plan.action (WalkBank.setWord p.cursor (siblings+depth*size))).seq
-        ((Plan.action (charge work (depth+leaf) blocks)).seq (start.seq (levels p w short siblings len indexSize width size depth dst)))
+        ((charge work (depth+leaf) blocks).seq (start.seq (levels p w short siblings len indexSize width size depth dst)))
       if sel=255 then (Plan.action (p.source.load a (LiteralRow.pins p.stream pos size) (List.finRange Width))).seq walk
       else WalkValue.source p.store a short p.fee sel (.word (rowSize a.pin) size fun n => if n=size then walk else WalkValue.fail)
     else WalkValue.fail

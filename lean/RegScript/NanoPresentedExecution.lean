@@ -100,7 +100,7 @@ def handlers (s : PresentedFrame.Shape) (cells extra : Nat) (arms : TapeWalk.Han
   let next := fun (h : UInt8) pc len => if h.toNat/16=10 then
     WalkSum.plan p.source p.code p.store p.scratch sum (by decide) p.fee h pc len else next h pc len
   let fields := WalkFields.plan p.store fields (by decide) p.fee (fun off i => p.source.pin (p.code off i)) next
-  let charge := fun (fuel calls blocks : Nat) => PresentedWalk.charge s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
+  let charge := fun (fuel calls blocks : Nat) => PresentedWalk.chargePlan s 64 cells w ⟨fuel.toUInt32,0,calls.toUInt32,blocks.toUInt32⟩
   (⟨WalkHashOps.plan p hashing (by decide) charge fields⟩ : TapeWalk.Handlers _)
 
 def receipt (s : PresentedFrame.Shape) (cells extra : Nat) : FinalReceipt.Ports (Machine s cells extra) :=
