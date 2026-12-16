@@ -65,8 +65,8 @@ theorem top_eq (dst : Layout 64 m) (ords : List (Ordinal m)) (f : Frame m)
     congr 2;funext i
     by_cases h : i.val<8 <;> simp [snapshot,h,Source.read]
 
-def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
-  .action ((setWord p.origin origin).seq ((setWord p.position pc).seq ((setWord p.endPos (pc+len)).seq
+private def seekBody (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Body m :=
+  ((setWord p.origin origin).seq ((setWord p.position pc).seq ((setWord p.endPos (pc+len)).seq
     ((.literal p.ordinalPresent (!ords.isEmpty) : Body m).seq (top p.ordinal ords)))))
 
 /-- Control writes are independent of decoded operand rows. The active
@@ -77,12 +77,38 @@ def cursorFrame (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) (
   let last := p.endPos.put atPc (fun i => (pc+len).testBit i.val)
   fun j => if j=p.ordinalPresent then !ords.isEmpty else last j
 
+private def fastTop (dst : Layout 64 m) (refs : List (Ordinal m)) (f : Frame m) :=
+  match refs with
+  | [] => some (dst.put f (snapshot [] f))
+  | .index slot::tail =>
+    if ∀ i, dst.localPin (slot.pin i)=none then some (dst.put f (snapshot (.index slot::tail) f))
+    else run (top dst (.index slot::tail)) f
+
+private theorem fastTop_eq (dst : Layout 64 m) (refs : List (Ordinal m)) (f : Frame m) :
+    run (top dst refs) f=fastTop dst refs f := by
+  cases refs with
+  | nil => exact top_eq _ _ _ (by intro slot h;contradiction)
+  | cons r rs =>
+    obtain ⟨slot⟩ := r
+    by_cases apart : ∀ i, dst.localPin (slot.pin i)=none
+    · simp only [fastTop,if_pos apart]; exact top_eq dst (.index slot::rs) f (by intro other h;cases h;exact apart)
+    · simp only [fastTop,if_neg apart]
+
+/-- Interpret each live cursor transition on the actual physical pins.
+Only an overlapping source in a custom pin layout needs the ordered
+ordinal-copy gates. Mounted loop slots are disjoint. -/
+def seek (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) : Plan m :=
+  .checked ⟨fun _ => seekBody p origin pc len ords,fun f => fastTop p.ordinal ords (cursorFrame p origin pc len ords f),by
+    intro f
+    simp only [seekBody,run,setWord,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
+    exact fastTop_eq _ _ _⟩
+
 theorem seek_eq (p : Pins n m) (origin pc len : Nat) (ords : List (Ordinal m)) (f : Frame m)
     (off : ∀ slot, ords.head?=some (.index slot) → ∀ i, p.ordinal.localPin (slot.pin i)=none) :
     let g := cursorFrame p origin pc len ords f
     eval (seek p origin pc len ords) f=some (p.ordinal.put g (snapshot ords g)) := by
-  simp only [seek,eval,run,setWord,Layout.link_eq,Product.constant_eq,Option.map_some,Option.bind_some]
-  exact top_eq _ _ _ off
+  change fastTop _ _ _=_
+  rw [←fastTop_eq];exact top_eq _ _ _ off
 
 def series (xs : List (Plan m)) : Plan m := xs.foldr Plan.seq skip
 
