@@ -246,8 +246,14 @@ class Library:
             *macros.values(),
             "# Spending condition\n" + script if macros else script,
         ]
-        if any(name.startswith("wots_tips_") for name in macros):
+        if any(name.startswith("verify_hypertree_") for name in macros):
+            gsr[0] += "\n# The FORS forest and the hypertree each use one witness item, in proof order."
+        elif any(name.startswith("wots_tips_") for name in macros):
             gsr[0] += "\n# Each Winternitz batch supplies its chain openings as one stack item."
+        if "walk_ring" in macros:
+            gsr[0] += "\n# The ring walk reads its 44 openings from one witness item."
+        if "walk_graph" in macros:
+            gsr[0] += "\n# The graph walk reads the twelve groups of node openings from one witness item."
         if any("even_nonce_y" in text for text in (script, sim)):
             gsr[0] += "\n# Add the canonical even affine nonce y below the signature."
             sim = "// EVEN_NONCE_Y opens the affine nonce checked by the projective equation.\n" + sim

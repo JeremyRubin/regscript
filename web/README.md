@@ -72,8 +72,8 @@ The build translates the published programs into GSR macro assembly and
 Bitcoin-target SimplicityHL. In the GSR listings, `OP_MACRO name { ... }`
 declares a length-prefixed body and `OP_CALLMACRO name` names its index in
 declaration order. `N * [ ... ]` repeats instructions at assembly time.
-Winternitz openings form one fixed-size witness field per batch. The
-listings feed recovered chain tips into the public-key hash in wire order.
+Standalone Winternitz openings form one fixed-size witness field per batch.
+The listings feed recovered chain tips into the public-key hash in wire order.
 SimplicityHL uses `for_while` for the remaining hash rounds and
 `array_fold` for the openings and Merkle siblings. The SLH-DSA examples
 group the FORS trees and hypertree layers into two ordered proof arrays.
