@@ -85,8 +85,9 @@ int main(int argc, char **argv)
     if (!rs_workspace_finish(w) || clock_gettime(CLOCK_MONOTONIC, &finish)) return 2;
     double seconds = (finish.tv_sec - start.tv_sec) + (finish.tv_nsec - start.tv_nsec) / 1e9;
     printf("{\"accepted\":%s,\"ticks\":%" PRIu64 ",\"dispatches\":%" PRIu64
-           ",\"stream_bytes_read\":%zu,\"seconds\":%.6f}\n",
-           ok ? "true" : "false", m.result.spent, m.result.dispatches, m.stream.pos, seconds);
+           ",\"stream_bytes_read\":%zu,\"exhausted\":%s,\"seconds\":%.6f}\n",
+           ok ? "true" : "false", m.result.spent, m.result.dispatches, m.stream.pos,
+           m.result.exhausted ? "true" : "false", seconds);
     rs_workspace_destroy(w);
     free((void *)program.data);
     free((void *)stream.data);

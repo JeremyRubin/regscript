@@ -42,7 +42,9 @@ def build_runner(directory):
             shutil.copyfile(path, build / path.name)
         internal = build / "internal.h"
         source = replace_once(internal.read_text(), "RsResult result;",
-                              "struct { uint64_t spent, remaining, dispatches, hash_calls, hash_blocks; } result;")
+                              "struct { uint64_t spent, remaining, dispatches, hash_calls, hash_blocks; bool exhausted; } result;")
+        source = replace_once(source, "if (n > m->result.remaining) return false;",
+                              "if (n > m->result.remaining) { m->result.exhausted = true; return false; }")
         internal.write_text(source.replace("(uint32_t)n;", "n;"))
         # Retain the native scan, directory builder and instruction walker.
         # The ordinary transaction entry points use a 32-bit admission balance.
