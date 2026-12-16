@@ -94,3 +94,9 @@ test("budget accepts a unit-bearing amount and precedes the bank directory", () 
   assert.deepEqual(words(context("BUDGET 763CU; BANK b0 ¦")), ["8:1", "var32:1"]);
   assert.deepEqual(words(context("BUDGET 763CU; BANK b0 8:6; MAIN { PUSH ¦")), ["b0"]);
 });
+
+test("operand hints distinguish slice destinations and bank operands", () => {
+  assert.equal(context("MAIN { SLICE ¦").typeHint, "dst:reg|stack");
+  assert.equal(context("MAIN { SLICE r2 bytes r0 0 4 ¦").typeHint, "outBytes:u8");
+  assert.equal(context("BANK b0 8:1; MAIN { PUSH ¦").typeHint, "bank:bank");
+});

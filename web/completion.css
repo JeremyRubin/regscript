@@ -23,3 +23,6 @@
 @media (max-width:550px) {
   .assembly-completion li { flex-wrap: wrap; gap: .15rem .55rem; }
 }
+.assembly-completion .operand-type {
+  color: #98332e; margin-inline-start: .75rem; font: 600 .85rem var(--mono);
+}

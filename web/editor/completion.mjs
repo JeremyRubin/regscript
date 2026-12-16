@@ -89,6 +89,18 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
   wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"rN", declaration:"width:capacity", arityTable:"arityHex", cursorTable:"bankHex", argument:"[literal or cursor…]"};
+const operandTypes = {
+  destination:"reg|stack", dest:"reg|stack", register:"reg", siteRegister:"reg",
+  src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
+  sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
+  readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
+  bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
+  age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
+  literal:"hex", curveField:"hex", arityTable:"hex", cursorTable:"hex",
+  argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
+  hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
+  wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
+};
 const argumentNames = {
   SLICE: ["dst", "mode", "src", "start", "length", "outBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
@@ -290,7 +302,8 @@ export function completionAt(text, caret, leafVersion) {
     }
   }
   const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque && name !== "SLICE");
-  return {start,end,signature:form, hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
+  const label = argumentNames[name]?.[arg] ?? labels[field] ?? field;
+  return {start,end,signature:form, typeHint:label + ":" + operandTypes[field], hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
 }
 
 // Only consume Tab when there is an open, selectable suggestion.
@@ -303,7 +316,9 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   const title = document.createElement("code"), hint = document.createElement("p");
   const form = document.createElement("p"), list = document.createElement("ul");
   const keys = document.createElement("small");
-  form.append(title);
+  const typeHint = document.createElement("span");
+  typeHint.className = "operand-type";
+  form.append(title, typeHint);
   keys.textContent = "↑ ↓ choose · Tab inserts · Esc closes";
   keys.className = "completion-keys";
   hint.id = panel.id + "-hint";
@@ -361,6 +376,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     list.replaceChildren(...rows);
     list.scrollTop = 0;
     list.hidden = keys.hidden = rows.length === 0;
+    typeHint.textContent = model.typeHint ?? "";
     title.textContent = model.signature;
     hint.textContent = !rows.length && model.signature === "Instruction" ? "No matching instruction." : model.hint;
     panel.hidden = false;
