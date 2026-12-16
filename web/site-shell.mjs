@@ -7,6 +7,7 @@ class SiteHeader extends HTMLElement {
       ["drafts", "Drafts", "guide/index.html"],
       ["playground", "Playground", "playground.html"],
       ["resources", "Resources", "posts/index.html"],
+      ["search", "Search", "search.html"],
     ];
     this.innerHTML = `<a class="skip" href="#main">Skip to content</a>
       <header class="site-header"><div class="shell nav-row">
