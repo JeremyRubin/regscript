@@ -54,6 +54,15 @@ private theorem evaluatedSpend_eq (tx : Host.Tx) (idx : UInt32) (stream item con
         exact terminal_eq i.spent.script stream item control annex ticks ext p eq _ g scanInput (fun id j => congrFun store _) answer result
     · rw [if_neg width];unfold spend;rw [presented_eq];simp [picked,guard,width,bind,failure]
 
+/-- A terminal authentication or scan publishes its answer directly on
+the original closed spend, independently of ordinary opcode execution. -/
+theorem spend_of_terminal (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes) (annex : Option Bytes)
+    (ticks : UInt32) (i : Host.Input) (selected : tx.inputs[idx.toNat]?=some i)
+    (width : i.spent.script.length=34) (ans : Observation)
+    (done_ : terminal i.spent.script stream item control annex ticks=some ans) :
+    spend tx idx stream item control annex ticks=ans := by
+  rw [evaluatedSpend_eq];simp only [evaluatedSpend,selected,width,if_true,done_]
+
 private def evaluated (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) : Observation :=
   match witness with
   | [stream,item,control] => evaluatedSpend tx idx stream item control none ticks

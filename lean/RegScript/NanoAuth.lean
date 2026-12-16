@@ -18,7 +18,7 @@ private def tag (value : UInt8) (bs : Bytes) : Bool :=
 private theorem tag_eq (v : UInt8) (bs : Bytes) : tag v bs = (bs.head? == some v) := by
   cases bs <;> simp [tag, byteEq_eq]
 
-private theorem root_width (path leaf : Bytes) (width : leaf.length = 32) :
+theorem root_width (path leaf : Bytes) (width : leaf.length = 32) :
     (Host.merkleRoot Hash.sha256 path leaf).length = 32 := by
   unfold Host.merkleRoot
   generalize List.range (path.length / 32) = indices
