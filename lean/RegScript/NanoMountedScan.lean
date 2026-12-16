@@ -37,7 +37,7 @@ private theorem modeKeeps (s : PresentedFrame.Shape) (f : Frame (PresentedScan.s
     exact Option.some.inj q
   exact if_neg sep
 
-private theorem pinByte (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
+theorem pinByte (s : PresentedFrame.Shape) (f : Frame (PresentedScan.size s))
     (a : Frame (PresentedAdmission.size s)) (kept : (retained s).get f=a) (i : Fin (cap s)) (j : Fin 8) :
     (caller s).get f ((ports s).program i j)=((registers s a).bytes[i.val]).toBitVec.getLsbD j.val := by
   subst a

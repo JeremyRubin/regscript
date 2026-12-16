@@ -30,8 +30,8 @@ theorem never_policy_loop (fmt : Nat) (kind count : UInt8) (args body rest : Byt
           split <;> simp [never_fixed_loop]
   · simp
 
-theorem loop_length {header count : UInt8} {tail body rest : Bytes}
-    (read : frame header tail = some (.loop count body rest)) : body.length < 256 := by
+theorem loop_operands {header count : UInt8} {tail body rest : Bytes}
+    (read : frame header tail = some (.loop count body rest)) : tail.head?=some count ∧ body.length < 256 := by
   rw [← CHeader.fromAction_eq] at read
   unfold CHeader.fromAction at read
   split at read
@@ -45,7 +45,8 @@ theorem loop_length {header count : UInt8} {tail body rest : Bytes}
       | nil => contradiction
       | cons len bytes =>
         simp [Option.bind_eq_some_iff] at read
-        obtain ⟨ys, rest', parsed, _, rfl, rfl⟩ := read
+        obtain ⟨ys, rest', parsed, rfl, rfl, rfl⟩ := read
+        refine ⟨rfl,?_⟩
         simp [span] at parsed
         rw [← parsed.2.1]
         rw [List.length_take, parsed.1]
@@ -53,5 +54,8 @@ theorem loop_length {header count : UInt8} {tail body rest : Bytes}
   · cases tail with
     | nil => contradiction
     | cons k args => exact False.elim (never_policy_loop _ _ _ _ _ _ read)
+
+theorem loop_length {header count : UInt8} {tail body rest : Bytes}
+    (read : frame header tail = some (.loop count body rest)) : body.length < 256 := (loop_operands read).2
 
 end RegScript.CSource.ExecuteControl
