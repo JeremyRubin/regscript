@@ -68,7 +68,7 @@ def Context (tx : Host.Tx) (idx : UInt32) (f : Frame (storage (shape tx) work))
       fields=List.ofFn fun k : Fin (6*width) => ⟨CandidateProbe.bits fun bit =>
         f ((WalkCurve.parameters c).pin ⟨8*k.val+bit.val,by have := k.isLt; have := bit.isLt; omega⟩)⟩
 
-private theorem sameCache (w : Layout WalkTransaction.width n) (f g : Frame n) (same : w.get f=w.get g) :
+theorem sameCache (w : Layout WalkTransaction.width n) (f g : Frame n) (same : w.get f=w.get g) :
     SiteCache.physical (WalkTransaction.site w) (WalkTransaction.mask w) (WalkTransaction.slot w) f=
     SiteCache.physical (WalkTransaction.site w) (WalkTransaction.mask w) (WalkTransaction.slot w) g := by
   have field (start n : Nat) (fit : start+n≤WalkTransaction.stateWidth) :=
