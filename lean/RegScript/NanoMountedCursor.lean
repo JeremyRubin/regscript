@@ -6,12 +6,6 @@ set_option maxRecDepth 8192
 namespace RegScript.NanoBase.MountedCursor
 open PresentedWalk CursorState OperandFrame
 
-private theorem each (p : TapeWalk.Pins n m) (q : Layout 32 m → Prop)
-    (a : q p.origin) (b : q p.position) (c : q p.endPos) : ∀ r ∈ words p, q r := by
-  intro r h
-  simp only [words,List.mem_cons,List.not_mem_nil,or_false] at h
-  rcases h with eq|eq|eq <;> subst r <;> assumption
-
 private theorem apart (src : Layout k n) (dst : Layout w n) (off : before src dst)
     (i : Fin k) (j : Fin w) : src.pin i≠dst.pin j := by
   intro eq
@@ -22,7 +16,7 @@ private theorem apart (src : Layout k n) (dst : Layout w n) (off : before src ds
 theorem separate (s : PresentedFrame.Shape) (bs cs extra : Nat) : Separate (pins s bs cs extra) := by
   let p := pins s bs cs extra
   let st := store s bs cs extra
-  have bank : ∀ r ∈ words p, before r st := each p (fun r => before r st)
+  have bank : ∀ r ∈ words p, before r st := words_all p (fun r => before r st)
     (controlField_store s bs cs extra 64 32 _) (controlField_store s bs cs extra 0 32 _)
     (controlField_store s bs cs extra 32 32 _)
   refine ⟨controlField_before s bs cs extra 64 0 32 32 _ _ (by omega),
@@ -40,7 +34,7 @@ theorem loops (s : PresentedFrame.Shape) (bs cs extra : Nat) : LoopCells (pins s
   · intro i
     let a := 162+8*i.val
     let l := loopIndex s bs cs extra i
-    have fields : ∀ r ∈ words p, before l r := each p (fun r => before l r)
+    have fields : ∀ r ∈ words p, before l r := words_all p (fun r => before l r)
       (controlField_before s bs cs extra a 64 8 32 _ _ (by omega))
       (controlField_before s bs cs extra a 0 8 32 _ _ (by omega))
       (controlField_before s bs cs extra a 32 8 32 _ _ (by omega))
@@ -54,7 +48,7 @@ theorem scanned (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   let p := pins s bs cs extra
   let sc := PresentedWalk.scanned s bs cs extra
   let st := store s bs cs extra
-  have fields : ∀ r ∈ words p, before sc r := each p (fun r => before sc r)
+  have fields : ∀ r ∈ words p, before sc r := words_all p (fun r => before sc r)
     (scanned_controlField s bs cs extra 64 32 _) (scanned_controlField s bs cs extra 0 32 _)
     (scanned_controlField s bs cs extra 32 32 _)
   have other : before sc st := scanned_store s bs cs extra
@@ -65,7 +59,7 @@ theorem stream (s : PresentedFrame.Shape) (bs cs extra : Nat) :
   let p := pins s bs cs extra
   let r := PresentedWalk.streamPosition s bs cs extra
   let st := store s bs cs extra
-  have fields : ∀ x ∈ words p, before r x := each p (fun x => before r x)
+  have fields : ∀ x ∈ words p, before r x := words_all p (fun x => before r x)
     (controlField_before s bs cs extra 96 64 64 32 _ _ (by omega))
     (controlField_before s bs cs extra 96 0 64 32 _ _ (by omega))
     (controlField_before s bs cs extra 96 32 64 32 _ _ (by omega))

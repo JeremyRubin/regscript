@@ -99,6 +99,12 @@ theorem controlField_store (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (x
     before (controlField s bs cs extra x a xa) (store s bs cs extra) :=
   fun i => ctrl_store s bs cs extra ((Layout.slice x xa).pin i)
 
+theorem controlField_extension (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
+    before (controlField s bs cs extra x a xa) (extension s bs cs extra) := by
+  have off : before (ctrl s bs cs extra) (heap s bs cs extra) := siblings (more s bs cs extra) _ _ (adjacent _ _)
+  have rest : before (ctrl s bs cs extra) (extension s bs cs extra) := outside _ _ _ (outside _ _ _ off)
+  exact fun i => rest ((Layout.slice x xa).pin i)
+
 theorem scanned_controlField (s : PresentedFrame.Shape) (bs cs extra x a : Nat) (xa : x+a≤controlSize) :
     before (scanned s bs cs extra) (controlField s bs cs extra x a xa) :=
   outside _ _ _ (outside _ _ _ (adjacent _ _))

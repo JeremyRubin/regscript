@@ -334,6 +334,35 @@ private theorem after_metadata (bs cs start w : Nat) (extent : start+w≤Width) 
     occupied id b yes i := (congrFun (values id i) live).trans (ok.occupied id b yes i)
     value id b yes i h := (congrArg (decodeRow 520) (values id i)).trans (ok.value id b yes i h) }
 
+theorem after_ordinal (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
+    (ok : StoreHolds (store bs cs) f st)
+    (same : ∀ j, j≠ordinalPresent bs cs → (ordinalLayout bs cs).localPin j=none → g j=f j) :
+    StoreHolds (store bs cs) g st := by
+  let field := segment (metadata bs cs) 128 (show 128+65≤Width by decide)
+  apply after_metadata bs cs 128 65 (by decide) f g st ok
+  intro j off
+  change field.localPin j=none at off
+  have flag : field.pin 0=ordinalPresent bs cs := by
+    apply Fin.ext;change _+128+0=_+0+128;omega
+  apply same
+  · intro eq;rw [eq,←flag,field.read_pin] at off;contradiction
+  · cases h : (ordinalLayout bs cs).localPin j with
+    | none => rfl
+    | some i =>
+      have pos : field.pin ⟨i.val+1,by have := i.isLt;omega⟩=(ordinalLayout bs cs).pin i := by
+        apply Fin.ext;change _+128+(i.val+1)=_+129+i.val;omega
+      rw [←(ordinalLayout bs cs).pin_read j i h,←pos,field.read_pin] at off
+      contradiction
+
+theorem counters_ordinal (bs cs : Nat) : before (counters bs cs) (ordinalLayout bs cs) := by
+  intro i
+  simp [counters,ordinalLayout,segment,Layout.slice]
+
+theorem counters_flag (bs cs : Nat) (i : Fin 128) : (counters bs cs).pin i≠ordinalPresent bs cs := by
+  intro eq
+  have pos := congrArg Fin.val eq
+  change _+193+i.val=_+0+128 at pos;omega
+
 theorem after_counters (bs cs : Nat) (f g : Frame (size bs cs)) (st : State)
     (ok : StoreHolds (store bs cs) f st) (same : ∀ j, (counterResult bs cs).localPin j=none → g j=f j) :
     StoreHolds (store bs cs) g st := after_metadata bs cs 193 129 (by decide) f g st ok same

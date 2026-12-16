@@ -6,6 +6,12 @@ open TapeWalk TapeRefinement OperandFrame CandidateProbe
 
 def words (p : Pins n m) := [p.origin,p.position,p.endPos]
 
+theorem words_all (p : TapeWalk.Pins n m) (q : Layout 32 m → Prop)
+    (a : q p.origin) (b : q p.position) (c : q p.endPos) : ∀ r ∈ words p,q r := by
+  intro r h
+  simp only [words,List.mem_cons,List.not_mem_nil,or_false] at h
+  rcases h with eq|eq|eq <;> subst r <;> assumption
+
 /-- The cursor updates five distinct fields. Source loop slots and
 persistent caller data reside outside this write set. -/
 structure Separate (p : Pins n m) : Prop where
@@ -35,6 +41,13 @@ private theorem prefixKeeps (p : Pins n m) (r : Layout w m) (free : Free p r) (o
 def updated (p : Pins n m) (origin pc len : Nat) (refs : Ordinals m) (f : Frame m) :=
   let g := cursorFrame p origin pc len refs f
   p.ordinal.put g (TapeWalk.snapshot refs g)
+
+theorem unchangedBit (p : Pins n m) (j : Fin m) (wordsOff : ∀ w ∈ words p, w.localPin j=none)
+    (ordinalOff : p.ordinal.localPin j=none) (flagOff : j≠p.ordinalPresent)
+    (origin pc len : Nat) (refs : Ordinals m) (f : Frame m) :
+    updated p origin pc len refs f j=f j := by
+  simp only [updated,cursorFrame,Layout.put,ordinalOff,if_neg flagOff,
+    wordsOff p.endPos (by simp [words]),wordsOff p.position (by simp [words]),wordsOff p.origin (by simp [words])]
 
 theorem unchanged (p : Pins n m) (r : Layout w m) (free : Free p r) (origin pc len : Nat)
     (refs : Ordinals m) (f : Frame m) : r.get (updated p origin pc len refs f)=r.get f :=
