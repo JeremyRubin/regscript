@@ -5,19 +5,41 @@ from statistics import median
 import subprocess
 
 from bench_vm import LEAN, ROOT, encode, positive
+from fips205_spend import make_p2mr_transaction
+from register_vm import DEQUE_LEAF_VERSION
+from sample_common import signed_sample
 from policy_samples import samples as policy_samples
 from wct_samples import samples as wct_samples
 
 
-def elapsed(command, data, count):
+def elapsed(command, data, count, timeout):
     binary, *options = command
-    return int(subprocess.check_output([binary, str(count), *options], input=data))
+    return int(subprocess.check_output([binary, str(count), *options], input=data, timeout=timeout))
+
+
+def calibrate(command, data, invalid, target_ms, timeout):
+    count = 1
+    ns = elapsed(command, data, count, timeout)
+    for request in invalid:
+        elapsed(command, request, 1, timeout)
+    while ns < target_ms * 100000:
+        count *= 4
+        ns = elapsed(command, data, count, timeout)
+    return max(1, round(count * target_ms * 1000000 / ns))
+
+
+def ratio(a, b):
+    return f"{a/b:.2f}×" if a is not None and b is not None else "—"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=positive, default=7)
     parser.add_argument("--target-ms", type=positive, default=150)
+    parser.add_argument("--timeout-seconds", type=positive,
+                        help="time limit per benchmark process, including receipt checks and setup")
+    spends = ("early-success", "signed-key-hash", "shrincs-stateful", "fips")
+    parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")
     backend.add_argument("--nano-hash", action="store_true", help="time only the Nano SHA substitution")
@@ -38,11 +60,14 @@ def main():
     modes = [(lean, "--transaction", nano_mode), (lean, "--transaction"), (native, "--transaction")]
     cases = dict(policy_samples())
     cases.update(wct_samples())
+    early = bytes.fromhex("0000f0")
+    tx = make_p2mr_transaction(early, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    cases["early-success"] = signed_sample({}, early, b"", tx, 1)
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for name in ("signed-key-hash", "shrincs-stateful", "fips"):
+    for name in args.spend or spends:
         case = cases[name]
         ctx = case["context"]
         expected = case["expected"]
@@ -55,27 +80,30 @@ def main():
         wrong_root[2] = changed.hex()
         short = fields.copy()
         short[-1] = str(expected["spent"] - 1)
-        for command in modes:
-            for invalid in (wrong_root, short):
-                elapsed(command, encode(case, reject=True) +
-                        ("\n".join(invalid) + "\n").encode("ascii"), 1)
+        invalid = [encode(case, reject=True) + ("\n".join(fields) + "\n").encode("ascii")
+                   for fields in (wrong_root, short)]
         counts = []
         times = [[] for _ in modes]
         for command in modes:
-            count = 1
-            while True:
-                ns = elapsed(command, data, count)
-                if ns >= args.target_ms * 100000:
-                    break
-                count *= 4
-            counts.append(max(1, round(count * args.target_ms * 1000000 / ns)))
+            try:
+                counts.append(calibrate(command, data, invalid, args.target_ms, args.timeout_seconds))
+            except subprocess.TimeoutExpired:
+                counts.append(None)
         for sample in range(args.samples):
             for offset in range(len(modes)):
                 i = (sample + offset) % len(modes)
-                times[i].append(elapsed(modes[i], data, counts[i]) / counts[i] / 1000)
-        nano, base, regular = map(median, times)
-        print(f"| {name} | {nano:,.2f} | {base:,.2f} | {regular:,.2f} | "
-              f"{nano/base:.2f}× | {base/regular:.2f}× | {nano/regular:.2f}× |", flush=True)
+                if counts[i] is None:
+                    continue
+                try:
+                    ns = elapsed(modes[i], data, counts[i], args.timeout_seconds)
+                    times[i].append(ns / counts[i] / 1000)
+                except subprocess.TimeoutExpired:
+                    counts[i] = None
+        values = [median(t) if len(t) == args.samples else None for t in times]
+        cells = [f"{v:,.2f}" if v is not None else f"{args.timeout_seconds} s process limit" for v in values]
+        nano, base, regular = values
+        print(f"| {name} | {' | '.join(cells)} | {ratio(nano,base)} | {ratio(base,regular)} | "
+              f"{ratio(nano,regular)} |", flush=True)
 
 
 if __name__ == "__main__":

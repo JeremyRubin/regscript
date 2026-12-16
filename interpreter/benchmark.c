@@ -98,8 +98,9 @@ static void verify(RsWorkspace *workspace, const RsVerifier *verifier, const Fix
         ? rs_verify_pooled(workspace, verifier, fixture->witness, count, fixture->witness[1].len, &ticks, &result)
         : rs_verify(workspace, verifier, fixture->witness, count, &result);
     if (rs_workspace_error(workspace) != RS_WORKSPACE_OK) fail("workspace failure");
-    /* A nonempty, normally terminated program dispatched at least one opcode. */
-    const bool marker = accepted && fixture->witness[1].len && result.dispatches == 0;
+    /* The transaction interface reports both early and ordinary acceptance. */
+    const bool marker = !fixture->use_transaction && accepted &&
+                        fixture->witness[1].len && result.dispatches == 0;
     if (marker || accepted != fixture->normal || result.remaining != fixture->remaining)
         fail("outcome or remaining work differs from the fixture");
 }
