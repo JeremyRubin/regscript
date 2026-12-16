@@ -481,6 +481,14 @@ theorem instruction_free (id : Fin banks) (cells : Nat) (byte : Fin 16) (bit : F
     unrelated (store banks cells) id (instructionByte banks cells byte bit) :=
   metadata_free id cells _ _ bit
 
+theorem ordinal_free (id : Fin banks) (cells : Nat) (bit : Fin 64) :
+    unrelated (store banks cells) id ((ordinalLayout banks cells).pin bit) :=
+  metadata_free id cells _ _ bit
+
+theorem ordinal_flag_free (id : Fin banks) (cells : Nat) :
+    unrelated (store banks cells) id (ordinalPresent banks cells) :=
+  metadata_free id cells 0 (show 0+Width≤Width by decide) (⟨128,by decide⟩ : Fin Width)
+
 theorem counter_free (id : Fin banks) (cells : Nat) (bit : Fin 129) :
     unrelated (store banks cells) id ((counterResult banks cells).pin bit) :=
   metadata_free id cells _ _ bit
