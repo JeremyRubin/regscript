@@ -1,4 +1,5 @@
 import RegScript.NanoBankPushSource
+import RegScript.NanoBankSelection
 import RegScript.NanoBankOverwrite
 
 namespace RegScript.NanoBase.WalkBank
@@ -46,6 +47,29 @@ theorem rows_apart (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (dst
     obtain ⟨i,_,rfl⟩ := List.mem_map.mp member
     exact embedding_before state _ _ (StoreFrame.register_slot_before dst id i)
   · exact pair.sublist ((List.take_sublist n (List.finRange cs)).map slots)
+
+private theorem selectPush (st : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
+    (b : BankRegion (StoreFrame.size bs cs) cs) (reg : Layout Width m) (pc w n : Nat) (short overwrite : Bool) :
+    operation st bytes fee b reg (if overwrite then 1 else 2) pc w n short=push st b reg n overwrite fee := by
+  cases overwrite <;> rfl
+
+theorem pushPlan (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelect.BytePins m) (fee : Nat → Body m)
+    (id : Fin bs) (dst : Fin 15) (pc w : Nat) (short overwrite : Bool) (f : Frame m) (st : State) (v : Bank)
+    (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st) (has : st.banks[id.val]?=some v) :
+    let reg := state.inside ((StoreFrame.store bs cs).register dst)
+    let x := st.registers dst
+    let used := min (v.values.length+1) v.shape.capacity
+    let b := StoreFrame.bank id cs
+    ControlBranch.eval (use state bytes fee reg (if overwrite then 1 else 2) pc w short id.val) f=
+      if v.shape.accepts x && (overwrite || v.values.length<v.shape.capacity) then
+        (run (fee (VM.units x.length)) f).bind (placed (state.inside b.count) reg (rows state b used) used)
+      else none := by
+  intro reg x used b
+  have val : valueOf reg f=x := rep.reg dst
+  have alloc := rep.room id v has
+  rw [use_installed state bytes fee reg _ pc w short id f st v rep has,selectPush,
+    pushPaid state b reg v.values.length v.shape overwrite fee f (rep.capacity id v has) (rep.width id v has)
+      (rep.variableWidth id v has) alloc.2 alloc.1 (rows_apart state id dst _),val]
 
 theorem push_effect (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (dst : Fin 15)
     (f : Frame m) (st : State) (v : Bank) (rep : StoreHolds (StoreFrame.store bs cs) (state.get f) st)

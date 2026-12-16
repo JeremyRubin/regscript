@@ -11,7 +11,7 @@ open PresentedExecution CandidateProbe OperandFrame TapeRefinement ReleaseContro
 
 private abbrev cs := RawSpend.cells
 
-private theorem missing (st : ReleaseMachine.State) (dst kind id : Nat) (ord : Option Nat) (age : Option (UInt8 × Nat))
+theorem missingBank (st : ReleaseMachine.State) (dst kind id : Nat) (ord : Option Nat) (age : Option (UInt8 × Nat))
     (reg : dst<15) (gone : st.banks[id]?=none) : ReleaseMachine.bankOp ord dst kind id age st=none := by
   have bank : ReleaseMachine.bank id st=none := by simp [ReleaseMachine.bank,gone]
   have count : ReleaseMachine.bankCount id st=none := by change (ReleaseMachine.bank id st).bind _=none;rw [bank];rfl
@@ -28,7 +28,7 @@ private theorem countersKeep (s : PresentedFrame.Shape) (bs cs w : Nat)
   rw [(PresentedWalk.store s bs cs w).read_pin]
   exact (StoreFrame.counterResult_pin bs cs j) ▸ (StoreFrame.counter_free id cs ⟨j.val,by have := j.isLt;omega⟩).1 r
 
-private theorem bankCountBound (bs cs : Nat) (st : ReleaseMachine.State) (fits : StoreFrame.fits bs cs st) : st.banks.length≤bs := by
+theorem bankCountBound (bs cs : Nat) (st : ReleaseMachine.State) (fits : StoreFrame.fits bs cs st) : st.banks.length≤bs := by
   simp only [StoreFrame.fits,Bool.and_eq_true,decide_eq_true_eq] at fits
   exact fits.1.1
 
@@ -52,7 +52,7 @@ theorem countAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool)
   let reg := state.inside ((StoreFrame.store 64 cs).register r)
   cases seen : st.banks[id]? with
   | none =>
-    rw [WalkBank.use_missing state bytes fee reg 5 pc w _ id f st start.1.values seen,missing _ _ _ _ _ _ valid seen]
+    rw [WalkBank.use_missing state bytes fee reg 5 pc w _ id f st start.1.values seen,missingBank _ _ _ _ _ _ valid seen]
     exact .none
   | some v =>
     have bounded : id<64 := Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp seen).1 (bankCountBound _ _ st start.1.fits)
