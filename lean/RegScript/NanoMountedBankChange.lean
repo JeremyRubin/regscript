@@ -5,6 +5,17 @@ open CandidateProbe OperandFrame PresentedExecution
 
 private abbrev cs := RawSpend.cells
 
+theorem thenMap {x : Option α} {y : Option β} (rel : Option.Rel r x y) (left : α → Option γ) (right : β → δ)
+    (kept : ∀ a b,y=some b → r a b → Option.Rel q (left a) (some (right b))) :
+    Option.Rel q (x.bind left) (y.map right) := by
+  cases rel with
+  | none => exact .none
+  | some h => exact kept _ _ rfl h
+
+theorem costBody (s : PresentedFrame.Shape) (bs cs w fuel : Nat) (f : Frame (PresentedWalk.size s bs cs w)) :
+    run (PresentedWalk.cost s bs cs w fuel 0) f=ControlBranch.eval (PresentedWalk.costPlan s bs cs w fuel 0) f :=
+  ControlBranch.correct (PresentedWalk.costPlan s bs cs w fuel 0) f
+
 private theorem otherwise (state : Layout (StoreFrame.size bs cs) m) (id : Fin bs) (j : Fin m)
     (off : state.localPin j=none) : StoreFrame.unrelated ((StoreFrame.store bs cs).embed state) id j := by
   refine ⟨fun _ => ?_,?_,fun _ => ?_⟩ <;> simp [MachineStore.embed,BankRegion.embed,embedding,off]
