@@ -1,7 +1,7 @@
 import RegScript.NanoVerifier
 import Lean.Data.Json
 import RegScript.BaseMode
-import RegScript.NanoRawVerifier
+import RegScript.NanoRawEvaluation
 
 /-! JSON-lines interface for an already funded transaction input. -/
 open Lean RegScript

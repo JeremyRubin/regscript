@@ -1,7 +1,7 @@
 import RegScript.NanoVerifier
 import RegScript.Concrete
 import RegScript.BaseMode
-import RegScript.NanoRawVerifier
+import RegScript.NanoRawEvaluation
 
 /-! Native timing driver for the executable leaf semantics. -/
 open RegScript

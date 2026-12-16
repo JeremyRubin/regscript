@@ -1,5 +1,8 @@
 import RegScript.NanoControlProgram
-import RegScript.NanoRawVerifier
+import RegScript.NanoRawEvaluation
+import RegScript.NanoScanEvaluation
+import RegScript.NanoWalkSignature
+import RegScript.NanoMountedArithmetic
 import RegScript.NanoAddress
 import RegScript.NanoBaseXor
 import RegScript.BaseModeProof
