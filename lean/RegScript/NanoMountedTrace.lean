@@ -26,6 +26,7 @@ structure State (i : Input s extra) (f : Frame (M s extra)) (st : ReleaseMachine
   record : ∃ early, ProgramFrame.accepted (ReleaseControl.scan i.directory false i.directory.main)=some early ∧
     MountedDirectory.Result s i.admission i.directory ((MountedSeed.scan s extra).get f) early
   values : StoreHolds (StoreFrame.store 64 cs) ((MountedSeed.store s extra).get f) st
+  fits : StoreFrame.fits 64 cs st
   counters : (PresentedWalk.counters s 64 cs (workspace extra)).get f=fun j => (ExecMeter.encode (ExecMeter.ofState st)).getLsbD j.val
   room : st.remaining<2^32
   atStream : streamAt s extra f≤i.stream.length
@@ -50,7 +51,7 @@ theorem start (i : Input s extra) (p : DirectorySpans.Plan) (paid : PooledEntry.
   have position : streamAt s extra f=0 := by
     change (bits ((PresentedWalk.streamPosition s 64 cs (workspace extra)).get f)).toNat=0
     rw [initial.position,zeroBits];rfl
-  refine ⟨⟨⟨early,scan,ready⟩,initial.values,?_,paid.remaining.toNat_lt,?_,?_,context,initial.overflow⟩,.nil f,Scoped.nil _ _⟩
+  refine ⟨⟨⟨early,scan,ready⟩,initial.values,initial.fits,?_,paid.remaining.toNat_lt,?_,?_,context,initial.overflow⟩,.nil f,Scoped.nil _ _⟩
   · simpa [MountedSeed.initial,ExecMeter.ofState] using initial.meter
   · rw [position];omega
   · rw [position,List.drop_zero];rfl
@@ -74,7 +75,7 @@ private theorem move (i : Input s extra) (f g : Frame (M s extra)) (st : Release
   have at_ : streamAt s extra g=streamAt s extra f := congrArg (fun b => (bits b).toNat) cursor
   have ext : (PresentedExecution.extension s cs extra).get g=(PresentedExecution.extension s cs extra).get f :=
     congrArg (fun v => (Product.right _ extra).get v) crypto
-  exact ⟨scan ▸ h.record,store,counts.trans h.counters,h.room,at_ ▸ h.atStream,at_ ▸ h.stream,ext ▸ h.context,guard.trans h.overflow⟩
+  exact ⟨scan ▸ h.record,store,h.fits,counts.trans h.counters,h.room,at_ ▸ h.atStream,at_ ▸ h.stream,ext ▸ h.context,guard.trans h.overflow⟩
 
 theorem seek (i : Input s extra) (refs : Ordinals (M s extra)) (os : List Nat) (f : Frame (M s extra)) (st : ReleaseMachine.State)
     (h : holds i refs os f st) (origin pc len : Nat) :
