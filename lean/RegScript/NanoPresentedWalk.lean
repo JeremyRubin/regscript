@@ -6,7 +6,7 @@ import RegScript.NanoWalkArithmetic
 import RegScript.NanoWalkBank
 import RegScript.NanoWalkEqual
 import RegScript.NanoWalkEncoding
-import RegScript.NanoWalkBatch
+import RegScript.NanoBatchScope
 import RegScript.NanoWalkMeterEvaluation
 import RegScript.NanoWalkOrdinary
 import RegScript.NanoWalkStack
@@ -288,7 +288,8 @@ def arms (s : PresentedFrame.Shape) (bs cs extra : Nat) (short : 8≤bs) (a : Ta
       | none => if 22≤k.toNat ∧ k.toNat≤26 then stack (h.toNat%16) k.toNat pc len else a.ordinary h pc len
   let bank := WalkBank.plan (store s bs cs extra) (fun j i => (scanned s bs cs extra).pin (wire s j i))
     (fun fuel => cost s bs cs extra fuel 0)
-  (⟨⟨simple⟩,policy,bank,WalkBatch.plan (batchPorts s bs cs extra) (cost s bs cs extra),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
+  let batch := batchPorts s bs cs extra
+  (⟨⟨simple⟩,policy,bank,(fun pc width call => WalkBatch.plan batch (cost s bs cs extra) pc width (WalkBatch.scopedCall batch call)),costPlan s bs cs extra 1 1,fun amount => costPlan s bs cs extra amount 0,
     fun pc => ⟨fun _ => (loadByte s bs cs extra 1 pc).seq (ConditionFrame.body bs cs short (store s bs cs extra)
       (test s bs cs extra) (condition s bs cs extra)), fun f => (run (loadByte s bs cs extra 1 pc) f).bind
         (ConditionFrame.evaluate bs cs short (store s bs cs extra) (test s bs cs extra) (condition s bs cs extra)),

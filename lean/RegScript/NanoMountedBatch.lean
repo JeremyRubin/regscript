@@ -23,7 +23,7 @@ theorem batchEntry (i : Input s extra) (arms : Handlers (M s extra)) (refs os)
       BatchFrame.plan routines wire=some v ∧
       (BatchFrame.unpack routines wire v).1.decode i.directory.banks.length (520000-i.directory.bankBytes)=some b ∧
       eval (atom p ops false (TapeWalk.invoke p ops) pc w refs ifs) f=
-        eval (WalkBatch.replay q (PresentedWalk.cost s 64 cs (workspace extra)) (fun id ord => TapeWalk.invoke p ops (.index ord::refs) ifs id)
+        eval (WalkBatch.replay q (PresentedWalk.cost s 64 cs (workspace extra)) (WalkBatch.scopedCall q (fun id ord => TapeWalk.invoke p ops (.index ord::refs) ifs id))
           (pc+2) routines v) f := by
   dsimp only
   obtain ⟨wire,rest,part,read,wid,_⟩ := TapeBytes.batchPrefix _ _ _ _ _ _ _ tok
@@ -37,7 +37,7 @@ theorem batchEntry (i : Input s extra) (arms : Handlers (M s extra)) (refs os)
   have small : i.directory.routines.length≤255 := count ▸ Nat.le_trans (ScanBounds.directory _ _ _ parsed).routines (Nat.min_le_right _ _)
   have physical := MountedMain.onFrame s 64 cs (workspace extra) f DirectoryMachine.routines
   rw [record.2] at physical
-  obtain ⟨v,planned,decoded,selected⟩ := WalkBatch.framed q (PresentedWalk.cost s 64 cs (workspace extra)) call pc w
+  obtain ⟨v,planned,decoded,selected⟩ := WalkBatch.framed q (PresentedWalk.cost s 64 cs (workspace extra)) (WalkBatch.scopedCall q call) pc w
     i.directory.routines.length i.directory.banks.length (520000-i.directory.bankBytes) wire rest b f read wid small
     (physical.trans (report.routines.symm.trans count.symm)) (by
       intro j hj

@@ -1,4 +1,4 @@
-import RegScript.NanoWalkBatch
+import RegScript.NanoBatchScope
 
 namespace RegScript.NanoBase.WalkBatch.Checks
 open ControlBranch OperandFrame
@@ -41,8 +41,8 @@ private def seedBank (f : Frame total) : Frame total :=
   let newest := (machine.inside (b.slots 0)).put base (BankProgram.encodeValue 520 [119])
   (machine.inside (b.slots 1)).put newest (BankProgram.encodeValue 520 [66])
 
-private def test (code : List UInt8) :=
-  (evalVector (WalkBatch.plan ports fee 0 code.length invoke) (Vector.ofFn (seedBank (seed code)))).map fun v =>
+private def test (code : List UInt8) (call := invoke) :=
+  (evalVector (WalkBatch.plan ports fee 0 code.length (scopedCall ports call)) (Vector.ofFn (seedBank (seed code)))).map fun v =>
     let f := readVector v
     (observe f,valueOf (machine.inside ((StoreFrame.store 1 2).register 0)) f)
 
@@ -59,5 +59,13 @@ private def test (code : List UInt8) :=
 #guard test [176,62,1,3,1,1,0,0,1,2] == some ([9,2,1,2],[66])
 #guard test [176,62,0,3,1,1,0,0,1,1] == none
 #guard test [176,62,0,3,1,1,0,0,1,4] == none
+
+-- Overwriting the borrowed visit and record cursor inside a callee
+-- preserves the next record and repeat count across its return.
+private def overwrite (id : Nat) (ord : Layout 8 total) : Plan total :=
+  (invoke id ord).seq (.action ((.literal (ord.pin 0) true : Body total).seq
+    (.literal ((byteCursor work).pin 3) true)))
+
+#guard test [176,62,1,2,0,0,0,0] overwrite == some ([5,4,1,4],[])
 
 end RegScript.NanoBase.WalkBatch.Checks
