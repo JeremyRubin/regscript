@@ -47,7 +47,7 @@ theorem regular (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
   rw [TapeWalk.body_eq,TapeWalk.plan,eval,notMarked,if_neg Bool.false_ne_true,
     selectWord _ _ _ _ _ start (by omega),selectWord _ _ _ _ _ size (by omega),eval,←scanned]
   have ran := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len [] [] 0 f s physical
-    (Nat.zero_le _) rep code admitted
+    (Nat.zero_le _) (Nat.zero_le _) rep code admitted
   rw [correct,codeOffset] at ran
   apply LoopOrdinal.bind ran
   intro g t h

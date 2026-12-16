@@ -97,7 +97,7 @@ theorem invoke (d : Directory) (program : Bytes) (p : Pins n m) (a : Arms m)
     rw [lens] at shared fit
     dsimp only [peak] at fit
     simp only [Option.bind_some,guard,fit,pure]
-    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s physical cap.1 rep code shared
+    have result := TapeRefinement.release _ _ _ _ _ _ _ _ _ _ effects len pc len refs os ifs f s physical cap.1 cap.2 rep code shared
     rwa [correct,codeOffset] at result
   · rw [if_neg fit]
     rw [lens] at fit

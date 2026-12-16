@@ -9,6 +9,7 @@ abbrev reader (i : Input s extra) := ProgramTokens.source i.directory false (reg
 structure Operations (i : Input s extra) (a : Arms (M s extra)) (defs : Bool) (origin : Nat)
     (call : Call (M s extra)) (e : Effects ReleaseMachine.State) (invoke : Invoke ReleaseMachine.State) : Prop where
   atom : ∀ refs os f st, holds i refs os f st → ∀ pc len w op ifs,
+    refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit →
     Positioned (ports s extra) origin pc len os f → reader i pc len refs.length=.atom w op →
     Option.Rel (holds i refs os) (eval (TapeWalk.atom (ports s extra) a defs call pc w refs ifs) f)
       (runAtom e invoke os ifs pc st op)

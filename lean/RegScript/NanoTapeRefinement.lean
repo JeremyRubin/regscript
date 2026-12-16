@@ -35,6 +35,7 @@ structure EffectsAt (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader)
   debit : ∀ refs ords f s, rel refs ords f s → ∀ pc len last w, rd pc len refs.length=.loop last w →
     Option.Rel (rel refs ords) (eval (a.repeatDebit ((w+7)/8)) f) (e.debit ((w+7)/8) s)
   atom : ∀ refs ords f s, rel refs ords f s → ∀ pc len w op ifs,
+    refs.length≤RoutineDepth.repeatLimit ∧ ifs≤RoutineDepth.conditionalLimit →
     Positioned p origin pc len ords f → rd pc len refs.length=.atom w op →
     Option.Rel (rel refs ords) (eval (TapeWalk.atom p a defs call pc w refs ifs) f) (runAtom e invoke ords ifs pc s op)
   condition : ∀ refs ords f s, rel refs ords f s → ∀ pc len c h y z,
@@ -118,7 +119,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
     (call : Call m) (e : Effects σ) (invoke : Invoke σ) (rel : Relation m σ)
     (v : EffectsAt p a defs mode rd origin call e invoke rel)
     (fuel pc len : Nat) (refs : Ordinals m) (os : List Nat) (ifs : Nat) (f : Frame m) (s : σ)
-    (room : pc+len≤n) (deep : refs.length≤RoutineDepth.repeatLimit) (start : rel refs os f s) :
+    (room : pc+len≤n) (deep : refs.length≤RoutineDepth.repeatLimit) (branches : ifs≤RoutineDepth.conditionalLimit) (start : rel refs os f s) :
     Option.Rel (rel refs os) (eval (TapeWalk.range p a defs call fuel origin pc len refs ifs) f)
       (step rd e invoke fuel pc len os ifs s) := by
   induction fuel generalizing pc len refs os ifs f s with
@@ -152,7 +153,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
         apply LoopOrdinal.bind (v.dispatch _ _ _ _ hg _ _ cursor)
         intro u t rep
         rw [first,next]
-        apply LoopOrdinal.bind (v.atom _ _ _ _ rep.1 _ _ _ _ _ rep.2 tok)
+        apply LoopOrdinal.bind (v.atom _ _ _ _ rep.1 _ _ _ _ _ ⟨deep,branches⟩ rep.2 tok)
         intro out t' good
         rw [last]
         apply ih <;> first | exact good | exact deep | omega
@@ -194,7 +195,7 @@ theorem interval (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (o
               (Layout.get_put ..) (fun g t b h => v.keep _ _ _ _ cap b h) (by
                 intro i pos fNow tNow active ordinal
                 have inner := v.enter _ _ _ _ cap i (by have := lastByte.toNat_lt; omega) ⟨active,ordinal⟩
-                exact changeRel _ _ (ih _ _ _ _ _ _ _ (by omega) (by simp; omega) inner)
+                exact changeRel _ _ (ih _ _ _ _ _ _ _ (by omega) (by simp; omega) branches inner)
                   (fun _ _ hit => v.leave _ _ _ _ cap i hit))
             rw [correct] at counted
             apply LoopOrdinal.bind counted
@@ -209,11 +210,11 @@ theorem release (p : Pins n m) (a : Arms m) (defs mode : Bool) (rd : Reader) (or
     (call : Call m) (e : Effects σ) (invoke : Invoke σ) (rel : Relation m σ)
     (v : EffectsAt p a defs mode rd origin call e invoke rel) (fuel pc len : Nat)
     (refs : Ordinals m) (os : List Nat) (ifs : Nat) (f : Frame m) (s : σ)
-    (room : pc+len≤n) (deep : refs.length≤RoutineDepth.repeatLimit) (start : rel refs os f s)
+    (room : pc+len≤n) (deep : refs.length≤RoutineDepth.repeatLimit) (branches : ifs≤RoutineDepth.conditionalLimit) (start : rel refs os f s)
     (code : List Instr) (admitted : ProgramTokens.range rd mode fuel pc len ⟨os.length,ifs⟩ []=.code code) :
     Option.Rel (rel refs os) (run (lower (TapeWalk.range p a defs call fuel origin pc len refs ifs)) f)
       (execList e invoke os ifs s code) := by
   rw [correct,←TokenWalk.execute_eq _ _ _ _ _ _ _ _ _ admitted]
-  exact interval p a defs mode rd origin call e invoke rel v fuel pc len refs os ifs f s room deep start
+  exact interval p a defs mode rd origin call e invoke rel v fuel pc len refs os ifs f s room deep branches start
 
 end RegScript.NanoBase.TapeRefinement
