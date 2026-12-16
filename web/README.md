@@ -78,8 +78,10 @@ SimplicityHL uses `for_while` for the remaining hash rounds and
 use `OP_CHECKSIG` with a 64-byte default-sighash signature.
 Simplicity uses typed witness fields and its native transaction digest for
 signatures. The signature-site examples bind the site to that digest.
-The covenants reconstruct the Bitcoin signature preimage and retain the
-original output templates. The wide-curve examples check an additional
+The covenants inspect transaction fields through GSR's `OP_TX` and the
+Bitcoin Simplicity jets. They retain the original fee, sequence, output
+script templates and counter limit. The caboose counter also rebuilds
+the parent TXID to authenticate its previous state. The wide-curve examples check an additional
 witness field for the even affine nonce coordinate. The delegation listing
 covers the published signed two-input case. Scan listings include the
 original bytes and identify the instruction or scan rule that decides them.

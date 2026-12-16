@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from covenants import covenant
+
 from operations import (
     BOOL,
     OPTIONAL,
@@ -74,11 +76,9 @@ class ByteSlice:
 
 
 class Verifier:
-    def __init__(self, body, fixture, routines, bitcoin_preimage):
+    def __init__(self, body, routines):
         self.b = body
-        self.fixture = fixture
         self.routines = routines
-        self.bitcoin_preimage = bitcoin_preimage
         self.reg = dict.fromkeys((f"r{i}" for i in range(15)), literal(b""))
         self.stack = []
         self.alt = []
@@ -92,7 +92,7 @@ class Verifier:
             return slice_bits(self.b, v.value, 8 * v.offset, 8 * v.size, v.size)
         if isinstance(v, TransactionDigest):
             if v.site not in self.messages:
-                self.messages[v.site] = sighash(self.b, v.site, self.fixture, self.bitcoin_preimage)
+                self.messages[v.site] = sighash(self.b, v.site)
             return self.messages[v.site]
         if isinstance(v, Phi):
             x, y = self.resolve(v.yes), self.resolve(v.no)
@@ -244,7 +244,7 @@ class Verifier:
                 continue
             elif op == "BIP340SCHNORR":
                 public, sig = map(g, a[:2])
-                native = not self.bitcoin_preimage and self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
+                native = self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
                 if self.curve == ["secp256k1"] or (self.curve[0] == "EXPLICIT" and public.width == 32):
                     # The only explicit 32-byte domain in the fixtures is the
                     # standard secp256k1 descriptor, checked by the curve module.
@@ -412,15 +412,16 @@ def ring_address(b, v):
 
 
 def translate(assembly, fixture, entry):
+    if entry["kind"] == "introspection":
+        return covenant(entry, fixture["policy"])
     library = Library()
     *routines, main = sections(assembly)
-    preimage = entry["kind"] == "introspection"
     if main[0][0] == "ARG" and main[1][0] == "IF":
         assert len(main) == 2
         calls = []
         for name, code in zip(("one_time", "recovery"), main[1][2:]):
             body = Body(library, name)
-            Verifier(body, fixture, routines, preimage).execute(code)
+            Verifier(body, routines).execute(code)
             library.functions[name] = body.finish()
             args = ", ".join("witness::" + v.name.upper() for v in body.inputs)
             calls.append(f"{name}({args})")
@@ -430,6 +431,6 @@ def translate(assembly, fixture, entry):
         )
     else:
         body = Body(library, "main")
-        Verifier(body, fixture, routines, preimage).execute(main)
+        Verifier(body, routines).execute(main)
         source = body.finish()
     return library.render(source, entry["label"])

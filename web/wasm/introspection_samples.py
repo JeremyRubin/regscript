@@ -124,9 +124,9 @@ HASH r5 32 r6 r9 r7
 """
 
 
-def sample(source, program, tx, stream):
+def sample(source, program, tx, stream, *, sequence=SEQUENCE, **policy):
     data = signed_sample({}, program, stream, tx, None)
-    return dict(data, assembly=HEADER + source)
+    return dict(data, assembly=HEADER + source, policy=dict(fee=FEE, sequence=sequence, **policy))
 
 
 def input_opening(program, tx):
@@ -182,8 +182,12 @@ VERIFY r10
     trigger_tx = spending_tx(trigger, (recovery_leaf,), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, pending))
     digest = trigger_tx.context.digest(trigger, 0xffffffff)
     signature = bip340.schnorr_sign(digest, HOT_KEY, bytes(32))
-    yield "introspection-vault-trigger", sample(trigger_source, trigger, trigger_tx,
-                                           input_opening(trigger, trigger_tx) + payout + signature)
+    yield "introspection-vault-trigger", sample(
+        trigger_source, trigger, trigger_tx,
+        input_opening(trigger, trigger_tx) + payout + signature,
+        leafPrefix=leaf_header.hex(), leafSuffix=withdraw[37:].hex(), recoveryLeaf=recovery_leaf.hex(),
+        hotKey=bip340.pubkey_gen(HOT_KEY).hex(),
+    )
 
     for name, source, program, sibling, key, sequence in (
         ("withdraw", withdraw_source, withdraw, recovery_leaf, payout, DELAY),
@@ -191,7 +195,8 @@ VERIFY r10
     ):
         tx = spending_tx(program, (sibling,), output_zero(trigger_tx), AMOUNT - FEE,
                          txout(AMOUNT - 2 * FEE, b"\x51\x20" + key), sequence=sequence)
-        yield "introspection-vault-" + name, sample(source, program, tx, input_opening(program, tx))
+        yield "introspection-vault-" + name, sample(source, program, tx, input_opening(program, tx),
+                                                     sequence=sequence, payoutKey=key.hex())
 
 
 def matt_counter():
@@ -220,7 +225,7 @@ JOIN r2 r9 r7
     tx = spending_tx(program, (tapleaf(state_program_prefix + current),), FUNDING_OUTPOINT, AMOUNT,
                      txout(AMOUNT - FEE, continuation))
     stream = FUNDING_OUTPOINT + le_amount(AMOUNT) + tapleaf(program) + current
-    return sample(source, program, tx, stream)
+    return sample(source, program, tx, stream, stateLeaf=state_leaf_prefix.hex())
 
 
 def caboose_counter():
