@@ -20,12 +20,12 @@ abbrev width := dataWidth+aux
 private def field (p : Layout width m) (o w : Nat) (h : o+w≤dataWidth) :=
   (p.inside (Product.left dataWidth aux)).inside (Layout.slice o h : Layout w dataWidth)
 
-private def pc (p : Layout width m) := field p 0 32 (by decide)
-private def arity (p : Layout width m) := field p 32 4 (by decide)
-private def dest (p : Layout width m) := field p 36 4 (by decide)
-private def routine (p : Layout width m) := field p 40 8 (by decide)
-private def visit (p : Layout width m) := field p 48 8 (by decide)
-private def age (p : Layout width m) (i : Fin 255) := field p (56+i.val*32) 32 (by have := i.isLt; unfold dataWidth; omega)
+def byteCursor (p : Layout width m) := field p 0 32 (by decide)
+def argumentCount (p : Layout width m) := field p 32 4 (by decide)
+def destination (p : Layout width m) := field p 36 4 (by decide)
+def routineId (p : Layout width m) := field p 40 8 (by decide)
+def visitOrdinal (p : Layout width m) := field p 48 8 (by decide)
+def cursorAge (p : Layout width m) (i : Fin 255) := field p (56+i.val*32) 32 (by have := i.isLt; unfold dataWidth; omega)
 
 private def math (p : Layout width m) := p.inside (Product.right dataWidth aux)
 private def args (p : Layout width m) := (math p).inside (Product.left 64 (33+BatchAge.width))
@@ -47,7 +47,7 @@ private def pass : Plan m := .action .skip
 private def set (dst : Layout w m) (v : Nat) : Body m := dst.link (Product.constant fun i => v.testBit i.val)
 private def copy (src dst : Layout w m) := src.load dst (fun i => .pin i) (List.finRange _)
 
-private def equal (p : Layout w m) (v : Nat) (yes no : Plan m) : Plan m :=
+def equalWord (p : Layout w m) (v : Nat) (yes no : Plan m) : Plan m :=
   (List.finRange w).foldr (fun i body => if v.testBit i.val then .branch (p.pin i) body no
     else .branch (p.pin i) no body) yes
 
@@ -71,15 +71,15 @@ private def bankDelta (p : Ports n m bs cs) (slot : Fin 255) (off w : Nat) : Bod
   let input := args p.scratch
   let low := input.inside (Product.left 32 32)
   let high := input.inside (Product.right 32 32)
-  (copy (age p.scratch slot) low).seq
+  (copy (cursorAge p.scratch slot) low).seq
     ((p.source.load high (fun i => if i.val/7<w then .pin (p.bytes (off+i.val/7) ⟨i.val%7,by omega⟩)
       else .literal false) (List.finRange 32)).seq (BatchAge.body input (work p.scratch) (computed p.scratch)))
 
 private def finishArg (p : Ports n m bs cs) (call : Nat → Layout 8 m → Plan m) (destId count nextPC : Nat) : Plan m :=
-  (Plan.action ((set (pc p.scratch) nextPC).seq (set (dest p.scratch) (destId+1)))).seq
-    (if destId+1=count then .word (routine p.scratch).pin 254 (fun id => call id (visit p.scratch)) else pass)
+  (Plan.action ((set (byteCursor p.scratch) nextPC).seq (set (destination p.scratch) (destId+1)))).seq
+    (if destId+1=count then .word (routineId p.scratch).pin 254 (fun id => call id (visitOrdinal p.scratch)) else pass)
 
-private def argument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+def argument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (bankStart count off stopAt destId argc : Nat) : Plan m :=
   if destOk : destId<15 then
     let dst := p.state.inside ((StoreFrame.store bs cs).register ⟨destId,destOk⟩)
@@ -101,40 +101,45 @@ private def argument (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call 
                   let cell := p.state.inside (bank.slots ⟨idx,atCell⟩)
                   .branch (p.state.pin bank.present) (.branch (cell.pin live)
                     (.word (rowSize cell.pin) 520 fun len =>
-                      sequence [.action (fee (1+(len+7)/8) 0),.action (set (age p.scratch slot) idx),
+                      sequence [.action (fee (1+(len+7)/8) 0),.action (set (cursorAge p.scratch slot) idx),
                         .action (copy cell dst),finishArg p call destId argc (off+1+w)]) stop) stop
                 else stop
               else stop)
       else stop
   else stop
 
-private def header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+def header (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (arityStart routines off stopAt : Nat) : Plan m :=
   u32 p off (stopAt-off) 254 fun id w =>
     if id≥routines then stop else .word (getByte p (arityStart+id)) 15 fun count =>
-      sequence [.action (fee 1 1),.action (set (routine p.scratch) id),.action (set (arity p.scratch) count),
-        .action (set (dest p.scratch) 0),.action (set (pc p.scratch) (off+w)),
-        if count=0 then call id (visit p.scratch) else pass]
+      sequence [.action (fee 1 1),.action (set (routineId p.scratch) id),.action (set (argumentCount p.scratch) count),
+        .action (set (destination p.scratch) 0),.action (set (byteCursor p.scratch) (off+w)),
+        if count=0 then call id (visitOrdinal p.scratch) else pass]
 
-def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+def stage (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+    (arities routines ids count off finish : Nat) : Plan m :=
+  equalWord (byteCursor p.scratch) off
+    (.word (argumentCount p.scratch).pin 15 fun argc => .word (destination p.scratch).pin argc fun dst =>
+      if dst=argc then header p fee call arities routines off finish
+      else argument p fee call ids count off finish dst argc) pass
+
+def visitBody (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
     (first routines : Nat) (fields : BatchFrame.Fields) : Plan m :=
   let arities := first+1+fields.sizeWidth
   let ids := arities+routines+fields.countWidth
   let payload := ids+fields.count
   let finish := payload+fields.size
-  let one := fun i =>
-    let off := payload+i
-    equal (pc p.scratch) off
-      (.word (arity p.scratch).pin 15 fun count => .word (dest p.scratch).pin count fun dst =>
-        if dst=count then header p fee call arities routines off finish
-        else argument p fee call ids fields.count off finish dst count) pass
-  let reset := (List.finRange 255).foldr (fun i r => if i.val<fields.count then (set (age p.scratch i) 0).seq r else r) .skip
-  let iteration := sequence [.action (fee ((4*fields.count+7)/8) 0),.action reset,.action (set (pc p.scratch) payload),
-    .action (set (arity p.scratch) 0),.action (set (dest p.scratch) 0),sequence ((List.range fields.size).map one),
-    equal (pc p.scratch) finish (.word (arity p.scratch).pin 15 fun a => equal (dest p.scratch) a pass stop) stop,
-    .action (LoopOrdinal.bump (visit p.scratch))]
-  sequence [.action (fee ((routines+fields.count+7)/8) 0),.action (set (visit p.scratch) 0),
-    .counted (getByte p first) iteration]
+  let reset := (List.finRange 255).foldr (fun i r => if i.val<fields.count then (set (cursorAge p.scratch i) 0).seq r else r) .skip
+  sequence [.action (fee ((4*fields.count+7)/8) 0),.action reset,.action (set (byteCursor p.scratch) payload),
+    .action (set (argumentCount p.scratch) 0),.action (set (destination p.scratch) 0),
+    sequence ((List.range fields.size).map (fun i => stage p fee call arities routines ids fields.count (payload+i) finish)),
+    equalWord (byteCursor p.scratch) finish (.word (argumentCount p.scratch).pin 15 fun a => equalWord (destination p.scratch) a pass stop) stop]
+
+def replay (p : Ports n m bs cs) (fee : Nat → Nat → Body m) (call : Nat → Layout 8 m → Plan m)
+    (first routines : Nat) (fields : BatchFrame.Fields) : Plan m :=
+  let ordinal := visitOrdinal p.scratch
+  let step := (visitBody p fee call first routines fields).seq (.action (LoopOrdinal.bump ordinal))
+  sequence [.action (fee ((routines+fields.count+7)/8) 0),.action (set ordinal 0),.counted (getByte p first) step]
 
 /-- The schedule is walked left-to-right on each visit. Its program
 length fixes the number of stages; only hot byte offsets decode an
