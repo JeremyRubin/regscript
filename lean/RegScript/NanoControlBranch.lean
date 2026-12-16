@@ -1,3 +1,4 @@
+import RegScript.NanoSparseFrame
 import RegScript.NanoProgramFrame
 import RegScript.NanoCandidateProbe
 import RegScript.NanoCompactSelect
