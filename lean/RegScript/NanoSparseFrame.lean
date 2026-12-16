@@ -6,10 +6,28 @@ namespace RegScript.NanoBase.SparseFrame
 
 /-- The input can span very large public regions. Store just the gates
 that have written a bit, retaining the original frame for other reads. -/
-private abbrev Writes := Std.HashMap Nat Bool
+private structure Writes where
+  bits : Std.HashMap Nat Bool
+  low : Nat
+  high : Nat
+  bounds : ∀ k ∈ bits, low ≤ k ∧ k ≤ high
+
+private def empty (width : Nat) : Writes := ⟨∅, width, 0, by simp⟩
+
+private def Writes.insert (w : Writes) (k : Nat) (v : Bool) : Writes where
+  bits := w.bits.insert k v
+  low := min w.low k
+  high := max w.high k
+  bounds j mem := by
+    rw [Std.HashMap.mem_insert] at mem
+    rcases mem with eq | prev
+    · have : k = j := by simpa using eq
+      omega
+    · have := w.bounds j prev
+      omega
 
 private def read (input : Frame n) (written : Writes) (pin : Fin n) :=
-  match written[pin.val]? with
+  match written.bits[pin.val]? with
   | some bit => bit
   | none => input pin
 
@@ -18,9 +36,9 @@ private theorem write_read (input : Frame n) (written : Writes) (pin : Fin n) (b
   funext i
   by_cases h : i=pin
   · subst i
-    simp [read]
+    simp [read, Writes.insert]
   · have diff : pin.val ≠ i.val := fun eq => h (Fin.ext eq.symm)
-    simp [read, Std.HashMap.getElem?_insert, diff, h]
+    simp [read, Writes.insert, Std.HashMap.getElem?_insert, diff, h]
 
 private def execute (input : Frame n) (code : Body n) (written : Writes) : Option Writes :=
   match code with
@@ -46,12 +64,25 @@ private theorem execute_eq (input : Frame n) (code : Body n) (w : Writes) :
   | branch i yes no hy hn => cases h : read input w i <;> simp [execute,run,h,hy,hn]
   | repeatN count body ih => exact foldM_map (read input) _ _ ih count w
 
+/-- Most reads of a completed gate frame belong to other workspaces. -/
+private def overlay (input : Frame n) (w : Writes) : Frame n := fun pin =>
+  if w.low ≤ pin.val ∧ pin.val ≤ w.high then read input w pin else input pin
+
+private theorem overlay_eq (input : Frame n) (w : Writes) : overlay input w = read input w := by
+  funext i
+  unfold overlay
+  split
+  · rfl
+  · rename_i miss
+    have absent : i.val ∉ w.bits := fun mem => miss (w.bounds _ mem)
+    simp [read, Std.HashMap.getElem?_eq_none absent]
+
 def evaluate (code : Body n) (input : Frame n) : Option (Frame n) :=
-  (execute input code {}).map (read input)
+  (execute input code (empty n)).map (overlay input)
 
 @[csimp] theorem run_sparse : @run = @evaluate := by
   funext n code input
-  have empty : read input {} = input := by funext i; simp [read]
-  rw [evaluate,execute_eq,empty]
+  have initial : read input (empty n) = input := by funext i; simp [read, empty]
+  rw [evaluate, show overlay input = read input from funext (overlay_eq input), execute_eq, initial]
 
 end RegScript.NanoBase.SparseFrame
