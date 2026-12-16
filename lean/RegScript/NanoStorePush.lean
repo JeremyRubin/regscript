@@ -16,8 +16,8 @@ def placed (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout Width
 private theorem word (p : Fin k → Fin m) (cap : Nat) (next : Nat → Plan m) (f : Frame m) :
     eval (.word p cap next) f=if number f p≤cap then eval (next (number f p)) f else none := rfl
 
-private theorem source_append (a b : Body m) (f : Frame m) :
-    eval (.action (Body.skip.seq (a.seq b))) f=(run a f).bind (run b) := rfl
+private theorem source_append (a : Plan m) (b : Body m) (f : Frame m) :
+    eval ((Plan.action .skip).seq (a.seq (.action b))) f=(eval a f).bind (run b) := rfl
 
 private theorem set_count (l : Layout 64 m) (v : Nat) (f : Frame m) :
     run (setWord l v) f=some (l.put f (fun i => v.testBit i.val)) := by
@@ -27,11 +27,11 @@ theorem commit (count : Layout 64 m) (src : Layout Width m) (rs : List (Layout W
     (off : (src::rs).Pairwise before) :
     eval (match rs with
       | [] => (.action .reject : Plan m)
-      | head::tail => .action (Body.skip.seq ((insert src head tail).seq (setWord count used)))) f=placed count src rs used f := by
+      | head::tail => (Plan.action .skip).seq ((insertPlan src head tail).seq (.action (setWord count used)))) f=placed count src rs used f := by
   cases rs with
   | nil => rfl
   | cons h t =>
-    rw [source_append,insert_eq _ _ _ _ off,Option.bind_some,set_count]
+    rw [source_append,insertPlan_eq,insert_eq _ _ _ _ off,Option.bind_some,set_count]
     rfl
 
 private theorem room_eq (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)

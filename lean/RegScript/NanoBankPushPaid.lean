@@ -10,12 +10,12 @@ private theorem publish (count : Layout 64 m) (src : Layout Width m) (rs : List 
     (fee : Body m) (f : Frame m) (off : (src::rs).Pairwise before) :
     eval (match rs with
       | [] => (.action .reject : Plan m)
-      | head::tail => .action (fee.seq ((insert src head tail).seq (setWord count used)))) f=
+      | head::tail => (Plan.action fee).seq ((insertPlan src head tail).seq (.action (setWord count used)))) f=
       (run fee f).bind (placed count src rs used) := by
   cases rs with
   | nil => cases run fee f <;> rfl
   | cons head tail =>
-    change (run fee f).bind (run ((insert src head tail).seq (setWord count used)))=_
+    change (run fee f).bind (eval ((insertPlan src head tail).seq (.action (setWord count used)))) = _
     cases paid : run fee f with
     | none => rfl
     | some mid => exact commit count src (head::tail) used mid off

@@ -1,4 +1,4 @@
-import RegScript.NanoControlBranch
+import RegScript.NanoCheckedLoad
 import RegScript.NanoStoreFrame
 import RegScript.ReleaseBankOps
 import RegScript.NanoLiveAges
@@ -78,12 +78,38 @@ theorem insert_eq (src head : Layout Width m) (tail : List (Layout Width m)) (f 
   change (run (OperandFrame.shift src (head::tail)) f).bind (run (.literal (head.pin live) true))=_
   rw [OperandFrame.shift_eq src (head::tail) f apart];rfl
 
+/-- The oldest destination is written first, so a live row can still
+supply its successor when the source and destination bank are the same. -/
+def shiftRows (src : Layout Width m) : List (Layout Width m) → Plan m
+  | [] => .action .skip
+  | head::tail => (shiftRows head tail).seq (src.loadPlan head (fun i => .pin i))
+
+theorem shiftRows_eq (src : Layout Width m) (rows : List (Layout Width m)) (f : Frame m) :
+    eval (shiftRows src rows) f = run (OperandFrame.shift src rows) f := by
+  induction rows generalizing src f with
+  | nil => rfl
+  | cons head tail ih =>
+    change (eval (shiftRows head tail) f).bind _ = (run (OperandFrame.shift head tail) f).bind _
+    rw [ih]
+    apply congrArg (Option.bind _)
+    funext g
+    exact Layout.eval_loadPlan src head _ g
+
+def insertPlan (src head : Layout Width m) (tail : List (Layout Width m)) : Plan m :=
+  (shiftRows src (head::tail)).seq (.action (.literal (head.pin live) true))
+
+theorem insertPlan_eq (src head : Layout Width m) (tail : List (Layout Width m)) (f : Frame m) :
+    eval (insertPlan src head tail) f = run (insert src head tail) f := by
+  change (eval (shiftRows src _) f).bind _ = (run (OperandFrame.shift src _) f).bind _
+  rw [shiftRows_eq]
+  rfl
+
 def storePush (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (used len : Nat) (fee : Nat → Body m) : Plan m :=
   let rows := (liveAges cs used).map (fun i => state.inside (b.slots i))
   match rows with
   | [] => fail
-  | head::tail => .action ((fee (VM.units len)).seq ((insert src head tail).seq (setWord (state.inside b.count) used)))
+  | head::tail => (Plan.action (fee (VM.units len))).seq ((insertPlan src head tail).seq (.action (setWord (state.inside b.count) used)))
 
 def roomFor (state : Layout (StoreFrame.size bs cs) m) (b : BankRegion (StoreFrame.size bs cs) cs)
     (src : Layout Width m) (count len : Nat) (overwrite : Bool) (fee : Nat → Body m) : Plan m :=
