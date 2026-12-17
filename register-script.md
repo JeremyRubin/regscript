@@ -347,33 +347,46 @@ ages toward older entries, `c0-1` moves one age toward newer
 entries, and bare `c0` reads at the remembered age. Each move is
 relative to the previous read through that cursor.
 
-For example, suppose `b2` contains `0x30`, `0x20`, and `0x10`
-from newest to oldest, and `f0` leaves `b2` alone.
+In this example, `f0` writes its argument back to the same region.
+The region is full, so each write evicts the oldest entry.
 
 ```text
-BATCH(0..=1, f0:1, c0:b2) {
-    INVOKE f0 c0+2;
-    INVOKE f0 c0-1;
-    INVOKE f0 c0;
+EMPTY u8 b0[3];
+ROUTINE f0 {
+    WRITE b0 r0;
+}
+MAIN {
+    CONST r0 0x10;
+    PUSH b0 r0;
+    CONST r0 0x20;
+    PUSH b0 r0;
+    CONST r0 0x30;
+    PUSH b0 r0;
+    BATCH(0..=0, f0:1, c0:b0) {
+        INVOKE f0 c0+2;
+        INVOKE f0 c0;
+        INVOKE f0 c0-1;
+    }
 }
 ```
 
-| Argument | Age before | Age after | Value passed in `r0` |
-| --- | ---: | ---: | --- |
-| `c0+2` | 0 | 2 | `0x10` |
-| `c0-1` | 2 | 1 | `0x20` |
-| `c0` | 1 | 1 | `0x20` |
+| Argument | Age before | Age after | Value passed in `r0` | Contents after `WRITE`, newest first |
+| --- | ---: | ---: | --- | --- |
+| `c0+2` | 0 | 2 | `0x10` | `0x10, 0x30, 0x20` |
+| `c0` | 2 | 2 | `0x20` | `0x20, 0x10, 0x30` |
+| `c0-1` | 2 | 1 | `0x10` | `0x10, 0x20, 0x10` |
 
-The second visit starts at age zero again and makes the same reads.
-A read copies the current value at that age. It leaves the entry in
-memory. If a routine changes the region, the next read uses the
-new contents and the cursor still remembers its numeric age.
+The second invocation reads age 2 again. The first write changed
+which value was at that age. The cursor remembers the number 2
+across the write.
 
 Cursor IDs are consecutive from zero, with up to 255 cursors.
 Several cursors can refer to the same region and remember different
 ages. Reset all cursor ages to zero at the start of each visit.
-For each cursor operand, add its signed delta, require a live entry
-at the new age, copy the value, and retain the age. Process arguments in order and
+For each cursor operand, add its signed delta using exact arithmetic.
+A negative result or a result at or above the region’s live count
+fails execution. Cursor ages never wrap. Copy the value at the new
+age and remember that age. Process arguments in order and
 assign them to `r0`, `r1`, … before entering the routine. Later
 invocations see earlier writes. Registers and memory persist between
 visits. The callee inherits the batch ordinal. On exit restore the
