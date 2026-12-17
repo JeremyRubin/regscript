@@ -174,16 +174,18 @@ private theorem walk_positions (log high i fuel : Nat)
 def fill (log positive rare : Nat) : Option (List Nat) :=
   if positive = 0 then some [] else walk log (size log - rare) 0 positive (size log)
 
-/-- Given normalized totals, a single traversal (at most 512 advances)
-suffices to fill every non-tail state exactly once, including the case
-where all states have been reserved for low-probability symbols. -/
-theorem fill_ok {log positive rare : Nat} (lo : 5 ≤ log) (hi : log ≤ 9)
+/-- The wire rule lists the non-tail states in modular step order. -/
+def spread (log positive : Nat) :=
+  ((List.range (size log)).map (position log)).filter (· < positive)
+
+/-- The masked traversal visits exactly the non-tail states, in order,
+including the final advance required after the last positive write. -/
+theorem fill_eq {log positive rare : Nat} (lo : 5 ≤ log) (hi : log ≤ 9)
     (normalized : positive + rare = size log) :
-    size log ≤ 512 ∧ ∃ slots, fill log positive rare = some slots ∧
-      slots.Perm (List.range positive) := by
-  refine ⟨Nat.pow_le_pow_right (by decide : 0 < 2) hi, ?_⟩
+    fill log positive rare = some (spread log positive) ∧
+      (spread log positive).Perm (List.range positive) := by
   by_cases empty : positive = 0
-  · exact ⟨[], by simp [fill, empty]⟩
+  · simp [fill, spread, empty]
   have small : ((List.range (size log)).filter (· < positive)) = List.range positive := by
     rw [← normalized, List.range_add, List.filter_append]
     have yes : (List.range positive).filter (· < positive) = List.range positive :=
@@ -197,8 +199,17 @@ theorem fill_ok {log positive rare : Nat} (lo : 5 ≤ log) (hi : log ≤ 9)
     simp [position, Nat.mul_mod_right, Nat.pos_of_ne_zero empty])
   simp only [← List.range_eq_range', perm.length_eq, List.length_range, position,
     Nat.zero_mul, Nat.zero_mod] at enough
-  refine ⟨_, ?_, perm⟩
-  simpa only [fill, if_neg empty, show size log - rare = positive by omega] using enough
+  refine ⟨?_, perm⟩
+  simpa only [fill, spread, if_neg empty, show size log - rare = positive by omega] using enough
+
+/-- Given normalized totals, a single traversal (at most 512 advances)
+suffices to fill every non-tail state exactly once, including the case
+where all states have been reserved for low-probability symbols. -/
+theorem fill_ok {log positive rare : Nat} (lo : 5 ≤ log) (hi : log ≤ 9)
+    (normalized : positive + rare = size log) :
+    size log ≤ 512 ∧ ∃ slots, fill log positive rare = some slots ∧
+      slots.Perm (List.range positive) :=
+  ⟨Nat.pow_le_pow_right (by decide : 0 < 2) hi, _, fill_eq lo hi normalized⟩
 
 /-- Successful count decoding supplies the normalization needed by placement. -/
 theorem read_fill_ok {log positive rare : Nat} {fields : List (Nat × Bool)}

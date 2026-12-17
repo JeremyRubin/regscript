@@ -17,14 +17,8 @@ structure Table where
 
 private abbrev Spread := Nat → Nat → Nat → Option (List Nat)
 
-private def buildWith (spread : Spread) (log : Nat) (freq : List Int) : Option Table := do
-  guard (5 ≤ log ∧ log ≤ 9)
-  guard (freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log))
-  guard (2 ≤ (freq.filter (· != 0)).length)
-  let positive := freq.zipIdx.flatMap fun (f, s) => List.replicate f.toNat s
-  let rare := (freq.zipIdx.filterMap fun (f, s) => if f = -1 then some s else none).reverse
-  guard (positive.length + rare.length = ZstdFse.size log)
-  let slots ← spread log positive.length rare.length
+private def assemble (log : Nat) (freq : List Int) (positive rare slots : List Nat) :
+    Option Table := do
   let mut symbols := Array.replicate positive.length 0
   for (pos, s) in slots.zip positive do
     symbols := symbols.setIfInBounds pos s
@@ -37,7 +31,29 @@ private def buildWith (spread : Spread) (log : Nat) (freq : List Int) : Option T
     entries := entries.push (Entry.mk (state * 2 ^ bits - ZstdFse.size log) s bits)
   return ⟨log, entries⟩
 
+private def buildWith (spread : Spread) (log : Nat) (freq : List Int) : Option Table := do
+  guard (5 ≤ log ∧ log ≤ 9)
+  guard (freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log))
+  guard (2 ≤ (freq.filter (· != 0)).length)
+  let positive := freq.zipIdx.flatMap fun (f, s) => List.replicate f.toNat s
+  let rare := (freq.zipIdx.filterMap fun (f, s) => if f = -1 then some s else none).reverse
+  guard (positive.length + rare.length = ZstdFse.size log)
+  let slots ← spread log positive.length rare.length
+  assemble log freq positive rare slots
+
 def buildFse := buildWith ZstdFse.fill
+
+def wireBuildFse := buildWith (fun log n _ => some (ZstdFse.spread log n))
+
+theorem buildFse_eq : buildFse = wireBuildFse := by
+  funext log freq
+  unfold buildFse wireBuildFse buildWith
+  simp only [guard]
+  split <;> try rfl
+  rename_i bounds
+  repeat' first | rfl | split
+  rename_i normalized
+  rw [(ZstdFse.fill_eq bounds.1 bounds.2 normalized).1]
 
 private abbrev Build := Nat → List Int → Option Table
 
@@ -84,6 +100,11 @@ private def readFseWith (build : Build) (read : ReadBits) (input : ByteArray)
   return (← build log counts, input.extract stop input.size)
 
 def readFse := readFseWith buildFse
+
+def wireReadFse := readFseWith wireBuildFse
+
+theorem readFse_eq : readFse = wireReadFse := by
+  rw [readFse, wireReadFse, buildFse_eq]
 
 /-- Weights have two interleaved FSE states. Emit both final symbols
 when the next transition would need more bits than remain. -/
