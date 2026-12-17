@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {smallestScripts} from "../script-sizes.mjs";
+import {witnessPlacements} from "../witness-sizes.mjs";
 
 const directory = join(process.argv[2], "equivalents");
 const loops = [
@@ -46,11 +46,15 @@ assert.deepEqual(hashlock.slice(0, 2).map(({script, arguments:args, witness}) =>
   {script:38, arguments:7, witness:114},
 ]);
 assert.equal(hashlock[2].arguments, 7);
-assert.deepEqual(smallestScripts(hashlock), {bytes: 38, winners: [false, true, false]});
-assert.deepEqual(smallestScripts(catalog.find(({id}) => id === "feature-tour").sizes),
-  {bytes: 364, winners: [false, true, false]});
-assert.deepEqual(smallestScripts(catalog.find(({id}) => id === "scan-b014110301b01320f0").sizes),
-  {bytes: 1, winners: [false, true, true]});
+assert.deepEqual(witnessPlacements(hashlock), [
+  {bytes: 87, place: 1}, {bytes: 114, place: 2}, {bytes: 241, place: 3},
+]);
+assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
+  {bytes: 584, place: 2}, {bytes: 529, place: 1}, {bytes: 1186, place: 3},
+]);
+assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
+  {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
+]);
 
 const fips = catalog.find(entry => entry.id === "fips").sizes;
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [

@@ -128,9 +128,10 @@ witness. The build compresses each input’s serialized GSR script or compiled
 Simplicity program. These are hypothetical transport sizes for GSR and
 Simplicity.
 
-The [script size comparison](size-comparison.html) shows both sizes and the
-percent change for every example. The smallest script wins across raw and
-4HALF sizes. The page counts wins, ties, losses, and how often 4HALF helps.
+The [witness size comparison](size-comparison.html) shows raw and 4HALF
+full witness sizes and the percent change. Each language ranks by its
+smaller witness. The page counts first, second, and third places and how
+often 4HALF saves witness bytes.
 The tutorials, structural scan vectors, and delegation fixture are
 available under **All examples** as unranked rows.
 

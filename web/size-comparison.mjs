@@ -1,4 +1,4 @@
-import {SCRIPT_LANGUAGES, smallestScripts} from "./script-sizes.mjs";
+import {SCRIPT_LANGUAGES, witnessPlacements} from "./witness-sizes.mjs";
 
 const filter = document.getElementById("comparison-filter");
 const status = document.getElementById("comparison-status");
@@ -6,6 +6,7 @@ const records = document.getElementById("comparison-records");
 const grid = document.getElementById("comparison-grid");
 const number = new Intl.NumberFormat("en-US");
 const percent = new Intl.NumberFormat("en-US", {style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1});
+const places = ["1st", "2nd", "3rd"];
 
 function rowHeading(row, label, scope = "row") {
   const heading = document.createElement("th");
@@ -15,32 +16,37 @@ function rowHeading(row, label, scope = "row") {
   return heading;
 }
 
-function programSizes(row, {script, taggedProgram}, smallest) {
+function witnessSizes(row, {witness, taggedWitness}, placement) {
   const cell = row.insertCell();
   const raw = document.createElement("span");
   const tagged = document.createElement("span");
-  raw.textContent = number.format(script);
-  tagged.textContent = taggedProgram === undefined ? "—" : number.format(taggedProgram);
-  raw.classList.toggle("size-winner", script === smallest);
-  tagged.classList.toggle("size-winner", taggedProgram !== undefined && taggedProgram === smallest);
+  raw.textContent = number.format(witness);
+  tagged.textContent = taggedWitness === undefined ? "—" : number.format(taggedWitness);
+  if (placement?.place === 1) {
+    raw.classList.toggle("size-winner", witness === placement.bytes);
+    tagged.classList.toggle("size-winner", taggedWitness === placement.bytes);
+  }
   cell.append(raw, " → ", tagged);
-  if (taggedProgram !== undefined) {
-    const difference = taggedProgram - script;
-    const change = document.createElement("small");
-    change.textContent = percent.format(difference / script);
+  const detail = document.createElement("small");
+  if (placement) detail.textContent = places[placement.place - 1];
+  if (taggedWitness !== undefined) {
+    const difference = taggedWitness - witness;
+    const change = document.createElement("span");
+    change.textContent = percent.format(difference / witness);
     if (difference) {
       const style = difference < 0 ? "size-smaller" : "size-larger";
       tagged.classList.add(style);
       change.classList.add(style);
     }
-    cell.append(change);
+    detail.append(placement ? " · " : "", change);
   }
+  if (detail.textContent) cell.append(detail);
 }
 
 function showExamples(groups) {
   for (const body of [...grid.tBodies]) body.remove();
   records.replaceChildren();
-  const totals = SCRIPT_LANGUAGES.map(() => ({wins: 0, ties: 0, losses: 0, shrunk: 0, measured: 0}));
+  const totals = SCRIPT_LANGUAGES.map(() => ({places: [0, 0, 0], shrunk: 0, measured: 0}));
   let shown = 0;
   let compared = 0;
 
@@ -57,14 +63,15 @@ function showExamples(groups) {
       link.href = `playground.html?example=${encodeURIComponent(id)}`;
       link.textContent = label;
       rowHeading(row, link);
-      const {bytes, winners} = smallestScripts(sizes);
-      for (const size of sizes) programSizes(row, size, comparisonEligible ? bytes : undefined);
+      const placements = comparisonEligible ? witnessPlacements(sizes) : [];
+      sizes.forEach((size, index) => witnessSizes(row, size, placements[index]));
       const winner = row.insertCell();
       if (!comparisonEligible) {
         winner.textContent = "Unranked";
         continue;
       }
-      const winningNames = SCRIPT_LANGUAGES.filter((_, index) => winners[index]);
+      const winningNames = SCRIPT_LANGUAGES.filter((_, index) => placements[index]?.place === 1);
+      const {bytes} = placements.find(placement => placement?.place === 1);
       winner.className = "comparison-winner";
       winner.textContent = winningNames.join(" and ");
       const detail = document.createElement("small");
@@ -73,21 +80,19 @@ function showExamples(groups) {
 
       compared++;
       for (const [index, total] of totals.entries()) {
-        if (!winners[index]) total.losses++;
-        else if (winningNames.length > 1) total.ties++;
-        else total.wins++;
-        const {script, taggedProgram} = sizes[index];
-        if (taggedProgram === undefined) continue;
+        total.places[placements[index].place - 1]++;
+        const {witness, taggedWitness} = sizes[index];
+        if (taggedWitness === undefined) continue;
         total.measured++;
-        if (taggedProgram < script) total.shrunk++;
+        if (taggedWitness < witness) total.shrunk++;
       }
     }
   }
 
-  for (const [index, {wins, ties, losses, shrunk, measured}] of totals.entries()) {
+  for (const [index, {places: counts, shrunk, measured}] of totals.entries()) {
     const row = records.insertRow();
     rowHeading(row, SCRIPT_LANGUAGES[index]);
-    for (const count of [wins, ties, losses]) row.insertCell().textContent = number.format(count);
+    for (const count of counts) row.insertCell().textContent = number.format(count);
     row.insertCell().textContent = `${number.format(shrunk)} of ${number.format(measured)}`;
   }
   document.getElementById("language-records").hidden = compared === 0;
@@ -111,7 +116,7 @@ async function loadExamples() {
     filter.addEventListener("change", () => showExamples(groups));
     document.getElementById("example-sizes").hidden = false;
   } catch (error) {
-    status.textContent = `Could not load the script sizes. ${error.message}`;
+    status.textContent = `Could not load the witness sizes. ${error.message}`;
   }
 }
 

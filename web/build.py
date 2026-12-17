@@ -84,7 +84,7 @@ def main():
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
-            "script-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
+            "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name

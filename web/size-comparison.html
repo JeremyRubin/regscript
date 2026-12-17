@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Compare raw and 4HALF script sizes for every RegScript, GSR, and Simplicity playground example.">
-  <title>Script size comparison · Register Script</title>
+  <meta name="description" content="Compare full witness sizes before and after 4HALF for RegScript, GSR, and Simplicity.">
+  <title>Witness size comparison · Register Script</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="size-comparison.css">
@@ -15,8 +15,8 @@
   <rs-header></rs-header>
   <main id="main" class="shell workbench size-comparison">
     <header>
-      <h1>Script size comparison</h1>
-      <p class="lead">The smallest script wins. Each language can use its raw or tagged 4HALF size.</p>
+      <h1>Witness size comparison</h1>
+      <p class="lead">Each language ranks by its smallest full witness across raw and tagged 4HALF forms.</p>
     </header>
     <div class="comparison-filter">
       <label for="comparison-filter">Show</label>
@@ -28,23 +28,23 @@
       <p id="comparison-status" role="status">Loading examples…</p>
     </div>
     <section id="language-records" aria-labelledby="records-title" hidden>
-      <h2 id="records-title">Wins, ties, and losses</h2>
+      <h2 id="records-title">Placements by language</h2>
       <table class="comparison-records">
-        <thead><tr><th scope="col">Language</th><th scope="col">Wins</th><th scope="col">Ties</th><th scope="col">Losses</th><th scope="col">4HALF smaller</th></tr></thead>
+        <thead><tr><th scope="col">Language</th><th scope="col">1st</th><th scope="col">2nd</th><th scope="col">3rd</th><th scope="col">4HALF smaller</th></tr></thead>
         <tbody id="comparison-records"></tbody>
       </table>
-      <p class="comparison-note">All examples includes the tutorials, structural scan vectors, and delegation fixture. Those rows are unranked.</p>
+      <p class="comparison-note">Equal sizes share a place. Two first-place finishes are followed by third place. Tutorials, scan vectors, and the delegation fixture are unranked.</p>
     </section>
     <section id="example-sizes" aria-labelledby="sizes-title" hidden>
       <h2 id="sizes-title">Sizes by example</h2>
-      <p class="comparison-note" id="sizes-description">Each pair shows raw → tagged 4HALF bytes, with the percent change below. The 4HALF figures for GSR and Simplicity model compressing their serialized programs. The delegation row totals both input scripts.</p>
+      <p class="comparison-note" id="sizes-description">Each pair shows full witness bytes before and after compressing the program. Totals include the arguments, item counts and lengths, the control block, and any annex or commitment root. Tagged sizes for GSR and Simplicity model compressing their program bytes. The delegation row totals both input witnesses.</p>
       <div class="comparison-scroll" role="region" aria-labelledby="sizes-title" tabindex="0">
         <table class="comparison-grid" id="comparison-grid" aria-describedby="sizes-description">
           <thead><tr><th scope="col">Example</th><th scope="col">RegScript</th><th scope="col">GSR</th><th scope="col">Simplicity</th><th scope="col">Winner</th></tr></thead>
         </table>
       </div>
     </section>
-    <noscript>Enable JavaScript to load the script sizes.</noscript>
+    <noscript>Enable JavaScript to load the witness sizes.</noscript>
   </main>
   <rs-footer></rs-footer>
 </body>

@@ -2,7 +2,7 @@ import {assembleWithMap, disassemble} from "./editor/assembly.mjs";
 import {attachCodeBuffer} from "./editor/code-buffer.mjs";
 import {attachCompletion} from "./editor/completion.mjs";
 import {createDebugger} from "./debugger.mjs";
-import {SCRIPT_LANGUAGES, smallestScripts} from "./script-sizes.mjs";
+import {SCRIPT_LANGUAGES, witnessPlacements} from "./witness-sizes.mjs";
 
 const el = id => document.getElementById(id);
 const source = el("source"), stream = el("stream"), context = el("context"), example = el("example");
@@ -280,7 +280,7 @@ async function loadExample(id) {
   rows.replaceChildren();
   const names = [...SCRIPT_LANGUAGES];
   if (transaction) names[0] = "Delegation fixture";
-  const {bytes, winners} = smallestScripts(preset.sizes);
+  const placements = witnessPlacements(preset.sizes);
   preset.sizes.forEach(({script, taggedProgram, arguments:args, witness, taggedWitness}, index) => {
     const row = rows.insertRow();
     const label = document.createElement("th");
@@ -289,18 +289,20 @@ async function loadExample(id) {
     row.append(label);
     const fields = {script, taggedProgram, args, witness, taggedWitness};
     const rawSizes = {taggedProgram: script, taggedWitness: witness};
+    const {place, bytes} = placements[index];
     for (const [field, n] of Object.entries(fields)) {
       const cell = row.insertCell();
       cell.textContent = n === undefined ? "—" : pretty.format(n);
-      if (n === bytes && (field === "script" || field === "taggedProgram")) cell.classList.add("size-winner");
+      if (place === 1 && n === bytes && (field === "witness" || field === "taggedWitness")) cell.classList.add("size-winner");
       const raw = rawSizes[field];
       if (n === undefined || raw === undefined) continue;
       if (n < raw) cell.classList.add("size-smaller");
       else if (n > raw) cell.classList.add("size-larger");
     }
   });
-  const winnerNames = names.filter((_, index) => winners[index]);
-  const result = winnerNames.length > 1 ? "Smallest script (tie)" : "Smallest script";
+  const winnerNames = names.filter((_, index) => placements[index].place === 1);
+  const {bytes} = placements.find(({place}) => place === 1);
+  const result = winnerNames.length > 1 ? "Smallest witness (tie)" : "Smallest witness";
   el("encoding-winner").textContent = `${result} · ${winnerNames.join(" and ")}, ${pretty.format(bytes)} B`;
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
