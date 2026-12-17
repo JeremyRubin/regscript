@@ -1,10 +1,12 @@
 # SQIsign Level I verification work
 
-The complete SQIsign replay accepts a signed transaction, but takes
-more than four billion RegScript ticks. The current block budget is
-16 million ticks. These experiments measure the full replay and ask
-how much work the verifier could save by writing its field arithmetic
-and point operations directly in RegScript.
+The complete SQIsign replay takes **4.07 billion RegScript ticks** under
+a benchmark-only allowance, about **255 times** the current block budget.
+It translates the reference RISC-V verifier. The direct RegScript
+experiments below cut the cost of its first challenge calculation by
+precomputing points for each public key. The two-dimensional response
+chain and terminal split still account for most base-field products in
+the reference verification. [Full replay](#complete-signed-spend) · [Arithmetic profile](native_profile.md)
 
 ## Stock VM optimizations for the challenge kernel
 

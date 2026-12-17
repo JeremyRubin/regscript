@@ -1,7 +1,11 @@
 # SQIsign theta point evaluation
 
-These two examples check the branches of `theta_isogeny_eval` from
-SQIsign’s Level I known-answer test zero. Each starts with four point
+Using six field limbs in place of eleven cuts the ordinary SQIsign
+point map from **59,178 to 15,335 ticks** in the `BATCH` program. It
+adds 192 tagged program bytes. Both schedules check the output against
+Level I known-answer test zero.
+
+Each branch of `theta_isogeny_eval` starts with four point
 coordinates and four field coefficients. The ordinary branch squares the
 coordinates, applies a Hadamard transform, then multiplies each coordinate
 by its coefficient. The dual-domain branch applies a second transform

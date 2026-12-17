@@ -1,15 +1,17 @@
 # Redundant Montgomery digits in the theta point-image map
 
+Deferring carries saves **1,294 ticks** on the measured dual-domain image
+and adds 286 tagged program bytes. Even with that change, the bound
+below puts the point maps alone above the block budget for the signed
+fixture’s call counts. Both programs authenticate the reference KAT 0
+image for the same point and coefficients.
+
 | Domain | Six-limb BATCH schedule | Raw B | Tagged 4HALF B | Ticks |
 |---|---|---:|---:|---:|
 | Ordinary | Fast canonical | 2,217 | 730 | 12,994 |
 | Ordinary | Lazy, fused Hadamard | 2,816 | 996 | 12,488 |
 | Dual | Fast canonical | 2,305 | 749 | 14,550 |
 | Dual | Lazy, fused Hadamard | 2,905 | 1,035 | 13,256 |
-
-Deferring carries saves 1,294 ticks per measured dual-domain image
-and grows the tagged program by 286 bytes. Both programs authenticate
-the reference KAT 0 image for the same point and coefficients.
 
 ## Representation
 

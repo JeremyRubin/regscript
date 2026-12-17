@@ -1,10 +1,11 @@
 # Field work in the signed SQIsign benchmark
 
-Where does the reference SQIsign verifier do the most arithmetic? On the
-published 200-byte signature, checking the two-dimensional response chain
-takes **110,024 of 165,716 base-field multiplications (66.4%)**. Building
-the challenge curve and recovering the response bases each take about
-28,000 multiplications. [Signed fixture](rv_fixture/spend.json) ·
+The two-dimensional response chain and terminal split account for
+**110,024 of 165,716 base-field multiplications (66.4%)** on the signed
+fixture. Building the challenge curve and recovering the response bases
+each take about 28,000. Speeding up only the challenge calculation leaves
+the largest group of products in the verifier intact.
+[Signed fixture](rv_fixture/spend.json) ·
 [Verification stages](https://github.com/SQISign/the-sqisign/blob/6d017708db403bf83977fa70770fc4f7f9e9ff21/src/verification/ref/lvlx/verify.c)
 
 | Verifier phase | Fp mul | Fp square | Fp add | Fp sub | Fp² mul | Fp² square |

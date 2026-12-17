@@ -1,7 +1,11 @@
 # Six-limb SQIsign field multiplication
 
-These routines compare ways to multiply values in the SQIsign Level I
-field. Given inputs in `[0, p)`, they return `a*b/R` modulo the field
+Keeping a six-limb product row in registers brought standalone
+SQIsign multiplication down to **536–563 ticks**, compared with
+755–822 for the cursor `BATCH` routine. Its tagged program grew from
+255 to 383 bytes.
+
+Given inputs in `[0, p)`, the routines return `a*b/R` modulo the field
 prime `p`, with `R = 2^330` and the result also in `[0, p)`. The six-limb
 version stores each operand in 48 bytes. The routine takes operands in
 `r0` and `r1` and returns the result in `r0`. The product preserves `r14`.
@@ -23,13 +27,12 @@ occupies the first 55 bits of the low word. Each column accumulator has
 room for all the products and one reduction term. The reduction uses the
 identity `p = (3*2^49)*(2^55)^5 - 1`.
 
-Writing out each multiplication step saves up to 159 ticks compared with
-the batch schedule. It adds 648 raw program bytes and 70 bytes to the
-tagged program item. Run
-`python3 demo/sqisign/field_fast.py` to assemble both variants and compare
-their VM results against integer arithmetic. The sweep includes operand
-extremes, limb boundaries and seeded random inputs. The tick ranges
-cover both outcomes of the final conditional reduction.
+The unrolled column routine sits between the `BATCH` and row routines.
+It adds 70 tagged bytes to the `BATCH` program and saves 159 ticks at
+both ends of the measured range. Run `python3 demo/sqisign/field_fast.py`
+to compare VM results against integer arithmetic at operand extremes,
+at limb boundaries, and on seeded random inputs. The tick ranges cover
+both outcomes of the final conditional reduction.
 
 
 `linear_routine(1, False)` and `linear_routine(2, True)` generate

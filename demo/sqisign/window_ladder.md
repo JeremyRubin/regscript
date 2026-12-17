@@ -4,9 +4,10 @@ On the signed Level I fixture, the 16-bit window program checks
 `P + [c]Q` in **52,758 stock RegScript ticks** with a **7,822-byte
 serialized depth-one witness**. Its 128-bit scalar and expected affine
 kernel x-coordinate correspond to the first challenge ladder in the
-reference verification. The leaf checks this arithmetic stage. A full
-SQIsign spending policy must also bind the signature transcript and
-perform the remaining isogeny verification.
+reference verification. The wallet builds 524,288 points for that key
+before funding. The leaf checks this arithmetic stage. A full SQIsign
+spending policy must also bind the signature transcript and perform the
+remaining isogeny verification.
 
 | Bits per window | Windows | Points generated per key | Decoded program B | Tagged 4HALF B | Full witness B | VM ticks |
 |---:|---:|---:|---:|---:|---:|---:|

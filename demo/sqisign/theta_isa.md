@@ -1,10 +1,13 @@
 # Base-field operations in the SQIsign theta schedule
 
-How much work could a wider modular arithmetic instruction save on one
-SQIsign point map? This benchmark runs the same `BATCH` sequence, reads,
-bank writes, and output checks in each case. It moves selected field
-operations to C and compares all four result coordinates with known-answer
-test zero. From the repository root with a C99 compiler, run
+On one dual-domain SQIsign point map, a native six-limb product would
+beat the stock `BATCH` schedule below **418 ticks per multiplication**.
+That leaves a separate allowance to move operands and results at the
+illustrative price below. The benchmark moves selected field operations
+to C and keeps the batch calls, witness reads, bank writes, and output
+checks. All four coordinates match known-answer test zero.
+
+From the repository root with a C99 compiler, run
 `PYTHONPATH=demo python3 demo/sqisign/theta_isa.py`.
 
 The prototype uses fixed registers r0 and r1 and returns its result in r0.
