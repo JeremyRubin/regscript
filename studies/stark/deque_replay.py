@@ -9,7 +9,7 @@ from deque_compiler import compile_program
 from fips205_spend import make_p2mr_transaction
 from p2mr_transport import FOUR_H, decode_program, encode_program
 from ladder.measure import load_reference
-from register_validation import RegisterInput
+from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction
 from replay import upstream_fixture
 from routines.release_replay import Differential, TRANSCRIPT, check_invalid, check_transcript
@@ -35,12 +35,16 @@ def replay(vm, upstream, output, reference_decoder, *, batched=True, diagnostic=
     item = encode_program(program)
     suffix = "4h" if item[:1] == FOUR_H else "4hf16"
     stream = item[1:]
-    size, decoded = RegisterInput(tx.context, (proof, item, tx.control_block)).resolve()
+    entry = RegisterInput(tx.context, (proof, item, tx.control_block))
+    size, decoded = entry.resolve()
     if decoded != program or decode_program(item, size, reference_decoder) != program:
         raise ValueError("4HALF decoder did not recover the committed program")
     _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
     result = check_transcript(vm, decoded, proof, tx, compute_ticks=ticks,
                               physical_program_bytes=len(item))
+    # The native comparison runs on resident code. The Python transport
+    # additionally meters the logical execution reads of framed inputs.
+    _, (receipt,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT)
     rejected = check_invalid(vm, profile, program, chunks, make_spend=spend)
     raw = serialize_witness([proof, program, tx.control_block])
     transport = serialize_witness([proof, item, tx.control_block])
@@ -50,7 +54,8 @@ def replay(vm, upstream, output, reference_decoder, *, batched=True, diagnostic=
                   declared_bytes=sum((w if w <= 520 else w - 518) * n for w, n in banks),
                   program_sha256=sha256(program).hexdigest(), stream_sha256=sha256(stream).hexdigest(),
                   proof_bytes=len(proof), proof_sha256=sha256(proof).hexdigest(),
-                  executed_ticks=result.budget_spent, reserved_cu=ticks // 4, physical_witness_bytes=size,
+                  executed_ticks=receipt.budget_spent, refill_ticks=receipt.budget_spent - result.budget_spent,
+                  reserved_cu=ticks // 4, physical_witness_bytes=size,
                   dispatches=result.decoded_positions,
                   hashes=result.hash_calls, sha256_blocks=result.hash_compression_blocks,
                   transcript_sha256=TRANSCRIPT, rejected=rejected)

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from p2mr_transport import resolve_program
+from p2mr_transport import FOUR_H_F16, resolve_program
 from register_vm import DEQUE_LEAF_VERSION, execute_register, reserve_transaction
 from script_vm import ScriptFailure, SighashContext, witness_size
 
@@ -51,9 +51,11 @@ def verify_register_transaction(inputs, block_remaining_cu):
         if isinstance(entry, RegisterInput):
             _, program = entry.resolve()
             stream, item, control = entry.witness[:3]
+            # Raw authentication wins even for a program starting with 05.
+            framed = item != program and item[:1] == FOUR_H_F16
             receipt = execute_register(program, [stream], control, sighash_context=entry.context,
                                        annex=entry.context.annex, compute_ticks=ticks,
-                                       physical_program_bytes=len(item))
+                                       physical_program_bytes=len(item), framed=framed)
             ticks = receipt.budget_remaining
             receipts.append(receipt)
             del program

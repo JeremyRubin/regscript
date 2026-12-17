@@ -9,12 +9,15 @@ from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
-from p2mr_transport import FOUR_H, encode_program, parse, wire
-from register_deque import deque_program
+from p2mr_transport import FOUR_H, FOUR_H_F16, FRAME_BYTES, encode_program, parse, wire
+from register_deque import batch, call_routine, deque_program
 from register_fips205 import emit
 from register_stream import witness_stream
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, policy_const, policy_op
+from register_vm import (
+    BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register,
+    policy_const, policy_if, policy_op,
+)
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
@@ -25,6 +28,52 @@ def spending_input(code, *, index=0, stream=b"", item=None):
 
 
 class TransactionValidationTests(unittest.TestCase):
+    def test_frame_hit_refreshes_recency(self):
+        # The first body shares its frame with a 25-byte directory.
+        literal = policy_const(0, bytes(507))
+        first = literal * 31 + policy_const(0, bytes(482))
+        bodies = [first] + [literal * 32] * 7
+        # Each call also visits main in frame 8. Refreshing 0 makes 1
+        # the oldest frame when 7 arrives. Only the final call reloads.
+        main = b"".join(call_routine(i) for i in (0, 1, 2, 3, 4, 5, 6, 0, 7, 0, 1))
+        code = deque_program([], main, routines=bodies)
+        self.assertEqual(len(code), 8 * FRAME_BYTES + len(main))
+        entry = spending_input(code)
+
+        def cost(framed):
+            return execute_register(code, [b""], entry.witness[2], sighash_context=entry.context,
+                                    framed=framed).budget_spent
+
+        self.assertEqual(cost(True) - cost(False), 2105)
+
+    def test_first_load_credit_and_raw_exemption(self):
+        # Five region declarations give a raw program starting in 05.
+        # Its 15-byte directory and one routine fill exactly eight frames.
+        routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(492))
+        after = policy_const(0, b"")
+        for main, reloads in ((call_routine(0) + after, 1),
+                              (batch(1, [0], [], [(0, [])]) + after, 1),
+                              (policy_if(0x20, call_routine(0)) + after, 0)):
+            code = deque_program([(1, 1)] * 5, main, routines=[routine])
+            self.assertEqual(code[:1], FOUR_H_F16)
+            self.assertEqual(len(code), 8 * FRAME_BYTES + len(main))
+            # Even raw records count as logical frames in an F16 item.
+            item = FOUR_H_F16 + len(code).to_bytes(3, "little") + b"".join(
+                b"\0\0" + code[i:i + FRAME_BYTES] for i in range(0, len(code), FRAME_BYTES))
+            raw = spending_input(code)
+            framed = spending_input(code, item=item)
+            _, (base,) = verify_register_transaction([raw], BLOCK_COMPUTE_LIMIT)
+            _, (paid,) = verify_register_transaction([framed], BLOCK_COMPUTE_LIMIT)
+            # Main starts in the short ninth frame. Its return after eight
+            # distinct routine frames is the only possible paid reload.
+            ticks = base.budget_spent + reloads * (57 + (len(main) + 7) // 8)
+            self.assertEqual(paid.budget_spent, ticks)
+            args = dict(sighash_context=framed.context, physical_program_bytes=len(item), framed=True)
+            self.assertEqual(execute_register(code, [b""], framed.witness[2],
+                                              compute_ticks=ticks, **args).budget_remaining, 0)
+            with self.assertRaisesRegex(ScriptFailure, "work budget"):
+                execute_register(code, [b""], framed.witness[2], compute_ticks=ticks - 1, **args)
+
     def test_same_signature_raw_and_four_h(self):
         vector = load_vector("fips205_deque_spend.json")
         code = bytes.fromhex(vector["program_hex"])

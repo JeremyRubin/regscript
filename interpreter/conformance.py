@@ -231,7 +231,7 @@ class Differential:
         return valid
 
     def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                compute_ticks=None, physical_program_bytes=None):
+                compute_ticks=None, physical_program_bytes=None, framed=False):
         context = sighash_context
         if research:
             return self.reference(program, initial_stack, control_block, sighash_context=context,
@@ -275,6 +275,12 @@ class Differential:
         if result.report() != expected:
             raise AssertionError(f"C {result.report()} differs from reference {expected}")
         self.accepted += 1
+        if framed:
+            # The release C ABI covers the resident comparison above.
+            # Apply the proposed logical reload debits in the reference.
+            return self.reference(program, initial_stack, control_block, sighash_context=context,
+                                  annex=annex, compute_ticks=compute_ticks,
+                                  physical_program_bytes=physical_program_bytes, framed=True)
         return result.report()
 
 
