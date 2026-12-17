@@ -1,5 +1,5 @@
 import RegScript.CSourceFrontend
-import RegScript.ZstdBits
+import RegScript.ZstdEntropy
 import RegScript.ZstdBounds
 
 /-! Compact Zstd sequence sections. The three FSE tables and three recent
@@ -143,5 +143,126 @@ theorem resolve_eq : resolve = wireResolve := by
   · cases noLit <;> rfl
   · simp [resolve, wireResolve, Nat.not_le.mpr h, h, show v ≠ 1 by omega,
       show v ≠ 2 by omega, show v ≠ 3 by omega]
+
+/-- Three consecutive fields share one availability check in the decoder.
+The individual reads abstract the word used by the implementation. -/
+private def three (read : ReadBits) (input : ByteArray) (left a b c : Nat) :
+    Option (Nat × Nat × Nat × Nat) := do
+  guard (a + b + c ≤ left)
+  return (read input (left - a) a, read input (left - (a + b)) b,
+          read input (left - (a + b + c)) c, left - (a + b + c))
+
+private def wireThree (read : ReadBits) (input : ByteArray) (left a b c : Nat) :
+    Option (Nat × Nat × Nat × Nat) := do
+  let (x, left) ← field read input left a
+  let (y, left) ← field read input left b
+  let (z, left) ← field read input left c
+  return (x, y, z, left)
+
+theorem three_eq : three = wireThree := by
+  funext read input left a b c
+  by_cases ha : a ≤ left
+  · by_cases hb : b ≤ left - a
+    · have hc : c ≤ left - (a + b) ↔ a + b + c ≤ left := by omega
+      simp [three, wireThree, field, guard, ha, hb, Nat.sub_sub, hc]
+      split <;> rfl
+    · have h : ¬ a + b + c ≤ left := by omega
+      simp [three, wireThree, field, guard, ha, hb, h]
+      rfl
+  · have h : ¬ a + b + c ≤ left := by omega
+    simp [three, wireThree, field, guard, ha, h]
+    rfl
+
+structure Tables where
+  ll : Table
+  of : Table
+  ml : Table
+
+structure SeqState where
+  tables : Option Tables
+  recent : Recent
+
+def initialSeq : SeqState := ⟨none, ⟨1, 4, 8⟩⟩
+instance : Inhabited SeqState := ⟨initialSeq⟩
+
+private structure SequenceOps where
+  build : Nat → List Int → Option Table
+  custom : ReadBits → ByteArray → Nat → Nat → Option (Table × ByteArray)
+  fields : ReadBits → ByteArray → Nat → Nat → Nat → Nat → Option (Nat × Nat × Nat × Nat)
+  update : Offset → Bool → Recent → Recent
+  literalBases : List Nat
+  matchBases : List Nat
+
+private def seqTable (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
+    (mode alphabet maxLog defaultLog : Nat) (freq : List Int) (prior : Option Table) :
+    Option (Table × ByteArray) := do
+  match mode with
+  | 0 => return (← ops.build defaultLog freq, input)
+  | 1 =>
+    let symbol ← le input 0 1
+    guard (symbol < alphabet)
+    return (⟨0, #[⟨0, symbol, 0⟩]⟩, input.extract 1 input.size)
+  | 2 => ops.custom read input maxLog alphabet
+  | 3 => return (← prior, input)
+  | _ => none
+
+private structure States where
+  ll : Nat
+  of : Nat
+  ml : Nat
+
+/-- Sequence count drives the loop even when all three tables are RLE
+and a step consumes no bits. Residual literal bytes follow the last match.
+The output stage checks each distance against the available history. -/
+private def seqLoop (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
+    (tables : Tables) (st : States) (left litLeft room : Nat) (recent : Recent)
+    (acc : List ZstdBounds.Sequence) : Nat → Option (List ZstdBounds.Sequence × SeqState)
+  | 0 => do
+    guard (left = 0)
+    return (acc.reverse, ⟨some tables, recent⟩)
+  | n+1 => do
+    let l ← tables.ll.entries[st.ll]?
+    let o ← tables.of.entries[st.of]?
+    let m ← tables.ml.entries[st.ml]?
+    guard (o.symbol ≤ 17)
+    let (x, y, z, left) ← ops.fields read input left o.symbol
+      (← mlBits[m.symbol]?) (← llBits[l.symbol]?)
+    let offset : Offset := ⟨2 ^ o.symbol + x, Nat.add_pos_left (Nat.pow_pos (by decide)) x⟩
+    let length := (← ops.matchBases[m.symbol]?) + y
+    let literals := (← ops.literalBases[l.symbol]?) + z
+    guard (literals ≤ litLeft ∧ length ≤ room)
+    let (st, left) ← if n = 0 then pure (st, left) else do
+      let (a, b, c, left) ← ops.fields read input left l.bits m.bits o.bits
+      pure (⟨l.base + a, o.base + c, m.base + b⟩, left)
+    let recent := ops.update offset (literals == 0) recent
+    guard (recent.first ≠ 0)
+    let step : ZstdBounds.Sequence := ⟨literals, length, recent.first⟩
+    seqLoop ops read input tables st left (litLeft - literals) (room - length)
+      recent (step :: acc) n
+
+private def readSequencesWith (ops : SequenceOps) (read : ReadBits) (input : ByteArray)
+    (litCount limit : Nat) (prior : SeqState) : Option (List ZstdBounds.Sequence × SeqState) := do
+  guard (litCount ≤ limit)
+  let head ← le input 0 1
+  if head = 0 then
+    guard (input.size = 1 ∧ 0 < litCount)
+    return ([], prior)
+  let (count, pos) ← if head < 128 then pure (head, 1)
+    else if head = 255 then do pure (32512 + (← le input 1 2), 3)
+    else do pure ((head - 128) * 256 + (← le input 1 1), 2)
+  let room := limit - litCount
+  guard (0 < count ∧ count ≤ room / 3)
+  let modes ← le input pos 1
+  guard (modes % 4 = 0)
+  let (ll, tail) ← seqTable ops read (input.extract (pos + 1) input.size)
+    (modes / 64) 36 9 6 llDefault (prior.tables.map Tables.ll)
+  let (off, tail) ← seqTable ops read tail
+    (modes / 16 % 4) 32 8 5 ofDefault (prior.tables.map Tables.of)
+  let (ml, tail) ← seqTable ops read tail
+    (modes / 4 % 4) 53 9 6 mlDefault (prior.tables.map Tables.ml)
+  let (l, o, m, left) ← ops.fields read tail (← startBits tail) ll.log off.log ml.log
+  seqLoop ops read tail ⟨ll, off, ml⟩ ⟨l, o, m⟩ left litCount room prior.recent [] count
+
+def readSequences := readSequencesWith ⟨buildFse, readFse, three, resolve, llBase, mlBase⟩
 
 end RegScript.Zstd
