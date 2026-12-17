@@ -190,6 +190,7 @@ class DraftGuide
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>#{title} · Register Script</title>
         <link rel="icon" href="#{base}icon.svg" type="image/svg+xml">
+        <script src="#{base}theme.js"></script>
         <link rel="stylesheet" href="#{base}style.css">
         <link rel="stylesheet" href="#{base}guide/guide.css">
         <script type="module" src="#{base}site-shell.mjs"></script>
