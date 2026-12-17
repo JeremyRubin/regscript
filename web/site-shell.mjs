@@ -12,7 +12,24 @@ class SiteHeader extends HTMLElement {
       <header class="site-header"><div class="shell nav-row">
       <a class="brand" href="${base}index.html"><img src="${base}icon.svg" alt="" width="32" height="32">Register Script</a>
       <nav aria-label="Main navigation">${links.map(([id, title, path]) => `<a ${id === active ? 'aria-current="page"' : ''} href="${base}${path}">${title}</a>`).join("")}</nav>
+      <select class="theme" aria-label="Color theme">
+        <option value="">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
       </div></header>`;
+    const theme = this.querySelector(".theme");
+    const root = document.documentElement;
+    theme.value = root.style.colorScheme;
+    theme.addEventListener("change", () => {
+      root.style.colorScheme = theme.value;
+      try {
+        if (theme.value) localStorage.setItem("regscript.theme", theme.value);
+        else localStorage.removeItem("regscript.theme");
+      } catch (error) {
+        if (!["SecurityError", "QuotaExceededError"].includes(error.name)) throw error;
+      }
+    });
   }
 }
 

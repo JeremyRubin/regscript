@@ -6,6 +6,7 @@
   <meta name="description" content="Run a Bitcoin spending program, explore post-quantum signature examples, and read the consensus and wallet draft BIPs.">
   <title>Register Script · Draft BIPs and runnable Bitcoin spends</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="site-shell.mjs"></script>
 </head>
@@ -15,7 +16,7 @@
     <section class="intro" aria-labelledby="overview-title">
       <div class="hero-copy">
         <p class="eyebrow">Draft Bitcoin upgrade</p>
-        <h1 id="overview-title">Post-quantum signature checks for Bitcoin</h1>
+        <h1 id="overview-title">Post-quantum signature checks for <em>Bitcoin</em></h1>
         <p class="lead">Register Script lets a wallet put a signature verifier in its spending program. A wallet can choose a hash-based signature scheme and combine it with conditions such as timelocks. Nodes enforce a shared work budget for these programs.</p>
         <div class="actions"><a class="button primary" href="playground.html?example=hashlock">Run the hashlock</a><a class="button" href="guide/text/web/editor/reference.html">Follow the three instructions</a></div>
         <p class="availability">You can try the draft today in the browser. Using it on Bitcoin would require activation of Pay-to-Merkle-Root (P2MR) and Register Script. <a href="https://bitcoin.org/bip/360/">BIP 360</a> · <a href="guide/index.html">RegScript draft BIPs</a></p>

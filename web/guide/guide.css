@@ -1,15 +1,15 @@
 .guide-page, .draft-page {
   width: min(calc(100% - 3rem), 74rem);
   margin: 0 auto;
-  color: #182b27;
+  color: var(--ink);
 }
 .guide-intro {
   padding: clamp(3rem, 7vw, 6rem) 0 2.5rem;
-  border-bottom: 1px solid #cbd6d0;
+  border-bottom: 1px solid var(--line);
 }
 .guide-intro h1, .draft-intro h1 {
   margin: 0 0 1.15rem;
-  color: #142a24;
+  color: var(--ink);
   font-size: clamp(2.8rem, 6vw, 5.2rem);
   line-height: 1.03;
   letter-spacing: -.06em;
@@ -21,7 +21,7 @@
   font-size: clamp(1.07rem, 2vw, 1.32rem);
   line-height: 1.55;
 }
-.guide-intro .guide-status { color: #53665e; font-size: 1rem; }
+.guide-intro .guide-status { color: var(--muted); font-size: 1rem; }
 .guide-layout {
   display: grid;
   grid-template-columns: minmax(11rem, 1fr) minmax(0, 3.2fr);
@@ -30,16 +30,16 @@
   padding: 3rem 0 5rem;
 }
 .guide-contents { position: sticky; top: 1.5rem; display: grid; gap: .25rem; }
-.guide-contents strong { margin: 0 0 .7rem; color: #314c41; }
+.guide-contents strong { margin: 0 0 .7rem; color: var(--text); }
 .guide-contents a { padding: .36rem 0; }
-.guide-page a, .draft-page a { color: #12634f; text-underline-offset: .16em; }
+.guide-page a, .draft-page a { color: var(--accent); text-underline-offset: .16em; }
 .guide-page a:hover, .draft-page a:hover { text-decoration: underline; }
 .guide-body { max-width: 51rem; }
-.guide-body section + section { border-top: 1px solid #cbd6d0; margin-top: 3.3rem; padding-top: 2.1rem; }
+.guide-body section + section { border-top: 1px solid var(--line); margin-top: 3.3rem; padding-top: 2.1rem; }
 .guide-body article { margin-top: 1.6rem; }
 .guide-body h2, .draft-body h2 {
   margin: 0 0 .85rem;
-  color: #182d25;
+  color: var(--ink);
   font-size: clamp(1.85rem, 3.4vw, 2.7rem);
   letter-spacing: -.045em;
   line-height: 1.1;
@@ -48,10 +48,10 @@
 .guide-body h3 a { text-decoration-thickness: 1px; }
 .guide-body p, .draft-body p, .draft-body li { line-height: 1.65; }
 .guide-body p { margin: .4rem 0 .8rem; max-width: 72ch; }
-.guide-example { background: #edf3ef; border: 1px solid #d1dfd6; border-radius: .6rem; margin: 1.25rem 0 2rem; padding: 1.25rem; }
+.guide-example { background: var(--tint); border: 1px solid var(--line); border-radius: .6rem; margin: 1.25rem 0 2rem; padding: 1.25rem; }
 .guide-example h4 { margin: 0 0 1rem; font-size: 1.1rem; }
 .witness-sizes { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 0 0 1rem; }
-.witness-sizes dt { color: #4a6254; font-size: .875rem; }
+.witness-sizes dt { color: var(--muted); font-size: .875rem; }
 .witness-sizes dd { margin: .25rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .guide-body code, .draft-body code { font-size: .92em; }
 .draft-page { max-width: 57rem; padding-bottom: 5rem; }
@@ -63,13 +63,13 @@
 .draft-body p { margin: .8rem 0; }
 .draft-body .article-diagram { display: block; max-width: 100%; height: auto; }
 .draft-body pre, .draft-body table { max-width: 100%; overflow-x: auto; }
-.draft-body pre { padding: 1.05rem 1.2rem; background: #eff3f0; line-height: 1.55; border-radius: .4rem; }
+.draft-body pre { padding: 1.05rem 1.2rem; background: var(--tint); line-height: 1.55; border-radius: .4rem; }
 .draft-body table { display: block; border-collapse: collapse; margin: 1.2rem 0; text-align: start; }
-.draft-body th, .draft-body td { padding: .5rem .6rem; border: 1px solid #d3ddd7; }
-.draft-body th { background: #eef3ef; }
+.draft-body th, .draft-body td { padding: .5rem .6rem; border: 1px solid var(--line); }
+.draft-body th { background: var(--tint); }
 .draft-body :not(pre) > code { overflow-wrap: anywhere; }
-.draft-toc { border-block: 1px solid #cbd6d0; padding: .65rem 0; }
-.draft-toc summary { cursor: pointer; font-weight: 600; color: #284d3b; }
+.draft-toc { border-block: 1px solid var(--line); padding: .65rem 0; }
+.draft-toc summary { cursor: pointer; font-weight: 600; color: var(--strong); }
 .draft-toc ul { columns: 2; list-style: none; padding: 0; }
 .draft-toc li { break-inside: avoid; margin: .3rem 0; }
 .guide-page [id], .draft-page [id] { scroll-margin-top: 5rem; }

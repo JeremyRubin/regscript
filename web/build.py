@@ -55,7 +55,7 @@ def write_search_index(site):
 
 def pin_runtime_assets(site):
     """Keep each demo, its proof source and runtime on the same cache generation."""
-    assets = sorted((*site.glob("*.lean"), *site.glob("*.mjs"), *site.glob("*.css"),
+    assets = sorted((*site.glob("*.lean"), site / "theme.js", *site.glob("*.mjs"), *site.glob("*.css"),
                      *(site / "editor").glob("*.mjs"), *(site / "wasm").iterdir(),
                      *(site / "equivalents").iterdir()))
     digest = sha256()
@@ -82,7 +82,7 @@ def main():
         for name in (
             "icon.png", "icon.svg", "index.html", "playground.html", "proving-safety.html",
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
-            "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
+            "theme.js", "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
             "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
