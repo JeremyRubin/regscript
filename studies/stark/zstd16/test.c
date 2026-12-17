@@ -211,6 +211,35 @@ static void short_matches(void)
     }
 }
 
+static void local_page(void)
+{
+    // One literal and a three-byte match at distance one. At the start
+    // of page 64 the decoder must install its slot. At the end it must
+    // report the completed page exactly once.
+    static const uint8_t header[] = {0x28,0xb5,0x2f,0xfd,0x80,0x20,4,0,2,0};
+    static const uint8_t full[] = {2,0,2,'a'};
+    static const uint8_t partial[] = {0xe2,0x3f,0,'b'};
+    static const uint8_t match[] = {0x45,0,0, 8,'c',1,0x54,1,0,0,1};
+    memcpy(frame, header, sizeof(header));
+    size_t pos = sizeof(header);
+    memset(input, 'a', POOL);
+    for (unsigned i = 0; i < POOL / WINDOW; ++i) {
+        memcpy(frame + pos, full, sizeof(full));
+        pos += sizeof(full);
+    }
+    memcpy(frame + pos, match, sizeof(match));
+    memset(input + POOL, 'c', 4);
+    check_frame(pos + sizeof(match), POOL + 4);
+
+    frame[6] = 0;
+    frame[7] = 8;
+    memcpy(frame + pos, partial, sizeof(partial));
+    memcpy(frame + pos + sizeof(partial), match, sizeof(match));
+    memset(input + POOL, 'b', PAGE - 4);
+    memset(input + POOL + PAGE - 4, 'c', 4);
+    check_frame(pos + sizeof(partial) + sizeof(match), POOL + PAGE);
+}
+
 static void overlap(void)
 {
     // Eight RLE blocks followed by raw "abcd". The last block copies
@@ -256,6 +285,7 @@ int main(void)
     scheduled();
     huffman();
     short_matches();
+    local_page();
     overlap();
     puts("Compact Zstd16 round trips, profile bounds and scheduled reads passed.");
 }

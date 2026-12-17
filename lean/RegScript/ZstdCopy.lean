@@ -108,4 +108,24 @@ theorem scheduled (m : Memory) {p d n : Nat} (positive : 0 < d) (backed : d ≤ 
   rw [ZstdMatch.pieces_congr copy_eq m positive backed]
   exact (ZstdMatch.scheduled_match m positive backed bounded).2
 
+/-- The contiguous P2 path starts inside an already installed page.
+After its literals every match source is in that same page, the whole
+match is one piece, and only the final advance can finish the page. -/
+theorem local_page {pos literals n d : Nat}
+    (inside : pos % 2048 ≠ 0) (fits : pos % 2048 + literals + n ≤ 2048)
+    (localRead : d ≤ pos % 2048 + literals) (positive : 0 < d) (nonempty : 0 < n) :
+    (pos - 1) / 2048 = pos / 2048 ∧
+    (pos + literals) / 2048 = pos / 2048 ∧
+    (pos + literals - d) / 2048 = pos / 2048 ∧
+    (pos + literals + n - 1) / 2048 = pos / 2048 ∧
+    d ≤ pos + literals ∧ d ≤ 16384 ∧ pagePieces (pos + literals) d n = [n] := by
+  have whole : ZstdMatch.pieceLength (pos + literals) d n = n := by
+    unfold ZstdMatch.pieceLength
+    omega
+  have one : pagePieces (pos + literals) d n = [n] := by
+    rw [pagePieces, dif_pos nonempty]
+    simp only [whole, Nat.sub_self]
+    rw [pagePieces, dif_neg (by omega)]
+  exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, one⟩
+
 end RegScript.ZstdCopy

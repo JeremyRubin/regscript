@@ -9,7 +9,7 @@
 
 _Static_assert(UINT_MAX >= 0xffffffffu, "requires at least 32-bit unsigned");
 
-/* Keep constant copy widths visible to the optimizer. */
+/* Keep the sequence loop and its constant copy widths visible together. */
 #ifdef __GNUC__
 #define Z16_INLINE static inline __attribute__((always_inline))
 #else
@@ -72,7 +72,7 @@ static bool start_bits(Bits *b, Input in)
 
 /* Return the next 57 or more bits at the high end, zero-extended on
  * short input. The caller checks the number of bits actually used. */
-static inline uint64_t look(const Bits *b)
+Z16_INLINE uint64_t look(const Bits *b)
 {
     unsigned n = (b->left + 7) / 8;
     uint64_t word;
@@ -335,7 +335,7 @@ static unsigned smaller(unsigned a, unsigned b)
 }
 
 /* The caller checks the literal count and output capacity before copying. */
-static bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned n)
+Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned n)
 {
     if (lit->kind == 0) {
         if (n == 1) *dst = *lit->plain;
@@ -465,17 +465,9 @@ Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, 
     }
 }
 
-static bool emit_match(Output *out, unsigned distance, unsigned length)
+static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
 {
-    if (!distance || distance > out->pos) return false;
-    if (!out->tape) {
-        uint8_t *dst = out->base + out->pos;
-        copy_match(dst, dst - distance, distance, length);
-        out->pos += length;
-        return true;
-    }
-    /* Resident output keeps the entire prefix. Only P2 limits history. */
-    if (distance > P2_WINDOW) return false;
+    if (!distance || distance > out->pos || distance > P2_WINDOW) return false;
     while (length) {
         uint8_t *dst = destination(out);
         unsigned source = out->pos - distance;
@@ -542,7 +534,7 @@ static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, 
     return true;
 }
 
-static inline unsigned resolve_offset(unsigned value, bool no_literals, unsigned recent[3])
+Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned recent[3])
 {
     /* When no literals precede a match, codes 1..3 select the second,
      * third and first-minus-one offsets respectively. */
@@ -619,8 +611,20 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
             b.left -= step;
         }
         unsigned distance = resolve_offset(offset, !length, f->recent);
-        if (length && !emit_literals(f, out, &lit, length)) return false;
-        if (!emit_match(out, distance, match)) return false;
+        /* A sequence entirely inside the current page can use the same
+         * contiguous copy as a resident program. At offset zero the new
+         * slot must be installed first, even if all its reads are local. */
+        unsigned here = out->tape ? out->pos % PAGE : out->pos;
+        if (!out->tape || (here && here + length + match <= PAGE && distance <= here + length)) {
+            uint8_t *dst = (out->tape ? out->current : out->base) + here;
+            if (!distance || distance > here + length) return false;
+            if (length && !copy_literals(f, &lit, dst, length)) return false;
+            copy_match(dst + length, dst + length - distance, distance, match);
+            advance(out, length + match);
+        } else {
+            if (length && !emit_literals(f, out, &lit, length)) return false;
+            if (!emit_paged_match(out, distance, match)) return false;
+        }
     }
     return b.left == 0 && emit_literals(f, out, &lit, lit.left);
 }

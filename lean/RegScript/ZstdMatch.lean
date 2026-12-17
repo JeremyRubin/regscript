@@ -51,7 +51,7 @@ theorem lane_step (m : Memory) {p d n : Nat} (positive : 0 < d) (short : n ≤ d
   · rw [Nat.mod_eq_of_lt (show i-p < d by omega)]
   · rfl
 
-/-- Split at the next destination or source page boundary, as in emit_match. -/
+/-- Split at the next destination or source page boundary, as in emit_paged_match. -/
 def pieceLength (p d n : Nat) := min (min n (2048 - p % 2048)) (2048 - (p - d) % 2048)
 
 theorem piece_bounds {p d n : Nat} (nonempty : 0 < n) :
