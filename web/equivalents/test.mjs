@@ -1,6 +1,6 @@
 // Usage: node web/equivalents/test.mjs DIRECTORY_WITH_BUILT_SITE
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
+import {access, readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {witnessPlacements} from "../witness-sizes.mjs";
 
@@ -22,17 +22,29 @@ for (const [example, lengths] of loops) {
 console.log("Verified reusable GSR and SimplicityHL loops in the hash proof listings.");
 
 const catalog = JSON.parse(await readFile(join(process.argv[2], "wasm/examples.json"), "utf8"));
-const unranked = new Set(["Getting started", "Structural scan vectors", "Delegation"]);
+const unranked = new Set(["Getting started", "Structural scan vectors", "Delegation", "Curve conformance"]);
 const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
-for (const {id, group, comparisonEligible, sizes} of catalog) {
+for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
   assert.equal(comparisonEligible, !unranked.has(group), id);
   assert.equal(sizes.length, 3, id);
   const [reg, gsr, sim] = sizes;
   const inputs = id === "delegation" ? 2 : 1;
-  assert.equal(gsr.witnessData - gsr.arguments, reg.witnessData - reg.arguments, id);
-  assert.equal(sim.witnessData - sim.arguments, reg.witnessData - reg.arguments + 32 * inputs, id);
-  for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness,
-                     framing, taggedFraming, witnessData}] of sizes.entries()) {
+  if (id === "secp256k1-explicit") {
+    assert.equal(comparisonEligible, false);
+    assert.equal(regscriptOnly, true);
+    assert.equal(group, "Curve conformance");
+    assert.deepEqual([gsr, sim], [null, null]);
+    for (const ext of ["gsr", "simf"]) {
+      await assert.rejects(access(join(directory, id + "." + ext)), {code: "ENOENT"});
+    }
+  } else {
+    assert.equal(gsr.witnessData - gsr.arguments, reg.witnessData - reg.arguments, id);
+    assert.equal(sim.witnessData - sim.arguments, reg.witnessData - reg.arguments + 32 * inputs, id);
+  }
+  for (const [index, size] of sizes.entries()) {
+    if (!size) continue;
+    const {script, taggedProgram, arguments:args, witness, taggedWitness,
+           framing, taggedFraming, witnessData} = size;
     assert.ok(Number.isSafeInteger(script) && script > 0, id);
     assert.ok(Number.isSafeInteger(args) && args >= 0, id);
     assert.ok(Number.isSafeInteger(witness) && witness > script + args, id);

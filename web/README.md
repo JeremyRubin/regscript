@@ -132,8 +132,10 @@ full witness sizes, with separate lines for the program, framing, and
 witness data. Framing counts item-count and length prefixes. Each
 language ranks by its smaller witness. The page counts first, second,
 and third places and how often 4HALF saves witness bytes.
-The tutorials, structural scan vectors, and delegation fixture are
-available under **All examples** as unranked rows.
+The tutorials, conformance vectors, and delegation fixture are available
+under **All examples** as unranked rows. The explicit secp256k1 vector
+tests loading a curve descriptor from the program and reports RegScript
+sizes only. The registered-ID secp256k1 example remains ranked.
 
 The Recursive Stwo group uses the pinned study measurements. The batched
 verifier counts once in the rankings, and the plain-call control is

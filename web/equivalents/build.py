@@ -106,7 +106,9 @@ def build(site, parser):
         id_ = entry["id"]
         fixture = json.loads((directory / f"{id_}.json").read_text())
         layout = {}
-        if entry["kind"] == "scan":
+        if entry.get("regscriptOnly"):
+            source = {}
+        elif entry["kind"] == "scan":
             source = scan(fixture)
         elif entry["kind"] == "transaction":
             assert id_ == "delegation"
@@ -114,7 +116,8 @@ def build(site, parser):
         else:
             source = translate(asm[id_]["statements"], fixture, entry, layout)
         for lang, ext in (("gsr", "gsr"), ("simplicity", "simf")):
-            (out / f"{id_}.{ext}").write_text(source[lang])
+            if lang in source:
+                (out / f"{id_}.{ext}").write_text(source[lang])
 
         program = bytes.fromhex(asm[id_]["hex"] if id_ in asm else fixture.get("programHex", ""))
         entry["sizes"] = measure(entry, fixture, source, layout, program, out / f"{id_}.simf", encode)

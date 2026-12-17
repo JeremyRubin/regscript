@@ -85,8 +85,12 @@ GROUPS = [
             ("p521-named", "P-521 · registered ID", "Select P-521 by ID before verifying its signature."),
             ("secp256k1", "secp256k1 · registered ID", "Select secp256k1 by ID for BIP 340 verification."),
             ("p521-explicit", "P-521 · explicit parameters", "Load the P-521 parameters from the program and see the work charge for an explicit curve."),
-            ("secp256k1-explicit", "secp256k1 · explicit parameters", "Verify the explicit-domain spend using its descriptor and challenge rules."),
             ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
+        ]),
+    ]),
+    ("Curve conformance", [
+        ("register-curves", [
+            ("secp256k1-explicit", "secp256k1 · explicit parameters", "Check that RegScript loads the curve parameters from the program and applies the explicit-domain Schnorr rules."),
         ]),
     ]),
     ("secp256-k1 Lightning", [
@@ -128,7 +132,7 @@ GROUPS = [
 
 # These examples teach the language or exercise a scanner or host rule.
 # They are useful in the playground without ranking them as spending policies.
-UNRANKED_GROUPS = {"Getting started", "Structural scan vectors", "Delegation"}
+UNRANKED_GROUPS = {"Getting started", "Structural scan vectors", "Delegation", "Curve conformance"}
 
 
 def write_json(path, data):
@@ -181,6 +185,8 @@ def build(directory):
     assert len({row["id"] for row in entries}) == len(entries)
     for entry in entries:
         entry["comparisonEligible"] = entry["group"] not in UNRANKED_GROUPS
+        if entry["group"] == "Curve conformance":
+            entry["regscriptOnly"] = True
     write_json(directory / "examples.json", entries)
 
 

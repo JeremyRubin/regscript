@@ -2,7 +2,7 @@
 
 from hashlib import sha256
 
-from curves.curve_registry import REGISTRY, P521, SECP256K1
+from curves.curve_registry import REGISTRY, P521
 
 from operations import BOOL, choose, digest, equal, join, negate, pad_le, slice_bits
 from source import literal, number, type_name, uint
@@ -13,10 +13,6 @@ def descriptor(selection):
         return b"".join(bytes.fromhex(v[2:]) for v in selection[1:])
     assert selection == ["P-521"]
     return REGISTRY[P521][1:]
-
-
-def check_k1(selection):
-    assert descriptor(selection) == REGISTRY[SECP256K1][1:]
 
 
 def prime_operand(p):

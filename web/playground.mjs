@@ -280,8 +280,10 @@ async function loadExample(id) {
   rows.replaceChildren();
   const names = [...SCRIPT_LANGUAGES];
   if (transaction) names[0] = "Delegation fixture";
-  const placements = witnessPlacements(preset.sizes);
-  preset.sizes.forEach(({script, taggedProgram, framing, taggedFraming, witnessData, witness, taggedWitness}, index) => {
+  const placements = preset.regscriptOnly ? [] : witnessPlacements(preset.sizes);
+  preset.sizes.forEach((size, index) => {
+    if (!size) return;
+    const {script, taggedProgram, framing, taggedFraming, witnessData, witness, taggedWitness} = size;
     const row = rows.insertRow();
     const label = document.createElement("th");
     label.scope = "row";
@@ -289,7 +291,7 @@ async function loadExample(id) {
     row.append(label);
     const fields = {script, taggedProgram, framing, witnessData, witness, taggedWitness};
     const rawSizes = {taggedProgram: script, taggedWitness: witness};
-    const {place, bytes} = placements[index];
+    const {place, bytes} = placements[index] ?? {};
     for (const [field, n] of Object.entries(fields)) {
       const cell = row.insertCell();
       cell.textContent = n === undefined ? "—" : pretty.format(n);
@@ -303,18 +305,24 @@ async function loadExample(id) {
       else if (n > raw) cell.classList.add("size-larger");
     }
   });
-  const winnerNames = names.filter((_, index) => placements[index].place === 1);
-  const {bytes} = placements.find(({place}) => place === 1);
-  const result = winnerNames.length > 1 ? "Smallest witness (tie)" : "Smallest witness";
-  el("encoding-winner").textContent = `${result} · ${winnerNames.join(" and ")}, ${pretty.format(bytes)} B`;
+  const winner = placements.find(placement => placement?.place === 1);
+  el("encoding-winner").textContent = "";
+  if (winner) {
+    const winnerNames = names.filter((_, index) => placements[index]?.place === 1);
+    const result = winnerNames.length > 1 ? "Smallest witness (tie)" : "Smallest witness";
+    el("encoding-winner").textContent = `${result} · ${winnerNames.join(" and ")}, ${pretty.format(winner.bytes)} B`;
+  }
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
+    preset.regscriptOnly ? "RegScript conformance vector for loading explicit curve parameters." :
     "Sizes for the input that runs this program.";
+  el("encoding-comparison-note").hidden = Boolean(preset.regscriptOnly);
   el("encoding-sizes").hidden = false;
   el("transaction-tab").hidden = !transaction;
   el("assembly-tab").hidden = el("byte-tab").hidden = transaction;
+  el("gsr-tab").hidden = el("simplicity-tab").hidden = Boolean(preset.regscriptOnly);
   if (transaction) delegationPanel.textContent = "Loading transaction…";
-  editorView(isComparison(activeView) ? activeView : transaction ? "transaction" : "assembly");
+  editorView(isComparison(activeView) && !preset.regscriptOnly ? activeView : transaction ? "transaction" : "assembly");
   el("example-description").textContent = preset.description;
   const draftLink = el("example-draft");
   draftLink.href = `guide/text/${preset.doc}.html`;

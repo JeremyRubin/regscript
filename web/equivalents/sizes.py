@@ -182,10 +182,10 @@ def measure(entry, fixture, source, layout, program, path, encode):
     ctx = fixture.get("context", {})
     control = len(ctx["controlHex"]) // 2 if ctx else 33  # Playground local P2MR tree.
     annex = len(ctx.get("annexHex", "")) // 2
-    gsr = gsr_program(source["gsr"])
     if key == "delegation":
         # The two input witnesses each reveal their own program and path.
         rows = []
+        gsr = gsr_program(source["gsr"])
         sig = bytes.fromhex(fixture["witnesses"][0][0])
         sim, bits = compile_simplicity(path, {"SOURCE_SIGNATURE": typed("Signature", sig)})
         for stack in fixture["witnesses"]:
@@ -196,6 +196,11 @@ def measure(entry, fixture, source, layout, program, path, encode):
         return [{k: a[k] + b[k] for k in a} for a, b in zip(*rows)]
 
     raw = bytes.fromhex(fixture["streamHex"])
+    reg = spend(program, [len(raw)], control, annex, encode=encode)
+    assert reg["witness"] == fixture.get("expected", {}).get("witnessBytes", reg["witness"])
+    if entry.get("regscriptOnly"):
+        return [reg, None, None]
+
     if entry["kind"] == "introspection":
         args, values = [], {}
         if "matt" not in key:
@@ -213,7 +218,5 @@ def measure(entry, fixture, source, layout, program, path, encode):
     else:
         args, values = fixture_arguments(layout, raw)
     sim, bits = compile_simplicity(path, values)
-    reg = spend(program, [len(raw)], control, annex, encode=encode)
-    assert reg["witness"] == fixture.get("expected", {}).get("witnessBytes", reg["witness"])
-    return [reg, spend(gsr, args, control, annex, encode=encode),
+    return [reg, spend(gsr_program(source["gsr"]), args, control, annex, encode=encode),
             spend(sim, [len(bits)], control, annex, simplicity=True, encode=encode)]

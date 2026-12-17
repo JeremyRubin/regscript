@@ -331,13 +331,7 @@ class Verifier:
             elif op == "BIP340SCHNORR":
                 public, sig = map(g, a[:2])
                 native = self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
-                if self.curve == ["secp256k1"] or (self.curve[0] == "EXPLICIT" and public.width == 32):
-                    # The only explicit 32-byte domain in the fixtures is the
-                    # standard secp256k1 descriptor, checked by the curve module.
-                    if self.curve[0] == "EXPLICIT":
-                        from curve_source import check_k1
-
-                        check_k1(self.curve)
+                if self.curve == ["secp256k1"]:
                     msg = None if native else g(a[2])
                     message = msg.name if msg else "jet::sig_all_hash()"
                     inputs = [sig, msg, public] if msg else [sig, public]

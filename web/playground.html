@@ -127,7 +127,7 @@
         <a href="size-comparison.html">Compare witness sizes</a>
       </div>
       <p id="encoding-scope"></p>
-      <p>GSR and Simplicity figures show what 4HALF would do to each program’s raw bytes.</p>
+      <p id="encoding-comparison-note">GSR and Simplicity figures show what 4HALF would do to each program’s raw bytes.</p>
       <details><summary>What counts toward the witness?</summary>
         <p>Framing counts the item-count and length prefixes. When 4HALF changes those lengths, the framing cell shows raw → 4HALF bytes. Witness data includes arguments, the control block, and any annex or commitment root. The 4HALF program includes the format’s selector byte.</p>
         <p>All three languages use P2MR control blocks at the same Merkle depth. The Simplicity layout also includes its 32-byte commitment root and keeps fields for unused branches. The figures count the built-in witnesses before any padding to pay for execution.</p>
