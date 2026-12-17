@@ -167,6 +167,22 @@ zero length word denotes the empty value. The ring's count and first
 index stay in the descriptor. Both endpoints and indexed reads and
 writes access a constant number of slots.
 
+**TODO — measure bank alignment.** Compare the packed arena with
+eight-byte-aligned bank starts on the same arithmetic-heavy spends.
+Measure the layout change with the same integer loads first, then test
+whether a native word-load path improves it. Record validation time
+and check that both layouts return the same receipts.
+
+Eight-byte alignment needs at most seven padding bytes per bank start,
+including the first start after the cursors. A host arena for 64 banks
+could reserve 520,448 bytes to fit the full 520,000-byte limit plus
+padding. The extra 448 bytes are about 0.09% of a full-size arena.
+Compare keeping that allowance in each full-size reusable workspace
+with computing the actual padding for each allocation, especially
+small allocations for `FILL`. The allowance covers bank starts.
+Aligning each cell in a bank with a different stride needs its own
+layout and size calculation.
+
 For the archived flat profile, `rs_workspace_create_memory(prealloc)` reserves all 15 registers and
 `prealloc` of the 1,000 cells shared by the main and alternate stacks.
 The reserve accepts 0 through 1,000. During a verification, pushes reuse
