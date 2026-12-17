@@ -36,24 +36,27 @@ GSR_OPCODES = {
 }
 
 
-def framed(length):
-    return len(compact_size(length)) + length
+def witness_sizes(script, arguments, witness_data, other_framing, tagged=None):
+    framing = other_framing + len(compact_size(script))
+    sizes = dict(script=script, arguments=arguments, framing=framing, witnessData=witness_data,
+                 witness=script + framing + witness_data)
+    if tagged is not None:
+        tagged_framing = other_framing + len(compact_size(tagged))
+        sizes.update(taggedProgram=tagged, taggedFraming=tagged_framing,
+                     taggedWitness=tagged + tagged_framing + witness_data)
+    return sizes
 
 
 def spend(program, arguments, control, annex=0, *, simplicity=False, encode=None):
     script = len(program)
-    items = [*arguments, script]
+    items = [*arguments, control]
     if simplicity:
         items.append(32)  # Revealed commitment Merkle root.
-    items.append(control)
     if annex:
         items.append(annex)
-    witness = len(compact_size(len(items))) + sum(map(framed, items))
-    sizes = dict(script=script, arguments=sum(arguments), witness=witness)
-    if encode is not None:
-        tagged = len(encode(program))
-        sizes.update(taggedProgram=tagged, taggedWitness=witness - framed(script) + framed(tagged))
-    return sizes
+    other_framing = len(compact_size(len(items) + 1)) + sum(len(compact_size(size)) for size in items)
+    tagged = len(encode(program)) if encode is not None else None
+    return witness_sizes(script, sum(arguments), sum(items), other_framing, tagged)
 
 
 def push_bytes(data):

@@ -4,15 +4,14 @@ import json
 
 from inline_repeat import compact_size
 from p2mr_transport import FOUR_H
-from sizes import framed
+from sizes import witness_sizes
 
 
 def stwo_witness(program, stream, proof, proof_items, proof_prefixes):
     # The shared depth-zero P2MR layout uses one control byte and no annex.
-    overhead = proof + proof_prefixes + framed(1) + len(compact_size(proof_items + 2))
+    other_framing = proof_prefixes + len(compact_size(1)) + len(compact_size(proof_items + 2))
     tagged = stream + len(FOUR_H)
-    return dict(script=program, taggedProgram=tagged, arguments=proof,
-                witness=overhead + framed(program), taggedWitness=overhead + framed(tagged))
+    return witness_sizes(program, proof, proof + 1, other_framing, tagged)
 
 
 def stwo_benchmarks(studies):

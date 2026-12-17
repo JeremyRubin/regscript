@@ -20,6 +20,9 @@
 .comparison-grid .size-winner { padding: .05rem .24rem; border-radius: .2rem; }
 .comparison-grid .size-unavailable { color: var(--muted); }
 .comparison-grid small { display: block; font-size: .8rem; }
+.witness-breakdown { display: grid; grid-template-columns: auto 1fr; gap: .12rem .75rem; margin: .35rem 0 0; padding-top: .3rem; border-top: 1px solid var(--line); font-size: .78rem; }
+.witness-breakdown dt { text-align: left; color: var(--muted); }
+.witness-breakdown dd { margin: 0; }
 .comparison-grid .comparison-winner { color: var(--green-dark); font-weight: 650; white-space: normal; }
 .comparison-grid .comparison-winner small { color: var(--muted); font-weight: 400; }
 @media (max-width: 480px) {

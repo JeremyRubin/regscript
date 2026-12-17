@@ -129,9 +129,10 @@ Simplicity program. These are hypothetical transport sizes for GSR and
 Simplicity.
 
 The [witness size comparison](size-comparison.html) shows raw and 4HALF
-full witness sizes and the percent change. Each language ranks by its
-smaller witness. The page counts first, second, and third places and how
-often 4HALF saves witness bytes.
+full witness sizes, with separate lines for the program, framing, and
+witness data. Framing counts item-count and length prefixes. Each
+language ranks by its smaller witness. The page counts first, second,
+and third places and how often 4HALF saves witness bytes.
 The tutorials, structural scan vectors, and delegation fixture are
 available under **All examples** as unranked rows.
 

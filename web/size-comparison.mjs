@@ -23,7 +23,7 @@ function witnessSizes(row, size, placement) {
     cell.className = "size-unavailable";
     return;
   }
-  const {witness, taggedWitness} = size;
+  const {witness, taggedWitness, script, taggedProgram, framing, taggedFraming, witnessData} = size;
   const raw = document.createElement("span");
   const tagged = document.createElement("span");
   raw.textContent = number.format(witness);
@@ -47,6 +47,22 @@ function witnessSizes(row, size, placement) {
     detail.append(placement ? " · " : "", change);
   }
   if (detail.textContent) cell.append(detail);
+
+  const breakdown = document.createElement("dl");
+  breakdown.className = "witness-breakdown";
+  for (const [label, bytes, compressed] of [
+    ["Program", script, taggedProgram],
+    ["Framing", framing, taggedFraming],
+    ["Witness data", witnessData],
+  ]) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const value = document.createElement("dd");
+    value.textContent = number.format(bytes);
+    if (compressed !== undefined && compressed !== bytes) value.append(" → ", number.format(compressed));
+    breakdown.append(term, value);
+  }
+  cell.append(breakdown);
 }
 
 function showExamples(groups) {

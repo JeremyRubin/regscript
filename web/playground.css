@@ -124,6 +124,7 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 #script-panel[data-mode="transaction"] :is(.editor-actions, .code-meta) { display: none; }
 
 .encoding-sizes { margin-block: 1rem; }
+.encoding-scroll { overflow-x: auto; }
 .encoding-sizes table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .encoding-sizes caption { text-align: left; font-weight: 700; margin-bottom: .6rem; }
 .encoding-sizes :is(th, td) { text-align: right; padding: .35rem .2rem; border-bottom: 1px solid var(--line); }

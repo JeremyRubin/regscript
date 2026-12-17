@@ -27,15 +27,19 @@ const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
 for (const {id, group, comparisonEligible, sizes} of catalog) {
   assert.equal(comparisonEligible, !unranked.has(group), id);
   assert.equal(sizes.length, 3, id);
-  for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness}] of sizes.entries()) {
+  for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness,
+                     framing, taggedFraming, witnessData}] of sizes.entries()) {
     assert.ok(Number.isSafeInteger(script) && script > 0, id);
     assert.ok(Number.isSafeInteger(args) && args >= 0, id);
     assert.ok(Number.isSafeInteger(witness) && witness > script + args, id);
+    assert.ok(Number.isSafeInteger(framing) && framing > 0 && witnessData >= args, id);
+    assert.equal(witness, script + framing + witnessData, id);
     if (id === "delegation" && index === 0) continue;
     assert.ok(Number.isSafeInteger(taggedProgram) && taggedProgram > 0, id);
     // The GSR and Simplicity delegation rows reveal the same program twice.
     const inputs = id === "delegation" ? 2 : 1;
     assert.equal(taggedWitness, witness + inputs * (framed(taggedProgram / inputs) - framed(script / inputs)), id);
+    assert.equal(taggedWitness, taggedProgram + taggedFraming + witnessData, id);
   }
 }
 // Seven argument bytes, a 43-byte RegScript program or 38-byte GSR
@@ -65,6 +69,9 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   [true, [[332242, 230774], [364201, 240393], null], [1, 2, null]],
   [false, [[449415, 243809], [364201, 240393], null], [2, 1, null]],
 ]);
+assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
+  framing, taggedFraming, witnessData,
+]), [[12, 10, 224897], [175, 173, 224897]]);
 
 const fips = catalog.find(entry => entry.id === "fips").sizes;
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [

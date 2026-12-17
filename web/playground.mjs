@@ -281,18 +281,21 @@ async function loadExample(id) {
   const names = [...SCRIPT_LANGUAGES];
   if (transaction) names[0] = "Delegation fixture";
   const placements = witnessPlacements(preset.sizes);
-  preset.sizes.forEach(({script, taggedProgram, arguments:args, witness, taggedWitness}, index) => {
+  preset.sizes.forEach(({script, taggedProgram, framing, taggedFraming, witnessData, witness, taggedWitness}, index) => {
     const row = rows.insertRow();
     const label = document.createElement("th");
     label.scope = "row";
     label.textContent = names[index];
     row.append(label);
-    const fields = {script, taggedProgram, args, witness, taggedWitness};
+    const fields = {script, taggedProgram, framing, witnessData, witness, taggedWitness};
     const rawSizes = {taggedProgram: script, taggedWitness: witness};
     const {place, bytes} = placements[index];
     for (const [field, n] of Object.entries(fields)) {
       const cell = row.insertCell();
       cell.textContent = n === undefined ? "—" : pretty.format(n);
+      if (field === "framing" && taggedFraming !== undefined && n !== taggedFraming) {
+        cell.append(" → ", pretty.format(taggedFraming));
+      }
       if (place === 1 && n === bytes && (field === "witness" || field === "taggedWitness")) cell.classList.add("size-winner");
       const raw = rawSizes[field];
       if (n === undefined || raw === undefined) continue;

@@ -37,7 +37,7 @@
     </section>
     <section id="example-sizes" aria-labelledby="sizes-title" hidden>
       <h2 id="sizes-title">Sizes by example</h2>
-      <p class="comparison-note" id="sizes-description">Each pair shows full witness bytes before and after compressing the program. Totals include the arguments, item counts and lengths, the control block, and any annex or commitment root. Tagged sizes for GSR and Simplicity model compressing their program bytes. The delegation row totals both input witnesses.</p>
+      <p class="comparison-note" id="sizes-description">Arrows show raw → 4HALF bytes. Framing counts item-count and length prefixes. Witness data covers arguments, control blocks, and any annex or commitment root. Totals include all three parts before budget padding. GSR and Simplicity tagged figures model compressing their programs. Delegation totals both input witnesses.</p>
       <p class="comparison-note" id="stwo-note" hidden>Stwo uses the same depth-zero P2MR layout for both verifiers. RegScript encodes the proof as one witness item and GSR uses 56, a difference of 163 bytes in item length prefixes.</p>
       <div class="comparison-scroll" role="region" aria-labelledby="sizes-title" tabindex="0">
         <table class="comparison-grid" id="comparison-grid" aria-describedby="sizes-description">
