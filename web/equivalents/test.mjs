@@ -22,8 +22,10 @@ for (const [example, lengths] of loops) {
 console.log("Verified reusable GSR and SimplicityHL loops in the hash proof listings.");
 
 const catalog = JSON.parse(await readFile(join(process.argv[2], "wasm/examples.json"), "utf8"));
+const unranked = new Set(["Getting started", "Structural scan vectors", "Delegation"]);
 const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
-for (const {id, sizes} of catalog) {
+for (const {id, group, comparisonEligible, sizes} of catalog) {
+  assert.equal(comparisonEligible, !unranked.has(group), id);
   assert.equal(sizes.length, 3, id);
   for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness}] of sizes.entries()) {
     assert.ok(Number.isSafeInteger(script) && script > 0, id);

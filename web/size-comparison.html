@@ -21,8 +21,8 @@
     <div class="comparison-filter">
       <label for="comparison-filter">Show</label>
       <select id="comparison-filter" disabled>
+        <option value="ranked">Ranked examples</option>
         <option value="">All examples</option>
-        <option value="spending">Spending examples</option>
         <optgroup label="Example groups" id="comparison-groups"></optgroup>
       </select>
       <p id="comparison-status" role="status">Loading examples…</p>
@@ -33,7 +33,7 @@
         <thead><tr><th scope="col">Language</th><th scope="col">Wins</th><th scope="col">Ties</th><th scope="col">Losses</th><th scope="col">4HALF smaller</th></tr></thead>
         <tbody id="comparison-records"></tbody>
       </table>
-      <p class="comparison-note">Language totals cover examples with a RegScript program. The spending filter skips the structural scan vectors.</p>
+      <p class="comparison-note">All examples includes the tutorials, structural scan vectors, and delegation fixture. Those rows are unranked.</p>
     </section>
     <section id="example-sizes" aria-labelledby="sizes-title" hidden>
       <h2 id="sizes-title">Sizes by example</h2>

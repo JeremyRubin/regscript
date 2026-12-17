@@ -22,7 +22,7 @@ function programSizes(row, {script, taggedProgram}, smallest) {
   raw.textContent = number.format(script);
   tagged.textContent = taggedProgram === undefined ? "—" : number.format(taggedProgram);
   raw.classList.toggle("size-winner", script === smallest);
-  tagged.classList.toggle("size-winner", taggedProgram === smallest);
+  tagged.classList.toggle("size-winner", taggedProgram !== undefined && taggedProgram === smallest);
   cell.append(raw, " → ", tagged);
   if (taggedProgram !== undefined) {
     const difference = taggedProgram - script;
@@ -45,12 +45,12 @@ function showExamples(groups) {
   let compared = 0;
 
   for (const [group, all] of groups) {
-    if (filter.value && filter.value !== "spending" && filter.value !== group) continue;
-    const entries = filter.value === "spending" ? all.filter(({kind}) => kind !== "scan") : all;
+    if (filter.value && filter.value !== "ranked" && filter.value !== group) continue;
+    const entries = filter.value === "ranked" ? all.filter(({comparisonEligible}) => comparisonEligible) : all;
     if (!entries.length) continue;
     const section = grid.createTBody();
     rowHeading(section.insertRow(), group, "rowgroup").colSpan = 5;
-    for (const {id, label, kind, sizes} of entries) {
+    for (const {id, label, comparisonEligible, sizes} of entries) {
       shown++;
       const row = section.insertRow();
       const link = document.createElement("a");
@@ -58,19 +58,19 @@ function showExamples(groups) {
       link.textContent = label;
       rowHeading(row, link);
       const {bytes, winners} = smallestScripts(sizes);
-      for (const size of sizes) programSizes(row, size, bytes);
-
-      const names = [...SCRIPT_LANGUAGES];
-      if (kind === "transaction") names[0] = "Delegation fixture";
-      const winningNames = names.filter((_, index) => winners[index]);
+      for (const size of sizes) programSizes(row, size, comparisonEligible ? bytes : undefined);
       const winner = row.insertCell();
+      if (!comparisonEligible) {
+        winner.textContent = "Unranked";
+        continue;
+      }
+      const winningNames = SCRIPT_LANGUAGES.filter((_, index) => winners[index]);
       winner.className = "comparison-winner";
       winner.textContent = winningNames.join(" and ");
       const detail = document.createElement("small");
       detail.textContent = winningNames.length > 1 ? `${number.format(bytes)} B each (tie)` : `${number.format(bytes)} B`;
       winner.append(detail);
 
-      if (kind === "transaction") continue;
       compared++;
       for (const [index, total] of totals.entries()) {
         if (!winners[index]) total.losses++;

@@ -126,6 +126,10 @@ GROUPS = [
     ]),
 ]
 
+# These examples teach the language or exercise a scanner or host rule.
+# They are useful in the playground without ranking them as spending policies.
+UNRANKED_GROUPS = {"Getting started", "Structural scan vectors", "Delegation"}
+
 
 def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
@@ -175,6 +179,8 @@ def build(directory):
                             label=data["label"], description=data["description"]))
         write_json(directory / (key + ".json"), data)
     assert len({row["id"] for row in entries}) == len(entries)
+    for entry in entries:
+        entry["comparisonEligible"] = entry["group"] not in UNRANKED_GROUPS
     write_json(directory / "examples.json", entries)
 
 
