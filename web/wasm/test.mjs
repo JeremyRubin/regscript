@@ -222,18 +222,12 @@ function failedAt(input, opcode) {
 }
 const wrongPreimage = lightningInput(success);
 wrongPreimage.stream[0] ^= 1;
-failedAt(wrongPreimage, "c0ff"); // The commitment binds the payment hash and receiver key.
-const wrongReceiver = lightningInput(success);
-wrongReceiver.stream[32] ^= 1;
-failedAt(wrongReceiver, "c0ff");
-const wrongTimeoutKey = lightningInput(timeout);
-wrongTimeoutKey.stream[32] ^= 1;
-failedAt(wrongTimeoutKey, "c0ff");
+failedAt(wrongPreimage, "c0ff"); // VERIFY_EQUAL with the payment hash.
 const missingSignature = lightningInput(timeout);
-missingSignature.stream = missingSignature.stream.slice(0, 128);
-failedAt(missingSignature, "0340"); // Both keys and the first signature are present.
+missingSignature.stream = missingSignature.stream.slice(0, 64);
+failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
-wrongSecondSignature.stream[191] ^= 1;
+wrongSecondSignature.stream[127] ^= 1;
 failedAt(wrongSecondSignature, "c011");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;

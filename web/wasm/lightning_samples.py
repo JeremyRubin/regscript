@@ -26,21 +26,15 @@ def signature_digest(dst):
     return policy_op(PolicyOp.LOADCURVE, 0, 0, SECP256K1) + emit(Op.SIGHASH, dst, 0)
 
 
-def signature_check(public, signature, digest):
-    # BIP340SCHNORR returns a canonical boolean. Reuse the key register
-    # and check the immediate byte 01 with the shorter VERIFY_EQUAL encoding.
+def signature_check(dst, public, signature, digest):
+    # BIP340SCHNORR returns a canonical boolean. Compare it directly with 01.
     return (emit(Op.READ, signature, 64)
-            + policy_op(PolicyOp.BIP340SCHNORR, public, public, signature, digest)
-            + emit(Op.VERIFY_EQUAL, public, 0x11))
+            + policy_op(PolicyOp.BIP340SCHNORR, dst, public, signature, digest)
+            + emit(Op.VERIFY_EQUAL, dst, 0x11))
 
 
 def signature_leaf(public_key):
-    return signature_digest(1) + policy_const(2, public_key) + signature_check(2, 0, 1)
-
-
-def commitment_check(dst, commitment, *sources):
-    return (emit(Op.HASH, dst, 32, len(sources), *sources)
-            + emit(Op.VERIFY_EQUAL, dst, LITERAL, 32) + commitment)
+    return signature_digest(1) + policy_const(2, public_key) + signature_check(2, 2, 0, 1)
 
 
 def with_timelock(mode, amount, program):
@@ -56,20 +50,18 @@ def sample(code, tx, *secrets, prefix=b""):
 def samples():
     remote_key, local_key, delayed_key, revocation_key = map(
         bip340.pubkey_gen, (REMOTE_HTLC, LOCAL_HTLC, LOCAL_DELAYED, REVOCATION))
-    # Commit to both policy fields with one digest. The witness opens the
-    # receiver key alongside the preimage, whose hash is the first field.
-    payment_commitment = sha256(sha256(PREIMAGE).digest() + remote_key).digest()
-    success = (emit(Op.READ, 0, 32) + emit(Op.HASH, 0, 32, 1, 0) + emit(Op.READ, 1, 32)
-               + commitment_check(0, payment_commitment, 0, 1) + signature_digest(0) + signature_check(1, 2, 0))
+    hashlock = (emit(Op.READ, 0, 32) + emit(Op.HASH, 0, 32, 1, 0)
+                + emit(Op.VERIFY_EQUAL, 0, LITERAL, 32) + sha256(PREIMAGE).digest())
+    success = hashlock + signature_digest(1) + policy_const(0, remote_key) + signature_check(0, 0, 2, 1)
 
-    # Authenticate the ordered pair of keys before slicing it. The two
-    # visits check different keys over the same transaction digest.
-    keys = remote_key + local_key
-    two_signatures = (emit(Op.READ, 2, 64) + commitment_check(0, sha256(keys).digest(), 2)
-                      + signature_digest(1) + static_repeat(2,
-                          emit(Op.SLICE, 0, BYTE_UNITS | INDEX_BY_ITERATION | 2, 0, 32, 32),
-                          signature_check(0, 3, 1)))
-    timeout = with_timelock(TimelockMode.ABS_HEIGHT, EXPIRY, two_signatures)
+    # Store both keys in the leaf and use one loop body to check both signatures.
+    keys = 1
+    checks = static_repeat(
+        2, emit(Op.SLICE, 2, BYTE_UNITS | INDEX_BY_ITERATION | keys, 0, 32, 32),
+        signature_check(0, 2, 0, 3),
+    )
+    timeout = with_timelock(TimelockMode.ABS_HEIGHT, EXPIRY,
+                            signature_digest(3) + policy_const(keys, remote_key + local_key) + checks)
     revoke = signature_leaf(revocation_key)
     delayed = with_timelock(TimelockMode.REL_BLOCKS, SELF_DELAY, signature_leaf(delayed_key))
 
@@ -94,8 +86,8 @@ def samples():
                              commitment_amount, receiver_output)
     revoke_tx = spending_tx(revoke, (success_hash, timeout_hash), commitment_outpoint,
                             commitment_amount, receiver_output)
-    yield "lightning-htlc-success", sample(success, success_tx, REMOTE_HTLC, prefix=PREIMAGE + remote_key)
-    yield "lightning-htlc-timeout", sample(timeout, timeout_tx, REMOTE_HTLC, LOCAL_HTLC, prefix=keys)
+    yield "lightning-htlc-success", sample(success, success_tx, REMOTE_HTLC, prefix=PREIMAGE)
+    yield "lightning-htlc-timeout", sample(timeout, timeout_tx, REMOTE_HTLC, LOCAL_HTLC)
     yield "lightning-htlc-revocation", sample(revoke, revoke_tx, REVOCATION)
 
     # Spend actual output zero of the timeout transaction. Outpoints use the

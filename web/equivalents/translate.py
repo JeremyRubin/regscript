@@ -521,4 +521,4 @@ def translate(statements, fixture, entry, witness_layout=None):
         source = body.finish()
         if witness_layout is not None:
             witness_layout["main"] = body.inputs
-    return library.render(source, entry["label"], inline_single_use=entry["group"] == "Lightning")
+    return library.render(source, entry["label"])

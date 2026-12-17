@@ -236,22 +236,15 @@ class Library:
         self.functions.setdefault(name, (gsr, simplicity))
         return name
 
-    def render(self, main, label, *, inline_single_use=False):
+    def render(self, main, label):
         script, sim = main
         # GSR macro bodies can reference only earlier declarations. Emit the
         # reachable definitions in dependency order and give their indices names.
         macros = {}
-        # Inlining a single call saves the macro declaration and its index.
-        # Keep helpers when the listing uses assembly-time repeats.
-        listings = [script, *(gsr for gsr, _ in self.functions.values())]
-        uses = Counter(re.findall(r"@(\w+)", "\n".join(listings))) if inline_single_use and not any(
-            " * [" in listing for listing in listings) else Counter()
 
         def calls(code):
             def reference(match):
                 name = match[1]
-                if uses[name] == 1:
-                    return calls(self.functions[name][0])
                 if name not in macros:
                     body = calls(self.functions[name][0])
                     macros[name] = f"OP_MACRO {name} {{\n{body}\n}}"
