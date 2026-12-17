@@ -114,7 +114,7 @@ use the same cursor and byte order, but their **first bit is the most
 significant bit of the codeword**.
 
 Read `D = read(22)`, the exact number of bytes this stream produces.
-Inside a record this is the record output length.
+Inside 4HALF-P2 this length must match the outer program length.
 For stream bytes `b[0..2]`, this is
 `b[0] + 256*b[1] + 65536*(b[2] & 63)`. At top level apply the
 [resource limits](#resource-limits) before allocating output. The next
