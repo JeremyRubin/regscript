@@ -1,6 +1,6 @@
 """Benchmark the fixed-workspace decoder on pinned Stwo and optional site examples."""
 from argparse import ArgumentParser
-from compression.zstd import CompressionParameter, compress, decompress
+from compression.zstd import decompress
 import csv
 from dataclasses import replace
 from hashlib import sha256
@@ -19,11 +19,16 @@ from check_codec_pages import PROGRAMS, peak
 from deque_compiler import compile_program
 from deque_replay import spend
 from ladder import parse
-from page_schedule import PagePlan, PageSchedule
+from page_schedule import PagePlan, PageSchedule, schedule_size
 from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
 from replay import upstream_fixture
 from script_vm import witness_size
-from zstd16.compact import pack, restore
+from zstd16.compact import pack, restore, stock
+
+
+def profile_name(size):
+    # The default level 20 window already covers a resident program.
+    return "Zstd-20-16KiB" if schedule_size(size) else "Zstd-20"
 
 
 def build(out, educational):
@@ -48,8 +53,7 @@ def build(out, educational):
 
 def fixture(out, name, program, parser):
     four = parse.encode(program, parser)
-    frame = compress(program, options={CompressionParameter.compression_level: 20,
-                                       CompressionParameter.window_log: 14})
+    frame = stock(program)
     (out / f"{name}.bin").write_bytes(program)
     (out / f"{name}.4h").write_bytes(b"\x04" + four)
     (out / f"{name}.zst").write_bytes(frame)
@@ -77,7 +81,7 @@ def stwo(upstream, out, parser, sizes):
         if sha256(program).hexdigest() != digest:
             raise ValueError(f"{layout} program differs from the pinned benchmark")
         four, frame = fixture(out, layout, program, parser)
-        row = rows[layout, "Zstd-20-16KiB"]
+        row = rows[layout, profile_name(len(program))]
         if (sha256(frame).hexdigest() != row["stream_sha256"] or
                 sha256(four).hexdigest() != rows[layout, "4HALF"]["stream_sha256"]):
             raise ValueError(f"{layout} stream mismatch, check the encoder versions")
@@ -123,7 +127,7 @@ def catalog(wasm, out, parser, language, sizes):
                 distinct[case.program] = key, len(four) + 1, len(frame) + 1, item
             key, four_size, zstd_size, item = distinct[case.program]
             expected = (row["example"], int(row["program_bytes"]), int(row["witness_bytes"]),
-                        int(row["4HALF"]), int(row["Zstd-20-16KiB"]))
+                        int(row["4HALF"]), int(row[profile_name(len(case.program))]))
             if (case.name, len(case.program), case.witness, four_size, zstd_size) != expected:
                 raise ValueError(f"{case.name} differs from the measured catalog")
             four_witness = case.witness - case.savings(four_size)[1]

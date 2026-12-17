@@ -9,7 +9,7 @@
 
 _Static_assert(UINT_MAX >= 0xffffffffu, "requires at least 32-bit unsigned");
 
-enum { WINDOW = 16384, PAGE = 2048, SLOTS = 64, MAX_BYTES = 4000000 };
+enum { P2_WINDOW = 16384, PAGE = 2048, SLOTS = 64, MAX_BYTES = 4000000 };
 enum { LL, OF, ML };
 
 typedef struct {
@@ -81,7 +81,7 @@ static inline uint64_t look(const Bits *b)
 }
 
 /* Splitting the shift also handles a zero-width field without shifting
- * by 64. Each individual field uses at most 16 bits. */
+ * by 64. Each individual field uses at most 17 bits. */
 static unsigned field(uint64_t *word, unsigned width)
 {
     unsigned value = (unsigned)((*word >> 1) >> (63 - width));
@@ -266,7 +266,7 @@ typedef struct {
 } Frame;
 
 /* Decode literals only when a sequence needs them. The input stays
- * available, so four bit cursors replace a 16 KiB staging buffer. */
+ * available, so four bit cursors replace a block-sized staging buffer. */
 typedef struct {
     const uint8_t *plain;
     unsigned kind, left;
@@ -444,14 +444,15 @@ static void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsi
 
 static bool emit_match(Output *out, unsigned distance, unsigned length)
 {
-    /* libzstd emits matches at exactly the window distance. */
-    if (!distance || distance > out->pos || distance > WINDOW) return false;
+    if (!distance || distance > out->pos) return false;
     if (!out->tape) {
         uint8_t *dst = out->base + out->pos;
         copy_match(dst, dst - distance, distance, length);
         out->pos += length;
         return true;
     }
+    /* Resident output keeps the entire prefix. Only P2 limits history. */
+    if (distance > P2_WINDOW) return false;
     while (length) {
         uint8_t *dst = destination(out);
         unsigned source = out->pos - distance;
@@ -544,13 +545,13 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
     if (!head) return false;
     if (!*head) return !in.n && lit.left && emit_literals(f, out, &lit, lit.left);
 
-    /* Each sequence emits at least three match bytes. The three-byte
-     * count form starts at 32512 and cannot fit a 16 KiB block. */
+    /* The three-byte form starts at 32,512 sequences. Only a resident
+     * block can fit that many matches of at least three bytes each. */
     unsigned count = *head;
     if (count >= 128) {
-        const uint8_t *next = take(&in, 1);
-        if (!next || count == 255) return false;
-        count = ((count - 128) << 8) + *next;
+        const uint8_t *next = take(&in, count == 255 ? 2 : 1);
+        if (!next) return false;
+        count = count == 255 ? 0x7f00u + le16(next) : ((count - 128) << 8) + *next;
     }
     unsigned room = limit - lit.left;
     if (!count || count > room / 3) return false;
@@ -574,7 +575,9 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
     /* Execute immediately. No array of decoded sequences is needed. */
     while (count--) {
         Z16Entry l = w->lengths[ll], o = w->offsets[of], m = w->matches[ml];
-        if (o.symbol > 14) return false;
+        /* The last three bytes can copy from byte zero. The encoded
+         * offset then reaches (128 KiB - 3) + 3 = 2^17. */
+        if (o.symbol > 17) return false;
         word = look(&b);
         unsigned offset = (1u << o.symbol) + field(&word, o.symbol);
         unsigned match = ML_BASE[m.symbol] + field(&word, ML_BITS[m.symbol]);
@@ -619,7 +622,7 @@ static unsigned read_prefix(Input *in, const uint8_t **tape)
         *tape = take(in, (bits + 7) / 8);
         if (!*tape || (bits % 8 && ((*tape)[bits / 8] >> (bits % 8)))) return 0;
     }
-    if (!in->n || (size <= WINDOW && in->n > size)) return 0;
+    if (!in->n || (!*tape && in->n > size)) return 0;
     return size;
 }
 
@@ -638,9 +641,9 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
     if (!work || !out->base || !out->size || read_prefix(&in, &out->tape) != out->size)
         return false;
     Frame frame = {.work = work, .recent = {1, 4, 8}};
-    /* A small item ends with exactly one compressed block's contents.
+    /* A resident item ends with exactly one compressed block's contents.
      * Its kind, byte length and final flag are all implicit. */
-    if (out->size <= WINDOW)
+    if (!out->tape)
         return compressed_block(&frame, in, out, out->size) && out->pos == out->size;
 
     /* Bound entropy table rebuilds even if the stream splits the output
@@ -652,10 +655,10 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
         unsigned header = le16(p) | ((unsigned)p[2] << 16);
         unsigned kind = (header >> 1) & 3;
         unsigned size = header >> 3;
-        if (kind == 3 || !size || size > WINDOW) return false;
+        if (kind == 3 || !size || size > P2_WINDOW) return false;
         const uint8_t *payload = take(&in, kind == 1 ? 1 : size);
         if (!payload) return false;
-        unsigned limit = smaller(WINDOW, out->size - out->pos);
+        unsigned limit = smaller(P2_WINDOW, out->size - out->pos);
         if (kind == 2) {
             if (!compressed_block(&frame, (Input){payload, size}, out, limit)) return false;
         } else {

@@ -1,21 +1,29 @@
-"""Convert trusted 16 KiB Zstd encoder output to and from the study body."""
+"""Convert trusted Zstd encoder output to and from the study body."""
+
+from compression.zstd import CompressionParameter, compress
 
 from inline_repeat import compact_size, read_compact_size
 from page_schedule import PageSchedule, schedule_size
 
-WINDOW = 16384
 LIMIT = 4_000_000
 
 
+def stock(program):
+    """Use the entire resident buffer, or a 16 KiB window for P2."""
+    window_log = 14 if schedule_size(len(program)) else 17
+    return compress(program, options={CompressionParameter.compression_level: 20,
+                                      CompressionParameter.window_log: window_log})
+
+
 def _header(size):
-    """Rebuild the sized, dictionary-free frame emitted with windowLog=14."""
+    """Rebuild the sized, dictionary-free frame for this program length."""
     if not 1 <= size <= LIMIT:
         raise ValueError("invalid compact program length")
     # A single segment uses its content size as the window. Larger
     # frames carry window descriptor 0x20. Two-byte sizes have a bias.
     flag = 0 if size < 256 else 1 if size < 65792 else 2
-    descriptor = (flag << 6) | (0x20 if size <= WINDOW else 0)
-    window = b"" if size <= WINDOW else b"\x20"
+    window = b"\x20" if schedule_size(size) else b""
+    descriptor = (flag << 6) | (0 if window else 0x20)
     content_size = size - 256 if flag == 1 else size
     return b"\x28\xb5\x2f\xfd" + bytes([descriptor]) + window + content_size.to_bytes(1 << flag, "little")
 
@@ -34,7 +42,7 @@ def pack(frame, size, tape=b""):
         raise ValueError("unexpected Zstd frame header")
     PageSchedule(size, tape)
     blocks = frame[len(header):]
-    if size <= WINDOW:
+    if not tape:
         payload = blocks[3:]
         if not 0 < len(payload) <= size or blocks[:3] != _block_header(len(payload)):
             return None
@@ -52,7 +60,7 @@ def restore(body):
     blocks = body[end:]
     if not blocks or len(body) >= LIMIT:
         raise ValueError("invalid compact body length")
-    if size <= WINDOW:
+    if start == end:
         if len(blocks) > size:
             raise ValueError("compressed block exceeds window")
         blocks = _block_header(len(blocks)) + blocks

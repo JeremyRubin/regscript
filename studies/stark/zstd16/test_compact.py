@@ -1,16 +1,11 @@
 """Check that removing framing preserves the exact stock Zstd blocks."""
 
-from compression.zstd import CompressionParameter, compress, decompress
+from compression.zstd import decompress
 import unittest
 
 from inline_repeat import compact_size
 from page_schedule import schedule_size
-from studies.stark.zstd16.compact import pack, restore
-
-
-def stock(program):
-    return compress(program, options={CompressionParameter.compression_level: 20,
-                                      CompressionParameter.window_log: 14})
+from studies.stark.zstd16.compact import pack, restore, stock
 
 
 class CompactTest(unittest.TestCase):
@@ -23,9 +18,8 @@ class CompactTest(unittest.TestCase):
                 frame = stock(program)
                 tape = bytes(schedule_size(size))
                 body = pack(frame, size, tape)
-                start = 5 + int(size > 16384) + (1 << (frame[4] >> 6))
-                if size <= 16384:
-                    start += 3
+                self.assertEqual(bool(frame[4] & 0x20), size <= 131072)
+                start = 5 + (1 << (frame[4] >> 6)) + (3 if size <= 131072 else 1)
                 self.assertEqual(body, compact_size(size) + tape + frame[start:])
                 self.assertEqual(restore(body), frame)
                 self.assertEqual(decompress(restore(body)), program)
@@ -33,6 +27,16 @@ class CompactTest(unittest.TestCase):
     def test_raw_fallback(self):
         for program in (b"", bytes(range(128))):
             self.assertIsNone(pack(stock(program), len(program)))
+
+    def test_split_resident_frame(self):
+        # Even a single-segment frame can contain several blocks.
+        size = 131072
+        header = stock(b"a" * size)[:9]
+        first = ((65536 << 3) | 2).to_bytes(3, "little") + b"a"
+        last = ((65536 << 3) | 3).to_bytes(3, "little") + b"b"
+        frame = header + first + last
+        self.assertEqual(decompress(frame), b"a" * 65536 + b"b" * 65536)
+        self.assertIsNone(pack(frame, size))
 
     def test_wrong_framing(self):
         frame = stock(b"a" * 256)

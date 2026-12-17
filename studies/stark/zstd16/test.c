@@ -30,7 +30,7 @@ static size_t compact(size_t bytes, size_t size)
     assert(ZSTD_decompress(output, size, frame, bytes) == size);
     assert(!memcmp(input, output, size));
     size_t start = 5u + !(frame[4] & 32) + (1u << (frame[4] >> 6));
-    if (size <= WINDOW) {
+    if (size <= POOL) {
         assert((frame[start] & 7) == 5); // Final compressed block.
         start += 3;
     }
@@ -86,10 +86,11 @@ static void generated(void)
         input[i] = state >> 27;
     }
     ZSTD_CCtx *ctx = ZSTD_createCCtx();
-    assert(ctx && !ZSTD_isError(ZSTD_CCtx_setParameter(ctx, ZSTD_c_windowLog, 14)));
+    assert(ctx);
     const size_t lengths[] = {252, 253, WINDOW, WINDOW + 1, 65535, 65536, POOL, POOL + 1, LIMIT};
     for (size_t i = 0; i < sizeof(lengths) / sizeof(*lengths); ++i) {
         size_t size = lengths[i];
+        assert(!ZSTD_isError(ZSTD_CCtx_setParameter(ctx, ZSTD_c_windowLog, size <= POOL ? 17 : 14)));
         size_t compressed = ZSTD_compress2(ctx, frame, sizeof(frame), input, size);
         assert(!ZSTD_isError(compressed));
         size_t bytes = check_frame(compressed, size);
@@ -119,26 +120,56 @@ static void invalid_prefixes(void)
         assert(!z16_size(scheduled, i, &size)); // Truncated size, tape or payload.
 }
 
-static void profile(void)
+static void resident(void)
 {
-    // The first block fills the window. A literal and a 3-byte match
-    // follow. libzstd can emit the exact window distance.
-    static const uint8_t sample[] = {
-        0x28,0xb5,0x2f,0xfd,0x40,0x20,4,63, 2,0,2,'a',
-        0x4d,0,0,8,'a',1,0x54,1,14,0,3,64
+    // The largest possible distance needs offset code 17. After
+    // 131,069 RLE literals the final three bytes copy the first three.
+    static const uint8_t far[] = {
+        0x28,0xb5,0x2f,0xfd,0xa0,0,0,2,0, 0x75,0,0,
+        0xdd,0xff,0x1f,'a', 1,0x54,35,17,0, 0xfd,0xff,0,0,2
     };
-    memcpy(frame, sample, sizeof(sample));
-    memset(input, 'a', WINDOW + 4);
-    size_t bytes = check_frame(sizeof(sample), WINDOW + 4);
-    body[bytes - 2] = 4;
-    assert(!decode(bytes, WINDOW + 4)); // Distance 16,385 despite sufficient physical history.
+    memset(input, 'a', POOL);
+    memcpy(frame, far, sizeof(far));
+    size_t bytes = check_frame(sizeof(far), POOL);
+    body[bytes - 3] = 1;
+    assert(!decode(bytes, POOL)); // One byte before the start of output.
 
-    // The same output in 18 blocks exceeds this profile's 17-block limit.
-    static const uint8_t split[] = {10,0,0,'a',27,0,0,'a'};
+    // The three-byte count ff 00 01 means 32,768 sequences. Each
+    // emits one literal followed by a three-byte match at distance 1.
+    static const uint8_t many[] = {
+        0x28,0xb5,0x2f,0xfd,0xa0,0,0,2,0, 0x65,0,0,
+        0x0d,0,8,'a', 0xff,0,1, 0x54,1,0,0,1
+    };
+    memcpy(frame, many, sizeof(many));
+    bytes = check_frame(sizeof(many), POOL);
+    body[bytes - 7] = 1;
+    assert(!decode(bytes, POOL)); // One sequence too many.
+}
+
+static void scheduled(void)
+{
+    // Fill the pool with 128 blocks. In block 129, copy three bytes
+    // at the maximum scheduled distance after one literal.
+    static const uint8_t header[] = {0x28,0xb5,0x2f,0xfd,0x80,0x20,4,0,2,0};
     static const uint8_t kib[] = {2,0x20,0,'a'};
-    for (unsigned i = 0; i < 16; ++i) memcpy(frame + 8 + 4 * i, kib, sizeof(kib));
-    memcpy(frame + 72, split, sizeof(split));
-    assert(!decode(compact(72 + sizeof(split), WINDOW + 4), WINDOW + 4));
+    static const uint8_t match[] = {0x4d,0,0,8,'a',1,0x54,1,14,0,3,64};
+    const size_t size = POOL + 4;
+    memset(input, 'a', size);
+    memcpy(frame, header, sizeof(header));
+    size_t pos = sizeof(header);
+    for (unsigned i = 0; i < POOL / 1024; ++i) {
+        memcpy(frame + pos, kib, sizeof(kib));
+        pos += sizeof(kib);
+    }
+    memcpy(frame + pos, match, sizeof(match));
+    size_t bytes = check_frame(pos + sizeof(match), size);
+    body[bytes - 2] = 4;
+    assert(!decode(bytes, size)); // Distance 16,385 despite sufficient physical history.
+
+    // The same output in 130 blocks exceeds this profile's 129-block limit.
+    static const uint8_t split[] = {10,0,0,'a',27,0,0,'a'};
+    memcpy(frame + pos, split, sizeof(split));
+    assert(!decode(compact(pos + sizeof(split), size), size));
 }
 
 static void huffman(void)
@@ -200,7 +231,8 @@ int main(void)
     memset(&work, 0xa5, sizeof(work));
     generated();
     invalid_prefixes();
-    profile();
+    resident();
+    scheduled();
     huffman();
     overlap();
     puts("Compact Zstd16 round trips, profile bounds and scheduled reads passed.");

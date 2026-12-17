@@ -26,8 +26,9 @@ typedef struct {
  * caller checks the witness expansion limit before providing storage. */
 bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size);
 
-/* Through 128 KiB, supply exactly D output bytes. For either decoder
- * buffers must be disjoint. Discard all output on failure. */
+/* Through 128 KiB, one implicit compressed block uses the entire
+ * D-byte output as history. For either decoder buffers must be
+ * disjoint. Discard all output on failure. */
 bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
                 uint8_t *output, size_t decoded_size);
 
@@ -35,8 +36,9 @@ bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
  * until decoding and authentication succeed. No VM reads are checked here. */
 typedef void (*Z16Page)(void *arg, size_t offset, const uint8_t *data, size_t length);
 
-/* Above 128 KiB, the body includes a packed P2 schedule. Supply 64
- * consecutive 2 KiB slots and optionally observe each completed page. */
+/* Above 128 KiB, a packed P2 schedule precedes blocks with a 16 KiB
+ * window. Supply 64 consecutive 2 KiB slots and optionally observe
+ * each completed page. */
 bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
                    uint8_t *slots, size_t decoded_size, Z16Page visit, void *arg);
 
