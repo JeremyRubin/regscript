@@ -165,6 +165,7 @@ int main(int argc, char **argv)
         verifier.user = &fixture.tx;
         verifier.authenticate = authenticate;
         verifier.sighash = sighash;
+        verifier.ancestor_sighash = tx_ancestor_sighash;
     }
     if (fgetc(stdin) != EOF || ferror(stdin)) fail("unexpected input after fixture");
 

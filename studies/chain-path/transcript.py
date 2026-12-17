@@ -75,7 +75,7 @@ def reference_info(code, twin, stream, digest):
           patch.object(machine, "segments", count_segments),
           patch.object(vm, "chain", count_chain),
           patch.object(vm, "sha256", traced), patch.object(indexed_hash, "sha256", traced)):
-        machine.execute(twin)
+        machine.execute(twin, tx.control_block)
     assert machine.calls == len(messages) and machine.calls
     assert code == twin or prepared_calls == 1
     transcript = sha256()

@@ -72,7 +72,7 @@ static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, 
     if (!workspace) return HOST_ERROR;
     const RsVerifier verifier = {.user = &tx, .version = version, .lock_time = lock_time,
         .sequence = sequence, .authenticate = authenticate, .sighash = sighash, .digest = digest,
-        .domain = domain, .schnorr = schnorr};
+        .domain = domain, .schnorr = schnorr, .ancestor_sighash = tx_ancestor_sighash};
     if (rs_verify(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3, &result)) return ACCEPTED;
     return tx.error ? tx.error : REJECTED;
 }

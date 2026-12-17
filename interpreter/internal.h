@@ -29,7 +29,8 @@ enum {
 };
 
 typedef struct { RsSpan bytes; size_t pos; } Reader;
-enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
+enum { RS_DEQUE_BANKS = 64, RS_ARRAY_FLAG = 2048, RS_DEQUE_BYTES = 520000,
+       RS_ANCESTOR_SIGHASH = 0x2f, RS_DEQUE_BATCH = 0x3e, RS_DEQUE_CALL = 0x3f };
 typedef struct {
     uint32_t offset, capacity, first, count;
     unsigned width, stride;
@@ -52,7 +53,7 @@ typedef struct {
     RsResult result;
     Reader stream;
     uint16_t main_count, alt_count, used, free_head;
-    uint8_t ordinal;
+    uint8_t ordinal, path_depth;
     bool in_loop;
     uint32_t site;
     uint8_t cached_flags, digests[7][32];

@@ -40,6 +40,10 @@ class RegisterAuth:
             self._digests[hash_type] = tagged_hash(b"TapSighash", b"\x00" + message + extension)
         return self._digests[hash_type]
 
+    def ancestor_digest(self, control: bytes, depth: int) -> bytes:
+        return self.context.ancestor_digest(self.leaf_hash, control, depth, self._site,
+                                            annex_digest=self.annex_hash)
+
     def check_timelock(self, mode: TimelockMode, amount: int) -> bool:
         if self.context.input_sequence is None:
             return False

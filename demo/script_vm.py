@@ -196,13 +196,20 @@ def valid_control_size(size: int) -> bool:
     return 1 <= size <= 4097 and size % 32 == 1
 
 
+_TAPBRANCH_PREFIX = sha256(b"TapBranch").digest() * 2
+
+
+def _fold_control_path(leaf_hash: bytes, control: bytes, depth: int) -> bytes:
+    root = leaf_hash
+    for offset in range(1, 1 + 32 * depth, 32):
+        sibling = control[offset:offset + 32]
+        root = sha256(_TAPBRANCH_PREFIX + b"".join(sorted((root, sibling)))).digest()
+    return root
+
+
 def p2mr_root(leaf_hash: bytes, control: bytes) -> bytes:
     """Fold the sibling hashes of a well-formed control block."""
-    root = leaf_hash
-    for offset in range(1, len(control), 32):
-        sibling = control[offset:offset + 32]
-        root = tagged_hash(b"TapBranch", b"".join(sorted((root, sibling))))
-    return root
+    return _fold_control_path(leaf_hash, control, len(control) // 32)
 
 
 def _sha256_blocks(length: int) -> int:
@@ -358,6 +365,20 @@ class SighashContext:
         return tagged_hash(
             b"TapSighash", self.preimage(encoded_script, codesep_pos, hash_type)
         )
+
+    def ancestor_digest(
+        self, leaf_hash: bytes, control: bytes, depth: int, site: int, *,
+        annex_digest: bytes | None = None,
+    ) -> bytes:
+        """Digest at the selected ancestor of the authenticated leaf and path."""
+        if (len(leaf_hash) != 32 or not valid_control_size(len(control))
+                or control[0] != (self.leaf_version | 1)
+                or not 1 <= depth <= len(control) // 32):
+            raise ScriptFailure("invalid signature ancestor depth or path")
+        ancestor = _fold_control_path(leaf_hash, control, depth)
+        extension = ancestor + b"\x00" + site.to_bytes(4, "little")
+        return tagged_hash(b"RegScript/AncestorSighash",
+                           b"\x00" + self.sigmsg(0, annex_digest=annex_digest) + extension)
 
 
 def _sighash_setup_blocks(context: SighashContext, encoded_script: bytes) -> int:

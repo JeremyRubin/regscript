@@ -11,6 +11,7 @@ enum { STREAM, PROGRAM, CONTROL, ANNEX, OUTPOINT, AMOUNT, SPENT_SCRIPT, FIRST_OU
 enum { REJECTED, ACCEPTED, COMMITMENT_MISMATCH, HOST_ERROR };
 typedef struct {
     RsSpan fields[FIELDS];
+    RsSpan path; /* Borrowed siblings from the authenticated control block. */
     uint32_t version, lock_time, sequence;
     unsigned error;
     bool synthetic;
@@ -37,19 +38,30 @@ static void tagged(const char *tag, size_t tag_len, const RsSpan *parts, size_t 
     sha256_segments(message, count + 2, out);
 }
 
+static void fold_path(const uint8_t leaf[32], RsSpan siblings, uint8_t root[32])
+{
+    /* SHA256("TapBranch"). Each pair costs exactly three SHA256 blocks. */
+    static const uint8_t tag_hash[32] = {
+        0x19,0x41,0xa1,0xf2,0xe5,0x6e,0xb9,0x5f,0xa2,0xa9,0xf1,0x94,0xbe,0x5c,0x01,0xf7,
+        0x21,0x6f,0x33,0xed,0x82,0xb0,0x91,0x46,0x34,0x90,0xd0,0x5b,0xf5,0x16,0xa0,0x15
+    };
+    memcpy(root, leaf, 32);
+    for (size_t i = 0; i < siblings.len; i += 32) {
+        RsSpan sibling = {siblings.data + i, 32}, self = {root, 32};
+        bool first = memcmp(self.data, sibling.data, 32) <= 0;
+        RsSpan parts[] = {SPAN(tag_hash), SPAN(tag_hash), first ? self : sibling, first ? sibling : self};
+        sha256_segments(parts, 4, root);
+    }
+}
+
 static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan annex)
 {
     Tx *tx = user;
     uint8_t version = control.data[0] & 0xfe, size[5], root[32];
     RsSpan leaf_parts[] = {{&version, 1}, compact(program.len, size), program};
     tagged("TapLeaf", 7, leaf_parts, 3, tx->leaf);
-    memcpy(root, tx->leaf, 32);
-    for (size_t i = 1; i < control.len; i += 32) {
-        RsSpan sibling = {control.data + i, 32}, self = SPAN(root);
-        bool first = memcmp(self.data, sibling.data, 32) <= 0;
-        RsSpan pair[] = {first ? self : sibling, first ? sibling : self};
-        tagged("TapBranch", 9, pair, 2, root);
-    }
+    RsSpan path = {control.data + 1, control.len - 1};
+    fold_path(tx->leaf, path, root);
     tx->script[0] = 0x52;
     tx->script[1] = 32;
     memcpy(tx->script + 2, root, 32);
@@ -57,6 +69,7 @@ static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan anne
         tx->error = COMMITMENT_MISMATCH;
         return false;
     }
+    tx->path = path;
     uint8_t script_size = sizeof(tx->script);
     RsSpan script_parts[] = {{&script_size, 1}, SPAN(tx->script)};
     sha256_segments(&tx->fields[OUTPOINT], 1, tx->aggregates[0]);
@@ -75,9 +88,9 @@ static bool authenticate(void *user, RsSpan program, RsSpan control, RsSpan anne
     return true;
 }
 
-static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
+static void signature_hash(Tx *tx, uint8_t flag, uint32_t site, RsSpan commitment,
+                           const char *tag, size_t tag_len, uint8_t out[32])
 {
-    Tx *tx = user;
     const uint8_t base = flag & 3, zero = 0, script_size = sizeof(tx->script);
     uint8_t spend_type = 2 + (tx->fields[ANNEX].len != 0);
     const uint32_t input_index = 0;
@@ -103,10 +116,28 @@ static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
         const uint8_t *single = tx->fields[OTHER_OUTPUTS].len ? tx->single_output : tx->aggregates[4];
         parts[n++] = (RsSpan){single, 32};
     }
-    parts[n++] = SPAN(tx->leaf);
+    parts[n++] = commitment;
     parts[n++] = (RsSpan){&zero, 1};
     parts[n++] = (RsSpan){(const uint8_t *)&site, 4};
-    tagged("TapSighash", 10, parts, n, out);
+    tagged(tag, tag_len, parts, n, out);
+}
+
+static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
+{
+    Tx *tx = user;
+    signature_hash(tx, flag, site, SPAN(tx->leaf), "TapSighash", 10, out);
+    return true;
+}
+
+static bool tx_ancestor_sighash(void *user, uint8_t depth, uint32_t site, uint8_t out[32])
+{
+    Tx *tx = user;
+    size_t size = 32u * depth;
+    if (!depth || size > tx->path.len) return false;
+    uint8_t ancestor[32];
+    fold_path(tx->leaf, (RsSpan){tx->path.data, size}, ancestor);
+    static const char tag[] = "RegScript/AncestorSighash";
+    signature_hash(tx, 0, site, SPAN(ancestor), tag, sizeof(tag) - 1, out);
     return true;
 }
 

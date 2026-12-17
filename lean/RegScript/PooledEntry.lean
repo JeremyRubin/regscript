@@ -60,6 +60,7 @@ private def Enter.render (b : Enter) := r#"static _Bool verify_input(RsWorkspace
     _Bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     _Bool valid;
     if (declared) {
+        m.path_depth = (uint8_t)(control.len / 32);
         if (remaining_ticks) {
             m.result.remaining = *remaining_ticks;
         } else {

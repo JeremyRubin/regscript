@@ -46,6 +46,9 @@ typedef struct {
     bool (*domain)(void *, RsSpan descriptor);
     /* Return true and set *valid for either mathematical result. */
     bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
+    /* DEFAULT transaction digest bound to the depth-th ancestor of the
+     * authenticated leaf. The control span remains valid through verification. */
+    bool (*ancestor_sighash)(void *, uint8_t depth, uint32_t site, uint8_t out[32]);
 } RsVerifier;
 
 typedef struct {
