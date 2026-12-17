@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="371" viewBox="0 0 660 371" role="img" aria-labelledby="title desc">
+  <title id="title">NanoBase XOR circuit with four NAND gates</title>
+  <desc id="desc">Input a is bit zero and b is bit one. Bit two equals NAND of bits zero and one. Bit three equals NAND of bits zero and two. Bit four equals NAND of bits one and two. Bit five equals NAND of bits three and four, which is a XOR b.</desc>
+  <rect x="1" y="1" width="658" height="369" rx="18" fill="#eff5f0" stroke="#cbdad0"/>
+  <g fill="none" stroke="#486657" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M122 58 V181 M122 74 H304 V96"/>
+    <path d="M538 58 V181 M538 74 H356 V96"/>
+    <path d="M330 153 V168 H178 V181 M330 168 H482 V181"/>
+    <path d="M150 238 V253 H304 V266 M510 238 V253 H356 V266"/>
+    <path d="M330 323 V332"/>
+  </g>
+  <g fill="#486657">
+    <circle cx="122" cy="74" r="4"/>
+    <circle cx="538" cy="74" r="4"/>
+    <circle cx="330" cy="168" r="4"/>
+  </g>
+  <g stroke="#b0c7b8">
+    <rect x="68" y="19" width="108" height="39" rx="9" fill="#fff"/>
+    <rect x="484" y="19" width="108" height="39" rx="9" fill="#fff"/>
+    <rect x="270" y="96" width="120" height="57" rx="9" fill="#fff"/>
+    <rect x="90" y="181" width="120" height="57" rx="9" fill="#fff"/>
+    <rect x="450" y="181" width="120" height="57" rx="9" fill="#fff"/>
+    <rect x="270" y="266" width="120" height="57" rx="9" fill="#d8eddf"/>
+  </g>
+  <g font-family="system-ui, sans-serif" text-anchor="middle" fill="#182d25">
+    <g font-size="22" font-weight="700">
+      <text x="330" y="123">NAND</text>
+      <text x="150" y="208">NAND</text>
+      <text x="510" y="208">NAND</text>
+      <text x="330" y="293">NAND</text>
+      <text x="330" y="355">a XOR b</text>
+    </g>
+    <g font-size="18">
+      <text x="122" y="45">a · bit 0</text>
+      <text x="538" y="45">b · bit 1</text>
+      <text x="330" y="144">bit 2</text>
+      <text x="150" y="229">bit 3</text>
+      <text x="510" y="229">bit 4</text>
+      <text x="330" y="314">bit 5</text>
+    </g>
+  </g>
+</svg>

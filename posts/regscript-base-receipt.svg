@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="402" viewBox="0 0 660 402" role="img" aria-labelledby="title desc">
+  <title id="title">Base and NanoBase return the same verification receipt</title>
+  <desc id="desc">The same transaction, input index, witness and starting budget enter Base and NanoBase. Base runs verification rules on bytes and words. NanoBase runs them on bits. Lean proves equality of their seven receipt fields.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0 0 7 3.5 0 7z" fill="#486657"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="658" height="400" rx="18" fill="#eff5f0" stroke="#cbdad0"/>
+  <g fill="none" stroke="#486657" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M330 105 V124 H178 V148"/>
+    <path d="M330 105 V124 H482 V148"/>
+    <path d="M178 251 V274 H302 V299"/>
+    <path d="M482 251 V274 H358 V299"/>
+  </g>
+  <g stroke="#b0c7b8">
+    <rect x="41" y="22" width="578" height="83" rx="11" fill="#fff"/>
+    <rect x="41" y="149" width="274" height="102" rx="11" fill="#fff"/>
+    <rect x="345" y="149" width="274" height="102" rx="11" fill="#fff"/>
+    <rect x="83" y="300" width="494" height="80" rx="11" fill="#d8eddf"/>
+  </g>
+  <g font-family="system-ui, sans-serif" fill="#182d25" text-anchor="middle">
+    <g font-size="24" font-weight="700">
+      <text x="330" y="57">Spend inputs</text>
+      <text x="178" y="189">RegScript Base</text>
+      <text x="482" y="189">NanoBase</text>
+      <text x="330" y="333">Same receipt</text>
+    </g>
+    <g font-size="19">
+      <text x="330" y="85">Transaction, input index, witness, starting budget</text>
+      <text x="178" y="220">Rules on bytes and words</text>
+      <text x="482" y="220">Rules on bits</text>
+      <text x="330" y="358">Lean proves all seven fields agree</text>
+    </g>
+  </g>
+</svg>

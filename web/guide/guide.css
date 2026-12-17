@@ -61,6 +61,7 @@
 .draft-body h2 { margin-top: 2.5rem; font-size: 1.85rem; }
 .draft-body h3 { margin-top: 1.6rem; }
 .draft-body p { margin: .8rem 0; }
+.draft-body .article-diagram { display: block; max-width: 100%; height: auto; }
 .draft-body pre, .draft-body table { max-width: 100%; overflow-x: auto; }
 .draft-body pre { padding: 1.05rem 1.2rem; background: #eff3f0; line-height: 1.55; border-radius: .4rem; }
 .draft-body table { display: block; border-collapse: collapse; margin: 1.2rem 0; text-align: start; }

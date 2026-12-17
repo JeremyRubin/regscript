@@ -15,6 +15,8 @@ receipt under the workspace, host, and cleanup assumptions.
 [Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Run the two-instruction example](../lean/README.md#run-regscript-base)
 
+![The same spend inputs enter Base and NanoBase. Lean proves that their seven receipt fields agree.](regscript-base-receipt.svg){: .article-diagram}
+
 ## One instruction, two rounds
 
 Start with a 16-byte value `s3`. Run `CHAIN` with a one-byte counter that
@@ -53,12 +55,31 @@ check these same counters with the same program and witness.
 
 Base gives `CHAIN` and `PATH` the same loop structure so one proof can
 show that both finish within their limits. Its SHA-256 implementation
-uses 32-bit operations, including word rotations. NanoBase builds the
-same computation from bit operations, including NAND gates. To run it
-faster, the Nano hash evaluator handles 32 independent gates in a single
-word operation. Lean proves the digest agrees with Base SHA-256 for every
-message. Using the Nano hash evaluator therefore preserves the entire
-verification receipt.
+works with 32-bit words. NanoBase gives each bit its own numbered slot.
+Its NAND instruction reads two slots and writes a result bit. A NAND gate
+outputs zero when both inputs are one, and one otherwise.
+
+![Four NAND gates compute XOR. They write bit 2 from bits 0 and 1, bit 3 from bits 0 and 2, bit 4 from bits 1 and 2, and bit 5 from bits 3 and 4.](nanobase-xor-circuit.svg){: .article-diagram}
+
+Read the diagram from top to bottom. Each wire carries one bit. The
+first gate writes bit 2, which feeds two more gates. The last gate
+writes bit 5, which is one exactly when the inputs differ. This is the
+four-instruction XOR in NanoBase. A circuit draws the dependencies as
+wires. NanoBase records the same dependencies as numbered reads and
+writes. [NanoBase XOR and its Lean proof](../lean/RegScript/NanoBase.lean)
+
+The same correspondence applies to larger computations. Wire a
+bounded loop as successive copies of its body, with each copy taking
+the state from the previous one. A branch can use its condition bit to
+select which arm's state to pass on. The closed NanoBase verifier uses
+the public input shape to set its storage and bounds. The transaction
+and witness bytes are still inputs to that program.
+[Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
+
+The Nano hash evaluator can compute the same NAND operation on 32
+pairs of bits with one word operation. Lean proves that the digest
+agrees with Base SHA-256 for every message. Substituting the evaluator
+therefore preserves the verification receipt.
 [Word circuits](../lean/RegScript/NanoWord.lean) ·
 [Digest substitution](../lean/RegScript/BaseMode.lean)
 
