@@ -6,9 +6,9 @@ Encoding it as one block saves 394 bytes over a 16 KiB window without
 increasing decoder memory. Its compact item is 85 bytes smaller than
 4HALF and took about 40% as long to decode in this trial.
 
-This is a research implementation. The draft still specifies 4HALF
-and 4HALF-P2. We budget one byte for a hypothetical selector without
-assigning a value. The short name `z16` identifies the prototype.
+The [P2MR draft](../../../p2mr-program-compression.md) uses selector
+`04` for both layouts. The short name `z16` identifies the reference
+decoder. [4HALF research note](../4half.md)
 
 ## What goes on the wire
 
@@ -40,11 +40,11 @@ take six bits per 2 KiB page after the first 64, rounded up to a whole
 byte with zero high padding. The size determines the schedule length.
 There is no inner selector, second length or restart at a page boundary.
 
-The [adapter](compact.py) restores the original frame byte for byte
+The [adapter](../../../demo/compact_zstd.py) restores the original frame byte for byte
 without recompression. For a resident payload of `n` bytes it puts back
 the little-endian 24-bit block header `(n << 3) | 5`. The benchmark
 compares the rebuilt frame with the encoder output and decodes it
-with stock libzstd. The [C decoder](z16.c) reads the compact body
+with stock libzstd. The [C decoder](../../../p2mr-program-compression/z16.c) reads the compact body
 directly. Stock tools need the frame restored first.
 
 ## Why the batched verifier got smaller
@@ -187,14 +187,14 @@ scheduled program more.
 
 ## Where the memory went
 
-The [C implementation](z16.c) adapts the
+The [C implementation](../../../p2mr-program-compression/z16.c) adapts the
 [Zstandard 1.5.7 educational decoder](https://github.com/facebook/zstd/blob/v1.5.7/doc/educational_decoder/zstd_decompress.c)
-under its [BSD license](LICENSE). It keeps the compressed input available
+under its [BSD license](../../../p2mr-program-compression/LICENSE). It keeps the compressed input available
 and reads one or four Huffman streams as literals are needed. It executes
 each sequence immediately. A match reads directly from earlier output,
 including the prefix just written when a copy overlaps.
 
-* The [caller workspace](z16.h) holds 2,048 two-byte Huffman entries
+* The [caller workspace](../../../p2mr-program-compression/z16.h) holds 2,048 two-byte Huffman entries
   and 1,280 four-byte sequence entries, **9,216 bytes** in this build.
   There is no heap allocation or separate literal, sequence or history
   buffer. The stock static one-shot context took 95,984 bytes here.
@@ -203,16 +203,16 @@ including the prefix just written when a copy overlaps.
   the stack. The decoder replaces the destination slot before checking
   the first source on each page. It splits copies at both source and
   destination boundaries. A missing source rejects the item.
-* Apple Clang's `-fstack-usage` reports up to 1,584 bytes summed along
+* Apple Clang's `-fstack-usage` reports up to 1,600 bytes summed along
   the deepest decoder call path in this build, excluding library calls
   and the optional visitor. The contiguous 4HALF decoder uses 6,608
   bytes of stack here. Compiler stack sizes are platform specific.
-* Excluding blank lines and comments, the implementation has 613 lines
-  of C and 26 header lines, including P2. The existing contiguous
+* Excluding blank lines and comments, the implementation has 624 lines
+  of C and 28 header lines, including P2. The existing contiguous
   [4HALF decoder](../../../p2mr-program-compression/four_h.cpp) has
   234 lines of C++ and 16 header lines.
 * The larger source still compiles to a small object. macOS `size`
-  reported 9,164 bytes of `__TEXT` for the restricted decoder, 7,844
+  reported 9,400 bytes of `__TEXT` for the restricted decoder, 7,844
   for 4HALF and 20,139 for the educational decoder. These figures
   include read-only constants and exclude the benchmark harness.
 
@@ -272,8 +272,8 @@ uses a strict comparison. We observed libzstd 1.5.7 emit exact-window
 matches. The scheduled test accepts distance 16,384 and
 rejects 16,385 even when the bytes are physically present.
 
-Above 128 KiB, the prototype allows at most `1 + floor(D / 1024)`
-blocks. This experimental cap limits how often a stream can rebuild
+Above 128 KiB, the draft allows at most `1 + floor(D / 1024)`
+blocks. The cap limits how often a stream can rebuild
 tables. It can exclude otherwise valid Zstd streams. Each P2 block
 must produce between 1 and 16,384 bytes of output. In both formats
 each block can build at most one Huffman table, one 64-entry weight
@@ -283,13 +283,13 @@ An FSE distribution needs at least two nonzero symbols. Weight decoding
 stops after at most 255 explicit weights. Every Huffman stream must
 produce its assigned literal count and consume its bits exactly.
 
-For consensus we would still need an independently reviewed acceptance
-specification and negative test vectors, worst-case cost measurements,
-and integration with authentication and VM reads. The caller must check
-the physical witness expansion bound before supplying output storage.
-The callback can observe tentative pages before a later error, so its
-output must be discarded on failure. This study checks match reads
-during decoding and [VM reads separately](../check_codec_pages.py).
+The [reference caller](../../../demo/p2mr_transport.py) checks physical
+witness size before supplying output storage and authenticates the
+decoded program. A visitor can observe tentative pages before a later
+error. Discard them on failure. The [VM](../../../demo/register_validation.py)
+checks execution reads on the same logical schedule. Independent
+review of the acceptance rules and worst-case cost measurements
+remain open.
 
 ## Reproduce
 
@@ -321,7 +321,8 @@ a C++17 compiler, pkg-config, the static libzstd archive and the
 
 ```sh
 mkdir -p build
-cc -std=c11 -O2 -Wall -Wextra -Werror studies/stark/zstd16/z16.c \
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ip2mr-program-compression \
+  p2mr-program-compression/z16.c \
   studies/stark/zstd16/test.c $(pkg-config --cflags --libs libzstd) \
   -o build/test-z16
 build/test-z16
@@ -338,4 +339,22 @@ the two pinned Stwo frames with dictionary parsing disabled.
 python3 -B studies/stark/zstd16/bench.py "$STWO" \
   --educational "$ZSTD/doc/educational_decoder" --wasm build/pages/wasm \
   --sizes build/sizes.csv > build/all-z16.csv
+```
+
+## Checking the scalar build
+
+The fast copies use constant-size `memcpy`. A compiler can use scalar
+loads and stores or vector instructions. The decoder has no SIMD
+intrinsics, ISA-specific headers or runtime CPU feature requirement.
+To check the scalar path on AArch64 with Clang, restrict just the
+decoder object to general-purpose registers. The test harness and
+stock comparison library can still use their usual ABI.
+
+```sh
+clang -std=c11 -O2 -mgeneral-regs-only -fno-vectorize -fno-slp-vectorize \
+  -c p2mr-program-compression/z16.c -o build/z16-scalar.o
+cc -std=c11 -O2 -Ip2mr-program-compression build/z16-scalar.o \
+  studies/stark/zstd16/test.c $(pkg-config --cflags --libs libzstd) \
+  -o build/test-z16-scalar
+build/test-z16-scalar
 ```
