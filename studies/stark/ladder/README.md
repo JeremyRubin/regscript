@@ -1,7 +1,7 @@
 # 4HALF Compression on the Recursive Stwo verifier
 
 The current RegScript verifier for this proof compresses to **5,866
-bytes** in 4HALF. The P2MR proposal calls Julian Moik’s 4H format 4HALF
+bytes** in 4HALF. The earlier P2MR proposal called Julian Moik’s 4H format 4HALF
 in honor of Hal Finney. The compressed stream size excludes the one-byte
 P2MR selector.
 [C and Python replay and matched timings](../../declared-deque-results.md)
@@ -22,7 +22,7 @@ compiler's 11,732-byte stream.
 
 The stream sizes below exclude the P2MR selector byte. The transport draft
 specifies both the tagged presentation and the bitstream grammar.
-[4HALF wire format](../../../p2mr-program-compression.md)
+[Historical 4HALF wire format](../4half.md#historical-wire-format)
 
 Moik published the original 4H wire specification, a Python decoder and
 a 20-byte worked example. The local encoder reproduces the example

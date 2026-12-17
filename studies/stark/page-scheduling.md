@@ -5,7 +5,7 @@ This study keeps the historical 4HALF parse for comparison. The
 and needs 61 slots instead of 63.
 
 The plain-call verifier has 224,222 decoded bytes. On the pinned proof,
-4HALF-P2 takes **18,970 bytes**
+[4HALF-P2](4half.md#4half-p2) takes **18,970 bytes**
 including the four-byte outer header, 35 bytes of replacement choices
 and one 18,931-byte tagged 4HALF item. The historical F16 experiment
 compressed independent 16 KiB frames and took 21,483 bytes with its
