@@ -9,9 +9,10 @@ opcodes. The effect of removing `PATH` depends on how much of the
 application’s work goes to checking Merkle paths.
 [`CHAIN`](../../register-script.md#op-chain) · [`PATH`](../../register-script.md#op-path)
 
-These measurements use revision `1540d5c5`. The release selects raw/4HALF
-transport, pools compute in each transaction and charges a flagged PATH
-leaf at the parent rate. The timings and fixed-digest size comparisons
+These measurements use revision `1540d5c5`. The 4HALF controls
+use the earlier transport. The current draft selects raw or compact
+Zstd, pools compute per transaction and charges a flagged PATH leaf
+at the parent rate. The timings and fixed-digest size comparisons
 below retain their original programs and interpreter. [Release transport](../../p2mr-program-compression.md) · [Release tariff](../../register-script.md#work-accounting)
 
 A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)

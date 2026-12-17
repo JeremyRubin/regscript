@@ -14,7 +14,8 @@ WEB = Path(__file__).resolve().parents[2] / "web"
 sys.path[:0] = [str(WEB / "wasm"), str(WEB / "equivalents")]
 from sample_common import assemble_program
 from sizes import gsr_program
-from p2mr_transport import WHOLE_LIMIT, encode_program, parse
+from ladder import parse
+from page_schedule import schedule_size
 from register_vm import TICKS_PER_CU, transaction_reservation
 from script_vm import compact_size, witness_size
 
@@ -34,7 +35,6 @@ class Sample:
     program: bytes
     witness: int
     spent: int | None = None
-    expected_4half: int | None = None
 
     def savings(self, size):
         """Return program and witness bytes saved, retaining raw on ties."""
@@ -68,14 +68,11 @@ def gsr_samples(directory, entry, fixture, kind):
         witnesses = [len(program) + sizes["framing"] + sizes["witnessData"]]
 
     count = len(witnesses)
-    tagged, remainder = divmod(sizes["taggedProgram"], count)
-    delta = serialized_size(tagged) - serialized_size(len(program))
-    if (remainder or count * len(program) != sizes["script"] or sum(witnesses) != sizes["witness"]
-            or sum(witnesses) + count * delta != sizes["taggedWitness"]):
+    if count * len(program) != sizes["script"] or sum(witnesses) != sizes["witness"]:
         raise ValueError(f"{name}: inconsistent GSR script or witness sizes")
     for i, physical in enumerate(witnesses):
         label = f"{name}/{i}" if count > 1 else name
-        yield Sample(label, kind, program, physical, expected_4half=tagged)
+        yield Sample(label, kind, program, physical)
 
 
 def samples(directory, *, gsr=False):
@@ -124,17 +121,17 @@ class Measurement:
 
 
 def measure(benchmark, sample, directory, parser):
-    if len(sample.program) > WHOLE_LIMIT:
+    if schedule_size(len(sample.program)):
         raise ValueError(f"{sample.name} needs a page schedule")
     raw, tagged = directory / "program.bin", directory / "item.4h"
     raw.write_bytes(sample.program)
-    # The draft encoder drives a compiled parser from Python. Time the
+    # The 4HALF encoder drives a compiled parser from Python. Time the
     # complete encoder call, excluding compilation and benchmark file I/O.
-    item = encode_program(sample.program, parser)
+    item = b"\x04" + parse.encode(sample.program, parser)
     times = []
     for _ in range(9):
         start = perf_counter_ns()
-        encoded = encode_program(sample.program, parser)
+        encoded = b"\x04" + parse.encode(sample.program, parser)
         times.append(perf_counter_ns() - start)
         if encoded != item:
             raise ValueError(f"{sample.name}: inconsistent 4HALF encoding")
@@ -197,10 +194,6 @@ def main():
         parser = parse.build_parser(tmp)
         results = {p: measure(args.benchmark.resolve(), s, Path(tmp), parser)
                    for p, s in first.items()}
-
-    for s in cases:
-        if s.expected_4half is not None and results[s.program]["4HALF"].size != s.expected_4half:
-            raise ValueError(f"{s.name}: 4HALF size differs from the built catalog")
 
     with out.open("w", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")

@@ -1,4 +1,4 @@
-"""Compare page sizes and schedule encodings on the plain-call Stwo replay."""
+"""Compare page sizes for the historical 4HALF-P2 plain-call Stwo replay."""
 from argparse import ArgumentParser
 from collections import Counter
 from itertools import accumulate
@@ -9,9 +9,9 @@ from unittest.mock import patch
 from deque_replay import spend
 from replay import upstream_fixture
 import page_schedule as pages
-from p2mr_transport import encode_program, parse, wire
+from ladder import parse, wire
 from register_deque import uint
-from register_validation import RegisterInput, verify_register_transaction
+from script_vm import witness_size
 import register_vm as vm
 
 
@@ -21,13 +21,22 @@ def measure(upstream, program, parser):
     tx = spend(program)
     plan = pages.PagePlan(len(program))
     vm.execute_register(program, [proof], tx.control_block, sighash_context=tx.context, plan=plan)
-    item = encode_program(program, parser, plan=plan)
-    if item is None or len(program) <= pages.PAGE_BYTES * pages.SLOTS:
+    stream = parse.encode(program, parser)
+    if wire.decode(stream, check_match=plan.check_match) != program:
+        raise ValueError("program mismatch")
+    choices = plan.encode()
+    if not choices:
         raise ValueError("expected a schedulable plain-call replay")
-    entry = RegisterInput(tx.context, (proof, item, tx.control_block))
-    _, (receipt,) = verify_register_transaction([entry], vm.BLOCK_COMPUTE_LIMIT)
-    tape = pages.schedule_size(len(program))
-    inner = item[4 + tape:]
+    schedule = pages.PageSchedule(len(program), choices)
+    wire.decode(stream, check_match=schedule.check_match)
+    inner = b"\x04" + stream
+    item = b"\x05" + len(program).to_bytes(3, "little") + choices + inner
+    size = witness_size([proof, item, tx.control_block])
+    _, ticks = vm.reserve_transaction([(size, program)], vm.BLOCK_COMPUTE_LIMIT)
+    receipt = vm.execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
+                                  compute_ticks=ticks, physical_program_bytes=len(item),
+                                  schedule=schedule)
+    tape = len(choices)
     print("program", len(program), "tagged stream", len(inner), "choices", tape,
           "4HALF-P2", len(item), "ticks", receipt.budget_spent)
 
@@ -45,7 +54,7 @@ def measure(upstream, program, parser):
     with patch.object(vm, "PAGE_BYTES", unit), patch.object(pages, "PAGE_BYTES", unit):
         fine = pages.PagePlan(len(program))
         vm.execute_register(program, [proof], tx.control_block, sighash_context=tx.context, plan=fine)
-        if wire.decode(inner[1:], check_match=fine.check_match) != program:
+        if wire.decode(stream, check_match=fine.check_match) != program:
             raise ValueError("program mismatch")
     print("page bytes, pages, peak live bytes, FIFO bytes, schedule bytes, duplicate pages")
     for width in (512, 1024, 2048, 4096, 8192, 16384):

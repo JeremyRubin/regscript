@@ -14,9 +14,9 @@ encodes bank positions as changes from a cursor. The plain version
 spells out argument loads and calls. Both layouts precede compression.
 For much smaller programs, see [all playground examples](playground-codecs.md).
 
-Only the 4HALF rows use the [draft formats](../../p2mr-program-compression.md#compressed-program-format).
-The other rows project the cost of substituting a codec. No alternative
-has a selector assignment. Each stream has its own history requirements.
+This study compares codecs under the earlier 4HALF framing. See
+[compact Zstd](zstd16/README.md) for measurements with the
+[current draft format](../../p2mr-program-compression.md#compressed-program-format). Each stream has its own history requirements.
 
 ## Choosing a consensus decoder
 
@@ -27,8 +27,8 @@ a 192 KiB dictionary saved the most on that witness, 6,603 bytes
 (2.71%), and took 426 µs to decode. The best balance depends on how
 much validation time a byte saved is worth.
 
-The draft keeps raw, 4HALF and its scheduled form, 4HALF-P2. Both
-compressed forms share the same [inner decoder](../../p2mr-program-compression.md#fixed-memory-decoding).
+The original 4HALF and 4HALF-P2 candidates share the same
+[inner decoder](../../p2mr-program-compression/four_h.cpp).
 It uses bounded Huffman tables and processes at most 437 metadata
 symbols on a successful decode. The [wire proof](../../lean/RegScript/FourHWire.lean)
 shows that accepted streams produce exactly the declared output length
@@ -40,7 +40,7 @@ With a 16 KiB window the plain-call case leaves three page slots free,
 saves 1,313 bytes over 4HALF and takes 72.7 µs with stock libzstd.
 The same window costs 314 extra bytes on the batched program.
 
-The [compact Zstd prototype](zstd16/README.md) uses the whole output
+The [compact Zstd decoder](zstd16/README.md) uses the whole output
 as history when the program fits in 128 KiB. That lets the batched
 verifier use one block. Its 5,786-byte item saves 85 bytes over
 4HALF and took 20.0 µs to decode. Plain calls keep a 16 KiB window

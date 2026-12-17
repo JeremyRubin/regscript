@@ -28,8 +28,9 @@ witness separately for each spend and leave RegScript uncompressed.
 **Raw RegScript was smaller in all 28.** The table shows full witness
 bytes for five examples. Each codec can fall back to raw. “Smallest”
 chooses among raw and all nine tested profiles after the size checks.
-This measures the potential benefit of codec choice. The draft assigns
-only 4HALF at these sizes.
+This measures the potential benefit of codec choice. The
+[compact Zstd comparison](zstd16/README.md) uses the current draft
+format on the same programs.
 
 | Example | GSR raw | GSR smallest | RegScript raw | RegScript 4HALF | RegScript smallest |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -230,12 +231,12 @@ directly to switch profiles, compare full witnesses, change the size
 ordering or filter by name. This copy works offline.
 
 The [driver](playground_codecs.py) uses the browser assembler for the
-local hashlock and the draft relay encoder for 4HALF. Each program is
+local hashlock and the historical relay encoder for 4HALF. Each program is
 encoded independently with the same profiles as the
 [batched Stwo program](p2-codecs.md#batched-calls). Every compressed
 item includes a selector. The 4HALF and Zstd streams carry their decoded
-length. The other profiles add three bytes for it. Only 4HALF has a
-draft assignment for this size range.
+length. The other profiles add three bytes for it. These measurements retain the
+original framing for each profile.
 
 The [native benchmark](playground_codecs.cpp) checks each decoded program
 byte for byte. The driver checks raw witness sizes and budgets against

@@ -13,13 +13,12 @@ from corpus_ablation import wots_plain
 from current import compile_program
 from fips205_adapter import generate_keypair, sign, verify
 from fips205_spend import make_p2mr_transaction
-from p2mr_transport import encode_program
 from register_deque import uint
 from register_stream import witness_stream
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, _Reader
 from script_vm import ScriptFailure, witness_size
-from studies.stark.ladder.parse import build_parser
+from studies.stark.ladder.parse import build_parser, encode
 
 
 def measure(program, tx, stream, parser):
@@ -32,7 +31,7 @@ def measure(program, tx, stream, parser):
         pass
     else:
         raise AssertionError("accepted a changed proof")
-    tagged = encode_program(program, parser)
+    tagged = b"\x04" + encode(program, parser)  # Historical 4HALF item.
     return dict(program=len(program), raw_witness=witness_size(items),
                 tagged_witness=witness_size((stream, tagged, tx.control_block)), ticks=receipt.budget_spent)
 
