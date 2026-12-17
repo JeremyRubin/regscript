@@ -214,11 +214,21 @@ each visit starts with both ages at zero and proceeds as follows.
 | `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
-| `bN[0]` through `bN[5]` | Read a recent value directly from bank 0–7. |
-| `bN[i]`, `bN[oldest+i]` | Read by loop ordinal from the newest or oldest live end. |
+| `bN[A]` | Read age `A` from bank `bN`. The bank number `N` is 0–7. The age `A` is 0–5, with 0 the newest. |
+| `bN[i]`, `bN[oldest+i]` | In banks 0–7, read `i` positions from the newest or oldest live entry, respectively. |
 | `pop(b0):N` | Consume the newest N entries of bank 0, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
+
+Use `BREAD` for a higher bank number or an older entry. For example,
+`BREAD r1 b0 7;` copies the eighth-newest entry if the bank holds that many.
+[Bank instructions](../../register-script.md#bank-instructions-and-operands)
+
+The circular layout makes `pop(b0):N` cheap. The interpreter lowers the
+bank’s live count once and passes a view of each selected entry to the
+instruction. The remaining entries stay in place. The work charge counts
+the selected entries and the operations the instruction performs on them.
+[Vector work charges](../../register-script.md#work-accounting)
 
 End each instruction, bank declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
