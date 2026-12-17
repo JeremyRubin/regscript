@@ -284,8 +284,13 @@ async function loadExample(id) {
     label.scope = "row";
     label.textContent = names[index];
     row.append(label);
-    for (const n of [script, taggedProgram, args, witness, taggedWitness])
-      row.insertCell().textContent = n === undefined ? "—" : pretty.format(n);
+    for (const [n, raw] of [[script], [taggedProgram, script], [args], [witness], [taggedWitness, witness]]) {
+      const cell = row.insertCell();
+      cell.textContent = n === undefined ? "—" : pretty.format(n);
+      if (n === undefined || raw === undefined) continue;
+      if (n < raw) cell.classList.add("size-smaller");
+      else if (n > raw) cell.classList.add("size-larger");
+    }
   });
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
