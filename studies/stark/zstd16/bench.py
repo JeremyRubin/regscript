@@ -23,7 +23,7 @@ from page_schedule import PagePlan, PageSchedule, schedule_size
 from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
 from replay import upstream_fixture
 from script_vm import witness_size
-from compact_zstd import pack, restore, stock
+from compact_zstd import encode, pack, restore, stock
 
 
 def profile_name(size):
@@ -60,15 +60,17 @@ def fixture(out, name, program, parser):
     return four, frame
 
 
-def compact_item(out, name, program, frame, tape=b""):
-    body = pack(frame, len(program), tape)
+def compact_item(out, name, program, frame, tape=b"", plan=None):
+    body = encode(program, plan)
+    if body != pack(frame, len(program), tape):
+        raise ValueError(f"{name} reference encoding differs from the measured blocks or schedule")
     if body is None:
         return None
     rebuilt = restore(body)
     if rebuilt != frame or decompress(rebuilt) != program:
         raise ValueError(f"{name} failed stock reconstruction")
     (out / f"{name}.z16").write_bytes(body)
-    return 1 + len(body)  # Project one selector without assigning it.
+    return 1 + len(body)  # Include the P2MR selector.
 
 
 def stwo(upstream, out, parser, sizes):
@@ -86,16 +88,18 @@ def stwo(upstream, out, parser, sizes):
                 sha256(four).hexdigest() != rows[layout, "4HALF"]["stream_sha256"]):
             raise ValueError(f"{layout} stream mismatch, check the encoder versions")
 
-        # Merge actual VM reads with the match history of this exact Zstd frame.
+        # Give the encoder just the VM reads. Compare its schedule with
+        # the one obtained by adding the pinned match history separately.
         tx = spend(program)
         plan = PagePlan(len(program))
         raw = execute_register(program, [proof], tx.control_block, sighash_context=tx.context, plan=plan)
         history = bytes.fromhex(row["history_last_hex"])
-        plan.expiry = [max(e, h) for e, h in zip(plan.expiry, history, strict=True)]
-        tape = plan.encode()
-        if tape is None or peak(plan.expiry) != int(row["combined_pages"]):
+        combined = PagePlan(len(program))
+        combined.expiry = [max(e, h) for e, h in zip(plan.expiry, history, strict=True)]
+        tape = combined.encode()
+        if tape is None or peak(combined.expiry) != int(row["combined_pages"]):
             raise ValueError(f"{layout} schedule mismatch")
-        item = compact_item(out, layout, program, frame, tape)
+        item = compact_item(out, layout, program, frame, tape, plan)
         if item is None:
             raise ValueError(f"{layout} has no compact encoding")
         physical = witness_size([proof, bytes(item), tx.control_block])
