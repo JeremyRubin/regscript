@@ -65,14 +65,14 @@ const descriptions = {
   MAIN: "Begin execution after all routine definitions.",
   BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
   INVOKE: "Inside BATCH, load literal or cursor arguments into r0, r1, and so on, then run the routine once.",
-  CALL: "Execute a declared routine using the current registers, banks and loop ordinal.",
+  CALL: "Execute a declared routine using the current registers, memory and loop ordinal.",
   BWRITE: "Replace a live entry with the register value. Age zero selects the newest entry.",
   BREAD: "Copy an entry into a register. Age zero selects the newest entry.",
-  WRITE: "Append the register, evicting the oldest entry if the bank is full.",
-  PUSH: "Append the register. A full bank fails execution.",
-  POP: "Remove the newest bank entry and write it into the register.",
-  POPFRONT: "Remove the oldest bank entry and write it into the register.",
-  COUNT: "Write the number of live bank entries into the register as a 64-bit word.",
+  WRITE: "Append the register value, evicting the oldest entry if the memory region is full.",
+  PUSH: "Append the register value. Fail if the memory region is full.",
+  POP: "Remove the newest entry from the memory region and write it into the register.",
+  POPFRONT: "Remove the oldest entry from the memory region and write it into the register.",
+  COUNT: "Write the region’s live entry count into the register as a 64-bit word.",
   RAW: "Insert the given bytes directly into the encoded program.",
 };
 
@@ -91,16 +91,16 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", routineId:"fN", initializer:"value",
-  memoryType:"type", memorySlot:"bank[count]", binding:"cursor", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
+  memoryType:"type", memorySlot:"bN[count]", binding:"cursor", argument:"[literal or cursor…]"};
 const operandTypes = {
-  destination:"reg|bank", dest:"reg|bank", register:"reg", siteRegister:"reg",
+  destination:"reg|push(b0)", dest:"reg|push(b0)", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
-  bank:"bank", routine:"routine", routineId:"routine",
+  bank:"bN", routine:"routine", routineId:"routine",
   age:"uint|reg|indexed age", initializer:'0|b""', memoryType:"uN|bytesW*", memorySlot:"bN[count]", computeUnits:"CU",
-  literal:"hex", curveField:"hex", binding:"cursor:bank",
+  literal:"hex", curveField:"hex", binding:"cursor:bN",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
@@ -185,16 +185,16 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
 
 function operandHelp(field, name, arg) {
   switch (field) {
-    case "dest": case "destination": return "Choose r0–r14 to store the result, or choose a bank push destination.";
+    case "dest": case "destination": return "Choose r0–r14 to store the result, or push(b0) to append it to memory.";
     case "register": return "Choose a named register from r0 through r14.";
     case "argument": return "Enter a hex literal or a cursor and its signed age delta, such as c0+3.";
-    case "bank": return "Choose a declared bank by its zero-based ID.";
+    case "bank": return "Choose a declared memory region by its zero-based ID.";
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
     case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
-    case "memorySlot": return "Name the next bank in order and give its positive capacity, such as b0[3].";
+    case "memorySlot": return "Name the next memory region and give its positive capacity, such as b0[3].";
     case "site": return "Choose an unsigned source or here for this instruction’s index.";
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
@@ -222,15 +222,15 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
-  if (field === "bank") return "Bank " + word.slice(1);
+  if (field === "bank") return "Memory region " + word.slice(1);
   if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
-  if (word === "push(b0)") return "Push onto bank 0";
+  if (word === "push(b0)") return "Append to memory region b0";
   if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
-  if (word.startsWith("pop(b0):")) return "Consume " + word.slice(8) + " entries from bank 0";
+  if (word.startsWith("pop(b0):")) return "Consume " + word.slice(8) + " newest entries from b0";
   if (word.startsWith("pop:")) return "Consume " + word.slice(4) + " main-stack entries";
   if (word === "EXPLICIT") return "Six curve fields; unavailable in the browser host";
   return "";
@@ -309,8 +309,8 @@ export function completionAt(text, caret, leafVersion) {
         for (let arity = 0; arity <= 15; arity++) values.push(`f${id}:${arity}`);
     }
     return {start, end:caret + text.slice(caret).match(/^[\w:]*/)[0].length,
-      signature:signature("BATCH"), hint:"Declare a routine arity or bind the next cursor to a bank.",
-      typeHint:"routine:arity | cursor:bank", options:choices(values, word => word.startsWith("f") ? "Routine argument count" : "Cursor bank binding")};
+      signature:signature("BATCH"), hint:"Declare a routine arity or bind the next cursor to a memory region.",
+      typeHint:"routine:arity | cursor:bN", options:choices(values, word => word.startsWith("f") ? "Routine argument count" : "Cursor binding")};
   }
   if (!words.length) {
     const allowed = mnemonics.filter(available);

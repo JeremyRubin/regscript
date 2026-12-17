@@ -86,7 +86,7 @@ export function parseAssembly(text, deque) {
         if (sections.has(op) || memoryDeclarations.includes(op) || op === "BUDGET") {
             if (!deque || stack.length || main || raw) fail(`Unexpected ${op} declaration.`);
             if (memoryDeclarations.includes(op)) {
-                if (banks === 64) fail("At most 64 banks can be declared.");
+                if (banks === 64) fail("Declare at most 64 memory regions.");
                 if (routines) fail("Declare all memory before routines.");
                 const dimensions = op === "FILL" ? args.slice(1) : args;
                 if (dimensions.length !== 2 || !new RegExp(`^b${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {

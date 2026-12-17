@@ -88,7 +88,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
     assert.equal(context(`MAIN { ${name} ¦`), null);
 });
 
-test("budget accepts a unit-bearing amount and precedes the bank directory", () => {
+test("budget accepts a unit-bearing amount and precedes the memory directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
   assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["EMPTY", "FILL", "ROUTINE", "MAIN"]);
   assert.deepEqual(words(context("BUDGET 763CU; EMPTY u64 b0[6]; MAIN { PUSH ¦")), ["b0"]);
@@ -102,16 +102,16 @@ test("memory completion matches the initializer to the cell type", () => {
   assert.match(instructionTemplate("FILL"), /^FILL\(‹value:.*›\) /);
 });
 
-test("operand hints distinguish slice destinations and bank operands", () => {
-  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|bank");
+test("operand hints distinguish slice destinations and memory region operands", () => {
+  assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|push(b0)");
   assert.equal(context("MAIN { SLICE bytes r2 r0 0 4 PAD ¦").typeHint, "resultBytes:u8");
-  assert.equal(context("EMPTY u64 b0[1]; MAIN { PUSH ¦").typeHint, "bank:bank");
+  assert.equal(context("EMPTY u64 b0[1]; MAIN { PUSH ¦").typeHint, "region:bN");
 });
 
 test("inline holes advance within one statement and skipped operands remain editable", () => {
   let text = instructionTemplate("READ") + " " + instructionTemplate("VERIFY");
   const first = nextHole(text, 0);
-  assert.equal(text.slice(...first), "‹dst:reg|bank›");
+  assert.equal(text.slice(...first), "‹dst:reg|push(b0)›");
   text = text.slice(0, first[0]) + "_" + text.slice(first[1]);
   const second = nextHole(text, first[0] + 1);
   assert.equal(text.slice(...second), "‹byteCount:uint›");

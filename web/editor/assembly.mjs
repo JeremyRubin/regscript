@@ -108,11 +108,11 @@ function register(token, allowStack, deque = null) {
 function source(token, looping, deque) {
     const bank = /^b(\d+)\[(\d+|i|oldest\+i)\]$/i.exec(token);
     if (bank) {
-        if (!deque) invalid("A bank source requires a deque leaf.");
+        if (!deque) invalid("A memory source requires a deque leaf.");
         const id = integer(bank[1], 0, 7);
         const age = bank[2].toLowerCase();
         if ((age === "i" || age === "oldest+i") && !looping)
-            invalid("An indexed bank source requires a loop ordinal.");
+            invalid("An indexed memory source requires a loop ordinal.");
         return 0x40 + 8 * id + (age === "i" ? 6 : age === "oldest+i" ? 7 : integer(age, 0, 5));
     }
     if (token.toLowerCase() === "i") {
@@ -421,7 +421,7 @@ function showSource(value, reader, loops) {
     if (value === 48 && (loops || reader.deque?.routine)) return "i";
     if (reader.deque && value >= 0x40 && value < 0x80) {
         const mode = value & 7;
-        if (mode >= 6 && !loops && !reader.deque.routine) reader.fail("Bank source requires a loop ordinal.");
+        if (mode >= 6 && !loops && !reader.deque.routine) reader.fail("Indexed memory source requires a loop ordinal.");
         return `b${(value - 0x40) >> 3}[${mode === 6 ? "i" : mode === 7 ? "oldest+i" : mode}]`;
     }
     reader.fail(`Invalid scalar selector ${hex([value])} in this context.`);
@@ -650,7 +650,7 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
         return;
     }
     if (name === "BWRITE") {
-        const id = directoryId(tokens.take("bank"), "b", 63);
+        const id = directoryId(tokens.take("memory region"), "b", 63);
         const age = encodeAge(tokens.take("age"), looping);
         const src = register(tokens.take("source register"), false);
         out.push(0xb0 + src, 0xa6, id, ...age);
@@ -681,7 +681,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
     const extended = kind >= 0xa0;
     const op = extended ? kind - 0xa0 : (kind - 0x40) >> 4;
     const id = extended ? reader.byte() : kind & 15;
-    if (id >= 64) reader.fail("Bank ID exceeds 63.");
+    if (id >= 64) reader.fail("Memory region ID exceeds 63.");
     if (op === 6) return `BWRITE b${id} ${decodeAge(reader, looping)} r${dst}`;
     const bank = extended && id < 16 ? `long:b${id}` : `b${id}`;
     const args = op === 1 || op === 2 ? `${bank} r${dst}` : `r${dst} ${bank}`;
@@ -720,7 +720,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
         const capacity = Number(slot.slice(slot.indexOf("[") + 1, -1));
         bankBytes += (width + (variable ? 2 : 0)) * capacity;
         if (!capacity || bankBytes > 520000)
-            throw new AssemblyError(line, "Invalid bank dimensions or total storage exceeds 520,000 bytes.");
+            throw new AssemblyError(line, "Invalid memory region dimensions or total storage exceeds 520,000 bytes.");
         emit(bank, [...uleb(width + (variable ? 520 : 0) + (filled ? 2048 : 0)), ...uleb(capacity)]);
     }
     let main;
@@ -760,7 +760,7 @@ function disassembleDeque(bytes) {
     const header = reader.byte(), banks = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
     if (cu !== null && cu > 4000000) reader.fail("Contribution exceeds the block compute limit.");
-    if (banks > 64) reader.fail("Too many declared banks.");
+    if (banks > 64) reader.fail("Too many declared memory regions.");
     const declarations = [];
     let total = 0;
     for (let i = 0; i < banks; ++i) {
@@ -769,7 +769,7 @@ function disassembleDeque(bytes) {
         const variable = code > 520;
         const width = variable ? code - 520 : code;
         total += capacity * (width + (variable ? 2 : 0));
-        if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid bank dimensions.");
+        if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid memory region dimensions.");
         const init = filled ? (variable ? 'FILL(b"")' : "FILL(0)") : "EMPTY";
         const type = variable ? `bytes${width}*` : `u${width * 8}`;
         declarations.push(`${init} ${type} b${i}[${capacity}];`);
@@ -814,9 +814,9 @@ function checkBatchTables(context, arities, cursors) {
     if (arities.length !== context.count || arities.some(n => n > 15))
         invalid("The BATCH needs an arity from 0 through 15 for each routine.");
     if (cursors.length > 255 || cursors.some(bank => bank >= context.bankCount))
-        invalid("BATCH cursors must name declared banks.");
+        invalid("BATCH cursors must name declared memory regions.");
     if (context.bankBytes + 4 * cursors.length > 520000)
-        invalid("Bank values and BATCH cursors exceed 520,000 bytes.");
+        invalid("Memory slots and BATCH cursors exceed 520,000 bytes.");
 }
 
 function encodeInvocation(args, arities, cursors, payload) {
