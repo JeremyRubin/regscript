@@ -4,7 +4,7 @@ To check a signed spend yourself, run one of these commands from the
 repository root. Replay works offline with the keys, signatures, and
 transactions in this checkout. It uses Python’s standard library and
 the bundled BIP 340 reference. The full suite also needs RIPEMD-160 in
-`hashlib`. The replays have been tested with Python 3.13 and 3.14.
+`hashlib` and the transport tools described below.
 [Example transaction](fips205_spend.py)
 
 ```sh
@@ -22,10 +22,13 @@ python3 demo/deque_signatures.py
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
 Run `python3 demo/deque_signatures.py --transport` to measure the bytes
-sent in the witness. The script builds the 4HALF encoder with a C++
-compiler and checks that each selected encoding has enough work budget.
-The report marks five witnesses `4h` and the other fourteen `raw`.
-[4HALF wire format](../p2mr-program-compression.md)
+sent in the witness. Use Python 3.14 with `compression.zstd` and a C11
+compiler (`CC`, default `cc`). The encoder uses libzstd 1.5.7 for the
+published byte counts. The host builds the C decoder in a temporary
+directory and checks the selected witness against its physical budget.
+Eight examples use `zstd` and eleven stay `raw`.
+[Wire format](../p2mr-program-compression.md) ·
+[Reference host](p2mr_transport.py) · [Decoder](../p2mr-program-compression/z16.c)
 
 Pass one or more fixture names to select examples, such as
 `python3 demo/deque_signatures.py yukon-graph yukon-fors`.
@@ -65,7 +68,7 @@ the block’s remaining compute units (CU). For each RegScript input,
 provide the witness items. For other inputs, provide the serialized
 witness size. The host checks the raw or compressed program commitment,
 reserves CU, and runs the participating inputs with one shared budget.
-The returned block balance charges the full reservation. The signed FIPS
+The returned block balance charges the full reservation. The signed WCT
 test spends the same output with both raw and compressed programs.
 [Transaction entry](register_validation.py) · [Mixed-input tests](test_register_validation.py)
 

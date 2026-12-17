@@ -34,7 +34,7 @@ describe what wallets and signers can do with those rules.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
-| [4HALF and 4HALF-P2 for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
+| [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
 ### Hashes and signature verification
@@ -74,8 +74,9 @@ size table below uses paths with one sibling hash (depth one).
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
 The separate BIP 360 compression proposal tries the raw commitment
-first. Compressed programs through 128 KiB use 4HALF. Larger ones use
-4HALF-P2 with a schedule for 64 slots of 2 KiB each. Register Script
+first. Compact Zstd uses the entire decoded prefix for matches through
+128 KiB. Larger programs use a 16 KiB match window and a schedule for
+64 slots of 2 KiB each. Register Script
 checks [execution reads](register-script.md#execution-page-reads) and uses the
 physical witness size for its default compute contribution.
 [P2MR program compression draft](p2mr-program-compression.md)
@@ -89,17 +90,17 @@ Lean compares the executable specification with a model of the C verifier
 for the current `0xda` leaf. For every witness, both agree on whether the
 spend passes, how many ticks it uses and leaves, and how many instructions,
 hash calls, and SHA compression blocks it runs. The theorem states the
-workspace and host assumptions. A separate proof compares the native
-4HALF decoder with an independent bit reader on rejection and every
-decoded byte.
+workspace and host assumptions. Separate proofs cover compact
+Zstd admission, work bounds, FSE arithmetic and match copying. Full
+bitstream parser equivalence remains open.
 The [page schedule proof](lean/RegScript/PageSchedule.lean) gives the
 exact capacity needed for a given set of lifetimes and proves that
 greedy placement succeeds whenever any placement can. The release C
 verifier and its correspondence proof cover resident execution.
-The Python reference checks the 4HALF-P2 wrapper and read rules.
+The reference host checks compact Zstd decoding and scheduled VM reads.
 [Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
 [Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
-[Native decoder](lean/RegScript/FourHNativeDecode.lean)
+[Decoder proofs](lean/RegScript/Zstd.lean)
 
 The historical revision `e93dc658` includes a wallet proof that a
 key-hash spend requires a matching public key and signature over the
@@ -163,12 +164,10 @@ newer entries are ahead of it. Routines share the same memory.
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints.
-The batched replay uses a **5,871-byte** 4HALF item. Plain calls use a
-**18,970-byte** 4HALF-P2 item including 35 bytes of slot choices. Both
-sizes include all selectors. In the earlier whole-stream comparison,
-Great Script Restoration with macros compressed to 15,322 bytes and
-its inline program to 16,540 bytes. The result-tape RegScript program
-compressed to 6,054 bytes.
+The batched replay uses a **5,786-byte** compact Zstd item. Plain
+calls use a **17,648-byte** item including 35 bytes of slot choices.
+Both sizes include the selector and decoded length. The respective
+witnesses occupy 230,693 and 242,555 bytes.
 [Transport measurements](p2mr-program-compression.md#compression-measurements) ·
 [Memory measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
@@ -184,16 +183,16 @@ all outputs using the same key.
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Standard SLH-DSA-SHA2-128s | 197 | 7,856 | 8,220 | 8,220 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 238 | 660 | 937 | 937 | 256 leaf indices per key§ | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 238 | 660 | 937 | 935 | 256 leaf indices per key§ | — |
 | [SHRINCS, stateless fallback](shrincs-signatures.md) | 235 | 5,777 | 6,051 | 6,051 | 2⁴⁰ in draft analysis§ | — |
-| Compact Winternitz code trees, radix 128 | 223 | 2,424 | **2,686** | **2,686** | Proof open | 2⁴⁰ |
-| Compact Winternitz code trees, radix 64 | 223 | 2,520 | 2,782 | 2,782 | Proof open | 2⁴⁰ |
-| [Layered ring (RING)](layered-ring-signatures.md) | 598 | 2,526 | 3,165 | 3,128 | Proof open | Unestablished‡ |
-| Grouped Winternitz code trees | 249 | 3,468 | 3,756 | 3,739 | Proof open | 2⁴³ |
-| Five-layer radix-32 code trees for cold signing | 249 | 3,962 | 4,250 | 4,230 | Proof open | 2⁴³ |
-| Winternitz code trees (WCT5) | 232 | 3,068 | 3,355 | 3,353 | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 128 | 223 | 2,424 | 2,686 | **2,676** | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 64 | 223 | 2,520 | 2,782 | 2,772 | Proof open | 2⁴⁰ |
+| [Layered ring (RING)](layered-ring-signatures.md) | 598 | 2,526 | 3,165 | 3,122 | Proof open | Unestablished‡ |
+| Grouped Winternitz code trees | 249 | 3,468 | 3,756 | 3,727 | Proof open | 2⁴³ |
+| Five-layer radix-32 code trees for cold signing | 249 | 3,962 | 4,250 | 4,220 | Proof open | 2⁴³ |
+| Winternitz code trees (WCT5) | 232 | 3,068 | 3,355 | 3,340 | Proof open | 2⁴⁰ |
 | Yukon-inspired FORS and fixed-sum hypertree | 174 | 4,320 | 4,549 | 4,549 | Proof open | 2³⁵ |
-| Yukon-inspired guarded graph and fixed-sum hypertree | 338 | 3,120 | 3,515 | 3,487 | Proof open | 2³⁸ |
+| Yukon-inspired guarded graph and fixed-sum hypertree | 338 | 3,120 | 3,515 | 3,483 | Proof open | 2³⁸ |
 | Certified directory | 243 | 7,440 | 7,850 | 7,850 | Up to 2^64 − 65,536 | — |
 | One-time Winternitz draft, 26 radix-32 chains | 97 | 432 | 584 | 584 | **1** | — |
 | One-time Winternitz study, 22 radix-64 chains | 97 | 368 | 520 | 520 | **1** | — |
@@ -229,7 +228,7 @@ no further signing use. [FIPS 205 §11](https://nvlpubs.nist.gov/nistpubs/FIPS/N
 
 The radix-128 compact profile uses 19 upper chain states per layer,
 saving 96 bytes per self-transfer over radix 64. The signed transaction
-occupies **2,782 bytes (766 vB)**. Building an upper tree costs
+occupies **2,772 bytes (764 vB)** with compact Zstd. Building an upper tree costs
 5,060,427,776 chain steps, up from 2,906,652,672. Both use the same
 42-bit forest geometry and have open concrete forgery bounds.
 [Compact WCT profiles](yukon-register-signatures.md#how-the-scalar-chain-price-changes-the-choice) ·
@@ -299,7 +298,8 @@ workspace. Its differential suite replays the signed examples against the
 Python reference. [Build and run the C interpreter](interpreter/README.md)
 
 From this proposal directory, run the published standard-signature
-vector and the regression suite.
+vector and the regression suite. Transport tests require Python 3.14
+with `compression.zstd` and a C11 compiler.
 
 ```sh
 python3 demo/register_stream.py
