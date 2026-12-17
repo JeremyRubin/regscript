@@ -1343,6 +1343,13 @@ byte value in literal data. Wallets should omit `SUCCESS` instructions from
 every branch of a tree they fund until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
+For relay, a node that encounters an unassigned `SUCCESS` marker in
+main should treat the spend as nonstandard before attempting
+[program normalization](p2mr-program-compression.md#peer-policy).
+An upgraded node may execute instructions and charge for frame reads
+where the older node stops at the marker. Both must authenticate
+the complete program before applying their respective leaf rules.
+
 Encoding the mode in the operation number commits each timelock to its
 clock and unit even when the amount comes from the witness. Wallets must
 still account for the single `nLockTime` per transaction and `nSequence`

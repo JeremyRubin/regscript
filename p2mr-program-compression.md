@@ -390,9 +390,19 @@ needs to run it to accept a compressed block.
 
 #### Peer policy
 
+A node following this relay policy should decline to relay a transaction
+whose [RegScript scan](register-script.md#scan-for-success) stops at
+an unassigned `SUCCESS` marker. Do this before comparing canonical
+presentations. An older node can authenticate the program yet lack
+the execution rules needed to reproduce an upgraded node's budget
+check or choice of presentation. It should skip normalization and
+peer penalties for that difference. Block validation still uses the
+mined witness and the consensus rules the node understands.
+
 A node enforcing canonical encoding on a peer connection may
 disconnect a peer that relays an unconfirmed transaction with a
-noncanonical program item. Compare against the result of the transaction selection rule above, including its raw fallback. This is optional
+noncanonical program item. Compare against the result of the transaction
+selection rule above, including its raw fallback. This is optional
 transaction relay policy. Block download and compact-block
 reconstruction use the mined witness and the consensus encoding rules.
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
@@ -476,8 +486,9 @@ VM execution and wallet encoding have separate costs.
 
 ### Witness malleability
 
-Alternate program encodings converge on one relay wtxid when all
-other transaction and witness fields match. Miners can try other
+For nodes applying the same execution and relay rules, alternate
+program encodings converge on one relay wtxid when all other
+transaction and witness fields match. Miners can try other
 encodings during block assembly and revalidate the selected witness.
 Mining a different wtxid can reduce compact-block reconstruction hits
 at peers that hold the canonical variant.
@@ -535,6 +546,30 @@ has no assigned value in this draft.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Alternatives
+
+### Witness-supplied frame schedules
+
+The F16 table describes byte locations. Its contents depend only on
+the encoded payloads. RegScript currently derives eviction decisions
+from [logical execution reads](register-script.md#frame-reloads).
+An alternative would let the encoder supply an eviction schedule with
+the witness. A compiler could suggest a layout and a default plan,
+and a spender could specialize the plan to the branches taken for
+that witness without changing the committed program.
+
+The leaf would define the reads, capacity, charges and checks on the
+supplied plan. An encoder could optimize the plan offline. Validators
+would only check it. A forward-only stream would also need to retain
+every source page until its last compression match. Such a plan
+depends on the encoder's match choices as well as execution.
+
+An upgrade can assign meaning to a `SUCCESS` marker. A node using the
+old rules sees no execution reads and cannot reconstruct a schedule
+for the new instruction. Any schedule format intended to support such
+upgrades must allow that node to check bounds, decoding and commitment
+without requiring execution choices to be empty or consumed on
+structural success. A new outer format that old nodes reject would
+need its own deployment mechanism. This draft assigns no schedule field.
 
 ### A block program tree for upgradeable compression
 
