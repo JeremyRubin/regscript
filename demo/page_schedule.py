@@ -1,4 +1,4 @@
-"""Forward 4HALF decoding with a witness-supplied page replacement schedule."""
+"""Forward decoding with a witness-supplied page replacement schedule."""
 
 from script_vm import ScriptFailure
 
@@ -15,6 +15,26 @@ def schedule_size(size):
     return (6 * max(0, _page_count(size) - SLOTS) + 7) // 8
 
 
+def _pack(choices):
+    tape = bytearray()
+    buffer = bits = 0
+    for slot in choices:
+        buffer |= slot << bits
+        bits += 6
+        if bits >= 8:
+            tape.append(buffer & 255)
+            buffer >>= 8
+            bits -= 8
+    if bits:
+        tape.append(buffer)
+    return bytes(tape)
+
+
+def fifo_schedule(size):
+    """Keep the last 64 pages while discovering Zstd match dependencies."""
+    return _pack(page % SLOTS for page in range(SLOTS, _page_count(size)))
+
+
 class _PageReads:
     def __init__(self, size):
         self.size = size
@@ -29,7 +49,7 @@ class _PageReads:
         self._require(page, self.frontier)
 
     def check_match(self, out_start, length, distance):
-        """Check a range-validated 4HALF match independently of the VM frontier."""
+        """Check a range-validated match independently of the VM frontier."""
         source = out_start - distance
         stop = source + length
         while source < stop:
@@ -81,19 +101,11 @@ class PagePlan(_PageReads):
     def encode(self):
         """Choose the lowest expired slot, or return None if all are live."""
         resident = list(range(SLOTS))
-        tape = bytearray()
-        buffer = bits = 0
+        choices = []
         for page in range(SLOTS, len(self.expiry)):
             slot = next((i for i, old in enumerate(resident) if self.expiry[old] < page), None)
             if slot is None:
                 return None
             resident[slot] = page
-            buffer |= slot << bits
-            bits += 6
-            if bits >= 8:
-                tape.append(buffer & 255)
-                buffer >>= 8
-                bits -= 8
-        if bits:
-            tape.append(buffer)
-        return bytes(tape)
+            choices.append(slot)
+        return _pack(choices)

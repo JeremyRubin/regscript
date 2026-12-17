@@ -1,9 +1,8 @@
-"""Page replacement choices for one forward 4HALF stream."""
+"""Page replacement choices for one forward stream."""
 
 import unittest
 
-from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, schedule_size
-from p2mr_transport import wire
+from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, schedule_size
 from script_vm import ScriptFailure
 
 
@@ -31,6 +30,12 @@ class PageScheduleTests(unittest.TestCase):
             with self.assertRaises(ScriptFailure):
                 schedule.touch(page * PAGE_BYTES)
 
+    def test_fifo_wraparound(self):
+        size = 4_000_000
+        schedule = PageSchedule(size, fifo_schedule(size))
+        last = (size - 1) // PAGE_BYTES
+        self.assertEqual(schedule.expiry, [min(i + 63, last) for i in range(last + 1)])
+
     def test_repeated_slot_and_full_pool(self):
         schedule = PageSchedule(66 * PAGE_BYTES, b"\0\0")
         schedule.touch(65 * PAGE_BYTES)
@@ -46,38 +51,39 @@ class PageScheduleTests(unittest.TestCase):
         self.assertIsNone(plan.encode())
 
     def test_destination_crosses_replacement_boundary(self):
-        # A three-byte match copies source bytes 0,1,2. Replacing page 0
-        # makes byte 1 unavailable just as the decoder enters page 64.
-        stream = wire.encode_tokens(131074, [65, (65535, 1), (65535, 1), (3, 131071)])
+        # With pages 0..55 needed by execution, page 56 would be next.
+        # Its second byte is still needed after entering page 64.
         plan = PagePlan(131074)
-        self.assertEqual(wire.decode(stream, check_match=plan.check_match), b"A" * 131074)
-        self.assertEqual(plan.encode(), b"\x01")
-        bad = PageSchedule(131074, b"\0")
+        plan.touch(131072)
+        for page in range(56):
+            plan.touch(page * PAGE_BYTES)
+        plan.check_match(131071, 3, 16383)
+        self.assertEqual(plan.encode(), bytes([57]))
+        bad = PageSchedule(131074, bytes([56]))
         with self.assertRaises(ScriptFailure):
-            wire.decode(stream, check_match=bad.check_match)
+            bad.check_match(131071, 3, 16383)
         good = PageSchedule(131074, plan.encode())
-        self.assertEqual(wire.decode(stream, check_match=good.check_match), b"A" * 131074)
+        good.check_match(131071, 3, 16383)
         # Authentication leaves execution at the start of the program.
-        good.touch(PAGE_BYTES)
+        good.touch(57 * PAGE_BYTES)
         good.touch(131072)
         with self.assertRaises(ScriptFailure):
-            good.touch(PAGE_BYTES)
+            good.touch(57 * PAGE_BYTES)
 
     def test_source_crosses_page_boundary(self):
-        schedule = PageSchedule(131075, b"\x01")
-        # The first source byte is live. The next two are in evicted page 1.
+        schedule = PageSchedule(131075, bytes([58]))
+        # The first source byte is live. The next two are in evicted page 58.
         with self.assertRaises(ScriptFailure):
-            schedule.check_match(131072, 3, 63 * PAGE_BYTES + 1)
+            schedule.check_match(131072, 3, 6 * PAGE_BYTES + 1)
         # When both boundaries are crossed together, the last source
-        # byte in page 0 is copied before the slot is replaced.
-        PageSchedule(131074, b"\0").check_match(131071, 3, 63 * PAGE_BYTES)
+        # byte in page 57 is copied before the slot is replaced.
+        PageSchedule(131074, bytes([57])).check_match(131071, 3, 6 * PAGE_BYTES)
 
     def test_overlapping_match_needs_its_newly_produced_bytes(self):
-        stream = wire.encode_tokens(131074, [65, (65535, 1), (65535, 1), (3, 1)])
         # A decoder that repeats only the initial pattern could miss this
         # logical read of the last byte produced in page 63.
         with self.assertRaises(ScriptFailure):
-            wire.decode(stream, check_match=PageSchedule(131074, b"\x3f").check_match)
+            PageSchedule(131074, b"\x3f").check_match(131071, 3, 1)
 
 
 if __name__ == "__main__":
