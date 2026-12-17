@@ -558,10 +558,10 @@ They exclude schedule checks, authentication and VM execution. The 64
 slots cover decoded pages only.
 
 This draft keeps one inner decoder with [bounded tables and work](#fixed-memory-decoding)
-for both compressed forms. The results make restricted Zstd a candidate
-for further study. Evaluating it for consensus would require precise
-rejection rules, bounds on working memory and worst-case work, and a
-decoder that reads directly from scheduled pages.
+for both compressed forms. A [restricted Zstd prototype](studies/stark/zstd16/README.md)
+now reads matches directly from scheduled pages. Evaluating it for
+consensus still requires agreement on rejection rules, a worst-case
+work budget and testing with authentication and execution interleaved.
 [Codec choice, full witness sizes and replay](studies/stark/p2-codecs.md#choosing-a-consensus-decoder) ·
 [Measurements and page lifetimes](studies/stark/p2-codecs.csv)
 

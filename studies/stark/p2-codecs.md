@@ -36,12 +36,13 @@ with at most one payload command per output byte. A separate
 [page placement proof](../../register-script.md#when-does-a-forward-schedule-exist)
 addresses whether the required reads fit.
 
-A restricted Zstd profile is worth testing next. With a 16 KiB window
-the plain-call case leaves three page slots free, saves 1,313 bytes
-over 4HALF and cuts decode time from 150.3 to 72.7 µs. The same window
-costs 314 extra bytes on the batched program. Before adopting a profile,
-we would need to specify rejection rules, bound working memory and
-worst-case work, and measure decoding directly from scheduled pages.
+With a 16 KiB window the plain-call case leaves three page slots free,
+saves 1,313 bytes over 4HALF and takes 72.7 µs with stock libzstd.
+The same window costs 314 extra bytes on the batched program.
+In a [separate trial with a restricted C decoder](zstd16/README.md)
+the same plain-call stream took 115.3 µs with contiguous output and
+132.2 µs reading directly from scheduled pages. That decoder uses
+9 KiB of caller scratch in addition to its stack and output.
 
 ## Plain calls
 
@@ -170,7 +171,7 @@ The slot count covers decoded program pages only. A stock library can
 require contiguous history, entropy tables, dictionaries and temporary
 storage. In particular, the default Zstd frame declares a window as
 large as the program. Its observed matches fit the page limit.
-The measurements use contiguous buffers. A streaming implementation
-would have to perform those reads from scattered slots. A broader
-comparison should also test how often a reproducible relay encoder
-can find a stream that fits the spend's page budget.
+The tables above use contiguous buffers. The restricted decoder tests
+scattered reads for the 16 KiB profile. We still need a comparable
+4HALF-P2 timing and evidence about how often a reproducible relay
+encoder can find a stream that fits the spend's page budget.
