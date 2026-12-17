@@ -39,18 +39,27 @@ fixed-width and variable-width values.
 ### What the verifier theorem compares
 
 The release C verifier and its transaction proof cover resident
-execution with raw and 4HALF inputs. The proposed 4HALF-F16 envelope
-and extraction of its execution trace are outside that theorem.
+execution with raw and 4HALF inputs. The proposed F16 and P2 envelopes
+and extraction of execution reads are outside that theorem.
 The separate [GoodDecode proof](RegScript/GoodDecode.lean) takes a
 chronological list of frame IDs. For any positive reload tariff,
 `goodDecode_iff` proves exactly when all repeat accesses hit.
 `cache_prefix` proves the inclusion property for a larger LRU and
-`of_small_program` covers byte offsets below 128 KiB. To check just
-this proof from `lean/`, run
+`of_small_program` covers byte offsets below 128 KiB.
+
+The [forward schedule proof](RegScript/PageSchedule.lean) starts with
+the final decoder position requiring each page. `feasible_iff` proves
+that a valid sequence of replacements exists exactly when the live
+pages fit at each arrival. `greedy_of_fits` constructs one by choosing
+the lowest available slot. `six_bit_tape` specializes this to 64 slots
+and one six-bit choice per subsequent page. This proof covers unpacked
+choices. Computing the lifetimes and packing the bits are tested in
+the Python reference. To check these two proofs from `lean/`, run
 
 ```sh
-lake build RegScript.GoodDecode
+lake build RegScript.GoodDecode RegScript.PageSchedule
 lake env leanchecker --fresh RegScript.GoodDecode
+lake env leanchecker --fresh RegScript.PageSchedule
 ```
 
 One side models the C source. Lean reads the C declarations through

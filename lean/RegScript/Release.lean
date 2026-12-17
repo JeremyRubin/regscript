@@ -14,6 +14,7 @@ import RegScript.Deque
 import RegScript.RoutineDepth
 import RegScript.FourHWire
 import RegScript.GoodDecode
+import RegScript.PageSchedule
 import RegScript.ReleaseHost
 
 import RegScript.BankArena
