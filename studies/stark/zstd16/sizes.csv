@@ -1,5 +1,5 @@
 corpus,example,kind,program_bytes,4half_item,framed_item,compact_item,raw_witness,4half_witness,framed_witness,compact_witness
-Stwo,batch,verifier,107297,5871,6185,6180,332206,230778,231092,231087
+Stwo,batch,verifier,107297,5871,5793,5786,332206,230778,230700,230693
 Stwo,plain,verifier,224222,18970,17657,17648,449131,243877,242564,242555
 playground,feature-tour,signed,505,457,456,449,632,584,583,576
 playground,hashlock,local,43,76,53,,87,87,87,87
@@ -109,11 +109,11 @@ gsr,wots-rel-blocks,signed,2230,488,479,472,2723,981,972,965
 gsr,recovery-rel-blocks,signed,2230,488,479,472,2400,658,649,642
 gsr,wots-rel-time512,signed,2233,491,484,477,2726,984,977,970
 gsr,recovery-rel-time512,signed,2233,491,484,477,2403,661,654,647
-gsr,p521,signed,83460,1075,1226,1221,83700,83700,83700,83700
-gsr,p521-named,signed,83460,1075,1226,1221,83700,83700,83700,83700
+gsr,p521,signed,83460,1075,1071,1064,83700,83700,83700,83700
+gsr,p521-named,signed,83460,1075,1071,1064,83700,83700,83700,83700
 gsr,secp256k1,signed,38,73,48,,139,139,139,139
-gsr,p521-explicit,signed,83460,1075,1226,1221,83700,83700,83700,83700
-gsr,finney384-explicit,signed,47063,909,1022,1017,47247,47247,47247,47247
+gsr,p521-explicit,signed,83460,1075,1071,1064,83700,83700,83700,83700
+gsr,finney384-explicit,signed,47063,909,913,906,47247,47247,47247,47247
 gsr,lightning-htlc-success,signed,78,115,88,,244,244,244,244
 gsr,lightning-htlc-timeout,signed,82,123,92,,248,248,248,248
 gsr,lightning-htlc-revocation,signed,38,70,48,,171,171,171,171

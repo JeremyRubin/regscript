@@ -1,11 +1,10 @@
-# Compact Zstd for scheduled programs
+# Compact Zstd for resident and scheduled programs
 
-**Removing the Zstd frame helps most when a small program is just
-short of breaking even.** The 85-byte RegScript program
-`signature-site-restore` takes 86 bytes with an ordinary Zstd frame
-and selector. Dropping eight redundant bytes gives a 78-byte item.
-The witness shrinks from 250 to 243 bytes. The same change saves
-only 5 and 9 bytes on the two large Stwo spends.
+**When the whole program fits in memory, use it all as match history.**
+The 107,297-byte batched Stwo program fits in the 128 KiB output pool.
+Encoding it as one block saves 394 bytes over a 16 KiB window without
+increasing decoder memory. Its compact item is 85 bytes smaller than
+4HALF and took about half as long to decode in this trial.
 
 This is a research implementation. The draft still specifies 4HALF
 and 4HALF-P2. We budget one byte for a hypothetical selector without
@@ -13,24 +12,23 @@ assigning a value. The short name `z16` identifies the prototype.
 
 ## What goes on the wire
 
-Start with the ordinary level 20 Zstd encoder, a 16 KiB window, a
-known input length and no dictionary or checksum. Keep the encoded
-blocks, including their entropy tables and bitstream end markers.
-Replace the frame magic, descriptor, window and content size with
-a single minimally encoded Bitcoin CompactSize for the decoded
-program length `D`.
+We used the ordinary level 20 Zstd encoder with a known input length
+and no dictionary or checksum. The decoded length `D` determines both
+the window and the block layout. Keep the encoded blocks, including
+their entropy tables and bitstream end markers. Replace the frame
+magic, descriptor, window and content size with one minimally
+encoded Bitcoin CompactSize for `D`.
 
 ```text
 item = selector || CompactSize(D) || choices || blocks
 ```
 
-| Decoded program length | Slot choices | Blocks |
-| --- | --- | --- |
-| 1 through 16,384 | None | Contents of one compressed block |
-| 16,385 through 131,072 | None | Ordinary Zstd blocks with their headers |
-| 131,073 through 4,000,000 | P2 schedule | Ordinary Zstd blocks with their headers |
+| Decoded bytes | Encoder windowLog | Match history | Slot choices | Blocks |
+| --- | ---: | --- | --- | --- |
+| 1 through 131,072 | 17 | Entire decoded prefix | None | Contents of one compressed block |
+| 131,073 through 4,000,000 | 14 | Up to 16 KiB | P2 schedule | Ordinary Zstd blocks with their headers |
 
-The first row also drops the three-byte block header. The end of
+The resident format also drops the three-byte block header. The end of
 the item tells us the block length, and the type and final flag are
 fixed. If the encoder emits a raw block, an RLE block or more than
 one block at these sizes, use the raw program. Empty programs stay
@@ -43,13 +41,56 @@ byte with zero high padding. The size determines the schedule length.
 There is no inner selector, second length or restart at a page boundary.
 
 The [adapter](compact.py) restores the original frame byte for byte
-without recompression. For a small payload of `n` bytes it puts back
+without recompression. For a resident payload of `n` bytes it puts back
 the little-endian 24-bit block header `(n << 3) | 5`. The benchmark
 compares the rebuilt frame with the encoder output and decodes it
 with stock libzstd. The [C decoder](z16.c) reads the compact body
 directly. Stock tools need the frame restored first.
 
-## Where the bytes matter
+## Why the batched verifier got smaller
+
+The [batched program](../p2-codecs.md#batched-calls) has useful
+repetitions far apart. For example, at offset 81,056 a single match
+copies 1,132 bytes starting at offset 8,103. A 16 KiB window puts
+that source out of reach. It also limits each block to 16 KiB,
+so the encoder must split this program into at least seven blocks.
+
+We changed one limit at a time, holding the program and compression
+level fixed. The first three rows count a selector, a five-byte
+CompactSize and all block records. Only the last row is the current
+resident format.
+
+| History limit | Block limit | Blocks | Item bytes | Saved in this step |
+| --- | --- | ---: | ---: | ---: |
+| 16 KiB | 16 KiB | 7 | 6,180 | — |
+| 128 KiB | 16 KiB | 7 | 6,005 | 175 |
+| 128 KiB | 128 KiB | 1 | 5,789 | 216 |
+| 128 KiB | One implicit block | 1 | 5,786 | 3 |
+
+Most of the gain from one block comes from sharing entropy tables.
+At the wider window the seven blocks spend 398 bytes describing
+Huffman and FSE tables, compared with 135 bytes for one block.
+To isolate the effect of history in the second row, use libzstd
+1.5.7 with `ZSTD_c_windowLog=17` and its experimental
+`ZSTD_c_maxBlockSize=16384` before `ZSTD_compress2`.
+
+| Stwo spend | 4HALF item | Framed Zstd item | Compact item | Compact witness | Witness change vs 4HALF |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Batched calls | 5,871 | 5,793 | 5,786 | 230,693 | −85 B |
+| Plain calls | 18,970 | 17,657 | 17,648 | 242,555 | −1,322 B |
+
+Each framed comparison uses the same blocks as its compact counterpart.
+Level 18 also produced a 5,786-byte batched item. We kept level 20
+to check the exact frame hashes from the earlier study.
+
+Batched calls replace nine frame bytes and three block header bytes
+with a five-byte CompactSize. [Plain calls](../p2-codecs.md#plain-calls)
+use the 16 KiB window and the same 35-byte schedule as before. They
+replace ten frame bytes, the three-byte outer length and the inner
+selector with one five-byte CompactSize. Replaying both spends at
+the new witness sizes reproduced the original execution results.
+
+## Where the bytes matter in the playground
 
 The [per-input measurements](sizes.csv) give candidate item sizes
 including selectors and full witness sizes after raw fallback.
@@ -63,8 +104,9 @@ projections without an execution or funding check.
 | RegScript | 76 | 13 | 17 | 4 |
 | GSR | 75 | 41 | 43 | 2 |
 
-Through 16 KiB, trimming saves **6–8 bytes** per eligible item before
-fallback. Besides `signature-site-restore`, the new RegScript wins
+For the 85-byte RegScript program `signature-site-restore`, the framed
+item takes 86 bytes. Dropping eight redundant bytes gives a 78-byte
+item and shrinks the witness from 250 to 243 bytes. The other new wins
 are `shrincs-stateful` (2 bytes), `introspection-matt-counter`
 (2 bytes) and `introspection-caboose-counter` (3 bytes). The two GSR
 delegation inputs save one byte each.
@@ -81,26 +123,20 @@ Both choices can fall back to raw.
 The language comparison stays the same in all 54 pairs. RegScript
 has the smaller witness in 39, GSR in 15.
 
-| Stwo spend | 4HALF item | Framed Zstd item | Compact item | Compact witness | Witness change vs 4HALF |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 5,871 | 6,185 | 6,180 | 231,087 | +309 B |
-| Plain calls | 18,970 | 17,657 | 17,648 | 242,555 | −1,322 B |
-
-Both [16 KiB window frames](../p2-codecs.md#plain-calls) lose a
-ten-byte frame header and gain a five-byte CompactSize. Plain calls
-also drop the old projection's three-byte outer length and inner
-selector. The 35-byte schedule is unchanged. Replaying both spends
-at the new witness sizes reproduced the original execution results.
+Widening the resident window leaves every catalog witness size
+unchanged. Only the four wide-curve GSR examples exceed 16 KiB.
+Their smaller candidates still exceed the 16× expansion bound, so
+they stay raw.
 
 ## Measured decode times
 
 | Decoder | Batched calls, µs | Plain calls, µs |
 | --- | ---: | ---: |
-| Upstream educational C decoder | 92.7 | 286.6 |
-| 4HALF | 48.2 | 148.5 |
-| Compact C decoder | 31.1 | 132.4 |
-| libzstd, fresh context | 24.2 | 72.5 |
-| libzstd, reused static context | 24.2 | 72.3 |
+| Upstream educational C decoder | 69.4 | 289.5 |
+| 4HALF | 49.3 | 150.5 |
+| Compact C decoder | 24.6 | 132.8 |
+| libzstd, fresh context | 15.4 | 72.4 |
+| libzstd, reused static context | 15.3 | 72.1 |
 
 Only the compact decoder on plain calls pays for schedule reads,
 eviction checks and copies between scattered slots. Its 224,222
@@ -117,7 +153,7 @@ compact decoder.
 
 | Language | Distinct programs | Compact candidates | Both save bytes | Median z16 / 4HALF | Median z16 / static libzstd |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| RegScript | 71 | 17 | 11 | 0.49 | 1.58 |
+| RegScript | 71 | 17 | 11 | 0.49 | 1.55 |
 | GSR | 54 | 40 | 37 | 0.46 | 1.28 |
 
 ## Where the memory went
@@ -133,7 +169,8 @@ including the prefix just written when a copy overlaps.
   and 1,280 four-byte sequence entries, **9,216 bytes** in this build.
   There is no heap allocation or separate literal, sequence or history
   buffer. The stock static one-shot context took 95,984 bytes here.
-* P2 adds the 128 KiB output pool. A 64-entry owner array lives on
+* Resident decoding uses the `D` output bytes as history. P2 uses a
+  128 KiB output pool instead. A 64-entry owner array lives on
   the stack. The decoder replaces the destination slot before checking
   the first source on each page. It splits copies at both source and
   destination boundaries. A missing source rejects the item.
@@ -141,12 +178,12 @@ including the prefix just written when a copy overlaps.
   the deepest decoder call path in this build, excluding library calls
   and the optional visitor. The contiguous 4HALF decoder uses 6,608
   bytes of stack here. Compiler stack sizes are platform specific.
-* Excluding blank lines and comments, the implementation has 592 lines
+* Excluding blank lines and comments, the implementation has 593 lines
   of C and 26 header lines, including P2. The existing contiguous
   [4HALF decoder](../../../p2mr-program-compression/four_h.cpp) has
   234 lines of C++ and 16 header lines.
 * The larger source still compiles to a small object. macOS `size`
-  reported 7,812 bytes of `__TEXT` for the restricted decoder, 7,844
+  reported 7,860 bytes of `__TEXT` for the restricted decoder, 7,844
   for 4HALF and 20,139 for the educational decoder. These figures
   include read-only constants and exclude the benchmark harness.
 
@@ -158,19 +195,25 @@ provides storage. Both decode entry points repeat that check. The
 last block must end at the end of the item and total output must be
 exactly `D` bytes.
 
-A match distance must be positive and at most both 16,384 bytes and
-the output so far. **Equality with the window is intentional.**
+A match distance must be positive and at most the output so far.
+In a full resident block, the last three bytes can copy the first
+three at distance 131,069. The [boundary tests](test.c) exercise
+this match and a block with 32,768 sequences, which needs Zstd's
+three-byte sequence count. The decoder bounds the count by the
+remaining output after literals divided by three.
+
+P2 also limits the distance to 16,384 bytes and requires each source
+page to be present. **Equality with the window is intentional.**
 [RFC 8878 §3.1.1.4](https://www.rfc-editor.org/rfc/rfc8878.html#section-3.1.1.4)
 uses a strict comparison. We observed libzstd 1.5.7 emit exact-window
-matches. The [boundary test](test.c) accepts distance 16,384 and
+matches. The scheduled test accepts distance 16,384 and
 rejects 16,385 even when the bytes are physically present.
 
-Above 16 KiB, the prototype allows at most `1 + floor(D / 1024)`
+Above 128 KiB, the prototype allows at most `1 + floor(D / 1024)`
 blocks. This experimental cap limits how often a stream can rebuild
-tables. It can exclude otherwise valid Zstd streams. Each block
-must produce between 1 and 16,384 bytes of output. Each sequence
-consumes at least three bytes of the block's output budget. Each
-block can build at most one Huffman table, one 64-entry weight
+tables. It can exclude otherwise valid Zstd streams. Each P2 block
+must produce between 1 and 16,384 bytes of output. In both formats
+each block can build at most one Huffman table, one 64-entry weight
 table and three sequence tables.
 
 An FSE distribution needs at least two nonzero symbols. Weight decoding
@@ -189,7 +232,8 @@ during decoding and [VM reads separately](../check_codec_pages.py).
 
 The [native harness](bench.cpp) runs 32 warmups, then 27 batches of
 96 calls per decoder, rotating their order. The [measurements](timings.csv)
-give the 10th percentile, median and 90th percentile batch times per call.
+give the 10th percentile, median and 90th percentile batch times per call
+from the second of two runs. Both runs produced identical size rows.
 Rows cover the two Stwo programs and each distinct catalog program
 with a compact candidate. The harness checks each decoder's output
 byte for byte before timing. P2 uses a visitor for this check only.

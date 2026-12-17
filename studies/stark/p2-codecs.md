@@ -39,12 +39,14 @@ addresses whether the required reads fit.
 With a 16 KiB window the plain-call case leaves three page slots free,
 saves 1,313 bytes over 4HALF and takes 72.7 µs with stock libzstd.
 The same window costs 314 extra bytes on the batched program.
-A [compact Zstd prototype](zstd16/README.md) keeps the same blocks
-and replaces the frame header with a single decoded length. It saves
-another 9 bytes on plain calls and 5 on batched calls. Its C decoder
-took 132.4 µs reading directly from scheduled pages on plain calls
-and 31.1 µs on batched calls with contiguous output. It uses 9 KiB
-of caller scratch in addition to its stack and output.
+
+The [compact Zstd prototype](zstd16/README.md) uses the whole output
+as history when the program fits in 128 KiB. That lets the batched
+verifier use one block. Its 5,786-byte item saves 85 bytes over
+4HALF and took 24.6 µs to decode. Plain calls keep a 16 KiB window
+and the 35-byte schedule. The compact item saves 1,322 bytes over
+4HALF-P2 and took 132.8 µs to decode directly into scheduled pages.
+Both paths use 9 KiB of caller scratch in addition to stack and output.
 
 ## Plain calls
 
