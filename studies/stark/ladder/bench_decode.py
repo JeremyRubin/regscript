@@ -79,7 +79,7 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         so = str(Path(tmp) / "decode_4h.so")
         check_call([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2", "-shared",
-                    "-fPIC", str(Path(__file__).resolve().parents[3] / "p2mr-program-compression/four_h.cpp"), "-o", so])
+                    "-fPIC", str(Path(__file__).with_name("four_h.cpp")), "-o", so])
         lib = CDLL(so)
         native = lib.p2mr_4h_decode
         native.argtypes = [c_void_p, c_size_t, c_size_t, c_void_p, c_size_t]

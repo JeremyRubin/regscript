@@ -41,7 +41,7 @@ def native_decoder(directory):
     so = Path(directory) / "four_h.so"
     subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2",
                     "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
-                    ROOT / "p2mr-program-compression/four_h.cpp", "-o", so], check=True)
+                    ROOT / "studies/stark/ladder/four_h.cpp", "-o", so], check=True)
     lib = C.CDLL(str(so))
     lib.p2mr_4h_size.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]
     lib.p2mr_4h_size.restype = C.c_bool
@@ -51,7 +51,7 @@ def native_decoder(directory):
 
 
 def finney_item():
-    tx = (ROOT / "demo/vectors/finney_4h.tx").read_bytes()
+    tx = (ROOT / "studies/finney-ring/finney_4h.tx").read_bytes()
     template = make_p2mr_transaction(b"", leaf_version=0xda, output_scriptpubkey=None)
     witness = tx[len(template.serialize(b"")) - 4:-4]
     count, pos = read_compact_size(witness, 0, len(witness))

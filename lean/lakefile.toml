@@ -147,11 +147,11 @@ needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routin
 
 [[input_file]]
 name = "transportCpp"
-path = "../p2mr-program-compression/four_h.cpp"
+path = "../studies/stark/ladder/four_h.cpp"
 
 [[input_file]]
 name = "transportHeader"
-path = "../p2mr-program-compression/four_h.h"
+path = "../studies/stark/ladder/four_h.h"
 
 [[lean_lib]]
 name = "RegScriptFourHSource"

@@ -206,8 +206,8 @@ From the repository root, run
 
 ```sh
 python3 -B web/wasm/make_fixture.py build/play-fixtures
-c++ -O2 -std=c++17 -Wall -Wextra -Werror -Ip2mr-program-compression \
-  studies/stark/playground_codecs.cpp p2mr-program-compression/four_h.cpp \
+c++ -O2 -std=c++17 -Wall -Wextra -Werror -Istudies/stark/ladder \
+  studies/stark/playground_codecs.cpp studies/stark/ladder/four_h.cpp \
   $(pkg-config --cflags --libs libzstd liblzma libbrotlienc libbrotlidec libdeflate liblz4) \
   -o build/playground_codecs
 python3 -B studies/stark/playground_codecs.py build/play-fixtures

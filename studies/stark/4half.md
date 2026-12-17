@@ -32,7 +32,7 @@ inner stream. The [placement theorem](../../lean/RegScript/PageSchedule.lean)
 is independent of codec choice.
 [Wire proof](../../lean/RegScript/FourHWire.lean) ·
 [Native correspondence](../../lean/RegScript/FourHNativeDecode.lean) ·
-[Decoder](../../p2mr-program-compression/four_h.cpp) ·
+[Decoder](ladder/four_h.cpp) ·
 [Tests](ladder/test_wire.py)
 
 ## Historical wire format

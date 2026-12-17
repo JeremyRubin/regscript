@@ -28,7 +28,7 @@ a 192 KiB dictionary saved the most on that witness, 6,603 bytes
 much validation time a byte saved is worth.
 
 The original 4HALF and 4HALF-P2 candidates share the same
-[inner decoder](../../p2mr-program-compression/four_h.cpp).
+[inner decoder](ladder/four_h.cpp).
 It uses bounded Huffman tables and processes at most 437 metadata
 symbols on a successful decode. The [wire proof](../../lean/RegScript/FourHWire.lean)
 shows that accepted streams produce exactly the declared output length

@@ -13,7 +13,7 @@ def cppAst (mode name file : String) : IO String := do
   let here := System.FilePath.mk file
   let here ← if ← here.pathExists then pure here
     else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.FourHNativeCopy
-  let source := here.parent.get! / ".." / ".." / "p2mr-program-compression" / "four_h.cpp"
+  let source := here.parent.get! / ".." / ".." / "studies" / "stark" / "ladder" / "four_h.cpp"
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
   let p ← IO.Process.output {
     cmd := clang

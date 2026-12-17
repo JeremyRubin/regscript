@@ -47,8 +47,9 @@ def build(out, educational):
                     "-DZSTD_get_decompressed_size=edu_get_decompressed_size",
                     "-c", educational / "zstd_decompress.c", "-o", out / "edu.o"])
         extra = ["-DWITH_EDUCATIONAL", out / "edu.o"]
-    check_call([*cxx, "-std=c++17", "-O2", *cflags, "-I", codecs, *extra, HERE / "bench.cpp",
-                codecs / "four_h.cpp", out / "z16.o", Path(libdir) / "libzstd.a", "-o", out / "bench"])
+    check_call([*cxx, "-std=c++17", "-O2", *cflags, "-I", codecs, "-I", STARK / "ladder",
+                *extra, HERE / "bench.cpp", STARK / "ladder/four_h.cpp", out / "z16.o",
+                Path(libdir) / "libzstd.a", "-o", out / "bench"])
 
 
 def fixture(out, name, program, parser):

@@ -209,7 +209,7 @@ including the prefix just written when a copy overlaps.
   bytes of stack here. Compiler stack sizes are platform specific.
 * Excluding blank lines and comments, the implementation has 624 lines
   of C and 28 header lines, including P2. The existing contiguous
-  [4HALF decoder](../../../p2mr-program-compression/four_h.cpp) has
+  [4HALF decoder](../ladder/four_h.cpp) has
   234 lines of C++ and 16 header lines.
 * The larger source still compiles to a small object. macOS `size`
   reported 9,400 bytes of `__TEXT` for the restricted decoder, 7,844
