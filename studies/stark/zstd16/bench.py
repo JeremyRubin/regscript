@@ -23,7 +23,7 @@ from page_schedule import PagePlan, PageSchedule, schedule_size
 from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
 from replay import upstream_fixture
 from script_vm import witness_size
-from zstd16.compact import pack, restore, stock
+from compact_zstd import pack, restore, stock
 
 
 def profile_name(size):

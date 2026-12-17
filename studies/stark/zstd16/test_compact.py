@@ -5,7 +5,7 @@ import unittest
 
 from inline_repeat import compact_size
 from page_schedule import schedule_size
-from studies.stark.zstd16.compact import pack, restore, stock
+from compact_zstd import pack, restore, stock
 
 
 class CompactTest(unittest.TestCase):
