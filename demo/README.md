@@ -57,6 +57,40 @@ replays the 7,410-byte graph witness signed with a 3,897-byte annex.
 Finney ring study replays the layouts with explicit memory declarations.
 [Application vectors](vectors/deque/) · [Historical study vectors](vectors/studies/) · [Finney ring replay](../studies/finney-ring/deque_replay.py)
 
+## Standalone compact Zstd encoder
+
+[basic_zstd.py](basic_zstd.py) can build a program item using Python's
+standard library alone, without `compression.zstd`, libzstd or a compiler.
+Try the [resident example](../p2mr-program-compression.md) from the
+repository root.
+
+```sh
+PYTHONPATH=demo python3 - <<'PY'
+from basic_zstd import encode_program
+
+program = bytes.fromhex("767e") * 20 + b"\x51"
+item = encode_program(program)
+assert item.hex() == "042918767e5101007b1c16"
+PY
+```
+
+The encoder greedily matches repeated strings of five or more bytes,
+uses raw or run-length literals and writes sequences with Zstd's
+predefined tables. Up to 128 KiB it searches the entire decoded prefix.
+For larger programs it starts a fresh block on each 2 KiB page. This
+gives up matches across pages so compression never needs an older slot.
+For a RegScript spend, pass an empty `plans` dictionary to
+`verify_register_transaction` on the raw transaction, then call
+`encode_program(program, plan=plans.get(input_index))`. Omitting the
+plan assumes forward-only execution.
+
+The result includes the selector and any schedule. Use raw bytes if
+the encoder returns `None` (no savings or no fit). Recheck the whole
+transaction with the chosen item, including the 16× expansion limit
+against the actual serialized input witness size. The standalone
+encoder is opt-in. Relay still uses the libzstd candidate from
+[p2mr_transport.py](p2mr_transport.py).
+
 ## Tests and interoperability
 
 ```sh
