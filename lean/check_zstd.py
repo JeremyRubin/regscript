@@ -51,6 +51,9 @@ def cases():
         ("long-one", "04 13 816180015410000002", b"a" * 19),
         ("huffman", "04 10 024101801f55550100", b"\x00\x01" * 8),
         ("empty-fourth", "04 1d " + four, bytes(29)),
+        # 32,768 sequences with no entropy bits fill the resident limit.
+        ("zero-bit-three-byte-count", "04 fe00000200 0d0008 61 ff0001 54 010000 01",
+         b"a" * 131072),
         ("nonminimal", "04 fd1000 816100", None),
         ("trailing", "04 10 81610000", None),
         ("selector", "05 10 816100", None),

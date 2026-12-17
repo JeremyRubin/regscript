@@ -109,7 +109,8 @@ jobs:
             studies/stark/zstd16/test.c -lzstd -o build/test-z16-scalar
           build/test-z16-scalar
           PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
-            test_p2mr_transport test_page_schedule test_register_validation
+            test_p2mr_transport test_page_schedule test_register_validation test_basic_zstd
+          python3 -B lean/check_zstd.py
       - name: Compare the current native and reference interpreters
         run: |
           make -C interpreter check-native
