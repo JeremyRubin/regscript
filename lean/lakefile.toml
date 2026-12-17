@@ -173,7 +173,7 @@ path = "../p2mr-program-compression/z16.h"
 
 [[lean_lib]]
 name = "RegScriptZstdSource"
-roots = ["RegScript.ZstdCopy"]
+roots = ["RegScript.ZstdCopy", "RegScript.ZstdSequences"]
 needs = ["compactZstdC", "compactZstdHeader"]
 
 [[lean_lib]]
