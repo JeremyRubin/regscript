@@ -1,11 +1,106 @@
 import Std
 
-/-! The state placement loop of `build_fse` in the compact Zstd study.
-Each normalized frequency of −1 occupies one tail state. Positive
-frequencies give the remaining number of writes in symbol order. -/
+/-! The count and placement loops of `read_fse` and `build_fse` in the
+compact Zstd study. Each normalized frequency of −1 occupies one tail
+state. Positive frequencies give the remaining number of writes in
+symbol order. -/
 namespace RegScript.ZstdFse
 
+def radix (remaining : Nat) := 2 ^ (remaining + 1).log2
+
+def threshold (remaining : Nat) := 2 * radix remaining - remaining - 2
+
+/-- The extra bit is read only for values at or above the threshold. -/
+def readCount (remaining low : Nat) (extra : Bool) :=
+  if low ≥ threshold remaining ∧ extra then low + (radix remaining - threshold remaining)
+  else low
+
+/-- A zero codes a frequency of −1 and takes one tail slot. One codes
+zero frequency. Larger values consume their value minus one. -/
+def tailSlot (value : Nat) := if value = 0 then 1 else 0
+
+/-- All subtractions forming the threshold, applying the extra bit and
+debiting the remaining states stay in range. -/
+theorem readCount_bound {remaining low : Nat} (live : 0 < remaining)
+    (fits : low < radix remaining) (extra : Bool) :
+    let value := readCount remaining low extra
+    remaining + 2 ≤ 2 * radix remaining ∧ threshold remaining ≤ radix remaining ∧
+      value ≤ remaining + 1 ∧ value - 1 + tailSlot value ≤ remaining := by
+  have lo := Nat.log2_self_le (Nat.succ_ne_zero remaining)
+  have hi := Nat.lt_log2_self (n := remaining + 1)
+  rw [Nat.pow_succ] at hi
+  change radix remaining ≤ remaining + 1 at lo
+  change remaining + 1 < radix remaining * 2 at hi
+  simp only [readCount, tailSlot, threshold]
+  grind
+
+/-- Account for the fields returned by successful bit reads. A run of
+skipped zero frequencies contributes no mass and is omitted from the trace. -/
+def totals (remaining : Nat) : List (Nat × Bool) → Option (Nat × Nat)
+  | [] => if remaining = 0 then some (0, 0) else none
+  | (low, extra) :: rest =>
+    if 0 < remaining ∧ low < radix remaining then
+      let value := readCount remaining low extra
+      let p := value - 1
+      let r := tailSlot value
+      (totals (remaining - (p + r)) rest).map fun (a, b) => (a + p, b + r)
+    else none
+
+theorem totals_normalized {remaining positive rare : Nat} {fields : List (Nat × Bool)}
+    (ok : totals remaining fields = some (positive, rare)) : positive + rare = remaining := by
+  induction fields generalizing remaining positive rare with
+  | nil =>
+    simp only [totals] at ok
+    split at ok
+    · simp at ok
+      omega
+    · contradiction
+  | cons head rest ih =>
+    obtain ⟨low, extra⟩ := head
+    simp only [totals] at ok
+    split at ok
+    · rename_i fits
+      have bound := readCount_bound fits.1 fits.2 extra
+      obtain ⟨⟨a, b⟩, tail, eq⟩ := Option.map_eq_some_iff.mp ok
+      have mass := ih tail
+      simp only [Prod.mk.injEq] at eq
+      dsimp only at bound
+      omega
+    · contradiction
+
 def size (log : Nat) := 2 ^ log
+
+/-- A symbol with frequency f has f states numbered f through 2f-1.
+The per-entry shift and base in build_fse map every possible bit
+suffix into the allocated table. Rare symbols use f = 1. -/
+theorem transition_bound {log f index suffix : Nat} (room : f ≤ size log)
+    (entry : index < f)
+    (bitsFit : suffix < 2 ^ (log - (f + index).log2)) :
+    let state := f + index
+    let bits := log - state.log2
+    let scaled := state * 2 ^ bits
+    size log ≤ scaled ∧ scaled - size log + suffix < size log := by
+  let state := f + index
+  have low := Nat.log2_self_le (show state ≠ 0 by unfold state; omega)
+  have high := Nat.lt_log2_self (n := state)
+  have lt : state < 2 ^ (log + 1) := by
+    rw [Nat.pow_succ]
+    unfold state
+    unfold size at room
+    omega
+  have width : state.log2 ≤ log := by
+    apply Nat.le_of_not_gt
+    intro bad
+    have := Nat.pow_le_pow_right (show 0 < 2 by decide) (show log + 1 ≤ state.log2 by omega)
+    omega
+  have lower := Nat.mul_le_mul_right (2 ^ (log - state.log2)) low
+  have upper := Nat.mul_le_mul_right (2 ^ (log - state.log2))
+    (show state + 1 ≤ 2 ^ (state.log2 + 1) from high)
+  rw [← Nat.pow_add, Nat.add_sub_of_le width] at lower
+  rw [Nat.add_mul, Nat.one_mul, ← Nat.pow_add,
+    show state.log2 + 1 + (log - state.log2) = log + 1 by omega, Nat.pow_succ] at upper
+  dsimp only [state, size] at *
+  omega
 
 def step (log : Nat) := (size log >>> 1) + (size log >>> 3) + 3
 
@@ -104,5 +199,17 @@ theorem fill_ok {log positive rare : Nat} (lo : 5 ≤ log) (hi : log ≤ 9)
     Nat.zero_mul, Nat.zero_mod] at enough
   refine ⟨_, ?_, perm⟩
   simpa only [fill, if_neg empty, show size log - rare = positive by omega] using enough
+
+/-- Successful count decoding supplies the normalization needed by placement. -/
+theorem read_fill_ok {log positive rare : Nat} {fields : List (Nat × Bool)}
+    (lo : 5 ≤ log) (hi : log ≤ 9)
+    (ok : totals (size log) fields = some (positive, rare)) :
+    size log ≤ 512 ∧ ∃ slots, fill log positive rare = some slots ∧
+      slots.Perm (List.range positive) :=
+  fill_ok lo hi (totals_normalized ok)
+
+-- One tail slot leaves 31 states. The second field needs the extra bit.
+example : totals 32 [(0, false), (31, true)] = some (31, 1) := by decide
+example : totals 32 [(0, false), (31, false)] = none := by decide
 
 end RegScript.ZstdFse
