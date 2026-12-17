@@ -1,6 +1,7 @@
 import RegScript.CSourceFrontend
 import RegScript.ZstdEntropy
 import RegScript.ZstdBounds
+import RegScript.ZstdWord
 
 /-! Compact Zstd sequence sections. The three FSE tables and three recent
 distances persist across blocks. An empty section changes neither. A bad
@@ -80,6 +81,28 @@ private def mlBase : List Nat :=
 
 theorem mlBase_source :
     seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
+
+theorem look_source : seqC! "look" =
+    "static inline uint64_t look(const Bits *b) __attribute__((always_inline)) {
+    unsigned int n = (b->left + 7) / 8;
+    uint64_t word;
+    if (n >= 8) {
+        const uint8_t *p = b->base + n - 8;
+        word = le32(p) | ((uint64_t)le32(p + 4) << 32);
+    } else {
+        word = 0;
+        for (unsigned int i = 0; i < n; ++i)
+            word = (word >> 8) | ((uint64_t)b->base[i] << 56);
+    }
+    return word << ((0U - b->left) & 7);
+}" := rfl
+
+theorem field_source : seqC! "field" =
+    "static unsigned int field(uint64_t *word, unsigned int width) {
+    unsigned int value = (unsigned int)((*word >> 1) >> (63 - width));
+    *word <<= width;
+    return value;
+}" := rfl
 
 theorem resolve_source : seqC! "resolve_offset" =
     "static inline unsigned int resolve_offset(unsigned int value, _Bool no_literals, unsigned int recent[3]) __attribute__((always_inline)) {
@@ -171,6 +194,42 @@ theorem three_eq : three = wireThree := by
       rfl
   · have h : ¬ a + b + c ≤ left := by omega
     simp [three, wireThree, field, guard, ha, h]
+    rfl
+
+private theorem shifted_field (word used skip width : Nat) :
+    lookField ((word <<< used) % 2^64) skip width =
+      lookField word (used + skip) width := by
+  simp only [lookField, Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc, Nat.pow_add]
+
+/-- `left` counts the remaining bits after shifting out `used` bits.
+A fresh word starts with `used` equal to zero.
+The C state transition reloads only past the guaranteed 57 bits. -/
+private def wordThree (input : ByteArray) (left used a b c : Nat) :
+    Option (Nat × Nat × Nat × Nat) := do
+  guard (a + b + c ≤ left)
+  let word := if used + (a + b + c) > 57 then look input left
+              else (look input (left + used) <<< used) % 2^64
+  return (lookField word 0 a, lookField word a b, lookField word (a + b) c,
+          left - (a + b + c))
+
+/-- Independent of the input and the preceding widths. Covers the
+initial 9+8+9 state bits, 17+16+16 extra bits, and the subsequent
+9+9+8 transition bits, including truncation and zero-width symbols. -/
+theorem wordThree_eq (input : ByteArray) (left used a b c : Nat) (fits : a + b + c ≤ 57) :
+    wordThree input left used a b c = three bitRead input left a b c := by
+  by_cases enough : a + b + c ≤ left
+  · simp only [wordThree, three, guard, if_pos enough]
+    split
+    · rw [lookField_eq _ _ _ _ (by omega) (by omega),
+          lookField_eq _ _ _ _ (by omega) (by omega),
+          lookField_eq _ _ _ _ (by omega) (by omega)]
+      simp only [Nat.sub_zero, Nat.sub_sub]
+    · simp only [shifted_field]
+      rw [lookField_eq _ _ _ _ (by omega) (by omega),
+          lookField_eq _ _ _ _ (by omega) (by omega),
+          lookField_eq _ _ _ _ (by omega) (by omega)]
+      simp only [← Nat.sub_sub, Nat.add_sub_cancel, Nat.sub_zero]
+  · simp only [wordThree, three, guard, if_neg enough]
     rfl
 
 structure Tables where
