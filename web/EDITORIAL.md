@@ -30,6 +30,11 @@ actor, an input, and a destination. Show that step before explaining the
 general witness format. Define a register as soon as the reader needs a
 place to store those bytes. Use the same name for it throughout.
 
+Use `CONST` with an explicit hex literal when a byte could look like a
+bank name. Pair a short assembly example with runnable Python when it
+helps explain how values move or what makes a check fail. Use the same
+inputs and checks in both.
+
 Keep each paragraph on one idea. Give the result first and explain how
 you checked it in the next paragraph. For a claim about work, name the
 starting budget and the cost of the instruction. “This instruction costs

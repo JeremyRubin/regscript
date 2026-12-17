@@ -21,9 +21,24 @@ MAIN {
    `r1` with the digest in the program. With `bitcoin`, the check passes
    and the stream is empty, so the program succeeds.
 
+The Python version checks the same read length, digest, and unread bytes.
+
+```python
+from hashlib import sha256
+
+witness = b"bitcoin"
+r0, unread = witness[:7], witness[7:]
+assert len(r0) == 7
+
+r1 = sha256(r0).digest()
+assert r1 == bytes.fromhex("6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b")
+assert not unread
+```
+
 Open the example and expand **Witness stream**. Change the first byte
-from `62` to `63`, then select **Run script**. The program reads seven
-bytes as before. This time the digest differs and the final check fails.
+from `62` to `63`, then select **Run script**. In Python, set `witness`
+to `b"citcoin"` for the same change. Both versions read seven bytes and
+fail the digest check.
 [Run the hashlock](../playground.html?example=hashlock)
 
 ## Editing a program
@@ -48,8 +63,8 @@ serialized witness.
 
 ## Banks and shared code
 
-A bank holds values a program wants to keep past one instruction. Use
-`BANK` for a bank that starts empty and `ARRAY` for one that starts full.
+A bank holds an ordered list of values. Use `BANK` to start empty and
+`ARRAY` to start full.
 `1:2` means each entry is one byte and the bank can hold two. Use
 `var1:2` for up to two entries of at most one byte each.
 
@@ -58,26 +73,57 @@ at `f0`. Use each ID once and keep the IDs consecutive. Execution starts
 at `MAIN`. The assembler works out the encoded sizes and offsets.
 [Bank and routine rules](../../register-script.md#declared-deques-and-shared-code)
 
+To run either bank example, paste its assembly into the playground,
+select **Local test transaction**, and clear **Witness stream**.
+[Open the playground](../playground.html)
+
+### Evict the oldest value
+
+This program declares one bank, `b0`. Each [`CONST`](../../register-script.md#op-const)
+loads a one-byte hex literal into `r0`. The routine appends that byte to
+the bank.
+
 ```text
 BANK b0 1:2;
 ROUTINE f0 {
   WRITE b0 r0;
 }
 MAIN {
-  MOVE r0 b1;
+  CONST r0 0x01;
   CALL f0;
-  MOVE r0 b2;
+  CONST r0 0x02;
   CALL f0;
-  MOVE r0 b3;
+  CONST r0 0x03;
   CALL f0;
   POPFRONT r1 b0;
-  VERIFY_EQUAL r1 b2;
+  VERIFY_EQUAL r1 0x02;
 }
 ```
 
-The routine writes `01`, `02`, and `03` in order. The third `WRITE`
-makes room by dropping `01`. `POPFRONT` takes the oldest remaining entry,
-`02`, and leaves `03` in the bank. A `PUSH` on a full bank fails.
+The third `WRITE` drops `0x01` to make room for `0x03`. `POPFRONT` takes
+the oldest remaining byte, `0x02`, and leaves `0x03` in `b0`. A `PUSH`
+on a full bank fails. [Bank instructions](../../register-script.md#bank-instructions-and-operands)
+
+In Python, `deque(maxlen=2)` also drops the oldest entry on append when
+full. The function takes `r0` as an argument. The RegScript routine reads
+the caller’s `r0` directly.
+
+```python
+from collections import deque
+
+b0 = deque(maxlen=2)
+
+def f0(value):
+    b0.append(value)
+
+for r0 in (b"\x01", b"\x02", b"\x03"):
+    f0(r0)
+
+r1 = b0.popleft()
+assert r1 == b"\x02"
+```
+
+### Replace a value by age
 
 An entry’s **age** is the number of newer entries. Age 0 is the newest,
 which `POP` removes. `BREAD r1 b0 2;` copies the third newest entry into
@@ -87,18 +133,38 @@ writes the number of entries into `r1` as an eight-byte word.
 ```text
 ARRAY b0 2:3;
 MAIN {
-  BREAD r2 b0 1; VERIFY_EQUAL r2 0x0000;
-  CONST r1 0xcafe; BWRITE b0 1 r1;
-  BREAD r2 b0 1; VERIFY_EQUAL r2 0xcafe;
+  BREAD r2 b0 1;
+  VERIFY_EQUAL r2 0x0000;
+  CONST r1 0xcafe;
+  BWRITE b0 1 r1;
+  BREAD r2 b0 1;
+  VERIFY_EQUAL r2 0xcafe;
 }
 ```
 
-This array starts with three two-byte zeros. A variable-width array
-starts with empty byte strings in all its slots. `BREAD` and `BWRITE`
-require an existing entry at the requested age. To write a result to a
-specific bank, save it in a register, then use a bank instruction. The
-shorthand `push(b0)` sends a result to bank 0, and `pop(b0):N` takes the
-newest `N` entries for an instruction with a list of operands.
+This array starts with three two-byte zeros. The program replaces the
+middle entry. Python counts from the end with negative indices, so
+age 0 is `b0[-1]` and age 1 is `b0[-2]`.
+
+```python
+b0 = [b"\x00\x00"] * 3
+r2 = b0[-2]
+assert r2 == b"\x00\x00"
+
+r1 = b"\xca\xfe"
+b0[-2] = r1
+r2 = b0[-2]
+assert r2 == b"\xca\xfe"
+```
+
+A variable-width array starts with empty byte strings in all its slots.
+`BREAD` and `BWRITE` require an existing entry at the requested age.
+To write a result to a specific bank, save it in a register, then use
+a bank instruction. The shorthand `push(b0)` sends a result to bank 0,
+and `pop(b0):N` takes the newest `N` entries for an instruction with a
+list of operands.
+
+### Call shared code
 
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
 The caller sees register and bank writes when the routine returns.
@@ -127,16 +193,16 @@ Age zero reads the newest entry. A positive delta moves toward older entries,
 a negative delta moves toward newer ones, and a bare cursor reuses its age.
 Reading copies the entry into an argument register. The bank keeps the entry.
 
-With `b2` holding `03, 2a` and `b3` holding `b1, a0` (newest first),
+With `b2` holding `0x03, 0x2a` and `b3` holding `0xb1, 0xa0` (newest first),
 each visit starts with both ages at zero and proceeds as follows.
 
 | Invocation | Ages after the reads (c0, c1) | Arguments passed |
 | --- | --- | --- |
-| `INVOKE f0 0xab;` | 0, 0 | `r0 = ab` (literal) |
-| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 2a` |
-| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 2a`, `r1 = b1` |
-| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 03`, `r1 = a0` |
-| `INVOKE f2 0xff;` | 0, 1 | `r0 = ff`; the shared body still sees `r1 = a0` |
+| `INVOKE f0 0xab;` | 0, 0 | `r0 = 0xab` |
+| `INVOKE f0 c0+1;` | 1, 0 | `r0 = 0x2a` |
+| `INVOKE f1 c0 c1;` | 1, 0 | `r0 = 0x2a`, `r1 = 0xb1` |
+| `INVOKE f1 c0-1 c1+1;` | 0, 1 | `r0 = 0x03`, `r1 = 0xa0` |
+| `INVOKE f2 0xff;` | 0, 1 | `r0 = 0xff`, with `r1` still `0xa0` |
 
 ## Operands
 
@@ -144,7 +210,8 @@ each visit starts with both ages at zero and proceeds as follows.
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
 | `push(b0)` | Push an instruction's result onto bank 0. |
-| `b0` through `b15` | A single byte of value 0 through 15. |
+| `bN` in a bank position | The bank declared with that ID. |
+| `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
 | `bN[0]` through `bN[5]` | Read a recent value directly from bank 0–7. |
@@ -156,10 +223,10 @@ each visit starts with both ages at zero and proceeds as follows.
 End each instruction, bank declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
-The operand position determines the meaning of a bare ID. For example,
-`PUSH b0 r0;` names bank zero and register zero, while `CALL f0;` names
-routine zero and `MOVE r0 b0;` copies the byte constant zero. Mnemonics and register names accept
-either case. Immediate sizes and counts accept decimal or hexadecimal numbers.
+The operand position determines the meaning of a bare ID. In
+`PUSH b0 r0;`, `b0` names bank zero. In `MOVE r0 b0;`, it means the
+byte `0x00`. `CALL f0;` names routine zero. Mnemonics and register names
+accept either case. Immediate sizes and counts accept decimal or hex.
 
 ## Instruction forms
 

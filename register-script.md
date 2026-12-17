@@ -414,7 +414,7 @@ bytes unless specified otherwise.
 
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
-| `b? 00` | `CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
+| `b? 00` | <a id="op-const"></a>`CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
 | `0?` | <a id="op-read"></a>`READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
 | `b? 01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
 | `b? 2a` | `LOAD32` | Consume four stream bytes as an unsigned little-endian integer and return its eight-byte word. |
