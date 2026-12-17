@@ -262,9 +262,19 @@ and `POPFRONT` on the region to preserve its size and indexing.
 | `r0` through `r14` | The register's unsigned eight-byte word. |
 | `2i` or `2i+n` | Twice the active ordinal plus an offset in 0–31. |
 
-An indexed age requires an active loop. The resulting age must be
-in the live range. For the memory instructions with a short form, the
-assembler accepts `long:bN` to request the extended form.
+In a loop-relative age, `i` always means the innermost active loop’s
+ordinal. If the outer ordinal is 2 and the inner ordinal is 1,
+`BREAD r0 b0 i+3;` reads age 4. When the inner loop exits, `i`
+refers to the outer loop again.
+
+To use an outer ordinal as an age inside an inner loop, save it
+before entering the inner loop. For example, `ADD r4 i b0;` saves
+it as the eight-byte word that `BREAD r0 b0 r4;` expects. The
+`b0` operand to `ADD` is the numeric constant zero.
+
+A loop-relative age requires an active loop. Every resolved age
+must be in the live range. For a memory instruction with a short
+form, the assembler accepts `long:bN` to request the extended form.
 
 ##### Shared code
 
