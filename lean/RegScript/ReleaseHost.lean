@@ -3,7 +3,7 @@ import RegScript.Compute
 import RegScript.FourHWire
 import RegScript.Hash
 
-/-! Raw-first 0xda witness authentication with the tagged 4h transport. The
+/-! Raw-first 0xda witness authentication with a supplied decoder. The
 contribution uses the serialized physical witness in either presentation. -/
 namespace RegScript.ReleaseHost
 open Host
@@ -27,22 +27,20 @@ def resolveWith (decode : Decoder) (commitment : Bytes → Bool) (item : Bytes) 
   guard (commitment program)
   return program
 
-abbrev resolve := resolveWith FourHWire.decode
-
-theorem resolve_committed {commitment : Bytes → Bool} {item program : Bytes} {physical : Nat}
-    (ok : resolve commitment item physical = some program) : commitment program = true := by
+theorem resolve_committed {decode : Decoder} {commitment : Bytes → Bool} {item program : Bytes} {physical : Nat}
+    (ok : resolveWith decode commitment item physical = some program) : commitment program = true := by
   by_cases bound : item.length ≤ physical ∧ physical ≤ Compute.blockLimit
   · by_cases raw : commitment item = true
-    · have same : item = program := by simpa [resolve, resolveWith, guard, bound, raw] using ok
+    · have same : item = program := by simpa [resolveWith, guard, bound, raw] using ok
       simpa [← same] using raw
-    · cases decoded : FourHWire.decode ⟨item.toArray⟩ physical with
-      | none => simp [resolve, resolveWith, guard, bound, raw, decoded] at ok
+    · cases decoded : decode ⟨item.toArray⟩ physical with
+      | none => simp [resolveWith, guard, bound, raw, decoded] at ok
       | some candidate =>
         by_cases valid : commitment candidate = true
-        · have same : candidate = program := by simpa [resolve, resolveWith, guard, bound, raw, decoded, valid] using ok
+        · have same : candidate = program := by simpa [resolveWith, guard, bound, raw, decoded, valid] using ok
           simpa [← same] using valid
-        · simp [resolve, resolveWith, guard, failure, bound, raw, decoded, valid] at ok
-  · simp [resolve, resolveWith, guard, failure, bound] at ok
+        · simp [resolveWith, guard, failure, bound, raw, decoded, valid] at ok
+  · simp [resolveWith, guard, failure, bound] at ok
 
 def authenticateUsing (sha : Bytes → Bytes) (decode : Decoder) (spent : Output) (witness : List Bytes)
     (sameScript : Bytes → Bytes → Bool := (· == ·)) : Option Envelope := do
@@ -62,6 +60,7 @@ def authenticateUsing (sha : Bytes → Bytes) (decode : Decoder) (spent : Output
 
 abbrev authenticateWith := authenticateUsing Hash.sha256
 
+/-- Historical decoder used by the closed Nano circuit proofs. -/
 abbrev authenticate := authenticateWith FourHWire.decode
 
 end RegScript.ReleaseHost

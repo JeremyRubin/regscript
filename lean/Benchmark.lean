@@ -1,7 +1,5 @@
-import RegScript.NanoVerifier
+import RegScript.Resident
 import RegScript.Concrete
-import RegScript.BaseMode
-import RegScript.NanoRawEvaluation
 
 /-! Native timing driver for the executable leaf semantics. -/
 open RegScript
@@ -130,12 +128,12 @@ def main (args : List String) : IO Unit := do
   let single := args.getLast? == some "--single-pass"
   let options := if single then args.dropLast else args
   let (count, nanoHash, transaction, verify) ← match options with
-    | [count] => pure (count, false, false, BaseMode.verify)
-    | [count, "--transaction"] => pure (count, false, true, BaseMode.verify)
-    | [count, "--transaction", "--nano-hash"] => pure (count, true, true, BaseMode.verifyNanoHash)
-    | [count, "--transaction", "--nano"] => pure (count, true, true, NanoBase.verify)
-    | [count, "--transaction", "--nano-raw"] => pure (count, true, true, NanoBase.RawSpend.verify)
-    | [count, "--transaction", "--nano-frame"] => pure (count, true, true, BaseMode.verifyNanoFrame)
+    | [count] => pure (count, false, false, Resident.base)
+    | [count, "--transaction"] => pure (count, false, true, Resident.base)
+    | [count, "--transaction", "--nano-hash"] => pure (count, true, true, Resident.nanoHash)
+    | [count, "--transaction", "--nano"] => pure (count, true, true, Resident.nano)
+    | [count, "--transaction", "--nano-raw"] => pure (count, true, true, Resident.rawOnly)
+    | [count, "--transaction", "--nano-frame"] => pure (count, true, true, Resident.nanoFrame)
     | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-raw|--nano-hash|--nano-frame]] [--single-pass]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")

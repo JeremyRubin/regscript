@@ -124,12 +124,13 @@ theorem authenticate_eq (spent : Host.Output) (witness : List Bytes) :
   funext spent witness
   exact (authenticate_eq spent witness).trans (authenticatePacked_eq spent witness).symm
 
-def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
+def presented (decoder : Decoder)
+    (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     (verify : VerifyPresented) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) : PooledEntry.Observation :=
   (do
     let input ← tx.inputs[idx.toNat]?
-    let e ← authenticate input.spent witness
+    let e ← authenticateUsing crypto.sha256 decoder input.spent witness
     let stream :: item :: tail := witness | none
     let ctx : VM.Context := {
       sha256 := crypto.sha256, sha1 := crypto.sha1, ripemd160 := crypto.ripemd160
@@ -140,15 +141,15 @@ def presented (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
       mainSize := 0, siteAt := fun _ _ => none }
     return verify host (stream :: e.program :: tail) item.length).getD CSource.ReleasePublic.zero
 
-theorem presented_eq (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
+theorem presented_eq (decoder : Decoder) (crypto : Host.Crypto) (domain : Nat → Bytes → Bool)
     (verify : VerifyPresented)
     (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
     (h : crypto = ⟨Hash.sha256, Hash.ripemd160, Hash.sha1, VM.Schnorr.verify Hash.sha256⟩)
     (hd : domain = VM.validDomain) :
-    presented crypto domain verify tx idx witness = ReleaseHost.presented FourHWire.decode verify tx idx witness := by
+    presented decoder crypto domain verify tx idx witness = ReleaseHost.presented decoder verify tx idx witness := by
   subst crypto
   subst domain
-  simp only [presented, authenticate_eq, AllSighash.evaluate_eq]
+  simp only [presented, AllSighash.evaluate_eq]
   rfl
 
 end RegScript.NanoBase.Auth
