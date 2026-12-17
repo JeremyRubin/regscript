@@ -1,6 +1,13 @@
 {"version": "1.2.0",
  "packagesDir": ".lake/packages",
- "packages": [],
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "compactZstd",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "zstd",
+   "configFile": "lakefile.lean"}],
  "name": "regscript",
  "lakeDir": ".lake",
  "fixedToolchain": false}
