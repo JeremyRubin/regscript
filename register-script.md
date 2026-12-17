@@ -332,12 +332,40 @@ This batch calls a declared routine `f0` twice, placing `0x01` in
 arguments for that routine. Every invoked routine must have an arity
 binding and each invocation must supply exactly that many operands.
 
-A cursor binding such as `c0:b2` assigns a cursor to declared memory.
+A cursor remembers the last age it read in one memory region. The
+binding `c0:b2` tells the batch to use `c0` for reads from `b2`.
+Age zero is the newest entry. In an argument, `c0+2` moves two
+ages toward older entries, `c0-1` moves one age toward newer
+entries, and bare `c0` reads at the remembered age. Each move is
+relative to the previous read through that cursor.
+
+For example, suppose `b2` contains `0x30`, `0x20`, and `0x10`
+from newest to oldest, and `f0` leaves `b2` alone.
+
+```text
+BATCH(0..=1, f0:1, c0:b2) {
+    INVOKE f0 c0+2;
+    INVOKE f0 c0-1;
+    INVOKE f0 c0;
+}
+```
+
+| Argument | Age before | Age after | Value passed in `r0` |
+| --- | ---: | ---: | --- |
+| `c0+2` | 0 | 2 | `0x10` |
+| `c0-1` | 2 | 1 | `0x20` |
+| `c0` | 1 | 1 | `0x20` |
+
+The second visit starts at age zero again and makes the same reads.
+A read copies the current value at that age. It leaves the entry in
+memory. If a routine changes the region, the next read uses the
+new contents and the cursor still remembers its numeric age.
+
 Cursor IDs are consecutive from zero, with up to 255 cursors.
-Several cursors can refer to the same region. Reset all cursor ages
-to zero at the start of each visit. For a cursor argument, add its signed
-delta to the previous age, require a live entry at the new age, copy
-that value, and retain the new age. Process arguments in order and
+Several cursors can refer to the same region and remember different
+ages. Reset all cursor ages to zero at the start of each visit.
+For each cursor operand, add its signed delta, require a live entry
+at the new age, copy the value, and retain the age. Process arguments in order and
 assign them to `r0`, `r1`, … before entering the routine. Later
 invocations see earlier writes. Registers and memory persist between
 visits. The callee inherits the batch ordinal. On exit restore the

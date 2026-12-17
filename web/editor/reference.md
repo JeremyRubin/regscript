@@ -217,11 +217,15 @@ In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its lis
 Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
 Cursor bindings start at `c0` and proceed in order. A batch using only literal
 arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
-Each cursor remembers an **age** in its memory region.
-Age zero reads the newest entry. A positive delta moves toward older entries,
-a negative delta moves toward newer ones, and a bare cursor reuses its age.
+Think of a cursor as a remembered **age**, counted back from the
+newest entry. With `c0:b2`, the cursor always reads from `b2`.
+If `c0` last read age 1, then `c0+2` reads age 3 and remembers
+3. A bare `c0` now reads age 3 again. A negative delta moves toward
+newer entries. Each batch visit resets every cursor to age zero.
 Reading copies the entry into an argument register and leaves the
-original in memory.
+original in memory. If a routine appends a new value, the ages
+are relative to the new contents. The cursor keeps its number.
+[Single-cursor example](../../register-script.md#batched-calls)
 
 With `b2` holding `0x03, 0x2a` and `b3` holding `0xb1, 0xa0` (newest first),
 each visit starts with both ages at zero and proceeds as follows.
