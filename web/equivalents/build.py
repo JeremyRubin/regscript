@@ -14,6 +14,7 @@ sys.path.insert(0, str(WEB.parent / "demo"))
 
 
 from tempfile import TemporaryDirectory
+from benchmarks import stwo_benchmarks
 from p2mr_transport import encode_program
 from studies.stark.ladder.parse import build_parser
 from sizes import measure
@@ -118,6 +119,8 @@ def build(site, parser):
         program = bytes.fromhex(asm[id_]["hex"] if id_ in asm else fixture.get("programHex", ""))
         entry["sizes"] = measure(entry, fixture, source, layout, program, out / f"{id_}.simf", encode)
     (directory / "examples.json").write_text(json.dumps(catalog, indent=2) + "\n")
+    benchmarks = list(stwo_benchmarks(WEB.parent / "studies"))
+    (out / "benchmarks.json").write_text(json.dumps(benchmarks, indent=2) + "\n")
 
 
 if __name__ == "__main__":

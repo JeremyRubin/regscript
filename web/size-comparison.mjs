@@ -16,8 +16,14 @@ function rowHeading(row, label, scope = "row") {
   return heading;
 }
 
-function witnessSizes(row, {witness, taggedWitness}, placement) {
+function witnessSizes(row, size, placement) {
   const cell = row.insertCell();
+  if (!size) {
+    cell.textContent = "No measurement";
+    cell.className = "size-unavailable";
+    return;
+  }
+  const {witness, taggedWitness} = size;
   const raw = document.createElement("span");
   const tagged = document.createElement("span");
   raw.textContent = number.format(witness);
@@ -49,6 +55,7 @@ function showExamples(groups) {
   const totals = SCRIPT_LANGUAGES.map(() => ({places: [0, 0, 0], shrunk: 0, measured: 0}));
   let shown = 0;
   let compared = 0;
+  let includesStudy = false;
 
   for (const [group, all] of groups) {
     if (filter.value && filter.value !== "ranked" && filter.value !== group) continue;
@@ -56,11 +63,12 @@ function showExamples(groups) {
     if (!entries.length) continue;
     const section = grid.createTBody();
     rowHeading(section.insertRow(), group, "rowgroup").colSpan = 5;
-    for (const {id, label, comparisonEligible, sizes} of entries) {
+    for (const {id, label, comparisonEligible, sizes, study} of entries) {
       shown++;
+      includesStudy ||= Boolean(study);
       const row = section.insertRow();
       const link = document.createElement("a");
-      link.href = `playground.html?example=${encodeURIComponent(id)}`;
+      link.href = study ?? `playground.html?example=${encodeURIComponent(id)}`;
       link.textContent = label;
       rowHeading(row, link);
       const placements = comparisonEligible ? witnessPlacements(sizes) : [];
@@ -80,7 +88,9 @@ function showExamples(groups) {
 
       compared++;
       for (const [index, total] of totals.entries()) {
-        total.places[placements[index].place - 1]++;
+        const placement = placements[index];
+        if (!placement) continue;
+        total.places[placement.place - 1]++;
         const {witness, taggedWitness} = sizes[index];
         if (taggedWitness === undefined) continue;
         total.measured++;
@@ -93,19 +103,23 @@ function showExamples(groups) {
     const row = records.insertRow();
     rowHeading(row, SCRIPT_LANGUAGES[index]);
     for (const count of counts) row.insertCell().textContent = number.format(count);
-    row.insertCell().textContent = `${number.format(shrunk)} of ${number.format(measured)}`;
+    row.insertCell().textContent = measured ? `${number.format(shrunk)} of ${number.format(measured)}` : "—";
   }
   document.getElementById("language-records").hidden = compared === 0;
-  status.textContent = `${number.format(shown)} ${shown === 1 ? "example" : "examples"} · ${number.format(compared)} language comparisons`;
+  document.getElementById("stwo-note").hidden = !includesStudy;
+  const exampleCount = `${number.format(shown)} ${shown === 1 ? "example" : "examples"}`;
+  status.textContent = `${exampleCount} · ${number.format(compared)} ranked`;
 }
 
 async function loadExamples() {
   try {
-    const response = await fetch(new URL("wasm/examples.json", import.meta.url));
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const catalog = await response.json();
+    const lists = await Promise.all(["wasm/examples.json", "equivalents/benchmarks.json"].map(async path => {
+      const response = await fetch(new URL(path, import.meta.url));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }));
     const groups = new Map();
-    for (const entry of catalog) {
+    for (const entry of lists.flat()) {
       if (!groups.has(entry.group)) groups.set(entry.group, []);
       groups.get(entry.group).push(entry);
     }

@@ -56,6 +56,16 @@ assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
 ]);
 
+const benchmarks = JSON.parse(await readFile(join(directory, "benchmarks.json"), "utf8"));
+assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
+  comparisonEligible,
+  sizes.map(size => size && [size.witness, size.taggedWitness]),
+  witnessPlacements(sizes).map(placement => placement?.place ?? null),
+]), [
+  [true, [[332242, 230774], [364201, 240393], null], [1, 2, null]],
+  [false, [[449415, 243809], [364201, 240393], null], [2, 1, null]],
+]);
+
 const fips = catalog.find(entry => entry.id === "fips").sizes;
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
   [2597, 717],  // GSR, including its macro definitions and calls.

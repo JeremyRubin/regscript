@@ -135,6 +135,11 @@ often 4HALF saves witness bytes.
 The tutorials, structural scan vectors, and delegation fixture are
 available under **All examples** as unranked rows.
 
+The Recursive Stwo group uses the pinned study measurements. The batched
+verifier counts once in the rankings, and the plain-call control is
+available alongside it under the same group. Simplicity has no measured
+Stwo witness. [Stwo study and replay](../studies/declared-deque-results.md#recursive-stwo)
+
 In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
 `N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`
 for hash rounds and `array_fold` when processing chain openings or Merkle

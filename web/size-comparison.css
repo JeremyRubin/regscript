@@ -18,6 +18,7 @@
 .comparison-grid th[scope="col"]:last-child,.comparison-grid .comparison-winner { text-align: left; }
 .comparison-grid td { vertical-align: top; white-space: nowrap; }
 .comparison-grid .size-winner { padding: .05rem .24rem; border-radius: .2rem; }
+.comparison-grid .size-unavailable { color: var(--muted); }
 .comparison-grid small { display: block; font-size: .8rem; }
 .comparison-grid .comparison-winner { color: var(--green-dark); font-weight: 650; white-space: normal; }
 .comparison-grid .comparison-winner small { color: var(--muted); font-weight: 400; }
