@@ -166,7 +166,6 @@ needs = ["transportCpp", "transportHeader"]
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
-  "RegScript.CSourceAncestorSighash",
   "RegScript.CSourceBankScan",
   "RegScript.CSourceBankStorage",
   "RegScript.CSourceBaseRoute",

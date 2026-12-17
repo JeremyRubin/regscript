@@ -202,16 +202,6 @@ static bool scan_deque_op(Reader *r, unsigned kind)
     return rs_byte(r, &age) && (age != 0xff || rs_uleb32(r, &distance));
 }
 
-static bool ancestor_sighash(Machine *m, Reader *r, unsigned dst, bool scan)
-{
-    uint8_t depth, digest[32];
-    if (!rs_byte(r, &depth)) return false;
-    if (scan) return true;
-    return depth && depth <= m->path_depth && debit(m, 25 + 3u * depth) &&
-           m->v->ancestor_sighash && m->v->ancestor_sighash(m->v->user, depth, m->site, digest) &&
-           rs_write_value(m, dst, (RsSpan){digest, sizeof(digest)});
-}
-
 /* The active range has a header. COMPLETE resumes the walk at the updated
  * cursor; INVALID and SUCCESS_MARKER terminate the whole pass. */
 static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout *layout, WalkState *s)
@@ -248,8 +238,6 @@ static inline Outcome walk_header(Machine *m, RsSpan program, bool scan, Layout 
         if (!rs_byte(r, &kind)) return INVALID;
         if (m->deques) {
             if (is_deque_policy_marker(kind)) return SUCCESS_MARKER;
-            if (kind == RS_ANCESTOR_SIGHASH)
-                return ancestor_sighash(m, r, dst, scan) ? COMPLETE : INVALID;
             if (kind == RS_DEQUE_BATCH)
                 return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan)
                     ? COMPLETE : INVALID;
@@ -435,7 +423,6 @@ static bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *item
     bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
     bool valid;
     if (declared) {
-        m.path_depth = (uint8_t)(control.len / 32);
         if (remaining_ticks) {
             m.result.remaining = *remaining_ticks;
         } else {

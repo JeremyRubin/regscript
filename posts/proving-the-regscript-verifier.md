@@ -15,9 +15,8 @@ Applying the theorem to deployed code also requires the compiler,
 workspace, and host assumptions below.
 [Universal theorem at that revision][theorem]
 
-The `0xda` instruction set preceding `SIGHASH_ANCESTOR_DEPTH_N` has a
-separate proof covering the verifier’s full result. The 4HALF decoder
-proof covers every possible input
+The current instruction set has a separate proof covering the verifier’s
+full result. The current 4HALF decoder proof covers every possible input
 byte string. [Current proof scope and historical build](../lean/README.md)
 
 ## What counts as the same answer?

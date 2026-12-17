@@ -100,8 +100,7 @@ def file_store(directory):
 class Verifier(C.Structure):
     _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
                 ("sequence", C.c_uint32), ("authenticate", Authenticate), ("sighash", Sighash),
-                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr),
-                ("ancestor_sighash", Sighash)]
+                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr)]
 
 
 class Result(C.Structure):
@@ -145,9 +144,8 @@ class Host:
         if self.context.annex != (annex.bytes() or None):
             return False
         self.program = program.bytes()
-        self.control = control.bytes()
         try:
-            self.leaf = self.context.authenticate_leaf(self.program, self.control)
+            self.context.authenticate_leaf(self.program, control.bytes())
         except ScriptFailure:
             return False
         return True
@@ -158,11 +156,6 @@ class Host:
             result = self.context.digest(self.program, site, flag)
         except ValueError:
             return False
-        C.memmove(output, result, 32)
-        return True
-
-    def ancestor_sighash(self, _, depth, site, output):
-        result = self.context.ancestor_digest(self.leaf, self.control, depth, site)
         C.memmove(output, result, 32)
         return True
 
@@ -254,8 +247,7 @@ class Differential:
                             host.callback(Authenticate, host.authenticate), host.callback(Sighash, host.sighash),
                             self.digest or host.callback(Digest, python_digest), self.chain,
                             self.domain or host.callback(Domain, host.domain),
-                            self.schnorr or host.callback(Schnorr, host.schnorr),
-                            host.callback(Sighash, host.ancestor_sighash))
+                            self.schnorr or host.callback(Schnorr, host.schnorr))
         result = Result()
         if compute_ticks is None:
             valid = self.verify(verifier, wire, C.byref(result))
@@ -516,34 +508,6 @@ def host_contract_tests(vm):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
                 self.assertEqual(calls, [(0, 0xffffffff), (1, 0xffffffff), (0, 7), (1, 7)])
-
-        def test_ancestor_sighash_requires_full_payment_before_callback(self):
-            from register_deque import deque_program
-
-            program = deque_program([], policy_op(PolicyOp.SIGHASH_ANCESTOR_DEPTH_N, 0, 128))
-            control = b"\xdb" + bytes(4096)
-            items = (Span * 3)(*map(Span.of, (b"", program, control)))
-            calls = []
-
-            def ancestor(_, depth, site, output):
-                calls.append((depth, site))
-                C.memset(output, 0, 32)
-                return True
-
-            verifier = Verifier()
-            verifier.authenticate = Authenticate(lambda *_: True)
-            verifier.ancestor_sighash = Sighash(ancestor)
-            # One program scan tick, one dispatch, then 25 + 3 * 128.
-            for supplied, expected in ((410, False), (411, True)):
-                result, ticks = Result(), C.c_uint32(supplied)
-                self.assertEqual(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3,
-                                 len(program), C.byref(ticks), C.byref(result)), expected)
-                self.assertEqual((ticks.value, result.spent), (0, supplied if expected else 0))
-                self.assertEqual(calls, [(128, 0xffffffff)] if expected else [])
-            self.assertFalse(execute(program, verifier, control[:-32]))
-            self.assertEqual(len(calls), 1)
-            verifier.ancestor_sighash = Sighash()
-            self.assertFalse(execute(program, verifier, control))
 
         def test_schnorr_failure_cannot_be_negated(self):
             program = policy_const(0, (3).to_bytes(66, "big")) + policy_const(1, bytes(132))

@@ -57,8 +57,6 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "        if (m->deques) {",
   "            if (is_deque_policy_marker(kind))",
   "                return SUCCESS_MARKER;",
-  "            if (kind == RS_ANCESTOR_SIGHASH)",
-  "                return ancestor_sighash(m, r, dst, scan) ? COMPLETE : INVALID;",
   "            if (kind == RS_DEQUE_BATCH)",
   "                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;",
   "            if (kind == RS_DEQUE_CALL) {",

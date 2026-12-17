@@ -78,8 +78,6 @@ MAIN {
 
   # RAW embeds exact bytes. These three bytes encode MOVE r0 r0.
   RAW 0xb01500;
-  # Inspect the common parent digest at the initial site in r10.
-  SIGHASH_ANCESTOR_DEPTH_N r10 1;
   # Save this instruction’s signature site in r2. Each SIGHASH below uses it.
   SIGSITE here r2;
   LOADCURVE P-521;

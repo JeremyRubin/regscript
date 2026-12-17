@@ -3,11 +3,10 @@
 ## Coverage of the current release
 
 Lean proves that the C source model and the executable specification
-give the same result on every witness for the `0xda` instruction set
-before ancestor sighashes. They agree on acceptance, the work balance,
-and the operations they count under the workspace and host assumptions
-below. A witness that exhausts its budget in one verifier also fails in
-the other. [Ancestor sighash rule](../register-script.md#op-sighash-ancestor)
+give the same result on every witness for the current `0xda` leaf.
+They agree on acceptance, the work balance, and the operations they
+count under the workspace and host assumptions below. A witness that
+exhausts its budget in one verifier also fails in the other.
 
 To check the release proofs, run these commands from this directory:
 
@@ -98,18 +97,6 @@ Amounts are integer satoshis, scripts and witness items are hex strings,
 and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
-
-The default runner handles `SIGHASH_ANCESTOR_DEPTH_N` on the authenticated
-program, including 4HALF spends. Lean checks the C handler’s framing,
-depth check, charge and write against the structured interpreter. A
-separate proof checks the selected TapBranch prefix and the tagged
-DEFAULT digest using NanoBase’s hash circuits.
-[Base entry](RegScript/AncestorSighash.lean) · [C handler](RegScript/CSourceAncestorSighash.lean) ·
-[Digest proof](RegScript/NanoAncestorSighash.lean)
-
-The whole-verifier theorems and Nano comparison modes below cover the
-preceding dialect, where `b? 2f` was a SUCCESS marker. The CLI reports
-an unsupported instruction if a comparison mode reaches that marker.
 
 Pass `--nano` to use the integrated Nano verifier for the same JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,

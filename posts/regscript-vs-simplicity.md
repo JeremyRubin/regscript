@@ -44,8 +44,8 @@ all run the same spend. Lean checks that they agree on the outcome and
 work recorded, including the charge for hash rounds inside an instruction.
 The raw Nano version expresses the entire verifier as a single program
 over bits. It takes the transaction and witness and produces a 161-bit
-receipt. For the instruction set before ancestor sighashes, Lean proves
-that scalar Nano and Base agree for every transaction, witness, and budget.
+receipt. Lean proves that scalar Nano and Base agree for every
+transaction, witness, and budget.
 The proof includes direct calls, `BATCH`, and nested loops or conditions.
 
 For example, a faster `PATH` has to produce the same intermediate

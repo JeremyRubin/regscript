@@ -399,9 +399,6 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
             kind = reader.byte()
             if deque_layout is not None and kind in DEQUE_POLICY_MARKERS:
                 return True
-            if deque_layout is not None and kind == PolicyOp.SIGHASH_ANCESTOR_DEPTH_N:
-                reader.skip(1)
-                continue
             if deque_layout is not None and kind == BATCH:
                 if header != 0xb0 or routine is not None or repeat_depth >= MAX_REPEAT_DEPTH:
                     raise ScriptFailure("invalid batch position")
@@ -931,8 +928,7 @@ class _Machine:
 
 
 class _DequeMachine(_Machine):
-    def execute(self, code, control):
-        self.control = control
+    def execute(self, code):
         reader = _Reader(code, 0, len(code))
         self.debit(_units(len(code), 8))
         count, _ = _deque_header(reader)
@@ -1045,12 +1041,6 @@ class _DequeMachine(_Machine):
         return values
 
     def policy_value(self, kind, dst, reader, iteration):
-        if kind == PolicyOp.SIGHASH_ANCESTOR_DEPTH_N:
-            depth = reader.byte()
-            if not 1 <= depth <= len(self.control) // 32:
-                raise ScriptFailure("signature ancestor exceeds authenticated path")
-            self.debit(25 + 3 * depth)
-            return self.auth.ancestor_digest(self.control, depth)
         if BankOp.READ <= kind <= BankOp.BWRITE:
             if kind >= EXTENDED:
                 number = reader.byte()
@@ -1227,7 +1217,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
-            machine.execute(program, c)
+            machine.execute(program)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()

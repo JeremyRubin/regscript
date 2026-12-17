@@ -99,7 +99,6 @@ private structure DebitBody (decl machine result : String) where
     uint16_t used;
     uint16_t free_head;
     uint8_t ordinal;
-    uint8_t path_depth;
     _Bool in_loop;
     uint32_t site;
     uint8_t cached_flags;

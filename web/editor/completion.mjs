@@ -11,7 +11,6 @@ const descriptions = {
   SUM_ABS: "Sum the distance of each source byte from the pivot.",
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
-  SIGHASH_ANCESTOR_DEPTH_N: "Compute the DEFAULT transaction digest scoped to an authenticated ancestor at the current signature site.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
   CONST: "Write literal bytes from the program to the destination.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
@@ -96,7 +95,7 @@ const operandTypes = {
   destination:"reg|bank", dest:"reg|bank", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
-  readLength:"uint", ancestorDepth:"1–128", count:"uint", lastOrdinal:"u8", range:"inclusive range",
+  readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
   age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
   literal:"hex", curveField:"hex", binding:"cursor:bank",
@@ -166,7 +165,6 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "node": return [...scalar, "witness"];
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
-    case "ancestorDepth": return ["1", "2", "8", "128"];
     case "count": return ["2", "16", "35"];
     case "lastOrdinal": return ["0", "1", "255"];
     case "widths": return ["1:16", "4:16", "1:32", "4:32"];
@@ -199,7 +197,6 @@ function operandHelp(field, name, arg) {
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
-    case "ancestorDepth": return "Count parents upward from the executing leaf. Its immediate parent is 1.";
     case "count": return "Enter a digit count.";
     case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
     case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";

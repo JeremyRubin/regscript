@@ -47,7 +47,6 @@ class PolicyOp(IntEnum):
     PACKCOMPACT = 0x2c
     UNPACK = 0x2d
     PACK = 0x2e
-    SIGHASH_ANCESTOR_DEPTH_N = 0x2f  # Declared-bank leaf only.
 
 
 class WordFormat(IntEnum):

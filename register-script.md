@@ -157,7 +157,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | --- | --- | --- |
 | `20–2f`, `80–8f`, or `f0–ff` | None required | 48 headers in unused primary families |
 | `51–5f` or `cf` | None required | 16 unused headers in the `REPEAT` and `VERIFY_EQUAL` families |
-| `b0–bf` | `0c–0d`, `0f–10`, `16–1a`, `21–22`, `30–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
+| `b0–bf` | `0c–0d`, `0f–10`, `16–1a`, `21–22`, `2f–3d`, or `a7–ff` | Unassigned operation bytes, each with all 16 destination encodings |
 | `b1–bf` | `11–14`, `1b–1f`, or `23` | 150 unused destination encodings of operations that require zero |
 
 A marker in a routine definition fails validation. On reading a complete
@@ -586,7 +586,6 @@ the parent address usable in an enclosing tree.
 | Encoding | Instruction and operands in wire order | Execution |
 | --- | --- | --- |
 | `d?` | <a id="op-sighash"></a>`SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
-| `b? 2f` | <a id="op-sighash-ancestor"></a>`SIGHASH_ANCESTOR_DEPTH_N N` | Return the 32-byte DEFAULT transaction digest scoped to the ancestor `N` edges above the executing leaf. The depth occupies one immediate byte. |
 | `b0 1b` | `SIGSITE site [register]` | Set the signature site from a scalar source or the current instruction's index, as defined below. |
 | `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
 | `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
@@ -612,40 +611,6 @@ A SINGLE type without a corresponding output fails. The initial site is
 after its enclosing loop or branch exits. Validators may cache digests
 by input, site and hash type. Charging is independent of cache hits.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
-
-`SIGHASH_ANCESTOR_DEPTH_N` uses the authenticated control block. Let
-`m` be its number of 32-byte siblings. When the instruction executes,
-require `1 ≤ N ≤ m ≤ 128`. Depth one selects the parent and depth
-`m` selects the spent output's Merkle root. A depth-zero spend fails
-if it executes this instruction. The scan consumes the depth byte even
-in an unselected arm.
-
-Start with the authenticated TapLeaf hash of the decoded program. For
-each of the first `N` siblings in control-block order, sort the two
-32-byte hashes lexicographically and compute the BIP 341 TapBranch.
-
-```text
-k[0]   = tapleaf_hash
-k[i+1] = TaggedHash("TapBranch", min(k[i], sibling[i]) || max(k[i], sibling[i]))
-digest = TaggedHash("RegScript/AncestorSighash", 00 || SigMsg(00, 1) || k[N] || 00 || LE32(site))
-```
-
-The signer can sign once, then choose which eligible leaf to reveal.
-Leaves that select the same ancestor and signature site get the same
-digest for a fixed transaction, input, and annex. Each leaf must
-enforce the spending policy intended for that subtree. The DEFAULT
-message still commits to the spent scriptPubKey and outpoint.
-
-An uncached validator may retain a view of the immutable control block
-through execution and replay the first `N` branches from `k[0]` on each
-call. At depth 128, this retains **4,096 bytes of siblings** (4,097
-bytes including the control header). The fold needs one running hash
-and SHA-256 workspace. Alternatively the validator may save
-`k[1] … k[m]` during authentication, also at most 4,096 bytes, and
-release the control bytes when otherwise unused. Charge the same
-`25 + 3N` additional ticks either way. Digest caches must distinguish
-the selected ancestor, signature site and transaction context from
-ordinary `SIGHASH` entries.
 
 Number instructions in wire order starting at zero. Replace each
 `REPEAT` with `last_ordinal + 1` copies of the body, recursively.
@@ -803,7 +768,6 @@ length `L` of those segments.
 | `SUM_ABS` | Source byte length |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `SIGHASH_ANCESTOR_DEPTH_N` | `25 + 3N`, including each selected TapBranch |
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
 | `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
@@ -945,9 +909,8 @@ The default compute contribution uses the physically transmitted witness.
 
 ## Verification
 
-For the `0xda` instruction set preceding `SIGHASH_ANCESTOR_DEPTH_N`,
-Lean checks models of two C entry points against the executable
-specification. `rs_verify` verifies a standalone input,
+For the `0xda` leaf, Lean checks models of two C entry points against
+the executable specification. `rs_verify` verifies a standalone input,
 and `rs_verify_pooled` uses a transaction’s shared work budget. The
 models agree on whether the spend passes and on all reported work counts.
 The proof follows the verifier as it checks the directory, scans both

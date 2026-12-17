@@ -81,7 +81,6 @@ RsVerifier verifier = {
     .sequence = input.sequence,
     .authenticate = app_authenticate_p2mr,
     .sighash = app_tapsighash,
-    .ancestor_sighash = app_ancestor_sighash,
     .digest = rs_openssl_digest,
     .chain = rs_openssl_chain,
     .domain = rs_native_domain,
@@ -115,11 +114,11 @@ A failed input zeros the transaction balance and invalidates the
 transaction. Successful inputs share the available ticks in any order.
 Unused ticks expire with the transaction. [Compute limits and charges](../register-script.md#work-accounting)
 
-The transaction callbacks share the authenticated input context.
+The two transaction callbacks have distinct responsibilities.
 
 - `authenticate` verifies the exact selected program and control path against
   this input's spent P2MR output. It binds the verified TapLeaf hash and the
-  actual annex to the context used by both digest callbacks. A success marker
+  actual annex to the context subsequently used by `sighash`. A success marker
   can authorize the leaf only after this callback succeeds.
 - `sighash` computes TapSighash for the supplied flag and selected site
   using the host's transaction and spent-output aggregates. The site starts
@@ -128,14 +127,6 @@ The transaction callbacks share the authenticated input context.
   caches up to seven digests at the current site. It invalidates that cache
   when the site changes. The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
-- `ancestor_sighash` computes the DEFAULT digest at the selected site
-  and ancestor. The VM checks the depth against the path and charges
-  the full fold before calling the host. The one-input host borrows
-  up to 4,096 bytes of siblings from the authenticated control block
-  and replays the requested prefix on each call. It keeps one running
-  hash and uses the same SHA-256 workspace at every depth.
-  [Ancestor digest](../register-script.md#op-sighash-ancestor) ·
-  [One-input host](../web/wasm/one_input_host.h)
 
 Set the remaining callbacks to the host’s cryptographic operations. An
 instruction fails if it needs a callback the host omitted. An omitted

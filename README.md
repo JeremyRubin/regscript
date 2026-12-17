@@ -85,8 +85,7 @@ three-byte body length for loops that need more than 255 body bytes.
 ## Lean proof system
 
 Lean compares the executable specification with a model of the C verifier
-for the `0xda` instruction set preceding `SIGHASH_ANCESTOR_DEPTH_N`.
-For every witness in that dialect, both agree on whether the
+for the current `0xda` leaf. For every witness, both agree on whether the
 spend passes, how many ticks it uses and leaves, and how many instructions,
 hash calls, and SHA compression blocks it runs. The theorem states the
 workspace and host assumptions. A separate proof compares the native

@@ -51,10 +51,6 @@ for (const {id: name} of signed) {
   assert.equal(finished.state, "accepted");
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
-  if (name === "feature-tour") {
-    assert.equal(finished.registers[2], fixture.expected.sighashHex);
-    assert.equal(finished.registers[10], fixture.expected.ancestorSighashHex);
-  }
   for (const field of ["spent", "remaining", "dispatches", "hashCalls", "hashBlocks", "witnessBytes"])
     assert.equal(finished[field], result[field]);
   const forged = runner.debug({program: hex("f0"), stream, context: fixture.context}, 0);
@@ -123,49 +119,6 @@ const tagged = (tag, ...parts) => {
   const prefix = hash(tag);
   return hash(Buffer.concat([prefix, prefix, ...parts]));
 };
-
-// Leaf A selects its parent. B selects the same node two edges up.
-// A third executable leaf sits outside that subtree at the same output.
-{
-  const branch = (a, b) => tagged("TapBranch", ...[a, b].sort(Buffer.compare));
-  const program = (depth, dst) => assemble(`MAIN {
-    SIGHASH_ANCESTOR_DEPTH_N ${dst} ${depth}; READ r1 32; VERIFY_EQUAL r1 ${dst};
-  }`);
-  const a = program(1, "r0"), b = program(2, "r2"), outside = program(1, "r3");
-  const leaf = code => tagged("TapLeaf", Uint8Array.of(0xda, code.length), code);
-  const spare = Buffer.alloc(32);
-  const pair = branch(leaf(b), spare);
-  const ancestor = branch(leaf(a), pair);
-  const root = branch(ancestor, leaf(outside));
-  const context = {...delayed.context, spentScriptHex: "5220" + root.toString("hex"), annexHex: "50abcd"};
-  const amount = Buffer.alloc(8);
-  amount.writeBigUInt64LE(BigInt(context.inputAmount));
-  const message = (scope, spentScriptHex) => tagged("RegScript/AncestorSighash",
-    hex("0000"), little32(context.version), little32(context.lockTime),
-    hash(hex(context.outpointHex)), hash(amount), hash(hex("22" + spentScriptHex)),
-    hash(little32(context.sequence)), hash(hex(context.outputHex)), hex("03"), little32(0),
-    hash(hex("03" + context.annexHex)), scope, hex("00ffffffff"));
-  const digest = message(ancestor, context.spentScriptHex);
-  const spend = (code, path, overrides = {}) => runner.run({program: code, stream: digest,
-    context: {...context, controlHex: "db" + Buffer.concat(path).toString("hex"), ...overrides}});
-  assert.equal(spend(a, [pair, leaf(outside)]).ok, true);
-  assert.equal(spend(b, [spare, leaf(a), leaf(outside)]).ok, true);
-  assert.equal(spend(outside, [ancestor]).ok, false);
-  assert.equal(spend(a, [pair, leaf(outside)], {annexHex: "50abcc"}).ok, false);
-  assert.equal(spend(b, [leaf(a), spare, leaf(outside)]).ok, false);
-
-  // Replay all 4,096 sibling bytes, then request the first parent again.
-  const code = assemble("MAIN { SIGHASH_ANCESTOR_DEPTH_N r0 128; SIGHASH_ANCESTOR_DEPTH_N r1 1; }");
-  const path = Array.from({length: 128}, (_, i) => hash(little32(i)));
-  const fullRoot = path.reduce(branch, leaf(code));
-  const spentScriptHex = "5220" + fullRoot.toString("hex");
-  const full = runner.debug({program: code, stream: hex(""), context: {...context, spentScriptHex,
-    controlHex: "db" + Buffer.concat(path).toString("hex")}}, "end");
-  assert.equal(full.state, "accepted");
-  assert.equal(full.spent, 1 + 2 + 25 * 2 + 3 * 129);
-  assert.equal(full.registers[0], message(fullRoot, spentScriptHex).toString("hex"));
-  assert.equal(full.registers[1], message(branch(leaf(code), path[0]), spentScriptHex).toString("hex"));
-}
 
 // One routine consumes a LE32 witness, returns its eight-byte word and
 // compares it to the literal at its second instruction.
