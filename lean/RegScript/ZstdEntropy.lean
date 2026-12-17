@@ -128,7 +128,7 @@ private def readWeights (build : Build) (read : ReadBits) (input : ByteArray) :
 
 structure Code where
   symbol : UInt8
-  bits : Nat
+  bits : UInt8
 
 /-- Each run is a contiguous interval in canonical code order. -/
 structure Huffman where
@@ -157,14 +157,46 @@ private def readHuffman (build : Build) (read : ReadBits) (input : ByteArray) :
   let rank1 := weights.count 1
   guard (2 ≤ rank1 ∧ rank1 % 2 = 0)
   let runs := (List.range' 1 log).flatMap fun w => weights.zipIdx.filterMap fun (v, s) =>
-    if v = w then some (weightSize w, Code.mk s.toUInt8 (log + 1 - w)) else none
+    if v = w then some (weightSize w, Code.mk s.toUInt8 (log + 1 - w).toUInt8) else none
   return (⟨log, runs⟩, input.extract (size + 1) input.size)
 
 private abbrev Prepare := List (Nat × Code) → Nat → Option Code
 
+private def Code.pack (c : Code) : UInt16 :=
+  (c.symbol.toUInt16 <<< 8) ||| c.bits.toUInt16
+
+private def Code.unpack (p : UInt16) : Code :=
+  ⟨(p >>> 8).toUInt8, (p &&& 255).toUInt8⟩
+
+private theorem Code.unpack_pack (c : Code) : Code.unpack c.pack = c := by
+  cases c
+  simp only [pack, unpack, Code.mk.injEq]
+  bv_decide
+
 private def prepareTable : Prepare := fun runs =>
-  let table := (runs.flatMap fun (n, c) => List.replicate n c).toArray
-  fun i => table[i]?
+  let table := (runs.flatMap fun (n, c) => List.replicate n c.pack).toArray
+  fun i => table[i]?.map Code.unpack
+
+private def scanRuns : Prepare
+  | [], _ => none
+  | (count, code) :: rest, i =>
+    if i < count then some code else scanRuns rest (i - count)
+
+/-- For every prefix, indexing the expanded 16-bit table finds exactly
+the canonical code whose interval contains it. This also covers prefixes
+past the end of the table and runs of length zero. -/
+private theorem prepare_eq : prepareTable = scanRuns := by
+  funext runs i
+  simp only [prepareTable, List.getElem?_toArray]
+  induction runs generalizing i with
+  | nil => simp [scanRuns]
+  | cons head rest ih =>
+    obtain ⟨n, c⟩ := head
+    simp only [List.flatMap_cons, List.getElem?_append, List.length_replicate,
+      List.getElem?_replicate, scanRuns]
+    split
+    · simp [Code.unpack_pack]
+    · apply ih
 
 private def decodeStream (read : ReadBits) (lookup : Nat → Option Code) (log : Nat)
     (input : ByteArray) (left : Nat) (out : ByteArray) : Nat → Option ByteArray
@@ -173,8 +205,8 @@ private def decodeStream (read : ReadBits) (lookup : Nat → Option Code) (log :
     let width := min log left
     let bits := read input (left - width) width
     let code ← lookup (bits * 2 ^ (log - width))
-    guard (code.bits ≤ left)
-    decodeStream read lookup log input (left - code.bits) (out.push code.symbol) n
+    guard (code.bits.toNat ≤ left)
+    decodeStream read lookup log input (left - code.bits.toNat) (out.push code.symbol) n
 
 private def decodeHuffman (prepare : Prepare) (read : ReadBits) (tree : Huffman)
     (input : ByteArray) (count : Nat) (four : Bool) : Option ByteArray := do
@@ -219,6 +251,13 @@ private def readLiteralsWith (build : Build) (prepare : Prepare) (read : ReadBit
   return (literals, some tree, input.extract (bytes + size) input.size)
 
 def readLiterals := readLiteralsWith buildFse prepareTable
+
+def wireReadLiterals := readLiteralsWith wireBuildFse scanRuns
+
+/-- Equivalent on arbitrary sections, including invalid streams, prior
+trees, and the entire suffix containing the sequence section. -/
+theorem readLiterals_eq : readLiterals = wireReadLiterals := by
+  rw [readLiterals, wireReadLiterals, buildFse_eq, prepare_eq]
 
 -- A skipped zero frequency, two terminating FSE states, then the codes
 -- 00, 01, 1, 1. The next section reuses the tree without a new header.
