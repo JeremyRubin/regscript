@@ -121,8 +121,9 @@
         <tbody id="encoding-rows"></tbody>
       </table>
       <p id="encoding-scope"></p>
+      <p>GSR and Simplicity figures show what 4HALF would do to each program’s raw bytes.</p>
       <details><summary>What counts toward the witness?</summary>
-        <p>The full witness includes the script, its arguments, item counts and lengths, the control block, and any annex. The 4HALF column includes the format’s selector byte, even if the compressed form is larger.</p>
+        <p>The full witness includes the script, its arguments, item counts and lengths, the control block, and any annex. The 4HALF columns include the format’s selector byte, even if the compressed form is larger. Each input’s script is compressed separately.</p>
         <p>The translations use Taproot control blocks at the same Merkle depth as the example. Simplicity also includes its 32-byte commitment root and keeps fields for unused branches. The figures count the built-in witnesses before any padding to pay for execution.</p>
       </details>
     </section>

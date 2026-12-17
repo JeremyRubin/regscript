@@ -12,61 +12,98 @@ from source import ProofArray, sim_literal, type_name
 from operations import OPTIONAL
 
 
+# Bitcoin Script with the restored BIP 441 opcodes and the extensions
+# used by the listings (https://github.com/bitcoin/bips/pull/2360).
+GSR_OPCODES = {
+    **{f"OP_{n}": 0x50 + n for n in range(1, 17)},
+    "OP_0": 0x00, "OP_SUCCESS79": 0x4F, "OP_TRUE": 0x51, "OP_NOP": 0x61,
+    "OP_IF": 0x63, "OP_NOTIF": 0x64, "OP_ELSE": 0x67, "OP_ENDIF": 0x68,
+    "OP_VERIFY": 0x69, "OP_RETURN": 0x6A, "OP_TOALTSTACK": 0x6B, "OP_FROMALTSTACK": 0x6C,
+    "OP_2DROP": 0x6D, "OP_2DUP": 0x6E, "OP_2SWAP": 0x72,
+    "OP_DROP": 0x75, "OP_DUP": 0x76, "OP_NIP": 0x77, "OP_OVER": 0x78,
+    "OP_PICK": 0x79, "OP_ROLL": 0x7A, "OP_ROT": 0x7B, "OP_SWAP": 0x7C,
+    "OP_CAT": 0x7E, "OP_SUBSTR": 0x7F, "OP_LEFT": 0x80, "OP_RIGHT": 0x81, "OP_SIZE": 0x82,
+    "OP_AND": 0x84, "OP_OR": 0x85, "OP_XOR": 0x86, "OP_EQUAL": 0x87, "OP_EQUALVERIFY": 0x88,
+    "OP_1ADD": 0x8B, "OP_1SUB": 0x8C, "OP_2MUL": 0x8D, "OP_2DIV": 0x8E,
+    "OP_NOT": 0x91, "OP_0NOTEQUAL": 0x92, "OP_ADD": 0x93, "OP_SUB": 0x94,
+    "OP_MUL": 0x95, "OP_DIV": 0x96, "OP_MOD": 0x97, "OP_UPSHIFT": 0x98, "OP_DOWNSHIFT": 0x99,
+    "OP_NUMEQUAL": 0x9C, "OP_NUMEQUALVERIFY": 0x9D, "OP_LESSTHAN": 0x9F,
+    "OP_GREATERTHAN": 0xA0, "OP_LESSTHANOREQUAL": 0xA1, "OP_GREATERTHANOREQUAL": 0xA2,
+    "OP_MIN": 0xA3, "OP_MAX": 0xA4, "OP_SHA256": 0xA8, "OP_HASH256": 0xAA,
+    "OP_CHECKSIG": 0xAC, "OP_CHECKSIGVERIFY": 0xAD,
+    "OP_CHECKLOCKTIMEVERIFY": 0xB1, "OP_CHECKSEQUENCEVERIFY": 0xB2, "OP_TX": 0xBF,
+    "OP_CHECKSIGFROMSTACK": 0xCC, "OP_BYTEREV": 0xCF, "OP_MACRO": 0xD0, "OP_CALLMACRO": 0xD1,
+}
+
+
 def framed(length):
     return len(compact_size(length)) + length
 
 
-def spend(script, arguments, control, annex=0, *, simplicity=False):
+def spend(program, arguments, control, annex=0, *, simplicity=False, encode=None):
+    script = len(program)
     items = [*arguments, script]
     if simplicity:
         items.append(32)  # Revealed commitment Merkle root.
     items.append(control)
     if annex:
         items.append(annex)
-    return dict(script=script, arguments=sum(arguments),
-                witness=len(compact_size(len(items))) + sum(map(framed, items)))
+    witness = len(compact_size(len(items))) + sum(map(framed, items))
+    sizes = dict(script=script, arguments=sum(arguments), witness=witness)
+    if encode is not None:
+        tagged = len(encode(program))
+        sizes.update(taggedProgram=tagged, taggedWitness=witness - framed(script) + framed(tagged))
+    return sizes
 
 
-def gsr_size(source):
-    # Ordinary opcodes occupy one byte. Repeats expand within their current
-    # body; a macro call retains its CompactSize index on the wire.
+def push_bytes(data):
+    size = len(data)
+    if size == 1 and 1 <= data[0] <= 16:
+        return bytes([0x50 + data[0]])
+    if size <= 75:
+        return bytes([size]) + data
+    for opcode, width in ((0x4C, 1), (0x4D, 2), (0x4E, 4)):
+        if size < 1 << (8 * width):
+            return bytes([opcode]) + size.to_bytes(width, "little") + data
+    raise ValueError("GSR push exceeds the four-byte length limit")
+
+
+def gsr_program(source):
+    """Assemble the GSR syntax emitted by the playground translations."""
     tokens = iter(re.sub(r"#[^\n]*", "", source).split())
     macros = {}
 
     def sequence(stop=None):
-        size = 0
+        program = bytearray()
         for token in tokens:
             if token == stop:
-                return size
+                return program
             if token == "OP_MACRO":
                 name = next(tokens)
                 if next(tokens, None) != "{":
                     raise ValueError("Expected GSR macro body")
                 body = sequence("}")
                 macros[name] = len(macros)
-                size += 1 + framed(body)
+                program.append(GSR_OPCODES[token])
+                program += compact_size(len(body)) + body
             elif token == "OP_CALLMACRO":
-                size += 1 + len(compact_size(macros[next(tokens)]))
+                program.append(GSR_OPCODES[token])
+                program += compact_size(macros[next(tokens)])
             elif token.isdecimal():
                 if (next(tokens, None), next(tokens, None)) != ("*", "["):
                     raise ValueError("Expected a repeated GSR instruction group")
-                size += int(token) * sequence("]")
+                program += int(token) * sequence("]")
             elif token.startswith("0x"):
-                data = bytes.fromhex(token[2:])
-                n = len(data)
-                if not n or (n == 1 and 1 <= data[0] <= 16):
-                    size += 1
-                else:
-                    size += n + (1 if n <= 75 else 2 if n <= 255 else 3 if n <= 65535 else 5)
-            elif token.startswith("OP_"):
-                size += 1
+                program += push_bytes(bytes.fromhex(token[2:]))
+            elif token in GSR_OPCODES:
+                program.append(GSR_OPCODES[token])
             else:
                 raise ValueError(f"Unknown GSR token {token}")
         if stop:
             raise ValueError(f"Missing {stop} in GSR listing")
-        return size
+        return program
 
-    return sequence()
+    return bytes(sequence())
 
 
 def typed(width, data):
@@ -127,31 +164,32 @@ def fixture_arguments(layout, stream):
     return stack, values
 
 
-def compile_sizes(path, witness):
+def compile_simplicity(path, witness):
     with TemporaryDirectory() as directory:
         wit = Path(directory) / "example.wit"
         wit.write_text(json.dumps(witness))
         result = subprocess.run([os.environ.get("SIMC", "simc"), "-t", "bitcoin", "--json",
                                  "-w", wit, path], stdout=subprocess.PIPE, check=True)
     encoded = json.loads(result.stdout)
-    return tuple(len(base64.b64decode(encoded[key] or "", validate=True)) for key in ("program", "witness"))
+    return tuple(base64.b64decode(encoded[key] or "", validate=True) for key in ("program", "witness"))
 
 
-def measure(entry, fixture, source, layout, reg_size, path):
+def measure(entry, fixture, source, layout, program, path, encode):
     key = entry["id"]
     ctx = fixture.get("context", {})
     control = len(ctx["controlHex"]) // 2 if ctx else 33  # Playground local P2MR tree.
     annex = len(ctx.get("annexHex", "")) // 2
-    gsr = gsr_size(source["gsr"])
+    gsr = gsr_program(source["gsr"])
     if key == "delegation":
         # The two input witnesses each reveal their own program and path.
         rows = []
         sig = bytes.fromhex(fixture["witnesses"][0][0])
-        sim, bits = compile_sizes(path, {"SOURCE_SIGNATURE": typed("Signature", sig)})
+        sim, bits = compile_simplicity(path, {"SOURCE_SIGNATURE": typed("Signature", sig)})
         for stack in fixture["witnesses"]:
-            *args, leaf, proof = [len(bytes.fromhex(x)) for x in stack]
-            rows.append([spend(leaf, args, proof), spend(gsr, args, proof + 32),
-                         spend(sim, [bits], proof + 32, simplicity=True)])
+            *args, leaf, proof = [bytes.fromhex(x) for x in stack]
+            lengths = list(map(len, args))
+            rows.append([spend(leaf, lengths, len(proof)), spend(gsr, lengths, len(proof) + 32, encode=encode),
+                         spend(sim, [len(bits)], len(proof) + 32, simplicity=True, encode=encode)])
         return [{k: a[k] + b[k] for k in a} for a, b in zip(*rows)]
 
     raw = bytes.fromhex(fixture["streamHex"])
@@ -171,7 +209,8 @@ def measure(entry, fixture, source, layout, reg_size, path):
             values["HOT_SIGNATURE"] = typed("Signature", raw[-64:])
     else:
         args, values = fixture_arguments(layout, raw)
-    sim, bits = compile_sizes(path, values)
-    reg = spend(reg_size, [len(raw)], control, annex)
+    sim, bits = compile_simplicity(path, values)
+    reg = spend(program, [len(raw)], control, annex, encode=encode)
     assert reg["witness"] == fixture.get("expected", {}).get("witnessBytes", reg["witness"])
-    return [reg, spend(gsr, args, control + 32, annex), spend(sim, [bits], control + 32, annex, simplicity=True)]
+    return [reg, spend(gsr, args, control + 32, annex, encode=encode),
+            spend(sim, [len(bits)], control + 32, annex, simplicity=True, encode=encode)]

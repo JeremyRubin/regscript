@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from functools import partial
 from hashlib import sha256
 
 from translate import translate
@@ -15,7 +16,7 @@ sys.path.insert(0, str(WEB.parent / "demo"))
 from tempfile import TemporaryDirectory
 from p2mr_transport import encode_program
 from studies.stark.ladder.parse import build_parser
-from sizes import framed, measure
+from sizes import measure
 
 
 def scan(fixture):
@@ -96,6 +97,7 @@ def build(site, parser):
     out = site / "equivalents"
     out.mkdir(exist_ok=True)
     catalog = json.loads((directory / "examples.json").read_text())
+    encode = partial(encode_program, parser=parser)
     # Use the editor's canonical decoder. A decode error on an ordinary leaf
     # fails the build rather than publishing an unrelated comparison.
     asm = json.loads(subprocess.check_output(["node", WEB / "equivalents/disassemble.mjs", directory]))
@@ -114,12 +116,7 @@ def build(site, parser):
             (out / f"{id_}.{ext}").write_text(source[lang])
 
         program = bytes.fromhex(asm[id_]["hex"] if id_ in asm else fixture.get("programHex", ""))
-        entry["sizes"] = measure(entry, fixture, source, layout, len(program), out / f"{id_}.simf")
-        if program:
-            tagged = len(encode_program(program, parser))
-            reg = entry["sizes"][0]
-            reg["taggedProgram"] = tagged
-            reg["taggedWitness"] = reg["witness"] - framed(len(program)) + framed(tagged)
+        entry["sizes"] = measure(entry, fixture, source, layout, program, out / f"{id_}.simf", encode)
     (directory / "examples.json").write_text(json.dumps(catalog, indent=2) + "\n")
 
 

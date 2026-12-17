@@ -122,6 +122,12 @@ example. Simplicity figures include the compiler’s fields for unused
 branches. Delegation totals cover both inputs. All figures count witness
 bytes before any extra padding to pay for execution.
 
+The 4HALF columns show the size of each program after compression,
+including the one-byte format selector, and how that changes the full
+witness. The build compresses each input’s serialized GSR script or compiled
+Simplicity program. These are hypothetical transport sizes for GSR and
+Simplicity.
+
 In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
 `N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`
 for hash rounds and `array_fold` when processing chain openings or Merkle

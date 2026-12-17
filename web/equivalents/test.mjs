@@ -21,23 +21,34 @@ for (const [example, lengths] of loops) {
 console.log("Verified reusable GSR and SimplicityHL loops in the hash proof listings.");
 
 const catalog = JSON.parse(await readFile(join(process.argv[2], "wasm/examples.json"), "utf8"));
+const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
 for (const {id, sizes} of catalog) {
   assert.equal(sizes.length, 3, id);
-  for (const {script, arguments:args, witness} of sizes) {
+  for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness}] of sizes.entries()) {
     assert.ok(Number.isSafeInteger(script) && script > 0, id);
     assert.ok(Number.isSafeInteger(args) && args >= 0, id);
     assert.ok(Number.isSafeInteger(witness) && witness > script + args, id);
+    if (id === "delegation" && index === 0) continue;
+    assert.ok(Number.isSafeInteger(taggedProgram) && taggedProgram > 0, id);
+    // The GSR and Simplicity delegation rows reveal the same program twice.
+    const inputs = id === "delegation" ? 2 : 1;
+    assert.equal(taggedWitness, witness + inputs * (framed(taggedProgram / inputs) - framed(script / inputs)), id);
   }
 }
 // Seven argument bytes, a 43-byte RegScript program or 38-byte GSR
 // program, and control blocks of 33 (P2MR) and 65 (Taproot) bytes.
 const hashlock = catalog.find(entry => entry.id === "hashlock").sizes;
-assert.equal(hashlock[0].taggedWitness, 87 - 43 + hashlock[0].taggedProgram);
 assert.deepEqual(hashlock.slice(0, 2).map(({script, arguments:args, witness}) => ({script, arguments:args, witness})), [
   {script:43, arguments:7, witness:87},
   {script:38, arguments:7, witness:114},
 ]);
 assert.equal(hashlock[2].arguments, 7);
+
+const fips = catalog.find(entry => entry.id === "fips").sizes;
+assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
+  [2597, 717],  // GSR, including its macro definitions and calls.
+  [5107, 4512], // Compiled Simplicity program.
+]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
   ["fips", 197, 217, 8220, 8240],
