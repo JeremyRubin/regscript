@@ -116,10 +116,9 @@ functions or macros it calls.
 
 The size table measures the built-in example. The full witness counts the
 program, arguments, item counts and lengths, control block, and any annex.
-Simplicity also includes its 32-byte commitment root (CMR). Both translations
-use a Taproot control block at the same Merkle depth as the RegScript
-example. Simplicity figures include the compiler’s fields for unused
-branches. Delegation totals cover both inputs. All figures count witness
+All three languages use P2MR control blocks at the same Merkle depth.
+The Simplicity layout includes its 32-byte commitment root (CMR) and the
+compiler’s fields for unused branches. Delegation totals cover both inputs. All figures count witness
 bytes before any extra padding to pay for execution.
 
 The 4HALF columns show the size of each program after compression,

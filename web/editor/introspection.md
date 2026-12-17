@@ -33,7 +33,7 @@ smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 GSR's `OP_TX` reads the spent amount, outputs, and other transaction fields
 directly. The RegScript trigger still needs 104 bytes of input data in its
 witness. The tagged trigger program is **397 bytes** in RegScript and
-**410 bytes** in GSR. The full witnesses are **636** and **578 bytes**,
+**410 bytes** in GSR. The P2MR full witnesses are **636** and **546 bytes**,
 respectively. The counter also shares its two state-root calculations
 through a routine. [Witness breakdown](../size-comparison.html) ·
 [GSR transaction introspection draft](https://github.com/bitcoin/bips/pull/2360)

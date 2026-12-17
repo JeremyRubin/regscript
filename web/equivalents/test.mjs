@@ -27,6 +27,10 @@ const framed = bytes => bytes + (bytes < 253 ? 1 : bytes <= 0xffff ? 3 : 5);
 for (const {id, group, comparisonEligible, sizes} of catalog) {
   assert.equal(comparisonEligible, !unranked.has(group), id);
   assert.equal(sizes.length, 3, id);
+  const [reg, gsr, sim] = sizes;
+  const inputs = id === "delegation" ? 2 : 1;
+  assert.equal(gsr.witnessData - gsr.arguments, reg.witnessData - reg.arguments, id);
+  assert.equal(sim.witnessData - sim.arguments, reg.witnessData - reg.arguments + 32 * inputs, id);
   for (const [index, {script, taggedProgram, arguments:args, witness, taggedWitness,
                      framing, taggedFraming, witnessData}] of sizes.entries()) {
     assert.ok(Number.isSafeInteger(script) && script > 0, id);
@@ -37,24 +41,23 @@ for (const {id, group, comparisonEligible, sizes} of catalog) {
     if (id === "delegation" && index === 0) continue;
     assert.ok(Number.isSafeInteger(taggedProgram) && taggedProgram > 0, id);
     // The GSR and Simplicity delegation rows reveal the same program twice.
-    const inputs = id === "delegation" ? 2 : 1;
     assert.equal(taggedWitness, witness + inputs * (framed(taggedProgram / inputs) - framed(script / inputs)), id);
     assert.equal(taggedWitness, taggedProgram + taggedFraming + witnessData, id);
   }
 }
 // Seven argument bytes, a 43-byte RegScript program or 38-byte GSR
-// program, and control blocks of 33 (P2MR) and 65 (Taproot) bytes.
+// program, with the same 33-byte P2MR control block.
 const hashlock = catalog.find(entry => entry.id === "hashlock").sizes;
 assert.deepEqual(hashlock.slice(0, 2).map(({script, arguments:args, witness}) => ({script, arguments:args, witness})), [
   {script:43, arguments:7, witness:87},
-  {script:38, arguments:7, witness:114},
+  {script:38, arguments:7, witness:82},
 ]);
 assert.equal(hashlock[2].arguments, 7);
 assert.deepEqual(witnessPlacements(hashlock), [
-  {bytes: 87, place: 1}, {bytes: 114, place: 2}, {bytes: 241, place: 3},
+  {bytes: 87, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 584, place: 2}, {bytes: 529, place: 1}, {bytes: 1186, place: 3},
+  {bytes: 584, place: 2}, {bytes: 497, place: 1}, {bytes: 1154, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},

@@ -191,8 +191,8 @@ def measure(entry, fixture, source, layout, program, path, encode):
         for stack in fixture["witnesses"]:
             *args, leaf, proof = [bytes.fromhex(x) for x in stack]
             lengths = list(map(len, args))
-            rows.append([spend(leaf, lengths, len(proof)), spend(gsr, lengths, len(proof) + 32, encode=encode),
-                         spend(sim, [len(bits)], len(proof) + 32, simplicity=True, encode=encode)])
+            rows.append([spend(leaf, lengths, len(proof)), spend(gsr, lengths, len(proof), encode=encode),
+                         spend(sim, [len(bits)], len(proof), simplicity=True, encode=encode)])
         return [{k: a[k] + b[k] for k in a} for a, b in zip(*rows)]
 
     raw = bytes.fromhex(fixture["streamHex"])
@@ -215,5 +215,5 @@ def measure(entry, fixture, source, layout, program, path, encode):
     sim, bits = compile_simplicity(path, values)
     reg = spend(program, [len(raw)], control, annex, encode=encode)
     assert reg["witness"] == fixture.get("expected", {}).get("witnessBytes", reg["witness"])
-    return [reg, spend(gsr, args, control + 32, annex, encode=encode),
-            spend(sim, [len(bits)], control + 32, annex, simplicity=True, encode=encode)]
+    return [reg, spend(gsr, args, control, annex, encode=encode),
+            spend(sim, [len(bits)], control, annex, simplicity=True, encode=encode)]
