@@ -1,7 +1,7 @@
 import RegScript.CSourceFrontend
 import RegScript.ZstdMatch
 
-/-! The constant-width copy in the compact Zstd prototype. The two writes
+/-! The constant-width copy in the compact Zstd decoder. The two writes
 can overlap each other but must read from a disjoint source. The model
 uses byte addresses and the usual effect of memcpy on backed ranges.
 Clang prints the two helpers with libc fortification macros disabled. -/

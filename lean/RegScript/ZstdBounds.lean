@@ -1,6 +1,6 @@
 import Std
 
-/-! Output accounting for the compact Zstd study in `studies/stark/zstd16`.
+/-! Output accounting for compact Zstd in `p2mr-program-compression/z16.c`.
 
 The input is a trace of decoded lengths and resolved distances. Ending the
 block list signals the final block. The model isolates the block and sequence

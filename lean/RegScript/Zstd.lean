@@ -3,7 +3,7 @@ import RegScript.ZstdBounds
 import RegScript.ZstdCopy
 import RegScript.ZstdFse
 
-/-! Admission and resource bounds for the compact Zstd study. A body starts
+/-! Admission and resource bounds for the compact Zstd profile. A body starts
 after its selector. The caller supplies the serialized witness size and
 enforces the 16× expansion rule before providing output storage. The
 sequence trace below is arbitrary, with no assumption of valid entropy

@@ -1,7 +1,7 @@
 import Std
 
 /-! The count and placement loops of `read_fse` and `build_fse` in the
-compact Zstd study. Each normalized frequency of −1 occupies one tail
+compact Zstd decoder. Each normalized frequency of −1 occupies one tail
 state. Positive frequencies give the remaining number of writes in
 symbol order. -/
 namespace RegScript.ZstdFse
