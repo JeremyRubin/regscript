@@ -1,6 +1,8 @@
 """Raw-first P2MR authentication with 4HALF and 4HALF-F16."""
 
+from itertools import pairwise
 from pathlib import Path
+from struct import iter_unpack
 import sys
 from tempfile import TemporaryDirectory
 
@@ -30,28 +32,34 @@ def decoded_size(item, physical_size):
     return size
 
 
-def _decode_f16(item, size, physical_size, decode):
-    output = bytearray()
-    pos = 4
-    for start in range(0, size, FRAME_BYTES):
-        expected = min(FRAME_BYTES, size - start)
-        if pos + 2 > len(item):
-            raise ScriptFailure("missing 4HALF-F16 record")
-        length = int.from_bytes(item[pos:pos + 2], "little")
-        pos += 2
-        end = pos + (length or expected)
-        if length >= expected or end > len(item):
+def _frame_offsets(item, size):
+    """Check the complete table of offset deltas before expanding a frame."""
+    count = (size + FRAME_BYTES - 1) // FRAME_BYTES
+    base = 4 + 2 * count
+    if base > len(item):
+        raise ScriptFailure("truncated 4HALF-F16 table")
+    offsets = [base]
+    for i, (length,) in enumerate(iter_unpack("<H", item[4:base])):
+        if not 1 <= length <= min(FRAME_BYTES, size - i * FRAME_BYTES):
             raise ScriptFailure("invalid 4HALF-F16 record length")
-        payload = item[pos:end]
-        if length:
+        offsets.append(offsets[-1] + length)
+    if offsets[-1] != len(item):
+        raise ScriptFailure("4HALF-F16 table does not cover payloads")
+    return offsets
+
+
+def _decode_f16(item, size, physical_size, decode):
+    offsets = _frame_offsets(item, size)
+    output = bytearray()
+    for i, (start, end) in enumerate(pairwise(offsets)):
+        expected = min(FRAME_BYTES, size - i * FRAME_BYTES)
+        payload = item[start:end]
+        if len(payload) == expected:
+            output.extend(payload)
+        else:
             if payload[:1] != FOUR_H or decoded_size(payload, physical_size) != expected:
                 raise ScriptFailure("invalid inner 4HALF header")
             output.extend(decode(payload[1:]))
-        else:
-            output.extend(payload)
-        pos = end
-    if pos != len(item):
-        raise ScriptFailure("trailing 4HALF-F16 data")
     return bytes(output)
 
 
@@ -91,17 +99,15 @@ def encode_program(program, parser=None):
     if parser is None:
         with TemporaryDirectory(prefix="p2mr-f16-") as tmp:
             return encode_program(program, parse.build_parser(tmp))
-    item = bytearray(FOUR_H_F16 + len(program).to_bytes(3, "little"))
+    table = bytearray(FOUR_H_F16 + len(program).to_bytes(3, "little"))
+    payloads = []
     for start in range(0, len(program), FRAME_BYTES):
         chunk = program[start:start + FRAME_BYTES]
         tagged = FOUR_H + parse.encode(chunk, parser)
-        if len(tagged) < len(chunk):
-            item.extend(len(tagged).to_bytes(2, "little"))
-            item.extend(tagged)
-        else:
-            item.extend(b"\0\0")
-            item.extend(chunk)
-    return bytes(item)
+        payload = tagged if len(tagged) < len(chunk) else chunk
+        table.extend(len(payload).to_bytes(2, "little"))
+        payloads.append(payload)
+    return b"".join([table, *payloads])
 
 
 def relay_programs(programs, physical_size_for_item, valid, parser=None):

@@ -58,8 +58,8 @@ class TransactionValidationTests(unittest.TestCase):
             self.assertEqual(code[:1], FOUR_H_F16)
             self.assertEqual(len(code), 8 * FRAME_BYTES + len(main))
             # Even raw records count as logical frames in an F16 item.
-            item = FOUR_H_F16 + len(code).to_bytes(3, "little") + b"".join(
-                b"\0\0" + code[i:i + FRAME_BYTES] for i in range(0, len(code), FRAME_BYTES))
+            table = FRAME_BYTES.to_bytes(2, "little") * 8 + len(main).to_bytes(2, "little")
+            item = FOUR_H_F16 + len(code).to_bytes(3, "little") + table + code
             raw = spending_input(code)
             framed = spending_input(code, item=item)
             _, (base,) = verify_register_transaction([raw], BLOCK_COMPUTE_LIMIT)

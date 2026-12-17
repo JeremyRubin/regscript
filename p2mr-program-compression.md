@@ -86,7 +86,7 @@ before allocating output or expanding any record.
 | Selector | Codec | Permitted top-level `D` | Body after the selector |
 | --- | --- | ---: | --- |
 | `04` | [4HALF](#4half) | 0–131,072 | One 4HALF stream |
-| `05` | [4HALF-F16](#4half-f16) | 131,073–4,000,000 | Three-byte length and independent records |
+| `05` | [4HALF-F16](#4half-f16) | 131,073–4,000,000 | Three-byte length, frame table and independent payloads |
 
 These ranges select the P2MR presentation. The codecs below specify
 how to decode bytes. Neither codec specifies an execution cache.
@@ -244,31 +244,40 @@ presentations.
 ### 4HALF-F16
 
 `F16` denotes independent frames of **16,384 decoded bytes**, with
-a possibly shorter final frame. The outer format supplies boundaries.
+a possibly shorter final frame. The upfront table gives the differences
+between successive payload offsets. Each difference is the number of
+bytes occupied by one payload.
 All compressed payloads are complete [4HALF](#4half) items, including
 their `04` selectors. Fixed-width integers here are unsigned and
 little-endian.
 
 ```text
-item    = 05 || uint24(D) || record[0] || ... || record[ceil(D/16384)-1]
-record  = uint16(L) || payload
+K       = ceil(D / 16384)
+item    = 05 || uint24(D) || table || payload[0] || ... || payload[K-1]
+table   = uint16(L[0]) || ... || uint16(L[K-1])
 ```
 
-Read all 24 bits of `D`. For each frame number `i` starting at zero,
-let `N = min(16384, D − 16384 × i)`. Read the next length `L`.
+Read all 24 bits of `D`. Check the entire table before expanding any
+frame. Let `offset[0] = 4 + 2 × K`, measured from the selector byte.
+For each frame `i` from zero through `K − 1`, let
+`N[i] = min(16384, D − 16384 × i)`. Require `1 ≤ L[i] ≤ N[i]` and
+set `offset[i+1] = offset[i] + L[i]`. Require `offset[K] = len(item)`.
+Reject a short read. No sentinel or terminator is present.
 
-* If `L = 0`, consume exactly `N` bytes and append them literally.
-  The first byte has no special meaning.
-* Otherwise require `L < N`. Consume exactly `L` bytes. Require the
-  payload to start with `04` and its 22-bit decoded length to equal
-  `N` **before** expanding it. Decode the enclosed 4HALF stream with
-  empty history, fresh tables and recent distances `[1, 2, 3]`.
+For each frame in order, read exactly the bytes from `offset[i]`
+up to but excluding `offset[i+1]`.
+
+* If `L[i] = N[i]`, append the bytes literally, even if they form
+  a valid tagged 4HALF item.
+* If `L[i] < N[i]`, require the payload to start with `04` and its
+  22-bit decoded length to equal `N[i]` **before** expanding it.
+  Decode the enclosed 4HALF stream with empty history, fresh tables
+  and recent distances `[1, 2, 3]`.
   Apply 4HALF's padding and exact end checks at the end of this
-  payload. Append the resulting `N` bytes.
+  payload. Append the resulting `N[i]` bytes.
 
-Reject a short read, any invalid payload or any bytes remaining after
-the last record. An exact multiple of 16,384 has a full final record
-and no terminator. The commitment covers the concatenated program
+Reject any invalid payload. An exact multiple of 16,384 has a full
+final frame. The commitment covers the concatenated program
 under the ordinary TapLeaf rule. A record never invokes the raw-first
 commitment check, another framed decoder or a previous frame's history.
 
@@ -295,9 +304,11 @@ any earlier output byte. The bounded decoded code buffer is separate
 from the RegScript memory arena and interpreter workspace.
 [Native C API](p2mr-program-compression/four_h.h)
 
-For 4HALF-F16 a validator can feed the TapLeaf hash with one frame
-at a time. Recording the offset of each length field takes at most
-245 four-byte entries (980 bytes). After authentication a read at
+For 4HALF-F16 the table occupies at most 245 two-byte entries
+(490 bytes). A single prefix sum builds the index without reading
+payloads. Keeping all boundaries, including the final end offset,
+takes at most 246 four-byte entries (984 bytes). A validator can
+feed the TapLeaf hash one frame at a time. After authentication a read at
 offset `p` in the program needs only frame `p div 16384` and byte
 `p mod 16384` within it. A range can cross a boundary. The decoder
 needs no shared dictionary or saved Huffman state between records.
@@ -351,8 +362,9 @@ parser](studies/stark/ladder/parse.cpp) · [Passes](studies/stark/ladder/parse.p
 Split the decoded program at multiples of 16,384. Run the canonical
 4HALF encoder independently on each part, restarting the parser and
 prices for each. Use the tagged result when it is strictly shorter
-than that part. Otherwise use a literal record, including on a tie.
-Write the total decoded length and records as in [4HALF-F16](#4half-f16).
+than that part. Otherwise use the literal bytes, including on a tie.
+Write the total decoded length, the table of chosen payload lengths
+and the payloads in frame order as in [4HALF-F16](#4half-f16).
 
 #### Selecting the transaction
 
@@ -441,7 +453,7 @@ encoding-independent execution budget from activation.
 
 The [declared-memory replay](studies/stark/deque_replay.py) runs two
 programs on the same Recursive Stwo proof. Item sizes include all
-selectors and record headers. Reload ticks count only the extra debit
+selectors and the frame table. Reload ticks count only the extra debit
 on this execution trace.
 
 | Program | Decoded bytes | Transport | Item bytes | Paid reloads | Reload ticks |
@@ -696,20 +708,22 @@ distance 2.
 ### Worked 4HALF-F16 item
 
 Take `P` to be 131,072 copies of byte `41` followed by byte `5a`.
-The canonical 175-byte item has eight identical records and one
-literal record. Repeat the entire parenthesized record eight times.
+The canonical 175-byte item has eight identical compressed frames
+and one literal byte. Repeat each parenthesized group eight times.
 
 ```text
 05 010002
-(1300 04004080030100000000206dfebbfd1123ff07) × 8
-0000 5a
+(1300) × 8  0100
+(04004080030100000000206dfebbfd1123ff07) × 8
+5a
 ```
 
-The outer length is 131,073. Each `13 00` introduces a 19-byte
-4HALF item that emits one literal and a 16,383-byte match at distance
-one. The last output byte must be literal because no positive length
-is smaller than one. The minimum input witness size for the expansion
-check is 8,193 bytes. At 8,192 bytes the same item fails. This is
+The outer length is 131,073. The nine lengths occupy 18 bytes.
+Payloads start at offsets 22, 41, 60, 79, 98, 117, 136, 155 and 174.
+Each 19-byte 4HALF item emits one literal and a 16,383-byte match
+at distance one. The final length equals the remaining decoded size
+of one byte, so `5a` is literal. The minimum input witness size for the
+expansion check is 8,193 bytes. At 8,192 bytes the same item fails. This is
 a transport vector, independent of leaf execution.
 
 ```text
@@ -717,9 +731,9 @@ SHA256(P)  = 5e47b6d726cd9318333b6590868e2018097aa43af3a3eba70f102b6a3a9ac482
 TapLeaf c0 = f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462
 ```
 
-Changing the first inner selector to `05`, removing the final byte,
-appending any byte or changing the outer length to 131,072 must fail
-on the compressed path.
+Setting any length to zero, changing the first inner selector to `05`,
+removing the final byte, appending any byte or changing the outer
+length to 131,072 must fail on the compressed path.
 
 ### P2MR commitments
 

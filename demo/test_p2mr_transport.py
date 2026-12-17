@@ -16,8 +16,10 @@ from script_vm import ScriptFailure, witness_size
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# The 4HALF-F16 vector's length-prefixed 16 KiB run of byte 41.
-RUN = bytes.fromhex("1300 04004080030100000000206dfebbfd1123ff07")
+# The F16 boundary vector has eight 16 KiB runs and one literal byte.
+RUN = bytes.fromhex("04004080030100000000206dfebbfd1123ff07")
+EIGHT_LENGTHS = bytes.fromhex("1300") * 8
+BOUNDARY = bytes.fromhex("05 010002") + EIGHT_LENGTHS + bytes.fromhex("0100") + RUN * 8 + b"Z"
 
 
 def native_decoder(directory):
@@ -126,9 +128,9 @@ class TransportTests(unittest.TestCase):
     def test_f16_boundary_and_relay(self):
         program = b"A" * WHOLE_LIMIT
         self.check_stream(encode_program(program, self.parser), 8192, program)
-        self.check_stream(RUN[2:], 8193, program[:FRAME_BYTES])
+        self.check_stream(RUN, 8193, program[:FRAME_BYTES])
         program += b"Z"
-        item = bytes.fromhex("05 010002") + RUN * 8 + bytes.fromhex("0000 5a")
+        item = BOUNDARY
         self.assertEqual(encode_program(program, self.parser), item)
         tx = make_p2mr_transaction(program, leaf_version=0xc0, sibling_hash=None)
         self.assertEqual(tx.output_program.hex(), "f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462")
@@ -142,30 +144,43 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(relay_programs((program,), lambda i, x: size, lambda items: True, self.parser),
                              (selected,))
 
-    def test_f16_rejections(self):
-        prefix = bytes.fromhex("05 010002")
-        tail = RUN * 7 + b"\0\0Z"
-        whole = FOUR_H + wire.encode_tokens(WHOLE_LIMIT + 1, [65] + [(FRAME_BYTES, 1)] * 8)
-        short = FOUR_H + wire.encode_tokens(FRAME_BYTES - 1, [65, (FRAME_BYTES - 2, 1)])
+    def test_f16_equal_length_is_literal(self):
+        prefix = bytes.fromhex("05 110002") + EIGHT_LENGTHS + bytes.fromhex("1100") + RUN * 8
         tie = FOUR_H + wire.encode_tokens(17, [65, (16, 1)])
         self.assertEqual(len(tie), 17)
-        self.assertEqual(encode_program(b"A" * (WHOLE_LIMIT + 17), self.parser)[-19:], b"\0\0" + b"A" * 17)
+        self.assertEqual(encode_program(b"A" * (WHOLE_LIMIT + 17), self.parser), prefix + b"A" * 17)
+        # A literal can itself be a well-formed 4HALF item.
+        self.assertEqual(decode_program(prefix + tie, 8194), b"A" * WHOLE_LIMIT + tie)
+
+    def test_f16_table_before_payloads(self):
+        def unexpected_decode(_):
+            self.fail("expanded a frame before checking the entire table")
+
+        prefix = bytes.fromhex("05 010002") + EIGHT_LENGTHS
+        for item in (prefix + b"\x01", prefix + b"\0\0" + RUN * 8,
+                     prefix + b"\x02\0" + RUN * 8 + b"ZZ", BOUNDARY[:-1], BOUNDARY + b"\0"):
+            with self.assertRaises(ScriptFailure):
+                decode_program(item, 8193, unexpected_decode)
+
+    def test_f16_rejections(self):
+        whole = FOUR_H + wire.encode_tokens(WHOLE_LIMIT + 1, [65] + [(FRAME_BYTES, 1)] * 8)
+        short = FOUR_H + wire.encode_tokens(FRAME_BYTES - 1, [65, (FRAME_BYTES - 2, 1)])
+
+        def first(payload):
+            lengths = len(payload).to_bytes(2, "little") + b"\x13\0" * 7 + b"\x01\0"
+            return bytes.fromhex("05 010002") + lengths + payload + RUN * 7 + b"Z"
+
         for item in (whole,
-                     bytes.fromhex("05 000002") + RUN * 8,
-                     bytes.fromhex("05 010042") + RUN + tail,
-                     prefix + RUN * 8 + b"\0",
-                     prefix + RUN + tail[:-1],
-                     prefix + RUN + tail + b"\0",
-                     prefix + RUN[:2] + b"\x05" + RUN[3:] + tail,
-                     prefix + len(short).to_bytes(2, "little") + short + tail,
-                     prefix + b"\x14\0" + RUN[2:] + b"\0" + tail,
-                     bytes.fromhex("05 110002") + RUN * 8 + b"\x11\0" + tie):
+                     bytes.fromhex("05 000002") + EIGHT_LENGTHS + RUN * 8,
+                     bytes.fromhex("05 010042") + BOUNDARY[4:],
+                     first(b"\x05" + RUN[1:]), first(short), first(RUN + b"\0")):
             with self.subTest(item=item.hex()), self.assertRaises(ScriptFailure):
                 decode_program(item, wire.MAX_OUTPUT)
 
     def test_f16_maximum(self):
         count, tail = divmod(wire.MAX_OUTPUT, FRAME_BYTES)
-        item = b"\x05" + wire.MAX_OUTPUT.to_bytes(3, "little") + RUN * count + b"\0\0" + bytes(tail)
+        table = len(RUN).to_bytes(2, "little") * count + tail.to_bytes(2, "little")
+        item = b"\x05" + wire.MAX_OUTPUT.to_bytes(3, "little") + table + RUN * count + bytes(tail)
         self.assertEqual(decode_program(item, wire.MAX_OUTPUT // 16), b"A" * (count * FRAME_BYTES) + bytes(tail))
 
     def test_transaction_relay(self):
