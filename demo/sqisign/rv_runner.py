@@ -1,10 +1,12 @@
-"""Run a decoded benchmark leaf with a 64-bit work limit and supplied sighash.
+"""Run a decoded benchmark leaf with a 64-bit work limit.
 
     python3 demo/sqisign/rv_runner.py program.bin stream.bin DIGEST_HEX --ticks 100000000000
+    python3 demo/sqisign/rv_runner.py program.bin signature.bin --tx context.bin control.bin --ticks 10000000000
 
-The JSON receipt measures native VM execution. This driver bypasses witness
-authentication and transaction admission. The caller must check the physical
-size and reservation independently when evaluating a proposed spend.
+With --tx the host authenticates the decoded program and computes transaction
+digests. A supplied digest bypasses authentication. The JSON receipt measures
+VM execution with an explicit benchmark budget. The caller checks the physical
+witness size and transaction reservation separately.
 """
 
 import argparse
@@ -32,6 +34,7 @@ def build_runner(directory):
     directory.mkdir(parents=True, exist_ok=True)
     binary = directory / "rv_runner"
     files = [INTERPRETER / name for name in (*SOURCES, *INCLUDES)]
+    files.append(INTERPRETER.parent / "web/wasm/one_input_host.h")
     driver = HERE / "rv_runner.c"
     if binary.exists() and all(path.stat().st_mtime_ns < binary.stat().st_mtime_ns
                                for path in [*files, driver, Path(__file__)]):
@@ -66,9 +69,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path)
     parser.add_argument("stream", type=Path)
-    parser.add_argument("digest", help="32-byte SIGHASH_DEFAULT digest, in hex")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("digest", nargs="?", help="32-byte SIGHASH_DEFAULT digest, in hex")
+    source.add_argument("--tx", nargs=2, type=Path, metavar=("CONTEXT", "CONTROL"),
+                        help="authenticate the leaf using an exported one-input fixture")
     parser.add_argument("--ticks", type=int, required=True)
     parser.add_argument("--build-dir", type=Path, default=HERE.parents[1] / "build/sqisign")
     args = parser.parse_args()
     binary = build_runner(args.build_dir.resolve())
-    sys.exit(subprocess.call([binary, args.program, args.stream, args.digest, str(args.ticks)]))
+    signing = ["--tx", *args.tx] if args.tx else [args.digest]
+    sys.exit(subprocess.call([binary, args.program, args.stream, *signing, str(args.ticks)]))

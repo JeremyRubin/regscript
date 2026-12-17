@@ -1,6 +1,6 @@
 /* Benchmark driver for the native declared-bank interpreter, with a widened
- * work meter. The caller supplies the transaction digest for SIGHASH_DEFAULT
- * at the initial signature site. A successful run requires normal VM exit. */
+ * work meter. Accepts a supplied ordinary digest or authenticates the leaf
+ * and computes its digests from a one-input transaction fixture. */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <inttypes.h>
@@ -9,7 +9,7 @@
 #include <time.h>
 
 #include "verify.c"
-#include "sha256.h"
+#include "one_input_host.h"
 
 static bool read_file(const char *path, RsSpan *span)
 {
@@ -52,20 +52,22 @@ static bool hash(void *user, RsHash algorithm, const RsSpan *parts, size_t count
 
 int main(int argc, char **argv)
 {
-    if (argc != 5 || strlen(argv[3]) != 64 || argv[4][0] < '0' || argv[4][0] > '9') {
-        fprintf(stderr, "usage: %s PROGRAM STREAM DIGEST_HEX UNSIGNED_TICK_LIMIT\n", argv[0]);
+    bool from_tx = argc == 7 && !strcmp(argv[3], "--tx");
+    if (!(from_tx || (argc == 5 && strlen(argv[3]) == 64))) {
+        fprintf(stderr, "usage: %s PROGRAM STREAM (DIGEST_HEX | --tx CONTEXT CONTROL) TICKS\n", argv[0]);
         return 2;
     }
     uint8_t digest[32];
-    for (size_t i = 0; i < sizeof(digest); ++i) {
+    for (size_t i = 0; !from_tx && i < sizeof(digest); ++i) {
         int hi = hex_value(argv[3][2*i]), lo = hex_value(argv[3][2*i+1]);
         if (hi < 0 || lo < 0) return 2;
         digest[i] = (uint8_t)((hi << 4) | lo);
     }
     char *end;
     errno = 0;
-    uintmax_t limit = strtoumax(argv[4], &end, 10);
-    if (errno || *end || limit > UINT64_MAX) return 2;
+    const char *ticks = argv[argc-1];
+    uintmax_t limit = strtoumax(ticks, &end, 10);
+    if (*ticks < '0' || *ticks > '9' || errno || *end || limit > UINT64_MAX) return 2;
     RsSpan program = {0}, stream = {0};
     if (!read_file(argv[1], &program) || !read_file(argv[2], &stream)) {
         fprintf(stderr, "could not read program or stream, maximum %d bytes each\n", RS_MAX_WITNESS);
@@ -73,9 +75,30 @@ int main(int argc, char **argv)
     }
 
     RsVerifier v = {.user = digest, .sighash = supplied_digest, .digest = hash};
+    RsSpan context = {0}, control = {0};
+    Tx tx = {0};
+    if (from_tx) {
+        /* One input, one output and no annex. SHA256 covers the exact
+         * serialized output and the authenticated previous scriptPubKey. */
+        if (!read_file(argv[4], &context) || context.len < 99 ||
+            !read_file(argv[5], &control) || control.len < 1 || control.len > 4097 ||
+            control.len % 32 != 1 || control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)) return 2;
+        memcpy(&tx.version, context.data, 4);
+        memcpy(&tx.lock_time, context.data + 4, 4);
+        memcpy(&tx.sequence, context.data + 8, 4);
+        tx.fields[OUTPOINT] = (RsSpan){context.data + 12, 36};
+        tx.fields[AMOUNT] = (RsSpan){context.data + 48, 8};
+        tx.fields[SPENT_SCRIPT] = (RsSpan){context.data + 56, 34};
+        tx.fields[FIRST_OUTPUT] = (RsSpan){context.data + 90, context.len - 90};
+        if (!authenticate(&tx, program, control, tx.fields[ANNEX])) return 2;
+        v = (RsVerifier){.user = &tx, .version = tx.version, .lock_time = tx.lock_time,
+                         .sequence = tx.sequence, .sighash = sighash,
+                         .ancestor_sighash = tx_ancestor_sighash, .digest = hash};
+    }
     RsWorkspace *w = rs_workspace_create_memory(0);
     if (!w) return 2;
     Machine m = {.w = w, .v = &v, .stream = {stream, 0}, .site = UINT32_MAX,
+                 .path_depth = (uint8_t)(control.len / 32),
                  .free_head = UINT16_MAX, .curve = {.id = 1, .width = 66}};
     m.result.remaining = limit;
 
@@ -91,5 +114,7 @@ int main(int argc, char **argv)
     rs_workspace_destroy(w);
     free((void *)program.data);
     free((void *)stream.data);
+    free((void *)context.data);
+    free((void *)control.data);
     return ok ? 0 : 1;
 }
