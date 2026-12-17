@@ -11,6 +11,7 @@ library and accepts control paths at depths 0 through 128.
 ## Building and testing
 
 Build the library and run the conformance suite from the repository root.
+The tests use Python 3.14 with `compression.zstd` to encode signed fixtures.
 
 ```sh
 make -C interpreter
@@ -97,7 +98,10 @@ default budget. Use the pooled API to validate a block.
 1. Start the block with `RS_BLOCK_COMPUTE_LIMIT` (4,000,000 CU).
 2. For each transaction, check the program commitments. Try the bytes
    from the witness first. If the raw commitment check fails, the host
-   can decode a tagged `0x04` item with 4HALF and check the decoded bytes.
+   can decode a tagged `0x04` item with compact Zstd and check the decoded
+   bytes. Call `z16_size` on the body after the selector and enforce the
+   16× expansion bound against the serialized input witness before
+   providing output storage.
 3. Call `rs_reserve_transaction` once with the serialized witness size
    of each input. Supply the decoded program for each `0xda` input and a
    null program for the others. The other inputs contribute the default
@@ -108,7 +112,14 @@ default budget. Use the pooled API to validate a block.
    by address to `rs_verify_pooled` for each participating input. The
    callback sees the authenticated decoded program. Pass the transmitted
    item’s payload length separately, excluding its CompactSize prefix.
-[4HALF wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/four_h.h)
+
+The C VM takes a resident program. Through 128 KiB, `z16_decode` can
+supply that span directly. Larger compressed programs also require
+checking every VM page read against the schedule. `z16_decode_p2`
+checks compression matches alone. A successful pooled result on a
+materialized buffer is insufficient for a scheduled spend.
+[Wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/z16.h) ·
+[Reference page checks](../demo/register_validation.py)
 
 A failed input zeros the transaction balance and invalidates the
 transaction. Successful inputs share the available ticks in any order.

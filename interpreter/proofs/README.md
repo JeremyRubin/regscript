@@ -4,10 +4,11 @@
 
 For the current `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
-and each work counter. A separate proof checks that the C++ 4HALF decoder
-model
-and an independent bit reader reject the same inputs and produce the
-same output bytes. CI checks `RegScript.Release` with the Lean kernel,
+and each work counter with the same resident decoder service. Lean checks
+the [compact Zstd prefix and work bounds](../../lean/RegScript/Zstd.lean),
+including selected source-linked copy operations. The entropy parser
+and scheduled VM reads remain outside that proof.
+CI checks `RegScript.Release` with the Lean kernel,
 checks the generated curve kernels, and replays the published examples
 in both verifiers.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
