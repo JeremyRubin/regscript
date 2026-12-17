@@ -247,6 +247,13 @@ The destination `push(b0)` uses the same
 append and capacity rules as `PUSH b0`. Use a memory instruction
 to write to any other region.
 
+To use a region as a fixed-size array, declare it with `FILL(0)`, for
+example `FILL(0) u16 b0[8];`. All eight cells start live and contain
+two zero bytes each. Use `BREAD` and `BWRITE` with ages 0–7 as the
+array indices. `BWRITE` replaces a value in place, so each age
+continues to identify the same cell. Avoid `PUSH`, `WRITE`, `POP`
+and `POPFRONT` on the region to preserve its size and indexing.
+
 | Assembly age | Value |
 | --- | --- |
 | `n` or `long:n` | The unsigned 32-bit number `n`. |
