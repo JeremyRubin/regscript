@@ -99,6 +99,18 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
+The default runner handles `SIGHASH_ANCESTOR_DEPTH_N` on the authenticated
+program, including 4HALF spends. Lean checks the C handler’s framing,
+depth check, charge and write against the structured interpreter. A
+separate proof checks the selected TapBranch prefix and the tagged
+DEFAULT digest using NanoBase’s hash circuits.
+[Base entry](RegScript/AncestorSighash.lean) · [C handler](RegScript/CSourceAncestorSighash.lean) ·
+[Digest proof](RegScript/NanoAncestorSighash.lean)
+
+The whole-verifier theorems and Nano comparison modes below cover the
+preceding dialect, where `b? 2f` was a SUCCESS marker. The CLI reports
+an unsupported instruction if a comparison mode reaches that marker.
+
 Pass `--nano` to use the integrated Nano verifier for the same JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,
 registers, banks, instructions, cryptography, and work accounting.
