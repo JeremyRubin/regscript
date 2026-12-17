@@ -1,5 +1,61 @@
 # Compression across the playground
 
+## Which language gives the smaller witness?
+
+**RegScript had the smaller full witness in 39 of 54 paired spends.
+GSR had the smaller witness in the other 15.** Starting with raw
+programs and then trying each of the nine codec profiles on both
+sides never changed the winner of a single pair.
+
+Compression percentages can obscure the result. In the Winternitz
+example, 4HALF cuts the GSR program from 2,130 to 380 bytes. RegScript
+already expresses the same check in 97 bytes and stays raw. Including
+arguments, control blocks and framing, the witnesses are **871 bytes
+for GSR and 584 for RegScript**.
+
+The languages express different operations directly. RegScript has
+[`CHAIN` and `PATH`](../../register-script.md#hashing-and-merkle-paths)
+for repeated hash steps and [`SIGHASH`](../../register-script.md#op-sighash)
+for the transaction digest. GSR has native secp256k1 signature checks
+and direct transaction field reads with `OP_TX`. GSR's 15 wins comprise
+nine native signature examples, five introspection policies and the
+feature tour.
+
+### What if only GSR uses compression?
+
+For the 28 hash-based signature examples, let GSR choose its smallest
+witness separately for each spend and leave RegScript uncompressed.
+**Raw RegScript was smaller in all 28.** The table shows full witness
+bytes for five examples. Each codec can fall back to raw. “Smallest”
+chooses among raw and all nine tested profiles after the size checks.
+This measures the potential benefit of codec choice. The draft assigns
+only 4HALF at these sizes.
+
+| Example | GSR raw | GSR smallest | RegScript raw | RegScript 4HALF | RegScript smallest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Winternitz (`wots`) | 2,621 | 853 | 584 | 584 | 584 |
+| SLH-DSA (`fips`) | 10,630 | 8,737 | 8,220 | 8,220 | 8,214 |
+| SHRINCS (`shrincs-stateful`) | 4,386 | 1,308 | 937 | 937 | 922 |
+| Compact WCT (`wct`) | 9,225 | 3,338 | 2,686 | 2,686 | 2,662 |
+| Layered RING (`ring`) | 6,992 | 3,763 | 3,165 | 3,128 | 3,092 |
+
+Across all 28 spends, the smallest GSR witness exceeded raw RegScript
+by **508 bytes** at the median (range 265–834). On RegScript, choosing
+the smallest witness across profiles saved another **6.5 bytes** at
+the median over 4HALF with raw fallback (range 0–37). Both medians
+use the difference within each spend.
+
+The 28 pairs are the rows from `fips` through `ring`, both `fips-abs-*`
+timelocks and the eight Winternitz parameter examples in the
+[RegScript](playground-codecs.csv) and [GSR](gsr-codecs.csv) files.
+This excludes programs with native secp256k1 checks, direct introspection
+policies and the four wide-curve examples. The GSR listings still use
+`OP_TX` to [construct the signature digest](../../web/equivalents/transaction.py).
+GSR sizes are P2MR projections without an execution or funding check.
+
+These results describe the tested programs. To isolate the codec
+decision, [hold the program fixed and compare decoders](p2-codecs.md).
+
 ## Same 54 spends in RegScript and GSR
 
 **Small programs usually stay raw.** Of 23 RegScript programs under
@@ -15,9 +71,7 @@ bytes stayed raw. Every profile shrank all 33 GSR programs in the
 
 Each bar averages the percentage saved on each example in that size
 range. A raw choice contributes zero. Each language uses its own raw
-program length to place a spend. A higher percentage can still leave a
-larger item. In `wots`, 4HALF takes GSR from 2,130 bytes to 380 bytes.
-RegScript stays at 97 bytes.
+program length to place a spend.
 
 Four GSR examples account for 74% of raw GSR bytes. All their tested
 candidates exceed the [expansion limit](../../p2mr-program-compression.md#resource-limits).
@@ -187,7 +241,7 @@ The [native benchmark](playground_codecs.cpp) checks each decoded program
 byte for byte. The driver checks raw witness sizes and budgets against
 the 55 replay receipts, accounts for CompactSize changes and checks
 the expansion bound and compute reservation at each smaller size.
-All smaller candidates passed those checks. Sizes for alternative
+All smaller RegScript candidates passed those checks. Sizes for alternative
 codecs are projections.
 
 The [per-program timings](playground-timings.csv) give median encode
