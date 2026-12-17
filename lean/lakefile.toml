@@ -163,6 +163,19 @@ roots = ["RegScript.FourHNativeCopy", "RegScript.FourHNativeBits",
   "RegScript.FourHCodeSource", "RegScript.FourHReversedCodes"]
 needs = ["transportCpp", "transportHeader"]
 
+[[input_file]]
+name = "compactZstdC"
+path = "../studies/stark/zstd16/z16.c"
+
+[[input_file]]
+name = "compactZstdHeader"
+path = "../studies/stark/zstd16/z16.h"
+
+[[lean_lib]]
+name = "RegScriptZstdSource"
+roots = ["RegScript.ZstdCopy"]
+needs = ["compactZstdC", "compactZstdHeader"]
+
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
