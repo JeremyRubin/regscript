@@ -1,18 +1,71 @@
 # Compression across the playground
 
-Across 55 signed spends, **raw was smallest on 29**. With raw available,
-4HALF saved 559 witness bytes and LZMA1 with a 192 KiB dictionary saved
-1,025. Choosing the smallest item from all nine profiles for each input
-would save just 29 more bytes than that LZMA1 profile alone.
+## Same 54 spends in RegScript and GSR
 
-The largest program here is 598 bytes. All fit under the 128 KiB
-threshold. These examples measure how often compression pays for its
-headers. The [Recursive Stwo comparison](p2-codecs.md) tests larger
-programs, including one that needs a page schedule.
+**Small programs usually stay raw.** Of 23 RegScript programs under
+128 bytes, only `signature-site-restore` shrank with any tested profile.
+DEFLATE took it from 85 to 77 bytes. All nine GSR programs under 128
+bytes stayed raw. Every profile shrank all 33 GSR programs in the
+1–8 KiB range.
 
-## Signed spends
+[![Mean program savings by size for RegScript and GSR with 4HALF, Zstd and LZMA1](playground-bands.svg)](playground-bands.svg)
 
-The 50 signed examples and five transaction introspection examples have
+[See all 54 pairs with 4HALF](playground-pairs.svg) ·
+[Explore all nine profiles in the guide](playground-view.html)
+
+Each bar averages the percentage saved on each example in that size
+range. A raw choice contributes zero. Each language uses its own raw
+program length to place a spend. A higher percentage can still leave a
+larger item. In `wots`, 4HALF takes GSR from 2,130 bytes to 380 bytes.
+RegScript stays at 97 bytes.
+
+Four GSR examples account for 74% of raw GSR bytes. All their tested
+candidates exceed the [expansion limit](../../p2mr-program-compression.md#resource-limits).
+For example, the 83,460-byte P-521 program compresses to a 1,075-byte
+4HALF item in a 1,313-byte witness. It needs at least 5,217 witness
+bytes. The comparison keeps the original arguments and takes raw for
+all three P-521 examples and Finney-384. A different encoding could fit.
+These four examples explain why 4HALF saves **20.6% of total GSR
+program bytes** while the average example saves **51.8%**.
+
+### Size and speed on matched examples
+
+We matched 49 signed fixtures and five introspection fixtures by example
+ID. Only `secp256k1-explicit` lacks a GSR listing. Each of these 54
+pairs counts once, including repeated programs in different spends.
+They contain 49 distinct RegScript programs and 46 distinct GSR scripts.
+
+**Used** counts inputs that shrink and pass the size checks. **Saved**
+averages program savings over all 54 inputs. **Enc** and **Dec** give
+the median of the 54 per-input encode and decode measurements, including
+candidates that stay raw. The 4HALF encoder includes Python and parser
+startup. Every decoder runs natively on warm buffers.
+
+| Profile | Reg used | GSR used | Reg saved | GSR saved | Reg enc µs | GSR enc µs | Reg dec ns | GSR dec ns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4HALF | 10 | 41 | 2.39% | 51.79% | 4,779.4 | 12,871.5 | 2,586.5 | 4,942.5 |
+| Zstd 20 | 12 | 41 | 2.90% | 52.19% | 12.9 | 455.6 | 35 | 1,917 |
+| Zstd 20, 32 KiB | 12 | 41 | 2.90% | 52.19% | 12.4 | 452.5 | 35 | 1,919.5 |
+| Zstd 20, 16 KiB | 12 | 41 | 2.90% | 52.19% | 12.8 | 449.4 | 35 | 1,921.5 |
+| LZMA1, 192 KiB | 25 | 41 | 5.16% | 53.52% | 44.8 | 128.3 | 3,841.5 | 9,819.5 |
+| LZMA1, 16 KiB | 25 | 41 | 4.82% | 53.38% | 23.0 | 94.8 | 3,882.5 | 9,835 |
+| Brotli 11 | 11 | 39 | 2.84% | 51.75% | 689.6 | 1,218.7 | 154 | 4,225 |
+| DEFLATE 12 | 14 | 41 | 3.40% | 52.92% | 27.4 | 149.1 | 1,821 | 2,590 |
+| LZ4-HC 12 | 12 | 41 | 2.67% | 50.18% | 2.6 | 17.3 | 6.5 | 165 |
+
+The [GSR sizes](gsr-codecs.csv) cover every available listing, including
+the local hashlock, scan vectors and both delegation inputs. That gives
+74 playground entries, 75 input rows and 54 distinct scripts in the
+[GSR timing file](gsr-timings.csv). The driver assembles the generated
+macro listings into bytecode, checks each codec round trip, and verifies
+raw and 4HALF lengths against the site's witness layouts. The GSR rows
+project P2MR sizes with the expansion check. They do not establish GSR
+execution, funding or eligibility under a different wrapper.
+
+## RegScript across all 55 signed spends
+
+Adding `secp256k1-explicit` gives the full RegScript set. These
+50 signed examples and five transaction introspection examples have
 10,253 raw program bytes in 122,733 bytes of serialized witnesses. The
 median program is 193 bytes. Each row tries one profile independently
 on every input and keeps raw unless the encoded item is strictly smaller
@@ -44,6 +97,8 @@ every profile shrank. On those inputs Zstd 20 averaged 856 ns and
 4HALF averaged 3,491 ns. LZ4-HC was fastest on both sets. These are
 warm calls on tiny buffers.
 
+Choosing the smallest item among all nine profiles would save just
+29 more witness bytes than LZMA1 with a 192 KiB dictionary alone.
 The savings are concentrated. The three examples with explicit curve
 parameters account for 305 of the 559 witness bytes saved by 4HALF.
 LZ4-HC ties or beats every other profile on each of those three.
@@ -58,11 +113,11 @@ with its 192 KiB dictionary. The 16 KiB profile gives up 43 bytes.
 The three Zstd settings give identical sizes on every item here.
 The [larger programs](p2-codecs.md#plain-calls) distinguish their windows.
 
-## All playground examples
+## All playground examples in the original catalog
 
 The [per-input CSV](playground-codecs.csv) covers all 75 entries in the
 [playground catalog](../../web/wasm/make_fixture.py). The 55 spends above
-supply all the savings. The other examples include a local hashlock,
+supply all the savings in the original catalog. The other examples include a local hashlock,
 18 scan vectors and one delegation transaction. The transaction reveals
 two separate leaves, so the CSV has **76 rows**. It includes the two
 accepted, nine reserved and seven intentionally rejected scan vectors
@@ -103,6 +158,22 @@ c++ -O2 -std=c++17 -Wall -Wextra -Werror -Ip2mr-program-compression \
 python3 -B studies/stark/playground_codecs.py build/play-fixtures
 diff -u studies/stark/playground-codecs.csv build/playground-codecs.csv
 ```
+
+To reproduce the GSR inputs, follow the [site build instructions](../../web/README.md#build-and-preview)
+to set up `simc` for the equivalent listings. Then run
+
+```sh
+python3 -B web/wasm/make_fixture.py build/comparison/wasm
+python3 -B web/equivalents/build.py build/comparison
+python3 -B studies/stark/playground_codecs.py --gsr build/comparison/wasm
+diff -u studies/stark/gsr-codecs.csv build/gsr-codecs.csv
+```
+
+The [chart renderer](playground-charts.mjs) reads the four checked-in CSV
+files. Run `node studies/stark/playground-charts.mjs` from the repository
+root to regenerate the SVGs in `build/`. Open `build/playground-view.html`
+directly to switch profiles, compare full witnesses, change the size
+ordering or filter by name. This copy works offline.
 
 The [driver](playground_codecs.py) uses the browser assembler for the
 local hashlock and the draft relay encoder for 4HALF. Each program is

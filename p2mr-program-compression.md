@@ -563,7 +563,7 @@ decoded pages only.
 
 #### Compression on small programs
 
-The largest program in the [playground study](studies/stark/playground-codecs.md)
+The largest RegScript program in the [playground study](studies/stark/playground-codecs.md)
 is 598 bytes. None needs a schedule. Across 55 signed spends, raw was
 smallest on 29. Keeping raw whenever compression did not help, 4HALF
 saved 559 of 122,733 witness bytes, Zstd 20 saved 692 and LZMA1 with
@@ -576,6 +576,15 @@ dictionary. These warm timings include candidates that would stay raw.
 The [sizes](studies/stark/playground-codecs.csv) and
 [encode and decode timings](studies/stark/playground-timings.csv)
 cover all 75 playground examples.
+
+The [comparison by program size](studies/stark/playground-bands.svg)
+matches 54 spends with GSR listings. Giving each example equal weight,
+4HALF saves an average of 2.39% of RegScript program bytes and 51.79%
+of GSR program bytes. All programs under 128 bytes stay raw with
+4HALF. Four large GSR programs also stay raw because their tested
+candidates exceed the expansion limit at the resulting witness size.
+The [per-example chart](studies/stark/playground-pairs.svg) includes
+both sizes and timings. GSR sizes are P2MR projections.
 
 ### Witness malleability
 
