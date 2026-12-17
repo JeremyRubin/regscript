@@ -1,0 +1,131 @@
+"""Benchmark the fixed-workspace decoder on pinned Stwo and optional site examples."""
+from argparse import ArgumentParser
+from compression.zstd import CompressionParameter, compress
+import csv
+from hashlib import sha256
+import os
+from pathlib import Path
+import shlex
+from statistics import median
+from subprocess import check_call, check_output
+import sys
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+STARK = HERE.parent
+sys.path.insert(0, str(STARK))
+from check_codec_pages import PROGRAMS, peak
+from deque_compiler import compile_program
+from deque_replay import spend
+from ladder import parse
+from page_schedule import PagePlan
+from register_vm import execute_register
+from replay import upstream_fixture
+
+
+def build(out, educational):
+    cc = shlex.split(os.environ.get("CC", "cc"))
+    cxx = shlex.split(os.environ.get("CXX", "c++"))
+    four = STARK.parents[1] / "p2mr-program-compression"
+    cflags = shlex.split(check_output(["pkg-config", "--cflags", "libzstd"], text=True))
+    libdir = check_output(["pkg-config", "--variable=libdir", "libzstd"], text=True).strip()
+    check_call([*cc, "-std=c11", "-O2", "-c", HERE / "z16.c", "-o", out / "z16.o"])
+    extra = []
+    if educational:
+        # Keep libzstd's public names separate from the educational copy.
+        check_call([*cc, "-O2", "-std=c11", "-DZDEC_NO_DICTIONARY",
+                    "-DZSTD_decompress=edu_decompress",
+                    "-DZSTD_decompress_with_dict=edu_decompress_with_dict",
+                    "-DZSTD_get_decompressed_size=edu_get_decompressed_size",
+                    "-c", educational / "zstd_decompress.c", "-o", out / "edu.o"])
+        extra = ["-DWITH_EDUCATIONAL", out / "edu.o"]
+    check_call([*cxx, "-std=c++17", "-O2", *cflags, "-I", four, *extra, HERE / "bench.cpp",
+                four / "four_h.cpp", out / "z16.o", Path(libdir) / "libzstd.a", "-o", out / "bench"])
+
+
+def fixture(out, name, program, parser):
+    four = parse.encode(program, parser)
+    frame = compress(program, options={CompressionParameter.compression_level: 20,
+                                       CompressionParameter.window_log: 14})
+    (out / f"{name}.bin").write_bytes(program)
+    (out / f"{name}.4h").write_bytes(b"\x04" + four)
+    (out / f"{name}.zst").write_bytes(frame)
+    return four, frame
+
+
+def stwo(upstream, out, parser):
+    profile, chunks, _ = upstream_fixture(upstream)
+    with (STARK / "p2-codecs.csv").open(newline="") as f:
+        rows = {(r["layout"], r["codec"]): r for r in csv.DictReader(f)}
+    for layout, digest in PROGRAMS.items():
+        program, _, _ = compile_program(profile, batched=layout == "batch")
+        if sha256(program).hexdigest() != digest:
+            raise ValueError(f"{layout} program differs from the pinned benchmark")
+        four, frame = fixture(out, layout, program, parser)
+        row = rows[layout, "Zstd-20-16KiB"]
+        if (sha256(frame).hexdigest() != row["stream_sha256"] or
+                sha256(four).hexdigest() != rows[layout, "4HALF"]["stream_sha256"]):
+            raise ValueError(f"{layout} stream mismatch, check the encoder versions")
+
+        # Merge actual VM reads with the match history of this exact Zstd frame.
+        tx = spend(program)
+        plan = PagePlan(len(program))
+        execute_register(program, [b"".join(chunks)], tx.control_block, sighash_context=tx.context, plan=plan)
+        history = bytes.fromhex(row["history_last_hex"])
+        plan.expiry = [max(e, h) for e, h in zip(plan.expiry, history, strict=True)]
+        tape = plan.encode()
+        if tape is None or peak(plan.expiry) != int(row["combined_pages"]):
+            raise ValueError(f"{layout} schedule mismatch")
+        (out / f"{layout}.tape").write_bytes(tape)
+
+
+def catalog(wasm, out, parser, language):
+    from playground_codecs import samples
+
+    distinct, paired = {}, set()
+    with (STARK / f"{language}-codecs.csv").open(newline="") as f:
+        cases = samples(wasm, gsr=language == "gsr")
+        for case, row in zip(cases, csv.DictReader(f), strict=True):
+            if case.program not in distinct:
+                key = language + "-" + case.name.replace("/", "-")
+                four, frame = fixture(out, key, case.program, parser)
+                distinct[case.program] = key, len(four) + 1, len(frame) + 1
+            key, four_size, zstd_size = distinct[case.program]
+            expected = (row["example"], int(row["program_bytes"]), int(row["witness_bytes"]),
+                        int(row["4HALF"]), int(row["Zstd-20-16KiB"]))
+            if (case.name, len(case.program), case.witness, four_size, zstd_size) != expected:
+                raise ValueError(f"{case.name} differs from the measured catalog")
+            if case.savings(four_size)[0] and case.savings(zstd_size)[0]:
+                paired.add(key)
+    return [key for key, _, _ in distinct.values()], paired
+
+
+def run(args, out):
+    build(out, args.educational)
+    parser = parse.build_parser(out)
+    stwo(args.upstream, out, parser)
+    names = list(PROGRAMS)
+    pairs = {}
+    if args.wasm:
+        for language in ("playground", "gsr"):
+            keys, pairs[language] = catalog(args.wasm, out, parser, language)
+            names.extend(keys)
+    results = check_output([out / "bench", out, *names], text=True)
+    sys.stdout.write(results)
+    times = {(r["layout"], r["decoder"]): float(r["median_us"])
+             for r in csv.DictReader(results.splitlines())}
+    for language, keys in pairs.items():
+        print(f"{language}, {len(keys)} distinct programs where both encodings save bytes",
+              file=sys.stderr)
+        for other in ("4HALF", "libzstd-static"):
+            ratios = [times[k, "z16"] / times[k, other] for k in keys]
+            print(f"  median z16 / {other} = {median(ratios):.3f}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    cli = ArgumentParser(description=__doc__)
+    cli.add_argument("upstream", type=Path, help="pinned GSR Stwo checkout")
+    cli.add_argument("--educational", type=Path, help="v1.5.7 doc/educational_decoder directory")
+    cli.add_argument("--wasm", type=Path, help="also compare the built site's wasm examples")
+    with TemporaryDirectory() as tmp:
+        run(cli.parse_args(), Path(tmp))
