@@ -1,0 +1,147 @@
+import RegScript.CSourceFrontend
+import RegScript.ZstdBits
+import RegScript.ZstdBounds
+
+/-! Compact Zstd sequence sections. The three FSE tables and three recent
+distances persist across blocks. An empty section changes neither. A bad
+repeat distance of zero is rejected before it can become history. -/
+namespace RegScript.Zstd
+
+local elab "seqC!" name:str : term => do
+  let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
+    "../p2mr-program-compression/z16.c" #[]
+  return Lean.mkStrLit body
+
+-- Accept only complete decimal array initializers of the declared type.
+local elab "seqArray!" kind:str name:str : term => do
+  let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
+    "../p2mr-program-compression/z16.c" #[]
+  let [_, values] := body.splitOn " = {" | throwError "missing initializer"
+  let some xs := ((values.dropEnd 1).toString.splitOn ", ").mapM String.toInt?
+    | throwError "expected decimal integers"
+  unless body == "static const " ++ kind.getString ++ " " ++ name.getString ++
+      "[" ++ toString xs.length ++ "] = {" ++
+      String.intercalate ", " (xs.map toString) ++ "}" do
+    throwError "unexpected declaration of {name}"
+  if kind.getString == "int16_t" then return Lean.toExpr xs
+  if xs.any (· < 0) then throwError "negative length code"
+  return Lean.toExpr (xs.map Int.toNat)
+
+private def llDefault : List Int :=
+  [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2,
+   2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1]
+
+theorem llDefault_source :
+    seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
+
+private def ofDefault : List Int :=
+  [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1,
+   1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]
+
+theorem ofDefault_source :
+    seqArray! "int16_t" "OF_DEFAULT" = ofDefault := rfl
+
+private def mlDefault : List Int :=
+  [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1]
+
+theorem mlDefault_source :
+    seqArray! "int16_t" "ML_DEFAULT" = mlDefault := rfl
+
+private def llBits : List Nat :=
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
+   1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+
+theorem llBits_source :
+    seqArray! "uint8_t" "LL_BITS" = llBits := rfl
+
+private def mlBits : List Nat :=
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
+   2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+
+theorem mlBits_source :
+    seqArray! "uint8_t" "ML_BITS" = mlBits := rfl
+
+private def llBase : List Nat :=
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+   12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40,
+   48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
+
+theorem llBase_source :
+    seqArray! "uint32_t" "LL_BASE" = llBase := rfl
+
+private def mlBase : List Nat :=
+  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+   17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+   31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83,
+   99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539]
+
+theorem mlBase_source :
+    seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
+
+theorem resolve_source : seqC! "resolve_offset" =
+    "static inline unsigned int resolve_offset(unsigned int value, _Bool no_literals, unsigned int recent[3]) __attribute__((always_inline)) {
+    unsigned int index = 3, offset;
+    if (value <= 3) {
+        index = value - 1 + no_literals;
+        if (!index)
+            return recent[0];
+        offset = index == 3 ? recent[0] - 1 : recent[index];
+    } else {
+        offset = value - 3;
+    }
+    if (index > 1)
+        recent[2] = recent[1];
+    recent[1] = recent[0];
+    recent[0] = offset;
+    return offset;
+}" := rfl
+
+/-- Each length code follows the preceding code's entire range. -/
+private def bases (start : Nat) : List Nat → List Nat
+  | [] => []
+  | width :: rest => start :: bases (start + 2 ^ width) rest
+
+theorem llBase_eq : llBase = bases 0 llBits := by decide
+theorem mlBase_eq : mlBase = bases 3 mlBits := by decide
+
+structure Recent where
+  first : Nat
+  second : Nat
+  third : Nat
+
+private abbrev Offset := { n : Nat // 0 < n }
+
+/-- C's index selects an old distance before the in-place shift. The
+returned distance is always the new first entry. -/
+private def resolve (value : Offset) (noLit : Bool) (r : Recent) : Recent :=
+  let index := if value.val ≤ 3 then value.val - 1 + noLit.toNat else 3
+  if index = 0 then r else
+    let d := if value.val > 3 then value.val - 3
+             else if index = 3 then r.first - 1
+             else if index = 1 then r.second else r.third
+    ⟨d, r.first, if index > 1 then r.second else r.third⟩
+
+/-- Repeat codes select differently when no literals precede the match.
+A new distance pushes both older distances down one position. -/
+private def wireResolve (value : Offset) (noLit : Bool) (r : Recent) : Recent :=
+  let swap : Recent := ⟨r.second, r.first, r.third⟩
+  let rotate : Recent := ⟨r.third, r.first, r.second⟩
+  if value.val = 1 then if noLit then swap else r
+  else if value.val = 2 then if noLit then rotate else swap
+  else if value.val = 3 then if noLit then ⟨r.first - 1, r.first, r.second⟩ else rotate
+  else ⟨value.val - 3, r.first, r.second⟩
+
+theorem resolve_eq : resolve = wireResolve := by
+  funext ⟨v, hv⟩ noLit r
+  have h : v = 1 ∨ v = 2 ∨ v = 3 ∨ 3 < v := by omega
+  rcases h with rfl | rfl | rfl | h
+  · cases noLit <;> rfl
+  · cases noLit <;> rfl
+  · cases noLit <;> rfl
+  · simp [resolve, wireResolve, Nat.not_le.mpr h, h, show v ≠ 1 by omega,
+      show v ≠ 2 by omega, show v ≠ 3 by omega]
+
+end RegScript.Zstd
