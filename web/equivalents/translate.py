@@ -368,7 +368,9 @@ class Verifier:
                     b.require(self.flag(checked))
                 continue
             elif op == "VERIFY_EQUAL":
-                b.require(equal(b, g(dst), g(a[0])))
+                left, right = g(dst), g(a[0])
+                if left.data is None or left.data != right.data:
+                    b.require(equal(b, left, right))
                 continue
             elif op == "HASH":
                 v = self.hash(self.vector(a[1:]), int(a[0]))
@@ -519,4 +521,4 @@ def translate(statements, fixture, entry, witness_layout=None):
         source = body.finish()
         if witness_layout is not None:
             witness_layout["main"] = body.inputs
-    return library.render(source, entry["label"])
+    return library.render(source, entry["label"], inline_single_use=entry["group"] == "Lightning")

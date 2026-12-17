@@ -67,3 +67,11 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
     [raw, tagged, witness, taggedWitness], id);
 }
+
+for (const [id, raw, tagged, argumentsBytes] of [
+  ["lightning-htlc-success", 65, 91, 128],
+  ["lightning-htlc-timeout", 75, 100, 192],
+]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
+}

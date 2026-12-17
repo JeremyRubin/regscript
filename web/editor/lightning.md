@@ -13,13 +13,20 @@ against the output. The examples include BIP 340 signatures over
 destination. [`SIGHASH` specification](../../register-script.md#op-sighash) ·
 [BOLT 3 offered HTLC](https://github.com/lightning/bolts/blob/master/03-transactions.md#offered-htlc-outputs)
 
-| Spend | Checks | Witness |
-| --- | --- | ---: |
-| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 257 B |
-| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 270 B |
-| HTLC revocation | The revocation key signs a claim of the commitment output. | 184 B |
-| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 160 B |
-| Timeout revocation | The revocation key signs a claim of the timeout output, with no relative delay. | 152 B |
+| Spend | Checks | Raw script | Tagged 4HALF script | Raw witness |
+| --- | --- | ---: | ---: | ---: |
+| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 65 B | 91 B | 262 B |
+| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 75 B | 100 B | 304 B |
+| HTLC revocation | The revocation key signs a claim of the commitment output. | 52 B | 83 B | 185 B |
+| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 60 B | 88 B | 161 B |
+| Timeout revocation | The revocation key signs a claim of the timeout output immediately. | 52 B | 83 B | 153 B |
+
+The payment leaf commits to the payment hash and receiver key with one
+SHA-256 digest. The spender includes the receiver key in the witness.
+The timeout leaf commits to the ordered pair of HTLC keys. It reads that
+pair from the witness and runs the same signature check once per key.
+These commitments save script bytes and add 32 and 64 bytes of witness
+arguments, respectively. [Compare script sizes](../size-comparison.html)
 
 The timeout transaction creates a new output with two ways to spend it.
 The sender can sweep it after 144 blocks, or the other party can spend
