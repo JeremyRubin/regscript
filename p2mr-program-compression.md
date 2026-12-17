@@ -545,20 +545,24 @@ length in the stream, three bytes for that length.
 
 Zstandard level 20 saved 2,551 bytes on plain calls and 78 bytes on
 batched calls. The plain-call saving is 13.4% of the program item and
-1.05% of the full witness. With a 16 KiB window, Zstd still produced a
-smaller plain-call item than 4HALF and decoded it faster while leaving
-three slots free. LZMA1 gave the smallest items and took the longest
-to decode.
+1.05% of the full witness. The batched saving is 0.034% of the full
+witness. With a 16 KiB window, Zstd still produced a smaller plain-call
+item than 4HALF and decoded it faster while leaving three slots free.
+LZMA1 gave the smallest items and took the longest to decode.
 
 Peak pages include both compression history and execution reads.
 Brotli uses a conservative window bound. We changed eight matches
 in the plain-call LZ4 block to fit, adding five bytes. Decode times
 are medians for native decoding into a resident buffer on an Apple M4.
-They exclude schedule checks, authentication and VM execution. A codec under
-consideration still needs precise rejection rules and bounds on
-working memory and worst-case decoding work. The 64 slots cover
-decoded pages only.
-[Encoder settings, full witness sizes and replay](studies/stark/p2-codecs.md) ·
+They exclude schedule checks, authentication and VM execution. The 64
+slots cover decoded pages only.
+
+This draft keeps one inner decoder with [bounded tables and work](#fixed-memory-decoding)
+for both compressed forms. The results make restricted Zstd a candidate
+for further study. Evaluating it for consensus would require precise
+rejection rules, bounds on working memory and worst-case work, and a
+decoder that reads directly from scheduled pages.
+[Codec choice, full witness sizes and replay](studies/stark/p2-codecs.md#choosing-a-consensus-decoder) ·
 [Measurements and page lifetimes](studies/stark/p2-codecs.csv)
 
 #### Compression on small programs
@@ -577,14 +581,22 @@ The [sizes](studies/stark/playground-codecs.csv) and
 [encode and decode timings](studies/stark/playground-timings.csv)
 cover all 75 playground examples.
 
-The [comparison by program size](studies/stark/playground-bands.svg)
-matches 54 spends with GSR listings. Giving each example equal weight,
-4HALF saves an average of 2.39% of RegScript program bytes and 51.79%
-of GSR program bytes. All programs under 128 bytes stay raw with
-4HALF. Four large GSR programs also stay raw because their tested
-candidates exceed the expansion limit at the resulting witness size.
-The [per-example chart](studies/stark/playground-pairs.svg) includes
-both sizes and timings. GSR sizes are P2MR projections.
+The language can already express repetition compactly before compression.
+For example, RegScript's [`CHAIN`](register-script.md#op-chain) encodes
+many hash steps in one instruction. Across [54 matched spends](studies/stark/playground-codecs.md#which-language-gives-the-smaller-witness),
+4HALF saves an average of 51.79% of GSR program bytes and 2.39% of
+RegScript program bytes. RegScript still has the smaller full witness
+in 39 pairs and GSR in 15. Trying each of the nine profiles on both
+sides with raw fallback never changes which language wins a pair.
+
+In the 28 hash-based signature examples, raw RegScript beats even the
+smallest tested GSR witness by a median of **508 bytes**. On those
+same spends, choosing the smallest RegScript witness across profiles
+saves a median of **6.5 bytes** over 4HALF with raw fallback.
+GSR sizes are P2MR projections. Four large GSR examples outside this
+subset stay raw because the tested candidates exceed the expansion limit.
+[Savings by program size](studies/stark/playground-bands.svg) ·
+[Per-example sizes and timings](studies/stark/playground-pairs.svg)
 
 ### Witness malleability
 

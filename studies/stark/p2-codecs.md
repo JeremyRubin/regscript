@@ -4,7 +4,8 @@ Zstandard level 20 reduced the plain-call program item by **2,551 bytes**
 and took **71 µs** to decode on the test machine, compared with **150 µs**
 for 4HALF. That saves 13.4% of the item and 1.05% of the full witness.
 Most of the witness is the same 224,896 bytes of proof and hints in
-every row. On the smaller batched program the saving falls to 78 bytes.
+every row. On the smaller batched program the saving falls to 78 bytes,
+or 0.034% of the full witness.
 
 These are two [Recursive Stwo programs](deque_replay.py) for one proof.
 The batched program groups routine invocations in
@@ -16,6 +17,31 @@ For much smaller programs, see [all playground examples](playground-codecs.md).
 Only the 4HALF rows use the [draft formats](../../p2mr-program-compression.md#compressed-program-format).
 The other rows project the cost of substituting a codec. No alternative
 has a selector assignment. Each stream has its own history requirements.
+
+## Choosing a consensus decoder
+
+For either program, **Zstd 20 with its default window produced a smaller
+item and decoded it faster than 4HALF**. LZ4 decoded fastest but added
+14,949 bytes to the plain-call witness relative to 4HALF. LZMA1 with
+a 192 KiB dictionary saved the most on that witness, 6,603 bytes
+(2.71%), and took 426 µs to decode. The best balance depends on how
+much validation time a byte saved is worth.
+
+The draft keeps raw, 4HALF and its scheduled form, 4HALF-P2. Both
+compressed forms share the same [inner decoder](../../p2mr-program-compression.md#fixed-memory-decoding).
+It uses bounded Huffman tables and processes at most 437 metadata
+symbols on a successful decode. The [wire proof](../../lean/RegScript/FourHWire.lean)
+shows that accepted streams produce exactly the declared output length
+with at most one payload command per output byte. A separate
+[page placement proof](../../register-script.md#when-does-a-forward-schedule-exist)
+addresses whether the required reads fit.
+
+A restricted Zstd profile is worth testing next. With a 16 KiB window
+the plain-call case leaves three page slots free, saves 1,313 bytes
+over 4HALF and cuts decode time from 150.3 to 72.7 µs. The same window
+costs 314 extra bytes on the batched program. Before adopting a profile,
+we would need to specify rejection rules, bound working memory and
+worst-case work, and measure decoding directly from scheduled pages.
 
 ## Plain calls
 
@@ -144,8 +170,7 @@ The slot count covers decoded program pages only. A stock library can
 require contiguous history, entropy tables, dictionaries and temporary
 storage. In particular, the default Zstd frame declares a window as
 large as the program. Its observed matches fit the page limit.
-Implementing the same reads from scattered slots and bounding total
-memory and work for every accepted stream remain open. A candidate
-also needs precise rules for rejected inputs and a reproducible relay
-encoder. These results motivate testing a restricted profile on a
-broader corpus before selecting a wire format.
+The measurements use contiguous buffers. A streaming implementation
+would have to perform those reads from scattered slots. A broader
+comparison should also test how often a reproducible relay encoder
+can find a stream that fits the spend's page budget.
