@@ -67,7 +67,7 @@ def pin_runtime_assets(site):
         target = site / release / asset.relative_to(site)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(asset, target)
-    for page in (site / "index.html", site / "playground.html", site / "proving-safety.html"):
+    for page in (site / "index.html", site / "playground.html", site / "proving-safety.html", site / "size-comparison.html"):
         html = page.read_text()
         for asset in assets:
             name = asset.relative_to(site).as_posix()
@@ -84,7 +84,7 @@ def main():
             "style.css", "playground.css", "proving-safety.css", "safety-demo.mjs",
             "site-shell.mjs", "search.html", "search.mjs", "playground.mjs", "play-worker.mjs",
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
-            "script-sizes.mjs",
+            "script-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
         ):
             target = site / name

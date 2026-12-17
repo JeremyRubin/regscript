@@ -1,0 +1,26 @@
+.size-comparison { padding-block: clamp(1.5rem, 4vw, 3rem); }
+.size-comparison h2 { margin-bottom: .55rem; font-size: 1.25rem; }
+.size-comparison section { margin-top: 1.65rem; }
+.comparison-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1.3rem; }
+.comparison-filter select { max-width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem; background: white; color: var(--ink); }
+.comparison-filter p,.comparison-note { font-size: .875rem; color: var(--muted); }
+.comparison-note { margin-block: .5rem .75rem; }
+.comparison-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .65rem; }
+.size-comparison table { border-spacing: 0; width: 100%; background: white; font-variant-numeric: tabular-nums; }
+.size-comparison :is(th, td) { padding: .5rem .7rem; text-align: right; border-bottom: 1px solid var(--line); }
+.size-comparison th:first-child { text-align: left; }
+.size-comparison thead th { color: var(--green-dark); background: #f0f6f1; }
+.comparison-records { max-width: 40rem; border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; }
+.comparison-records tbody tr:last-child > *,.comparison-grid tbody:last-child tr:last-child > * { border-bottom: 0; }
+.comparison-grid { min-width: 43rem; }
+.comparison-grid th[scope="rowgroup"] { background: var(--paper); color: var(--muted); font-size: .85rem; }
+.comparison-grid th[scope="row"] { font-weight: 550; }
+.comparison-grid th[scope="col"]:last-child,.comparison-grid .comparison-winner { text-align: left; }
+.comparison-grid td { vertical-align: top; white-space: nowrap; }
+.comparison-grid .size-winner { padding: .05rem .24rem; border-radius: .2rem; }
+.comparison-grid small { display: block; font-size: .8rem; }
+.comparison-grid .comparison-winner { color: var(--green-dark); font-weight: 650; white-space: normal; }
+.comparison-grid .comparison-winner small { color: var(--muted); font-weight: 400; }
+@media (max-width: 480px) {
+  .comparison-records :is(th, td) { padding: .4rem; font-size: .85rem; }
+}

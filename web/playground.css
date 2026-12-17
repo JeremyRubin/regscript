@@ -129,4 +129,5 @@ select { appearance: none; border: 1px solid #abbfb1; color: var(--ink); backgro
 .encoding-sizes :is(th, td) { text-align: right; padding: .35rem .2rem; border-bottom: 1px solid var(--line); }
 .encoding-sizes th:first-child { text-align: left; }
 .encoding-sizes :is(p, summary) { font-size: .85rem; }
-.encoding-winner { margin-top: .55rem; font-weight: 650; }
+.encoding-summary { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .3rem .8rem; margin-top: .55rem; font-size: .85rem; }
+.encoding-winner { font-weight: 650; }

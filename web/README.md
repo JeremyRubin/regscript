@@ -128,6 +128,10 @@ witness. The build compresses each input’s serialized GSR script or compiled
 Simplicity program. These are hypothetical transport sizes for GSR and
 Simplicity.
 
+The [script size comparison](size-comparison.html) shows both sizes and the
+percent change for every example. The smallest script wins across raw and
+4HALF sizes. The page counts wins, ties, losses, and how often 4HALF helps.
+
 In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
 `N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`
 for hash rounds and `array_fold` when processing chain openings or Merkle
