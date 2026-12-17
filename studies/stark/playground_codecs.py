@@ -10,8 +10,10 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "web" / "wasm"))
+WEB = Path(__file__).resolve().parents[2] / "web"
+sys.path[:0] = [str(WEB / "wasm"), str(WEB / "equivalents")]
 from sample_common import assemble_program
+from sizes import gsr_program
 from p2mr_transport import WHOLE_LIMIT, encode_program, parse
 from register_vm import TICKS_PER_CU, transaction_reservation
 from script_vm import compact_size, witness_size
@@ -32,6 +34,7 @@ class Sample:
     program: bytes
     witness: int
     spent: int | None = None
+    expected_4half: int | None = None
 
     def savings(self, size):
         """Return program and witness bytes saved, retaining raw on ties."""
@@ -49,13 +52,46 @@ class Sample:
         return n - size, saved
 
 
-def samples(directory):
+def gsr_samples(directory, entry, fixture, kind):
+    name = entry["id"]
+    program = gsr_program((directory.parent / "equivalents" / f"{name}.gsr").read_text())
+    sizes = entry["sizes"][1]
+    if kind == "transaction":
+        # The site totals both delegation inputs. Each reveals the same GSR
+        # script but retains its own arguments and control block.
+        witnesses = []
+        for witness in fixture["witnesses"]:
+            items = list(map(bytes.fromhex, witness))
+            items[-2] = program
+            witnesses.append(witness_size(items))
+    else:
+        witnesses = [len(program) + sizes["framing"] + sizes["witnessData"]]
+
+    count = len(witnesses)
+    tagged, remainder = divmod(sizes["taggedProgram"], count)
+    delta = serialized_size(tagged) - serialized_size(len(program))
+    if (remainder or count * len(program) != sizes["script"] or sum(witnesses) != sizes["witness"]
+            or sum(witnesses) + count * delta != sizes["taggedWitness"]):
+        raise ValueError(f"{name}: inconsistent GSR script or witness sizes")
+    for i, physical in enumerate(witnesses):
+        label = f"{name}/{i}" if count > 1 else name
+        yield Sample(label, kind, program, physical, expected_4half=tagged)
+
+
+def samples(directory, *, gsr=False):
     def read(name):
         return json.loads((directory / f"{name}.json").read_text())
 
     for entry in read("examples"):
         name, kind = entry["id"], entry["kind"]
+        if gsr and entry.get("regscriptOnly"):
+            continue
         fixture = read(name)
+        if kind == "scan":
+            kind += "-" + fixture["expectedState"]
+        if gsr:
+            yield from gsr_samples(directory, entry, fixture, kind)
+            continue
         if kind == "transaction":
             # Delegation reveals a separate leaf in each input.
             for i, witness in enumerate(fixture["witnesses"]):
@@ -77,8 +113,6 @@ def samples(directory):
             ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
             if physical != expected["witnessBytes"] or ticks != spent + expected["remaining"]:
                 raise ValueError(f"{name}: raw witness or budget mismatch")
-        elif kind == "scan":
-            kind += "-" + fixture["expectedState"]
         yield Sample(name, kind, program, physical, spent)
 
 
@@ -148,10 +182,14 @@ def main():
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("fixtures", type=Path)
     cli.add_argument("--benchmark", type=Path, default=Path("build/playground_codecs"))
-    cli.add_argument("--out", type=Path, default=Path("build/playground-codecs.csv"))
-    cli.add_argument("--timings", type=Path, default=Path("build/playground-timings.csv"))
+    cli.add_argument("--gsr", action="store_true", help="use GSR equivalents from a built site's wasm directory")
+    cli.add_argument("--out", type=Path)
+    cli.add_argument("--timings", type=Path)
     args = cli.parse_args()
-    cases = list(samples(args.fixtures))
+    prefix = "gsr" if args.gsr else "playground"
+    out = args.out or Path(f"build/{prefix}-codecs.csv")
+    timings = args.timings or Path(f"build/{prefix}-timings.csv")
+    cases = list(samples(args.fixtures, gsr=args.gsr))
     first = {}
     for s in cases:
         first.setdefault(s.program, s)
@@ -160,14 +198,18 @@ def main():
         results = {p: measure(args.benchmark.resolve(), s, Path(tmp), parser)
                    for p, s in first.items()}
 
-    with args.out.open("w", newline="") as output:
+    for s in cases:
+        if s.expected_4half is not None and results[s.program]["4HALF"].size != s.expected_4half:
+            raise ValueError(f"{s.name}: 4HALF size differs from the built catalog")
+
+    with out.open("w", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")
         writer.writerow(["example", "kind", "duplicate_of", "program_bytes", "witness_bytes", *PROFILES])
         for s in cases:
             original = first[s.program]
             writer.writerow([s.name, s.kind, "" if original is s else original.name,
                              len(s.program), s.witness, *(m.size for m in results[s.program].values())])
-    with args.timings.open("w", newline="") as output:
+    with timings.open("w", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")
         writer.writerow(["example", "program_bytes", "measurement", *PROFILES])
         for program, s in first.items():
@@ -176,7 +218,8 @@ def main():
             writer.writerow([s.name, len(program), "decode_ns", *(m.decode_ns for m in values)])
     report("Catalog", cases, results)
     report("Distinct programs", list(first.values()), results)
-    report("Single-input replays", [s for s in cases if s.spent is not None], results)
+    signed = [s for s in cases if s.kind in ("signed", "introspection")]
+    report("Single-input projections" if args.gsr else "Single-input replays", signed, results)
 
 
 if __name__ == "__main__":
