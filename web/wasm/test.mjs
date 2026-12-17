@@ -262,18 +262,28 @@ for (const {context} of [withdraw, recover]) {
 }
 assert.equal(triggerTx.controlHex, withdraw.context.controlHex, "the recovery leaf survives the trigger");
 failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence - 1}}, "b012");
+failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context.sequence + 1}}, "ce0d");
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "b0130a");
+failedAt({...trigger, stream: wrongSignature}, "ca11");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
+// The digest still authenticates both prehashed openings.
+for (const offset of [0, 40]) {
+  const wrongOpening = recover.stream.slice();
+  wrongOpening[offset] ^= 1;
+  failedAt({...recover, stream: wrongOpening}, "ce0d");
+}
 
 for (const id of ["matt", "caboose"]) {
   const counter = introspection.get(`introspection-${id}-counter`);
   const forgedState = counter.stream.slice();
   forgedState[forgedState.length - 1]++;
   failedAt({...counter, stream: forgedState}, "ce0d");
+  const overflow = counter.stream.slice();
+  overflow[overflow.length - 1] = 255;
+  failedAt({...counter, stream: overflow}, "cc10");
 }
 const caboose = introspection.get("introspection-caboose-counter");
 const wrongOutput = caboose.context.outputHex.slice(0, -2) + "2b";

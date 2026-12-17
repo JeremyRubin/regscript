@@ -96,3 +96,14 @@ for (const [id, raw, tagged, argumentsBytes] of [
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
+
+for (const [id, bytes, argumentsBytes] of [
+  ["introspection-vault-trigger", 636, 200],
+  ["introspection-vault-withdraw", 295, 104],
+  ["introspection-vault-recover", 298, 104],
+  ["introspection-matt-counter", 418, 73],
+  ["introspection-caboose-counter", 335, 112],
+]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  assert.deepEqual([Math.min(reg.witness, reg.taggedWitness), reg.arguments], [bytes, argumentsBytes], id);
+}

@@ -54,7 +54,7 @@ def covenant(entry, policy):
     assert!(jet::eq_64(unwrap(jet::output_value(0)), payout));"""]
     script = ("script", 34)
     if kind != "matt-counter":
-        # READ_INPUT bound the length of the spent script to 34 bytes. GSR
+        # Match the 34-byte spent-script width of the P2MR fixture. GSR
         # exposes the bytes directly; Bitcoin Simplicity exposes their hash.
         gsr.append("0x000000100800 OP_TX OP_SIZE 0x22 OP_NUMEQUALVERIFY OP_DROP")
         functions.extend([
