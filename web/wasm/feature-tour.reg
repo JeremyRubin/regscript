@@ -78,13 +78,14 @@ MAIN {
 
   # RAW embeds exact bytes. These three bytes encode MOVE r0 r0.
   RAW 0xb01500;
+  # Inspect the common parent digest at the initial site in r10.
+  SIGHASH_ANCESTOR_DEPTH_N r10 1;
   # Save this instruction’s signature site in r2. Each SIGHASH below uses it.
   SIGSITE here r2;
   LOADCURVE P-521;
   # An explicit domain has six fields: p, a, b, Gx, Gy and n.
   LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;
   # Inspect the message for each commitment mode. SINGLE needs a matching output.
-  SIGHASH r2 DEFAULT;
   SIGHASH r4 ALL; SIGHASH r5 NONE; SIGHASH r6 SINGLE;
   SIGHASH r7 ALL|ANYONECANPAY; SIGHASH r8 NONE|ANYONECANPAY;
   SIGHASH r9 SINGLE|ANYONECANPAY;
@@ -96,7 +97,6 @@ MAIN {
   VERIFY_EQUAL r7 0x6c5f8019e5a7dd1b3cc867c4c33017c6;
   LOADCURVE secp256k1;
   CONST r0 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798;
-  # Sign for the parent shared with the control block's single sibling.
-  SIGHASH_ANCESTOR_DEPTH_N r2 1;
+  SIGHASH r2 DEFAULT;
   READ r1 64; BIP340SCHNORR r3 r0 r1 r2; VERIFY r3;
 }

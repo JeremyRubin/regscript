@@ -51,7 +51,10 @@ for (const {id: name} of signed) {
   assert.equal(finished.state, "accepted");
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
-  if (name === "feature-tour") assert.equal(finished.registers[2], fixture.expected.sighashHex);
+  if (name === "feature-tour") {
+    assert.equal(finished.registers[2], fixture.expected.sighashHex);
+    assert.equal(finished.registers[10], fixture.expected.ancestorSighashHex);
+  }
   for (const field of ["spent", "remaining", "dispatches", "hashCalls", "hashBlocks", "witnessBytes"])
     assert.equal(finished[field], result[field]);
   const forged = runner.debug({program: hex("f0"), stream, context: fixture.context}, 0);

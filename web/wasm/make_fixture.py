@@ -136,11 +136,12 @@ def feature_tour():
     program = assemble_program(source)
     tx = spending_tx(program, [bytes(32)], bytes(36), 100000, txout(99000, b"\x51"), lock_time=1, sequence=1)
     leaf = tx.context.authenticate_leaf(program, tx.control_block)
-    digest = tx.context.ancestor_digest(leaf, tx.control_block, 1, 1)
+    digest = tx.context.digest(program, 1)
     signature = bip340.schnorr_sign(digest, (1).to_bytes(32, "big"), bytes(32))
     stream = bytes.fromhex("012a020000000301") + bytes(range(48)) + signature
     fixture = signed_sample({}, program, stream, tx, None)
     fixture["expected"]["sighashHex"] = digest.hex()
+    fixture["expected"]["ancestorSighashHex"] = tx.context.ancestor_digest(leaf, tx.control_block, 1, 0xffffffff).hex()
     return dict(fixture, assembly=source)
 
 
