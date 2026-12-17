@@ -9,6 +9,13 @@
 
 _Static_assert(UINT_MAX >= 0xffffffffu, "requires at least 32-bit unsigned");
 
+/* Keep constant copy widths visible to the optimizer. */
+#ifdef __GNUC__
+#define Z16_INLINE static inline __attribute__((always_inline))
+#else
+#define Z16_INLINE static inline
+#endif
+
 enum { P2_WINDOW = 16384, PAGE = 2048, SLOTS = 64, MAX_BYTES = 4000000 };
 enum { LL, OF, ML };
 
@@ -429,10 +436,26 @@ static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned l
     return true;
 }
 
-/* Seed overlapping copies with one period, then double the initialized
- * prefix. Both memcpy ranges are disjoint even at distance one. */
-static void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsigned n)
+/* For width <= n <= 2 * width the two writes cover exactly n bytes.
+ * Any shared bytes have the same source. Neither end needs padding. */
+Z16_INLINE void copy_ends(uint8_t *dst, const uint8_t *src, unsigned n, unsigned width)
 {
+    memcpy(dst, src, width);
+    memcpy(dst + (n - width), src + (n - width), width);
+}
+
+Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsigned n)
+{
+    if (n <= distance && n <= 64 && n >= 2) {
+        if (n >= 32) copy_ends(dst, src, n, 32);
+        else if (n >= 16) copy_ends(dst, src, n, 16);
+        else if (n >= 8) copy_ends(dst, src, n, 8);
+        else if (n >= 4) copy_ends(dst, src, n, 4);
+        else copy_ends(dst, src, n, 2);
+        return;
+    }
+    /* Seed overlapping copies with one period, then double the initialized
+     * prefix. Both memcpy ranges are disjoint even at distance one. */
     unsigned done = smaller(distance, n);
     memcpy(dst, src, done);
     while (done < n) {

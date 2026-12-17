@@ -190,6 +190,27 @@ static void huffman(void)
     assert(!decode(bytes, 16));
 }
 
+static void short_matches(void)
+{
+    // 34 distinct literals, then a single copy from byte zero. Vary
+    // only the match length so both ends of each short copy are visible.
+    static const uint8_t header[] = {0x28,0xb5,0x2f,0xfd,0x20,0, 0x5d,1,0, 0x24,2};
+    static const uint8_t sequence[] = {1,0x54,22,5,0,0x2a,1};
+    memcpy(frame, header, sizeof(header));
+    for (unsigned i = 0; i < 34; ++i)
+        input[34 + i] = input[i] = frame[sizeof(header) + i] = (uint8_t)i;
+    size_t pos = sizeof(header) + 34;
+    memcpy(frame + pos, sequence, sizeof(sequence));
+    // The 43-byte payload must fit the declared output.
+    for (unsigned n = 9; n <= 34; ++n) {
+        frame[5] = (uint8_t)(34 + n);
+        frame[pos + 4] = (uint8_t)(n - 3);
+        output[34 + n] = 0xff;
+        check_frame(pos + sizeof(sequence), 34 + n);
+        assert(output[34 + n] == 0xff);
+    }
+}
+
 static void overlap(void)
 {
     // Eight RLE blocks followed by raw "abcd". The last block copies
@@ -234,6 +255,7 @@ int main(void)
     resident();
     scheduled();
     huffman();
+    short_matches();
     overlap();
     puts("Compact Zstd16 round trips, profile bounds and scheduled reads passed.");
 }
