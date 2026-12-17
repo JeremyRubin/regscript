@@ -1,9 +1,10 @@
+import RegScript.ZstdHost
 import Lean.Data.Json
 import RegScript.ReleaseSpend
 import RegScript.SLHSpec
 import RegScript.Schnorr
 
-/-! Read the raw and 4h one-input spends emitted by check_spends.py. -/
+/-! Read the raw and compact Zstd one-input spends emitted by check_spends.py. -/
 open Lean RegScript RegScript.Host
 
 private def unsignedField (bound : Nat) (j : Json) : Except String Nat := do
@@ -44,7 +45,7 @@ private def check (r : Receipt) : IO Unit := do
   if h : r.txid.size = 32 then
     let input := Host.Input.mk ⟨r.txid, h⟩ r.index ⟨r.inputAmount, r.spentScript⟩ r.sequence
     let tx : Host.Tx := ⟨r.version, r.lockTime, [input], r.outputs.map fun o => ⟨o.amount, o.script⟩⟩
-    let some envelope := ReleaseHost.authenticate input.spent r.witness
+    let some envelope := ReleaseHost.authenticateWith ZstdHost.decode input.spent r.witness
       | throw (fail "invalid leaf commitment, control block or contribution header")
     unless envelope.physical == r.witnessBytes do throw (fail "serialized witness size differs")
     let cu := Compute.reservation [.register envelope.physical envelope.declared]
@@ -75,7 +76,7 @@ private def check (r : Receipt) : IO Unit := do
           !(VM.Schnorr.verify Hash.sha256 (.named 0) key sig edited) do
         throw (fail "BIP 340 signature differs")
       let stream :: program :: rest := r.witness | throw (fail "incomplete witness")
-      if (ReleaseHost.authenticate input.spent (stream :: (program ++ [0xff]) :: rest)).isSome then
+      if (ReleaseHost.authenticateWith ZstdHost.decode input.spent (stream :: (program ++ [0xff]) :: rest)).isSome then
         throw (fail "changed program authenticated against original output")
   else throw (fail "invalid outpoint")
 

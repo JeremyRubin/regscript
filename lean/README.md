@@ -3,9 +3,10 @@
 ## Coverage of the current release
 
 Lean proves that the C source model and the executable specification
-give the same result on every witness for the current `0xda` leaf.
-They agree on acceptance, the work balance, and the operations they
-count under the workspace and host assumptions below. A witness that
+give the same result on every witness for the resident `0xda` verifier
+when both use the same decoder service. Under the workspace and host
+assumptions below, they agree on acceptance, the work balance, and
+the operations they count. A witness that
 exhausts its budget in one verifier also fails in the other.
 
 To check the release proofs, run these commands from this directory:
@@ -28,7 +29,7 @@ to see the executable specification reject it.
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
-| 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
+| Compact Zstd | The prefix parser bounds decoded length, expansion and schedule reads. The sequence trace model bounds work on accepted and rejected inputs. Further proofs cover FSE table arithmetic and overlapping matches, including page splits and the C copy helpers. [Bounds](RegScript/Zstd.lean) · [Copy helpers](RegScript/ZstdCopy.lean) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
 `FILL` initializes every cell.
@@ -39,11 +40,14 @@ fixed-width and variable-width values.
 ### What the verifier theorem compares
 
 The release C verifier and its transaction proof cover resident
-execution with raw and 4HALF inputs. The 4HALF-P2 wrapper and
-extraction of execution reads are outside that theorem.
+execution. `BaseMode.verifyWith_eq` allows any common decoder.
+`ReleaseHost.resolve_committed` requires the output commitment to match
+for each successful resolution, including a raw item beginning with
+`04`. Scheduled execution requires additional VM read checks.
+[Verifier proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+
 The [GoodDecode proof](RegScript/GoodDecode.lean) for the historical
-LRU alternative takes a
-chronological list of frame IDs. For any positive reload tariff,
+LRU alternative takes a chronological list of frame IDs. For any positive reload tariff,
 `goodDecode_iff` proves exactly when all repeat accesses hit.
 `cache_prefix` proves the inclusion property for a larger LRU and
 `of_small_program` covers byte offsets below 128 KiB.
@@ -64,10 +68,11 @@ lake env leanchecker --fresh RegScript.PageSchedule
 ```
 
 The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
-has a separate [Lean target](RegScript/Zstd.lean). It checks admission,
-sequence work bounds, FSE arithmetic and placement, and the fixed-width
-and page-split copy operations. Its work model takes resolved sequence
-traces as input. The release verifier theorem excludes this experiment.
+describes the [Lean target](RegScript/Zstd.lean) included in the release
+build. It checks admission, sequence work bounds, FSE arithmetic and
+placement, and the fixed-width and page-split copy operations. Its work model takes resolved sequence
+traces as input. Deriving those traces from the complete entropy
+bitstream in C remains outside the proof.
 
 ```sh
 lake build RegScript.Zstd
@@ -87,7 +92,11 @@ The standalone verifier reserves work for one raw input. The pooled
 verifier receives the transaction’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
-decodes 4HALF only if the raw bytes fail to match.
+tries compact Zstd only if the raw bytes fail to match. The CLI accepts
+compact programs through 128 KiB, calling the [C decoder](../p2mr-program-compression/z16.c)
+after [Lean admission](RegScript/ZstdHost.lean). It rejects scheduled
+candidates because the resident VM does not track page reads.
+The [Python reference](../demo/register_validation.py) checks these spends.
 [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
@@ -106,17 +115,19 @@ boundary. The block-level bound assumes the transaction contributions
 have passed the admission checks. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
 [Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
 
-The C++ 4HALF decoder model and the independent wire decoder agree on
+The historical C++ 4HALF decoder model and its independent wire decoder agree on
 every input and physical witness size. They either both reject or
 produce the same bytes. The native interface proof includes the buffer
 capacity supplied by the caller, arbitrary initial output bytes, and
 null buffer pointers. A separate proof bounds table indexes when an
 input ends mid-symbol.
-[Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
+[Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Historical wire model](RegScript/FourHWire.lean)
 
 ### Run RegScript Base
 
 From `lean/`, build the native executable with `lake build regscript_base`.
+The local Lake target compiles the compact decoder with a C11 compiler.
+No system Zstd installation is required.
 Run `.lake/build/bin/regscript_base` and send one JSON object per line
 on stdin. Each reply is one JSON verification receipt. The following
 request runs a two-instruction example that reads and checks seven
@@ -134,20 +145,23 @@ signature hashing. Transaction IDs use serialized outpoint byte order.
 Amounts are integer satoshis, scripts and witness items are hex strings,
 and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
-[CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
+[CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
 Pass `--nano` to use the integrated Nano verifier for the same JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,
 registers, memory regions, instructions, cryptography, and work accounting.
-`NanoBase.verify_eq` proves the result agrees with Base for every
-transaction, witness, input index, and starting balance. The C theorem
+`NanoBase.verifyWith_eq` proves the result agrees with Base for the same
+decoder on every transaction, witness, input index, and starting
+balance. The C theorem
 also assumes a resident workspace and successful cleanup.
 [Integrated entry](RegScript/NanoVerifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
 
-Pass `--nano-raw` to run `RawSpend.verify` for the same request. For each
-input shape, `RawSpend.program` expresses the whole verifier as one
+Pass `--nano-raw` to run `RawSpend.verify` on raw inputs. The closed
+bit circuit still models the historical 4HALF decoder. The CLI accepts
+a selector-prefixed item in this mode only if it authenticates as raw.
+For each input shape, `RawSpend.program` expresses the whole verifier as one
 program over bits. Give it the original transaction, witness, and
-starting balance. It checks the raw or compressed program against the
+starting balance. It checks the program against the
 spent output, scans the code, sets up the memory regions, and runs the instructions.
 It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
@@ -155,8 +169,9 @@ literals, NAND, sequences, branches, bounded loops, and rejection.
 [Raw verifier](RegScript/NanoRawVerifier.lean) · [Original inputs](RegScript/NanoRawSpend.lean) ·
 [Bit evaluator](RegScript/NanoMachine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
-`RawSpend.verify_eq` proves that scalar NanoBase and Base return the same
-receipt for every transaction, input index, witness item list and tick budget.
+For the historical transport, `RawSpend.verify_eq` proves that scalar
+NanoBase and Base return the same receipt for every transaction, input
+index, witness item list and tick budget.
 `RawSpend.program_eq` states the result on the original transaction and
 witness pins of the closed bit program. Scanner membership supplies the
 instruction proof for every reachable main and routine opcode, including
@@ -180,7 +195,7 @@ copies the bits in the same order as the gates.
 [Frame store](RegScript/NanoPinStore.lean) · [Scalar copies](RegScript/NanoCheckedLoad.lean)
 
 The normal `check_spends.py` run compares all seven raw receipt fields
-on the signed key-hash spend in both wire formats, including exact
+on the raw signed key-hash spend, including exact
 and insufficient funding and a changed signature. Run
 `python3 -B check_raw_boundaries.py --nano-raw` after building the
 benchmark executables to replay CompactSize, a skipped repeat before
@@ -191,7 +206,8 @@ The harness prints a limit separately from a measured latency. The
 
 ### Replay current spend fixtures
 
-Run these commands from `lean/`. The spend check uses Python 3 and Node.js to produce the published transaction fixtures.
+Run these commands from `lean/`. The spend check uses Python 3.14
+with `compression.zstd` and Node.js to produce the transaction fixtures.
 
 ```sh
 lake build RegScript.Release RegScript.SLHSpec RegScript.Schnorr
@@ -200,15 +216,15 @@ python3 -B check_spends.py
 python3 -B check_four_h.py
 ```
 
-The 4HALF differential includes the committed Finney transaction, all
+The historical 4HALF differential includes the committed Finney transaction, all
 single-bit mutations and truncations of Moik’s published example, and
 separate malformed Huffman headers. With a generated Stwo fixture, run
 `python3 -B check_four_h.py --stwo ../build/unified-deque/final-proof`
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-Lean checks the program commitment and runs all 52 published one-input
-examples and three signed 4HALF presentations. It computes the BIP 341
+Lean checks the program commitment and runs 54 one-input examples plus
+three signed compact Zstd presentations. It computes the BIP 341
 digest and the budget for the serialized witness, then compares ticks
 left, instructions executed, hash calls, and SHA compression blocks with
 the expected results. The counter example checks commitments to two
