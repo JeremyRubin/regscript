@@ -1,44 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="660" height="438" viewBox="0 0 660 438" role="img" aria-labelledby="title desc">
-  <title id="title">From RegScript instructions to NanoBase bit operations</title>
-  <desc id="desc">RegScript is the spending language. Its example instruction HASH r1 32 r0 hashes the bytes in r0 and writes a 32-byte digest to r1. RegScript Base specifies what that instruction does using bytes and words. NanoBase models the same computation with bit registers and NAND gates.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="647" viewBox="0 0 820 647" role="img" aria-labelledby="title desc">
+  <title id="title">RegScript implementations and equivalence proofs</title>
+  <desc id="desc">The RegScript BIP defines the spending language and rules. RegScript Base is the executable Lean specification. NanoBase expresses those rules in bit registers and has integrated and raw Lean evaluators. The handwritten C interpreter has a source-linked model in Lean. Lean proves that the C source model and the NanoBase evaluators agree with Base on the verification receipt. The C theorem has workspace and host assumptions.</desc>
   <defs>
     <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
       <path d="M0 0 7 3.5 0 7z" fill="#486657"/>
     </marker>
   </defs>
-  <rect x="1" y="1" width="658" height="436" rx="18" fill="#eff5f0" stroke="#cbdad0"/>
+  <rect x="1" y="1" width="818" height="645" rx="18" fill="#eff5f0" stroke="#cbdad0"/>
   <g fill="none" stroke="#486657" stroke-width="2.5" marker-end="url(#arrow)">
-    <path d="M62 115 V165"/>
-    <path d="M62 259 V309"/>
+    <path d="M410 104 V126 H212 V162"/>
+    <path d="M410 104 V126 H608 V162"/>
+    <path d="M155 270 V342"/>
+    <path d="M550 270 V342"/>
+  </g>
+  <g fill="none" stroke="#21715b" stroke-width="2.5" stroke-dasharray="5 5">
+    <path d="M30 216 H15 V578 H30"/>
+    <path d="M212 474 V548"/>
+    <path d="M608 474 V548"/>
   </g>
   <g stroke="#b0c7b8">
-    <rect x="37" y="22" width="586" height="93" rx="11" fill="#fff"/>
-    <rect x="37" y="166" width="586" height="93" rx="11" fill="#fff"/>
-    <rect x="37" y="310" width="586" height="104" rx="11" fill="#d8eddf"/>
+    <rect x="30" y="24" width="760" height="80" rx="11" fill="#fff"/>
+    <rect x="30" y="163" width="364" height="107" rx="11" fill="#fff"/>
+    <rect x="426" y="163" width="364" height="107" rx="11" fill="#fff"/>
+    <rect x="30" y="343" width="364" height="131" rx="11" fill="#fff"/>
+    <rect x="426" y="343" width="364" height="131" rx="11" fill="#fff"/>
+    <rect x="30" y="548" width="760" height="76" rx="11" fill="#d8eddf"/>
   </g>
   <g font-family="system-ui, sans-serif" fill="#182d25">
-    <g font-size="26" font-weight="700">
-      <text x="61" y="61">RegScript</text>
-      <text x="61" y="205">RegScript Base</text>
-      <text x="61" y="350">NanoBase</text>
-    </g>
-    <g font-size="22">
-      <text x="61" y="91">Spending language</text>
-      <text x="61" y="235">Executable specification</text>
-      <text x="61" y="380">Bit-register model</text>
-    </g>
-    <g font-size="20" fill="#36584a">
-      <text x="84" y="145">Specify what the instruction does</text>
-      <text x="84" y="289">Express the same rules in bits</text>
+    <g font-size="25" font-weight="700">
+      <text x="53" y="58">RegScript BIP</text>
+      <text x="53" y="200">RegScript Base</text>
+      <text x="449" y="200">RegScript C implementation</text>
+      <text x="53" y="378">NanoBase</text>
+      <text x="449" y="378">C source model in Lean</text>
+      <text x="410" y="580" text-anchor="middle">Lean equivalence proofs</text>
     </g>
     <g font-size="20">
-      <text x="361" y="202">Read the bytes in r0,</text>
-      <text x="361" y="228">compute SHA-256, write r1</text>
-      <text x="361" y="345">Represent values as bits.</text>
-      <text x="361" y="371">Build the hash from logic</text>
-      <text x="361" y="397">such as NAND gates.</text>
+      <text x="53" y="85">Spending language, bytecode, and consensus rules</text>
+      <text x="53" y="229">Executable reference verifier in Lean</text>
+      <text x="53" y="253">Byte and word operations</text>
+      <text x="449" y="229">Handwritten interpreter</text>
+      <text x="449" y="253">Native and WebAssembly builds</text>
+      <text x="53" y="406">Bit registers and Boolean gates</text>
+      <text x="53" y="431"><tspan font-family="monospace">--nano</tspan><tspan dx="9">Integrated Lean evaluator</tspan></text>
+      <text x="53" y="455"><tspan font-family="monospace">--nano-raw</tspan><tspan dx="9">Closed bit program</tspan></text>
+      <text x="449" y="406">Models the interpreter’s execution</text>
+      <text x="449" y="431">under workspace and host</text>
+      <text x="449" y="455">assumptions</text>
+      <text x="410" y="606" text-anchor="middle">NanoBase and the C source model return the same receipt as Base</text>
     </g>
+    <g font-size="19" fill="#36584a">
+      <text x="174" y="313">Same rules in bits</text>
+      <text x="569" y="313">Source-linked model</text>
+    </g>
+    <text x="560" y="70" font-family="monospace" font-size="21">HASH r1 32 r0;</text>
+    <path d="M535 42 V86" stroke="#b0c7b8"/>
   </g>
-  <path d="M331 42 V95 M331 186 V239 M331 330 V394" stroke="#b0c7b8"/>
-  <text x="361" y="75" font-family="monospace" font-size="21" fill="#182d25">HASH r1 32 r0;</text>
 </svg>

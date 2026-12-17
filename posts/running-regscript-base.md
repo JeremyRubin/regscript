@@ -4,22 +4,31 @@ Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
 tick, the smallest unit of work, and the spend fails.
 
-RegScript is the language a wallet uses to write a spending program.
-RegScript Base defines how to verify a spend, including what each
-instruction does to bytes, words, and machine state. NanoBase models
-those same rules using registers that each hold one bit.
+The RegScript BIP defines the spending language and its consensus rules.
+The project has a reference verifier written in Lean, RegScript Base,
+and a handwritten C interpreter. For `HASH r1 32 r0;`, Base describes
+how to read the bytes in `r0`, compute SHA-256, and write the digest to
+`r1`. NanoBase expresses the same computation with bit registers and
+Boolean gates. The C interpreter can call an optimized hash function.
+[RegScript BIP](../register-script.md) · [C interpreter](../interpreter/README.md)
 
-![RegScript supplies the HASH instruction. Base specifies it as a computation over bytes and words. NanoBase expresses the same computation using bit registers and Boolean gates.](regscript-verification-layers.svg){: .article-diagram}
+[![The RegScript BIP specifies the language used by Base, the Lean reference verifier, and the C interpreter. NanoBase expresses Base’s rules in bits. Lean proves both NanoBase and the C source model return the same receipt as Base.](regscript-verification-layers.svg){: .article-diagram}](regscript-verification-layers.svg)
 
-Lean proves that Base and NanoBase return the same **receipt** for every
-transaction, input index, witness, and starting budget. The receipt
-records whether the spend passes and how much work it uses, including
-the number of hash calls. The proof covers
-checking that the program matches the output’s commitment, reading its
-instructions, and running them. The C source model returns the same
-receipt under the workspace, host, and cleanup assumptions.
-[Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
-[Run the two-instruction example](../lean/README.md#run-regscript-base)
+The dashed lines mark the proof connections. Lean proves that the
+integrated Nano evaluator (`--nano`) and the closed bit program behind
+`--nano-raw` return the same **receipt** as Base. The receipt records
+whether the spend passes and how much work it uses, including hash
+calls. The theorems cover the whole spend, from matching the program
+to the output commitment through running its instructions.
+[Integrated Nano proof](../lean/RegScript/NanoVerifier.lean) ·
+[Closed bit program proof](../lean/RegScript/NanoProgramReceipt.lean)
+
+Lean also proves the same receipt equality for the source-linked C
+model under the workspace and host assumptions. Applying that result
+to a C binary depends on the compiler, linker, and runtime environment.
+[C equivalence theorem](../lean/RegScript/BaseModeProof.lean) ·
+[Proof assumptions](../lean/README.md#what-the-proof-assumes) ·
+[Run Base](../lean/README.md#run-regscript-base)
 
 ## One instruction, two rounds
 
