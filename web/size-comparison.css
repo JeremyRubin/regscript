@@ -12,6 +12,10 @@
 .comparison-explanation p { max-width: 88ch; }
 .comparison-explanation summary { color: var(--green); }
 .comparison-explanation details p { margin-top: .3rem; }
+.comparison-explanation .comparison-scroll { margin-block: .6rem; }
+.opcode-comparison { min-width: 35rem; }
+.opcode-comparison td { white-space: nowrap; }
+.opcode-comparison tbody tr:last-child > * { border-bottom: 0; }
 .comparison-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .65rem; }
 .size-comparison table { border-spacing: 0; width: 100%; background: white; font-variant-numeric: tabular-nums; }
 .size-comparison :is(th, td) { padding: .5rem .7rem; text-align: right; border-bottom: 1px solid var(--line); }

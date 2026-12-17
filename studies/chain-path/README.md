@@ -16,6 +16,34 @@ below retain their original programs and interpreter. [Release transport](../../
 
 A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)
 
+## Full witnesses on the current P2MR layout
+
+The current ordinary FIPS verifier pops the running node from its bank
+and reads each sibling directly. The chain and path loops use the
+existing SHA-256 instruction and shared routines. Freshly signed spends
+verify under the release budget with the same P2MR depth as the
+[comparison grid](../../web/size-comparison.html). The RegScript controls
+below use their raw programs. GSR and Simplicity use the smaller of their
+raw and tagged 4HALF witnesses.
+
+| Workload | RegScript with dedicated opcodes | RegScript with ordinary instructions | GSR | Simplicity |
+| --- | ---: | ---: | ---: | ---: |
+| SLH-DSA-SHA2-128s | 8,220 B | 8,300 B | 8,750 B | 12,570 B |
+| Winternitz `0x04` | 680 B | 696 B | 960 B | 2,205 B |
+| Winternitz `0x08` | 421 B | 437 B | 690 B | 1,852 B |
+
+The ordinary `0x08` verifier declares 5,000 CU in its program. Its
+437 bytes include that declaration and require no annex padding. The
+older annex figures below use the earlier funding rule. The timing
+comparisons below likewise belong to their pinned interpreter and
+fixed proof. To reproduce the current raw sizes, run this command with
+an OpenSSL CLI that supports SLH-DSA. Fresh keys can change the 4HALF
+sizes. [Signing and replay](ordinary_p2mr.py)
+
+```sh
+python3 -B studies/chain-path/ordinary_p2mr.py
+```
+
 ## The same FIPS signature in two ISAs
 
 Both instruction sets verify the same published SLH-DSA-SHA2-128s spend.

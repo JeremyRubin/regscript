@@ -48,7 +48,7 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
             return emit(8, dst, r.SEED, 16, len(sources), *sources)
         return digest(dst, 16, *sources)
 
-    start = (_metadata(key, True, True)
+    start = (_metadata(key, True, True, opening="witness")
              + emit(Op.READ, r.R, 16) + emit(Op.SIGHASH, r.SIGHASH, 0)
              + digest(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH)
              + digest(r.DIGEST, 30, r.R, r.SEED, r.INNER, zeros(4))
@@ -59,12 +59,12 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
 
     # The shared step inherits its caller's ordinal and operates on a
     # four-byte Merkle index in r12 and the current node at the top of
-    # bank 0. A two-segment pop removes both children before pushing their
-    # parent. Completed FORS roots stay below the current node.
+    # bank 0. Completed FORS roots stay below the current node.
     if lower_path:
-        step = (emit(Op.READ, STACK_DEST, 16)
-                + emit(Op.SLICE, r.INNER, r.INDICES, 31, 1, 8)
-                + policy_op(PolicyOp.TAKE, STACK_DEST, r.INNER)
+        step = (bank_op(BankOp.POP, 0, r.SIGHASH)
+                + emit(Op.READ, r.NODE, 16)
+                + emit(Op.SLICE, r.METADATA, r.INDICES, 31, 1, 1)
+                + policy_op(PolicyOp.NOT, r.METADATA, r.METADATA)
                 + emit(Op.SLICE, r.INDICES, r.INDICES, 0, 31, 4))
         if path_strategy.endswith("-table"):
             start += policy_const(r.HEADER, bytes.fromhex("123456789abc"))
@@ -74,7 +74,9 @@ def compile_program(key, *, lower_chain=False, lower_path=False, midstate=False,
             step += (policy_op(PolicyOp.ADD, r.INNER, i, byte(1))
                      + emit(Op.JOIN_BITS, r.INNER, r.INNER, r.INDICES, 32, 8))
             address = (r.INNER,)
-        step += seeded(STACK_DEST, r.PREFIX, *address, stack_items(2))
+        step += policy_if(r.METADATA,
+                          seeded(STACK_DEST, r.PREFIX, *address, r.SIGHASH, r.NODE),
+                          seeded(STACK_DEST, r.PREFIX, *address, r.NODE, r.SIGHASH))
         if path_strategy.startswith("shared"):
             step = routine(step)
 
