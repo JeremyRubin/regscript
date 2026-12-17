@@ -64,16 +64,16 @@ counts the pages still needed at each arrival, including match sources.
 
 ## Reproduce
 
-Use the [pinned upstream fixture](README.md#reproduce) as `$STWO` and
-the [published decoder](ladder/README.md#reproduce). From the repository
-root run the [plain-call replay](deque_replay.py) and the
-[page comparison](page_scheduling.py).
+Use the [pinned upstream fixture](README.md#reproduce) as `$STWO`.
+The [current replay](deque_replay.py) produces the decoded program.
+The [page comparison](page_scheduling.py) then applies the historical
+4HALF encoder to those bytes.
 
 ```sh
 make -C interpreter build/libregister.so
 python3 -B studies/stark/deque_replay.py "$STWO" --plain-calls \
   --library interpreter/build/libregister.so \
-  --reference-decoder build/ladder/s4h_header.py --out build/replay-plain
+  --out build/replay-plain
 python3 -B studies/stark/page_scheduling.py "$STWO" build/replay-plain/program.bin
 ```
 

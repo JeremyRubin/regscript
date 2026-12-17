@@ -11,12 +11,27 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 ## Recursive Stwo
 
-These tables record the original whole-stream comparison. The
-[current transport replay](../p2mr-program-compression.md#compression-measurements)
-uses the declared bank instructions for outlined routines and 4HALF-P2
-above 128 KiB. Its plain-call item occupies 18,970 bytes including
-35 bytes of [page choices](stark/page-scheduling.md). The replay
-writes that transaction to `spend.4hp2.hex`.
+The [current transport replay](../p2mr-program-compression.md#compression-measurements)
+uses compact Zstd. Both interpreters agree on the verifier's
+execution receipt. The scheduled plain-call item includes 35 bytes of
+[page choices](stark/page-scheduling.md).
+
+| Layout | Decoded B | Item B | Witness B | Weight WU | Default CU | Executed ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Batched | 107,297 | 5,786 | 230,693 | 231,071 | 230,857 | 720,814 |
+| Plain calls | 224,222 | 17,648 | 242,555 | 242,933 | 242,719 | 709,312 |
+
+Use Python 3.14, libzstd 1.5.7 and the [pinned fixture](stark/README.md#reproduce).
+Each replay writes `spend.z16.hex` and its raw control `spend.hex`.
+The file `program.z16` holds the body after the selector.
+
+```sh
+make -C interpreter native
+python3 -B studies/stark/deque_replay.py "$STWO" --library interpreter/build/libregister_native.so --out build/deque-stwo
+python3 -B studies/stark/deque_replay.py "$STWO" --library interpreter/build/libregister_native.so --plain-calls --out build/deque-plain
+```
+
+### Historical whole-stream comparison
 
 | Verifier for the same proof | Decoded bytes | 4HALF stream bytes | Value storage in bytes |
 | --- | ---: | ---: | ---: |
@@ -32,7 +47,7 @@ A plain call materializes each argument in a register with a constant or a memor
 
 The earlier specialized experiment isolates the contribution of the deltas. Holding its schedule and output assignments constant, explicit memory region IDs plus absolute ages took 16,332 bytes under 4HALF. Keeping the explicit memory region IDs and using signed distance deltas took 5,663. The per-input region choice table reduced this to 5,579, and its constant-age entries brought it to 5,456. These four numbers compare encodings of the earlier experiment. The shipping candidate uses explicit bounded cursors and the general memory operations above.
 
-The release replay verifies the **5,866-byte 4HALF stream**, **5,867-byte
+The original replay verified the **5,866-byte 4HALF stream**, **5,867-byte
 tagged program item** and **230,774-byte physical witness**. The
 transaction weighs 231,152 WU. The pinned upstream decoder and release
 decoder recover the same 107,333-byte program. The release C and Python
@@ -46,8 +61,7 @@ code. The three measured layouts have the following physical receipts.
 | Plain calls | 18,902 | 243,809 | 243,973 | 709,348 |
 | Batched diagnostic | 260,881 | 485,790 | 485,954 | 1,456,007 |
 
-The release compiler can write the physical transaction to `spend.4h.hex`
-beside the raw comparison transaction. [Release replay](stark/deque_replay.py) · [External presentation](../p2mr-program-compression.md) · [Reference decoder and fixture pins](stark/ladder/README.md)
+[Historical presentation](stark/4half.md) · [Reference decoder and fixture pins](stark/ladder/README.md)
 
 ### Native verification time
 
@@ -80,8 +94,8 @@ Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all
 With 16-bit digits and four roots per block, fused operands add four encoded bytes over LIFO and reduce dispatches from 145,768 to 134,154. The fused layout reserves 584 bytes. The straightforward LIFO control uses 4,112 because its alternate memory region accommodates a 96-byte shift register and shorter temporaries at a fixed stride. Individual-root LIFO uses 2,142 bytes and the corresponding rings use 488 bytes. A compiler can split heterogeneous LIFO values into separate typed memory regions.
 
 For the 16-bit four-root case, we decoded 4HALF, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The new signed four-root release example declares 62,000 CU in an
-87,891-byte program. It retains the 2,488-byte stream size and
-46,470-byte witness. Both VMs verify its signature in 244,706 ticks.
+87,891-byte program. The compact Zstd item occupies 2,448 bytes
+and the witness 46,429 bytes. Both VMs verify its signature in 244,706 ticks.
 The historical timings use the original program.
 [Funded physical replay](finney-ring/README.md) · [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
 
