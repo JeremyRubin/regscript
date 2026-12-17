@@ -265,4 +265,25 @@ private def readSequencesWith (ops : SequenceOps) (read : ReadBits) (input : Byt
 
 def readSequences := readSequencesWith ⟨buildFse, readFse, three, resolve, llBase, mlBase⟩
 
+def wireReadSequences := readSequencesWith
+  ⟨wireBuildFse, wireReadFse, wireThree, wireResolve, bases 0 llBits, bases 3 mlBits⟩
+
+/-- Equality includes failures, sequence order, resolved distances and
+all history retained for later blocks. No validity hypothesis is needed
+on the bytes or the incoming history. -/
+theorem readSequences_eq : readSequences = wireReadSequences := by
+  rw [readSequences, wireReadSequences, buildFse_eq, readFse_eq, three_eq,
+    resolve_eq, llBase_eq, mlBase_eq]
+
+-- One zero-bit RLE step selects the second distance. A subsequent block
+-- reuses all three tables and inherited distances for two more steps.
+#guard (do
+  let (steps, state) ← readSequences bitRead ⟨#[1, 0x54, 0, 0, 0, 1]⟩ 0 3 initialSeq
+  let (more, _) ← readSequences bitRead ⟨#[2, 0xfc, 1]⟩ 0 6 state
+  return (steps ++ more).map ZstdBounds.Sequence.distance : Option _) == some [4, 1, 4]
+
+-- Offset value three without literals subtracts one from the initial
+-- distance one. A marker alone cannot make that distance legal.
+#guard (readSequences bitRead ⟨#[1, 0x54, 0, 1, 0, 3]⟩ 0 3 initialSeq).isNone
+
 end RegScript.Zstd
