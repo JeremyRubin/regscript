@@ -1,10 +1,11 @@
 # Register Script curve verification measurements
 
-How much work does a signature check take when the program names a curve
-or supplies its parameters? This study measures the native verifier for
+On the same P-521 key, signature, and message, the native named-curve
+check took **235.5 µs** and the explicit-parameter check took
+**1,060.2 µs**. Both times include recovering the public point from its
+x-coordinate. These Apple M4 timings and the signed spends below use
 the historical `0xe8` leaf. The curve draft gives the current `0xda`
-rules, including the initial P-521 setting and the charges for loading
-parameters and checking signatures.
+work charges and signed vectors.
 [Curve draft and current spends](../../register-curves.md) · [Explicit test domains](domain.md)
 
 ## Signed spends

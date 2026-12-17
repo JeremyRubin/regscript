@@ -1,16 +1,14 @@
 # GreatRSI and P2MR Register Script
 
-The [full GSR comparison](gsr.md) covers BIP 440, BIP 441 and Julian
-Moik's reusable macros, including transaction-bound SHRINCS spends.
-
-GreatRSI generates a 20,160-byte stack program to check a one-time
-Winternitz signature. The closest RegScript comparison uses the same
-base, number of chains, state width, and signature length. Its program
-is 101 bytes. Changing the signature construction gives the 93-byte
-flat-leaf verifier measured below. The study uses GreatRSI at `15c11f7`
-and RegScript programs from `4387da09`.
+The same 67-chain Winternitz layout takes 20,160 program bytes in
+GreatRSI and 101 bytes in the RegScript prototype. GreatRSI emits
+conditional hash sites for each possible step. RegScript runs one
+chain instruction in a loop. Both signatures include 2,144 bytes of
+chain states. The study uses GreatRSI at `15c11f7` and RegScript at
+`4387da09`. The comparison with reusable GSR macros uses a separate
+SHRINCS fixture.
 [GreatRSI](https://github.com/jonasnick/GreatRSI/tree/15c11f7a796fd2140a43701ee78dbf2b6c45f4ec) ·
-[Current suite measurements](../README.md#measured-sizes)
+[GSR comparison](gsr.md) · [Current suite measurements](../README.md#measured-sizes)
 
 ## One-time spending paths
 

@@ -1,11 +1,11 @@
 # How many signatures can the stateless research profiles expose?
 
-How much does an observer learn from earlier signatures under one key?
-In the FORS example, a signature reveals one secret from each of ten
-trees. A new challenge at the same forest position asks for a specific
-secret in every tree. The position may repeat many times while an
-observer still has little chance of seeing all ten secrets needed for
-the new challenge.
+The grouped Winternitz code tree model gives an observer `2^43` honest
+signatures. The chance that these signatures reveal enough to answer
+the bottom layer of one new random challenge is at most **`2^-128`**.
+The ten-tree FORS example reaches `2^35` queries under the same test.
+A safe signing lifetime also requires a bound for the rest of the
+scheme and for an attacker who can search for challenges.
 [SPHINCS+ specification, §9.3.3](https://sphincs.org/data/sphincs%2B-r3.1-specification.pdf#page=51)
 
 ## The quantity measured
@@ -14,11 +14,12 @@ Take `q` honest signing queries for distinct messages under one key.
 Then draw one independent, uniformly random 256-bit challenge. We ask
 whether the previous signatures revealed enough to supply the part of
 the signature below the upper trees, called the **bottom opening**. In
-FORS, that means all the required secrets. In a Winternitz code tree, it
-can also mean taking a disclosed chain value and hashing it forward at
-the same leaf. The guarded-graph estimate gives the observer extra
-information so we can compute an upper bound. We average over both the
-signing history and the new challenge.
+the FORS example, that means having the requested secret in all ten
+trees at the selected forest position. In a Winternitz code tree, an
+observer can also hash a disclosed value forward along the same chain.
+The guarded-graph estimate gives the observer extra information to
+obtain an upper bound. Each probability averages over the signing
+history and the new challenge.
 
 Assume fresh independent hashes in the signer's challenge search.
 The WCT signer takes the first digest passing five local codeword checks.

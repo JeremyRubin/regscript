@@ -1,12 +1,11 @@
 # SHA-256 midstates and the two addressed hash instructions
 
-The December 11 study replaced `CHAIN` and `PATH` with ordinary
-instructions. To replace `CHAIN`, a program reads the starting digit,
-builds each round’s counter, and hashes the counter with the previous
-round’s truncated result. To replace `PATH`, it reads the next sibling,
-orders the child hashes, and encodes the height and parent index. A
-saved SHA-256 state, called a midstate, can reuse work on the common
-prefix. The program still has to build each address and run each loop.
+On the same SLH-DSA signature, replacing `CHAIN` and `PATH` with ordinary
+instructions raised verification time from **79.4 to 239.2 µs** on an
+Apple M4. Both programs hash the same messages. The ordinary instructions
+need extra dispatches to build counters, order siblings, and run the
+loops. Saving the SHA-256 state after a common prefix, called a midstate,
+reduces compression work. The loop and address work still has to run.
 [`CHAIN`](../register-script.md#op-chain) ·
 [`PATH`](../register-script.md#op-path) · [Baseline C handlers](../interpreter/hash.c)
 

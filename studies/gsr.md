@@ -1,12 +1,11 @@
 # Great Script Restoration and Register Script
 
-This study compares two ways to check a SHRINCS signature. Julian Moik’s
-Great Script Restoration (GSR) prototype uses stack operations and
-macros. The RegScript prototype at `903c5d29` uses registers and loops.
-Each example spends one input into one output. The RegScript spend saves
-**146 WU (10.1%)** on the stateful path and **317 WU (4.7%)** on the
-fallback path. In both cases, 32 WU of the saving comes from the shorter
-P2MR control block. [GSR measurements][results] ·
+On the same SHRINCS draft, the RegScript prototype at `903c5d29` saves
+**146 WU (10.1%)** on the stateful spend and **317 WU (4.7%)** on
+fallback against Julian Moik’s Great Script Restoration (GSR) prototype.
+The shorter P2MR control block accounts for 32 WU in each case. The rest
+comes from the program and witness encoding. Each transaction has one
+input and one output. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 

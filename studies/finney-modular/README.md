@@ -1,7 +1,12 @@
 # Wide modular arithmetic for Finney-384
 
-This experiment adds two operations to a separate copy of the Register
-Script interpreter. Each takes three equal-width unsigned big-endian
+Two wide modular instructions help cut the 16-bit-window Finney-384
+self-transfer from 380,835 to 33,180 WU in this experiment. The smaller
+program also batches lookup roots and replaces quotient witnesses with
+direct field checks. The comparison uses a patched interpreter and
+experimental work prices.
+
+Each instruction takes three equal-width unsigned big-endian
 values, `a`, `b` and `m`, from 1 to 520 bytes. The modulus has a
 nonzero first byte and is at least two. Both inputs must be less than
 the modulus. `SUBMOD` returns `(a-b) mod m` and `MULMOD` returns

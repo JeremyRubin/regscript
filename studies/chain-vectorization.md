@@ -1,9 +1,11 @@
 # Scalar chains, vector maps and sequential read pricing
 
-This study compares ways to run the 35 Winternitz chains in each layer
-of an SLH-DSA-SHA2-128s signature. All examples verify the standard
-signature on their P2MR transaction digest. The first measurements
-charge for hashing the full common prefix on every round.
+In the first RegScript verifier, replacing a 35-chain batch instruction
+with a counted loop added just 16 program bytes. It also raised the
+number of executed instructions from 151 to 1,131. Later pricing and
+operand changes brought the scalar program down to 197 bytes, with an
+8,220-byte witness that funds every valid signature. Each version checks
+a standard SLH-DSA-SHA2-128s signature on its P2MR transaction digest.
 
 A later flat verifier reused the full prefix blocks within each
 nonempty chain. Its 199-byte program fit every valid signature into an
@@ -13,9 +15,7 @@ A trial that also charged separately for each round used
 `4,285 + 2R + A ≤ 11,670` units and needed an 11,620-byte witness for
 the upper bound.
 
-Today’s 197-byte program returns to charging the full padded input on
-each round. Its 8,220-byte witness covers every valid signature under
-the current work rules.
+Today’s program returns to charging the full padded input on each round.
 [Historical work bounds](../validation-dos-audit.md#where-the-register-bound-comes-from) ·
 [Current work rules](../register-script.md#work-accounting) ·
 [Current signed example](../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)

@@ -1,7 +1,10 @@
 # Can routines and a SHA-256 midstate replace CHAIN and PATH?
 
-The current declared-deque leaf has a separate evaluation covering FIPS,
-compact WOTS and Finney. This page records the earlier flat-leaf trial.
+Sharing loops and reusing a SHA-256 prefix could replace `CHAIN` and
+`PATH` on the flat leaf. On the same SLH-DSA signature, the 333-byte
+replacement took **264 µs** on an Apple M4. The 199-byte program with
+both opcodes took **82 µs**. The current declared-deque leaf has a
+separate comparison covering FIPS, compact WOTS, and Finney.
 [Current opcode comparison](chain-path/README.md)
 
 The experimental C interpreter verifies a complete SLH-DSA-SHA2-128s

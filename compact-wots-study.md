@@ -1,10 +1,10 @@
 # Winternitz parameter comparisons in Register Script
 
-How much signing work buys a smaller witness? The one-time draft uses
-26 chains and a fixed sum of 543 for its base-32 challenge digits. It
-fits a 97-byte program into a **584-byte** witness at depth one. The
-22-chain base-64 profile (`0x0e`) saves another 64 bytes. It takes 245
-steps to verify and about 789 million trials on average to sign.
+Saving another 64 bytes on a one-time witness takes about **789 million
+randomizer trials** on average for the 22-chain base-64 profile (`0x0e`).
+The 26-chain draft averages about 10,408 trials for its **584-byte**
+witness at depth one. It looks for base-32 challenge digits summing to
+543 and verifies in 263 chain steps. The smaller profile uses 245 steps.
 [One-time draft](one-time-wots.md) · [Base-64 vector](demo/vectors/deque/wots-0e.json)
 
 The 27-chain example uses 586 witness bytes and omits zero digits at the

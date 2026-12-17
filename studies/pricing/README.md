@@ -1,12 +1,11 @@
 # Register Script work pricing
 
-These Apple M4 measurements compare the old and revised instruction
-charges for the flat leaf, before the move to fixed-width words and a
-shared transaction budget. The experiment gave each input 656 work
-units plus four per serialized witness byte. The current draft reserves
-work across the transaction and can use a declared contribution.
-The legacy hash extension proposes SHA-1, RIPEMD-160, and HASH160 for
-protocols that already use those commitments.
+The earlier flat-leaf price allowed a block’s worth of explicit
+8-byte curve checks to take **9.47 seconds** on the tested Apple M4.
+The revised price accounts for operand width, and the explicit backend
+uses fixed-capacity arithmetic. This study uses the old per-input
+budget of 656 units plus four per serialized witness byte. The current
+draft reserves work across the transaction.
 [Current work accounting](../../register-script.md#work-accounting) ·
 [Legacy hash extension](../../register-script-legacy-hashes.md) ·
 [Replay](replay.py)
