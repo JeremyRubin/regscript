@@ -13,8 +13,10 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 These tables record the original whole-stream comparison. The
 [current transport replay](../p2mr-program-compression.md#compression-measurements)
-uses the declared bank instructions for outlined routines and 4HALF-F16
-above 128 KiB. It writes the framed transaction to `spend.4hf16.hex`.
+uses the declared bank instructions for outlined routines and 4HALF-P2
+above 128 KiB. Its plain-call item occupies 18,970 bytes including
+35 bytes of [page choices](stark/page-scheduling.md). The replay
+writes that transaction to `spend.4hp2.hex`.
 
 | Verifier for the same proof | Decoded bytes | 4HALF stream bytes | Value storage in bytes |
 | --- | ---: | ---: | ---: |

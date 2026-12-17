@@ -1,7 +1,7 @@
 ```
   BIP: ?
   Layer: Consensus (soft fork)
-  Title: 4HALF and 4HALF-F16 Compression for P2MR Programs
+  Title: 4HALF and 4HALF-P2 Compression for P2MR Programs
   Authors: Jeremy Rubin <j@rubin.io>
   Status: Draft
   Type: Specification
@@ -16,10 +16,12 @@ A Pay-to-Merkle-Root (P2MR) output can commit to one program and let
 spenders send it raw or compressed. A relay or miner can change the
 encoding without changing the signature digest. In the batched Recursive
 Stwo replay, 4HALF cuts the program item from 107,297 bytes to 5,871
-bytes, including the compression tag. Compressed programs through 128 KiB use
-one 4HALF stream. Larger programs use **4HALF-F16**, which groups
-independent 4HALF streams and literal records by 16 KiB of decoded code.
-The node bounds the decoded size before authenticating the program.
+bytes, including the compression tag. Through 128 KiB of decoded code,
+the compressed item is one tagged 4HALF stream. Larger compressed
+programs use **4HALF-P2**, which prefixes that same stream with a
+schedule for reusing 64 slots of 2 KiB each. This keeps long-distance
+matches available in one forward pass. The schedule can depend on the
+spend, leaving the committed program unchanged.
 
 Making this rule available to every P2MR leaf version requires
 activating it with BIP 360. This draft also describes a separate leaf
@@ -59,8 +61,8 @@ block and `X` the supplied leaf item.
    the decoded program `P` into the ordinary TapLeaf hash using `v`
    and check the same path. Fail if decoding or authentication fails.
 3. Apply the leaf-version rules for `v` to the authenticated `P`.
-   Pass the authenticated form (raw, 4HALF or 4HALF-F16) to those
-   rules along with `P`. Raw authentication takes precedence even
+   Pass the authenticated form (raw, 4HALF or 4HALF-P2) and any
+   schedule along with `P`. Raw authentication takes precedence even
    when the first byte is a compression selector.
 
 ```text
@@ -81,15 +83,16 @@ If direct authentication fails, require one of the following items.
 `D` is the total **decoded** program length in bytes. Reject unknown
 selectors, truncated headers and a selector outside its permitted
 length range. Check the [resource limits](#resource-limits) on `D`
-before allocating output or expanding any record.
+before allocating output or decoding the stream.
 
 | Selector | Codec | Permitted top-level `D` | Body after the selector |
 | --- | --- | ---: | --- |
 | `04` | [4HALF](#4half) | 0–131,072 | One 4HALF stream |
-| `05` | [4HALF-F16](#4half-f16) | 131,073–4,000,000 | Three-byte length, frame table and independent payloads |
+| `05` | [4HALF-P2](#4half-p2) | 131,073–4,000,000 | Three-byte length, slot choices and one tagged 4HALF item |
 
-These ranges select the P2MR presentation. The codecs below specify
-how to decode bytes. Neither codec specifies an execution cache.
+These ranges apply only to the outer P2MR selector. Every leaf checks
+the 4HALF-P2 schedule for compression matches. A leaf can impose
+additional checks on execution reads, as [RegScript does](register-script.md#execution-page-reads).
 For either form, authenticate the **entire** decoded output before
 applying any leaf rule, including early success.
 
@@ -97,7 +100,7 @@ applying any leaf rule, including early success.
 
 A tagged 4HALF item is the byte `04` followed by one stream in Julian
 Moik's stage 4H format. Bit positions start immediately after `04`.
-The same definition applies inside a 4HALF-F16 record.
+The same definition applies inside 4HALF-P2.
 [Worked example with bit offsets](#worked-4half-stream)
 
 #### Bits and decoded size
@@ -222,8 +225,8 @@ complete output only if decoding succeeds.
 
 #### A literal-only encoder
 
-A simple encoder can emit any program within the size limits without
-searching for matches. Give meta symbols 0, 1 and 8 widths 1, 2 and 2
+A simple 4HALF encoder can emit any program within the size limits
+without matches. Give meta symbols 0, 1 and 8 widths 1, 2 and 2
 respectively, with all other meta widths zero. Write `D`, set
 `N = 18` by writing 14 in the four-bit field, and transmit the
 18 meta widths in the permutation above. Using that table, emit width
@@ -238,52 +241,69 @@ Here `(xx × n)` means `n` consecutive copies of hex byte `xx`.
 04 0100800388 (00 × 4) 40 (ff × 64) (00 × 18) 05 (00 × 4) 41
 ```
 
-The [relay encoder](#deterministic-relay) searches for shorter
-presentations.
+Literal-only streams have no match dependencies. Large programs
+still need a schedule that meets the leaf's execution rules.
+The [relay encoder](#deterministic-relay) searches for shorter streams.
 
-### 4HALF-F16
+### 4HALF-P2
 
-`F16` denotes independent frames of **16,384 decoded bytes**, with
-a possibly shorter final frame. The upfront table gives the differences
-between successive payload offsets. Each difference is the number of
-bytes occupied by one payload.
-All compressed payloads are complete [4HALF](#4half) items, including
-their `04` selectors. Fixed-width integers here are unsigned and
-little-endian.
+Partition the decoded program into consecutive 2,048-byte pages,
+numbered from zero. The last page can be short. A page owns a whole
+slot from its arrival until the next page assigned that slot.
 
 ```text
-K       = ceil(D / 16384)
-item    = 05 || uint24(D) || table || payload[0] || ... || payload[K-1]
-table   = uint16(L[0]) || ... || uint16(L[K-1])
+N       = ceil(D / 2048)
+T       = ceil(6 * (N - 64) / 8)
+item    = 05 || uint24le(D) || choices[T] || 04 || stream
+page(x) = floor(x / 2048)
 ```
 
-Read all 24 bits of `D`. Check the entire table before expanding any
-frame. Let `offset[0] = 4 + 2 × K`, measured from the selector byte.
-For each frame `i` from zero through `K − 1`, let
-`N[i] = min(16384, D − 16384 × i)`. Require `1 ≤ L[i] ≤ N[i]` and
-set `offset[i+1] = offset[i] + L[i]`. Require `offset[K] = len(item)`.
-Reject a short read. No sentinel or terminator is present.
+Read all 24 bits of the unsigned little-endian length. After exactly
+`T` schedule bytes, require a complete tagged [4HALF](#4half) item.
+Require its 22-bit decoded length to equal `D` before decoding. Apply
+4HALF's ordinary history, distance, padding and exact end rules across
+the whole program. There is no restart at a page boundary. The inner
+`04` never invokes raw authentication or another wrapper.
 
-For each frame in order, read exactly the bytes from `offset[i]`
-up to but excluding `offset[i+1]`.
+#### Slot choices
 
-* If `L[i] = N[i]`, append the bytes literally, even if they form
-  a valid tagged 4HALF item.
-* If `L[i] < N[i]`, require the payload to start with `04` and its
-  22-bit decoded length to equal `N[i]` **before** expanding it.
-  Decode the enclosed 4HALF stream with empty history, fresh tables
-  and recent distances `[1, 2, 3]`.
-  Apply 4HALF's padding and exact end checks at the end of this
-  payload. Append the resulting `N[i]` bytes.
+Use 64 slots numbered 0 through 63. Page `i < 64` occupies slot `i`.
+For each subsequent page in order, read one six-bit unsigned slot
+number from `choices`, low bit first, with the same bit order as
+4HALF. Any unused high bits of the last schedule byte must be zero.
+Reject truncation. For example, choices 1, 2, 3, 4 pack as `81 30 10`.
 
-Reject any invalid payload. An exact multiple of 16,384 has a full
-final frame. The commitment covers the concatenated program
-under the ordinary TapLeaf rule. A record never invokes the raw-first
-commitment check, another framed decoder or a previous frame's history.
+Assign the slot **before** emitting the first byte of the new page.
+This overwrites the previous occupant in full. The same slot may be
+chosen again immediately. Pages at different offsets remain distinct
+even if all their bytes agree. Define `end[p]` as the last page at
+which page `p` is available, inclusive. The following pass computes it.
 
-The [expansion ratio](#resource-limits) applies once to the outer
-length and the actual input witness. There is no per-record ratio.
-[Worked boundary example](#worked-4half-f16-item)
+```text
+for p in 0 .. N-1: end[p] = N-1
+for s in 0 .. 63:  resident[s] = s
+for i in 64 .. N-1:
+    s = next_six_bits(choices)
+    end[resident[s]] = i-1
+    resident[s] = i
+```
+
+#### Match reads
+
+For each 4HALF match at distance `d`, apply the following check to
+**every** destination byte offset `x` in increasing order, including
+bytes copied from earlier in the same match.
+
+```text
+require end[page(x-d)] >= page(x)
+```
+
+An unavailable source fails the input even if the implementation has
+all decoded bytes. A decoder can check just the final destination for
+each source page within the match because destination offsets only
+increase. Check all matches, including those in unreachable code and
+after a leaf's early-success marker. Authenticate the resulting `D`
+bytes as one program. [Worked boundary example](#worked-4half-p2-item)
 
 ### Fixed-memory decoding
 
@@ -299,20 +319,20 @@ is complete. Each of the `D` output bytes is written once.
 
 Authenticate the whole decoded program before running it or honoring
 `SUCCESS`. A validator retaining the output can scan it and execute
-backward calls and loops directly. Long-distance matches can refer to
-any earlier output byte. The bounded decoded code buffer is separate
+backward calls and loops directly. Even a resident validator must
+check 4HALF-P2 match lifetimes. The decoded code buffer is separate
 from the RegScript memory arena and interpreter workspace.
 [Native C API](p2mr-program-compression/four_h.h)
 
-For 4HALF-F16 the table occupies at most 245 two-byte entries
-(490 bytes). A single prefix sum builds the index without reading
-payloads. Keeping all boundaries, including the final end offset,
-takes at most 246 four-byte entries (984 bytes). A validator can
-feed the TapLeaf hash one frame at a time. After authentication a read at
-offset `p` in the program needs only frame `p div 16384` and byte
-`p mod 16384` within it. A range can cross a boundary. The decoder
-needs no shared dictionary or saved Huffman state between records.
-An index alone does not validate the payloads.
+For 4HALF-P2, a streaming decoder needs 64 × 2,048 = 131,072 bytes
+of decoded page storage. Match sources and destinations use the same
+pool. The schedule, Huffman tables, counters and VM state are extra.
+The final short page occupies one slot. At 4,000,000 bytes there are
+1,953 full pages and a 256-byte tail. The 1,890 explicit six-bit
+choices take 1,418 bytes. A validator deriving `end` can use 1,954
+two-byte entries (3,908 bytes) and 64 two-byte current page numbers.
+Only the packed choices travel in the witness. A streaming reader can
+instead look up a page's slot directly and check its current occupant.
 
 ### Resource limits
 
@@ -357,14 +377,24 @@ normalization. Consensus decoding accepts every stream satisfying the
 parser](studies/stark/ladder/parse.cpp) · [Passes](studies/stark/ladder/parse.py) ·
 [Trees and writer](studies/stark/ladder/wire.py)
 
-#### Canonical 4HALF-F16 candidate
+#### Canonical 4HALF-P2 candidate
 
-Split the decoded program at multiples of 16,384. Run the canonical
-4HALF encoder independently on each part, restarting the parser and
-prices for each. Use the tagged result when it is strictly shorter
-than that part. Otherwise use the literal bytes, including on a tie.
-Write the total decoded length, the table of chosen payload lengths
-and the payloads in frame order as in [4HALF-F16](#4half-f16).
+Run the canonical 4HALF encoder once on the entire program. Build
+`last[p]`, the last decoder page that requires page `p`, starting
+with `last[p] = p`. For every match destination `x` at distance `d`,
+raise `last[page(x-d)]` to at least `page(x)`. Also include the
+[execution reads](register-script.md#execution-page-reads) of this
+spend for the RegScript leaf. Record those reads during validation of
+the supplied spend. Use only the canonical stream for match lifetimes,
+regardless of how the program arrived.
+
+Fill slots 0 through 63 in order. For each later page `i`, choose
+the lowest numbered slot whose occupant `p` has `last[p] < i`.
+Record the choice and replace that occupant. If no such slot exists,
+there is no canonical compressed candidate for this input. Otherwise
+pack the choices as in [4HALF-P2](#4half-p2). Consensus checks the
+supplied choices directly and accepts any schedule satisfying the
+read rules. [Reference planner and checker](demo/page_schedule.py)
 
 #### Selecting the transaction
 
@@ -372,8 +402,8 @@ For each authenticated program, choose the candidate specified by the
 [top-level length ranges](#compressed-program-format).
 
 Form the normalized transaction as follows. For each compressible input,
-use its tagged candidate if it is strictly shorter and its decoded program
-meets the expansion limit at the resulting input witness size. Use the raw
+use its tagged candidate if it exists, is strictly shorter and meets
+the expansion limit at the resulting input witness size. Use the raw
 program otherwise. Preserve all other witness items and transaction fields.
 Validate the resulting **whole transaction** at its physical sizes, including
 leaf-specific budgets and any pooled compute reservation. If this selection
@@ -395,9 +425,10 @@ whose [RegScript scan](register-script.md#scan-for-success) stops at
 an unassigned `SUCCESS` marker. Do this before comparing canonical
 presentations. An older node can authenticate the program yet lack
 the execution rules needed to reproduce an upgraded node's budget
-check or choice of presentation. It should skip normalization and
-peer penalties for that difference. Block validation still uses the
-mined witness and the consensus rules the node understands.
+check or page choices. The upgraded node can now need pages that
+the old node would have overwritten. The old node should skip
+normalization and peer penalties for that difference. Block validation
+still uses the mined witness and the consensus rules the node understands.
 
 A node enforcing canonical encoding on a peer connection may
 disconnect a peer that relays an unconfirmed transaction with a
@@ -413,13 +444,12 @@ reconstruction use the mined witness and the consensus encoding rules.
 The name reads “For Hal Finney” or “four halves.” Four halvings leave
 `1/16` of the original size. Actual compression depends on the program.
 
-**4HALF-F16** names the frame size so different leaf versions can
-share a wire format while using different execution strategies.
-The 128 KiB cutoff allows a reader with that much decoded storage to
-keep small programs intact. Above it, independent frames trade some
-compression for bounded restart work. [Register Script](register-script.md#program-transport)
-uses eight logical slots to price repeated fetches. Other leaves
-retain their own rules.
+**4HALF-P2** names the 2 KiB page size. The cutoff lets a validator
+with 128 KiB of decoded storage retain small programs intact. For a
+larger program the encoder knows the match sources and can observe the
+spend's calls and branches. A short list of slot numbers describes
+exactly which pages survive. Validators need neither a search for a
+placement nor a model of the encoder's heuristics.
 
 ### Decompression and execution costs
 
@@ -435,12 +465,13 @@ sum_i D_i <= 16 * sum_i W_i <= 16 * block_weight
 
 This bounds one complete decoding pass. A validator retaining each
 authenticated program can reuse its decoded bytes throughout execution.
-For 4HALF-F16, RegScript also allows one free execution load per
-frame, at most another `D_i` bytes per input. Its
-[reload rule](register-script.md#frame-reloads) bounds further expansions
-due to execution touches for a reader retaining the eight logical
-frames. Authentication, structural scans and separately priced layout
-scans can make their own passes over the compressed input.
+A streaming validator may use separate forward passes for commitment,
+structural checks and execution. For a valid 4HALF-P2 RegScript spend,
+the [execution read rule](register-script.md#execution-page-reads)
+allows one forward expansion during execution, even across loops and
+backward calls. Each pass has the bound above. There is no additional
+charge per page or per decode. RegScript still charges its ordinary
+entry cost on the entire decoded program.
 
 A 4 MB per-program cap alone can admit many decompressions in one block.
 Tapscript charges signature operations with non-empty signatures,
@@ -463,22 +494,27 @@ encoding-independent execution budget from activation.
 
 The [declared-memory replay](studies/stark/deque_replay.py) runs two
 programs on the same Recursive Stwo proof. Item sizes include all
-selectors and the frame table. Reload ticks count only the extra debit
-on this execution trace.
+selectors, lengths and slot choices. Both replays reproduce the
+same ordered hash transcript as execution on resident code.
 
-| Program | Decoded bytes | Transport | Item bytes | Paid reloads | Reload ticks |
+| Program | Decoded bytes | Transport | Item bytes | Schedule bytes | Execution ticks |
 | --- | ---: | --- | ---: | ---: | ---: |
-| Batched | 107,297 | 4HALF | 5,871 | 0 | 0 |
-| Plain calls | 224,222 | 4HALF-F16 | 21,483 | 1 | 2,105 |
+| Batched | 107,297 | 4HALF | 5,871 | 0 | 720,814 |
+| Plain calls | 224,222 | 4HALF-P2 | 18,970 | 35 | 709,312 |
+
+The plain-call stream needs at most 63 live pages (126 KiB) for
+its matches and this spend. At 4 KiB per page it would need 132 KiB.
+Smaller pages fit but cost more to describe. Independent 16 KiB frames
+took 21,483 bytes. [Page sizes and lifetime measurements](studies/stark/page-scheduling.md)
 
 The earlier corpus used a 107,333-byte verifier and a 5,867-byte
 tagged item. Its proof and hints contribute 224,896 bytes. The same
 encoder produced 15,322 stream bytes for GSR with function macros and
 16,540 stream bytes for inline GSR. Those two whole-stream measurements
-are codec comparisons. Both programs exceed the P2MR cutoff and would
-use 4HALF-F16 for compressed transport. On an Apple M4 the native
+are codec comparisons. The programs exceed the cutoff and require a
+valid schedule to use compressed transport. On an Apple M4 the native
 decoded-buffer study measured 48.8 µs for this RegScript stream and
-149.0 µs for the 18,901-byte plain-call stream before framing. These
+149.0 µs for the earlier 18,901-byte plain-call stream. These
 timings cover the decode into a reused buffer. TapLeaf authentication,
 VM execution and wallet encoding have separate costs.
 [Programs and commitments](studies/declared-deque-results.md) ·
@@ -509,10 +545,11 @@ The tests include Moik’s worked example, duplicate recent distances,
 overlapping and long-distance copies, malformed trees, and the size and
 termination limits. They also check that P2MR tries the raw program first
 and verifies the sibling hashes. The Stwo study checks decoded programs
-against Moik’s pinned Python decoder, one compressed record at a time
-for 4HALF-F16. The [reference transport](demo/p2mr_transport.py)
-checks the selector ranges and record envelope. The native decoder
-and the correspondence theorem below cover the inner 4HALF codec.
+against Moik’s pinned Python decoder. The [reference transport](demo/p2mr_transport.py)
+checks the wrapper, size bounds, slot choices and match lifetimes.
+The [schedule proof](lean/RegScript/PageSchedule.lean) covers placement
+given last uses. The native decoder and the correspondence theorem
+below cover the inner 4HALF codec.
 
 For every input and serialized witness size, Lean proves that the C++
 decoder model and a bit-by-bit specification either both reject or return
@@ -547,29 +584,29 @@ has no assigned value in this draft.
 
 ## Alternatives
 
-### Witness-supplied frame schedules
+### Independently compressed frames
 
-The F16 table describes byte locations. Its contents depend only on
-the encoded payloads. RegScript currently derives eviction decisions
-from [logical execution reads](register-script.md#frame-reloads).
-An alternative would let the encoder supply an eviction schedule with
-the witness. A compiler could suggest a layout and a default plan,
-and a spender could specialize the plan to the branches taken for
-that witness without changing the committed program.
+Independent 16 KiB frames allow arbitrary seeks. They can encode
+a spend that needs more than 64 live pages and where the raw program
+would push the transaction over its weight limit. For example, after
+the decoder reaches page 64, a call may still read all of pages
+0 through 63. Repeated seeks would also require bounds on repeated
+decoding work. The draft keeps a single large compressed format and
+allows raw programs at any size subject to the ordinary limits.
+Authors relying on compression should check all intended spending
+paths before funding. A different match parse can help with excessive
+match lifetimes, but cannot fix excessive execution lifetimes alone.
 
-The leaf would define the reads, capacity, charges and checks on the
-supplied plan. An encoder could optimize the plan offline. Validators
-would only check it. A forward-only stream would also need to retain
-every source page until its last compression match. Such a plan
-depends on the encoder's match choices as well as execution.
+### Other ways to describe lifetimes
 
-An upgrade can assign meaning to a `SUCCESS` marker. A node using the
-old rules sees no execution reads and cannot reconstruct a schedule
-for the new instruction. Any schedule format intended to support such
-upgrades must allow that node to check bounds, decoding and commitment
-without requiring execution choices to be empty or consumed on
-structural success. A new outer format that old nodes reject would
-need its own deployment mechanism. This draft assigns no schedule field.
+Encoding the extra lifetime `last[p] - p` avoids negative values.
+On the plain-call replay it took 110 bytes, versus 35 bytes for slot
+choices. Requiring pages to expire in arrival order would keep every
+intervening page alive when an early routine runs late. That replay
+would need 220 KiB. Retiring parts of pages or sharing slots between
+identical live pages would complicate addressing. The measured benefit
+was small for partial retirement and zero for page sharing.
+[Comparison and reproduction](studies/stark/page-scheduling.md)
 
 ### A block program tree for upgradeable compression
 
@@ -653,8 +690,8 @@ for existing commitments.
 
 An earlier draft selected a 16 KiB-window LZ4 block codec with independent
 frame records. It offered a small streaming history and random access from
-a frame boundary. 4HALF-F16 retains independent restarts with the same
-inner decoder used for small programs.
+a frame boundary. 4HALF-P2 allows references across page boundaries
+and provides backward reads only while the source page is live.
 The historical `01` framed presentation and private `02` grammar have no
 assignment in this proposal. Their bytes can still authenticate as ordinary
 raw leaves. [Earlier proposal and measurements](https://github.com/JeremyRubin/regscript/blob/b6308e5f/p2mr-program-compression.md) ·
@@ -740,35 +777,31 @@ selects distance 1, giving recent list `[1, 1, 2]`. After two more
 literals, its last match selects the third entry and copies from
 distance 2.
 
-### Worked 4HALF-F16 item
+### Worked 4HALF-P2 item
 
-Take `P` to be 131,072 copies of byte `41` followed by byte `5a`.
-The canonical 175-byte item has eight identical compressed frames
-and one literal byte. Repeat each parenthesized group eight times.
-
-```text
-05 010002
-(1300) × 8  0100
-(04004080030100000000206dfebbfd1123ff07) × 8
-5a
-```
-
-The outer length is 131,073. The nine lengths occupy 18 bytes.
-Payloads start at offsets 22, 41, 60, 79, 98, 117, 136, 155 and 174.
-Each 19-byte 4HALF item emits one literal and a 16,383-byte match
-at distance one. The final length equals the remaining decoded size
-of one byte, so `5a` is literal. The minimum input witness size for the
-expansion check is 8,193 bytes. At 8,192 bytes the same item fails. This is
-a transport vector, independent of leaf execution.
+Let `P` be 131,074 copies of byte `41`. These two items decode to
+the same program. They test transport and authentication independently
+of execution. The minimum physical witness size is 8,193 bytes.
 
 ```text
-SHA256(P)  = 5e47b6d726cd9318333b6590868e2018097aa43af3a3eba70f102b6a3a9ac482
-TapLeaf c0 = f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462
+05 020002 00 04 020082030100000000206dfec3ed1123ffffff1f
+05 020002 01 04 020082630100000080416cf3979a5d7a997485ff8fff7fff7f
 ```
 
-Setting any length to zero, changing the first inner selector to `05`,
-removing the final byte, appending any byte or changing the outer
-length to 131,072 must fail on the compressed path.
+Both have 65 pages and one schedule byte. The first is the canonical
+candidate without execution reads. The second emits a literal, two
+65,535-byte matches at distance 1, and a three-byte match at distance
+131,071. That last match copies offsets 0, 1 and 2 to offsets
+131,071, 131,072 and 131,073. Slot 1 is overwritten just before the
+second copied byte, leaving page 0 available. Choosing slot 2 instead
+also works. Changing the second item's choice to `00` fails because
+it evicts page 0 too early. Setting either high padding bit fails on
+both items.
+
+```text
+SHA256(P)  = acc4b53205484487b34e04fbb2571f4b352daeb8000ae09ce52c3b3561727c47
+TapLeaf da = 842c39449ba8c75cb68fc7460441aad50c3e49fbe9a0a100ed10a7f6d9490f0f
+```
 
 ### P2MR commitments
 
@@ -795,7 +828,7 @@ TapLeaf = cf3afa966d3b16617f9eae8e8aa6581afc3c41b3ecb8c72861d3abfcfcd8a840
 
 Julian Moik published the original stage 4h wire description, worked
 example and Python decoder. This proposal adds the selectors, the
-4HALF-F16 envelope and the physical-witness expansion limit. [Original
+4HALF-P2 envelope and the physical-witness expansion limit. [Original
 description and example][4h] · [Moik’s decoder][decoder]
 
 [4h]: https://gist.github.com/jmoik/cd5afdebf111c76b868802fc37c719f4/bd9c93784f80b702fe3e52e247cece12091fdfdd

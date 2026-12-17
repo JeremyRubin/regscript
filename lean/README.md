@@ -39,9 +39,10 @@ fixed-width and variable-width values.
 ### What the verifier theorem compares
 
 The release C verifier and its transaction proof cover resident
-execution with raw and 4HALF inputs. The proposed F16 and P2 envelopes
-and extraction of execution reads are outside that theorem.
-The separate [GoodDecode proof](RegScript/GoodDecode.lean) takes a
+execution with raw and 4HALF inputs. The 4HALF-P2 wrapper and
+extraction of execution reads are outside that theorem.
+The [GoodDecode proof](RegScript/GoodDecode.lean) for the historical
+LRU alternative takes a
 chronological list of frame IDs. For any positive reload tariff,
 `goodDecode_iff` proves exactly when all repeat accesses hit.
 `cache_prefix` proves the inclusion property for a larger LRU and

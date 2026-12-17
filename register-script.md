@@ -1157,8 +1157,8 @@ block limit. Future opcodes in this leaf draw on the same balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
-the dispatch charge. For an authenticated 4HALF-F16 presentation
-also apply the [frame reload charge](#frame-reloads).
+the dispatch charge. [Execution page reads](#execution-page-reads)
+constrain the presentation without adding a tick debit.
 
 For every vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
@@ -1234,49 +1234,48 @@ digest inputs, child order and the hash-block diagnostic counter use
 the real preimages. Debit the entire loop before the first hash.
 [Tariff derivation and corpus comparison](studies/chain-path/pricing.md)
 
-#### Frame reloads
+#### Execution page reads
 
-Apply this rule only to an input authenticated as
-[4HALF-F16](p2mr-program-compression.md#4half-f16). Raw programs of
-any size and single-stream 4HALF programs pay the ordinary entry and
-execution charges only. Literal records inside 4HALF-F16 follow the
-same rule as compressed records.
+Apply this check only to an input authenticated as
+[4HALF-P2](p2mr-program-compression.md#4half-p2). The schedule must
+support the actual execution of this spend in addition to all
+[match reads](p2mr-program-compression.md#match-reads). Raw programs
+and top-level 4HALF inputs have no page constraints.
 
-Start execution with an empty ordered list of up to **eight** frame
-IDs and an empty set of previously touched IDs. Both are local to this
-input. Frame IDs are absolute offsets in the decoded program divided
-by 16,384, rounding down. Offset zero is the first directory byte.
-For each logical touch of frame `i`, in order, do the following.
+Use the schedule's inclusive `end[p]` and page numbering from the
+start of the decoded program, including its directory. Begin each
+input with `frontier = 0`. For each logical read at byte offset `x`,
+in order, apply the following rule regardless of physical storage.
 
-1. If `i` is in the list, move it to the front at no charge.
-2. Otherwise, if `i` has been touched before, debit
-   `57 + U(min(16384, D − 16384 × i))` ticks from the shared balance
-   before fetching it. An unaffordable debit fails the transaction.
-   The first execution load of each frame is free.
-3. On a miss, mark `i` as seen, discard the last list entry if full
-   and insert `i` at the front. Eviction never clears the seen mark.
+```text
+p = floor(x / 2048)
+frontier = max(frontier, p)
+require end[p] >= frontier
+```
 
-Generate touches from the following logical reads, independent of a
-validator's physical reads. Read fields in wire order, touching every
-frame intersected by a nonempty field in increasing offset order.
-Adjacent touches of one frame can be combined.
+A forward jump passes through all intervening pages and applies
+their slot replacements. A backward read leaves the frontier fixed.
+Reading an overwritten page fails the input. There is no reload.
+Read fields in wire order. For a nonempty contiguous field, checking
+each intersected page once in increasing order is sufficient.
 
 * Visit the header and operands of each executed instruction, including
   selectors, length fields and literal bytes. For `IF`, visit both
   lengths and execute only the selected arm. For `REPEAT`, visit its
   header once per entry and execute its body once per iteration.
-  Skipping over a body generates no touches.
+  Skipping over a body generates no reads of that body.
 * For `CALL`, finish reading the call, execute the resolved routine
   body at its original offsets and resume with the next instruction.
   Aliases share body offsets.
 * For `BATCH`, visit its header including arities and cursor bindings
   once per entry. At each visit, read each invocation record including
   all arguments, then execute the resolved routine before the next
-  record. Looking up a saved binding or returning generates no touch.
-* Authentication, directory parsing, the initial structural scan and
-  the separately priced `SIGSITE here` layout scan neither populate
-  nor disturb this list or seen set. Structural `SUCCESS` has no
-  execution touches.
+  record. Looking up a saved binding or returning generates no read.
+* Authentication, directory parsing, structural scans and the
+  `SIGSITE here` layout computation generate no execution reads.
+  Structural `SUCCESS` has no execution reads. It still requires a
+  fully decoded, authenticated program and a valid schedule for
+  all compression matches.
 
 ## Rationale
 
@@ -1346,9 +1345,11 @@ every branch of a tree they fund until the rules they rely on activate.
 For relay, a node that encounters an unassigned `SUCCESS` marker in
 main should treat the spend as nonstandard before attempting
 [program normalization](p2mr-program-compression.md#peer-policy).
-An upgraded node may execute instructions and charge for frame reads
-where the older node stops at the marker. Both must authenticate
-the complete program before applying their respective leaf rules.
+An upgraded node may execute instructions and require different
+pages where the older node stops at the marker. Its canonical
+schedule can therefore change. Both nodes check the complete stream
+and commitment. The older node imposes no execution lifetimes or
+requirement to use the pages kept by the supplied schedule.
 
 Encoding the mode in the operation number commits each timelock to its
 clock and unit even when the amount comes from the witness. Wallets must
@@ -1369,72 +1370,85 @@ admit spends that failed the active work limit.
 
 ### Program transport
 
-The compression proposal tries raw authentication first. Otherwise a
-program through 131,072 decoded bytes uses 4HALF (`04`). A larger one
-uses 4HALF-F16 (`05`). The latter contains independent 16 KiB records.
-Entry uses the authenticated decoded size in all three cases. The
-default compute contribution uses the physical witness. A raw spend
-can avoid reload charges when the larger transaction fits. The relay
-rule rechecks the whole transaction, including its compute reservation.
-[P2MR program compression](p2mr-program-compression.md) · [Stwo measurements](studies/declared-deque-results.md)
+The [compression draft](p2mr-program-compression.md) tries raw
+authentication first. Compressed programs through 131,072 decoded
+bytes use 4HALF (`04`). Larger ones use 4HALF-P2 (`05`). Entry costs
+`U(D)` in all three cases. The default compute contribution depends
+on physical witness size, so relay rechecks the entire transaction.
 
-The first-load exemption allows up to `D` additional bytes of frame
-output during execution. A full reload costs 2,105 ticks. The draft
-setup price of 57 applies the eight-byte unit to 19 + 400 + 37 code
-widths and needs calibration before activation. The price applies even
-if an implementation has the decoded bytes on hand.
+The schedule travels with the witness. A compiler can arrange code
+to shorten lifetimes, and a spender can select pages for the branch
+actually taken. For example, suppose main starts on page 64 and a
+routine reads all of pages 0 through 63. Skipping the routine can
+free a slot. Calling it requires all 65 pages at the arrival of
+page 64. Raw works if the larger transaction fits. An author relying
+on compression must account for every intended spending path.
+[Executable example](demo/test_register_validation.py) ·
+[Page size study](studies/stark/page-scheduling.md)
 
-### When does execution avoid reload charges?
+### When does a forward schedule exist?
 
-Call a trace **GoodDecode** if between every two consecutive uses of
-the **same** frame there are fewer than eight distinct other frames.
-Two uses of A are consecutive if there is no A in the gap. Other
-frames may occur any number of times.
+For a fixed stream and execution, let `last[p]` be the largest of
+`p`, the destination pages of matches reading from `p`, and the
+frontiers at which execution reads `p`. Each page is live on the
+inclusive interval `[p, last[p]]`. A schedule exists exactly when
+**at most 63 earlier pages remain live at each arrival**. The new
+page needs the remaining slot. This condition concerns one spend.
+The exact choice of slots is up to the encoder.
 
-| Execution touches | Distinct frames between the two uses of A | Last A |
-| --- | ---: | --- |
-| `A B C D E F G H B A` | 7 | Hit |
-| `A B C D E F G H I A` | 8 | Paid reload |
+**Proof sketch.** At arrival `i`, every page `p < i` with
+`last[p] >= i` must still be available. They occupy different slots
+because each older page was still needed when the younger one
+arrived. The incoming page needs its own slot before its first byte
+is emitted. Conversely, if fewer than 64 old pages are live, some
+slot is empty or holds a page with `last[p] < i`. Replacing it cannot
+destroy a later read. Induction over the arrivals proves that choosing
+the lowest such slot always succeeds when any schedule can.
 
-**Proof sketch.** Immediately after touching A, it is first in recency
-order. Every different frame touched since then moves ahead of A.
-Touching B again moves B within that group. It cannot add a second B.
-With seven distinct other frames, A is eighth. With eight it has fallen
-out. Therefore a repeated touch hits exactly when the gap passes the
-test. First touches are free and each reload has positive cost, so
-the total reload charge is zero exactly for GoodDecode traces.
-Every program through 128 KiB occupies at most eight frames and passes
-automatically. A claim about every spend requires the condition on
-every reachable trace, including data-dependent branches.
+### Streaming implementation
 
-### Physical cache size
+The schedule bounds decoded page storage to 128 KiB for a forward
+execution pass. Authentication and the structural scan may use
+separate passes. A validator can retain more pages or the whole
+program and check each read against `end`. A smaller physical cache
+can require repeated decoding from the beginning even on valid
+spends. The logical checks still apply. Keep the scheduled pages
+or provide an equivalent work bound for adversarial inputs.
 
-Only the logical order and first-touch information affect consensus.
-At most 245 frames need seen bits (31 packed bytes), and the eight
-ordered frame IDs each fit in one byte. A validator can keep more
-decoded frames or the entire program. With the same access order and
-least-recently-used replacement, the first eight entries of a larger
-cache give the logical list. A physical hit beyond those eight still
-pays the logical reload charge.
+Store routine ranges as offsets. Copy any values needed after a page
+can expire, including saved batch bindings and explicit curve
+descriptors. A field crossing a page boundary can be consumed in
+parts before the next slot replacement. Decoder tables, retained
+values, directory data and scan scratch space are additional storage.
 
-Eight slots (128 KiB of decoded code) suffice to serve every logical
-hit when following that order. Other storage, including index, decoder
-tables and any separate scan scratch space, is additional. A smaller
-physical cache is valid if it reproduces the same charges. It can
-require extra work on logical hits. For example, cycling through eight
-frames fits the logical cache but misses on every touch with seven
-physical LRU slots. Validators relying on the reload bound should
-retain at least the logical working set or provide an equivalent bound.
+#### Counting signature sites while decoding
+
+A running counter works in [main's wire order](#signature-site-numbering).
+For `IF false { CALL 0 }` followed by `SIGSITE here`, the site is 2.
+The skipped call still has index 1. A counter incremented only on
+dispatch would give 1. Entering a routine never advances this counter.
+
+A streaming reader can advance a layout cursor as main bytes pass,
+including skipped arms. Save the index at the instruction header.
+Count `CALL` and `BATCH` once each. For `REPEAT`, the base leaf can
+buffer the outermost loop body (at most 255 bytes including nested
+loops), compute the expanded body counts and apply the current
+ordinals on each visit. If the layout reader looks across a page
+boundary, stage that lookahead separately until execution advances
+the logical frontier. Cached bytes still undergo the ordinary page
+checks when executed. This avoids decoding the routine prefix again
+for each site. The existing `U(encoded main bytes)` charge covers
+implementations that rescan resident main code.
 
 ## Verification
 
-The [Lean proof](lean/RegScript/GoodDecode.lean) checks the equivalence
-above for any finite frame trace, slot count and positive reload price.
-It also proves the larger-cache prefix property and the 128 KiB
-corollary. The [Python reference](demo/register_validation.py) applies
-the framed rule to execution reads. The proof takes those touches as
-input. The C verifier and its end-to-end proofs below cover the
-resident execution rules before the F16 extension.
+The [Lean proof](lean/RegScript/PageSchedule.lean) proves the capacity
+criterion and the greedy construction for any number of slots, then
+specializes it to six-bit choices. It starts with each page's last
+use. The [Python reference](demo/register_validation.py) checks the
+packed schedule against matches and actual VM reads. The [tests](demo/test_page_schedule.py)
+cover that boundary. The resident C verifier and the correspondence
+proofs below exclude the 4HALF-P2 wrapper and page read checks.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,

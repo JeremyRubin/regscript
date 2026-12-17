@@ -34,7 +34,7 @@ describe what wallets and signers can do with those rules.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
-| [4HALF and 4HALF-F16 for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
+| [4HALF and 4HALF-P2 for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
 ### Hashes and signature verification
@@ -75,8 +75,8 @@ size table below uses paths with one sibling hash (depth one).
 
 The separate BIP 360 compression proposal tries the raw commitment
 first. Compressed programs through 128 KiB use 4HALF. Larger ones use
-4HALF-F16 with independent 16 KiB frames. Register Script prices
-[logical frame reloads](register-script.md#frame-reloads) and uses the
+4HALF-P2 with a schedule for 64 slots of 2 KiB each. Register Script
+checks [execution reads](register-script.md#execution-page-reads) and uses the
 physical witness size for its default compute contribution.
 [P2MR program compression draft](p2mr-program-compression.md)
 
@@ -92,9 +92,11 @@ hash calls, and SHA compression blocks it runs. The theorem states the
 workspace and host assumptions. A separate proof compares the native
 4HALF decoder with an independent bit reader on rejection and every
 decoded byte.
-The [GoodDecode proof](lean/RegScript/GoodDecode.lean) covers logical
-LRU traces separately. The release C verifier and its correspondence
-proof predate the proposed 4HALF-F16 extension.
+The [page schedule proof](lean/RegScript/PageSchedule.lean) gives the
+exact capacity needed for a given set of lifetimes and proves that
+greedy placement succeeds whenever any placement can. The release C
+verifier and its correspondence proof cover resident execution.
+The Python reference checks the 4HALF-P2 wrapper and read rules.
 [Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
 [Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Native decoder](lean/RegScript/FourHNativeDecode.lean)
@@ -162,8 +164,8 @@ newer entries are ahead of it. Routines share the same memory.
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints.
 The batched replay uses a **5,871-byte** 4HALF item. Plain calls use a
-**21,483-byte** 4HALF-F16 item and pay for one frame reload. Both sizes
-include the P2MR selector. In the earlier whole-stream comparison,
+**18,970-byte** 4HALF-P2 item including 35 bytes of slot choices. Both
+sizes include all selectors. In the earlier whole-stream comparison,
 Great Script Restoration with macros compressed to 15,322 bytes and
 its inline program to 16,540 bytes. The result-tape RegScript program
 compressed to 6,054 bytes.
