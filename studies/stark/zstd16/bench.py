@@ -103,8 +103,10 @@ def stwo(upstream, out, parser, sizes):
                                 schedule=PageSchedule(len(program), tape) if tape else None)
         if paid != replace(raw, budget_remaining=ticks - raw.budget_spent):
             raise ValueError(f"{layout} execution changed")
-        sizes.append(("Stwo", layout, len(program), row["item_bytes"], item,
-                      witness_size([proof, program, tx.control_block]), row["witness_bytes"], physical))
+        baseline = rows[layout, "4HALF"]
+        sizes.append(("Stwo", layout, "verifier", len(program), baseline["item_bytes"],
+                      row["item_bytes"], item, witness_size([proof, program, tx.control_block]),
+                      baseline["witness_bytes"], row["witness_bytes"], physical))
 
 
 def catalog(wasm, out, parser, language, sizes):
@@ -124,11 +126,12 @@ def catalog(wasm, out, parser, language, sizes):
                         int(row["4HALF"]), int(row["Zstd-20-16KiB"]))
             if (case.name, len(case.program), case.witness, four_size, zstd_size) != expected:
                 raise ValueError(f"{case.name} differs from the measured catalog")
+            four_witness = case.witness - case.savings(four_size)[1]
             framed = case.witness - case.savings(zstd_size)[1]
             compact = case.witness - case.savings(item)[1] if item else case.witness
-            sizes.append((language, case.name, len(case.program), zstd_size, item,
-                          case.witness, framed, compact))
-            if compact < case.witness and case.savings(four_size)[0]:
+            sizes.append((language, case.name, case.kind, len(case.program), four_size,
+                          zstd_size, item, case.witness, four_witness, framed, compact))
+            if compact < case.witness and four_witness < case.witness:
                 paired.add(key)
     return [key for key, _, _, item in distinct.values() if item], paired
 
@@ -148,8 +151,9 @@ def run(args, out):
     if args.sizes:
         with args.sizes.open("w", newline="") as f:
             writer = csv.writer(f, lineterminator="\n")
-            writer.writerow(["corpus", "example", "program_bytes", "framed_item", "compact_item",
-                             "raw_witness", "framed_witness", "compact_witness"])
+            writer.writerow(["corpus", "example", "kind", "program_bytes", "4half_item",
+                             "framed_item", "compact_item", "raw_witness", "4half_witness",
+                             "framed_witness", "compact_witness"])
             writer.writerows(sizes)
     sys.stdout.write(results)
     times = {(r["layout"], r["decoder"]): float(r["median_us"])
