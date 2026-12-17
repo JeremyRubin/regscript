@@ -1,4 +1,5 @@
 """Common P2MR transport, compact Zstd and deterministic relay."""
+from pathlib import Path
 import unittest
 
 from fips205_spend import make_p2mr_transaction
@@ -86,10 +87,13 @@ class TransportTests(unittest.TestCase):
 
     def test_p2_match_and_noncanonical_choices(self):
         program = b"AB" * 65541
-        canonical = encode_program(program)
-        self.assertEqual(canonical[6], 0)
+        draft = (Path(__file__).resolve().parents[1] / "p2mr-program-compression.md").read_text()
+        example = draft.split("### Scheduled item\n", 1)[1]
+        canonical = bytes.fromhex(example.split("```text\n", 1)[1].split("```", 1)[0])
+        self.assertEqual(encode_program(program), canonical)
         tx = make_p2mr_transaction(program, leaf_version=0xda, sibling_hash=None)
-        for item in (canonical, canonical[:6] + b"\x01" + canonical[7:]):
+        self.assertIn(tx.output_program.hex(), example)
+        for item in (canonical, canonical[:6] + b"\x3e" + canonical[7:]):
             self.assertEqual(resolve_program(item, tx.control_block, tx.context, 8193), program)
         # The final match requires page 63 after the first eviction.
         stale = canonical[:6] + b"\x3f" + canonical[7:]
