@@ -6,7 +6,9 @@ It translates the reference RISC-V verifier. The direct RegScript
 experiments below cut the cost of its first challenge calculation by
 precomputing points for each public key. The two-dimensional response
 chain and terminal split still account for most base-field products in
-the reference verification. [Full replay](#complete-signed-spend) · [Arithmetic profile](native_profile.md)
+the reference verification. Signing for a 256-leaf subtree saves **3.59%**
+on a matched full replay. [Full replay](#complete-signed-spend) ·
+[Ancestor experiment](#one-leaf-per-challenge-prefix) · [Arithmetic profile](native_profile.md)
 
 ## Stock VM optimizations for the challenge kernel
 
@@ -245,6 +247,70 @@ python3 demo/sqisign/benchmark.py --rebuild-from build/the-sqisign
 [Signed fixture](rv_fixture/spend.json) · [Upstream attribution](rv_fixture/NOTICE) ·
 [Guest build](rv_image/README.md) · [RegScript translation](rv_leaf.py) ·
 [Benchmark entry point](benchmark.py)
+
+## One leaf per challenge prefix
+
+A signer can commit to a subtree of specialized verifiers, sign once,
+then let the signature choose the leaf. In this Level I example the low
+byte of the challenge selected leaf `0x66`. Over the same signature and
+digest, the specialized verifier saved **141,752,535 ticks**. It still
+used **238 times** the block budget.
+
+| Full translated verifier | VM ticks | Dispatches |
+|---|---:|---:|
+| Original challenge computation, supplied digest | 3,948,518,332 | 2,133,669,413 |
+| Committed checkpoint, ancestor digest computed in the VM | 3,806,765,797 | 2,056,946,044 |
+
+Across four runs on an arm64 Mac, the specialized leaf took 35.73–48.34
+seconds (median 37.88) and the original took 33.94–38.97 seconds
+(median 38.04). Timing variation exceeded the difference in medians.
+The timer covers the same VM stages as the complete replay above. The
+comparison supplies the original verifier with the signed ancestor
+digest so both programs check identical response data.
+
+For each byte `a`, write the challenge as `a + 256h`. Starting from the
+fixed public key's basis, compute four degree-four isogenies offline.
+Each leaf commits to `a`, the resulting curve coefficient, and the three
+x coordinates of the images of `P + [a]Q`, `[256]Q`, and their difference.
+The leaf checks the challenge's low byte, resumes the ladder with `h`,
+and evaluates the remaining 122 steps of the 130-step chain. The
+response and final challenge checks run in the translated verifier.
+The harness compares the challenge curves for all 256 low bytes against
+the pinned reference with the high bits held fixed.
+[Checkpoint construction](ancestor_checkpoint.py) · [Resumed computation](ancestor_challenge.inc)
+
+```text
+SIGHASH_ANCESTOR_DEPTH_N r0 8;
+```
+
+The depth-eight ancestor covers 256 leaves. A second subtree permutes
+the same leaves under a different commitment so the experiment can try
+the identical program and signature there. The reported 289-byte control
+block includes that ninth sibling. The digest operation uses the first
+eight siblings and costs 50 ticks including dispatch. The wrong-prefix
+sibling, the second subtree and a changed transaction locktime all fail.
+[Ancestor digest](../../register-script.md#op-sighash-ancestor)
+
+The selected program is 317,259 bytes decoded and 48,591 bytes with
+the 4HALF tag. With the 200-byte signature, control block and framing,
+the witness is **49,088 bytes** compressed or **317,758 bytes** raw.
+The compressed witness grew by 859 bytes relative to the original
+depth-one fixture above.
+
+Use the same pinned checkout and toolchain as the complete replay.
+The default run signs and checks the selected leaf and wrong prefix.
+`--checks` adds the block limit, other subtree and locktime cases.
+`--compare` times the original verifier. The export includes the chosen
+`sqisign.reg`, the signed transaction and the inputs for a standalone replay.
+
+```sh
+python3 demo/sqisign/ancestor_spend.py build/the-sqisign \
+  --export build/sqisign/ancestor/spend --checks --compare
+
+spend=build/sqisign/ancestor/spend
+python3 demo/sqisign/rv_runner.py "$spend/program.bin" "$spend/signature.bin" \
+  --tx "$spend/context.bin" "$spend/control.bin" --ticks 10000000000
+```
 
 ## Direct-port work estimate
 
