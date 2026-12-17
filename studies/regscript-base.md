@@ -34,9 +34,13 @@ the loop index visible to the program and charges its body instructions.
 ## From Base to bit registers
 
 `regscript_base --nano` starts with the transaction and its physical
-witness. It checks the leaf commitment, handles raw and 4HALF programs,
-scans and executes the admitted program, and publishes the receipt.
-`NanoBase.verify_eq` equates this executable with Base for every input.
+witness. It checks raw authentication first, then tries compact Zstd
+on a miss. The CLI handles resident compressed programs through
+128 KiB. It rejects scheduled presentations. `NanoBase.verifyWith_eq`
+equates this evaluator with Base for a shared decoder.
+[Resident entry points](../lean/RegScript/Resident.lean) ·
+[Proof scope](../lean/README.md#coverage-of-the-current-release)
+
 The observation includes failure, the final balance, spent and remaining
 ticks, dispatches, hash calls and compression blocks.
 [Transaction entry](../lean/RegScript/NanoVerifier.lean) ·
@@ -45,11 +49,16 @@ ticks, dispatches, hash calls and compression blocks.
 | Part of verification | What runs and what Lean establishes |
 | --- | --- |
 | Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. A bit-register controller checks nested intervals and early markers on an instruction record tape. Its readout preserves main and routine offsets and reconstructs the release instruction tree. The public evaluator uses that tree, loop ordinals and live cursors. |
-| 4HALF transport | A single bit-register program reads compressed bytes and the physical witness budget. It builds the three Huffman tables, copies overlapping back-references, tracks recent distances, and checks the exact output length and final padding. |
+| Compact Zstd transport | Lean checks the tagged prefix and physical budget. The C decoder is a host dependency. Separate [proofs](stark/zstd16/README.md#what-lean-proves) cover bounds, table arithmetic and match copying. |
 | Registers and memory regions | A single grid holds all 15 registers, memory region metadata, live lengths and newest-first slots. Ordinary result destinations replace a register or push onto memory region zero. Named operations can read and replace a live slot, append with or without eviction, and remove either endpoint. |
 | Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
-| Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, runs the 4HALF decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
+| Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, calls the supplied decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
 | Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
+
+The closed bit circuit retains the historical [4HALF](stark/4half.md)
+decoder. Its theorem uses that transport. The current `--nano-raw`
+CLI requires a raw commitment hit so it cannot interpret a compact
+item using the historical format.
 
 `RawSpend.program` supplies the complete bit-register program for each
 original transaction and witness shape. The selected input supplies the
@@ -80,7 +89,7 @@ the C source model under its workspace and cleanup assumptions.
 [Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
 [Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
 [Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
-[4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
+[Historical 4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
 [Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
 [Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
 [Memory region program](../lean/RegScript/NanoBankProgram.lean) ·

@@ -123,8 +123,9 @@ word-based evaluators for several bit circuits. The `--nano-raw` mode
 expresses the whole verifier as one bounded bit program. Its inputs are
 the transaction fields, input index, witness, and budget. It finds the
 spent output, checks the program commitment, prepares the memory regions, and
-runs the program and any routines it calls. Both the raw and 4HALF
-program paths use the same SHA-256 workspace to hash the leaf. A register
+runs the program and any routines it calls. The CLI limits `--nano-raw`
+to raw witnesses. Base and `--nano` also accept resident compact Zstd
+through the same C decoder. A register
 write records only the bits it updates. Lean checks that these evaluators
 follow the bit-level rules.
 [Integrated verifier](../lean/RegScript/NanoVerifier.lean) · [Closed bit-register program](../lean/RegScript/NanoRawVerifier.lean)
@@ -245,10 +246,11 @@ assumes about cryptography, compilation, and transaction admission.
 [Verifier assumptions](../lean/README.md#coverage-of-the-current-release)
 
 Replay a signed spend with the exact number of ticks it needs. It passes.
-Subtract one tick and it fails. The Base tests check both cases for 52
-raw spends and three 4HALF presentations. They also change the program
+Subtract one tick and it fails. The Base tests check both cases for 54
+raw spends and three compact Zstd presentations. They also change the program
 while keeping the original control block. Each rejection returns a zero
-balance and zero receipt. The theorem covers every transaction, witness,
-and starting balance.
+balance and zero receipt. The comparison assumes a common decoder.
+Scheduled spends also require VM page checks, which this CLI omits.
+It rejects those compressed items.
 [Operation inventory](../studies/regscript-base.md) ·
 [Authenticated verifier](../lean/RegScript/BaseMode.lean)

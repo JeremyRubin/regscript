@@ -16,8 +16,9 @@ workspace, and host assumptions below.
 [Universal theorem at that revision][theorem]
 
 The current instruction set has a separate proof covering the verifier’s
-full result. The current 4HALF decoder proof covers every possible input
-byte string. [Current proof scope and historical build](../lean/README.md)
+full result. The compact Zstd proofs cover size and work bounds, table
+arithmetic and copying. The full bitstream parser remains outside those
+proofs. [Current proof scope and historical build](../lean/README.md)
 
 ## What counts as the same answer?
 
