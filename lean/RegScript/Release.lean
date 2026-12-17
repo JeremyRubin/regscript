@@ -1,3 +1,5 @@
+import RegScript.CSourceAncestorSighash
+import RegScript.NanoAncestorSighash
 import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation

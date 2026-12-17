@@ -20,10 +20,11 @@ from signature_samples import samples as signature_samples
 from wct_samples import samples as wct_samples
 from inline_repeat import read_compact_size
 from p2mr_transport import encode_program, parse
-from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU
+from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, policy_op
+from register_policy import PolicyOp
 from fips205_spend import make_p2mr_transaction
 from register_deque import ARRAY_FLAG, BankOp, bank_op, call_routine, deque_program
-from register_fips205 import emit
+from register_fips205 import byte, emit
 from sample_common import signed_sample
 from script_vm import witness_size
 from tempfile import TemporaryDirectory
@@ -136,6 +137,18 @@ def main():
     encoded_cases = []
     with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
         parser = parse.build_parser(tmp)
+        # The default entry authenticates the decoded leaf and signs its parent.
+        ancestor = deque_program([], policy_op(PolicyOp.SIGSITE, 0, byte(7)) + call_routine(0)
+                                 + emit(Op.READ, 0, 32) + emit(Op.VERIFY_EQUAL, 1, 0),
+                                 routines=[policy_op(PolicyOp.SIGHASH_ANCESTOR_DEPTH_N, 1, 1)])
+        tx = make_p2mr_transaction(ancestor, b"\x50annex", leaf_version=DEQUE_LEAF_VERSION)
+        leaf = tx.context.tapleaf_hash(ancestor)
+        digest = tx.context.ancestor_digest(leaf, tx.control_block, 1, 7)
+        sample = receipt("ancestor", signed_sample({}, ancestor, digest, tx, None))
+        stream, _, *tail = sample["witness"]
+        packed = list(encode_program(ancestor, parser))
+        check_base([sample, {**sample, "name": "4HALF ancestor", "witness": [stream, packed, *tail]}],
+                   [modes[0]], check_index=True)
         for header in ("bf1a", "bf0f"):
             program = deque_program([(1, 2)], bytes.fromhex(header), routines=(emit(Op.READ, 0, 1),))
             tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
