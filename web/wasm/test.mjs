@@ -137,11 +137,12 @@ const tagged = (tag, ...parts) => {
   const context = {...delayed.context, spentScriptHex: "5220" + root.toString("hex"), annexHex: "50abcd"};
   const amount = Buffer.alloc(8);
   amount.writeBigUInt64LE(BigInt(context.inputAmount));
-  const digest = tagged("RegScript/AncestorSighash",
+  const message = (scope, spentScriptHex) => tagged("RegScript/AncestorSighash",
     hex("0000"), little32(context.version), little32(context.lockTime),
-    hash(hex(context.outpointHex)), hash(amount), hash(hex("22" + context.spentScriptHex)),
+    hash(hex(context.outpointHex)), hash(amount), hash(hex("22" + spentScriptHex)),
     hash(little32(context.sequence)), hash(hex(context.outputHex)), hex("03"), little32(0),
-    hash(hex("03" + context.annexHex)), ancestor, hex("00ffffffff"));
+    hash(hex("03" + context.annexHex)), scope, hex("00ffffffff"));
+  const digest = message(ancestor, context.spentScriptHex);
   const spend = (code, path, overrides = {}) => runner.run({program: code, stream: digest,
     context: {...context, controlHex: "db" + Buffer.concat(path).toString("hex"), ...overrides}});
   assert.equal(spend(a, [pair, leaf(outside)]).ok, true);
@@ -149,6 +150,18 @@ const tagged = (tag, ...parts) => {
   assert.equal(spend(outside, [ancestor]).ok, false);
   assert.equal(spend(a, [pair, leaf(outside)], {annexHex: "50abcc"}).ok, false);
   assert.equal(spend(b, [leaf(a), spare, leaf(outside)]).ok, false);
+
+  // Replay all 4,096 sibling bytes, then request the first parent again.
+  const code = assemble("MAIN { SIGHASH_ANCESTOR_DEPTH_N r0 128; SIGHASH_ANCESTOR_DEPTH_N r1 1; }");
+  const path = Array.from({length: 128}, (_, i) => hash(little32(i)));
+  const fullRoot = path.reduce(branch, leaf(code));
+  const spentScriptHex = "5220" + fullRoot.toString("hex");
+  const full = runner.debug({program: code, stream: hex(""), context: {...context, spentScriptHex,
+    controlHex: "db" + Buffer.concat(path).toString("hex")}}, "end");
+  assert.equal(full.state, "accepted");
+  assert.equal(full.spent, 1 + 2 + 25 * 2 + 3 * 129);
+  assert.equal(full.registers[0], message(fullRoot, spentScriptHex).toString("hex"));
+  assert.equal(full.registers[1], message(branch(leaf(code), path[0]), spentScriptHex).toString("hex"));
 }
 
 // One routine consumes a LE32 witness, returns its eight-byte word and
