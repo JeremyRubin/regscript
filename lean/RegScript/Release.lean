@@ -12,7 +12,7 @@ import RegScript.PooledEntry
 import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth
-import RegScript.Zstd
+import RegScript.ZstdDecode
 import RegScript.GoodDecode
 import RegScript.PageSchedule
 import RegScript.ReleaseHost
@@ -28,4 +28,4 @@ import RegScript.BatchCursorFootprint
 import RegScript.CSourceReleaseAccounting
 
 /-! Release source-linked verifier, pooled accounting and compact Zstd
-bounds. Also builds the historical 4HALF proofs used by Nano. -/
+decoding. Also builds the historical 4HALF proofs used by Nano. -/

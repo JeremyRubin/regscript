@@ -7,7 +7,7 @@ import RegScript.ZstdFse
 after its selector. The caller supplies the serialized witness size and
 enforces the 16× expansion rule before providing output storage. The
 sequence trace below is arbitrary, with no assumption of valid entropy
-coding. This module does not produce that trace from the payload. -/
+coding. RegScript.ZstdDecode instantiates it with the parsed payload. -/
 namespace RegScript.Zstd
 
 open WordEncoding (Byte unpackCompact)
@@ -33,7 +33,7 @@ def admit (body : List Byte) (physical : Nat) : Option Prefix := do
   let bytes := (bits + 7) / 8
   let tape := tail.take bytes
   guard (0 < size ∧ size ≤ 4000000 ∧ size ≤ 16 * physical)
-  guard (body.length < 4000000 ∧ body.length + 1 ≤ physical)
+  guard (body.length + 1 ≤ physical ∧ physical ≤ 4000000)
   guard (bytes < tail.length ∧ (bytes = 0 → tail.length ≤ size))
   if bits % 8 ≠ 0 then
     let last ← tape.getLast?
@@ -81,6 +81,7 @@ theorem witness_bound {body physical h} (ok : admit body physical = some h)
     maxWork.2.2.1, work.2.2.2⟩
 
 example : (admit [4, 0x00] 3).isSome = true := by decide
+example : (admit [4, 0x00] 4000001).isSome = false := by decide
 example : (admit [253, 4, 0, 0x00] 5).isSome = false := by decide
 example : (admit [254, 1, 0, 2, 0, 63, 0] 8193).isSome = true := by decide
 example : (admit [254, 1, 0, 2, 0, 64, 0] 8193).isSome = false := by decide
