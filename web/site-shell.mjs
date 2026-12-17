@@ -12,20 +12,33 @@ class SiteHeader extends HTMLElement {
       <header class="site-header"><div class="shell nav-row">
       <a class="brand" href="${base}index.html"><img src="${base}icon.svg" alt="" width="32" height="32">Register Script</a>
       <nav aria-label="Main navigation">${links.map(([id, title, path]) => `<a ${id === active ? 'aria-current="page"' : ''} href="${base}${path}">${title}</a>`).join("")}</nav>
-      <select class="theme" aria-label="Color theme">
-        <option value="">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
+      <button type="button" class="theme">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.8 13.4A9 9 0 0 1 10.6 3.2a7.4 7.4 0 0 0 10.2 10.2Z"/>
+          <g class="sun">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+          </g>
+        </svg>
+      </button>
       </div></header>`;
     const theme = this.querySelector(".theme");
     const root = document.documentElement;
-    theme.value = root.style.colorScheme;
-    theme.addEventListener("change", () => {
-      root.style.colorScheme = theme.value;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    function updateButton() {
+      const current = root.style.colorScheme || (system.matches ? "dark" : "light");
+      theme.dataset.next = current === "dark" ? "light" : "dark";
+      theme.title = `Switch to ${theme.dataset.next} mode`;
+      theme.setAttribute("aria-label", theme.title);
+    }
+    updateButton();
+    system.addEventListener("change", updateButton);
+    theme.addEventListener("click", () => {
+      root.style.colorScheme = theme.dataset.next;
+      updateButton();
       try {
-        if (theme.value) localStorage.setItem("regscript.theme", theme.value);
-        else localStorage.removeItem("regscript.theme");
+        localStorage.setItem("regscript.theme", root.style.colorScheme);
       } catch (error) {
         if (!["SecurityError", "QuotaExceededError"].includes(error.name)) throw error;
       }
