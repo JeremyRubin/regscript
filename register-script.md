@@ -78,8 +78,21 @@ The assembler program accepts the syntax below. The consensus input
 is the encoded program. Mnemonics are case-insensitive.
 Whitespace separates tokens and can include newlines. A comment starts
 with `#` and ends at the next line. Use a semicolon after an
-instruction or declaration and braces around a block. The instruction
-tables give the operand order for each mnemonic.
+instruction or declaration and braces around a block.
+
+The instruction tables use `(name:type)` to show what each operand
+accepts. For example, `BREAD (dst:reg) (region:region-id) (age:entry-age)`
+takes a register, a memory region ID, and an age. Write
+`BREAD r3 b2 5;` in assembly. The parentheses around annotated
+operands and the annotations themselves are only part of the
+notation. Literal punctuation, such as the parentheses in
+`REPEAT(0..=3)`, is part of the assembly.
+
+Square brackets around an operand or clause mark it optional, as
+in `[PAD (out:u8[1..255])]`. Inside a type, brackets specify a
+size or inclusive range. `u8[1..255]` restricts the numeric value,
+while `hex[0..520]` counts decoded bytes and `scalar[8]` requires
+the resolved value to be exactly eight bytes.
 
 In the grammar below, quoted text is literal. Square brackets enclose
 an optional part, braces enclose a part that can repeat zero or more
@@ -114,10 +127,11 @@ encoded program.
 | Token | Meaning |
 | --- | --- |
 | `hex` | `0x` followed by pairs of hexadecimal digits. Bare `0x` is the empty byte string. |
-| Unsigned immediate | Decimal digits or a number such as `0xff`. Each instruction gives any narrower range. Immediate byte operands range from 0 through 255. |
-| `register` | One of `r0` through `r14`. |
-| `dst` | A register or `push(b0)`, except where an instruction requires a register. |
-| `region-id`, `routine-id`, `cursor-id` | A name such as `b0`, `f0`, or `c0`. IDs are zero-based decimal numbers. |
+| `u8` | An unsigned number from 0 through 255, in decimal or hexadecimal. |
+| `reg` | One of `r0` through `r14`. |
+| `dest` | A `reg` or `push(b0)`. The push requires a free slot in the declared region `b0`. |
+| `region-id` | A declared region ID `b0` through `b63`. A memory instruction with both short and extended forms also accepts `long:bN` to request its extended form. |
+| `routine-id`, `cursor-id` | A declared routine `f0` through `f254` or a bound batch cursor `c0` through `c254`, respectively. IDs are zero-based decimal numbers. |
 | `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `b0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
@@ -125,6 +139,25 @@ encoded program.
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
 | `cursor-argument` | A cursor ID with an optional signed decimal delta, such as `c0` or `c0-1`. The delta fits a signed 32-bit integer. |
+
+| Operand type | Accepted forms |
+| --- | --- |
+| `entry-age` | An unsigned 32-bit immediate, a register holding an eight-byte word, or a loop-relative form such as `i+2`. See [memory ages](#memory-instructions-and-operands) for all forms and bounds. |
+| `scalar` | One byte-string source from the table below. |
+| `word-source` | A scalar interpreted as an [eight-byte arithmetic word](#arithmetic-and-comparisons). Register and memory values must be exactly eight bytes. Small constants, zero strings and `i` supply words directly. |
+| `slice-source` | A scalar spelled as a register, a `bN` or `zN` constant, or `i`. Use `BREAD` to load a memory entry into a register before slicing it. |
+| `slice-unit` | `bits`, `bytes`, `bits[i]` or `bytes[i]`. The indexed forms require an active loop. |
+| `vector` | Zero or more scalar or `pop(b0):N` operands, with at most 64 expanded segments. |
+| `equality-source` | A scalar or a hex literal of 0–255 bytes. |
+| `word-format` | `scriptnum`, `ule` or `ube`. |
+| `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
+| `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
+| `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
+| `hash-type` | A [signature hash type](#signatures-and-timelock-layouts), written as its name or assigned byte value in decimal or hexadecimal. |
+| `curve-name` | `secp256k1` or `P-521`. |
+| `curve-field` | A big-endian hex literal of 1–66 bytes. All six fields in one explicit curve load must have the same length. |
+| `batch-binding` | A routine arity such as `f0:1` or a cursor binding such as `c0:b2`. |
+| `batch-arguments` | Zero or more hex literals of 0–520 bytes or cursor arguments. The number of arguments must match the routine’s batch arity. |
 
 A **scalar** is a single byte-string source. The meaning of `b0`
 depends on the operand position. For example, it is a constant in
@@ -189,10 +222,10 @@ bytes. The type and initializer determine which entries start live.
 
 | Declaration | Initial live entries |
 | --- | --- |
-| `EMPTY uN bI[cap];` | None. Each value has width `N/8` bytes. |
-| `EMPTY bytesW* bI[cap];` | None. Each value has at most `W` bytes. |
-| `FILL(0) uN bI[cap];` | All slots live, each with `N/8` zero bytes. |
-| `FILL(b"") bytesW* bI[cap];` | All slots live, each with the empty byte string. |
+| `EMPTY (type:fixed-type) (slots:region-slots);` | None. Each value has width `N/8` bytes. |
+| `EMPTY (type:variable-type) (slots:region-slots);` | None. Each value has at most `W` bytes. |
+| `FILL(0) (type:fixed-type) (slots:region-slots);` | All slots live, each with `N/8` zero bytes. |
+| `FILL(b"") (type:variable-type) (slots:region-slots);` | All slots live, each with the empty byte string. |
 
 <a id="bank-instructions-and-operands"></a>
 
@@ -200,18 +233,17 @@ bytes. The type and initializer determine which entries start live.
 
 | Assembly | Execution |
 | --- | --- |
-| `BREAD dst region age` | Copy the live entry at that age into `dst`. |
-| `BWRITE region age src` | Replace the live entry at that age, preserving count and order. |
-| `PUSH region src` | Append the value. Fail if the memory region is full. |
-| `WRITE region src` | Append the value, discarding the oldest entry first if the memory region is full. |
-| `POP dst region` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
-| `POPFRONT dst region` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
-| `COUNT dst region` | Write the live count as an eight-byte word. |
+| `BREAD (dst:reg) (region:region-id) (age:entry-age)` | Copy the live entry at that age into `dst`. |
+| `BWRITE (region:region-id) (age:entry-age) (src:reg)` | Replace the live entry at that age, preserving count and order. |
+| `PUSH (region:region-id) (src:reg)` | Append the value. Fail if the memory region is full. |
+| `WRITE (region:region-id) (src:reg)` | Append the value, discarding the oldest entry first if the memory region is full. |
+| `POP (dst:reg) (region:region-id)` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
+| `POPFRONT (dst:reg) (region:region-id)` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
+| `COUNT (dst:reg) (region:region-id)` | Write the live count as an eight-byte word. |
 
-In these instructions `dst` and `src` must be registers and
-`region` must name declared memory. Enforce width, fullness and age
-checks before exposing a result. An eviction is permanent, including
-after a subsequent pop. The destination `push(b0)` uses the same
+Enforce width, fullness and age checks before exposing a result.
+An eviction is permanent, including after a subsequent pop.
+The destination `push(b0)` uses the same
 append and capacity rules as `PUSH b0`. Use a memory instruction
 to write to any other region.
 
@@ -233,8 +265,8 @@ assembler accepts `long:bN` to request the extended form.
 `ROUTINE f1 = f0;` gives the immediately preceding body another
 ID. The new name has its own arity in each batch.
 
-`CALL fN;` runs a declared routine and then resumes main at the
-next instruction. A routine inherits the active ordinal and shares
+`CALL (routine:routine-id)` runs a declared routine and resumes
+main at the next instruction. A routine inherits the active ordinal and shares
 registers, memory, stream, signature context and work balance with
 its caller. Its loop context is restored on return. Programs pass
 arguments and results in the shared registers and memory. Routines
@@ -262,6 +294,11 @@ MAIN {
 ```
 
 ##### Batched calls
+
+| Assembly | Execution |
+| --- | --- |
+| `BATCH(0..=(last:u8)[, (binding:batch-binding)…]) { … }` | Run the invocation list from ordinal zero through `last`. |
+| `INVOKE (routine:routine-id) (arguments:batch-arguments)` | Run the named routine with these arguments. |
 
 `BATCH` runs a list of routine invocations once per ordinal, from
 zero through `last` inclusive. It counts as one level of loop
@@ -292,8 +329,9 @@ enclosing ordinal.
 #### Instructions
 
 The tables below define each instruction's operands and effect.
-An instruction that returns a value writes it to `dst` unless stated
-otherwise.
+See [operand types](#assembly-grammar-and-tokens) for the accepted
+forms. An instruction that returns a value writes it to `dst` unless
+stated otherwise.
 
 [Memory instructions](#memory-instructions-and-operands) ·
 [Routines and calls](#shared-code) · [Batches](#batched-calls) ·
@@ -308,14 +346,14 @@ otherwise.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-const"></a>`CONST dst hex` | Store the literal bytes. The length is 0–520 bytes. |
-| <a id="op-read"></a>`READ dst count` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
-| `ARG dst` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
-| `LOAD32 dst` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
-| `LOADCOMPACT dst` | Read a shortest-form CompactSize integer from the witness and return its eight-byte word. All uint64 values are allowed. |
-| `PACKCOMPACT dst src` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
-| `UNPACK dst src format` | Decode bytes in the selected format and return an eight-byte word. |
-| `PACK dst src format` | Require an eight-byte value and serialize it in the selected format. |
+| <a id="op-const"></a>`CONST (dst:dest) (hex:hex[0..520])` | Store the literal bytes. The length is 0–520 bytes. |
+| <a id="op-read"></a>`READ (dst:dest) (count:u8[1..255])` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
+| `ARG (dst:dest)` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
+| `LOAD32 (dst:dest)` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
+| `LOADCOMPACT (dst:dest)` | Read a shortest-form CompactSize integer from the witness and return its eight-byte word. All uint64 values are allowed. |
+| `PACKCOMPACT (dst:dest) (src:scalar[8])` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
+| `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
+| `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
 
 The format `scriptnum` is a minimal little-endian signed-magnitude
 Script number in the signed int64 range. The nine-byte encoding of the minimum is
@@ -329,9 +367,9 @@ instructions interpret their sources as byte strings.
 
 | Assembly | Execution |
 | --- | --- |
-| `IF condition { … } [ELSE { … }]` | Execute the true body for the single byte `01`, or the false body for the empty string. Any other condition fails. |
-| `REPEAT(0..=last) { … }` | Execute the body at each ordinal from zero through `last`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
-| `VERIFY src` | Fail if boolean conversion returns false. |
+| `IF (condition:scalar) { … } [ELSE { … }]` | Execute the true body for the single byte `01`, or the false body for the empty string. Any other condition fails. |
+| `REPEAT(0..=(last:u8)) { … }` | Execute the body at each ordinal from zero through `last`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
+| `VERIFY (src:scalar)` | Fail if boolean conversion returns false. |
 
 `REPEAT` visits the body exactly `last + 1` times. The last ordinal
 is in 0–255. Executing a loop with an empty body fails. The
@@ -351,7 +389,7 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 
 | Assembly | Execution |
 | --- | --- |
-| `MOVE dst src` | Copy the source value to the destination. |
+| `MOVE (dst:dest) (src:scalar)` | Copy the source value to the destination. |
 
 The fifteen named registers each hold one byte string. Declare
 memory regions to collect multiple values. The destination
@@ -367,18 +405,18 @@ its live endpoints.
 
 | Assembly | Execution |
 | --- | --- |
-| `SIZE dst src` | Return the byte length as an eight-byte word. |
-| `JOIN dst [segments…]` | Concatenate the segments. Require at most 520 output bytes. |
-| `SLICE unit dst src start length [PAD out]` | Extract a field from the source using the units and output width described below. |
-| `JOIN_BITS dst high low shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
-| `DIGITS dst src offset width count` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
-| `BYTEREV dst src` | Reverse the order of bytes, preserving the bit order within each byte. |
-| `XOR dst a b` | Apply bitwise XOR as described below. |
-| `AND dst a b` | Apply bitwise AND as described below. |
-| `OR dst a b` | Apply bitwise OR as described below. |
-| `INVERT dst src` | XOR each byte with `ff`. |
-| `EQUAL dst a b` | Return the boolean result of comparing the byte strings. |
-| <a id="op-verify-equal"></a>`VERIFY_EQUAL lhs rhs` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
+| `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
+| `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
+| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | Extract a field from the source using the units and output width described below. |
+| `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
+| `BYTEREV (dst:dest) (src:scalar)` | Reverse the order of bytes, preserving the bit order within each byte. |
+| `XOR (dst:dest) (a:scalar) (b:scalar)` | Apply bitwise XOR as described below. |
+| `AND (dst:dest) (a:scalar) (b:scalar)` | Apply bitwise AND as described below. |
+| `OR (dst:dest) (a:scalar) (b:scalar)` | Apply bitwise OR as described below. |
+| `INVERT (dst:dest) (src:scalar)` | XOR each byte with `ff`. |
+| `EQUAL (dst:dest) (a:scalar) (b:scalar)` | Return the boolean result of comparing the byte strings. |
+| <a id="op-verify-equal"></a>`VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
 
 For `SLICE`, `unit` is `bits`, `bytes`, `bits[i]` or `bytes[i]`.
 An indexed unit requires an active loop and adds its innermost
@@ -427,16 +465,16 @@ boolean conversion is false.
 
 | Assembly | Execution |
 | --- | --- |
-| `TRUTH dst src` | Return the boolean conversion of the source. |
-| `BOOLAND dst a b` | Convert both inputs to booleans and return their logical AND. |
-| `BOOLOR dst a b` | Convert both inputs to booleans and return their logical OR. |
-| `NOT dst src` | Convert the input to a boolean and negate it. |
-| `ADD dst a b` | Return the sum as a word, wrapping modulo $2^{64}$. |
-| `SUB dst a b` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
-| `MUL lowDst highDst a b` | Multiply two words and write both halves as specified below. |
-| `NUMEQUAL dst a b` | Return numerical equality. |
-| `LT dst a b` | Return the result of testing `a < b` with signed words. |
-| `SUM_ABS dst src pivot out` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
+| `TRUTH (dst:dest) (src:scalar)` | Return the boolean conversion of the source. |
+| `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | Convert both inputs to booleans and return their logical AND. |
+| `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | Convert both inputs to booleans and return their logical OR. |
+| `NOT (dst:dest) (src:scalar)` | Convert the input to a boolean and negate it. |
+| `ADD (dst:dest) (a:word-source) (b:word-source)` | Return the sum as a word, wrapping modulo $2^{64}$. |
+| `SUB (dst:dest) (a:word-source) (b:word-source)` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
+| `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | Multiply two words and write both halves as specified below. |
+| `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | Return numerical equality. |
+| `LT (dst:dest) (a:word-source) (b:word-source)` | Return the result of testing `a < b` with signed words. |
+| `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
 
 `MUL r0 r1 r2 r3;` multiplies `r2` by `r3` and writes the high
 half to `r1` and the low half to `r0`. Read both sources before
@@ -457,10 +495,10 @@ operand of arithmetic or bit slicing.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-hash"></a>`HASH dst n [segments…]` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `HASH256 dst src` | Return SHA256 of the 32-byte SHA256 digest of the source. |
-| `CHAIN dst state start end w:n [segments…]` | Apply an addressed hash chain as defined below. |
-| `PATH dst prefix index mode:depth w:n node` | Fold an addressed binary Merkle path as defined below. |
+| <a id="op-hash"></a>`HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
+| `HASH256 (dst:dest) (src:scalar)` | Return SHA256 of the 32-byte SHA256 digest of the source. |
+| `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
 ###### Addressed hashing
 
 In assembly, write `w:n` as the address field width and digest width
@@ -503,14 +541,15 @@ the parent address usable in an enclosing tree.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-sighash"></a>`SIGHASH dst type` | Return the 32-byte transaction signature digest for the selected hash type. |
-| `SIGSITE site` | Select the signature site from a scalar source. |
-| `SIGSITE here [register]` | Select this instruction's index and optionally save it to a register. |
-| `LOADCURVE secp256k1` or `LOADCURVE P-521` | Select the named curve. |
-| `LOADCURVE EXPLICIT p a b Gx Gy n` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
-| `BIP340SCHNORR dst key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
+| <a id="op-sighash"></a>`SIGHASH (dst:dest) (type:hash-type)` | Return the 32-byte transaction signature digest for the selected hash type. |
+| `SIGSITE (site:scalar[0..4])` | Select the signature site from a scalar source. |
+| `SIGSITE here [(register:reg)]` | Select this instruction's index and optionally save it to a register. |
+| `LOADCURVE (curve:curve-name)` | Select the named curve. |
+| `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
+| `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
-The companion curve BIP specifies the supported domains and
+In these signatures, `w` is the selected curve’s coordinate width in
+bytes. The companion curve BIP specifies the supported domains and
 signature algorithm for `LOADCURVE` and `BIP340SCHNORR`.
 [Curve instructions](register-curves.md#specification)
 
@@ -584,10 +623,10 @@ executing input's `nSequence`, both unsigned 32-bit integers.
 
 | Assembly | Execution |
 | --- | --- |
-| `TIMELOCK ABS_HEIGHT amount` | `amount ≤ L < 500000000` (block height) |
-| `TIMELOCK REL_BLOCKS amount` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
-| `TIMELOCK ABS_TIME amount` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
-| `TIMELOCK REL_TIME512 amount` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
+| `TIMELOCK ABS_HEIGHT (amount:scalar[0..5])` | `amount ≤ L < 500000000` (block height) |
+| `TIMELOCK REL_BLOCKS (amount:scalar[0..5])` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
+| `TIMELOCK ABS_TIME (amount:scalar[0..5])` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
+| `TIMELOCK REL_TIME512 (amount:scalar[0..5])` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
 
 Both absolute modes require `S ≠ 0xffffffff`. Both relative modes require
 transaction version ≥ 2, interpreted as an unsigned 32-bit integer,
@@ -744,13 +783,13 @@ byte. Extended forms store the memory region number in its own byte.
 
 | Assembly | Short wire layout | Extended wire layout |
 | --- | --- | --- |
-| `BREAD dst region age` | `b0+dst 40+region age` | `b0+dst a0 region age` |
-| `WRITE region src` | `b0+src 50+region` | `b0+src a1 region` |
-| `PUSH region src` | `b0+src 60+region` | `b0+src a2 region` |
-| `POP dst region` | `b0+dst 70+region` | `b0+dst a3 region` |
-| `POPFRONT dst region` | `b0+dst 80+region` | `b0+dst a4 region` |
-| `COUNT dst region` | `b0+dst 90+region` | `b0+dst a5 region` |
-| `BWRITE region age src` | — | `b0+src a6 region age` |
+| `BREAD (dst:reg) (region:region-id) (age:entry-age)` | `b0+dst 40+region age` | `b0+dst a0 region age` |
+| `WRITE (region:region-id) (src:reg)` | `b0+src 50+region` | `b0+src a1 region` |
+| `PUSH (region:region-id) (src:reg)` | `b0+src 60+region` | `b0+src a2 region` |
+| `POP (dst:reg) (region:region-id)` | `b0+dst 70+region` | `b0+dst a3 region` |
+| `POPFRONT (dst:reg) (region:region-id)` | `b0+dst 80+region` | `b0+dst a4 region` |
+| `COUNT (dst:reg) (region:region-id)` | `b0+dst 90+region` | `b0+dst a5 region` |
+| `BWRITE (region:region-id) (age:entry-age) (src:reg)` | — | `b0+src a6 region age` |
 
 An age uses the layout below. Unassigned age bytes fail on execution.
 
@@ -801,18 +840,18 @@ byte.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `CONST dst hex` | `b0+dst 00 CompactSize(len(hex)) hex` |
-| `READ dst count` | `00+dst count` |
-| `ARG dst` | `b0+dst 01` |
-| `LOAD32 dst` | `b0+dst 2a` |
-| `LOADCOMPACT dst` | `b0+dst 2b` |
-| `PACKCOMPACT dst src` | `b0+dst 2c scalar(src)` |
-| `UNPACK dst src format` | `b0+dst 2d scalar(src) format` |
-| `PACK dst src format` | `b0+dst 2e scalar(src) format` |
-| `IF condition { … } [ELSE { … }]` | `b0 14 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
-| `REPEAT(0..=last) { … }` | `50 last length body` |
-| `VERIFY src` | `b0 13 scalar(src)` |
-| `MOVE dst src` | `b0+dst 15 scalar(src)` |
+| `CONST (dst:dest) (hex:hex[0..520])` | `b0+dst 00 CompactSize(len(hex)) hex` |
+| `READ (dst:dest) (count:u8[1..255])` | `00+dst count` |
+| `ARG (dst:dest)` | `b0+dst 01` |
+| `LOAD32 (dst:dest)` | `b0+dst 2a` |
+| `LOADCOMPACT (dst:dest)` | `b0+dst 2b` |
+| `PACKCOMPACT (dst:dest) (src:scalar[8])` | `b0+dst 2c scalar(src)` |
+| `UNPACK (dst:dest) (src:scalar) (format:word-format)` | `b0+dst 2d scalar(src) format` |
+| `PACK (dst:dest) (src:scalar[8]) (format:word-format)` | `b0+dst 2e scalar(src) format` |
+| `IF (condition:scalar) { … } [ELSE { … }]` | `b0 14 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
+| `REPEAT(0..=(last:u8)) { … }` | `50 last length body` |
+| `VERIFY (src:scalar)` | `b0 13 scalar(src)` |
+| `MOVE (dst:dest) (src:scalar)` | `b0+dst 15 scalar(src)` |
 
 For `CONST`, the length counts only decoded literal bytes. In
 `PACK` and `UNPACK`, the format byte is `00` for `scriptnum`,
@@ -828,32 +867,32 @@ bytes. A zero length fails when the loop executes.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `SIZE dst src` | `b0+dst 0b scalar(src)` |
-| `JOIN dst [segments…]` | `60+dst vector(segments)` |
-| `SLICE unit dst src start length [PAD out]` | `30+dst flags start length out` |
-| `JOIN_BITS dst high low shift out` | `40+dst scalar(high) scalar(low) shift out` |
-| `DIGITS dst src offset width count` | `90+dst scalar(src) offset width count` |
-| `BYTEREV dst src` | `b0+dst 29 scalar(src)` |
-| `XOR dst a b` | `b0+dst 25 scalar(a) scalar(b)` |
-| `AND dst a b` | `b0+dst 26 scalar(a) scalar(b)` |
-| `OR dst a b` | `b0+dst 27 scalar(a) scalar(b)` |
-| `INVERT dst src` | `b0+dst 28 scalar(src)` |
-| `EQUAL dst a b` | `b0+dst 02 scalar(a) scalar(b)` |
-| `VERIFY_EQUAL lhs rhs` | `c0+lhs scalar(rhs)` or `c0+lhs ff len(rhs) rhs` |
-| `TRUTH dst src` | `b0+dst 03 scalar(src)` |
-| `BOOLAND dst a b` | `b0+dst 08 scalar(a) scalar(b)` |
-| `BOOLOR dst a b` | `b0+dst 09 scalar(a) scalar(b)` |
-| `NOT dst src` | `b0+dst 0a scalar(src)` |
-| `ADD dst a b` | `b0+dst 04 scalar(a) scalar(b)` |
-| `SUB dst a b` | `b0+dst 05 scalar(a) scalar(b)` |
-| `MUL lowDst highDst a b` | `b0+lowDst 20 highDst scalar(a) scalar(b)` |
-| `NUMEQUAL dst a b` | `b0+dst 06 scalar(a) scalar(b)` |
-| `LT dst a b` | `b0+dst 07 scalar(a) scalar(b)` |
-| `SUM_ABS dst src pivot out` | `a0+dst scalar(src) pivot out` |
-| `HASH dst n [segments…]` | `10+dst n vector(segments)` |
-| `HASH256 dst src` | `b0+dst 0e scalar(src)` |
-| `CHAIN dst state start end w:n [segments…]` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
-| `PATH dst prefix index mode:depth w:n node` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
+| `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
+| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8[1..255])]` | `30+dst flags start length out` |
+| `JOIN_BITS (dst:dest) (high:scalar[0..8]) (low:scalar[0..8]) (shift:u8[0..64]) (out:u8[1..8])` | `40+dst scalar(high) scalar(low) shift out` |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8[1..8]) (count:u8[1..64])` | `90+dst scalar(src) offset width count` |
+| `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
+| `XOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 25 scalar(a) scalar(b)` |
+| `AND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 26 scalar(a) scalar(b)` |
+| `OR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 27 scalar(a) scalar(b)` |
+| `INVERT (dst:dest) (src:scalar)` | `b0+dst 28 scalar(src)` |
+| `EQUAL (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 02 scalar(a) scalar(b)` |
+| `VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | `c0+lhs scalar(rhs)` or `c0+lhs ff len(rhs) rhs` |
+| `TRUTH (dst:dest) (src:scalar)` | `b0+dst 03 scalar(src)` |
+| `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 08 scalar(a) scalar(b)` |
+| `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 09 scalar(a) scalar(b)` |
+| `NOT (dst:dest) (src:scalar)` | `b0+dst 0a scalar(src)` |
+| `ADD (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 04 scalar(a) scalar(b)` |
+| `SUB (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 05 scalar(a) scalar(b)` |
+| `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | `b0+lowDst 20 highDst scalar(a) scalar(b)` |
+| `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
+| `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
+| `SUM_ABS (dst:dest) (src:scalar[0..64]) (pivot:u8) (out:u8[1..8])` | `a0+dst scalar(src) pivot out` |
+| `HASH (dst:dest) (n:u8[1..32]) (segments:vector)` | `10+dst n vector(segments)` |
+| `HASH256 (dst:dest) (src:scalar)` | `b0+dst 0e scalar(src)` |
+| `CHAIN (dst:dest) (state:scalar[n]) (start:scalar[0..8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
 
 For `SLICE`, bits 0–5 of `flags` hold the scalar source selector.
 Bit 6 is set for indexed units and bit 7 is set for byte units.
@@ -873,16 +912,16 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 
 | Assembly | Wire layout |
 | --- | --- |
-| `SIGHASH dst type` | `d0+dst type` |
-| `SIGSITE site` | `b0 1b scalar(site)` |
-| `SIGSITE here [register]` | `b0 1b ff` or `b0 1b fe register` |
-| `LOADCURVE secp256k1` or `LOADCURVE P-521` | `b0 23 00 CompactSize(id)` |
-| `LOADCURVE EXPLICIT p a b Gx Gy n` | `b0 23 width p a b Gx Gy n` |
-| `BIP340SCHNORR dst key signature message` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
-| `TIMELOCK ABS_HEIGHT amount` | `b0 11 scalar(amount)` |
-| `TIMELOCK REL_BLOCKS amount` | `b0 12 scalar(amount)` |
-| `TIMELOCK ABS_TIME amount` | `b0 1c scalar(amount)` |
-| `TIMELOCK REL_TIME512 amount` | `b0 1d scalar(amount)` |
+| `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
+| `SIGSITE (site:scalar[0..4])` | `b0 1b scalar(site)` |
+| `SIGSITE here [(register:reg)]` | `b0 1b ff` or `b0 1b fe register` |
+| `LOADCURVE (curve:curve-name)` | `b0 23 00 CompactSize(id)` |
+| `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `b0 23 width p a b Gx Gy n` |
+| `BIP340SCHNORR (dst:dest) (key:scalar[w]) (signature:scalar[2w]) (message:scalar[32])` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
+| `TIMELOCK ABS_HEIGHT (amount:scalar[0..5])` | `b0 11 scalar(amount)` |
+| `TIMELOCK REL_BLOCKS (amount:scalar[0..5])` | `b0 12 scalar(amount)` |
+| `TIMELOCK ABS_TIME (amount:scalar[0..5])` | `b0 1c scalar(amount)` |
+| `TIMELOCK REL_TIME512 (amount:scalar[0..5])` | `b0 1d scalar(amount)` |
 
 `SIGHASH` encodes `DEFAULT`, `ALL`, `NONE` and `SINGLE` as
 `00`, `01`, `02` and `03`. The `ANYONECANPAY` variants of
