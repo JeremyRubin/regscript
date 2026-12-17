@@ -3,7 +3,7 @@
 Read the draft BIPs, follow a spending example, or edit a program and run
 it in the browser. The build renders the draft Markdown and prepares the
 playground examples from the repository’s test vectors.
-[Draft BIPs](guide/index.html) · [Guides](guides.md) · [Articles](../posts/index.md)
+[Draft BIPs](guide/index.html) · [Learn RegScript](../posts/index.md)
 
 ## Build and preview
 

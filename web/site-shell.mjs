@@ -3,10 +3,9 @@ class SiteHeader extends HTMLElement {
     const base = this.getAttribute("base") || "./";
     const active = this.getAttribute("active");
     const links = [
-      ["guides", "Guides", "guide/text/web/guides.html"],
+      ["learn", "Learn", "posts/index.html"],
       ["drafts", "Draft BIPs", "guide/index.html"],
       ["playground", "Playground", "playground.html"],
-      ["articles", "Articles", "posts/index.html"],
       ["search", "Search", "search.html"],
     ];
     this.innerHTML = `<a class="skip" href="#main">Skip to content</a>

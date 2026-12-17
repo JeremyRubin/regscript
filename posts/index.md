@@ -1,6 +1,21 @@
-# Articles
+# Learn RegScript
+
+## Spending programs
+
+- [Spend a coin by revealing a secret](../web/editor/reference.md).
+  Read a three-instruction program, run it, then change one witness byte.
+- [Trace a vault withdrawal](../web/editor/introspection.md).
+  Follow the six-block delay and check the payout destination. Compare
+  the witness sizes for the same spending rules.
+- [Follow a Lightning payment](../web/editor/lightning.md).
+  See what the program checks when a payment settles, times out, or uses
+  the revocation key.
 
 ## Verification
+
+- [Prove a wallet spending rule](../web/proving-safety.html).
+  Use Lean to show that a spend requires a matching public key and
+  signature. Try changing the signature in the browser.
 
 - [Running the specification of a RegScript spend](running-regscript-base.md).
   See why one extra tick can make a spend fail. Then compare the results
@@ -25,7 +40,3 @@
 - [Congestion control for Bitcoin's post-quantum migration](pq-migration-congestion-control.md).
   See how a batch of 800 spends can use 39% less weight upfront by
   confirming one output and distributing the payouts later.
-
-## Guides
-
-For hands-on examples, visit the [RegScript guides](../web/guides.md).
