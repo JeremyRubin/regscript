@@ -8,6 +8,7 @@
 #include <string.h>
 
 _Static_assert(UINT_MAX >= 0xffffffffu, "requires at least 32-bit unsigned");
+_Static_assert(sizeof(Z16Workspace) == 9216, "unexpected compact Zstd workspace layout");
 
 /* Keep the sequence loop and its constant copy widths visible together. */
 #ifdef __GNUC__
@@ -387,6 +388,7 @@ typedef struct {
     uint8_t *current;
     Z16Page visit;
     void *arg;
+    uint16_t *last_use;
 } Output;
 
 static unsigned page_slot(const Output *out, unsigned page)
@@ -473,6 +475,9 @@ static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
         unsigned source = out->pos - distance;
         unsigned slot = page_slot(out, source / PAGE);
         if (out->owner[slot] != source / PAGE) return false;
+        /* Each fragment stays on one source and one destination page.
+         * Destinations only increase, so the last assignment wins. */
+        if (out->last_use) out->last_use[source / PAGE] = (uint16_t)(out->pos / PAGE);
         unsigned n = smaller(length, PAGE - out->pos % PAGE);
         n = smaller(n, PAGE - source % PAGE);
         copy_match(dst, out->base + slot * PAGE + source % PAGE, distance, n);
@@ -674,7 +679,7 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
         return compressed_block(&frame, in, out, out->size) && out->pos == out->size;
 
     /* Bound entropy table rebuilds even if the stream splits the output
-     * into many tiny blocks. This is a study profile restriction. */
+     * into many tiny blocks. */
     unsigned blocks = 1 + out->size / 1024;
     while (blocks--) {
         const uint8_t *p = take(&in, 3);
@@ -710,5 +715,14 @@ bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
 {
     if (decoded_size <= SLOTS * PAGE || decoded_size > MAX_BYTES) return false;
     Output out = {.base = slots, .size = (unsigned)decoded_size, .visit = visit, .arg = arg};
+    return decode(work, (Input){body, body_size}, &out);
+}
+
+bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
+              uint8_t *slots, size_t decoded_size, uint16_t *last_use)
+{
+    if (!last_use || decoded_size <= SLOTS * PAGE || decoded_size > MAX_BYTES) return false;
+    Output out = {.base = slots, .size = (unsigned)decoded_size, .last_use = last_use};
+    for (unsigned i = 0; i < (out.size + PAGE - 1) / PAGE; ++i) last_use[i] = (uint16_t)i;
     return decode(work, (Input){body, body_size}, &out);
 }

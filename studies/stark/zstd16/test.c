@@ -163,6 +163,9 @@ static void scheduled(void)
     }
     memcpy(frame + pos, match, sizeof(match));
     size_t bytes = check_frame(pos + sizeof(match), size);
+    uint16_t last[65];
+    assert(z16_plan(&work, body, bytes, slots, size, last));
+    for (unsigned i = 0; i < 65; ++i) assert(last[i] == (i == 56 ? 64 : i));
     body[bytes - 2] = 4;
     assert(!decode(bytes, size)); // Distance 16,385 despite sufficient physical history.
 
@@ -257,6 +260,9 @@ static void overlap(void)
     memset(input, 'b', POOL - 12);
     memcpy(input + POOL - 12, "abcdabcdabcdabcdabcdabcd", 24);
     size_t bytes = check_frame(sizeof(prefix) + sizeof(match), size);
+    uint16_t last_use[65];
+    assert(z16_plan(&work, body, bytes, slots, size, last_use));
+    assert(last_use[63] == 64 && last_use[64] == 64);
 
     // Reuse of the previous frame's sequence tables must fail.
     static const uint8_t repeat[] = {0x25,0,0, 0,1,0xfc,1};
@@ -267,6 +273,7 @@ static void overlap(void)
 
     body[5] = 63; // Overwrite the active source before the match ends.
     assert(!decode(bytes, size));
+    assert(!z16_plan(&work, body, bytes, slots, size, last_use));
     body[5] = 64; // Nonzero schedule padding.
     size_t declared;
     assert(!z16_size(body, bytes, &declared));

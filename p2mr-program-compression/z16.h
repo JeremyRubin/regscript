@@ -21,7 +21,7 @@ typedef struct {
     uint16_t huffman[2048];
 } Z16Workspace;
 
-/* Study only. A body starts at CompactSize(D), after the selector.
+/* A body starts at CompactSize(D), after the selector.
  * Check the size and schedule prefix without decoding the blocks. The
  * caller checks the witness expansion limit before providing storage. */
 bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size);
@@ -41,6 +41,14 @@ typedef void (*Z16Page)(void *arg, size_t offset, const uint8_t *data, size_t le
  * each completed page. */
 bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
                    uint8_t *slots, size_t decoded_size, Z16Page visit, void *arg);
+
+/* Encoder only. Decode as above, recording for each page i the last
+ * destination page that copies from i, or i if unused. Supply a separate
+ * array of ceil(D / 2048) entries. A provisional tape recycling slot
+ * i mod 64 for page i always retains the 16 KiB history. Merge these
+ * lifetimes with execution reads before choosing the final tape. */
+bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
+              uint8_t *slots, size_t decoded_size, uint16_t *last_use);
 
 #ifdef __cplusplus
 }
