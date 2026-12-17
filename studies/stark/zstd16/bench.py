@@ -18,7 +18,7 @@ sys.path[:0] = [str(STARK), str(STARK.parents[1] / "demo")]
 from check_codec_pages import PROGRAMS, peak
 from deque_compiler import compile_program
 from deque_replay import spend
-from ladder import parse
+from ladder import parse, wire
 from page_schedule import PagePlan, PageSchedule, schedule_size
 from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
 from replay import upstream_fixture
@@ -116,6 +116,24 @@ def stwo(upstream, out, parser, sizes):
         sizes.append(("Stwo", layout, "verifier", len(program), baseline["item_bytes"],
                       row["item_bytes"], item, witness_size([proof, program, tx.control_block]),
                       baseline["witness_bytes"], row["witness_bytes"], physical))
+
+    # Project the same depth-zero framing for the original GSR proof items.
+    # Only match reads are known for this script, so exclude it from VM timings.
+    program = bytes.fromhex(profile["script"])
+    four = parse.encode(program, parser)
+    plan = PagePlan(len(program))
+    if wire.decode(four, check_match=plan.check_match) != program or plan.encode() is None:
+        raise ValueError("GSR 4HALF history does not fit")
+    body = encode(program)
+    frame = stock(program)
+    if body is None or restore(body) != frame:
+        raise ValueError("GSR compact Zstd projection failed")
+    overhead = 5 + schedule_size(len(program))  # Earlier P2 wrapper.
+    items = (len(four) + overhead, len(frame) + overhead, len(body) + 1)
+    physical = [witness_size([*chunks, bytes(n), b"\xc1"]) for n in (len(program), *items)]
+    if len(program) > 16 * min(physical):
+        raise ValueError("GSR projection exceeds expansion limit")
+    sizes.append(("Stwo", "gsr", "projection", len(program), *items, *physical))
 
 
 def catalog(wasm, out, parser, language, sizes):

@@ -1,6 +1,7 @@
 corpus,example,kind,program_bytes,4half_item,framed_item,compact_item,raw_witness,4half_witness,framed_witness,compact_witness
 Stwo,batch,verifier,107297,5871,5793,5786,332206,230778,230700,230693
 Stwo,plain,verifier,224222,18970,17657,17648,449131,243877,242564,242555
+Stwo,gsr,projection,139129,15330,15280,15271,364201,240400,240350,240341
 playground,feature-tour,signed,505,457,456,449,632,584,583,576
 playground,hashlock,local,43,76,53,,87,87,87,87
 playground,signed-key-hash,signed,47,78,57,,184,184,184,184

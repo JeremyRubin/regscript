@@ -90,6 +90,14 @@ replace ten frame bytes, the three-byte outer length and the inner
 selector with one five-byte CompactSize. Replaying both spends at
 the new witness sizes reproduced the original execution results.
 
+The [site comparison](../../../web/size-comparison.html) also projects
+the pinned GSR verifier with its original 56 proof items and a depth-zero
+control block. Its 139,129-byte program takes 15,271 bytes including
+three schedule bytes. The complete witness would occupy 240,341 bytes.
+The benchmark verifies compression and match lifetimes for this row.
+It has no GSR execution trace, so execution reads and funding remain
+unchecked.
+
 ## Where the bytes matter in the playground
 
 The [per-input measurements](sizes.csv) give candidate item sizes
