@@ -55,7 +55,10 @@ static size_t compact(size_t bytes, size_t size)
 
 static bool decode(size_t bytes, size_t size)
 {
-    if (size <= POOL) return z16_decode(&work, body, bytes, output, size);
+    if (size <= POOL) {
+        memset(output, 0xff, size);
+        return z16_decode(&work, body, bytes, output, size);
+    }
     return z16_decode_p2(&work, body, bytes, slots, size, NULL, NULL);
 }
 
@@ -64,7 +67,6 @@ static size_t check_frame(size_t frame_bytes, size_t size)
     size_t bytes = compact(frame_bytes, size), declared;
     assert(z16_size(body, bytes, &declared) && declared == size);
     if (size <= POOL) {
-        memset(output, 0xff, size);
         assert(decode(bytes, size));
         assert(!memcmp(input, output, size));
         assert(!z16_decode_p2(&work, body, bytes, slots, size, NULL, NULL));
@@ -146,6 +148,22 @@ static void resident(void)
     assert(!decode(bytes, POOL)); // One sequence too many.
 }
 
+static void sequence_count(void)
+{
+    // 16 RLE literals, then either no sequences or a three-byte match.
+    static const uint8_t zero[] = {16,0x81,'a',0};
+    static const uint8_t long_zero[] = {16,0x81,'a',0x80,0};
+    static const uint8_t long_one[] = {19,0x81,'a',0x80,1,0x54,16,0,0,2};
+    memset(input, 'a', 19);
+    memcpy(body, zero, sizeof(zero));
+    assert(decode(sizeof(zero), 16) && !memcmp(output, input, 16));
+    // Only 00 terminates the section. Positive counts may use two bytes.
+    memcpy(body, long_zero, sizeof(long_zero));
+    assert(!decode(sizeof(long_zero), 16));
+    memcpy(body, long_one, sizeof(long_one));
+    assert(decode(sizeof(long_one), 19) && !memcmp(output, input, 19));
+}
+
 static void scheduled(void)
 {
     // Fill the pool with 128 blocks. In block 129, copy three bytes
@@ -189,8 +207,21 @@ static void huffman(void)
     body[8] = 2; // One unused bit.
     assert(!decode(bytes, 16));
     body[8] = 1;
+    body[5] = 0x1f; // The lone explicit weight uses only the high nibble.
+    assert(decode(bytes, 16) && !memcmp(input, output, 16));
     body[5] = 0; // No weight for the first symbol.
     assert(!decode(bytes, 16));
+
+    // Six literals split as 2, 2, 2, 0 followed by a 23-byte match.
+    // Even an empty fourth stream must consist of exactly its end marker.
+    static const uint8_t four[] = {
+        29,0x66,0,3, 128,0x10, 1,0,1,0,1,0, 4,4,4,1, 1,0x54,6,0,20,1
+    };
+    memcpy(body, four, sizeof(four));
+    memset(input, 0, 29);
+    assert(decode(sizeof(four), 29) && !memcmp(input, output, 29));
+    body[15] = 2;
+    assert(!decode(sizeof(four), 29));
 }
 
 static void short_matches(void)
@@ -289,6 +320,7 @@ int main(void)
     generated();
     invalid_prefixes();
     resident();
+    sequence_count();
     scheduled();
     huffman();
     short_matches();
