@@ -1,4 +1,4 @@
-# Lightning spending paths
+# secp256-k1 Lightning spending paths
 
 A Lightning payment can settle when the receiver reveals a secret. If
 the secret never arrives, the sender can recover the funds after a
@@ -24,6 +24,14 @@ destination. [`SIGHASH` specification](../../register-script.md#op-sighash) ·
 Each leaf stores its public keys in the script. The timeout leaf stores
 both keys together and runs the same signature check once per key. This
 keeps the witness arguments to the two 64-byte signatures. [Compare witness sizes](../size-comparison.html)
+
+GSR's signature opcodes use secp256k1 and compute the transaction digest
+internally. RegScript uses 4 bytes to select the curve and 2 to compute the
+digest. `BIP340SCHNORR` takes that digest as an input, returns a boolean,
+and leaves the program to require a true result. The timeout uses the
+same curve and digest for both signatures.
+[Curve selection](../../register-curves.md#load-and-structural-scan) ·
+[Schnorr verification](../../register-curves.md#signature-verification)
 
 The timeout transaction creates a new output with two ways to spend it.
 The sender can sweep it after 144 blocks, or the other party can spend

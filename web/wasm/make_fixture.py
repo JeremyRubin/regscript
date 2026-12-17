@@ -89,7 +89,7 @@ GROUPS = [
             ("finney384-explicit", "Finney-384 · explicit parameters", "Load Finney-384 from the published descriptor and verify the wide Schnorr signature."),
         ]),
     ]),
-    ("Lightning", [
+    ("secp256-k1 Lightning", [
         ("web/editor/lightning", [
             ("lightning-htlc-success", "Offered HTLC · payment secret", "The receiver reveals the secret that matches the payment hash and signs the claim."),
             ("lightning-htlc-timeout", "Offered HTLC · timeout", "At lock time 900,000, both HTLC keys authorize payment to the delayed output."),
