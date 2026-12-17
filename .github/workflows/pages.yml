@@ -70,12 +70,23 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - name: Install site and verification tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang elan lld llvm ruby libssl-dev libsecp256k1-dev pkg-config
+          sudo apt-get install -y clang elan lld llvm ruby libzstd-dev libssl-dev libsecp256k1-dev pkg-config
           gem install --user-install --no-document kramdown -v 2.5.2
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+      - name: Pin the encoder for byte-exact relay and site fixtures
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o zstd.tar.gz https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz
+          echo "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3  zstd.tar.gz" | sha256sum -c -
+          tar -xzf zstd.tar.gz
+          make -C zstd-1.5.7/lib -j2 libzstd
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/zstd-1.5.7/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - name: Check current release proofs
         working-directory: lean
         run: |
@@ -85,6 +96,15 @@ jobs:
           python3 -B check_slh.py
           python3 -B check_spends.py
           python3 -B check_four_h.py
+      - name: Check compact Zstd and the P2MR transport
+        run: |
+          python3 -c 'from compression.zstd import zstd_version_info; assert zstd_version_info == (1, 5, 7)'
+          mkdir -p build
+          clang -std=c11 -O2 -Wall -Wextra -Werror -Ip2mr-program-compression \
+            p2mr-program-compression/z16.c studies/stark/zstd16/test.c -lzstd -o build/test-z16
+          build/test-z16
+          PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
+            test_p2mr_transport test_page_schedule test_register_validation
       - name: Compare the current native and reference interpreters
         run: |
           make -C interpreter check-native
