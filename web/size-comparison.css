@@ -5,6 +5,13 @@
 .comparison-filter select { max-width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem; background: white; color: var(--ink); }
 .comparison-filter p,.comparison-note { font-size: .875rem; color: var(--muted); }
 .comparison-note { margin-block: .5rem .75rem; }
+.comparison-explanation { padding: clamp(.9rem, 2.5vw, 1.4rem); border: 1px solid var(--line); border-radius: .65rem; background: white; }
+.comparison-explanation-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(1rem, 3vw, 2rem); }
+.comparison-explanation h3 { margin-top: .9rem; font-size: 1rem; }
+.comparison-explanation h3 + p,.comparison-explanation p + p,.comparison-explanation details { margin-top: .35rem; }
+.comparison-explanation p { max-width: 88ch; }
+.comparison-explanation summary { color: var(--green); }
+.comparison-explanation details p { margin-top: .3rem; }
 .comparison-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .65rem; }
 .size-comparison table { border-spacing: 0; width: 100%; background: white; font-variant-numeric: tabular-nums; }
 .size-comparison :is(th, td) { padding: .5rem .7rem; text-align: right; border-bottom: 1px solid var(--line); }
@@ -25,6 +32,9 @@
 .witness-breakdown dd { margin: 0; }
 .comparison-grid .comparison-winner { color: var(--green-dark); font-weight: 650; white-space: normal; }
 .comparison-grid .comparison-winner small { color: var(--muted); font-weight: 400; }
+@media (max-width: 760px) {
+  .comparison-explanation-columns { grid-template-columns: 1fr; }
+}
 @media (max-width: 480px) {
   .comparison-records :is(th, td) { padding: .4rem; font-size: .85rem; }
 }
