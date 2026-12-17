@@ -4,8 +4,8 @@ from compression.zstd import decompress
 import unittest
 
 from inline_repeat import compact_size
-from page_schedule import schedule_size
-from compact_zstd import pack, restore, stock
+from page_schedule import PAGE_BYTES, PagePlan, schedule_size
+from compact_zstd import decode, decoded_size, encode, pack, restore, stock
 
 
 class CompactTest(unittest.TestCase):
@@ -23,6 +23,25 @@ class CompactTest(unittest.TestCase):
                 self.assertEqual(body, compact_size(size) + tape + frame[start:])
                 self.assertEqual(restore(body), frame)
                 self.assertEqual(decompress(restore(body)), program)
+                self.assertEqual(decoded_size(body), size)
+                self.assertEqual(decode(body, size), program)
+                self.assertIsNone(decode(body, size + 1))
+
+    def test_exact_match_lifetimes(self):
+        program = b"AB" * 65541
+        plan = PagePlan(len(program))
+        body = encode(program, plan)
+        self.assertEqual(decode(body, len(program)), program)
+        # Only page 63 supplies match bytes to the final page. Keep it and
+        # pages 0..61 for execution, leaving just slot 62 to overwrite.
+        self.assertEqual([i for i, last in enumerate(plan.expiry[:64]) if last == 64], [63])
+        plan.touch(64 * PAGE_BYTES)
+        for page in range(62):
+            plan.touch(page * PAGE_BYTES)
+        self.assertEqual(encode(program, plan), body[:5] + bytes([62]) + body[6:])
+        self.assertIsNone(decode(body[:5] + bytes([63]) + body[6:], len(program)))
+        plan.touch(62 * PAGE_BYTES)
+        self.assertIsNone(encode(program, plan))
 
     def test_raw_fallback(self):
         for program in (b"", bytes(range(128))):
