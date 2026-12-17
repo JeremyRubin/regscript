@@ -569,8 +569,13 @@ smallest on 29. Keeping raw whenever compression did not help, 4HALF
 saved 559 of 122,733 witness bytes, Zstd 20 saved 692 and LZMA1 with
 a 192 KiB dictionary saved 1,025. Choosing the smallest result from
 all nine profiles per input would save another 29 bytes over LZMA1.
-The [per-input sizes](studies/stark/playground-codecs.csv) include
-all 75 playground examples.
+
+On the same 55 programs, native decoding averaged 2.58 µs per item
+for 4HALF, 0.31 µs for Zstd 20 and 3.75 µs for LZMA1 with a 192 KiB
+dictionary. These warm timings include candidates that would stay raw.
+The [sizes](studies/stark/playground-codecs.csv) and
+[encode and decode timings](studies/stark/playground-timings.csv)
+cover all 75 playground examples.
 
 ### Witness malleability
 
