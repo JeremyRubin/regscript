@@ -1,6 +1,6 @@
 # Declared deques on Recursive Stwo and Finney-384
 
-The current Recursive Stwo verifier compresses to **5,866 bytes** in
+The original Recursive Stwo verifier in this study compresses to **5,866 bytes** in
 4HALF, down from 6,054 bytes for the earlier routine verifier. Both
 check the same 224,896 bytes of proof and hints. The RegScript program
 reserves 36,379 bytes for memory entries and 72 bytes for 18
@@ -10,6 +10,11 @@ both check the program commitment and run the proof through leaf `0xda`.
 [Measurements and timing samples](declared-deque-results.json)
 
 ## Recursive Stwo
+
+These tables record the original whole-stream comparison. The
+[current transport replay](../p2mr-program-compression.md#compression-measurements)
+uses the declared bank instructions for outlined routines and 4HALF-F16
+above 128 KiB. It writes the framed transaction to `spend.4hf16.hex`.
 
 | Verifier for the same proof | Decoded bytes | 4HALF stream bytes | Value storage in bytes |
 | --- | ---: | ---: | ---: |

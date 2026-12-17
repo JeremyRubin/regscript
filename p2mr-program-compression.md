@@ -1,7 +1,7 @@
 ```
   BIP: ?
   Layer: Consensus (soft fork)
-  Title: 4HALF Compression for Hash-Committed P2MR Programs
+  Title: 4HALF and 4HALF-F16 Compression for P2MR Programs
   Authors: Jeremy Rubin <j@rubin.io>
   Status: Draft
   Type: Specification
@@ -14,10 +14,12 @@
 
 A Pay-to-Merkle-Root (P2MR) output can commit to one program and let
 spenders send it raw or compressed. A relay or miner can change the
-encoding without changing the signature digest. In the Recursive Stwo
-example, 4HALF cuts the program item from 107,333 bytes to 5,867 bytes,
-including the compression tag. The node bounds the decoded size before
-authenticating the program.
+encoding without changing the signature digest. In the batched Recursive
+Stwo replay, 4HALF cuts the program item from 107,297 bytes to 5,871
+bytes, including the compression tag. Compressed programs through 128 KiB use
+one 4HALF stream. Larger programs use **4HALF-F16**, which groups
+independent 4HALF streams and literal records by 16 KiB of decoded code.
+The node bounds the decoded size before authenticating the program.
 
 Making this rule available to every P2MR leaf version requires
 activating it with BIP 360. This draft also describes a separate leaf
@@ -57,8 +59,9 @@ block and `X` the supplied leaf item.
    the decoded program `P` into the ordinary TapLeaf hash using `v`
    and check the same path. Fail if decoding or authentication fails.
 3. Apply the leaf-version rules for `v` to the authenticated `P`.
-   Pass the validated encoding form, raw or compressed, to those
-   rules along with `P`.
+   Pass the authenticated form (raw, 4HALF or 4HALF-F16) to those
+   rules along with `P`. Raw authentication takes precedence even
+   when the first byte is a compression selector.
 
 ```text
 tapleaf_hash = TaggedHash("TapLeaf", v || CompactSize(len(P)) || P)
@@ -74,9 +77,28 @@ the same leaf.
 
 ### Compressed program format
 
-If the raw bytes fail the TapLeaf commitment check, read the item as a
-single `0x04` selector byte followed by one 4HALF stream. The stream
-starts after the selector. [Worked example with bit offsets](#worked-4half-stream)
+If direct authentication fails, require one of the following items.
+`D` is the total **decoded** program length in bytes. Reject unknown
+selectors, truncated headers and a selector outside its permitted
+length range. Check the [resource limits](#resource-limits) on `D`
+before allocating output or expanding any record.
+
+| Selector | Codec | Permitted top-level `D` | Body after the selector |
+| --- | --- | ---: | --- |
+| `04` | [4HALF](#4half) | 0–131,072 | One 4HALF stream |
+| `05` | [4HALF-F16](#4half-f16) | 131,073–4,000,000 | Three-byte length and independent records |
+
+These ranges select the P2MR presentation. The codecs below specify
+how to decode bytes. Neither codec specifies an execution cache.
+For either form, authenticate the **entire** decoded output before
+applying any leaf rule, including early success.
+
+### 4HALF
+
+A tagged 4HALF item is the byte `04` followed by one stream in Julian
+Moik's stage 4H format. Bit positions start immediately after `04`.
+The same definition applies inside a 4HALF-F16 record.
+[Worked example with bit offsets](#worked-4half-stream)
 
 #### Bits and decoded size
 
@@ -88,9 +110,10 @@ advancing. Reject any read that would pass the end. Huffman codewords
 use the same cursor and byte order, but their **first bit is the most
 significant bit of the codeword**.
 
-Read `D = read(22)`, the exact number of program bytes to produce.
+Read `D = read(22)`, the exact number of bytes this stream produces.
+Inside a record this is the record output length.
 For stream bytes `b[0..2]`, this is
-`b[0] + 256*b[1] + 65536*(b[2] & 63)`. Apply the
+`b[0] + 256*b[1] + 65536*(b[2] & 63)`. At top level apply the
 [resource limits](#resource-limits) before allocating output. The next
 field begins at stream bit 22 (bit 6 of byte 2). There is no alignment
 between fields, tables, or commands.
@@ -218,9 +241,44 @@ Here `(xx × n)` means `n` consecutive copies of hex byte `xx`.
 The [relay encoder](#deterministic-relay) searches for shorter
 presentations.
 
+### 4HALF-F16
+
+`F16` denotes independent frames of **16,384 decoded bytes**, with
+a possibly shorter final frame. The outer format supplies boundaries.
+All compressed payloads are complete [4HALF](#4half) items, including
+their `04` selectors. Fixed-width integers here are unsigned and
+little-endian.
+
+```text
+item    = 05 || uint24(D) || record[0] || ... || record[ceil(D/16384)-1]
+record  = uint16(L) || payload
+```
+
+Read all 24 bits of `D`. For each frame number `i` starting at zero,
+let `N = min(16384, D − 16384 × i)`. Read the next length `L`.
+
+* If `L = 0`, consume exactly `N` bytes and append them literally.
+  The first byte has no special meaning.
+* Otherwise require `L < N`. Consume exactly `L` bytes. Require the
+  payload to start with `04` and its 22-bit decoded length to equal
+  `N` **before** expanding it. Decode the enclosed 4HALF stream with
+  empty history, fresh tables and recent distances `[1, 2, 3]`.
+  Apply 4HALF's padding and exact end checks at the end of this
+  payload. Append the resulting `N` bytes.
+
+Reject a short read, any invalid payload or any bytes remaining after
+the last record. An exact multiple of 16,384 has a full final record
+and no terminator. The commitment covers the concatenated program
+under the ordinary TapLeaf rule. A record never invokes the raw-first
+commitment check, another framed decoder or a previous frame's history.
+
+The [expansion ratio](#resource-limits) applies once to the outer
+length and the actual input witness. There is no per-record ratio.
+[Worked boundary example](#worked-4half-f16-item)
+
 ### Fixed-memory decoding
 
-The [native decoder](p2mr-program-compression/four_h.cpp) checks the
+The [native 4HALF decoder](p2mr-program-compression/four_h.cpp) checks the
 size from the first four item bytes and writes the program into one
 caller-supplied buffer of exactly `D` bytes. The buffer is also the
 match history. The three bounded Huffman tables, 437 code lengths, three
@@ -236,6 +294,14 @@ backward calls and loops directly. Long-distance matches can refer to
 any earlier output byte. The bounded decoded code buffer is separate
 from the RegScript memory arena and interpreter workspace.
 [Native C API](p2mr-program-compression/four_h.h)
+
+For 4HALF-F16 a validator can feed the TapLeaf hash with one frame
+at a time. Recording the offset of each length field takes at most
+245 four-byte entries (980 bytes). After authentication a read at
+offset `p` in the program needs only frame `p div 16384` and byte
+`p mod 16384` within it. A range can cross a boundary. The decoder
+needs no shared dictionary or saved Huffman state between records.
+An index alone does not validate the payloads.
 
 ### Resource limits
 
@@ -258,15 +324,15 @@ witness.
 
 ### Deterministic relay
 
-For transaction relay the size comparison includes the codec identifier
-and the entire 4HALF stream. A peer applying the shorter-than-raw policy
+For transaction relay the size comparison includes all selectors,
+length fields and payloads. A peer applying the shorter-than-raw policy
 rejects a compressed presentation with `len(X) >= D` before decoding,
 after direct authentication has missed. The raw form adds zero bytes
 to the program item and wins a tie.
 
 #### Canonical 4HALF candidate
 
-For each authenticated program, build the deterministic 4HALF candidate
+For a given byte string, build the deterministic tagged 4HALF candidate
 using the reference relay encoder. The offline parser tries matches at
 3-, 8-, 32- and 128-byte prefixes with search depths 48, 16, 8 and 4.
 It chooses a path under current symbol prices and builds length-limited
@@ -279,6 +345,19 @@ normalization. Consensus decoding accepts every stream satisfying the
 [wire rules](#compressed-program-format). [Reference
 parser](studies/stark/ladder/parse.cpp) · [Passes](studies/stark/ladder/parse.py) ·
 [Trees and writer](studies/stark/ladder/wire.py)
+
+#### Canonical 4HALF-F16 candidate
+
+Split the decoded program at multiples of 16,384. Run the canonical
+4HALF encoder independently on each part, restarting the parser and
+prices for each. Use the tagged result when it is strictly shorter
+than that part. Otherwise use a literal record, including on a tie.
+Write the total decoded length and records as in [4HALF-F16](#4half-f16).
+
+#### Selecting the transaction
+
+For each authenticated program, choose the candidate specified by the
+[top-level length ranges](#compressed-program-format).
 
 Form the normalized transaction as follows. For each compressible input,
 use its tagged candidate if it is strictly shorter and its decoded program
@@ -312,6 +391,14 @@ reconstruction use the mined witness and the consensus encoding rules.
 The name reads “For Hal Finney” or “four halves.” Four halvings leave
 `1/16` of the original size. Actual compression depends on the program.
 
+**4HALF-F16** names the frame size so different leaf versions can
+share a wire format while using different execution strategies.
+The 128 KiB cutoff allows a reader with that much decoded storage to
+keep small programs intact. Above it, independent frames trade some
+compression for bounded restart work. [Register Script](register-script.md#program-transport)
+uses eight logical slots to price repeated fetches. Other leaves
+retain their own rules.
+
 ### Decompression and execution costs
 
 For the compressed inputs `i` in a block, let `D_i` be each declared
@@ -324,8 +411,15 @@ sum_i D_i <= 16 * sum_i W_i <= 16 * block_weight
           <= 16 * 4,000,000 = 64,000,000 bytes
 ```
 
-A validator retaining each authenticated program can reuse its decoded
-bytes throughout execution.
+This bounds one complete decoding pass. A validator retaining each
+authenticated program can reuse its decoded bytes throughout execution.
+For 4HALF-F16, RegScript also allows one free execution load per
+frame, at most another `D_i` bytes per input. Its
+[reload rule](register-script.md#frame-reloads) bounds further expansions
+due to execution touches for a reader retaining the eight logical
+frames. Authentication, structural scans and separately priced layout
+scans can make their own passes over the compressed input.
+
 A 4 MB per-program cap alone can admit many decompressions in one block.
 Tapscript charges signature operations with non-empty signatures,
 while ordinary opcodes and parsing incur no per-operation debit.
@@ -345,16 +439,27 @@ encoding-independent execution budget from activation.
 
 ### Compression measurements
 
-The local 4HALF encoder produces a **5,866-byte stream**, or a **5,867-byte
-tagged program item**, for the 107,333-byte declared-deque Recursive Stwo
-verifier. Its original proof and hints contribute 224,896 bytes. The same
-encoder produces 15,322 stream bytes for GSR with function macros and
-16,540 stream bytes for inline GSR. All three commitments cover their
-respective decoded programs. On an Apple M4 the native decoded-buffer
-study measured 48.8 µs for this RegScript stream and 149.0 µs for the
-18,901-byte plain-call stream. These timings cover the decode into a reused
-buffer. TapLeaf authentication, VM execution and wallet encoding have
-separate costs. [Programs and commitments](studies/declared-deque-results.md) ·
+The [declared-memory replay](studies/stark/deque_replay.py) runs two
+programs on the same Recursive Stwo proof. Item sizes include all
+selectors and record headers. Reload ticks count only the extra debit
+on this execution trace.
+
+| Program | Decoded bytes | Transport | Item bytes | Paid reloads | Reload ticks |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Batched | 107,297 | 4HALF | 5,871 | 0 | 0 |
+| Plain calls | 224,222 | 4HALF-F16 | 21,483 | 1 | 2,105 |
+
+The earlier corpus used a 107,333-byte verifier and a 5,867-byte
+tagged item. Its proof and hints contribute 224,896 bytes. The same
+encoder produced 15,322 stream bytes for GSR with function macros and
+16,540 stream bytes for inline GSR. Those two whole-stream measurements
+are codec comparisons. Both programs exceed the P2MR cutoff and would
+use 4HALF-F16 for compressed transport. On an Apple M4 the native
+decoded-buffer study measured 48.8 µs for this RegScript stream and
+149.0 µs for the 18,901-byte plain-call stream before framing. These
+timings cover the decode into a reused buffer. TapLeaf authentication,
+VM execution and wallet encoding have separate costs.
+[Programs and commitments](studies/declared-deque-results.md) ·
 [Decode samples](studies/normalized-ops/decode.json) · [4HALF corpus](studies/stark/ladder/README.md)
 
 ### Witness malleability
@@ -376,12 +481,15 @@ different wtxid and leaves the original transaction available for relay.
 
 ## Verification
 
-The Python and native decoders run the same valid and malformed streams.
+The Python and native 4HALF decoders run the same valid and malformed streams.
 The tests include Moik’s worked example, duplicate recent distances,
 overlapping and long-distance copies, malformed trees, and the size and
 termination limits. They also check that P2MR tries the raw program first
 and verifies the sibling hashes. The Stwo study checks decoded programs
-against Moik’s pinned Python decoder.
+against Moik’s pinned Python decoder, one compressed record at a time
+for 4HALF-F16. The [reference transport](demo/p2mr_transport.py)
+checks the selector ranges and record envelope. The native decoder
+and the correspondence theorem below cover the inner 4HALF codec.
 
 For every input and serialized witness size, Lean proves that the C++
 decoder model and a bit-by-bit specification either both reject or return
@@ -498,8 +606,8 @@ for existing commitments.
 
 An earlier draft selected a 16 KiB-window LZ4 block codec with independent
 frame records. It offered a small streaming history and random access from
-a frame boundary. The selected 4HALF format improves measured script sizes
-and lets the decoder retain a single bounded program for backward execution.
+a frame boundary. 4HALF-F16 retains independent restarts with the same
+inner decoder used for small programs.
 The historical `01` framed presentation and private `02` grammar have no
 assignment in this proposal. Their bytes can still authenticate as ordinary
 raw leaves. [Earlier proposal and measurements](https://github.com/JeremyRubin/regscript/blob/b6308e5f/p2mr-program-compression.md) ·
@@ -585,6 +693,34 @@ selects distance 1, giving recent list `[1, 1, 2]`. After two more
 literals, its last match selects the third entry and copies from
 distance 2.
 
+### Worked 4HALF-F16 item
+
+Take `P` to be 131,072 copies of byte `41` followed by byte `5a`.
+The canonical 175-byte item has eight identical records and one
+literal record. Repeat the entire parenthesized record eight times.
+
+```text
+05 010002
+(1300 04004080030100000000206dfebbfd1123ff07) × 8
+0000 5a
+```
+
+The outer length is 131,073. Each `13 00` introduces a 19-byte
+4HALF item that emits one literal and a 16,383-byte match at distance
+one. The last output byte must be literal because no positive length
+is smaller than one. The minimum input witness size for the expansion
+check is 8,193 bytes. At 8,192 bytes the same item fails. This is
+a transport vector, independent of leaf execution.
+
+```text
+SHA256(P)  = 5e47b6d726cd9318333b6590868e2018097aa43af3a3eba70f102b6a3a9ac482
+TapLeaf c0 = f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462
+```
+
+Changing the first inner selector to `05`, removing the final byte,
+appending any byte or changing the outer length to 131,072 must fail
+on the compressed path.
+
 ### P2MR commitments
 
 For a spendable Tapscript example, let `P` be 31 `OP_NOP` bytes (`61`)
@@ -609,8 +745,8 @@ TapLeaf = cf3afa966d3b16617f9eae8e8aa6581afc3c41b3ecb8c72861d3abfcfcd8a840
 ## Provenance
 
 Julian Moik published the original stage 4h wire description, worked
-example and Python decoder. P2MR adds the selector byte and the
-physical-witness expansion limit. [Original
+example and Python decoder. This proposal adds the selectors, the
+4HALF-F16 envelope and the physical-witness expansion limit. [Original
 description and example][4h] · [Moik’s decoder][decoder]
 
 [4h]: https://gist.github.com/jmoik/cd5afdebf111c76b868802fc37c719f4/bd9c93784f80b702fe3e52e247cece12091fdfdd

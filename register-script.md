@@ -1157,7 +1157,8 @@ block limit. Future opcodes in this leaf draw on the same balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
-the dispatch charge.
+the dispatch charge. For an authenticated 4HALF-F16 presentation
+also apply the [frame reload charge](#frame-reloads).
 
 For every vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
@@ -1232,6 +1233,50 @@ overestimates its compression count by at most one block. Actual
 digest inputs, child order and the hash-block diagnostic counter use
 the real preimages. Debit the entire loop before the first hash.
 [Tariff derivation and corpus comparison](studies/chain-path/pricing.md)
+
+#### Frame reloads
+
+Apply this rule only to an input authenticated as
+[4HALF-F16](p2mr-program-compression.md#4half-f16). Raw programs of
+any size and single-stream 4HALF programs pay the ordinary entry and
+execution charges only. Literal records inside 4HALF-F16 follow the
+same rule as compressed records.
+
+Start execution with an empty ordered list of up to **eight** frame
+IDs and an empty set of previously touched IDs. Both are local to this
+input. Frame IDs are absolute offsets in the decoded program divided
+by 16,384, rounding down. Offset zero is the first directory byte.
+For each logical touch of frame `i`, in order, do the following.
+
+1. If `i` is in the list, move it to the front at no charge.
+2. Otherwise, if `i` has been touched before, debit
+   `57 + U(min(16384, D − 16384 × i))` ticks from the shared balance
+   before fetching it. An unaffordable debit fails the transaction.
+   The first execution load of each frame is free.
+3. On a miss, mark `i` as seen, discard the last list entry if full
+   and insert `i` at the front. Eviction never clears the seen mark.
+
+Generate touches from the following logical reads, independent of a
+validator's physical reads. Read fields in wire order, touching every
+frame intersected by a nonempty field in increasing offset order.
+Adjacent touches of one frame can be combined.
+
+* Visit the header and operands of each executed instruction, including
+  selectors, length fields and literal bytes. For `IF`, visit both
+  lengths and execute only the selected arm. For `REPEAT`, visit its
+  header once per entry and execute its body once per iteration.
+  Skipping over a body generates no touches.
+* For `CALL`, finish reading the call, execute the resolved routine
+  body at its original offsets and resume with the next instruction.
+  Aliases share body offsets.
+* For `BATCH`, visit its header including arities and cursor bindings
+  once per entry. At each visit, read each invocation record including
+  all arguments, then execute the resolved routine before the next
+  record. Looking up a saved binding or returning generates no touch.
+* Authentication, directory parsing, the initial structural scan and
+  the separately priced `SIGSITE here` layout scan neither populate
+  nor disturb this list or seen set. Structural `SUCCESS` has no
+  execution touches.
 
 ## Rationale
 
@@ -1317,16 +1362,72 @@ admit spends that failed the active work limit.
 
 ### Program transport
 
-The external BIP 360 proposal permits either a raw program or selector byte
-`0x04` followed by a 4HALF stream. 4HALF Compression is the proposal’s
-name for Julian Moik’s 4H format. P2MR tries to authenticate the raw
-item first. On a commitment miss it decodes the tagged item and
-authenticates the result before leaf dispatch. RegScript reads memory region
-capacities and prices entry from the authenticated decoded program.
-The default compute contribution uses the physically transmitted witness.
+The compression proposal tries raw authentication first. Otherwise a
+program through 131,072 decoded bytes uses 4HALF (`04`). A larger one
+uses 4HALF-F16 (`05`). The latter contains independent 16 KiB records.
+Entry uses the authenticated decoded size in all three cases. The
+default compute contribution uses the physical witness. A raw spend
+can avoid reload charges when the larger transaction fits. The relay
+rule rechecks the whole transaction, including its compute reservation.
 [P2MR program compression](p2mr-program-compression.md) · [Stwo measurements](studies/declared-deque-results.md)
 
+The first-load exemption allows up to `D` additional bytes of frame
+output during execution. A full reload costs 2,105 ticks. The draft
+setup price of 57 applies the eight-byte unit to 19 + 400 + 37 code
+widths and needs calibration before activation. The price applies even
+if an implementation has the decoded bytes on hand.
+
+### When does execution avoid reload charges?
+
+Call a trace **GoodDecode** if between every two consecutive uses of
+the **same** frame there are fewer than eight distinct other frames.
+Two uses of A are consecutive if there is no A in the gap. Other
+frames may occur any number of times.
+
+| Execution touches | Distinct frames between the two uses of A | Last A |
+| --- | ---: | --- |
+| `A B C D E F G H B A` | 7 | Hit |
+| `A B C D E F G H I A` | 8 | Paid reload |
+
+**Proof sketch.** Immediately after touching A, it is first in recency
+order. Every different frame touched since then moves ahead of A.
+Touching B again moves B within that group. It cannot add a second B.
+With seven distinct other frames, A is eighth. With eight it has fallen
+out. Therefore a repeated touch hits exactly when the gap passes the
+test. First touches are free and each reload has positive cost, so
+the total reload charge is zero exactly for GoodDecode traces.
+Every program through 128 KiB occupies at most eight frames and passes
+automatically. A claim about every spend requires the condition on
+every reachable trace, including data-dependent branches.
+
+### Physical cache size
+
+Only the logical order and first-touch information affect consensus.
+At most 245 frames need seen bits (31 packed bytes), and the eight
+ordered frame IDs each fit in one byte. A validator can keep more
+decoded frames or the entire program. With the same access order and
+least-recently-used replacement, the first eight entries of a larger
+cache give the logical list. A physical hit beyond those eight still
+pays the logical reload charge.
+
+Eight slots (128 KiB of decoded code) suffice to serve every logical
+hit when following that order. Other storage, including index, decoder
+tables and any separate scan scratch space, is additional. A smaller
+physical cache is valid if it reproduces the same charges. It can
+require extra work on logical hits. For example, cycling through eight
+frames fits the logical cache but misses on every touch with seven
+physical LRU slots. Validators relying on the reload bound should
+retain at least the logical working set or provide an equivalent bound.
+
 ## Verification
+
+The [Lean proof](lean/RegScript/GoodDecode.lean) checks the equivalence
+above for any finite frame trace, slot count and positive reload price.
+It also proves the larger-cache prefix property and the 128 KiB
+corollary. The [Python reference](demo/register_validation.py) applies
+the framed rule to execution reads. The proof takes those touches as
+input. The C verifier and its end-to-end proofs below cover the
+resident execution rules before the F16 extension.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
