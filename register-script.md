@@ -1237,10 +1237,10 @@ the real preimages. Debit the entire loop before the first hash.
 #### Execution page reads
 
 Apply this check only to an input authenticated as
-[4HALF-P2](p2mr-program-compression.md#4half-p2). The schedule must
+[scheduled compact Zstd](p2mr-program-compression.md#p2-page-schedule). The schedule must
 support the actual execution of this spend in addition to all
 [match reads](p2mr-program-compression.md#match-reads). Raw programs
-and top-level 4HALF inputs have no page constraints.
+and resident compact Zstd inputs have no page constraints.
 
 Use the schedule's inclusive `end[p]` and page numbering from the
 start of the decoded program, including its directory. Begin each
@@ -1371,9 +1371,11 @@ admit spends that failed the active work limit.
 ### Program transport
 
 The [compression draft](p2mr-program-compression.md) tries raw
-authentication first. Compressed programs through 131,072 decoded
-bytes use 4HALF (`04`). Larger ones use 4HALF-P2 (`05`). Entry costs
-`U(D)` in all three cases. The default compute contribution depends
+authentication first. Compressed programs use compact Zstd (`04`).
+Through 131,072 decoded bytes one compressed block can use the full
+output as history. Larger programs use blocks of at most 16 KiB and a
+schedule for 64 slots of 2 KiB each. Entry costs `U(D)` for every
+presentation. The default compute contribution depends
 on physical witness size, so relay rechecks the entire transaction.
 
 The schedule travels with the witness. A compiler can arrange code
@@ -1448,7 +1450,7 @@ specializes it to six-bit choices. It starts with each page's last
 use. The [Python reference](demo/register_validation.py) checks the
 packed schedule against matches and actual VM reads. The [tests](demo/test_page_schedule.py)
 cover that boundary. The resident C verifier and the correspondence
-proofs below exclude the 4HALF-P2 wrapper and page read checks.
+proofs below exclude compact Zstd decoding and page read checks.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
@@ -1461,12 +1463,13 @@ success, the difference between the starting and returned tick balance
 equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean) ·
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
-The optimized native 4HALF decoder and the independent bit reader
-agree on rejection and decoded bytes for every input and physical witness
-size. The host tries the raw commitment first and carries the original
-item length into pooled verification. The source models assume backed,
-disjoint ABI objects, a resident workspace with available storage and
-matching host services. [Native decoder](lean/RegScript/FourHNativeDecode.lean) ·
+The reference host tries the raw commitment first and carries the
+original item length into pooled verification. Separate Lean proofs
+cover compact Zstd size and work bounds, FSE table arithmetic and
+match copying. The full bitstream parser remains outside those
+proofs. The source models assume backed, disjoint ABI objects, a
+resident workspace with available storage and matching host services.
+[Decoder verification](p2mr-program-compression.md#verification) ·
 [Current proof scope and build](lean/README.md#coverage-of-the-current-release)
 
 Revision `e93dc658` also has a wallet-level proof for its historical
