@@ -7,7 +7,7 @@ from pathlib import Path
 
 from deque_compiler import compile_program
 from fips205_spend import make_p2mr_transaction
-from p2mr_transport import FOUR_H, encode_program
+from p2mr_transport import FOUR_H, decode_program, encode_program
 from ladder.measure import load_reference
 from register_validation import RegisterInput
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction
@@ -33,9 +33,10 @@ def replay(vm, upstream, output, reference_decoder, *, batched=True, diagnostic=
     program, banks, cursors = compile_program(profile, batched=batched)
     tx = spend(program)
     item = encode_program(program)
-    stream = item[len(FOUR_H):]
+    suffix = "4h" if item[:1] == FOUR_H else "4hf16"
+    stream = item[1:]
     size, decoded = RegisterInput(tx.context, (proof, item, tx.control_block)).resolve()
-    if decoded != program or reference_decoder(stream) != program:
+    if decoded != program or decode_program(item, size, reference_decoder) != program:
         raise ValueError("4HALF decoder did not recover the committed program")
     _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
     result = check_transcript(vm, decoded, proof, tx, compute_ticks=ticks,
@@ -57,9 +58,9 @@ def replay(vm, upstream, output, reference_decoder, *, batched=True, diagnostic=
         report["assertions"] = profile["diagnostic_checks"]
     output.mkdir(exist_ok=True, parents=True)
     (output / "program.bin").write_bytes(program)
-    (output / "program.4h").write_bytes(stream)
+    (output / f"program.{suffix}").write_bytes(stream)
     (output / "spend.hex").write_text(tx.serialize(raw).hex() + "\n")
-    (output / "spend.4h.hex").write_text(tx.serialize(transport).hex() + "\n")
+    (output / f"spend.{suffix}.hex").write_text(tx.serialize(transport).hex() + "\n")
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 

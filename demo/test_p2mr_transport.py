@@ -8,11 +8,16 @@ import unittest
 from tempfile import TemporaryDirectory
 
 from fips205_spend import make_p2mr_transaction
-from p2mr_transport import FOUR_H, decoded_size, encode_program, parse, relay_programs, resolve_program, wire
+from p2mr_transport import (
+    FOUR_H, FRAME_BYTES, WHOLE_LIMIT, decode_program, decoded_size,
+    encode_program, parse, relay_programs, resolve_program, wire,
+)
 from script_vm import ScriptFailure, witness_size
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# The 4HALF-F16 vector's length-prefixed 16 KiB run of byte 41.
+RUN = bytes.fromhex("1300 04004080030100000000206dfebbfd1123ff07")
 
 
 def native_decoder(directory):
@@ -117,6 +122,51 @@ class TransportTests(unittest.TestCase):
         item = FOUR_H + wire.encode_tokens(65544, tokens)
         expected = b"abc" * 21847 + b"bca"
         self.check_stream(item, (len(expected) + 15) // 16, expected)
+
+    def test_f16_boundary_and_relay(self):
+        program = b"A" * WHOLE_LIMIT
+        self.check_stream(encode_program(program, self.parser), 8192, program)
+        self.check_stream(RUN[2:], 8193, program[:FRAME_BYTES])
+        program += b"Z"
+        item = bytes.fromhex("05 010002") + RUN * 8 + bytes.fromhex("0000 5a")
+        self.assertEqual(encode_program(program, self.parser), item)
+        tx = make_p2mr_transaction(program, leaf_version=0xc0, sibling_hash=None)
+        self.assertEqual(tx.output_program.hex(), "f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462")
+        self.assertEqual(resolve_program(item, tx.control_block, tx.context, 8193), program)
+        with self.assertRaisesRegex(ScriptFailure, "expansion limit"):
+            resolve_program(item, tx.control_block, tx.context, 8192)
+        # A tagged item can itself be the committed program.
+        raw = make_p2mr_transaction(item, leaf_version=0xc0)
+        self.assertEqual(resolve_program(item, raw.control_block, raw.context, 8193), item)
+        for size, selected in ((8193, item), (8192, program)):
+            self.assertEqual(relay_programs((program,), lambda i, x: size, lambda items: True, self.parser),
+                             (selected,))
+
+    def test_f16_rejections(self):
+        prefix = bytes.fromhex("05 010002")
+        tail = RUN * 7 + b"\0\0Z"
+        whole = FOUR_H + wire.encode_tokens(WHOLE_LIMIT + 1, [65] + [(FRAME_BYTES, 1)] * 8)
+        short = FOUR_H + wire.encode_tokens(FRAME_BYTES - 1, [65, (FRAME_BYTES - 2, 1)])
+        tie = FOUR_H + wire.encode_tokens(17, [65, (16, 1)])
+        self.assertEqual(len(tie), 17)
+        self.assertEqual(encode_program(b"A" * (WHOLE_LIMIT + 17), self.parser)[-19:], b"\0\0" + b"A" * 17)
+        for item in (whole,
+                     bytes.fromhex("05 000002") + RUN * 8,
+                     bytes.fromhex("05 010042") + RUN + tail,
+                     prefix + RUN * 8 + b"\0",
+                     prefix + RUN + tail[:-1],
+                     prefix + RUN + tail + b"\0",
+                     prefix + RUN[:2] + b"\x05" + RUN[3:] + tail,
+                     prefix + len(short).to_bytes(2, "little") + short + tail,
+                     prefix + b"\x14\0" + RUN[2:] + b"\0" + tail,
+                     bytes.fromhex("05 110002") + RUN * 8 + b"\x11\0" + tie):
+            with self.subTest(item=item.hex()), self.assertRaises(ScriptFailure):
+                decode_program(item, wire.MAX_OUTPUT)
+
+    def test_f16_maximum(self):
+        count, tail = divmod(wire.MAX_OUTPUT, FRAME_BYTES)
+        item = b"\x05" + wire.MAX_OUTPUT.to_bytes(3, "little") + RUN * count + b"\0\0" + bytes(tail)
+        self.assertEqual(decode_program(item, wire.MAX_OUTPUT // 16), b"A" * (count * FRAME_BYTES) + bytes(tail))
 
     def test_transaction_relay(self):
         programs = (b"A" * 511, b"B" * 511, b"\x51")
