@@ -94,7 +94,7 @@ def replay(native, stream, stock, replacements, width):
 
     def run(data):
         vm = Experiment(data, tx.context, code, tx.control_block, native, width)
-        vm.execute(code)
+        vm.execute(code, tx.control_block)
         return vm
 
     vm = run(stream)
