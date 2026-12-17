@@ -87,6 +87,20 @@ To run either bank example, paste its assembly into the playground,
 select **Local test transaction**, and clear **Witness stream**.
 [Open the playground](../playground.html)
 
+### Append at capacity
+
+For a value that fits the cell, the append instruction decides what
+happens when the bank is full.
+
+| Instruction | With room | At capacity |
+| --- | --- | --- |
+| `WRITE` | Append the new entry. | Drop the oldest entry and append the new one. |
+| `PUSH` | Append the new entry. | Reject the spend. |
+
+Both instructions work on the same bank. Use `WRITE` for a rolling
+history and `PUSH` when the spend requires a free slot.
+[Bank instructions](../../register-script.md#bank-instructions-and-operands)
+
 ### Evict the oldest value
 
 This program declares one bank, `b0`. Each [`CONST`](../../register-script.md#op-const)
@@ -111,12 +125,11 @@ MAIN {
 ```
 
 The third `WRITE` drops `0x01` to make room for `0x03`. `POPFRONT` takes
-the oldest remaining byte, `0x02`, and leaves `0x03` in `b0`. A `PUSH`
-on a full bank fails. [Bank instructions](../../register-script.md#bank-instructions-and-operands)
+the oldest remaining byte, `0x02`, and leaves `0x03` in `b0`.
 
-In Python, `deque(maxlen=2)` also drops the oldest entry on append when
-full. The function takes `r0` as an argument. The RegScript routine reads
-the caller’s `r0` directly.
+The Python example models `WRITE`. Appending to a full `deque(maxlen=2)`
+drops its oldest entry. The Python function receives the byte as an
+argument. The RegScript routine reads it from the caller’s `r0`.
 
 ```python
 from collections import deque
@@ -132,6 +145,10 @@ for r0 in (b"\x01", b"\x02", b"\x03"):
 r1 = b0.popleft()
 assert r1 == b"\x02"
 ```
+
+Replace `WRITE b0 r0;` with `PUSH b0 r0;` to see the third call reject
+the spend. In Python, model `PUSH` by raising an error when
+`len(b0) == b0.maxlen`, before calling `append`.
 
 ### Replace a value by age
 
