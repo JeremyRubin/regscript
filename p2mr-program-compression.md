@@ -520,6 +520,45 @@ VM execution and wallet encoding have separate costs.
 [Programs and commitments](studies/declared-deque-results.md) ·
 [Decode samples](studies/normalized-ops/decode.json) · [4HALF corpus](studies/stark/ladder/README.md)
 
+#### Comparing codecs under the same page limit
+
+We tested six codecs on the 107,297-byte batched and 224,222-byte
+plain-call programs above. This draft specifies 4HALF and 4HALF-P2.
+The other item sizes are projections for design review. Each plain-call
+item adds 40 bytes for both selectors, the decoded length and the schedule.
+Batched items include a selector and, for codecs without a decoded
+length in the stream, three bytes for that length.
+
+| Codec | Batched item B | Batched decode µs | Plain item B | Plain decode µs | Plain peak pages |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4HALF | 5,871 | 50.1 | 18,970 | 150.3 | 63 |
+| Zstd 20 | 5,793 | 15.5 | 16,419 | 71.0 | 64 |
+| Zstd 20, 32 KiB | 6,085 | 20.6 | 17,586 | 67.0 | 63 |
+| Zstd 20, 16 KiB | 6,185 | 24.6 | 17,657 | 72.7 | 61 |
+| LZMA1, 192 KiB | 5,463 | 155.1 | 12,367 | 426.3 | 64 |
+| LZMA1, 16 KiB | 5,615 | 160.4 | 12,995 | 448.0 | 62 |
+| Brotli 11 | 5,546 | 62.2 | 15,503 | 136.8 | ≤62 |
+| DEFLATE | 6,714 | 22.1 | 22,773 | 71.8 | 64 |
+| LZ4-HC 12 | 8,728 | 4.5 | 33,919 | 16.4 | 64 |
+
+Zstandard level 20 saved 2,551 bytes on plain calls and 78 bytes on
+batched calls. The plain-call saving is 13.4% of the program item and
+1.05% of the full witness. With a 16 KiB window, Zstd still produced a
+smaller plain-call item than 4HALF and decoded it faster while leaving
+three slots free. LZMA1 gave the smallest items and took the longest
+to decode.
+
+Peak pages include both compression history and execution reads.
+Brotli uses a conservative window bound. We changed eight matches
+in the plain-call LZ4 block to fit, adding five bytes. Decode times
+are medians for native decoding into a resident buffer on an Apple M4.
+They exclude schedule checks, authentication and VM execution. A codec under
+consideration still needs precise rejection rules and bounds on
+working memory and worst-case decoding work. The 64 slots cover
+decoded pages only.
+[Encoder settings, full witness sizes and replay](studies/stark/p2-codecs.md) ·
+[Measurements and page lifetimes](studies/stark/p2-codecs.csv)
+
 ### Witness malleability
 
 For nodes applying the same execution and relay rules, alternate
