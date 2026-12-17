@@ -67,10 +67,18 @@ limit bounds the sum of those reservations.
 
 ### Language and execution
 
-A RegScript program reads a witness stream in order and checks a
-spending rule. It keeps intermediate values in registers and memory.
-A program can name reusable routine bodies, choose a branch, and
-repeat a block a bounded number of times.
+The **witness stream** is one witness item containing the program’s
+input bytes in the order it reads them. In Tapscript, individual
+witness arguments become separate elements on the initial stack.
+In RegScript, the program reads fields from the stream into registers
+or memory. For example, `READ r1 64;` takes the next 64 bytes as one
+value. The stream needs no separate length prefix for that field.
+For a variable-length field, `ARG` reads a length followed by the
+value.
+
+A RegScript program checks a spending rule and keeps intermediate
+values in registers and memory. It can name reusable routine bodies,
+choose a branch, and repeat a block a bounded number of times.
 
 #### Assembly grammar and tokens
 
