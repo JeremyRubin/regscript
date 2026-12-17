@@ -63,7 +63,7 @@ leaf, the control block is the single byte `v | 1` followed by the
 
 ### Encoded programs
 
-Prepend `01 10 20 00` to the stateful instruction body and `01 10 23 00` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in bank 0. Concatenate the hexadecimal octets below, replacing each bracketed name
+Prepend `01 10 20 00` to the stateful instruction body and `01 10 23 00` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in memory region 0. Concatenate the hexadecimal octets below, replacing each bracketed name
 with its 16-byte public key component verbatim. Whitespace adds no bytes.
 The programs embed all 48 public key bytes plus the 12-byte encoded
 context `000a || "bitcoin-tx"`. In the stateful program, the third
@@ -183,7 +183,7 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220457f05636d5826b5f8540377f627b903fbd05cd3ae426d259603de9599cef39a`. The reproducible test key is specific to the declared-bank vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220457f05636d5826b5f8540377f627b903fbd05cd3ae426d259603de9599cef39a`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Signature B | Witness B | Transaction WU | Executed ticks | Default CU |

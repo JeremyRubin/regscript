@@ -15,7 +15,7 @@ in both verifiers.
 
 The flat-leaf checks compare operands, stack state, and instruction
 headers against the earlier interpreter model. They set the machine’s
-bank context to null. The wrapper check covers the flat leaf and invalid
+memory context to null. The wrapper check covers the flat leaf and invalid
 Merkle paths. Run these checks from the current repository root.
 
 ```sh
@@ -254,7 +254,7 @@ CBMC calls the actual inline `debit` and the C function generated from that
 Lean oracle on the same symbolic inputs. The initial spent and remaining
 counters can be any 32-bit numbers whose mathematical sum fits in 32 bits.
 The historical flat-leaf host starts with zero spent and at most
-16,000,656 units remaining. The current declared-bank host starts each
+16,000,656 units remaining. The current host starts each
 input with its transaction's remaining ticks, at most 16,000,000.
 
 CBMC checks the return value, exact remaining work, and conservation of

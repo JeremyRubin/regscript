@@ -55,7 +55,7 @@ only the selected arm of a conditional.
 | Explicit primitive hash compression blocks | ≤40M, loose | ≤40M, loose | <4M, shared with other charged work | ≤16,000,000 charged blocks across SHA-256, SHA-1 and RIPEMD-160 with `CHAIN` prefix reuse |
 | Nonempty secp256k1 signature checks or debits | <80,000 | <80,000 | <80,000, shared | ≤80,000, shared |
 | Standalone transaction-sighash requests | 0 | 0 | <160,000 | ≤615,384, shared |
-| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | Endpoint removal and indexed replacement each touch one bank slot |
+| Deep stack reordering | Up to 1,000 slots per reorder | Same | Same | Endpoint removal and indexed replacement each touch one memory slot |
 | Full 64 × 64-bit integer products | — | — | — | ≤8,000,000 products, shared with other charged work |
 | Script bytes | <4 MB physical | ≤8 MB expanded, plus preflight | Same | <4 MB physical, one structural scan, loop bodies revisited during execution |
 
@@ -254,7 +254,7 @@ Add the witness stream, program, annex, scratch storage and
 allocator overhead when sizing workers. Queueing a separate materialized
 VM or decompressed Script for every input would change peak memory
 substantially. This section describes the archived scalar implementation at provisional
-version `0xe8`. The current draft specifies the declared-bank leaf at
+version `0xe8`. The current draft specifies the RegScript leaf at
 `0xda`. The compressed stack design had a separate tariff.
 [Register Script rules](register-script.md#work-accounting) ·
 [Compressed stack tariff](studies/resource-accounting.md#scope)
@@ -343,13 +343,13 @@ state. After the scan, only the selected arm executes and can consume
 witness data. [Register Script scan](register-script.md#scan-for-success) ·
 [Register interpreter](demo/register_vm.py)
 
-The declared-bank leaf reads and replaces live entries by age using a
+The RegScript leaf reads and replaces live entries by age using a
 ring index. Removing either endpoint updates the first index or count.
-These operations touch one value regardless of bank depth. `FILL`
+These operations touch one value regardless of memory region depth. `FILL`
 initialization makes its zero-backed slots live at entry for one declaration
 tick. Obtaining fresh zeroed storage can still require clearing memory
 in the host. Its size is bounded by the 520,000-byte arena per input.
-[Register bank operations](register-script.md#bank-instructions-and-operands)
+[Register memory operations](register-script.md#memory-instructions-and-operands)
 
 ## Compressed stack Script and inherited costs
 

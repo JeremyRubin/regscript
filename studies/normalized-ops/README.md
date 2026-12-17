@@ -32,7 +32,7 @@ honors a structural success marker in main.
 A `CHAIN` adds one per round, using its immediate end as an upper bound
 when its starting index is dynamic. A `PATH` adds one per sibling hash
 and per optional leaf hash. An interior `TAKE` adds one per shifted slot.
-For an unknown age the scanner reserves the first bank's capacity minus
+For an unknown age the scanner reserves the first memory region's capacity minus
 one. Ordinary digest opcodes cost one dispatch. Explicit EC setup and
 native Schnorr checks retain the release's EC prices. The execution
 pass tracks signature-site positions for programs that need them,
@@ -130,7 +130,7 @@ sighashes and EC operations are outside the digest score. The score saturates
 at `UINT32_MAX`, which signals that the ceiling reached the reporting limit.
 
 The scanner tracks the maximum byte length of each of the 15 registers.
-A fixed read, constant, word operation or bank declaration often determines
+A fixed read, constant, word operation or memory declaration often determines
 the input size at a later digest. An unknown branch takes the greater cost
 for each counter and merges register ceilings by taking their maxima.
 For a repeat, the scanner computes two estimates alongside one another.
@@ -145,11 +145,11 @@ Each routine has a fixed-size summary. When every path performs one SHA-256
 of the same set of distinct, unmodified input registers, the summary
 records a 15-bit mask. For example, Stwo hashes two Merkle children in
 either order. Their order changes the digest but both orders have the same
-preimage length. The caller knows the children occupy two 32-byte bank
+preimage length. The caller knows the children occupy two 32-byte memory region
 slots, so it reserves exactly two padded blocks. Other routine shapes
 use their conservative body cost. The pass visits each batch record once
 and computes its callee cost from the summary. Scanner storage depends on
-the bank and routine directory limits and nesting depth. The experimental
+the memory region and routine directory limits and nesting depth. The experimental
 API takes resident decoded bytes. A production verifier could fold this
 calculation into its required structural scan. [Routine summaries](digest_recipe.inc)
 · [Native scanner](static_scan.c)
@@ -215,18 +215,18 @@ Physical weight, compression limits and EC checks still apply.
 [Weight accounting](../../register-script.md#why-these-work-prices)
 
 **Program header.** In the header study, the first byte of the decoded
-`0xda` program holds the bank count in bits 0–6. Bit 7 indicates that
+`0xda` program holds the memory region count in bits 0–6. Bit 7 indicates that
 a shortest-form unsigned LEB128 contribution immediately follows.
 
 ```text
-byte: bank_count | (has_contribution ? 0x80 : 0)
+byte: region_count | (has_contribution ? 0x80 : 0)
 if has_contribution: uint(contribution)
-bank declarations, routine directory, main
+memory declarations, routine directory, main
 ```
 
-Bank counts 0 through 64 already occupy exactly one byte. With the flag
+Memory region counts 0 through 64 already occupy exactly one byte. With the flag
 clear, every ordinary leaf keeps its exact bytes, TapLeaf and witness.
-With two banks and a 2,000-unit contribution, the directory starts
+With two memory regions and a 2,000-unit contribution, the directory starts
 `82 d0 0f` in place of `02`, adding two program bytes. Require
 `0 ≤ contribution ≤ 4,000,000`. Explicit zero contributes zero to the
 pool. The header precedes the directory and every instruction, including

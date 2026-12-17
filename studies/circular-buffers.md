@@ -2,13 +2,13 @@
 
 Fixed-size circular buffers cut Stwo’s result storage from 425,986 to
 117,911 bytes and saved 598 compressed program bytes. Finney-384 paid
-616 extra compressed bytes to name a bank and entry age at each stack
+616 extra compressed bytes to name a memory region and entry age at each stack
 access. Twenty-two playground paths could use one ring with the
 existing instructions. The FIPS 205 example kept its 199-byte program,
 TapLeaf, and signatures.
 [Per-example measurements](circular-buffers.csv)
 
-These measurements use revision `b5947f6d`. The current declared-bank
+These measurements use revision `b5947f6d`. The current
 format has separate replays. [Stwo](stark/deque_replay.py) · [Finney](finney-ring/deque_replay.py)
 
 ## Routine results
@@ -16,7 +16,7 @@ format has separate replays. [Stwo](stark/deque_replay.py) · [Finney](finney-ri
 Both Stwo runs used the same 224,896-byte proof, the same compiler
 heuristic and the same external 4HALF encoder. The compiler groups return
 values by width and separates long-lived results at a threshold of 6,144.
-Each routine's operands identify earlier writes in the relevant bank.
+Each routine's operands identify earlier writes in the relevant memory region.
 The validator reads the declarations before execution and checks the width,
 capacity and availability of each reference.
 
@@ -25,9 +25,9 @@ capacity and availability of each reference.
 | Release verifier, 43,210 calls | 74,720 → 86,284 | 6,054 → **5,456** | 425,986 → **117,911 B** |
 | With 31,605 extra assertions, 89,456 calls | 515,717 → 541,821 | 259,201 → **259,186** | 464,366 → **124,191 B** |
 
-The release measurement includes 114,103 bytes for the 11 banks, 3,132
+The release measurement includes 114,103 bytes for the 11 memory regions, 3,132
 bytes of body scratch and 676 bytes of cursors and distance predictors.
-The diagnostic program uses 17 banks. The release column counts occupied
+The diagnostic program uses 17 memory regions. The release column counts occupied
 result payload and offsets. Both columns exclude registers, immutable
 program data and general interpreter state. Each candidate reproduced the
 original 9,491 SHA-256 preimages and 16,278 compression blocks. Each
@@ -44,7 +44,7 @@ recovered the respective candidate programs. The separately published GSR
 Stwo and RISC Zero programs execute in the GSR interpreter. [4HALF ladder](stark/ladder/README.md)
 
 The generic routine format grew on all ten small routine controls. Five
-255-byte returns went from 50 to 59 bytes under 4HALF. Their bank used
+255-byte returns went from 50 to 59 bytes under 4HALF. Their memory region used
 1,275 bytes of payload and eight bytes of cursors, compared with 1,295
 bytes on the released tape. A value passed on the ordinary stack between
 two calls went from 45 to 49 bytes under 4HALF after assigning it a spare
@@ -124,7 +124,7 @@ top removals and 11,225 alternate-stack pops. One alternate value is
 needed after 10,996 newer alternate writes. Keeping that history in
 uniform 48-byte slots takes 527,856 bytes for that stack alone. Separating
 widths and lifetimes brings the six-ring payload down to 2,360 bytes.
-Explicit bank and distance operands then dominate the wire difference.
+Explicit memory region and distance operands then dominate the wire difference.
 
 | Window | Original 4HALF | Six explicit histories | Two bounded stacks | Histories / stacks storage |
 | --- | ---: | ---: | ---: | ---: |

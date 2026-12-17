@@ -167,7 +167,7 @@ Concatenate the fields in order to form the first witness item. The
 program, control block and optional annex follow.
 Normal register exit enforces consumption of the entire signature.
 
-Replace `<public_key>` with the 16 raw bytes of `pk` in the following 245-byte instruction body. Prepend `01 10 21 00` for the 249-byte `0xda` program. Bank 0 holds 33 fixed 16-byte endpoints.
+Replace `<public_key>` with the 16 raw bytes of `pk` in the following 245-byte instruction body. Prepend `01 10 21 00` for the 249-byte `0xda` program. Memory region 0 holds 33 fixed 16-byte endpoints.
 
 ```text
 00100110d200132004100001023403982d086d02000450044a38436409023a43
@@ -249,7 +249,7 @@ same chain states on subsequent visits.
 The earlier five-layer profile (repository revision `51bc7f6a`)
 carried 165 upper chain states and five counters. This profile carries 99 states and three counters. Both carry
 45 Merkle siblings above the selected forest. This saves 1,064 signature
-bytes. The declared-bank verifier grows by 41 bytes. With both signatures in a single
+bytes. The RegScript verifier grows by 41 bytes. With both signatures in a single
 stream item, the depth-one self-transfer saves **1,023 bytes**. The
 recorded prototype used separate stream items and was **1,039 bytes**
 larger than the current transaction.
@@ -279,7 +279,7 @@ Every accepted signature requires exactly 185 forest chain steps and
 `3 × (33 × 15 − 260) = 705` upper steps. The 3,756-byte raw witness contributes 3,920 CU. With the 232-byte
 tagged 4HALF program item the witness occupies 3,739 bytes and contributes
 3,903 CU. Verification uses **2,979 ticks** under either presentation.
-The declared-bank vector executes 474 instructions and 1,003 hash calls covering
+The test vector executes 474 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
 digest.
 [Work accounting](register-script.md#work-accounting)

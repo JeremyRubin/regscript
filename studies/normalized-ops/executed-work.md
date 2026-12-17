@@ -16,10 +16,10 @@ historical tables charge that first hash separately at its exact price.
 
 This study covers leaf `0xda` at `c0d9ff8c`, including its own named and
 explicit curve instructions. The `TAKE` timings describe that revision.
-The current leaf supports indexed replacement and removal at either bank
+The current leaf supports indexed replacement and removal at either memory region
 endpoint. Bitcoin's other script versions and sigop
 limits have their own accounting. The execution bounds below assume random
-access to the authenticated decoded program and a resident bank arena. They
+access to the authenticated decoded program and a resident memory arena. They
 apply across programs. Wall-clock measurements apply to the listed workloads
 on one machine.
 
@@ -200,7 +200,7 @@ scan. The compression draft caps the sum of decoded bytes at 64 MB per
 block, with at most 4 MB per leaf. A streaming VM that decompresses a
 frame on every backward access also needs a bound on refills. The resident
 VM in this study holds the decoded program separately from its 520,000-byte
-bank arena. [Compression and rereads](../../p2mr-program-compression.md#resource-limits)
+memory arena. [Compression and rereads](../../p2mr-program-compression.md#resource-limits)
 
 For whole-block calibration, account for transaction-wide aggregates, annex
 hashing and per-output `SIGHASH_SINGLE` data once, then test cold inputs,

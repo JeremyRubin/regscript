@@ -112,7 +112,7 @@ signed digest. Equivalently, `j` comprises the high nine bits of the
 current index is even, put the sibling first if odd, shift the index
 right one bit and apply the directory parent hash at that height and
 shifted index. The resulting root MUST equal the committed `D`.
-Require exact consumption of the witness stream. Both ordered hash groups consume their bank entries. Place `seedpad || header || compact_signature` in one
+Require exact consumption of the witness stream. Both ordered hash groups consume their memory entries. Place `seedpad || header || compact_signature` in one
 7,568-byte witness item, followed by the
 program, control block and optional annex.
 
@@ -127,7 +127,7 @@ B[120:197] || 1d 20 03 10 0a 0d 7d 11 0a 09 7f 0d cd ff 20 || D`.
 This removes the unused public-root slice, runs six lower hypertree
 layers, hashes the directory leaf with its computed index and child
 root, and folds a nine-level SHA256 directory path with the existing
-serial `PATH`. The four-byte directory declares 35 fixed 16-byte values in bank 0. The following 239-byte body uses the historical vector’s key and directory root.
+serial `PATH`. The four-byte directory declares 35 fixed 16-byte values in memory region 0. The following 239-byte body uses the historical vector’s key and directory root.
 
 ```text
 024003401120020203c1ff20ced759e99597edadb1f9f5046b08f77fd2bc6e76

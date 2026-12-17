@@ -91,7 +91,7 @@ offsets **65 through 96 inclusive** in the listing with the raw
 are fixed.
 
 ```text
-01 10 1a 00              # bank 0: 26 fixed 16-byte slots, zero routines
+01 10 1a 00              # memory region 0: 26 fixed 16-byte slots, zero routines
 00 10                    # READ r0, 16-byte public seed
 01 10                    # READ r1, 16-byte randomizer
 d2 00                    # SIGHASH r2, DEFAULT

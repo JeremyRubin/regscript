@@ -9,7 +9,7 @@ witness at depth one. It looks for base-32 challenge digits summing to
 
 The 27-chain example uses 586 witness bytes and omits zero digits at the
 end of the signed challenge. Each profile stores its 16-byte chain
-endpoints in one bank. Profile `0x08` declares 695 compute units in a
+endpoints in one memory region. Profile `0x08` declares 695 compute units in a
 two-byte field. [27-chain vector](demo/vectors/deque/wots-27.json)
 
 Run `python3 demo/compact_wots.py` for the current draft profile. The remaining current comparisons replay with:

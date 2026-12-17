@@ -1,11 +1,11 @@
 # Finney-384 compiled for circular histories
 
-The current RegScript leaf uses the same bank instructions for stacks
+The current RegScript leaf uses the same memory instructions for stacks
 and circular histories. In the signed Finney-384 example with four roots
 and 16-bit windows, the program declares 62,000 CU and verification uses
 **244,706 ticks**. The 87,891-byte program compresses to 2,488 bytes, or
 **2,489 bytes** with the 4HALF selector. The full witness is 46,470 bytes
-and the banks need 584 bytes. The C and Python interpreters agree on the
+and the memory regions need 584 bytes. The C and Python interpreters agree on the
 receipt and reject the three test changes to the signature scalar or
 Merkle siblings.
 [Signed transaction](../../demo/vectors/finney_4h.tx) · [Release replay](deque_replay.py)
@@ -24,7 +24,7 @@ cmp /tmp/finney-4h.tx demo/vectors/finney_4h.tx
 ```
 
 The following measurements cover the preceding experimental formats.
-[Declared-bank comparison and historical timings](../declared-deque-results.md#finney-384)
+[Declared memory comparison and historical timings](../declared-deque-results.md#finney-384)
 
 Compiling the multiplier directly for rings reverses the earlier Finney
 timing result. With the same 16-bit windows and an immediate check of
@@ -41,7 +41,7 @@ transport tag. [Machine-readable results and batch samples](m4.json)
 The previous 3,244-byte encoding ran the stack-oriented multiplier and
 carried a separate stream of operands for all 44,500 executed storage
 accesses. A compiler control could assign each static instruction a
-bank and express its read distance as a function of the enclosing loop
+memory region and express its read distance as a function of the enclosing loop
 indices. That brought the unrolled leaf down to 2,809 bytes. With the
 chord shared and Merkle roots supplied as routine arguments, the best
 tested static routing control reached 2,680 bytes versus 2,604 for a
@@ -54,7 +54,7 @@ those accumulator words in order as the loop advances. A separate
 six-slot ring initially holds difference limbs. Each row reads its
 oldest limb and overwrites that slot with one finished product word.
 The temporary difference digits and the subsequent column corrections
-also have disjoint lifetimes and share a single 25-word bank.
+also have disjoint lifetimes and share a single 25-word memory region.
 [Ring arithmetic](arithmetic.py)
 
 Both compilers keep live point coordinates in registers throughout the

@@ -63,8 +63,8 @@ serialized witness.
 
 ## Memory and shared code
 
-Memory is organized into banks. A declaration sets the type, name,
-capacity, and initial contents of a bank.
+A memory region holds a sequence of values. Its declaration sets
+the name, type, capacity, and initial contents.
 
 | Declaration | When `MAIN` starts |
 | --- | --- |
@@ -78,34 +78,35 @@ of eight. `bytesW*` sets a maximum width in bytes, from 1 through 520.
 The number in brackets gives the capacity. `EMPTY` lets the program
 append values as it runs. `FILL` makes every cell readable at entry.
 
-Declare banks in order starting at `b0`, then routines in order starting
-at `f0`. Use each ID once and keep the IDs consecutive. Execution starts
-at `MAIN`. The assembler works out the encoded sizes and offsets.
-[Bank and routine rules](../../register-script.md#declared-deques-and-shared-code)
+Declare memory regions in order starting at `b0`, then routines
+starting at `f0`. Use each ID once and keep the IDs consecutive.
+Execution starts at `MAIN`. The assembler works out the encoded
+sizes and offsets.
+[Memory and routine rules](../../register-script.md#declared-memory-and-shared-code)
 
-To run either bank example, paste its assembly into the playground,
+To run either memory example, paste its assembly into the playground,
 select **Local test transaction**, and clear **Witness stream**.
 [Open the playground](../playground.html)
 
 ### Append at capacity
 
 For a value that fits the cell, the append instruction decides what
-happens when the bank is full.
+happens when the memory region is full.
 
 | Instruction | With room | At capacity |
 | --- | --- | --- |
 | `WRITE` | Append the new entry. | Drop the oldest entry and append the new one. |
 | `PUSH` | Append the new entry. | Reject the spend. |
 
-Both instructions work on the same bank. Use `WRITE` for a rolling
-history and `PUSH` when the spend requires a free slot.
-[Bank instructions](../../register-script.md#bank-instructions-and-operands)
+Use `WRITE` for a rolling history and `PUSH` when the spend requires
+a free slot.
+[Memory instructions](../../register-script.md#memory-instructions-and-operands)
 
 ### Evict the oldest value
 
-This program declares one bank, `b0`. Each [`CONST`](../../register-script.md#op-const)
-loads a one-byte hex literal into `r0`. The routine appends that byte to
-the bank.
+This program declares one memory region, `b0`. Each
+[`CONST`](../../register-script.md#op-const) loads a one-byte hex literal
+into `r0`. The routine appends that byte to `b0`.
 
 ```text
 EMPTY u8 b0[2];
@@ -169,8 +170,8 @@ MAIN {
 }
 ```
 
-This bank starts with three two-byte zeros. The program replaces the
-middle entry. Python counts from the end with negative indices, so
+The region starts with three two-byte zeros. The program replaces
+the middle entry. Python counts from the end with negative indices, so
 age 0 is `b0[-1]` and age 1 is `b0[-2]`.
 
 ```python
@@ -184,17 +185,18 @@ r2 = b0[-2]
 assert r2 == b"\xca\xfe"
 ```
 
-`FILL(b"")` starts a variable-width bank with empty byte strings in all its slots.
+`FILL(b"")` initializes every slot of a variable-width region to
+the empty byte string.
 `BREAD` and `BWRITE` require an existing entry at the requested age.
-To write a result to a specific bank, save it in a register, then use
-a bank instruction. The shorthand `push(b0)` sends a result to bank 0,
-and `pop(b0):N` takes the newest `N` entries for an instruction with a
-list of operands.
+To write a result to a specific region, save it in a register, then
+use a memory instruction. The shorthand `push(b0)` sends a result to
+`b0`, and `pop(b0):N` takes its newest `N` entries for an instruction
+with a list of operands.
 
 ### Call shared code
 
 `CALL f0;` runs the routine once with the current registers and loop ordinal.
-The caller sees register and bank writes when the routine returns.
+The caller sees register and memory writes when the routine returns.
 
 Use `BATCH` to run a list of routine calls several times. Write each call
 as `INVOKE fN operands…;` inside the block. The header gives the last
@@ -205,7 +207,7 @@ arity defaults to zero.
 
 Each call copies its arguments into registers starting at `r0`. The
 routine sees the current visit index as `i`. Use a cursor such as
-`c0:bN` in the header to read arguments from bank `bN`.
+`c0:bN` in the header to read arguments from memory region `bN`.
 
 Declare `ROUTINE f2 = f1;` to give the previous body a second ID.
 The size field is zero, so the directory stores one body. Consecutive
@@ -215,10 +217,11 @@ In the feature tour, `BATCH(0..=1, f0:1, f1:2, f2:1, c0:b2, c1:b3)` runs its lis
 Each invocation of `f0` supplies one argument and each invocation of `f1` supplies two.
 Cursor bindings start at `c0` and proceed in order. A batch using only literal
 arguments can omit cursor bindings, as in `BATCH(0..=1, f0:1)`.
-Each cursor remembers an **age** in its bank.
+Each cursor remembers an **age** in its memory region.
 Age zero reads the newest entry. A positive delta moves toward older entries,
 a negative delta moves toward newer ones, and a bare cursor reuses its age.
-Reading copies the entry into an argument register. The bank keeps the entry.
+Reading copies the entry into an argument register and leaves the
+original in memory.
 
 With `b2` holding `0x03, 0x2a` and `b3` holding `0xb1, 0xa0` (newest first),
 each visit starts with both ages at zero and proceeds as follows.
@@ -236,32 +239,33 @@ each visit starts with both ages at zero and proceeds as follows.
 | Notation | Meaning |
 | --- | --- |
 | `r0` through `r14` | Read or write a named register. All start empty. |
-| `push(b0)` | Push an instruction's result onto bank 0. |
-| `bN` in a bank position | The bank declared with that ID. |
+| `push(b0)` | Append an instruction's result to `b0`. |
+| `bN` as a region ID | The memory region declared with that ID. |
 | `b0` through `b15` in a scalar-source position | A single byte of value 0 through 15. |
 | `z0` through `z15` | A string of 0 through 15 zero bytes. `z0` is empty. |
 | `i` | The innermost loop's zero-based ordinal, encoded in one byte. |
-| `bN[A]` | Read age `A` from bank `bN`. The bank number `N` is 0–7. The age `A` is 0–5, with 0 the newest. |
-| `bN[i]`, `bN[oldest+i]` | In banks 0–7, read `i` positions from the newest or oldest live entry, respectively. |
-| `pop(b0):N` | Consume the newest N entries of bank 0, in order from oldest to newest. |
+| `bN[A]` | Read age `A` from region `bN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
+| `bN[i]`, `bN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
+| `pop(b0):N` | Consume the newest `N` entries from `b0`, in order from oldest to newest. |
 | `0x…` | Literal bytes for `CONST` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
-Use `BREAD` for a higher bank number or an older entry. For example,
-`BREAD r1 b0 7;` copies the eighth-newest entry if the bank holds that many.
-[Bank instructions](../../register-script.md#bank-instructions-and-operands)
+Use `BREAD` for a higher region number or an older entry. For
+example, `BREAD r1 b0 7;` copies the eighth-newest entry in `b0`
+if it holds that many.
+[Memory instructions](../../register-script.md#memory-instructions-and-operands)
 
-The circular layout makes `pop(b0):N` cheap. The interpreter lowers the
-bank’s live count once and passes a view of each selected entry to the
+The circular layout makes `pop(b0):N` cheap. The interpreter lowers
+the live count once and passes a view of each selected entry to the
 instruction. The remaining entries stay in place. The work charge counts
 the selected entries and the operations the instruction performs on them.
 [Vector work charges](../../register-script.md#work-accounting)
 
-End each instruction, bank declaration and budget declaration with a semicolon.
+End each instruction, memory declaration and budget declaration with a semicolon.
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
 The operand position determines the meaning of a bare ID. In
-`PUSH b0 r0;`, `b0` names bank zero. In `MOVE r0 b0;`, it means the
+`PUSH b0 r0;`, `b0` names memory region zero. In `MOVE r0 b0;`, it means the
 byte `0x00`. `CALL f0;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
@@ -270,7 +274,7 @@ accept either case. Immediate sizes and counts accept decimal or hex.
 In the forms below, `dst` means a register or `push(b0)`. A scalar source may
 be a register, a `bN` or `zN` constant, or `i`. The assembler emits vector
 counts, literal lengths and block lengths. Each byte of a vector's encoded
-selector list denotes either one scalar source or a group of entries from bank 0.
+selector list denotes either one scalar source or a group of entries from memory region 0.
 
 | Operation | Assembly |
 | --- | --- |
@@ -283,7 +287,7 @@ selector list denotes either one scalar source or a group of entries from bank 0
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL register src`, `VERIFY_EQUAL register 0x…` |
-| Banks | `COUNT dst bank`, `BREAD dst bank age`, `BWRITE bank age src`, `PUSH bank src`, `WRITE bank src`, `POP dst bank`, `POPFRONT dst bank` |
+| Memory | `COUNT dst region`, `BREAD dst region age`, `BWRITE region age src`, `PUSH region src`, `WRITE region src`, `POP dst region`, `POPFRONT dst region` |
 | Comparisons and booleans | `EQUAL`, `NUMEQUAL`, `LT`, `BOOLAND`, `BOOLOR` take `dst a b`. `TRUTH` and `NOT` take `dst src`. |
 | Numeric operations | `ADD dst a b`, `SUB dst a b`, `MUL lowDst highDst a b` |
 | Word conversion | `UNPACK dst src format`, `PACK dst src format`, `PACKCOMPACT dst src` |
@@ -328,7 +332,7 @@ REPEAT(0..=34) {
 
 This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
 `REPEAT(0..=34)` runs 35 times with `i` from 0 through 34. Each iteration
-reads a chain state from the witness and pushes its endpoint onto bank 0.
+reads a chain state from the witness and pushes its endpoint onto memory region 0.
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 

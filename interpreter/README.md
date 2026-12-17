@@ -149,38 +149,38 @@ their bytes match a registered curve.
 
 ## Memory bound
 
-A declared-bank program may use at most **520,000 bytes** for its
-bank slots and batch cursors combined. A fixed-width slot costs its
+A RegScript program may use at most **520,000 bytes** for its
+memory slots and batch cursors combined. A fixed-width slot costs its
 width, a variable-width slot costs two bytes plus its maximum width,
 and a cursor costs four bytes. The largest batch determines the cursor
-reserve. Bank descriptors, routine spans, the register workspace and
+reserve. Memory region descriptors, routine spans, the register workspace and
 bounded control frames are additional.
 
 Programs containing only `EMPTY` declarations reuse the
 resident reserve when it covers the declared bytes. With a smaller
-reserve, the interpreter obtains the bank allocation after the scan and
+reserve, the interpreter obtains the memory allocation after the scan and
 releases it at input exit. When a program uses `FILL`, it obtains
-a fresh zero-backed allocation for the whole bank arena. Even a reused
+a fresh zero-backed allocation for the whole memory arena. Even a reused
 workspace therefore exposes only the specified initial values. Fixed
 slots contain zero bytes at their declared width. A variable slot's
 zero length word denotes the empty value. The ring's count and first
 index stay in the descriptor. Both endpoints and indexed reads and
 writes access a constant number of slots.
 
-**TODO — measure bank alignment.** Compare the packed arena with
-eight-byte-aligned bank starts on the same arithmetic-heavy spends.
+**TODO — measure memory alignment.** Compare the packed arena with
+eight-byte-aligned memory region starts on the same arithmetic-heavy spends.
 Measure the layout change with the same integer loads first, then test
 whether a native word-load path improves it. Record validation time
 and check that both layouts return the same receipts.
 
-Eight-byte alignment needs at most seven padding bytes per bank start,
-including the first start after the cursors. A host arena for 64 banks
+Eight-byte alignment needs at most seven padding bytes per memory region start,
+including the first start after the cursors. A host arena for 64 memory regions
 could reserve 520,448 bytes to fit the full 520,000-byte limit plus
 padding. The extra 448 bytes are about 0.09% of a full-size arena.
 Compare keeping that allowance in each full-size reusable workspace
 with computing the actual padding for each allocation, especially
-small allocations for `FILL`. The allowance covers bank starts.
-Aligning each cell in a bank with a different stride needs its own
+small allocations for `FILL`. The allowance covers memory region starts.
+Aligning each cell in a memory region with a different stride needs its own
 layout and size calculation.
 
 For the archived flat profile, `rs_workspace_create_memory(prealloc)` reserves all 15 registers and

@@ -81,10 +81,10 @@ of serialized witness. Assembly errors identify the source line.
 ### Debug a spend
 
 Select **Debug script** to pause before the first instruction. **Step** runs
-the highlighted instruction and shows the registers, banks, witness bytes
+the highlighted instruction and shows the registers, memory regions, witness bytes
 read, and remaining budget. **Back** revisits the previous step, which can
 be another visit to the same line inside a loop. **Finish** runs the rest
-of the example. Expand a register value to see all its bytes. Each bank
+of the example. Expand a register value to see all its bytes. Each memory region
 shows how many entries it holds and up to its three newest entries.
 
 The debugger replays the C verifier to revisit a step. Changing the program,
@@ -93,7 +93,7 @@ witness, or transaction closes the current debugging session.
 ### Choose an example
 
 - **Two signatures.** A routine takes the oldest public key from a
-  two-slot bank and checks its signature. The debugger shows where each
+  two-slot memory region and checks its signature. The debugger shows where each
   instruction appears in the committed bytecode.
 - **Delegation.** Replay the signed two-input transaction. See which
   earlier input authorizes the later one, then try the altered witnesses.

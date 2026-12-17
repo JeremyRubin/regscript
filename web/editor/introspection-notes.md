@@ -314,7 +314,7 @@ encodings.
 
 **RegScript fixtures.** The total adds the revealed program to the other
 witness bytes, which cover the stream, control block and CompactSize framing.
-The signed rows use the declared-bank leaf. Hypothetical rows retain
+The signed rows use the RegScript leaf. Hypothetical rows retain
 the flat bytecode used in the original sizing experiment.
 The transaction size also counts the base inputs and outputs and the
 two-byte SegWit marker and flag. The playground reports dispatched

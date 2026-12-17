@@ -122,7 +122,7 @@ The Nano column uses `--nano`. Lean runs the verifier and calls faster
 word-based evaluators for several bit circuits. The `--nano-raw` mode
 expresses the whole verifier as one bounded bit program. Its inputs are
 the transaction fields, input index, witness, and budget. It finds the
-spent output, checks the program commitment, prepares the banks, and
+spent output, checks the program commitment, prepares the memory regions, and
 runs the program and any routines it calls. Both the raw and 4HALF
 program paths use the same SHA-256 workspace to hash the leaf. A register
 write records only the bits it updates. Lean checks that these evaluators
@@ -158,7 +158,7 @@ The following measurements predate the indexed frame implementation.
 The early `SUCCESS`, one-byte `READ`, and signed key-hash examples each
 used three timed batches at `0be17697`. The `CALL` and `BATCH` example
 used three batches at `e60ede0f`. It calls two routines and visits the
-same two-entry bank twice.
+same two-entry memory region twice.
 
 SHRINCS used one timed batch at `f7c31dc6`. Its scalar run used 1,199
 ticks with 3,165 left, executed 180 instructions, and recorded 252 hash
@@ -200,8 +200,8 @@ Change the final sibling byte and the root comparison fails in all four.
 [Fixture with expected root](../lean/bench_vm.py) · [Receipt replay](../lean/check_raw_boundaries.py)
 
 `PATH` can also read its starting value from the witness. The first
-sibling then starts after that value. Reading from a register or bank
-keeps the witness position fixed, though a bank read can cost ticks.
+sibling then starts after that value. Reading from a register or memory region
+keeps the witness position fixed, though a memory read can cost ticks.
 Lean checks both ways of getting the starting value. The spend fails if
 the witness ends before the value or a sibling is complete. On success,
 both verifiers leave the same root, unread bytes, and work balance for
@@ -221,7 +221,7 @@ covers the C source model under the workspace and cleanup assumptions.
 The Lean axiom reports include the native bit-vector decision procedure
 used to prove facts about words and circuits.
 [Read the theorem statements](../lean/RegScript/NanoProgramReceipt.lean) ·
-[Bank and routine regression spends](../lean/check_raw_boundaries.py)
+[Memory region and routine regression spends](../lean/check_raw_boundaries.py)
 
 To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`
 in `lean/`. The harness warms up each executable and chooses how many

@@ -23,10 +23,10 @@ the digest.
 
 | Design question | RegScript | Simplicity |
 | --- | --- | --- |
-| How does data move? | Instructions read named operands and write results to registers. Declared banks store values across iterations. | Each expression has an input and output type. Composition passes one expression’s output to the next, and pairing sends an input to two expressions. |
+| How does data move? | Instructions read named operands and write results to registers. Declared memory regions store values across iterations. | Each expression has an input and output type. Composition passes one expression’s output to the next, and pairing sends an input to two expressions. |
 | How do you reuse code? | A loop can run one body several times. Several parts of the program can call the same routine. | A program can store one copy of an expression and use it in several places. Applying a function twice still requires two evaluations. |
 | Where do hash operations come from? | The instruction set specifies hashing and its work charge. | A jet supplies an efficient implementation of a specified expression. Available jets matter when comparing concrete verifiers. |
-| What constrains validation? | The interpreter charges executed operations against the spend’s work budget. Loop bounds and bank capacities constrain the program. | Types and the finite program graph permit static bounds on evaluation cost and memory. |
+| What constrains validation? | The interpreter charges executed operations against the spend’s work budget. Loop bounds and memory region capacities constrain the program. | Types and the finite program graph permit static bounds on evaluation cost and memory. |
 
 A size comparison starts with a specific spend. Use the same signature
 scheme revision, message, and public key, and count the bytes for the

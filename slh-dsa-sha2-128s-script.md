@@ -64,10 +64,10 @@ The listing is the complete Script for public key
 Read the hex bytes in order, omitting whitespace and comments beginning
 with `#`. Each `REPEAT` gives its last zero-based ordinal and its body's byte
 length. In the comments, `i` is the innermost loop index, `r0` through
-`r14` are byte-string registers, and `push(b0)` appends a result to bank 0.
+`r14` are byte-string registers, and `push(b0)` appends a result to memory region 0.
 
 ```text
-01 10 23 00                       # bank 0: 35 fixed 16-byte slots, zero routines
+01 10 23 00                       # memory region 0: 35 fixed 16-byte slots, zero routines
 02 40                             # READ r2, 64 bytes (seedpad)
 04 10                             # READ r4, 16 bytes (PK.seed)
 05 10                             # READ r5, 16 bytes (PK.root)
@@ -216,7 +216,7 @@ XMSS layers to the final root comparison. For every 32-byte public
 key, `SLH.accepted_verifies` proves that an accepted witness verifies
 under the independent Pure SHA2-128s specification on that digest, or
 exhibits two distinct openings of the committed key header.
-The 197-byte program and declared-bank interpreter are outside that proof.
+The 197-byte program and RegScript interpreter are outside that proof.
 [Transaction digest proof](lean/RegScript/SLHTransaction.lean) ·
 [Verifier and key-opening theorem](lean/RegScript/SLHAuthorization.lean)
 

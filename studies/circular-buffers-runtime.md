@@ -4,11 +4,11 @@ The circular buffers that save 598 program bytes made Stwo validation
 **5.8% slower** on an Apple M4. At revision `b5947f6d`, the same proof
 took 9.59 ms with the result tape and 10.08 ms with fixed rings,
 including decoding and TapLeaf authentication. Both layouts find an
-earlier result in constant time. The banks change which data the VM
+earlier result in constant time. The memory regions change which data the VM
 tracks on each read and write.
 [Size and memory comparison](circular-buffers.md) · [Timing data](circular-buffers-runtime-m4.json)
 
-The current declared-bank format has separate replays.
+The current format has separate replays.
 [Stwo](stark/deque_replay.py) · [Finney](finney-ring/deque_replay.py)
 
 ## Stwo

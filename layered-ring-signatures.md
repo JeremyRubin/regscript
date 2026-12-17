@@ -206,7 +206,7 @@ require `child = Q`. Verification only tests the supplied counters.
 
 ### Script
 
-Place the program at depth 0 through 128 in the P2MR tree. Prepend the seven bytes `02 98 04 2b 05 01 00` to the instruction body below. Bank 0 reserves 43 variable slots of at most 16 bytes. Bank 1 holds a single fixed five-byte position. The two banks reserve 779 bytes in total.
+Place the program at depth 0 through 128 in the P2MR tree. Prepend the seven bytes `02 98 04 2b 05 01 00` to the instruction body below. Memory region 0 reserves 43 variable slots of at most 16 bytes. Memory region 1 holds a single fixed five-byte position. The two memory regions reserve 779 bytes in total.
 Replace the four placeholders below with the corresponding raw 16-byte
 values. Their zero-based offsets in the complete program are 26 for `<ring_seed>`
 (`S`), 173 for `<ring_domain>` (`B`), 470 for `<upper_seed>`

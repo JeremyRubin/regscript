@@ -19,7 +19,7 @@ python3 demo/deque_signatures.py
 | `register_stream.py --bip` | Compiles the committed 197 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 97-byte verifier on the 584-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
-| `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the declared-bank program. Prints the example name, program bytes, witness-stream bytes and work spent. |
+| `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
 Run `python3 demo/deque_signatures.py --transport` to measure the bytes
 sent in the witness. The script builds the 4HALF encoder with a C++
@@ -43,15 +43,15 @@ The unpadded FIPS example reports **197 program bytes, 8,220 witness
 bytes, 871 dispatched instructions and 8,731 ticks**. Its input
 receives 33,536 ticks and finishes with 24,805. The example signed
 with a 6,689-byte annex uses 8,688 ticks on its 14,912-byte witness.
-Both transactions use the same public key and declared bank of 35 endpoints.
+Both transactions use the same public key and declared memory region of 35 endpoints.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
-The application fixtures commit to the declared-bank leaf version `0xda`.
+The application fixtures commit to the RegScript leaf version `0xda`.
 The original per-scheme drivers reproduce archived spends with their own
 commitments and signatures. For example, `python3 demo/yukon_register.py`
 replays the 7,410-byte graph witness signed with a 3,897-byte annex.
 `python3 demo/finney_spend.py` runs the earlier Finney-384 spend. The
-Finney ring study replays the declared-bank layouts.
+Finney ring study replays the layouts with explicit memory declarations.
 [Application vectors](vectors/deque/) · [Historical study vectors](vectors/studies/) · [Finney ring replay](../studies/finney-ring/deque_replay.py)
 
 ## Tests and interoperability
@@ -61,7 +61,7 @@ python3 -m unittest discover -s demo
 ```
 
 Give `verify_register_transaction` the inputs in transaction order and
-the block’s remaining compute units (CU). For each declared-bank input,
+the block’s remaining compute units (CU). For each RegScript input,
 provide the witness items. For other inputs, provide the serialized
 witness size. The host checks the raw or compressed program commitment,
 reserves CU, and runs the participating inputs with one shared budget.

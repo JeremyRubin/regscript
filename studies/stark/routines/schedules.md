@@ -6,8 +6,8 @@ reference histories. On the ScriptNum instruction set at `e93dc658`, the
 smaller program fits in a **6,113-byte P2MR item** with 4h or 7,740 bytes
 with the byte grammar. Both decode to 65,374 bytes and verify the original
 224,896 bytes of proof and hints. Later compilers run the same proof with
-fixed words and declared banks.
-[Fixed-word replay](release.md) · [Current declared-bank replay](../../declared-deque-results.md)
+fixed words and declared memory regions.
+[Fixed-word replay](release.md) · [Current replay](../../declared-deque-results.md)
 
 | Compilation | Decoded bytes | Complete 4h stream | Grammar item | 4h spend WU |
 | --- | ---: | ---: | ---: | ---: |

@@ -4,7 +4,7 @@ For the original 224,896-byte proof and hints, the current RegScript
 verifier uses a 107,333-byte program and compresses to **5,866 bytes**
 with 4HALF. The GSR macro program for the same proof compresses to
 15,322 bytes. Both the C and Python RegScript interpreters verify the
-proof using 36,451 bytes for banks and cursors.
+proof using 36,451 bytes for memory regions and cursors.
 [Current replays, timings, and memory](../declared-deque-results.md)
 
 The earlier result-tape verifier used a 74,720-byte program. The raw

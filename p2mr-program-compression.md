@@ -234,7 +234,7 @@ Authenticate the whole decoded program before running it or honoring
 `SUCCESS`. A validator retaining the output can scan it and execute
 backward calls and loops directly. Long-distance matches can refer to
 any earlier output byte. The bounded decoded code buffer is separate
-from the RegScript bank arena and interpreter workspace.
+from the RegScript memory arena and interpreter workspace.
 [Native C API](p2mr-program-compression/four_h.h)
 
 ### Resource limits

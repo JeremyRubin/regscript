@@ -149,11 +149,11 @@ Repeated visits to prefix segments are grouped once per chain.
 ## Measured sizes
 
 The main leaf, provisionally `0xda`, has fifteen registers. Its program
-can reserve up to 520,000 bytes for memory banks and batch cursors.
-`EMPTY` starts a bank with no live cells. `FILL` initializes all cells
-at entry. `BREAD` and `BWRITE` select entries by how many
-newer entries the bank holds. Routines share the same banks.
-[Wire format](register-script.md#declared-deques-and-shared-code) ·
+can reserve up to 520,000 bytes for memory regions and batch cursors.
+`EMPTY` starts a region with no live cells. `FILL` initializes all
+cells at entry. `BREAD` and `BWRITE` select an entry by how many
+newer entries are ahead of it. Routines share the same memory.
+[Wire format](register-script.md#program-directory) ·
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints. Its
@@ -162,7 +162,7 @@ bytes** with the P2MR selector. On the same example, Great Script
 Restoration with macros compresses to 15,322 bytes and its inline program
 to 16,540 bytes. The earlier result-tape RegScript program compresses to
 6,054 bytes. [4HALF Compression](p2mr-program-compression.md) ·
-[Declared-bank measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
+[Memory measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
 All sizes are bytes. The first witness column uses the raw program. The
 second uses the relay-selected program item for the same signed spend.

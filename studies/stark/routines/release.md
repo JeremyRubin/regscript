@@ -6,7 +6,7 @@ The raw depth-zero spend weighs **300,007 WU**. The C and Python
 verifiers both check the commitment and run the program. Compressing
 the same program outside the interpreter produces a **6,054-byte 4HALF
 stream**. The proposed selector makes it a 6,055-byte item and the
-transaction weighs **231,340 WU**. The current declared-bank example
+transaction weighs **231,340 WU**. The current example
 uses a different program.
 [Compiler](compiler.py) · [Replay](release_replay.py) ·
 [4HALF comparison](../ladder/README.md) ·

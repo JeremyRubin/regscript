@@ -161,7 +161,7 @@ class DraftGuide
         url = "#{playground}?example=#{CGI.escape(example.fetch('id'))}"
         %(<li><a href="#{url}">#{CGI.escapeHTML(example.fetch('label'))}</a></li>)
       end
-      %(<details class="draft-toc"><summary>Run examples in the playground</summary><ul>#{links.join}</ul></details>)
+      %(<details class="draft-toc"><summary>Runnable examples</summary><ul>#{links.join}</ul></details>)
     end
     active = if doc_id.start_with?('posts/', 'web/editor/')
       'learn'

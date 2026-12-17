@@ -23,14 +23,14 @@ to see the executable specification reject it.
 | Component | Checked property |
 | --- | --- |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
-| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, bank count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Reservation proof](RegScript/Admission.lean) |
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
-| Banks and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
 | 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
-The bank proof checks that `EMPTY` starts with zero live cells and
+The memory region proof checks that `EMPTY` starts with zero live cells and
 `FILL` initializes every cell.
 It also checks that a write by age changes the right entry and keeps the
 count, order, and other entries intact. The proof applies to both
@@ -41,7 +41,7 @@ fixed-width and variable-width values.
 One side models the C source. Lean reads the C declarations through
 Clang and models how the verifier reads and writes bytes, runs
 instructions, and updates counters. The other side parses the program
-and runs it on the specification’s registers and banks. The two sides
+and runs it on the specification’s registers and memory regions. The two sides
 agree on acceptance, the transaction balance, and five counters. The
 counters record work spent, work remaining, instructions executed, hash
 calls, and SHA compression blocks.
@@ -101,7 +101,7 @@ JSON parsing errors terminate the process with an input error.
 
 Pass `--nano` to use the integrated Nano verifier for the same JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,
-registers, banks, instructions, cryptography, and work accounting.
+registers, memory regions, instructions, cryptography, and work accounting.
 `NanoBase.verify_eq` proves the result agrees with Base for every
 transaction, witness, input index, and starting balance. The C theorem
 also assumes a resident workspace and successful cleanup.
@@ -111,7 +111,7 @@ Pass `--nano-raw` to run `RawSpend.verify` for the same request. For each
 input shape, `RawSpend.program` expresses the whole verifier as one
 program over bits. Give it the original transaction, witness, and
 starting balance. It checks the raw or compressed program against the
-spent output, scans the code, sets up the banks, and runs the instructions.
+spent output, scans the code, sets up the memory regions, and runs the instructions.
 It computes hashes, signature sites, and curve results within the program
 and returns the complete 161-bit receipt. Its basic operations include
 literals, NAND, sequences, branches, bounded loops, and rejection.
@@ -147,7 +147,7 @@ on the signed key-hash spend in both wire formats, including exact
 and insufficient funding and a changed signature. Run
 `python3 -B check_raw_boundaries.py --nano-raw` after building the
 benchmark executables to replay CompactSize, a skipped repeat before
-SIGSITE, an explicit curve, and direct and batched calls over a shared bank.
+SIGSITE, an explicit curve, and direct and batched calls over a shared memory region.
 The harness prints a limit separately from a measured latency. The
 `--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
 [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)

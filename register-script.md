@@ -20,7 +20,7 @@ SLH-DSA-SHA2-128s signature on the transaction digest. A signed variant
 adds a block-height check in three more program bytes.
 
 Programs read witness bytes in order and use registers and declared
-banks for intermediate values. Counted loops and shared routines let
+memory for intermediate values. Counted loops and shared routines let
 them reuse code. Nodes charge verification to a budget shared by the
 transaction's Register Script inputs. A block limits how much work its
 transactions can reserve.
@@ -56,7 +56,7 @@ check the storage declarations against a fixed memory limit and charge
 for the decoded program size and the work its instructions perform.
 RegScript inputs share the transaction's reserved work. A block-wide
 limit bounds the sum of those reservations.
-[Storage and routine rules](#declared-deques-and-shared-code) ·
+[Storage and routine rules](#declared-memory-and-shared-code) ·
 [Work accounting](#work-accounting)
 
 ## Specification
@@ -68,14 +68,14 @@ limit bounds the sum of those reservations.
 ### Language and execution
 
 A RegScript program reads a witness stream in order and checks a
-spending rule. It keeps intermediate values in registers and banks.
+spending rule. It keeps intermediate values in registers and memory.
 A program can name reusable routine bodies, choose a branch, and
 repeat a block a bounded number of times.
 
 #### Assembly grammar and tokens
 
-The assembly is the notation used by the playground. The consensus
-input is the encoded program. Mnemonics are case-insensitive.
+The assembler program accepts the syntax below. The consensus input
+is the encoded program. Mnemonics are case-insensitive.
 Whitespace separates tokens and can include newlines. A comment starts
 with `#` and ends at the next line. Use a semicolon after an
 instruction or declaration and braces around a block. The instruction
@@ -86,11 +86,11 @@ an optional part, braces enclose a part that can repeat zero or more
 times, and `|` separates alternatives.
 
 ```text
-program     = [budget] {bank-decl} {routine} "MAIN" block
+program     = [budget] {memory-decl} {routine} "MAIN" block
 budget      = "BUDGET" amount-CU ";"
-bank-decl   = "EMPTY" memory-type bank-slots ";"
-            | "FILL(0)" fixed-type bank-slots ";"
-            | "FILL" "(" empty-string ")" variable-type bank-slots ";"
+memory-decl = "EMPTY" memory-type region-slots ";"
+            | "FILL(0)" fixed-type region-slots ";"
+            | "FILL" "(" empty-string ")" variable-type region-slots ";"
 memory-type = fixed-type | variable-type
 routine     = "ROUTINE" routine-id block
             | "ROUTINE" routine-id "=" previous-routine-id ";"
@@ -101,15 +101,15 @@ statement   = instruction ";"
             | batch
 batch       = "BATCH" "(" "0..=" last {"," binding} ")"
               "{" invocation {invocation} "}"
-binding     = routine-id ":" arity | cursor-id ":" bank-id
+binding     = routine-id ":" arity | cursor-id ":" region-id
 invocation  = "INVOKE" routine-id {hex | cursor-argument} ";"
 ```
 
-`instruction` denotes a non-block form from the instruction tables or
-one of the bank or routine instructions below. `CALL`, `BATCH`, and
+`instruction` denotes a non-block form from the instruction tables,
+including memory operations and routine calls. `CALL`, `BATCH`, and
 `SIGSITE` belong in main. `INVOKE` belongs inside a `BATCH`. The
-playground also accepts `RAW hex;` as a byte insertion or as a complete
-program for inspecting encodings.
+assembler accepts `RAW hex;` to insert bytes or supply a complete
+encoded program.
 
 | Token | Meaning |
 | --- | --- |
@@ -117,18 +117,18 @@ program for inspecting encodings.
 | Unsigned immediate | Decimal digits or a number such as `0xff`. Each instruction gives any narrower range. Immediate byte operands range from 0 through 255. |
 | `register` | One of `r0` through `r14`. |
 | `dst` | A register or `push(b0)`, except where an instruction requires a register. |
-| `bank-id`, `routine-id`, `cursor-id` | A name such as `b0`, `f0`, or `c0`. IDs are zero-based decimal numbers. |
-| `bank-slots` | A bank ID followed by a positive decimal capacity in brackets, such as `b0[16]`. |
+| `region-id`, `routine-id`, `cursor-id` | A name such as `b0`, `f0`, or `c0`. IDs are zero-based decimal numbers. |
+| `region-slots` | A memory region ID followed by a positive decimal capacity in brackets, such as `b0[16]`. |
 | `fixed-type` | `u8` through `u4160`, in steps of eight bits. |
 | `variable-type` | `bytes1*` through `bytes520*`. |
-| `empty-string` | The initializer token `b""` for a variable-width bank. |
+| `empty-string` | The initializer token `b""` for a variable-width memory region. |
 | `amount-CU` | A decimal number with the suffix `CU`, from `0CU` through `4000000CU`. |
 | `last`, `arity` | Last ordinal in 0–255 and number of routine arguments in 0–15, respectively. |
 | `cursor-argument` | A cursor ID with an optional signed decimal delta, such as `c0` or `c0-1`. The delta fits a signed 32-bit integer. |
 
 A **scalar** is a single byte-string source. The meaning of `b0`
 depends on the operand position. For example, it is a constant in
-`MOVE r0 b0;` and the bank ID in `PUSH b0 r0;`.
+`MOVE r0 b0;` and the memory region ID in `PUSH b0 r0;`.
 
 | Scalar operand | Value |
 | --- | --- |
@@ -136,18 +136,18 @@ depends on the operand position. For example, it is a constant in
 | `b0` through `b15` | One byte with the given value, from 0 to 15. |
 | `z0` through `z15` | The given number of zero bytes. |
 | `i` | The innermost active loop ordinal as one byte. |
-| `bN[0]` through `bN[5]` | The value at that age in bank `N`, for banks 0–7. Age zero is the newest entry. |
-| `bN[i]` | The value at age `i` in bank `N`, for banks 0–7. |
-| `bN[oldest+i]` | The value at age `count − 1 − i` in bank `N`, for banks 0–7. Ordinal zero selects the oldest live entry. |
+| `bN[0]` through `bN[5]` | The value at that age in memory region `N`. Age zero is the newest entry. |
+| `bN[i]` | The value at age `i` in memory region `N`. |
+| `bN[oldest+i]` | The value at age `count − 1 − i` in memory region `N`. Ordinal zero selects the oldest live entry. |
 
-An ordinal source requires an active loop. A bank source requires a
-declared bank and a live entry. A **vector** is a space-separated list
-of zero or more scalar operands or `pop(b0):N` operands. Each scalar
-contributes one segment, even if it is empty. Each `pop(b0):N`
-requires a declared bank zero and removes its newest `N` live entries.
-It contributes those entries in oldest-to-newest order. Resolve
-operands left to right, including each removal, before writing the
-result. The expanded vector has at most 64 segments.
+An ordinal source requires an active loop. A memory source requires
+a declared region in 0–7 and a live entry. A **vector** is a
+space-separated list of zero or more scalar or `pop(b0):N` operands.
+A scalar contributes one segment, even if it is empty. The operand
+`pop(b0):N` removes the newest `N` entries from region `b0` and
+contributes them in oldest-to-newest order. Resolve operands from
+left to right before writing the result. The expanded vector has
+at most 64 segments.
 
 `||` concatenates byte strings. `BE(x,n)` encodes an unsigned integer
 as exactly `n` big-endian bytes and fails on overflow. Interpret
@@ -158,9 +158,9 @@ work balances is exact.
 
 #### Entry and exit
 
-The machine starts with fifteen empty registers, the initial live
-entries of its declared banks, curve P-521, and signature site
-`0xffffffff`. Each register can hold one byte string of at most 520
+The machine starts with fifteen empty registers, the declared initial
+memory contents, curve P-521, and signature site `0xffffffff`.
+Each register can hold one byte string of at most 520
 bytes. Reads start at the beginning of the witness stream and advance
 the cursor. Reading past the end or producing a value over 520 bytes
 fails.
@@ -168,22 +168,24 @@ fails.
 After authentication and the structural scan, the machine executes
 `MAIN`. A failed check, invalid operand, unavailable value, or
 unaffordable charge rejects the spend. At ordinary exit, the witness
-stream must be exhausted. Registers and banks can retain values.
+stream must be exhausted. Registers and memory can retain values.
 Use `VERIFY` or another checking instruction to enforce a condition
 computed by the program.
 [Witness and leaf framing](#witness-and-leaf-framing)
 
-#### Declared deques and shared code
+<a id="declared-deques-and-shared-code"></a>
 
-Declare up to 64 banks followed by up to 255 routines. Bank and
-routine IDs advance from zero in declaration order. Main may be empty.
-An optional `BUDGET` declaration comes first and specifies the input's
-compute contribution.
+#### Declared memory and shared code
 
-Each bank holds a sequence of live entries up to its declared capacity.
-A fixed-width entry occupies exactly the declared width. A
-variable-width entry accepts zero through its declared maximum bytes.
-The bank's type and initializer determine which entries start live.
+Declare up to 64 memory regions followed by up to 255 routines.
+Region and routine IDs advance from zero in declaration order. Main
+may be empty. An optional `BUDGET` declaration comes first and
+specifies the input's compute contribution.
+
+A memory region is a named sequence of live entries with a declared
+capacity. A fixed-width entry occupies exactly the declared width.
+A variable-width entry accepts zero through its declared maximum
+bytes. The type and initializer determine which entries start live.
 
 | Declaration | Initial live entries |
 | --- | --- |
@@ -192,24 +194,26 @@ The bank's type and initializer determine which entries start live.
 | `FILL(0) uN bI[cap];` | All slots live, each with `N/8` zero bytes. |
 | `FILL(b"") bytesW* bI[cap];` | All slots live, each with the empty byte string. |
 
-##### Bank instructions and operands
+<a id="bank-instructions-and-operands"></a>
+
+##### Memory instructions and operands
 
 | Assembly | Execution |
 | --- | --- |
-| `BREAD dst bank age` | Copy the live entry at that age into `dst`. |
-| `BWRITE bank age src` | Replace the live entry at that age, preserving count and order. |
-| `PUSH bank src` | Append the value. Fail if the bank is full. |
-| `WRITE bank src` | Append the value, discarding the oldest entry first if the bank is full. |
-| `POP dst bank` | Remove the newest entry and write it to `dst`. Fail on an empty bank. |
-| `POPFRONT dst bank` | Remove the oldest entry and write it to `dst`. Fail on an empty bank. |
-| `COUNT dst bank` | Write the live count as an eight-byte word. |
+| `BREAD dst region age` | Copy the live entry at that age into `dst`. |
+| `BWRITE region age src` | Replace the live entry at that age, preserving count and order. |
+| `PUSH region src` | Append the value. Fail if the memory region is full. |
+| `WRITE region src` | Append the value, discarding the oldest entry first if the memory region is full. |
+| `POP dst region` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
+| `POPFRONT dst region` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
+| `COUNT dst region` | Write the live count as an eight-byte word. |
 
 In these instructions `dst` and `src` must be registers and
-`bank` must be declared. Enforce width, fullness and age checks before
-exposing a result. An eviction is permanent, including after a
-subsequent pop. The general destination `push(b0)` uses the same
-append and capacity rules as `PUSH b0`. Use an explicit bank
-instruction to change any other bank.
+`region` must name declared memory. Enforce width, fullness and age
+checks before exposing a result. An eviction is permanent, including
+after a subsequent pop. The destination `push(b0)` uses the same
+append and capacity rules as `PUSH b0`. Use a memory instruction
+to write to any other region.
 
 | Assembly age | Value |
 | --- | --- |
@@ -220,7 +224,7 @@ instruction to change any other bank.
 | `2i` or `2i+n` | Twice the active ordinal plus an offset in 0–31. |
 
 An indexed age requires an active loop. The resulting age must be
-in the live range. For the bank instructions with a short form, the
+in the live range. For the memory instructions with a short form, the
 assembler accepts `long:bN` to request the extended form.
 
 ##### Shared code
@@ -231,12 +235,12 @@ ID. The new name has its own arity in each batch.
 
 `CALL fN;` runs a declared routine and then resumes main at the
 next instruction. A routine inherits the active ordinal and shares
-registers, banks, stream, signature context and work balance with
+registers, memory, stream, signature context and work balance with
 its caller. Its loop context is restored on return. Programs pass
-arguments and results in the shared registers and banks. Routines
+arguments and results in the shared registers and memory. Routines
 have no private register file and cannot call other routines.
 
-For example, this program appends three one-byte values to a bank
+For example, this program appends three one-byte values to a memory region
 with two slots. The third write evicts the oldest value, so popping
 the oldest surviving value gives `0x02`.
 
@@ -274,14 +278,14 @@ This batch calls a declared routine `f0` twice, placing `0x01` in
 arguments for that routine. Every invoked routine must have an arity
 binding and each invocation must supply exactly that many operands.
 
-A cursor binding such as `c0:b2` assigns a cursor to a declared
-bank. Cursor IDs are consecutive from zero, with up to 255 cursors.
-Several cursors can refer to the same bank. Reset all cursor ages to
-zero at the start of each visit. For a cursor argument, add its signed
+A cursor binding such as `c0:b2` assigns a cursor to declared memory.
+Cursor IDs are consecutive from zero, with up to 255 cursors.
+Several cursors can refer to the same region. Reset all cursor ages
+to zero at the start of each visit. For a cursor argument, add its signed
 delta to the previous age, require a live entry at the new age, copy
 that value, and retain the new age. Process arguments in order and
 assign them to `r0`, `r1`, … before entering the routine. Later
-invocations see earlier writes. Registers and banks persist between
+invocations see earlier writes. Registers and memory persist between
 visits. The callee inherits the batch ordinal. On exit restore the
 enclosing ordinal.
 
@@ -291,7 +295,7 @@ The tables below define each instruction's operands and effect.
 An instruction that returns a value writes it to `dst` unless stated
 otherwise.
 
-[Bank instructions](#bank-instructions-and-operands) ·
+[Memory instructions](#memory-instructions-and-operands) ·
 [Routines and calls](#shared-code) · [Batches](#batched-calls) ·
 [Constants and witness reads](#constants-and-witness-reads) ·
 [Control flow](#control-flow) ·
@@ -331,7 +335,7 @@ instructions interpret their sources as byte strings.
 
 `REPEAT` visits the body exactly `last + 1` times. The last ordinal
 is in 0–255. Executing a loop with an empty body fails. The
-playground assembles loop bodies of 1–255 bytes. The loop exits
+assembler accepts loop bodies of 1–255 bytes. The loop exits
 after the visit at `last` without incrementing the ordinal.
 [Optional wide body extension](register-script-widerepeat.md)
 
@@ -349,12 +353,13 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 | --- | --- |
 | `MOVE dst src` | Copy the source value to the destination. |
 
-The fifteen named registers each hold one byte string. Declare a bank
-to collect multiple values. The destination `push(b0)` appends to bank
-zero. See [Bank instructions and operands](#bank-instructions-and-operands)
-for the other ways to read and write bank entries.
+The fifteen named registers each hold one byte string. Declare
+memory regions to collect multiple values. The destination
+`push(b0)` appends to `b0`. See
+[Memory instructions and operands](#memory-instructions-and-operands)
+for the other ways to read and write memory.
 
-Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
+Use `COUNT` and `BREAD` to inspect a memory region, `BWRITE`
 to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
 its live endpoints.
 
@@ -379,7 +384,7 @@ For `SLICE`, `unit` is `bits`, `bytes`, `bits[i]` or `bytes[i]`.
 An indexed unit requires an active loop and adds its innermost
 ordinal times `length` to the starting offset. The source can be a
 register, small constant, zero string, or the ordinal. Use `BREAD`
-to bring a bank value into a register first. Extract the unsigned field at
+to bring a memory value into a register first. Extract the unsigned field at
 that offset with the given length, in the selected units. Return it
 in `out` big-endian bytes. Require the range to fit the source,
 `out ≥ 1`, and the field width to fit `out`. Without `PAD`, the
@@ -404,7 +409,7 @@ For example, `XOR(f0 0f 00, 33)` returns `c3 0f 00`, and
 
 `ADD`, `SUB`, `MUL`, `NUMEQUAL` and `LT` have
 numeric source positions. A named register in such a position must
-contain exactly eight big-endian bytes, as must a bank value.
+contain exactly eight big-endian bytes, as must a memory value.
 The constants `b0` through `b15` supply 0 through 15. The zero
 strings `z0` through `z15` each supply zero. The source `i` supplies
 the active loop ordinal. These immediate values produce eight-byte
@@ -664,20 +669,21 @@ The first byte is a flags-and-count byte.
 All following directory integers use shortest-form unsigned LEB128 in the uint32 range.
 
 ```text
-bank_count | (has_contribution << 7)      # one byte
+region_count | (has_contribution << 7)      # one byte
     if has_contribution: contribution_CU
-    (width_code, slot_count) × bank_count
+    (width_code, slot_count) × region_count
 routine_count
     body_size × routine_count
     raw bodies in directory order
 main instruction bytes through end of program
 ```
 
-The low seven bits give the bank count. Bit 7 commits an explicit compute
-contribution from 0 through 4,000,000 CU. When clear, calculate the default from
-the physical witness size. Bank and routine IDs start at zero and follow
-directory order. Accept 0–64 banks and 0–255 routines. Every slot count
-and the first routine size, if present, must be positive.
+The low seven bits give the memory region count. Bit 7 commits an
+explicit compute contribution from 0 through 4,000,000 CU. When
+clear, calculate the default from the physical witness size. Region
+and routine IDs start at zero and follow directory order. Accept
+0–64 regions and 0–255 routines. Each slot count and the first
+routine size, if present, must be positive.
 
 The sum of the sizes must fit the bytes remaining after the size
 vector. A positive size consumes the next contiguous body. A zero size
@@ -694,10 +700,10 @@ program encodes as `00 00`.
 | `FILL(b"") bytesW* bI[cap];` | `2568 + W` | 2569–3088 |
 
 All other width codes fail. Encode `cap` as the slot count. The
-[bank and routine example](#shared-code) encodes as follows.
+[memory region and routine example](#shared-code) encodes as follows.
 
 ```text
-01 01 02  01 02  b0 50             # one bank, one two-byte body
+01 01 02  01 02  b0 50             # one memory region, one two-byte body
 b0 15 11  b0 3f 00                # r0 = 01, call
 b0 15 12  b0 3f 00                # r0 = 02, call
 b0 15 13  b0 3f 00                # r0 = 03, call
@@ -716,9 +722,9 @@ execution.
 | `b0` through `b15` | `10–1f` | One byte with value 0 through 15 |
 | `z0` through `z15` | `20–2f` | A string of 0 through 15 zero bytes |
 | `i` | `30` | Innermost active loop ordinal as one unsigned byte |
-| `bN[age]`, `bN[i]`, or `bN[oldest+i]` | `40–7f` | Indexed value from bank 0–7, with constant ages 0–5. See [Bank instructions and operands](#bank-instructions-and-operands). |
+| `bN[age]`, `bN[i]`, or `bN[oldest+i]` | `40–7f` | Indexed value from memory region 0–7, with constant ages 0–5. See [Memory instructions and operands](#memory-instructions-and-operands). |
 
-For bank selectors, `bank = (selector − 0x40) div 8` and
+For memory selectors, `region = (selector − 0x40) div 8` and
 `mode = selector mod 8`. Modes 0–5 name the corresponding
 constant age, mode 6 names age `i`, and mode 7 names age
 `count − 1 − i`.
@@ -728,21 +734,23 @@ by `q` selector bytes. Scalar selectors contribute one segment.
 Selectors `80–bf` encode `pop(b0):1` through `pop(b0):64`,
 respectively. The number of expanded segments must also fit 0–64.
 
-#### Bank, routine, and batch layouts
+<a id="bank-routine-and-batch-layouts"></a>
+
+#### Memory, routine, and batch layouts
 
 The register number is in the low four bits of the first byte.
-Short bank forms add a bank number in 0–15 to the base operation
-byte. Extended forms store the bank number in its own byte.
+Short memory region forms add a memory region number in 0–15 to the base operation
+byte. Extended forms store the memory region number in its own byte.
 
 | Assembly | Short wire layout | Extended wire layout |
 | --- | --- | --- |
-| `BREAD dst bank age` | `b0+dst 40+bank age` | `b0+dst a0 bank age` |
-| `WRITE bank src` | `b0+src 50+bank` | `b0+src a1 bank` |
-| `PUSH bank src` | `b0+src 60+bank` | `b0+src a2 bank` |
-| `POP dst bank` | `b0+dst 70+bank` | `b0+dst a3 bank` |
-| `POPFRONT dst bank` | `b0+dst 80+bank` | `b0+dst a4 bank` |
-| `COUNT dst bank` | `b0+dst 90+bank` | `b0+dst a5 bank` |
-| `BWRITE bank age src` | — | `b0+src a6 bank age` |
+| `BREAD dst region age` | `b0+dst 40+region age` | `b0+dst a0 region age` |
+| `WRITE region src` | `b0+src 50+region` | `b0+src a1 region` |
+| `PUSH region src` | `b0+src 60+region` | `b0+src a2 region` |
+| `POP dst region` | `b0+dst 70+region` | `b0+dst a3 region` |
+| `POPFRONT dst region` | `b0+dst 80+region` | `b0+dst a4 region` |
+| `COUNT dst region` | `b0+dst 90+region` | `b0+dst a5 region` |
+| `BWRITE region age src` | — | `b0+src a6 region age` |
 
 An age uses the layout below. Unassigned age bytes fail on execution.
 
@@ -764,13 +772,13 @@ ULEB128. A byte is an unsigned octet.
 b0 3e
 last_ordinal:byte  payload_length:uint
 arity:byte × routine_count
-cursor_count:uint  bank_id:byte × cursor_count
+cursor_count:uint  region_id:byte × cursor_count
 payload[payload_length]
 ```
 
 The range supplies `last_ordinal`. The arity table holds one byte
 per declared routine, in ID order. The assembler uses zero for an
-omitted binding. The cursor table holds bank IDs in cursor order.
+omitted binding. The cursor table holds memory region IDs in cursor order.
 Compute the payload length from the encoded invocation records.
 
 Each `INVOKE` record begins with its routine ID as a `uint`, then
@@ -891,7 +899,7 @@ constraints. [Curve encoding](register-curves.md#specification)
 
 Operations `b0 1e xx` and `b0 1f xx` reserve timelock modes
 for future soft forks. Each consumes an operand byte of any value
-and continues with registers, banks and witness cursor unchanged.
+and continues with registers, memory regions and witness cursor unchanged.
 Wallets should use assigned modes when constructing spending policies.
 
 The signed 53-byte secp256k1 program encodes as follows. The key is
@@ -899,7 +907,7 @@ the 32-byte x-only public key committed in the leaf.
 
 | Program bytes (hex) | Assembly or directory field |
 | --- | --- |
-| `00 00` | No banks or routines |
+| `00 00` | No memory regions or routines |
 | `b0 23 00 00` | `LOADCURVE secp256k1;` |
 | `b0 00 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
@@ -911,20 +919,20 @@ the 32-byte x-only public key committed in the leaf.
 
 #### Storage reservation
 
-Sum `slot_count × bytes_per_slot` across the declared banks. A
+Sum `slot_count × bytes_per_slot` across the declared memory regions. A
 fixed-width slot reserves its width in bytes. A variable-width slot
 reserves its maximum width plus two bytes for its length. The sum
-must be at most **520,000 bytes**. A bank cannot borrow spare capacity
-from another bank. Descriptors, the fifteen registers and bounded
+must be at most **520,000 bytes**. A memory region cannot borrow spare capacity
+from another memory region. Descriptors, the fifteen registers and bounded
 control state are additional fixed costs.
 
 For every batch reached by the scan, require
-`bank_slot_bytes + 4 × cursor_count ≤ 520,000`. Each cursor
+`region_slot_bytes + 4 × cursor_count ≤ 520,000`. Each cursor
 stores an unsigned four-byte age. The largest cursor table in the
 scanned main determines the reservation. Batches reuse that memory.
 
 The initial live values can use zero-backed allocation. Unused
-payload bytes need no initialization. Filling a bank incurs its
+payload bytes need no initialization. Filling a memory region incurs its
 declaration charge with no per-slot execution charge.
 
 #### Structural scan
@@ -936,8 +944,8 @@ is unused. A routine containing a SUCCESS marker, `SIGSITE`, `CALL`
 or `BATCH` fails validation, including in an unselected branch.
 Record each routine's maximum IF depth and loop depth for invocation.
 
-Recognize the bank, call and batch operation bytes before applying
-the ordinary SUCCESS table. A bank operation with a register nibble
+Recognize the memory region, call and batch operation bytes before applying
+the ordinary SUCCESS table. A memory operation with a register nibble
 of `f`, or `CALL` or `BATCH` with a nonzero low nibble, fails
 the scan. A `CALL` must name a declared routine. At runtime its
 callee's respective maximum depths plus the caller's active depths
@@ -945,7 +953,7 @@ must fit 32 IFs and four loops. The same check applies to routines
 invoked by batches, counting the active batch as a loop.
 
 A `BATCH` encodes a nonempty payload, arities from 0 to 15, at most
-255 cursors and a declared bank for each cursor. Scan its records
+255 cursors and a declared memory region for each cursor. Scan its records
 exactly to the end of the payload, including in skipped code.
 Reject an unknown routine or cursor, an oversized literal,
 truncation or a noncanonical integer. The record bytes are operand
@@ -996,7 +1004,7 @@ The destination nibble forms part of the instruction header. For
 example, `b1 13` is a complete marker, while `b0 13` encodes `VERIFY`
 and requires a scalar source byte. Even when that source byte is `f0`,
 the scan consumes it as an operand. The scan checks framing. Operand
-values, register and bank contents, witness reads, and other execution
+values, register and memory region contents, witness reads, and other execution
 requirements are checked only when an instruction executes.
 
 #### Signature site numbering
@@ -1035,7 +1043,7 @@ Initialize one transaction balance to **four ticks per reserved CU**.
 Debit the shared balance in ticks, with no per-input rounding. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
-`SUCCESS`. Debit one tick per declared bank and per routine while
+`SUCCESS`. Debit one tick per declared memory region and per routine while
 reading the directory. Debit one tick per executed instruction,
 including each executed `REPEAT`, `CALL` and `IF`. An unaffordable
 debit fails the transaction before the priced operation. Unused ticks
@@ -1049,7 +1057,7 @@ the dispatch charge.
 For every vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
 `U(q) + U(m)` for that instruction. A scalar selector contributes one
-segment even when its value is empty. A bank group selector contributes
+segment even when its value is empty. A group selector contributes
 one segment per selected value. Four scalar selectors therefore cost two
 ticks for traversal. An empty vector costs zero for traversal.
 The following operation charges use `m` and the concatenated byte
@@ -1066,7 +1074,7 @@ length `L` of those segments.
 | `SIGHASH` | 25 |
 | `SIGSITE here`, `SIGSITE here register` | `U(encoded main bytes)` |
 | `CONST`, `ARG`, `MOVE` | `U(value bytes)` |
-| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline bank source | `U(value bytes)` for each explicit operation or inline source |
+| `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `POP`, `POPFRONT`, and each inline memory source | `U(value bytes)` for each explicit operation or inline source |
 | `COUNT`, `CALL` | Zero beyond dispatch and instructions executed by the callee |
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
@@ -1079,8 +1087,8 @@ length `L` of those segments.
 | `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `IF`, `TIMELOCK`, scalar `SIGSITE` | Zero |
 
-A bank-0 result destination and a bank group selector pay the containing
-instruction's charges.
+The destination `push(b0)` and vector groups `pop(b0):N` pay the
+containing instruction's charges.
 
 For **BATCH**, debit `U(routine_count + cursor_count)` at entry and
 `U(4 × cursor_count)` per visit, in addition to the instruction's
@@ -1167,7 +1175,7 @@ commitment schemes. A counted loop stores the repeated body once. A
 fixed-width `READ` takes the next field of a standard signature without
 adding a length prefix. The length-prefixed `ARG` lets a policy distinguish
 an empty signature from a present one. Leaf `0xda` uses selectors `40–7f`
-for bank operands. A historical trial used them to read a byte at the
+for memory operands. A historical trial used them to read a byte at the
 loop ordinal. [`READ`](#op-read)
 
 Wrapping addition and subtraction let a program perform arithmetic on
@@ -1208,7 +1216,7 @@ The external BIP 360 proposal permits either a raw program or selector byte
 `0x04` followed by a 4HALF stream. 4HALF Compression is the proposal’s
 name for Julian Moik’s 4H format. P2MR tries to authenticate the raw
 item first. On a commitment miss it decodes the tagged item and
-authenticates the result before leaf dispatch. RegScript reads bank
+authenticates the result before leaf dispatch. RegScript reads memory region
 capacities and prices entry from the authenticated decoded program.
 The default compute contribution uses the physically transmitted witness.
 [P2MR program compression](p2mr-program-compression.md) · [Stwo measurements](studies/declared-deque-results.md)
@@ -1282,7 +1290,7 @@ From the repository root, replay the 197-byte verifier with
 uses an 8,220-byte witness. Its 871 instructions plus entry spend 8,731 ticks
 and leave 24,805 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
-[Authenticated bank and routine cases](demo/test_register_deque.py)
+[Authenticated memory region and routine cases](demo/test_register_deque.py)
 
 ### Signed spending policy examples
 
@@ -1354,8 +1362,8 @@ The reference implementations replay two earlier experiments. Their
 control headers are `e9` for the flat `e8` leaf and `f7` for the
 result-tape `f6` leaf. Both have fifteen registers and two initially
 empty stacks sharing a 1,000-value limit. They require both stacks
-empty and the stream exhausted at ordinary exit. They have no bank
-directory or inline bank operands. In the ordinary bytecode for these
+empty and the stream exhausted at ordinary exit. They have no memory region
+directory or inline memory operands. In the ordinary bytecode for these
 profiles the entire family-`b` operation range `2f–ff` is reserved for
 SUCCESS. The flat leaf starts at its first instruction. Its empty
 depth-zero witness is `03 00 00 01 e9` and leaves 676 work units.

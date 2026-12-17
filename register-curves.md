@@ -219,7 +219,7 @@ differential tests.
 | P-521, explicit parameters | 485 | 132 | 80,271 | 20,068 | 1,034 WU |
 | Finney-384, explicit parameters | 358 | 96 | 30,511 | 7,628 | 871 WU |
 
-Each program declares zero banks and zero routines. The named secp256k1
+Each program declares zero memory regions and zero routines. The named secp256k1
 spend uses the default contribution. The other five commit their compute
 in the directory. All six omit the annex. The initial P-521 example
 has a 254-byte witness and leaves two ticks from its 763 CU reservation.

@@ -334,9 +334,9 @@ annex. The signed graph witness occupies 3,515 bytes raw or 3,487 bytes
 with the tagged 4HALF item. The latter contributes 3,651 CU and the
 verification spends 5,633 ticks.
 
-Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the bank directory from this table. All offsets in the body listings count from the first instruction after that directory.
+Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the memory directory from this table. All offsets in the body listings count from the first instruction after that directory.
 
-| Profile | Directory hex | Fixed slots in bank order |
+| Profile | Directory hex | Fixed slots in memory region order |
 | --- | --- | --- |
 | Compact WCT, radix 128 | `01 10 13 00` | 19 × 16 bytes |
 | Compact WCT, radix 64 | `01 10 16 00` | 22 × 16 bytes |

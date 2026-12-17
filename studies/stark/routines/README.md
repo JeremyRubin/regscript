@@ -7,7 +7,7 @@ encoding. Both versions at `e93dc658` check the same proof and hints.
 [Compiler size breakdown and matched timings](schedules.md)
 
 The later fixed-word routine program (`0xf6`) and the current
-declared-bank program have separate replays on the same proof.
+RegScript program have separate replays on the same proof.
 [Fixed-word routine replay](release.md) · [Current Stwo measurements](../../declared-deque-results.md)
 
 The scalar compiler below is the baseline for shared routines and

@@ -37,7 +37,7 @@ header and one scalar source selector.
 To execute the instruction, read the selected string of `L` bytes, with
 `L` in 0 through 520. Debit the work and write the 20 digest bytes in
 standard order. Destination `D` names register 0–14 or, for `f`, a push
-to bank 0 that fails when the bank is full. Apply the ordinary selector,
+to memory region 0 that fails when the memory region is full. Apply the ordinary selector,
 destination, and failure rules.
 [Operand encoding](register-script.md#encoding-and-operands) ·
 [RIPEMD-160 specification](https://homes.esat.kuleuven.be/~bosselae/ripemd160.html) ·
@@ -51,7 +51,7 @@ destination, and failure rules.
 
 Here `B(L) = ceil((L + 9)/64)` counts padded compression blocks.
 Add the base
-dispatch unit and any inline bank-source charge. For an empty operand
+dispatch unit and any inline memory source charge. For an empty operand
 selected with `20` and a register destination, the total charges are 4,
 3 and 6 units respectively. [Base work accounting](register-script.md#work-accounting)
 
@@ -92,7 +92,7 @@ double SHA-256.
 ## Test vectors
 
 Each main fragment writes a digest to `r0` in the proposed extension
-leaf. Prefix it with `00 00` for an empty bank and routine directory,
+leaf. Prefix it with `00 00` for an empty memory region and routine directory,
 and supply an empty witness stream. With input `abc`, first load `r0`
 with `b0 00 03 61 62 63`, then select it with `00` in place of `20`.
 

@@ -46,7 +46,7 @@ ticks, dispatches, hash calls and compression blocks.
 | --- | --- |
 | Wire and control | The scanner reads frame headers, operand extents, routine directories and BATCH records. A bit-register controller checks nested intervals and early markers on an instruction record tape. Its readout preserves main and routine offsets and reconstructs the release instruction tree. The public evaluator uses that tree, loop ordinals and live cursors. |
 | 4HALF transport | A single bit-register program reads compressed bytes and the physical witness budget. It builds the three Huffman tables, copies overlapping back-references, tracks recent distances, and checks the exact output length and final padding. |
-| Registers and banks | A single grid holds all 15 registers, bank metadata, live lengths and newest-first slots. Ordinary result destinations replace a register or push onto bank zero. Named operations can read and replace a live slot, append with or without eviction, and remove either endpoint. |
+| Registers and memory regions | A single grid holds all 15 registers, memory region metadata, live lengths and newest-first slots. Ordinary result destinations replace a register or push onto memory region zero. Named operations can read and replace a live slot, append with or without eviction, and remove either endpoint. |
 | Arithmetic and hashing | A bit-vector expression compiles to an acyclic NAND circuit. Signed LT and the 128-bit product from MUL have direct circuit implementations. SHA-256 has a single program for each public message length, including padding and feed-forward. SHA-1 and RIPEMD-160 use checked packed word operations. |
 | Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, runs the 4HALF decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
 | Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
@@ -54,7 +54,7 @@ ticks, dispatches, hash calls and compression blocks.
 `RawSpend.program` supplies the complete bit-register program for each
 original transaction and witness shape. The selected input supplies the
 spent commitment. The scanner discovers definitions and the main program,
-the machine allocates the banks from their declarations, and the walker
+the machine allocates the memory regions from their declarations, and the walker
 reads operands and updates the meter on that same frame. Its terminal
 observation includes all 161 receipt bits. `RawSpend.spend_program`
 identifies the public raw spend with execution of this program.
@@ -65,25 +65,25 @@ for every transaction, input index, witness, and starting budget. For
 each instruction the scan can reach, Lean checks how both machines read
 the operands and update their state. For `PATH`, that includes where the
 starting node comes from and what happens if the witness runs out of
-siblings. For `CALL` and `BATCH`, the proof tracks the shared banks and
+siblings. For `CALL` and `BATCH`, the proof tracks the shared memory regions and
 budget across the routine. `RawSpend.cSource_eq` gives the same result for
 the C source model under its workspace and cleanup assumptions.
 [All-input theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [PATH instruction](../lean/RegScript/NanoPathAtom.lean) ·
 [Original spend and terminal theorems](../lean/RegScript/NanoOriginalVerify.lean) ·
 [Mounted value and arithmetic instructions](../lean/RegScript/NanoMountedAtoms.lean) ·
-[The seven named-bank operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
+[The seven memory operations](../lean/RegScript/NanoNamedBankAtom.lean) ·
 [Initial array contents](../lean/RegScript/NanoFreshArray.lean) ·
 [Mounted sighash](../lean/RegScript/NanoMountedSignature.lean) ·
 [Terminal receipt circuit](../lean/RegScript/NanoFinalReceipt.lean) ·
 [Public receipt equivalence](../lean/RegScript/NanoReceiptOutput.lean) ·
 [Witness-to-envelope theorem](../lean/RegScript/NanoPresentedFrame.lean) ·
-[Register and bank representation](../lean/RegScript/NanoStoreFrame.lean) ·
+[Register and memory region representation](../lean/RegScript/NanoStoreFrame.lean) ·
 [Successive writes](../lean/RegScript/NanoWriteSequence.lean) ·
 [4HALF decoder](../lean/RegScript/NanoFourHFrame.lean) ·
 [Structural scanner](../lean/RegScript/NanoProgramFrame.lean) ·
 [Early-success receipt](../lean/RegScript/NanoEarlyVerify.lean) ·
-[Bank program](../lean/RegScript/NanoBankProgram.lean) ·
+[Memory region program](../lean/RegScript/NanoBankProgram.lean) ·
 [SHA-256](../lean/RegScript/NanoShaMessage.lean) ·
 [Sighash flags and preimages](../lean/RegScript/NanoAllSighash.lean) ·
 [Complete Schnorr verifier](../lean/RegScript/NanoCurveSignature.lean) ·
@@ -102,13 +102,13 @@ when an instruction reads each operand and charges its work.
 
 | Values and encoding | Base calculation and caller effects |
 | --- | --- |
-| CONST, MOVE | Copy a bounded value. CONST takes a framed literal from code. MOVE resolves a scalar, which can charge for reading a bank. Both use ordinary result destinations. |
+| CONST, MOVE | Copy a bounded value. CONST takes a framed literal from code. MOVE resolves a scalar, which can charge for reading a memory region. Both use ordinary result destinations. |
 | READ, ARG | Advance the stream by a checked length. READ takes a nonzero byte count. ARG consumes a shortest-form CompactSize length and permits lengths from zero through 520. |
 | LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte big-endian word, including for zero. |
 | PACKCOMPACT | Require a word. Choose the shortest CompactSize tag and emit its little-endian payload when required. |
 | PACK, UNPACK | Select minimal signed-magnitude Script number, unsigned little-endian, or unsigned big-endian. Preserve the nine-byte signed minimum, empty zero, unsigned input padding and rejection of invalid formats. |
 | SIZE, EQUAL, VERIFY_EQUAL | Encode length as a word, or compare length and all live bytes. EQUAL returns a canonical boolean. VERIFY_EQUAL asserts equality with its scalar or inline literal and has no destination write. |
-| JOIN | Resolve vector groups in order and copy the segments in order. Bound the total at 520 bytes. Stack groups are removed even when the result subsequently goes to the same bank. |
+| JOIN | Resolve vector groups in order and copy the segments in order. Bound the total at 520 bytes. Stack groups are removed even when the result subsequently goes to the same memory region. |
 | SLICE, DIGITS | Extract fields most-significant bit first. SLICE checks its byte/bit mode, optional ordinal stride and output width. DIGITS takes successive fields of 1–8 bits and emits one byte per field. |
 | JOIN_BITS, SUM_ABS | JOIN_BITS concatenates a shifted high value and a checked low field. SUM_ABS accumulates unsigned byte distances from the pivot. Both require the result to fit its requested width. |
 | XOR, AND, OR, INVERT, BYTEREV | Apply bit gates to corresponding bytes, zero-extending the shorter binary input at the end. INVERT preserves length. BYTEREV permutes whole bytes. |
@@ -116,15 +116,15 @@ when an instruction reads each operand and charges its work.
 | ADD, SUB, MUL | Use fixed-width carry arithmetic. ADD and SUB wrap at 64 bits. MUL forms the full 128-bit unsigned product, then writes high before low, observable for shared destinations and stack pushes. |
 | NUMEQUAL, LT | Resolve numeric selectors to words, then compare all bits for equality or compare signed two’s-complement values for LT. |
 
-| Banks and control | Base calculation and caller effects |
+| Memory regions and control | Base calculation and caller effects |
 | --- | --- |
 | EMPTY, FILL | Set the width and capacity. EMPTY starts with zero live cells. FILL starts every cell live with fixed-width zero bytes or a variable-width empty value. |
-| BREAD, BWRITE, COUNT | Read or replace one live entry by age. A replacement must fit the declared width and preserves count and order. COUNT returns the named bank’s live count as an eight-byte word. |
+| BREAD, BWRITE, COUNT | Read or replace one live entry by age. A replacement must fit the declared width and preserves count and order. COUNT returns the named memory region’s live count as an eight-byte word. |
 | WRITE, PUSH | Append after width checking. At capacity, WRITE evicts the oldest entry and PUSH fails. |
-| POP, POPFRONT | Remove the newest or oldest entry of the named bank. Both require a live entry and preserve the order of the survivors. |
+| POP, POPFRONT | Remove the newest or oldest entry of the named memory region. Both require a live entry and preserve the order of the survivors. |
 | IF, REPEAT | Scan both IF arms and branch only on empty or 01. REPEAT visits ordinals zero through last inclusive, then restores the enclosing ordinal. Keep physical scan position separate from expanded signature-site numbering. |
 | CALL | Enter an admitted routine with shared machine state and inherited ordinal. Check combined loop and branch depths. Return to the instruction after the call. Base context inlining uses private scratch instead. |
-| BATCH | For each visit reset cursor ages, resolve each record’s literal or zigzag-delta cursor operands in order and assign argument registers. Invoke against the live banks. Preserve per-visit, per-record and per-operand charges, and count the entire batch as one main site. |
+| BATCH | For each visit reset cursor ages, resolve each record’s literal or zigzag-delta cursor operands in order and assign argument registers. Invoke against the live memory regions. Preserve per-visit, per-record and per-operand charges, and count the entire batch as one main site. |
 
 | Cryptography and transaction operations | Base calculation and caller effects |
 | --- | --- |
@@ -138,15 +138,15 @@ when an instruction reads each operand and charges its work.
 | TIMELOCK REL_BLOCKS, REL_TIME512 | Check unsigned transaction version, sequence disable bit, unit bit and the low 16-bit count. Apply the checks even for a zero amount. |
 | Reserved timelocks 1e, 1f | Consume one uninterpreted operand byte and charge dispatch. Continue normally with no other effect. |
 
-[Bank and routine semantics](../register-script.md#bank-instructions-and-operands) ·
+[Memory region and routine semantics](../register-script.md#memory-instructions-and-operands) ·
 [Curve rules and explicit arithmetic](../register-curves.md) ·
 [Control evaluator](../lean/RegScript/ReleaseControl.lean)
 
 **Coverage beyond dispatch.** Source selectors can read registers,
-constants, an active ordinal or a bank. Numeric selectors impose their
-own width rules. Vector stack groups pop from bank 0 and contribute
+constants, an active ordinal or a memory region. Numeric selectors impose their
+own width rules. Vector stack groups pop from memory region 0 and contribute
 oldest-to-newest within each group. Destination 15 strictly pushes to
-bank 0. These effects belong to operand resolution and result placement,
+memory region 0. These effects belong to operand resolution and result placement,
 so replacing MOVE with a free register copy, for example, would lose
 observable behavior. Directory declarations, routine ranges and BATCH
 records have their own framing. SUCCESS terminates an authenticated main
