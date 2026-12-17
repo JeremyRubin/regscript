@@ -102,30 +102,42 @@ default contribution.
 
 ### Encoding and operands
 
-The high nibble of the first byte selects an instruction family. The low
-nibble names a destination, except where specified otherwise. Destinations
-`0` through `e` select the corresponding register and `f` pushes a result.
-In the instruction tables, `?` denotes the low nibble of the first
-byte and the other digits are hexadecimal. When a row lists several
-encodings, they correspond to the instructions in the order shown.
-Family `b` uses a second byte to select an operation. In that family,
-instructions with a fixed header use low nibble zero. Their encodings
-with a nonzero low nibble follow the structural scan table. Instructions that
-return a byte string write it to the selected destination. Each
-operand occupies one byte unless designated as a byte string,
-CompactSize or vector.
-CompactSize always uses its shortest encoding. Operands and nested
-code ranges must fit inside their immediately enclosing program or body.
+The instruction tables show the assembly you write and the bytes
+the assembler emits. For example, `CONST r3 0xdeadbeef;` writes four
+bytes to `r3`. It encodes as `b3 00 04 de ad be ef`.
 
-A scalar source is a one-byte selector.
-
-| Selector | Value |
+| Bytes | Meaning |
 | --- | --- |
-| `00–0e` | Contents of the named register |
-| `10–1f` | One byte whose unsigned value is the selector minus `0x10` |
-| `20–2f` | A string of zero bytes of length selector minus `0x20` |
-| `30` | Innermost active loop ordinal as one unsigned byte |
-| `40–7f` | Indexed value from bank 0–7, as defined in [Bank instructions and operands](#bank-instructions-and-operands) |
+| `b3` | The high four bits select family `b`. The low four bits select register `r3`. |
+| `00` | The operation code for `CONST` within family `b`. |
+| `04` | The length of the literal in bytes, encoded as CompactSize. The assembler computes it from `0xdeadbeef`. |
+| `de ad be ef` | The literal bytes stored in `r3`. |
+
+In a wire layout such as `b0+dst`, the entire expression is one byte.
+Add the destination number to hexadecimal `b0`. A destination
+(`dst`) is `r0` through `r14` or `push(b0)`. The registers encode as
+`0` through `e`, and `push(b0)` encodes as `f`. A field restricted to
+a register, such as `lhs` in `VERIFY_EQUAL`, accepts only `0` through
+`e`. Many families encode the whole opcode in the high four bits.
+Family `b` uses a second byte to select the operation.
+
+Wire layouts list fields in byte order. Literal byte values such as
+`b0 13` are hexadecimal. A field occupies one byte unless its
+encoding specifies otherwise. CompactSize uses its shortest encoding.
+Operands and nested code ranges must fit inside the enclosing program
+or body.
+
+A scalar source is an assembly operand that encodes as a one-byte
+selector. In a wire layout, `scalar(x)` means the selector for the
+assembly operand `x`.
+
+| Assembly | Selector | Value |
+| --- | --- | --- |
+| `r0` through `r14` | `00–0e` | Contents of the named register |
+| `b0` through `b15` | `10–1f` | One byte with value 0 through 15 |
+| `z0` through `z15` | `20–2f` | A string of 0 through 15 zero bytes |
+| `i` | `30` | Innermost active loop ordinal as one unsigned byte |
+| `bN[age]`, `bN[i]`, or `bN[oldest+i]` | `40–7f` | Indexed value from bank 0–7, with constant ages 0–5. See [Bank instructions and operands](#bank-instructions-and-operands). |
 
 An ordinal requires an active loop. Selector `10` returns the single
 byte `00` and selector `20` returns the empty string. Unlisted scalar
@@ -133,8 +145,11 @@ selectors fail. Numeric positions interpret these selectors as described
 in [Arithmetic and comparisons](#arithmetic-and-comparisons). The 197-byte SLH-DSA profile uses an explicit `SLICE`
 for its Winternitz digits.
 
-A **vector** is a count `q` from 0 to 64 followed by `q` selectors.
-Process them in order. A scalar selector contributes one segment. Vector
+A **vector** in assembly is a list of zero or more space-separated
+operands. In a wire layout, `vector(segments)` is a one-byte count `q`
+from 0 to 64 followed by `q` selector bytes. Process them in order.
+A scalar selector contributes one segment. The assembly operand
+`pop(b0):N` contributes a group of `N` segments. Vector
 selectors `80–bf` remove the top `selector − 0x80 + 1` result-stack values
 and contribute those segments in oldest-to-newest order. Each group is
 removed before processing the next selector. The expanded list may
@@ -258,31 +273,35 @@ at the same age, preserving count and order. Both require a live entry.
 The replacement must satisfy the declared width. `COUNT` returns the live
 count as an eight-byte word.
 
-| Short encoding | Extended encoding | Operation |
+| Assembly | Short wire layout | Extended wire layout |
 | --- | --- | --- |
-| `bR (40+b) age` | `bR a0 bank age` | `BREAD R, bank, age` |
-| `bR (50+b)` | `bR a1 bank` | `WRITE bank, R` |
-| `bR (60+b)` | `bR a2 bank` | `PUSH bank, R` |
-| `bR (70+b)` | `bR a3 bank` | `POP R, bank` |
-| `bR (80+b)` | `bR a4 bank` | `POPFRONT R, bank` |
-| `bR (90+b)` | `bR a5 bank` | `COUNT R, bank` |
-| — | `bR a6 bank age` | `BWRITE bank, age, R` |
+| `BREAD dst bank age` | `b0+dst 40+bank age` | `b0+dst a0 bank age` |
+| `WRITE bank src` | `b0+src 50+bank` | `b0+src a1 bank` |
+| `PUSH bank src` | `b0+src 60+bank` | `b0+src a2 bank` |
+| `POP dst bank` | `b0+dst 70+bank` | `b0+dst a3 bank` |
+| `POPFRONT dst bank` | `b0+dst 80+bank` | `b0+dst a4 bank` |
+| `COUNT dst bank` | `b0+dst 90+bank` | `b0+dst a5 bank` |
+| `BWRITE bank age src` | — | `b0+src a6 bank age` |
 
-Hexadecimal `R` is a named register number 0–14. Short forms encode a
-bank number 0–15 in the operation byte. Extended forms take one
-unsigned bank-ID byte. In both forms the selected bank must exist at
-execution. Each explicit read, replacement, append or pop charges `U(actual value
-length)` in addition to dispatch. COUNT charges dispatch only. All
+Here both `dst` and `src` must name a register `r0` through `r14`.
+The low four bits of the first byte hold that register number. The
+assembly operand `bank` names a declared bank as `b0` through `b63`.
+Short forms add a bank number 0–15 to the base operation byte.
+Extended forms store the bank number in its own byte. For example,
+`BREAD r3 b2 5;` encodes as `b3 42 05` in short form. In both forms
+the selected bank must exist at execution. Each explicit read,
+replacement, append or pop charges `U(actual value length)` in
+addition to dispatch. COUNT charges dispatch only. All
 width, fullness and age checks apply before exposing a result.
 
-| Explicit age byte (hex) | Zero-based age |
-| --- | --- |
-| `00–3f` | The immediate byte |
-| `40–7f` | `(byte − 40h) + i` |
-| `80–bf` | `(byte − 80h) − i` |
-| `c0–ce` | Unsigned eight-byte word in register `byte − c0h` |
-| `d0–ef` | `(byte − d0h) + 2i` |
-| `ff` followed by ULEB128 | The following canonical uint32 |
+| Assembly age | Wire field | Zero-based age |
+| --- | --- | --- |
+| `n` for 0–63 | `00–3f` | The immediate byte |
+| `i` or `i+n` | `40–7f` | `(byte − 0x40) + i` |
+| `n-i` | `80–bf` | `(byte − 0x80) − i` |
+| `r0` through `r14` | `c0–ce` | Unsigned eight-byte word in register `byte − 0xc0` |
+| `2i` or `2i+n` | `d0–ef` | `(byte − 0xd0) + 2i` |
+| `n` above 63, or `long:n` | `ff` followed by ULEB128 | The following canonical uint32 |
 
 Here `i` is the innermost active loop ordinal. An indexed form outside
 a loop fails. An unlisted age byte or an age outside `[0, count)`
@@ -290,7 +309,7 @@ fails on execution. The scanner consumes the extended age integer as
 part of the instruction, even in skipped code.
 
 In scalar source positions, selectors `40–7f` encode a bank and mode.
-Let `bank = (selector − 40h) div 8` and `mode = selector mod 8`.
+Let `bank = (selector − 0x40) div 8` and `mode = selector mod 8`.
 Modes 0–5 read the corresponding constant age. Mode 6 reads age `i`.
 Mode 7 reads age `count − 1 − i`, so ordinal zero selects the oldest
 **live** value even in a partially filled bank. These sources charge
@@ -311,9 +330,10 @@ vector and result use the same bank. Bank 1 has no special operations.
 Scan all declared bodies before scanning main. Every body must be
 structurally valid. A body containing a SUCCESS marker, SIGSITE, CALL or BATCH
 fails the input, including in an unselected branch. Record its maximum
-REPEAT depth and IF depth. In main, `b0 3f id` calls the body named by its
-ID. The ID is a canonical uint32 ULEB128 and must name a definition when
-scanned. A call costs one dispatch. At invocation require that the
+REPEAT depth and IF depth. In main, `CALL fN;` runs routine number
+`N`. It encodes as `b0 3f ULEB128(N)`. The ID must be a canonical
+uint32 ULEB128 and name a definition when scanned. A call costs one
+dispatch. At invocation require that the
 caller's active depths plus the callee's respective maximum depths fit
 four REPEATs and 32 IFs. The callee inherits the active ordinal. It
 shares registers, banks, stream, signature site, curve and work balance.
@@ -333,7 +353,28 @@ The directory and definitions contribute no indices. The rescan costs
 
 For example, this complete program declares one two-slot bank of
 one-byte values. Its only routine overwrites the oldest value with r0.
-Main calls it three times and pops the oldest surviving value into r1.
+Main calls it three times and pops the oldest surviving value into `r1`.
+
+```text
+EMPTY u8 b0[2];
+ROUTINE f0 {
+    WRITE b0 r0;
+}
+MAIN {
+    MOVE r0 b1;
+    CALL f0;
+    MOVE r0 b2;
+    CALL f0;
+    MOVE r0 b3;
+    CALL f0;
+    POPFRONT r1 b0;
+    VERIFY_EQUAL r1 0x02;
+}
+```
+
+The operands `b1`, `b2`, and `b3` in the `MOVE` instructions are
+one-byte constants. The only declared bank is `b0`. The program
+encodes as follows.
 
 ```text
 01 01 02  01 02  b0 50             # one bank, one two-byte body
@@ -347,7 +388,21 @@ b1 80  c1 ff 01 02                # pop front, verify r1 == 02
 
 `BATCH` encodes a sequence of calls that supply arguments to the first
 registers of each routine. It is permitted only in main and can appear
-inside an IF or REPEAT. Integers marked `uint` use shortest-form uint32
+inside an IF or REPEAT. This assembly calls one routine twice and sets
+its first argument to `0x01` on each call.
+
+```text
+BATCH(0..=1, f0:1) {
+    INVOKE f0 0x01;
+}
+```
+
+The range supplies the wire field `last_ordinal`. The binding `f0:1`
+sets the arity of routine `f0` to one. A binding such as `c0:b2`
+assigns cursor zero to bank two. The assembler computes the payload
+length from the encoded `INVOKE` records.
+
+In the wire layout below, integers marked `uint` use shortest-form uint32
 ULEB128. A byte is an unsigned octet.
 
 ```text
@@ -405,30 +460,40 @@ together count as one main instruction.
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
 
-Unless specified otherwise, `a`, `b`, `src`, `i`, `prefix`, `index`,
-`state`, `condition`, `key`, `signature` and `message` are scalar
-sources. The `high` and `low` operands of `JOIN_BITS`
-and the `start` operand of `CHAIN` are also scalar sources. Counts,
-flags, bit widths and other fixed parameters are unsigned immediate
-bytes unless specified otherwise.
+Names such as `dst`, `src` and `count` stand for values you supply
+in assembly. Ordinary instructions end in a semicolon. Braces enclose
+instruction bodies. Square brackets in a signature mark an optional
+part, and an ellipsis allows more operands.
+
+When an instruction returns a value, it writes to `dst` unless
+specified otherwise. The wire layout shows which operands become
+[scalar selectors](#encoding-and-operands). Other numeric fields are
+unsigned immediate bytes unless marked with another encoding. A
+`hex` operand is `0x` followed by pairs of hexadecimal digits.
 
 #### Constants and witness reads
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `b? 00` | <a id="op-const"></a>`CONST length literal` | Read a CompactSize length in 0–520 and return that many following program bytes. |
-| `0?` | <a id="op-read"></a>`READ n` | Read `n` stream bytes. Require `1 ≤ n ≤ 255`. |
-| `b? 01` | `ARG` | Read a CompactSize length in 0–520 from the stream, followed by that many bytes, and return the bytes. |
-| `b? 2a` | `LOAD32` | Consume four stream bytes as an unsigned little-endian integer and return its eight-byte word. |
-| `b? 2b` | `LOADCOMPACT` | Consume one shortest-form Bitcoin CompactSize integer from the stream and return its eight-byte word. All uint64 values are allowed. |
-| `b? 2c` | `PACKCOMPACT a` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
-| `b? 2d` | `UNPACK a format` | Decode bytes in the selected format and return an eight-byte word. |
-| `b? 2e` | `PACK a format` | Require an eight-byte value and serialize it in the selected format. |
+| <a id="op-const"></a>`CONST dst hex` | `b0+dst 00 CompactSize(len(hex)) hex` | Store the literal bytes. The length is 0–520 bytes. |
+| <a id="op-read"></a>`READ dst count` | `00+dst count` | Read `count` bytes from the witness stream. Require `1 ≤ count ≤ 255`. |
+| `ARG dst` | `b0+dst 01` | Read a CompactSize length in 0–520 from the witness stream, then read that many bytes. |
+| `LOAD32 dst` | `b0+dst 2a` | Read four witness bytes as an unsigned little-endian integer and return its eight-byte word. |
+| `LOADCOMPACT dst` | `b0+dst 2b` | Read a shortest-form CompactSize integer from the witness and return its eight-byte word. All uint64 values are allowed. |
+| `PACKCOMPACT dst src` | `b0+dst 2c scalar(src)` | Require an eight-byte value. Serialize its unsigned value in shortest-form CompactSize. |
+| `UNPACK dst src format` | `b0+dst 2d scalar(src) format` | Decode bytes in the selected format and return an eight-byte word. |
+| `PACK dst src format` | `b0+dst 2e scalar(src) format` | Require an eight-byte value and serialize it in the selected format. |
 
-Format `00` is a minimal little-endian signed-magnitude Script number
+`CONST` takes a destination and a hex literal in assembly. Its wire
+length counts the decoded bytes of the literal, excluding the `0x`
+prefix, the header, the opcode, and the CompactSize length itself.
+`ARG` reads its length and data from the witness stream.
+
+The assembly format `scriptnum` encodes as `00`. It is a minimal
+little-endian signed-magnitude Script number
 in the signed int64 range. The nine-byte encoding of the minimum is
-`00 00 00 00 00 00 00 80 80`. Formats `01` and `02` are unsigned
-little-endian and unsigned big-endian respectively. For both, `UNPACK`
+`00 00 00 00 00 00 00 80 80`. The formats `ule` (`01`) and `ube`
+(`02`) are unsigned little-endian and unsigned big-endian respectively. For both, `UNPACK`
 accepts zero through eight bytes including padding. `PACK` emits the
 shortest representation, with an empty string for zero. Other format
 bytes fail on execution. These three serialization instructions use
@@ -436,15 +501,20 @@ ordinary byte-string selectors.
 
 #### Control flow
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `b0 14` | `IF condition t f true_body false_body` | Read CompactSize lengths `t` and `f`, then the two bodies occupying exactly those lengths. Execute the first for the single byte `01`, the second for the empty string. Any other condition fails. |
-| `50` | `REPEAT last_ordinal length body` | Require nonzero `length` and exactly that many bytes for the body. Execute the body for each ordinal from zero through `last_ordinal`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
-| `b0 13` | `VERIFY a` | Fail if boolean conversion returns false. |
+| `IF condition { … } [ELSE { … }]` | `b0 14 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` | Execute the true body for the single byte `01`, or the false body for the empty string. Any other condition fails. |
+| `REPEAT(0..=last) { … }` | `50 last length body` | Execute the body at each ordinal from zero through `last`, inclusive. At most four loops may be active. On return the enclosing ordinal applies again. |
+| `VERIFY src` | `b0 13 scalar(src)` | Fail if boolean conversion returns false. |
 
-The one-byte `last_ordinal` encodes exactly `last_ordinal + 1` visits.
+The assembler computes each body length from its encoded instructions.
+For `IF`, `t` and `f` count the bytes in the true and false bodies.
+An omitted `ELSE` has length zero. For `REPEAT`, `length` is a
+one-byte count in 1–255. Each body occupies exactly its stated length.
+
+The one-byte `last` encodes exactly `last + 1` visits.
 `00` visits once, `01` visits twice, and `ff` visits 256 times. Exit
-after the visit at `last_ordinal` without incrementing the ordinal.
+after the visit at `last` without incrementing the ordinal.
 The structural scan visits the body once.
 [Optional wide body extension](register-script-widerepeat.md)
 
@@ -458,11 +528,14 @@ use `TRUTH` to get the canonical boolean required by `IF`.
 
 #### Registers and result destinations
 
-The fifteen named registers hold byte strings. `MOVE` (`b? 15`)
-copies one scalar source to the encoded destination. Declare a bank
-to collect multiple values. Its ID appears explicitly in assembly.
-The short destination `push(b0)` and grouped vector source `pop(b0):N`
-use the encodings described above.
+| Assembly | Wire layout | Execution |
+| --- | --- | --- |
+| `MOVE dst src` | `b0+dst 15 scalar(src)` | Copy the source value to the destination. |
+
+The fifteen named registers each hold one byte string. Declare a bank
+to collect multiple values. The destination `push(b0)` appends to bank
+zero. See [Bank instructions and operands](#bank-instructions-and-operands)
+for the other ways to read and write bank entries.
 
 Use `COUNT` and `BREAD` to inspect a bank, `BWRITE`
 to update a live entry, and `PUSH`, `POP` or `POPFRONT` to change
@@ -470,18 +543,31 @@ its live endpoints.
 
 #### Byte strings and bitwise operations
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `b? 0b` | `SIZE a` | Return the byte length as an eight-byte word. |
-| `6?` | `JOIN vector` | Return the concatenated segments. Require at most 520 output bytes. |
-| `3?` | `SLICE flags start length out` | Use bits 0–5 of `flags` as a scalar selector. If bit 6 is set, add the innermost loop ordinal times `length` to `start`. Bit 7 selects byte units when set and bit units otherwise. Extract the unsigned field at `start` with the given `length`, in those units, and return it in `out` big-endian bytes. Require that the range fits the source, `out ≥ 1`, and the field width fits `out`. |
-| `4?` | `JOIN_BITS high low shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
-| `9?` | `DIGITS src offset width count` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
-| `b? 29` | `BYTEREV a` | Reverse the order of bytes in `a`, preserving the bit order within each byte. |
-| `b? 25`, `b? 26`, `b? 27` | `XOR a b`, `AND a b`, `OR a b` | Apply the named bitwise operation to each pair of corresponding bytes as specified below. |
-| `b? 28` | `INVERT a` | Return each byte of `a` XORed with `ff`, in order. |
-| `b? 02` | `EQUAL a b` | Return byte-string equality. |
-| `c?` | <a id="op-verify-equal"></a>`VERIFY_EQUAL rhs` | The low nibble selects the left register and must be in `0–e`. Compare with scalar source `rhs`. If `rhs = ff`, instead read a one-byte length and that many inline literal bytes. Fail on inequality. |
+| `SIZE dst src` | `b0+dst 0b scalar(src)` | Return the byte length as an eight-byte word. |
+| `JOIN dst [segments…]` | `60+dst vector(segments)` | Concatenate the segments. Require at most 520 output bytes. |
+| `SLICE unit dst src start length [PAD out]` | `30+dst flags start length out` | Extract a field from the source using the units and output width described below. |
+| `JOIN_BITS dst high low shift out` | `40+dst scalar(high) scalar(low) shift out` | Both sources have at most eight bytes. Return `BE((high << shift) + low,out)` using their unsigned values. Require `shift ≤ 64`, `low < 2^shift`, and `1 ≤ out ≤ 8`. |
+| `DIGITS dst src offset width count` | `90+dst scalar(src) offset width count` | Read `count` consecutive unsigned `width`-bit fields of `src`, starting at bit `offset`. Return one byte per field, in order. Require `1 ≤ width ≤ 8`, `1 ≤ count ≤ 64`, and that the fields fit the source. |
+| `BYTEREV dst src` | `b0+dst 29 scalar(src)` | Reverse the order of bytes, preserving the bit order within each byte. |
+| `XOR dst a b` | `b0+dst 25 scalar(a) scalar(b)` | Apply bitwise XOR as described below. |
+| `AND dst a b` | `b0+dst 26 scalar(a) scalar(b)` | Apply bitwise AND as described below. |
+| `OR dst a b` | `b0+dst 27 scalar(a) scalar(b)` | Apply bitwise OR as described below. |
+| `INVERT dst src` | `b0+dst 28 scalar(src)` | XOR each byte with `ff`. |
+| `EQUAL dst a b` | `b0+dst 02 scalar(a) scalar(b)` | Return the boolean result of comparing the byte strings. |
+| <a id="op-verify-equal"></a>`VERIFY_EQUAL lhs rhs` | `c0+lhs scalar(rhs)` or `c0+lhs ff len(rhs) rhs` | Compare register `lhs` with a scalar source or a hex literal of up to 255 bytes. Fail on inequality. |
+
+For `SLICE`, the low six bits of `flags` hold the source selector.
+The unit `bytes` sets bit 7. The unit `bits` clears it. Adding
+`[i]` to either unit sets bit 6 and adds the innermost loop ordinal
+times `length` to the starting offset. Extract the unsigned field at
+that offset with the given length, in the selected units. Return it
+in `out` big-endian bytes. Require the range to fit the source,
+`out ≥ 1`, and the field width to fit `out`. Without `PAD`, the
+assembler uses the number of bytes needed for the field width, with
+a minimum of one byte in bit mode. Use `PAD` for a zero-length slice
+in byte mode to request a nonzero output width.
 
 `XOR`, `AND` and `OR` align their inputs at byte zero.
 Let `n = max(len(a), len(b))`. For each position `i` from zero to
@@ -514,27 +600,29 @@ For a numerical nonzero test use `NUMEQUAL` against zero followed by
 `NOT`. For example the word for 128 ends in `80` and its byte-string
 boolean conversion is false.
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `b? 03` | `TRUTH a` | Return the boolean conversion of `a`. |
-| `b? 08`, `b? 09`, `b? 0a` | `BOOLAND a b`, `BOOLOR a b`, `NOT a` | Apply boolean conversion and return the logical result. |
-| `b? 04`, `b? 05` | `ADD a b`, `SUB a b` | Return the word of the sum or difference, wrapping modulo $2^{64}$. |
-| `b? 20` | `MUL high a b` | Multiply two words and write both halves as specified below. The header gives the low destination. |
-| `b? 06`, `b? 07` | `NUMEQUAL a b`, `LT a b` | Return numerical equality or the result of testing `a < b`. |
-| `a?` | `SUM_ABS src pivot out` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
+| `TRUTH dst src` | `b0+dst 03 scalar(src)` | Return the boolean conversion of the source. |
+| `BOOLAND dst a b` | `b0+dst 08 scalar(a) scalar(b)` | Convert both inputs to booleans and return their logical AND. |
+| `BOOLOR dst a b` | `b0+dst 09 scalar(a) scalar(b)` | Convert both inputs to booleans and return their logical OR. |
+| `NOT dst src` | `b0+dst 0a scalar(src)` | Convert the input to a boolean and negate it. |
+| `ADD dst a b` | `b0+dst 04 scalar(a) scalar(b)` | Return the sum as a word, wrapping modulo $2^{64}$. |
+| `SUB dst a b` | `b0+dst 05 scalar(a) scalar(b)` | Return the difference `a − b` as a word, wrapping modulo $2^{64}$. |
+| `MUL lowDst highDst a b` | `b0+lowDst 20 highDst scalar(a) scalar(b)` | Multiply two words and write both halves as specified below. |
+| `NUMEQUAL dst a b` | `b0+dst 06 scalar(a) scalar(b)` | Return numerical equality. |
+| `LT dst a b` | `b0+dst 07 scalar(a) scalar(b)` | Return the result of testing `a < b` with signed words. |
+| `SUM_ABS dst src pivot out` | `a0+dst scalar(src) pivot out` | For each unsigned byte `b` of `src`, sum `abs(pivot − b)`. Return the sum as `BE(sum,out)`. Require at most 64 source bytes and `1 ≤ out ≤ 8`. |
 
-The five bytes of `MUL` are `0xb0 | low`, `20`,
-`high`, `a`, and `b`. For example, `b0 20 01 02 03` multiplies
+`MUL r0 r1 r2 r3;` encodes as `b0 20 01 02 03`. It multiplies
 `r2` by `r3` and writes the high half to `r1` and the low half to
-`r0`. Interpret `high` as a destination byte from
+`r0`. Interpret `highDst` as a destination byte from
 `00` through `0f`. Any larger value fails on execution. Decode both
 sources before writing either destination. Compute the exact unsigned
 product $t=\mathrm{word}(a)\cdot\mathrm{word}(b)$. Write the word
-$\lfloor t/2^{64}\rfloor$ to `high`, then the word $t\bmod 2^{64}$
-to `low`. Each write follows the ordinary register or result-stack
-destination rule. Naming the same register twice retains the low half.
-Two stack destinations push the high half first and leave the low half
-on top.
+$\lfloor t/2^{64}\rfloor$ to `highDst`, then the word $t\bmod 2^{64}$
+to `lowDst`. Each write follows the ordinary destination rule.
+Naming the same register twice retains the low half. Two
+`push(b0)` destinations leave the low half as the newest entry.
 
 For example, multiplying the word represented by $-1$ by the word
 represented by $-1$ returns high $-2$ and low $1$. Multiplying $-1$ by
@@ -544,16 +632,18 @@ operand of arithmetic or bit slicing.
 
 #### Hashing and Merkle paths
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `1?` | <a id="op-hash"></a>`HASH n vector` | SHA256 of the segments concatenated in order, truncated to the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `b? 0e` | `HASH256 a` | Return SHA256 of the 32-byte SHA256 digest of `a`. |
-| `e?` | `CHAIN state start end widths vector` | Apply an addressed hash chain as defined below. |
-| `7?` | `PATH prefix index mode widths node` | Fold an addressed binary Merkle path as defined below. |
+| <a id="op-hash"></a>`HASH dst n [segments…]` | `10+dst n vector(segments)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
+| `HASH256 dst src` | `b0+dst 0e scalar(src)` | Return SHA256 of the 32-byte SHA256 digest of the source. |
+| `CHAIN dst state start end w:n [segments…]` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` | Apply an addressed hash chain as defined below. |
+| `PATH dst prefix index mode:depth w:n node` | `70+dst scalar(prefix) scalar(index) mode widths node` | Fold an addressed binary Merkle path as defined below. |
 
 ##### Addressed hashing
 
-For both instructions the byte `widths` encodes the two widths
+In assembly, write `w:n` as the address field width and digest width
+in bytes, for example `4:16`. Require `1 ≤ w ≤ 8` and
+`1 ≤ n ≤ 32`. The wire byte `widths` encodes the two widths
 `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`. Let `H(x)` be
 the first `n` bytes of SHA256 of `x`.
 
@@ -566,7 +656,13 @@ for a zero-round chain. For each integer `j` from `start` inclusive
 to `end` exclusive set `state = H(P || BE(j,w) || state)`. Return the
 final state.
 
-<a id="op-path"></a>**PATH.** Read `prefix` and `index` as scalar sources. The index is
+<a id="op-path"></a>**PATH.** In assembly, use `node:depth` to fold an
+existing node or `leaf:depth` to hash the starting value as a leaf first.
+The depth occupies the low seven bits of the wire byte `mode`. The
+`leaf` form sets bit 7. For the final assembly operand, use a scalar
+source or `witness`. The latter encodes as `ff`.
+
+Read `prefix` and `index` as scalar sources. The index is
 at most eight bytes and its unsigned value must fit `w` bytes. Let
 `P` be the prefix bytes and `d = mode & 127` the depth. Read the
 `n`-byte initial node from the witness stream when `node = ff`, or
@@ -585,19 +681,23 @@ the parent address usable in an enclosing tree.
 
 #### Transaction signatures
 
-| Encoding | Instruction and operands in wire order | Execution |
+| Assembly | Wire layout | Execution |
 | --- | --- | --- |
-| `d?` | <a id="op-sighash"></a>`SIGHASH type` | Return the 32-byte transaction signature digest for the immediate hash type. |
-| `b0 1b` | `SIGSITE site [register]` | Set the signature site from a scalar source or the current instruction's index, as defined below. |
-| `b0 23` | `LOADCURVE descriptor` | Select a registered curve by literal ID or install six explicit parameters in `C`. |
-| `b? 24` | `BIP340SCHNORR key signature message` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
+| <a id="op-sighash"></a>`SIGHASH dst type` | `d0+dst type` | Return the 32-byte transaction signature digest for the selected hash type. |
+| `SIGSITE site` | `b0 1b scalar(site)` | Select the signature site from a scalar source. |
+| `SIGSITE here [register]` | `b0 1b ff` or `b0 1b fe register` | Select this instruction's index and optionally save it to a register. |
+| `LOADCURVE secp256k1` or `LOADCURVE P-521` | `b0 23 00 CompactSize(id)` | Select the registered curve, ID 0 or 1 respectively. |
+| `LOADCURVE EXPLICIT p a b Gx Gy n` | `b0 23 width p a b Gx Gy n` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
+| `BIP340SCHNORR dst key signature message` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
 
 The companion curve BIP specifies the descriptor encoding, registry,
 signature algorithm and charges for `LOADCURVE` and `BIP340SCHNORR`.
 [Curve instructions](register-curves.md#specification)
 
-`SIGHASH type` returns the digest for the hash type encoded in the program.
-Compute
+`SIGHASH dst type` uses the names `DEFAULT`, `ALL`, `NONE`, and
+`SINGLE` for types `00`, `01`, `02`, and `03`. Appending
+`|ANYONECANPAY` to `ALL`, `NONE`, or `SINGLE` sets the high bit
+of the type byte. Compute the digest as follows.
 
 ```text
 TaggedHash("TapSighash", 00 || SigMsg(type, 1) || tapleaf_hash || 00 || LE32(site))
@@ -643,15 +743,17 @@ The signed example below checks two signatures from the same key. The
 witness stream carries 64 bytes for site 2, then 64 bytes for site 7.
 
 ```text
-LOADCURVE secp256k1
-CONST r0 <x-only key>
-REPEAT 1
-    SIGSITE here
-    READ r2 64
-    SIGHASH r3 DEFAULT
-    BIP340SCHNORR r4 r0 r2 r3
-    VERIFY r4
-END
+MAIN {
+    LOADCURVE secp256k1;
+    CONST r0 0xf9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9;
+    REPEAT(0..=1) {
+        SIGSITE here;
+        READ r2 64;
+        SIGHASH r3 DEFAULT;
+        BIP340SCHNORR r4 r0 r2 r3;
+        VERIFY r4;
+    }
+}
 ```
 
 To reuse a site after an intervening check, `SIGSITE here r1` saves
@@ -666,15 +768,15 @@ program below commits to a 32-byte x-only key and reads a raw 64-byte
 signature from the witness stream. The hash type is the immediate byte
 of `SIGHASH`. Programs may reuse its digest across multiple keys.
 
-| Program bytes (hex) | Operation |
+| Program bytes (hex) | Assembly or directory field |
 | --- | --- |
 | `00 00` | No banks or routines |
-| `b0 23 00 00` | `LOADCURVE` ID 0 (secp256k1) |
-| `b0 00 20 <32-byte key>` | `CONST` key into `r0` |
-| `01 40` | `READ` 64 signature bytes into `r1` |
-| `d2 00` | `SIGHASH DEFAULT` into `r2` |
-| `b3 24 00 01 02` | `BIP340SCHNORR r0 r1 r2` into `r3` |
-| `b0 13 03` | `VERIFY r3` |
+| `b0 23 00 00` | `LOADCURVE secp256k1;` |
+| `b0 00 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
+| `01 40` | `READ r1 64;` |
+| `d2 00` | `SIGHASH r2 DEFAULT;` |
+| `b3 24 00 01 02` | `BIP340SCHNORR r3 r0 r1 r2;` |
+| `b0 13 03` | `VERIFY r3;` |
 
 A well-framed invalid signature returns false. An incorrect operand
 length fails execution. A policy that allows an absent signature must
@@ -689,12 +791,12 @@ Each assigned `TIMELOCK` mode takes one scalar source, `amount`. Decode
 bytes. Let `L` be the spending transaction's `nLockTime` and `S` the
 executing input's `nSequence`, both unsigned 32-bit integers.
 
-| Encoding | Mode | Required comparison |
+| Assembly | Wire layout | Required comparison |
 | --- | --- | --- |
-| `b0 11` | `ABS_HEIGHT` | `amount ≤ L < 500000000` (block height) |
-| `b0 12` | `REL_BLOCKS` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
-| `b0 1c` | `ABS_TIME` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
-| `b0 1d` | `REL_TIME512` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
+| `TIMELOCK ABS_HEIGHT amount` | `b0 11 scalar(amount)` | `amount ≤ L < 500000000` (block height) |
+| `TIMELOCK REL_BLOCKS amount` | `b0 12 scalar(amount)` | Bit 22 of `S` is clear and `amount ≤ (S & 0xffff)` (blocks) |
+| `TIMELOCK ABS_TIME amount` | `b0 1c scalar(amount)` | `500000000 ≤ amount ≤ L` (Unix timestamp in seconds) |
+| `TIMELOCK REL_TIME512 amount` | `b0 1d scalar(amount)` | Bit 22 of `S` is set and `amount ≤ (S & 0xffff)` (512-second intervals) |
 
 Both absolute modes require `S ≠ 0xffffffff`. Both relative modes require
 transaction version ≥ 2, interpreted as an unsigned 32-bit integer,
@@ -703,8 +805,9 @@ and bit 31 of `S` clear. The relative amount is a count in the range
 in a relative check. These requirements also apply when the count is zero.
 
 The host enforces transaction finality and sequence locks. For example,
-a transaction with `L = 900000` satisfying `TIMELOCK ABS_HEIGHT 900000`
-can first be mined at height 900,001. Absolute time locks use the median
+`CONST r0 0xa0bb0d; TIMELOCK ABS_HEIGHT r0;` checks a minimum lock
+time of 900,000. A transaction with that lock time can first be mined
+at height 900,001. Absolute time locks use the median
 time past of the block preceding the candidate block. Relative time
 locks measure from the median time past of the block preceding the spent
 output's confirmation to that of the block preceding the candidate block.
@@ -861,8 +964,8 @@ its runtime folding Merkle paths.
 widths, so the same instructions work across several signature and
 commitment schemes. A counted loop stores the repeated body once. A
 fixed-width `READ` takes the next field of a standard signature without
-adding a length prefix. A length-prefixed `READ` lets a policy distinguish
-an empty signature from a present one. Leaf `0xda` uses selectors `40–4e`
+adding a length prefix. The length-prefixed `ARG` lets a policy distinguish
+an empty signature from a present one. Leaf `0xda` uses selectors `40–7f`
 for bank operands. A historical trial used them to read a byte at the
 loop ordinal. [`READ`](#op-read)
 
