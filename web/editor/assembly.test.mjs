@@ -119,12 +119,12 @@ const deque = 0xda;
 
 test("the default register leaf has a bank and routine directory", () => {
     for (const cu of [0, 763, 4000000]) {
-        const asm = `BUDGET ${cu}CU;\nBANK b0 16:16;\nMAIN {\n}`;
+        const asm = `BUDGET ${cu}CU;\nEMPTY u128 b0[16];\nMAIN {\n}`;
         assert.equal(disassemble(assemble(asm)), asm);
     }
-    assert.deepEqual([...assemble("BUDGET 695CU; BANK b0 16:16; MAIN {}")], [0x81, 0xb7, 5, 16, 16, 0]);
+    assert.deepEqual([...assemble("BUDGET 695CU; EMPTY u128 b0[16]; MAIN {}")], [0x81, 0xb7, 5, 16, 16, 0]);
     for (const invalid of ["BUDGET 4000001CU;", "BUDGET 763;", "BUDGET 763CU extra;", "BUDGET -1CU;",
-        "BUDGET 0CU; BUDGET 1CU;", "BANK b0 1:1; BUDGET 763CU;"]) {
+        "BUDGET 0CU; BUDGET 1CU;", "EMPTY u8 b0[1]; BUDGET 763CU;"]) {
         assert.throws(() => assemble(invalid + " MAIN {}"), AssemblyError);
     }
     const mapped = assembleWithMap("BUDGET 763CU;\nMAIN {\n  READ r2 64; }");
@@ -137,7 +137,7 @@ test("the default register leaf has a bank and routine directory", () => {
 
 test("declared bank operations, shared routine ordinal and fused selectors round-trip", () => {
     const source = [
-        "BANK b0 8:6;", "BANK b1 var32:3;", "ROUTINE f0 {", "  MOVE r0 i;", "  BREAD r4 b0 2i+7;", "}",
+        "EMPTY u64 b0[6];", "EMPTY bytes32* b1[3];", "ROUTINE f0 {", "  MOVE r0 i;", "  BREAD r4 b0 2i+7;", "}",
         "MAIN {", "  PUSH b0 r1;", "  WRITE b1 r0;", "  BREAD r1 long:b0 long:5;",
         "  BREAD r2 b17 330;", "  POP r2 b0;", "  POPFRONT r3 b0;", "  COUNT r4 b0;",
         "  REPEAT(0..=5) {", "    CALL f0;", "    ADD r5 b0[i] b1[oldest+i];", "  }",
@@ -157,7 +157,7 @@ test("declared bank operations, shared routine ordinal and fused selectors round
 
 test("deque directory, routine and selector diagnostics retain line and byte context", () => {
     for (const [source, line] of [
-        ["MAIN", 1], ["BANK b0 0:1; MAIN {}", 1], ["BANK b0 var520:1000; MAIN {}", 1],
+        ["MAIN", 1], ["EMPTY u0 b0[1]; MAIN {}", 1], ["EMPTY bytes520* b0[1000]; MAIN {}", 1],
         ["ROUTINE f0 {} MAIN {}", 1], ["ROUTINE f0 {\nSIGSITE here; } MAIN {}", 2],
         ["ROUTINE f0 {\nCALL f0; } MAIN {}", 2], ["MAIN {\nCALL f0; }", 2],
         ["\nIF r0 {} MAIN {}", 2], ["MAIN {}\nROUTINE f0 {}", 2],
@@ -173,8 +173,8 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["000103b01bff", /SIGSITE is forbidden/], ["0000bf60", /named register/],
         ["0000b014100500b040ff8000", /Nonminimal ULEB128/]
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
-    assert.doesNotThrow(() => assemble("BANK b0 520:1000; MAIN {}", deque));
-    assert.doesNotThrow(() => assemble("BANK b0 var518:1000; MAIN {}", deque));
+    assert.doesNotThrow(() => assemble("EMPTY u4160 b0[1000]; MAIN {}", deque));
+    assert.doesNotThrow(() => assemble("EMPTY bytes518* b0[1000]; MAIN {}", deque));
 });
 
 test("legacy hash instructions round-trip only in the historical flat leaf", () => {
@@ -209,7 +209,7 @@ test("explicit raw leaves and main SUCCESS retain exact deque directory bytes", 
 });
 
 test("batch calls preserve framed records, signed cursor deltas and record offsets", () => {
-    const source = ["BANK b0 8:4;", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1, c0:b0) {",
+    const source = ["EMPTY u64 b0[4];", "ROUTINE f0 {", "  PUSH b0 r0;", "}", "MAIN {", "  BATCH(0..=1, f0:1, c0:b0) {",
         "    INVOKE f0 0x0000000000000001;", "    INVOKE f0 c0+2;", "    INVOKE f0 c0-1;",
         "    INVOKE f0 c0;", "  }", "}"].join("\n");
     const raw = Buffer.from("0108040102b060b03e0114010100" + "0000080000000000000001" +
@@ -223,7 +223,7 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
         assert.equal(disassemble(assemble(edge, deque), deque), edge);
     }
     for (const [original, replacement] of [
-        ["BANK b0 8:4", "BANK b0 520:1000"], ["c0:b0", "f0:16, c0:b0"],
+        ["EMPTY u64 b0[4]", "EMPTY u4160 b0[1000]"], ["c0:b0", "f0:16, c0:b0"],
         ["c0:b0", "f0:2, c0:b0"], ["c0:b0", "c0:b1"],
         ["INVOKE f0 c0-1", "INVOKE f0 c1"], ["INVOKE f0 c0", "INVOKE f1 c0"],
         ["INVOKE f0 c0-1", "INVOKE f0 c0-2147483649"], ["  }", ""]
@@ -233,7 +233,7 @@ test("batch calls preserve framed records, signed cursor deltas and record offse
 });
 
 test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
-    const source = `BANK b0 16 : 35; ROUTINE f0 {
+    const source = `EMPTY u128 b0[35]; ROUTINE f0 {
         READ
            r1 16; PUSH b0 r1; }
       MAIN {REPEAT ( 0 ..= 34 ) { CALL f0; }}`;
@@ -268,7 +268,7 @@ test("routine and register operands use distinct namespaces", () => {
 });
 
 test("batch arity is local and unused nonzero wire entries survive disassembly", () => {
-    const source = `BANK b0 1:1; ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 { MOVE r1 r1; }
+    const source = `EMPTY u8 b0[1]; ROUTINE f0 { MOVE r0 r0; } ROUTINE f1 { MOVE r1 r1; }
         MAIN { BATCH (0 ..= 1, f0:0, c0 : b0, f1:2) { INVOKE f0; }
                BATCH(0..=0, f0:1) { INVOKE f0 0xab; } }`;
     const bytes = assemble(source);
@@ -292,9 +292,16 @@ test("zero lengths reuse the previous body and preserve routine IDs", () => {
 });
 
 
-test("fixed and variable arrays share bank ordinals and preserve their width flag", () => {
-    const source = "BANK b0 1:1; ARRAY b1 2:3; ARRAY b2 var2:2; MAIN { BWRITE b1 1 r0; }";
-    const program = assemble(source, deque);
-    assert.deepEqual(assemble(disassemble(program, deque), deque), program);
-    assert.throws(() => assemble(source.replace("ARRAY b1", "ARRAY b2"), deque), AssemblyError);
+test("four memory declarations preserve bank order and the wire width flags", () => {
+    const source = ["EMPTY u8 b0[1];", "EMPTY bytes2* b1[2];", "FILL(0) u16 b2[3];",
+        'FILL(b"") bytes2* b3[2];', "MAIN {", "  BWRITE b2 1 r0;", "}"].join("\n");
+    const raw = Buffer.from("0401018a04028210038a140200b0a60201", "hex");
+    assert.deepEqual(Buffer.from(assemble(source, deque)), raw);
+    assert.equal(disassemble(raw, deque), source);
+    const spaced = source.replace('FILL(b"") bytes2* b3[2]', 'FILL ( b"" ) bytes2* b3 [ 2 ]');
+    assert.deepEqual(Buffer.from(assemble(spaced, deque)), raw);
+    for (const declaration of ["EMPTY u7 b0[1];", "EMPTY bytes0* b0[1];", "EMPTY u8 b0[0];",
+        "FILL(1) u8 b0[1];", 'FILL(b"") u8 b0[1];', "FILL(0) bytes1* b0[1];"]) {
+        assert.throws(() => assemble(declaration + " MAIN {}", deque), AssemblyError);
+    }
 });

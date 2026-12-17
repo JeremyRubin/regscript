@@ -156,10 +156,10 @@ and a cursor costs four bytes. The largest batch determines the cursor
 reserve. Bank descriptors, routine spans, the register workspace and
 bounded control frames are additional.
 
-Programs containing only initially empty `BANK` declarations reuse the
+Programs containing only `EMPTY` declarations reuse the
 resident reserve when it covers the declared bytes. With a smaller
 reserve, the interpreter obtains the bank allocation after the scan and
-releases it at input exit. When a program declares an `ARRAY`, it obtains
+releases it at input exit. When a program uses `FILL`, it obtains
 a fresh zero-backed allocation for the whole bank arena. Even a reused
 workspace therefore exposes only the specified initial values. Fixed
 slots contain zero bytes at their declared width. A variable slot's

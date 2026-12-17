@@ -220,16 +220,18 @@ consuming no body bytes. Consecutive zeros inherit the same body. Each
 ID has its own entry in the BATCH arity table. Main may be empty. Program `00 00` is an empty
 unified program. Debit one tick per declared bank and per routine.
 
-The width code also selects the initial live count. `BANK` starts empty.
-`ARRAY` adds 2,048 to the same width code and starts with all declared
-slots live. Both support the same bank instructions.
+The width code also selects the initial live count. `EMPTY` starts
+with zero live slots. `FILL` adds 2,048 to the same width code and
+starts with every slot live. In assembly, `uN` declares a fixed width
+of `w = N/8` bytes, with `N` a multiple of eight. `bytesW*` declares a
+maximum width of `W` bytes.
 
 | Wire width code | Assembly | Initial value in each live slot | Bytes reserved per slot |
 | --- | --- | --- | ---: |
-| 1–520 | `BANK bN w:cap` | No live slots | `w` |
-| 521–1040 | `BANK bN varW:cap` | No live slots | `W + 2` |
-| 2049–2568 | `ARRAY bN w:cap` | `w` zero bytes | `w` |
-| 2569–3088 | `ARRAY bN varW:cap` | Empty byte string | `W + 2` |
+| 1–520 | `EMPTY uN bI[cap];` | No live slots | `w` |
+| 521–1040 | `EMPTY bytesW* bI[cap];` | No live slots | `W + 2` |
+| 2049–2568 | `FILL(0) uN bI[cap];` | `w` zero bytes | `w` |
+| 2569–3088 | `FILL(b"") bytesW* bI[cap];` | Empty byte string | `W + 2` |
 
 All other width codes fail. Fixed-width entries must have exactly the
 declared width. Variable-width entries accept zero through their maximum

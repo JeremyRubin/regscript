@@ -345,7 +345,7 @@ witness data. [Register Script scan](register-script.md#scan-for-success) ·
 
 The declared-bank leaf reads and replaces live entries by age using a
 ring index. Removing either endpoint updates the first index or count.
-These operations touch one value regardless of bank depth. `ARRAY`
+These operations touch one value regardless of bank depth. `FILL`
 initialization makes its zero-backed slots live at entry for one declaration
 tick. Obtaining fresh zeroed storage can still require clearing memory
 in the host. Its size is bounded by the 520,000-byte arena per input.

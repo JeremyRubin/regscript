@@ -118,7 +118,7 @@ when an instruction reads each operand and charges its work.
 
 | Banks and control | Base calculation and caller effects |
 | --- | --- |
-| BANK, ARRAY | Set the width and capacity. A bank starts empty. An array starts full, with zero bytes at the fixed width or an empty value in each variable-width slot. |
+| EMPTY, FILL | Set the width and capacity. EMPTY starts with zero live cells. FILL starts every cell live with fixed-width zero bytes or a variable-width empty value. |
 | BREAD, BWRITE, COUNT | Read or replace one live entry by age. A replacement must fit the declared width and preserves count and order. COUNT returns the named bank’s live count as an eight-byte word. |
 | WRITE, PUSH | Append after width checking. At capacity, WRITE evicts the oldest entry and PUSH fails. |
 | POP, POPFRONT | Remove the newest or oldest entry of the named bank. Both require a live entry and preserve the order of the survivors. |

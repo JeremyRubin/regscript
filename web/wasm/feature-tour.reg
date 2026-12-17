@@ -3,11 +3,11 @@
 # trigger under Transaction introspection to see a contract enforce its payout.
 
 BUDGET 1000CU;
-BANK b0 var32:4;   # Variable-width scratch values
-BANK b1 var32:2;   # Independent scratch bank
-BANK b2 1:4;       # Source for cursor c0 in the batch below
-BANK b3 1:2;       # Source for cursor c1
-ARRAY b4 2:3;      # Three live entries, each initialized to 0000
+EMPTY bytes32* b0[4];   # Variable-width scratch values
+EMPTY bytes32* b1[2];   # Independent scratch bank
+EMPTY u8 b2[4];       # Source for cursor c0 in the batch below
+EMPTY u8 b3[2];       # Source for cursor c1
+FILL(0) u16 b4[3];      # Three live entries, each initialized to 0000
 
 ROUTINE f0 { MOVE r12 r0; }           # Remember one byte
 ROUTINE f1 { JOIN r13 r13 r0 r1; }    # Append a pair to the trace in r13

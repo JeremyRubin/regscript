@@ -8,6 +8,7 @@ export class AssemblyError extends Error {
 
 const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
+export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
@@ -51,6 +52,11 @@ export function parseAssembly(text, deque) {
         let args = operands(head[2]);
         if (args.includes("_") || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
+        if (op === "FILL") {
+            const initializer = /^\s*\(\s*(0|b"")\s*\)\s+(.+)$/i.exec(head[2]);
+            if (!initializer) fail('Use FILL(0) for fixed-width cells or FILL(b"") for variable-width cells.');
+            args = [initializer[1].toLowerCase(), ...operands(initializer[2])];
+        }
         const alias = op === "ROUTINE" && token === ";";
         if (alias) {
             const mapping = /^\s*(f\d+)\s*=\s*(f\d+)\s*$/i.exec(head[2]);
@@ -77,12 +83,16 @@ export function parseAssembly(text, deque) {
             if (closed !== "IF" || args.length) fail("Expected ELSE { immediately after an IF block.");
             records.pop(); // ELSE separates the two arms of one encoded IF.
         }
-        if (sections.has(op) || op === "BANK" || op === "ARRAY" || op === "BUDGET") {
+        if (sections.has(op) || memoryDeclarations.includes(op) || op === "BUDGET") {
             if (!deque || stack.length || main || raw) fail(`Unexpected ${op} declaration.`);
-            if (op === "BANK" || op === "ARRAY") {
+            if (memoryDeclarations.includes(op)) {
                 if (banks === 64) fail("At most 64 banks can be declared.");
-                if (routines) fail("Declare all banks before routines.");
-                if (args.length !== 2 || args[0].toLowerCase() !== `b${banks}`) fail(`Expected ${op} b${banks} width:capacity;`);
+                if (routines) fail("Declare all memory before routines.");
+                const dimensions = op === "FILL" ? args.slice(1) : args;
+                if (dimensions.length !== 2 || !new RegExp(`^b${banks}\\[\\d+\\]$`, "i").test(dimensions[1])) {
+                    const form = op === "FILL" ? `FILL(${args[0]})` : "EMPTY";
+                    fail(`Expected ${form} type b${banks}[count];`);
+                }
                 banks++;
             } else if (op === "ROUTINE") {
                 if (routines === 255) fail("At most 255 routines can be declared.");
@@ -92,7 +102,7 @@ export function parseAssembly(text, deque) {
                 if (args.length) fail("Use MAIN { ... }.");
                 main = true;
             } else {
-                if (budget || banks || routines) fail("Declare BUDGET once, before banks and routines.");
+                if (budget || banks || routines) fail("Declare BUDGET once, before memory and routines.");
                 budget = true;
             }
         } else if (deque && !stack.length) {

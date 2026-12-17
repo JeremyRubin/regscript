@@ -149,9 +149,9 @@ Repeated visits to prefix segments are grouped once per chain.
 ## Measured sizes
 
 The main leaf, provisionally `0xda`, has fifteen registers. Its program
-can reserve up to 520,000 bytes for banks and batch cursors. A `BANK`
-starts empty and can act as a stack, queue, or rolling history. An
-`ARRAY` starts full. `BREAD` and `BWRITE` select entries by how many
+can reserve up to 520,000 bytes for memory banks and batch cursors.
+`EMPTY` starts a bank with no live cells. `FILL` initializes all cells
+at entry. `BREAD` and `BWRITE` select entries by how many
 newer entries the bank holds. Routines share the same banks.
 [Wire format](register-script.md#declared-deques-and-shared-code) ·
 [Native memory bounds](interpreter/README.md#memory-bound)

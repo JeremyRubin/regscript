@@ -1,4 +1,5 @@
 import {dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {memoryDeclarations} from "./syntax.mjs";
 
 const descriptions = {
   READ: "Read the next bytes from the witness stream into the destination.",
@@ -58,8 +59,8 @@ const descriptions = {
   IF: "Choose a branch using 01 for true or an empty value for false.",
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
-  ARRAY: "Declare a full bank of zero values. Variable-width entries initially contain the empty string.",
-  BANK: "Declare one bank in order from b0, using width:capacity or varWidth:capacity.",
+  EMPTY: "Declare memory with no live cells.",
+  FILL: 'Start every cell live. Use FILL(0) for fixed-width cells or FILL(b"") for variable-width cells.',
   ROUTINE: "Begin the next shared instruction body. Declare routine IDs in order from f0.",
   MAIN: "Begin execution after all routine definitions.",
   BATCH: "Run the INVOKE list for each ordinal from zero through the last ordinal. Cursor ages restart at zero each visit.",
@@ -90,14 +91,15 @@ const labels = {destination:"dst", register:"register", dest:"highDst", src:"src
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex", site:"site",
-  wordFormat:"format", bank:"bank", age:"age", routine:"routine", bankId:"bN", routineId:"fN", declaration:"width:capacity", binding:"cursor", argument:"[literal or cursor…]"};
+  wordFormat:"format", bank:"bank", age:"age", routine:"routine", routineId:"fN", initializer:"value",
+  memoryType:"type", memorySlot:"bank[count]", binding:"cursor", argument:"[literal or cursor…]"};
 const operandTypes = {
   destination:"reg|bank", dest:"reg|bank", register:"reg", siteRegister:"reg",
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
-  bank:"bank", bankId:"bank", routine:"routine", routineId:"routine",
-  age:"uint|reg|indexed age", declaration:"bank dimensions", computeUnits:"CU",
+  bank:"bank", routine:"routine", routineId:"routine",
+  age:"uint|reg|indexed age", initializer:'0|b""', memoryType:"uN|bytesW*", memorySlot:"bN[count]", computeUnits:"CU",
   literal:"hex", curveField:"hex", binding:"cursor:bank",
   argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", site:"scalar|here",
@@ -124,7 +126,8 @@ function signature(name) {
   if (name === "BUDGET") return "BUDGET amountCU;";
   if (name === "BATCH") return "BATCH(0..=N, fN:arity, c0:bN, …) { ... }";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
-  if (name === "BANK" || name === "ARRAY") return name + " bN width:capacity;";
+  if (name === "EMPTY") return "EMPTY type bN[count];";
+  if (name === "FILL") return "FILL(value) type bN[count];";
   if (name === "ROUTINE") return "ROUTINE fN { ... }";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "SIGSITE") return "SIGSITE site or SIGSITE here [register]";
@@ -146,10 +149,11 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "bank": return Array.from({length:banks}, (_, i) => `b${i}`);
     case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
-    case "bankId": return [`b${banks}`];
+    case "initializer": return ["(0)", '(b"")'];
+    case "memoryType": return ["u8", "u16", "u32", "u64", "bytes1*", "bytes32*"];
+    case "memorySlot": return [`b${banks}[1]`];
     case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
-    case "declaration": return ["8:1", "var32:1"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "siteRegister": return registers;
@@ -188,7 +192,9 @@ function operandHelp(field, name, arg) {
     case "age": return "Choose an age from newest, a register holding a word, or a loop-relative age.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
     case "computeUnits": return "Use 0CU through 4000000CU. Each CU contributes four transaction ticks.";
-    case "declaration": return "Enter width:capacity for fixed entries or varWidth:capacity for variable entries.";
+    case "initializer": return descriptions.FILL;
+    case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
+    case "memorySlot": return "Name the next bank in order and give its positive capacity, such as b0[3].";
     case "site": return "Choose an unsigned source or here for this instruction’s index.";
     case "siteRegister": return "Choose r0–r14 to save the index as four big-endian bytes.";
     case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
@@ -216,7 +222,7 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
-  if (field === "bank" || field === "bankId") return "Bank " + word.slice(1);
+  if (field === "bank") return "Bank " + word.slice(1);
   if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
@@ -248,7 +254,7 @@ export function completionAt(text, caret, leafVersion) {
       if (op === "MAIN") main = true;
     } else if (!frames.length) {
       if (op === "ROUTINE") routines++;
-      if (op === "BANK" || op === "ARRAY") banks++;
+      if (memoryDeclarations.includes(op)) banks++;
       if (op === "BUDGET") budget = true;
       if (op === "RAW") raw = true;
     }
@@ -258,9 +264,10 @@ export function completionAt(text, caret, leafVersion) {
   const prefix = range ? range[1] : before.match(/[^\s,]*$/)[0];
   const start = caret - prefix.length;
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
-  const words = clean.slice(at, start).trim().split(/[\s,]+/).filter(Boolean);
+  const words = clean.slice(at, start).trim().replace(/^FILL\s*\(\s*(0|b"")\s*\)/i, "FILL $1")
+    .split(/[\s,]+/).filter(Boolean);
   const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
-    /^\s*(?:BANK|ARRAY|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
+    /^\s*(?:EMPTY|FILL|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
   const inRoutine = frames.includes("ROUTINE");
   function available(name) {
     if (name === "ELSE") return closed === "IF";
@@ -269,16 +276,23 @@ export function completionAt(text, caret, leafVersion) {
     if (!frames.length) {
       if (main) return false;
       if (name === "BUDGET" || name === "RAW") return !budget && !banks && !routines;
-      if (name === "BANK" || name === "ARRAY") return !routines && banks < 64;
+      if (memoryDeclarations.includes(name)) return !routines && banks < 64;
       return name === "MAIN" || (name === "ROUTINE" && routines < 255);
     }
     if (frames.at(-1) === "BATCH") return name === "INVOKE";
-    if (["BUDGET", "BANK", "ARRAY", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
+    if (memoryDeclarations.includes(name) || ["BUDGET", "MAIN", "ROUTINE", "INVOKE"].includes(name)) return false;
     return !inRoutine || !["CALL", "SIGSITE", "BATCH"].includes(name);
   }
   const choices = (values, describe) => values
     .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
+  const fill = /^\s*FILL\s*\(\s*([^()\s]*)$/i.exec(before);
+  if (fill && available("FILL")) {
+    const options = ["0", 'b""'].filter(word => word.startsWith(fill[1].toLowerCase()));
+    return {start:caret - fill[1].length, end:caret + text.slice(caret).match(/^[^\s)#;{}]*/)[0].length,
+      signature:signature("FILL"), typeHint:'value:0|b""', hint:descriptions.FILL,
+      options:options.map(word => ({word, detail:word === "0" ? "Zero-filled fixed-width cell" : "Empty byte string"}))};
+  }
   const alias = /^\s*ROUTINE\s+f\d+\s*=\s*(\w*)$/i.exec(before);
   if (alias && routines && available("ROUTINE")) {
     const target = `f${routines - 1}`;
@@ -331,7 +345,11 @@ export function completionAt(text, caret, leafVersion) {
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  const options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, routines, deque, deque && name !== "SLICE");
+  if (name === "FILL" && field === "memoryType") {
+    const type = words[1] === "0" ? "u" : "bytes";
+    options = options.filter(option => option.startsWith(type));
+  }
   const label = argumentNames[name]?.[arg] ?? labels[field] ?? field;
   return {start,end,signature:form, typeHint:label + ":" + operandTypes[field], hint:operandHelp(field, name, arg), options:choices(options, word => valueHelp(word, field))};
 }
@@ -347,6 +365,7 @@ export function instructionTemplate(name) {
     const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
     return `‹${label}:${operandTypes[field] ?? field}›`;
   });
+  if (name === "FILL") return `FILL(${holes[0]}) ${holes.slice(1).join(" ")};`;
   const block = ["IF", "ELSE", "ROUTINE", "MAIN", "BATCH"].includes(name);
   return [name, ...holes].join(" ") + (block ? " { }" : ";");
 }
@@ -462,7 +481,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
       close();
       return;
     }
-    const needsSpace = !next || !/[\s,#;{}(]/.test(next);
+    const needsSpace = !next || !/[\s,#;{}()]/.test(next);
     const word = chosen.word + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
     if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);

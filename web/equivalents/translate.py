@@ -38,7 +38,7 @@ def sections(statements):
     groups = []
     for statement in statements:
         op, args = statement["op"], statement["args"]
-        if op in ("BANK", "ARRAY", "BUDGET"):
+        if op in ("EMPTY", "FILL", "BUDGET"):
             continue
         if op in ("ROUTINE", "MAIN"):
             groups.append(groups[-1] if op == "ROUTINE" and len(args) == 2 else [])

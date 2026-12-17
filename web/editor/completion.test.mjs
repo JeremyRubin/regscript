@@ -71,16 +71,16 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
   assert.deepEqual(words(context("brea¦")), []);
-  assert.deepEqual(words(context("BANK b0 8:6; BANK ¦")), ["b1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE ¦")), ["f0"]);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; EMPTY u8 b¦")), ["b1[1]"]);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE ¦")), ["f0"]);
   assert.deepEqual(words(context("ROUTINE f0 { READ r0 1; } ROUTINE ¦")), ["f1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE f0 { cal¦")), []);
-  assert.deepEqual(words(context("BANK b0 8:6; ROUTINE f0 { MOVE r0 b0[i¦")), ["b0[i]"]);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE f0 { cal¦")), []);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; ROUTINE f0 { MOVE r0 b0[i¦")), ["b0[i]"]);
   assert.deepEqual(words(context("ROUTINE f0 { MOVE r0 i; } MAIN { CALL ¦")), ["f0"]);
-  assert.deepEqual(words(context("BANK b0 8:6; BANK b1 var32:2; MAIN { PUSH ¦")), ["b0", "b1"]);
-  assert.deepEqual(words(context("BANK b0 8:6; MAIN { SLICE bytes r0 b0[¦")), []);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; EMPTY bytes32* b1[2]; MAIN { PUSH ¦")), ["b0", "b1"]);
+  assert.deepEqual(words(context("EMPTY u64 b0[6]; MAIN { SLICE bytes r0 b0[¦")), []);
   assert.deepEqual(words(context("MAIN{ha¦")), ["HASH", "HASH256"]);
   assert.deepEqual(words(context("MAIN{} ¦")), []);
   assert.deepEqual(words(context("MAIN { REPEAT(0..=3¦")), ["(0..=34)"]);
@@ -90,15 +90,22 @@ test("deque completion follows the directory, section and inherited ordinal", ()
 
 test("budget accepts a unit-bearing amount and precedes the bank directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
-  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["BANK", "ARRAY", "ROUTINE", "MAIN"]);
-  assert.deepEqual(words(context("BUDGET 763CU; BANK b0 ¦")), ["8:1", "var32:1"]);
-  assert.deepEqual(words(context("BUDGET 763CU; BANK b0 8:6; MAIN { PUSH ¦")), ["b0"]);
+  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["EMPTY", "FILL", "ROUTINE", "MAIN"]);
+  assert.deepEqual(words(context("BUDGET 763CU; EMPTY u64 b0[6]; MAIN { PUSH ¦")), ["b0"]);
+});
+
+test("memory completion matches the initializer to the cell type", () => {
+  assert.deepEqual(words(context('FILL(b¦) bytes2* b0[3];')), ['b""']);
+  assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64"]);
+  assert.deepEqual(words(context('FILL(b"") ¦')), ["bytes1*", "bytes32*"]);
+  assert.deepEqual(words(context('FILL(b"") bytes2* b0[3]; EMPTY u8 ¦')), ["b1[1]"]);
+  assert.match(instructionTemplate("FILL"), /^FILL\(‹value:.*›\) /);
 });
 
 test("operand hints distinguish slice destinations and bank operands", () => {
   assert.equal(context("MAIN { SLICE bytes ¦").typeHint, "dst:reg|bank");
   assert.equal(context("MAIN { SLICE bytes r2 r0 0 4 PAD ¦").typeHint, "resultBytes:u8");
-  assert.equal(context("BANK b0 8:1; MAIN { PUSH ¦").typeHint, "bank:bank");
+  assert.equal(context("EMPTY u64 b0[1]; MAIN { PUSH ¦").typeHint, "bank:bank");
 });
 
 test("inline holes advance within one statement and skipped operands remain editable", () => {
@@ -113,7 +120,7 @@ test("inline holes advance within one statement and skipped operands remain edit
 });
 
 test("batch headers offer the next cursor and preserve the closing parenthesis", () => {
-  const model = context("BANK b0 1:1; MAIN { BATCH(0..=1, c0:b0, c1:¦) { } }");
+  const model = context("EMPTY u8 b0[1]; MAIN { BATCH(0..=1, c0:b0, c1:¦) { } }");
   assert.deepEqual(words(model), ["c1:b0"]);
   assert.equal(model.end - model.start, 3);
   assert.equal(instructionTemplate("BATCH"), "BATCH(0..=‹last:u8›, ‹routine:fN›:‹arity:0–15›) { }");

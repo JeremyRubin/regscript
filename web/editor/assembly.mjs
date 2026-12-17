@@ -1,4 +1,4 @@
-import {AssemblyError, parseAssembly, sliceWidth} from "./syntax.mjs";
+import {AssemblyError, memoryDeclarations, parseAssembly, sliceWidth} from "./syntax.mjs";
 export {AssemblyError};
 
 // Assembly notation for register leaves. The C VM owns execution.
@@ -47,7 +47,7 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, "BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const dequeInstructions = [...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -62,7 +62,8 @@ export function operandGrammar(name) {
     if (name === "CALL") return ["routine"];
     if (name === "BATCH") return ["range", "binding"];
     if (name === "INVOKE") return ["routine", "argument"];
-    if (name === "BANK" || name === "ARRAY") return ["bankId", "declaration"];
+    if (name === "EMPTY") return ["memoryType", "memorySlot"];
+    if (name === "FILL") return ["initializer", "memoryType", "memorySlot"];
     if (name === "ROUTINE") return ["routineId"];
     if (name === "BUDGET") return ["computeUnits"];
     const spec = NAMES.get(name);
@@ -690,7 +691,7 @@ function decodeDequeInstruction(reader, kind, dst, looping) {
 function assembleDeque(records, lineBytes, mapBytes) {
     if (records[0].op === "RAW") return assembleBody(records, lineBytes);
     const directory = [], routines = [], bodies = [];
-    const banks = records.filter(record => record.op === "BANK" || record.op === "ARRAY");
+    const banks = records.filter(record => memoryDeclarations.includes(record.op));
     const hasBudget = records[0].op === "BUDGET";
     let bankBytes = 0;
     function emit(record, bytes) {
@@ -706,14 +707,21 @@ function assembleDeque(records, lineBytes, mapBytes) {
         emit(records[0], uleb(Number(amount[1])));
     }
     for (const bank of banks) {
-        const {args, line} = bank;
-        const spec = /^(var)?(\d+):(\d+)$/i.exec(args[1]);
-        if (!spec) throw new AssemblyError(line, "Use width:capacity or varWidth:capacity.");
-        const width = Number(spec[2]), capacity = Number(spec[3]);
-        bankBytes += (width + (spec[1] ? 2 : 0)) * capacity;
-        if (!width || width > 520 || !capacity || bankBytes > 520000)
+        const {op, args, line} = bank;
+        const filled = op === "FILL";
+        const [type, slot] = filled ? args.slice(1) : args;
+        const variable = /^bytes(\d+)\*$/i.exec(type);
+        const fixed = /^u(\d+)$/i.exec(type);
+        const width = variable ? Number(variable[1]) : Number(fixed?.[1]) / 8;
+        if (!Number.isInteger(width) || width < 1 || width > 520)
+            throw new AssemblyError(line, "Use u8 through u4160 in eight-bit steps, or bytes1* through bytes520*.");
+        if (filled && args[0] !== (variable ? 'b""' : "0"))
+            throw new AssemblyError(line, variable ? 'Use FILL(b"") with a variable-width type.' : "Use FILL(0) with a fixed-width type.");
+        const capacity = Number(slot.slice(slot.indexOf("[") + 1, -1));
+        bankBytes += (width + (variable ? 2 : 0)) * capacity;
+        if (!capacity || bankBytes > 520000)
             throw new AssemblyError(line, "Invalid bank dimensions or total storage exceeds 520,000 bytes.");
-        emit(bank, [...uleb(width + (spec[1] ? 520 : 0) + (bank.op === "ARRAY" ? 2048 : 0)), ...uleb(capacity)]);
+        emit(bank, [...uleb(width + (variable ? 520 : 0) + (filled ? 2048 : 0)), ...uleb(capacity)]);
     }
     let main;
     for (const [index, record] of records.entries()) {
@@ -757,12 +765,14 @@ function disassembleDeque(bytes) {
     let total = 0;
     for (let i = 0; i < banks; ++i) {
         const word = readUleb(reader), capacity = readUleb(reader);
-        const array = word >= 2048, code = array ? word - 2048 : word;
+        const filled = word >= 2048, code = filled ? word - 2048 : word;
         const variable = code > 520;
         const width = variable ? code - 520 : code;
         total += capacity * (width + (variable ? 2 : 0));
         if (!width || width > 520 || !capacity || total > 520000) reader.fail("Invalid bank dimensions.");
-        declarations.push(`${array ? "ARRAY" : "BANK"} b${i} ${variable ? "var" : ""}${width}:${capacity};`);
+        const init = filled ? (variable ? 'FILL(b"")' : "FILL(0)") : "EMPTY";
+        const type = variable ? `bytes${width}*` : `u${width * 8}`;
+        declarations.push(`${init} ${type} b${i}[${capacity}];`);
     }
     const count = readUleb(reader);
     if (count > 255) reader.fail("Too many declared routines.");

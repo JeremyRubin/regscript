@@ -156,7 +156,7 @@ assert.equal(runner.debug({...deque, stream: hex("01")}, "end").reason, "Program
 assert.equal(runner.run({program: hex("0000"), stream: hex("")}).successMarker, false);
 assert.equal(runner.run({program: hex("0000f0"), stream: hex("")}).successMarker, true);
 
-const arrays = {program: assemble("BANK b0 1:1; ARRAY b1 var2:2; ARRAY b2 2:3; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
+const arrays = {program: assemble("EMPTY u8 b0[1]; FILL(b\"\") bytes2* b1[2]; FILL(0) u16 b2[3]; MAIN { CONST r0 0xcafe; BWRITE b2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
   {count: 0, newest: []}, {count: 2, newest: ["", ""]}, {count: 3, newest: ["0000", "0000", "0000"]},
 ]);

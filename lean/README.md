@@ -30,7 +30,8 @@ to see the executable specification reject it.
 | Banks and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
 | 4HALF Compression | The tagged-byte decoder checks complete canonical Huffman tables, header repeats, match bounds, all three recent distances, zero padding and exact end. Accepted tables satisfy Kraft equality. Accepted items expand to exactly the encoded length, at most 4,000,000 bytes and 16 times the physical witness, with at most one command per output byte. Encoding repeated distances as recent references preserves the output or rejection. [Wire decoder and bounds](RegScript/FourHWire.lean) · [Token and overlapping-copy semantics](RegScript/FourH.lean) |
 
-The bank proof checks that `BANK` starts empty and `ARRAY` starts full.
+The bank proof checks that `EMPTY` starts with zero live cells and
+`FILL` initializes every cell.
 It also checks that a write by age changes the right entry and keeps the
 count, order, and other entries intact. The proof applies to both
 fixed-width and variable-width values.

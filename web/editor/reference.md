@@ -53,7 +53,7 @@ Inputs contribute work to a budget shared across the transaction. Use
 
 ```text
 BUDGET 763CU;
-BANK b0 16:16;
+EMPTY u128 b0[16];
 MAIN {}
 ```
 
@@ -61,12 +61,22 @@ This input contributes 763 compute units (3,052 ticks). Without a budget
 declaration, the input contributes 164 CU plus one CU per byte in its
 serialized witness.
 
-## Banks and shared code
+## Memory and shared code
 
-A bank holds an ordered list of values. Use `BANK` to start empty and
-`ARRAY` to start full.
-`1:2` means each entry is one byte and the bank can hold two. Use
-`var1:2` for up to two entries of at most one byte each.
+Memory is organized into banks. A declaration sets the type, name,
+capacity, and initial contents of a bank.
+
+| Declaration | When `MAIN` starts |
+| --- | --- |
+| `EMPTY u16 b0[3];` | No live cells. Each value must be two bytes. |
+| `FILL(0) u16 b1[3];` | Three live cells, each holding `0x0000`. |
+| `EMPTY bytes2* b2[3];` | No live cells. Each value can be zero to two bytes. |
+| `FILL(b"") bytes2* b3[3];` | Three live cells, each holding an empty byte string. |
+
+`uN` sets the exact width in bits, from `u8` through `u4160` in steps
+of eight. `bytesW*` sets a maximum width in bytes, from 1 through 520.
+The number in brackets gives the capacity. `EMPTY` lets the program
+append values as it runs. `FILL` makes every cell readable at entry.
 
 Declare banks in order starting at `b0`, then routines in order starting
 at `f0`. Use each ID once and keep the IDs consecutive. Execution starts
@@ -84,7 +94,7 @@ loads a one-byte hex literal into `r0`. The routine appends that byte to
 the bank.
 
 ```text
-BANK b0 1:2;
+EMPTY u8 b0[2];
 ROUTINE f0 {
   WRITE b0 r0;
 }
@@ -131,7 +141,7 @@ which `POP` removes. `BREAD r1 b0 2;` copies the third newest entry into
 writes the number of entries into `r1` as an eight-byte word.
 
 ```text
-ARRAY b0 2:3;
+FILL(0) u16 b0[3];
 MAIN {
   BREAD r2 b0 1;
   VERIFY_EQUAL r2 0x0000;
@@ -142,7 +152,7 @@ MAIN {
 }
 ```
 
-This array starts with three two-byte zeros. The program replaces the
+This bank starts with three two-byte zeros. The program replaces the
 middle entry. Python counts from the end with negative indices, so
 age 0 is `b0[-1]` and age 1 is `b0[-2]`.
 
@@ -157,7 +167,7 @@ r2 = b0[-2]
 assert r2 == b"\xca\xfe"
 ```
 
-A variable-width array starts with empty byte strings in all its slots.
+`FILL(b"")` starts a variable-width bank with empty byte strings in all its slots.
 `BREAD` and `BWRITE` require an existing entry at the requested age.
 To write a result to a specific bank, save it in a register, then use
 a bank instruction. The shorthand `push(b0)` sends a result to bank 0,
