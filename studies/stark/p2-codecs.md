@@ -7,6 +7,12 @@ Most of the witness is the same 224,896 bytes of proof and hints in
 every row. On the smaller batched program the saving falls to 78 bytes.
 
 These are two [Recursive Stwo programs](deque_replay.py) for one proof.
+The batched program groups routine invocations in
+[`BATCH` instructions](../../register-script.md#batched-calls) and
+encodes bank positions as changes from a cursor. The plain version
+spells out argument loads and calls. Both layouts precede compression.
+For much smaller programs, see [all playground examples](playground-codecs.md).
+
 Only the 4HALF rows use the [draft formats](../../p2mr-program-compression.md#compressed-program-format).
 The other rows project the cost of substituting a codec. No alternative
 has a selector assignment. Each stream has its own history requirements.

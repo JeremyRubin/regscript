@@ -493,7 +493,9 @@ encoding-independent execution budget from activation.
 ### Compression measurements
 
 The [declared-memory replay](studies/stark/deque_replay.py) runs two
-programs on the same Recursive Stwo proof. Item sizes include all
+programs on the same Recursive Stwo proof. The batched version groups
+routine calls using [`BATCH`](register-script.md#batched-calls).
+The plain version spells out argument loads and calls. Item sizes include all
 selectors, lengths and slot choices. Both replays reproduce the
 same ordered hash transcript as execution on resident code.
 
@@ -558,6 +560,17 @@ working memory and worst-case decoding work. The 64 slots cover
 decoded pages only.
 [Encoder settings, full witness sizes and replay](studies/stark/p2-codecs.md) ·
 [Measurements and page lifetimes](studies/stark/p2-codecs.csv)
+
+#### Compression on small programs
+
+The largest program in the [playground study](studies/stark/playground-codecs.md)
+is 598 bytes. None needs a schedule. Across 55 signed spends, raw was
+smallest on 29. Keeping raw whenever compression did not help, 4HALF
+saved 559 of 122,733 witness bytes, Zstd 20 saved 692 and LZMA1 with
+a 192 KiB dictionary saved 1,025. Choosing the smallest result from
+all nine profiles per input would save another 29 bytes over LZMA1.
+The [per-input sizes](studies/stark/playground-codecs.csv) include
+all 75 playground examples.
 
 ### Witness malleability
 
