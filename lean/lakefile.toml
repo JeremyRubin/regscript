@@ -310,18 +310,11 @@ root = "ZstdCheck"
 [[lean_exe]]
 name = "regscript_bench"
 root = "Benchmark"
-moreLinkObjs = ["compactZstd/decoder"]
-
-[[require]]
-name = "compactZstd"
-path = "zstd"
 
 [[lean_exe]]
 name = "regscript_base"
 root = "BaseRunner"
-moreLinkObjs = ["compactZstd/decoder"]
 
 [[lean_exe]]
 name = "replay_spends"
 root = "ReplaySpends"
-moreLinkObjs = ["compactZstd/decoder"]
