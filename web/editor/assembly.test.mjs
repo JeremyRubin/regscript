@@ -117,6 +117,21 @@ test("scalar, current and saved signature sites round-trip", () => {
 
 const deque = 0xda;
 
+test("ancestor sighash frames its immediate only in the declared-bank leaf", () => {
+    const source = "BANK b0 32:1;\nROUTINE f0 {\n  SIGHASH_ANCESTOR_DEPTH_N push(b0) 128;\n}\nMAIN {\n  SIGHASH_ANCESTOR_DEPTH_N r2 1;\n}";
+    const bytes = Buffer.from("0120010103bf2f80b22f01", "hex");
+    assert.deepEqual(Buffer.from(assemble(source)), bytes);
+    assert.equal(disassemble(bytes), source);
+    assert.throws(() => assemble("SIGHASH_ANCESTOR_DEPTH_N r0 1;", flat), /requires a deque leaf/);
+    assert.match(decode("b22f01"), /Reserved SUCCESS at byte 0/);
+    assert.throws(() => disassemble(Buffer.from("0000b22f", "hex")), /Truncated/);
+    for (const depth of [0, 129, 255]) {
+        assert.throws(() => assemble(`MAIN { SIGHASH_ANCESTOR_DEPTH_N r0 ${depth}; }`), /outside/);
+        const invalid = Uint8Array.of(0, 0, 0xb2, 0x2f, depth, 0x00, 0x01);
+        assert.deepEqual(assemble(disassemble(invalid)), invalid);
+    }
+});
+
 test("the default register leaf has a bank and routine directory", () => {
     for (const cu of [0, 763, 4000000]) {
         const asm = `BUDGET ${cu}CU;\nBANK b0 16:16;\nMAIN {\n}`;

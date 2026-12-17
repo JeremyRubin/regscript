@@ -186,7 +186,7 @@ selector list denotes either one scalar source or a group of entries from bank 0
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Double SHA-256 | `HASH256 dst src` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS`, or `REL_TIME512`. |
-| Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `BIP340SCHNORR dst key signature message` |
+| Transaction signatures | `SIGSITE site`, `SIGSITE here [register]`, `SIGHASH dst type`, `SIGHASH_ANCESTOR_DEPTH_N dst N`, `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The historical flat-leaf editor also recognizes `RIPEMD160`, `SHA1`, and
@@ -210,7 +210,12 @@ indexed forms the start advances by `i × length`. For `PATH`, use
 `leaf:depth` to hash the initial node, or `node:depth` to start with its
 given hash. The last operand can be `witness` to read the initial node from
 the stream. `SIGHASH` accepts `DEFAULT`, `ALL`, `NONE`, `SINGLE` and the
-last three with `|ANYONECANPAY`.
+last three with `|ANYONECANPAY`. In a declared-bank leaf,
+`SIGHASH_ANCESTOR_DEPTH_N r0 1` puts the parent-scoped DEFAULT digest
+in `r0`. Count upward from the executing leaf, up to the number of
+siblings in its control block. Leaves that select the same ancestor and
+signature site can use the same signature on this transaction.
+[Ancestor signature digest](../../register-script.md#op-sighash-ancestor)
 
 ## Control flow
 

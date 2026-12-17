@@ -5,6 +5,7 @@ export {AssemblyError};
 const MAX_PROGRAM = 4_000_000;
 const REGISTER_LEAF = 0xda;
 const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE"];
+const ANCESTOR_SIGHASH = "SIGHASH_ANCESTOR_DEPTH_N";
 const BASE = new Map();
 const POLICY = new Map();
 const NAMES = new Map();
@@ -47,7 +48,7 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
-export const dequeInstructions = [...BANK_OPS, "BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
+export const dequeInstructions = [...BANK_OPS, ANCESTOR_SIGHASH, "BANK", "ARRAY", "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH", "INVOKE"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -55,6 +56,7 @@ const SLICE = ["bits", "bits[i]", "bytes", "bytes[i]"];
 
 // The editor reads the same operand grammar used to encode instructions.
 export function operandGrammar(name) {
+    if (name === ANCESTOR_SIGHASH) return ["destination", "ancestorDepth"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "WRITE") return ["bank", "register"];
@@ -238,7 +240,7 @@ function encodeField(type, tokens, looping, out, deque) {
 }
 
 function encodeInstruction(name, tokens, looping, out, deque) {
-    if (BANK_OPS.includes(name) || name === "CALL") {
+    if (BANK_OPS.includes(name) || name === "CALL" || name === ANCESTOR_SIGHASH) {
         if (!deque) invalid(`${name} requires a deque leaf.`);
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
@@ -520,7 +522,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals) {
                 decodeBatch(reader, lines, indent);
                 continue;
             }
-            if (operation === 0x3f || (operation >= 0x40 && operation <= 0xa6)) {
+            if (operation === 0x2f || operation === 0x3f || (operation >= 0x40 && operation <= 0xa6)) {
                 emit(decodeDequeInstruction(reader, operation, dst, loops || reader.deque.routine) + ";");
                 continue;
             }
@@ -641,6 +643,11 @@ function directoryId(token, prefix, limit) {
 }
 
 function encodeDequeInstruction(name, tokens, looping, out, context) {
+    if (name === ANCESTOR_SIGHASH) {
+        const dst = register(tokens.take("destination"), true, context);
+        out.push(0xb0 + dst, 0x2f, integer(tokens.take("ancestor depth"), 1, 128));
+        return;
+    }
     if (name === "CALL") {
         if (context.routine) invalid("CALL is forbidden in a routine.");
         const id = directoryId(tokens.take("routine ID"), "f", 254);
@@ -670,6 +677,12 @@ function encodeDequeInstruction(name, tokens, looping, out, context) {
 }
 
 function decodeDequeInstruction(reader, kind, dst, looping) {
+    if (kind === 0x2f) {
+        const depth = reader.byte();
+        // Out-of-range depths are framed even in an unselected branch.
+        if (depth < 1 || depth > 128) return `RAW ${hex(Uint8Array.of(0xb0 + dst, kind, depth))}`;
+        return `${ANCESTOR_SIGHASH} ${dst === 15 ? "push(b0)" : "r" + dst} ${depth}`;
+    }
     if (kind === 0x3f) {
         if (dst || reader.deque.routine) reader.fail("Invalid CALL context or header.");
         const id = readUleb(reader);
