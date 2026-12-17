@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compression by example · RegScript and GSR</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #edf1f5; color: #172b40; font: 16px/1.45 system-ui,sans-serif }
+  main { max-width: 1160px; margin: auto; padding: 24px 16px }
+  nav { display: flex; gap: 10px; flex-wrap: wrap; padding: 12px 0; position: sticky; top: 0;
+        background: #edf1f5; z-index: 1 }
+  label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; flex: 1 }
+  select, input { min-width: 160px; width: 100%; padding: 8px; border: 1px solid #a4b4c2; border-radius: 6px;
+                  background: white; font: 15px system-ui,sans-serif; color: inherit }
+  section { overflow-x: auto; background: white; border-radius: 10px; border: 1px solid #d3dee7 }
+  svg { display: block; width: 100%; min-width: 880px }
+  p { margin: 12px 0 }
+  @media (max-width: 640px) { nav { position: static } }
+</style>
+<main>
+  <section id="bands" aria-label="Savings by program size" tabindex="0"></section>
+  <nav aria-label="Compare individual examples">
+    <label>Codec<select id="profile"></select></label>
+    <label>Compare<select id="metric">
+      <option value="program">Program size</option><option value="witness">Full witness size</option>
+    </select></label>
+    <label>Order by<select id="sort">
+      <option value="1">GSR program size</option><option value="0">RegScript program size</option>
+    </select></label>
+    <label>Find an example<input id="filter" type="search" placeholder="e.g. fips or vault"></label>
+  </nav>
+  <p id="status" role="status">Loading measurements…</p>
+  <section id="pairs" aria-label="Per-example measurements" tabindex="0"></section>
+  <p>GSR sizes project the translated scripts into P2MR. The timings cover warm codec calls.
+    The 4HALF encoder includes Python and parser startup. All decoders run natively.</p>
+</main>
+<script type="module" src="playground-charts.mjs"></script>
+</html>
