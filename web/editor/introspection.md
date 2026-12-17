@@ -1,10 +1,10 @@
 # Transaction introspection in Register Script
 
-A vault lets a wallet choose a payout but gives its recovery key time
-to intervene. The program has to check the payout and the delay. In the
-current RegScript example, the trigger and withdrawal witnesses together
-take **1,113 bytes**. The comparable inputs in the proposed Tapscript vault
-take **316 bytes**.
+A vault commits to a payout and gives its recovery key six blocks to
+intervene before the withdrawal. In the RegScript example, the trigger
+and withdrawal witnesses take **1,113 bytes** together. The proposed
+Tapscript vault takes **316 bytes** for those two inputs because its
+opcodes handle the tree update and payout template directly.
 
 ## What RegScript can do today
 

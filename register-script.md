@@ -630,12 +630,11 @@ k[i+1] = TaggedHash("TapBranch", min(k[i], sibling[i]) || max(k[i], sibling[i]))
 digest = TaggedHash("RegScript/AncestorSighash", 00 || SigMsg(00, 1) || k[N] || 00 || LE32(site))
 ```
 
-The signing message commits to the ancestor hash. Leaves at different
-depths that select that ancestor produce the same digest for the same
-transaction, input, annex and site. Each leaf must enforce the spending
-policy intended for that subtree. A signer can therefore sign once and
-choose an eligible specialized leaf after deriving the signature. The
-spent scriptPubKey and outpoint remain covered by the DEFAULT message.
+The signer can sign once, then choose which eligible leaf to reveal.
+Leaves that select the same ancestor and signature site get the same
+digest for a fixed transaction, input, and annex. Each leaf must
+enforce the spending policy intended for that subtree. The DEFAULT
+message still commits to the spent scriptPubKey and outpoint.
 
 An uncached validator may retain a view of the immutable control block
 through execution and replay the first `N` branches from `k[0]` on each
@@ -883,18 +882,23 @@ the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 e
 
 ### Instruction and witness layout
 
-Byte-sized register selectors and counted code bodies keep repeated
-cryptographic operations compact. `CHAIN` and `PATH` expose the
-address fields and digest widths to the program, so their definitions
-can serve multiple signature and commitment schemes. Distinct fixed-size
-and length-prefixed reads let standard signatures keep their wire layout
-and ordinary policies distinguish an empty signature from a present one.
-A historical research extension used selectors `40–4e` to read one byte
-of a register at the loop ordinal. Leaf `da` assigns that range to bank operands.
+The 197-byte SLH-DSA program took 88 µs on the measured native spend.
+Replacing both addressed hash instructions added at least 65 witness
+bytes in the tested programs. The fastest replacement that used an
+experimental SHA-256 midstate took 191 µs for the same hash preimages.
+Replacing `CHAIN` alone took 176 µs in the fastest current-ISA trial.
+Replacing `PATH` alone took 114 µs. Finney spends a smaller fraction of
+its runtime folding Merkle paths.
+[`CHAIN`](#op-chain) · [`PATH`](#op-path) · [Declared-deque benchmarks](studies/chain-path/README.md)
 
-The stream preserves the wire layout of a signature. Fixed-width fields
-need no internal length prefixes. The per-instruction charges and the
-transaction compute balance bound execution even for nested loops.
+`CHAIN` and `PATH` let programs choose their address fields and digest
+widths, so the same instructions work across several signature and
+commitment schemes. A counted loop stores the repeated body once. A
+fixed-width `READ` takes the next field of a standard signature without
+adding a length prefix. A length-prefixed `READ` lets a policy distinguish
+an empty signature from a present one. Leaf `0xda` uses selectors `40–4e`
+for bank operands. A historical trial used them to read a byte at the
+loop ordinal. [`READ`](#op-read)
 
 Wrapping addition and subtraction let a program perform arithmetic on
 machine words using the existing numeric instructions. A program that
@@ -904,15 +908,6 @@ multiplying multiword field elements. The standard 197-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
-
-On the published 197-byte SLH-DSA spend, the native verifier took
-88 µs with both addressed instructions. On the same SHA-256 transcript,
-the fastest tested current-ISA replacement for CHAIN alone took 176 µs.
-The fastest replacement for PATH alone took 114 µs. Removing both added as
-little as 65 serialized witness bytes, while the fastest replacement
-with experimental SHA-256 midstate support took 191 µs. Finney spends
-a smaller fraction of its runtime folding Merkle paths.
-[Declared-deque comparison and benchmarks](studies/chain-path/README.md)
 
 The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. Scanning instruction boundaries preserves every

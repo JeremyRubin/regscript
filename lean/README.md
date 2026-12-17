@@ -2,10 +2,12 @@
 
 ## Coverage of the current release
 
-Would the verifier accept the same spend as the specification? For the
-current RegScript leaf (`0xda`), Lean proves that the C source model and
-the executable specification agree on acceptance and on the work recorded
-for every witness, under the workspace and host assumptions below.
+Lean proves that the C source model and the executable specification
+give the same result on every witness for the `0xda` instruction set
+before ancestor sighashes. They agree on acceptance, the work balance,
+and the operations they count under the workspace and host assumptions
+below. A witness that exhausts its budget in one verifier also fails in
+the other. [Ancestor sighash rule](../register-script.md#op-sighash-ancestor)
 
 To check the release proofs, run these commands from this directory:
 
@@ -14,9 +16,9 @@ lake build
 lake env leanchecker --fresh RegScript.Release
 ```
 
-To see the spec in action, run the two-instruction example below. It
-reads seven bytes and checks that they spell `bitcoin`. The table lists
-what the release build proves about the current rules.
+The two-instruction example reads seven bytes and checks that they spell
+`bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
+to see the executable specification reject it.
 [Run RegScript Base](#run-regscript-base)
 
 | Component | Checked property |
@@ -67,13 +69,12 @@ boundary. The block-level bound assumes the transaction contributions
 have passed the admission checks. [Workspace](RegScript/CSourceDeclaredWorkspace.lean) ·
 [Entry](RegScript/PooledEntry.lean) · [Transaction reservation](RegScript/Admission.lean)
 
-**4HALF Compression** is the P2MR name for Julian Moik’s 4H format, in
-honor of Hal Finney. For any input and physical witness size, the C++
-decoder model and the independent wire decoder either both reject or
-produce the same bytes.
-The ABI theorem includes a caller-supplied capacity, initially arbitrary
-output bytes and nullable buffers. A separate bound covers symbol indexes
-during truncated reads. The earlier LZ4 results are historical.
+The C++ 4HALF decoder model and the independent wire decoder agree on
+every input and physical witness size. They either both reject or
+produce the same bytes. The native interface proof includes the buffer
+capacity supplied by the caller, arbitrary initial output bytes, and
+null buffer pointers. A separate proof bounds table indexes when an
+input ends mid-symbol.
 [Native decoder](RegScript/FourHNativeDecode.lean) · [Symbol bounds](RegScript/FourHNativeSymbolBounds.lean) · [Transport draft](../p2mr-program-compression.md)
 
 ### Run RegScript Base
@@ -97,18 +98,6 @@ Amounts are integer satoshis, scripts and witness items are hex strings,
 and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
-
-The default runner handles `SIGHASH_ANCESTOR_DEPTH_N` on the authenticated
-program, including 4HALF spends. Lean checks the C handler’s framing,
-depth check, charge and write against the structured interpreter. A
-separate proof checks the selected TapBranch prefix and the tagged
-DEFAULT digest using NanoBase’s hash circuits.
-[Base entry](RegScript/AncestorSighash.lean) · [C handler](RegScript/CSourceAncestorSighash.lean) ·
-[Digest proof](RegScript/NanoAncestorSighash.lean)
-
-The whole-verifier theorems and Nano comparison modes below cover the
-preceding dialect, where `b? 2f` was a SUCCESS marker. The CLI reports
-an unsupported instruction if a comparison mode reaches that marker.
 
 Pass `--nano` to use the integrated Nano verifier for the same JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,

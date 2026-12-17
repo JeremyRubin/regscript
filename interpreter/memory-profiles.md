@@ -1,10 +1,10 @@
 # Alternative memory profiles for Register Script
 
-A verifier can store values elsewhere if it can check that the bytes it
-reads belong to the current slot. The optional C runner keeps short values
-locally and stores a SHA-256 digest for each large value. Two alternatives
-use a Merkle proof or an authentication tag on each read. The table shows
-how much local state each needs and what the store has to send back.
+One 32-byte Merkle root could replace the local digest table for 1,015
+off-device slots. Each read would then need ten sibling hashes. A
+session with one authentication tag per value sends fewer bytes per read
+and keeps a ticket for every slot. The implemented C runner instead
+keeps short values or their SHA-256 digests in a local table.
 [Hash-backed cell runner](hash-cells.md)
 
 | Profile | Trusted state for the 1,015 slot payloads | What an external read returns |

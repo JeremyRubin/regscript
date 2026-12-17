@@ -1,11 +1,11 @@
 # Register Script in C11
 
-The C interpreter checks a P2MR spend, scans the program, and runs it
-within the available work budget. It handles control paths from depth 0
-through 128 and implements the assigned instructions, banks, routines,
-and curve selection. The core builds with the C standard library. The host
-provides transaction data and cryptography through an `RsVerifier` for
-each input.
+To verify a P2MR input, pass its witness and an `RsVerifier` that supplies
+transaction and cryptographic services. The interpreter checks the
+commitment, scans and runs the program, and returns the result and work
+counts. For inputs that share a budget, reserve the transaction’s work
+before calling the pooled verifier. The core builds with the C standard
+library and accepts control paths at depths 0 through 128.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
 
 ## Building and testing

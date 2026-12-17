@@ -2,14 +2,14 @@
 
 ## Current release
 
-CI builds `RegScript.Release` and checks its proofs with the Lean kernel.
 For the `0xda` dialect preceding `SIGHASH_ANCESTOR_DEPTH_N`, both
 C entry point models agree with the executable
 specification on whether a spend passes, the budget it leaves, and each
 work counter. A separate proof checks that the C++ 4HALF decoder model
 and an independent bit reader reject the same inputs and produce the
-same output bytes. CI also checks the generated curve kernels and runs the
-native and reference verifiers on the published examples.
+same output bytes. CI checks `RegScript.Release` with the Lean kernel,
+checks the generated curve kernels, and replays the published examples
+in both verifiers.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
 [Native checks](../README.md#building-and-testing)
 
