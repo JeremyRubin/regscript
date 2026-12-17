@@ -1,7 +1,8 @@
 """Benchmark the fixed-workspace decoder on pinned Stwo and optional site examples."""
 from argparse import ArgumentParser
-from compression.zstd import CompressionParameter, compress
+from compression.zstd import CompressionParameter, compress, decompress
 import csv
+from dataclasses import replace
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -13,14 +14,16 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 STARK = HERE.parent
-sys.path.insert(0, str(STARK))
+sys.path[:0] = [str(STARK), str(STARK.parents[1] / "demo")]
 from check_codec_pages import PROGRAMS, peak
 from deque_compiler import compile_program
 from deque_replay import spend
 from ladder import parse
-from page_schedule import PagePlan
-from register_vm import execute_register
+from page_schedule import PagePlan, PageSchedule
+from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
 from replay import upstream_fixture
+from script_vm import witness_size
+from zstd16.compact import pack, restore
 
 
 def build(out, educational):
@@ -53,8 +56,20 @@ def fixture(out, name, program, parser):
     return four, frame
 
 
-def stwo(upstream, out, parser):
+def compact_item(out, name, program, frame, tape=b""):
+    body = pack(frame, len(program), tape)
+    if body is None:
+        return None
+    rebuilt = restore(body)
+    if rebuilt != frame or decompress(rebuilt) != program:
+        raise ValueError(f"{name} failed stock reconstruction")
+    (out / f"{name}.z16").write_bytes(body)
+    return 1 + len(body)  # Project one selector without assigning it.
+
+
+def stwo(upstream, out, parser, sizes):
     profile, chunks, _ = upstream_fixture(upstream)
+    proof = b"".join(chunks)
     with (STARK / "p2-codecs.csv").open(newline="") as f:
         rows = {(r["layout"], r["codec"]): r for r in csv.DictReader(f)}
     for layout, digest in PROGRAMS.items():
@@ -70,16 +85,29 @@ def stwo(upstream, out, parser):
         # Merge actual VM reads with the match history of this exact Zstd frame.
         tx = spend(program)
         plan = PagePlan(len(program))
-        execute_register(program, [b"".join(chunks)], tx.control_block, sighash_context=tx.context, plan=plan)
+        raw = execute_register(program, [proof], tx.control_block, sighash_context=tx.context, plan=plan)
         history = bytes.fromhex(row["history_last_hex"])
         plan.expiry = [max(e, h) for e, h in zip(plan.expiry, history, strict=True)]
         tape = plan.encode()
         if tape is None or peak(plan.expiry) != int(row["combined_pages"]):
             raise ValueError(f"{layout} schedule mismatch")
-        (out / f"{layout}.tape").write_bytes(tape)
+        item = compact_item(out, layout, program, frame, tape)
+        if item is None:
+            raise ValueError(f"{layout} has no compact encoding")
+        physical = witness_size([proof, bytes(item), tx.control_block])
+        if len(program) > 16 * physical:
+            raise ValueError(f"{layout} exceeds expansion limit")
+        _, ticks = reserve_transaction([(physical, program)], BLOCK_COMPUTE_LIMIT)
+        paid = execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
+                                compute_ticks=ticks, physical_program_bytes=item,
+                                schedule=PageSchedule(len(program), tape) if tape else None)
+        if paid != replace(raw, budget_remaining=ticks - raw.budget_spent):
+            raise ValueError(f"{layout} execution changed")
+        sizes.append(("Stwo", layout, len(program), row["item_bytes"], item,
+                      witness_size([proof, program, tx.control_block]), row["witness_bytes"], physical))
 
 
-def catalog(wasm, out, parser, language):
+def catalog(wasm, out, parser, language, sizes):
     from playground_codecs import samples
 
     distinct, paired = {}, set()
@@ -89,28 +117,40 @@ def catalog(wasm, out, parser, language):
             if case.program not in distinct:
                 key = language + "-" + case.name.replace("/", "-")
                 four, frame = fixture(out, key, case.program, parser)
-                distinct[case.program] = key, len(four) + 1, len(frame) + 1
-            key, four_size, zstd_size = distinct[case.program]
+                item = compact_item(out, key, case.program, frame)
+                distinct[case.program] = key, len(four) + 1, len(frame) + 1, item
+            key, four_size, zstd_size, item = distinct[case.program]
             expected = (row["example"], int(row["program_bytes"]), int(row["witness_bytes"]),
                         int(row["4HALF"]), int(row["Zstd-20-16KiB"]))
             if (case.name, len(case.program), case.witness, four_size, zstd_size) != expected:
                 raise ValueError(f"{case.name} differs from the measured catalog")
-            if case.savings(four_size)[0] and case.savings(zstd_size)[0]:
+            framed = case.witness - case.savings(zstd_size)[1]
+            compact = case.witness - case.savings(item)[1] if item else case.witness
+            sizes.append((language, case.name, len(case.program), zstd_size, item,
+                          case.witness, framed, compact))
+            if compact < case.witness and case.savings(four_size)[0]:
                 paired.add(key)
-    return [key for key, _, _ in distinct.values()], paired
+    return [key for key, _, _, item in distinct.values() if item], paired
 
 
 def run(args, out):
     build(out, args.educational)
     parser = parse.build_parser(out)
-    stwo(args.upstream, out, parser)
+    sizes = []
+    stwo(args.upstream, out, parser, sizes)
     names = list(PROGRAMS)
     pairs = {}
     if args.wasm:
         for language in ("playground", "gsr"):
-            keys, pairs[language] = catalog(args.wasm, out, parser, language)
+            keys, pairs[language] = catalog(args.wasm, out, parser, language, sizes)
             names.extend(keys)
     results = check_output([out / "bench", out, *names], text=True)
+    if args.sizes:
+        with args.sizes.open("w", newline="") as f:
+            writer = csv.writer(f, lineterminator="\n")
+            writer.writerow(["corpus", "example", "program_bytes", "framed_item", "compact_item",
+                             "raw_witness", "framed_witness", "compact_witness"])
+            writer.writerows(sizes)
     sys.stdout.write(results)
     times = {(r["layout"], r["decoder"]): float(r["median_us"])
              for r in csv.DictReader(results.splitlines())}
@@ -127,5 +167,6 @@ if __name__ == "__main__":
     cli.add_argument("upstream", type=Path, help="pinned GSR Stwo checkout")
     cli.add_argument("--educational", type=Path, help="v1.5.7 doc/educational_decoder directory")
     cli.add_argument("--wasm", type=Path, help="also compare the built site's wasm examples")
+    cli.add_argument("--sizes", type=Path, help="save projected item and witness byte counts")
     with TemporaryDirectory() as tmp:
         run(cli.parse_args(), Path(tmp))

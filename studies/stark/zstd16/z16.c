@@ -265,7 +265,7 @@ typedef struct {
     bool have_sequences;
 } Frame;
 
-/* Decode literals only when a sequence needs them. The frame stays
+/* Decode literals only when a sequence needs them. The input stays
  * available, so four bit cursors replace a 16 KiB staging buffer. */
 typedef struct {
     const uint8_t *plain;
@@ -374,7 +374,7 @@ static bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned 
  * directly in the tape. Only the current owner of each slot is mutable. */
 typedef struct {
     uint8_t *base;
-    unsigned pos, size, window;
+    unsigned pos, size;
     const uint8_t *tape;
     uint16_t owner[SLOTS];
     uint8_t *current;
@@ -445,7 +445,7 @@ static void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsi
 static bool emit_match(Output *out, unsigned distance, unsigned length)
 {
     /* libzstd emits matches at exactly the window distance. */
-    if (!distance || distance > out->pos || distance > out->window) return false;
+    if (!distance || distance > out->pos || distance > WINDOW) return false;
     if (!out->tape) {
         uint8_t *dst = out->base + out->pos;
         copy_match(dst, dst - distance, distance, length);
@@ -599,35 +599,49 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
     return b.left == 0 && emit_literals(f, out, &lit, lit.left);
 }
 
-static bool frame_header(Input *in, Output *out)
+/* The output length determines both the schedule length and the block
+ * layout. Read the shortest Bitcoin CompactSize and leave room for a tag. */
+static unsigned read_prefix(Input *in, const uint8_t **tape)
 {
-    const uint8_t *header = take(in, 5);
-    if (!header || le32(header) != 0xfd2fb528u) return false;
-    unsigned desc = header[4];
-    /* No dictionary, checksum, unused or reserved flags. Require a
-     * content size of at most four bytes and an explicit bounded window
-     * unless the whole frame is a single segment. */
-    if ((desc & 31) || desc >= 192) return false;
-    unsigned flag = desc >> 6;
-    unsigned window = out->size;
-    if (!(desc & 32)) {
-        const uint8_t *wd = take(in, 1);
-        if (!flag || !wd || *wd > 32) return false;
-        unsigned base = 1024u << (*wd >> 3);
-        window = base + (base >> 3) * (*wd & 7);
+    if (!in->p || in->n >= MAX_BYTES) return 0;
+    const uint8_t *tag = take(in, 1);
+    if (!tag || !*tag || *tag == 255) return 0;
+    unsigned size = *tag;
+    if (*tag >= 253) {
+        const uint8_t *p = take(in, *tag == 253 ? 2 : 4);
+        if (!p) return 0;
+        size = *tag == 253 ? le16(p) : le32(p);
+        if (size < (*tag == 253 ? 253u : 65536u) || size > MAX_BYTES) return 0;
     }
-    const uint8_t *p = take(in, 1u << flag);
-    if (!p || window > WINDOW) return false;
-    unsigned declared = flag == 0 ? p[0] : flag == 1 ? le16(p) + 256 : le32(p);
-    out->window = window;
-    return declared == out->size;
+    *tape = NULL;
+    if (size > SLOTS * PAGE) {
+        unsigned bits = 6 * ((size + PAGE - 1) / PAGE - SLOTS);
+        *tape = take(in, (bits + 7) / 8);
+        if (!*tape || (bits % 8 && ((*tape)[bits / 8] >> (bits % 8)))) return 0;
+    }
+    if (!in->n || (size <= WINDOW && in->n > size)) return 0;
+    return size;
+}
+
+bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
+{
+    Input in = {body, body_size};
+    const uint8_t *tape;
+    unsigned size = read_prefix(&in, &tape);
+    if (!size || !decoded_size) return false;
+    *decoded_size = size;
+    return true;
 }
 
 static bool decode(Z16Workspace *work, Input in, Output *out)
 {
-    if (!work || !in.p || in.n > MAX_BYTES || (!out->base && out->size) ||
-        !frame_header(&in, out)) return false;
+    if (!work || !out->base || !out->size || read_prefix(&in, &out->tape) != out->size)
+        return false;
     Frame frame = {.work = work, .recent = {1, 4, 8}};
+    /* A small item ends with exactly one compressed block's contents.
+     * Its kind, byte length and final flag are all implicit. */
+    if (out->size <= WINDOW)
+        return compressed_block(&frame, in, out, out->size) && out->pos == out->size;
 
     /* Bound entropy table rebuilds even if the stream splits the output
      * into many tiny blocks. This is a study profile restriction. */
@@ -638,11 +652,10 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
         unsigned header = le16(p) | ((unsigned)p[2] << 16);
         unsigned kind = (header >> 1) & 3;
         unsigned size = header >> 3;
-        if (kind == 3 || size > out->window) return false;
-        if (!size) return !out->size && header == 1 && !in.n;
+        if (kind == 3 || !size || size > WINDOW) return false;
         const uint8_t *payload = take(&in, kind == 1 ? 1 : size);
         if (!payload) return false;
-        unsigned limit = smaller(out->window, out->size - out->pos);
+        unsigned limit = smaller(WINDOW, out->size - out->pos);
         if (kind == 2) {
             if (!compressed_block(&frame, (Input){payload, size}, out, limit)) return false;
         } else {
@@ -654,23 +667,18 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
     return false;
 }
 
-bool z16_decode(Z16Workspace *work, const uint8_t *frame, size_t frame_size,
+bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
                 uint8_t *output, size_t decoded_size)
 {
-    if (decoded_size > MAX_BYTES) return false;
+    if (decoded_size > SLOTS * PAGE) return false;
     Output out = {.base = output, .size = (unsigned)decoded_size};
-    return decode(work, (Input){frame, frame_size}, &out);
+    return decode(work, (Input){body, body_size}, &out);
 }
 
-bool z16_decode_p2(Z16Workspace *work, const uint8_t *frame, size_t frame_size,
-                   uint8_t *slots, size_t decoded_size, const uint8_t *tape,
-                   size_t tape_size, Z16Page visit, void *arg)
+bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
+                   uint8_t *slots, size_t decoded_size, Z16Page visit, void *arg)
 {
-    if (!tape || decoded_size <= SLOTS * PAGE || decoded_size > MAX_BYTES) return false;
-    size_t bits = 6 * ((decoded_size + PAGE - 1) / PAGE - SLOTS);
-    if (tape_size != (bits + 7) / 8 ||
-        (bits % 8 && (tape[tape_size - 1] >> (bits % 8)))) return false;
-    Output out = {.base = slots, .size = (unsigned)decoded_size,
-                  .tape = tape, .visit = visit, .arg = arg};
-    return decode(work, (Input){frame, frame_size}, &out);
+    if (decoded_size <= SLOTS * PAGE || decoded_size > MAX_BYTES) return false;
+    Output out = {.base = slots, .size = (unsigned)decoded_size, .visit = visit, .arg = arg};
+    return decode(work, (Input){body, body_size}, &out);
 }
