@@ -38,6 +38,21 @@ fixed-width and variable-width values.
 
 ### What the verifier theorem compares
 
+The release C verifier and its transaction proof cover resident
+execution with raw and 4HALF inputs. The proposed 4HALF-F16 envelope
+and extraction of its execution trace are outside that theorem.
+The separate [GoodDecode proof](RegScript/GoodDecode.lean) takes a
+chronological list of frame IDs. For any positive reload tariff,
+`goodDecode_iff` proves exactly when all repeat accesses hit.
+`cache_prefix` proves the inclusion property for a larger LRU and
+`of_small_program` covers byte offsets below 128 KiB. To check just
+this proof from `lean/`, run
+
+```sh
+lake build RegScript.GoodDecode
+lake env leanchecker --fresh RegScript.GoodDecode
+```
+
 One side models the C source. Lean reads the C declarations through
 Clang and models how the verifier reads and writes bytes, runs
 instructions, and updates counters. The other side parses the program
