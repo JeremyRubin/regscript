@@ -90,4 +90,34 @@ theorem lookField_eq (input : ByteArray) (left used width : Nat)
   congr 1
   omega
 
+/-- A Huffman lookup peeks at the full prefix even if the last code has
+fewer bits than the table depth. The unused low bits are then zero. -/
+theorem lookField_padded (input : ByteArray) (left used width : Nat)
+    (fits : used + width ≤ 57) (valid : used ≤ left) :
+    let avail := min width (left - used)
+    lookField (look input left) used width =
+      bitRead input (left - used - avail) avail * 2 ^ (width - avail) := by
+  by_cases full : used + width ≤ left
+  · simp [Nat.min_eq_left (show width ≤ left - used by omega),
+      lookField_eq input left used width fits full]
+  simp only [Nat.min_eq_right (show left - used ≤ width by omega), Nat.sub_self]
+  let n := (left + 7) / 8
+  have short : n - 8 = 0 := by unfold n; omega
+  have pad : 8 * (8 - n) + (8 * n - left) + used = 64 - (left - used) := by
+    unfold n; omega
+  have whole : 2^64 = 2^(left - used) * 2^(64 - (left - used)) := by
+    rw [← Nat.pow_add, Nat.add_sub_of_le (by omega)]
+  have bits : little input 0 n % 2^(left - used) = bitRead input 0 (left - used) := by
+    rw [little_eq, show 8*n = (left - used) + (8*n - (left - used)) by unfold n; omega,
+      bitRead_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (bitRead_bound ..)]
+  have gap : 2^(64 - (left - used)) = 2^(width - (left - used)) * 2^(64 - width) := by
+    rw [← Nat.pow_add, show width - (left - used) + (64 - width) = 64 - (left - used) by omega]
+  unfold lookField look
+  dsimp only
+  rw [short, Nat.sub_zero, Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc,
+    ← Nat.pow_add, pad, whole, Nat.mul_mod_mul_right, bits, Nat.shiftRight_eq_div_pow,
+    Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add,
+    show 1 + (63 - width) = 64 - width by omega, gap, ← Nat.mul_assoc,
+    Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+
 end RegScript.Zstd

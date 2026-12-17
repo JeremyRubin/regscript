@@ -1,4 +1,4 @@
-import RegScript.ZstdBits
+import RegScript.ZstdWord
 import RegScript.ZstdFse
 
 /-! FSE distributions and literal sections of compact Zstd. Each successful
@@ -198,19 +198,124 @@ private theorem prepare_eq : prepareTable = scanRuns := by
     · simp [Code.unpack_pack]
     · apply ih
 
-private def decodeStream (read : ReadBits) (lookup : Nat → Option Code) (log : Nat)
-    (input : ByteArray) (left : Nat) (out : ByteArray) : Nat → Option ByteArray
-  | 0 => if left = 0 then some out else none
-  | n + 1 => do
-    let width := min log left
-    let bits := read input (left - width) width
-    let code ← lookup (bits * 2 ^ (log - width))
-    guard (code.bits.toNat ≤ left)
-    decodeStream read lookup log input (left - code.bits.toNat) (out.push code.symbol) n
+private abbrev Codes := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
+  Option (Nat × ByteArray)
 
-private def decodeHuffman (prepare : Prepare) (read : ReadBits) (tree : Huffman)
+private def prefixAt (input : ByteArray) (log left : Nat) :=
+  let width := min log left
+  bitRead input (left - width) width * 2 ^ (log - width)
+
+private def scalar (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+    (left : Nat) (out : ByteArray) : Nat → Option (Nat × ByteArray)
+  | 0 => some (left, out)
+  | n + 1 => do
+    let c ← lookup (prefixAt input log left)
+    if c.bits.toNat ≤ 11 ∧ c.bits.toNat ≤ left then
+      scalar lookup log input (left - c.bits.toNat) (out.push c.symbol) n
+    else none
+
+private def chunk (lookup : Nat → Option Code) (log word left used : Nat)
+    (out : ByteArray) : Nat → Option (Nat × ByteArray)
+  | 0 => if used ≤ left then some (left - used, out) else none
+  | n + 1 => do
+    let c ← lookup (lookField word used log)
+    if c.bits.toNat ≤ 11 then
+      chunk lookup log word left (used + c.bits.toNat) (out.push c.symbol) n
+    else none
+
+/-- Checking the bit debit after a whole chunk rejects the same streams
+as checking every symbol. A prefix after an overrun is immaterial since
+subsequent codes can only increase the debit. -/
+private theorem chunk_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+    (left used : Nat) (out : ByteArray) (n : Nat) (limit : log ≤ 11)
+    (room : used + 11 * n ≤ 57) :
+    chunk lookup log (look input left) left used out n =
+      if used ≤ left then scalar lookup log input (left - used) out n else none := by
+  induction n generalizing used out with
+  | zero => simp [chunk, scalar]
+  | succ n ih =>
+    have step (c : Code) (ok : c.bits.toNat ≤ 11) :=
+      ih (used + c.bits.toNat) (out.push c.symbol) (by omega)
+    rw [chunk]
+    by_cases valid : used ≤ left
+    · have peek : lookField (look input left) used log = prefixAt input log (left - used) :=
+        lookField_padded _ _ _ _ (by omega) valid
+      rw [if_pos valid, scalar, peek]
+      cases lookup (prefixAt input log (left - used)) with
+      | none => rfl
+      | some c =>
+        by_cases ok : c.bits.toNat ≤ 11
+        · simp [ok, step c ok, Nat.sub_sub,
+            show c.bits.toNat ≤ left - used ↔ used + c.bits.toNat ≤ left by omega]
+        · simp [ok]
+    · rw [if_neg valid]
+      cases lookup (lookField (look input left) used log) with
+      | none => rfl
+      | some c =>
+        by_cases ok : c.bits.toNat ≤ 11
+        · simp [ok, step c ok, show ¬ used + c.bits.toNat ≤ left by omega]
+        · simp [ok]
+
+private theorem scalar_append (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+    (left : Nat) (out : ByteArray) (a b : Nat) :
+    scalar lookup log input left out (a + b) = (do
+      let (left, out) ← scalar lookup log input left out a
+      scalar lookup log input left out b) := by
+  induction a generalizing left out with
+  | zero => simp [scalar]
+  | succ n ih =>
+    rw [Nat.succ_add, scalar, scalar]
+    cases lookup (prefixAt input log left) with
+    | none => rfl
+    | some c =>
+      by_cases ok : c.bits.toNat ≤ 11 ∧ c.bits.toNat ≤ left
+      · simp [ok, ih]
+      · simp [ok]
+
+private def grouped (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+    (left : Nat) (out : ByteArray) (n : Nat) : Option (Nat × ByteArray) :=
+  if n ≤ 5 then chunk lookup log (look input left) left 0 out n else do
+    let (left, out) ← chunk lookup log (look input left) left 0 out 5
+    grouped lookup log input left out (n - 5)
+termination_by n
+decreasing_by omega
+
+private theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+    (left : Nat) (out : ByteArray) (n : Nat) (limit : log ≤ 11) :
+    grouped lookup log input left out n = scalar lookup log input left out n := by
+  induction n using Nat.strongRecOn generalizing left out with
+  | ind n ih =>
+    rw [grouped]
+    split
+    · simp [chunk_eq lookup log input left 0 out n limit (by omega)]
+    · rw [chunk_eq _ _ _ _ _ _ _ limit (by omega), if_pos (Nat.zero_le _), Nat.sub_zero]
+      conv => rhs; rw [show n = 5 + (n - 5) by omega, scalar_append]
+      cases scalar lookup log input left out 5 with
+      | none => rfl
+      | some result =>
+        obtain ⟨l, b⟩ := result
+        exact ih (n - 5) (by omega) l b
+
+private abbrev Stream := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
+  Option ByteArray
+
+private def decodeStream (run : Codes) : Stream := fun lookup log input left out n => do
+  guard (log ≤ 11)
+  let (left, out) ← run lookup log input left out n
+  guard (left = 0)
+  return out
+
+private theorem decodeStream_eq : decodeStream grouped = decodeStream scalar := by
+  funext lookup log input left out n
+  unfold decodeStream guard
+  split
+  · rename_i limit
+    rw [grouped_eq _ _ _ _ _ _ limit]
+  · rfl
+
+private def decodeHuffman (prepare : Prepare) (run : Stream) (tree : Huffman)
     (input : ByteArray) (count : Nat) (four : Bool) : Option ByteArray := do
-  let decode := decodeStream read (prepare tree.runs) tree.log
+  let decode := run (prepare tree.runs) tree.log
   if !four then return ← decode input (← startBits input) .empty count
   guard (6 ≤ count)
   let segment := (count + 3) / 4
@@ -224,8 +329,8 @@ private def decodeHuffman (prepare : Prepare) (read : ReadBits) (tree : Huffman)
   let tail := input.extract offset input.size
   decode tail (← startBits tail) out (count - 3 * segment)
 
-private def readLiteralsWith (build : Build) (prepare : Prepare) (read : ReadBits)
-    (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
+private def readLiteralsWith (build : Build) (prepare : Prepare) (run : Stream)
+    (read : ReadBits) (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
     Option (ByteArray × Option Huffman × ByteArray) := do
   let first ← le input 0 1
   let kind := first % 4
@@ -247,17 +352,17 @@ private def readLiteralsWith (build : Build) (prepare : Prepare) (read : ReadBit
   let payload ← slice input bytes size
   let (tree, stream) ← if kind = 2 then readHuffman build read payload else
     prior.map (·, payload)
-  let literals ← decodeHuffman prepare read tree stream count (format != 0)
+  let literals ← decodeHuffman prepare run tree stream count (format != 0)
   return (literals, some tree, input.extract (bytes + size) input.size)
 
-def readLiterals := readLiteralsWith buildFse prepareTable
+def readLiterals := readLiteralsWith buildFse prepareTable (decodeStream grouped)
 
-def wireReadLiterals := readLiteralsWith wireBuildFse scanRuns
+def wireReadLiterals := readLiteralsWith wireBuildFse scanRuns (decodeStream scalar)
 
 /-- Equivalent on arbitrary sections, including invalid streams, prior
 trees, and the entire suffix containing the sequence section. -/
 theorem readLiterals_eq : readLiterals = wireReadLiterals := by
-  rw [readLiterals, wireReadLiterals, buildFse_eq, prepare_eq]
+  rw [readLiterals, wireReadLiterals, buildFse_eq, prepare_eq, decodeStream_eq]
 
 -- A skipped zero frequency, two terminating FSE states, then the codes
 -- 00, 01, 1, 1. The next section reuses the tree without a new header.
@@ -267,6 +372,14 @@ theorem readLiterals_eq : readLiterals = wireReadLiterals := by
   let (a, tree, tail) ← readLiterals bitRead data 4 none
   let (b, _, rest) ← readLiterals bitRead tail 4 tree
   return (a.data, b.data, rest.data) : Option _) == some (#[0, 1, 2, 2], #[0, 1, 2, 2], #[0])
+
+-- Five one-bit codes use one refill. The last one-bit code peeks at
+-- two bits with zero padding. A missing sixth code must still fail.
+private def sixCodes (last : UInt8) :=
+  readLiterals bitRead ⟨#[0x62, 0xc0, 1, 5, 0x10, 0x88, 0x1f, 0, 4, last, 0]⟩ 6 none
+
+#guard (sixCodes 0x7f).map (fun (l, _, _) => l.data) == some #[2, 2, 2, 2, 2, 2]
+#guard (sixCodes 0x3f).isNone && (sixCodes 0x5e).isNone
 
 -- Six literals fill three two-byte segments. The last stream must have
 -- a marker, but cannot have any data bits below it.
