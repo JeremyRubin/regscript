@@ -240,7 +240,7 @@ def encode_tokens(size, tokens):
     return dst.finish()
 
 
-def decode(data):
+def decode(data, *, check_match=None):
     src = Reader(data)
     size = src.get(22)
     if size > MAX_OUTPUT:
@@ -284,6 +284,8 @@ def decode(data):
             raise Reject("distance")
         if length > size - len(out):
             raise Reject("overrun")
+        if check_match is not None:
+            check_match(len(out), length, distance)
         start = len(out) - distance
         pattern = out[start:start + min(length, distance)]
         out.extend((pattern * ((length + len(pattern) - 1) // len(pattern)))[:length])
