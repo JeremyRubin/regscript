@@ -85,12 +85,12 @@ export function createDebugger(highlightLine) {
       el("debug-loop-row").hidden = point.ordinal === null;
       el("debug-loop").textContent = point.ordinal;
       renderRegisters(point.registers, prior && point.step === prior.step + 1 ? prior.registers : undefined);
-      el("debug-storage-title").textContent = point.deque ? "Banks" : "Stacks";
+      el("debug-storage-title").textContent = point.deque ? "Memory" : "Stacks";
       const groups = point.deque
         ? point.banks.map(({count, newest}, id) => storageGroup(`b${id}`, count, newest, true))
         : [storageGroup("Main", point.mainDepth, point.mainTop, false),
            storageGroup("Alternate", point.altDepth, point.altTop, false)];
-      el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No banks declared.", "debug-empty")]));
+      el("debug-storage").replaceChildren(...(groups.length ? groups : [element("p", "No memory declared.", "debug-empty")]));
     }
     controls(false);
     // Disabling the active step control during replay can move focus to the body.
