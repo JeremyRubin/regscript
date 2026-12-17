@@ -165,11 +165,11 @@ needs = ["transportCpp", "transportHeader"]
 
 [[input_file]]
 name = "compactZstdC"
-path = "../studies/stark/zstd16/z16.c"
+path = "../p2mr-program-compression/z16.c"
 
 [[input_file]]
 name = "compactZstdHeader"
-path = "../studies/stark/zstd16/z16.h"
+path = "../p2mr-program-compression/z16.h"
 
 [[lean_lib]]
 name = "RegScriptZstdSource"

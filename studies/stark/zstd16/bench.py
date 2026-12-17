@@ -34,10 +34,10 @@ def profile_name(size):
 def build(out, educational):
     cc = shlex.split(os.environ.get("CC", "cc"))
     cxx = shlex.split(os.environ.get("CXX", "c++"))
-    four = STARK.parents[1] / "p2mr-program-compression"
+    codecs = STARK.parents[1] / "p2mr-program-compression"
     cflags = shlex.split(check_output(["pkg-config", "--cflags", "libzstd"], text=True))
     libdir = check_output(["pkg-config", "--variable=libdir", "libzstd"], text=True).strip()
-    check_call([*cc, "-std=c11", "-O2", "-c", HERE / "z16.c", "-o", out / "z16.o"])
+    check_call([*cc, "-std=c11", "-O2", "-c", codecs / "z16.c", "-o", out / "z16.o"])
     extra = []
     if educational:
         # Keep libzstd's public names separate from the educational copy.
@@ -47,8 +47,8 @@ def build(out, educational):
                     "-DZSTD_get_decompressed_size=edu_get_decompressed_size",
                     "-c", educational / "zstd_decompress.c", "-o", out / "edu.o"])
         extra = ["-DWITH_EDUCATIONAL", out / "edu.o"]
-    check_call([*cxx, "-std=c++17", "-O2", *cflags, "-I", four, *extra, HERE / "bench.cpp",
-                four / "four_h.cpp", out / "z16.o", Path(libdir) / "libzstd.a", "-o", out / "bench"])
+    check_call([*cxx, "-std=c++17", "-O2", *cflags, "-I", codecs, *extra, HERE / "bench.cpp",
+                codecs / "four_h.cpp", out / "z16.o", Path(libdir) / "libzstd.a", "-o", out / "bench"])
 
 
 def fixture(out, name, program, parser):

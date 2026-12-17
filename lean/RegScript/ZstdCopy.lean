@@ -12,7 +12,7 @@ open ZstdMatch (copyPieces pagePieces)
 
 local elab "zstdC!" name:str : term => do
   let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
-    "../studies/stark/zstd16/z16.c" #["-D_FORTIFY_SOURCE=0"]
+    "../p2mr-program-compression/z16.c" #["-D_FORTIFY_SOURCE=0"]
   return Lean.toExpr (body.splitOn "\n")
 
 -- Both the C rendering and the interpreter use these same thresholds.
