@@ -25,6 +25,8 @@ const tourCode = parseAssembly(tour.assembly, true);
 const covered = new Set(tourCode.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
 for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name)))
   assert.ok(covered.has(name), "feature tour covers " + name);
+assert.deepEqual(new Set(tourCode.filter(({op}) => op === "FILL").map(({args}) => args[0])),
+  new Set(["0", 'b""']), "the feature tour covers both initializers");
 assert.deepEqual(new Set(tourCode.filter(x => x.op === "SIGHASH").map(x => x.args[1])), new Set(sighashNames));
 
 const hashlock = await readFixture("hashlock");
@@ -51,6 +53,11 @@ for (const {id: name} of signed) {
   assert.equal(finished.state, "accepted");
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
+  if (name === "feature-tour") {
+    const initial = runner.debug({program, stream, context: fixture.context}, 0);
+    assert.deepEqual(initial.banks[1], {count: 2, newest: ["", ""]});
+    assert.deepEqual(finished.banks[1], {count: 1, newest: [""]});
+  }
   for (const field of ["spent", "remaining", "dispatches", "hashCalls", "hashBlocks", "witnessBytes"])
     assert.equal(finished[field], result[field]);
   const forged = runner.debug({program: hex("f0"), stream, context: fixture.context}, 0);

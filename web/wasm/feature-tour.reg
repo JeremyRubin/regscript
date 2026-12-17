@@ -4,7 +4,7 @@
 
 BUDGET 1000CU;
 EMPTY bytes32* b0[4];   # Variable-width scratch values
-EMPTY bytes32* b1[2];   # Independent scratch bank
+FILL(b"") bytes32* b1[2]; # Two live cells, both empty byte strings
 EMPTY u8 b2[4];       # Source for cursor c0 in the batch below
 EMPTY u8 b3[2];       # Source for cursor c1
 FILL(0) u16 b4[3];      # Three live entries, each initialized to 0000
@@ -38,7 +38,9 @@ MAIN {
 
   # A bank can supply operands or collect results. Copy r0 through two banks.
   MOVE push(b0) r0; COUNT r1 b0; BREAD r2 b0 0; POP r3 b0;
-  PUSH b1 r3; POP r3 b1; MOVE push(b0) r3; HASH r4 16 pop(b0):1;
+  # Read an empty cell in b1, then replace and pop it.
+  BREAD r5 b1 0; VERIFY_EQUAL r5 0x;
+  BWRITE b1 0 r3; POP r3 b1; MOVE push(b0) r3; HASH r4 16 pop(b0):1;
   BREAD r5 b4 1; VERIFY_EQUAL r5 0x0000;
   CONST r5 0xcafe; BWRITE b4 1 r5; BREAD r5 b4 1; VERIFY_EQUAL r5 0xcafe;
   HASH256 r5 r4; CHAIN r6 r4 b0 2 1:16 b1;
