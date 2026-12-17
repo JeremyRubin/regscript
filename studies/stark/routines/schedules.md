@@ -1,15 +1,13 @@
 # Compressing the Stwo routine call schedule
 
-This experiment uses the ScriptNum instruction set at `e93dc658`.
-A later compiler runs the same proof on the fixed-word routine leaf
-(`0xf6`). [Fixed-word replay](release.md) ·
-[Current declared-bank replay](../../declared-deque-results.md)
-
-The pinned Recursive Stwo verifier fits in a **6,113-byte P2MR program
-item** with 4h and a **7,740-byte item** with the native byte grammar.
-Both decode to the same 65,374-byte routine program. The compiler keeps
-the four-byte numerical witness reads, the original 224,896 bytes of
-proof and hints, and the existing experimental routine interpreter.
+The Stwo compiler cut the compressed program by almost half by sharing
+field arithmetic routines and giving near and distant operands separate
+reference histories. On the ScriptNum instruction set at `e93dc658`, the
+smaller program fits in a **6,113-byte P2MR item** with 4h or 7,740 bytes
+with the byte grammar. Both decode to 65,374 bytes and verify the original
+224,896 bytes of proof and hints. Later compilers run the same proof with
+fixed words and declared banks.
+[Fixed-word replay](release.md) · [Current declared-bank replay](../../declared-deque-results.md)
 
 | Compilation | Decoded bytes | Complete 4h stream | Grammar item | 4h spend WU |
 | --- | ---: | ---: | ---: | ---: |

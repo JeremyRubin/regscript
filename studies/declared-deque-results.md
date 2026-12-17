@@ -1,11 +1,11 @@
 # Declared deques on Recursive Stwo and Finney-384
 
-How much code and memory does RegScript need to verify the original
-224,896-byte Recursive Stwo proof and hints? The current program
-compresses to **5,866 bytes** in 4HALF. It reserves 36,379 bytes for bank
-entries and 72 bytes for 18 cursors that track which entries to read.
-The C and Python interpreters both check the program commitment and
-run the proof through leaf version `0xda`.
+The current Recursive Stwo verifier compresses to **5,866 bytes** in
+4HALF, down from 6,054 bytes for the earlier routine verifier. Both
+check the same 224,896 bytes of proof and hints. The declared-bank
+program reserves 36,379 bytes for bank entries and 72 bytes for 18
+cursors that track which entries to read. The C and Python interpreters
+both check the program commitment and run the proof through leaf `0xda`.
 [Compiler](stark/deque_compiler.py) · [Proof replay](stark/deque_replay.py) ·
 [Measurements and timing samples](declared-deque-results.json)
 

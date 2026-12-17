@@ -1,18 +1,17 @@
 # Four million normalized RegScript operations per block
 
-This experiment used an initial scan to reserve work before running an
-input. It counted instructions, loop visits, and hash work using the
-earlier interpreter. The current draft adds contributions to a shared
-transaction budget and charges the work as the program runs.
+The static work count admitted **nine batched Stwo proofs or ten
+plain-call proofs** in a block. On an Apple M4, the batched program was
+faster, at 5.55 ms versus 6.51 ms for the same proof. Counting the batched
+program’s 70,355 implicit argument assignments helps explain why it
+reserved more work even though it finished sooner.
+[Timing samples](timings.json) · [Full counts](corpus.json)
+
+This experiment counted instructions, loop visits, and hash work before
+running an input. The current draft reserves a shared transaction budget
+and charges for work as the program runs.
 [Current rules](../../register-script.md#work-accounting) ·
 [Reproduce the earlier measurements](#reproduce)
-
-On an Apple M4, the batched Recursive Stwo verifier took **5.55 ms** under
-the experimental rule and reserved **400,588 operations**. The same proof
-using plain calls took **6.51 ms** and reserved **374,529**. A block
-admits nine batched proofs or ten plain-call proofs. Accounting for the
-70,355 implicit argument assignments in the batched program reverses the
-ordering by CPU time. [Timing samples](timings.json) · [Full counts](corpus.json)
 
 The executed-work study compares 30 signed spends and bounds SHA-256
 compressions for all base RegScript programs. It proposes an operand-based

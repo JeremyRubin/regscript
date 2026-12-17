@@ -14,11 +14,11 @@
 
 ## Abstract
 
-This proposal gives each compressed P2MR Tapleaf one work budget based
-on its serialized witness size. Existing signatures and hashes draw
-from that budget alongside the proposed sighash, vector hashing, bit
-unpacking, and indexed hashing instructions. The example prices need
-block-level benchmarks before activation.
+Counting decoded instructions misses work inside them. One vector
+hash can read many items and one unpack can push many values. In this
+design, those instructions and existing signature and hash checks draw
+from one counter per compressed P2MR input, funded by the serialized
+witness. The example prices need block-level measurements.
 
 ## Copyright
 
@@ -26,12 +26,10 @@ This document is licensed under BSD-3-Clause.
 
 ## Motivation
 
-A compressed Tapleaf can execute many opcode positions from a short encoded
-Script. A vector hash can process more than one stack item per position,
-while an unpack call can push many numeric items. Separate expansion and
-opcode-position limits do not bound all work of a mixed Script. A shared
-counter ties that work to bytes the input carries in its witness and charges
-existing hash opcodes as well as new ones.
+A short encoded script can expand to many instructions. The decoder’s
+expansion limit bounds the resulting script size. The work counter then
+prices instructions based on their operands, so the program cannot
+spend its hash and signature allowance independently of its other work.
 
 ## Specification
 

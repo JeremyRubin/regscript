@@ -1,20 +1,18 @@
 # Worst-case work in the base RegScript leaf
 
-This study compares the original per-input budget with charges based on
-the work each instruction performs. The current draft adopted the entry
-and chain charges. It charges an optional initial `PATH` hash at the
-same rate as a parent hash. The historical tables use the exact charge
-for that leaf hash. [Current rules](../../register-script.md#work-accounting) ·
-[PATH rounding comparison](../chain-path/pricing.md#how-much-conservatism-costs)
-
-The biggest gap in the earlier charges came from `CHAIN`. The old price
-assumed that the host cached the SHA-256 state after the common prefix.
-The native API can also hash the entire prefix again on each round. Both
-give the same digest. For 15 rounds with a 64-byte prefix split into 62
-segments, the Apple M4 ran the chain in 0.748 µs with a cached prefix and
-4.143 µs when it reread the prefix on each round. Reading the segments
-repeatedly costs time even when the logical hash block counts agree.
+The old `CHAIN` price assumed a host could reuse the SHA-256 state
+after hashing a common prefix. On a 15-round chain with a 64-byte prefix
+split into 62 segments, caching the prefix took **0.748 µs** on an Apple
+M4. Rereading it every round took **4.143 µs** and returned the same
+digest. The revised charge covers repeated prefix work so both hosts
+can use the same price.
 [Measured samples](sha_cost.csv) · [Hash implementations](../../interpreter/hash.c)
+
+The current draft adopted the entry and chain charges. It prices an
+optional initial `PATH` hash at the same rate as a parent hash. The
+historical tables charge that first hash separately at its exact price.
+[Current rules](../../register-script.md#work-accounting) ·
+[PATH rounding comparison](../chain-path/pricing.md#how-much-conservatism-costs)
 
 This study covers leaf `0xda` at `c0d9ff8c`, including its own named and
 explicit curve instructions. The `TAKE` timings describe that revision.

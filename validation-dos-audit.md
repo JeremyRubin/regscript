@@ -1,16 +1,18 @@
 # Worst-case validation cost of the P2MR suite
 
-How much verification work can fit in one block? The bound must cover
-mixed input types, any allowed program, and witnesses that fail after
-doing most of their work. Relay policy has a separate job of limiting
-how often a peer can submit candidates for validation.
+The current RegScript rules limit a block to **16,000,000 execution
+ticks**, even when transactions mix leaf types or a witness fails late
+in verification. That limit bounds the work of the interpreter. This
+audit also counts work outside it, including authentication, transaction
+hashing, and decompression. Relay limits govern how often a peer can
+submit candidates for validation.
 
-**The declared-bank release caps block reservations at 4,000,000 CU, or
-16,000,000 executed ticks.** Each participating transaction reserves the
-sum of its inputs' contributions. The default is `164 + W` CU for an
-input with physical witness size `W`. A declaration in an authenticated
-RegScript header replaces that contribution. An input can use the
-transaction's shared balance. [Release work accounting](register-script.md#work-accounting)
+Each participating transaction reserves the sum of its inputs' compute
+contributions from the block's 4,000,000 CU. An input contributes
+`164 + W` CU by default, where `W` is its serialized witness size. An
+authenticated RegScript header can declare a different contribution.
+RegScript inputs draw from the transaction's shared balance at four
+ticks per CU. [Release work accounting](register-script.md#work-accounting)
 
 The verifier charges `ceil(D/8)` ticks before running a program of `D`
 decoded bytes. It then charges for each executed instruction, including

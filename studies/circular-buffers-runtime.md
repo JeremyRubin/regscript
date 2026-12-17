@@ -1,18 +1,15 @@
 # Native runtime of bounded RegScript storage
 
-These measurements use the prototype and fixtures at `b5947f6d`.
-For the current declared-bank format, see the [Stwo replay](stark/deque_replay.py)
-and [Finney replay](finney-ring/deque_replay.py).
-
-On an Apple M4, the release Stwo proof took **9.59 ms with the tape and
-10.08 ms with the fixed rings**, including 4HALF decoding and TapLeaf
-authentication. The median within-batch cost of the rings was **0.55 ms
-(+5.8%)**. The rings save 598 bytes on the wire. On this proof, that is
-a wire and memory saving with a measurable CPU cost. The tape already
-finds a result in constant time through an offset table. The rings also
-provide constant-time lookup, with a different encoding of the operands
-and different bookkeeping on each read and write.
+The circular buffers that save 598 program bytes made Stwo validation
+**5.8% slower** on an Apple M4. At revision `b5947f6d`, the same proof
+took 9.59 ms with the result tape and 10.08 ms with fixed rings,
+including decoding and TapLeaf authentication. Both layouts find an
+earlier result in constant time. The banks change which data the VM
+tracks on each read and write.
 [Size and memory comparison](circular-buffers.md) · [Timing data](circular-buffers-runtime-m4.json)
+
+The current declared-bank format has separate replays.
+[Stwo](stark/deque_replay.py) · [Finney](finney-ring/deque_replay.py)
 
 ## Stwo
 

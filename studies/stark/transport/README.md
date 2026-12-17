@@ -1,16 +1,15 @@
 # A byte grammar for P2MR program compression
 
-This experiment measures an encoding that uses selector `02` on the
-earlier ScriptNum programs. The later fixed-word routine program
-compresses to **6,054 bytes** in 4HALF and weighs **231,340 WU** as a
+A byte grammar can transmit the earlier ScriptNum Stwo verifier in
+**7,740 program bytes**. The same encoding takes **24,619 bytes** for
+optimized macro GSR. Both carry the same proof and hints. The full
+RegScript spend weighs 233,025 WU and the GSR spend weighs 250,067 WU.
+[Matched native spend comparison](../routines/schedules.md)
+
+The grammar uses experimental selector `02`. The later fixed-word
+program compresses to 6,054 bytes in 4HALF and weighs 231,340 WU as a
 signed spend. [Fixed-word program and replay](../routines/release.md) ·
 [Current Stwo comparison](../../declared-deque-results.md)
-
-The ScriptNum routine experiment brings the recursive Stwo program
-item to **7,740 bytes**, below the **24,619
-bytes** for optimized macro GSR using this same byte grammar. Its full
-spend weighs **233,025 WU**, against **250,067 WU** for GSR.
-[Matched native spend comparison](../routines/schedules.md)
 
 With Moik’s 4H format (4HALF Compression in the P2MR draft) and the same encoder, the outlined
 routines use **6,112 codec bytes**, compared with 15,322 for GSR

@@ -1,22 +1,19 @@
 # Reusable RegScript routines for Recursive Stwo
 
-This page describes the ScriptNum routine experiment at `e93dc658`.
-A later fixed-word routine program uses leaf version `0xf6` and
-compresses to **6,054 bytes** with the same 4HALF format. Both the C and
-Python verifiers replay that later program. The current declared-bank
-leaf runs the same Stwo proof with a different program and layout.
-[Fixed-word routine replay](release.md) ·
-[Current Stwo measurements](../../declared-deque-results.md)
-
-Keeping extension-field products in shared routines and specializing
-operand-distance predictors gives a **7,740-byte program item** under
-the P2MR byte grammar and a **6,113-byte item** under 4h. The following
-scalar compilation is the common baseline for the two changes.
+Shared field routines and changes to the way calls name earlier results
+cut the Stwo program item from **13,412 to 7,740 bytes** under the same
+P2MR byte grammar. The smaller item is **6,113 bytes** with the 4h
+encoding. Both versions at `e93dc658` check the same proof and hints.
 [Compiler size breakdown and matched timings](schedules.md)
 
-The scalar compiler verifies the pinned Recursive Stwo proof with a **13,412-byte
-program item**. Optimized macro GSR takes **24,619 bytes** with the same
-P2MR byte grammar. The complete depth-zero spends weigh **238,697 WU**
+The later fixed-word routine program (`0xf6`) and the current
+declared-bank program have separate replays on the same proof.
+[Fixed-word routine replay](release.md) · [Current Stwo measurements](../../declared-deque-results.md)
+
+The scalar compiler below is the baseline for shared routines and
+separate reference histories.
+Optimized macro GSR takes **24,619 bytes** with the same P2MR byte
+grammar. The complete depth-zero spends weigh **238,697 WU**
 and **250,067 WU**, respectively. Both carry all 224,896 bytes of the
 original proof and hints. RegScript saves 11,207 program bytes (45.5%)
 and 11,370 transaction WU (4.55%). GSR serializes 56 proof and hint

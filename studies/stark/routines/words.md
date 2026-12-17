@@ -1,9 +1,10 @@
 # Keeping Stwo arithmetic in 64-bit words
 
-Run this comparison in the checkout for `e93dc658`. It measures the
-ScriptNum interpreter and trials that keep arithmetic values in 64-bit
-words. The later fixed-word routine program runs through both the C
-and Python verifiers.
+Keeping Stwo arithmetic in 64-bit words removed 41,700 executed body
+instructions in the model. It saved only 98 compressed bytes and used
+more space to store intermediate results. The comparison uses the
+ScriptNum interpreter at `e93dc658`. The later fixed-word routine
+program has its own C and Python replay.
 [Pinned checkout](../README.md#historical-measurements) ·
 [Fixed-word measurements](release.md)
 
