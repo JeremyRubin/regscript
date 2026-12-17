@@ -203,7 +203,7 @@ theorem digest_size {tx : Host.Tx} {idx : UInt32} {e : Envelope} {items : List B
   obtain ⟨input, _, _, _, context⟩ := auth
   cases Option.some.inj context
   change Host.sighash Hash.sha256 tx idx _ _ site.toNat flag = some bs at got
-  unfold Host.sighash at got
+  unfold Host.sighash Host.sighashWithTag at got
   simp only [bind, pure, Option.bind_eq_some_iff] at got
   obtain ⟨_, _, _, _, result⟩ := got
   split at result <;> simp only [Option.bind_eq_some_iff, Option.some.injEq] at result

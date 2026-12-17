@@ -110,7 +110,8 @@ private theorem select_eq (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : 
   have ref (b : UInt8) :
       (run b).map (fun p => Hash.sha256 (Preimage.denote p)) = Host.sighash Hash.sha256 tx idx leaf annex site b := by
     rw [← CompiledSighash.evaluate_eq]
-    rw [CompiledSighash.evaluate, show Preimage.compute = (fun p => Hash.sha256 (Preimage.denote p)) from funext Preimage.compute_eq]
+    rw [CompiledSighash.evaluate, CompiledSighash.evaluateWithTag,
+      show Preimage.compute = (fun p => Hash.sha256 (Preimage.denote p)) from funext Preimage.compute_eq]
   have cover : List.map (fun i : Fin 7 => codes[i]) (List.finRange 7) = [0,1,2,3,129,130,131] := by decide
   have pickList (ls : List (Fin 7)) : select (menu tx idx leaf annex site) t ls =
       if t ∈ ls.map (fun i => codes[i]) then Host.sighash Hash.sha256 tx idx leaf annex site t else none := by
@@ -125,7 +126,7 @@ private theorem select_eq (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : 
   split
   · rfl
   · rename_i h
-    simp [Host.sighash, h, guard, failure]
+    simp [Host.sighash, Host.sighashWithTag, h, guard, failure]
 
 def program (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes) (site : Nat) :=
   circuit (layouts (menu tx idx leaf annex site))

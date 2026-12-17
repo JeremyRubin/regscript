@@ -43,7 +43,7 @@ theorem merkleRoot_eq : merkleRoot = Host.merkleRoot := by
   simp only [merkleRoot, Host.merkleRoot, bytesLt_eq, decide_eq_true_eq]
 
 /-- SIGHASH dispatch uses a NanoBase program over the hash type byte. -/
-def sighash (sha : Bytes → Bytes) (tx : Host.Tx) (index : UInt32)
+def sighashWithTag (tag : String) (sha : Bytes → Bytes) (tx : Host.Tx) (index : UInt32)
     (leaf : Bytes) (annex : Option Bytes) (site : Nat) (t : UInt8) : Option Bytes := do
   let m ← sigMode t
   guard (natLt site 4294967296)
@@ -60,7 +60,9 @@ def sighash (sha : Bytes → Bytes) (tx : Host.Tx) (index : UInt32)
   let single ← if m.single then (tx.outputs[index.toNat]?).map (fun o => sha (output o)) else some []
   let msg := [t] ++ le 4 tx.version.toNat ++ le 4 tx.lockTime.toNat ++ common ++ allOut ++
     [if annex.isSome then 3 else 2] ++ current ++ ann ++ single
-  return Host.tagged sha "TapSighash" ([0] ++ msg ++ leaf ++ [0] ++ le 4 site)
+  return Host.tagged sha tag ([0] ++ msg ++ leaf ++ [0] ++ le 4 site)
+
+abbrev sighash := sighashWithTag "TapSighash"
 
 private theorem validFlag (t : UInt8) :
     [0,1,2,3,129,130,131].contains t.toNat = [0,1,2,3,129,130,131].contains t := by
@@ -68,11 +70,13 @@ private theorem validFlag (t : UInt8) :
       [0,1,2,3,129,130,131].contains i.val.toUInt8 := by decide +kernel
   simpa using full t.toFin
 
-theorem sighash_eq : sighash = Host.sighash := by
-  funext sha tx index leaf annex site t
+theorem sighashWithTag_eq : sighashWithTag = Host.sighashWithTag := by
+  funext tag sha tx index leaf annex site t
   have anyEq : (128 ≤ t.toNat) = (t ≥ 0x80) := by rfl
-  simp only [sighash, Host.sighash, sigMode_eq, validFlag, anyEq, le_eq, varBytes_eq, prevout_eq, output_eq, natLt_eq,
+  simp only [sighashWithTag, Host.sighashWithTag, sigMode_eq, validFlag, anyEq, le_eq, varBytes_eq, prevout_eq, output_eq, natLt_eq,
     show (site < 4294967296) = (site ≤ 4294967295) by apply propext; omega]
   cases [0,1,2,3,129,130,131].contains t <;> simp [guard, failure]
+
+theorem sighash_eq : sighash = Host.sighash := congrFun sighashWithTag_eq _
 
 end RegScript.NanoBase.Auth

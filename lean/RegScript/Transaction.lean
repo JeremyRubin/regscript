@@ -51,7 +51,7 @@ def leafHash (sha : Bytes → Bytes) (program : Bytes) : Bytes :=
   tagged sha "TapLeaf" (0xe8 :: varBytes program)
 
 /-- Exact BIP 341 SigMsg with ext_flag=1, followed by the register leaf extension. -/
-def sighash (sha : Bytes → Bytes) (tx : Tx) (index : UInt32)
+def sighashWithTag (tag : String) (sha : Bytes → Bytes) (tx : Tx) (index : UInt32)
     (leaf : Bytes) (annex : Option Bytes) (site : Nat) (t : UInt8) : Option Bytes := do
   guard ([0, 1, 2, 3, 0x81, 0x82, 0x83].contains t && site ≤ 0xffffffff)
   let input ← tx.inputs[index.toNat]?
@@ -69,7 +69,9 @@ def sighash (sha : Bytes → Bytes) (tx : Tx) (index : UInt32)
   let single ← if mode = 3 then (tx.outputs[index.toNat]?).map (fun o => sha o.serialize) else some []
   let msg := [t] ++ le 4 tx.version.toNat ++ le 4 tx.lockTime.toNat ++ common ++ allOut ++
     [if annex.isSome then 3 else 2] ++ current ++ ann ++ single
-  return tagged sha "TapSighash" ([0] ++ msg ++ leaf ++ [0] ++ le 4 site)
+  return tagged sha tag ([0] ++ msg ++ leaf ++ [0] ++ le 4 site)
+
+abbrev sighash := sighashWithTag "TapSighash"
 
 /-- Authenticated register leaf with its witness-funded execution budget. -/
 structure Entry where

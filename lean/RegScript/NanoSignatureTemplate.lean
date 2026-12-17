@@ -143,7 +143,7 @@ theorem make_eq (tx : Host.Tx) (idx : UInt32) (ok : idx.toNat<(shape tx).inputs.
   dsimp only [E,ins,outs] at p amounts scripts sequences allOut
   have inputOk : idx.toNat<tx.inputs.length := by simpa [shape] using ok
   rw [←Auth.sighash_eq]
-  simp only [Auth.sighash,make,Auth.natLt_eq,show site.toNat<4294967296 from site.toBitVec.isLt,decide_true,
+  simp only [Auth.sighash,Auth.sighashWithTag,make,Auth.natLt_eq,show site.toNat<4294967296 from site.toBitVec.isLt,decide_true,
     guard,if_true,bind,Auth.le_eq,Auth.varBytes_eq,Auth.prevout_eq,Auth.output_eq,List.getElem?_eq_getElem inputOk]
   cases flag : Auth.sigMode t with
   | none => rfl

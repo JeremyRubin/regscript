@@ -35,7 +35,7 @@ private theorem denote_group (f : α → Message) (items : List α) :
 /-- The public signing mode selects one of the BIP341 field layouts.
 Transaction values, annex and leaf enter that layout as raw bytes.
 CompactSize and BIP341 domain separation are compiled constants. -/
-def plan (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
+def planWithTag (domain : String) (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
     (site : Nat) (t : UInt8) : Option Message := do
   let m ← sigMode t
   guard (Auth.natLt site 4294967296)
@@ -48,22 +48,26 @@ def plan (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
   let current := if m.anyone then cat [prevout i, output i.spent, word 4 i.sequence.toNat] else word 4 idx.toNat
   let ann := (annex.map (fun a => Plan.hash (varField a))).getD (.literal [])
   let single ← if m.single then tx.outputs[idx.toNat]?.map (fun o => Plan.hash (output o)) else some (.literal [])
-  let tag := Hash.sha256 "TapSighash".toUTF8.data.toList
+  let tag := Hash.sha256 domain.toUTF8.data.toList
   return cat [.literal tag, .literal tag, .literal [0], .field [t], word 4 tx.version.toNat,
     word 4 tx.lockTime.toNat, common, allOut, .literal [if annex.isSome then 3 else 2],
     current, ann, single, .field leaf, .literal [0], word 4 site]
 
+abbrev plan := planWithTag "TapSighash"
+
 /-- The checked flag dispatch rejects reserved values, missing inputs,
 invalid sites and SINGLE without a corresponding output. Every digest
 in accepted plans belongs to the same scalar word program. -/
-def evaluate (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
+def evaluateWithTag (domain : String) (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (annex : Option Bytes)
     (site : Nat) (t : UInt8) : Option Bytes :=
-  (plan tx idx leaf annex site t).map Preimage.compute
+  (planWithTag domain tx idx leaf annex site t).map Preimage.compute
 
-theorem evaluate_eq : evaluate = Host.sighash Hash.sha256 := by
+abbrev evaluate := evaluateWithTag "TapSighash"
+
+theorem evaluateWithTag_eq (domain : String) : evaluateWithTag domain = Host.sighashWithTag domain Hash.sha256 := by
   funext tx idx leaf annex site t
-  rw [← Auth.sighash_eq]
-  simp only [evaluate, plan, Auth.sighash, Auth.le_eq, Auth.varBytes_eq, Auth.prevout_eq, Auth.output_eq]
+  rw [← Auth.sighashWithTag_eq]
+  simp only [evaluateWithTag, planWithTag, Auth.sighashWithTag, Auth.le_eq, Auth.varBytes_eq, Auth.prevout_eq, Auth.output_eq]
   cases h : sigMode t with
   | none => rfl
   | some m =>
@@ -76,6 +80,8 @@ theorem evaluate_eq : evaluate = Host.sighash Hash.sha256 := by
         cases any <;> cases all <;> cases single <;> cases annex <;> cases tx.outputs[idx.toNat]? <;>
           simp [Preimage.compute_eq, denote_cat, denote_group, denote_word, denote_varField, denote_output,
             denote_prevout, Preimage.denote, Host.tagged, List.append_assoc]
+
+theorem evaluate_eq : evaluate = Host.sighash Hash.sha256 := evaluateWithTag_eq _
 
 /-- Packed execution reuses the proved byte and word evaluator. Direct
 Preimage.compute on an accepted plan always runs the scalar gates. -/

@@ -72,6 +72,7 @@ theorem body_eq (tx : Host.Tx) (idx : UInt32) (leaf : Bytes) (ann : Option Bytes
     have bad : tx.inputs.length≤idx.toNat := by simpa [shape] using valid
     rw [←Auth.sighash_eq]
     change none = Auth.sighash Hash.sha256 tx idx leaf ann site.toNat t
-    cases mode : Auth.sigMode t <;> simp [Auth.sighash,mode,List.getElem?_eq_none bad,bind,guard,failure]
+    cases mode : Auth.sigMode t <;>
+      simp [Auth.sighash,Auth.sighashWithTag,mode,List.getElem?_eq_none bad,bind,guard,failure]
 
 end RegScript.NanoBase.SignatureDispatch
