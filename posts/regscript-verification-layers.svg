@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="438" viewBox="0 0 660 438" role="img" aria-labelledby="title desc">
+  <title id="title">From RegScript instructions to NanoBase bit operations</title>
+  <desc id="desc">RegScript is the spending language. Its example instruction HASH r1 32 r0 hashes the bytes in r0 and writes a 32-byte digest to r1. RegScript Base specifies what that instruction does using bytes and words. NanoBase models the same computation with bit registers and NAND gates.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0 0 7 3.5 0 7z" fill="#486657"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="658" height="436" rx="18" fill="#eff5f0" stroke="#cbdad0"/>
+  <g fill="none" stroke="#486657" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M62 115 V165"/>
+    <path d="M62 259 V309"/>
+  </g>
+  <g stroke="#b0c7b8">
+    <rect x="37" y="22" width="586" height="93" rx="11" fill="#fff"/>
+    <rect x="37" y="166" width="586" height="93" rx="11" fill="#fff"/>
+    <rect x="37" y="310" width="586" height="104" rx="11" fill="#d8eddf"/>
+  </g>
+  <g font-family="system-ui, sans-serif" fill="#182d25">
+    <g font-size="26" font-weight="700">
+      <text x="61" y="61">RegScript</text>
+      <text x="61" y="205">RegScript Base</text>
+      <text x="61" y="350">NanoBase</text>
+    </g>
+    <g font-size="22">
+      <text x="61" y="91">Spending language</text>
+      <text x="61" y="235">Executable specification</text>
+      <text x="61" y="380">Bit-register model</text>
+    </g>
+    <g font-size="20" fill="#36584a">
+      <text x="84" y="145">Specify what the instruction does</text>
+      <text x="84" y="289">Express the same rules in bits</text>
+    </g>
+    <g font-size="20">
+      <text x="361" y="202">Read the bytes in r0,</text>
+      <text x="361" y="228">compute SHA-256, write r1</text>
+      <text x="361" y="345">Represent values as bits.</text>
+      <text x="361" y="371">Build the hash from logic</text>
+      <text x="361" y="397">such as NAND gates.</text>
+    </g>
+  </g>
+  <path d="M331 42 V95 M331 186 V239 M331 330 V394" stroke="#b0c7b8"/>
+  <text x="361" y="75" font-family="monospace" font-size="21" fill="#182d25">HASH r1 32 r0;</text>
+</svg>

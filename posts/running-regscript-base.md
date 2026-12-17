@@ -4,18 +4,22 @@ Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
 tick, the smallest unit of work, and the spend fails.
 
-RegScript Base is an executable specification. NanoBase expresses the
-same verification rules as operations on bits. Lean proves that the two
-return the same **receipt** for every transaction, input index, witness,
-and starting budget. The receipt records whether the spend passes and how
-much work it uses, including the number of hash calls. The proof covers
+RegScript is the language a wallet uses to write a spending program.
+RegScript Base defines how to verify a spend, including what each
+instruction does to bytes, words, and machine state. NanoBase models
+those same rules using registers that each hold one bit.
+
+![RegScript supplies the HASH instruction. Base specifies it as a computation over bytes and words. NanoBase expresses the same computation using bit registers and Boolean gates.](regscript-verification-layers.svg){: .article-diagram}
+
+Lean proves that Base and NanoBase return the same **receipt** for every
+transaction, input index, witness, and starting budget. The receipt
+records whether the spend passes and how much work it uses, including
+the number of hash calls. The proof covers
 checking that the program matches the output’s commitment, reading its
 instructions, and running them. The C source model returns the same
 receipt under the workspace, host, and cleanup assumptions.
 [Whole-spend theorems](../lean/RegScript/NanoProgramReceipt.lean) ·
 [Run the two-instruction example](../lean/README.md#run-regscript-base)
-
-![The same spend inputs enter Base and NanoBase. Lean proves that their seven receipt fields agree.](regscript-base-receipt.svg){: .article-diagram}
 
 ## One instruction, two rounds
 
