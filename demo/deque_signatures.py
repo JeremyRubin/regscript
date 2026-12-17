@@ -1,12 +1,10 @@
 """Generate or replay the application signature examples on the declared-bank leaf."""
 
 import argparse
-from contextlib import nullcontext
 from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import compact_slh_signatures as slh
 import compact_wots
@@ -22,7 +20,7 @@ import yukon_wct
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from p2mr_hybrid_signatures import tapleaf
-from p2mr_transport import FOUR_H_P2, WHOLE_LIMIT, parse, relay_programs
+from p2mr_transport import WHOLE_LIMIT, relay_programs
 from register_deque import deque_program
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register
@@ -66,7 +64,7 @@ def replay(record):
                                                 sighash_context=tx.context, annex=tx.context.annex)
 
 
-def transport_report(program, stream, tx, raw, encoder):
+def transport_report(program, stream, tx, raw):
     """Validate the relay-selected physical witness of this one-input spend."""
     suffix = (tx.control_block,) + ((tx.context.annex,) if tx.context.annex is not None else ())
 
@@ -88,8 +86,8 @@ def transport_report(program, stream, tx, raw, encoder):
             raise ValueError("program presentation changed the executed ticks")
         return True
 
-    item, = relay_programs((program,), physical, accepts, encoder, plans=plans)
-    codec = "raw" if item == program else "4hp2" if item[:1] == FOUR_H_P2 else "4h"
+    item, = relay_programs((program,), physical, accepts, plans=plans)
+    codec = "raw" if item == program else "zstd-p2" if len(program) > WHOLE_LIMIT else "zstd"
     return codec, len(item), physical(0, item)
 
 
@@ -215,7 +213,7 @@ def shrincs(reference_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("examples", nargs="*", help="signed example names to replay (default: all)")
-    parser.add_argument("--transport", action="store_true", help="also verify and report the selected raw or 4HALF witness")
+    parser.add_argument("--transport", action="store_true", help="also verify and report the selected raw or compact Zstd witness")
     parser.add_argument("--generate", help="sign the named example; shrincs produces both paths")
     parser.add_argument("--tree-builder", type=Path)
     parser.add_argument("--nonce-search", type=Path)
@@ -239,16 +237,14 @@ if __name__ == "__main__":
             (DIRECTORY / (example + ".json")).write_text(json.dumps(record, indent=2) + "\n")
     else:
         paths = {path.stem: path for path in DIRECTORY.glob("*.json")}
-        with (TemporaryDirectory() if options.transport else nullcontext()) as temp:
+        if options.transport:
+            print("name decoded_bytes stream_bytes ticks transport item_bytes witness_bytes")
+        for name in options.examples or sorted(paths):
+            if name not in paths:
+                parser.error(f"unknown signed example: {name}")
+            path = paths[name]
+            program, stream, tx, result = replay(json.loads(path.read_text()))
+            row = (path.stem, len(program), len(stream), result.budget_spent)
             if options.transport:
-                encoder = parse.build_parser(temp)
-                print("name decoded_bytes stream_bytes ticks transport item_bytes witness_bytes")
-            for name in options.examples or sorted(paths):
-                if name not in paths:
-                    parser.error(f"unknown signed example: {name}")
-                path = paths[name]
-                program, stream, tx, result = replay(json.loads(path.read_text()))
-                row = (path.stem, len(program), len(stream), result.budget_spent)
-                if options.transport:
-                    row += transport_report(program, stream, tx, result, encoder)
-                print(*row)
+                row += transport_report(program, stream, tx, result)
+            print(*row)

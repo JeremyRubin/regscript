@@ -13,14 +13,15 @@ against the output. The examples include BIP 340 signatures over
 destination. [`SIGHASH` specification](../../register-script.md#op-sighash) ·
 [BOLT 3 offered HTLC](https://github.com/lightning/bolts/blob/master/03-transactions.md#offered-htlc-outputs)
 
-| Spend | Checks | Raw script | Tagged 4HALF script | Raw witness |
-| --- | --- | ---: | ---: | ---: |
-| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 93 B | 133 B | 258 B |
-| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 101 B | 143 B | 266 B |
-| HTLC revocation | The revocation key signs a claim of the commitment output. | 52 B | 83 B | 185 B |
-| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 60 B | 88 B | 161 B |
-| Timeout revocation | The revocation key signs a claim of the timeout output immediately. | 52 B | 83 B | 153 B |
+| Spend | Checks | Raw script | Raw witness |
+| --- | --- | ---: | ---: |
+| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 93 B | 258 B |
+| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 101 B | 266 B |
+| HTLC revocation | The revocation key signs a claim of the commitment output. | 52 B | 185 B |
+| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 60 B | 161 B |
+| Timeout revocation | The revocation key signs a claim of the timeout output immediately. | 52 B | 153 B |
 
+The compact Zstd encoder selects the raw program for all five paths.
 Each leaf stores its public keys in the script. The timeout leaf stores
 both keys together and runs the same signature check once per key. This
 keeps the witness arguments to the two 64-byte signatures. [Compare witness sizes](../size-comparison.html)

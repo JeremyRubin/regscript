@@ -108,9 +108,8 @@ function showExamples(groups) {
         if (!placement) continue;
         total.places[placement.place - 1]++;
         const {witness, taggedWitness} = sizes[index];
-        if (taggedWitness === undefined) continue;
         total.measured++;
-        if (taggedWitness < witness) total.shrunk++;
+        if (taggedWitness !== undefined && taggedWitness < witness) total.shrunk++;
       }
     }
   }

@@ -4,11 +4,10 @@ from contextlib import closing, nullcontext
 from hashlib import sha256
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 
-from compare import ROOT, TEST_SECRET, compile_program, curve, finney, parse
+from compare import ROOT, TEST_SECRET, compile_program, curve, finney
 from fips205_spend import make_p2mr_transaction
-from p2mr_transport import FOUR_H_P2, WHOLE_LIMIT, execution_schedule, relay_programs
+from p2mr_transport import WHOLE_LIMIT, execution_schedule, relay_programs
 from register_deque import deque_program
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register, reserve_transaction
@@ -29,7 +28,7 @@ def compile_deque(tables, layout, roots, contribution=None):
     return deque_program(banks, prototype[start:], contribution=contribution), arena
 
 
-def replay(tables, layout, roots, parser, execute=execute_register, *, contribution=None, output=None):
+def replay(tables, layout, roots, execute=execute_register, *, contribution=None, output=None):
     program, arena = compile_deque(tables, layout, roots, contribution)
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=None)
     digest = tx.context.digest(program, 0xffffffff)
@@ -61,7 +60,7 @@ def replay(tables, layout, roots, parser, execute=execute_register, *, contribut
         entry = RegisterInput(tx.context, (proof, program, tx.control_block))
         verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
     item, = relay_programs([program], lambda _, item: witness_size([proof, item, tx.control_block]),
-                           funded, parser, plans=plans)
+                           funded, plans=plans)
     result, ticks = run(item, proof)
     first = 2 * curve.WIDTH + 1 + 4 * curve.WIDTH + 8 * 32 + 2 * curve.WIDTH
     step = 4 * curve.WIDTH + tables.bits * 32 + curve.WIDTH + 3 * (curve.WIDTH + 1)
@@ -78,7 +77,7 @@ def replay(tables, layout, roots, parser, execute=execute_register, *, contribut
     witness = serialize_witness([proof, item, tx.control_block])
     if output is not None:
         output.write_bytes(tx.serialize(witness))
-    codec = "raw" if item == program else "4hp2" if item[:1] == FOUR_H_P2 else "4h"
+    codec = "raw" if item == program else "zstd-p2" if len(program) > WHOLE_LIMIT else "zstd"
     return (len(program), codec, len(item), len(witness),
             ticks // 4, result.budget_spent, arena, result.decoded_positions,
             result.hash_calls, result.hash_compression_blocks, sha256(witness).hexdigest())
@@ -99,10 +98,9 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "interpreter"))
     from conformance import Differential
     native = closing(Differential(args.library, True, False)) if args.library else nullcontext()
-    with TemporaryDirectory() as temp, native as vm:
-        parser = parse.build_parser(temp)
+    with native as vm:
         print("roots layout decoded transport item witness reserved_CU ticks arena dispatches hashes blocks witness_sha256")
         for roots in ([args.roots] if args.roots else ("individual", "blocks", "folded")):
             for layout in ([args.layout] if args.layout else ("stacks", "rings", "fused")):
-                print(roots, layout, *replay(tables, layout, roots, parser,
+                print(roots, layout, *replay(tables, layout, roots,
                       vm.execute if vm else execute_register, contribution=args.contribution, output=args.out), flush=True)

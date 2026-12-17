@@ -435,28 +435,22 @@ def host_contract_tests(vm):
                 self.assertIsNone(host.error)
                 self.assertEqual((ok, result.spent, result.remaining, result.dispatches), expected)
 
-        def test_four_h_to_authenticated_shared_pool(self):
+        def test_compact_zstd_to_authenticated_shared_pool(self):
             from fips205_spend import make_p2mr_transaction
             from fixtures import load_vector
-            from p2mr_transport import encode_program, parse
-            from register_stream import witness_stream
+            from p2mr_transport import decode_program, encode_program
+            from register_fips205 import deque_verifier
             from script_vm import witness_size
-            from test_p2mr_transport import native_decoder
 
-            vector = load_vector("fips205_deque_spend.json")
-            program = bytes.fromhex(vector["program_hex"])
-            stream = witness_stream(bytes.fromhex(vector["public_key_hex"]),
-                                    bytes.fromhex(vector["unpadded"]["signature_hex"]))
+            vector = load_vector("fips205_fixed_openings.json")
+            program = deque_verifier(bytes.fromhex(vector["public_key_hex"]), opening="embedded")
+            stream = bytes.fromhex(vector["embedded"])
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION)
-            with TemporaryDirectory() as tmp:
-                item = encode_program(program, parse.build_parser(tmp))
-                size = witness_size([stream, item, tx.control_block])
-                decoder = native_decoder(tmp)
-                length = C.c_size_t()
-                self.assertTrue(decoder.p2mr_4h_size(item, len(item), size, C.byref(length)))
-                out = C.create_string_buffer(length.value)
-                self.assertTrue(decoder.p2mr_4h_decode(item, len(item), size, out, length))
-            decoded = Span(C.cast(out, C.c_void_p), length.value)
+            item = encode_program(program)
+            self.assertIsNotNone(item)
+            size = witness_size([stream, item, tx.control_block])
+            self.assertLess(len(item), 253)  # The raw length takes a longer CompactSize.
+            decoded = Span.of(decode_program(item, size))
             host = Host(tx.context)
             control = Span.of(tx.control_block)
             self.assertFalse(host.authenticate(None, Span.of(item), control, Span()))
@@ -480,7 +474,7 @@ def host_contract_tests(vm):
                                                     C.byref(ticks), C.byref(result)))
             self.assertIsNone(host.error)
             self.assertEqual((result.spent, result.remaining, ticks.value),
-                             (8731, 4 * reservation - 8731, 4 * reservation - 8731))
+                             (8743, 4 * reservation - 8743, 4 * reservation - 8743))
             items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
