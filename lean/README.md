@@ -63,7 +63,19 @@ lake env leanchecker --fresh RegScript.GoodDecode
 lake env leanchecker --fresh RegScript.PageSchedule
 ```
 
-One side models the C source. Lean reads the C declarations through
+The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
+has a separate [Lean target](RegScript/Zstd.lean). It checks admission,
+sequence work bounds, FSE arithmetic and placement, and the fixed-width
+and page-split copy operations. Its work model takes resolved sequence
+traces as input. The release verifier theorem excludes this experiment.
+
+```sh
+lake build RegScript.Zstd
+lake env leanchecker --fresh RegScript.Zstd
+```
+
+In the release verifier theorem, one side models the C source.
+Lean reads the C declarations through
 Clang and models how the verifier reads and writes bytes, runs
 instructions, and updates counters. The other side parses the program
 and runs it on the specification’s registers and memory regions. The two sides

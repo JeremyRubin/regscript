@@ -4,7 +4,7 @@
 The 107,297-byte batched Stwo program fits in the 128 KiB output pool.
 Encoding it as one block saves 394 bytes over a 16 KiB window without
 increasing decoder memory. Its compact item is 85 bytes smaller than
-4HALF and took about half as long to decode in this trial.
+4HALF and took about 40% as long to decode in this trial.
 
 This is a research implementation. The draft still specifies 4HALF
 and 4HALF-P2. We budget one byte for a hypothetical selector without
@@ -132,11 +132,11 @@ they stay raw.
 
 | Decoder | Batched calls, µs | Plain calls, µs |
 | --- | ---: | ---: |
-| Upstream educational C decoder | 69.4 | 289.5 |
-| 4HALF | 49.3 | 150.5 |
-| Compact C decoder | 24.6 | 132.8 |
-| libzstd, fresh context | 15.4 | 72.4 |
-| libzstd, reused static context | 15.3 | 72.1 |
+| Upstream educational C decoder | 69.5 | 294.4 |
+| 4HALF | 50.0 | 152.0 |
+| Compact C decoder | 20.0 | 90.1 |
+| libzstd, fresh context | 15.5 | 72.8 |
+| libzstd, reused static context | 15.4 | 72.9 |
 
 Only the compact decoder on plain calls pays for schedule reads,
 eviction checks and copies between scattered slots. Its 224,222
@@ -153,8 +153,37 @@ compact decoder.
 
 | Language | Distinct programs | Compact candidates | Both save bytes | Median z16 / 4HALF | Median z16 / static libzstd |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| RegScript | 71 | 17 | 11 | 0.49 | 1.55 |
-| GSR | 54 | 40 | 37 | 0.46 | 1.28 |
+| RegScript | 71 | 17 | 11 | 0.49 | 1.56 |
+| GSR | 54 | 40 | 37 | 0.43 | 1.20 |
+
+### What made decoding faster
+
+We also timed three versions of the C decoder side by side on
+identical inputs. Each row gives the median of [three runs](copy-timings.csv), rotating
+the versions over 27 rounds per run. Each round measured 288 batched
+or 96 plain decodes per version. The wire bytes and workspace stayed
+the same.
+
+| Decoder change | Batched calls, µs | Plain calls, µs |
+| --- | ---: | ---: |
+| Original compact decoder | 24.79 | 134.13 |
+| Fixed-width copies for short matches | 22.52 | 118.28 |
+| Also inline hot operations and handle local sequences together | 20.00 | 91.84 |
+
+For example, copy a 23-byte match from a disjoint source by moving
+bytes 0–15 and 7–22. Both writes put the same values in bytes 7–15.
+This covers the exact destination without reading or writing beyond
+either range. Apple Clang emitted 128-bit loads and stores for these
+constant-width `memcpy` calls. The C code also works on machines
+without those instructions. When a match reads bytes it produces,
+the decoder seeds one period and doubles the initialized prefix.
+
+For scheduled output, the decoder can handle a sequence of literals
+and a match together when all the bytes read and written are inside
+the current page. At offset zero it must first install the page in
+its assigned slot. A match reaching into a previous page still needs
+the slot owner check. This explains why the second change helps the
+scheduled program more.
 
 ## Where the memory went
 
@@ -174,18 +203,52 @@ including the prefix just written when a copy overlaps.
   the stack. The decoder replaces the destination slot before checking
   the first source on each page. It splits copies at both source and
   destination boundaries. A missing source rejects the item.
-* Apple Clang's `-fstack-usage` reports up to 1,600 bytes summed along
+* Apple Clang's `-fstack-usage` reports up to 1,584 bytes summed along
   the deepest decoder call path in this build, excluding library calls
   and the optional visitor. The contiguous 4HALF decoder uses 6,608
   bytes of stack here. Compiler stack sizes are platform specific.
-* Excluding blank lines and comments, the implementation has 593 lines
+* Excluding blank lines and comments, the implementation has 613 lines
   of C and 26 header lines, including P2. The existing contiguous
   [4HALF decoder](../../../p2mr-program-compression/four_h.cpp) has
   234 lines of C++ and 16 header lines.
 * The larger source still compiles to a small object. macOS `size`
-  reported 7,860 bytes of `__TEXT` for the restricted decoder, 7,844
+  reported 9,164 bytes of `__TEXT` for the restricted decoder, 7,844
   for 4HALF and 20,139 for the educational decoder. These figures
   include read-only constants and exclude the benchmark harness.
+
+## What Lean proves
+
+The [admission model](../../../lean/RegScript/Zstd.lean) reads the
+CompactSize length and checks the packed schedule, padding and caller's
+16× witness limit. It proves that every slot lookup, including a
+two-byte read across a byte boundary, fits inside the schedule.
+
+* **Work on acceptance and rejection.** In the
+  [block and sequence model](../../../lean/RegScript/ZstdBounds.lean),
+  charged literals plus three times the number of attempted sequences
+  cannot exceed the declared output length. Successful traces fill
+  that length exactly. Even a sequence that consumes zero input bits
+  costs one attempt. A resident block permits at most 43,690 attempts.
+  At 4,000,000 bytes the bounds are 1,333,333 attempts and 3,907 blocks.
+* **Finite State Entropy (FSE).** Given width-checked fields, the
+  [count and placement proofs](../../../lean/RegScript/ZstdFse.lean)
+  bound the frequency arithmetic and show that one table traversal
+  fills every non-reserved state exactly once. This takes at most 512
+  advances, including skipped states. The transition proof bounds the
+  next lookup given a valid symbol state and bit suffix.
+* **Copying.** The [short-copy proof](../../../lean/RegScript/ZstdCopy.lean)
+  checks the two helper declarations printed by Clang and shares the
+  width thresholds with the model. It proves that copying both ends
+  gives the same bytes as a single exact copy. The [page proof](../../../lean/RegScript/ZstdMatch.lean)
+  shows that splitting a match preserves byte-at-a-time semantics
+  and takes at most 17 pieces for a 16 KiB match. This assumes a
+  valid distance and the checked owners for the source and destination.
+  The local sequence proof shows why that path stays on one page.
+
+The proofs leave a gap between the compressed payload and the trace
+of resolved lengths and distances. They do not establish end-to-end
+equivalence of the C decoder to a wire specification, correctness of
+the compiler's vector instructions or a worst-case cycle count.
 
 ## Boundaries of the experiment
 
@@ -229,6 +292,15 @@ output must be discarded on failure. This study checks match reads
 during decoding and [VM reads separately](../check_codec_pages.py).
 
 ## Reproduce
+
+Check the study proofs from the repository root with Lean and Clang.
+
+```sh
+cd lean
+lake build RegScript.Zstd
+lake env leanchecker --fresh RegScript.Zstd
+cd ..
+```
 
 The [native harness](bench.cpp) runs 32 warmups, then 27 batches of
 96 calls per decoder, rotating their order. The [measurements](timings.csv)

@@ -43,10 +43,13 @@ The same window costs 314 extra bytes on the batched program.
 The [compact Zstd prototype](zstd16/README.md) uses the whole output
 as history when the program fits in 128 KiB. That lets the batched
 verifier use one block. Its 5,786-byte item saves 85 bytes over
-4HALF and took 24.6 µs to decode. Plain calls keep a 16 KiB window
+4HALF and took 20.0 µs to decode. Plain calls keep a 16 KiB window
 and the 35-byte schedule. The compact item saves 1,322 bytes over
-4HALF-P2 and took 132.8 µs to decode directly into scheduled pages.
+4HALF-P2 and took 90.1 µs to decode directly into scheduled pages.
 Both paths use 9 KiB of caller scratch in addition to stack and output.
+The [Lean proofs](zstd16/README.md#what-lean-proves) cover work bounds,
+table placement and the optimized copies. A proof connecting compressed
+payload bytes to the sequence trace remains open.
 
 ## Plain calls
 
