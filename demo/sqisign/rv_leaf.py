@@ -170,7 +170,8 @@ def dispatcher(blocks):
             + policy_if(0, dispatcher(blocks[:split]), dispatcher(blocks[split:])))
 
 
-def compile_leaf(image, public_key):
+def compile_template(image, public_key, digest_instruction):
+    """Lower the verifier once and specialize its committed input per leaf."""
     if len(public_key) != 83:
         raise ValueError("expected p324_3 public key")
     entry, segments = read_image(image)
@@ -195,8 +196,7 @@ def compile_leaf(image, public_key):
             init.extend(policy_const(0, chunk) + store_bytes(0, 2, len(chunk)))
     init.extend(const(2, INPUT) + policy_const(0, public_key) + store_bytes(0, 2, 83))
     init.extend(emit(Op.READ, 0, 200) + store_bytes(0, 2, 200))
-    init.extend(emit(Op.SIGHASH, 0, 0) + store_bytes(0, 2, 32))
-    init.extend(const(PC, entry) + op(P.MOVE, RUNNING, byte(1)))
+    init.extend(digest_instruction + store_bytes(0, 2, 32))
 
     # Reserve one loop level for guest instructions implemented with REPEAT.
     # Every level observes EBREAK. Running out the bound rejects.
@@ -204,9 +204,26 @@ def compile_leaf(image, public_key):
     for _ in range(3):
         steps = static_repeat(256, policy_if(RUNNING, steps))
     finish = op(P.NOT, 0, RUNNING) + op(P.VERIFY, 0, 0)
-    main = bytes(init) + steps * 8 + finish
-    return deque_program([(ARRAY_FLAG + 8, 32), (ARRAY_FLAG + 1, MEMORY)], main,
-                         routines=[dispatcher(blocks)], contribution=4_000_000)
+    suffix = const(PC, entry) + op(P.MOVE, RUNNING, byte(1)) + steps * 8 + finish
+    prefix = deque_program([(ARRAY_FLAG + 8, 32), (ARRAY_FLAG + 1, MEMORY)], bytes(init),
+                           routines=[dispatcher(blocks)], contribution=4_000_000)
+    image_start = min([entry] + [addr for addr, _ in segments])
+
+    def specialize(checkpoint):
+        if INPUT + 315 + len(checkpoint) > image_start:
+            raise ValueError("image overlaps verifier inputs")
+        data = bytearray()
+        for pos in range(0, len(checkpoint), 256):
+            chunk = checkpoint[pos:pos+256]
+            data.extend(policy_const(0, chunk) + store_bytes(0, 2, len(chunk)))
+        return prefix + data + suffix
+
+    return specialize
+
+
+def compile_leaf(image, public_key):
+    specialize = compile_template(image, public_key, emit(Op.SIGHASH, 0, 0))
+    return specialize(b"")
 
 
 if __name__ == "__main__":

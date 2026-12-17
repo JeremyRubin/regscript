@@ -16,7 +16,7 @@ def check_revision(source):
         raise ValueError(f"expected SQIsign nist-v3 ({REVISION})")
 
 
-def build(source, output):
+def build(source, output, *, verification_source=None):
     check_revision(source)
     src = source / "src"
     groups = ("mp", "gf", "ec", "hd", "verification")
@@ -28,6 +28,8 @@ def build(source, output):
                src / "precomp/ref/p324_3/e0_basis.c"]
     for group in groups:
         sources.extend(sorted((src / group / "ref/lvlx").glob("*.c")))
+    if verification_source is not None:
+        sources[sources.index(src / "verification/ref/lvlx/verify.c")] = verification_source
     # The reference headers include hosted declarations even in verify-only builds.
     # Link-time section GC discards their unused debug, signing and test paths.
     headers = {

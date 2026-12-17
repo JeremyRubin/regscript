@@ -26,7 +26,7 @@ def sign(source, build, digest):
     subprocess.run(["cmake", "-S", GUEST / "signer", "-B", build,
                     f"-DSQISIGN_SOURCE={source.resolve()}", "-DCMAKE_BUILD_TYPE=Release"],
                    stdout=sys.stderr, check=True)
-    subprocess.run(["cmake", "--build", build, "--target", "fixture_signer", "--parallel"],
+    subprocess.run(["cmake", "--build", build, "--target", "fixture_signer", "--parallel", "2"],
                    stdout=sys.stderr, check=True)
     return subprocess.check_output([build / "fixture_signer"], input=secret + key + digest)
 

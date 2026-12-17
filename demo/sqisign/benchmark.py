@@ -47,6 +47,15 @@ def rebuild(source, directory):
     return fixture
 
 
+def export_listing(binary, output):
+    """Disassemble a benchmark leaf with the playground's canonical grammar."""
+    js = """import {disassemble} from './web/editor/assembly.mjs';
+            import {readFileSync, writeFileSync} from 'node:fs';
+            writeFileSync(process.argv[2], disassemble(readFileSync(process.argv[1]), 0xda));"""
+    subprocess.run(["node", "--input-type=module", "-e", js, binary.resolve(), output.resolve()],
+                   cwd=HERE.parents[1], check=True)
+
+
 def benchmark(fixture, runner, directory, args):
     item = bytes.fromhex(fixture["program_item_hex"])
     if item[:1] != FOUR_H:
@@ -71,12 +80,7 @@ def benchmark(fixture, runner, directory, args):
         args.export.mkdir(parents=True, exist_ok=True)
         binary = args.export / "sqisign.regbin"
         binary.write_bytes(code)
-        # Use the playground's canonical disassembler for the exported listing.
-        js = """import {disassemble} from './web/editor/assembly.mjs';
-                import {readFileSync, writeFileSync} from 'node:fs';
-                writeFileSync(process.argv[2], disassemble(readFileSync(process.argv[1]), 0xda));"""
-        subprocess.run(["node", "--input-type=module", "-e", js, binary.resolve(),
-                        (args.export / "sqisign.reg").resolve()], cwd=HERE.parents[1], check=True)
+        export_listing(binary, args.export / "sqisign.reg")
         (args.export / "sqisign.tx").write_bytes(tx.serialize(serialize_witness(witness)))
     program = directory / "program.bin"
     stream = directory / "signature.bin"
