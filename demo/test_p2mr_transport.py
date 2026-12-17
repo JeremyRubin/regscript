@@ -8,18 +8,17 @@ import unittest
 from tempfile import TemporaryDirectory
 
 from fips205_spend import make_p2mr_transaction
+from page_schedule import PAGE_BYTES, PagePlan
 from p2mr_transport import (
-    FOUR_H, FRAME_BYTES, WHOLE_LIMIT, decode_program, decoded_size,
-    encode_program, parse, relay_programs, resolve_program, wire,
+    FOUR_H, FOUR_H_P2, WHOLE_LIMIT, decode_program, decoded_size,
+    encode_program, execution_schedule, parse, relay_programs, resolve_program, wire,
 )
 from script_vm import ScriptFailure, witness_size
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# The F16 boundary vector has eight 16 KiB runs and one literal byte.
-RUN = bytes.fromhex("04004080030100000000206dfebbfd1123ff07")
-EIGHT_LENGTHS = bytes.fromhex("1300") * 8
-BOUNDARY = bytes.fromhex("05 010002") + EIGHT_LENGTHS + bytes.fromhex("0100") + RUN * 8 + b"Z"
+# The first byte above 128 KiB requires one six-bit slot choice.
+BOUNDARY = bytes.fromhex("05 010002 00 04 010082030100000000416c6becef9a5ec144ffefff3f")
 
 
 def native_decoder(directory):
@@ -125,63 +124,82 @@ class TransportTests(unittest.TestCase):
         expected = b"abc" * 21847 + b"bca"
         self.check_stream(item, (len(expected) + 15) // 16, expected)
 
-    def test_f16_boundary_and_relay(self):
-        program = b"A" * WHOLE_LIMIT
-        self.check_stream(encode_program(program, self.parser), 8192, program)
-        self.check_stream(RUN, 8193, program[:FRAME_BYTES])
-        program += b"Z"
-        item = BOUNDARY
-        self.assertEqual(encode_program(program, self.parser), item)
+    def test_p2_boundary_and_raw_authentication(self):
+        small = b"A" * WHOLE_LIMIT
+        tagged = encode_program(small, self.parser)
+        self.check_stream(tagged, 8192, small)
+        self.assertEqual(decode_program(tagged, 8192), small)
+        program = small + b"Z"
+        self.assertEqual(encode_program(program, self.parser), BOUNDARY)
+        self.check_stream(BOUNDARY[5:], 8193, program)
         tx = make_p2mr_transaction(program, leaf_version=0xc0, sibling_hash=None)
         self.assertEqual(tx.output_program.hex(), "f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462")
-        self.assertEqual(resolve_program(item, tx.control_block, tx.context, 8193), program)
+        self.assertEqual(resolve_program(BOUNDARY, tx.control_block, tx.context, 8193), program)
         with self.assertRaisesRegex(ScriptFailure, "expansion limit"):
-            resolve_program(item, tx.control_block, tx.context, 8192)
-        # A tagged item can itself be the committed program.
-        raw = make_p2mr_transaction(item, leaf_version=0xc0)
-        self.assertEqual(resolve_program(item, raw.control_block, raw.context, 8193), item)
-        for size, selected in ((8193, item), (8192, program)):
-            self.assertEqual(relay_programs((program,), lambda i, x: size, lambda items: True, self.parser),
-                             (selected,))
+            resolve_program(BOUNDARY, tx.control_block, tx.context, 8192)
+        # A complete tagged item can itself be the committed raw program.
+        raw = make_p2mr_transaction(BOUNDARY, leaf_version=0xda)
+        result = resolve_program(BOUNDARY, raw.control_block, raw.context, 8193)
+        self.assertEqual(result, BOUNDARY)
+        self.assertIsNone(execution_schedule(BOUNDARY, result))
 
-    def test_f16_equal_length_is_literal(self):
-        prefix = bytes.fromhex("05 110002") + EIGHT_LENGTHS + bytes.fromhex("1100") + RUN * 8
-        tie = FOUR_H + wire.encode_tokens(17, [65, (16, 1)])
-        self.assertEqual(len(tie), 17)
-        self.assertEqual(encode_program(b"A" * (WHOLE_LIMIT + 17), self.parser), prefix + b"A" * 17)
-        # A literal can itself be a well-formed 4HALF item.
-        self.assertEqual(decode_program(prefix + tie, 8194), b"A" * WHOLE_LIMIT + tie)
+    def test_p2_match_crossing_and_noncanonical_choices(self):
+        program = b"A" * 131074
+        canonical = bytes.fromhex("05 020002 00 04 020082030100000000206dfec3ed1123ffffff1f")
+        self.assertEqual(encode_program(program, self.parser), canonical)
+        # The alternate stream ends with a match copying bytes 0, 1, 2.
+        # Its second byte needs page 0 after entering page 64.
+        alternate = bytes.fromhex("05 020002 01 04 020082630100000080416cf3979a5d7a997485ff8fff7fff7f")
+        self.check_stream(alternate[5:], 8193, program)
+        tx = make_p2mr_transaction(program, leaf_version=0xda, sibling_hash=None)
+        self.assertEqual(tx.output_program.hex(), "842c39449ba8c75cb68fc7460441aad50c3e49fbe9a0a100ed10a7f6d9490f0f")
+        for item in (canonical, alternate, alternate[:4] + b"\x02" + alternate[5:]):
+            self.assertEqual(resolve_program(item, tx.control_block, tx.context, 8193), program)
+        stale = alternate[:4] + b"\0" + alternate[5:]
+        with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+            resolve_program(stale, tx.control_block, tx.context, 8193)
+        with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+            decode_program(stale, 8193, lambda stream: wire.decode(stream))
 
-    def test_f16_table_before_payloads(self):
-        def unexpected_decode(_):
-            self.fail("expanded a frame before checking the entire table")
-
-        prefix = bytes.fromhex("05 010002") + EIGHT_LENGTHS
-        for item in (prefix + b"\x01", prefix + b"\0\0" + RUN * 8,
-                     prefix + b"\x02\0" + RUN * 8 + b"ZZ", BOUNDARY[:-1], BOUNDARY + b"\0"):
-            with self.assertRaises(ScriptFailure):
-                decode_program(item, 8193, unexpected_decode)
-
-    def test_f16_rejections(self):
-        whole = FOUR_H + wire.encode_tokens(WHOLE_LIMIT + 1, [65] + [(FRAME_BYTES, 1)] * 8)
-        short = FOUR_H + wire.encode_tokens(FRAME_BYTES - 1, [65, (FRAME_BYTES - 2, 1)])
-
-        def first(payload):
-            lengths = len(payload).to_bytes(2, "little") + b"\x13\0" * 7 + b"\x01\0"
-            return bytes.fromhex("05 010002") + lengths + payload + RUN * 7 + b"Z"
-
-        for item in (whole,
-                     bytes.fromhex("05 000002") + EIGHT_LENGTHS + RUN * 8,
+    def test_p2_rejections(self):
+        small = encode_program(b"A" * WHOLE_LIMIT, self.parser)
+        for item in (BOUNDARY[5:], bytes.fromhex("05 000002") + small,
                      bytes.fromhex("05 010042") + BOUNDARY[4:],
-                     first(b"\x05" + RUN[1:]), first(short), first(RUN + b"\0")):
+                     BOUNDARY[:4], BOUNDARY[:4] + BOUNDARY[5:],
+                     BOUNDARY[:4] + b"\x40" + BOUNDARY[5:],
+                     BOUNDARY[:5] + FOUR_H_P2 + BOUNDARY[6:],
+                     BOUNDARY[:5] + small, BOUNDARY[:-1], BOUNDARY + b"\0"):
             with self.subTest(item=item.hex()), self.assertRaises(ScriptFailure):
                 decode_program(item, wire.MAX_OUTPUT)
 
-    def test_f16_maximum(self):
-        count, tail = divmod(wire.MAX_OUTPUT, FRAME_BYTES)
-        table = len(RUN).to_bytes(2, "little") * count + tail.to_bytes(2, "little")
-        item = b"\x05" + wire.MAX_OUTPUT.to_bytes(3, "little") + table + RUN * count + bytes(tail)
-        self.assertEqual(decode_program(item, wire.MAX_OUTPUT // 16), b"A" * (count * FRAME_BYTES) + bytes(tail))
+    def test_p2_maximum(self):
+        # A distance-one run needs the last byte of the previous page.
+        # Alternate slots 0 and 1 for all 1,890 replacements.
+        tokens = [65, (62_499, 1)] + [(62_500, 1)] * 63
+        tape = bytes.fromhex("400004") * 472 + bytes.fromhex("4000")
+        inner = FOUR_H + wire.encode_tokens(4_000_000, tokens)
+        item = FOUR_H_P2 + (4_000_000).to_bytes(3, "little") + tape + inner
+        self.assertEqual(decode_program(item, 250_000), b"A" * 4_000_000)
+        with self.assertRaisesRegex(ScriptFailure, "expansion limit"):
+            decode_program(item, 249_999)
+        with self.assertRaisesRegex(ScriptFailure, "expansion limit"):
+            decode_program(FOUR_H_P2 + (4_000_001).to_bytes(3, "little") + item[4:], 250_001)
+
+    def test_p2_relay_uses_execution_plan(self):
+        program = b"A" * WHOLE_LIMIT + b"Z"
+        plan = PagePlan(len(program))
+        plan.touch(WHOLE_LIMIT)
+        plan.touch(0)
+        # Retaining page 0 changes the first eligible slot to 1.
+        planned = BOUNDARY[:4] + b"\x01" + BOUNDARY[5:]
+        for size, selected in ((8193, planned), (8192, program)):
+            self.assertEqual(relay_programs((program,), lambda i, x: size, lambda items: True,
+                                            self.parser, plans={0: plan}), (selected,))
+        for offset in range(PAGE_BYTES, WHOLE_LIMIT, PAGE_BYTES):
+            plan.touch(offset)
+        self.assertIsNone(encode_program(program, self.parser, plan=plan))
+        self.assertEqual(relay_programs((program,), lambda i, x: 8193, lambda items: True,
+                                        self.parser, plans={0: plan}), (program,))
 
     def test_transaction_relay(self):
         programs = (b"A" * 511, b"B" * 511, b"\x51")

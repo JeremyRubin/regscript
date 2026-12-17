@@ -9,14 +9,14 @@ from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
-from p2mr_transport import FOUR_H, FOUR_H_F16, FRAME_BYTES, encode_program, parse, wire
+from p2mr_transport import FOUR_H, FOUR_H_P2, WHOLE_LIMIT, encode_program, parse, relay_programs, wire
 from register_deque import batch, call_routine, deque_program
 from register_fips205 import emit
 from register_stream import witness_stream
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
-    BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register,
-    policy_const, policy_if, policy_op,
+    BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp,
+    policy_arg, policy_const, policy_if, policy_op,
 )
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
@@ -28,51 +28,60 @@ def spending_input(code, *, index=0, stream=b"", item=None):
 
 
 class TransactionValidationTests(unittest.TestCase):
-    def test_frame_hit_refreshes_recency(self):
-        # The first body shares its frame with a 25-byte directory.
-        literal = policy_const(0, bytes(507))
-        first = literal * 31 + policy_const(0, bytes(482))
-        bodies = [first] + [literal * 32] * 7
-        # Each call also visits main in frame 8. Refreshing 0 makes 1
-        # the oldest frame when 7 arrives. Only the final call reloads.
-        main = b"".join(call_routine(i) for i in (0, 1, 2, 3, 4, 5, 6, 0, 7, 0, 1))
-        code = deque_program([], main, routines=bodies)
-        self.assertEqual(len(code), 8 * FRAME_BYTES + len(main))
-        entry = spending_input(code)
+    def test_success_still_checks_the_entire_stream(self):
+        # Main stops at SUCCESS. A match in the unexecuted suffix
+        # crosses into page 64 and still needs bytes from page 0.
+        code = deque_program([], b"\xf0" + bytes(WHOLE_LIMIT - 1))
+        stream = wire.encode_tokens(len(code), [0, 0, 0xf0, 0, (65534, 1), (65533, 1), (3, 131068)])
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
 
-        def cost(framed):
-            return execute_register(code, [b""], entry.witness[2], sighash_context=entry.context,
-                                    framed=framed).budget_spent
+        def check(tape):
+            item = FOUR_H_P2 + len(code).to_bytes(3, "little") + tape + FOUR_H + stream
+            entry = RegisterInput(tx.context, (bytes(8192), item, tx.control_block))
+            _, (result,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT)
+            return result.decoded_positions
 
-        self.assertEqual(cost(True) - cost(False), 2105)
+        self.assertEqual(check(b"\x01"), 0)
+        with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+            check(b"\x00")
 
-    def test_first_load_credit_and_raw_exemption(self):
-        # Five region declarations give a raw program starting in 05.
-        # Its 15-byte directory and one routine fill exactly eight frames.
+    def test_page_lifetime_depends_on_executed_arm(self):
+        # This raw program starts with 05. Its 15-byte directory and
+        # routine exactly fill pages 0..63. Main first touches page 64.
         routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(492))
-        after = policy_const(0, b"")
-        for main, reloads in ((call_routine(0) + after, 1),
-                              (batch(1, [0], [], [(0, [])]) + after, 1),
-                              (policy_if(0x20, call_routine(0)) + after, 0)):
+        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
+            # Even a skipped invocation occupies index 2. Neither the
+            # routine body nor a batch record adds an index to main.
+            main = (policy_arg(0) + policy_if(0, invoke) + policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1)
+                    + emit(Op.VERIFY_EQUAL, 1, 0xff, 4) + (3).to_bytes(4, "big"))
             code = deque_program([(1, 1)] * 5, main, routines=[routine])
-            self.assertEqual(code[:1], FOUR_H_F16)
-            self.assertEqual(len(code), 8 * FRAME_BYTES + len(main))
-            # Even raw records count as logical frames in an F16 item.
-            table = FRAME_BYTES.to_bytes(2, "little") * 8 + len(main).to_bytes(2, "little")
-            item = FOUR_H_F16 + len(code).to_bytes(3, "little") + table + code
-            raw = spending_input(code)
-            framed = spending_input(code, item=item)
-            _, (base,) = verify_register_transaction([raw], BLOCK_COMPUTE_LIMIT)
-            _, (paid,) = verify_register_transaction([framed], BLOCK_COMPUTE_LIMIT)
-            # Main starts in the short ninth frame. Its return after eight
-            # distinct routine frames is the only possible paid reload.
-            ticks = base.budget_spent + reloads * (57 + (len(main) + 7) // 8)
-            self.assertEqual(paid.budget_spent, ticks)
-            args = dict(sighash_context=framed.context, physical_program_bytes=len(item), framed=True)
-            self.assertEqual(execute_register(code, [b""], framed.witness[2],
-                                              compute_ticks=ticks, **args).budget_remaining, 0)
-            with self.assertRaisesRegex(ScriptFailure, "work budget"):
-                execute_register(code, [b""], framed.witness[2], compute_ticks=ticks - 1, **args)
+            self.assertEqual(code[:1], FOUR_H_P2)
+            self.assertEqual(len(code), WHOLE_LIMIT + len(main))
+            annex = b"\x50" + bytes(8192)
+            tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
+
+            def check(stream, item, plans=None):
+                entry = RegisterInput(tx.context, (stream, item, tx.control_block, annex))
+                _, (receipt,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT, plans=plans)
+                return receipt
+
+            skip, call = b"\x00", b"\x01\x01"
+            plans = {}
+            raw = check(skip, code, plans)
+            with TemporaryDirectory() as tmp:
+                parser = parse.build_parser(tmp)
+                item = encode_program(code, parser, plan=plans[0])
+                self.assertEqual(item[:1], FOUR_H_P2)
+                self.assertEqual(check(skip, item).budget_spent, raw.budget_spent)
+                # The same valid 4HALF matches and commitment now need
+                # all 64 old pages while page 64 is in a slot.
+                with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+                    check(call, item)
+                plans = {}
+                check(call, code, plans)
+                self.assertIsNone(plans[0].encode())
+                self.assertEqual(relay_programs((code,), lambda i, x: 9000, lambda xs: xs == (code,),
+                                                parser, plans=plans), (code,))
 
     def test_same_signature_raw_and_four_h(self):
         vector = load_vector("fips205_deque_spend.json")

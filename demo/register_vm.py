@@ -10,7 +10,7 @@ from curves.custom_domain import MAX_WIDTH, decode_domain
 from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
-from p2mr_transport import FRAME_BYTES
+from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
@@ -174,46 +174,22 @@ def _bits(value, offset, width):
     return (data >> (8 * after - end)) & ((1 << width) - 1)
 
 
-class _FrameMeter:
-    """Logical execution cache, independent of the retained program buffer."""
-    SLOTS = 8
-    SETUP = _units(19 + 400 + 37, 8)  # 4HALF code widths.
-
-    def __init__(self, size, debit):
-        self.size = size
-        self.debit = debit
-        self.seen = set()
-        self.recent = []
-
-    def touch(self, offset):
-        frame = offset // FRAME_BYTES
-        if self.recent and self.recent[-1] == frame:
-            return
-        if frame in self.recent:
-            self.recent.remove(frame)
-        else:
-            if frame in self.seen:
-                length = min(FRAME_BYTES, self.size - frame * FRAME_BYTES)
-                self.debit(self.SETUP + _units(length, 8))
-            else:
-                self.seen.add(frame)
-            if len(self.recent) == self.SLOTS:
-                self.recent.pop(0)
-        self.recent.append(frame)
-
-
 class _Reader:
-    def __init__(self, data, start, end, frames=None):
+    def __init__(self, data, start, end, page_reads=None):
         self.data = data
         self.pos = start
         self.end = end
-        self.frames = frames
+        self.page_reads = page_reads
+
+    def touch(self, offset):
+        for tracker in self.page_reads:
+            tracker.touch(offset)
 
     def byte(self):
         if self.pos >= self.end:
             raise ScriptFailure("missing operand")
-        if self.frames is not None:
-            self.frames.touch(self.pos)
+        if self.page_reads:
+            self.touch(self.pos)
         value = self.data[self.pos]
         self.pos += 1
         return value
@@ -231,12 +207,12 @@ class _Reader:
 
     def consume(self, n):
         start, end = self.span(n)
-        if self.frames is not None and n:
+        if self.page_reads and n:
             # Only inline fields are read here. Nested code is skipped by
             # span() and gets its own reader on each executed visit.
-            self.frames.touch(start)
-            for offset in range((start // FRAME_BYTES + 1) * FRAME_BYTES, end, FRAME_BYTES):
-                self.frames.touch(offset)
+            self.touch(start)
+            for offset in range((start // PAGE_BYTES + 1) * PAGE_BYTES, end, PAGE_BYTES):
+                self.touch(offset)
         return start, end
 
     def take(self, n):
@@ -244,12 +220,12 @@ class _Reader:
         return self.data[start:end]
 
     def size(self):
-        if self.frames is not None:
+        if self.page_reads:
             # Execution follows a successful structural scan.
-            self.frames.touch(self.pos)
+            self.touch(self.pos)
             tag = self.data[self.pos]
             if tag >= 253:
-                self.frames.touch(self.pos + (1 << (tag - 252)))
+                self.touch(self.pos + (1 << (tag - 252)))
         try:
             value, self.pos = read_compact_size(self.data, self.pos, self.end)
         except ValueError as error:
@@ -370,7 +346,7 @@ class _Batch:
 
     def walk(self, code, vm=None, ordinals=(), if_depth=0):
         """Scan or run exactly one visit without retaining any payload records."""
-        reader = _Reader(code, self.start, self.end, vm.frames if vm is not None else None)
+        reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
         if vm is not None:
             vm.debit(_units(4 * len(self.banks), 8))
             ages = array("I", [0]) * len(self.banks)
@@ -500,7 +476,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
 
 class _Machine:
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
-        self.frames = None
+        self.page_reads = None
         if not research:
             self.stream = WitnessStream(args[0])
         elif context.leaf_version == LEAF_VERSION:
@@ -815,7 +791,7 @@ class _Machine:
 
     def run(self, code, start, end, ordinals=(), if_depth=0):
         iteration = ordinals[-1] if ordinals else None
-        r = _Reader(code, start, end, self.frames)
+        r = _Reader(code, start, end, self.page_reads)
         while r.pos < r.end:
             self.debit(1)
             self.dispatched += 1
@@ -1216,13 +1192,14 @@ def _run_routines(vm, program, physical):
 
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                     compute_ticks=None, physical_program_bytes=None, framed=False):
+                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
     """Run a single-input spend or one input of an admitted transaction.
 
     For a pooled 0xda input, the caller passes the remaining transaction
     ticks and carries budget_remaining to the next input. External transport
     must validate the transmitted item before substituting its decoded bytes
-    and supplying the original payload length and authenticated frame mode.
+    and supplying the original payload length and authenticated schedule.
+    A relay can record page requirements in plan during this same execution.
     Any failure rejects the transaction.
     """
     c = control_block
@@ -1268,8 +1245,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
-            if framed:
-                machine.frames = _FrameMeter(len(program), machine.debit)
+            machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
             machine.execute(program)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)

@@ -22,7 +22,7 @@ import yukon_wct
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from p2mr_hybrid_signatures import tapleaf
-from p2mr_transport import FOUR_H_F16, parse, relay_programs
+from p2mr_transport import FOUR_H_P2, WHOLE_LIMIT, parse, relay_programs
 from register_deque import deque_program
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register
@@ -73,8 +73,10 @@ def transport_report(program, stream, tx, raw, encoder):
     def physical(_, item):
         return witness_size((stream, item, *suffix))
 
-    def framed(item):
-        return item != program and item[:1] == FOUR_H_F16
+    plans = {}
+    if len(program) > WHOLE_LIMIT:
+        entry = RegisterInput(tx.context, (stream, program, *suffix))
+        verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
 
     def accepts(items):
         entry = RegisterInput(tx.context, (stream, items[0], *suffix))
@@ -82,12 +84,12 @@ def transport_report(program, stream, tx, raw, encoder):
             _, (receipt,) = verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT)
         except ScriptFailure:
             return False
-        if not framed(items[0]) and receipt.budget_spent != raw.budget_spent:
+        if receipt.budget_spent != raw.budget_spent:
             raise ValueError("program presentation changed the executed ticks")
         return True
 
-    item, = relay_programs((program,), physical, accepts, encoder)
-    codec = "raw" if item == program else "4hf16" if framed(item) else "4h"
+    item, = relay_programs((program,), physical, accepts, encoder, plans=plans)
+    codec = "raw" if item == program else "4hp2" if item[:1] == FOUR_H_P2 else "4h"
     return codec, len(item), physical(0, item)
 
 
