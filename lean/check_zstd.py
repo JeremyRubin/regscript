@@ -1,14 +1,16 @@
 """Compare the executable Lean and C decoders on complete compact Zstd items.
 
 Run python3 lean/check_zstd.py with Python 3.14 (compression.zstd), a C11
-compiler and Lake. One buffered runner checks both acceptance and every
-decoded byte at a fixed physical witness size of 4,000,000. The corpus
-includes published examples, prefixes and bit flips, entropy-coded signed
-fixtures from the relay and standalone encoders, and P2 slot replacement.
+compiler and Lake. One buffered runner checks the size query, acceptance,
+every decoded byte and each P2 match lifetime at a fixed physical witness
+size of 4,000,000. The corpus includes published examples, prefixes and
+bit flips, entropy-coded signed fixtures from the relay and standalone
+encoders, and P2 slot replacement.
 The stock decoder checks reconstructed frames on encoder outputs only.
 """
 
 from compression.zstd import decompress
+import ctypes as C
 import json
 from pathlib import Path
 import subprocess
@@ -19,7 +21,7 @@ ROOT = LEAN.parent
 sys.path.insert(0, str(ROOT / "demo"))
 
 import basic_zstd
-from compact_zstd import restore
+import compact_zstd as compact
 from p2mr_transport import LIMIT, decode_program, encode_program
 from script_vm import ScriptFailure
 
@@ -37,7 +39,7 @@ def variants(name, item):
 
 def encoded(name, encoder, program):
     item = encoder(program)
-    if item is None or decompress(restore(item[1:])) != program:
+    if item is None or decompress(compact.restore(item[1:])) != program:
         raise ValueError(f"{name} did not round-trip through stock Zstd")
     return name, item, program
 
@@ -108,6 +110,21 @@ def cases():
     yield "p2-missing-tables", second, None
 
 
+def inspect_body(item):
+    if item[:1] != b"\x04":
+        return 0, "-"
+    body = item[1:]
+    size = compact.decoded_size(body)
+    if size <= compact.WHOLE_LIMIT:
+        return size, "-"
+    pages = (size + compact.PAGE_BYTES - 1) // compact.PAGE_BYTES
+    last = (C.c_uint16 * pages)()
+    slots = C.create_string_buffer(compact.WHOLE_LIMIT)
+    if not compact._native().z16_plan(compact._Workspace(), body, len(body), slots, size, last):
+        return size, "-"
+    return size, ",".join(map(str, last))
+
+
 def reference():
     for name, item, expected in cases():
         try:
@@ -116,7 +133,10 @@ def reference():
             decoded = None
         if expected is not ... and decoded != expected:
             raise ValueError(f"C decoder disagrees with {name}")
-        yield name, item, "-" if decoded is None else decoded.hex()
+        size, plan = inspect_body(item)
+        if size > compact.WHOLE_LIMIT and (decoded is None) != (plan == "-"):
+            raise ValueError(f"C planner and decoder disagree on {name}")
+        yield name, item, ("-" if decoded is None else decoded.hex(), str(size), plan)
 
 
 def main():
@@ -124,14 +144,17 @@ def main():
     result = subprocess.run(["lake", "exe", "zstd_check"], cwd=LEAN, check=True,
                             input="".join(item.hex() + "\n" for _, item, _ in tests),
                             stdout=subprocess.PIPE, text=True)
-    lines = result.stdout.splitlines()
+    lines = [tuple(line.split()) for line in result.stdout.splitlines()]
     if len(lines) != len(tests):
         raise ValueError(f"Lean returned {len(lines)} results for {len(tests)} items")
     for (name, item, expected), actual in zip(tests, lines, strict=True):
-        if actual != expected:
-            raise ValueError(f"Lean disagrees with C on {name} (item {item.hex()})")
-    accepted = sum(line != "-" for line in lines)
-    print(f"Lean and C agree on {accepted} decoded outputs and {len(lines) - accepted} rejections.")
+        for field, c, lean in zip(("output", "size", "plan"), expected, actual, strict=True):
+            if c != lean:
+                raise ValueError(f"Lean disagrees with C on {name} {field} (item {item.hex()})")
+    accepted = sum(output != "-" for output, _, _ in lines)
+    planned = sum(plan != "-" for _, _, plan in lines)
+    print(f"Lean and C agree on {accepted} decoded outputs, {len(lines) - accepted} rejections, "
+          f"{len(lines)} size checks and {planned} P2 lifetime tables.")
 
 
 if __name__ == "__main__":
