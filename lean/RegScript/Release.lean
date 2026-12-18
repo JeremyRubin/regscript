@@ -1,3 +1,4 @@
+import RegScript.WorkspaceSource
 import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation

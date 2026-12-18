@@ -179,6 +179,7 @@ roots = [
   "RegScript.ZstdHeader",
   "RegScript.ZstdLayout",
   "RegScript.ZstdLiterals",
+  "RegScript.ZstdNativeBlock",
   "RegScript.ZstdNativeDecode",
   "RegScript.ZstdNativeEntropy",
   "RegScript.ZstdNativeFse",
@@ -193,6 +194,7 @@ needs = ["compactZstdC", "compactZstdHeader"]
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
+  "RegScript.WorkspaceSource",
   "RegScript.CSourceBankScan",
   "RegScript.CSourceBankStorage",
   "RegScript.CSourceBaseRoute",

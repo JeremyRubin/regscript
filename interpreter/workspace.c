@@ -2,8 +2,9 @@
 
 #include <stdlib.h>
 
-RsWorkspace *rs_workspace_alloc(size_t prealloc, unsigned width,
-                                const RsExternalCells *external, size_t state_size)
+/* BEGIN Lean: rs_workspace_alloc */
+RsWorkspace *rs_workspace_alloc(size_t prealloc, unsigned width, const RsExternalCells *external,
+        size_t state_size)
 {
     if (prealloc > RS_STACK_LIMIT) return NULL;
     unsigned slots = RS_REGISTERS + (unsigned)prealloc;
@@ -24,12 +25,16 @@ RsWorkspace *rs_workspace_alloc(size_t prealloc, unsigned width,
     w->overflow = NULL;
     return w;
 }
+/* END Lean: rs_workspace_alloc */
 
+/* BEGIN Lean: rs_workspace_create_memory */
 RsWorkspace *rs_workspace_create_memory(size_t prealloc)
 {
     return rs_workspace_alloc(prealloc, RS_VALUE_BYTES, NULL, 0);
 }
+/* END Lean: rs_workspace_create_memory */
 
+/* BEGIN Lean: rs_overflow_data */
 uint8_t *rs_overflow_data(RsWorkspace *w, unsigned index)
 {
     if (index >= w->overflow_capacity) {
@@ -54,7 +59,9 @@ uint8_t *rs_overflow_data(RsWorkspace *w, unsigned index)
     }
     return w->overflow[index];
 }
+/* END Lean: rs_overflow_data */
 
+/* BEGIN Lean: rs_workspace_finish */
 bool rs_workspace_finish(RsWorkspace *w)
 {
     if (w->overflow) {
@@ -66,13 +73,18 @@ bool rs_workspace_finish(RsWorkspace *w)
     if (w->external) w->external->finish(w);
     return w->error == RS_WORKSPACE_OK;
 }
+/* END Lean: rs_workspace_finish */
 
+/* BEGIN Lean: rs_workspace_destroy */
 void rs_workspace_destroy(RsWorkspace *w)
 {
     free(w);
 }
+/* END Lean: rs_workspace_destroy */
 
+/* BEGIN Lean: rs_workspace_error */
 RsWorkspaceError rs_workspace_error(const RsWorkspace *w)
 {
     return w->error;
 }
+/* END Lean: rs_workspace_error */
