@@ -28,8 +28,10 @@ private def normalizeBool (name : String) : String :=
 private def typeName (t : Json) : Except String String := do
   let name := normalizeBool (← field t "qualType")
   if let .ok base := field t "desugaredQualType" then
-    unless normalizeBool base == name || [("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
-                            ("const uint8_t", "const unsigned char")].contains (name, base) do
+    unless normalizeBool base == name || [
+        ("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
+        ("const uint8_t", "const unsigned char"), ("size_t", "unsigned long"),
+        ("size_t", "unsigned int")].contains (name, base) do
       throw s!"unsupported C type {name} = {base}"
   return name
 
@@ -37,7 +39,8 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
   match kind with
   | "FunctionDecl" | "VarDecl" | "ParmVarDecl" =>
     let storage := ((field j "storageClass").toOption.map (· ++ " ")).getD ""
-    return storage ++ (← field j "name")
+    let inlineSpec := if j.getObjValD "inline" == .bool true then "inline " else ""
+    return storage ++ inlineSpec ++ (← field j "name")
   | "DeclRefExpr" =>
     let decl ← j.getObjVal? "referencedDecl"
     return (← field decl "kind") ++ " " ++ (← field decl "name")
@@ -47,8 +50,8 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
   | "IntegerLiteral" => field j "value"
   | "ImplicitCastExpr" | "CStyleCastExpr" => field j "castKind"
   | "UnaryOperator" =>
-    if ← j.getObjValAs? Bool "isPostfix" then throw "unsupported postfix operator"
-    field j "opcode"
+    let fixity := if ← j.getObjValAs? Bool "isPostfix" then "postfix " else ""
+    return fixity ++ (← field j "opcode")
   | "CompoundAssignOperator" =>
     for key in ["computeLHSType", "computeResultType"] do
       unless (← typeName (← j.getObjVal? key)) == ty do
@@ -56,6 +59,7 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
     field j "opcode"
   | "BinaryOperator" => field j "opcode"
   | "CompoundStmt" | "ReturnStmt" | "IfStmt" | "ForStmt" | "WhileStmt" | "DeclStmt"
+  | "CompoundLiteralExpr" | "InitListExpr" | "ArraySubscriptExpr" | "AlwaysInlineAttr"
   | "CallExpr" | "ConditionalOperator" => return ""
   | _ => throw s!"unsupported Clang node {kind}"
 
@@ -67,6 +71,7 @@ private partial def importTree (j : Json) : Except String Tree := do
     unless ["kind", "id", "inner", "loc", "range", "type", "valueCategory", "name",
             "mangledName", "previousDecl", "isUsed", "storageClass", "init", "referencedDecl",
             "referencedMemberDecl", "isArrow", "value", "castKind", "isPostfix", "canOverflow",
+            "inline", "hasElse", "isPartOfExplicitCast",
             "opcode", "computeLHSType", "computeResultType"].contains key do
       throw s!"unsupported Clang field {kind}.{key}"
   let args ← (← children j).toList.mapM importTree
