@@ -81,8 +81,8 @@ def main():
         copyfile(LEAN / "lean-toolchain", root / "lean/lean-toolchain")
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(
             [str(root / "lean"), str(LEAN / ".lake/build/lib/lean")]))
-        for pattern in ("interpreter/*.h", "interpreter/*.inc", "interpreter/verify.c",
-                        "interpreter/memory.c", "p2mr-program-compression/z16.[ch]"):
+        for pattern in ("interpreter/*.h", "interpreter/*.inc", "interpreter/*.c",
+                        "p2mr-program-compression/z16.[ch]"):
             for path in ROOT.glob(pattern):
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(exist_ok=True)
@@ -102,6 +102,8 @@ def main():
                 ("while (x >>= 1)", "while (x >>= 2)", "portable_floor_log2_source"))
         check_c(root, env, "ZstdNativeFse", z16,
                 ("freq[53] = {0}", "freq[53] = {1}", "read_fse_source"))
+        check_c(root, env, "CSourceCompute", "interpreter/hash.c",
+                ("units(revisits * parts, 8)", "units(revisits * parts, 4)", "declared_chain_source"))
         check_programs(root / "lean", env)
     print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
 

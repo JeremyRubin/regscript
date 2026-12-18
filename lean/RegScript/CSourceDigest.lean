@@ -1,3 +1,4 @@
+import RegScript.HashPricing
 import RegScript.CSourceFrontend
 import RegScript.CSourceCharge
 import RegScript.Common
@@ -49,14 +50,8 @@ theorem call_eq (ctx : Context) (alg : Algorithm) (parts : List Bytes) :
   by_cases h : (alg.run ctx parts.flatten).length = alg.width <;>
     simp [call, invoke, canonical, helper, guard, h, failure, Alternative.failure]
 
-private def blockLines (padding width : Nat) := [
-  "static size_t blocks(size_t len) {", s!"    return units(len + {padding}, {width});", "}"]
-
-private def blockParams : {p : Nat × Nat // cHandlerLines! "hash.c" "blocks" = blockLines p.1 p.2} :=
-  ⟨(9, 64), by decide +kernel⟩
-
 def blocks (abi : Charge.SizeABI) (n : Nat) :=
-  Charge.spanUnits abi (n + blockParams.val.1) blockParams.val.2
+  RestrictedC.Pricing.padding.run (Charge.spanUnits abi) n
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 8192 in

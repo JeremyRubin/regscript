@@ -2,43 +2,57 @@
 #include "policy.h"
 
 /* Count padded message blocks even when an implementation reuses a midstate. */
+/* BEGIN Lean: blocks */
 static size_t blocks(size_t len)
 {
     return units(len + 9, 64);
 }
+/* END Lean: blocks */
 
+/* BEGIN Lean: vector_work */
 static size_t vector_work(size_t length, size_t parts)
 {
     return blocks(length) + units(parts, 8);
 }
+/* END Lean: vector_work */
 
+/* BEGIN Lean: chain_work */
 static size_t chain_work(size_t prefix, size_t parts, unsigned width, unsigned size, unsigned rounds)
 {
     size_t setup = 1 + units(parts + 2, 8);
     return rounds ? setup + prefix / 64 + rounds * blocks(prefix % 64 + width + size) : setup;
 }
+/* END Lean: chain_work */
 
+/* BEGIN Lean: declared_chain_work */
 static size_t declared_chain_work(size_t prefix, size_t parts, unsigned width, unsigned size, unsigned rounds)
 {
     size_t revisits = rounds ? rounds - 1 : 0;
     return 1 + units(parts + 2, 8) + rounds * blocks(prefix + width + size)
            + units(revisits * parts, 8);
 }
+/* END Lean: declared_chain_work */
 
+/* BEGIN Lean: path_blocks */
 static size_t path_blocks(size_t preimage, unsigned size, unsigned depth, unsigned leaf)
 {
     return depth * blocks(preimage) + leaf * blocks(preimage - size);
 }
+/* END Lean: path_blocks */
 
+/* BEGIN Lean: path_work */
 static size_t path_work(size_t logical_blocks, unsigned depth, unsigned leaf)
 {
     return 1 + units(2 + depth, 8) + logical_blocks + depth + leaf;
 }
+/* END Lean: path_work */
 
+/* BEGIN Lean: declared_path_work */
 static size_t declared_path_work(size_t preimage, unsigned depth, unsigned leaf)
 {
     return 1 + units(2 + depth, 8) + (depth + leaf) * (blocks(preimage) + 1);
 }
+/* END Lean: declared_path_work */
 
 static size_t total_length(const RsSpan *parts, size_t count)
 {

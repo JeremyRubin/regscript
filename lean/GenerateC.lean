@@ -8,6 +8,7 @@ import RegScript.WordBits
 import RegScript.CompactProgram
 import RegScript.ChargePrograms
 import RegScript.FsePrograms
+import RegScript.HashPricing
 
 open RegScript.RestrictedC
 
@@ -42,6 +43,7 @@ def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
     throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
+    ("../interpreter/hash.c", Pricing.regions),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
       ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),
