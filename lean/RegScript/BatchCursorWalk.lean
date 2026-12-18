@@ -24,6 +24,7 @@ theorem scanned_eq (storage : Storage) (order : Order) (e : ReleaseBatch.Effects
     (routines banks free : Nat) (wire : Bytes) (s : σ) :
     scanned storage order e routines banks free wire s = ReleaseBatch.scannedReplay e routines banks free wire s := by
   unfold scanned ReleaseBatch.scannedReplay
+  simp only [ReleaseBatch.nativeRaw_eq, ReleaseBatch.nativeReplay_eq]
   congr 1
   funext raw
   obtain ⟨raw,rest⟩ := raw
