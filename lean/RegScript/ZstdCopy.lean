@@ -13,13 +13,15 @@ open RestrictedC
 
 set_option maxRecDepth 4096 in
 theorem match_source :
-    cTree! "../p2mr-program-compression/z16.c" "copy_match" ["-D_FORTIFY_SOURCE=0"] =
-      copyMatch.tree := rfl
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "copy_match" ["-D_FORTIFY_SOURCE=0"] =
+      copyMatch.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
 set_option maxRecDepth 4096 in
 theorem ends_source :
-    cTree! "../p2mr-program-compression/z16.c" "copy_ends" ["-D_FORTIFY_SOURCE=0"] =
-      copyEnds.tree := rfl
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "copy_ends" ["-D_FORTIFY_SOURCE=0"] =
+      copyEnds.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
 private theorem width_bounds {n : Nat} (lo : copyMatch.minimum ≤ n) (hi : n ≤ copyMatch.maximum) :
     copyMatch.width n ≤ n ∧ n ≤ 2 * copyMatch.width n := by

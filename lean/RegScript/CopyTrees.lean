@@ -31,32 +31,33 @@ private def function (name a b : String) (body : List Tree) : Tree :=
     .node ("ParmVarDecl " ++ b ++ ":unsigned int") [],
     .node "CompoundStmt" body, .node "AlwaysInlineAttr" []]
 
-private def memcpy (target source count : Tree) : Tree :=
+private def memcpy (narrow : Bool) (target source count : Tree) : Tree :=
+  let ty := if narrow then "unsigned int" else "unsigned long"
   .node "CallExpr:void *" [
-    .node "ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, const void *, unsigned long)" [
-      .node "DeclRefExpr FunctionDecl memcpy:void *(void *, const void *, unsigned long)" []],
+    .node s!"ImplicitCastExpr FunctionToPointerDecay:void *(*)(void *, const void *, {ty})" [
+      .node s!"DeclRefExpr FunctionDecl memcpy:void *(void *, const void *, {ty})" []],
     .node "ImplicitCastExpr BitCast:void *" [target],
     .node "ImplicitCastExpr BitCast:const void *" [source],
-    .node "ImplicitCastExpr IntegralCast:unsigned long" [count]]
+    if narrow then count else .node "ImplicitCastExpr IntegralCast:unsigned long" [count]]
 
-private def EndOffset.tree : EndOffset → Tree
-  | .start => memcpy dst src width
+private def EndOffset.tree (narrow : Bool) : EndOffset → Tree
+  | .start => memcpy narrow dst src width
   | .finish =>
     let offset : Tree := .node "BinaryOperator -:unsigned int" [n, width]
-    memcpy (.node "BinaryOperator +:uint8_t *" [dst, offset])
+    memcpy narrow (.node "BinaryOperator +:uint8_t *" [dst, offset])
       (.node "BinaryOperator +:const uint8_t *" [src, offset]) width
 
-def EndsProgram.tree (p : EndsProgram) : Tree :=
-  function "copy_ends" "n" "width" [p.first.tree, p.second.tree]
+def EndsProgram.tree (p : EndsProgram) (narrow : Bool) : Tree :=
+  function "copy_ends" "n" "width" [p.first.tree narrow, p.second.tree narrow]
 
-private def Transfer.tree (t : Transfer) (count : Tree) : Tree :=
+private def Transfer.tree (t : Transfer) (count : Tree) (narrow : Bool) : Tree :=
   let target := match t.target with
     | .dst => dst
     | .cursor => .node "BinaryOperator +:uint8_t *" [dst, done]
   let source := match t.source with
     | .src => src
     | .dst => dst
-  memcpy target source count
+  memcpy narrow target source count
 
 private def callEnds (w : Nat) : Tree :=
   .node "CallExpr:void" [
@@ -75,7 +76,7 @@ private def smaller (name : String) (a b : Tree) : Tree :=
       .node "ImplicitCastExpr FunctionToPointerDecay:unsigned int (*)(unsigned int, unsigned int)" [
         .node "DeclRefExpr FunctionDecl smaller:unsigned int (unsigned int, unsigned int)" []], a, b]]]
 
-def MatchProgram.tree (p : MatchProgram) : Tree :=
+def MatchProgram.tree (p : MatchProgram) (narrow : Bool) : Tree :=
   let guard : Tree := .node "BinaryOperator &&:int" [
     .node "BinaryOperator &&:int" [
       .node "BinaryOperator <=:int" [n, distance],
@@ -84,10 +85,10 @@ def MatchProgram.tree (p : MatchProgram) : Tree :=
   function "copy_match" "distance" "n" [
     .node "IfStmt" [guard, .node "CompoundStmt" [
       dispatch p.minimum p.tiers, .node "ReturnStmt" []]],
-    smaller "done" distance n, p.seed.tree done,
+    smaller "done" distance n, p.seed.tree done narrow,
     .node "WhileStmt" [.node "BinaryOperator <:int" [done, n], .node "CompoundStmt" [
       smaller "chunk" done (.node "BinaryOperator -:unsigned int" [n, done]),
-      p.step.tree chunk,
+      p.step.tree chunk narrow,
       .node "CompoundAssignOperator +=:unsigned int" [
         .node "DeclRefExpr VarDecl done:unsigned int" [], chunk]]]]
 
