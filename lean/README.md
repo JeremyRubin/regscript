@@ -29,7 +29,7 @@ to see the executable specification reject it.
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
-| Compact Zstd | For every tagged item, the executable and bulk-copy decoders agree with the wire model on rejection, output bytes and the sequence trace. Successful traces satisfy the declared length and work bounds. [Decoding](RegScript/ZstdDecode.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
+| Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
 `FILL` initializes every cell.
@@ -41,9 +41,11 @@ fixed-width and variable-width values.
 
 The release C verifier and its transaction proof cover resident
 execution. `BaseMode.verifyWith_eq` allows any common decoder.
-`BaseMode.verifyZstd_eq` uses the bulk-copy model for the C entry
-and the executable Lean decoder for Base. Both refine the same wire
-model, which reads individual bits and copies one byte at a time.
+`BaseMode.verifyZstd_eq` compares the [C entry model](RegScript/ZstdABI.lean)
+with the executable Lean decoder used by Base. The C caller checks the
+size, applies the expansion limit and supplies the output span. The
+decoder reads the prefix again. Both paths agree with a wire model
+that reads individual bits and copies one byte at a time.
 `ReleaseHost.resolve_committed` requires the output commitment to match
 for each successful resolution, including a raw item beginning with
 `04`. Scheduled execution requires additional VM read checks.
@@ -71,18 +73,24 @@ lake env leanchecker --fresh RegScript.PageSchedule
 ```
 
 The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
-describes the [decoder proof](RegScript/ZstdDecode.lean) included in
-the release build. `decode_eq` holds even on malformed inputs.
-`decode_bounds` applies the work bound to the trace parsed from an
-accepted item. The models share the format grammar. Selected helpers
-and tables have Clang source checks. [Differential tests](check_zstd.py)
-compare the complete C and Lean decoders using both encoders, valid
-and malformed streams and P2 slot replacement. The last command
-requires Python 3.14 with `compression.zstd` and a C11 compiler.
+walks through the proof of [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean).
+It holds even on malformed inputs. [`decode_bounds`](RegScript/ZstdDecode.lean)
+bounds the work of the trace parsed from an accepted item. For P2,
+the proofs cover [slot contents and completed pages](RegScript/ZstdPhysical.lean)
+and the [last match read of each page](RegScript/ZstdPlan.lean).
+
+Lean checks the Clang declarations for all 31 functions in `z16.c`,
+eight records and seven constant arrays. The correspondence between
+C statements and the handwritten Lean operations still needs human
+review. [Differential tests](check_zstd.py) compare the compiled C
+decoder with Lean on the size query, rejection, every output byte and
+the P2 lifetime table. The last command requires Python 3.14 with
+`compression.zstd` and a C11 compiler.
 
 ```sh
-lake build RegScript.ZstdHost
-lake env leanchecker --fresh RegScript.ZstdHost
+lake build RegScript.ZstdABI RegScript.ZstdFseState
+lake env leanchecker --fresh RegScript.ZstdABI
+lake env leanchecker --fresh RegScript.ZstdFseState
 python3 -B check_zstd.py
 ```
 

@@ -248,21 +248,66 @@ including the prefix just written when a copy overlaps.
 
 ## What Lean proves
 
-The [decoder theorem](../../../lean/RegScript/ZstdDecode.lean)
-starts with the tagged item and physical witness size. For every
-input, `decode_eq` proves that the executable Lean decoder and the
-model using the native copy schedules agree with the wire model.
-Both failure and success matter. On success they return identical
-bytes and identical traces of literal lengths, match lengths and
-resolved distances. `decode_bounds` proves that this trace accounts
-for exactly the declared output and satisfies the work limits.
-[Resident verification](../../../lean/RegScript/BaseModeProof.lean)
-carries the result through raw-first authentication and execution.
+For any tagged item and physical witness size, the [main theorem](../../../lean/RegScript/ZstdNativeDecode.lean)
+states
 
-The [admission model](../../../lean/RegScript/Zstd.lean) reads the
-CompactSize length and checks the packed schedule, padding and caller's
-16× witness limit. It proves that every slot lookup, including a
-two-byte read across a byte boundary, fits inside the schedule.
+```lean
+theorem decode_eq (item : ByteArray) (physical : Nat) :
+    decode item physical = decodeWith wire item physical
+```
+
+Here `decode` is the Lean model of the C decoder in `RegScript.Zstd.Native`.
+Both sides either reject or return identical output bytes and an identical
+trace of blocks, literal counts, match lengths and resolved distances.
+The trace is a proof device. The C decoder can emit bytes as it goes.
+The [executable decoder](../../../lean/RegScript/ZstdDecode.lean) agrees
+with the same wire rules. Its `decode_bounds` theorem applies the work
+limits to the trace of every accepted item.
+
+### Proof sketch
+
+1. [Read the prefix](../../../lean/RegScript/ZstdPrefix.lean). The
+   little-endian length checks give the same result as canonical
+   CompactSize parsing. The two sides agree on the physical size,
+   16× expansion limit, schedule extent and padding. Every packed slot
+   lookup fits inside that schedule, even across byte boundaries.
+2. [Decode one block](../../../lean/RegScript/ZstdNativeBlock.lean).
+   The native model uses buffered bit reads and lookup tables. The wire
+   model reads individual bits. A separate [literal proof](../../../lean/RegScript/ZstdLiterals.lean)
+   allows arbitrary request lengths followed by the remaining literals.
+   A request past the end fails. Otherwise all splits give the same
+   bytes and stream-end checks, so the block proof uses one request.
+3. [Execute sequences](../../../lean/RegScript/ZstdNativeSequences.lean).
+   The native loop copies each match immediately. The wire path saves
+   the sequence and reconstructs the output later. After each sequence,
+   the emitted prefix is exactly what replaying that much of the trace
+   would produce. If installing a destination page evicts a match
+   source, both paths reject.
+4. [Iterate](../../../lean/RegScript/ZstdNativeDecode.lean). A successful
+   block advances the output by precisely the count derived from its
+   trace. Subtracting that count from the remaining space preserves the
+   same bound for the next block. At the final block both sides require
+   exact exhaustion of the input and exact fill of the output.
+
+The [four entry point proofs](../../../lean/RegScript/ZstdABI.lean)
+also check the API guards, including absent buffers and caller-supplied
+sizes. `z16_size` checks only the prefix. `z16_decode` checks it again
+before writing a resident program. `Native.resident_eq` includes the
+host's size query and expansion check. [`BaseMode.verifyZstd_eq`](../../../lean/RegScript/BaseModeProof.lean)
+then carries agreement through raw-first authentication, execution
+and the returned work counters.
+
+For `z16_decode_p2`, the [slot proof](../../../lean/RegScript/ZstdPhysical.lean)
+replays logical writes over arbitrary initial slot contents. Ownership
+ensures a match reads the right bytes. Observing each completed page
+before reuse yields the full output in order, including a short final
+page. For `z16_plan`, [`lastUse_le_iff`](../../../lean/RegScript/ZstdPlan.lean)
+explains why simple overwrites work. Destination pages never decrease,
+so the final entry for a source is the maximum of its own page number
+and all destination pages that read it. Every such value fits in
+`uint16_t`. Execution reads can extend these lifetimes.
+
+### Supporting invariants
 
 * **Work on acceptance and rejection.** In the
   [block and sequence model](../../../lean/RegScript/ZstdBounds.lean),
@@ -279,17 +324,21 @@ two-byte read across a byte boundary, fits inside the schedule.
   The [forward reader proof](../../../lean/RegScript/ZstdHeader.lean)
   shows that refilling the FSE count buffer preserves its unread bits
   and consumes exactly the bytes needed for each field.
-* **Finite State Entropy (FSE).** Given width-checked fields, the
+* **Finite State Entropy (FSE).** The [native table builder](../../../lean/RegScript/ZstdNativeFse.lean)
+  agrees with the reference count reader and placement rule. The
   [count and placement proofs](../../../lean/RegScript/ZstdFse.lean)
   bound the frequency arithmetic and show that one table traversal
   fills every non-reserved state exactly once. This takes at most 512
-  advances, including skipped states. The transition proof bounds the
-  next lookup given a valid symbol state and bit suffix.
+  advances, including skipped states. [State validity](../../../lean/RegScript/ZstdFseState.lean)
+  covers every generated entry and each successor reached with a
+  bit suffix of the specified width.
 * **Entropy decoding.** The [entropy proof](../../../lean/RegScript/ZstdEntropy.lean)
   relates masked FSE placement to modular stepping. It compares packed
   Huffman lookup with searching canonical code intervals, then proves
   equivalence of five-code batches and scalar reads, including short
-  tails and the deferred check for consuming too many bits.
+  tails and the deferred check for consuming too many bits. The
+  [weight and rank proofs](../../../lean/RegScript/ZstdNativeEntropy.lean)
+  show that a successful build fills the entire lookup table.
 * **Copying.** The [short-copy proof](../../../lean/RegScript/ZstdCopy.lean)
   checks the two helper declarations printed by Clang and shares the
   width thresholds with the model. It proves that copying both ends
@@ -306,14 +355,29 @@ two-byte read across a byte boundary, fits inside the schedule.
   the six-bit choices to the last page installed in each slot. A valid
   schedule whose last uses cover the match reads passes every such check.
 
-The Lean models share the grammar for framing, counts and weights.
-Clang checks selected C helpers and constant tables. The
-[differential suite](../../../lean/check_zstd.py) compares the complete
-C implementation with Lean. The theorems do not establish equivalence
-of every C statement, C memory safety, compiler vectorization or
-worst-case cycles. Lean materializes the output and trace. The C
-decoder emits sequences as it goes. The resident verifier rejects
-scheduled execution because VM page reads require their own checks.
+### Where the proof stops
+
+The [source importer](../../../lean/RegScript/ZstdSource.lean) uses
+Clang in C11 mode with libc fortification disabled. Lean checks the
+rendered declarations of all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c),
+eight records and seven constant arrays. It accepts either placement
+of `always_inline` printed by Apple and upstream Clang. The checks
+cover the active Clang preprocessor branches. The portable alternative
+to the compiler builtin in `floor_log2` remains outside this check.
+
+A change to a checked body requires reviewing its correspondence to
+the handwritten Lean operations. Clang supplies declarations and
+constants, while the mapping from statements to operations is trusted.
+The proof assumes separate, backed spans and a read-only page visitor
+that copies bytes before reuse. A caller discards partial output and
+provisional visits on failure. Applying the result to a binary relies
+on the ABI, compiler and C library. C memory safety, vectorization and
+worst-case cycles remain outside the theorem.
+
+The [differential suite](../../../lean/check_zstd.py) checks the compiled
+decoder against Lean, including size queries and P2 match lifetimes.
+Scheduled VM reads require separate validation. The resident verifier
+rejects scheduled presentations.
 
 ## Boundaries of the experiment
 
