@@ -1,7 +1,5 @@
-import RegScript.NanoVerifier
+import RegScript.Resident
 import Lean.Data.Json
-import RegScript.BaseMode
-import RegScript.NanoRawEvaluation
 
 /-! JSON-lines interface for an already funded transaction input. -/
 open Lean RegScript
@@ -49,11 +47,11 @@ private def verify (run : Host.Tx → UInt32 → List Bytes → UInt32 → Poole
 
 def main (args : List String) : IO Unit := do
   let run ← match args with
-    | [] => pure BaseMode.verify
-    | ["--nano-hash"] => pure BaseMode.verifyNanoHash
-    | ["--nano"] => pure NanoBase.verify
-    | ["--nano-raw"] => pure NanoBase.RawSpend.verify
-    | ["--nano-frame"] => pure BaseMode.verifyNanoFrame
+    | [] => pure Resident.base
+    | ["--nano-hash"] => pure Resident.nanoHash
+    | ["--nano"] => pure Resident.nano
+    | ["--nano-raw"] => pure Resident.rawOnly
+    | ["--nano-frame"] => pure Resident.nanoFrame
     | _ => throw (IO.userError "usage: regscript_base [--nano|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout

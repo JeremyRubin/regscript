@@ -32,15 +32,18 @@ private theorem crypto_eq : crypto =
     ⟨Hash.sha256, Hash.ripemd160, Hash.sha1, VM.Schnorr.verify Hash.sha256⟩ := by
   rw [crypto, hashMessage_eq, sha1_eq, ripemd160_eq, signed, CurveSignature.verify_eq]
 
-def verify (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :=
-  Auth.presented crypto curveDomain
+def verifyWith (decode : ReleaseHost.Decoder)
+    (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :=
+  Auth.presented decode crypto curveDomain
     (fun host items size => Pooled.run (Control.runWithEffects Bank.interpreterEffects)
       host items size ticks) tx idx witness
 
-theorem verify_eq : verify = BaseMode.verify := by
+/-- CLI comparison for any common resident decoder, including compact Zstd. -/
+theorem verifyWith_eq (decode : ReleaseHost.Decoder) :
+    verifyWith decode = BaseMode.verifyUsing decode Hash.sha256 := by
   funext tx idx witness ticks
-  unfold verify
-  rw [Auth.presented_eq _ _ _ _ _ _ crypto_eq curveDomain_eq]
+  unfold verifyWith
+  rw [Auth.presented_eq _ _ _ _ _ _ _ crypto_eq curveDomain_eq]
   simp only [Pooled.run_eq, Control.runWithEffects_eq, Bank.interpreterEffects_eq, Scanner.frame_eq]
   rfl
 

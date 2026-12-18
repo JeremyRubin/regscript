@@ -2,19 +2,20 @@
 
 from dataclasses import replace
 from hashlib import sha256
-from tempfile import TemporaryDirectory
 import unittest
 
 from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
-from p2mr_transport import FOUR_H, encode_program, parse, wire
-from register_deque import deque_program
+from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
+from register_deque import batch, call_routine, deque_program
 from register_fips205 import emit
-from register_stream import witness_stream
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, policy_const, policy_op
+from register_vm import (
+    BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp,
+    policy_arg, policy_const, policy_if, policy_op,
+)
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
@@ -25,29 +26,76 @@ def spending_input(code, *, index=0, stream=b"", item=None):
 
 
 class TransactionValidationTests(unittest.TestCase):
-    def test_same_signature_raw_and_four_h(self):
-        vector = load_vector("fips205_deque_spend.json")
-        code = bytes.fromhex(vector["program_hex"])
-        sample = vector["unpadded"]
-        stream = witness_stream(bytes.fromhex(vector["public_key_hex"]), bytes.fromhex(sample["signature_hex"]))
-        with TemporaryDirectory() as tmp:
-            encoded = encode_program(code, parse.build_parser(tmp))
-        for item in (code, encoded):
+    def test_success_still_checks_the_entire_stream(self):
+        # Main stops at SUCCESS. A match in the unexecuted suffix
+        # reads page 63 while decoding page 64.
+        code = deque_program([], b"\xf0" + b"AB" * 65540)
+        item = encode_program(code)
+        entry = spending_input(code, stream=bytes(8192), item=item)
+        _, (receipt,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT)
+        self.assertEqual(receipt.decoded_positions, 0)
+        stale = item[:6] + b"\x3f" + item[7:]
+        with self.assertRaisesRegex(ScriptFailure, "invalid compact Zstd stream"):
+            verify_register_transaction([spending_input(code, stream=bytes(8192), item=stale)],
+                                        BLOCK_COMPUTE_LIMIT)
+
+    def test_page_lifetime_depends_on_executed_arm(self):
+        # This raw program starts with 04. Its 13-byte directory and
+        # routine exactly fill pages 0..63. Main first touches page 64.
+        routine = policy_const(0, bytes(507)) * 255 + policy_const(0, bytes(494))
+        for invoke in (call_routine(0), batch(1, [0], [], [(0, [])])):
+            # Even a skipped invocation occupies index 2. Neither the
+            # routine body nor a batch record adds an index to main.
+            main = (policy_arg(0) + policy_if(0, invoke) + policy_op(PolicyOp.SIGSITE, 0, 0xfe, 1)
+                    + emit(Op.VERIFY_EQUAL, 1, 0xff, 4) + (3).to_bytes(4, "big"))
+            code = deque_program([(1, 1)] * 4, main, routines=[routine])
+            self.assertEqual(code[:1], ZSTD)
+            self.assertEqual(len(code), WHOLE_LIMIT + len(main))
+            annex = b"\x50" + bytes(8192)
+            tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
+
+            def check(stream, item, plans=None):
+                entry = RegisterInput(tx.context, (stream, item, tx.control_block, annex))
+                _, (receipt,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT, plans=plans)
+                return receipt
+
+            skip, call = b"\x00", b"\x01\x01"
+            plans = {}
+            raw = check(skip, code, plans)
+            item = encode_program(code, plan=plans[0])
+            self.assertEqual(item[:1], ZSTD)
+            self.assertEqual(check(skip, item).budget_spent, raw.budget_spent)
+            # The same valid Zstd matches and commitment now need
+            # all 64 old pages while page 64 is in a slot.
+            with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+                check(call, item)
+            plans = {}
+            check(call, code, plans)
+            self.assertIsNone(plans[0].encode())
+            self.assertEqual(relay_programs((code,), lambda i, x: 9000, lambda xs: xs == (code,),
+                                            plans=plans), (code,))
+
+    def test_same_signature_raw_and_zstd(self):
+        vector = load_vector("deque/wct.json")
+        code = bytes.fromhex(vector["program"])
+        stream = bytes.fromhex(vector["stream"])
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
+                                   sibling_hash=bytes.fromhex(vector["sibling"]), output_scriptpubkey=None)
+        for item in (code, encode_program(code)):
             with self.subTest(item_bytes=len(item)):
-                entry = spending_input(code, stream=stream, item=item)
-                self.assertEqual(entry.context.digest(code, 0xffffffff).hex(), sample["sighash_hex"])
+                entry = RegisterInput(tx.context, (stream, item, tx.control_block))
                 cu = 164 + witness_size(entry.witness)
                 left, (receipt,) = verify_register_transaction((entry,), cu)
                 self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
-                                 (0, 8731, 4 * cu - 8731))
+                                 (0, 3017, 4 * cu - 3017))
                 with self.assertRaisesRegex(ScriptFailure, "block compute"):
                     verify_register_transaction((entry,), cu - 1)
                 changed = bytes([stream[0] ^ 1]) + stream[1:]
                 with self.assertRaises(ScriptFailure):
                     verify_register_transaction((replace(entry, witness=(changed, *entry.witness[1:])),), cu)
 
-    def test_funded_finney_four_h_transaction(self):
-        raw = (VECTOR_DIR / "finney_4h.tx").read_bytes()
+    def test_funded_finney_zstd_transaction(self):
+        raw = (VECTOR_DIR / "finney_zstd.tx").read_bytes()
         # The fixture spends one native input (empty scriptSig) back to its P2MR key.
         input_bytes = 36 + 1 + 4
         output_script_length = 6 + 1 + input_bytes + 1 + 8
@@ -61,8 +109,9 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (FOUR_H, 2489, 46470))
-        code = wire.decode(item[1:])
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2448, 46429))
+        code = decode_program(item, witness_size(witness))
+        self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
                                    sibling_hash=control[1:], output_scriptpubkey=payment)
         self.assertEqual(tx.context.input_scriptpubkey, payment)

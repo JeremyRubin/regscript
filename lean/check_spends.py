@@ -19,14 +19,13 @@ from policy_samples import samples as policy_samples
 from signature_samples import samples as signature_samples
 from wct_samples import samples as wct_samples
 from inline_repeat import read_compact_size
-from p2mr_transport import encode_program, parse
-from register_vm import transaction_reservation, DEQUE_LEAF_VERSION, Op, TICKS_PER_CU
+from p2mr_transport import encode_program
+from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, transaction_reservation
+from script_vm import witness_size
 from fips205_spend import make_p2mr_transaction
 from register_deque import ARRAY_FLAG, BankOp, bank_op, call_routine, deque_program
 from register_fips205 import emit
 from sample_common import signed_sample
-from script_vm import witness_size
-from tempfile import TemporaryDirectory
 
 
 def receipt(name, sample):
@@ -123,67 +122,58 @@ def main():
     modes = [("Base", []), ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
              ("Nano verifier", ["--nano"])]
     raw_mode = ("Raw Nano", ["--nano-raw"])
-    if args.nano_raw:
-        modes.append(raw_mode)
-    subprocess.run(["lake", "build", "regscript_base", "RegScript.ReleaseSpend", "RegScript.SLHSpec"], cwd=ROOT, check=True)
+    subprocess.run(["lake", "build", "regscript_base", "replay_spends"], cwd=ROOT, check=True)
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
-    # The VM charges the decoded program. The default CU contribution uses
-    # the actual serialized witness, even when a small program grows in 4HALF.
-    encoded_cases = []
-    with TemporaryDirectory(prefix="regscript-spend-4h-") as tmp:
-        parser = parse.build_parser(tmp)
-        for header in ("bf1a", "bf0f"):
-            program = deque_program([(1, 2)], bytes.fromhex(header), routines=(emit(Op.READ, 0, 1),))
-            tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-            marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 4))
-            packed = encode_program(program, parser)
-            stream, _, *tail = marker["witness"]
-            check_base([marker, {**marker, "name": "4HALF " + marker["name"], "witness": [stream, list(packed), *tail]}],
-                       [modes[0], raw_mode], check_index=True)
-        read = deque_program([], emit(Op.READ, 0, 1))
-        tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
-        shared = deque_program([], call_routine(2), routines=[emit(Op.READ, 0, 1), b"", b""])
-        tx = make_p2mr_transaction(shared, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        alias = receipt("read-through-alias", signed_sample({}, shared, b"Z", tx, None))
-        # Both entry shapes are live before the first opcode. Overwrite an
-        # interior fixed-width cell and keep the adjacent value unchanged.
-        array = deque_program([(ARRAY_FLAG + 2, 3), (ARRAY_FLAG + 522, 2)], b"".join((
-            bank_op(BankOp.READ, 0, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0),
-            bank_op(BankOp.READ, 1, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 0),
-            emit(Op.READ, 0, 2), bank_op(BankOp.BWRITE, 0, 0, 1),
-            bank_op(BankOp.READ, 0, 1, 1), emit(Op.VERIFY_EQUAL, 1, 0),
-            bank_op(BankOp.READ, 0, 1, 0), emit(Op.VERIFY_EQUAL, 1, 0xff, 2, 0, 0),
-        )))
-        tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
-        check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
-        for case in cases:
-            if case["name"] not in {"signed-key-hash", "routine-two-signatures", "fips-funded"}:
-                continue
-            stream, original, *tail = map(bytes, case["witness"])
-            item = encode_program(original, parser)
-            witness = [stream, item, *tail]
-            physical = witness_size(witness)
-            ticks = TICKS_PER_CU * transaction_reservation([(physical, original)])
-            if ticks < case["spent"]:
-                raise ValueError(f'{case["name"]}: encoded spend exceeds its reservation')
-            encoded_cases.append({**case, "witness": list(map(list, witness)),
-                                  "witnessBytes": physical, "remaining": ticks - case["spent"]})
+    for header in ("bf1a", "bf0f"):
+        # Four banks give a raw leaf the compact Zstd selector byte.
+        program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(emit(Op.READ, 0, 1),))
+        tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
+        check_base([marker], [modes[0], raw_mode], check_index=True)
+    read = deque_program([], emit(Op.READ, 0, 1))
+    tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
+    shared = deque_program([], call_routine(2), routines=[emit(Op.READ, 0, 1), b"", b""])
+    tx = make_p2mr_transaction(shared, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    alias = receipt("read-through-alias", signed_sample({}, shared, b"Z", tx, None))
+    # Both entry shapes are live before the first opcode. Overwrite an
+    # interior fixed-width cell and keep the adjacent value unchanged.
+    array = deque_program([(ARRAY_FLAG + 2, 3), (ARRAY_FLAG + 522, 2)], b"".join((
+        bank_op(BankOp.READ, 0, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 2, 0, 0),
+        bank_op(BankOp.READ, 1, 0, 1), emit(Op.VERIFY_EQUAL, 0, 0xff, 0),
+        emit(Op.READ, 0, 2), bank_op(BankOp.BWRITE, 0, 0, 1),
+        bank_op(BankOp.READ, 0, 1, 1), emit(Op.VERIFY_EQUAL, 1, 0),
+        bank_op(BankOp.READ, 0, 1, 0), emit(Op.VERIFY_EQUAL, 1, 0xff, 2, 0, 0),
+    )))
+    tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
+    check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
+    # The closed bit evaluator supports raw spends. Base and integrated
+    # Nano use the Lean compact Zstd decoder on a commitment miss.
+    signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
+    check_base(signed, [raw_mode])
     raw = len(cases)
-    cases.extend(encoded_cases)
-    if not args.nano_raw:
-        signed = [case for case in cases if case["name"] == "signed-key-hash"]
-        check_base(signed, [raw_mode])
+    for name in ("fips-embedded", "signature-site-restore", "wct"):
+        case = next(case for case in cases if case["name"] == name)
+        stream, program, *tail = map(bytes, case["witness"])
+        item = encode_program(program)
+        if item is None or len(item) >= len(program):
+            raise ValueError(f"{name}: expected a smaller compact Zstd presentation")
+        witness = [stream, item, *tail]
+        physical = witness_size(witness)
+        ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
+        if ticks < case["spent"]:
+            raise ValueError(f"{name}: encoded spend exceeds its reservation")
+        cases.append({**case, "name": "Zstd " + name, "witness": list(map(list, witness)),
+                      "witnessBytes": physical, "remaining": ticks - case["spent"]})
     check_base(cases, modes)
     lines = "".join(json.dumps(case) + "\n" for case in cases)
-    subprocess.run(["lake", "env", "lean", "--run", "ReplaySpends.lean"],
-                   input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean executed {raw} raw and {len(encoded_cases)} 4HALF spends; all signature digests, witness sizes and execution receipts matched.")
+    subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
+    print(f"Lean matched signature digests, witness sizes and receipts for {raw} raw and {len(cases) - raw} compact Zstd spends.")
 
 
 if __name__ == "__main__":

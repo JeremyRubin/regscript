@@ -1,0 +1,137 @@
+import RegScript.ZstdLayout
+import RegScript.ZstdWord
+
+/-! Logical spans for z16.c. A span consists of a backed byte array
+and a cursor. No pointer into a temporary allocation escapes a call. -/
+namespace RegScript.Zstd.Native
+
+theorem take_source : z16Function! "take" =
+"static const uint8_t *take(Input *in, size_t n) {
+    if (n > in->n)
+        return ((void *)0);
+    const uint8_t *p = in->p;
+    in->p += n;
+    in->n -= n;
+    return p;
+}" := rfl
+
+theorem le16_source : z16Function! "le16" =
+"static uint32_t le16(const uint8_t *p) {
+    return p[0] | ((uint32_t)p[1] << 8);
+}" := rfl
+
+theorem le32_source : z16Function! "le32" =
+"static uint32_t le32(const uint8_t *p) {
+    return le16(p) | (le16(p + 2) << 16);
+}" := rfl
+
+theorem floor_log2_source : z16Function! "floor_log2" =
+"static unsigned int floor_log2(uint32_t x) {
+    return (unsigned int)(sizeof(unsigned int) * 8 - 1) - (unsigned int)__builtin_clz(x);
+}" := rfl
+
+theorem start_bits_source : z16Function! "start_bits" =
+"static _Bool start_bits(Bits *b, Input in) {
+    if (!in.n || !in.p[in.n - 1])
+        return 0;
+    b->base = in.p;
+    b->left = (unsigned int)(in.n - 1) * 8 + floor_log2(in.p[in.n - 1]);
+    return 1;
+}" := rfl
+
+theorem smaller_source : z16Function! "smaller" =
+"static unsigned int smaller(unsigned int a, unsigned int b) {
+    return a < b ? a : b;
+}" := rfl
+
+def take (input : ByteArray) (pos n : Nat) : Option (ByteArray × Nat) :=
+  if n > input.size - pos then none
+  else some (input.extract pos (pos+n), pos+n)
+
+theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input.size) :
+    take input pos n = (slice input pos n).map (·, pos+n) := by
+  by_cases fits : pos + n ≤ input.size
+  · simp [take, slice, guard, fits, show ¬n > input.size - pos by omega]
+  · simp [take, slice, guard, fits, show n > input.size - pos by omega]
+    rfl
+
+theorem take_size {input pos n bytes next} (valid : pos ≤ input.size)
+    (ok : take input pos n = some (bytes,next)) :
+    bytes.size = n ∧ next = pos+n ∧ next ≤ input.size := by
+  unfold take at ok
+  split at ok
+  · contradiction
+  · cases ok
+    rw [ByteArray.size_extract]
+    omega
+
+def le16 (a b : Nat) := a ||| (b <<< 8)
+
+def le32 (a b c d : Nat) := le16 a b ||| (le16 c d <<< 16)
+
+theorem le16_eq {a : Nat} (lo : a < 256) (b : Nat) : le16 a b = a + 256 * b := by
+  rw [le16, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
+  omega
+
+theorem le32_eq {a b c : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (d : Nat) :
+    le32 a b c d = a + 256*b + 65536*c + 16777216*d := by
+  have small : le16 a b < 2^16 := by rw [le16_eq ha]; omega
+  rw [le32, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt small, le16_eq ha, le16_eq hc,
+    Nat.shiftLeft_eq]
+  omega
+
+/-- For the three-byte block header C loads the high byte separately. -/
+def header (input : ByteArray) (pos : Nat) :=
+  le16 (byteAt input pos) (byteAt input (pos+1)) ||| (byteAt input (pos+2) <<< 16)
+
+theorem header_eq (input : ByteArray) (pos : Nat) :
+    header input pos = little input pos 3 := by
+  have lo : byteAt input pos < 256 := UInt8.toNat_lt _
+  have hi : byteAt input (pos+1) < 256 := UInt8.toNat_lt _
+  have small : le16 (byteAt input pos) (byteAt input (pos+1)) < 2^16 := by rw [le16_eq lo]; omega
+  rw [header, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt small, le16_eq lo, Nat.shiftLeft_eq]
+  simp only [little, show pos+1+1 = pos+2 by rfl]
+  omega
+
+/-- For a positive unsigned 32-bit operand the leading zero count is
+the distance from its high set bit to bit 31. -/
+def floorLog2 (x : Nat) := 31 - (31 - x.log2)
+
+theorem floorLog2_eq {x : Nat} (pos : 0 < x) (bound : x < 2^32) :
+    floorLog2 x = x.log2 := by
+  have := (Nat.log2_lt (by omega : x ≠ 0)).mpr bound
+  unfold floorLog2
+  omega
+
+def start (input : ByteArray) : Option Nat := do
+  guard (input.size ≠ 0)
+  let last ← input[input.size - 1]?
+  guard (last ≠ 0)
+  return (input.size - 1) * 8 + floorLog2 last.toNat
+
+theorem start_eq : start = startBits := by
+  funext input
+  unfold start startBits
+  cases e : input[input.size - 1]? with
+  | none =>
+    by_cases h : input.size = 0 <;> simp [guard, h] <;> rfl
+  | some b =>
+    have size : input.size ≠ 0 := by
+      intro h
+      rw [getElem?_neg input _ (by omega)] at e
+      contradiction
+    by_cases zero : b = 0
+    · simp [guard, size, zero]; rfl
+    · have ne := mt UInt8.toNat_inj.mp zero
+      have bound := b.toNat_lt
+      have pos : 0 < b.toNat := Nat.pos_of_ne_zero ne
+      have log := floorLog2_eq pos (by omega)
+      simp [guard, size, zero, log, Nat.mul_comm]
+
+def smaller (a b : Nat) := if a < b then a else b
+
+theorem smaller_eq (a b : Nat) : smaller a b = min a b := by
+  unfold smaller
+  split <;> omega
+
+end RegScript.Zstd.Native

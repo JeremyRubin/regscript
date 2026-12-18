@@ -55,7 +55,8 @@ def spend(program, arguments, control, annex=0, *, simplicity=False, encode=None
     if annex:
         items.append(annex)
     other_framing = len(compact_size(len(items) + 1)) + sum(len(compact_size(size)) for size in items)
-    tagged = len(encode(program)) if encode is not None else None
+    item = encode(program) if encode else None
+    tagged = len(item) if item is not None else None
     return witness_sizes(script, sum(arguments), sum(items), other_framing, tagged)
 
 

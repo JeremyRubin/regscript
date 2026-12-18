@@ -10,7 +10,7 @@ playground examples from the repository’s test vectors.
 Run these commands from the repository root, the directory that contains
 `register-script.md`, `interpreter/`, and `web/`.
 
-The build uses Python 3.10 or newer, Node.js 20 or newer, Ruby with Kramdown,
+The build uses Python 3.14 with `compression.zstd`, Node.js 20 or newer, Ruby with Kramdown,
 Clang with support for `wasm32`, and `wasm-ld`. The compiler packages are
 `clang` and `lld` on Ubuntu and `llvm` and `lld` with Homebrew. Set `WASM_CC`
 if you need to select a particular Clang executable. The size comparisons
@@ -121,17 +121,18 @@ The Simplicity layout includes its 32-byte commitment root (CMR) and the
 compiler’s fields for unused branches. Delegation totals cover both inputs. All figures count witness
 bytes before any extra padding to pay for execution.
 
-The 4HALF columns show the size of each program after compression,
-including the one-byte format selector, and how that changes the full
-witness. The build compresses each input’s serialized GSR script or compiled
+The compact Zstd columns show the size of each program after compression,
+including the one-byte selector, decoded length and any page schedule.
+A dash indicates a raw fallback or an inapplicable format. The comparison
+counts a raw fallback as zero bytes saved. The build compresses each input’s serialized GSR script or compiled
 Simplicity program. These are hypothetical transport sizes for GSR and
 Simplicity.
 
-The [witness size comparison](size-comparison.html) shows raw and 4HALF
+The [witness size comparison](size-comparison.html) shows raw and compact Zstd
 full witness sizes, with separate lines for the program, framing, and
 witness data. Framing counts item-count and length prefixes. Each
 language ranks by its smaller witness. The page counts first, second,
-and third places and how often 4HALF saves witness bytes.
+and third places and how often compact Zstd saves witness bytes.
 The tutorials, conformance vectors, and delegation fixture are available
 under **All examples** as unranked rows. The explicit secp256k1 vector
 tests loading a curve descriptor from the program and reports RegScript
@@ -140,7 +141,10 @@ sizes only. The registered-ID secp256k1 example remains ranked.
 The Recursive Stwo group uses the pinned study measurements. The batched
 verifier counts once in the rankings, and the plain-call control is
 available alongside it under the same group. Simplicity has no measured
-Stwo witness. [Stwo study and replay](../studies/declared-deque-results.md#recursive-stwo)
+Stwo witness. For GSR the 139,129-byte pinned program yields a 15,271-byte
+compact item, including three schedule bytes. This projects the compression
+size without checking GSR execution reads.
+[Stwo study and replay](../studies/stark/zstd16/README.md#why-the-batched-verifier-got-smaller)
 
 In GSR, `OP_MACRO` stores a body once and `OP_CALLMACRO` calls it by index.
 `N * [ ... ]` repeats code at assembly time. SimplicityHL uses `for_while`

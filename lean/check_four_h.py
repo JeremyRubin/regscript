@@ -1,21 +1,23 @@
-"""Compare the Lean 4HALF byte specification with the Python and native decoders."""
+"""Compare the historical Lean 4HALF byte specification with the Python and native decoders."""
 from argparse import ArgumentParser
 import ctypes as C
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 LEAN = Path(__file__).resolve().parent
 ROOT = LEAN.parent
-sys.path.insert(0, str(ROOT / "demo"))
+sys.path[:0] = [str(ROOT / "demo"), str(ROOT)]
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import read_compact_size
-from p2mr_transport import FOUR_H, decoded_size, encode_program, parse, wire
-from script_vm import ScriptFailure
-from test_p2mr_transport import native_decoder
+from studies.stark.ladder import parse, wire
+
+FOUR_H = b"\x04"
 
 
 DRIVER = '''import RegScript.FourHWire
@@ -35,8 +37,21 @@ def main (args : List String) : IO Unit := do
 '''
 
 
+def native_decoder(directory):
+    so = Path(directory) / "four_h.so"
+    subprocess.run([*shlex.split(os.environ.get("CXX", "c++")), "-std=c++17", "-O2",
+                    "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+                    ROOT / "studies/stark/ladder/four_h.cpp", "-o", so], check=True)
+    lib = C.CDLL(str(so))
+    lib.p2mr_4h_size.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]
+    lib.p2mr_4h_size.restype = C.c_bool
+    lib.p2mr_4h_decode.argtypes = [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]
+    lib.p2mr_4h_decode.restype = C.c_bool
+    return lib
+
+
 def finney_item():
-    tx = (ROOT / "demo/vectors/finney_4h.tx").read_bytes()
+    tx = (ROOT / "studies/finney-ring/finney_4h.tx").read_bytes()
     template = make_p2mr_transaction(b"", leaf_version=0xda, output_scriptpubkey=None)
     witness = tx[len(template.serialize(b"")) - 4:-4]
     count, pos = read_compact_size(witness, 0, len(witness))
@@ -49,7 +64,7 @@ def finney_item():
 def cases(parser, stwo):
     published = bytes.fromhex("04290080630100000000618cc974e68f18d606630f")
     yield "julian", published, 100, b"\x76\x7e" * 20 + b"\x51"
-    yield "empty", encode_program(b"", parser), 100, b""
+    yield "empty", FOUR_H + parse.encode(b"", parser), 100, b""
     yield "duplicate", bytes.fromhex("040a0080030100000000419aef2f32f0300583c101"), 100, b"XYYYYXYXYX"
     literal = bytes(range(256))
     yield "all-literals", FOUR_H + wire.encode_tokens(len(literal), literal), 1000, literal
@@ -91,7 +106,7 @@ def cases(parser, stwo):
     for name in ("ring", "wct-fast", "wots-08"):
         record = json.loads((ROOT / f"demo/vectors/deque/{name}.json").read_bytes())
         program = bytes.fromhex(record["program"])
-        item = encode_program(program, parser)
+        item = FOUR_H + parse.encode(program, parser)
         yield name, item, len(program) + len(item), program
     item, physical = finney_item()
     expected = wire.decode(item[1:])
@@ -115,9 +130,12 @@ def main():
         manifest = []
         for name, item, physical, expected in cases(parser, args.stwo):
             try:
-                size = decoded_size(item, physical)
-                output = wire.decode(item[1:])
-            except (wire.Reject, ScriptFailure):
+                output = None
+                if item.startswith(FOUR_H) and len(item) <= physical <= wire.MAX_OUTPUT:
+                    size = int.from_bytes(item[1:4], "little") & 0x3fffff
+                    if size <= 16 * physical:
+                        output = wire.decode(item[1:])
+            except wire.Reject:
                 output = None
             if expected is not ... and output != expected:
                 raise ValueError(f"reference disagrees with {name}")

@@ -3,12 +3,12 @@
 The current RegScript leaf uses the same memory instructions for stacks
 and circular histories. In the signed Finney-384 example with four roots
 and 16-bit windows, the program declares 62,000 CU and verification uses
-**244,706 ticks**. The 87,891-byte program compresses to 2,488 bytes, or
-**2,489 bytes** with the 4HALF selector. The full witness is 46,470 bytes
+**244,706 ticks**. The 87,891-byte program takes **2,448 bytes** with the
+compact Zstd selector and length. The full witness is 46,429 bytes
 and the memory regions need 584 bytes. The C and Python interpreters agree on the
 receipt and reject the three test changes to the signature scalar or
 Merkle siblings.
-[Signed transaction](../../demo/vectors/finney_4h.tx) · [Release replay](deque_replay.py)
+[Signed transaction](../../demo/vectors/finney_zstd.tx) · [Release replay](deque_replay.py)
 
 The original fused-ring program had no declaration. Its 4HALF item was
 also 2,489 bytes and its compact witness contributed 46,634 CU, short
@@ -19,8 +19,8 @@ of the 244,705 ticks used. Its 131,871-byte raw witness contributes
 make -C interpreter native
 python3 -B studies/finney-ring/deque_replay.py --window-bits 16 \
     --roots blocks --layout fused --contribution 62000 \
-    --library interpreter/build/libregister_native.so --out /tmp/finney-4h.tx
-cmp /tmp/finney-4h.tx demo/vectors/finney_4h.tx
+    --library interpreter/build/libregister_native.so --out /tmp/finney-zstd.tx
+cmp /tmp/finney-zstd.tx demo/vectors/finney_zstd.tx
 ```
 
 The following measurements cover the preceding experimental formats.

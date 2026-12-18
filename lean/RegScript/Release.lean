@@ -12,7 +12,10 @@ import RegScript.PooledEntry
 import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth
-import RegScript.FourHWire
+import RegScript.ZstdABI
+import RegScript.ZstdFseState
+import RegScript.GoodDecode
+import RegScript.PageSchedule
 import RegScript.ReleaseHost
 
 import RegScript.BankArena
@@ -25,5 +28,5 @@ import RegScript.FourHNativeSymbolBounds
 import RegScript.BatchCursorFootprint
 import RegScript.CSourceReleaseAccounting
 
-/-! Release source-linked verifier, pooled accounting and 4h transport
-theorems. The historical flat-leaf proof builds in its own checkout. -/
+/-! Release source-linked verifier, pooled accounting and compact Zstd
+decoding. Also builds the historical 4HALF proofs used by Nano. -/

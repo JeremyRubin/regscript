@@ -231,14 +231,15 @@ def compile_program(profile, *, batched=True):
     prefix, queries = query_blocks(profile, steps)
     query, columns = match_queries(queries)
     exports = [v for choices in columns.values() for v in choices]
-    prefix, aliases = outline(prefix, exports)
+    # Regions 0 and 1 hold spills and staged returns in this leaf.
+    prefix, aliases = outline(prefix, exports, banks=True)
     columns = {v: tuple(aliases.get(x, x) for x in choices) for v, choices in columns.items()}
     for step in query:
         if step.op == "loop_literal":
             value, = step.outputs
             lengths = list(map(len, step.param))
             spans[value] = (8, 8) if value.kind == "num" else (min(lengths), max(lengths))
-    query, _ = outline(query, ())
+    query, _ = outline(query, (), banks=True)
     setup, loop = Region(), Region()
     setup.call(policy_const(PRIME, word(P)), (), ())
     emit_region(setup, prefix, (v for choices in columns.values() for v in set(choices)))

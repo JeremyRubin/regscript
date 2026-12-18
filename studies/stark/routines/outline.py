@@ -3,6 +3,7 @@ from itertools import groupby
 
 from .compiler import Calls, share_results
 from .field_words import call_operands, lower
+from register_deque import BankOp, bank_op
 from register_policy import word
 from query_loop import match_queries, query_blocks
 from stwo import (
@@ -28,7 +29,7 @@ def operands(step):
     return step.inputs[:1] if step.op == "mod" else step.inputs
 
 
-def field_routine(steps, outputs):
+def field_routine(steps, outputs, *, banks):
     """Use local registers and immutable stack slots until this trace returns."""
     arguments = {}
     defined = set()
@@ -62,6 +63,10 @@ def field_routine(steps, outputs):
 
     def reload(value, reg):
         depth = len(saved) - 1 - saved[value]
+        if banks:
+            code.extend(bank_op(BankOp.READ, 0, reg, depth) if depth < 64 else
+                        bank_op(BankOp.READ, 0, reg, literal_age=depth))
+            return
         selector = 0x10 + depth
         if depth > 15:
             code.extend(policy_const(TMP, word(depth)))
@@ -96,15 +101,16 @@ def field_routine(steps, outputs):
         reg = registers.get(v, AUX)
         if v not in registers:
             reload(v, reg)
-        code.extend(policy_op(PolicyOp.TOALT, 0, reg))
+        code.extend(bank_op(BankOp.PUSH, 1, reg) if banks else policy_op(PolicyOp.TOALT, 0, reg))
     for _ in saved:
-        code.extend(policy_op(PolicyOp.TAKE, TMP, EMPTY))
+        code.extend(bank_op(BankOp.POP, 0, TMP) if banks else policy_op(PolicyOp.TAKE, TMP, EMPTY))
     for i in reversed(range(len(outputs))):
-        code.extend(policy_op(PolicyOp.FROMALT, len(arguments) + i))
+        dst = len(arguments) + i
+        code.extend(bank_op(BankOp.POP, 1, dst) if banks else policy_op(PolicyOp.FROMALT, dst))
     return Step("field_routine", tuple(arguments), tuple(outputs), (bytes(code),), steps[0].trace)
 
 
-def outline(steps, exports):
+def outline(steps, exports, *, banks=False):
     last = last_uses(steps, exports)
     result = []
     for _, group in groupby(enumerate(steps), key=lambda t: t[1].trace):
@@ -116,7 +122,7 @@ def outline(steps, exports):
         # Component-wise arithmetic already compresses well as scalar calls.
         if {"mul", "sub"} <= ops <= FIELD_OPS:
             outputs = [v for step in trace for v in step.outputs if last.get(v, -1) > end]
-            routine = field_routine(trace, outputs)
+            routine = field_routine(trace, outputs, banks=banks)
             if routine is not None:
                 result.append(routine)
                 continue

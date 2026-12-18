@@ -119,7 +119,7 @@
     <section class="context-card encoding-sizes" id="encoding-sizes" hidden>
       <div class="encoding-scroll" role="region" aria-label="Witness size breakdown" tabindex="0">
       <table><caption>Built-in example · encoded bytes before budget padding</caption>
-        <thead><tr><th scope="col">Language</th><th scope="col">Program</th><th scope="col">4HALF program</th><th scope="col">Framing</th><th scope="col">Witness data</th><th scope="col">Full witness</th><th scope="col">4HALF full witness</th></tr></thead>
+        <thead><tr><th scope="col">Language</th><th scope="col">Program</th><th scope="col">Zstd program</th><th scope="col">Framing</th><th scope="col">Witness data</th><th scope="col">Full witness</th><th scope="col">Zstd full witness</th></tr></thead>
         <tbody id="encoding-rows"></tbody>
       </table>
       </div>
@@ -128,9 +128,9 @@
         <a href="size-comparison.html">Compare witness sizes</a>
       </div>
       <p id="encoding-scope"></p>
-      <p id="encoding-comparison-note">GSR and Simplicity figures show what 4HALF would do to each program’s raw bytes.</p>
+      <p id="encoding-comparison-note">GSR and Simplicity figures show what Zstd would do to each program’s raw bytes.</p>
       <details><summary>What counts toward the witness?</summary>
-        <p>Framing counts the item-count and length prefixes. When 4HALF changes those lengths, the framing cell shows raw → 4HALF bytes. Witness data includes arguments, the control block, and any annex or commitment root. The 4HALF program includes the format’s selector byte.</p>
+        <p>Framing counts the item-count and length prefixes. When Zstd changes those lengths, the framing cell shows raw → Zstd bytes. Witness data includes arguments, the control block, and any annex or commitment root. The compact Zstd program includes the selector and length. A dash means the encoder chose raw or compression does not apply.</p>
         <p>All three languages use P2MR control blocks at the same Merkle depth. The Simplicity layout also includes its 32-byte commitment root and keeps fields for unused branches. The figures count the built-in witnesses before any padding to pay for execution.</p>
       </details>
     </section>

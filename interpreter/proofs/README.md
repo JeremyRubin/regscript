@@ -4,10 +4,13 @@
 
 For the current `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
-and each work counter. A separate proof checks that the C++ 4HALF decoder
-model
-and an independent bit reader reject the same inputs and produce the
-same output bytes. CI checks `RegScript.Release` with the Lean kernel,
+and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
+uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
+to compare the C decoder model with the executable Lean decoder.
+Clang supplies the function bodies checked against the reviewed
+declarations. The mapping to Lean operations is handwritten.
+Scheduled VM reads remain outside the resident proof.
+CI checks `RegScript.Release` with the Lean kernel,
 checks the generated curve kernels, and replays the published examples
 in both verifiers.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·

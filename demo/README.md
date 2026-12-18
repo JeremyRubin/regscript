@@ -4,7 +4,7 @@ To check a signed spend yourself, run one of these commands from the
 repository root. Replay works offline with the keys, signatures, and
 transactions in this checkout. It uses Python’s standard library and
 the bundled BIP 340 reference. The full suite also needs RIPEMD-160 in
-`hashlib`. The replays have been tested with Python 3.13 and 3.14.
+`hashlib` and the transport tools described below.
 [Example transaction](fips205_spend.py)
 
 ```sh
@@ -22,10 +22,13 @@ python3 demo/deque_signatures.py
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
 Run `python3 demo/deque_signatures.py --transport` to measure the bytes
-sent in the witness. The script builds the 4HALF encoder with a C++
-compiler and checks that each selected encoding has enough work budget.
-The report marks five witnesses `4h` and the other fourteen `raw`.
-[4HALF wire format](../p2mr-program-compression.md)
+sent in the witness. Use Python 3.14 with `compression.zstd` and a C11
+compiler (`CC`, default `cc`). The encoder uses libzstd 1.5.7 for the
+published byte counts. The host builds the C decoder in a temporary
+directory and checks the selected witness against its physical budget.
+Eight examples use `zstd` and eleven stay `raw`.
+[Wire format](../p2mr-program-compression.md) ·
+[Reference host](p2mr_transport.py) · [Decoder](../p2mr-program-compression/z16.c)
 
 Pass one or more fixture names to select examples, such as
 `python3 demo/deque_signatures.py yukon-graph yukon-fors`.
@@ -54,6 +57,40 @@ replays the 7,410-byte graph witness signed with a 3,897-byte annex.
 Finney ring study replays the layouts with explicit memory declarations.
 [Application vectors](vectors/deque/) · [Historical study vectors](vectors/studies/) · [Finney ring replay](../studies/finney-ring/deque_replay.py)
 
+## Standalone compact Zstd encoder
+
+[basic_zstd.py](basic_zstd.py) can build a program item using Python's
+standard library alone, without `compression.zstd`, libzstd or a compiler.
+Try the [resident example](../p2mr-program-compression.md) from the
+repository root.
+
+```sh
+PYTHONPATH=demo python3 - <<'PY'
+from basic_zstd import encode_program
+
+program = bytes.fromhex("767e") * 20 + b"\x51"
+item = encode_program(program)
+assert item.hex() == "042918767e5101007b1c16"
+PY
+```
+
+The encoder greedily matches repeated strings of five or more bytes,
+uses raw or run-length literals and writes sequences with Zstd's
+predefined tables. Up to 128 KiB it searches the entire decoded prefix.
+For larger programs it starts a fresh block on each 2 KiB page. This
+gives up matches across pages so compression never needs an older slot.
+For a RegScript spend, pass an empty `plans` dictionary to
+`verify_register_transaction` on the raw transaction, then call
+`encode_program(program, plan=plans.get(input_index))`. Omitting the
+plan assumes forward-only execution.
+
+The result includes the selector and any schedule. Use raw bytes if
+the encoder returns `None` (no savings or no fit). Recheck the whole
+transaction with the chosen item, including the 16× expansion limit
+against the actual serialized input witness size. The standalone
+encoder is opt-in. Relay still uses the libzstd candidate from
+[p2mr_transport.py](p2mr_transport.py).
+
 ## Tests and interoperability
 
 ```sh
@@ -65,7 +102,7 @@ the block’s remaining compute units (CU). For each RegScript input,
 provide the witness items. For other inputs, provide the serialized
 witness size. The host checks the raw or compressed program commitment,
 reserves CU, and runs the participating inputs with one shared budget.
-The returned block balance charges the full reservation. The signed FIPS
+The returned block balance charges the full reservation. The signed WCT
 test spends the same output with both raw and compressed programs.
 [Transaction entry](register_validation.py) · [Mixed-input tests](test_register_validation.py)
 

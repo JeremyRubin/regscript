@@ -10,6 +10,7 @@ from curves.custom_domain import MAX_WIDTH, decode_domain
 from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
+from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import ARRAY_FLAG, ARENA_BYTES, BATCH, BLOCK_COMPUTE_LIMIT, CALL, EXTENDED, MAX_BANKS, BankOp, DequeBank
 from register_policy import (
@@ -174,14 +175,21 @@ def _bits(value, offset, width):
 
 
 class _Reader:
-    def __init__(self, data, start, end):
+    def __init__(self, data, start, end, page_reads=None):
         self.data = data
         self.pos = start
         self.end = end
+        self.page_reads = page_reads
+
+    def touch(self, offset):
+        for tracker in self.page_reads:
+            tracker.touch(offset)
 
     def byte(self):
         if self.pos >= self.end:
             raise ScriptFailure("missing operand")
+        if self.page_reads:
+            self.touch(self.pos)
         value = self.data[self.pos]
         self.pos += 1
         return value
@@ -197,11 +205,27 @@ class _Reader:
         self.skip(n)
         return start, self.pos
 
-    def take(self, n):
+    def consume(self, n):
         start, end = self.span(n)
+        if self.page_reads and n:
+            # Only inline fields are read here. Nested code is skipped by
+            # span() and gets its own reader on each executed visit.
+            self.touch(start)
+            for offset in range((start // PAGE_BYTES + 1) * PAGE_BYTES, end, PAGE_BYTES):
+                self.touch(offset)
+        return start, end
+
+    def take(self, n):
+        start, end = self.consume(n)
         return self.data[start:end]
 
     def size(self):
+        if self.page_reads:
+            # Execution follows a successful structural scan.
+            self.touch(self.pos)
+            tag = self.data[self.pos]
+            if tag >= 253:
+                self.touch(self.pos + (1 << (tag - 252)))
         try:
             value, self.pos = read_compact_size(self.data, self.pos, self.end)
         except ValueError as error:
@@ -322,7 +346,7 @@ class _Batch:
 
     def walk(self, code, vm=None, ordinals=(), if_depth=0):
         """Scan or run exactly one visit without retaining any payload records."""
-        reader = _Reader(code, self.start, self.end)
+        reader = _Reader(code, self.start, self.end, vm.page_reads if vm is not None else None)
         if vm is not None:
             vm.debit(_units(4 * len(self.banks), 8))
             ages = array("I", [0]) * len(self.banks)
@@ -338,9 +362,10 @@ class _Batch:
                 if source == 0:
                     if argument > MAX_ITEM:
                         raise ScriptFailure("oversize batch literal")
-                    start, end = reader.span(argument)
                     if vm is not None:
-                        value = code[start:end]
+                        value = reader.take(argument)
+                    else:
+                        reader.skip(argument)
                 else:
                     cursor = source - 1
                     if cursor >= len(self.banks):
@@ -451,6 +476,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, layout=None, rou
 
 class _Machine:
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
+        self.page_reads = None
         if not research:
             self.stream = WitnessStream(args[0])
         elif context.leaf_version == LEAF_VERSION:
@@ -624,7 +650,7 @@ class _Machine:
             if width:
                 if width > MAX_WIDTH:
                     raise ScriptFailure("invalid curve width")
-                reader.skip(6 * width)
+                reader.consume(6 * width)
                 wire = memoryview(reader.data)[begin:reader.pos]
                 try:
                     self.curve_register = decode_domain(wire, self.debit)
@@ -765,7 +791,7 @@ class _Machine:
 
     def run(self, code, start, end, ordinals=(), if_depth=0):
         iteration = ordinals[-1] if ordinals else None
-        r = _Reader(code, start, end)
+        r = _Reader(code, start, end, self.page_reads)
         while r.pos < r.end:
             self.debit(1)
             self.dispatched += 1
@@ -1166,13 +1192,15 @@ def _run_routines(vm, program, physical):
 
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                     compute_ticks=None, physical_program_bytes=None):
+                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
     """Run a single-input spend or one input of an admitted transaction.
 
     For a pooled 0xda input, the caller passes the remaining transaction
     ticks and carries budget_remaining to the next input. External transport
     must validate the transmitted item before substituting its decoded bytes
-    and supplying the original payload length. Any failure rejects the transaction.
+    and supplying the original payload length and authenticated schedule.
+    A relay can record page requirements in plan during this same execution.
+    Any failure rejects the transaction.
     """
     c = control_block
     version = sighash_context.leaf_version
@@ -1217,6 +1245,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine_type = _DequeMachine if version == DEQUE_LEAF_VERSION else _Machine
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
+            machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
             machine.execute(program)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)

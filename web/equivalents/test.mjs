@@ -41,7 +41,7 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
     assert.equal(gsr.witnessData - gsr.arguments, reg.witnessData - reg.arguments, id);
     assert.equal(sim.witnessData - sim.arguments, reg.witnessData - reg.arguments + 32 * inputs, id);
   }
-  for (const [index, size] of sizes.entries()) {
+  for (const size of sizes) {
     if (!size) continue;
     const {script, taggedProgram, arguments:args, witness, taggedWitness,
            framing, taggedFraming, witnessData} = size;
@@ -50,7 +50,11 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
     assert.ok(Number.isSafeInteger(witness) && witness > script + args, id);
     assert.ok(Number.isSafeInteger(framing) && framing > 0 && witnessData >= args, id);
     assert.equal(witness, script + framing + witnessData, id);
-    if (id === "delegation" && index === 0) continue;
+    if (taggedProgram === undefined) {
+      assert.equal(taggedWitness, undefined, id);
+      assert.equal(taggedFraming, undefined, id);
+      continue;
+    }
     assert.ok(Number.isSafeInteger(taggedProgram) && taggedProgram > 0, id);
     // The GSR and Simplicity delegation rows reveal the same program twice.
     assert.equal(taggedWitness, witness + inputs * (framed(taggedProgram / inputs) - framed(script / inputs)), id);
@@ -69,7 +73,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 87, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 584, place: 2}, {bytes: 497, place: 1}, {bytes: 1154, place: 3},
+  {bytes: 576, place: 2}, {bytes: 479, place: 1}, {bytes: 1142, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -81,8 +85,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[332242, 230774], [364201, 240393], null], [1, 2, null]],
-  [false, [[449415, 243809], [364201, 240393], null], [2, 1, null]],
+  [true, [[332206, 230693], [364201, 240341], null], [1, 2, null]],
+  [false, [[449131, 242555], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -90,14 +94,14 @@ assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, w
 
 const fips = catalog.find(entry => entry.id === "fips").sizes;
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
-  [2597, 717],  // GSR, including its macro definitions and calls.
-  [5107, 4512], // Compiled Simplicity program.
+  [2597, 725],  // GSR, including its macro definitions and calls.
+  [5107, 4521], // Compiled Simplicity program.
 ]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
-  ["fips", 197, 217, 8220, 8240],
-  ["fips-embedded", 287, 255, 8184, 8152],
-  ["fips-reconstructed", 227, 252, 8122, 8147],
+  ["fips", 197, undefined, 8220, undefined],
+  ["fips-embedded", 287, 238, 8184, 8133],
+  ["fips-reconstructed", 227, undefined, 8122, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
@@ -105,20 +109,20 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
 }
 
 for (const [id, raw, tagged, argumentsBytes] of [
-  ["lightning-htlc-success", 93, 133, 96],
-  ["lightning-htlc-timeout", 101, 143, 128],
+  ["lightning-htlc-success", 93, undefined, 96],
+  ["lightning-htlc-timeout", 101, undefined, 128],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
 
 for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 636, 200],
+  ["introspection-vault-trigger", 616, 200],
   ["introspection-vault-withdraw", 295, 104],
   ["introspection-vault-recover", 298, 104],
-  ["introspection-matt-counter", 418, 73],
-  ["introspection-caboose-counter", 335, 112],
+  ["introspection-matt-counter", 416, 73],
+  ["introspection-caboose-counter", 332, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
-  assert.deepEqual([Math.min(reg.witness, reg.taggedWitness), reg.arguments], [bytes, argumentsBytes], id);
+  assert.deepEqual([Math.min(reg.witness, reg.taggedWitness ?? reg.witness), reg.arguments], [bytes, argumentsBytes], id);
 }

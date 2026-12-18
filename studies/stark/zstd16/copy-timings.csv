@@ -1,0 +1,19 @@
+layout,run,decoder,p10_us,median_us,p90_us
+batch,1,original,24.560,24.950,25.883
+batch,1,short copies,22.445,22.781,23.150
+batch,1,short copies and local sequences,19.970,20.201,20.855
+plain,1,original,133.165,135.633,137.147
+plain,1,short copies,117.880,118.936,120.005
+plain,1,short copies and local sequences,90.999,92.248,93.674
+batch,2,original,24.341,24.794,26.878
+batch,2,short copies,22.039,22.519,23.217
+batch,2,short copies and local sequences,19.492,19.995,20.526
+plain,2,original,131.635,134.125,137.309
+plain,2,short copies,116.595,118.275,122.618
+plain,2,short copies and local sequences,89.653,91.840,96.839
+batch,3,original,24.299,24.602,24.795
+batch,3,short copies,22.076,22.343,22.717
+batch,3,short copies and local sequences,19.628,19.859,20.036
+plain,3,original,130.081,131.950,134.832
+plain,3,short copies,114.586,116.741,119.513
+plain,3,short copies and local sequences,89.678,90.376,91.302

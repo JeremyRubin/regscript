@@ -14,7 +14,7 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**937-byte** witness. A wallet that has exhausted those positions or
+**937-byte** raw witness. A wallet that has exhausted those positions or
 lost its signing records can still spend with a **6,051-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
@@ -193,6 +193,9 @@ Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 s
 
 Both signed spends use the raw program and omit the annex and compute
 declaration. Their physical witnesses contribute `164 + W` CU each.
+With [compact Zstd](p2mr-program-compression.md), the stateful program
+item takes 236 bytes and the witness takes 935 bytes, funding 1,099 CU.
+The stateless spend stays raw.
 One CU funds four ticks. The stateful path's 32 radix-16 digits sum to
 240, leaving exactly 240 chain rounds. The stateless path uses at most
 510 rounds across 35 chains per hypertree layer. The tick charge also

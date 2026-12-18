@@ -1,69 +1,82 @@
-"""Raw-first P2MR authentication and 4HALF Compression (Julian Moik's 4H)."""
+"""Raw-first P2MR authentication and compact Zstd relay policy."""
 
-from pathlib import Path
-import sys
-
+import compact_zstd
+from compact_zstd import LIMIT, WHOLE_LIMIT
+from inline_repeat import compact_size
+from page_schedule import PageSchedule, schedule_size
 from script_vm import ScriptFailure, p2mr_root, valid_control_size
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from studies.stark.ladder import parse, wire
 
-
-FOUR_H = b"\x04"
+ZSTD = b"\x04"
 
 
 def decoded_size(item, physical_size):
-    """Check the tagged item and its input's expansion limit before allocation."""
-    if not len(item) <= physical_size <= wire.MAX_OUTPUT:
+    """Check the header and expansion limit before allocating output."""
+    if not len(item) <= physical_size <= LIMIT:
         raise ScriptFailure("invalid physical witness size")
-    if len(item) < 4 or item[:1] != FOUR_H:
-        raise ScriptFailure("unknown or truncated P2MR program encoding")
-    size = int.from_bytes(item[1:4], "little") & 0x3fffff
-    if size > min(wire.MAX_OUTPUT, 16 * physical_size):
+    if item[:1] != ZSTD:
+        raise ScriptFailure("unknown P2MR program encoding")
+    size = compact_zstd.decoded_size(item[1:])
+    if not size:
+        raise ScriptFailure("invalid compact Zstd prefix")
+    if size > 16 * physical_size:
         raise ScriptFailure("P2MR program expansion limit")
     return size
 
 
+def decode_program(item, physical_size):
+    """Decode the entire item, checking all scheduled match sources."""
+    size = decoded_size(item, physical_size)
+    output = compact_zstd.decode(item[1:], size)
+    if output is None:
+        raise ScriptFailure("invalid compact Zstd stream")
+    return output
+
+
 def resolve_program(item, control, context, physical_size):
-    """Return the authenticated decoded program; even a tagged item can be raw."""
-    if not len(item) <= physical_size <= wire.MAX_OUTPUT:
+    """Return the authenticated decoded program. Even a tagged item can be raw."""
+    if not len(item) <= physical_size <= LIMIT:
         raise ScriptFailure("invalid physical witness size")
     if not valid_control_size(len(control)) or control[0] != (context.leaf_version | 1):
         raise ScriptFailure("invalid P2MR control block")
     if context.input_scriptpubkey == b"\x52\x20" + p2mr_root(context.tapleaf_hash(item), control):
         return item
-    decoded_size(item, physical_size)
-    try:
-        program = wire.decode(memoryview(item)[1:])
-    except wire.Reject as error:
-        raise ScriptFailure(f"invalid P2MR 4HALF stream: {error}") from error
+    program = decode_program(item, physical_size)
     context.authenticate_leaf(program, control)
     return program
 
 
-def encode_program(program, parser=None):
-    """Build the deterministic relay candidate; the optional parser can be reused."""
-    return FOUR_H + parse.encode(program, parser)
+def execution_schedule(item, program):
+    """Recover the schedule only after raw-first authentication."""
+    size = len(program)
+    if item == program or size <= WHOLE_LIMIT:
+        return None
+    start = 1 + len(compact_size(size))
+    return PageSchedule(size, item[start:start + schedule_size(size)])
 
 
-def relay_programs(programs, physical_size_for_item, valid, parser=None):
+def encode_program(program, *, plan=None):
+    """Add canonical match uses to the spend's page plan. None means no fit."""
+    body = compact_zstd.encode(program, plan)
+    return None if body is None else ZSTD + body
+
+
+def relay_programs(programs, physical_size_for_item, valid, *, plans=None):
     """Select presentations for authenticated programs in transaction input order.
 
+    Supply execution plans by input index for large RegScript programs.
     physical_size_for_item(index, item) counts the serialized witness of that
     input with the replacement. valid(items) rechecks the entire transaction
     with the selected items, including its weight, budgets and leaf predicates.
     """
     raw = tuple(programs)
-    if parser is None:
-        from tempfile import TemporaryDirectory
-        with TemporaryDirectory(prefix="p2mr-4h-") as tmp:
-            return relay_programs(raw, physical_size_for_item, valid, parse.build_parser(tmp))
     candidates = []
     for index, program in enumerate(raw):
-        encoded = encode_program(program, parser)
-        if len(encoded) < len(program):
+        plan = plans.get(index) if plans is not None else None
+        encoded = encode_program(program, plan=plan)
+        if encoded is not None and len(encoded) < len(program):
             size = physical_size_for_item(index, encoded)
-            if len(encoded) <= size <= wire.MAX_OUTPUT and len(program) <= 16 * size:
+            if len(encoded) <= size <= LIMIT and len(program) <= 16 * size:
                 candidates.append(encoded)
                 continue
         candidates.append(program)

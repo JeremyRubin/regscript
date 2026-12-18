@@ -155,18 +155,20 @@ The playground includes three unpadded depth-one spends using the same
 Pure context and 7,856-byte signature format. Changing the program changes
 the TapLeaf and signing digest, so each example has its own signature.
 
-| Key opening | Raw program B | Tagged 4HALF program B | Witness prefix B | Full witness B (raw / 4HALF) |
+| Key opening | Raw program B | Compact Zstd item B | Witness prefix B | Full witness B (raw / selected) |
 |---|---:|---:|---:|---:|
-| Witness-supplied | 197 | 217 | 128 | 8,220 / 8,240 |
-| Embedded | 287 | 255 | 0 | 8,184 / 8,152 |
-| Reconstructed | 227 | 252 | 0 | 8,122 / 8,147 |
+| Witness-supplied | 197 | — | 128 | 8,220 / 8,220 |
+| Embedded | 287 | 238 | 0 | 8,184 / 8,133 |
+| Reconstructed | 227 | — | 0 | 8,122 / 8,122 |
 
 The embedded verifier loads the padded seed, public seed, root and Pure
 context prefix as literals. The reconstructed verifier loads the public seed
 once and appends four 12-byte zero segments to form the padded seed. Both
 authenticate their constants through the TapLeaf. Their witness stream begins
-with the signature's randomizer. The tagged column includes the selector.
-The totals include CompactSize framing. Encoded lengths depend on key bytes.
+with the signature's randomizer. The compact column includes the
+selector. A dash means the encoder produced no compressed candidate.
+The embedded item also saves two bytes in its CompactSize length.
+Encoded lengths depend on key bytes. [Encoding rules](p2mr-program-compression.md)
 
 ## Rationale
 

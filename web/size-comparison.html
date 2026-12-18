@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Compare full witness sizes before and after 4HALF for RegScript, GSR, and Simplicity.">
+  <meta name="description" content="Compare full witness sizes before and after Zstd for RegScript, GSR, and Simplicity.">
   <title>Witness size comparison · Register Script</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <script src="theme.js"></script>
@@ -17,7 +17,7 @@
   <main id="main" class="shell workbench size-comparison">
     <header>
       <h1>Witness size comparison</h1>
-      <p class="lead">Each language ranks by its smallest full witness across raw and tagged 4HALF forms.</p>
+      <p class="lead">Each language ranks by its smallest full witness across raw and tagged Zstd forms.</p>
     </header>
     <div class="comparison-filter">
       <label for="comparison-filter">Show</label>
@@ -31,7 +31,7 @@
     <section id="language-records" aria-labelledby="records-title" hidden>
       <h2 id="records-title">Placements by language</h2>
       <table class="comparison-records">
-        <thead><tr><th scope="col">Language</th><th scope="col">1st</th><th scope="col">2nd</th><th scope="col">3rd</th><th scope="col">4HALF smaller</th></tr></thead>
+        <thead><tr><th scope="col">Language</th><th scope="col">1st</th><th scope="col">2nd</th><th scope="col">3rd</th><th scope="col">Zstd smaller</th></tr></thead>
         <tbody id="comparison-records"></tbody>
       </table>
       <p class="comparison-note">Equal sizes share a place. Two first-place finishes are followed by third place. Placements cover available measurements. Tutorials, conformance vectors, delegation, and the plain-call Stwo control are unranked.</p>
@@ -41,44 +41,44 @@
       <div class="comparison-explanation-columns">
         <div>
           <h3>Where RegScript saves bytes</h3>
-          <p><code>CHAIN</code> and <code>PATH</code> express repeated hash steps directly. The Winternitz example uses a 584-byte RegScript witness and an 871-byte GSR witness. In batched Stwo, RegScript saves 163 bytes in proof length prefixes by carrying one stream, and its 4HALF program is 9,456 bytes smaller. <a href="guide/text/register-script.html#addressed-hashing">Hash instructions</a> · <a href="guide/text/studies/declared-deque-results.html#recursive-stwo">Stwo measurements</a></p>
+          <p><code>CHAIN</code> and <code>PATH</code> express repeated hash steps directly. The Winternitz example uses a 584-byte RegScript witness and an 865-byte GSR witness. In batched Stwo, RegScript saves 163 bytes in proof length prefixes by carrying one stream, and its Zstd program is 9,485 bytes smaller. <a href="guide/text/register-script.html#addressed-hashing">Hash instructions</a> · <a href="guide/text/studies/stark/zstd16/README.html#why-the-batched-verifier-got-smaller">Stwo measurements</a></p>
           <h3>Where GSR saves bytes</h3>
-          <p><code>OP_TX</code> gives GSR direct access to the spent amount, outputs, and other transaction fields. The RegScript vault trigger carries 104 bytes of input data to reconstruct the digest it checks with <code>SIGHASH DEFAULT</code>. Its tagged program is 13 bytes smaller, and GSR saves 90 bytes on the full witness. Short signature checks also favor GSR's dedicated <code>OP_CHECKSIG</code>. <a href="guide/text/web/editor/introspection-notes.html#reconstructing-the-transaction-digest">Digest reconstruction</a> · <a href="https://github.com/jmoik/bips/blob/gsr-drafts/bip-unknown-optx.md">GSR <code>OP_TX</code> draft</a></p>
+          <p><code>OP_TX</code> gives GSR direct access to the spent amount, outputs, and other transaction fields. The RegScript vault trigger carries 104 bytes of input data to reconstruct the digest it checks with <code>SIGHASH DEFAULT</code>. Its tagged program is 12 bytes smaller, and GSR saves 91 bytes on the full witness. Short signature checks also favor GSR's dedicated <code>OP_CHECKSIG</code>. <a href="guide/text/web/editor/introspection-notes.html#reconstructing-the-transaction-digest">Digest reconstruction</a> · <a href="https://github.com/jmoik/bips/blob/gsr-drafts/bip-unknown-optx.md">GSR <code>OP_TX</code> draft</a></p>
           <h3>secp256-k1 Lightning</h3>
           <p>GSR's <code>OP_CHECKSIG</code> and <code>OP_CHECKSIGVERIFY</code> use secp256k1 and compute the transaction digest as part of the check. Each RegScript program spends 4 bytes on <code>LOADCURVE secp256k1</code> and 2 on <code>SIGHASH DEFAULT</code>. Each encoded check also uses 5 bytes for <code>BIP340SCHNORR</code> and 2 to require a true result. The timeout loop reuses the curve and digest for both signatures, with extra instructions to run the loop and select each key.</p>
           <p>GSR saves 14–18 bytes on the full P2MR witness across the five paths. The timeout is 248 bytes in GSR and 266 in RegScript, with 82 and 101 program bytes respectively. Both carry the same signatures and control block, and RegScript saves one byte in witness framing. <a href="guide/text/register-curves.html#load-and-structural-scan">Curve selection</a> · <a href="guide/text/register-script.html#op-sighash">Transaction digest</a> · <a href="guide/text/register-curves.html#signature-verification">Schnorr verification</a> · <a href="playground.html?example=lightning-htlc-timeout">Run the timeout</a></p>
         </div>
         <div>
           <h3>What direct field reads could save</h3>
-          <p>A RegScript reader with the needed <code>OP_TX</code> fields could bring delayed withdrawal and recovery to roughly <strong>170 bytes each</strong>, about <strong>3–12 bytes smaller</strong> than the GSR witnesses on P2MR. The sketch keeps the same payout, fee, timelock, and transaction-shape checks.</p>
+          <p>A RegScript reader with the needed <code>OP_TX</code> fields could bring delayed withdrawal and recovery to roughly <strong>170 bytes each</strong>, about <strong>4–13 bytes larger</strong> than the GSR witnesses on P2MR. The sketch keeps the same payout, fee, timelock, and transaction-shape checks.</p>
           <details>
             <summary>Byte-count estimate</summary>
-            <p>Assume three bytes for a global read and four for an indexed read. The withdrawal and recovery programs use about 134 and 131 bytes, plus 37 bytes each for the empty stream, control block, and framing. This gives 171 and 168 bytes raw, against GSR's 174 and 180 bytes after 4HALF. The trigger sketch comes to about 565 bytes raw against GSR's 546. The trigger estimate depends on the withdrawal template, which the GSR comparison also embeds. <a href="guide/text/web/editor/introspection-notes.html#sizing-indexed-transaction-reads">Field encoding assumptions</a></p>
+            <p>Assume three bytes for a global read and four for an indexed read. The withdrawal and recovery programs use about 134 and 131 bytes, plus 37 bytes each for the empty stream, control block, and framing. This gives 171 and 168 bytes raw, against GSR's 158 and 164 bytes after compact Zstd. The trigger sketch comes to about 565 bytes raw against GSR's 525. The trigger estimate depends on the withdrawal template, which the GSR comparison also embeds. <a href="guide/text/web/editor/introspection-notes.html#sizing-indexed-transaction-reads">Field encoding assumptions</a></p>
           </details>
           <p>A reason to defer the opcode is to keep the validator interface small while the field set, encodings, bounds, and work charges are reviewed. These examples need individual reads. GSR's facility for gathering fields across inputs and outputs has a broader cost model. Covenants still need a rule for allocating value to shared outputs. <a href="https://github.com/jmoik/bips/blob/gsr-drafts/bip-unknown-optx.md#specification"><code>OP_TX</code> specification</a></p>
         </div>
       </div>
       <h3>Without <code>CHAIN</code> and <code>PATH</code></h3>
-      <p>RegScript still has the smallest full witness in these three replays when ordinary loops and <code>HASH</code> replace both opcodes. Batched Stwo also uses neither instruction and comes in at 230,774 bytes against GSR's 240,393. <a href="guide/text/studies/chain-path/README.html#full-witnesses-on-the-current-p2mr-layout">Ordinary-instruction controls</a> · <a href="guide/text/studies/chain-path/corpus-usage.csv">Stwo opcode inventory</a></p>
+      <p>RegScript still has the smallest full witness in these three replays when ordinary loops and <code>HASH</code> replace both opcodes. Batched Stwo also uses neither instruction and comes in at 230,693 bytes against GSR's 240,341. <a href="guide/text/studies/chain-path/README.html#full-witnesses-on-the-current-p2mr-layout">Ordinary-instruction controls</a> · <a href="guide/text/studies/chain-path/corpus-usage.csv">Stwo opcode inventory</a></p>
       <div class="comparison-scroll" role="region" aria-label="Full witness sizes without CHAIN and PATH" tabindex="0">
         <table class="opcode-comparison">
           <thead><tr><th scope="col">Workload</th><th scope="col">RegScript with opcodes</th><th scope="col">RegScript without opcodes</th><th scope="col">GSR</th><th scope="col">Simplicity</th></tr></thead>
           <tbody>
-            <tr><th scope="row">SLH-DSA-SHA2-128s</th><td>8,220 B</td><td>8,300 B</td><td>8,750 B</td><td>12,570 B</td></tr>
-            <tr><th scope="row">Winternitz 0x04</th><td>680 B</td><td>696 B</td><td>960 B</td><td>2,205 B</td></tr>
-            <tr><th scope="row">Winternitz 0x08</th><td>421 B</td><td>437 B</td><td>690 B</td><td>1,852 B</td></tr>
+            <tr><th scope="row">SLH-DSA-SHA2-128s</th><td>8,220 B</td><td>8,300 B</td><td>8,758 B</td><td>12,579 B</td></tr>
+            <tr><th scope="row">Winternitz 0x04</th><td>680 B</td><td>696 B</td><td>956 B</td><td>2,193 B</td></tr>
+            <tr><th scope="row">Winternitz 0x08</th><td>421 B</td><td>437 B</td><td>682 B</td><td>1,849 B</td></tr>
           </tbody>
         </table>
       </div>
       <p>The replacement column uses freshly signed raw spends with the same P2MR depth. The 437-byte Winternitz witness includes a 5,000-CU declaration. The dedicated opcodes also save validation time. In the earlier same-signature SLH-DSA run, the original verifier took 88 µs and the ordinary loop version took 283 µs. <a href="guide/text/studies/chain-path/README.html#the-same-fips-signature-in-two-isas">Measured opcode tradeoffs</a></p>
       <h3>Why these SimplicityHL examples are larger</h3>
       <p>A jet is a built-in operation. The named secp256k1 example uses a Schnorr verification jet and emits a 53-byte program, exactly the RegScript program size. With the same P2MR path, the Simplicity layout's 32-byte commitment root and its length prefix account for the 33-byte witness difference. The covenant translations also use jets to read transaction fields. <a href="playground.html?example=secp256k1">Named secp256k1 example</a> · <a href="https://docs.simplicity-lang.org/documentation/jets/">Simplicity jets</a></p>
-      <p>The Winternitz translation compiles to 2,049 program bytes and drops to 1,943 with 4HALF. The RegScript program takes 97 bytes. The translation uses bounded folds, typed arrays, and SHA-256 context jets to assemble and hash each round's input. RegScript's chain instruction encodes the whole operation directly. The grid measures the full program generated by SimplicityHL 0.10.0 for the Bitcoin target. Hand-tuned layouts and pruning unused branches at redemption can change those sizes. <a href="playground.html?example=wots">Winternitz translations</a> · <a href="https://docs.simplicity-lang.org/simplicityhl-reference/builtin/">SimplicityHL folds</a> · <a href="https://docs.simplicity-lang.org/documentation/toolchain/#hal-simplicity-simplicity-info">Redemption tooling</a></p>
+      <p>The Winternitz translation compiles to 2,049 program bytes and drops to 1,931 with Zstd. The RegScript program takes 97 bytes. The translation uses bounded folds, typed arrays, and SHA-256 context jets to assemble and hash each round's input. RegScript's chain instruction encodes the whole operation directly. The grid measures the full program generated by SimplicityHL 0.10.0 for the Bitcoin target. Hand-tuned layouts and pruning unused branches at redemption can change those sizes. <a href="playground.html?example=wots">Winternitz translations</a> · <a href="https://docs.simplicity-lang.org/simplicityhl-reference/builtin/">SimplicityHL folds</a> · <a href="https://docs.simplicity-lang.org/documentation/toolchain/#hal-simplicity-simplicity-info">Redemption tooling</a></p>
     </section>
     <section id="example-sizes" aria-labelledby="sizes-title" hidden>
       <h2 id="sizes-title">Sizes by example</h2>
-      <p class="comparison-note" id="sizes-description">All three languages use the same P2MR Merkle depth and control block size. Arrows show raw → 4HALF bytes. Framing counts item-count and length prefixes. Witness data covers arguments, control blocks, and any annex or commitment root. Totals include all three parts before budget padding. GSR and Simplicity sizes model their programs in P2MR. Delegation totals both input witnesses. <a href="https://bips.dev/360/#witness">P2MR witness format</a></p>
-      <p class="comparison-note" id="stwo-note" hidden>Stwo uses the same depth-zero P2MR layout for both verifiers. RegScript encodes the proof as one witness item and GSR uses 56, a difference of 163 bytes in item length prefixes.</p>
+      <p class="comparison-note" id="sizes-description">All three languages use the same P2MR Merkle depth and control block size. Arrows show raw → compact Zstd bytes. A dash means the encoder chose raw or compression does not apply. Framing counts item-count and length prefixes. Witness data covers arguments, control blocks, and any annex or commitment root. Totals include all three parts before budget padding. GSR and Simplicity sizes model their programs in P2MR. Delegation totals both input witnesses. <a href="https://bips.dev/360/#witness">P2MR witness format</a></p>
+      <p class="comparison-note" id="stwo-note" hidden>Stwo uses the same depth-zero P2MR layout for both verifiers. RegScript encodes the proof as one witness item and GSR uses 56, a difference of 163 bytes in item length prefixes. The GSR projection includes the page schedule bytes and does not model VM reads.</p>
       <div class="comparison-scroll" role="region" aria-labelledby="sizes-title" tabindex="0">
         <table class="comparison-grid" id="comparison-grid" aria-describedby="sizes-description">
           <thead><tr><th scope="col">Example</th><th scope="col">RegScript</th><th scope="col">GSR</th><th scope="col">Simplicity</th><th scope="col">Winner</th></tr></thead>

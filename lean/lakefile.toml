@@ -147,11 +147,11 @@ needs = ["verifierC", "vmMemoryC", "declaredBanksC", "declaredProgramC", "routin
 
 [[input_file]]
 name = "transportCpp"
-path = "../p2mr-program-compression/four_h.cpp"
+path = "../studies/stark/ladder/four_h.cpp"
 
 [[input_file]]
 name = "transportHeader"
-path = "../p2mr-program-compression/four_h.h"
+path = "../studies/stark/ladder/four_h.h"
 
 [[lean_lib]]
 name = "RegScriptFourHSource"
@@ -162,6 +162,33 @@ roots = ["RegScript.FourHNativeCopy", "RegScript.FourHNativeBits",
   "RegScript.FourHNativeToken", "RegScript.FourHNativeWidths",
   "RegScript.FourHCodeSource", "RegScript.FourHReversedCodes"]
 needs = ["transportCpp", "transportHeader"]
+
+[[input_file]]
+name = "compactZstdC"
+path = "../p2mr-program-compression/z16.c"
+
+[[input_file]]
+name = "compactZstdHeader"
+path = "../p2mr-program-compression/z16.h"
+
+[[lean_lib]]
+name = "RegScriptZstdSource"
+roots = [
+  "RegScript.ZstdABI",
+  "RegScript.ZstdCopy",
+  "RegScript.ZstdHeader",
+  "RegScript.ZstdLayout",
+  "RegScript.ZstdLiterals",
+  "RegScript.ZstdNativeDecode",
+  "RegScript.ZstdNativeEntropy",
+  "RegScript.ZstdNativeFse",
+  "RegScript.ZstdNativeOutput",
+  "RegScript.ZstdNativeSequences",
+  "RegScript.ZstdPrefix",
+  "RegScript.ZstdPrimitives",
+  "RegScript.ZstdSequences",
+]
+needs = ["compactZstdC", "compactZstdHeader"]
 
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
@@ -291,9 +318,17 @@ roots = ["RegScript.CNativeHashChain"]
 needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
 
 [[lean_exe]]
+name = "zstd_check"
+root = "ZstdCheck"
+
+[[lean_exe]]
 name = "regscript_bench"
 root = "Benchmark"
 
 [[lean_exe]]
 name = "regscript_base"
 root = "BaseRunner"
+
+[[lean_exe]]
+name = "replay_spends"
+root = "ReplaySpends"

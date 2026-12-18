@@ -22,7 +22,7 @@ full padded hash inputs. A block can therefore fund at most **15,813,953**
 such blocks. The audit counts authentication, transaction hashing, and
 curve work separately.
 
-4HALF limits each decoded program to 4,000,000 bytes and 16 times the
+Compact Zstd limits each decoded program to 4,000,000 bytes and 16 times the
 size of its serialized witness. Across a block, at most 64 MB can be
 decoded in one pass. A verifier can keep one program in memory while its
 loops and calls return to earlier instructions.
@@ -431,7 +431,7 @@ total encoded leaf payload in those inputs. Then
 each TapBranch takes two SHA-256 compression blocks and each TapLeaf
 takes at most `E/64 + 2` for the version, size prefix, leaf and padding.
 Thus `2M + 2P + E_total/64 <= 250,000` bounds authenticating the raw
-paths once. A 4HALF presentation also authenticates the decoded TapLeaf.
+paths once. A compressed presentation also authenticates the decoded TapLeaf.
 Its hash input is bounded by the decoded-size limits above. Cache the selected leaf and use the same fold for exported
 ancestors. [P2MR](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki) ·
 [Delegation validation](scoped-authorization-delegation.md#transaction-level-validation)

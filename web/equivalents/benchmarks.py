@@ -1,33 +1,33 @@
 """Build witness measurements from the checked-in Stwo study receipts."""
 
+import csv
 import json
 
 from inline_repeat import compact_size
-from p2mr_transport import FOUR_H
 from sizes import witness_sizes
 
 
-def stwo_witness(program, stream, proof, proof_items, proof_prefixes):
+def stwo_witness(receipt, proof, proof_items, proof_prefixes):
     # The shared depth-zero P2MR layout uses one control byte and no annex.
     other_framing = proof_prefixes + len(compact_size(1)) + len(compact_size(proof_items + 2))
-    tagged = stream + len(FOUR_H)
-    return witness_sizes(program, proof, proof + 1, other_framing, tagged)
+    sizes = witness_sizes(int(receipt["program_bytes"]), proof, proof + 1,
+                          other_framing, int(receipt["compact_item"]))
+    assert sizes["witness"] == int(receipt["raw_witness"])
+    assert sizes["taggedWitness"] == int(receipt["compact_witness"])
+    return sizes
 
 
 def stwo_benchmarks(studies):
-    receipts = json.loads((studies / "declared-deque-results.json").read_text())["stwo"]
-    ladder = json.loads((studies / "stark/ladder/sizes.json").read_text())
-    macro_gsr = next(row for row in ladder if row["file"] == "stwo-gsr-plain.bin")
-    proof = receipts["batch"]["proof_bytes"]
+    with (studies / "stark/zstd16/sizes.csv").open(newline="") as source:
+        receipts = {row["example"]: row for row in csv.DictReader(source) if row["corpus"] == "Stwo"}
+    proof = json.loads((studies / "declared-deque-results.json").read_text())["stwo"]["batch"]["proof_bytes"]
     # The pinned GSR spend has 56 proof items, each with a three-byte length.
     # See studies/stark/routines/README.md for the matched framing calculation.
-    gsr = stwo_witness(macro_gsr["decoded_bytes"], macro_gsr["stream_bytes"], proof, 56, 56 * 3)
+    gsr = stwo_witness(receipts["gsr"], proof, 56, 56 * 3)
     for layout, label, ranked in (
         ("batch", "Recursive Stwo · batched", True),
-        ("plain_call", "Recursive Stwo · plain-call control", False),
+        ("plain", "Recursive Stwo · plain-call control", False),
     ):
-        receipt = receipts[layout]
-        assert receipt["proof_sha256"] == receipts["batch"]["proof_sha256"] and receipt["proof_bytes"] == proof
-        reg = stwo_witness(receipt["program_bytes"], receipt["stream_bytes"], proof, 1, len(compact_size(proof)))
+        reg = stwo_witness(receipts[layout], proof, 1, len(compact_size(proof)))
         yield dict(label=label, group="Recursive Stwo", comparisonEligible=ranked, sizes=[reg, gsr, None],
-                   study="guide/text/studies/declared-deque-results.html#recursive-stwo")
+                   study="guide/text/studies/stark/zstd16/README.html#why-the-batched-verifier-got-smaller")

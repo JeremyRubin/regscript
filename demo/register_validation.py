@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 
-from p2mr_transport import resolve_program
+from page_schedule import PagePlan
+from p2mr_transport import WHOLE_LIMIT, execution_schedule, resolve_program
 from register_vm import DEQUE_LEAF_VERSION, execute_register, reserve_transaction
 from script_vm import ScriptFailure, SighashContext, witness_size
 
@@ -27,7 +28,7 @@ class RegisterInput:
         return size, resolve_program(item, control, self.context, size)
 
 
-def verify_register_transaction(inputs, block_remaining_cu):
+def verify_register_transaction(inputs, block_remaining_cu, *, plans=None):
     """Check the participating leaves and return (remaining block CU, receipts).
 
     The host supplies all inputs of one transaction in order. An integer
@@ -35,6 +36,8 @@ def verify_register_transaction(inputs, block_remaining_cu):
     under other consensus rules. An empty sibling witness in a SegWit
     transaction occupies one byte. Use zero for an absent witness field.
     The host checks block weight and other input types independently.
+    For relay, pass an empty dictionary and use its page plans only after
+    the transaction succeeds. Keys are transaction input indices.
     """
     inputs = tuple(inputs)
     if any(isinstance(entry, RegisterInput) and entry.context.input_index != index
@@ -47,13 +50,17 @@ def verify_register_transaction(inputs, block_remaining_cu):
                      for entry in inputs)
     block_after, ticks = reserve_transaction(contributions, block_remaining_cu)
     receipts = []
-    for entry in inputs:
+    for index, entry in enumerate(inputs):
         if isinstance(entry, RegisterInput):
             _, program = entry.resolve()
             stream, item, control = entry.witness[:3]
+            plan = PagePlan(len(program)) if plans is not None and len(program) > WHOLE_LIMIT else None
             receipt = execute_register(program, [stream], control, sighash_context=entry.context,
                                        annex=entry.context.annex, compute_ticks=ticks,
-                                       physical_program_bytes=len(item))
+                                       physical_program_bytes=len(item),
+                                       schedule=execution_schedule(item, program), plan=plan)
+            if plan is not None:
+                plans[index] = plan
             ticks = receipt.budget_remaining
             receipts.append(receipt)
             del program
