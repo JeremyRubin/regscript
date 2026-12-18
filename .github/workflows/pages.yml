@@ -92,6 +92,7 @@ jobs:
         run: |
           lake build
           lake env leanchecker --fresh RegScript.Release
+          python3 -B check_source_changes.py
           lake build RegScript.SLHSpec RegScript.Schnorr
           python3 -B check_slh.py
           python3 -B check_spends.py
