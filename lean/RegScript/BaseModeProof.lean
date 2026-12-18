@@ -1,7 +1,7 @@
 import RegScript.NanoVerifier
 import RegScript.BaseMode
 import RegScript.CSourceReleaseVerifier
-import RegScript.ZstdHost
+import RegScript.ZstdABI
 
 namespace RegScript.BaseMode
 open CSource
@@ -18,20 +18,16 @@ theorem verifyWith_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Envi
   unfold verifyUsing verifyComparing ReleaseHost.presented
   simp only [ReleaseVerifier.pooled_eq env available]
 
-/-- The resident C verifier model with the bulk-copy decoder and the
-executable Lean entry agree even when decoding or authentication fails.
-Both decoder models refine the wire reader. -/
+/-- The C host checks the witness, queries z16_size, and calls the
+resident entry with the reported capacity. The Lean entry parses the
+prefix once. Both agree even on decoding and authentication failure. -/
 theorem verifyZstd_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
-    ReleaseHost.presented (fun item physical => do
-        let result ← Zstd.decodeWith Zstd.nativeModel item physical
-        guard (result.output.size ≤ 131072)
-        return result.output.toList)
+    ReleaseHost.presented Zstd.Native.resident
       (fun h w n => ReleaseVerifier.pooled env h (fun _ _ _ => true) true w n (some ticks))
       tx idx witness =
     verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks := by
-  rw [verifyWith_eq _ env available, Zstd.nativeModel_eq,
-    funext (fun item => funext (ZstdHost.decode_eq item))]
+  rw [verifyWith_eq _ env available, Zstd.Native.resident_eq]
 
 /-- Historical specialization with independent 4HALF decoders. -/
 theorem verify_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)

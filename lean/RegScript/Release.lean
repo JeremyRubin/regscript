@@ -12,9 +12,8 @@ import RegScript.PooledEntry
 import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth
-import RegScript.ZstdHost
-import RegScript.ZstdHeader
-import RegScript.ZstdPages
+import RegScript.ZstdABI
+import RegScript.ZstdFseState
 import RegScript.GoodDecode
 import RegScript.PageSchedule
 import RegScript.ReleaseHost
