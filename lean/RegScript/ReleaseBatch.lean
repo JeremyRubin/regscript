@@ -218,7 +218,7 @@ private theorem digits_eq (fuel : Nat) (bs : Bytes) :
 
 /-- Batch length, cursor, argument and routine-ID field reads have exactly
 the same failure or the same unread suffix as the production ULEB32 loop. -/
-theorem u32_native (bs : Bytes) : (u32 bs).map asFin = cUleb32! (bs.map UInt8.toFin) := by
+theorem u32_native (bs : Bytes) : (u32 bs).map asFin = Header.nativeU32 (bs.map UInt8.toFin) := by
   rw [Header.read_u32_eq]
   unfold u32 Header.readU32
   rw [← digits_eq]

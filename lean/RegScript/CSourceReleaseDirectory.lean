@@ -108,7 +108,7 @@ private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place use
   obtain ⟨off,capacity,admitted,_⟩ := place_ok ok
   simpa [Bank.endOffset,off,capacity,Nat.mul_comm] using admitted.2.2.2.2
 
-private def cRead : Read := cUleb32!
+private def cRead : Read := Header.nativeU32
 private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq
 
 private def cHeader : Wire → Option (Compute.Header × Wire) := cReleaseHeader!

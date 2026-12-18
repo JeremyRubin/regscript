@@ -27,7 +27,7 @@ private def imported : {f : Rules // cFunctionLines! "scan_deque_op" = f.lines} 
 /-- Project the residual span returned by the source ULEB reader back into
 the byte representation used by the bounded cursor. -/
 def distance (wire : Bytes) : Option (Nat × Bytes) :=
-  (cUleb32! (wire.map UInt8.toFin)).map fun (n,r) => (n,r.map UInt8.ofFin)
+  (Header.nativeU32 (wire.map UInt8.toFin)).map fun (n,r) => (n,r.map UInt8.ofFin)
 
 theorem distance_eq (wire : Bytes) : distance wire = ReleaseBatch.u32 wire := by
   rw [distance, ← ReleaseBatch.u32_native]

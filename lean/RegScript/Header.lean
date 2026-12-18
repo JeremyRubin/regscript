@@ -1,5 +1,5 @@
 import RegScript.Compute
-import RegScript.CSourceFrontend
+import RegScript.CSourceComparison
 
 namespace RegScript.Header
 open RegScript.Compute
@@ -58,13 +58,72 @@ theorem fifth_byte {acc b : Nat} (clear : acc < 2^28) :
     acc ||| (b <<< 28) < 2^32 ↔ b ≤ 15 := by
   rw [insert_digit b clear]; omega
 
+private structure UlebLoop where
+  initial : Nat
+  first : Nat
+  last : Nat
+  step : Nat
+  checkShift : CSource.Comparison
+  highShift : Nat
+  overflow : CSource.Comparison
+  highByte : Nat
+  mask : Nat
+  stop : CSource.Comparison
+  terminator : Nat
+  deriving Lean.ToExpr
+
+private def UlebLoop.render (p : UlebLoop) := String.intercalate "\n" [
+  "_Bool rs_uleb32(Reader *r, uint32_t *out) {",
+  s!"    uint32_t value = {p.initial};",
+  s!"    for (unsigned int shift = {p.first}; shift <= {p.last}; shift += {p.step}) " ++ "{",
+  "        uint8_t byte;",
+  s!"        if (!rs_byte(r, &byte) || (shift {p.checkShift.symbol} {p.highShift} && byte {p.overflow.symbol} {p.highByte}))",
+  "            return 0;",
+  s!"        value |= (uint32_t)(byte & {p.mask}) << shift;",
+  s!"        if (byte {p.stop.symbol} {p.terminator}) " ++ "{",
+  "            if (shift && !byte)",
+  "                return 0;",
+  "            *out = value;",
+  "            return 1;",
+  "        }",
+  "    }",
+  "    return 0;",
+  "}"]
+
+local elab "ulebLoop!" : term => do
+  let body ← CSource.clangDefinition "rs_uleb32" (← Lean.getFileName) "memory.c"
+  let ([initial, first, last, step, highShift, highByte, 0, mask, term, 0, 1, 0],
+       [.le, checkShift, overflow, stop]) := CSource.scalarFields body
+    | throwError "unsupported rs_uleb32 body"
+  let p : UlebLoop := ⟨initial, first, last, step, checkShift, highShift, overflow, highByte,
+                        mask, stop, term⟩
+  unless p.render == body do throwError "unsupported rs_uleb32 body"
+  return Lean.toExpr p
+
+private def reader : UlebLoop := ulebLoop!
+
+private theorem uleb_source : cMemoryFunction! "rs_uleb32" = reader.render := by decide +kernel
+
+/-- The C for-loop visits precisely this many shifts before exhaustion.
+The final increment cannot wrap and every shift is valid for uint32_t. -/
+private def UlebLoop.rounds (p : UlebLoop) := (p.last - p.first) / p.step + 1
+
+private theorem shift_bounds :
+    reader.first ≤ reader.last ∧ 0 < reader.step ∧ reader.last < 32 ∧
+    reader.last + reader.step < 2^32 := by decide +kernel
+
 private def bounded : Nat → Nat → Nat → List Byte → Option (Nat × List Byte)
   | 0, _, _, _ | _, _, _, [] => none
   | fuel+1, shift, acc, b::rest =>
-    if shift = 28 ∧ b.val > 15 then none else
-      let updated := acc ||| ((b.val % 128) <<< shift)
-      if b.val < 128 then if shift ≠ 0 ∧ b.val = 0 then none else some (updated, rest)
-      else bounded fuel (shift+7) updated rest
+    if reader.checkShift.test shift reader.highShift && reader.overflow.test b.val reader.highByte
+    then none else
+      let updated := acc ||| ((b.val &&& reader.mask) <<< shift)
+      if reader.stop.test b.val reader.terminator then
+        if shift ≠ 0 ∧ b.val = 0 then none else some (updated, rest)
+      else bounded fuel (shift+reader.step) updated rest
+
+/-- Read a backed input using the loop parameters in the C translation unit. -/
+def nativeU32 := bounded reader.rounds reader.first reader.initial
 
 /-- Moving the fifth-byte width check to the end of the loop preserves
 the result for every wire string, including unterminated and overflowing integers. -/
@@ -78,6 +137,9 @@ private theorem early_width (fuel shift acc : Nat) (wire : List Byte)
     cases wire with
     | nil => rfl
     | cons b tail =>
+      have mask : b.val &&& 127 = b.val % 128 := Nat.and_two_pow_sub_one_eq_mod b.val 7
+      simp only [bounded, reader]
+      simp only [CSource.Comparison.test, Bool.and_eq_true, decide_eq_true_eq, mask]
       let next := acc ||| ((b.val % 128) <<< shift)
       have room : next < 2^(shift+7) := by rw [show next = _ from insert_digit _ clear]; exact digit_fits b clear
       by_cases fifth : shift = 28
@@ -87,21 +149,21 @@ private theorem early_width (fuel shift acc : Nat) (wire : List Byte)
         by_cases terminates : b.val < 128
         · have fits := fifth_byte (b := b.val) clear
           by_cases high : b.val > 15 <;> by_cases zero : b.val = 0 <;>
-            simp [bounded, accumulate, terminates, Nat.mod_eq_of_lt terminates, zero, high,
+            simp [accumulate, terminates, Nat.mod_eq_of_lt terminates, zero, high,
               Option.filter_some, fits] <;> omega
         · have high : b.val > 15 := by omega
-          simp [bounded, accumulate, high, terminates]
+          simp [accumulate, high, terminates]
       · have h : shift+7 ≤ 28 := by omega
         have fits : next < 2^32 := Nat.lt_of_lt_of_le room
           (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega))
         by_cases term : b.val < 128
-        · simp only [bounded, accumulate, fifth, false_and, if_false, term, if_true]
+        · simp only [accumulate, fifth, false_and, if_false, term, if_true]
           by_cases zero : shift ≠ 0 ∧ b.val = 0
           · rw [if_pos zero]; rfl
           · rw [if_neg zero]
             exact (Option.filter_some_pos (p := fun (p : Nat × List Byte) => decide (p.1 < 2^32))
               (a := (next, tail)) (decide_eq_true fits)).symm
-        · simpa [bounded, accumulate, fifth, term] using
+        · simpa [accumulate, fifth, term] using
             ih (shift+7) next tail (by omega) room
 
 private def read32 (data : List Byte) := do
@@ -142,23 +204,6 @@ theorem capped_word_eq (wire : List Byte) :
 
 open Lean Elab Term
 
-private def ulebBody := r#"_Bool rs_uleb32(Reader *r, uint32_t *out) {
-    uint32_t value = 0;
-    for (unsigned int shift = 0; shift <= 28; shift += 7) {
-        uint8_t byte;
-        if (!rs_byte(r, &byte) || (shift == 28 && byte > 15))
-            return 0;
-        value |= (uint32_t)(byte & 127) << shift;
-        if (byte < 128) {
-            if (shift && !byte)
-                return 0;
-            *out = value;
-            return 1;
-        }
-    }
-    return 0;
-}"#
-
 private def headerBody := r#"static _Bool read_deque_header(Reader *r, unsigned int *banks, uint32_t *contribution) {
     uint8_t header;
     if (!rs_byte(r, &header))
@@ -181,16 +226,10 @@ private def finish (banks : Nat) (amount : Option Nat) (rest : List Byte) :
     Option (Compute.Header × List Byte) :=
   if rest.isEmpty then none else some (⟨banks, amount⟩, rest)
 
-/-- Result and unread suffix of the C ULEB32 loop on a backed span. -/
-elab "cUleb32!" : term => do
-  let uleb ← RegScript.CSource.clangDefinition "rs_uleb32" (← getFileName) "memory.c"
-  unless uleb == ulebBody do throwError "unsupported rs_uleb32: {uleb}"
-  elabTerm (← `(bounded 5 0 0)) none
-
 def readU32 (wire : List Byte) :=
   (readUleb 5 wire).filter (fun p => p.1 < 2^32)
 
-theorem read_u32_eq (wire : List Byte) : cUleb32! wire = readU32 wire := by
+theorem read_u32_eq (wire : List Byte) : nativeU32 wire = readU32 wire := by
   change bounded 5 0 0 wire = _
   rw [early_width 5 0 0 wire (by decide) (by decide), accumulate_eq 5 0 0 wire (by decide)]
   unfold readU32
@@ -201,8 +240,6 @@ theorem read_u32_eq (wire : List Byte) : cUleb32! wire = readU32 wire := by
 /-- Cursor effects on failure are discarded by admission. Each successful read
 returns its exact suffix. The C guards and loop are checked in full by Clang. -/
 elab "cReleaseHeader!" : term => do
-  let uleb ← RegScript.CSource.clangDefinition "rs_uleb32" (← getFileName) "memory.c"
-  unless uleb == ulebBody do throwError "unsupported rs_uleb32: {uleb}"
   let header ← RegScript.CSource.clangDefinition "read_deque_header" (← getFileName)
   let normalized := (header.replace "(4294967295U)" "4294967295U").replace "(4294967295)" "4294967295U"
   unless normalized == headerBody do throwError "unsupported read_deque_header: {header}"
@@ -212,14 +249,15 @@ elab "cReleaseHeader!" : term => do
     if banks > (cEnumValue! "RS_DEQUE_BANKS") then none else
       if b.val &&& 128 = 0 then finish banks none rest
       else do
-        let (n, tail) ← (bounded 5 0 0 rest).filter (fun p => p.1 ≤ (cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"))
+        let (n, tail) ← (nativeU32 rest).filter (fun p => p.1 ≤ (cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"))
         finish banks (some n) tail)) none
 
 theorem read_header_eq (wire : List Byte) : cReleaseHeader! wire = readHeader wire := by
   cases wire with
   | nil => rfl
   | cons b tail =>
-    have width : bounded 5 0 0 tail = read32 tail := by
+    have width : nativeU32 tail = read32 tail := by
+      change bounded 5 0 0 tail = _
       rw [early_width 5 0 0 tail (by decide) (by decide)]
       unfold read32
       cases h : accumulate 5 0 0 tail with
