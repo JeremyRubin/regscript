@@ -495,8 +495,12 @@ covering both match and execution reads.
 
 The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
 query, resident output, P2 page delivery and the match lifetime table.
-Lean checks every decoder function declaration through Clang. The
-mapping to Lean operations is handwritten. [Differential tests](lean/check_zstd.py)
+Lean checks each decoder function through Clang. For example, the
+[slot proof](lean/RegScript/ZstdNativeOutput.lean) uses both comparisons
+and all numeric fields from the C lookup. It checks which slot the
+decoder selects and whether the selected load fits the schedule.
+The [review guide](lean/PROOF_TRUST.md) identifies the remaining
+handwritten interpretations. [Differential tests](lean/check_zstd.py)
 also compare the compiled decoder with Lean.
 [Proof scope](studies/stark/zstd16/README.md#what-lean-proves)
 

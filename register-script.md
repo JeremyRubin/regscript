@@ -1449,8 +1449,9 @@ criterion and the greedy construction for any number of slots, then
 specializes it to six-bit choices. It starts with each page's last
 use. The [Python reference](demo/register_validation.py) checks the
 packed schedule against matches and actual VM reads. The [tests](demo/test_page_schedule.py)
-cover that boundary. The resident C verifier and the correspondence
-proofs below exclude compact Zstd decoding and page read checks.
+cover that boundary. The resident C verifier receives the decoded
+program. The host theorem covers resident Zstd decoding. Scheduled
+VM reads remain outside that theorem.
 
 For the `0xda` leaf, Lean checks models of two C entry points against
 the executable specification. `rs_verify` verifies a standalone input,
@@ -1472,7 +1473,8 @@ agreement through authentication and execution to the pooled result.
 The source models assume backed, disjoint ABI objects, a resident
 workspace with available storage and matching host services.
 [Decoder verification](p2mr-program-compression.md#verification) ·
-[Current proof scope and build](lean/README.md#coverage-of-the-current-release)
+[Current proof scope and build](lean/README.md#coverage-of-the-current-release) ·
+[What the proofs trust](lean/PROOF_TRUST.md)
 
 Revision `e93dc658` also has a wallet-level proof for its historical
 HASH160 key-hash template. For every 20-byte key hash, acceptance

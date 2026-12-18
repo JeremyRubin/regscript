@@ -9,6 +9,10 @@ assumptions below, they agree on acceptance, the work balance, and
 the operations they count. A witness that
 exhausts its budget in one verifier also fails in the other.
 
+The [proof review guide](PROOF_TRUST.md) traces the dependencies on
+Clang, handwritten semantics and host services. It shows which C
+changes alter the Lean program and which require a separate review.
+
 To check the release proofs, run these commands from this directory:
 
 ```sh
@@ -116,6 +120,15 @@ The [Python reference](../demo/register_validation.py) checks these spends.
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
 ### What the proof assumes
+
+The [ULEB32 reader](RegScript/Header.lean) and [P2 slot lookup](RegScript/ZstdNativeOutput.lean)
+execute comparisons and numeric parameters taken from Clang's output.
+Lean checks that the same parameters reproduce the complete printed
+functions. Other models check a declaration and then use a separately
+written Lean function. [The review guide](PROOF_TRUST.md) explains the
+difference with two examples. From this directory, run
+`python3 -B check_source_changes.py` after `lake build` to check that
+changes to the C bounds reach the proofs.
 
 The proof covers the declared leaf on supported 32- and 64-bit targets
 with a resident register workspace. The caller supplies valid, separate

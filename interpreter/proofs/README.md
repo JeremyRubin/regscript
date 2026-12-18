@@ -14,6 +14,7 @@ CI checks `RegScript.Release` with the Lean kernel,
 checks the generated curve kernels, and replays the published examples
 in both verifiers.
 [Proof targets and assumptions](../../lean/README.md#coverage-of-the-current-release) ·
+[Reviewing the C to Lean correspondence](../../lean/PROOF_TRUST.md) ·
 [Native checks](../README.md#building-and-testing)
 
 The flat-leaf checks compare operands, stack state, and instruction

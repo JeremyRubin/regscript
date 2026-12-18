@@ -365,9 +365,11 @@ of `always_inline` printed by Apple and upstream Clang. The checks
 cover the active Clang preprocessor branches. The portable alternative
 to the compiler builtin in `floor_log2` remains outside this check.
 
-A change to a checked body requires reviewing its correspondence to
-the handwritten Lean operations. Clang supplies declarations and
-constants, while the mapping from statements to operations is trusted.
+The [review guide](../../../lean/PROOF_TRUST.md#compact-zstd) maps each
+function to its Lean model. For example, the [slot reader](../../../lean/RegScript/ZstdNativeOutput.lean)
+uses Clang's load threshold, comparisons and masks to compute the
+slot and prove that the load fits the schedule. The surrounding
+statements and the meanings of the operators still need review.
 The proof assumes separate, backed spans and a read-only page visitor
 that copies bytes before reuse. A caller discards partial output and
 provisional visits on failure. Applying the result to a binary relies
