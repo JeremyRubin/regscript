@@ -1464,11 +1464,13 @@ equals the work reported. [Verifier theorems](lean/RegScript/CSourceReleaseVerif
 [Receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean)
 
 The reference host tries the raw commitment first and carries the
-original item length into pooled verification. Separate Lean proofs
-cover compact Zstd size and work bounds, FSE table arithmetic and
-match copying. The full bitstream parser remains outside those
-proofs. The source models assume backed, disjoint ABI objects, a
-resident workspace with available storage and matching host services.
+original item length into pooled verification. Lean proves that the
+resident verifier model using bulk copies agrees with the executable
+Lean verifier from the tagged input through the pooled result.
+The decoder models share the format grammar. Direct C source checks
+cover selected helpers and tables. The source models assume backed,
+disjoint ABI objects, a resident workspace with available storage
+and matching host services.
 [Decoder verification](p2mr-program-compression.md#verification) ·
 [Current proof scope and build](lean/README.md#coverage-of-the-current-release)
 

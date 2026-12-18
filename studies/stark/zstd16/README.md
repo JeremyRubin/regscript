@@ -90,6 +90,28 @@ replace ten frame bytes, the three-byte outer length and the inner
 selector with one five-byte CompactSize. Replaying both spends at
 the new witness sizes reproduced the original execution results.
 
+### Encoding without libzstd
+
+The [standalone encoder](../../../demo/basic_zstd.py) emits the same
+format with greedy matches, raw or run-length literals and predefined
+sequence tables. It needs only Python and the repository modules.
+Both versions of each Stwo program decode to identical bytes in the
+C and Lean decoders.
+
+| Stwo program | Decoded bytes | Standalone item | Level 20 item |
+| --- | ---: | ---: | ---: |
+| Batched calls | 107,297 | 9,335 | 5,786 |
+| Plain calls | 224,222 | 60,556 | 17,648 |
+
+For plain calls, the standalone encoder starts a new block on each
+2 KiB page. Every compression read stays on the current page, so an
+execution-only placement suffices. Level 20 can match across pages
+and use custom entropy tables. The standalone version is useful for
+constructing valid witnesses. We keep level 20 for relay selection.
+[Example and caller checks](../../../demo/README.md#standalone-compact-zstd-encoder)
+
+### Other programs
+
 The [site comparison](../../../web/size-comparison.html) also projects
 the pinned GSR verifier with its original 56 proof items and a depth-zero
 control block. Its 139,129-byte program takes 15,271 bytes including
@@ -226,6 +248,17 @@ including the prefix just written when a copy overlaps.
 
 ## What Lean proves
 
+The [decoder theorem](../../../lean/RegScript/ZstdDecode.lean)
+starts with the tagged item and physical witness size. For every
+input, `decode_eq` proves that the executable Lean decoder and the
+model using the native copy schedules agree with the wire model.
+Both failure and success matter. On success they return identical
+bytes and identical traces of literal lengths, match lengths and
+resolved distances. `decode_bounds` proves that this trace accounts
+for exactly the declared output and satisfies the work limits.
+[Resident verification](../../../lean/RegScript/BaseModeProof.lean)
+carries the result through raw-first authentication and execution.
+
 The [admission model](../../../lean/RegScript/Zstd.lean) reads the
 CompactSize length and checks the packed schedule, padding and caller's
 16× witness limit. It proves that every slot lookup, including a
@@ -238,12 +271,25 @@ two-byte read across a byte boundary, fits inside the schedule.
   that length exactly. Even a sequence that consumes zero input bits
   costs one attempt. A resident block permits at most 43,690 attempts.
   At 4,000,000 bytes the bounds are 1,333,333 attempts and 3,907 blocks.
+* **Bit reads.** The [word proof](../../../lean/RegScript/ZstdWord.lean)
+  relates little-endian loads to individual bits. Aligning a backward
+  stream to a 64-bit word can lose up to seven bits. This leaves
+  57 usable bits. The [sequence proof](../../../lean/RegScript/ZstdSequences.lean)
+  covers reuse or refill at that boundary and repeat-offset updates.
+  The [forward reader proof](../../../lean/RegScript/ZstdHeader.lean)
+  shows that refilling the FSE count buffer preserves its unread bits
+  and consumes exactly the bytes needed for each field.
 * **Finite State Entropy (FSE).** Given width-checked fields, the
   [count and placement proofs](../../../lean/RegScript/ZstdFse.lean)
   bound the frequency arithmetic and show that one table traversal
   fills every non-reserved state exactly once. This takes at most 512
   advances, including skipped states. The transition proof bounds the
   next lookup given a valid symbol state and bit suffix.
+* **Entropy decoding.** The [entropy proof](../../../lean/RegScript/ZstdEntropy.lean)
+  relates masked FSE placement to modular stepping. It compares packed
+  Huffman lookup with searching canonical code intervals, then proves
+  equivalence of five-code batches and scalar reads, including short
+  tails and the deferred check for consuming too many bits.
 * **Copying.** The [short-copy proof](../../../lean/RegScript/ZstdCopy.lean)
   checks the two helper declarations printed by Clang and shares the
   width thresholds with the model. It proves that copying both ends
@@ -253,10 +299,21 @@ two-byte read across a byte boundary, fits inside the schedule.
   valid distance and the checked owners for the source and destination.
   The local sequence proof shows why that path stays on one page.
 
-The proofs leave a gap between the compressed payload and the trace
-of resolved lengths and distances. They do not establish end-to-end
-equivalence of the C decoder to a wire specification, correctness of
-the compiler's vector instructions or a worst-case cycle count.
+  The [output proof](../../../lean/RegScript/ZstdOutput.lean) shows
+  why one ownership check per piece suffices, including when installing
+  a new destination page evicts a source on its first byte.
+  The [schedule proof](../../../lean/RegScript/ZstdPages.lean) connects
+  the six-bit choices to the last page installed in each slot. A valid
+  schedule whose last uses cover the match reads passes every such check.
+
+The Lean models share the grammar for framing, counts and weights.
+Clang checks selected C helpers and constant tables. The
+[differential suite](../../../lean/check_zstd.py) compares the complete
+C implementation with Lean. The theorems do not establish equivalence
+of every C statement, C memory safety, compiler vectorization or
+worst-case cycles. Lean materializes the output and trace. The C
+decoder emits sequences as it goes. The resident verifier rejects
+scheduled execution because VM page reads require their own checks.
 
 ## Boundaries of the experiment
 
@@ -305,9 +362,16 @@ Check the study proofs from the repository root with Lean and Clang.
 
 ```sh
 cd lean
-lake build RegScript.Zstd
-lake env leanchecker --fresh RegScript.Zstd
+lake build RegScript.Release
+lake env leanchecker --fresh RegScript.Release
 cd ..
+```
+
+Compare Lean with C, including encoder round trips through stock Zstd,
+using Python 3.14 with `compression.zstd` and a C11 compiler.
+
+```sh
+python3 -B lean/check_zstd.py
 ```
 
 The [native harness](bench.cpp) runs 32 warmups, then 27 batches of

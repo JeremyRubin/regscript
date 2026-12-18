@@ -306,6 +306,15 @@ Consensus accepts any stream satisfying the
 [compressed program format](#compressed-program-format).
 [Reference encoder](demo/compact_zstd.py)
 
+The [standalone encoder](demo/basic_zstd.py) illustrates how to
+construct valid items without a Zstd library. It uses raw or run-length
+literals, predefined sequence tables and explicit distances. For
+scheduled programs it starts a new block every 2 KiB, so every match
+source is on the destination page. Only execution reads can extend
+a page's lifetime. This costs compression across page boundaries.
+The caller must still check the actual witness size, execution
+schedule and transaction budget. [Worked example](demo/README.md#standalone-compact-zstd-encoder)
+
 #### Scheduled placement
 
 For a scheduled program the encoder can decode provisionally with
@@ -476,12 +485,14 @@ passing a stock decoder is insufficient to validate these rules.
 [Block and limit tests](studies/stark/zstd16/test.c) ·
 [Frame reconstruction](studies/stark/zstd16/test_compact.py)
 
-[Lean](lean/RegScript/Zstd.lean) checks admission and work bounds,
-FSE table arithmetic and the equivalence of short and page-split
-copies to sequential copying under their stated preconditions.
-The [placement proof](lean/RegScript/PageSchedule.lean) starts with
-the last uses of each page. These proofs do not yet connect the
-complete C bitstream parser to a specification of decoded output.
+[Lean](lean/RegScript/ZstdDecode.lean) decodes the complete tagged
+item. For every input, the executable and bulk-copy models agree
+with the wire model on rejection or every output byte. On success,
+the decoded length and work bounds apply to the sequence trace
+derived from that input. The [placement proof](lean/RegScript/PageSchedule.lean)
+starts with the last uses of each page. Separate
+[tests](lean/check_zstd.py) compare the C decoder with Lean. Only
+selected C helpers and tables have direct source checks.
 [Proof scope](studies/stark/zstd16/README.md#what-lean-proves)
 
 ## Backward Compatibility
