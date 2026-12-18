@@ -181,6 +181,7 @@ roots = [
   "RegScript.ZstdNativeEntropy",
   "RegScript.ZstdNativeFse",
   "RegScript.ZstdNativeOutput",
+  "RegScript.ZstdNativeSequences",
   "RegScript.ZstdPrefix",
   "RegScript.ZstdPrimitives",
   "RegScript.ZstdSequences",
