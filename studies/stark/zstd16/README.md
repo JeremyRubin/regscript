@@ -357,16 +357,14 @@ and all destination pages that read it. Every such value fits in
 
 ### Where the proof stops
 
-The [source importer](../../../lean/RegScript/ZstdSource.lean) uses
-Clang in C11 mode with libc fortification disabled. Lean checks
-all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c),
-eight records and seven constant arrays. For printed declarations,
-it accepts either placement of `always_inline` used by Apple and
-upstream Clang.
+Lean [generates the decoder](../../../lean/README.md#generating-the-verifier-and-compact-decoder)
+including the seven constant arrays. The [tree importer](../../../lean/RegScript/CSourceTree.lean)
+uses Clang in C11 mode with libc fortification disabled. The kernel
+checks all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c)
+against the typed syntax predicted by the programs. Separate checks
+cover eight record declarations and the contents of the seven arrays.
 
-Two functions use [generated C](../../../lean/README.md#generating-the-c-readers).
-Lean compares their expected trees with Clang's typed syntax. The
-[slot reader](../../../lean/RegScript/ZstdNativeOutput.lean) proves
+The [slot reader](../../../lean/RegScript/ZstdNativeOutput.lean) proves
 both the slot value and the bounds of the selected load.
 [`floor_log2`](../../../lean/RegScript/HighBit.lean) has two checked
 builds. The builtin and the portable shift loop give the same answer

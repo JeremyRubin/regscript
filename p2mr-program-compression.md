@@ -495,7 +495,8 @@ covering both match and execution reads.
 
 The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
 query, resident output, P2 page delivery and the match lifetime table.
-Lean checks each decoder function through Clang. For example, the
+Lean generates the decoder functions and constant tables. The kernel
+checks each function against the typed syntax imported from Clang. The
 [slot proof](lean/RegScript/ZstdNativeOutput.lean) checks the generated
 lookup against the parsed C function. It proves which slot the decoder
 selects and whether the selected load fits the schedule.

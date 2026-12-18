@@ -83,10 +83,11 @@ bounds the work of the trace parsed from an accepted item. For P2,
 the proofs cover [slot contents and completed pages](RegScript/ZstdPhysical.lean)
 and the [last match read of each page](RegScript/ZstdPlan.lean).
 
-Lean checks the Clang declarations for all 31 functions in `z16.c`,
-eight records and seven constant arrays. The correspondence between
-C statements and the handwritten Lean operations still needs human
-review. [Differential tests](check_zstd.py) compare the compiled C
+Lean generates the 31 functions and seven constant arrays in `z16.c`.
+The kernel checks the function trees imported from Clang. There are
+also checks on eight record definitions and the table initializers.
+The [review guide](PROOF_TRUST.md#compact-zstd) identifies where the
+meaning of an operation still needs human review. [Differential tests](check_zstd.py) compare the compiled C
 decoder with Lean on the size query, rejection, every output byte and
 the P2 lifetime table. The last command requires Python 3.14 with
 `compression.zstd` and a C11 compiler.
@@ -121,15 +122,14 @@ The [Python reference](../demo/register_validation.py) checks these spends.
 
 ### What the proof assumes
 
-The [ULEB32 reader](RegScript/Header.lean), [P2 slot lookup](RegScript/ZstdNativeOutput.lean)
-and both implementations of [`floor_log2`](RegScript/HighBit.lean) use
-small programs written in Lean. The kernel checks their behavior and
-compares their expected trees with the C that Clang parsed. The
-[review guide](PROOF_TRUST.md#generated-readers) explains the remaining
-assumptions. Most other models check a C declaration and then use
-separately written Lean operations.
+All 117 core verifier functions and 31 compact decoder functions
+come from Lean programs. The generator and the Clang tree checks
+are independent. The [review guide](PROOF_TRUST.md) distinguishes
+proofs that evaluate the generated operations directly from proofs
+that model the behavior of a fixed sequence of C statements.
 
-The proof covers the declared leaf on supported 32- and 64-bit targets
+The release tree checks target LP64. Some individual proofs also
+cover 32-bit `size_t`. The declared-leaf proof assumes a host
 with a resident register workspace. The caller supplies valid, separate
 buffers and any bounded storage the directory requests. The model covers
 authentication and cleanup failures. It assumes that the host supplies
@@ -697,13 +697,14 @@ the libcrypto and libsecp256k1 development headers available through pkg-config.
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
 
-### Generating the C readers
+### Generating the verifier and compact decoder
 
-Edit [`ReaderPrograms.lean`](RegScript/ReaderPrograms.lean) or
-[`HighBit.lean`](RegScript/HighBit.lean). Run the following commands
-from `lean/` to update the marked functions in
-[`memory.c`](../interpreter/memory.c) and
-[`z16.c`](../p2mr-program-compression/z16.c) and recheck the proofs.
+Find the marked region in [`GenerateC.lean`](GenerateC.lean) and edit
+the corresponding Lean program. For example, edit
+[`WalkControl.lean`](RegScript/WalkControl.lean) to change the walker,
+[`HashPricing.lean`](RegScript/HashPricing.lean) to change a hash charge,
+or [`BlockPrograms.lean`](RegScript/BlockPrograms.lean) to change the
+decoder tables. Run these commands from `lean/`.
 
 ```sh
 lake exe generate_c

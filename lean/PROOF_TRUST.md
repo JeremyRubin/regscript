@@ -1,11 +1,31 @@
 # Reviewing the release proofs
 
-**Where does the program in the theorem come from?** Three C helpers
-now start as small executable programs in Lean. Most other functions
-still start in C. For those, [`clangDefinition`](RegScript/CSourceFrontend.lean)
-asks Clang to print a preprocessed declaration and its body. Each
-caller decides how much of that string determines the Lean term.
-The tables below identify which operations still need human review.
+The [generator](GenerateC.lean) writes all **117 verifier functions**
+from the six [core translation units](../interpreter/Makefile), including
+their local headers and included bodies, and all **31 functions** and
+**seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
+The committed C builds without Lean. Platform selection, record layouts,
+headers and the optional host backends remain separate.
+
+There are three different questions to ask when reviewing a change.
+
+1. **Did we compile the intended source?** `lake exe generate_c --check`
+   compares each marked region byte for byte. The [coverage test](check_source_changes.py)
+   enumerates Clang function definitions in the release units and checks
+   that each lies inside its own region. This catches an unmarked helper.
+2. **How did the compiler parse it?** A Lean function predicts a typed
+   syntax tree from the program without calling the printer. The kernel
+   compares that tree with [Clang's JSON](RegScript/CSourceTree.lean)
+   after preprocessing. The comparison retains conversions, operand order,
+   case labels, assignments, loop structure and partially filled arrays.
+   This checks the actual generated definitions for the selected build.
+3. **What behavior follows?** Look for a theorem about a program's
+   evaluation on arbitrary inputs. A tree equality alone says nothing
+   about the meaning of a load, a host call or an arithmetic operation.
+   Some proofs evaluate the same operations that the generator lowers.
+   Others use a separately written model of a fixed sequence of operations.
+   In that case, review the model against the sequence even when all the
+   source checks pass.
 
 ## Generated readers
 
@@ -52,7 +72,7 @@ The cast before the shift lets a valid digit use all 32 unsigned bits.
 | C function | What the proof checks | What to review |
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
-| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The enclosing `read_deque_header` still has handwritten branches. |
+| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The enclosing `read_deque_header` uses `HeaderRules.read` for the declaration mask and default sentinel. |
 | [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
 
 ### Two examples you can check
@@ -72,14 +92,43 @@ encoding of the largest 32-bit unsigned integer. Higher-level consumers
 may impose tighter limits.
 
 The [source change tests](check_source_changes.py) edit temporary
-copies. Changing a C comparison, store, load threshold or platform
-branch must break the tree check. Changing the *Lean* thresholds and
-regenerating matching C must pass the tree checks and then fail in
+copies. Changing a C comparison, store, load threshold, increment,
+initializer, price or platform branch must break the tree check.
+Changing the *Lean* thresholds and regenerating matching C must pass
+the tree checks and then fail in
 `early_width` and `slotAt_eq`. The slot mutation also includes the
 underflow above. Run `python3 -B check_source_changes.py`
 from `lean/` after `lake build`.
 
 ## Resident verifier
+
+The [verifier language](RegScript/VerifierIR.lean) distinguishes locations
+from loaded values and explicit casts from implicit conversions. Its
+[printer](RegScript/VerifierPrinter.lean) emits C11. Its [tree projection](RegScript/VerifierTrees.lean)
+accounts for the two common LP64 choices for `uint64_t`, `unsigned long`
+and `unsigned long long`. The projection checks C types chosen by Clang.
+It does not prove pointer provenance, behavior on allocation failure or
+that these expressions are free of undefined behavior. A number of local
+width proofs also cover 32-bit `size_t`. The complete verifier tree check
+currently targets LP64.
+
+| Production file | Program and independent tree check |
+| --- | --- |
+| [verify.c](../interpreter/verify.c) | [Driver](RegScript/WalkPrograms.lean) · [Trees](RegScript/WalkSource.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
+| [deque_program.inc](../interpreter/deque_program.inc) and [routines.inc](../interpreter/routines.inc) | [Bank programs](RegScript/BatchPrograms.lean) · [Trees](RegScript/BatchSource.lean) · [Routine programs](RegScript/RoutinePrograms.lean) · [Trees](RegScript/RoutineSource.lean) |
+| [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/WorkspacePrograms.lean) · [Trees](RegScript/WorkspaceSource.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
+| [memory.c](../interpreter/memory.c) and [deques.inc](../interpreter/deques.inc) | [Stack](RegScript/StackSource.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
+| [values.c](../interpreter/values.c) | [Programs](RegScript/ValuePrograms.lean) · [Trees](RegScript/ValueSource.lean) |
+| [policy.c](../interpreter/policy.c) | [Programs](RegScript/PolicyPrograms.lean) · [Trees](RegScript/PolicySource.lean) |
+| [hash.c](../interpreter/hash.c) | [Programs](RegScript/HashPrograms.lean) · [Trees](RegScript/HashSource.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
+
+The release theorem applies to the declared leaf. For example the
+legacy routine driver has a generated body and a tree check, while its
+behavior is outside that theorem. Optional debug branches are checked
+with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
+the ordinary build. Some modules still use [Clang's printed declarations](RegScript/CSourceFrontend.lean)
+as a second check on their domain models, including [value operations](RegScript/CSourceValueFields.lean)
+and [hash algorithms](RegScript/CSourceHashAlgorithms.lean).
 
 [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
 compare the physical machine model with the executable interpreter for
@@ -92,14 +141,17 @@ result can depend on several kinds of source check.
 
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
-| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | `checkWrapper` checks the spelling of `run_deque_program` and imports register and routine counts. Layout and definition templates bind selected sizes. Directory integer reads use `nativeU32`. | Inspect storage selection, allocation, layout arithmetic and which errors are observable. The caller supplies an available workspace with 520-byte cells. |
-| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | `decode` recognizes the walk loop, its continuation test and its return expression. `Runs` models each iteration. Physical site lookup uses a separate [layout walk](RegScript/CSourceReleaseLayoutDriver.lean). | Inspect the supplied step function, scratch storage and the interpretation of the status values and loop ordinals. |
-| [Batch calls](RegScript/CSourceReleaseBatch.lean) | `cBatchReplay!` checks the definitions of three C functions and selects `scannedReplay`. | The order of reads, cursor initialization, calls, charges and errors is modeled by hand. |
-| [Policy dispatch](RegScript/CSourcePolicyExecRoute.lean) | The switch representation supplies the rendered cases and the route. Label values come from C enums. | Check the handler behind each arm. Proving the route alone leaves the handler's effects open. |
-| [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `actionTable` reads case labels, enum values and recognized return expressions from [policy.c](../interpreter/policy.c). `run_eq` checks the resulting dispatch for all 256 bytes. | Each recognized expression has a handwritten meaning in `run`. Check operand order, widths and the order of writes. |
-| [Hash charges](RegScript/CSourceCompute.lean) | `hashReturn!` translates the return expressions from [hash.c](../interpreter/hash.c) into Lean arithmetic. `chain_eq` and `path_eq` compare the formulas to the tariff. | Lean uses natural numbers. Check the translation, C intermediate widths and the bounds supplied by callers. |
-| [Entry debit](RegScript/PooledEntry.lean) | `debitProgram` contains one list of statements. Lean checks that its rendering matches C and executes that list with `runDebit`. | Compare each `DebitStmt.render` case with its interpreter case, including early returns. |
-| [Transaction reservation](RegScript/Admission.lean) | `cReserve!` checks the complete driver against `reserveBody`, then emits a handwritten Lean function. The limits come from C enums. | Compare the function separately with [verify.c](../interpreter/verify.c). Updating the expected text alone can leave the accumulator or rejection rules stale. |
+| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | `DirectoryRules` supplies bank layout, sizes and initial counts. The typed driver determines cursor backing and allocation. `reserve_agrees` checks the allocator and `array_zero` covers the `calloc` branch. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
+| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the starting state, loop test and step program for C generation and [step evaluation](RegScript/CSourceStep.lean). | Compare each step test and action with its lowering. Check the separate [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and inactive slots. |
+| [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
+| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The walk program supplies policy switch labels, marker tests, masks and the dispatch charge. | Review the fixed layout updates and control flow covered by the additional `walk_header` declaration check. |
+| [Base and hash routing](RegScript/CSourceBaseRoute.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |
+| [Policy dispatch](RegScript/CSourceReleaseRoute.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |
+| [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |
+| [Word operations](RegScript/CSourceWordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
+| [Hash charges](RegScript/CSourceCompute.lean) | `chain_eq` and `path_eq` evaluate the generated expressions and compare the results with the declared tariff. | Review natural-number arithmetic against C intermediate widths and the bounds supplied by callers. |
+| [Entry debit](RegScript/PooledEntry.lean) | `entryRules` supplies the expansion bound, charge divisor and failed balance. The model runs the same debit operations as instruction charging. | Check the backed input, finalizer and authentication contracts. The model projects away the workspace on failure. |
+| [Transaction reservation](RegScript/Admission.lean) | The [driver](RegScript/AdmissionPrograms.lean) supplies accumulator parameters and ordered settlement operations. `loop_eq` and `reserve_eq` prove the contribution sum and the resulting balances. | The arithmetic takes resolved inputs. Review pointer validity, span checks and the [header reader](RegScript/Header.lean) separately. |
 
 ## Host and Nano
 
@@ -125,19 +177,20 @@ and restricts the closed program to raw presentations.
 
 ## Compact Zstd
 
-The [importer](RegScript/ZstdSource.lean) reads [z16.c](../p2mr-program-compression/z16.c)
-in C11 mode with libc fortification disabled. The [generated readers](#generated-readers)
-use the tree importer with the same flags and an additional build for
-the portable shift loop.
-[Layout limits](RegScript/ZstdLayout.lean) come from enums.
-[`seqArray!`](RegScript/ZstdSequences.lean) reads array initializers and
-checks their values against Lean tables.
+[Clang import](RegScript/CSourceTree.lean) uses C11 with libc
+fortification disabled for the decoder. All 31 functions have typed
+tree checks. The portable shift loop and the builtin have separate
+checks. [Layout limits](RegScript/ZstdLayout.lean) come from enums.
+[Sequence tables](RegScript/BlockPrograms.lean) generate the seven C
+arrays. [`seqArray!`](RegScript/ZstdSequences.lean) independently reads
+their initializers.
 
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
-model with the wire model on failure, output and sequence trace. All
-31 C function bodies have declaration checks. Two functions use generated C.
-For the rest, review the handwritten interpretation of the operations. Use this map to
-review changes to [the decoder](../p2mr-program-compression/z16.c).
+model with the wire model on failure, output and sequence trace.
+The strength of the link to those models varies by operation. For
+example, `page_slot` evaluates the reader expressions, while the FSE
+builder shares parameters with the state-placement model and separately
+specifies its C loop. Review that loop and its indexing against the model.
 
 | C functions | Lean model and review focus |
 | --- | --- |
