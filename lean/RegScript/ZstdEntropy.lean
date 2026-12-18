@@ -171,7 +171,10 @@ private def Code.unpack (p : UInt16) : Code :=
 private theorem Code.unpack_pack (c : Code) : Code.unpack c.pack = c := by
   cases c
   simp only [pack, unpack, Code.mk.injEq]
-  bv_decide
+  constructor <;> apply UInt8.eq_of_toBitVec_eq <;> apply BitVec.eq_of_getLsbD_eq <;>
+    intro i hi <;> simp [BitVec.getLsbD_setWidth, hi]
+  · simp [show 8 + i < 16 by omega, show ¬8 + i < 8 by omega, show i < 16 by omega]
+  · exact fun _ => BitVec.getElem_allOnes i hi
 
 private def prepareTable : Prepare := fun runs =>
   let table := (runs.flatMap fun (n, c) => List.replicate n c.pack).toArray
