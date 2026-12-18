@@ -1,4 +1,4 @@
-import RegScript.CSourceFrontend
+import RegScript.ZstdSource
 import RegScript.ZstdWord
 
 /-! The forward bit buffer in FSE distribution descriptions. A read
@@ -6,12 +6,7 @@ leaves exactly the unused high bits of the last byte, so the following
 stream begins at the first unread byte even for a short last count. -/
 namespace RegScript.Zstd
 
-local elab "headerC!" name:str : term => do
-  let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
-    "../p2mr-program-compression/z16.c" #[]
-  return Lean.mkStrLit body
-
-theorem read_field_source : headerC! "read_field" =
+theorem read_field_source : z16Function! "read_field" =
 "static _Bool read_field(Header *h, unsigned int width, unsigned int *value) {
     while (h->available < width)
         {

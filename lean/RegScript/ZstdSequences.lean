@@ -10,8 +10,7 @@ namespace RegScript.Zstd
 
 -- Accept only complete decimal array initializers of the declared type.
 local elab "seqArray!" kind:str name:str : term => do
-  let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
-    "../p2mr-program-compression/z16.c" #[]
+  let body ← clangZ16 name.getString (← Lean.getFileName)
   let [_, values] := body.splitOn " = {" | throwError "missing initializer"
   let some xs := ((values.dropEnd 1).toString.splitOn ", ").mapM String.toInt?
     | throwError "expected decimal integers"

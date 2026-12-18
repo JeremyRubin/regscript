@@ -1,4 +1,4 @@
-import RegScript.CSourceFrontend
+import RegScript.ZstdSource
 import RegScript.ZstdMatch
 
 /-! The constant-width copy in the compact Zstd decoder. The two writes
@@ -11,8 +11,7 @@ open FourHNative (Memory history nativeSchedule copyBytes)
 open ZstdMatch (copyPieces pagePieces)
 
 local elab "zstdC!" name:str : term => do
-  let body ← CSource.clangDefinition name.getString (← Lean.getFileName)
-    "../p2mr-program-compression/z16.c" #["-D_FORTIFY_SOURCE=0"]
+  let body ← Zstd.clangZ16 name.getString (← Lean.getFileName)
   return Lean.toExpr (body.splitOn "\n")
 
 -- Both the C rendering and the interpreter use these same thresholds.
