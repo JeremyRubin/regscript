@@ -32,7 +32,7 @@ structure Header where
   bits : Nat
   available : Nat
 
-private def buffered (input : ByteArray) (pos next : Nat) : Header :=
+def buffered (input : ByteArray) (pos next : Nat) : Header :=
   let n := 8 * next - pos
   ⟨next, bitRead input pos n, n⟩
 
@@ -41,7 +41,7 @@ def headerAt (input : ByteArray) (pos : Nat) := buffered input pos ((pos + 7) / 
 private def refill (input : ByteArray) (h : Header) : Header :=
   ⟨h.next + 1, h.bits ||| (byteAt input h.next <<< h.available), h.available + 8⟩
 
-private def takeField (input : ByteArray) (width : Nat) (h : Header) :
+def takeField (input : ByteArray) (width : Nat) (h : Header) :
     Nat → Option (Nat × Header)
   | 0 => none
   | fuel + 1 =>
@@ -62,7 +62,7 @@ private theorem refill_eq (input : ByteArray) (pos next : Nat) (loaded : pos ≤
     show 8 * (next + 1) - pos = 8 * next - pos + 8 by omega,
     bitRead_add, Nat.add_sub_of_le loaded, one]
 
-private theorem takeField_eq (input : ByteArray) (pos next width fuel : Nat)
+theorem takeField_eq (input : ByteArray) (pos next width fuel : Nat)
     (present : next ≤ input.size) (loaded : pos ≤ 8 * next) (small : 8 * next < pos + width + 8)
     (room : pos + width + 8 ≤ 8 * (next + fuel)) :
     takeField input width (buffered input pos next) fuel =

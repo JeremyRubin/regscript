@@ -15,9 +15,9 @@ structure Table where
   log : Nat
   entries : Array Entry
 
-private abbrev Spread := Nat → Nat → Nat → Option (List Nat)
+abbrev Spread := Nat → Nat → Nat → Option (List Nat)
 
-private def assemble (log : Nat) (freq : List Int) (positive rare slots : List Nat) :
+def assemble (log : Nat) (freq : List Int) (positive rare slots : List Nat) :
     Option Table := do
   let mut symbols := Array.replicate positive.length 0
   for (pos, s) in slots.zip positive do
@@ -31,7 +31,7 @@ private def assemble (log : Nat) (freq : List Int) (positive rare slots : List N
     entries := entries.push (Entry.mk (state * 2 ^ bits - ZstdFse.size log) s bits)
   return ⟨log, entries⟩
 
-private def buildWith (spread : Spread) (log : Nat) (freq : List Int) : Option Table := do
+def buildWith (spread : Spread) (log : Nat) (freq : List Int) : Option Table := do
   guard (5 ≤ log ∧ log ≤ 9)
   guard (freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log))
   guard (2 ≤ (freq.filter (· != 0)).length)
@@ -55,14 +55,14 @@ theorem buildFse_eq : buildFse = wireBuildFse := by
   rename_i normalized
   rw [(ZstdFse.fill_eq bounds.1 bounds.2 normalized).1]
 
-private abbrev Build := Nat → List Int → Option Table
+abbrev Build := Nat → List Int → Option Table
 
-private def forward (read : ReadBits) (input : ByteArray) (pos width : Nat) : Option Nat := do
+def forward (read : ReadBits) (input : ByteArray) (pos width : Nat) : Option Nat := do
   guard (pos + width ≤ input.size * 8)
   return read input pos width
 
 /-- A skipped run always leaves room for the next nonzero count. -/
-private def zeroRun (read : ReadBits) (input : ByteArray) (pos : Nat) :
+def zeroRun (read : ReadBits) (input : ByteArray) (pos : Nat) :
     Nat → Option (Nat × Nat)
   | 0 => none
   | fuel + 1 => do
@@ -71,7 +71,7 @@ private def zeroRun (read : ReadBits) (input : ByteArray) (pos : Nat) :
     let (more, stop) ← zeroRun read input (pos + 2) fuel
     return (skip + more, stop)
 
-private def distribution (read : ReadBits) (input : ByteArray) (alphabet : Nat)
+def distribution (read : ReadBits) (input : ByteArray) (alphabet : Nat)
     (pos remaining : Nat) (counts : Array Int) : Nat → Option (List Int × Nat)
   | 0 => none
   | fuel + 1 => do
@@ -92,7 +92,7 @@ private def distribution (read : ReadBits) (input : ByteArray) (alphabet : Nat)
       let mass := value - 1 + ZstdFse.tailSlot value
       distribution read input alphabet stop (remaining - mass) counts fuel
 
-private def readFseWith (build : Build) (read : ReadBits) (input : ByteArray)
+def readFseWith (build : Build) (read : ReadBits) (input : ByteArray)
     (maxLog alphabet : Nat) : Option (Table × ByteArray) := do
   let log := (← forward read input 0 4) + 5
   guard (log ≤ maxLog)
@@ -108,7 +108,7 @@ theorem readFse_eq : readFse = wireReadFse := by
 
 /-- Weights have two interleaved FSE states. Emit both final symbols
 when the next transition would need more bits than remain. -/
-private def weightsLoop (read : ReadBits) (input : ByteArray) (table : Table)
+def weightsLoop (read : ReadBits) (input : ByteArray) (table : Table)
     (left first second : Nat) : Nat → Option (List Nat)
   | 0 => none
   | fuel + 1 => do
@@ -118,7 +118,7 @@ private def weightsLoop (read : ReadBits) (input : ByteArray) (table : Table)
     let tail ← weightsLoop read input table left second (entry.base + n) fuel
     return entry.symbol :: tail
 
-private def readWeights (build : Build) (read : ReadBits) (input : ByteArray) :
+def readWeights (build : Build) (read : ReadBits) (input : ByteArray) :
     Option (List Nat) := do
   let (table, stream) ← readFseWith build read input 6 12
   let left ← startBits stream
@@ -135,9 +135,9 @@ structure Huffman where
   log : Nat
   runs : List (Nat × Code)
 
-private def weightSize (w : Nat) := if w = 0 then 0 else 2 ^ (w - 1)
+def weightSize (w : Nat) := if w = 0 then 0 else 2 ^ (w - 1)
 
-private def readHuffman (build : Build) (read : ReadBits) (input : ByteArray) :
+def readHuffman (build : Build) (read : ReadBits) (input : ByteArray) :
     Option (Huffman × ByteArray) := do
   let header ← le input 0 1
   let count := header - 127
@@ -160,7 +160,7 @@ private def readHuffman (build : Build) (read : ReadBits) (input : ByteArray) :
     if v = w then some (weightSize w, Code.mk s.toUInt8 (log + 1 - w).toUInt8) else none
   return (⟨log, runs⟩, input.extract (size + 1) input.size)
 
-private abbrev Prepare := List (Nat × Code) → Nat → Option Code
+abbrev Prepare := List (Nat × Code) → Nat → Option Code
 
 private def Code.pack (c : Code) : UInt16 :=
   (c.symbol.toUInt16 <<< 8) ||| c.bits.toUInt16
@@ -176,7 +176,7 @@ private theorem Code.unpack_pack (c : Code) : Code.unpack c.pack = c := by
   · simp [show 8 + i < 16 by omega, show ¬8 + i < 8 by omega, show i < 16 by omega]
   · exact fun _ => BitVec.getElem_allOnes i hi
 
-private def prepareTable : Prepare := fun runs =>
+def prepareTable : Prepare := fun runs =>
   let table := (runs.flatMap fun (n, c) => List.replicate n c.pack).toArray
   fun i => table[i]?.map Code.unpack
 
@@ -201,14 +201,14 @@ private theorem prepare_eq : prepareTable = scanRuns := by
     · simp [Code.unpack_pack]
     · apply ih
 
-private abbrev Codes := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
+abbrev Codes := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
   Option (Nat × ByteArray)
 
 private def prefixAt (input : ByteArray) (log left : Nat) :=
   let width := min log left
   bitRead input (left - width) width * 2 ^ (log - width)
 
-private def scalar (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+def scalar (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) : Nat → Option (Nat × ByteArray)
   | 0 => some (left, out)
   | n + 1 => do
@@ -259,7 +259,7 @@ private theorem chunk_eq (lookup : Nat → Option Code) (log : Nat) (input : Byt
         · simp [ok, step c ok, show ¬ used + c.bits.toNat ≤ left by omega]
         · simp [ok]
 
-private theorem scalar_append (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+theorem scalar_append (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) (a b : Nat) :
     scalar lookup log input left out (a + b) = (do
       let (left, out) ← scalar lookup log input left out a
@@ -275,7 +275,7 @@ private theorem scalar_append (lookup : Nat → Option Code) (log : Nat) (input 
       · simp [ok, ih]
       · simp [ok]
 
-private def grouped (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+def grouped (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) (n : Nat) : Option (Nat × ByteArray) :=
   if n ≤ 5 then chunk lookup log (look input left) left 0 out n else do
     let (left, out) ← chunk lookup log (look input left) left 0 out 5
@@ -283,7 +283,7 @@ private def grouped (lookup : Nat → Option Code) (log : Nat) (input : ByteArra
 termination_by n
 decreasing_by omega
 
-private theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
+theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : ByteArray)
     (left : Nat) (out : ByteArray) (n : Nat) (limit : log ≤ 11) :
     grouped lookup log input left out n = scalar lookup log input left out n := by
   induction n using Nat.strongRecOn generalizing left out with
@@ -299,16 +299,16 @@ private theorem grouped_eq (lookup : Nat → Option Code) (log : Nat) (input : B
         obtain ⟨l, b⟩ := result
         exact ih (n - 5) (by omega) l b
 
-private abbrev Stream := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
+abbrev Stream := (Nat → Option Code) → Nat → ByteArray → Nat → ByteArray → Nat →
   Option ByteArray
 
-private def decodeStream (run : Codes) : Stream := fun lookup log input left out n => do
+def decodeStream (run : Codes) : Stream := fun lookup log input left out n => do
   guard (log ≤ 11)
   let (left, out) ← run lookup log input left out n
   guard (left = 0)
   return out
 
-private theorem decodeStream_eq : decodeStream grouped = decodeStream scalar := by
+theorem decodeStream_eq : decodeStream grouped = decodeStream scalar := by
   funext lookup log input left out n
   unfold decodeStream guard
   split
@@ -316,7 +316,7 @@ private theorem decodeStream_eq : decodeStream grouped = decodeStream scalar := 
     rw [grouped_eq _ _ _ _ _ _ limit]
   · rfl
 
-private def decodeHuffman (prepare : Prepare) (run : Stream) (tree : Huffman)
+def decodeHuffman (prepare : Prepare) (run : Stream) (tree : Huffman)
     (input : ByteArray) (count : Nat) (four : Bool) : Option ByteArray := do
   let decode := run (prepare tree.runs) tree.log
   if !four then return ← decode input (← startBits input) .empty count
@@ -332,7 +332,7 @@ private def decodeHuffman (prepare : Prepare) (run : Stream) (tree : Huffman)
   let tail := input.extract offset input.size
   decode tail (← startBits tail) out (count - 3 * segment)
 
-private def readLiteralsWith (build : Build) (prepare : Prepare) (run : Stream)
+def readLiteralsWith (build : Build) (prepare : Prepare) (run : Stream)
     (read : ReadBits) (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
     Option (ByteArray × Option Huffman × ByteArray) := do
   let first ← le input 0 1
