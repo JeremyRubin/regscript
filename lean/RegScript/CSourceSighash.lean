@@ -1,3 +1,4 @@
+import RegScript.OperandTrees
 import RegScript.CSourceCharge
 import RegScript.CSourceReaderCore
 import RegScript.NativeCache
@@ -27,17 +28,8 @@ private def Body.lines (b : Body) : List String := [
 private def imported : { b : Body // cHandlerLines! "values.c" "sighash" = b.lines } :=
   ⟨⟨25, 3, 129, 131, 4, 32⟩, by decide +kernel⟩
 
-private structure Select where
-  clear : UInt8
-  changed : Bool
-
-private def Select.render (s : Select) : String :=
-  "void rs_select_site(Machine *m, uint32_t position) {\n    if (m->site " ++
-    (if s.changed then "!=" else "==") ++ " position) {\n        m->site = position;\n" ++
-    "        m->cached_flags = " ++ toString s.clear.toNat ++ ";\n    }\n}"
-
-private def selectBody : { s : Select // cMemoryFunction! "rs_select_site" = s.render } :=
-  ⟨⟨0, true⟩, by decide +kernel⟩
+theorem select_site_source : cTree! "memory.c" "rs_select_site" [] =
+    RestrictedC.selectSiteTree RestrictedC.selectSiteProgram := rfl
 
 abbrev Digest := { bytes : Bytes // bytes.length = 32 }
 
@@ -52,10 +44,13 @@ structure Cache where
 abbrev Cache.view (c : Cache) : DigestCache := ⟨c.site, c.mask, fun i => (c.slots i).val⟩
 
 def select (c : Cache) (site : UInt32) : Cache :=
-  if (c.site != site) == selectBody.val.changed then {c with site, mask := selectBody.val.clear} else c
+  let (position, mask) := RestrictedC.runSite RestrictedC.selectSiteProgram site c.site c.mask
+  {c with site := position, mask := mask}
 
 theorem select_view (c : Cache) (site : UInt32) : (select c site).view = c.view.select site := by
-  by_cases eq : c.site = site <;> simp [select, selectBody, Cache.view, DigestCache.select, eq, Ne.symm]
+  by_cases eq : c.site = site <;>
+    simp [select, RestrictedC.selectSiteProgram, RestrictedC.runSite, Cache.view,
+      DigestCache.select, eq, Ne.symm]
 
 private def index (flag : UInt8) : Nat :=
   let f := flag.toUInt32

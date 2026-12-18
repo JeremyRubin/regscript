@@ -17,12 +17,12 @@ before executing a stateful access. -/
 def decode (sel : UInt8) : Selector :=
   let i := sel.toNat
   let f := layout.val
-  if h : i < cEnumValue! "RS_REGISTERS" then .reg ⟨i,h⟩
-  else if f.smallLo ≤ i ∧ i ≤ f.smallHi then .bytes (((f.small.map Nat.toUInt8).drop (i-f.smallLo)).take 1)
-  else if f.zeroLo ≤ i ∧ i ≤ f.zeroHi then .bytes ((List.replicate 15 0).take (i-f.zeroLo))
-  else if i = f.ordinal then .ordinal
-  else if f.bankLo ≤ i ∧ i ≤ f.bankHi then .bank ((i-f.bankLo) >>> f.bankShift) (i &&& f.modeMask)
-  else .invalid
+  match RestrictedC.sourceProgram.route (cEnumValue! "RS_REGISTERS") sel with
+  | .reg r => .reg r
+  | .bytes bs => .bytes bs
+  | .ordinal => .ordinal
+  | .bank => .bank ((i-f.bankLo) >>> f.bankShift) (i &&& f.modeMask)
+  | .invalid => .invalid
 
 def key (sel : UInt8) : Selector :=
   let i := sel.toNat
@@ -72,10 +72,13 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
     simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl,
       reg, small, zero, ordinal, valid, layout, read_eq, guard, failure] <;> rfl
 
-def operand (ord : Option Nat) : Op Bytes := do source ord (← codeByte)
+def operand (ord : Option Nat) : Op Bytes :=
+  RestrictedC.operandProgram.eval codeByte (source ord)
 
 theorem operand_eq (ord : Option Nat) : operand ord = ReleaseWords.operand (effects ord) := by
-  simp [operand, ReleaseWords.operand, effects, source_eq]
+  have eq : source ord = ReleaseMachine.source ord := funext (source_eq ord)
+  rw [operand, eq]
+  rfl
 
 /-- rs_write_value sends destination fifteen through push with both flags
 false. In a declared frame the first branch of push always selects bank zero. -/

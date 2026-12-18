@@ -9,6 +9,8 @@ import RegScript.CompactProgram
 import RegScript.ChargePrograms
 import RegScript.FsePrograms
 import RegScript.HashPricing
+import RegScript.EntryPrograms
+import RegScript.OperandPrograms
 
 open RegScript.RestrictedC
 
@@ -49,10 +51,13 @@ def main (args : List String) : IO Unit := do
       ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),
       ("smaller", smallerC), ("page_slot", pageSlotC),
       ("copy_ends", copyEndsC), ("copy_match", copyMatchC), ("resolve_offset", resolveOffsetC),
-      ("build_fse", buildFseC), ("read_fse", readFseC)]),
+      ("build_fse", buildFseC), ("read_fse", readFseC),
+      ("read_prefix", readPrefixC), ("z16_size", z16SizeC), ("z16_decode", z16DecodeC),
+      ("z16_decode_p2", z16DecodeP2C), ("z16_plan", z16PlanC)]),
     ("../interpreter/memory.c", [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
-      ("rs_compact", rsCompactC)]),
+      ("rs_compact", rsCompactC),
+      ("rs_select_site", rsSelectSiteC), ("rs_source", rsSourceC), ("rs_operand", rsOperandC)]),
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
     ("../interpreter/verify.c", [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions

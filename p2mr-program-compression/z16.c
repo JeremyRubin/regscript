@@ -666,6 +666,7 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
 
 /* The output length determines both the schedule length and the block
  * layout. Read the shortest Bitcoin CompactSize and leave room for a tag. */
+/* BEGIN Lean: read_prefix */
 static unsigned read_prefix(Input *in, const uint8_t **tape)
 {
     if (!in->p || in->n >= MAX_BYTES) return 0;
@@ -687,7 +688,9 @@ static unsigned read_prefix(Input *in, const uint8_t **tape)
     if (!in->n || (!*tape && in->n > size)) return 0;
     return size;
 }
+/* END Lean: read_prefix */
 
+/* BEGIN Lean: z16_size */
 bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
 {
     Input in = {body, body_size};
@@ -697,6 +700,7 @@ bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
     *decoded_size = size;
     return true;
 }
+/* END Lean: z16_size */
 
 static bool decode(Z16Workspace *work, Input in, Output *out)
 {
@@ -732,6 +736,7 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
     return false;
 }
 
+/* BEGIN Lean: z16_decode */
 bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
                 uint8_t *output, size_t decoded_size)
 {
@@ -739,7 +744,9 @@ bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,
     Output out = {.base = output, .size = (unsigned)decoded_size};
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_decode */
 
+/* BEGIN Lean: z16_decode_p2 */
 bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
                    uint8_t *slots, size_t decoded_size, Z16Page visit, void *arg)
 {
@@ -747,7 +754,9 @@ bool z16_decode_p2(Z16Workspace *work, const uint8_t *body, size_t body_size,
     Output out = {.base = slots, .size = (unsigned)decoded_size, .visit = visit, .arg = arg};
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_decode_p2 */
 
+/* BEGIN Lean: z16_plan */
 bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
               uint8_t *slots, size_t decoded_size, uint16_t *last_use)
 {
@@ -756,3 +765,4 @@ bool z16_plan(Z16Workspace *work, const uint8_t *body, size_t body_size,
     for (unsigned i = 0; i < (out.size + PAGE - 1) / PAGE; ++i) last_use[i] = (uint16_t)i;
     return decode(work, (Input){body, body_size}, &out);
 }
+/* END Lean: z16_plan */

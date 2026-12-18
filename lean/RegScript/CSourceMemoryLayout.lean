@@ -1,4 +1,5 @@
 import RegScript.CSourceFrontend
+import RegScript.OperandTrees
 
 /-! Source templates for the declared (nonnull deques) memory path. The C
 takes and writes of spans act on named cells or one of the projected live
@@ -10,14 +11,7 @@ elab "memoryLines!" name:str : term => do
   return Lean.toExpr (body.splitOn "\n")
 
 structure Format where
-  small : List Nat
-  smallLo : Nat
-  smallHi : Nat
-  zeroLo : Nat
-  zeroHi : Nat
-  ordinal : Nat
   bankLo : Nat
-  bankHi : Nat
   bankShift : Nat
   modeMask : Nat
   ageMax : Nat
@@ -27,30 +21,12 @@ structure Format where
   limit : Nat
   unit : Nat
 
-private def rs_sourceText (f : Format) : List String :=
-  ["_Bool rs_source(Machine *m, uint8_t selector, RsSpan *out) {",
-   "    static const uint8_t small[] = {" ++ String.intercalate ", " (f.small.map toString) ++ "};",
-   "    static const uint8_t zeros[15] = {0};",
-   "    if (selector < RS_REGISTERS)",
-   "        return read_cell(m, selector, out);",
-   "    if (selector >= " ++ toString f.smallLo ++ " && selector <= " ++ toString f.smallHi ++ ")",
-   "        *out = (RsSpan){small + (selector - " ++ toString f.smallLo ++ "), 1};",
-   "    else if (selector >= " ++ toString f.zeroLo ++ " && selector <= " ++ toString f.zeroHi ++ ")",
-   "        *out = (RsSpan){zeros, selector - " ++ toString f.zeroLo ++ "U};",
-   "    else if (selector == " ++ toString f.ordinal ++ " && m->in_loop)",
-   "        *out = (RsSpan){&m->ordinal, 1};",
-   "    else if (selector >= " ++ toString f.bankLo ++ " && selector <= " ++ toString f.bankHi ++ " && m->deques)",
-   "        return deque_source(m, selector, out);",
-   "    else",
-   "        return 0;",
-   "    return 1;",
-   "}"]
+theorem source_tree : ∃ size32,
+    cTree! "memory.c" "rs_source" [] = RestrictedC.sourceProgram.tree size32 := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
-private def rs_operandText (_ : Format) : List String :=
-  ["_Bool rs_operand(Machine *m, Reader *r, RsSpan *out) {",
-   "    uint8_t selector;",
-   "    return rs_byte(r, &selector) && rs_source(m, selector, out);",
-   "}"]
+set_option maxRecDepth 2048 in
+theorem operand_tree : cTree! "memory.c" "rs_operand" [] = RestrictedC.operandProgram.tree := rfl
 
 private def deque_sourceText (f : Format) : List String :=
   ["static _Bool deque_source(Machine *m, uint8_t selector, RsSpan *out) {",
@@ -140,15 +116,13 @@ private def rs_segmentsText (f : Format) : List String :=
    "}"]
 
 def layout : {f : Format //
-    memoryLines! "rs_source" = rs_sourceText f ∧
-    memoryLines! "rs_operand" = rs_operandText f ∧
     memoryLines! "deque_source" = deque_sourceText f ∧
     memoryLines! "deque_read" = deque_readText f ∧
     memoryLines! "rs_write_value" = rs_write_valueText f ∧
     memoryLines! "push" = pushText f ∧
     memoryLines! "append_segment" = append_segmentText f ∧
     memoryLines! "rs_segments" = rs_segmentsText f} :=
-  ⟨⟨List.range 16, 16, 31, 32, 47, 48, 64, 127, 3, 7, 5, 6, 128, 191, 64, 8⟩, by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel⟩
+  ⟨⟨64, 3, 7, 5, 6, 128, 191, 64, 8⟩, by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel⟩
 
 end RegScript.CSource.MemoryServices

@@ -78,6 +78,7 @@ static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
 
 #include "deques.inc"
 
+/* BEGIN Lean: rs_source */
 bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     static const uint8_t small[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
@@ -90,12 +91,15 @@ bool rs_source(Machine *m, uint8_t selector, RsSpan *out)
     else return false;
     return true;
 }
+/* END Lean: rs_source */
 
+/* BEGIN Lean: rs_operand */
 bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 {
     uint8_t selector;
     return rs_byte(r, &selector) && rs_source(m, selector, out);
 }
+/* END Lean: rs_operand */
 
 /* Stack cells have one owner. Live indices occupy opposite ends of order[].
  * A released cell keeps the free-list link in its length entry. Its bytes
@@ -224,6 +228,7 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
     return debit(m, units(used, 8));
 }
 
+/* BEGIN Lean: rs_select_site */
 void rs_select_site(Machine *m, uint32_t position)
 {
     if (m->site != position) {
@@ -231,3 +236,4 @@ void rs_select_site(Machine *m, uint32_t position)
         m->cached_flags = 0;
     }
 }
+/* END Lean: rs_select_site */
