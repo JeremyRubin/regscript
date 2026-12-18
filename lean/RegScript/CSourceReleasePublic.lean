@@ -15,10 +15,16 @@ def unpack (items : List Bytes) (transmitted : Option Nat) : Option PooledEntry.
     some ⟨stream,program,transmitted.getD program.length,control,some annex⟩
   | _ => none
 
-private theorem public_source : cFunction! "rs_verify" =
-    r#"_Bool rs_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count, RsResult *result) {
-    return verify_input(w, v, items, count, 0, ((void *)0), result);
-}"# := rfl
+/-- The public standalone call uses the decoded length. The null
+balance argument selects the single-input reservation path. -/
+private def standaloneCall : RestrictedC.Verifier.Stmt → Bool
+  | .block [.ret (.call "_Bool" (.convert .function _ (.fn "verify_input" _))
+      [.load (.param "w" _), .load (.param "v" _), .load (.param "items" _),
+       .load (.param "count" _), .convert .integral "size_t" (.num 0 "int"),
+       .convert .nullPtr "const uint32_t *" .null, .load (.param "result" _)])] => true
+  | _ => false
+
+theorem public_source : standaloneCall RestrictedC.Verifier.Walk.rsVerify.body = true := rfl
 
 abbrev Body := ReleaseMachine.Host → Bytes → Bytes → Nat → Option ReleaseMachine.State
 abbrev Auth := Bytes → Bytes → Option Bytes → Bool

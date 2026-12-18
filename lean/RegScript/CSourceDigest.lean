@@ -1,5 +1,5 @@
 import RegScript.HashPricing
-import RegScript.CSourceFrontend
+import RegScript.HashPrograms
 import RegScript.CSourceCharge
 import RegScript.Common
 
@@ -18,12 +18,24 @@ def Algorithm.run (ctx : Context) : Algorithm → Bytes → Bytes
   | .ripemd160 => ctx.ripemd160
   | .sha1 => ctx.sha1
 
-private def lines (checked : Bool) := [
-  "static _Bool digest(Machine *m, RsHash algorithm, const RsSpan *parts, size_t count, uint8_t *out) {",
-  "    return " ++ (if checked then "m->v->digest && " else "") ++
-    "m->v->digest(m->v->user, algorithm, parts, count, out);", "}"]
+open RestrictedC.Verifier (Expr Stmt)
 
-private def helper : {b : Bool // cHandlerLines! "hash.c" "digest" = lines b} := ⟨true, by decide +kernel⟩
+/-- The pointer tested on the left of && is the one invoked on the right.
+Check the projection through the machine on both sides. -/
+private def field (name : String) : Expr → Bool
+  | .convert .unqual _ (.arrow f _ (.load (.arrow "v" _ (.load (.param "m" _))))) => f == name
+  | _ => false
+
+private def guardedCall : Stmt → Bool
+  | .block [.ret (.convert .truth "_Bool" (.op "&&" "int" test
+       (.convert .integral "int" (.call "_Bool" fn
+         [user, .load (.param "algorithm" "RsHash"), .load (.param "parts" "const RsSpan *"),
+          .load (.param "count" "size_t"), .load (.param "out" "uint8_t *")]))))] =>
+    field "digest" test && field "digest" fn && field "user" user
+  | _ => false
+
+private theorem callback_shape :
+    guardedCall RestrictedC.Verifier.Hash.digest.body = true := rfl
 
 abbrev Output (alg : Algorithm) := {bs : Bytes // bs.length = alg.width}
 abbrev Provider := (alg : Algorithm) → List Bytes → Option (Output alg)
@@ -31,7 +43,7 @@ abbrev Provider := (alg : Algorithm) → List Bytes → Option (Output alg)
 /-- The embedding installs a callback that either fills its entire fixed
 size C output or declines. Input spans retain their order. -/
 def invoke (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) : Option (Output alg) := do
-  if helper.val then guard provider.isSome
+  guard (guardedCall RestrictedC.Verifier.Hash.digest.body && provider.isSome)
   let run ← provider
   run alg parts
 
@@ -48,7 +60,7 @@ theorem call_eq (ctx : Context) (alg : Algorithm) (parts : List Bytes) :
       guard (bs.length = alg.width)
       return bs) := by
   by_cases h : (alg.run ctx parts.flatten).length = alg.width <;>
-    simp [call, invoke, canonical, helper, guard, h, failure, Alternative.failure]
+    simp [call, invoke, canonical, callback_shape, guard, h, failure, Alternative.failure]
 
 def blocks (abi : Charge.SizeABI) (n : Nat) :=
   RestrictedC.Pricing.padding.run (Charge.spanUnits abi) n
