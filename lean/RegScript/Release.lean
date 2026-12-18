@@ -1,4 +1,5 @@
 import RegScript.WorkspaceSource
+import RegScript.WalkSource
 import RegScript.HashSource
 import RegScript.BatchSource
 import RegScript.PolicySource

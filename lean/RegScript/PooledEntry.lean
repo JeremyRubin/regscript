@@ -1,3 +1,4 @@
+import RegScript.WalkPrograms
 import RegScript.Compute
 import RegScript.CSourceCharge
 
@@ -11,108 +12,7 @@ and the result of workspace finalization. The directory scan and opcode
 execution have an explicit body interface. -/
 namespace RegScript.PooledEntry
 
-private def canonical (s : String) :=
-  let s := (s.replace "(4294967295U)" "4294967295U").replace "(65535)" "65535"
-  s.replace "__builtin___memset_chk(w->length, 0, RS_REGISTERS * sizeof (w->length[0]), __builtin_object_size(w->length, 0))"
-    "memset(w->length, 0, RS_REGISTERS * sizeof (w->length[0]))"
-
-/-- The checked source skeleton fixes short-circuit order and the branch
-selected by the pooled ABI. The parameters carry the imported entry divisor
-and decoded-to-physical expansion ratio into the translation below. -/
-private structure Enter where
-  divisor : Nat
-  expansion : Nat
-
-private def Enter.render (b : Enter) := r#"static _Bool verify_input(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count, size_t physical_program_bytes, const uint32_t *remaining_ticks, RsResult *result) {
-    if (result)
-        *result = (RsResult){0};
-    if (w)
-        w->error = RS_WORKSPACE_OK;
-    if (!w || !v || !v->authenticate || !items || (count != 3 && count != 4))
-        return 0;
-    size_t physical = 1;
-    for (size_t i = 0; i < count; ++i) {
-        size_t n = items[i].len;
-        if (n > RS_MAX_WITNESS || (n && !items[i].data))
-            return 0;
-        if (i == 1 && remaining_ticks)
-            n = physical_program_bytes;
-        if (n > RS_MAX_WITNESS)
-            return 0;
-        physical += n + (n < 253 ? 1U : n <= 65535 ? 3U : 5U);
-        if (physical > RS_MAX_WITNESS)
-            return 0;
-    }
-    RsSpan program = items[1], control = items[2], annex = {0};
-    if (count == 4) {
-        annex = items[3];
-        if (!annex.len || annex.data[0] != 80)
-            return 0;
-    }
-    if (control.len > 1 + 128 * 32 || control.len % 32 != 1 || (control.data[0] != (RS_FLAT_LEAF_VERSION | 1) && control.data[0] != (RS_ROUTINE_LEAF_VERSION | 1) && control.data[0] != (RS_REGISTER_LEAF_VERSION | 1)))
-        return 0;
-    _Bool declared = control.data[0] == (RS_REGISTER_LEAF_VERSION | 1);
-    if (remaining_ticks && (!declared || *remaining_ticks > RS_TICKS_PER_CU * RS_BLOCK_COMPUTE_LIMIT || program.len > "# ++ toString b.expansion ++ r#" * physical))
-        return 0;
-    if (!v->authenticate(v->user, program, control, annex))
-        return 0;
-    Machine m = {.w = w, .v = v, .stream = {items[0], 0}, .site = 4294967295U, .free_head = 65535, .curve = {.id = 1, .width = 66}};
-    _Bool routines = control.data[0] == (RS_ROUTINE_LEAF_VERSION | 1);
-    _Bool valid;
-    if (declared) {
-        if (remaining_ticks) {
-            m.result.remaining = *remaining_ticks;
-        } else {
-            uint32_t block = RS_BLOCK_COMPUTE_LIMIT;
-            RsComputeInput input = {physical, &program};
-            if (!rs_reserve_transaction(&block, &input, 1, &m.result.remaining))
-                return 0;
-        }
-        valid = debit(&m, units(program.len, "# ++ toString b.divisor ++ r#")) && run_deque_program(&m, program);
-    } else {
-        m.result.remaining = 656U + 4U * (uint32_t)physical;
-        Outcome status = routines ? COMPLETE : walk(&m, program, 1, ((void *)0));
-        valid = status == SUCCESS_MARKER;
-        if (status == COMPLETE) {
-            memset(w->length, 0, RS_REGISTERS * sizeof (w->length[0]));
-            valid = (routines ? run_routines(&m, program, physical) : walk(&m, program, 0, ((void *)0)) == COMPLETE) && !m.main_count && !m.alt_count && m.stream.pos == m.stream.bytes.len;
-        }
-    }
-    if (!rs_workspace_finish(w) || !valid)
-        return 0;
-    if (result)
-        *result = m.result;
-    return 1;
-}"#
-
-open Lean Elab Term in
-elab "pooledInput!" : term => do
-  let src ← RegScript.CSource.clangDefinition "verify_input" (← getFileName)
-  let b := Enter.mk 8 16
-  unless canonical src == b.render do throwError "unsupported verify_input body in pooled path"
-  elabTerm (← `(Enter.mk $(Lean.quote b.divisor) $(Lean.quote b.expansion))) none
-
-private def enter : Enter := pooledInput!
-
-private def publishLines (failedBalance : Nat) : List String := [
-  r#"_Bool rs_verify_pooled(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, size_t count, size_t physical_program_bytes, uint32_t *remaining_ticks, RsResult *result) {"#,
-  r#"    RsResult receipt;"#,
-  r#"    if (result)"#,
-  r#"        *result = (RsResult){0};"#,
-  r#"    if (!remaining_ticks) {"#,
-  r#"        if (w)"#,
-  r#"            w->error = RS_WORKSPACE_OK;"#,
-  r#"        return 0;"#,
-  r#"    }"#,
-  r#"    _Bool ok = verify_input(w, v, items, count, physical_program_bytes, remaining_ticks, &receipt);"#,
-  r#"    *remaining_ticks = ok ? receipt.remaining : "# ++ toString failedBalance ++ r#";"#,
-  r#"    if (ok && result)"#,
-  r#"        *result = receipt;"#,
-  r#"    return ok;"#,
-  r#"}"#]
-
-private def failedBalance : { n : Nat // cFunctionLines! "rs_verify_pooled" = publishLines n } :=
-  ⟨0, by decide +kernel⟩
+open RestrictedC.Verifier.Walk (entryRules)
 
 private def maxWitness : Nat := cEnumValue! "RS_MAX_WITNESS"
 private def limit : Nat := cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"
@@ -126,7 +26,9 @@ structure Input where
   control : List UInt8
   annex : Option (List UInt8)
 
-private def itemBytes (len : Nat) := len + if len < 253 then 1 else if len ≤ 65535 then 3 else 5
+private def itemBytes (len : Nat) :=
+  len + if len < entryRules.compactThreshold then 1
+        else if len ≤ 2^entryRules.compactBits - 1 then 3 else 5
 
 def Input.physical (e : Input) : Nat :=
   1 + itemBytes e.stream.length + itemBytes e.transmittedLength + itemBytes e.control.length +
@@ -137,10 +39,10 @@ partial sum. For nonnegative sizes the final sum bounds every partial sum.
 Each checked C addition is at most 8,000,005 on both supported size_t ABIs. -/
 def Input.admissible (e : Input) (balance : UInt32) : Bool :=
   e.physical ≤ maxWitness && e.decoded.length ≤ maxWitness &&
-    e.annex.all (fun a => a.head? == some 0x50) &&
-    e.control.length ≤ 1+128*32 && e.control.length % 32 == 1 &&
+    e.annex.all (fun a => a.head? == some entryRules.annexTag) &&
+    e.control.length ≤ 1 + entryRules.pathDepth * entryRules.hashBytes && e.control.length % entryRules.hashBytes == 1 &&
     e.control.head? == some (leaf+1).toUInt8 &&
-    balance.toNat ≤ ticksPerCU * limit && e.decoded.length ≤ enter.expansion * e.physical
+    balance.toNat ≤ ticksPerCU * limit && e.decoded.length ≤ entryRules.expansion * e.physical
 
 structure Receipt where
   spent : UInt32 := 0
@@ -153,7 +55,7 @@ structure Receipt where
 /-- The pooled caller starts with zero spent and the admitted balance.
 Use the same units expression and debit interpreter as instruction charges. -/
 def atEntry (decoded : Nat) (balance : UInt32) : Option Receipt := do
-  let cost := RestrictedC.unitsProgram.eval decoded enter.divisor
+  let cost := RestrictedC.unitsProgram.eval decoded entryRules.divisor
   let (true, paid) ← CSource.Charge.debit cost ⟨0, balance⟩ | none
   return {spent := paid.spent, remaining := paid.remaining}
 
@@ -162,7 +64,7 @@ theorem atEntry_eq (decoded : Nat) (balance : UInt32) :
       if Compute.entry decoded ≤ balance.toNat then
         some { spent := (Compute.entry decoded).toUInt32,
                remaining := balance - (Compute.entry decoded).toUInt32 } else none := by
-  simp [atEntry, enter, Compute.entry, CSource.Charge.debit_eq]
+  simp [atEntry, entryRules, Compute.entry, CSource.Charge.debit_eq]
   split <;> split <;> first | rfl | omega
 
 /-- Exactness of the C size_t numerator and uint32 remaining/spent updates. -/
@@ -211,14 +113,14 @@ structure Observation where
 
 def pooled (e : Input) (balance : UInt32) (svc : Services) : Observation :=
   match verifyInput e balance svc with
-  | none => ⟨false, failedBalance.val.toUInt32, {}⟩
+  | none => ⟨false, entryRules.failedBalance, {}⟩
   | some receipt => ⟨true, receipt.remaining, receipt⟩
 
 theorem failure_zero {e : Input} {balance : UInt32} {svc : Services}
     (failed : (pooled e balance svc).ok = false) :
     (pooled e balance svc).balance = 0 ∧ (pooled e balance svc).result = {} := by
   unfold pooled at *
-  split at failed <;> rename_i h <;> simp_all [failedBalance]
+  split at failed <;> rename_i h <;> simp_all [entryRules]
 
 /-- The public success return exposes the exact temporary receipt. The
 short-circuit guards require authentication, a funded entry charge, a
@@ -246,7 +148,7 @@ theorem insufficient_entry_zero (e : Input) (balance : UInt32) (svc : Services)
     rw [atEntry_eq, if_neg (by omega)]
   cases framed : e.admissible balance <;>
     cases auth : svc.authenticate e.decoded e.control e.annex <;>
-    simp [pooled, verifyInput, unpaid, framed, auth, guard, failure, bind, pure, failedBalance]
+    simp [pooled, verifyInput, unpaid, framed, auth, guard, failure, bind, pure, entryRules]
 
 /-- Body assumption for an arbitrary successful scan/execution. Its trace can
 include charges from skipped-branch scanning, bank initialization or a

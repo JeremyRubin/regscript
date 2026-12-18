@@ -55,8 +55,7 @@ private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place use
 private def cRead : Read := Header.nativeU32
 private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq
 
-private def cHeader : Wire → Option (Compute.Header × Wire) := cReleaseHeader!
-private theorem cHeader_eq : cHeader = Compute.readHeader := funext Header.read_header_eq
+private theorem cHeader_eq : Header.nativeHeader = Compute.readHeader := funext Header.read_header_eq
 
 private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000) :
     bankTable Header.readU32 nativePlace count used wire = bankTable Header.readU32 place count used wire := by
@@ -181,7 +180,7 @@ private theorem definitions_eq (read : Read) (scan : Bytes → Option α) (n : N
 Arithmetic uses their checked ranges. A false result discards partial writes;
 directory storage, body spans and the workspace are disjoint and backed. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
-  let (h, wire) ← cHeader (program.map UInt8.toFin)
+  let (h, wire) ← Header.nativeHeader (program.map UInt8.toFin)
   guard (h.banks ≤ budget)
   let (banks, used, wire) ← bankTable cRead nativePlace h.banks directory.initialBytes wire
   let (n, wire) ← cRead wire

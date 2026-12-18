@@ -1,6 +1,7 @@
 import RegScript.Compute
 import RegScript.CSourceFrontend
 import RegScript.ReaderTrees
+import RegScript.WalkPrograms
 
 namespace RegScript.Header
 open RegScript.Compute
@@ -149,20 +150,7 @@ theorem capped_word_eq (wire : List Byte) :
     unfold blockLimit at capped
     omega
 
-open Lean Elab Term
-
-private def headerBody := r#"static _Bool read_deque_header(Reader *r, unsigned int *banks, uint32_t *contribution) {
-    uint8_t header;
-    if (!rs_byte(r, &header))
-        return 0;
-    *banks = header & 127U;
-    *contribution = 4294967295U;
-    if (*banks > RS_DEQUE_BANKS)
-        return 0;
-    if ((header & 128U) && (!rs_uleb32(r, contribution) || *contribution > RS_BLOCK_COMPUTE_LIMIT))
-        return 0;
-    return r->pos < r->bytes.len;
-}"#
+open RestrictedC.Verifier.Walk (headerRules HeaderRules)
 
 private theorem byte_masks (b : Byte) :
     b.val &&& 127 = b.val % 128 ∧ ((b.val &&& 128 = 0) ↔ b.val < 128) := by
@@ -184,22 +172,15 @@ theorem read_u32_eq (wire : List Byte) : nativeU32 wire = readU32 wire := by
   | none => rfl
   | some pair => obtain ⟨n, rest⟩ := pair; simp
 
-/-- Cursor effects on failure are discarded by admission. Each successful read
-returns its exact suffix. The C guards and loop are checked in full by Clang. -/
-elab "cReleaseHeader!" : term => do
-  let header ← RegScript.CSource.clangDefinition "read_deque_header" (← getFileName)
-  let normalized := (header.replace "(4294967295U)" "4294967295U").replace "(4294967295)" "4294967295U"
-  unless normalized == headerBody do throwError "unsupported read_deque_header: {header}"
-  elabTerm (← `(fun (wire : List Byte) => do
-    let b :: rest := wire | none
-    let banks := b.val &&& 127
-    if banks > (cEnumValue! "RS_DEQUE_BANKS") then none else
-      if b.val &&& 128 = 0 then finish banks none rest
-      else do
-        let (n, tail) ← (nativeU32 rest).filter (fun p => p.1 ≤ (cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"))
-        finish banks (some n) tail)) none
+/-- Admission discards the reader on failure. Only the default sentinel
+maps to no declaration. A declared zero remains an explicit amount. -/
+def nativeHeader (wire : List Byte) : Option (Compute.Header × List Byte) := do
+  let b :: rest := wire | none
+  let (banks, raw, tail) ← headerRules.read b.val (cEnumValue! "RS_DEQUE_BANKS")
+    (cEnumValue! "RS_BLOCK_COMPUTE_LIMIT") nativeU32 rest
+  finish banks (if raw = headerRules.sentinel then none else some raw) tail
 
-theorem read_header_eq (wire : List Byte) : cReleaseHeader! wire = readHeader wire := by
+theorem read_header_eq (wire : List Byte) : nativeHeader wire = readHeader wire := by
   cases wire with
   | nil => rfl
   | cons b tail =>
@@ -210,21 +191,25 @@ theorem read_header_eq (wire : List Byte) : cReleaseHeader! wire = readHeader wi
       cases h : accumulate 5 0 0 tail with
       | none => rfl
       | some pair => obtain ⟨n, rest⟩ := pair; simp [Option.filter_some]
-    dsimp only
-    simp only [(byte_masks b).1, (byte_masks b).2]
+    simp only [nativeHeader, HeaderRules.read, show headerRules.bankMask = 127 from rfl,
+      show headerRules.declaredBit = 128 from rfl, (byte_masks b).1, (byte_masks b).2, bind]
     unfold readHeader
     by_cases valid : b.val%128 > 64
-    · simp only [valid, if_true]
+    · simp [valid]
     · simp only [valid, if_false]
       split <;> rename_i h
-      · rfl
+      · simp [finish]
       · rw [width, show 4000000 = blockLimit from rfl, capped_word_eq]
         cases p : readUleb 4 tail with
         | none => rfl
         | some pair =>
           obtain ⟨n, suffix⟩ := pair
           by_cases cap : n ≤ blockLimit
-          · simp [Option.filter_some, finish, cap, Nat.not_lt_of_ge cap]
+          · have distinct : n ≠ headerRules.sentinel := by
+              change n ≠ 4294967295
+              unfold blockLimit at cap
+              omega
+            simp [Option.filter_some, finish, cap, Nat.not_lt_of_ge cap, distinct]
           · simp [Option.filter_some, finish, cap, Nat.lt_of_not_ge cap]
 
 end RegScript.Header

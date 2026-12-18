@@ -27,6 +27,7 @@ import RegScript.StackPrograms
 import RegScript.MemoryPrograms
 import RegScript.CellPrograms
 import RegScript.BatchPrograms
+import RegScript.WalkPrograms
 
 open RegScript.RestrictedC
 
@@ -101,7 +102,8 @@ def main (args : List String) : IO Unit := do
       ("append_segment", appendSegmentC), ("rs_segments", rsSegmentsC),
       ("cell_is_resident", cellIsResidentC), ("read_cell", readCellC), ("write_cell", writeCellC)]),
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
-    ("../interpreter/verify.c", [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)])]
+    ("../interpreter/verify.c", Verifier.regions Verifier.Walk.programs ++
+      [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions
   for (path, result) in changes do
     if args == ["--check"] then
