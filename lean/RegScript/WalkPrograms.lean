@@ -1,3 +1,4 @@
+import RegScript.WalkControl
 import RegScript.AdmissionPrograms
 
 namespace RegScript.RestrictedC.Verifier.Walk
@@ -1224,7 +1225,10 @@ def walkHeader : Program :=
                 .absent)))),
         (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))])⟩
 
+open RegScript.CSource
+
 def startWalk : Program :=
+  let init := Driver.startBody
   let s : Expr := (.param "s" "WalkState *")
   let program : Expr := (.param "program" "RsSpan")
   ⟨"start_walk", "void", "static inline ", [(.named "s" "WalkState *"), (.named "program" "RsSpan")],
@@ -1235,14 +1239,55 @@ def startWalk : Program :=
             (.arrow "reader" "Reader" (.load s))
             (.load
               (.literal "Reader"
-                (.init "Reader" [(.load program), (.convert .integral sz (.num 0 i))]))))),
+                (.init "Reader" [.load program, .convert .integral sz (.num init.position.toNat i)]))))),
         (.eval
           (.op "=" u
             (.arrow "depth" u (.load s))
-            (.op "=" u (.arrow "loops" u (.load s)) (.convert .integral u (.num 0 i))))),
-        (.eval (.op "=" b (.arrow "definition" b (.load s)) (.convert .truth b .no)))])⟩
+            (.op "=" u (.arrow "loops" u (.load s)) (.convert .integral u (.num init.depthAndLoops.toNat i))))),
+        (.eval (.op "=" b (.arrow "definition" b (.load s)) (.convert .truth b (if init.definition then .yes else .no))))])⟩
 
-def walkStep : Program :=
+private def stepTest (x : Step.Test) : Expr :=
+  let s : Expr := (.param "s" "WalkState *")
+  let r : Expr := (.var "r" "Reader *")
+  let layout : Expr := (.param "layout" "Layout *")
+  let m : Expr := (.param "m" "Machine *")
+  let scan : Expr := (.param "scan" b)
+  let f : Expr := (.var "f" "Frame *")
+  match x with
+  | .hasHeader =>
+    (.op "!=" i
+      (.load (.arrow "pos" sz (.load r)))
+      (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+  | .empty => (.unary "!" i (.load (.arrow "depth" u (.load s))))
+  | .visits => (.load (.arrow "visits_left" w16 (.load f)))
+  | .again =>
+    (.call b callNextRepeat
+      [
+        (.load f),
+        (.unary "&" "uint8_t *"
+          (.index w8
+            (.convert .array "uint8_t *" (.arrow "ordinals" "uint8_t[4]" (.load s)))
+            (.op "-" u (.load (.arrow "loops" u (.load s))) (.convert .integral u (.num 1 i))))),
+        (.load m),
+        (.load r)])
+  | .layout => (.load layout)
+  | .target =>
+    (.op "&&" i
+      (.op ">=" i
+        (.load (.arrow "offset" w32 (.load layout)))
+        (.op "-" w32
+          (.load (.arrow "resume" w32 (.load f)))
+          (.convert .integral w32 (.load (.arrow "repeat_len" w8 (.load f))))))
+      (.op "<" i (.load (.arrow "offset" w32 (.load layout))) (.load (.arrow "resume" w32 (.load f)))))
+  | .execute => (.unary "!" i (.load scan))
+  | .falseArm =>
+    (.op "&&" i
+      (.convert .integral i (.load scan))
+      (.op "<" i
+        (.load (.arrow "pos" sz (.load r)))
+        (.convert .integral sz (.load (.arrow "resume" w32 (.load f))))))
+
+private def stepAction (x : Step.Action) : Stmt :=
   let s : Expr := (.param "s" "WalkState *")
   let r : Expr := (.var "r" "Reader *")
   let layout : Expr := (.param "layout" "Layout *")
@@ -1253,187 +1298,160 @@ def walkStep : Program :=
   let f : Expr := (.var "f" "Frame *")
   let start : Expr := (.var "start" w64)
   let body : Expr := (.var "body" w64)
-  ⟨"walk_step", "Outcome", "static inline ", [
-      (.named "m" "Machine *"),
-      (.named "program" "RsSpan"),
-      (.named "scan" b),
-      (.named "layout" "Layout *"),
-      (.named "s" "WalkState *")],
-    (.block
+  match x with
+  | .reader =>
+    (.declare
+      [(.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s))))])
+  | .header =>
+    (.declare
       [
-        (.declare
-          [(.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s))))]),
-        (.branch
-          (.op "!=" i
-            (.load (.arrow "pos" sz (.load r)))
-            (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
-          (.block
-            [
-              (.debug
-                (.branch
-                  (.op "&&" i
-                    (.unary "!" i (.load layout))
-                    (.convert .integral i
-                      (.call b callRsDebugBefore
-                        [
-                          (.convert .noop "const Machine *" (.load m)),
-                          (.load scan),
-                          (.op "+" "const uint8_t *"
-                            (.load
-                              (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                            (.load (.arrow "pos" sz (.load r))))])))
-                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
-                  .absent)),
-              (.declare
-                [
-                  (.initialized "outcome" "Outcome"
-                    (.call "Outcome" callWalkHeader
-                      [(.load m), (.load program), (.load scan), (.load layout), (.load s)]))]),
-              (.ret
-                (.convert .integral "Outcome"
-                  (.cond u
-                    (.op "==" i
-                      (.convert .integral u (.load outcome))
-                      (.convert .integral u (.enumVal "COMPLETE")))
-                    (.convert .integral u (.enumVal "WALK_MORE"))
-                    (.convert .integral u (.load outcome)))))])
-          .absent),
-        (.branch
-          (.unary "!" i (.load (.arrow "depth" u (.load s))))
-          (.block
-            [
-              (.debug
-                (.branch
-                  (.unary "!" i (.load scan))
-                  (.eval
-                    (.call "void" callRsDebugExit [(.convert .noop "const Machine *" (.load m))]))
-                  .absent)),
-              (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))])
-          .absent),
-        (.declare
-          [
-            (.initialized "f" "Frame *"
-              (.unary "&" "Frame *"
-                (.index "Frame"
-                  (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
-                  (.op "-" u (.load (.arrow "depth" u (.load s))) (.convert .integral u (.num 1 i))))))]),
-        (.branch
-          (.load (.arrow "visits_left" w16 (.load f)))
-          (.block
-            [
-              (.branch
-                (.call b callNextRepeat
-                  [
-                    (.load f),
-                    (.unary "&" "uint8_t *"
+        (.initialized "outcome" "Outcome"
+          (.call "Outcome" callWalkHeader
+            [(.load m), (.load program), (.load scan), (.load layout), (.load s)]))])
+  | .returnHeader =>
+    (.ret
+      (.convert .integral "Outcome"
+        (.cond u
+          (.op "==" i
+            (.convert .integral u (.load outcome))
+            (.convert .integral u (.enumVal "COMPLETE")))
+          (.convert .integral u (.enumVal "WALK_MORE"))
+          (.convert .integral u (.load outcome)))))
+  | .complete => (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))
+  | .more => (.ret (.convert .integral "Outcome" (.enumVal "WALK_MORE")))
+  | .frame =>
+    (.declare
+      [
+        (.initialized "f" "Frame *"
+          (.unary "&" "Frame *"
+            (.index "Frame"
+              (.convert .array "Frame *" (.arrow "frames" "Frame[36]" (.load s)))
+              (.op "-" u (.load (.arrow "depth" u (.load s))) (.convert .integral u (.num 1 i))))))])
+  | .decLoops => (.eval (.unary "--" u (.arrow "loops" u (.load s))))
+  | .start =>
+    (.declare
+      [
+        (.initialized "start" w64
+          (.load
+            (.index w64
+              (.convert .array "uint64_t *" (.arrow "repeat_start" "uint64_t[4]" (.load layout)))
+              (.load (.arrow "loops" u (.load s))))))])
+  | .width =>
+    (.declare
+      [
+        (.initialized "body" w64
+          (.op "-" w64 (.load (.arrow "next" w64 (.load layout))) (.load start)))])
+  | .addResult =>
+    (.eval
+      (.update "+=" w64 w64
+        (.arrow "result" w64 (.load layout))
+        (.op "*" w64
+          (.load body)
+          (.convert .integral w64
+            (.convert .unqual w8
+              (.index "const uint8_t"
+                (.load (.arrow "ordinals" "const uint8_t *" (.load layout)))
+                (.load (.arrow "loops" u (.load s)))))))))
+  | .next =>
+    (.eval
+      (.op "=" w64
+        (.arrow "next" w64 (.load layout))
+        (.op "+" w64
+          (.load start)
+          (.op "*" w64
+            (.load body)
+            (.convert .integral w64
+              (.group
+                (.op "+" i
+                  (.convert .integral i
+                    (.load
                       (.index w8
-                        (.convert .array "uint8_t *" (.arrow "ordinals" "uint8_t[4]" (.load s)))
-                        (.op "-" u
-                          (.load (.arrow "loops" u (.load s)))
-                          (.convert .integral u (.num 1 i))))),
-                    (.load m),
-                    (.load r)])
-                (.ret (.convert .integral "Outcome" (.enumVal "WALK_MORE")))
-                .absent),
-              (.eval (.unary "--" u (.arrow "loops" u (.load s)))),
-              (.branch
-                (.load layout)
-                (.block
-                  [
-                    (.declare
-                      [
-                        (.initialized "start" w64
-                          (.load
-                            (.index w64
-                              (.convert .array "uint64_t *"
-                                (.arrow "repeat_start" "uint64_t[4]" (.load layout)))
-                              (.load (.arrow "loops" u (.load s))))))]),
-                    (.declare
-                      [
-                        (.initialized "body" w64
-                          (.op "-" w64 (.load (.arrow "next" w64 (.load layout))) (.load start)))]),
-                    (.comment "The single scan measures the first copy. Add the preceding copies for each loop containing the target."),
-                    (.branch
-                      (.op "&&" i
-                        (.op ">=" i
-                          (.load (.arrow "offset" w32 (.load layout)))
-                          (.op "-" w32
-                            (.load (.arrow "resume" w32 (.load f)))
-                            (.convert .integral w32 (.load (.arrow "repeat_len" w8 (.load f))))))
-                        (.op "<" i
-                          (.load (.arrow "offset" w32 (.load layout)))
-                          (.load (.arrow "resume" w32 (.load f)))))
-                      (.eval
-                        (.update "+=" w64 w64
-                          (.arrow "result" w64 (.load layout))
-                          (.op "*" w64
-                            (.load body)
-                            (.convert .integral w64
-                              (.convert .unqual w8
-                                (.index "const uint8_t"
-                                  (.load (.arrow "ordinals" "const uint8_t *" (.load layout)))
-                                  (.load (.arrow "loops" u (.load s)))))))))
-                      .absent),
-                    (.eval
-                      (.op "=" w64
-                        (.arrow "next" w64 (.load layout))
-                        (.op "+" w64
-                          (.load start)
-                          (.op "*" w64
-                            (.load body)
-                            (.convert .integral w64
-                              (.group
-                                (.op "+" i
-                                  (.convert .integral i
-                                    (.load
-                                      (.index w8
-                                        (.convert .array "uint8_t *"
-                                          (.arrow "last_ordinal" "uint8_t[4]" (.load layout)))
-                                        (.load (.arrow "loops" u (.load s))))))
-                                  (.num 1 i))))))))])
-                (.branch
-                  (.unary "!" i (.load scan))
-                  (.block
-                    [
-                      (.eval
-                        (.op "=" b
-                          (.arrow "in_loop" b (.load m))
-                          (.convert .truth b
-                            (.op "!=" i
-                              (.load (.arrow "loops" u (.load s)))
-                              (.convert .integral u (.num 0 i)))))),
-                      (.eval
-                        (.op "=" w8
-                          (.arrow "ordinal" w8 (.load m))
-                          (.load (.arrow "outer_ordinal" w8 (.load f)))))])
-                  .absent))])
-          (.branch
-            (.op "&&" i
-              (.convert .integral i (.load scan))
-              (.op "<" i
-                (.load (.arrow "pos" sz (.load r)))
-                (.convert .integral sz (.load (.arrow "resume" w32 (.load f))))))
-            (.block
-              [
-                (.comment "At the true arm's end, scan the adjacent false arm."),
-                (.eval
-                  (.op "=" sz
-                    (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))
-                    (.convert .integral sz (.load (.arrow "resume" w32 (.load f)))))),
-                (.ret (.convert .integral "Outcome" (.enumVal "WALK_MORE")))])
-            .absent)),
-        (.eval
-          (.op "=" sz
-            (.arrow "pos" sz (.load r))
-            (.convert .integral sz (.load (.arrow "resume" w32 (.load f)))))),
-        (.eval
-          (.op "=" sz
-            (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))
-            (.convert .integral sz (.load (.arrow "parent_end" w32 (.load f)))))),
-        (.eval (.unary "--" u (.arrow "depth" u (.load s)))),
-        (.ret (.convert .integral "Outcome" (.enumVal "WALK_MORE")))])⟩
+                        (.convert .array "uint8_t *"
+                          (.arrow "last_ordinal" "uint8_t[4]" (.load layout)))
+                        (.load (.arrow "loops" u (.load s))))))
+                  (.num 1 i))))))))
+  | .inLoop =>
+    (.eval
+      (.op "=" b
+        (.arrow "in_loop" b (.load m))
+        (.convert .truth b
+          (.op "!=" i (.load (.arrow "loops" u (.load s))) (.convert .integral u (.num 0 i))))))
+  | .outer => (.eval (.op "=" w8 (.arrow "ordinal" w8 (.load m)) (.load (.arrow "outer_ordinal" w8 (.load f)))))
+  | .falseLimit =>
+    (.eval
+      (.op "=" sz
+        (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))
+        (.convert .integral sz (.load (.arrow "resume" w32 (.load f))))))
+  | .pos =>
+    (.eval
+      (.op "=" sz
+        (.arrow "pos" sz (.load r))
+        (.convert .integral sz (.load (.arrow "resume" w32 (.load f))))))
+  | .limit =>
+    (.eval
+      (.op "=" sz
+        (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))
+        (.convert .integral sz (.load (.arrow "parent_end" w32 (.load f))))))
+  | .decDepth => (.eval (.unary "--" u (.arrow "depth" u (.load s))))
+
+private def stepNote (x : Step.Action) : List Stmt :=
+  let r : Expr := (.var "r" "Reader *")
+  let layout : Expr := (.param "layout" "Layout *")
+  let m : Expr := (.param "m" "Machine *")
+  let scan : Expr := (.param "scan" b)
+  match x with
+  | .header =>
+    [
+      (.debug
+        (.branch
+          (.op "&&" i
+            (.unary "!" i (.load layout))
+            (.convert .integral i
+              (.call b callRsDebugBefore
+                [
+                  (.convert .noop "const Machine *" (.load m)),
+                  (.load scan),
+                  (.op "+" "const uint8_t *"
+                    (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
+                    (.load (.arrow "pos" sz (.load r))))])))
+          (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+          .absent))]
+  | .complete =>
+    [
+      (.debug
+        (.branch
+          (.unary "!" i (.load scan))
+          (.eval (.call "void" callRsDebugExit [(.convert .noop "const Machine *" (.load m))]))
+          .absent))]
+  | .falseLimit => [(.comment "At the true arm's end, scan the adjacent false arm.")]
+  | _ => []
+
+private def lowerStep : Step.Code → List Stmt
+  | .act a => stepNote a ++ [stepAction a]
+  | .seq x y => lowerStep x ++ lowerStep y
+  | .single c a =>
+    let note := match c with
+      | .target => [(.comment "The single scan measures the first copy. Add the preceding copies for each loop containing the target.")]
+      | _ => []
+    note ++ [.branch (stepTest c) (stepAction a) .absent]
+  | .branch c x => [.branch (stepTest c) (.block (lowerStep x)) .absent]
+  | .elseIf c x d y => [.branch (stepTest c) (.block (lowerStep x))
+      (.branch (stepTest d) (.block (lowerStep y)) .absent)]
+
+def walkStep : Program :=
+  ⟨"walk_step", "Outcome", "static inline ", [
+      .named "m" "Machine *", .named "program" "RsSpan", .named "scan" b,
+      .named "layout" "Layout *", .named "s" "WalkState *"],
+    .block (lowerStep Step.body)⟩
+
+private def status : Driver.Status → Expr
+  | .invalid => .enumVal "INVALID"
+  | .complete => .enumVal "COMPLETE"
+  | .marker => .enumVal "SUCCESS_MARKER"
+  | .more => .enumVal "WALK_MORE"
 
 def walk : Program :=
+  let loop := Driver.driver
   let s : Expr := (.var "s" "WalkState")
   let program : Expr := (.param "program" "RsSpan")
   let outcome : Expr := (.var "outcome" "Outcome")
@@ -1462,10 +1480,12 @@ def walk : Program :=
                       (.load scan),
                       (.load layout),
                       (.unary "&" "WalkState *" s)])))])
-          (.op "==" i
+          (.op (if loop.repeatOnEqual then "==" else "!=") i
             (.convert .integral u (.load outcome))
-            (.convert .integral u (.enumVal "WALK_MORE")))),
-        (.ret (.load outcome))])⟩
+            (.convert .integral u (status loop.compareWith)))),
+        (.ret (match loop.result with
+          | .outcome => .load outcome
+          | .constant tag => .convert .integral "Outcome" (status tag)))])⟩
 
 structure HeaderRules where
   bankMask : Nat

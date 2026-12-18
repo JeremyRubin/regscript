@@ -32,6 +32,6 @@ theorem query_calls (d : Directory) (scratch : Driver.Scratch) (c : Step.State �
   | none => rw [rd] at ok; cases ok
   | some t =>
     rw [rd] at ok
-    exact ⟨t,⟨_,Driver.production_eq,source_loop d d.main _ _ _ rd fallback⟩,Option.some.inj ok⟩
+    exact ⟨t,source_loop d d.main _ _ _ rd fallback,Option.some.inj ok⟩
 
 end RegScript.CSource.ReleaseLayout

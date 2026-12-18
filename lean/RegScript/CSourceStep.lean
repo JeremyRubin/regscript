@@ -39,51 +39,6 @@ structure Helpers (μ : Type) where
   header : Mode → State μ → Option (Status × State μ)
   nextRepeat : Fin 36 → Fin 4 → State μ → Option (Bool × State μ)
 
-private def Test.render : Test → String
-  | .hasHeader => "r->pos != r->bytes.len"
-  | .empty => "!s->depth"
-  | .visits => "f->visits_left"
-  | .again => "next_repeat(f, &s->ordinals[s->loops - 1], m, r)"
-  | .layout => "layout"
-  | .target => "layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume"
-  | .execute => "!scan"
-  | .falseArm => "scan && r->pos < f->resume"
-
-private def Action.render : Action → String
-  | .reader => "Reader *r = &s->reader;"
-  | .header => "Outcome outcome = walk_header(m, program, scan, layout, s);"
-  | .returnHeader => "return outcome == COMPLETE ? WALK_MORE : outcome;"
-  | .complete => "return COMPLETE;"
-  | .more => "return WALK_MORE;"
-  | .frame => "Frame *f = &s->frames[s->depth - 1];"
-  | .decLoops => "--s->loops;"
-  | .start => "uint64_t start = layout->repeat_start[s->loops];"
-  | .width => "uint64_t body = layout->next - start;"
-  | .addResult => "layout->result += body * layout->ordinals[s->loops];"
-  | .next => "layout->next = start + body * (layout->last_ordinal[s->loops] + 1);"
-  | .inLoop => "m->in_loop = s->loops != 0;"
-  | .outer => "m->ordinal = f->outer_ordinal;"
-  | .falseLimit => "r->bytes.len = f->resume;"
-  | .pos => "r->pos = f->resume;"
-  | .limit => "r->bytes.len = f->parent_end;"
-  | .decDepth => "--s->depth;"
-
-private def Code.lines (n : String) : Code → List String
-  | .act a => [n ++ a.render]
-  | .seq a b => a.lines n ++ b.lines n
-  | .single c a => [n ++ "if (" ++ c.render ++ ")", n ++ "    " ++ a.render]
-  | .branch c yes => (n ++ "if (" ++ c.render ++ ") {") :: yes.lines (n ++ "    ") ++ [n ++ "}"]
-  | .elseIf a yes b other =>
-    (n ++ "if (" ++ a.render ++ ") {") :: yes.lines (n ++ "    ") ++
-    [n ++ "} else if (" ++ b.render ++ ") {"] ++ other.lines (n ++ "    ") ++ [n ++ "}"]
-
-private def Code.declaration (c : Code) : List String :=
-  "static inline Outcome walk_step(Machine *m, RsSpan program, _Bool scan, Layout *layout, WalkState *s) {" ::
-    c.lines "    " ++ ["}"]
-
-private def imported : { c : Code // cFunctionLines! "walk_step" = c.declaration } :=
-  ⟨body, by decide +kernel⟩
-
 private structure Locals (μ : Type) where
   st : State μ
   frame : Option (Fin 36) := none
@@ -167,23 +122,23 @@ private def eval (m : Mode) (h : Helpers μ) : Code → Next μ → Next μ
 and frame locals alias the same live storage throughout the call. In
 particular, frame fields are reread after an external next_repeat call. -/
 def call (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
-  eval m h imported.val (fun _ => none) ⟨s, none, none, none, none⟩
+  eval m h body (fun _ => none) ⟨s, none, none, none, none⟩
 
 /-- At a header, COMPLETE is normalized to WALK_MORE and all helper effects
 are carried through, including effects on INVALID and SUCCESS_MARKER. -/
 theorem call_header (m : Mode) (h : Helpers μ) (s : State μ) (inside : s.pos ≠ s.limit) :
     call m h s = (h.header m s).map (fun (out, t) => (if out = .complete then .more else out, t)) := by
   cases got : h.header m s with
-  | none => simp [call, imported, body, eval, action, branch, test, inside, got]
+  | none => simp [call, body, eval, action, branch, test, inside, got]
   | some v =>
     obtain ⟨out, t⟩ := v
-    simp [call, imported, body, eval, action, branch, test, inside, got]
+    simp [call, body, eval, action, branch, test, inside, got]
 
 
 theorem call_complete (m : Mode) (h : Helpers μ) (s : State μ)
     (atEnd : s.pos = s.limit) (empty : s.depth = 0) :
     call m h s = some (.complete, s) := by
-  simp [call, imported, body, eval, action, branch, test, atEnd, empty]
+  simp [call, body, eval, action, branch, test, atEnd, empty]
 
 /-- The existing IF frame is reused for the unscanned false arm. Otherwise
 its parent range is restored and only its active depth changes. -/
@@ -195,7 +150,7 @@ theorem call_if (m : Mode) (h : Helpers μ) (s : State μ) (i : Fin 36) (f : Fra
       else some (.more, {s with pos := f.resume.toUInt64, limit := f.parentEnd.toUInt64, depth := s.depth - 1}) := by
   obtain ⟨scanning, layout⟩ := m
   cases scanning <;> by_cases more : s.limit < f.resume.toUInt64 <;>
-    simp [call, imported, body, eval, action, branch, test, frame, atEnd, live, top, slot, isIf, more]
+    simp [call, body, eval, action, branch, test, frame, atEnd, live, top, slot, isIf, more]
 
 theorem call_repeat_again (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36) (j : Fin 4)
     (f : FrameEnd.FrameWords) (atEnd : s.pos = s.limit) (live : s.depth ≠ 0)
@@ -203,7 +158,7 @@ theorem call_repeat_again (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 
     (slot : s.slots.frames i = some f) (isRepeat : f.visits ≠ 0)
     (visit : h.nextRepeat i j s = some (true, t)) :
     call m h s = some (.more, t) := by
-  simp [call, imported, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot, isRepeat, visit]
+  simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot, isRepeat, visit]
 
 /-- On the last visit the caller restores the saved fields at the borrowed
 frame address, even when the helper has updated that frame. -/
@@ -217,7 +172,7 @@ theorem call_repeat_end (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36
     call m h s = some (.more, if m.scan then p else {p with inLoop := k != 0, ordinal := saved.outer}) := by
   obtain ⟨scanning, layout⟩ := m
   cases ordinary
-  cases scanning <;> simp [call, imported, body, eval, action, branch, test, frame, atEnd, live, top,
+  cases scanning <;> simp [call, body, eval, action, branch, test, frame, atEnd, live, top,
     loopSlot, slot, isRepeat, visit, after]
 
 local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
@@ -245,10 +200,10 @@ theorem call_repeat_layout (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin
       layout := {t.layout with next := counts.next, result := counts.selected}}) := by
   by_cases hit : saved.resume - saved.len.toUInt32 ≤ t.layout.offset ∧ t.layout.offset < saved.resume
   · have ordinal := ordSlot hit
-    simp [call, imported, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
+    simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
       isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit.1, hit.2, ordinal,
       Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
-  · simp [call, imported, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
+  · simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
       isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit,
       Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
 

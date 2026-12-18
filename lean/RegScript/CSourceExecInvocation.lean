@@ -152,7 +152,7 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
   | none =>
     rw [answer] at ran
     obtain ⟨t,loop⟩ := main_trace fallback ran
-    exact ⟨.invalid,t,⟨_,production_eq,loop⟩,rfl⟩
+    exact ⟨.invalid,t,loop,rfl⟩
   | some u =>
     rw [answer] at ran
     obtain ⟨t,path,end_,retained,payload⟩ := ran
@@ -161,6 +161,6 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
       rw [end_,retained.limit,loc.endPC]
     have depth : t.depth = 0 := retained.depth
     have stop : tr t = some (.complete,t) := Step.call_complete _ _ _ atEnd depth
-    exact ⟨.complete,t,⟨_,production_eq,main_trace fallback path stop⟩,rfl,payload⟩
+    exact ⟨.complete,t,main_trace fallback path stop,rfl,payload⟩
 
 end RegScript.CSource.ExecRange

@@ -20,12 +20,15 @@ def ReturnExpr.eval : ReturnExpr → Status → Status
 
 /-- The supported C subset allocates the two locals, initializes with
 start_walk, assigns the result of walk_step in a do/while, and returns an
-outcome. The decoder checks each call argument and both local identities. -/
+outcome. The generator supplies the calls and the two local identities. -/
 structure Loop where
   repeatOnEqual : Bool
   compareWith : Status
   result : ReturnExpr
   deriving DecidableEq
+
+def startBody : StartBody := ⟨0, 0, false⟩
+def driver : Loop := ⟨true, .more, .outcome⟩
 
 end RegScript.CSource.Driver
 

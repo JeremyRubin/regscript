@@ -20,10 +20,7 @@ private theorem deterministic {step : σ → Driver.Status × σ} {l : Driver.Lo
 
 private theorem main_unique {start : ι → σ} {step : σ → Driver.Status × σ} {x : ι} {u v}
     (first : Driver.CallsWalk start step x u) (second : Driver.CallsWalk start step x v) : u = v := by
-  obtain ⟨loop,found,trace⟩ := first
-  obtain ⟨other,also,trace'⟩ := second
-  cases Option.some.inj (found.symm.trans also)
-  exact deterministic trace trace'
+  exact deterministic first second
 
 private theorem callee_unique {floor : Nat} {step : ExecRange.Transition σ} {s : Machine σ} {a b}
     (first : ExecRange.Callee floor step s a) (second : ExecRange.Callee floor step s b) : a = b := by
