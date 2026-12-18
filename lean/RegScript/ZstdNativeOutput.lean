@@ -1,5 +1,7 @@
 import RegScript.ZstdPages
 import RegScript.ZstdPrimitives
+import RegScript.CSourceComparison
+import RegScript.Zstd
 
 /-! Native output loops. At position p the installed owners are
 determined by the tape and the number of page arrivals, including
@@ -9,15 +11,38 @@ namespace RegScript.Zstd.Native
 open FourHNative (Memory history)
 open ZstdMatch (copyPieces pagePieces pieceLength piece_bounds)
 
-theorem page_slot_source : z16Function! "page_slot" =
-"static unsigned int page_slot(const Output *out, unsigned int page) {
-    if (page < SLOTS)
-        return page;
-    unsigned int bit = (page - SLOTS) * 6;
-    const uint8_t *p = out->tape + bit / 8;
-    unsigned int word = (bit & 7) > 2 ? le16(p) : *p;
-    return (word >> (bit & 7)) & 63;
-}" := rfl
+private structure SlotLookup where
+  direct : CSource.Comparison
+  width : Nat
+  divisor : Nat
+  loadMask : Nat
+  wide : CSource.Comparison
+  threshold : Nat
+  shiftMask : Nat
+  resultMask : Nat
+  deriving Lean.ToExpr
+
+private def SlotLookup.render (k : SlotLookup) := String.intercalate "\n" [
+  "static unsigned int page_slot(const Output *out, unsigned int page) {",
+  s!"    if (page {k.direct.symbol} SLOTS)",
+  "        return page;",
+  s!"    unsigned int bit = (page - SLOTS) * {k.width};",
+  s!"    const uint8_t *p = out->tape + bit / {k.divisor};",
+  s!"    unsigned int word = (bit & {k.loadMask}) {k.wide.symbol} {k.threshold} ? le16(p) : *p;",
+  s!"    return (word >> (bit & {k.shiftMask})) & {k.resultMask};",
+  "}"]
+
+local elab "slotLookup!" : term => do
+  let body ← clangZ16 "page_slot" (← Lean.getFileName)
+  let ([width, divisor, load, threshold, shift, result], [direct, wide]) :=
+      CSource.scalarFields body | throwError "unsupported page_slot body"
+  let k : SlotLookup := ⟨direct, width, divisor, load, wide, threshold, shift, result⟩
+  unless k.render == body do throwError "unsupported page_slot body"
+  return Lean.toExpr k
+
+private def lookup : SlotLookup := slotLookup!
+
+private theorem page_slot_source : z16Function! "page_slot" = lookup.render := by decide +kernel
 
 theorem destination_source : z16Function! "destination" =
 "static uint8_t *destination(Output *out) {
@@ -81,23 +106,28 @@ theorem emit_paged_match_source : z16Function! "emit_paged_match" =
     return 1;
 }" := rfl
 
+private def SlotLookup.bit (k : SlotLookup) (i : Nat) := (i - slots) * k.width
+
+private def SlotLookup.wideRead (k : SlotLookup) (bit : Nat) :=
+  k.wide.test (bit &&& k.loadMask) k.threshold
+
 def slotAt (tape : ByteArray) (i : Nat) :=
-  if i < slots then i else
-    let bit := (i - slots) * 6
-    let p := bit / 8
-    let word := if (bit &&& 7) > 2 then le16 (byteAt tape p) (byteAt tape (p+1))
+  if lookup.direct.test i slots then i else
+    let bit := lookup.bit i
+    let p := bit / lookup.divisor
+    let word := if lookup.wideRead bit then le16 (byteAt tape p) (byteAt tape (p+1))
                 else byteAt tape p
-    (word >>> (bit &&& 7)) &&& 63
+    (word >>> (bit &&& lookup.shiftMask)) &&& lookup.resultMask
 
 theorem slotAt_eq (tape : ByteArray) : slotAt tape = pageSlot wordRead tape := by
   funext i
-  unfold slotAt pageSlot wordRead
+  simp only [slotAt, pageSlot, wordRead, SlotLookup.bit, SlotLookup.wideRead, lookup, slots]
+  simp only [CSource.Comparison.test, decide_eq_true_eq]
   change (if i < 64 then _ else _) = _
   split
   · rfl
   · let b := (i - 64) * 6
     have mask : b &&& 7 = b % 8 := Nat.and_two_pow_sub_one_eq_mod b 3
-    dsimp only
     change ((if b &&& 7 > 2 then le16 (byteAt tape (b/8)) (byteAt tape (b/8+1)) else byteAt tape (b/8)) >>> (b &&& 7)) &&& 63 =
       little tape (b / 8) ((b % 8 + 6 + 7) / 8) >>> (b % 8) % 2^6
     rw [mask, show 63 = 2^6 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
@@ -106,6 +136,20 @@ theorem slotAt_eq (tape : ByteArray) : slotAt tape = pageSlot wordRead tape := b
       simp [little]
     · rw [show (b % 8 + 6 + 7) / 8 = 1 by omega]
       simp [little]
+
+/-- Equality of slot numbers alone cannot rule out an extra byte load
+whose high bits are discarded. Check the actual branch and address. -/
+theorem slot_load_bounds {body physical h i} (ok : admit body physical = some h)
+    (present : i * page < h.size) (read : lookup.direct.test i slots = false) :
+    let bit := lookup.bit i
+    bit < 2^32 ∧ bit &&& lookup.shiftMask < 32 ∧
+      bit / lookup.divisor + (if lookup.wideRead bit then 2 else 1) ≤ h.tape.length := by
+  have size := (prefix_bounds ok).2.1
+  simp only [lookup, slots, page, SlotLookup.bit, SlotLookup.wideRead] at read present ⊢
+  simp only [CSource.Comparison.test, decide_eq_true_eq, decide_eq_false_iff_not] at read ⊢
+  have room := slot_read ok (page := i) (by omega) present
+  rw [show (7 : Nat) = 2^3 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  exact ⟨by omega, by omega, room⟩
 
 private def piece (p d n : Nat) :=
   smaller (smaller n (page - p % page)) (page - (p - d) % page)
