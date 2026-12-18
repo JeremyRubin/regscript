@@ -19,6 +19,8 @@ import RegScript.OutputPrograms
 import RegScript.BlockPrograms
 import RegScript.VerifierPrinter
 import RegScript.WorkspacePrograms
+import RegScript.HashPrograms
+import RegScript.ValuePrograms
 
 open RegScript.RestrictedC
 
@@ -53,6 +55,7 @@ def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
     throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
+    ("../interpreter/values.c", Verifier.regions Verifier.Value.programs),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/deques.inc", [("deque_index", dequeIndexC),
       ("deque_slot", dequeSlotC),
@@ -65,7 +68,8 @@ def main (args : List String) : IO Unit := do
       ("deque_source", dequeSourceC),
       ("deque_age", dequeAgeC),
       ("rs_deque_op", rsDequeOpC)]),
-    ("../interpreter/hash.c", Pricing.regions),
+    ("../interpreter/hash.c", Verifier.regions Verifier.Hash.programs ++
+      Pricing.regions),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
       ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),

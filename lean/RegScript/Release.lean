@@ -1,4 +1,6 @@
 import RegScript.WorkspaceSource
+import RegScript.HashSource
+import RegScript.ValueSource
 import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation

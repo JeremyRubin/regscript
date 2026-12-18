@@ -1,0 +1,865 @@
+import RegScript.VerifierIR
+
+namespace RegScript.RestrictedC.Verifier.Value
+
+private def callDebit : Expr :=
+  (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
+private def callDigits : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "digits" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callField : Expr :=
+  (.convert .function "uint8_t (*)(RsSpan, size_t, unsigned int)"
+    (.fn "field" "uint8_t (RsSpan, size_t, unsigned int)"))
+private def callJoin : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "join" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callJoinBits : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "join_bits" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callMemcmp : Expr :=
+  (.convert .function "int (*)(const void *, const void *, unsigned long)"
+    (.fn "memcmp" "int (const void *, const void *, unsigned long)"))
+private def callMemcpy : Expr :=
+  (.convert .function "void *(*)(void *, const void *, unsigned long)"
+    (.fn "memcpy" "void *(void *, const void *, unsigned long)"))
+private def callMemset : Expr :=
+  (.convert .function "void *(*)(void *, int, unsigned long)"
+    (.fn "memset" "void *(void *, int, unsigned long)"))
+private def callReadUint : Expr :=
+  (.convert .function "uint64_t (*)(RsSpan)" (.fn "read_uint" "uint64_t (RsSpan)"))
+private def callRsByte : Expr :=
+  (.convert .function "_Bool (*)(Reader *, uint8_t *)" (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+private def callRsHashOp : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+    (.fn "rs_hash_op" "_Bool (Machine *, Reader *, unsigned int, unsigned int)"))
+private def callRsOperand : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *)"
+    (.fn "rs_operand" "_Bool (Machine *, Reader *, RsSpan *)"))
+private def callRsSegments : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, RsSpan *, size_t *)"
+    (.fn "rs_segments" "_Bool (Machine *, Reader *, RsSpan *, size_t *)"))
+private def callRsSource : Expr :=
+  (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
+    (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
+private def callRsTake : Expr :=
+  (.convert .function "_Bool (*)(Reader *, size_t, RsSpan *)"
+    (.fn "rs_take" "_Bool (Reader *, size_t, RsSpan *)"))
+private def callRsWriteValue : Expr :=
+  (.convert .function "_Bool (*)(Machine *, unsigned int, RsSpan)"
+    (.fn "rs_write_value" "_Bool (Machine *, unsigned int, RsSpan)"))
+private def callSighash : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "sighash" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callSlice : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "slice" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callSumAbs : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "sum_abs" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callUnits : Expr :=
+  (.convert .function "size_t (*)(size_t, size_t)" (.fn "units" "size_t (size_t, size_t)"))
+private def callVerifyEqual : Expr :=
+  (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
+    (.fn "verify_equal" "_Bool (Machine *, Reader *, unsigned int)"))
+private def callWriteUint : Expr :=
+  (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int)"
+    (.fn "write_uint" "_Bool (Machine *, unsigned int, uint64_t, unsigned int)"))
+
+def field : Program :=
+  let bit : Expr := (.param "bit" sz)
+  let data : Expr := (.param "data" "RsSpan")
+  let width : Expr := (.param "width" u)
+  let avail : Expr := (.var "avail" u)
+  let value : Expr := (.var "value" u)
+  let extra : Expr := (.var "extra" u)
+  ⟨"field", w8, "static ", [(.named "data" "RsSpan"), (.named "bit" sz), (.named "width" u)],
+    (.block
+      [
+        (.declare
+          [
+            (.initialized "avail" u
+              (.convert .integral u
+                (.op "-" sz
+                  (.convert .integral sz (.num 8 i))
+                  (.op "%" sz (.load bit) (.convert .integral sz (.num 8 i))))))]),
+        (.declare
+          [
+            (.initialized "value" u
+              (.convert .integral u
+                (.convert .unqual w8
+                  (.index "const uint8_t"
+                    (.load (.dot "data" "const uint8_t *" data))
+                    (.op "/" sz (.load bit) (.convert .integral sz (.num 8 i)))))))]),
+        (.branch
+          (.op "<=" i (.load width) (.load avail))
+          (.eval (.update ">>=" u u value (.op "-" u (.load avail) (.load width))))
+          (.block
+            [
+              (.declare [(.initialized "extra" u (.op "-" u (.load width) (.load avail)))]),
+              (.eval
+                (.op "=" u value
+                  (.op "|" u
+                    (.group (.op "<<" u (.load value) (.load extra)))
+                    (.convert .integral u
+                      (.group
+                        (.op ">>" i
+                          (.convert .integral i
+                            (.convert .unqual w8
+                              (.index "const uint8_t"
+                                (.load (.dot "data" "const uint8_t *" data))
+                                (.op "+" sz
+                                  (.op "/" sz (.load bit) (.convert .integral sz (.num 8 i)))
+                                  (.convert .integral sz (.num 1 i))))))
+                          (.group (.op "-" u (.convert .integral u (.num 8 i)) (.load extra)))))))))])),
+        (.ret
+          (.cast .integral w8
+            (.group
+              (.op "&" u
+                (.load value)
+                (.group
+                  (.op "-" u
+                    (.group (.op "<<" u (.num 1 u) (.load width)))
+                    (.convert .integral u (.num 1 i))))))))])⟩
+
+def slice : Program :=
+  let r : Expr := (.param "r" "Reader *")
+  let flags : Expr := (.var "flags" w8)
+  let m : Expr := (.param "m" "Machine *")
+  let value : Expr := (.var "value" "RsSpan")
+  let start : Expr := (.var "start" w8)
+  let length : Expr := (.var "length" w8)
+  let width : Expr := (.var "width" w8)
+  let offset : Expr := (.var "offset" sz)
+  let byteMode : Expr := (.var "byte_mode" b)
+  let bits : Expr := (.var "bits" sz)
+  let result : Expr := (.var "result" "uint8_t[255]")
+  let padding : Expr := (.var "padding" sz)
+  let vI : Expr := (.var "i" sz)
+  let n : Expr := (.var "n" u)
+  let dst : Expr := (.param "dst" u)
+  ⟨"slice", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare
+          [
+            (.named "flags" w8),
+            (.named "start" w8),
+            (.named "length" w8),
+            (.named "width" w8),
+            (.mk "result" "uint8_t[255]" none (some "255") false)]),
+        (.declare [(.named "value" "RsSpan")]),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.op "||" i
+                (.op "||" i
+                  (.op "||" i
+                    (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" flags)]))
+                    (.unary "!" i
+                      (.call b callRsSource
+                        [
+                          (.load m),
+                          (.convert .integral w8
+                            (.op "&" i (.convert .integral i (.load flags)) (.num 63 i))),
+                          (.unary "&" "RsSpan *" value)])))
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" start)])))
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" length)])))
+              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
+            (.unary "!" i (.load width)))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare [(.initialized "offset" sz (.convert .integral sz (.load start)))]),
+        (.branch
+          (.op "&" i (.convert .integral i (.load flags)) (.num 64 i))
+          (.block
+            [
+              (.branch
+                (.unary "!" i (.load (.arrow "in_loop" b (.load m))))
+                (.ret (.convert .truth b .no))
+                .absent),
+              (.eval
+                (.update "+=" sz sz offset
+                  (.convert .integral sz
+                    (.op "*" u
+                      (.convert .integral u (.load (.arrow "ordinal" w8 (.load m))))
+                      (.cast .integral u (.load length))))))])
+          .absent),
+        (.declare
+          [
+            (.initialized "byte_mode" b
+              (.convert .truth b
+                (.op "!=" i
+                  (.group (.op "&" i (.convert .integral i (.load flags)) (.num 128 i)))
+                  (.num 0 i))))]),
+        (.declare
+          [
+            (.initialized "bits" sz
+              (.convert .integral sz
+                (.cond u
+                  (.convert .integral i (.load byteMode))
+                  (.op "*" u (.num 8 u) (.convert .integral u (.load length)))
+                  (.convert .integral u (.load length)))))]),
+        (.branch
+          (.load byteMode)
+          (.eval (.update "*=" sz sz offset (.convert .integral sz (.num 8 i))))
+          .absent),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.op ">" i
+                (.op "+" sz (.load offset) (.load bits))
+                (.op "*" sz (.convert .integral sz (.num 8 i)) (.load (.dot "len" sz value))))
+              (.op ">" i
+                (.load bits)
+                (.convert .integral sz (.op "*" u (.num 8 u) (.convert .integral u (.load width))))))
+            (.unary "!" i
+              (.call b callDebit
+                [
+                  (.load m),
+                  (.call sz callUnits
+                    [(.convert .integral sz (.load width)), (.convert .integral sz (.num 8 i))])])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare
+          [
+            (.initialized "padding" sz
+              (.op "-" sz
+                (.convert .integral sz (.load width))
+                (.call sz callUnits [(.load bits), (.convert .integral sz (.num 8 i))])))]),
+        (.eval
+          (.call "void *" callMemset
+            [
+              (.convert .bit "void *" (.convert .array "uint8_t *" result)),
+              (.num 0 i),
+              (.load padding)])),
+        (.branch
+          (.load byteMode)
+          (.block
+            [
+              (.branch
+                (.load length)
+                (.eval
+                  (.call "void *" callMemcpy
+                    [
+                      (.convert .bit "void *"
+                        (.op "+" "uint8_t *" (.convert .array "uint8_t *" result) (.load padding))),
+                      (.convert .bit "const void *"
+                        (.op "+" "const uint8_t *"
+                          (.load (.dot "data" "const uint8_t *" value))
+                          (.op "/" sz (.load offset) (.convert .integral sz (.num 8 i))))),
+                      (.convert .integral "unsigned long" (.load length))]))
+                .absent)])
+          (.block
+            [
+              (.forLoop
+                (.declare [(.initialized "i" sz (.load padding))])
+                (.op "<" i (.load vI) (.convert .integral sz (.load width)))
+                (.unary "++" sz vI)
+                (.block
+                  [
+                    (.declare
+                      [
+                        (.initialized "n" u
+                          (.cond u
+                            (.op "%" sz (.load bits) (.convert .integral sz (.num 8 i)))
+                            (.cast .integral u
+                              (.group (.op "%" sz (.load bits) (.convert .integral sz (.num 8 i)))))
+                            (.convert .integral u (.num 8 i))))]),
+                    (.eval
+                      (.op "=" w8
+                        (.index w8 (.convert .array "uint8_t *" result) (.load vI))
+                        (.call w8 callField [(.load value), (.load offset), (.load n)]))),
+                    (.eval (.update "+=" sz sz offset (.convert .integral sz (.load n)))),
+                    (.eval (.update "-=" sz sz bits (.convert .integral sz (.load n))))]))])),
+        (.ret
+          (.call b callRsWriteValue
+            [
+              (.load m),
+              (.load dst),
+              (.load
+                (.literal "RsSpan"
+                  (.init "RsSpan"
+                    [
+                      (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
+                      (.convert .integral sz (.load width))])))]))])⟩
+
+def digits : Program :=
+  let m : Expr := (.param "m" "Machine *")
+  let r : Expr := (.param "r" "Reader *")
+  let value : Expr := (.var "value" "RsSpan")
+  let offset : Expr := (.var "offset" w8)
+  let width : Expr := (.var "width" w8)
+  let count : Expr := (.var "count" w8)
+  let vI : Expr := (.var "i" u)
+  let result : Expr := (.var "result" "uint8_t[64]")
+  let dst : Expr := (.param "dst" u)
+  ⟨"digits", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "value" "RsSpan")]),
+        (.declare
+          [
+            (.named "offset" w8),
+            (.named "width" w8),
+            (.named "count" w8),
+            (.mk "result" "uint8_t[64]" none (some "64") false)]),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.op "||" i
+                (.op "||" i
+                  (.op "||" i
+                    (.op "||" i
+                      (.op "||" i
+                        (.op "||" i
+                          (.op "||" i
+                            (.unary "!" i
+                              (.call b callRsOperand
+                                [(.load m), (.load r), (.unary "&" "RsSpan *" value)]))
+                            (.unary "!" i
+                              (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" offset)])))
+                          (.unary "!" i
+                            (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
+                        (.unary "!" i
+                          (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" count)])))
+                      (.op "<" i (.convert .integral i (.load width)) (.num 1 i)))
+                    (.op ">" i (.convert .integral i (.load width)) (.num 8 i)))
+                  (.op "<" i (.convert .integral i (.load count)) (.num 1 i)))
+                (.op ">" i (.convert .integral i (.load count)) (.num 64 i)))
+              (.op ">" i
+                (.op "+" sz
+                  (.convert .integral sz (.load offset))
+                  (.op "*" sz
+                    (.cast .integral sz (.load width))
+                    (.convert .integral sz (.load count))))
+                (.op "*" sz (.convert .integral sz (.num 8 i)) (.load (.dot "len" sz value)))))
+            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.load count))])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.forLoop
+          (.declare [(.initialized "i" u (.convert .integral u (.num 0 i)))])
+          (.op "<" i (.load vI) (.convert .integral u (.load count)))
+          (.unary "++" u vI)
+          (.eval
+            (.op "=" w8
+              (.index w8 (.convert .array "uint8_t *" result) (.load vI))
+              (.call w8 callField
+                [
+                  (.load value),
+                  (.convert .integral sz
+                    (.op "+" u
+                      (.convert .integral u (.load offset))
+                      (.op "*" u (.load vI) (.convert .integral u (.load width))))),
+                  (.convert .integral u (.load width))])))),
+        (.ret
+          (.call b callRsWriteValue
+            [
+              (.load m),
+              (.load dst),
+              (.load
+                (.literal "RsSpan"
+                  (.init "RsSpan"
+                    [
+                      (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
+                      (.convert .integral sz (.load count))])))]))])⟩
+
+def writeUint : Program :=
+  let width : Expr := (.param "width" u)
+  let vOut : Expr := (.var "out" "uint8_t[8]")
+  let vI : Expr := (.var "i" u)
+  let value : Expr := (.param "value" w64)
+  let m : Expr := (.param "m" "Machine *")
+  let dst : Expr := (.param "dst" u)
+  ⟨"write_uint", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" w64), (.named "width" u)],
+    (.block
+      [
+        (.declare [(.mk "out" "uint8_t[8]" none (some "8") false)]),
+        (.branch
+          (.op "||" i
+            (.unary "!" i (.load width))
+            (.op ">" i (.convert .integral "unsigned long" (.load width)) (.sizeOfExpr (.group vOut))))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.forLoop
+          (.declare [(.initialized "i" u (.load width))])
+          (.op ">" i (.load vI) (.convert .integral u (.num 0 i)))
+          (.unary "--" u vI)
+          (.block
+            [
+              (.eval
+                (.op "=" w8
+                  (.index w8
+                    (.convert .array "uint8_t *" vOut)
+                    (.op "-" u (.load vI) (.convert .integral u (.num 1 i))))
+                  (.cast .integral w8 (.load value)))),
+              (.eval (.update ">>=" w64 w64 value (.num 8 i)))])),
+        (.ret
+          (.convert .truth b
+            (.op "&&" i
+              (.op "==" i (.load value) (.convert .integral w64 (.num 0 i)))
+              (.convert .integral i
+                (.call b callRsWriteValue
+                  [
+                    (.load m),
+                    (.load dst),
+                    (.load
+                      (.literal "RsSpan"
+                        (.init "RsSpan"
+                          [
+                            (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
+                            (.convert .integral sz (.load width))])))])))))])⟩
+
+def readUint : Program :=
+  let vI : Expr := (.var "i" sz)
+  let bytes : Expr := (.param "bytes" "RsSpan")
+  let value : Expr := (.var "value" w64)
+  ⟨"read_uint", w64, "static ", [(.named "bytes" "RsSpan")],
+    (.block
+      [
+        (.declare [(.initialized "value" w64 (.convert .integral w64 (.num 0 i)))]),
+        (.forLoop
+          (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
+          (.op "<" i (.load vI) (.load (.dot "len" sz bytes)))
+          (.unary "++" sz vI)
+          (.eval
+            (.op "=" w64 value
+              (.op "|" w64
+                (.group (.op "<<" w64 (.load value) (.num 8 i)))
+                (.convert .integral w64
+                  (.convert .unqual w8
+                    (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load vI)))))))),
+        (.ret (.load value))])⟩
+
+def joinBits : Program :=
+  let m : Expr := (.param "m" "Machine *")
+  let r : Expr := (.param "r" "Reader *")
+  let high : Expr := (.var "high" "RsSpan")
+  let low : Expr := (.var "low" "RsSpan")
+  let shift : Expr := (.var "shift" w8)
+  let width : Expr := (.var "width" w8)
+  let a : Expr := (.var "a" w64)
+  let dst : Expr := (.param "dst" u)
+  let vB : Expr := (.var "b" w64)
+  ⟨"join_bits", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "high" "RsSpan"), (.named "low" "RsSpan")]),
+        (.declare [(.named "shift" w8), (.named "width" w8)]),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.op "||" i
+                (.op "||" i
+                  (.op "||" i
+                    (.op "||" i
+                      (.unary "!" i
+                        (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" high)]))
+                      (.unary "!" i
+                        (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" low)])))
+                    (.op ">" i (.load (.dot "len" sz high)) (.convert .integral sz (.num 8 i))))
+                  (.op ">" i (.load (.dot "len" sz low)) (.convert .integral sz (.num 8 i))))
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" shift)])))
+              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
+            (.op ">" i (.convert .integral i (.load shift)) (.num 64 i)))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare
+          [
+            (.initialized "a" w64 (.call w64 callReadUint [(.load high)])),
+            (.initialized "b" w64 (.call w64 callReadUint [(.load low)]))]),
+        (.branch
+          (.op "==" i (.convert .integral i (.load shift)) (.num 64 i))
+          (.ret
+            (.convert .truth b
+              (.op "&&" i
+                (.op "==" i (.load a) (.convert .integral w64 (.num 0 i)))
+                (.convert .integral i
+                  (.call b callWriteUint
+                    [(.load m), (.load dst), (.load vB), (.convert .integral u (.load width))])))))
+          .absent),
+        (.branch
+          (.op "||" i
+            (.op ">>" w64 (.load vB) (.convert .integral i (.load shift)))
+            (.op ">" i
+              (.load a)
+              (.group
+                (.op ">>" "unsigned long long" (.maxVal 64) (.convert .integral i (.load shift))))))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.ret
+          (.call b callWriteUint
+            [
+              (.load m),
+              (.load dst),
+              (.op "|" w64
+                (.group (.op "<<" w64 (.load a) (.convert .integral i (.load shift))))
+                (.load vB)),
+              (.convert .integral u (.load width))]))])⟩
+
+def join : Program :=
+  let m : Expr := (.param "m" "Machine *")
+  let r : Expr := (.param "r" "Reader *")
+  let parts : Expr := (.var "parts" "RsSpan[64]")
+  let count : Expr := (.var "count" sz)
+  let vI : Expr := (.var "i" sz)
+  let total : Expr := (.var "total" sz)
+  let vOut : Expr := (.var "out" "uint8_t[520]")
+  let offset : Expr := (.var "offset" sz)
+  let dst : Expr := (.param "dst" u)
+  ⟨"join", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.mk "parts" "RsSpan[64]" none (some "64") false)]),
+        (.declare [(.mk "out" "uint8_t[520]" none (some "520") false)]),
+        (.declare [(.named "count" sz), (.initialized "total" sz (.convert .integral sz (.num 0 i)))]),
+        (.branch
+          (.unary "!" i
+            (.call b callRsSegments
+              [
+                (.load m),
+                (.load r),
+                (.convert .array "RsSpan *" parts),
+                (.unary "&" "size_t *" count)]))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.forLoop
+          (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
+          (.op "<" i (.load vI) (.load count))
+          (.unary "++" sz vI)
+          (.eval
+            (.update "+=" sz sz total
+              (.load (.dot "len" sz (.index "RsSpan" (.convert .array "RsSpan *" parts) (.load vI))))))),
+        (.branch
+          (.op "||" i
+            (.op ">" i (.load total) (.sizeOfExpr (.group vOut)))
+            (.unary "!" i
+              (.call b callDebit
+                [(.load m), (.call sz callUnits [(.load total), (.convert .integral sz (.num 8 i))])])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare [(.initialized "offset" sz (.convert .integral sz (.num 0 i)))]),
+        (.forLoop
+          (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
+          (.op "<" i (.load vI) (.load count))
+          (.unary "++" sz vI)
+          (.block
+            [
+              (.branch
+                (.load
+                  (.dot "len" sz (.index "RsSpan" (.convert .array "RsSpan *" parts) (.load vI))))
+                (.eval
+                  (.call "void *" callMemcpy
+                    [
+                      (.convert .bit "void *"
+                        (.op "+" "uint8_t *" (.convert .array "uint8_t *" vOut) (.load offset))),
+                      (.convert .bit "const void *"
+                        (.load
+                          (.dot "data" "const uint8_t *"
+                            (.index "RsSpan" (.convert .array "RsSpan *" parts) (.load vI))))),
+                      (.load
+                        (.dot "len" sz
+                          (.index "RsSpan" (.convert .array "RsSpan *" parts) (.load vI))))]))
+                .absent),
+              (.eval
+                (.update "+=" sz sz offset
+                  (.load
+                    (.dot "len" sz (.index "RsSpan" (.convert .array "RsSpan *" parts) (.load vI))))))])),
+        (.ret
+          (.call b callRsWriteValue
+            [
+              (.load m),
+              (.load dst),
+              (.load
+                (.literal "RsSpan"
+                  (.init "RsSpan"
+                    [
+                      (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
+                      (.load total)])))]))])⟩
+
+def sumAbs : Program :=
+  let m : Expr := (.param "m" "Machine *")
+  let r : Expr := (.param "r" "Reader *")
+  let value : Expr := (.var "value" "RsSpan")
+  let pivot : Expr := (.var "pivot" w8)
+  let width : Expr := (.var "width" w8)
+  let vI : Expr := (.var "i" sz)
+  let sum : Expr := (.var "sum" u)
+  let x : Expr := (.var "x" u)
+  let dst : Expr := (.param "dst" u)
+  ⟨"sum_abs", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "value" "RsSpan")]),
+        (.declare [(.named "pivot" w8), (.named "width" w8)]),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.op "||" i
+                (.op "||" i
+                  (.unary "!" i
+                    (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" value)]))
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" pivot)])))
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
+              (.op ">" i (.load (.dot "len" sz value)) (.convert .integral sz (.num 64 i))))
+            (.unary "!" i (.call b callDebit [(.load m), (.load (.dot "len" sz value))])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare [(.initialized "sum" u (.convert .integral u (.num 0 i)))]),
+        (.forLoop
+          (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
+          (.op "<" i (.load vI) (.load (.dot "len" sz value)))
+          (.unary "++" sz vI)
+          (.block
+            [
+              (.declare
+                [
+                  (.initialized "x" u
+                    (.convert .integral u
+                      (.convert .unqual w8
+                        (.index "const uint8_t"
+                          (.load (.dot "data" "const uint8_t *" value))
+                          (.load vI)))))]),
+              (.eval
+                (.update "+=" u u sum
+                  (.cond u
+                    (.op ">=" i (.load x) (.convert .integral u (.load pivot)))
+                    (.op "-" u (.load x) (.convert .integral u (.load pivot)))
+                    (.op "-" u (.convert .integral u (.load pivot)) (.load x)))))])),
+        (.ret
+          (.call b callWriteUint
+            [
+              (.load m),
+              (.load dst),
+              (.convert .integral w64 (.load sum)),
+              (.convert .integral u (.load width))]))])⟩
+
+def verifyEqual : Program :=
+  let m : Expr := (.param "m" "Machine *")
+  let dst : Expr := (.param "dst" u)
+  let left : Expr := (.var "left" "RsSpan")
+  let r : Expr := (.param "r" "Reader *")
+  let selector : Expr := (.var "selector" w8)
+  let length : Expr := (.var "length" w8)
+  let right : Expr := (.var "right" "RsSpan")
+  ⟨"verify_equal", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "selector" w8), (.named "length" w8)]),
+        (.declare [(.named "left" "RsSpan"), (.named "right" "RsSpan")]),
+        (.branch
+          (.op "||" i
+            (.unary "!" i
+              (.call b callRsSource
+                [(.load m), (.cast .integral w8 (.load dst)), (.unary "&" "RsSpan *" left)]))
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.branch
+          (.op "==" i (.convert .integral i (.load selector)) (.num 255 i))
+          (.block
+            [
+              (.branch
+                (.op "||" i
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" length)]))
+                  (.unary "!" i
+                    (.call b callRsTake
+                      [
+                        (.load r),
+                        (.convert .integral sz (.load length)),
+                        (.unary "&" "RsSpan *" right)])))
+                (.ret (.convert .truth b .no))
+                .absent)])
+          (.branch
+            (.unary "!" i
+              (.call b callRsSource [(.load m), (.load selector), (.unary "&" "RsSpan *" right)]))
+            (.ret (.convert .truth b .no))
+            .absent)),
+        (.ret
+          (.convert .truth b
+            (.op "&&" i
+              (.op "&&" i
+                (.convert .integral i
+                  (.call b callDebit
+                    [
+                      (.load m),
+                      (.call sz callUnits
+                        [
+                          (.cond sz
+                            (.op ">" i (.load (.dot "len" sz left)) (.load (.dot "len" sz right)))
+                            (.load (.dot "len" sz left))
+                            (.load (.dot "len" sz right))),
+                          (.convert .integral sz (.num 8 i))])]))
+                (.op "==" i (.load (.dot "len" sz left)) (.load (.dot "len" sz right))))
+              (.group
+                (.op "||" i
+                  (.unary "!" i (.load (.dot "len" sz left)))
+                  (.unary "!" i
+                    (.call i callMemcmp
+                      [
+                        (.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" left))),
+                        (.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" right))),
+                        (.load (.dot "len" sz left))])))))))])⟩
+
+def sighash : Program :=
+  let r : Expr := (.param "r" "Reader *")
+  let flag : Expr := (.var "flag" w8)
+  let m : Expr := (.param "m" "Machine *")
+  let index : Expr := (.var "index" u)
+  let dst : Expr := (.param "dst" u)
+  ⟨"sighash", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "flag" w8)]),
+        (.branch
+          (.op "||" i
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" flag)]))
+            (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.num 25 i))])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.declare [(.named "index" u)]),
+        (.branch
+          (.op "<=" i (.convert .integral i (.load flag)) (.num 3 i))
+          (.eval (.op "=" u index (.convert .integral u (.load flag))))
+          (.branch
+            (.op "&&" i
+              (.op ">=" i (.convert .integral i (.load flag)) (.hex 0x81 i))
+              (.op "<=" i (.convert .integral i (.load flag)) (.hex 0x83 i)))
+            (.eval
+              (.op "=" u index
+                (.op "+" u
+                  (.op "-" u (.convert .integral u (.load flag)) (.hex 0x81 u))
+                  (.convert .integral u (.num 4 i)))))
+            (.ret (.convert .truth b .no)))),
+        (.branch
+          (.unary "!" i
+            (.group
+              (.op "&" u
+                (.convert .integral u (.load (.arrow "cached_flags" w8 (.load m))))
+                (.group (.op "<<" u (.num 1 u) (.load index))))))
+          (.block
+            [
+              (.branch
+                (.op "||" i
+                  (.unary "!" i
+                    (.convert .unqual "_Bool (*)(void *, uint8_t, uint32_t, uint8_t *)"
+                      (.arrow "sighash" "_Bool (*const)(void *, uint8_t, uint32_t, uint8_t *)"
+                        (.load (.arrow "v" "const RsVerifier *" (.load m))))))
+                  (.unary "!" i
+                    (.call b
+                      (.convert .unqual "_Bool (*)(void *, uint8_t, uint32_t, uint8_t *)"
+                        (.arrow "sighash" "_Bool (*const)(void *, uint8_t, uint32_t, uint8_t *)"
+                          (.load (.arrow "v" "const RsVerifier *" (.load m)))))
+                      [
+                        (.convert .unqual "void *"
+                          (.arrow "user" "void *const"
+                            (.load (.arrow "v" "const RsVerifier *" (.load m))))),
+                        (.load flag),
+                        (.load (.arrow "site" w32 (.load m))),
+                        (.convert .array "uint8_t *"
+                          (.index "uint8_t[32]"
+                            (.convert .array "uint8_t (*)[32]"
+                              (.arrow "digests" "uint8_t[7][32]" (.load m)))
+                            (.load index)))])))
+                (.ret (.convert .truth b .no))
+                .absent),
+              (.eval
+                (.update "|=" w8 i
+                  (.arrow "cached_flags" w8 (.load m))
+                  (.convert .integral i
+                    (.cast .integral w8 (.group (.op "<<" u (.num 1 u) (.load index)))))))])
+          .absent),
+        (.ret
+          (.call b callRsWriteValue
+            [
+              (.load m),
+              (.load dst),
+              (.load
+                (.literal "RsSpan"
+                  (.init "RsSpan"
+                    [
+                      (.convert .noop "const uint8_t *"
+                        (.convert .array "uint8_t *"
+                          (.index "uint8_t[32]"
+                            (.convert .array "uint8_t (*)[32]"
+                              (.arrow "digests" "uint8_t[7][32]" (.load m)))
+                            (.load index)))),
+                      (.convert .integral sz (.num 32 i))])))]))])⟩
+
+def rsBaseOp : Program :=
+  let op : Expr := (.param "op" u)
+  let r : Expr := (.param "r" "Reader *")
+  let n : Expr := (.var "n" w8)
+  let m : Expr := (.param "m" "Machine *")
+  let data : Expr := (.var "data" "RsSpan")
+  let dst : Expr := (.param "dst" u)
+  ⟨"rs_base_op", b, "", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "op" u), (.named "dst" u)],
+    (.block
+      [
+        (.declare [(.named "data" "RsSpan")]),
+        (.declare [(.named "n" w8)]),
+        (.switch
+          (.load op)
+          (.block
+            [
+              (.label
+                (.enumVal "OP_READ")
+                (.ret
+                  (.convert .truth b
+                    (.op "&&" i
+                      (.op "&&" i
+                        (.op "&&" i
+                          (.convert .integral i
+                            (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" n)]))
+                          (.convert .integral i (.load n)))
+                        (.convert .integral i
+                          (.call b callRsTake
+                            [
+                              (.unary "&" "Reader *" (.arrow "stream" "Reader" (.load m))),
+                              (.convert .integral sz (.load n)),
+                              (.unary "&" "RsSpan *" data)])))
+                      (.convert .integral i
+                        (.call b callRsWriteValue [(.load m), (.load dst), (.load data)])))))),
+              (.label
+                (.enumVal "OP_HASH")
+                (.label
+                  (.enumVal "OP_PATH")
+                  (.label
+                    (.enumVal "OP_CHAIN")
+                    (.ret (.call b callRsHashOp [(.load m), (.load r), (.load op), (.load dst)]))))),
+              (.label
+                (.enumVal "OP_SLICE")
+                (.ret (.call b callSlice [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_JOIN_BITS")
+                (.ret (.call b callJoinBits [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_JOIN")
+                (.ret (.call b callJoin [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_DIGITS")
+                (.ret (.call b callDigits [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_SUM_ABS")
+                (.ret (.call b callSumAbs [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_VERIFY_EQUAL")
+                (.ret (.call b callVerifyEqual [(.load m), (.load r), (.load dst)]))),
+              (.label
+                (.enumVal "OP_SIGHASH")
+                (.ret (.call b callSighash [(.load m), (.load r), (.load dst)]))),
+              (.fallback (.ret (.convert .truth b .no)))]))])⟩
+
+def programs := [
+  field,
+  slice,
+  digits,
+  writeUint,
+  readUint,
+  joinBits,
+  join,
+  sumAbs,
+  verifyEqual,
+  sighash,
+  rsBaseOp]
+
+end RegScript.RestrictedC.Verifier.Value
