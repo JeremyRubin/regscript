@@ -1,80 +1,22 @@
 import RegScript.BankPlan
+import RegScript.BatchPrograms
 
 namespace RegScript.ReleaseDirectory
 
-private def layoutBody (variableBytes : Nat) := r#"static _Bool deque_layout(Machine *m, Reader *r, unsigned int *size) {
-    Deques *d = m->deques;
-    unsigned int count;
-    uint32_t contribution;
-    if (!read_deque_header(r, &count, &contribution) || !debit(m, count))
-        return 0;
-    d->count = count;
-    *size = 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        uint32_t code, cap;
-        if (!rs_uleb32(r, &code) || !rs_uleb32(r, &cap) || !cap)
-            return 0;
-        _Bool array = code >= RS_ARRAY_FLAG;
-        if (array)
-            code -= RS_ARRAY_FLAG;
-        if (!code || code > 2 * RS_VALUE_BYTES)
-            return 0;
-        _Bool variable = code > RS_VALUE_BYTES;
-        unsigned int width = variable ? code - RS_VALUE_BYTES : code;
-        unsigned int stride = variable ? width + "# ++ toString variableBytes ++ r#" : width;
-        if (cap > (RS_DEQUE_BYTES - *size) / stride)
-            return 0;
-        d->banks[i] = (DequeBank){.offset = *size, .capacity = cap, .width = width, .stride = stride, .count = array ? cap : 0};
-        if (array)
-            d->has_arrays = 1;
-        *size += cap * stride;
-    }
-    return 1;
-}"#
+open RestrictedC.Verifier.Batch (directory DirectoryRules InitialCount)
 
-private def defsBody (limit : Nat) := r#"static _Bool deque_definitions(Machine *m, Reader *r, DequeRoutine defs["# ++ toString limit ++ r#"]) {
-    uint32_t count;
-    if (!rs_uleb32(r, &count) || count > MAX_ROUTINES || !debit(m, count))
-        return 0;
-    m->deques->routines = defs;
-    m->deques->routine_count = count;
-    for (uint32_t i = 0; i < count; ++i) {
-        uint32_t size;
-        if (!rs_uleb32(r, &size) || (i == 0 && !size))
-            return 0;
-        defs[i].body.len = size;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
-        if (!defs[i].body.len) {
-            defs[i] = defs[i - 1];
-            continue;
-        }
-        if (!rs_take(r, defs[i].body.len, &defs[i].body) || !scan_deque_routine(m, &defs[i]))
-            return 0;
-    }
-    return 1;
-}"#
-
-private structure CLayout where
-  lengthBytes : Nat
-  source : cFunction! "deque_layout" = layoutBody lengthBytes
-private def cLayout : CLayout := ⟨2, by decide +kernel⟩
-private structure CDefinitions where
-  limit : Nat
-  source : cFunction! "deque_definitions" = defsBody limit
-  limit_eq : limit = cEnumValue! "MAX_ROUTINES"
-private def cDefs : CDefinitions := ⟨255, by decide +kernel, rfl⟩
+/-- The fixed arrays in the generated declarations match the limits
+used by the count checks in read_deque_header and deque_definitions. -/
+theorem directory_bounds :
+    directory.banks = cEnumValue! "RS_DEQUE_BANKS" ∧
+    directory.routines = cEnumValue! "MAX_ROUTINES" := ⟨rfl, rfl⟩
 
 private def cMax := cEnumValue! "RS_DEQUE_BYTES"
 private def cWidth := cEnumValue! "RS_VALUE_BYTES"
 
 private def nativeBank (used code cap : Nat) (array : Bool) : Option Bank := do
-  guard (code ≠ 0 ∧ code ≤ 2*cWidth ∧ cap ≠ 0)
-  let isVariable := code > cWidth
-  let width := if isVariable then code-cWidth else code
-  let stride := if isVariable then width+cLayout.lengthBytes else width
-  guard (cap ≤ (cMax-used)/stride)
-  return ⟨used, cap, width+(if array then 1024 else 0), stride⟩
+  let (width, stride, count) ← directory.bank cMax cWidth used code cap array
+  return ⟨used, cap, width + (if count ≠ 0 then 1024 else 0), stride⟩
 
 private def nativePlace (used code cap : Nat) := nativeBank used
   (if code≥cEnumValue! "RS_ARRAY_FLAG" then code-cEnumValue! "RS_ARRAY_FLAG" else code) cap (code≥cEnumValue! "RS_ARRAY_FLAG")
@@ -86,17 +28,19 @@ private theorem nativeBank_eq (used code cap : Nat) (array : Bool) (hu : used �
   have input : (code ≠ 0 ∧ code ≤ 2*cWidth ∧ cap ≠ 0) ↔
       (0 < code ∧ code ≤ 1040 ∧ 0 < cap) := by change (_ ∧ code ≤ 1040 ∧ _) ↔ _; omega
   unfold nativeBank placeBank
-  simp only [input]
+  simp only [DirectoryRules.bank, show directory.widthRanges = 2 from rfl, input]
   by_cases valid : 0 < code ∧ code ≤ 1040 ∧ 0 < cap
   · by_cases fixed : code ≤ 520
     · have neg : ¬ code > 520 := by omega
       have bound : cap ≤ (520000-used)/code ↔ used + cap*code ≤ 520000 := by
         rw [Nat.le_div_iff_mul_le valid.1]; omega
-      simp [guard, valid, cWidth, cMax, fixed, neg, bound]
+      cases array <;> simp [guard, valid, cWidth, cMax, fixed, neg, bound, directory,
+        InitialCount.value, Option.bind_assoc, Nat.ne_of_gt valid.2.2]
     · have var : code > 520 := by omega
       have bound : cap ≤ (520000-used)/(code-520+2) ↔ used + cap*(code-520+2) ≤ 520000 := by
         rw [Nat.le_div_iff_mul_le (by omega)]; omega
-      simp [guard, valid, cWidth, cMax, cLayout, fixed, var, bound]
+      cases array <;> simp [guard, valid, cWidth, cMax, fixed, var, bound, directory,
+        InitialCount.value, Option.bind_assoc, Nat.ne_of_gt valid.2.2]
   · simp [guard, valid, failure]
 
 theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
@@ -134,6 +78,12 @@ private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000)
         | some b =>
           simp only [Option.bind_some]
           rw [ih _ _ (bank_step_bound shape)]
+
+/-- The C alias copies the complete descriptor at i - 1. The cached
+pair carries both the span and the scan result of exactly this entry. -/
+theorem alias_previous (done : List (Bytes × α)) :
+    done[done.length - directory.lookback]? = done.getLast? :=
+  List.getLast?_eq_getElem?.symm
 
 /-- Physical loop for taking a span immediately followed by scanning that
 definition. This preserves the caller's exact remaining span at each step. -/
@@ -191,24 +141,60 @@ private theorem bodies_eq (scan : Bytes → Option α) (sizes : List Nat) (wire 
             cases t : ds.mapM scan <;> simp [bind,r,h,List.mapM_cons,t]
     · simp [scanBodies,splitBodies,room,guard,failure]
 
-/-- Translate the bank and routine loops from the two checked declarations.
+private theorem later_sizes (read : Read) (n index : Nat) (wire : Wire) (later : directory.first < index) :
+    directory.sizes read n index wire = lengths read n wire := by
+  induction n generalizing index wire with
+  | zero => rfl
+  | succ n ih =>
+    simp [DirectoryRules.sizes, lengths, guard, Nat.ne_of_gt later, ih _ _ (Nat.lt_succ_of_lt later)]
+
+private def definitions (read : Read) (scan : Bytes → Option α) (n : Nat) (wire : Wire) := do
+  let (sizes, body) ← directory.sizes read n directory.first wire
+  scanBodies scan sizes body
+
+/-- C rejects an initial alias as soon as it reads the first length.
+Even if a later read would fail, the reference parser cannot accept
+this case because the first body has no predecessor. -/
+private theorem definitions_eq (read : Read) (scan : Bytes → Option α) (n : Nat) (wire : Wire) :
+    definitions read scan n wire = (do
+      let (sizes, body) ← lengths read n wire
+      scanBodies scan sizes body) := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    unfold definitions
+    rw [DirectoryRules.sizes, lengths]
+    cases h : read wire with
+    | none => rfl
+    | some pair =>
+      obtain ⟨k, rest⟩ := pair
+      simp only [bind, Option.bind_some, later_sizes _ _ _ _ (Nat.lt_succ_self directory.first)]
+      by_cases alias : k = 0
+      · cases tail : lengths read n rest with
+        | none => simp [alias, guard, failure]
+        | some pair =>
+          obtain ⟨sizes, body⟩ := pair
+          simp [alias, guard, failure, scanBodies, scanEntry]
+      · simp [alias, guard]
+
+/-- Interpret the bank and routine loops of the generated declarations.
 Arithmetic uses their checked ranges. A false result discards partial writes;
 directory storage, body spans and the workspace are disjoint and backed. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
   let (h, wire) ← cHeader (program.map UInt8.toFin)
   guard (h.banks ≤ budget)
-  let (banks, used, wire) ← bankTable cRead nativePlace h.banks 0 wire
+  let (banks, used, wire) ← bankTable cRead nativePlace h.banks directory.initialBytes wire
   let (n, wire) ← cRead wire
-  guard (n ≤ cDefs.limit ∧ n ≤ budget - h.banks)
-  let (sizes, wire) ← lengths cRead n wire
-  let (routines, summaries, main) ← scanBodies scan sizes wire
+  guard (n ≤ directory.routines ∧ n ≤ budget - h.banks)
+  let (routines, summaries, main) ← definitions cRead scan n wire
   return ⟨⟨h, banks, used, routines, main⟩, summaries, budget - h.banks - n⟩
 
 set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
   unfold nativeAdmit admit parse layout
-  simp only [cHeader_eq, cRead_eq]
+  simp only [cHeader_eq, cRead_eq, definitions_eq, show directory.initialBytes = 0 from rfl,
+    bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
   | some pair =>
@@ -222,7 +208,7 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
       | none => by_cases enough : header.banks ≤ budget <;> simp [guard, enough, failure, r]
       | some pair =>
         obtain ⟨n, wire⟩ := pair
-        have limit : cDefs.limit = 255 := rfl
+        have limit : directory.routines = 255 := rfl
         cases l : lengths Header.readU32 n wire with
         | none =>
           by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>

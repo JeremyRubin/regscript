@@ -194,6 +194,7 @@ needs = ["compactZstdC", "compactZstdHeader"]
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
+  "RegScript.BatchSource",
   "RegScript.HashSource",
   "RegScript.PolicySource",
   "RegScript.RoutineSource",

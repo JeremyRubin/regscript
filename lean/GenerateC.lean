@@ -26,6 +26,7 @@ import RegScript.PolicyPrograms
 import RegScript.StackPrograms
 import RegScript.MemoryPrograms
 import RegScript.CellPrograms
+import RegScript.BatchPrograms
 
 open RegScript.RestrictedC
 
@@ -60,6 +61,7 @@ def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
     throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
+    ("../interpreter/deque_program.inc", Verifier.regions Verifier.Batch.programs),
     ("../interpreter/policy.c", Verifier.regions Verifier.Policy.programs),
     ("../interpreter/routines.inc", Verifier.regions Verifier.Routine.programs),
     ("../interpreter/values.c", Verifier.regions Verifier.Value.programs),
