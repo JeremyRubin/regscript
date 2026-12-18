@@ -59,11 +59,14 @@ bool rs_compact(Reader *r, uint64_t *out)
 
 /* The register test lets named-register access skip the stack reserve check.
  * Every live overflow slot was allocated by a previous write. */
+/* BEGIN Lean: cell_is_resident */
 static bool cell_is_resident(const RsWorkspace *w, unsigned slot)
 {
     return slot < RS_REGISTERS || slot < w->resident_slots;
 }
+/* END Lean: cell_is_resident */
 
+/* BEGIN Lean: read_cell */
 static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
 {
     RsWorkspace *w = m->w;
@@ -75,6 +78,7 @@ static bool read_cell(Machine *m, unsigned slot, RsSpan *out)
     *out = (RsSpan){data, len};
     return true;
 }
+/* END Lean: read_cell */
 
 #include "deques.inc"
 
@@ -104,6 +108,7 @@ bool rs_operand(Machine *m, Reader *r, RsSpan *out)
 /* Stack cells have one owner. Live indices occupy opposite ends of order[].
  * A released cell keeps the free-list link in its length entry. Its bytes
  * remain readable by the current instruction until the next value write. */
+/* BEGIN Lean: alloc_cell */
 static uint16_t alloc_cell(Machine *m)
 {
     if (m->free_head == UINT16_MAX) return m->used++;
@@ -111,13 +116,17 @@ static uint16_t alloc_cell(Machine *m)
     m->free_head = m->w->length[RS_REGISTERS + id];
     return id;
 }
+/* END Lean: alloc_cell */
 
+/* BEGIN Lean: release_cell */
 static void release_cell(Machine *m, uint16_t id)
 {
     m->w->length[RS_REGISTERS + id] = m->free_head;
     m->free_head = id;
 }
+/* END Lean: release_cell */
 
+/* BEGIN Lean: write_cell */
 static bool write_cell(Machine *m, unsigned slot, RsSpan value)
 {
     RsWorkspace *w = m->w;
@@ -136,7 +145,9 @@ static bool write_cell(Machine *m, unsigned slot, RsSpan value)
     w->length[slot] = (uint16_t)value.len;
     return true;
 }
+/* END Lean: write_cell */
 
+/* BEGIN Lean: push */
 static bool push(Machine *m, bool alt, RsSpan value)
 {
     if (m->deques) return !alt && deque_push(m->deques, 0, value, false);
@@ -146,19 +157,25 @@ static bool push(Machine *m, bool alt, RsSpan value)
     m->w->order[pos] = id;
     return write_cell(m, RS_REGISTERS + id, value);
 }
+/* END Lean: push */
 
+/* BEGIN Lean: rs_write_value */
 bool rs_write_value(Machine *m, unsigned dst, RsSpan value)
 {
     if (dst == RS_REGISTERS) return push(m, false, value);
     if (dst >= RS_REGISTERS || value.len > RS_VALUE_BYTES) return false;
     return write_cell(m, dst, value);
 }
+/* END Lean: rs_write_value */
 
+/* BEGIN Lean: rs_alt_push */
 bool rs_alt_push(Machine *m, RsSpan value)
 {
     return push(m, true, value);
 }
+/* END Lean: rs_alt_push */
 
+/* BEGIN Lean: rs_alt_pop */
 bool rs_alt_pop(Machine *m, RsSpan *out)
 {
     if (m->deques) return false;
@@ -168,7 +185,9 @@ bool rs_alt_pop(Machine *m, RsSpan *out)
     release_cell(m, id);
     return true;
 }
+/* END Lean: rs_alt_pop */
 
+/* BEGIN Lean: rs_stack_at */
 bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
 {
     if (m->deques) return false;
@@ -178,8 +197,8 @@ bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
     uint16_t id = order[pos];
     unsigned slot = RS_REGISTERS + id;
     /* PEEK and TAKE pay for the value and any index shift before fetching. */
-    if (!debit(m, units(m->w->length[slot], 8) + (remove ? index : 0)) ||
-        !read_cell(m, slot, out)) return false;
+    if (!debit(m, units(m->w->length[slot], 8) + (remove ? index : 0)) || !read_cell(m,
+            slot, out)) return false;
     if (remove) {
         memmove(order + pos, order + pos + 1, index * sizeof(*order));
         --m->main_count;
@@ -187,7 +206,9 @@ bool rs_stack_at(Machine *m, size_t index, bool remove, RsSpan *out)
     }
     return true;
 }
+/* END Lean: rs_stack_at */
 
+/* BEGIN Lean: append_segment */
 static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_t *used)
 {
     if (selector >= 0x80 && selector <= 0xbf) {
@@ -214,7 +235,9 @@ static bool append_segment(Machine *m, uint8_t selector, RsSpan parts[64], size_
     }
     return true;
 }
+/* END Lean: append_segment */
 
+/* BEGIN Lean: rs_segments */
 bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
 {
     uint8_t n;
@@ -227,6 +250,7 @@ bool rs_segments(Machine *m, Reader *r, RsSpan parts[64], size_t *count)
     *count = used;
     return debit(m, units(used, 8));
 }
+/* END Lean: rs_segments */
 
 /* BEGIN Lean: rs_select_site */
 void rs_select_site(Machine *m, uint32_t position)

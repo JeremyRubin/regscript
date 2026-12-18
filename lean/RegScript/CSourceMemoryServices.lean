@@ -80,19 +80,20 @@ theorem operand_eq (ord : Option Nat) : operand ord = ReleaseWords.operand (effe
 
 /-- rs_write_value sends destination fifteen through push with both flags
 false. In a declared frame the first branch of push always selects bank zero. -/
-def write (dst : Nat) (bs : Bytes) : Op Unit := do
-  if dst = cEnumValue! "RS_REGISTERS" then push 0 false bs else
-    if dst ≥ cEnumValue! "RS_REGISTERS" ∨ bs.length > cEnumValue! "RS_VALUE_BYTES" then failure
-    else modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r}
+def write (dst : Nat) (bs : Bytes) : Op Unit :=
+  RestrictedC.writeProgram.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES")
+    dst bs.length (fun id overwrite => push id overwrite bs)
+    (modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r})
 
 theorem write_eq (dst : Nat) (bs : Bytes) : write dst bs = ReleaseMachine.write dst bs := by
+  unfold write RestrictedC.WriteProgram.eval RestrictedC.writeProgram
   by_cases last : dst = 15
-  · simp [write, ReleaseMachine.write, last]
+  · simp [ReleaseMachine.write, last]
   by_cases good : dst < 15 ∧ bs.length ≤ 520
   · have ok : ¬(15 ≤ dst ∨ 520 < bs.length) := by omega
-    simp [write, ReleaseMachine.write, last, good, ok, guard]
+    simp [ReleaseMachine.write, last, good, ok, guard]
   · have bad : 15 ≤ dst ∨ 520 < bs.length := by omega
-    simp [write, ReleaseMachine.write, last, good, bad, guard, failure]
+    simp [ReleaseMachine.write, last, good, bad, guard, failure]
     rfl
 
 end RegScript.CSource.MemoryServices

@@ -3,6 +3,7 @@ import RegScript.HashSource
 import RegScript.PolicySource
 import RegScript.ValueSource
 import RegScript.RoutineSource
+import RegScript.StackSource
 import RegScript.NanoControlProgram
 import RegScript.NanoRawEvaluation
 import RegScript.NanoScanEvaluation

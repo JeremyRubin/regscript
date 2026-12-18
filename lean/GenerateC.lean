@@ -23,6 +23,9 @@ import RegScript.HashPrograms
 import RegScript.ValuePrograms
 import RegScript.RoutinePrograms
 import RegScript.PolicyPrograms
+import RegScript.StackPrograms
+import RegScript.MemoryPrograms
+import RegScript.CellPrograms
 
 open RegScript.RestrictedC
 
@@ -87,10 +90,14 @@ def main (args : List String) : IO Unit := do
       ("destination", destinationC), ("advance", advanceC), ("emit_literals", emitLiteralsC),
       ("emit_paged_match", emitPagedMatchC), ("sequence_arrays", sequenceArraysC),
       ("sequence_table", sequenceTableC), ("compressed_block", compressedBlockC), ("decode", decodeC)]),
-    ("../interpreter/memory.c", [
+    ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++
+      [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
       ("rs_compact", rsCompactC),
-      ("rs_select_site", rsSelectSiteC), ("rs_source", rsSourceC), ("rs_operand", rsOperandC)]),
+      ("rs_select_site", rsSelectSiteC), ("rs_source", rsSourceC), ("rs_operand", rsOperandC),
+      ("push", pushC), ("rs_write_value", rsWriteValueC),
+      ("append_segment", appendSegmentC), ("rs_segments", rsSegmentsC),
+      ("cell_is_resident", cellIsResidentC), ("read_cell", readCellC), ("write_cell", writeCellC)]),
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
     ("../interpreter/verify.c", [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions

@@ -5,12 +5,16 @@ import RegScript.CSourceReader
 namespace RegScript.CSource.Operand
 open CellWrite VM
 
+structure Body (α : Type) (decl : String) (render : α → String) where
+  code : α
+  source_eq : decl = render code
+
 theorem readCell_eq (f : Fetch σ) (d : Decoder σ) (l : Layout) (m : Memory σ)
     (i : Nat) (backed : Dest.Resident l m) (slot : i < slotCount)
     (short : (m.length i).toNat ≤ l.width) :
     ∃ v, readCell f l m i = some v ∧ v.valid m ∧ v.bytes m = slotValue d l m i := by
   refine ⟨.cell ⟨some (l.ptr i), (m.length i).toNat⟩, ?_, ?_, ?_⟩
-  · simp [readCell, readBody, Nat.not_lt_of_ge short]
+  · simp [readCell, RestrictedC.externalCell, RestrictedC.CellLimit.eval, Nat.not_lt_of_ge short]
   · exact Nat.le_trans (Nat.add_le_add_left short _) (backed.backing i slot)
   · simp [Borrow.bytes, CellWrite.Span.bytes, slotValue, short]
 

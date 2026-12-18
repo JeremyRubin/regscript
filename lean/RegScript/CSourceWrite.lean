@@ -1,3 +1,4 @@
+import RegScript.CellTrees
 import RegScript.CSourceFrontend
 import RegScript.NativeStore
 
@@ -69,14 +70,15 @@ structure Layout where
   residentSlots : Nat
   overflow : Nat → Pointer
 
-private structure Resident (source : String) where
-  regs : Nat
-  source_eq : source = "static _Bool cell_is_resident(const RsWorkspace *w, unsigned int slot) {\n    return slot < RS_REGISTERS || slot < w->resident_slots;\n}"
-  enum_eq : regs = cEnumValue! "RS_REGISTERS"
+open RestrictedC (residentProgram CellBound CellLimit CellStep externalCell writeCellProgram)
 
-private def residentBody : Resident (cMemoryFunction! "cell_is_resident") := ⟨15, rfl, rfl⟩
+set_option maxRecDepth 4096 in
+theorem resident_source :
+    cTree! "memory.c" "cell_is_resident" [] = RestrictedC.residentTree residentProgram := rfl
 
-def Layout.resident (l : Layout) (i : Nat) : Prop := i < residentBody.regs ∨ i < l.residentSlots
+def Layout.resident (l : Layout) (i : Nat) : Prop :=
+  let bound := CellBound.eval (cEnumValue! "RS_REGISTERS") l.residentSlots
+  i < bound residentProgram.1 ∨ i < bound residentProgram.2
 
 instance (l : Layout) (i : Nat) : Decidable (l.resident i) := inferInstanceAs (Decidable (_ ∨ _))
 
@@ -117,38 +119,15 @@ structure Providers (σ : Type) where
   overflow : Memory σ → Nat → Option Pointer × Memory σ
   store : Memory σ → Pointer → Span → Bool × Memory σ
 
-private inductive CopyCall where | libc | fortified
-
-private def CopyCall.render : CopyCall → String
-  | .libc => "memmove(data, value.data, value.len);"
-  | .fortified => "__builtin___memmove_chk(data, value.data, value.len, __builtin_object_size(data, 0));"
-
-private inductive Op where
-  | address | transfer (copy : CopyCall) | setLength | ret (success : Bool)
-
-private def Op.render : Op → List String
-  | .address => ["    if (cell_is_resident(w, slot)) {",
-    "        data = w->payload + slot * w->cell_width;", "    } else {",
-    "        data = rs_overflow_data(w, slot - w->resident_slots);",
-    "        if (!data)", "            return 0;", "    }"]
-  | .transfer copy => ["    if (value.len > w->cell_width) {",
-    "        if (!w->external->store(m, data, value))", "            return 0;",
-    "    } else if (value.len) {", "        " ++ copy.render, "    }"]
-  | .setLength => ["    w->length[slot] = (uint16_t)value.len;"]
-  | .ret success => ["    return " ++ (if success then "1;" else "0;")]
-
-private def render (ops : List Op) :=
-  String.intercalate "\n" (["static _Bool write_cell(Machine *m, unsigned int slot, RsSpan value) {",
-    "    RsWorkspace *w = m->w;", "    uint8_t *data;"] ++ ops.flatMap Op.render ++ ["}"])
-
-private structure Body (source : String) where
-  ops : List Op
-  source_eq : source = render ops
-
-private def imported : Body (cMemoryFunction! "write_cell") := by
+set_option maxRecDepth 4096 in
+theorem write_source : ∃ size32 name,
+    cTree! "memory.c" "write_cell" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.writeCellTree writeCellProgram size32 name := by
   first
-  | exact ⟨[.address, .transfer .libc, .setLength, .ret true], by decide +kernel⟩
-  | exact ⟨[.address, .transfer .fortified, .setLength, .ret true], by decide +kernel⟩
+  | exact ⟨false,.native,rfl⟩
+  | exact ⟨false,.ulong,rfl⟩
+  | exact ⟨true,.native,rfl⟩
+  | exact ⟨true,.uint,rfl⟩
 
 def Memory.setLength (m : Memory σ) (slot n : Nat) : Memory σ :=
   {m with length := fun j => if j = slot then n.toUInt16 else m.length j}
@@ -162,16 +141,16 @@ private def copyInline (m : Memory σ) (dst : Pointer) (v : Span) : Option (Memo
     return {m with byte := memmove m.byte dst src v.len}
 
 private def run (p : Providers σ) (l : Layout) (slot : Nat) (v : Span) :
-    List Op → Memory σ → Option Pointer → Option (Bool × Memory σ)
+    List CellStep → Memory σ → Option Pointer → Option (Bool × Memory σ)
   | [], _, _ => none
   | .address :: tail, m, _ =>
     if l.resident slot then run p l slot v tail m (some (l.inlinePtr slot))
     else match p.overflow m (slot - l.residentSlots) with
       | (none, m') => some (false, m')
       | (some dst, m') => run p l slot v tail m' (some dst)
-  | .transfer _ :: tail, m, addr => do
+  | .transfer limit :: tail, m, addr => do
     let dst ← addr
-    if v.len > l.width then
+    if limit.eval v.len l.width then
       let (ok, m') := p.store m dst v
       if ok then run p l slot v tail m' addr else some (false, m')
     else
@@ -184,7 +163,7 @@ private def run (p : Providers σ) (l : Layout) (slot : Nat) (v : Span) :
 
 /-- Execute the syntax checked against the complete production write_cell. -/
 def call (p : Providers σ) (l : Layout) (m : Memory σ) (slot : Nat) (v : Span) :=
-  run p l slot v imported.ops m none
+  run p l slot v writeCellProgram m none
 
 abbrev Decoder (σ : Type) := σ → Bytes → Nat → Bytes
 
@@ -268,7 +247,8 @@ theorem resident_replaces (p : Providers σ) (decode : Decoder σ) (l : Layout)
   rw [← state]
   refine ⟨?_, values⟩
   rw [Layout.ptr, if_pos resident] at copied_eq
-  simp [call, imported, run, resident, Nat.not_lt_of_ge short, copied_eq, bounded, guard]
+  simp [call, writeCellProgram, externalCell, CellLimit.eval, run, resident,
+    Nat.not_lt_of_ge short, copied_eq, bounded, guard]
 
 /-- Resident addresses are computed directly, overflow addresses and any state
 changes made during allocation come from rs_overflow_data. -/
@@ -289,7 +269,7 @@ theorem call_eq (p : Providers σ) (l : Layout) (m : Memory σ) (slot : Nat) (v 
           some (ok, if ok then stored.setLength slot v.len else stored)
         else (copyInline m' dst v).map fun copied => (true, copied.setLength slot v.len) := by
   by_cases res : l.resident slot
-  · simp only [call, imported, run, locate, res, ↓reduceIte]
+  · simp only [call, writeCellProgram, externalCell, CellLimit.eval, run, locate, res, ↓reduceIte]
     by_cases long : v.len > l.width
     · cases st : p.store m (l.inlinePtr slot) v with
       | mk ok stored => cases ok <;> simp [st, long, bounded, guard]
@@ -297,9 +277,9 @@ theorem call_eq (p : Providers σ) (l : Layout) (m : Memory σ) (slot : Nat) (v 
   · cases ov : p.overflow m (slot - l.residentSlots) with
     | mk a resolved =>
       cases a with
-      | none => simp [call, imported, run, locate, res, ov]
+      | none => simp [call, writeCellProgram, externalCell, run, locate, res, ov]
       | some dst =>
-        simp only [call, imported, run, locate, res, ↓reduceIte, ov]
+        simp only [call, writeCellProgram, externalCell, CellLimit.eval, run, locate, res, ↓reduceIte, ov]
         by_cases long : v.len > l.width
         · cases st : p.store resolved dst v with
           | mk ok stored => cases ok <;> simp [st, long, bounded, guard]

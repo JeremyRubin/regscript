@@ -9,7 +9,8 @@ payload and length. Even a zero-length named value requires no callback. -/
 theorem inline_read (f : Fetch σ) (d : Decoder σ) (l : Layout) (m : Memory σ) (slot : Nat)
     (short : (m.length slot).toNat ≤ l.width) :
     (readCell f l m slot).map (fun v => v.bytes m) = some (slotValue d l m slot) := by
-  simp [readCell, readBody, Nat.not_lt_of_ge short, Borrow.bytes, CellWrite.Span.bytes, slotValue, short]
+  simp [readCell, RestrictedC.externalCell, RestrictedC.CellLimit.eval, Nat.not_lt_of_ge short,
+    Borrow.bytes, CellWrite.Span.bytes, slotValue, short]
 
 end RegScript.CSource.Operand
 
