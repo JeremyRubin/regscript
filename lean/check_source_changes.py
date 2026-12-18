@@ -55,7 +55,10 @@ def check_programs(directory, env):
         text = file.read_text().replace("import RegScript.Reader", "import Mutant.Reader")
         if file.name == "ReaderPrograms.lean":
             text = change(text, "(.lit 15)", "(.lit 14)")
-            text = change(text, "(.lit 2)", "(.lit 4)")
+            # Both thresholds are wrong. The subexpression 0 - 1 also
+            # underflows in Nat, so C gets 5 where the model gets 4.
+            text = change(text, "(.lit 2)",
+                          "(.bin .sub (.lit 4) (.bin .sub (.lit 0) (.lit 1)))")
         path.write_text(text)
         return path
 
@@ -68,6 +71,7 @@ def check_programs(directory, env):
     # Both reimports must now succeed. Only the semantic proofs should fail.
     expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
     expect_failure(scratch(LEAN / "RegScript/ZstdNativeOutput.lean"), "slotAt_eq", env)
+    expect_failure(scratch(LEAN / "RegScript/ReaderBounds.lean"), "pageSlot_safe", env)
 
 
 def main():
@@ -97,7 +101,7 @@ def main():
                 ("31u - (unsigned)", "30u - (unsigned)", "floor_log2_source"),
                 ("while (x >>= 1)", "while (x >>= 2)", "portable_floor_log2_source"))
         check_programs(root / "lean", env)
-    print("Rejected changed C trees for both platform paths and regenerated readers with incorrect bounds.")
+    print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
 
 
 if __name__ == "__main__":

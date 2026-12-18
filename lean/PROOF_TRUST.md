@@ -38,6 +38,17 @@ host builtins or the emitted machine code. In particular, a mistake
 shared by both the evaluator and the structural interpretation can
 survive a round trip. The specification proofs are a separate check.
 
+The [arithmetic checks](RegScript/ReaderBounds.lean) walk the reader
+expressions themselves. For example, replacing the threshold 2 with
+`2 - (0 - 1)` leaves its value unchanged in Lean's natural numbers.
+C evaluates the expression as 3. A matching pair of syntax trees
+would miss this difference. `pageSlot_safe` requires the subtrahend
+to fit at **each** subtraction, so that edit fails. The same checks
+cover nonzero divisors, multiplication bounds and shift counts.
+`uleb32_safe` checks the digit shift after the high-byte guard in every
+iteration. Ordinary inputs must fit a nonnegative 32-bit signed integer.
+The cast before the shift lets a valid digit use all 32 unsigned bits.
+
 | C function | What the proof checks | What to review |
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
@@ -64,7 +75,8 @@ The [source change tests](check_source_changes.py) edit temporary
 copies. Changing a C comparison, store, load threshold or platform
 branch must break the tree check. Changing the *Lean* thresholds and
 regenerating matching C must pass the tree checks and then fail in
-`early_width` and `slotAt_eq`. Run `python3 -B check_source_changes.py`
+`early_width` and `slotAt_eq`. The slot mutation also includes the
+underflow above. Run `python3 -B check_source_changes.py`
 from `lean/` after `lake build`.
 
 ## Resident verifier

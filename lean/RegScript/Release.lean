@@ -7,6 +7,7 @@ import RegScript.NanoBaseXor
 import RegScript.BaseModeProof
 import RegScript.WordEncoding
 import RegScript.Header
+import RegScript.ReaderBounds
 import RegScript.Admission
 import RegScript.PooledEntry
 import RegScript.CSourceCompute
