@@ -1,4 +1,4 @@
-import RegScript.CSourceFrontend
+import RegScript.DequeTrees
 import Std
 
 namespace RegScript.Deque
@@ -6,28 +6,20 @@ namespace RegScript.Deque
 /-! Addressing and overwrite semantics of the declared-bank leaf. The C caller
 admits positive-capacity banks of total byte stride at most 520,000. -/
 
-open Lean Elab Term
-
-private def expectedIndex := "static uint32_t deque_index(const DequeBank *bank, uint32_t forward) {\n    uint32_t index = bank->first + forward;\n    return index < bank->capacity ? index : index - bank->capacity;\n}"
-
-/-- Name the arithmetic of the C slot lookup. Refuse a different implementation
-so the proof continues to require an audit whenever the return path changes. -/
-elab "cDequeIndex!" : term => do
-  let body ← RegScript.CSource.clangDefinition "deque_index" (← getFileName) "memory.c"
-  unless body == expectedIndex do throwError "unsupported deque_index: {body}"
-  elabTerm (← `(fun (first forward capacity : UInt32) =>
-    let index := first + forward
-    if index < capacity then index else index - capacity)) none
+set_option maxRecDepth 4096 in
+theorem index_source :
+    cTree! "memory.c" "deque_index" [] = RestrictedC.indexProgram.tree := rfl
 
 def index (first forward capacity : Nat) :=
   if first + forward < capacity then first + forward else first + forward - capacity
 
 theorem physical_index (first forward capacity : UInt32) (hf : first.toNat < capacity.toNat)
     (ho : forward.toNat ≤ capacity.toNat) (hc : capacity.toNat ≤ 520000) :
-    (cDequeIndex! first forward capacity).toNat = index first.toNat forward.toNat capacity.toNat := by
+    (RestrictedC.indexProgram.eval first forward capacity).toNat = index first.toNat forward.toNat capacity.toNat := by
   have exactAdd : (first + forward).toNat = first.toNat + forward.toNat :=
     by rw [UInt32.toNat_add, Nat.mod_eq_of_lt (by omega)]
-  dsimp
+  change (if first + forward < capacity then first + forward
+    else first + forward - capacity).toNat = _
   by_cases below : first + forward < capacity
   · have := UInt32.lt_iff_toNat_lt.mp below
     simp [below, exactAdd, index, show first.toNat + forward.toNat < capacity.toNat by omega]

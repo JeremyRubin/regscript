@@ -16,12 +16,13 @@ inductive Selector where
 before executing a stateful access. -/
 def decode (sel : UInt8) : Selector :=
   let i := sel.toNat
-  let f := layout.val
   match RestrictedC.sourceProgram.route (cEnumValue! "RS_REGISTERS") sel with
   | .reg r => .reg r
   | .bytes bs => .bytes bs
   | .ordinal => .ordinal
-  | .bank => .bank ((i-f.bankLo) >>> f.bankShift) (i &&& f.modeMask)
+  | .bank =>
+    let (id, mode) := RestrictedC.selectorProgram.address i
+    .bank id mode
   | .invalid => .invalid
 
 def key (sel : UInt8) : Selector :=
@@ -36,12 +37,13 @@ theorem decode_eq (sel : UInt8) : decode sel = key sel := by
   have all : ∀ i : Fin 256, decode i.val.toUInt8 = key i.val.toUInt8 := by decide +kernel
   simpa using all ⟨sel.toNat,sel.toNat_lt⟩
 
-def read (id age : Nat) : Op Bytes := do
-  let v ← peek id age
-  debit ((v.length + (layout.val.unit-1)) / layout.val.unit)
-  return v
+def read (id age : Nat) : Op Bytes :=
+  RestrictedC.dequeReadProgram.eval (peek id age) debit
 
-theorem read_eq (id age : Nat) : read id age = readBank id age := rfl
+theorem read_eq (id age : Nat) : read id age = readBank id age := by
+  have round (n : Nat) : (n + 8 - 1) / 8 = (n + 7) / 8 := by omega
+  simp only [read, RestrictedC.dequeReadProgram, RestrictedC.BankRead.eval, RestrictedC.units_eval,
+    readBank, units, round]
 
 def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
   match decode sel with
@@ -50,12 +52,7 @@ def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
   | .ordinal => return [(← liftM ord).toUInt8]
   | .invalid => failure
   | .bank id mode =>
-    if mode ≤ layout.val.ageMax then read id mode
-    else
-      let i ← liftM ord
-      let b ← bank id
-      guard (i < b.values.length)
-      read id (if mode = layout.val.newest then i else b.values.length-1-i)
+    RestrictedC.selectorProgram.lookup mode (liftM ord) (bankCount id) (read id)
 
 theorem source_eq (ord : Option Nat) (sel : UInt8) :
     source ord sel = ReleaseMachine.source ord sel := by
@@ -70,7 +67,8 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
   · simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl, ordinal]
   by_cases valid : 64 ≤ i ∧ i < 128 <;>
     simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl,
-      reg, small, zero, ordinal, valid, layout, read_eq, guard, failure] <;> rfl
+      reg, small, zero, ordinal, valid, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
+      bankCount, read_eq, guard, failure] <;> rfl
 
 def operand (ord : Option Nat) : Op Bytes :=
   RestrictedC.operandProgram.eval codeByte (source ord)

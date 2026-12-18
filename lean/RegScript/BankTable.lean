@@ -188,7 +188,7 @@ theorem table_pop_valid (t : Table) (id : Nat) (front : Bool)
       | exact fun _ _ => rfl
       | cases front
         · exact ⟨bounds.1,Nat.le_trans (Nat.sub_le ..) bounds.2.1,bounds.2.2⟩
-        · exact ⟨Deque.index_lt bounds.1 (by have := bounds.1; omega),
+        · exact ⟨Deque.index_lt (off := 1) bounds.1 (by have := bounds.1; omega),
             Nat.le_trans (Nat.sub_le ..) bounds.2.1,bounds.2.2⟩
     · cases out
 

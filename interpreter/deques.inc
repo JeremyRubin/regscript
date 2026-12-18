@@ -1,16 +1,21 @@
 /* Deque slots are laid out once at entry. Only [first, first+count) modulo
  * capacity is live; removing a value cannot make its old slot readable. */
+/* BEGIN Lean: deque_index */
 static uint32_t deque_index(const DequeBank *bank, uint32_t forward)
 {
     uint32_t index = bank->first + forward;
     return index < bank->capacity ? index : index - bank->capacity;
 }
+/* END Lean: deque_index */
 
+/* BEGIN Lean: deque_slot */
 static uint8_t *deque_slot(const Deques *d, const DequeBank *bank, uint32_t forward)
 {
     return d->arena + bank->offset + deque_index(bank, forward) * bank->stride;
 }
+/* END Lean: deque_slot */
 
+/* BEGIN Lean: deque_value */
 static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forward)
 {
     const uint8_t *slot = deque_slot(d, bank, forward);
@@ -18,7 +23,9 @@ static RsSpan deque_value(const Deques *d, const DequeBank *bank, uint32_t forwa
     size_t size = (unsigned)slot[0] | ((unsigned)slot[1] << 8);
     return (RsSpan){slot + 2, size};
 }
+/* END Lean: deque_value */
 
+/* BEGIN Lean: deque_store */
 static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan value)
 {
     bool fixed = bank->stride == bank->width;
@@ -32,7 +39,9 @@ static bool deque_store(Deques *d, DequeBank *bank, uint32_t forward, RsSpan val
     if (value.len) memmove(slot, value.data, value.len);
     return true;
 }
+/* END Lean: deque_store */
 
+/* BEGIN Lean: deque_push */
 static bool deque_push(Deques *d, unsigned id, RsSpan value, bool overwrite)
 {
     if (id >= d->count) return false;
@@ -43,7 +52,9 @@ static bool deque_push(Deques *d, unsigned id, RsSpan value, bool overwrite)
     else bank->first = deque_index(bank, 1);
     return true;
 }
+/* END Lean: deque_push */
 
+/* BEGIN Lean: deque_pop */
 static bool deque_pop(Deques *d, unsigned id, bool oldest, RsSpan *out)
 {
     if (id >= d->count || !d->banks[id].count) return false;
@@ -53,7 +64,9 @@ static bool deque_pop(Deques *d, unsigned id, bool oldest, RsSpan *out)
     --bank->count;
     return true;
 }
+/* END Lean: deque_pop */
 
+/* BEGIN Lean: rs_deque_peek */
 bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out)
 {
     if (id >= d->count || age >= d->banks[id].count) return false;
@@ -61,12 +74,16 @@ bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out)
     *out = deque_value(d, bank, bank->count - 1 - (uint32_t)age);
     return true;
 }
+/* END Lean: rs_deque_peek */
 
+/* BEGIN Lean: deque_read */
 static bool deque_read(Machine *m, unsigned id, uint64_t age, RsSpan *out)
 {
     return rs_deque_peek(m->deques, id, age, out) && debit(m, units(out->len, 8));
 }
+/* END Lean: deque_read */
 
+/* BEGIN Lean: deque_source */
 static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
 {
     unsigned id = (selector - 0x40u) >> 3;
@@ -77,6 +94,7 @@ static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
     if (m->ordinal >= count) return false;
     return deque_read(m, id, mode == 6 ? m->ordinal : count - 1 - m->ordinal, out);
 }
+/* END Lean: deque_source */
 
 static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
 {

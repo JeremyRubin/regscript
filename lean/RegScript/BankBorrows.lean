@@ -21,12 +21,13 @@ def borrowAt (m : Arena) (d : Descriptor) (forward : Nat) : Borrow :=
 
 theorem borrowAt_bytes (m : Arena) (d : Descriptor) (i : Nat) :
     (borrowAt m d i).bytes m = (d.resident m).at d.offset d.shape i := by
-  unfold borrowAt
+  unfold borrowAt Resident.at payload
+  rw [RestrictedC.SlotCodec.payload]
   by_cases fixed : d.shape.stride = d.shape.width
-  · rw [if_pos fixed]
-    simp [Borrow.bytes, Descriptor.resident, Resident.at, payload, fixed]
-  · rw [if_neg fixed]
-    simp [Borrow.bytes, Descriptor.resident, Resident.at, payload, fixed]
+  · rw [if_pos fixed, if_pos fixed]
+    rfl
+  · rw [if_neg fixed, if_neg fixed]
+    rfl
 
 def cut (t : Table) (d : Descriptor) (n : Nat) : Resident := ⟨t.arena,d.first,d.count-n⟩
 

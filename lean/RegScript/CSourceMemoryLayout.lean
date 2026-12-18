@@ -1,5 +1,6 @@
 import RegScript.CSourceFrontend
 import RegScript.OperandTrees
+import RegScript.DequeTrees
 
 /-! Source templates for the declared (nonnull deques) memory path. The C
 takes and writes of spans act on named cells or one of the projected live
@@ -11,11 +12,6 @@ elab "memoryLines!" name:str : term => do
   return Lean.toExpr (body.splitOn "\n")
 
 structure Format where
-  bankLo : Nat
-  bankShift : Nat
-  modeMask : Nat
-  ageMax : Nat
-  newest : Nat
   groupLo : Nat
   groupHi : Nat
   limit : Nat
@@ -28,24 +24,12 @@ theorem source_tree : ∃ size32,
 set_option maxRecDepth 2048 in
 theorem operand_tree : cTree! "memory.c" "rs_operand" [] = RestrictedC.operandProgram.tree := rfl
 
-private def deque_sourceText (f : Format) : List String :=
-  ["static _Bool deque_source(Machine *m, uint8_t selector, RsSpan *out) {",
-   "    unsigned int id = (selector - " ++ toString f.bankLo ++ "U) >> " ++ toString f.bankShift ++ ";",
-   "    unsigned int mode = selector & " ++ toString f.modeMask ++ "U;",
-   "    if (mode <= " ++ toString f.ageMax ++ ")",
-   "        return deque_read(m, id, mode, out);",
-   "    if (!m->in_loop || id >= m->deques->count)",
-   "        return 0;",
-   "    uint32_t count = m->deques->banks[id].count;",
-   "    if (m->ordinal >= count)",
-   "        return 0;",
-   "    return deque_read(m, id, mode == " ++ toString f.newest ++ " ? m->ordinal : count - 1 - m->ordinal, out);",
-   "}"]
+set_option maxRecDepth 4096 in
+theorem read_tree : cTree! "memory.c" "deque_read" [] = RestrictedC.dequeReadProgram.tree := rfl
 
-private def deque_readText (f : Format) : List String :=
-  ["static _Bool deque_read(Machine *m, unsigned int id, uint64_t age, RsSpan *out) {",
-   "    return rs_deque_peek(m->deques, id, age, out) && debit(m, units(out->len, " ++ toString f.unit ++ "));",
-   "}"]
+set_option maxRecDepth 4096 in
+theorem bank_selector_tree :
+    cTree! "memory.c" "deque_source" [] = RestrictedC.selectorProgram.tree := rfl
 
 private def rs_write_valueText (_ : Format) : List String :=
   ["_Bool rs_write_value(Machine *m, unsigned int dst, RsSpan value) {",
@@ -116,13 +100,11 @@ private def rs_segmentsText (f : Format) : List String :=
    "}"]
 
 def layout : {f : Format //
-    memoryLines! "deque_source" = deque_sourceText f ∧
-    memoryLines! "deque_read" = deque_readText f ∧
     memoryLines! "rs_write_value" = rs_write_valueText f ∧
     memoryLines! "push" = pushText f ∧
     memoryLines! "append_segment" = append_segmentText f ∧
     memoryLines! "rs_segments" = rs_segmentsText f} :=
-  ⟨⟨64, 3, 7, 5, 6, 128, 191, 64, 8⟩, by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel⟩
+  ⟨⟨128, 191, 64, 8⟩, by
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel⟩
 
 end RegScript.CSource.MemoryServices

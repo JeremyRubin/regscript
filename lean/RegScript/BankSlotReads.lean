@@ -28,11 +28,7 @@ theorem sane_push {r next : Ring} {s : Shape} {ow : Bool} {v : Bytes} (good : r.
 
 /-- The byte span returned by deque_value in the shared arena. -/
 def payload (m : Arena) (base : Nat) (s : Shape) : Bytes :=
-  if s.stride = s.width then
-    List.ofFn fun i : Fin s.width => m (base+i.val)
-  else
-    let len := (m base).toNat ||| ((m (base+1)).toNat <<< 8)
-    List.ofFn fun i : Fin len => m (base+2+i.val)
+  CSource.DeclaredBanks.format.payload m base s.stride s.width
 
 theorem header_size (m : Arena) (base : Nat) :
     ((m base).toNat ||| ((m (base+1)).toNat <<< 8)) =
@@ -52,7 +48,7 @@ theorem payload_eq (m : Arena) (offset i : Nat) (s : Shape)
   cases var : s.isVariable with
   | false =>
     have fixed : s.stride = s.width := by simp [Shape.stride, var]
-    rw [payload, if_pos fixed, readValue, var]
+    rw [payload, RestrictedC.SlotCodec.payload, if_pos fixed, readValue, var]
     change List.ofFn (fun j : Fin s.width => m (base+j.val)) =
       List.ofFn (fun j : Fin s.width => slot (0+j.val))
     apply congrArg (List.ofFn (n := s.width))
@@ -63,7 +59,9 @@ theorem payload_eq (m : Arena) (offset i : Nat) (s : Shape)
     have hdr : storedSize slot = (m base).toNat + 256*(m (base+1)).toNat := by
       simp [storedSize, lookup 0 (by omega), lookup 1 (by omega)]
     have size : storedSize slot ≤ s.width := by simpa [readValue, var, slot] using fits
-    rw [payload, if_neg (show s.stride ≠ s.width by omega), header_size, ← hdr, readValue, var]
+    rw [payload, RestrictedC.SlotCodec.payload, if_neg (show s.stride ≠ s.width by omega)]
+    simp only [CSource.DeclaredBanks.format, Nat.add_zero]
+    rw [header_size, ← hdr, readValue, var]
     change List.ofFn (fun j : Fin (storedSize slot) => m (base+2+j.val)) =
       List.ofFn (fun j : Fin (storedSize slot) => slot (2+j.val))
     apply congrArg (List.ofFn (n := storedSize slot))
