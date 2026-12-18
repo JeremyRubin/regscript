@@ -485,14 +485,19 @@ passing a stock decoder is insufficient to validate these rules.
 [Block and limit tests](studies/stark/zstd16/test.c) ·
 [Frame reconstruction](studies/stark/zstd16/test_compact.py)
 
-[Lean](lean/RegScript/ZstdDecode.lean) decodes the complete tagged
-item. For every input, the executable and bulk-copy models agree
-with the wire model on rejection or every output byte. On success,
-the decoded length and work bounds apply to the sequence trace
-derived from that input. The [placement proof](lean/RegScript/PageSchedule.lean)
-starts with the last uses of each page. Separate
-[tests](lean/check_zstd.py) compare the C decoder with Lean. Only
-selected C helpers and tables have direct source checks.
+For every tagged item and physical size, [Lean](lean/RegScript/ZstdNativeDecode.lean)
+proves that the C decoder model and the wire specification agree on
+rejection or on every output byte and the full sequence trace. That
+trace determines the [work bounds](lean/RegScript/ZstdDecode.lean) and
+[each page’s last match read](lean/RegScript/ZstdPlan.lean). The
+[placement proof](lean/RegScript/PageSchedule.lean) takes last uses
+covering both match and execution reads.
+
+The [entry point proofs](lean/RegScript/ZstdABI.lean) cover the size
+query, resident output, P2 page delivery and the match lifetime table.
+Lean checks every decoder function declaration through Clang. The
+mapping to Lean operations is handwritten. [Differential tests](lean/check_zstd.py)
+also compare the compiled decoder with Lean.
 [Proof scope](studies/stark/zstd16/README.md#what-lean-proves)
 
 ## Backward Compatibility

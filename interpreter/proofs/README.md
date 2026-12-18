@@ -5,10 +5,11 @@
 For the current `0xda` leaf, both C entry point models agree with the
 executable specification on whether a spend passes, the budget it leaves,
 and each work counter. The [resident theorem](../../lean/RegScript/BaseModeProof.lean)
-uses the [compact Zstd decoder proofs](../../lean/RegScript/ZstdDecode.lean)
-to relate the bulk-copy and executable decoder models. Direct source
-checks cover selected C helpers and tables. Scheduled VM reads remain
-outside the resident proof.
+uses the [compact Zstd entry proof](../../lean/RegScript/ZstdABI.lean)
+to compare the C decoder model with the executable Lean decoder.
+Clang supplies the function bodies checked against the reviewed
+declarations. The mapping to Lean operations is handwritten.
+Scheduled VM reads remain outside the resident proof.
 CI checks `RegScript.Release` with the Lean kernel,
 checks the generated curve kernels, and replays the published examples
 in both verifiers.

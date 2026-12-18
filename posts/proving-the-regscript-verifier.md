@@ -16,9 +16,11 @@ workspace, and host assumptions below.
 [Universal theorem at that revision][theorem]
 
 The current instruction set has a separate proof covering the verifier’s
-full result. The compact Zstd proof compares Lean decoders from the
-tagged input to rejection or the exact output bytes. Selected C helpers
-and tables have direct source checks. [Current proof scope and historical build](../lean/README.md)
+full result. For compact Zstd, the C source model agrees with the
+wire decoder on failure, output bytes and the sequence trace. Lean
+checks all decoder function bodies through Clang. The mapping from
+those bodies to Lean operations is handwritten.
+[Current proof scope and historical build](../lean/README.md)
 
 ## What counts as the same answer?
 

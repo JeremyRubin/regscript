@@ -90,11 +90,13 @@ Lean compares the executable specification with a model of the C verifier
 for the current `0xda` leaf. For every witness, both agree on whether the
 spend passes, how many ticks it uses and leaves, and how many instructions,
 hash calls, and SHA compression blocks it runs. The theorem states the
-workspace and host assumptions. For compact Zstd, Lean decodes the
-tagged item and proves agreement with a bitwise and bytewise model
-on rejection, decoded bytes and the sequence trace. Selected C
-helpers and tables have direct source checks. Differential tests
-compare the complete C and Lean decoders.
+workspace and host assumptions. For compact Zstd, the C decoder
+model and the wire specification agree on rejection, decoded bytes
+and the sequence trace for every item and physical size. Lean checks
+all decoder function bodies through Clang. The mapping to Lean
+operations is handwritten. Differential tests compare the compiled
+C decoder with Lean.
+
 The [page schedule proof](lean/RegScript/PageSchedule.lean) gives the
 exact capacity needed for a given set of lifetimes and proves that
 greedy placement succeeds whenever any placement can. The release C
@@ -102,7 +104,7 @@ verifier and its correspondence proof cover resident execution.
 The reference host checks compact Zstd decoding and scheduled VM reads.
 [Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
 [Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
-[Decoder proofs](lean/RegScript/ZstdDecode.lean)
+[Decoder proofs](lean/RegScript/ZstdNativeDecode.lean)
 
 The historical revision `e93dc658` includes a wallet proof that a
 key-hash spend requires a matching public key and signature over the
