@@ -31,7 +31,8 @@ private def typeName (t : Json) : Except String String := do
     unless normalizeBool base == name || [
         ("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
         ("uint64_t", "unsigned long long"), ("uint64_t", "unsigned long"),
-        ("uint16_t", "unsigned short"),
+        ("uint16_t", "unsigned short"), ("int64_t", "long long"), ("int64_t", "long"),
+        ("max_align_t", "long double"),
         ("int16_t", "short"), ("const int16_t", "const short"),
         ("const uint32_t", "const unsigned int"), ("const size_t", "const unsigned long"),
         ("const size_t", "const unsigned int"),
@@ -59,10 +60,20 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
     let fixity := if ← j.getObjValAs? Bool "isPostfix" then "postfix " else ""
     return fixity ++ (← field j "opcode")
   | "CompoundAssignOperator" =>
-    for key in ["computeLHSType", "computeResultType"] do
-      unless (← typeName (← j.getObjVal? key)) == ty do
-        throw "unsupported compound assignment promotion"
-    field j "opcode"
+    let lhs ← typeName (← j.getObjVal? "computeLHSType")
+    let result ← typeName (← j.getObjVal? "computeResultType")
+    let op ← field j "opcode"
+    return if lhs == ty && result == ty then op else s!"{op} [{lhs},{result}]"
+  | "EnumDecl" => return (field j "name").toOption.getD ""
+  | "EnumConstantDecl" => field j "name"
+  | "ConstantExpr" => return (field j "value").toOption.getD ""
+  | "UnaryExprOrTypeTraitExpr" =>
+    let op ← field j "name"
+    unless op == "sizeof" || op == "alignof" do throw s!"unsupported type operator {op}"
+    if let .ok arg := j.getObjVal? "argType" then
+      return op ++ "(" ++ (← typeName arg) ++ ")"
+    return op
+  | "SwitchStmt" | "CaseStmt" | "DefaultStmt" => return ""
   | "BinaryOperator" => field j "opcode"
   | "CompoundStmt" | "ReturnStmt" | "IfStmt" | "ForStmt" | "WhileStmt" | "DeclStmt"
   | "CompoundLiteralExpr" | "InitListExpr" | "ArraySubscriptExpr" | "AlwaysInlineAttr"
@@ -75,7 +86,7 @@ private partial def importTree (j : Json) : Except String Tree := do
   if obj.isEmpty then return .node "Empty" []
   let kind ← field j "kind"
   for (key, _) in obj.toList do
-    unless ["kind", "id", "inner", "loc", "range", "type", "valueCategory", "name",
+    unless ["nonOdrUseReason", "argType", "isReferenced", "kind", "id", "inner", "loc", "range", "type", "valueCategory", "name",
             "mangledName", "previousDecl", "isUsed", "storageClass", "init", "referencedDecl",
             "referencedMemberDecl", "isArrow", "value", "castKind", "isPostfix", "canOverflow",
             "inline", "hasElse", "isPartOfExplicitCast", "array_filler",
