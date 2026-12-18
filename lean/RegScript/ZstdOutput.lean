@@ -103,7 +103,7 @@ theorem copyArray_eq (out : Bytes) {d : Nat} (n : Nat) (positive : 0 < d) (backe
     simpa [Array.toList_push] using
       ih (out.push out[out.size-d]) (by rw [Array.size_push]; omega)
 
-private def memory (out : Bytes) : Memory := fun i => out[i]?.getD 0
+def memory (out : Bytes) : Memory := fun i => out[i]?.getD 0
 
 private theorem memory_eq (out : Bytes) : history (memory out) out.size = out.toList.reverse := by
   suffices h : ∀ n ≤ out.size, history (memory out) n = (out.toList.take n).reverse by
@@ -119,10 +119,10 @@ private theorem memory_eq (out : Bytes) : history (memory out) out.size = out.to
 abbrev Placement := Option (Nat → Nat)
 abbrev Copier := Placement → Bytes → Nat → Nat → Option Bytes
 
-private def guarded (pages : Placement) (out : Bytes) (d n : Nat) : Prop :=
+def guarded (pages : Placement) (out : Bytes) (d n : Nat) : Prop :=
   0 < d ∧ d ≤ out.size ∧ (pages.isSome → d ≤ 16384 ∧ n ≤ 16384)
 
-private instance (p o d n) : Decidable (guarded p o d n) := by unfold guarded; infer_instance
+instance (p o d n) : Decidable (guarded p o d n) := by unfold guarded; infer_instance
 
 /-- A source check at every byte and a single-byte overlapping copy. -/
 def wireCopy : Copier := fun pages out d n => do
