@@ -1,16 +1,50 @@
 # Reviewing the release proofs
 
-**What would change in the Lean program if this C expression changed?**
-Start with that question when reviewing a source update. The Lean kernel
-checks theorems about Lean terms. During elaboration,
-[`clangDefinition`](RegScript/CSourceFrontend.lean) asks Clang to print a
-preprocessed declaration, including its body, and returns a string.
-Each caller decides how much of that string determines the Lean term.
-The link to the files on disk relies on Clang, the selected translation
-unit, the build dependencies and the importer. There is no general
-interpreter for C in these proofs.
+**Where does the program in the theorem come from?** Three C helpers
+now start as small executable programs in Lean. Most other functions
+still start in C. For those, [`clangDefinition`](RegScript/CSourceFrontend.lean)
+asks Clang to print a preprocessed declaration and its body. Each
+caller decides how much of that string determines the Lean term.
+The tables below identify which operations still need human review.
 
-## Two examples you can check
+## Generated readers
+
+[`ReaderPrograms.lean`](RegScript/ReaderPrograms.lean) defines a counted
+byte reader and a page lookup. [`HighBit.lean`](RegScript/HighBit.lean)
+defines two implementations of the index of the highest set bit.
+For these three functions, review two independent checks.
+
+1. **Does the program implement the specification?** Lean evaluates
+   the program directly. The existing wire proofs use that evaluation.
+   For example, `read_u32_eq` covers every byte string, including
+   invalid input and the exact unread suffix on success.
+2. **Did the same program reach C?** The [printer](RegScript/ReaderPrinter.lean)
+   writes ordinary C into marked regions of the production files.
+   [`cTree!`](RegScript/CSourceTree.lean) asks Clang to parse those
+   files after preprocessing. The kernel checks equality between the
+   imported tree and a [structural interpretation](RegScript/ReaderTrees.lean)
+   of the program. This interpretation never calls the printer. It
+   includes branch order, loads, operators, implicit conversions and
+   the store through `out`. CI also checks the generated text byte for
+   byte, so even a formatting change must come from the printer.
+
+The tree comparison checks the concrete functions in this build.
+It relies on Clang, the selected flags and headers, the JSON importer
+and its normalization. For example, it keeps the order of operands
+and removes parentheses after Clang has resolved the grouping.
+Review how each restricted operation maps to a tree and how Lean
+evaluates it. The kernel has no general semantics for C, the ABI,
+host builtins or the emitted machine code. In particular, a mistake
+shared by both the evaluator and the structural interpretation can
+survive a round trip. The specification proofs are a separate check.
+
+| C function | What the proof checks | What to review |
+| --- | --- | --- |
+| [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
+| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The enclosing `read_deque_header` still has handwritten branches. |
+| [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
+
+### Two examples you can check
 
 In [`page_slot`](../p2mr-program-compression/z16.c), each replacement
 slot occupies six bits. The tape `40 10 03` gives pages 64, 65 and 66
@@ -26,25 +60,12 @@ leave room for four more bits. A fifth byte of 15 is legal. Changing
 encoding of the largest 32-bit unsigned integer. Higher-level consumers
 may impose tighter limits.
 
-Both proofs use [the same comparison operators](RegScript/CSourceComparison.lean).
-The importer takes decimal operands and comparisons from Clang. The
-kernel checks that rendering those fields in the supported grammar
-reconstructs the complete printed function. The Lean code runs with
-those same fields. Updating a numeric bound in C therefore changes
-the program being proved. The fixed control flow, the mapping between
-`Comparison.symbol` and `Comparison.test`, and the interpretation of
-C types and memory still need review.
-
-| C function | What the proof checks | Remaining interpretation |
-| --- | --- | --- |
-| [`page_slot`](RegScript/ZstdNativeOutput.lean) | `SlotLookup` carries both comparisons, the field width, divisor, masks and load threshold. `slotAt_eq` proves the resulting slot equals the wire choice. `slot_load_bounds` checks the shift, bit index and the actual one- or two-byte load for a page present in an admitted item. | Inspect the pointer calculation, branch order, casts and [`le16`](RegScript/ZstdPrimitives.lean). The value theorem alone cannot rule out an extra masked byte load. |
-| [`rs_uleb32`](RegScript/Header.lean) | `UlebLoop` carries the initial state, shift bounds and step, high-byte checks, payload mask and termination test. `early_width` and `read_u32_eq` compare `nativeU32` with an independent base-128 parser on every byte string, including the unread suffix. | Inspect `rs_byte`, the loop and store order, the zero high digit check, and the use of natural arithmetic for in-range values. Callers discard the partially consumed cursor on failure. The enclosing `read_deque_header` still uses a checked template and handwritten branches. |
-
-Run the [source change tests](check_source_changes.py) from `lean/` after
-`lake build` with `python3 -B check_source_changes.py`. They change C
-in temporary copies. Supported edits must reach the named semantic
-proof. An extra return must fail during import. These checks exercise
-the connection to source. The universal claims come from the theorems.
+The [source change tests](check_source_changes.py) edit temporary
+copies. Changing a C comparison, store, load threshold or platform
+branch must break the tree check. Changing the *Lean* thresholds and
+regenerating matching C must pass the tree checks and then fail in
+`early_width` and `slotAt_eq`. Run `python3 -B check_source_changes.py`
+from `lean/` after `lake build`.
 
 ## Resident verifier
 
@@ -93,21 +114,22 @@ and restricts the closed program to raw presentations.
 ## Compact Zstd
 
 The [importer](RegScript/ZstdSource.lean) reads [z16.c](../p2mr-program-compression/z16.c)
-in C11 mode with libc fortification disabled. The active Clang branch
-uses a builtin for `floor_log2`. Its portable fallback needs separate review.
+in C11 mode with libc fortification disabled. The [generated readers](#generated-readers)
+use the tree importer with the same flags and an additional build for
+the portable shift loop.
 [Layout limits](RegScript/ZstdLayout.lean) come from enums.
 [`seqArray!`](RegScript/ZstdSequences.lean) reads array initializers and
 checks their values against Lean tables.
 
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
 model with the wire model on failure, output and sequence trace. All
-31 C function bodies have declaration checks. Apart from the fields
-called out here, their operations are handwritten. Use this map to
+31 C function bodies have declaration checks. Two functions use generated C.
+For the rest, review the handwritten interpretation of the operations. Use this map to
 review changes to [the decoder](../p2mr-program-compression/z16.c).
 
 | C functions | Lean model and review focus |
 | --- | --- |
-| `page_slot`, `destination`, `advance`, `emit_literals`, `emit_paged_match` | [Output](RegScript/ZstdNativeOutput.lean) derives the slot fields described above. Inspect owner installation before reads, fragmentation and callback timing. |
+| `page_slot`, `destination`, `advance`, `emit_literals`, `emit_paged_match` | [Output](RegScript/ZstdNativeOutput.lean) runs the generated slot program described above. Inspect owner installation before reads, fragmentation and callback timing. |
 | `copy_match`, `copy_ends` | [Copying](RegScript/ZstdCopy.lean) uses the same thresholds in the C rendering and width choice. Inspect the fixed loop, addresses and `memcpy` preconditions. |
 | `take`, `le16`, `le32`, `floor_log2`, `start_bits`, `smaller` | [Primitives](RegScript/ZstdPrimitives.lean) model backed spans, byte order, bit positions and integer widths. |
 | `read_prefix`, `z16_size` | [Admission](RegScript/ZstdPrefix.lean) separates prefix acceptance from payload checks. The caller applies the expansion limit. |

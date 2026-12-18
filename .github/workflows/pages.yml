@@ -90,6 +90,8 @@ jobs:
       - name: Check current release proofs
         working-directory: lean
         run: |
+          lake build RegScript.ReaderPrinter RegScript.HighBit
+          lake env lean --run GenerateReaders.lean --check
           lake build
           lake env leanchecker --fresh RegScript.Release
           python3 -B check_source_changes.py
@@ -104,7 +106,7 @@ jobs:
           clang -std=c11 -O2 -Wall -Wextra -Werror -Ip2mr-program-compression \
             p2mr-program-compression/z16.c studies/stark/zstd16/test.c -lzstd -o build/test-z16
           build/test-z16
-          clang -std=c11 -O2 -mgeneral-regs-only -fno-vectorize -fno-slp-vectorize \
+          clang -std=c11 -O2 -DZ16_FORCE_PORTABLE -mgeneral-regs-only -fno-vectorize -fno-slp-vectorize \
             -c p2mr-program-compression/z16.c -o build/z16-scalar.o
           clang -std=c11 -O2 -Ip2mr-program-compression build/z16-scalar.o \
             studies/stark/zstd16/test.c -lzstd -o build/test-z16-scalar

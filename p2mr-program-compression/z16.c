@@ -393,6 +393,7 @@ typedef struct {
     uint16_t *last_use;
 } Output;
 
+/* BEGIN Lean: page_slot */
 static unsigned page_slot(const Output *out, unsigned page)
 {
     if (page < SLOTS) return page;
@@ -401,6 +402,7 @@ static unsigned page_slot(const Output *out, unsigned page)
     unsigned word = (bit & 7) > 2 ? le16(p) : *p;
     return (word >> (bit & 7)) & 63;
 }
+/* END Lean: page_slot */
 
 static uint8_t *destination(Output *out)
 {

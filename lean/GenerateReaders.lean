@@ -1,0 +1,43 @@
+import RegScript.ReaderPrinter
+import RegScript.HighBit
+
+open RegScript.RestrictedC
+
+/-- Consume each named region once, preserving everything outside it. -/
+private def generate (path : String) (regions : List (String × String)) :
+    IO (Option (String × String)) := do
+  let source ← IO.FS.readFile path
+  let mut pending := regions
+  let mut active : Option String := none
+  let mut lines := #[]
+  for line in source.splitOn "\n" do
+    if line.contains "/* BEGIN Lean:" then
+      let some (name, body) := pending.find? (fun (n, _) => line == s!"/* BEGIN Lean: {n} */")
+        | throw <| IO.userError s!"Unexpected or duplicate marker in {path} at {line}"
+      unless active.isNone do throw <| IO.userError s!"Nested Lean markers in {path}"
+      pending := pending.erase (name, body)
+      active := some name
+      lines := (lines.push line).push body
+    else if line.contains "/* END Lean:" then
+      unless active.any (fun n => line == s!"/* END Lean: {n} */") do
+        throw <| IO.userError s!"Unmatched marker in {path} at {line}"
+      active := none
+      lines := lines.push line
+    else if active.isNone then
+      lines := lines.push line
+  unless pending.isEmpty && active.isNone do
+    throw <| IO.userError s!"Missing Lean marker in {path}"
+  let result := String.intercalate "\n" lines.toList
+  return if result == source then none else some (path, result)
+
+def main (args : List String) : IO Unit := do
+  unless args == [] || args == ["--check"] do
+    throw <| IO.userError "Usage: lake env lean --run GenerateReaders.lean [--check]"
+  let files := [
+    ("../p2mr-program-compression/z16.c", [("page_slot", pageSlotC), ("floor_log2", floorLog2C)]),
+    ("../interpreter/memory.c", [("rs_uleb32", uleb32C)])]
+  let changes ← files.filterMapM fun (path, regions) => generate path regions
+  for (path, result) in changes do
+    if args == ["--check"] then
+      throw <| IO.userError s!"Stale generated C in {path}. Run lake env lean --run GenerateReaders.lean"
+    IO.FS.writeFile path result

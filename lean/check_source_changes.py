@@ -1,6 +1,7 @@
-"""After lake build, check that C edits reach the Lean proofs through Clang."""
+"""Distinguish a changed generated C file from a change to the program Lean runs."""
 
 import json
+import os
 from pathlib import Path
 from shutil import copyfile
 import subprocess
@@ -10,44 +11,72 @@ LEAN = Path(__file__).resolve().parent
 ROOT = LEAN.parent
 
 
-def first_error(proof):
-    result = subprocess.run(["lake", "env", "lean", "--json", proof], cwd=LEAN,
+def change(text, before, after):
+    if text.count(before) != 1:
+        raise ValueError(f"Expected one occurrence of {before!r}")
+    return text.replace(before, after)
+
+
+def expect_failure(proof, theorem, env):
+    result = subprocess.run(["lean", "--json", proof], cwd=proof.parent.parent, env=env,
                             text=True, stdout=subprocess.PIPE)
     messages = map(json.loads, result.stdout.splitlines())
     errors = [m for m in messages if m["severity"] == "error"]
     if result.returncode != 1 or not errors:
-        raise RuntimeError(f"Expected Lean to reject the changed C for {proof.name}\n{result.stdout}")
-    return min(errors, key=lambda m: m["pos"]["line"])
+        raise RuntimeError(f"Expected Lean to reject the change for {proof.name}\n{result.stdout}")
+    error = min(errors, key=lambda m: m["pos"]["line"])
+    if theorem is None:
+        if "unsupported" not in error["data"]:
+            raise RuntimeError(f"Expected unsupported C syntax, got {error}")
+        return
+    lines = proof.read_text().splitlines()[:error["pos"]["line"]]
+    declaration = next(line for line in reversed(lines) if line and not line[0].isspace())
+    if f"theorem {theorem} " not in declaration:
+        raise RuntimeError(f"Expected a proof failure in {theorem}, got {error}")
 
 
-def check(root, module, unit, *changes):
-    proof = root / "lean/RegScript" / f"{module}.lean"
+def check_c(root, env, module, unit, *changes):
+    proof = root / "lean/Mutant" / f"{module}.lean"
     copyfile(LEAN / "RegScript" / proof.name, proof)
-    subprocess.run(["lake", "env", "lean", proof], cwd=LEAN, check=True)
-
+    subprocess.run(["lean", proof], cwd=root / "lean", env=env, check=True)
     source = root / unit
     original = source.read_text()
     for before, after, theorem in changes:
-        if original.count(before) != 1:
-            raise ValueError(f"Expected one occurrence of {before!r} in {unit}")
-        source.write_text(original.replace(before, after))
-        error = first_error(proof)
-        if theorem is None:
-            if "unsupported" not in error["data"]:
-                raise RuntimeError(f"Expected an unsupported C body in {unit}, got {error}")
-            continue
+        source.write_text(change(original, before, after))
+        expect_failure(proof, theorem, env)
+    source.write_text(original)
 
-        # Supported edits must reach the semantic proof.
-        lines = proof.read_text().splitlines()[:error["pos"]["line"]]
-        declaration = next(line for line in reversed(lines) if line and not line[0].isspace())
-        if f"theorem {theorem} " not in declaration:
-            raise RuntimeError(f"Expected a proof failure in {theorem}, got {error}")
+
+def check_programs(directory, env):
+    # Compile only the edited programs and their two interpretations under
+    # fresh module names. Keep the independent specifications unchanged.
+    def scratch(file):
+        path = directory / "Mutant" / file.name
+        text = file.read_text().replace("import RegScript.Reader", "import Mutant.Reader")
+        if file.name == "ReaderPrograms.lean":
+            text = change(text, "(.lit 15)", "(.lit 14)")
+            text = change(text, "(.lit 2)", "(.lit 4)")
+        path.write_text(text)
+        return path
+
+    for module in ("ReaderPrograms", "ReaderTrees", "ReaderPrinter"):
+        path = scratch(LEAN / "RegScript" / f"{module}.lean")
+        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
+                       cwd=directory, env=env, check=True)
+    generator = scratch(LEAN / "GenerateReaders.lean")
+    subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
+    # Both reimports must now succeed. Only the semantic proofs should fail.
+    expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
+    expect_failure(scratch(LEAN / "RegScript/ZstdNativeOutput.lean"), "slotAt_eq", env)
 
 
 def main():
     with TemporaryDirectory(prefix="regscript-sources-") as directory:
-        root = Path(directory)
-        (root / "lean/RegScript").mkdir(parents=True)
+        root = Path(directory).resolve()
+        (root / "lean/Mutant").mkdir(parents=True)
+        copyfile(LEAN / "lean-toolchain", root / "lean/lean-toolchain")
+        env = dict(os.environ, LEAN_PATH=os.pathsep.join(
+            [str(root / "lean"), str(LEAN / ".lake/build/lib/lean")]))
         for pattern in ("interpreter/*.h", "interpreter/*.inc", "interpreter/verify.c",
                         "interpreter/memory.c", "p2mr-program-compression/z16.[ch]"):
             for path in ROOT.glob(pattern):
@@ -55,14 +84,20 @@ def main():
                 target.parent.mkdir(exist_ok=True)
                 copyfile(path, target)
 
-        check(root, "Header", "interpreter/memory.c",
-              ("byte > 15", "byte > 14", "early_width"),
-              ("byte > 15", "byte >= 15", "early_width"))
+        check_c(root, env, "Header", "interpreter/memory.c",
+                ("byte > 15", "byte >= 15", "uleb_source"),
+                ("            *out = value;", "            *out = shift;", "uleb_source"))
         guard = "if (page < SLOTS)"
-        check(root, "ZstdNativeOutput", "p2mr-program-compression/z16.c",
-              ("(bit & 7) > 2", "(bit & 7) > 4", "slotAt_eq"),
-              (guard, "if (page == SLOTS) return 0;\n    " + guard, None))
-    print("Lean detected both C bound changes, the operator change and an unsupported page_slot body.")
+        z16 = "p2mr-program-compression/z16.c"
+        check_c(root, env, "ZstdNativeOutput", z16,
+                ("(bit & 7) > 2", "(bit & 7) > 4", "page_slot_source"),
+                (guard, "if (page == SLOTS) return 0;\n    " + guard, "page_slot_source"),
+                (guard, "do {} while (0);\n    " + guard, None))
+        check_c(root, env, "ZstdPrimitives", z16,
+                ("31u - (unsigned)", "30u - (unsigned)", "floor_log2_source"),
+                ("while (x >>= 1)", "while (x >>= 2)", "portable_floor_log2_source"))
+        check_programs(root / "lean", env)
+    print("Rejected changed C trees for both platform paths and regenerated readers with incorrect bounds.")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import RegScript.ZstdPages
 import RegScript.ZstdPrimitives
-import RegScript.CSourceComparison
+import RegScript.ReaderTrees
 import RegScript.Zstd
 
 /-! Native output loops. At position p the installed owners are
@@ -11,38 +11,9 @@ namespace RegScript.Zstd.Native
 open FourHNative (Memory history)
 open ZstdMatch (copyPieces pagePieces pieceLength piece_bounds)
 
-private structure SlotLookup where
-  direct : CSource.Comparison
-  width : Nat
-  divisor : Nat
-  loadMask : Nat
-  wide : CSource.Comparison
-  threshold : Nat
-  shiftMask : Nat
-  resultMask : Nat
-  deriving Lean.ToExpr
-
-private def SlotLookup.render (k : SlotLookup) := String.intercalate "\n" [
-  "static unsigned int page_slot(const Output *out, unsigned int page) {",
-  s!"    if (page {k.direct.symbol} SLOTS)",
-  "        return page;",
-  s!"    unsigned int bit = (page - SLOTS) * {k.width};",
-  s!"    const uint8_t *p = out->tape + bit / {k.divisor};",
-  s!"    unsigned int word = (bit & {k.loadMask}) {k.wide.symbol} {k.threshold} ? le16(p) : *p;",
-  s!"    return (word >> (bit & {k.shiftMask})) & {k.resultMask};",
-  "}"]
-
-local elab "slotLookup!" : term => do
-  let body ← clangZ16 "page_slot" (← Lean.getFileName)
-  let ([width, divisor, load, threshold, shift, result], [direct, wide]) :=
-      CSource.scalarFields body | throwError "unsupported page_slot body"
-  let k : SlotLookup := ⟨direct, width, divisor, load, wide, threshold, shift, result⟩
-  unless k.render == body do throwError "unsupported page_slot body"
-  return Lean.toExpr k
-
-private def lookup : SlotLookup := slotLookup!
-
-private theorem page_slot_source : z16Function! "page_slot" = lookup.render := by decide +kernel
+theorem page_slot_source :
+    cTree! "../p2mr-program-compression/z16.c" "page_slot" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.pageSlot.tree := rfl
 
 theorem destination_source : z16Function! "destination" =
 "static uint8_t *destination(Output *out) {
@@ -106,32 +77,27 @@ theorem emit_paged_match_source : z16Function! "emit_paged_match" =
     return 1;
 }" := rfl
 
-private def SlotLookup.bit (k : SlotLookup) (i : Nat) := (i - slots) * k.width
+private def load (tape : ByteArray) (width : RestrictedC.Load) (p : Nat) :=
+  match width with
+  | .byte => byteAt tape p
+  | .le16 => le16 (byteAt tape p) (byteAt tape (p+1))
 
-private def SlotLookup.wideRead (k : SlotLookup) (bit : Nat) :=
-  k.wide.test (bit &&& k.loadMask) k.threshold
-
-def slotAt (tape : ByteArray) (i : Nat) :=
-  if lookup.direct.test i slots then i else
-    let bit := lookup.bit i
-    let p := bit / lookup.divisor
-    let word := if lookup.wideRead bit then le16 (byteAt tape p) (byteAt tape (p+1))
-                else byteAt tape p
-    (word >>> (bit &&& lookup.shiftMask)) &&& lookup.resultMask
+def slotAt (tape : ByteArray) := RestrictedC.pageSlot.run slots (load tape)
 
 theorem slotAt_eq (tape : ByteArray) : slotAt tape = pageSlot wordRead tape := by
   funext i
-  simp only [slotAt, pageSlot, wordRead, SlotLookup.bit, SlotLookup.wideRead, lookup, slots]
-  simp only [CSource.Comparison.test, decide_eq_true_eq]
-  change (if i < 64 then _ else _) = _
-  split
-  · rfl
-  · let b := (i - 64) * 6
+  simp only [slotAt, pageSlot, wordRead, RestrictedC.pageSlot, RestrictedC.SlotProgram.run,
+    RestrictedC.SlotProgram.access, RestrictedC.Test.eval, RestrictedC.Scalar.eval, slots]
+  simp only [RestrictedC.Comparison.test, decide_eq_true_eq]
+  by_cases direct : i < 64
+  · simp only [direct, if_true]
+  · simp only [direct, if_false]
+    let b := (i - 64) * 6
     have mask : b &&& 7 = b % 8 := Nat.and_two_pow_sub_one_eq_mod b 3
-    change ((if b &&& 7 > 2 then le16 (byteAt tape (b/8)) (byteAt tape (b/8+1)) else byteAt tape (b/8)) >>> (b &&& 7)) &&& 63 =
+    change (load tape (if b &&& 7 > 2 then .le16 else .byte) (b/8) >>> (b &&& 7)) &&& 63 =
       little tape (b / 8) ((b % 8 + 6 + 7) / 8) >>> (b % 8) % 2^6
     rw [mask, show 63 = 2^6 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
-    split
+    split <;> simp only [load]
     · rw [show (b % 8 + 6 + 7) / 8 = 2 by omega, le16_eq (show byteAt tape (b/8) < 256 from UInt8.toNat_lt _)]
       simp [little]
     · rw [show (b % 8 + 6 + 7) / 8 = 1 by omega]
@@ -140,16 +106,24 @@ theorem slotAt_eq (tape : ByteArray) : slotAt tape = pageSlot wordRead tape := b
 /-- Equality of slot numbers alone cannot rule out an extra byte load
 whose high bits are discarded. Check the actual branch and address. -/
 theorem slot_load_bounds {body physical h i} (ok : admit body physical = some h)
-    (present : i * page < h.size) (read : lookup.direct.test i slots = false) :
-    let bit := lookup.bit i
-    bit < 2^32 ∧ bit &&& lookup.shiftMask < 32 ∧
-      bit / lookup.divisor + (if lookup.wideRead bit then 2 else 1) ≤ h.tape.length := by
+    (present : i * page < h.size) :
+    match RestrictedC.pageSlot.access slots i with
+    | .done n => n < slots
+    | .read bit offset width =>
+      bit < 2^32 ∧ bit &&& 7 < 32 ∧
+        offset + (match width with | .le16 => 2 | .byte => 1) ≤ h.tape.length := by
   have size := (prefix_bounds ok).2.1
-  simp only [lookup, slots, page, SlotLookup.bit, SlotLookup.wideRead] at read present ⊢
-  simp only [CSource.Comparison.test, decide_eq_true_eq, decide_eq_false_iff_not] at read ⊢
-  have room := slot_read ok (page := i) (by omega) present
-  rw [show (7 : Nat) = 2^3 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
-  exact ⟨by omega, by omega, room⟩
+  simp only [page] at present
+  simp only [RestrictedC.pageSlot, RestrictedC.SlotProgram.access, RestrictedC.Test.eval,
+    RestrictedC.Scalar.eval, slots]
+  simp only [RestrictedC.Comparison.test, decide_eq_true_eq]
+  by_cases direct : i < 64
+  · simp only [direct, if_true]
+  · simp only [direct, if_false]
+    have room := slot_read ok (page := i) (by omega) present
+    rw [show (7 : Nat) = 2^3 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+    refine ⟨by omega, by omega, ?_⟩
+    by_cases wide : (i - 64) * 6 % 8 > 2 <;> simp [wide] at room ⊢ <;> exact room
 
 private def piece (p d n : Nat) :=
   smaller (smaller n (page - p % page)) (page - (p - d) % page)

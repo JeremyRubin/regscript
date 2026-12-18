@@ -15,21 +15,24 @@ bool rs_byte(Reader *r, uint8_t *out)
     return true;
 }
 
+/* BEGIN Lean: rs_uleb32 */
 bool rs_uleb32(Reader *r, uint32_t *out)
 {
     uint32_t value = 0;
     for (unsigned shift = 0; shift <= 28; shift += 7) {
         uint8_t byte;
-        if (!rs_byte(r, &byte) || (shift == 28 && byte > 15)) return false;
+        if (!rs_byte(r, &byte)) return false;
+        if (shift == 28 && byte > 15) return false;
         value |= (uint32_t)(byte & 127) << shift;
         if (byte < 128) {
-            if (shift && !byte) return false;
+            if (shift != 0 && byte == 0) return false;
             *out = value;
             return true;
         }
     }
     return false;
 }
+/* END Lean: rs_uleb32 */
 
 bool rs_compact(Reader *r, uint64_t *out)
 {
