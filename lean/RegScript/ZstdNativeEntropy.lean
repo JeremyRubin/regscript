@@ -200,7 +200,7 @@ private theorem nativeRuns_eq (log : Nat) (weights : List Nat) :
   simp [rankRuns, writeRanks_eq _ _ _ positive, selected, runFor, weightSize,
     Nat.ne_of_gt positive, Nat.shiftLeft_eq]
 
-private def expand (runs : List Run) :=
+def expand (runs : List (Nat × Code)) :=
   runs.flatMap fun (n, code) => List.replicate n code
 
 private theorem rankLength (log w : Nat) (weights : List Nat) (start : Nat) :
@@ -362,16 +362,218 @@ private theorem huffman_eq : nativeReadHuffman = readHuffman buildFse wordRead :
     · simp only [pure, bind, if_neg high, if_pos (Nat.lt_of_not_ge high), Option.bind_assoc,
         Option.bind_some, tableFromWeights_eq, nativeReadWeights_eq]
 
+private theorem rank_step (ws : List Nat) (n : Nat) :
+    rankStart ws (n+2) = rankStart ws (n+1) + (ws.count (n+1) <<< n) := by
+  unfold rankStart
+  rw [show n+2-1 = n+1 by omega, Nat.add_sub_cancel, List.range'_1_concat]
+  simp [Nat.add_comm 1]
+
+private def partialMass (ws : List Nat) (n : Nat) : Nat :=
+  (ws.map fun w => if w ≤ n then weightSize w else 0).sum
+
+private theorem rank_mass (ws : List Nat) (n : Nat) :
+    rankStart ws (n + 1) = partialMass ws n := by
+  induction n with
+  | zero =>
+    simp [rankStart]
+    induction ws with
+    | nil => rfl
+    | cons w tail ih =>
+      unfold partialMass at *
+      by_cases zero : w = 0 <;> simp [weightSize, zero] at *
+      all_goals assumption
+  | succ n ih =>
+    rw [rank_step, ih]
+    clear ih
+    induction ws with
+    | nil => simp [partialMass]
+    | cons w tail ih =>
+      by_cases eq : w = n+1
+      · subst w
+        simp only [partialMass, List.map_cons, List.sum_cons, List.count_cons_self,
+          Nat.shiftLeft_eq, Nat.succ_mul] at ih ⊢
+        simp [weightSize, show ¬ n+1 ≤ n by omega] at ih ⊢
+        omega
+      · have cond : (w ≤ n + 1) = (w ≤ n) := propext (by omega)
+        simp only [partialMass, List.map_cons, List.sum_cons, cond, List.count_cons,
+          beq_iff_eq, eq, if_false, Nat.add_zero, Nat.add_assoc] at ih ⊢
+        rw [ih]
+
+private theorem mass_bound {w : Nat} {ws : List Nat} (member : w ∈ ws) :
+    weightSize w ≤ (ws.map weightSize).sum := by
+  induction ws with
+  | nil => contradiction
+  | cons v tail ih =>
+    simp only [List.map_cons, List.sum_cons]
+    rcases List.mem_cons.mp member with rfl | tail
+    · omega
+    · have := ih tail
+      omega
+
+private theorem last_rank {ws : List Nat} {total : Nat}
+    (counted : total = (ws.map weightSize).sum)
+    (live : total ≠ 0) (complete : 2^(total.log2+1) - total =
+      2 ^ (2^(total.log2+1) - total).log2) :
+    let log := total.log2 + 1
+    let last := (2^log - total).log2 + 1
+    rankStart (ws ++ [last]) (log+1) = 2^log := by
+  let log := total.log2 + 1
+  let last := (2^log - total).log2 + 1
+  have lo := Nat.log2_self_le live
+  have hi := Nat.lt_log2_self (n := total)
+  have endSize : weightSize last = 2^log - total := by
+    simp [weightSize, last, log, ← complete]
+  have included (w : Nat) (mem : w ∈ ws ++ [last]) : w ≤ log := by
+    have small : weightSize w ≤ total := by
+      rcases List.mem_append.mp mem with mem | mem
+      · rw [counted]
+        exact mass_bound mem
+      · obtain rfl := List.mem_singleton.mp mem
+        rw [endSize, show 2^log = 2^total.log2 * 2 from Nat.pow_succ ..]
+        omega
+    by_cases zero : w = 0
+    · omega
+    simp [weightSize, zero] at small
+    have : w - 1 < log := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+      (Nat.lt_of_le_of_lt small hi)
+    omega
+  have conv : partialMass (ws ++ [last]) log = ((ws ++ [last]).map weightSize).sum := by
+    unfold partialMass
+    congr 1
+    exact List.map_congr_left (fun w mem => if_pos (included _ mem))
+  change rankStart (ws ++ [last]) (log+1) = 2^log
+  rw [rank_mass, conv]
+  simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, Nat.add_zero, endSize, ← counted]
+  exact Nat.add_sub_of_le (Nat.le_of_lt hi)
+
+private theorem find_rank (ws : List Nat) {log i : Nat} (lt : i < rankStart ws (log+1)) :
+    ∃ w, 0 < w ∧ w ≤ log ∧ rankStart ws w ≤ i ∧
+      i < rankStart ws w + ws.count w * 2^(w-1) := by
+  induction log with
+  | zero => simp [rankStart] at lt
+  | succ n ih =>
+    by_cases earlier : i < rankStart ws (n + 1)
+    · obtain ⟨w, lo, hi, start, stop⟩ := ih earlier
+      exact ⟨w, lo, by omega, start, stop⟩
+    · rw [rank_step, Nat.shiftLeft_eq] at lt
+      exact ⟨n+1, by omega, Nat.le_refl _, by omega, lt⟩
+
+private theorem find_symbol (ws : List Nat) {w index : Nat} (lt : index < ws.count w) :
+    ∃ before after, ws = before ++ w :: after ∧ before.count w = index := by
+  induction ws generalizing index with
+  | nil => simp at lt
+  | cons v tail ih =>
+    by_cases hit : v = w
+    · subst v
+      cases index with
+      | zero => exact ⟨[], tail, rfl, rfl⟩
+      | succ index =>
+        obtain ⟨before, after, rfl, count⟩ := ih (index := index) (by simpa using lt)
+        exact ⟨w :: before, after, rfl, by simp [count]⟩
+    · obtain ⟨before, after, rfl, count⟩ := ih (index := index) (by simpa [hit] using lt)
+      exact ⟨v :: before, after, rfl, by simp [hit, count]⟩
+
+/-- Every lookup in the allocated prefix has a corresponding symbol
+write, with a byte-sized symbol and a positive bit count. -/
+def Filled (tree : Huffman) : Prop :=
+  tree.log ≤ 11 ∧ (expand tree.runs).length = 2 ^ tree.log ∧
+    ∀ i < 2 ^ tree.log, ∃ symbol bits, symbol < 256 ∧ 0 < bits ∧ bits ≤ tree.log ∧
+      (expand tree.runs)[i]? = some ⟨symbol.toUInt8, bits.toUInt8⟩
+
+private theorem filled_of_mass {ws : List Nat} {log : Nat}
+    (short : log ≤ 11) (fits : ws.length ≤ 256) (size : rankStart ws (log+1) = 2^log) :
+    Filled ⟨log, nativeRuns log ws⟩ := by
+  refine ⟨short, ?_, ?_⟩
+  · have len := beforeLength log ws (log+1)
+    rw [Nat.add_sub_cancel, size] at len
+    exact len
+  · intro i hi
+    change i < 2^log at hi
+    obtain ⟨w, lo, top, start, stop⟩ := find_rank ws (log := log) (by rwa [size])
+    have width := Nat.two_pow_pos (w-1)
+    have ix : (i-rankStart ws w) / 2^(w-1) < ws.count w :=
+      (Nat.div_lt_iff_lt_mul width).mpr (by omega)
+    obtain ⟨before, after, rfl, count⟩ := find_symbol ws ix
+    let j := (i-rankStart (before ++ w :: after) w) % 2^(w-1)
+    have wrote := rank_write log before after w j lo top
+      (by rw [Nat.shiftLeft_eq, Nat.one_mul]; exact Nat.mod_lt _ width)
+    have addr :
+        rankStart (before ++ w :: after) w + (before.count w <<< (w-1)) + j = i := by
+      rw [count, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_assoc]
+      unfold j
+      rw [Nat.div_add_mod, Nat.add_sub_of_le start]
+    simp only [addr] at wrote
+    rw [List.length_append, List.length_cons] at fits
+    exact ⟨before.length, log + 1 - w, by omega, by omega, by change log + 1 - w ≤ log; omega, wrote⟩
+
+private theorem table_filled {ws : List Nat} {tree : Huffman}
+    (count : ws.length ≤ 255) (ok : tableFromWeights ws = some tree) : Filled tree := by
+  rw [tableFromWeights_eq] at ok
+  simp only [guard, pure, bind, Option.bind_eq_some_iff, Option.some.injEq] at ok
+  obtain ⟨_, _, _, total, _, rest, _, _, rfl⟩ := ok
+  have valid : 0 < (ws.map weightSize).sum ∧ (ws.map weightSize).sum < 2048 := by
+    split at total
+    · assumption
+    · contradiction
+  split at rest
+  · rename_i power
+    rw [← nativeRuns_eq]
+    apply filled_of_mass
+    · exact (Nat.log2_lt (Nat.ne_of_gt valid.1)).mpr valid.2
+    · simp; omega
+    · exact last_rank rfl (Nat.ne_of_gt valid.1) power
+  · contradiction
+
+private theorem weights_length {read input table left first second fuel ws}
+    (ok : weightsLoop read input table left first second fuel = some ws) :
+    ws.length ≤ fuel + 1 := by
+  induction fuel generalizing ws left first second with
+  | zero => contradiction
+  | succ n ih =>
+    simp only [weightsLoop, bind, pure, Option.bind_eq_some_iff] at ok
+    obtain ⟨e, _, rest⟩ := ok
+    split at rest
+    · simp [Option.bind_eq_some_iff] at rest
+      obtain ⟨_, _, rfl⟩ := rest
+      simp
+    · simp [Option.bind_eq_some_iff] at rest
+      obtain ⟨_, _, _, _, tail, rfl⟩ := rest
+      simpa using ih tail
+
+private theorem nativeReadWeights_length {input ws}
+    (ok : nativeReadWeights input = some ws) : ws.length ≤ 255 := by
+  simp [nativeReadWeights_eq, readWeights, Option.bind_eq_some_iff] at ok
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, loop⟩ := ok
+  exact weights_length loop
+
+theorem nativeReadHuffman_filled {input tree data}
+    (ok : nativeReadHuffman input = some (tree, data)) : Filled tree := by
+  simp only [nativeReadHuffman, bind, pure, Option.bind_eq_some_iff] at ok
+  obtain ⟨header, h, ok⟩ := ok
+  split at ok
+  · simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨_, _, _, built, rfl, _⟩ := ok
+    apply table_filled _ built
+    have byte : byteAt input 0 < 256 := UInt8.toNat_lt _
+    simp [le, guard, little, Option.bind_eq_some_iff] at h
+    simp
+    omega
+  · simp [Option.bind_eq_some_iff] at ok
+    obtain ⟨_, _, _, weights, _, built, rfl, _⟩ := ok
+    exact table_filled (nativeReadWeights_length weights) built
+
 /-- Paired declaration and parser correspondence, including compressed
 weights, the omitted last weight, and exact placement of every rank. -/
 theorem nativeHuffman_source :
     z16Function! "read_weights" = read_weights_decl ∧
     z16Function! "read_huffman" = read_huffman_decl ∧
     nativeReadWeights = readWeights buildFse wordRead ∧
+    (∀ {input tree data}, nativeReadHuffman input = some (tree, data) → Filled tree) ∧
     nativeReadHuffman = readHuffman buildFse wordRead :=
-  ⟨rfl, rfl, nativeReadWeights_eq, huffman_eq⟩
+  ⟨rfl, rfl, nativeReadWeights_eq, nativeReadHuffman_filled, huffman_eq⟩
 
 theorem nativeReadHuffman_eq : nativeReadHuffman = readHuffman buildFse wordRead :=
-  nativeHuffman_source.2.2.2
+  nativeHuffman_source.2.2.2.2
 
 end RegScript.Zstd
