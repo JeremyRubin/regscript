@@ -1,41 +1,172 @@
 import RegScript.CSourceWordBytes
 import RegScript.CSourcePolicyExecSign
+import RegScript.PolicySource
 
-/-! The policy arithmetic switch is imported as an opcode-to-action table.
-The actions evaluate the C word expressions and perform the writes in C
-short-circuit order. The final theorem ranges over every service state,
-not just successful arithmetic inputs. -/
+/-! Interpret the typed policy programs that also drive the C generator
+and the independent Clang tree checks. The admitted fragment fixes the
+service calls, operand locations and short-circuit control flow. Read the
+predicates, integer expressions and switch arms directly from that IR. -/
 namespace RegScript.CSource.ReleaseArithmetic
 open VM ReleaseWords
+open RestrictedC.Verifier (Expr Stmt Program Binding)
+open RestrictedC.Verifier.Policy (numericOperand writeWord productHigh)
+namespace IR
 
-private def numericLines (bankLo bankHi width zeroLo zeroEnd : Nat) := [
-  "static _Bool numeric_operand(Machine *m, Reader *r, uint64_t *out) {",
-  "    uint8_t selector;", "    RsSpan bytes;",
-  "    if (!rs_byte(r, &selector) || !rs_source(m, selector, &bytes))",
-  "        return 0;",
-  s!"    if ((selector < RS_REGISTERS || (selector >= {bankLo} && selector <= {bankHi})) && bytes.len != {width})",
-  "        return 0;",
-  s!"    *out = selector >= {zeroLo} && selector < {zeroEnd} ? 0 : read_unsigned(bytes, 0);",
-  "    return 1;", "}"]
+private def atom (sel n : Nat) : Expr → Option Nat
+  | .convert .integral "int" (.load (.var "selector" "uint8_t")) => some sel
+  | .enumVal "RS_REGISTERS" => some (cEnumValue! "RS_REGISTERS")
+  | .hex k "int" => some k
+  | .load (.dot "len" "size_t" (.var "bytes" "RsSpan")) => some n
+  | .convert .integral "size_t" (.num k "int") => some k
+  | _ => none
 
-private def numericArgs : {p : Nat × Nat × Nat × Nat × Nat //
-    cHandlerLines! "policy.c" "numeric_operand" =
-      numericLines p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2} :=
-  ⟨(64,127,8,32,48), by decide +kernel⟩
+private def test (sel n : Nat) : Expr → Option Bool
+  | .group x => test sel n x
+  | .op "||" "int" x y => do
+    return (← test sel n x) || (← test sel n y)
+  | .op "&&" "int" x y => do
+    return (← test sel n x) && (← test sel n y)
+  | .op op "int" x y => do
+    let a ← atom sel n x
+    let b ← atom sel n y
+    match op with
+    | "<" => return a < b
+    | "<=" => return a ≤ b
+    | ">=" => return a ≥ b
+    | "!=" => return a != b
+    | _ => none
+  | _ => none
 
-def value (sel : UInt8) (bs : Bytes) : Option UInt64 := do
-  let (first, last, width, zeroLo, zeroEnd) := numericArgs.val
-  let i := sel.toNat
-  if (i < cEnumValue! "RS_REGISTERS" ∨ first ≤ i ∧ i ≤ last) ∧ bs.length ≠ width then failure
-  return if zeroLo ≤ i ∧ i < zeroEnd then 0 else WordBytes.read bs false
+structure Reader where
+  reject : Expr
+  zero : Expr
+  fallback : UInt64
+  little : Bool
+
+private def order : Expr → Option Bool
+  | .convert .truth "_Bool" .no => some false
+  | .convert .truth "_Bool" .yes => some true
+  | _ => none
+
+private def reject : Stmt → Option Expr
+  | .branch cond (.ret (.convert .truth "_Bool" .no)) .absent => some cond
+  | _ => none
+
+private def parseReader (p : Program) : Option Reader := do
+  let ⟨"numeric_operand", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+    ⟨"r", "Reader *", none, none, false⟩, ⟨"out", "uint64_t *", none, none, false⟩],
+    .block [.declare [⟨"selector", "uint8_t", none, none, false⟩],
+      .declare [⟨"bytes", "RsSpan", none, none, false⟩], fetch, invalid,
+      .eval (.op "=" "uint64_t" (.unary "*" "uint64_t" (.load (.param "out" "uint64_t *"))) rhs),
+      .ret (.convert .truth "_Bool" .yes)]⟩ := p | none
+  let .op "||" "int"
+      (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
+        (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+        [.load (.param "r" "Reader *"), .unary "&" "uint8_t *" (.var "selector" "uint8_t")]))
+      (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
+        (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
+        [.load (.param "m" "Machine *"), .load (.var "selector" "uint8_t"),
+         .unary "&" "RsSpan *" (.var "bytes" "RsSpan")])) ← reject fetch | none
+  let .cond "uint64_t" testZero (.convert .integral "uint64_t" (.num k "int"))
+      (.call "uint64_t" (.convert .function "uint64_t (*)(RsSpan, _Bool)"
+        (.fn "read_unsigned" "uint64_t (RsSpan, _Bool)"))
+        [.load (.var "bytes" "RsSpan"), endian]) := rhs | none
+  return ⟨← reject invalid, testZero, k.toUInt64, ← order endian⟩
+
+def reader := (parseReader numericOperand).get (by rfl)
+
+def Reader.eval (p : Reader) (sel : UInt8) (bs : Bytes) : Option UInt64 := do
+  if ← test sel.toNat bs.length p.reject then failure
+  else if ← test sel.toNat bs.length p.zero then return p.fallback
+  else return WordBytes.read bs p.little
+
+private def span : Expr → Option (Expr × Expr)
+  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, RsSpan)"
+    (.fn "rs_write_value" "_Bool (Machine *, unsigned int, RsSpan)"))
+    [.load (.param "m" "Machine *"), .load (.param "dst" "unsigned int"),
+     .load (.literal "RsSpan" (.init "RsSpan" [.convert .noop "const uint8_t *" base, len]))] =>
+    some (base, len)
+  | _ => none
+
+private def parseWriter (p : Program) : Option (Nat × Bool) := do
+  let ⟨"write_word", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+    ⟨"dst", "unsigned int", none, none, false⟩, ⟨"value", "uint64_t", none, none, false⟩],
+    .block [.declare [⟨"out", "uint8_t[8]", none, some "8", false⟩],
+      .eval (.call "void" (.convert .function "void (*)(uint8_t *, uint64_t, size_t, _Bool)"
+        (.fn "encode_unsigned" "void (uint8_t *, uint64_t, size_t, _Bool)"))
+        [.convert .array "uint8_t *" (.var "out" "uint8_t[8]"), .load (.param "value" "uint64_t"),
+         .sizeOfExpr (.group (.var "out" "uint8_t[8]")), endian]),
+      .ret write]⟩ := p | none
+  let (.convert .array "uint8_t *" (.var "out" "uint8_t[8]"),
+       .sizeOfExpr (.group (.var "out" "uint8_t[8]"))) ← span write | none
+  return (8, ← order endian)
+
+def writer := (parseWriter writeWord).get (by rfl)
+
+private def parseBool (p : Program) : Option (UInt8 × Nat × Nat) := do
+  let ⟨"put_bool", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+    ⟨"dst", "unsigned int", none, none, false⟩, ⟨"value", "_Bool", none, none, false⟩],
+    .block [.declare [⟨"one", "uint8_t", some (.convert .integral "uint8_t" (.num n "int")),
+      none, false⟩], .ret write]⟩ := p | none
+  let (.unary "&" "uint8_t *" (.var "one" "uint8_t"),
+       .convert .integral "size_t" (.cond "unsigned int"
+         (.convert .integral "int" (.load (.param "value" "_Bool")))
+         (.num yes "unsigned int") (.num no "unsigned int"))) ← span write | none
+  guard (yes ≤ 1 ∧ no ≤ 1)
+  return (n.toUInt8, yes, no)
+
+def boolean := (parseBool RestrictedC.Verifier.Policy.putBool).get (by rfl)
+
+-- The high-product local variables and arithmetic operands share this
+-- evaluator. Width truncation takes place at the explicit uint32_t casts.
+abbrev Locals := List (String × UInt64)
+
+def eval (env : Locals) : Expr → Option UInt64
+  | .load (.param n "uint64_t") | .load (.var n "uint64_t") => env.lookup n
+  | .group x => eval env x
+  | .convert .integral "uint64_t" (.cast .integral "uint32_t" x) => do
+    return (← eval env x).toUInt32.toUInt64
+  | .op ">>" "uint64_t" x (.num k "int") => do
+    guard (k < 64)
+    return (← eval env x) >>> k.toUInt64
+  | .op "+" "uint64_t" x y => do return (← eval env x) + (← eval env y)
+  | .op "-" "uint64_t" x y => do return (← eval env x) - (← eval env y)
+  | .op "*" "uint64_t" x y => do return (← eval env x) * (← eval env y)
+  | .op "^" "unsigned long long" x y => do return (← eval env x) ^^^ (← eval env y)
+  | .signBit => some (1 <<< (63 : UInt64))
+  | _ => none
+
+private def bindLocal (env : Locals) : Binding → Option Locals
+  | ⟨name, "uint64_t", some rhs, none, false⟩ => do return (name, ← eval env rhs) :: env
+  | _ => none
+
+private def statements (env : Locals) : List Stmt → Option UInt64
+  | .declare ds :: rest => do statements (← ds.foldlM bindLocal env) rest
+  | [.ret rhs] => eval env rhs
+  | _ => none
+
+def product (x y : UInt64) : Program → Option UInt64
+  | ⟨"product_high", "uint64_t", "static ", [⟨a, "uint64_t", none, none, false⟩,
+     ⟨b, "uint64_t", none, none, false⟩], .block body⟩ => statements [(a,x),(b,y)] body
+  | _ => none
+
+end IR
+
+def value (sel : UInt8) (bs : Bytes) := IR.reader.eval sel bs
 
 theorem value_eq (sel : UInt8) (bs : Bytes) : value sel bs = numeric sel bs := by
-  simp only [value, numeric, numericArgs, WordBytes.read_eq]
+  let i := sel.toNat
+  change (if (decide (i < 15) || (decide (i ≥ 64) && decide (i ≤ 127))) && (bs.length != 8)
+    then none else if decide (i ≥ 32) && decide (i < 48) then some 0
+    else some (WordBytes.read bs false)) = _
+  rw [WordBytes.read_eq]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, i]
   by_cases typed : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128
   · have h : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat ≤ 127 := by omega
-    by_cases width : bs.length = 8 <;> simp [typed, h, width, guard]
+    by_cases width : bs.length = 8 <;> simp [numeric, typed, h, width, guard] <;> split <;> rfl
   · have h : ¬(sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat ≤ 127) := by omega
-    simp [typed, h]
+    simp [numeric, typed, h]
+    split <;> rfl
 
 def read (e : Effects σ) : Step σ UInt64 := do
   let i ← e.codeByte
@@ -44,119 +175,146 @@ def read (e : Effects σ) : Step σ UInt64 := do
 
 theorem read_eq (e : Effects σ) : read e = readNumber e := by simp [read, readNumber, value_eq]
 
-private def writerLines (n : Nat) := [
-  "static _Bool write_word(Machine *m, unsigned int dst, uint64_t value) {",
-  s!"    uint8_t out[{n}];", "    encode_unsigned(out, value, sizeof (out), 0);",
-  "    return rs_write_value(m, dst, (RsSpan){out, sizeof (out)});", "}"]
-
-private def wordWidth : {n : Nat // cHandlerLines! "policy.c" "write_word" = writerLines n} :=
-  ⟨8, by decide +kernel⟩
-
 def put (e : Effects σ) (dst : Nat) (x : UInt64) : Step σ Unit :=
-  e.write dst (WordBytes.write wordWidth.val false x)
+  e.write dst (WordBytes.write IR.writer.1 IR.writer.2 x)
 
 theorem put_eq (e : Effects σ) (dst : Nat) (x : UInt64) : put e dst x = e.write dst (word x.toNat) := by
-  simp [put, WordBytes.write_eq, wordWidth, word]
-
-private def boolLines (one : Nat) := [
-  "static _Bool put_bool(Machine *m, unsigned int dst, _Bool value) {",
-  s!"    uint8_t one = {one};",
-  "    return rs_write_value(m, dst, (RsSpan){&one, value ? 1U : 0U});", "}"]
-
-private def trueByte : {n : Nat // cHandlerLines! "policy.c" "put_bool" = boolLines n} :=
-  ⟨1, by decide +kernel⟩
+  change e.write dst (WordBytes.write 8 false x) = _
+  simp [WordBytes.write_eq, word]
 
 def putBool (e : Effects σ) (dst : Nat) (b : Bool) : Step σ Unit :=
-  e.write dst ([trueByte.val.toUInt8].take (if b then 1 else 0))
+  let (one, yes, no) := IR.boolean
+  e.write dst ([one].take (if b then yes else no))
 
 theorem putBool_eq (e : Effects σ) (dst : Nat) (b : Bool) :
     putBool e dst b = e.write dst (boolValue b) := by cases b <;> rfl
 
-private def highLines (n : Nat) := [
-  "static uint64_t product_high(uint64_t a, uint64_t b) {",
-  s!"    uint64_t al = (uint32_t)a, ah = a >> {n};",
-  s!"    uint64_t bl = (uint32_t)b, bh = b >> {n};",
-  s!"    uint64_t mid = ah * bl + ((al * bl) >> {n});",
-  s!"    return ah * bh + (mid >> {n}) + ((al * bh + (uint32_t)mid) >> {n});", "}"]
-
-private def limb : {n : Nat // cHandlerLines! "policy.c" "product_high" = highLines n} :=
-  ⟨32, by decide +kernel⟩
-
-def high (x y : UInt64) : UInt64 :=
-  let s := limb.val.toUInt64
-  let al := x.toUInt32.toUInt64
-  let ah := x >>> s
-  let bl := y.toUInt32.toUInt64
-  let bh := y >>> s
-  let mid := ah*bl + ((al*bl) >>> s)
-  ah*bh + (mid >>> s) + ((al*bh + mid.toUInt32.toUInt64) >>> s)
+def high (x y : UInt64) : UInt64 := (IR.product x y productHigh).get (by rfl)
 
 theorem high_eq (x y : UInt64) : (high x y).toNat = x.toNat * y.toNat / 2^64 := by
   rw [← CPolicyArithmetic.highWord_correct]
-  have shift (a : UInt64) : a >>> limb.val.toUInt64 = a / 4294967296 := by
+  have shift (a : UInt64) : a >>> (32 : UInt64) = a / 4294967296 := by
     apply UInt64.toNat.inj
-    simp [limb, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, UInt64.toNat_div]
-  simp [high, CPolicyArithmetic.highWord, shift]
+    simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, UInt64.toNat_div]
+  have interpreted : high x y =
+      (let al := x.toUInt32.toUInt64
+       let ah := x >>> (32 : UInt64)
+       let bl := y.toUInt32.toUInt64
+       let bh := y >>> (32 : UInt64)
+       let mid := ah * bl + ((al * bl) >>> (32 : UInt64))
+       ah * bh + (mid >>> (32 : UInt64)) + ((al * bh + mid.toUInt32.toUInt64) >>> (32 : UInt64))) := rfl
+  simp only [interpreted, CPolicyArithmetic.highWord, shift]
 
-open Lean Elab Term
+namespace IR
 
-/-- Operand reads and high-destination precharge precede every return arm.
-Compile each case label and its return expression separately, so their wire
-assignments, comparison kind and destination order enter the derived term. -/
-private def actionTable : TermElabM (List (Nat × Nat)) := do
-  let file ← getFileName
-  let body ← CSource.clangDefinition "arithmetic" file "policy.c"
-  let lines := body.splitOn "\n"
-  let pre := ["static _Bool arithmetic(Machine *m, Reader *r, unsigned int kind, unsigned int dst) {",
-    "    uint64_t x, y;", "    uint8_t high = 0;",
-    "    if (kind == P_MUL && (!rs_byte(r, &high) || high > 15 || !debit(m, 1)))", "        return 0;",
-    "    if (!numeric_operand(m, r, &x) || !numeric_operand(m, r, &y))", "        return 0;",
-    "    switch (kind) {"]
-  unless lines.take pre.length = pre do throwError "unsupported arithmetic preamble"
-  let expressions := ["write_word(m, dst, x + y)", "write_word(m, dst, x - y)", "put_bool(m, dst, x == y)",
-    "put_bool(m, dst, (x ^ (ONE << 63)) < (y ^ (ONE << 63)))",
-    "write_word(m, high, product_high(x, y)) && write_word(m, dst, x * y)"]
-  let rec arms : List String → TermElabM (List (Nat × Nat))
-    | ["      default:", "        return 0;", "    }", "}"] => pure []
-    | label :: stmt :: rest => do
-      let some name := (label.dropPrefix? "      case ").bind (·.dropSuffix? ":")
-        | throwError "unsupported arithmetic switch label {label}"
-      let decl ← CSource.clangEnum name.toString file
-      let ret := (((stmt.replace "(1ULL)" "ONE").replace "(1UL)" "ONE").replace "1ULL" "ONE").replace "1UL" "ONE"
-      let some expr := (ret.dropPrefix? "        return ").bind (·.dropSuffix? ";")
-        | throwError "unsupported arithmetic return {stmt}"
-      let some tag := expressions.idxOf? expr.toString | throwError "unrecognized arithmetic expression {expr}"
-      return (decl,tag) :: (← arms rest)
-    | _ => throwError "unsupported arithmetic switch"
-  arms (lines.drop pre.length)
+private def opcode : Expr → Option Nat
+  | .enumVal "P_ADD" => some (cEnumValue! "P_ADD")
+  | .enumVal "P_SUB" => some (cEnumValue! "P_SUB")
+  | .enumVal "P_NUMEQUAL" => some (cEnumValue! "P_NUMEQUAL")
+  | .enumVal "P_LT" => some (cEnumValue! "P_LT")
+  | .enumVal "P_MUL" => some (cEnumValue! "P_MUL")
+  | _ => none
 
-elab "arithActions!" : term => do return Lean.toExpr (← actionTable)
+private def cases : List Stmt → Option (List (Nat × Expr))
+  | [.fallback (.ret (.convert .truth "_Bool" .no))] => some []
+  | .label key (.ret rhs) :: rest => do return (← opcode key, rhs) :: (← cases rest)
+  | _ => none
 
-private def run (e : Effects σ) (dst highDst : Nat) (action : Option Nat) (x y : UInt64) : Step σ Unit := do
-  match action with
-  | some 0 => put e dst (x+y)
-  | some 1 => put e dst (x-y)
-  | some 2 => putBool e dst (x == y)
-  | some 3 => putBool e dst ((x ^^^ ((1 : UInt64) <<< (63 : UInt64))) < (y ^^^ ((1 : UInt64) <<< (63 : UInt64))))
-  | some 4 => put e highDst (high x y); put e dst (x*y)
+private def operand : Expr → Option String
+  | .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, Reader *, uint64_t *)"
+    (.fn "numeric_operand" "_Bool (Machine *, Reader *, uint64_t *)"))
+    [.load (.param "m" "Machine *"), .load (.param "r" "Reader *"),
+     .unary "&" "uint64_t *" (.var name "uint64_t")]) => some name
+  | _ => none
+
+structure Switch where
+  extra : Nat
+  limit : Nat
+  cost : Nat
+  first : String
+  second : String
+  arms : List (Nat × Expr)
+
+private def parseSwitch (p : Program) : Option Switch := do
+  let ⟨"arithmetic", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+      ⟨"r", "Reader *", none, none, false⟩, ⟨"kind", "unsigned int", none, none, false⟩,
+      ⟨"dst", "unsigned int", none, none, false⟩],
+      .block [.declare [⟨"x", "uint64_t", none, none, false⟩, ⟨"y", "uint64_t", none, none, false⟩],
+        .declare [⟨"high", "uint8_t", some (.convert .integral "uint8_t" (.num 0 "int")), none, false⟩],
+        charge, reads, .switch (.load (.param "kind" "unsigned int")) (.block arms)]⟩ := p | none
+  let .op "&&" "int" (.op "==" "int" (.load (.param "kind" "unsigned int"))
+      (.convert .integral "unsigned int" key)) (.group (.op "||" "int"
+        (.op "||" "int" byte (.op ">" "int" (.convert .integral "int"
+          (.load (.var "high" "uint8_t"))) (.num limit "int"))) debit)) ← reject charge | none
+  let .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
+        (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+        [.load (.param "r" "Reader *"), .unary "&" "uint8_t *" (.var "high" "uint8_t")]) := byte | none
+  let .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, size_t)"
+        (.fn "debit" "_Bool (Machine *, size_t)"))
+        [.load (.param "m" "Machine *"), .convert .integral "size_t" (.num cost "int")]) := debit | none
+  let .op "||" "int" x y ← reject reads | none
+  return ⟨← opcode key, limit, cost, ← operand x, ← operand y, ← cases arms⟩
+
+def program := (parseSwitch RestrictedC.Verifier.Policy.arithmetic).get (by rfl)
+
+def position (op : UInt8) := (program.arms.map Prod.fst).idxOf? op.toNat
+
+private def destination (dst hd : Nat) : Expr → Option Nat
+  | .load (.param "dst" "unsigned int") => some dst
+  | .convert .integral "unsigned int" (.load (.var "high" "uint8_t")) => some hd
+  | _ => none
+
+private def result (env : Locals) : Expr → Option UInt64
+  | .call "uint64_t" (.convert .function "uint64_t (*)(uint64_t, uint64_t)"
+      (.fn "product_high" "uint64_t (uint64_t, uint64_t)")) [x,y] => do
+    return high (← eval env x) (← eval env y)
+  | x => eval env x
+
+private def compare (env : Locals) : Expr → Option Bool
+  | .convert .truth "_Bool" (.op "==" "int" x y) => do return (← eval env x) == (← eval env y)
+  | .convert .truth "_Bool" (.op "<" "int" x y) => do return (← eval env x) < (← eval env y)
+  | _ => none
+
+-- A failed service call short-circuits &&, including when high and
+-- low target the same register or both target the push destination.
+def perform (e : Effects σ) (dst hd : Nat) (env : Locals) : Expr → Step σ Unit
+  | .convert .truth "_Bool" (.op "&&" "int"
+       (.convert .integral "int" a) (.convert .integral "int" b)) => do
+    perform e dst hd env a
+    perform e dst hd env b
+  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t)"
+      (.fn "write_word" "_Bool (Machine *, unsigned int, uint64_t)"))
+      [.load (.param "m" "Machine *"), loc, expr] => do
+    put e (← liftM (destination dst hd loc)) (← liftM (result env expr))
+  | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, _Bool)"
+      (.fn "put_bool" "_Bool (Machine *, unsigned int, _Bool)"))
+      [.load (.param "m" "Machine *"), loc, expr] => do
+    putBool e (← liftM (destination dst hd loc)) (← liftM (compare env expr))
   | _ => failure
 
+end IR
+
+private def run (e : Effects σ) (dst hd : Nat) (index : Option Nat) (x y : UInt64) : Step σ Unit := do
+  let some k := index | failure
+  let some (_, rhs) := IR.program.arms[k]? | failure
+  IR.perform e dst hd [(IR.program.second, y), (IR.program.first, x)] rhs
+
 def execute (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
-  let highDst ← if op.toNat = cEnumValue! "P_MUL" then do
+  let highDst ← if op.toNat = IR.program.extra then do
     let h ← e.codeByte
-    guard (h < 16)
-    e.debit 1
+    guard (h.toNat ≤ IR.program.limit)
+    e.debit IR.program.cost
     pure h.toNat
   else pure 0
   let x ← read e
   let y ← read e
-  run e dst highDst ((arithActions! : List (Nat × Nat)).lookup op.toNat) x y
+  run e dst highDst (IR.position op) x y
 
 theorem word_mod (n : Nat) : word n.toUInt64.toNat = word n := by
   simpa [word, unsigned_bigEndian_mod] using bigEndian_unsigned (bigEndian n 8)
 
 private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt64) :
-    run e dst hd ((arithActions! : List (Nat × Nat)).lookup op.toNat) x y =
+    run e dst hd (IR.position op) x y =
     (match op with
     | 4 => e.write dst (word (x.toNat+y.toNat))
     | 5 => e.write dst (word (x-y).toNat)
@@ -164,26 +322,42 @@ private theorem run_eq (e : Effects σ) (dst hd : Nat) (op : UInt8) (x y : UInt6
     | 7 => e.write dst (boolValue (x.toInt64 < y.toInt64))
     | 0x20 => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst (word (x.toNat*y.toNat))
     | _ => failure) := by
-  have add : (x+y).toNat = (x.toNat+y.toNat).toUInt64.toNat := by simp [UInt64.toNat_add]
-  have mul : (x*y).toNat = (x.toNat*y.toNat).toUInt64.toNat := by simp [UInt64.toNat_mul]
-  have signed := PolicyExec.Sign.less x y
-  have table : ∀ i : Fin 256, (arithActions! : List (Nat × Nat)).lookup i.val =
-      (match i.val.toUInt8 with
+  have table : ∀ k : Fin 256, IR.position k.val.toUInt8 =
+      (match k.val.toUInt8 with
       | 4 => some 0 | 5 => some 1 | 6 => some 2 | 7 => some 3 | 32 => some 4 | _ => none) := by decide +kernel
   have route := table ⟨op.toNat,op.toNat_lt⟩
   simp at route
   rw [route]
-  have wrap (n : Nat) : word (n % 18446744073709551616) = word n := word_mod n
-  split <;> simp_all [run, put_eq, putBool_eq, high_eq]
+  split
+  · change put e dst (x+y) = _
+    rw [put_eq, UInt64.toNat_add]
+    exact congrArg (e.write dst) (word_mod _)
+  · change put e dst (x-y) = _
+    exact put_eq ..
+  · change putBool e dst (x == y) = _
+    exact putBool_eq ..
+  · change putBool e dst ((x ^^^ ((1 : UInt64) <<< (63 : UInt64))) <
+      (y ^^^ ((1 : UInt64) <<< (63 : UInt64)))) = _
+    simp [putBool_eq, PolicyExec.Sign.less]
+  · change (do put e hd (high x y); put e dst (x*y)) = _
+    rw [put_eq, put_eq, high_eq, UInt64.toNat_mul]
+    exact congrArg (fun bytes => do e.write hd (word (x.toNat*y.toNat / 2^64)); e.write dst bytes)
+      (word_mod _)
+  · rfl
 
 /-- Equality includes malformed operands, insufficient charge, aliased
 destinations, and effectful bank reads and writes for arbitrary services. -/
 theorem execute_eq (e : Effects σ) (op : UInt8) (dst : Nat) :
     execute e op dst = arithmetic e op dst := by
-  have key : op.toNat = (cEnumValue! "P_MUL") ↔ op = 0x20 := by
+  have key : op.toNat = IR.program.extra ↔ op = 0x20 := by
     change op.toNat = (32 : UInt8).toNat ↔ _
     exact UInt8.toNat_inj
-  simp only [execute, arithmetic, key, read_eq, run_eq]
+  have byte (h : UInt8) : h.toNat ≤ IR.program.limit ↔ h < 16 := by
+    change h.toNat ≤ 15 ↔ h < 16
+    rw [UInt8.lt_iff_toNat_lt]
+    change h.toNat ≤ 15 ↔ h.toNat < 16
+    omega
+  simp only [execute, arithmetic, key, byte, read_eq, run_eq]
   split <;> rfl
 
 end RegScript.CSource.ReleaseArithmetic
