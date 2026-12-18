@@ -15,6 +15,8 @@ import RegScript.DequePrograms
 import RegScript.EntropyPrograms
 import RegScript.LiteralPrograms
 import RegScript.DequeOps
+import RegScript.OutputPrograms
+import RegScript.BlockPrograms
 
 open RegScript.RestrictedC
 
@@ -70,7 +72,10 @@ def main (args : List String) : IO Unit := do
       ("read_prefix", readPrefixC), ("z16_size", z16SizeC), ("z16_decode", z16DecodeC),
       ("z16_decode_p2", z16DecodeP2C), ("z16_plan", z16PlanC),
       ("read_weights", readWeightsC), ("read_huffman", readHuffmanC),
-      ("read_literals", readLiteralsC), ("copy_literals", copyLiteralsC)]),
+      ("read_literals", readLiteralsC), ("copy_literals", copyLiteralsC),
+      ("destination", destinationC), ("advance", advanceC), ("emit_literals", emitLiteralsC),
+      ("emit_paged_match", emitPagedMatchC), ("sequence_arrays", sequenceArraysC),
+      ("sequence_table", sequenceTableC), ("compressed_block", compressedBlockC), ("decode", decodeC)]),
     ("../interpreter/memory.c", [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
       ("rs_compact", rsCompactC),

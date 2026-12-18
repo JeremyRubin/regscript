@@ -1,3 +1,4 @@
+import RegScript.BlockPrograms
 import RegScript.ZstdSource
 import RegScript.ZstdNativeFse
 import RegScript.ZstdBounds
@@ -23,56 +24,23 @@ local elab "seqArray!" kind:str name:str : term => do
   if xs.any (· < 0) then throwError "negative length code"
   return Lean.toExpr (xs.map Int.toNat)
 
-def llDefault : List Int :=
-  [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2,
-   2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1]
-
 theorem llDefault_source :
     seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
-
-def ofDefault : List Int :=
-  [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]
 
 theorem ofDefault_source :
     seqArray! "int16_t" "OF_DEFAULT" = ofDefault := rfl
 
-def mlDefault : List Int :=
-  [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1]
-
 theorem mlDefault_source :
     seqArray! "int16_t" "ML_DEFAULT" = mlDefault := rfl
-
-def llBits : List Nat :=
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
-   1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
 theorem llBits_source :
     seqArray! "uint8_t" "LL_BITS" = llBits := rfl
 
-def mlBits : List Nat :=
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
-   2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-
 theorem mlBits_source :
     seqArray! "uint8_t" "ML_BITS" = mlBits := rfl
 
-def llBase : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-   12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40,
-   48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-
 theorem llBase_source :
     seqArray! "uint32_t" "LL_BASE" = llBase := rfl
-
-def mlBase : List Nat :=
-  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-   17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-   31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83,
-   99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539]
 
 theorem mlBase_source :
     seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
@@ -196,7 +164,7 @@ The C state transition reloads only past the guaranteed 57 bits. -/
 def wordThree (input : ByteArray) (left used a b c : Nat) :
     Option (Nat × Nat × Nat × Nat) := do
   guard (a + b + c ≤ left)
-  let word := if used + (a + b + c) > 57 then look input left
+  let word := if used + (a + b + c) > RestrictedC.sequenceProgram.wordBits then look input left
               else (look input (left + used) <<< used) % 2^64
   return readThree word a b c (left - (a + b + c))
 
@@ -207,12 +175,14 @@ theorem wordThree_eq (input : ByteArray) (left used a b c : Nat) (fits : a + b +
     wordThree input left used a b c = three bitRead input left a b c := by
   by_cases enough : a + b + c ≤ left
   · simp only [wordThree, three, guard, if_pos enough, readThree_eq]
-    split
-    · rw [lookField_eq _ _ _ _ (by omega) (by omega),
+    by_cases reload : used + (a + b + c) > RestrictedC.sequenceProgram.wordBits
+    · simp only [if_pos reload]
+      rw [lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega)]
       simp only [Nat.sub_zero, Nat.sub_sub]
-    · simp only [shifted_field]
+    · simp only [if_neg reload, shifted_field]
+      change ¬used + (a + b + c) > 57 at reload
       rw [lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega)]

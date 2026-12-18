@@ -8,17 +8,17 @@ directly into the running output. The returned Decoded block is an
 observation of the iteration for comparison with the accounting trace. -/
 namespace RegScript.Zstd.Native
 
+open RestrictedC
+
 private abbrev Descriptor := Bool × Nat × Nat × Nat
 
 /-- A null tape selects the headerless resident block. -/
 private def descriptor (paged : Bool) (input : ByteArray) (c : Cursor) : Option Descriptor := do
-  if !paged then return (true, 2, input.size, 0)
-  let (_, start) ← take input c.offset 3
-  let h := header input c.offset
-  let kind := (h >>> 1) &&& 3
-  let size := h >>> 3
-  guard (kind ≠ 3 ∧ size ≠ 0 ∧ size ≤ window)
-  return (h &&& 1 == 1, kind, size, start)
+  if !paged then return (true, blockProgram.compressed, input.size, 0)
+  let (_, start) ← take input c.offset blockProgram.headerBytes
+  let (last, kind, size) := blockProgram.fields (header input c.offset)
+  guard (kind ≠ blockProgram.invalid ∧ size ≠ 0 ∧ size ≤ window)
+  return (last, kind, size, start)
 
 private theorem descriptor_eq (paged : Bool) (input : ByteArray) (c : Cursor) :
     descriptor paged input c =
@@ -36,11 +36,11 @@ private theorem descriptor_eq (paged : Bool) (input : ByteArray) (c : Cursor) :
     have flag (h : Nat) : h &&& 1 = h % 2 := Nat.and_two_pow_sub_one_eq_mod _ 1
     by_cases room : c.offset + 3 ≤ input.size
     · have fits : ¬3 > input.size - c.offset := by omega
-      simp [descriptor, take, fits, le, guard, room, kind, flag, header_eq, Nat.shiftRight_eq_div_pow,
-        Nat.pos_iff_ne_zero]
+      simp [descriptor, blockProgram, BlockProgram.fields, take, fits, le, guard, room,
+        kind, flag, header_eq, Nat.shiftRight_eq_div_pow, Nat.pos_iff_ne_zero]
       rfl
     · have no : 3 > input.size - c.offset := by omega
-      simp [descriptor, take, no, le, guard, room]
+      simp [descriptor, blockProgram, BlockProgram.fields, take, no, le, guard, room]
       rfl
 
 private def payloadBytes (input : ByteArray) (start count : Nat) : Option ByteArray := do
@@ -59,15 +59,17 @@ The trace records the exact literal and sequence counts for the proof. -/
 def step (pages : Placement) (input : ByteArray) (c : Cursor) (out : Bytes) (limit : Nat) :
     Option (Decoded × Bytes) := do
   let (last, kind, n, start) ← descriptor pages.isSome input c
-  let count := if kind = 1 then 1 else n
+  let count := blockProgram.bytes kind n
   let data ← payloadBytes input start count
   let next := {c with offset := start + count}
-  if kind = 2 then
+  if kind = blockProgram.compressed then
     let (lit, tree, tail) ← nativeReadLiterals data limit c.tree
     let (steps, state, made) ← nativeSequencesWith ownerCopy pages out lit tail limit c.state
     return (⟨lit.data, steps, last, {next with tree, state}⟩, made)
   guard (n ≤ limit)
-  let lit ← if kind = 1 then do pure (Array.replicate n (← data[0]?)) else pure data.data
+  let lit ← if kind = blockProgram.repeatByte then do
+    pure (Array.replicate n (← data[0]?))
+  else pure data.data
   return (⟨lit, [], last, next⟩, emit out lit 0 lit.size)
 
 private theorem onBranch (p : Prop) [Decidable p] (x y : Option α) (f : α → Option β) :
@@ -79,10 +81,10 @@ theorem step_eq (pages : Placement) (input : ByteArray) (c : Cursor) (out : Byte
       let b ← readBlock nativeModel pages.isSome input c limit
       let made ← render bulkCopy pages b.literals out 0 b.steps
       return (b, made)) := by
-  simp only [step, readBlock, descriptor_eq, payloadBytes_eq, nativeModel,
+  simp only [step, BlockProgram.bytes, blockProgram, readBlock, descriptor_eq, payloadBytes_eq, nativeModel,
     nativeReadLiterals_eq, ownerCopy_eq, nativeSequences_eq, emit_all, bind, Option.bind_assoc,
     onBranch, pure, Option.bind_some, render, Array.extract_size]
-
+  rfl
 
 private theorem plain_size {paged input c last kind n start}
     (ok : descriptor paged input c = some (last, kind, n, start)) (plain : kind ≠ 2) :
@@ -107,7 +109,7 @@ theorem step_complete {pages input c out limit b made}
     (w : Nat) (valid : if pages.isSome then w = 16384 else out.size + limit ≤ w) :
     let r := ZstdBounds.block w out.size limit b.trace
     r.complete ∧ made.size = out.size + r.written := by
-  simp only [step, ownerCopy_eq, bind, Option.bind_eq_some_iff] at ok
+  simp only [step, BlockProgram.bytes, blockProgram, ownerCopy_eq, bind, Option.bind_eq_some_iff] at ok
   obtain ⟨⟨last, kind, n, start⟩, desc, data, bytes, res⟩ := ok
   split at res
   · simp [Option.bind_eq_some_iff] at res
@@ -118,9 +120,10 @@ theorem step_complete {pages input c out limit b made}
     simp [guard, Option.bind_eq_some_iff] at res
     obtain ⟨fits, res⟩ := res
     split at res
-    · simp [Option.bind_eq_some_iff] at res
+    · rename_i repeated
+      simp [Option.bind_eq_some_iff] at res
       obtain ⟨byte, _, rfl, rfl⟩ := res
-      simpa using raw_complete (Array.replicate n byte) out last {c with offset := start + 1}
+      simpa [repeated] using raw_complete (Array.replicate n byte) out last {c with offset := start + 1}
         w limit (by simpa) (by simpa)
     · rename_i raw
       simp [raw] at bytes

@@ -432,6 +432,7 @@ static unsigned page_slot(const Output *out, unsigned page)
 }
 /* END Lean: page_slot */
 
+/* BEGIN Lean: destination */
 static uint8_t *destination(Output *out)
 {
     if (out->pos % PAGE == 0) {
@@ -443,7 +444,9 @@ static uint8_t *destination(Output *out)
     }
     return out->current + out->pos % PAGE;
 }
+/* END Lean: destination */
 
+/* BEGIN Lean: advance */
 static void advance(Output *out, unsigned n)
 {
     unsigned start = out->pos & ~(PAGE - 1u);
@@ -452,7 +455,9 @@ static void advance(Output *out, unsigned n)
         out->visit(out->arg, start, out->current, out->pos - start);
     }
 }
+/* END Lean: advance */
 
+/* BEGIN Lean: emit_literals */
 static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned length)
 {
     if (!length) return true;
@@ -469,6 +474,7 @@ static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned l
     }
     return true;
 }
+/* END Lean: emit_literals */
 
 /* For width <= n <= 2 * width the two writes cover exactly n bytes.
  * Any shared bytes have the same source. Neither end needs padding. */
@@ -503,6 +509,7 @@ Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, 
 }
 /* END Lean: copy_match */
 
+/* BEGIN Lean: emit_paged_match */
 static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
 {
     if (!distance || distance > out->pos || distance > P2_WINDOW) return false;
@@ -522,8 +529,10 @@ static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
     }
     return true;
 }
+/* END Lean: emit_paged_match */
 
 /* Predefined distributions and additional bits from the educational decoder. */
+/* BEGIN Lean: sequence_arrays */
 static const int16_t LL_DEFAULT[36] = {
     4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1,  1,  2,  2,
     2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1};
@@ -552,7 +561,9 @@ static const uint8_t ML_BITS[53] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0,  0,  0,  0,  0,  0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0,  0,  0,  1,  1,  1, 1,
     2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+/* END Lean: sequence_arrays */
 
+/* BEGIN Lean: sequence_table */
 static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, unsigned mode)
 {
     static const unsigned alphabet[] = {36, 32, 53};
@@ -574,6 +585,7 @@ static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, 
     }
     return true;
 }
+/* END Lean: sequence_table */
 
 /* BEGIN Lean: resolve_offset */
 Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned recent[3])
@@ -595,6 +607,7 @@ Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned re
 }
 /* END Lean: resolve_offset */
 
+/* BEGIN Lean: compressed_block */
 static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
 {
     Literals lit;
@@ -671,6 +684,7 @@ static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
     }
     return b.left == 0 && emit_literals(f, out, &lit, lit.left);
 }
+/* END Lean: compressed_block */
 
 /* The output length determines both the schedule length and the block
  * layout. Read the shortest Bitcoin CompactSize and leave room for a tag. */
@@ -710,6 +724,7 @@ bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size)
 }
 /* END Lean: z16_size */
 
+/* BEGIN Lean: decode */
 static bool decode(Z16Workspace *work, Input in, Output *out)
 {
     if (!work || !out->base || !out->size || read_prefix(&in, &out->tape) != out->size)
@@ -743,6 +758,7 @@ static bool decode(Z16Workspace *work, Input in, Output *out)
     }
     return false;
 }
+/* END Lean: decode */
 
 /* BEGIN Lean: z16_decode */
 bool z16_decode(Z16Workspace *work, const uint8_t *body, size_t body_size,

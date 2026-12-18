@@ -1,6 +1,6 @@
 import RegScript.ZstdBlock
 import RegScript.ZstdNativeFse
-import RegScript.ZstdSource
+import RegScript.BlockTrees
 
 /-! Fused sequence execution in the compact Zstd decoder. The sequence
 list retained here is a ghost trace for accounting. No consumer of a
@@ -10,107 +10,18 @@ namespace RegScript.Zstd
 
 open ZstdBounds (Sequence block sequences)
 
-private def sequence_table_decl := r#"static _Bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned int type, unsigned int mode) {
-    static const unsigned int alphabet[] = {36, 32, 53};
-    static const unsigned int max_log[] = {9, 8, 9};
-    static const unsigned int default_log[] = {6, 5, 6};
-    static const unsigned int sizes[] = {36, 29, 53};
-    static const int16_t *const defaults[] = {LL_DEFAULT, OF_DEFAULT, ML_DEFAULT};
-    unsigned int *log = &f->log[type];
-    if (mode == 3)
-        return f->have_sequences;
-    if (mode == 2)
-        return read_fse(in, table, log, max_log[type], alphabet[type]);
-    if (mode == 1) {
-        const uint8_t *symbol = take(in, 1);
-        if (!symbol || *symbol >= alphabet[type])
-            return 0;
-        table[0] = (Z16Entry){0, *symbol, 0};
-        *log = 0;
-    } else {
-        *log = default_log[type];
-        build_fse(table, *log, defaults[type], sizes[type]);
-    }
-    return 1;
-}"#
+open RestrictedC
 
-private def compressed_block_decl := r#"static _Bool compressed_block(Frame *f, Input in, Output *out, unsigned int limit) {
-    Literals lit;
-    if (!read_literals(f, &in, limit, &lit))
-        return 0;
-    const uint8_t *head = take(&in, 1);
-    if (!head)
-        return 0;
-    if (!*head)
-        return !in.n && lit.left && emit_literals(f, out, &lit, lit.left);
-    unsigned int count = *head;
-    if (count >= 128) {
-        const uint8_t *next = take(&in, count == 255 ? 2 : 1);
-        if (!next)
-            return 0;
-        count = count == 255 ? 32512U + le16(next) : ((count - 128) << 8) + *next;
-    }
-    unsigned int room = limit - lit.left;
-    if (!count || count > room / 3)
-        return 0;
-    Z16Workspace *w = f->work;
-    const uint8_t *modes = take(&in, 1);
-    if (!modes || (*modes & 3) || !sequence_table(f, &in, w->lengths, LL, *modes >> 6) || !sequence_table(f, &in, w->offsets, OF, (*modes >> 4) & 3) || !sequence_table(f, &in, w->matches, ML, (*modes >> 2) & 3))
-        return 0;
-    f->have_sequences = 1;
-    Bits b;
-    unsigned int start = f->log[LL] + f->log[OF] + f->log[ML];
-    if (!start_bits(&b, in) || start > b.left)
-        return 0;
-    uint64_t word = look(&b);
-    unsigned int ll = field(&word, f->log[LL]);
-    unsigned int of = field(&word, f->log[OF]);
-    unsigned int ml = field(&word, f->log[ML]);
-    b.left -= start;
-    while (count--)
-        {
-            Z16Entry l = w->lengths[ll], o = w->offsets[of], m = w->matches[ml];
-            if (o.symbol > 17)
-                return 0;
-            word = look(&b);
-            unsigned int offset = (1U << o.symbol) + field(&word, o.symbol);
-            unsigned int match = ML_BASE[m.symbol] + field(&word, ML_BITS[m.symbol]);
-            unsigned int length = LL_BASE[l.symbol] + field(&word, LL_BITS[l.symbol]);
-            unsigned int used = o.symbol + ML_BITS[m.symbol] + LL_BITS[l.symbol];
-            if (used > b.left || length > lit.left || match > room)
-                return 0;
-            b.left -= used;
-            room -= match;
-            if (count) {
-                unsigned int step = l.bits + m.bits + o.bits;
-                if (step > b.left)
-                    return 0;
-                if (used + step > 57)
-                    word = look(&b);
-                ll = l.base + field(&word, l.bits);
-                ml = m.base + field(&word, m.bits);
-                of = o.base + field(&word, o.bits);
-                b.left -= step;
-            }
-            unsigned int distance = resolve_offset(offset, !length, f->recent);
-            unsigned int here = out->tape ? out->pos % PAGE : out->pos;
-            if (!out->tape || (here && here + length + match <= PAGE && distance <= here + length)) {
-                uint8_t *dst = (out->tape ? out->current : out->base) + here;
-                if (!distance || distance > here + length)
-                    return 0;
-                if (length && !copy_literals(f, &lit, dst, length))
-                    return 0;
-                copy_match(dst + length, dst + length - distance, distance, match);
-                advance(out, length + match);
-            } else {
-                if (length && !emit_literals(f, out, &lit, length))
-                    return 0;
-                if (!emit_paged_match(out, distance, match))
-                    return 0;
-            }
-        }
-    return b.left == 0 && emit_literals(f, out, &lit, lit.left);
-}"#
+set_option maxRecDepth 8192 in
+theorem sequence_table_source :
+    cTree! "../p2mr-program-compression/z16.c" "sequence_table" ["-D_FORTIFY_SOURCE=0"] =
+      tableProgram.tree := rfl
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1200000 in
+theorem compressed_block_source :
+    cTree! "../p2mr-program-compression/z16.c" "compressed_block" ["-D_FORTIFY_SOURCE=0"] =
+      sequenceProgram.tree tableProgram := rfl
 
 private def fromDefaults := buildChecked nativeBuildFse (by
   rw [nativeBuildFse_eq]
@@ -120,22 +31,22 @@ private def fromHeader := customChecked nativeReadFse (by
   rw [nativeReadFse_eq]
   exact readFse_bound)
 
-private def sequenceTable (input : ByteArray) (mode alphabet maxLog defaultLog : Nat)
-    (defaults : List Int) (prior : Option SeqTable) : Option (SeqTable × ByteArray) := do
-  if mode = 3 then return (← prior, input)
-  if mode = 2 then fromHeader input maxLog alphabet
-  else if mode = 1 then
+private def sequenceTable (input : ByteArray) (mode : Nat) (a : SeqAlphabet)
+    (prior : Option SeqTable) : Option (SeqTable × ByteArray) := do
+  match tableProgram.select mode with
+  | .reuse => return (← prior, input)
+  | .custom => fromHeader input a.maxLog a.symbols
+  | .single =>
     let symbol ← le input 0 1
-    guard (symbol < alphabet)
+    guard (symbol < a.symbols)
     return (rleTable symbol, input.extract 1 input.size)
-  else
-    return (← fromDefaults defaultLog defaults, input)
+  | .predefined =>
+    return (← fromDefaults a.defaultLog a.code.distribution, input)
 
 private theorem sequenceTable_eq {mode : Nat} (ok : mode < 4)
-    (input : ByteArray) (alphabet maxLog defaultLog : Nat)
-    (defaults : List Int) (prior : Option SeqTable) :
-    sequenceTable input mode alphabet maxLog defaultLog defaults prior =
-      seqTable seqOps wordRead input mode alphabet maxLog defaultLog defaults prior := by
+    (input : ByteArray) (a : SeqAlphabet) (prior : Option SeqTable) :
+    sequenceTable input mode a prior =
+      seqTable seqOps wordRead input mode a.symbols a.maxLog a.defaultLog a.code.distribution prior := by
   have h₁ : fromDefaults = seqBuild := buildChecked_eq nativeBuildFse_eq
   have h₂ : fromHeader = seqCustom wordRead := customChecked_eq nativeReadFse_eq
   unfold sequenceTable
@@ -144,11 +55,10 @@ private theorem sequenceTable_eq {mode : Nat} (ok : mode < 4)
   rcases this with rfl | rfl | rfl | rfl <;> rfl
 
 private def readCount (input : ByteArray) (head : Nat) : Option (Nat × Nat) := do
-  if head ≥ 128 then
-    let width := if head = 255 then 2 else 1
+  if head ≥ sequenceProgram.firstExtended then
+    let width := sequenceProgram.extraBytes head
     let next ← le input 1 width
-    let count := if head = 255 then 32512 + next else ((head - 128) <<< 8) + next
-    return (count, 1 + width)
+    return (sequenceProgram.extend head next, 1 + width)
   return (head, 1)
 
 private theorem readCount_eq (input : ByteArray) (head : Nat) :
@@ -156,9 +66,11 @@ private theorem readCount_eq (input : ByteArray) (head : Nat) :
       else if head = 255 then do pure (32512 + (← le input 1 2), 3)
       else do pure ((head - 128) * 256 + (← le input 1 1), 2)) := by
   by_cases small : head < 128
-  · simp [readCount, small, Nat.not_le_of_lt small]
+  · simp [readCount, sequenceProgram, small, Nat.not_le_of_lt small]
   · have wide := Nat.le_of_not_lt small
-    by_cases high : head = 255 <;> simp [readCount, small, high, wide, Nat.shiftLeft_eq]
+    by_cases high : head = 255 <;>
+      simp [readCount, SequenceProgram.extend, SequenceProgram.extraBytes, sequenceProgram,
+        small, high, wide, Nat.shiftLeft_eq]
 
 private def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     Option (Option SeqStream) := do
@@ -169,16 +81,17 @@ private def nativeHeader (input : ByteArray) (litCount limit : Nat) (prior : Seq
     return none
   let (count, pos) ← readCount input head
   let room := limit - litCount
-  guard (0 < count ∧ count ≤ room / 3)
+  guard (0 < count ∧ count ≤ room / sequenceProgram.minMatch)
   let modes ← le input pos 1
-  guard ((modes &&& 3) = 0)
+  guard ((modes &&& sequenceProgram.modeMask) = 0)
+  let (llMode, ofMode, mlMode) := sequenceProgram.modes tableProgram modes
   let (ll, tail) ← sequenceTable (input.extract (pos + 1) input.size)
-    (modes >>> 6) 36 9 6 llDefault (prior.tables.map Tables.ll)
-  let (off, tail) ← sequenceTable tail
-    ((modes >>> 4) &&& 3) 32 8 5 ofDefault (prior.tables.map Tables.of)
-  let (ml, tail) ← sequenceTable tail
-    ((modes >>> 2) &&& 3) 53 9 6 mlDefault (prior.tables.map Tables.ml)
-  let (l, o, m, left) ← wordThree tail (← startBits tail) 0 ll.log off.log ml.log
+    llMode tableProgram.ll (prior.tables.map Tables.ll)
+  let (off, tail) ← sequenceTable tail ofMode tableProgram.off (prior.tables.map Tables.of)
+  let (ml, tail) ← sequenceTable tail mlMode tableProgram.ml (prior.tables.map Tables.ml)
+  let (a, b, c) := sequenceProgram.initial.arrange ll.log off.log ml.log
+  let (x, y, z, left) ← wordThree tail (← startBits tail) 0 a b c
+  let (l, o, m) := sequenceProgram.initial.restore x y z
   return some ⟨tail, ⟨ll, off, ml⟩, ⟨l, o, m⟩, left, count⟩
 
 private theorem mode_mod (m : Nat) : (m &&& 3) = m % 4 :=
@@ -207,7 +120,8 @@ private theorem bind_eq {α β} (o : Option α) (f g : α → Option β)
 
 private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prior : SeqState) :
     nativeHeader input litCount limit prior = seqHeader seqOps wordRead input litCount limit prior := by
-  simp only [nativeHeader, seqHeader, seqCount, readCount_eq, mode_mod, Nat.shiftRight_eq_div_pow,
+  simp only [nativeHeader, seqHeader, seqCount, readCount_eq, SequenceProgram.modes,
+    sequenceProgram, tableProgram, SeqOrder.arrange, SeqOrder.restore, mode_mod, Nat.shiftRight_eq_div_pow,
     show 2^6 = 64 by decide, show 2^4 = 16 by decide, show 2^2 = 4 by decide, bind]
   apply bind_eq
   intro _ _
@@ -225,6 +139,7 @@ private theorem nativeHeader_eq (input : ByteArray) (litCount limit : Nat) (prio
   simp only [sequenceTable_eq (show modes / 64 < 4 by omega),
     sequenceTable_eq (show modes / 16 % 4 < 4 by omega),
     sequenceTable_eq (show modes / 4 % 4 < 4 by omega), word_initial]
+  rfl
 
 /-- Extra bits come first in OF/ML/LL order. The next-state fields
 use LL/ML/OF order and reuse the shifted word when 57 bits suffice. -/
@@ -233,19 +148,23 @@ private def nativeStep (input : ByteArray) (tables : Tables) (st : States)
   let l ← tables.ll.entries[st.ll]?
   let o ← tables.of.entries[st.of]?
   let m ← tables.ml.entries[st.ml]?
-  guard (o.symbol ≤ 17)
+  guard (o.symbol ≤ sequenceProgram.maxOffsetBits)
   let mb ← mlBits[m.symbol]?
   let lb ← llBits[l.symbol]?
-  let (x, y, z, left) ← wordThree input left 0 o.symbol mb lb
+  let (oa, ob, oc) := sequenceProgram.extra.arrange lb o.symbol mb
+  let (a, b, c, left) ← wordThree input left 0 oa ob oc
+  let (z, x, y) := sequenceProgram.extra.restore a b c
   let offset : Offset := ⟨(1 <<< o.symbol) + x, by
     rw [Nat.shiftLeft_eq, Nat.one_mul]; exact Nat.add_pos_left (Nat.two_pow_pos _) _⟩
   let length := (← mlBase[m.symbol]?) + y
   let literals := (← llBase[l.symbol]?) + z
-  let used := o.symbol + mb + lb
+  let used := oa + ob + oc
   guard (literals ≤ litLeft ∧ length ≤ room)
   let (st, left) ← if n = 0 then pure (st, left) else do
-    let (a, b, c, left) ← wordThree input left used l.bits m.bits o.bits
-    pure (⟨l.base + a, o.base + c, m.base + b⟩, left)
+    let (la, lb, lc) := sequenceProgram.transition.arrange l.bits o.bits m.bits
+    let (x, y, z, left) ← wordThree input left used la lb lc
+    let (a, b, c) := sequenceProgram.transition.restore x y z
+    pure (⟨l.base + a, o.base + b, m.base + c⟩, left)
   let recent := resolve offset (literals == 0) recent
   guard (recent.first ≠ 0)
   return ⟨st, left, recent, ⟨literals, length, recent.first⟩⟩
@@ -259,7 +178,7 @@ private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States
     (left litLeft room : Nat) (recent : Recent) (n : Nat) :
     nativeStep input tables st left litLeft room recent n =
     seqStep seqOps wordRead input tables st left litLeft room recent n := by
-  simp only [nativeStep, seqStep, bind]
+  simp only [nativeStep, seqStep, sequenceProgram, SeqOrder.arrange, SeqOrder.restore, bind]
   apply bind_eq
   intro l hl
   apply bind_eq
@@ -267,7 +186,7 @@ private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States
   apply bind_eq
   intro m hm
   apply bind_eq
-  intro _ allowed
+  intro u allowed
   apply bind_eq
   intro mb hmb
   apply bind_eq
@@ -278,7 +197,9 @@ private theorem nativeStep_eq (input : ByteArray) (tables : Tables) (st : States
   have lbBound : lb ≤ 16 :=
     (List.all_eq_true.mp (show llBits.all (· ≤ 16) = true by decide) lb
       (List.mem_of_getElem? hlb) |> of_decide_eq_true)
-  have obBound : o.symbol ≤ 17 := by simpa [guard] using allowed
+  have obBound : o.symbol ≤ 17 := by
+    change (guard (o.symbol ≤ 17) : Option Unit) = some u at allowed
+    simpa [guard] using allowed
   have fields : l.bits + m.bits + o.bits ≤ 57 := by
     have := tables.ll.entryBound l (Array.mem_of_getElem? hl)
     have := tables.of.entryBound o (Array.mem_of_getElem? ho)
@@ -424,7 +345,7 @@ def nativeSequencesWith (copy : Copier) (pages : Placement) (out : Bytes)
 /-- Parsing, immediate copying and repeat state updates commute with
 delaying all output until the end of a successfully parsed section.
 Any failed read or copy rejects the whole block on either path. -/
-private theorem fused_eq (pages : Placement) (out : Bytes) (lit input : ByteArray)
+theorem nativeSequences_eq (pages : Placement) (out : Bytes) (lit input : ByteArray)
     (limit : Nat) (prior : SeqState) :
     nativeSequencesWith bulkCopy pages out lit input limit prior = (do
       let (steps, state) ← readSequences wordRead input lit.size limit prior
@@ -436,26 +357,6 @@ private theorem fused_eq (pages : Placement) (out : Bytes) (lit input : ByteArra
   rintro (_|stream) _
   · simp only [render, pure, Option.bind_some, Array.extract_size]
   · simp [nativeLoop_eq _ _ _ _ _ _ _ _ _ _ _ (Nat.zero_le _)]
-
-/-- The source declarations fix the mode dispatch, count and field
-order, refill boundary and immediate execution of each command. -/
-theorem nativeSequences_source :
-    z16Function! "sequence_table" = sequence_table_decl ∧
-    z16Function! "compressed_block" = compressed_block_decl ∧
-    ∀ pages out lit input limit prior,
-      nativeSequencesWith bulkCopy pages out lit input limit prior = (do
-        let (steps, state) ← readSequences wordRead input lit.size limit prior
-        let made ← render bulkCopy pages lit.data out 0 steps
-        return (steps, state, made)) :=
-  ⟨rfl, rfl, fused_eq⟩
-
-theorem nativeSequences_eq (pages : Placement) (out : Bytes) (lit input : ByteArray)
-    (limit : Nat) (prior : SeqState) :
-    nativeSequencesWith bulkCopy pages out lit input limit prior = (do
-      let (steps, state) ← readSequences wordRead input lit.size limit prior
-      let made ← render bulkCopy pages lit.data out 0 steps
-      return (steps, state, made)) :=
-  nativeSequences_source.2.2 pages out lit input limit prior
 
 private theorem seqBudget {input litCount limit prior stream}
     (ok : seqHeader seqOps wordRead input litCount limit prior = some stream) :

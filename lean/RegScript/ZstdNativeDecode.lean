@@ -8,41 +8,13 @@ namespace RegScript.Zstd.Native
 
 open ZstdBounds (block blockLimit)
 
-theorem decode_source : z16Function! "decode" =
-"static _Bool decode(Z16Workspace *work, Input in, Output *out) {
-    if (!work || !out->base || !out->size || read_prefix(&in, &out->tape) != out->size)
-        return 0;
-    Frame frame = {.work = work, .recent = {1, 4, 8}};
-    if (!out->tape)
-        return compressed_block(&frame, in, out, out->size) && out->pos == out->size;
-    unsigned int blocks = 1 + out->size / 1024;
-    while (blocks--)
-        {
-            const uint8_t *p = take(&in, 3);
-            if (!p)
-                return 0;
-            unsigned int header = le16(p) | ((unsigned int)p[2] << 16);
-            unsigned int kind = (header >> 1) & 3;
-            unsigned int size = header >> 3;
-            if (kind == 3 || !size || size > P2_WINDOW)
-                return 0;
-            const uint8_t *payload = take(&in, kind == 1 ? 1 : size);
-            if (!payload)
-                return 0;
-            unsigned int limit = smaller(P2_WINDOW, out->size - out->pos);
-            if (kind == 2) {
-                if (!compressed_block(&frame, (Input){payload, size}, out, limit))
-                    return 0;
-            } else {
-                Literals lit = {.plain = payload, .kind = kind, .left = size};
-                if (size > limit || !emit_literals(&frame, out, &lit, size))
-                    return 0;
-            }
-            if (header & 1)
-                return !in.n && out->pos == out->size;
-        }
-    return 0;
-}" := rfl
+open RestrictedC
+
+set_option maxRecDepth 8192 in
+theorem decode_source :
+    ∃ narrow, cTree! "../p2mr-program-compression/z16.c" "decode" ["-D_FORTIFY_SOURCE=0"] =
+      blockProgram.tree narrow := by
+  first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
 def loop (pages : Placement) (w size : Nat) (input : ByteArray) (c : Cursor)
     (out : Bytes) : Nat → Option Result
@@ -131,15 +103,17 @@ An explicit schedule keeps the same initial repeat offsets across
 the bounded block loop. -/
 def body (h : Prefix) : Option Result :=
   let input := pack h.payload
-  let init : Cursor := ⟨0, none, ⟨none, ⟨1, 4, 8⟩⟩⟩
+  let (a, b, c) := blockProgram.recent
+  let init : Cursor := ⟨0, none, ⟨none, ⟨a, b, c⟩⟩⟩
   if h.tape.isEmpty then loop none h.size h.size input init #[] 1
-  else loop (some (slotAt (pack h.tape))) window h.size input init #[] (1 + h.size / 1024)
+  else loop (some (slotAt (pack h.tape))) window h.size input init #[] (blockProgram.budget h.size)
 
 theorem body_eq {bytes physical h} (ok : admit bytes physical = some h) :
     body h = payload wire h := by
   have resident := (prefix_bounds ok).2.2.2.2.2.1
   rw [← nativeModel_eq]
   unfold body payload blockLimit
+  simp only [blockProgram, BlockProgram.budget]
   by_cases small : h.size ≤ 131072
   · rw [if_pos (resident.mpr small), if_pos (resident.mpr small), if_pos small, if_pos small,
       loop_eq _ _ _ _ _ _ _ (by rfl) (by simp)]
