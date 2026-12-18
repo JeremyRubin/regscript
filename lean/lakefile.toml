@@ -177,6 +177,7 @@ roots = [
   "RegScript.ZstdCopy",
   "RegScript.ZstdHeader",
   "RegScript.ZstdLayout",
+  "RegScript.ZstdNativeEntropy",
   "RegScript.ZstdNativeFse",
   "RegScript.ZstdNativeOutput",
   "RegScript.ZstdPrefix",
