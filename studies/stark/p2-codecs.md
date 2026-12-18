@@ -47,9 +47,9 @@ verifier use one block. Its 5,786-byte item saves 85 bytes over
 and the 35-byte schedule. The compact item saves 1,322 bytes over
 4HALF-P2 and took 90.1 µs to decode directly into scheduled pages.
 Both paths use 9 KiB of caller scratch in addition to stack and output.
-The [Lean proofs](zstd16/README.md#what-lean-proves) cover work bounds,
-table placement and the optimized copies. A proof connecting compressed
-payload bytes to the sequence trace remains open.
+The [Lean proofs](zstd16/README.md#what-lean-proves) connect the
+compressed payload to the sequence trace, work bounds and output
+bytes. Differential tests compare the C and Lean decoders.
 
 ## Plain calls
 

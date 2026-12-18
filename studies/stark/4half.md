@@ -25,7 +25,7 @@ paired playground spends with raw fallback, compact Zstd saved bytes
 on 16 RegScript witnesses and tied on 38. On GSR it won 23, tied
 14 and lost 17. [Measurements and reproduction](zstd16/README.md)
 
-The 4HALF decoder was smaller and its verification went further. Lean
+The 4HALF decoder was smaller. Lean
 proves agreement between its native decoder model and a bit reader
 on rejection and on every output byte. That theorem concerns the
 inner stream. The [placement theorem](../../lean/RegScript/PageSchedule.lean)

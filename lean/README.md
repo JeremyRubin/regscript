@@ -3,8 +3,8 @@
 ## Coverage of the current release
 
 Lean proves that the C source model and the executable specification
-give the same result on every witness for the resident `0xda` verifier
-when both use the same decoder service. Under the workspace and host
+give the same result on every witness for the resident `0xda` verifier,
+including compact Zstd presentations. Under the workspace and host
 assumptions below, they agree on acceptance, the work balance, and
 the operations they count. A witness that
 exhausts its budget in one verifier also fails in the other.
@@ -29,7 +29,7 @@ to see the executable specification reject it.
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
-| Compact Zstd | The prefix parser bounds decoded length, expansion and schedule reads. The sequence trace model bounds work on accepted and rejected inputs. Further proofs cover FSE table arithmetic and overlapping matches, including page splits and the C copy helpers. [Bounds](RegScript/Zstd.lean) · [Copy helpers](RegScript/ZstdCopy.lean) |
+| Compact Zstd | For every tagged item, the executable and bulk-copy decoders agree with the wire model on rejection, output bytes and the sequence trace. Successful traces satisfy the declared length and work bounds. [Decoding](RegScript/ZstdDecode.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
 `FILL` initializes every cell.
@@ -41,6 +41,9 @@ fixed-width and variable-width values.
 
 The release C verifier and its transaction proof cover resident
 execution. `BaseMode.verifyWith_eq` allows any common decoder.
+`BaseMode.verifyZstd_eq` uses the bulk-copy model for the C entry
+and the executable Lean decoder for Base. Both refine the same wire
+model, which reads individual bits and copies one byte at a time.
 `ReleaseHost.resolve_committed` requires the output commitment to match
 for each successful resolution, including a raw item beginning with
 `04`. Scheduled execution requires additional VM read checks.
@@ -68,15 +71,19 @@ lake env leanchecker --fresh RegScript.PageSchedule
 ```
 
 The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
-describes the [Lean target](RegScript/Zstd.lean) included in the release
-build. It checks admission, sequence work bounds, FSE arithmetic and
-placement, and the fixed-width and page-split copy operations. Its work model takes resolved sequence
-traces as input. Deriving those traces from the complete entropy
-bitstream in C remains outside the proof.
+describes the [decoder proof](RegScript/ZstdDecode.lean) included in
+the release build. `decode_eq` holds even on malformed inputs.
+`decode_bounds` applies the work bound to the trace parsed from an
+accepted item. The models share the format grammar. Selected helpers
+and tables have Clang source checks. [Differential tests](check_zstd.py)
+compare the complete C and Lean decoders using both encoders, valid
+and malformed streams and P2 slot replacement. The last command
+requires Python 3.14 with `compression.zstd` and a C11 compiler.
 
 ```sh
-lake build RegScript.Zstd
-lake env leanchecker --fresh RegScript.Zstd
+lake build RegScript.ZstdHost
+lake env leanchecker --fresh RegScript.ZstdHost
+python3 -B check_zstd.py
 ```
 
 In the release verifier theorem, one side models the C source.
@@ -93,8 +100,8 @@ verifier receives the transaction’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
 tries compact Zstd only if the raw bytes fail to match. The CLI accepts
-compact programs through 128 KiB, calling the [C decoder](../p2mr-program-compression/z16.c)
-after [Lean admission](RegScript/ZstdHost.lean). It rejects scheduled
+compact programs through 128 KiB using the
+[Lean decoder](RegScript/ZstdHost.lean). It rejects scheduled
 candidates because the resident VM does not track page reads.
 The [Python reference](../demo/register_validation.py) checks these spends.
 [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
@@ -126,8 +133,7 @@ input ends mid-symbol.
 ### Run RegScript Base
 
 From `lean/`, build the native executable with `lake build regscript_base`.
-The local Lake target compiles the compact decoder with a C11 compiler.
-No system Zstd installation is required.
+The executable uses the Lean decoder and needs no system Zstd installation.
 Run `.lake/build/bin/regscript_base` and send one JSON object per line
 on stdin. Each reply is one JSON verification receipt. The following
 request runs a two-instruction example that reads and checks seven

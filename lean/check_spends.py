@@ -153,7 +153,7 @@ def main():
     initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
     check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
     # The closed bit evaluator supports raw spends. Base and integrated
-    # Nano use the native compact Zstd service on a commitment miss.
+    # Nano use the Lean compact Zstd decoder on a commitment miss.
     signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
     check_base(signed, [raw_mode])
     raw = len(cases)
