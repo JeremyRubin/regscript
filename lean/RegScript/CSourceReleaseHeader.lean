@@ -1,3 +1,4 @@
+import RegScript.WalkSource
 import RegScript.CSourceBankScan
 import RegScript.CSourceScanBase
 import RegScript.CSourceScanControl
@@ -100,16 +101,48 @@ private def Dispatch.lines (d : Dispatch) : List String := [
   "    return COMPLETE;",
   "}"]
 
-private def imported : {d : Dispatch // cFunctionLines! "walk_header" = d.lines} :=
-  ⟨⟨4, 15, 2, 8, 15, 207, 1, 64, 166⟩, by decide +kernel⟩
+open RestrictedC.Verifier
+
+/-- Read the dispatch constants from walk_header. Its full declaration
+check below separately covers the unprojected layout and stack updates. -/
+private def projectDispatch (body : Stmt) : Option Dispatch := do
+  let .block [_, _, .declare [op,dest], early, _, _, paid, dispatch, _] := body | none
+  let some (.convert .integral _ (.op ">>" _ _ (.num shift _))) := op.init | none
+  let some (.convert .integral _ (.op "&" _ _ (.num mask _))) := dest.init | none
+  let .branch (.op "||" _ (.op "||" _ tests (.group repeatTest)) (.op "==" _ _ (.hex equalMarker _)))
+      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := early | none
+  let .op "&&" _ (.op "==" _ _ (.convert .integral _ (.enumVal "OP_REPEAT")))
+      (.load (.var "dst" _)) := repeatTest | none
+  let .op "||" _ (.op "||" _ a bTest) c := tests | none
+  let marker := fun e => match e with
+    | Expr.op "==" _ (.load (.var "op" _)) (.convert .integral _ (.num n _)) => some n
+    | _ => none
+  let .branch _ (.block [.branch (.unary "!" _ (.call _ (.convert .function _ (.fn "debit" _))
+      [_,.convert .integral _ (.num cost _)])) _ _, _]) .absent := paid | none
+  let .branch _ _ (.branch (.op "==" _ _ (.convert .integral _ (.enumVal "OP_POLICY")))
+      (.block [_,_,deques,zero,branchStmt]) _) := dispatch | none
+  let .branch _ (.block [policyMarker,_,_,banks,_]) .absent := deques | none
+  let .branch (.call _ (.convert .function _ (.fn "is_deque_policy_marker" _)) _)
+      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := policyMarker | none
+  let .branch (.op "&&" _ (.op ">=" _ _ (.hex firstBank _)) (.op "<=" _ _ (.hex lastBank _)))
+      _ .absent := banks | none
+  let .branch (.op "&&" _ (.load (.var "dst" _)) (.convert .integral _
+      (.call _ (.convert .function _ (.fn "requires_zero_destination" _)) _)))
+      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := zero | none
+  let .branch (.op "==" _ _ (.enumVal "P_IF")) _ _ := branchStmt | none
+  return ⟨shift,mask,← marker a,← marker bTest,← marker c,equalMarker,cost,firstBank,lastBank⟩
+
+private def dispatch := (projectDispatch Walk.walkHeader.body).get (by rfl)
+
+private theorem header_source : cFunctionLines! "walk_header" = dispatch.lines := by decide +kernel
 
 private inductive Route where
   | marker | loop | policy | base
 
-private def dst (h : UInt8) := h.toNat &&& imported.val.mask
+private def dst (h : UInt8) := h.toNat &&& dispatch.mask
 
 /-- The unsigned family and destination passed to rs_base_op. -/
-def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> imported.val.shift, dst h)
+def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> dispatch.shift, dst h)
 
 theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
   have table : ∀ i : Fin 256, baseArgs i.val.toUInt8 = (i.val / 16, i.val % 16) := by
@@ -117,11 +150,11 @@ theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := b
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 
 private def route (h : UInt8) : Route :=
-  let op := h.toNat >>> imported.val.shift
+  let op := h.toNat >>> dispatch.shift
   let rep := cEnumValue! "OP_REPEAT"
-  if op == imported.val.marker1 || op == imported.val.marker2 ||
-      op == imported.val.marker3 || (op == rep && dst h != 0) ||
-      h.toNat == imported.val.equalMarker then .marker
+  if op == dispatch.marker1 || op == dispatch.marker2 ||
+      op == dispatch.marker3 || (op == rep && dst h != 0) ||
+      h.toNat == dispatch.equalMarker then .marker
   else if op == rep then .loop
   else if op == cEnumValue! "OP_POLICY" then .policy
   else .base
@@ -140,17 +173,28 @@ theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
       policyDest? i.val.toUInt8 = some (i.val.toUInt8.toNat % 16) := by decide +kernel
   simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using pol)
 
-def dispatchCost : Nat := imported.val.cost
+def dispatchCost : Nat := dispatch.cost
 
+private def markerExpr (kind : Nat) : Expr → Option Bool
+  | .group x => markerExpr kind x
+  | .op "||" _ x y => do return (← markerExpr kind x) || (← markerExpr kind y)
+  | .op "&&" _ x y => do return (← markerExpr kind x) && (← markerExpr kind y)
+  | .op op _ (.load (.param "kind" _)) (.convert .integral _ (.enumVal name)) =>
+    match op, name with
+    | "==", "P_RIPEMD160" => some (kind == cEnumValue! "P_RIPEMD160")
+    | "==", "P_SHA1" => some (kind == cEnumValue! "P_SHA1")
+    | "==", "P_HASH160" => some (kind == cEnumValue! "P_HASH160")
+    | ">=", "P_DEPTH" => some (cEnumValue! "P_DEPTH" ≤ kind)
+    | "<=", "P_FROMALT" => some (kind ≤ cEnumValue! "P_FROMALT")
+    | _, _ => none
+  | _ => none
 
-private def markerKind (k : UInt8) :=
-  k.toNat == cEnumValue! "P_RIPEMD160" || k.toNat == cEnumValue! "P_SHA1" ||
-  k.toNat == cEnumValue! "P_HASH160" ||
-  (cEnumValue! "P_DEPTH" ≤ k.toNat && k.toNat ≤ cEnumValue! "P_FROMALT")
+private def markerTest (kind : Nat) : Option Bool :=
+  match Walk.isDequePolicyMarker.body with
+  | .block [.ret (.convert .truth _ test)] => markerExpr kind test
+  | _ => none
 
-private theorem markerKindSource : cFunction! "is_deque_policy_marker" = r#"static _Bool is_deque_policy_marker(unsigned int kind) {
-    return kind == P_RIPEMD160 || kind == P_SHA1 || kind == P_HASH160 || (kind >= P_DEPTH && kind <= P_FROMALT);
-}"# := rfl
+private def markerKind (k : UInt8) := (markerTest k.toNat).get (by rfl)
 
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if dst header != 0 && ReleaseFrame.requiresZero k then return .success
@@ -181,7 +225,7 @@ private def special (definition : Bool) (k : UInt8) : Special :=
   if markerKind k then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
-  else if imported.val.firstBank ≤ k.toNat && k.toNat ≤ imported.val.lastBank then .bank
+  else if dispatch.firstBank ≤ k.toNat && k.toNat ≤ dispatch.lastBank then .bank
   else if definition && k.toNat = cEnumValue! "P_SIGSITE" then .forbiddenSite
   else .ordinary
 

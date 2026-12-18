@@ -1,3 +1,4 @@
+import RegScript.WalkSource
 import RegScript.CSourceFrontend
 import RegScript.CPolicyFrame
 import RegScript.ReleaseControl
@@ -5,32 +6,33 @@ import RegScript.ReleaseControl
 namespace RegScript.CSource.ReleaseFrame
 open Wire
 
-/-- Canonical Clang rendering of a fall-through switch with a false default. -/
-private def zeroSwitchDecl (cases : List (String × Nat)) : String :=
-  "static _Bool requires_zero_destination(unsigned int kind) {\n    switch (kind) {\n" ++
-  String.join (cases.map (fun c => "      case " ++ c.1 ++ ":\n")) ++
-  "        return 1;\n      default:\n        return 0;\n    }\n}"
+open RestrictedC.Verifier
 
-local macro "policyConstant!" label:str : term => `(($label, cEnumValue! $label))
+private def labelNames : Stmt → List String
+  | .label (.enumVal name) nested => name :: labelNames nested
+  | _ => []
 
-private def policyConstants : List (String × Nat) := [
-  policyConstant! "P_IF", policyConstant! "P_VERIFY",
-  policyConstant! "P_SIGSITE", policyConstant! "P_TOALT",
-  policyConstant! "P_LOADCURVE", policyConstant! "P_ABS_HEIGHT",
-  policyConstant! "P_REL_BLOCKS", policyConstant! "P_ABS_TIME",
-  policyConstant! "P_REL_TIME512", policyConstant! "P_RES1",
-  policyConstant! "P_RES2"]
+private def attach (labels : List (String × Nat)) (first : Stmt) : Stmt :=
+  labels.foldr (fun label body => .label (.enumVal label.1) body) first
 
-/-- A switch whose complete definition and case values come from the C translation unit. -/
-private structure ZeroSwitch (decl : String) where
-  cases : List (String × Nat)
-  source_eq : decl = zeroSwitchDecl cases
+private def resolve (file : String) (names : List String) : IO (List (String × Nat)) :=
+  names.mapM fun name => do return (name, ← clangEnum name file)
 
-private def imported : ZeroSwitch (cFunction! "requires_zero_destination") :=
-  ⟨policyConstants, by decide +kernel⟩
+elab "zeroLabels!" : term => do
+  let .block [.switch _ (.block [cases,_])] := Walk.requiresZeroDestination.body
+    | throwError "expected zero-destination switch"
+  return Lean.toExpr (← resolve (← Lean.getFileName) (labelNames cases))
 
-/-- C switch evaluation on the unsigned policy selector supplied by the walker. -/
-def requiresZero (kind : UInt8) : Bool := imported.cases.any (·.2 == kind.toNat)
+private def policyConstants : List (String × Nat) := zeroLabels!
+private def selector : Expr := .load (.param "kind" u)
+
+theorem zero_switch : Walk.requiresZeroDestination.body = .block [
+    .switch selector (.block [
+      attach policyConstants (.ret (.convert .truth b .yes)),
+      .fallback (.ret (.convert .truth b .no))])] := rfl
+
+/-- The nested labels share a true return and the default returns false. -/
+def requiresZero (kind : UInt8) : Bool := policyConstants.any (·.2 == kind.toNat)
 
 /-- Every wire selector agrees with the specification's zero-destination requirement. -/
 theorem requiresZero_eq (kind : UInt8) : requiresZero kind = CPolicyFrame.requiresZero kind := by
@@ -51,62 +53,84 @@ private inductive Format where
 private def Format.code : Format → UInt8
   | .fixed n => n | .literal => 4 | .curve => 6 | .site => 7 | .marker => 8
 
-private def Format.lines : Format → List String
-  | .fixed n => ["        arity = " ++ toString n.toNat ++ ";", "        break;"]
-  | .literal => ["        return rs_compact(r, &n) && skip_literal(r, n) ? COMPLETE : INVALID;"]
-  | .site => [
-    "        return rs_byte(r, &selector) && (selector != SIGSITE_SAVE || rs_take(r, 1, ((void *)0))) ? COMPLETE : INVALID;"]
+private def r : Expr := .load (.param "r" "Reader *")
+private def n : Expr := .var "n" w64
+private def width : Expr := .var "width" w8
+private def siteSelector : Expr := .var "selector" w8
+private def arity : Expr := .var "arity" u
+private def promote (x : Expr) := Expr.convert .integral i x
+private def address (x : Expr) := Expr.unary "&" (x.ty ++ " *") x
+private def invoke (name : String) (args : List Expr) : Expr :=
+  let signature := String.intercalate ", " (args.map Expr.ty)
+  .call b (.convert .function ("_Bool (*)(" ++ signature ++ ")")
+    (.fn name ("_Bool (" ++ signature ++ ")"))) args
+private def byte (x : Expr) := invoke "rs_byte" [r,address x]
+private def compact := invoke "rs_compact" [r,address n]
+private def take (len : Expr) := promote (invoke "rs_take"
+    [r,.convert .integral sz len,.convert .nullPtr "RsSpan *" .null])
+private def outcome (e : Expr) := Stmt.ret (.convert .integral "Outcome" e)
+private def complete (ok : Expr) (failure := "INVALID") :=
+  outcome (.cond i ok (.enumVal "COMPLETE") (.enumVal failure))
+private def failUnless (e : Expr) :=
+  Stmt.branch (.unary "!" i e) (outcome (.enumVal "INVALID")) .absent
+
+private def Format.body : Format → List Stmt
+  | .fixed a => [.eval (.op "=" u arity (.convert .integral u (.num a.toNat))), .stop]
+  | .literal => [complete (.op "&&" i (promote compact)
+      (promote (invoke "skip_literal" [r,.load n])))]
+  | .site => [complete (.op "&&" i (promote (byte siteSelector)) (.group (.op "||" i
+      (.op "!=" i (promote (.load siteSelector)) (.enumVal "SIGSITE_SAVE")) (take (.num 1)))))]
   | .curve => [
-    "        if (!rs_byte(r, &width))", "            return INVALID;",
-    "        if (width)", "            return rs_take(r, 6U * width, ((void *)0)) ? COMPLETE : INVALID;",
-    "        if (!rs_compact(r, &n))", "            return INVALID;",
-    "        return n <= 1 ? COMPLETE : SUCCESS_MARKER;"]
-  | .marker => ["        return SUCCESS_MARKER;"]
+      failUnless (byte width),
+      .branch (.load width)
+        (complete (take (.op "*" u (.num 6 u) (.convert .integral u (.load width))))) .absent,
+      failUnless compact,
+      complete (.op "<=" i (.load n) (.convert .integral w64 (.num 1))) "SUCCESS_MARKER"]
+  | .marker => [outcome (.enumVal "SUCCESS_MARKER")]
 
 private structure Group where
   labels : List (String × Nat)
   format : Format
 
-private def Group.lines (g : Group) : List String :=
-  g.labels.map (fun l => "      case " ++ l.1 ++ ":") ++ g.format.lines
+private def Group.code (g : Group) : List Stmt :=
+  match g.format.body with
+  | [] => []
+  | first :: rest => attach g.labels first :: rest
 
-private def renderScan (groups : List Group) : List String :=
-  ["static Outcome scan_policy(Reader *r, unsigned int kind) {", "    uint64_t n;",
-   "    uint8_t width, selector;", "    unsigned int arity;", "    switch (kind) {"] ++
-  groups.flatMap Group.lines ++ ["      default:"] ++ Format.marker.lines ++
-  ["    }", "    return rs_take(r, arity, ((void *)0)) ? COMPLETE : INVALID;", "}"]
+private def fixedArity : Stmt → Option Nat
+  | .label _ nested => fixedArity nested
+  | .eval (.op "=" _ (.var "arity" _) (.convert .integral _ (.num count _))) => some count
+  | _ => none
 
-private def scanCases : List Group := [
-  ⟨[policyConstant! "P_LOADCURVE"], .curve⟩,
-  ⟨[policyConstant! "P_CONST"], .literal⟩,
-  ⟨[policyConstant! "P_SIGSITE"], .site⟩,
-  ⟨[policyConstant! "P_ARG", policyConstant! "P_DEPTH", policyConstant! "P_FROMALT",
-    policyConstant! "P_LOAD32", policyConstant! "P_LOADCOMPACT"], .fixed 0⟩,
-  ⟨[policyConstant! "P_TRUTH", policyConstant! "P_NOT", policyConstant! "P_SIZE",
-    policyConstant! "P_RIPEMD160", policyConstant! "P_SHA1", policyConstant! "P_HASH256",
-    policyConstant! "P_HASH160", policyConstant! "P_VERIFY", policyConstant! "P_MOVE",
-    policyConstant! "P_PEEK", policyConstant! "P_TAKE", policyConstant! "P_TOALT",
-    policyConstant! "P_ABS_HEIGHT", policyConstant! "P_REL_BLOCKS", policyConstant! "P_ABS_TIME",
-    policyConstant! "P_REL_TIME512", policyConstant! "P_RES1", policyConstant! "P_RES2",
-    policyConstant! "P_INVERT", policyConstant! "P_BYTEREV", policyConstant! "P_PACKCOMPACT"], .fixed 1⟩,
-  ⟨[policyConstant! "P_EQUAL", policyConstant! "P_ADD", policyConstant! "P_SUB",
-    policyConstant! "P_NUMEQUAL", policyConstant! "P_LT", policyConstant! "P_BOOLAND",
-    policyConstant! "P_BOOLOR", policyConstant! "P_XOR", policyConstant! "P_OR",
-    policyConstant! "P_AND", policyConstant! "P_PACK", policyConstant! "P_UNPACK"], .fixed 2⟩,
-  ⟨[policyConstant! "P_BIP340SCHNORR", policyConstant! "P_MUL"], .fixed 3⟩]
+elab "scanLabels!" : term => do
+  let .block [_,_,_,.switch _ (.block body),_] := Walk.scanPolicy.body
+    | throwError "expected policy scan switch"
+  let file ← Lean.getFileName
+  let groups ← (body.filter fun s => !(labelNames s).isEmpty).mapM fun s => do
+    return (← resolve file (labelNames s), fixedArity s)
+  return Lean.toExpr groups
 
-private structure ScanSwitch (decl : List String) where
-  groups : List Group
-  source_eq : decl = renderScan groups
+private def scanCases : List Group :=
+  let groups : List (List (String × Nat) × Option Nat) := scanLabels!
+  let formats := [Format.curve, .literal, .site] ++ List.replicate 4 Format.marker
+  groups.zipWith (fun (labels, arity) special =>
+    ⟨labels, (arity.map fun a => Format.fixed a.toUInt8).getD special⟩) formats
 
-private def scanSwitch : ScanSwitch (cFunctionLines! "scan_policy") := ⟨scanCases, by decide +kernel⟩
+set_option maxRecDepth 8192 in
+/-- Check the full IR shape as well as labels and arities. In particular
+a missing break must not accidentally take the next group's arity. -/
+theorem scan_switch : Walk.scanPolicy.body = .block [
+    .declare [.named "n" w64], .declare [.named "width" w8, .named "selector" w8],
+    .declare [.named "arity" u],
+    .switch selector (.block (scanCases.flatMap Group.code ++ Format.marker.body.map Stmt.fallback)),
+    complete (take (.load arity))] := rfl
 
 def ifKind : Nat := cEnumValue! "P_IF"
 
 /-- Actual return of the ordinary scan_policy switch. IF is dispatched by
 the enclosing walker before this switch. -/
 def scanPolicyFormat (kind : UInt8) : UInt8 :=
-  ((scanSwitch.groups.find? fun g => g.labels.any (·.2 == kind.toNat)).map Group.format).getD .marker |>.code
+  ((scanCases.find? fun g => g.labels.any (·.2 == kind.toNat)).map Group.format).getD .marker |>.code
 
 def shape (kind : UInt8) : UInt8 := if kind.toNat = ifKind then 5 else scanPolicyFormat kind
 
