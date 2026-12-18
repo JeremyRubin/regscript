@@ -707,15 +707,15 @@ from `lean/` to update the marked functions in
 
 ```sh
 lake build RegScript.ReaderPrinter RegScript.HighBit
-lake env lean --run GenerateReaders.lean
+lake env lean --run GenerateC.lean
 lake build
 python3 -B check_source_changes.py
 ```
 
 Commit the generated functions with the program changes. The native
 build uses these sources directly and needs no Lean runtime. Use
-`lake env lean --run GenerateReaders.lean --check` to check for stale
-output without writing files. The [generator](GenerateReaders.lean)
+`lake env lean --run GenerateC.lean --check` to check for stale
+output without writing files. The [generator](GenerateC.lean)
 builds independently of any C imports, so a change to the program
 can be printed before the round-trip proofs succeed.
 

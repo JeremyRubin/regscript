@@ -32,12 +32,12 @@ private def generate (path : String) (regions : List (String × String)) :
 
 def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
-    throw <| IO.userError "Usage: lake env lean --run GenerateReaders.lean [--check]"
+    throw <| IO.userError "Usage: lake env lean --run GenerateC.lean [--check]"
   let files := [
     ("../p2mr-program-compression/z16.c", [("page_slot", pageSlotC), ("floor_log2", floorLog2C)]),
     ("../interpreter/memory.c", [("rs_uleb32", uleb32C)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions
   for (path, result) in changes do
     if args == ["--check"] then
-      throw <| IO.userError s!"Stale generated C in {path}. Run lake env lean --run GenerateReaders.lean"
+      throw <| IO.userError s!"Stale generated C in {path}. Run lake env lean --run GenerateC.lean"
     IO.FS.writeFile path result

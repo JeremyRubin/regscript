@@ -66,7 +66,7 @@ def check_programs(directory, env):
         path = scratch(LEAN / "RegScript" / f"{module}.lean")
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
-    generator = scratch(LEAN / "GenerateReaders.lean")
+    generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
     # Both reimports must now succeed. Only the semantic proofs should fail.
     expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
