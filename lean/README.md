@@ -11,7 +11,7 @@ exhausts its budget in one verifier also fails in the other.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
-changes alter the Lean program and which require a separate review.
+helpers come from Lean and which still have handwritten models.
 
 To check the release proofs, run these commands from this directory:
 
@@ -121,14 +121,13 @@ The [Python reference](../demo/register_validation.py) checks these spends.
 
 ### What the proof assumes
 
-The [ULEB32 reader](RegScript/Header.lean) and [P2 slot lookup](RegScript/ZstdNativeOutput.lean)
-execute comparisons and numeric parameters taken from Clang's output.
-Lean checks that the same parameters reproduce the complete printed
-functions. Other models check a declaration and then use a separately
-written Lean function. [The review guide](PROOF_TRUST.md) explains the
-difference with two examples. From this directory, run
-`python3 -B check_source_changes.py` after `lake build` to check that
-changes to the C bounds reach the proofs.
+The [ULEB32 reader](RegScript/Header.lean), [P2 slot lookup](RegScript/ZstdNativeOutput.lean)
+and both implementations of [`floor_log2`](RegScript/HighBit.lean) use
+small programs written in Lean. The kernel checks their behavior and
+compares their expected trees with the C that Clang parsed. The
+[review guide](PROOF_TRUST.md#generated-readers) explains the remaining
+assumptions. Most other models check a C declaration and then use
+separately written Lean operations.
 
 The proof covers the declared leaf on supported 32- and 64-bit targets
 with a resident register workspace. The caller supplies valid, separate
@@ -697,6 +696,28 @@ From this directory, run
 the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
 [Native adapter theorem](RegScript/CNativeCurveAdapter.lean)
+
+### Generating the C readers
+
+Edit [`ReaderPrograms.lean`](RegScript/ReaderPrograms.lean) or
+[`HighBit.lean`](RegScript/HighBit.lean). Run the following commands
+from `lean/` to update the marked functions in
+[`memory.c`](../interpreter/memory.c) and
+[`z16.c`](../p2mr-program-compression/z16.c) and recheck the proofs.
+
+```sh
+lake build RegScript.ReaderPrinter RegScript.HighBit
+lake env lean --run GenerateReaders.lean
+lake build
+python3 -B check_source_changes.py
+```
+
+Commit the generated functions with the program changes. The native
+build uses these sources directly and needs no Lean runtime. Use
+`lake env lean --run GenerateReaders.lean --check` to check for stale
+output without writing files. The [generator](GenerateReaders.lean)
+builds independently of any C imports, so a change to the program
+can be printed before the round-trip proofs succeed.
 
 ### Fixed-width curve extraction
 

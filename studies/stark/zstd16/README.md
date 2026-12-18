@@ -358,18 +358,22 @@ and all destination pages that read it. Every such value fits in
 ### Where the proof stops
 
 The [source importer](../../../lean/RegScript/ZstdSource.lean) uses
-Clang in C11 mode with libc fortification disabled. Lean checks the
-rendered declarations of all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c),
-eight records and seven constant arrays. It accepts either placement
-of `always_inline` printed by Apple and upstream Clang. The checks
-cover the active Clang preprocessor branches. The portable alternative
-to the compiler builtin in `floor_log2` remains outside this check.
+Clang in C11 mode with libc fortification disabled. Lean checks
+all 31 functions in [`z16.c`](../../../p2mr-program-compression/z16.c),
+eight records and seven constant arrays. For printed declarations,
+it accepts either placement of `always_inline` used by Apple and
+upstream Clang.
 
-The [review guide](../../../lean/PROOF_TRUST.md#compact-zstd) maps each
-function to its Lean model. For example, the [slot reader](../../../lean/RegScript/ZstdNativeOutput.lean)
-uses Clang's load threshold, comparisons and masks to compute the
-slot and prove that the load fits the schedule. The surrounding
-statements and the meanings of the operators still need review.
+Two functions use [generated C](../../../lean/README.md#generating-the-c-readers).
+Lean compares their expected trees with Clang's typed syntax. The
+[slot reader](../../../lean/RegScript/ZstdNativeOutput.lean) proves
+both the slot value and the bounds of the selected load.
+[`floor_log2`](../../../lean/RegScript/HighBit.lean) has two checked
+builds. The builtin and the portable shift loop give the same answer
+on positive 32-bit inputs. Define `Z16_FORCE_PORTABLE` to test the loop.
+
+The [review guide](../../../lean/PROOF_TRUST.md#compact-zstd) identifies
+the remaining handwritten operations and the assumptions about C.
 The proof assumes separate, backed spans and a read-only page visitor
 that copies bytes before reuse. A caller discards partial output and
 provisional visits on failure. Applying the result to a binary relies
