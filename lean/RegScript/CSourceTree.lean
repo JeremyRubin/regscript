@@ -20,8 +20,9 @@ private def children (j : Json) : Except String (Array Json) := do
   | a => a.getArr?
 
 -- Clang's JSON printer uses either spelling for the C11 boolean type.
--- Normalize only the leading result type, leaving other names alone.
+-- Normalize boolean results and parameters without touching identifiers.
 private def normalizeBool (name : String) : String :=
+  let name := ((name.replace ", bool," ", _Bool,").replace "(bool," "(_Bool,").replace ", bool)" ", _Bool)"
   if name == "bool" || name.startsWith "bool " then "_Bool" ++ (name.drop 4).toString
   else name
 
@@ -32,7 +33,7 @@ private def typeName (t : Json) : Except String String := do
         ("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
         ("uint64_t", "unsigned long long"), ("uint64_t", "unsigned long"),
         ("uint16_t", "unsigned short"), ("int64_t", "long long"), ("int64_t", "long"),
-        ("max_align_t", "long double"),
+        ("max_align_t", "long double"), ("RsWorkspace", "struct RsWorkspace"),
         ("int16_t", "short"), ("const int16_t", "const short"),
         ("const uint32_t", "const unsigned int"), ("const size_t", "const unsigned long"),
         ("const size_t", "const unsigned int"),
