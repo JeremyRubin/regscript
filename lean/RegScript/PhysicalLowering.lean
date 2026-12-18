@@ -93,7 +93,7 @@ macro "normalizeOpcode" : tactic => `(tactic|
 
 def bankAge (ord : Option Nat) (operand : UInt8) (ext : Nat) :
     Action total (DeclaredBankOps.age ord operand ext) := by
-  unfold DeclaredBankOps.age
+  unfold DeclaredBankOps.age RestrictedC.BankOpProgram.age
   dsimp only
   split
   · exact pureAction _

@@ -96,6 +96,7 @@ static bool deque_source(Machine *m, uint8_t selector, RsSpan *out)
 }
 /* END Lean: deque_source */
 
+/* BEGIN Lean: deque_age */
 static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
 {
     if (operand < 0x40) {
@@ -123,7 +124,9 @@ static bool deque_age(Machine *m, Reader *r, uint8_t operand, uint64_t *age)
     }
     return true;
 }
+/* END Lean: deque_age */
 
+/* BEGIN Lean: rs_deque_op */
 bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
 {
     enum { READ, WRITE, PUSH, POP, POPFRONT, COUNT, BWRITE };
@@ -165,3 +168,4 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
     default: return false;
     }
 }
+/* END Lean: rs_deque_op */

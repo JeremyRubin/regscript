@@ -14,6 +14,7 @@ import RegScript.OperandPrograms
 import RegScript.DequePrograms
 import RegScript.EntropyPrograms
 import RegScript.LiteralPrograms
+import RegScript.DequeOps
 
 open RegScript.RestrictedC
 
@@ -56,7 +57,9 @@ def main (args : List String) : IO Unit := do
       ("deque_pop", dequePopC),
       ("rs_deque_peek", rsDequePeekC),
       ("deque_read", dequeReadC),
-      ("deque_source", dequeSourceC)]),
+      ("deque_source", dequeSourceC),
+      ("deque_age", dequeAgeC),
+      ("rs_deque_op", rsDequeOpC)]),
     ("../interpreter/hash.c", Pricing.regions),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
