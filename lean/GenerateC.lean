@@ -6,6 +6,7 @@ import RegScript.CopyPrograms
 import RegScript.HeaderProgram
 import RegScript.WordBits
 import RegScript.CompactProgram
+import RegScript.ChargePrograms
 
 open RegScript.RestrictedC
 
@@ -48,7 +49,8 @@ def main (args : List String) : IO Unit := do
     ("../interpreter/memory.c", [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
       ("rs_compact", rsCompactC)]),
-    ("../interpreter/verify.c", [("skip_literal", skipLiteralC)])]
+    ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
+    ("../interpreter/verify.c", [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions
   for (path, result) in changes do
     if args == ["--check"] then

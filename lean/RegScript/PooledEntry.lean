@@ -1,5 +1,5 @@
 import RegScript.Compute
-import RegScript.CSourceFrontend
+import RegScript.CSourceCharge
 
 /-! The caller owns disjoint, backed C objects for the workspace, verifier,
 witness, balance and result, with immutable witness bytes and a nonnull
@@ -114,35 +114,6 @@ private def publishLines (failedBalance : Nat) : List String := [
 private def failedBalance : { n : Nat // cFunctionLines! "rs_verify_pooled" = publishLines n } :=
   ⟨0, by decide +kernel⟩
 
-private def unitsBody (bias : Nat) := r#"static inline size_t units(size_t n, size_t width) {
-    return (n + width - "# ++ toString bias ++ r#") / width;
-}"#
-
-private def unitBias : { n : Nat // cFunction! "units" = unitsBody n } := ⟨1, by decide +kernel⟩
-
-private inductive DebitStmt where
-  | rejectIfShort | subRemaining | addSpent | success
-
-private def DebitStmt.render : DebitStmt → String
-  | .rejectIfShort => "    if (n > m->result.remaining)\n        return 0;\n"
-  | .subRemaining => "    m->result.remaining -= (uint32_t)n;\n"
-  | .addSpent => "    m->result.spent += (uint32_t)n;\n"
-  | .success => "    return 1;\n"
-
-private def debitBody (stmts : List DebitStmt) :=
-  "static inline _Bool debit(Machine *m, size_t n) {\n" ++ String.join (stmts.map DebitStmt.render) ++ "}"
-
-private def debitProgram : { p : List DebitStmt // cFunction! "debit" = debitBody p } :=
-  ⟨[.rejectIfShort, .subRemaining, .addSpent, .success], by decide +kernel⟩
-
-private theorem resultSource : cFunction! "RsResult" = r#"struct {
-    uint32_t spent;
-    uint32_t remaining;
-    uint32_t dispatches;
-    uint32_t hash_calls;
-    uint32_t hash_blocks;
-}"# := rfl
-
 private def maxWitness : Nat := cEnumValue! "RS_MAX_WITNESS"
 private def limit : Nat := cEnumValue! "RS_BLOCK_COMPUTE_LIMIT"
 private def ticksPerCU : Nat := cEnumValue! "RS_TICKS_PER_CU"
@@ -179,26 +150,19 @@ structure Receipt where
   hashBlocks : UInt32 := 0
   deriving DecidableEq, Repr
 
-private def runDebit (cost : Nat) : List DebitStmt → Receipt → Option Receipt
-  | [], _ => none
-  | .rejectIfShort :: rest, r =>
-    if cost > r.remaining.toNat then none else runDebit cost rest r
-  | .subRemaining :: rest, r => runDebit cost rest {r with remaining := r.remaining - cost.toUInt32}
-  | .addSpent :: rest, r => runDebit cost rest {r with spent := r.spent + cost.toUInt32}
-  | .success :: _, r => some r
-
-/-- The aggregate initializer starts every receipt field at zero and then
-sets remaining. The imported debit program performs the two uint32 stores. -/
-def atEntry (decoded : Nat) (balance : UInt32) : Option Receipt :=
-  let cost := (decoded + enter.divisor - unitBias.val) / enter.divisor
-  runDebit cost debitProgram.val {remaining := balance}
+/-- The pooled caller starts with zero spent and the admitted balance.
+Use the same units expression and debit interpreter as instruction charges. -/
+def atEntry (decoded : Nat) (balance : UInt32) : Option Receipt := do
+  let cost := RestrictedC.unitsProgram.eval decoded enter.divisor
+  let (true, paid) ← CSource.Charge.debit cost ⟨0, balance⟩ | none
+  return {spent := paid.spent, remaining := paid.remaining}
 
 theorem atEntry_eq (decoded : Nat) (balance : UInt32) :
     atEntry decoded balance =
       if Compute.entry decoded ≤ balance.toNat then
         some { spent := (Compute.entry decoded).toUInt32,
                remaining := balance - (Compute.entry decoded).toUInt32 } else none := by
-  simp [atEntry, enter, Compute.entry, unitBias, runDebit, debitProgram]
+  simp [atEntry, enter, Compute.entry, CSource.Charge.debit_eq]
   split <;> split <;> first | rfl | omega
 
 /-- Exactness of the C size_t numerator and uint32 remaining/spent updates. -/

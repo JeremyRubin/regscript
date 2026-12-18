@@ -133,10 +133,12 @@ static bool signature_site(Machine *m, Reader *r, RsSpan program, uint32_t offse
     return true;
 }
 
+/* BEGIN Lean: charge_repeat */
 static bool charge_repeat(Machine *m, uint8_t length)
 {
     return length && debit(m, units(length, 8));
 }
+/* END Lean: charge_repeat */
 
 /* The caller has bounded the body and charged an executing REPEAT. */
 static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal,
