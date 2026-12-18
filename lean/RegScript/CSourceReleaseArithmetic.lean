@@ -1,3 +1,4 @@
+import RegScript.CSourceFrontend
 import RegScript.CSourceWordBytes
 import RegScript.CSourcePolicyExecSign
 import RegScript.PolicySource

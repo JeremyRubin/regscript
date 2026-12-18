@@ -245,6 +245,24 @@ def putBool : Program :=
                       (.convert .integral sz
                         (.cond u (.convert .integral i (.load value)) (.num 1 u) (.num 0 u)))])))]))])⟩
 
+/-- Reads shift in the most significant byte first. Writes extract
+the least significant byte first. Their traversal orders are opposite. -/
+structure WordOrder where
+  shift : Nat
+  reverseLittle : Bool
+
+def readOrder : WordOrder := ⟨8, true⟩
+def writeOrder : WordOrder := ⟨8, false⟩
+
+def WordOrder.address (order : WordOrder) (n index : Nat) (little : Bool) :=
+  if little == order.reverseLittle then n - 1 - index else index
+
+private def WordOrder.atIndex (order : WordOrder) (little n index : Expr) : Expr :=
+  let fwd := Expr.load index
+  let rev := Expr.op "-" sz (.op "-" sz n (.convert .integral sz (.num 1 i))) fwd
+  .cond sz (.convert .integral i (.load little))
+    (if order.reverseLittle then rev else fwd) (if order.reverseLittle then fwd else rev)
+
 def readUnsigned : Program :=
   let vI : Expr := (.var "i" sz)
   let data : Expr := (.param "data" "RsSpan")
@@ -261,17 +279,12 @@ def readUnsigned : Program :=
           (.eval
             (.op "=" w64 value
               (.op "|" w64
-                (.group (.op "<<" w64 (.load value) (.num 8 i)))
+                (.group (.op "<<" w64 (.load value) (.num readOrder.shift i)))
                 (.convert .integral w64
                   (.convert .unqual w8
                     (.index "const uint8_t"
                       (.load (.dot "data" "const uint8_t *" data))
-                      (.cond sz
-                        (.convert .integral i (.load little))
-                        (.op "-" sz
-                          (.op "-" sz (.load (.dot "len" sz data)) (.convert .integral sz (.num 1 i)))
-                          (.load vI))
-                        (.load vI))))))))),
+                      (readOrder.atIndex little (.load (.dot "len" sz data)) vI)))))))),
         (.ret (.load value))])⟩
 
 def encodeUnsigned : Program :=
@@ -293,14 +306,9 @@ def encodeUnsigned : Program :=
                 (.op "=" w8
                   (.index w8
                     (.load vOut)
-                    (.cond sz
-                      (.convert .integral i (.load little))
-                      (.load vI)
-                      (.op "-" sz
-                        (.op "-" sz (.load width) (.convert .integral sz (.num 1 i)))
-                        (.load vI))))
+                    (writeOrder.atIndex little (.load width) vI))
                   (.cast .integral w8 (.load value)))),
-              (.eval (.update ">>=" w64 w64 value (.num 8 i)))]))])⟩
+              (.eval (.update ">>=" w64 w64 value (.num writeOrder.shift i)))]))])⟩
 
 def writeWord : Program :=
   let vOut : Expr := (.var "out" "uint8_t[8]")

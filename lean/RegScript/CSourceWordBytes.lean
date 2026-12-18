@@ -1,4 +1,4 @@
-import RegScript.CSourceFrontend
+import RegScript.PolicyPrograms
 import RegScript.ReleaseWords
 
 /-! Interpret the two loops in policy.c on a backed immutable input span
@@ -7,43 +7,21 @@ instruction handlers. The output proof allows arbitrary initial storage. -/
 namespace RegScript.CSource.WordBytes
 open VM
 
-private structure Loops where
-  readShift : Nat
-  writeShift : Nat
-
-private def readLines (s : Nat) := [
-  "static uint64_t read_unsigned(RsSpan data, _Bool little) {",
-  "    uint64_t value = 0;", "    for (size_t i = 0; i < data.len; ++i)",
-  "        value = (value << " ++ toString s ++ ") | data.data[little ? data.len - 1 - i : i];",
-  "    return value;", "}"]
-
-private def writeLines (s : Nat) := [
-  "static void encode_unsigned(uint8_t *out, uint64_t value, size_t width, _Bool little) {",
-  "    for (size_t i = 0; i < width; ++i) {",
-  "        out[little ? i : width - 1 - i] = (uint8_t)value;",
-  "        value >>= " ++ toString s ++ ";", "    }", "}"]
-
-private def loops : {l : Loops //
-    cHandlerLines! "policy.c" "read_unsigned" = readLines l.readShift ∧
-    cHandlerLines! "policy.c" "encode_unsigned" = writeLines l.writeShift} :=
-  ⟨⟨8,8⟩, by decide +kernel⟩
-
-/-- Precisely the forward and reverse C addresses, for indices below width. -/
-private def address (n i : Nat) (backwards : Bool) := if backwards then n-1-i else i
+open RestrictedC.Verifier.Policy (readOrder writeOrder WordOrder)
 
 private def reads (bs : Bytes) (little : Bool) : Bytes :=
   List.ofFn fun i : Fin bs.length =>
-    bs[address bs.length i little]'(by cases little <;> simp [address] <;> omega)
+    bs[readOrder.address bs.length i little]'(by cases little <;> simp [WordOrder.address, readOrder] <;> omega)
 
 def read (bs : Bytes) (little : Bool) : UInt64 :=
-  (reads bs little).foldl (fun v b => (v <<< loops.val.readShift.toUInt64) ||| b.toUInt64) 0
+  (reads bs little).foldl (fun v b => (v <<< readOrder.shift.toUInt64) ||| b.toUInt64) 0
 
 private theorem reads_eq (bs : Bytes) (little : Bool) :
     reads bs little = if little then bs.reverse else bs := by
   apply List.ext_getElem
   · cases little <;> simp [reads]
   · intro i h _
-    cases little <;> simp [reads, address, List.getElem_reverse]
+    cases little <;> simp [reads, readOrder, WordOrder.address, List.getElem_reverse]
 
 private theorem step (a : UInt64) (b : UInt8) :
     (a <<< (8 : UInt64)) ||| b.toUInt64 = a * 256 + b.toUInt64 := by
@@ -81,9 +59,9 @@ private def fill (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8
   | 0 => (initial, w)
   | i+1 =>
     let (out, remaining) := fill n little w initial i
-    let atIndex := address n i (!little)
+    let atIndex := writeOrder.address n i little
     (fun j => if j = atIndex then remaining.toUInt8 else out j,
-      remaining >>> loops.val.writeShift.toUInt64)
+      remaining >>> writeOrder.shift.toUInt64)
 
 def write (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8 := fun _ => 0) : Bytes :=
   List.ofFn fun i : Fin n => (fill n little w initial n).1 i
@@ -99,7 +77,7 @@ private theorem remaining (n : Nat) (little : Bool) (w : UInt64) (init : Nat →
 
 private theorem stored (n : Nat) (little : Bool) (w : UInt64) (init : Nat → UInt8)
     (k i : Nat) (ik : i < k) (kn : k ≤ n) :
-    (fill n little w init k).1 (address n i (!little)) = (w.toNat >>> (8*i)).toUInt8 := by
+    (fill n little w init k).1 (writeOrder.address n i little) = (w.toNat >>> (8*i)).toUInt8 := by
   induction k with
   | zero => omega
   | succ k ih =>
@@ -108,8 +86,8 @@ private theorem stored (n : Nat) (little : Bool) (w : UInt64) (init : Nat → UI
     · subst i
       simp only [ite_true]
       exact congrArg Nat.toUInt8 (remaining n little w init k)
-    · have disjoint : address n i (!little) ≠ address n k (!little) := by
-        cases little <;> simp [address] <;> omega
+    · have disjoint : writeOrder.address n i little ≠ writeOrder.address n k little := by
+        cases little <;> simp [WordOrder.address, writeOrder] <;> omega
       simpa [disjoint] using ih (by omega) (by omega)
 
 theorem write_eq (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8) :
@@ -121,11 +99,11 @@ theorem write_eq (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8
     have hj : j < n := by simpa [write] using h
     cases little with
     | true =>
-      simpa [write, address, bigEndian] using stored n true w initial n j hj (by omega)
+      simpa [write, writeOrder, WordOrder.address, bigEndian] using stored n true w initial n j hj (by omega)
     | false =>
       have k : n - 1 - j < n := by omega
       have index : n-1-(n-1-j) = j := by omega
-      simpa [write, address, bigEndian, List.getElem_reverse, index] using
+      simpa [write, writeOrder, WordOrder.address, bigEndian, List.getElem_reverse, index] using
         stored n false w initial n (n-1-j) k (by omega)
 
 end RegScript.CSource.WordBytes
