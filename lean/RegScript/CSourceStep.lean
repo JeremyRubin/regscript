@@ -39,9 +39,6 @@ structure Helpers (μ : Type) where
   header : Mode → State μ → Option (Status × State μ)
   nextRepeat : Fin 36 → Fin 4 → State μ → Option (Bool × State μ)
 
-private inductive Test where
-  | hasHeader | empty | visits | again | layout | target | execute | falseArm
-
 private def Test.render : Test → String
   | .hasHeader => "r->pos != r->bytes.len"
   | .empty => "!s->depth"
@@ -51,10 +48,6 @@ private def Test.render : Test → String
   | .target => "layout->offset >= f->resume - f->repeat_len && layout->offset < f->resume"
   | .execute => "!scan"
   | .falseArm => "scan && r->pos < f->resume"
-
-private inductive Action where
-  | reader | header | returnHeader | complete | more | frame | decLoops | start | width
-  | addResult | next | inLoop | outer | falseLimit | pos | limit | decDepth
 
 private def Action.render : Action → String
   | .reader => "Reader *r = &s->reader;"
@@ -75,13 +68,6 @@ private def Action.render : Action → String
   | .limit => "r->bytes.len = f->parent_end;"
   | .decDepth => "--s->depth;"
 
-private inductive Code where
-  | act (action : Action)
-  | seq (a b : Code)
-  | single (c : Test) (a : Action)
-  | branch (c : Test) (yes : Code)
-  | elseIf (a : Test) (yes : Code) (b : Test) (other : Code)
-
 private def Code.lines (n : String) : Code → List String
   | .act a => [n ++ a.render]
   | .seq a b => a.lines n ++ b.lines n
@@ -94,21 +80,6 @@ private def Code.lines (n : String) : Code → List String
 private def Code.declaration (c : Code) : List String :=
   "static inline Outcome walk_step(Machine *m, RsSpan program, _Bool scan, Layout *layout, WalkState *s) {" ::
     c.lines "    " ++ ["}"]
-
-local infixr:60 " >>. " => Code.seq
-
-private def body : Code :=
-  .act .reader >>.
-  .branch .hasHeader (.act .header >>. .act .returnHeader) >>.
-  .branch .empty (.act .complete) >>.
-  .act .frame >>.
-  .elseIf .visits
-    (.single .again .more >>. .act .decLoops >>.
-      .elseIf .layout
-        (.act .start >>. .act .width >>. .single .target .addResult >>. .act .next)
-        .execute (.act .inLoop >>. .act .outer))
-    .falseArm (.act .falseLimit >>. .act .more) >>.
-  .act .pos >>. .act .limit >>. .act .decDepth >>. .act .more
 
 private def imported : { c : Code // cFunctionLines! "walk_step" = c.declaration } :=
   ⟨body, by decide +kernel⟩

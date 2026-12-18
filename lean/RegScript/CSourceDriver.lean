@@ -1,13 +1,10 @@
+import RegScript.WalkControl
 import RegScript.CSourceFrontend
 import RegScript.CWalkResume
 import RegScript.NativeScan
 
 namespace RegScript.CSource.Driver
 open Native.Execute
-
-inductive Status where
-  | invalid | complete | marker | more
-  deriving DecidableEq, Repr
 
 /-- The C comparison uses four distinct implicit enumerators. -/
 theorem outcome_definition : cFunction! "Outcome" =
@@ -20,11 +17,6 @@ theorem walkState_definition : cFunction! "WalkState" =
 
 theorem reader_definition : cFunction! "Reader" =
     "struct {\n    RsSpan bytes;\n    size_t pos;\n}" := rfl
-
-private structure StartBody where
-  position : UInt64
-  depthAndLoops : UInt32
-  definition : Bool
 
 private def StartBody.render (b : StartBody) : String :=
   "static inline void start_walk(WalkState *s, RsSpan program) {\n" ++
@@ -85,24 +77,6 @@ private def decodeStatus : String → Option Status
   | "SUCCESS_MARKER" => some .marker
   | "WALK_MORE" => some .more
   | _ => none
-
-inductive ReturnExpr where
-  | outcome
-  | constant (s : Status)
-  deriving DecidableEq
-
-def ReturnExpr.eval : ReturnExpr → Status → Status
-  | .outcome, r => r
-  | .constant c, _ => c
-
-/-- The supported C subset allocates the two locals, initializes with
-start_walk, assigns the result of walk_step in a do/while, and returns an
-outcome. The decoder checks each call argument and both local identities. -/
-structure Loop where
-  repeatOnEqual : Bool
-  compareWith : Status
-  result : ReturnExpr
-  deriving DecidableEq
 
 private def splitAt (c : Char) (text : String) : List String :=
   (List.splitOn c text.toList).map String.ofList
