@@ -56,7 +56,7 @@ private theorem callees (host : ReleaseMachine.Host) (other : List Nat → Nat �
   funext os ifs id s
   unfold ReleaseReplay.invoke
   cases rd : defs[id]? with
-  | none => rfl
+  | none => simp only [bind, Option.bind_none]
   | some defn =>
     by_cases room : defn.summary.peak.loops+os.length ≤ RoutineDepth.repeatLimit ∧
         defn.summary.peak.branches+ifs ≤ RoutineDepth.conditionalLimit
