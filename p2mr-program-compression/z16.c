@@ -207,6 +207,7 @@ static bool read_fse(Input *in, Z16Entry *table, unsigned *log,
 }
 /* END Lean: read_fse */
 
+/* BEGIN Lean: read_weights */
 static bool read_weights(Input in, uint8_t weights[256], unsigned *count)
 {
     Z16Entry table[64];
@@ -236,7 +237,9 @@ static bool read_weights(Input in, uint8_t weights[256], unsigned *count)
     }
     return false;
 }
+/* END Lean: read_weights */
 
+/* BEGIN Lean: read_huffman */
 static bool read_huffman(Input *in, uint16_t *table, unsigned *log)
 {
     const uint8_t *header = take(in, 1);
@@ -286,6 +289,7 @@ static bool read_huffman(Input *in, uint16_t *table, unsigned *log)
     }
     return true;
 }
+/* END Lean: read_huffman */
 
 typedef struct {
     Z16Workspace *work;
@@ -302,6 +306,7 @@ typedef struct {
     unsigned stream, segment, available;
 } Literals;
 
+/* BEGIN Lean: read_literals */
 static bool read_literals(Frame *f, Input *in, unsigned limit, Literals *lit)
 {
     if (!in->n) return false;
@@ -349,6 +354,7 @@ static bool read_literals(Frame *f, Input *in, unsigned limit, Literals *lit)
     return start_bits(&lit->streams[3], payload) &&
            (lit->left > 3 * lit->segment || !lit->streams[3].left);
 }
+/* END Lean: read_literals */
 
 /* BEGIN Lean: smaller */
 static unsigned smaller(unsigned a, unsigned b)
@@ -358,6 +364,7 @@ static unsigned smaller(unsigned a, unsigned b)
 /* END Lean: smaller */
 
 /* The caller checks the literal count and output capacity before copying. */
+/* BEGIN Lean: copy_literals */
 Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned n)
 {
     if (lit->kind == 0) {
@@ -399,6 +406,7 @@ Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsig
     }
     return true;
 }
+/* END Lean: copy_literals */
 
 /* The first 64 pages occupy their own slots. Later slots are packed
  * directly in the tape. Only the current owner of each slot is mutable. */

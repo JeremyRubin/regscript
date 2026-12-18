@@ -12,6 +12,8 @@ import RegScript.HashPricing
 import RegScript.EntryPrograms
 import RegScript.OperandPrograms
 import RegScript.DequePrograms
+import RegScript.EntropyPrograms
+import RegScript.LiteralPrograms
 
 open RegScript.RestrictedC
 
@@ -63,7 +65,9 @@ def main (args : List String) : IO Unit := do
       ("copy_ends", copyEndsC), ("copy_match", copyMatchC), ("resolve_offset", resolveOffsetC),
       ("build_fse", buildFseC), ("read_fse", readFseC),
       ("read_prefix", readPrefixC), ("z16_size", z16SizeC), ("z16_decode", z16DecodeC),
-      ("z16_decode_p2", z16DecodeP2C), ("z16_plan", z16PlanC)]),
+      ("z16_decode_p2", z16DecodeP2C), ("z16_plan", z16PlanC),
+      ("read_weights", readWeightsC), ("read_huffman", readHuffmanC),
+      ("read_literals", readLiteralsC), ("copy_literals", copyLiteralsC)]),
     ("../interpreter/memory.c", [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
       ("rs_compact", rsCompactC),
