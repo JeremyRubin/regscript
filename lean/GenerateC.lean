@@ -7,6 +7,7 @@ import RegScript.HeaderProgram
 import RegScript.WordBits
 import RegScript.CompactProgram
 import RegScript.ChargePrograms
+import RegScript.FsePrograms
 
 open RegScript.RestrictedC
 
@@ -45,7 +46,8 @@ def main (args : List String) : IO Unit := do
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
       ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),
       ("smaller", smallerC), ("page_slot", pageSlotC),
-      ("copy_ends", copyEndsC), ("copy_match", copyMatchC), ("resolve_offset", resolveOffsetC)]),
+      ("copy_ends", copyEndsC), ("copy_match", copyMatchC), ("resolve_offset", resolveOffsetC),
+      ("build_fse", buildFseC), ("read_fse", readFseC)]),
     ("../interpreter/memory.c", [
       ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
       ("rs_compact", rsCompactC)]),

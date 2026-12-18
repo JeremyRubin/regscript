@@ -32,6 +32,9 @@ private def typeName (t : Json) : Except String String := do
         ("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
         ("uint64_t", "unsigned long long"), ("uint64_t", "unsigned long"),
         ("uint16_t", "unsigned short"),
+        ("int16_t", "short"), ("const int16_t", "const short"),
+        ("const uint32_t", "const unsigned int"), ("const size_t", "const unsigned long"),
+        ("const size_t", "const unsigned int"),
         ("Z16Page", "void (*)(void *, size_t, const uint8_t *, size_t)"),
         ("const uint8_t", "const unsigned char"), ("size_t", "unsigned long"),
         ("size_t", "unsigned int")].contains (name, base) do
@@ -63,7 +66,8 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
   | "BinaryOperator" => field j "opcode"
   | "CompoundStmt" | "ReturnStmt" | "IfStmt" | "ForStmt" | "WhileStmt" | "DeclStmt"
   | "CompoundLiteralExpr" | "InitListExpr" | "ArraySubscriptExpr" | "AlwaysInlineAttr"
-  | "CallExpr" | "ConditionalOperator" | "ImplicitValueInitExpr" => return ""
+  | "CallExpr" | "ConditionalOperator" | "ImplicitValueInitExpr" | "DoStmt"
+  | "ContinueStmt" | "BreakStmt" => return ""
   | _ => throw s!"unsupported Clang node {kind}"
 
 private partial def importTree (j : Json) : Except String Tree := do
@@ -74,10 +78,17 @@ private partial def importTree (j : Json) : Except String Tree := do
     unless ["kind", "id", "inner", "loc", "range", "type", "valueCategory", "name",
             "mangledName", "previousDecl", "isUsed", "storageClass", "init", "referencedDecl",
             "referencedMemberDecl", "isArrow", "value", "castKind", "isPostfix", "canOverflow",
-            "inline", "hasElse", "isPartOfExplicitCast",
+            "inline", "hasElse", "isPartOfExplicitCast", "array_filler",
             "opcode", "computeLHSType", "computeResultType"].contains key do
       throw s!"unsupported Clang field {kind}.{key}"
   let args ← (← children j).toList.mapM importTree
+  -- Clang places the default value and explicit elements of a partially
+  -- filled array in a separate list. Dropping it would lose writes.
+  let args ← match j.getObjValD "array_filler" with
+    | .null => pure args
+    | data => do
+      unless kind == "InitListExpr" do throw "unexpected array filler"
+      pure (args ++ [.node "ArrayFiller" (← (← data.getArr?).toList.mapM importTree)])
   if kind == "ParenExpr" then
     let [x] := args | throw "unsupported parentheses"
     return x

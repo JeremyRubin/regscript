@@ -96,10 +96,12 @@ def main():
         check_c(root, env, "ZstdNativeOutput", z16,
                 ("(bit & 7) > 2", "(bit & 7) > 4", "page_slot_source"),
                 (guard, "if (page == SLOTS) return 0;\n    " + guard, "page_slot_source"),
-                (guard, "do {} while (0);\n    " + guard, None))
+                (guard, "unexpected_label: ;\n    " + guard, None))
         check_c(root, env, "ZstdPrimitives", z16,
                 ("31u - (unsigned)", "30u - (unsigned)", "floor_log2_source"),
                 ("while (x >>= 1)", "while (x >>= 2)", "portable_floor_log2_source"))
+        check_c(root, env, "ZstdNativeFse", z16,
+                ("freq[53] = {0}", "freq[53] = {1}", "read_fse_source"))
         check_programs(root / "lean", env)
     print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
 

@@ -136,6 +136,7 @@ static bool read_field(Header *h, unsigned width, unsigned *value)
 
 /* The frequencies sum to 2^log, counting -1 as one. The odd step
  * visits each state once. Low-probability symbols occupy the tail. */
+/* BEGIN Lean: build_fse */
 static void build_fse(Z16Entry *table, unsigned log, const int16_t *freq, unsigned count)
 {
     const unsigned size = 1u << log;
@@ -161,7 +162,9 @@ static void build_fse(Z16Entry *table, unsigned log, const int16_t *freq, unsign
         table[i].base = (uint16_t)((state << bits) - size);
     }
 }
+/* END Lean: build_fse */
 
+/* BEGIN Lean: read_fse */
 static bool read_fse(Input *in, Z16Entry *table, unsigned *log,
                      unsigned max_log, unsigned alphabet)
 {
@@ -202,6 +205,7 @@ static bool read_fse(Input *in, Z16Entry *table, unsigned *log,
     build_fse(table, *log, freq, count);
     return true;
 }
+/* END Lean: read_fse */
 
 static bool read_weights(Input in, uint8_t weights[256], unsigned *count)
 {
