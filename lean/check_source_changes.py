@@ -3,12 +3,48 @@
 import json
 import os
 from pathlib import Path
+import re
 from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
 
 LEAN = Path(__file__).resolve().parent
 ROOT = LEAN.parent
+
+
+def check_coverage():
+    """Every implementation in a release translation unit must be generated."""
+    units = [ROOT / "interpreter" / f"{name}.c"
+             for name in ("verify", "memory", "workspace", "values", "hash", "policy")]
+    units.append(ROOT / "p2mr-program-compression/z16.c")
+    covered = set()
+    for unit in units:
+        clang = os.environ.get("REGSCRIPT_CLANG", "/usr/bin/clang")
+        tree = json.loads(subprocess.check_output([
+            clang, "-std=c11", "-D_FORTIFY_SOURCE=0", "-fsyntax-only",
+            "-Xclang", "-ast-dump=json", unit]))
+        # Clang elides a repeated file name, including in included files.
+        path = unit
+        for decl in tree["inner"]:
+            loc = decl.get("loc", {})
+            if "file" in loc:
+                path = Path(loc["file"]).resolve()
+            if decl["kind"] != "FunctionDecl" or not path.is_relative_to(ROOT):
+                continue
+            if not any(child["kind"] == "CompoundStmt" for child in decl.get("inner", [])):
+                continue
+            name = decl["name"]
+            source = path.read_bytes()
+            region = re.search(rb"/\* BEGIN Lean: " + name.encode() + rb" \*/\n(.*?)\n"
+                               rb"/\* END Lean: " + name.encode() + rb" \*/", source, re.S)
+            start = decl["range"]["begin"]
+            begin = start.get("expansionLoc", start)["offset"]
+            loc = decl["range"]["end"]
+            end = loc.get("expansionLoc", loc)["offset"]
+            if not region or not region.start(1) <= begin <= end < region.end(1):
+                raise RuntimeError(f"{path}:{name} has no corresponding generated body")
+            covered.add((path, name))
+    print(f"Checked generated regions for {len(covered)} release functions.")
 
 
 def change(text, before, after):
@@ -75,6 +111,7 @@ def check_programs(directory, env):
 
 
 def main():
+    check_coverage()
     with TemporaryDirectory(prefix="regscript-sources-") as directory:
         root = Path(directory).resolve()
         (root / "lean/Mutant").mkdir(parents=True)
@@ -91,6 +128,8 @@ def main():
         check_c(root, env, "Header", "interpreter/memory.c",
                 ("byte > 15", "byte >= 15", "uleb_source"),
                 ("            *out = value;", "            *out = shift;", "uleb_source"))
+        check_c(root, env, "StackSource", "interpreter/memory.c",
+                ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
         guard = "if (page < SLOTS)"
         z16 = "p2mr-program-compression/z16.c"
         check_c(root, env, "ZstdNativeOutput", z16,
