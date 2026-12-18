@@ -16,6 +16,7 @@ typedef struct {
 /* Like the ordinary structural walk, this scans both IF arms and each
  * REPEAT body once. Routine bodies must be fully interpretable and cannot
  * select a signature site from their local instruction layout. */
+/* BEGIN Lean: scan_routine */
 static bool scan_routine(Machine *m, Routine *def)
 {
     WalkState s;
@@ -24,27 +25,31 @@ static bool scan_routine(Machine *m, Routine *def)
     while (s.depth || s.reader.pos != s.reader.bytes.len) {
         size_t pos = s.reader.pos;
         if (s.reader.bytes.len - pos >= 2 && def->body.data[pos] == 0xb0 &&
-            def->body.data[pos + 1] == P_SIGSITE) return false;
+                def->body.data[pos + 1] == P_SIGSITE) return false;
         if (walk_step(m, def->body, true, NULL, &s) != WALK_MORE) return false;
         if (s.loops > def->repeat_depth) def->repeat_depth = s.loops;
     }
     return true;
 }
+/* END Lean: scan_routine */
 
 /* The size bound leaves room for one uint32 end offset per value.
  * Offsets grow from the start; immutable result bytes grow from the end. */
+/* BEGIN Lean: append_result */
 static bool append_result(Machine *m, ResultTape *tape, RsSpan value)
 {
     size_t occupied = tape->used + sizeof(uint32_t) * tape->count;
-    if (sizeof(uint32_t) + value.len > tape->capacity - occupied ||
-        !debit(m, units(value.len, 8))) return false;
+    if (sizeof(uint32_t) + value.len > tape->capacity - occupied || !debit(m,
+            units(value.len, 8))) return false;
     tape->used += (uint32_t)value.len;
     if (value.len) memcpy(tape->bytes + tape->capacity - tape->used, value.data, value.len);
     memcpy(tape->bytes + sizeof(uint32_t) * tape->count, &tape->used, sizeof(tape->used));
     ++tape->count;
     return true;
 }
+/* END Lean: append_result */
 
+/* BEGIN Lean: earlier_result */
 static RsSpan earlier_result(const ResultTape *tape, uint32_t distance)
 {
     uint32_t index = tape->count - distance;
@@ -54,9 +59,11 @@ static RsSpan earlier_result(const ResultTape *tape, uint32_t distance)
     memcpy(&end, offset, sizeof(end));
     return (RsSpan){tape->bytes + tape->capacity - end, end - start};
 }
+/* END Lean: earlier_result */
 
-static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration,
-                           uint32_t *predictors, ResultTape *tape, Reader *r)
+/* BEGIN Lean: invoke_routine */
+static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration, uint32_t *predictors,
+        ResultTape *tape, Reader *r)
 {
     unsigned enclosing = iteration < 256;
     if (enclosing + def->repeat_depth > MAX_REPEAT) return false;
@@ -76,11 +83,10 @@ static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration,
         }
         if (!debit(m, units(value.len, 8)) || !rs_write_value(m, i, value)) return false;
     }
-
     WalkState s;
     start_walk(&s, def->body);
-    /* Reserve the enclosing schedule loop's depth and ordinal. The walk
-     * stops before trying to unwind it. Only local frames are accessed. */
+    /* Reserve the enclosing schedule loop's depth and ordinal. The walk stops before trying
+     * to unwind it. Only local frames are accessed. */
     s.depth = s.loops = enclosing;
     m->in_loop = enclosing != 0;
     m->ordinal = (uint8_t)iteration;
@@ -90,16 +96,19 @@ static bool invoke_routine(Machine *m, const Routine *def, unsigned iteration,
     }
     for (unsigned i = 0; i < def->returns; ++i) {
         RsSpan value;
-        /* The body has consumed its borrowed reads. Copy each return to
-         * the tape before reusing the external backend's operand buffer. */
+        /* The body has consumed its borrowed reads. Copy each return to the tape before
+         * reusing the external backend's operand buffer. */
         if (m->w->external) m->w->external->release_reads(m->w);
-        if (!rs_source(m, (uint8_t)(def->arity + i), &value) || !append_result(m, tape, value)) return false;
+        if (!rs_source(m, (uint8_t)(def->arity + i), &value) || !append_result(m, tape,
+                value)) return false;
     }
     return true;
 }
+/* END Lean: invoke_routine */
 
-static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t count,
-                         unsigned slots, ResultTape *tape)
+/* BEGIN Lean: run_schedule */
+static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t count, unsigned slots,
+        ResultTape *tape)
 {
     uint32_t predictors[MAX_ROUTINES * RS_REGISTERS];
     uint32_t repeat = 0, ordinal = 0, prefix_count = 0, prefix_used = 0;
@@ -114,8 +123,7 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
         uint32_t token;
         if (!debit(m, 1) || !rs_uleb32(&r, &token)) return false;
         if (!token) {
-            if (repeat || !rs_uleb32(&r, &repeat) || !repeat || repeat > 256 || r.pos == r.bytes.len)
-                return false;
+            if (repeat || !rs_uleb32(&r, &repeat) || !repeat || repeat > 256 || r.pos == r.bytes.len) return false;
             loop_start = r.pos;
             prefix_count = tape->count;
             prefix_used = tape->used;
@@ -131,8 +139,8 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
         } else {
             if (token - 2 >= count) return false;
             const Routine *def = &defs[token - 2];
-            if (!invoke_routine(m, def, repeat ? ordinal : 256,
-                                predictors + def->first_predictor, tape, &r)) return false;
+            if (!invoke_routine(m, def, repeat ? ordinal : 256, predictors + def->first_predictor,
+                    tape, &r)) return false;
         }
         if (repeat && r.pos == r.bytes.len && ++ordinal < repeat) {
             r.pos = loop_start;
@@ -146,7 +154,9 @@ static bool run_schedule(Machine *m, Reader r, const Routine *defs, uint32_t cou
     }
     return true;
 }
+/* END Lean: run_schedule */
 
+/* BEGIN Lean: run_routines */
 static bool run_routines(Machine *m, RsSpan program, size_t physical)
 {
     Reader r = {program, 0};
@@ -158,9 +168,9 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
         uint8_t arity, returns;
         uint32_t size;
         Routine *def = &defs[i];
-        if (!debit(m, 1) || !rs_byte(&r, &arity) || !rs_byte(&r, &returns) ||
-            arity + returns > RS_REGISTERS || !rs_uleb32(&r, &size) || !size ||
-            !rs_take(&r, size, &def->body) || !scan_routine(m, def)) return false;
+        if (!debit(m, 1) || !rs_byte(&r, &arity) || !rs_byte(&r, &returns) || arity + returns > RS_REGISTERS ||
+                !rs_uleb32(&r, &size) || !size || !rs_take(&r, size, &def->body) ||
+                !scan_routine(m, def)) return false;
         def->arity = arity;
         def->returns = returns;
         def->first_predictor = slots;
@@ -179,3 +189,4 @@ static bool run_routines(Machine *m, RsSpan program, size_t physical)
     free(tape.bytes);
     return ok;
 }
+/* END Lean: run_routines */

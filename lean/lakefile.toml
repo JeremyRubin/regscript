@@ -195,6 +195,8 @@ needs = ["compactZstdC", "compactZstdHeader"]
 name = "RegScriptDeclaredSource"
 roots = [
   "RegScript.HashSource",
+  "RegScript.PolicySource",
+  "RegScript.RoutineSource",
   "RegScript.ValueSource",
   "RegScript.WorkspaceSource",
   "RegScript.CSourceBankScan",
