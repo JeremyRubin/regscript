@@ -124,8 +124,8 @@ currently targets LP64.
 
 The release theorem applies to the declared leaf. For example the
 legacy routine driver has a generated body and a tree check, while its
-behavior is outside that theorem. Optional debug branches are checked
-with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
+behavior is outside that theorem. The [four functions with debug callbacks](RegScript/DebugSource.lean)
+are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
 the ordinary build. Some modules still use [Clang's printed declarations](RegScript/CSourceFrontend.lean)
 as a second check on their domain models, including [value operations](RegScript/CSourceValueFields.lean)
 and [hash algorithms](RegScript/CSourceHashAlgorithms.lean).
