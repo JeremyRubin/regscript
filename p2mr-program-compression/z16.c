@@ -44,17 +44,19 @@ static uint32_t le32(const uint8_t *p)
     return le16(p) | (le16(p + 2) << 16);
 }
 
+/* BEGIN Lean: floor_log2 */
 static unsigned floor_log2(uint32_t x)
 {
     /* All callers pass a positive value. */
-#ifdef __GNUC__
-    return (unsigned)(sizeof(unsigned) * CHAR_BIT - 1) - (unsigned)__builtin_clz(x);
+#if defined(__GNUC__) && UINT_MAX == 0xffffffffu && !defined(Z16_FORCE_PORTABLE)
+    return 31u - (unsigned)__builtin_clz(x);
 #else
     unsigned n = 0;
     while (x >>= 1) ++n;
     return n;
 #endif
 }
+/* END Lean: floor_log2 */
 
 /* Huffman and sequence streams run backwards, starting immediately
  * below the final one bit. A stream is at most one block long. */

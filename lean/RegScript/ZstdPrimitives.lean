@@ -1,3 +1,5 @@
+import RegScript.CSourceTree
+import RegScript.HighBit
 import RegScript.ZstdLayout
 import RegScript.ZstdWord
 
@@ -25,10 +27,43 @@ theorem le32_source : z16Function! "le32" =
     return le16(p) | (le16(p + 2) << 16);
 }" := rfl
 
-theorem floor_log2_source : z16Function! "floor_log2" =
-"static unsigned int floor_log2(uint32_t x) {
-    return (unsigned int)(sizeof(unsigned int) * 8 - 1) - (unsigned int)__builtin_clz(x);
-}" := rfl
+open RestrictedC
+
+/-- Check the preprocessed body including the types of the builtin,
+its argument and the two operands of the unsigned subtraction. -/
+private def highBitTree (program : HighBit) : CSource.Tree :=
+  let x := CSource.Tree.node "DeclRefExpr ParmVarDecl x:uint32_t" []
+  let n := CSource.Tree.node "DeclRefExpr VarDecl n:unsigned int" []
+  let body : List CSource.Tree := match program with
+    | .subClz top =>
+      [.node "ReturnStmt" [
+        .node "BinaryOperator -:unsigned int" [
+          .node s!"IntegerLiteral {top}:unsigned int" [],
+          .node "CStyleCastExpr IntegralCast:unsigned int" [
+            .node "CallExpr:int" [
+              .node "ImplicitCastExpr BuiltinFnToFnPtr:int (*)(unsigned int)" [
+                .node "DeclRefExpr FunctionDecl __builtin_clz:<builtin fn type>" []],
+              .node "ImplicitCastExpr LValueToRValue:uint32_t" [x]]]]]]
+    | .countShifts initial amount =>
+      [.node "DeclStmt" [
+        .node "VarDecl n:unsigned int" [
+          .node "ImplicitCastExpr IntegralCast:unsigned int" [
+            .node s!"IntegerLiteral {initial}:int" []]]],
+       .node "WhileStmt" [
+         .node "CompoundAssignOperator >>=:uint32_t" [x, .node s!"IntegerLiteral {amount}:int" []],
+         .node "UnaryOperator ++:unsigned int" [n]],
+       .node "ReturnStmt" [.node "ImplicitCastExpr LValueToRValue:unsigned int" [n]]]
+  .node "FunctionDecl static floor_log2:unsigned int (uint32_t)" [
+    .node "ParmVarDecl x:uint32_t" [], .node "CompoundStmt" body]
+
+theorem floor_log2_source :
+    cTree! "../p2mr-program-compression/z16.c" "floor_log2" ["-D_FORTIFY_SOURCE=0"] =
+      highBitTree builtinLog2 := rfl
+
+theorem portable_floor_log2_source :
+    cTree! "../p2mr-program-compression/z16.c" "floor_log2"
+      ["-D_FORTIFY_SOURCE=0", "-DZ16_FORCE_PORTABLE"] =
+        highBitTree portableLog2 := rfl
 
 theorem start_bits_source : z16Function! "start_bits" =
 "static _Bool start_bits(Bits *b, Input in) {
@@ -93,15 +128,13 @@ theorem header_eq (input : ByteArray) (pos : Nat) :
   simp only [little, show pos+1+1 = pos+2 by rfl]
   omega
 
-/-- For a positive unsigned 32-bit operand the leading zero count is
-the distance from its high set bit to bit 31. -/
-def floorLog2 (x : Nat) := 31 - (31 - x.log2)
+/-- On the caller's domain either checked path supplies the same value. -/
+def floorLog2 (x : Nat) := (builtinLog2.eval x).getD 0
 
 theorem floorLog2_eq {x : Nat} (pos : 0 < x) (bound : x < 2^32) :
     floorLog2 x = x.log2 := by
-  have := (Nat.log2_lt (by omega : x ≠ 0)).mpr bound
-  unfold floorLog2
-  omega
+  rw [floorLog2, (highBit_eq pos bound).1]
+  rfl
 
 def start (input : ByteArray) : Option Nat := do
   guard (input.size ≠ 0)
