@@ -38,6 +38,7 @@ bool rs_uleb32(Reader *r, uint32_t *out)
 }
 /* END Lean: rs_uleb32 */
 
+/* BEGIN Lean: rs_compact */
 bool rs_compact(Reader *r, uint64_t *out)
 {
     uint8_t marker;
@@ -54,6 +55,7 @@ bool rs_compact(Reader *r, uint64_t *out)
     *out = value;
     return value >= (width == 2 ? 253u : width == 4 ? UINT64_C(65536) : UINT64_C(1) << 32);
 }
+/* END Lean: rs_compact */
 
 /* The register test lets named-register access skip the stack reserve check.
  * Every live overflow slot was allocated by a previous write. */

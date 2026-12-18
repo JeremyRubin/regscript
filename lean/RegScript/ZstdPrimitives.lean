@@ -1,5 +1,6 @@
 import RegScript.CursorTrees
 import RegScript.HighBit
+import RegScript.WordBitTrees
 import RegScript.WordTrees
 import RegScript.ZstdLayout
 import RegScript.ZstdWord
@@ -58,14 +59,9 @@ theorem portable_floor_log2_source :
       ["-D_FORTIFY_SOURCE=0", "-DZ16_FORCE_PORTABLE"] =
         highBitTree portableLog2 := rfl
 
-theorem start_bits_source : z16Function! "start_bits" =
-"static _Bool start_bits(Bits *b, Input in) {
-    if (!in.n || !in.p[in.n - 1])
-        return 0;
-    b->base = in.p;
-    b->left = (unsigned int)(in.n - 1) * 8 + floor_log2(in.p[in.n - 1]);
-    return 1;
-}" := rfl
+theorem start_bits_source :
+    cTree! "../p2mr-program-compression/z16.c" "start_bits" ["-D_FORTIFY_SOURCE=0"] =
+      startProgram.tree := rfl
 
 theorem smaller_source :
     cTree! "../p2mr-program-compression/z16.c" "smaller" ["-D_FORTIFY_SOURCE=0"] =
@@ -124,6 +120,17 @@ theorem le32_lt {a b c d : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (hd
   rw [le32_eq ha hb hc]
   omega
 
+/-- The two wide calls from the backward bit reader use this contract. -/
+theorem le32_little (input : ByteArray) (i : Nat) :
+    le32 (byteAt input i) (byteAt input (i+1)) (byteAt input (i+2)) (byteAt input (i+3)) =
+      little input i 4 := by
+  have ha : byteAt input i < 256 := UInt8.toNat_lt _
+  have hb : byteAt input (i+1) < 256 := UInt8.toNat_lt _
+  have hc : byteAt input (i+2) < 256 := UInt8.toNat_lt _
+  rw [le32_eq ha hb hc]
+  simp [little, Nat.add_assoc]
+  omega
+
 /-- For the three-byte block header C loads the high byte separately. -/
 def header (input : ByteArray) (pos : Nat) :=
   le16 (byteAt input pos) (byteAt input (pos+1)) ||| (byteAt input (pos+2) <<< 16)
@@ -145,15 +152,20 @@ theorem floorLog2_eq {x : Nat} (pos : 0 < x) (bound : x < 2^32) :
   rw [floorLog2, (highBit_eq pos bound).1]
   rfl
 
-def start (input : ByteArray) : Option Nat := do
-  guard (input.size ≠ 0)
-  let last ← input[input.size - 1]?
-  guard (last ≠ 0)
-  return (input.size - 1) * 8 + floorLog2 last.toNat
+def start := startProgram.eval floorLog2
+
+/-- A nonempty backed block makes the last-byte read and all bit
+positions representable in the unsigned cursor. -/
+theorem start_bounds {input : ByteArray} (ne : input.size ≠ 0) (limit : input.size ≤ 4000000) :
+    input.size - startProgram.tailBytes < input.size ∧
+    (input.size - startProgram.tailBytes) * startProgram.byteBits + 7 < 2^32 := by
+  simp only [startProgram]
+  omega
 
 theorem start_eq : start = startBits := by
   funext input
-  unfold start startBits
+  unfold start BitStart.eval startBits
+  simp only [startProgram]
   cases e : input[input.size - 1]? with
   | none =>
     by_cases h : input.size = 0 <;> simp [guard, h] <;> rfl

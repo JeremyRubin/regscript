@@ -30,6 +30,9 @@ private def typeName (t : Json) : Except String String := do
   if let .ok base := field t "desugaredQualType" then
     unless normalizeBool base == name || [
         ("uint32_t", "unsigned int"), ("uint8_t", "unsigned char"),
+        ("uint64_t", "unsigned long long"), ("uint64_t", "unsigned long"),
+        ("uint16_t", "unsigned short"),
+        ("Z16Page", "void (*)(void *, size_t, const uint8_t *, size_t)"),
         ("const uint8_t", "const unsigned char"), ("size_t", "unsigned long"),
         ("size_t", "unsigned int")].contains (name, base) do
       throw s!"unsupported C type {name} = {base}"
@@ -60,7 +63,7 @@ private def tag (j : Json) (kind ty : String) : Except String String := do
   | "BinaryOperator" => field j "opcode"
   | "CompoundStmt" | "ReturnStmt" | "IfStmt" | "ForStmt" | "WhileStmt" | "DeclStmt"
   | "CompoundLiteralExpr" | "InitListExpr" | "ArraySubscriptExpr" | "AlwaysInlineAttr"
-  | "CallExpr" | "ConditionalOperator" => return ""
+  | "CallExpr" | "ConditionalOperator" | "ImplicitValueInitExpr" => return ""
   | _ => throw s!"unsupported Clang node {kind}"
 
 private partial def importTree (j : Json) : Except String Tree := do

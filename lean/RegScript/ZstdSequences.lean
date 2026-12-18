@@ -2,6 +2,7 @@ import RegScript.ZstdSource
 import RegScript.ZstdNativeFse
 import RegScript.ZstdBounds
 import RegScript.ZstdWord
+import RegScript.WordBitTrees
 
 /-! Compact Zstd sequence sections. The three FSE tables and three recent
 distances persist across blocks. An empty section changes neither. A bad
@@ -76,45 +77,17 @@ def mlBase : List Nat :=
 theorem mlBase_source :
     seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
 
-theorem look_source : z16Function! "look" =
-    "static inline uint64_t look(const Bits *b) __attribute__((always_inline)) {
-    unsigned int n = (b->left + 7) / 8;
-    uint64_t word;
-    if (n >= 8) {
-        const uint8_t *p = b->base + n - 8;
-        word = le32(p) | ((uint64_t)le32(p + 4) << 32);
-    } else {
-        word = 0;
-        for (unsigned int i = 0; i < n; ++i)
-            word = (word >> 8) | ((uint64_t)b->base[i] << 56);
-    }
-    return word << ((0U - b->left) & 7);
-}" := rfl
+theorem look_source :
+    cTree! "../p2mr-program-compression/z16.c" "look" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.lookProgram.tree := rfl
 
-theorem field_source : z16Function! "field" =
-    "static unsigned int field(uint64_t *word, unsigned int width) {
-    unsigned int value = (unsigned int)((*word >> 1) >> (63 - width));
-    *word <<= width;
-    return value;
-}" := rfl
+theorem field_source :
+    cTree! "../p2mr-program-compression/z16.c" "field" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.fieldProgram.tree := rfl
 
-theorem resolve_source : z16Function! "resolve_offset" =
-    "static inline unsigned int resolve_offset(unsigned int value, _Bool no_literals, unsigned int recent[3]) __attribute__((always_inline)) {
-    unsigned int index = 3, offset;
-    if (value <= 3) {
-        index = value - 1 + no_literals;
-        if (!index)
-            return recent[0];
-        offset = index == 3 ? recent[0] - 1 : recent[index];
-    } else {
-        offset = value - 3;
-    }
-    if (index > 1)
-        recent[2] = recent[1];
-    recent[1] = recent[0];
-    recent[0] = offset;
-    return offset;
-}" := rfl
+theorem resolve_source :
+    cTree! "../p2mr-program-compression/z16.c" "resolve_offset" ["-D_FORTIFY_SOURCE=0"] =
+      RestrictedC.resolveProgram.tree := rfl
 
 /-- Each length code follows the preceding code's entire range. -/
 private def bases (start : Nat) : List Nat → List Nat
@@ -134,12 +107,19 @@ abbrev Offset := { n : Nat // 0 < n }
 /-- C's index selects an old distance before the in-place shift. The
 returned distance is always the new first entry. -/
 def resolve (value : Offset) (noLit : Bool) (r : Recent) : Recent :=
-  let index := if value.val ≤ 3 then value.val - 1 + noLit.toNat else 3
-  if index = 0 then r else
-    let d := if value.val > 3 then value.val - 3
-             else if index = 3 then r.first - 1
-             else if index = 1 then r.second else r.third
-    ⟨d, r.first, if index > 1 then r.second else r.third⟩
+  let next := RestrictedC.resolveProgram.eval value.val noLit r.first r.second r.third
+  ⟨next.1, next.2.1, next.2.2⟩
+
+/-- Values 1..3 can produce index 3 only in the decrement arm. A
+zero result is allowed here and rejected before the next match. -/
+theorem resolve_bounds (value : Offset) (noLit : Bool) (r : Recent) (positive : 0 < r.first) :
+    let p := RestrictedC.resolveProgram
+    let i := p.index value.val noLit
+    (value.val ≤ p.repeats → p.firstCode ≤ value.val) ∧
+      (i ≠ p.repeats → i < 3) ∧ p.decrement ≤ r.first := by
+  have := value.property
+  by_cases old : value.val ≤ 3 <;> cases noLit <;>
+    simp [RestrictedC.resolveProgram, RestrictedC.OffsetProgram.index, old] <;> omega
 
 /-- Repeat codes select differently when no literals precede the match.
 A new distance pushes both older distances down one position. -/
@@ -158,7 +138,8 @@ theorem resolve_eq : resolve = wireResolve := by
   · cases noLit <;> rfl
   · cases noLit <;> rfl
   · cases noLit <;> rfl
-  · simp [resolve, wireResolve, Nat.not_le.mpr h, h, show v ≠ 1 by omega,
+  · simp [resolve, RestrictedC.resolveProgram, RestrictedC.OffsetProgram.eval,
+      RestrictedC.OffsetProgram.index, wireResolve, Nat.not_le.mpr h, show v ≠ 1 by omega,
       show v ≠ 2 by omega, show v ≠ 3 by omega]
 
 /-- Three consecutive fields share one availability check in the decoder.
@@ -195,6 +176,20 @@ private theorem shifted_field (word used skip width : Nat) :
       lookField word (used + skip) width := by
   simp only [lookField, Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc, Nat.pow_add]
 
+/-- Feed the updated word through all three calls. This also checks
+the left shift that is invisible when observing just one result. -/
+private def readThree (word a b c left : Nat) :=
+  let (x, afterA) := RestrictedC.fieldProgram.eval (word % 2^64) a
+  let (y, afterB) := RestrictedC.fieldProgram.eval afterA b
+  let (z, _) := RestrictedC.fieldProgram.eval afterB c
+  (x, y, z, left)
+
+private theorem readThree_eq (word a b c left : Nat) :
+    readThree word a b c left =
+      (lookField word 0 a, lookField word a b, lookField word (a+b) c, left) := by
+  simp only [readThree, lookField, RestrictedC.FieldProgram.eval, Nat.pow_zero, Nat.mul_one,
+    Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_assoc, Nat.pow_add]
+
 /-- `left` counts the remaining bits after shifting out `used` bits.
 A fresh word starts with `used` equal to zero.
 The C state transition reloads only past the guaranteed 57 bits. -/
@@ -203,8 +198,7 @@ def wordThree (input : ByteArray) (left used a b c : Nat) :
   guard (a + b + c ≤ left)
   let word := if used + (a + b + c) > 57 then look input left
               else (look input (left + used) <<< used) % 2^64
-  return (lookField word 0 a, lookField word a b, lookField word (a + b) c,
-          left - (a + b + c))
+  return readThree word a b c (left - (a + b + c))
 
 /-- Independent of the input and the preceding widths. Covers the
 initial 9+8+9 state bits, 17+16+16 extra bits, and the subsequent
@@ -212,7 +206,7 @@ initial 9+8+9 state bits, 17+16+16 extra bits, and the subsequent
 theorem wordThree_eq (input : ByteArray) (left used a b c : Nat) (fits : a + b + c ≤ 57) :
     wordThree input left used a b c = three bitRead input left a b c := by
   by_cases enough : a + b + c ≤ left
-  · simp only [wordThree, three, guard, if_pos enough]
+  · simp only [wordThree, three, guard, if_pos enough, readThree_eq]
     split
     · rw [lookField_eq _ _ _ _ (by omega) (by omega),
           lookField_eq _ _ _ _ (by omega) (by omega),

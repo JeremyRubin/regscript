@@ -3,6 +3,9 @@ import RegScript.HighBit
 import RegScript.CursorPrograms
 import RegScript.WordPrograms
 import RegScript.CopyPrograms
+import RegScript.HeaderProgram
+import RegScript.WordBits
+import RegScript.CompactProgram
 
 open RegScript.RestrictedC
 
@@ -39,10 +42,13 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
+      ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),
       ("smaller", smallerC), ("page_slot", pageSlotC),
-      ("copy_ends", copyEndsC), ("copy_match", copyMatchC)]),
+      ("copy_ends", copyEndsC), ("copy_match", copyMatchC), ("resolve_offset", resolveOffsetC)]),
     ("../interpreter/memory.c", [
-      ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C)])]
+      ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C),
+      ("rs_compact", rsCompactC)]),
+    ("../interpreter/verify.c", [("skip_literal", skipLiteralC)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions
   for (path, result) in changes do
     if args == ["--check"] then

@@ -20,10 +20,12 @@ typedef struct {
     uint8_t last_ordinal[MAX_REPEAT];
 } Layout;
 
+/* BEGIN Lean: skip_literal */
 static bool skip_literal(Reader *r, uint64_t len)
 {
     return len <= r->bytes.len - r->pos && rs_take(r, (size_t)len, NULL);
 }
+/* END Lean: skip_literal */
 
 static bool skip_vector(Reader *r, unsigned prefix)
 {

@@ -71,6 +71,7 @@ typedef struct {
     unsigned left;
 } Bits;
 
+/* BEGIN Lean: start_bits */
 static bool start_bits(Bits *b, Input in)
 {
     if (!in.n || !in.p[in.n - 1]) return false;
@@ -78,9 +79,11 @@ static bool start_bits(Bits *b, Input in)
     b->left = (unsigned)(in.n - 1) * 8 + floor_log2(in.p[in.n - 1]);
     return true;
 }
+/* END Lean: start_bits */
 
 /* Return the next 57 or more bits at the high end, zero-extended on
  * short input. The caller checks the number of bits actually used. */
+/* BEGIN Lean: look */
 Z16_INLINE uint64_t look(const Bits *b)
 {
     unsigned n = (b->left + 7) / 8;
@@ -95,15 +98,18 @@ Z16_INLINE uint64_t look(const Bits *b)
     }
     return word << ((0u - b->left) & 7);
 }
+/* END Lean: look */
 
 /* Splitting the shift also handles a zero-width field without shifting
  * by 64. Each individual field uses at most 17 bits. */
+/* BEGIN Lean: field */
 static unsigned field(uint64_t *word, unsigned width)
 {
     unsigned value = (unsigned)((*word >> 1) >> (63 - width));
     *word <<= width;
     return value;
 }
+/* END Lean: field */
 
 /* FSE distribution descriptions run forwards. Fields use at most 10
  * bits. These headers are immediately followed by another stream. */
@@ -112,6 +118,7 @@ typedef struct {
     unsigned bits, available;
 } Header;
 
+/* BEGIN Lean: read_field */
 static bool read_field(Header *h, unsigned width, unsigned *value)
 {
     while (h->available < width) {
@@ -125,6 +132,7 @@ static bool read_field(Header *h, unsigned width, unsigned *value)
     h->available -= width;
     return true;
 }
+/* END Lean: read_field */
 
 /* The frequencies sum to 2^log, counting -1 as one. The odd step
  * visits each state once. Low-probability symbols occupy the tail. */
@@ -555,6 +563,7 @@ static bool sequence_table(Frame *f, Input *in, Z16Entry *table, unsigned type, 
     return true;
 }
 
+/* BEGIN Lean: resolve_offset */
 Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned recent[3])
 {
     /* When no literals precede a match, codes 1..3 select the second,
@@ -572,6 +581,7 @@ Z16_INLINE unsigned resolve_offset(unsigned value, bool no_literals, unsigned re
     recent[0] = offset;
     return offset;
 }
+/* END Lean: resolve_offset */
 
 static bool compressed_block(Frame *f, Input in, Output *out, unsigned limit)
 {
