@@ -1,5 +1,6 @@
-import RegScript.CSourceTree
+import RegScript.CursorTrees
 import RegScript.HighBit
+import RegScript.WordTrees
 import RegScript.ZstdLayout
 import RegScript.ZstdWord
 
@@ -7,27 +8,19 @@ import RegScript.ZstdWord
 and a cursor. No pointer into a temporary allocation escapes a call. -/
 namespace RegScript.Zstd.Native
 
-theorem take_source : z16Function! "take" =
-"static const uint8_t *take(Input *in, size_t n) {
-    if (n > in->n)
-        return ((void *)0);
-    const uint8_t *p = in->p;
-    in->p += n;
-    in->n -= n;
-    return p;
-}" := rfl
-
-theorem le16_source : z16Function! "le16" =
-"static uint32_t le16(const uint8_t *p) {
-    return p[0] | ((uint32_t)p[1] << 8);
-}" := rfl
-
-theorem le32_source : z16Function! "le32" =
-"static uint32_t le32(const uint8_t *p) {
-    return le16(p) | (le16(p + 2) << 16);
-}" := rfl
-
 open RestrictedC
+
+theorem take_source :
+    cTree! "../p2mr-program-compression/z16.c" "take" ["-D_FORTIFY_SOURCE=0"] =
+      cursorTree zstdTake := rfl
+
+theorem le16_source :
+    cTree! "../p2mr-program-compression/z16.c" "le16" ["-D_FORTIFY_SOURCE=0"] =
+      le16Program.tree "le16" := rfl
+
+theorem le32_source :
+    cTree! "../p2mr-program-compression/z16.c" "le32" ["-D_FORTIFY_SOURCE=0"] =
+      le32Program.tree "le32" := rfl
 
 /-- Check the preprocessed body including the types of the builtin,
 its argument and the two operands of the unsigned subtraction. -/
@@ -74,14 +67,20 @@ theorem start_bits_source : z16Function! "start_bits" =
     return 1;
 }" := rfl
 
-theorem smaller_source : z16Function! "smaller" =
-"static unsigned int smaller(unsigned int a, unsigned int b) {
-    return a < b ? a : b;
-}" := rfl
+theorem smaller_source :
+    cTree! "../p2mr-program-compression/z16.c" "smaller" ["-D_FORTIFY_SOURCE=0"] =
+      smallerProgram.tree := rfl
+
+/-- Keep the remaining byte count observable even when the caller
+only needs the pointer and the next position. -/
+@[simp] theorem take_cursor (pos left n : Nat) :
+    runInput n zstdTake pos left none =
+      if n > left then none else some (pos, pos+n, left-n) := by
+  simp [runInput, zstdTake]
 
 def take (input : ByteArray) (pos n : Nat) : Option (ByteArray × Nat) :=
-  if n > input.size - pos then none
-  else some (input.extract pos (pos+n), pos+n)
+  (runInput n zstdTake pos (input.size - pos) none).map fun (p, next, _) =>
+    (input.extract p (p+n), next)
 
 theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input.size) :
     take input pos n = (slice input pos n).map (·, pos+n) := by
@@ -93,26 +92,36 @@ theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input
 theorem take_size {input pos n bytes next} (valid : pos ≤ input.size)
     (ok : take input pos n = some (bytes,next)) :
     bytes.size = n ∧ next = pos+n ∧ next ≤ input.size := by
-  unfold take at ok
+  rw [take, take_cursor] at ok
   split at ok
   · contradiction
   · cases ok
     rw [ByteArray.size_extract]
     omega
 
-def le16 (a b : Nat) := a ||| (b <<< 8)
+def le16 (a b : Nat) := le16Program.eval fun | 0 => a | _ => b
 
-def le32 (a b c d : Nat) := le16 a b ||| (le16 c d <<< 16)
+def le32 (a b c d : Nat) := le32Program.eval fun | 0 => a | 1 => b | 2 => c | _ => d
 
 theorem le16_eq {a : Nat} (lo : a < 256) (b : Nat) : le16 a b = a + 256 * b := by
-  rw [le16, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
+  change a ||| (b <<< 8) = _
+  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) lo, Nat.shiftLeft_eq]
+  omega
+
+theorem le16_lt {a b : Nat} (ha : a < 256) (hb : b < 256) : le16 a b < 2^16 := by
+  rw [le16_eq ha]
   omega
 
 theorem le32_eq {a b c : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (d : Nat) :
     le32 a b c d = a + 256*b + 65536*c + 16777216*d := by
-  have small : le16 a b < 2^16 := by rw [le16_eq ha]; omega
-  rw [le32, Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt small, le16_eq ha, le16_eq hc,
-    Nat.shiftLeft_eq]
+  change le16 a b ||| (le16 c d <<< 16) = _
+  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (le16_lt ha hb), le16_eq ha,
+    le16_eq hc, Nat.shiftLeft_eq]
+  omega
+
+theorem le32_lt {a b c d : Nat} (ha : a < 256) (hb : b < 256) (hc : c < 256) (hd : d < 256) :
+    le32 a b c d < 2^32 := by
+  rw [le32_eq ha hb hc]
   omega
 
 /-- For the three-byte block header C loads the high byte separately. -/
@@ -161,10 +170,10 @@ theorem start_eq : start = startBits := by
       have log := floorLog2_eq pos (by omega)
       simp [guard, size, zero, log, Nat.mul_comm]
 
-def smaller (a b : Nat) := if a < b then a else b
+def smaller := smallerProgram.eval
 
 theorem smaller_eq (a b : Nat) : smaller a b = min a b := by
-  unfold smaller
+  change (if a < b then a else b) = _
   split <;> omega
 
 end RegScript.Zstd.Native

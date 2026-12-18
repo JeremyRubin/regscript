@@ -25,6 +25,7 @@ typedef struct {
     size_t n;
 } Input;
 
+/* BEGIN Lean: take */
 static const uint8_t *take(Input *in, size_t n)
 {
     if (n > in->n) return NULL;
@@ -33,16 +34,21 @@ static const uint8_t *take(Input *in, size_t n)
     in->n -= n;
     return p;
 }
+/* END Lean: take */
 
+/* BEGIN Lean: le16 */
 static uint32_t le16(const uint8_t *p)
 {
     return p[0] | ((uint32_t)p[1] << 8);
 }
+/* END Lean: le16 */
 
+/* BEGIN Lean: le32 */
 static uint32_t le32(const uint8_t *p)
 {
     return le16(p) | (le16(p + 2) << 16);
 }
+/* END Lean: le32 */
 
 /* BEGIN Lean: floor_log2 */
 static unsigned floor_log2(uint32_t x)
@@ -332,10 +338,12 @@ static bool read_literals(Frame *f, Input *in, unsigned limit, Literals *lit)
            (lit->left > 3 * lit->segment || !lit->streams[3].left);
 }
 
+/* BEGIN Lean: smaller */
 static unsigned smaller(unsigned a, unsigned b)
 {
     return a < b ? a : b;
 }
+/* END Lean: smaller */
 
 /* The caller checks the literal count and output capacity before copying. */
 Z16_INLINE bool copy_literals(const Frame *f, Literals *lit, uint8_t *dst, unsigned n)
@@ -444,12 +452,15 @@ static bool emit_literals(const Frame *f, Output *out, Literals *lit, unsigned l
 
 /* For width <= n <= 2 * width the two writes cover exactly n bytes.
  * Any shared bytes have the same source. Neither end needs padding. */
+/* BEGIN Lean: copy_ends */
 Z16_INLINE void copy_ends(uint8_t *dst, const uint8_t *src, unsigned n, unsigned width)
 {
     memcpy(dst, src, width);
     memcpy(dst + (n - width), src + (n - width), width);
 }
+/* END Lean: copy_ends */
 
+/* BEGIN Lean: copy_match */
 Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, unsigned n)
 {
     if (n <= distance && n <= 64 && n >= 2) {
@@ -470,6 +481,7 @@ Z16_INLINE void copy_match(uint8_t *dst, const uint8_t *src, unsigned distance, 
         done += chunk;
     }
 }
+/* END Lean: copy_match */
 
 static bool emit_paged_match(Output *out, unsigned distance, unsigned length)
 {

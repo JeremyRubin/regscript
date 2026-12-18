@@ -318,6 +318,10 @@ roots = ["RegScript.CNativeHashChain"]
 needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
 
 [[lean_exe]]
+name = "generate_c"
+root = "GenerateC"
+
+[[lean_exe]]
 name = "zstd_check"
 root = "ZstdCheck"
 

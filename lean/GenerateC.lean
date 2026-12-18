@@ -1,5 +1,8 @@
 import RegScript.ReaderPrinter
 import RegScript.HighBit
+import RegScript.CursorPrograms
+import RegScript.WordPrograms
+import RegScript.CopyPrograms
 
 open RegScript.RestrictedC
 
@@ -32,12 +35,16 @@ private def generate (path : String) (regions : List (String × String)) :
 
 def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
-    throw <| IO.userError "Usage: lake env lean --run GenerateC.lean [--check]"
+    throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
-    ("../p2mr-program-compression/z16.c", [("page_slot", pageSlotC), ("floor_log2", floorLog2C)]),
-    ("../interpreter/memory.c", [("rs_uleb32", uleb32C)])]
+    ("../p2mr-program-compression/z16.c", [
+      ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
+      ("smaller", smallerC), ("page_slot", pageSlotC),
+      ("copy_ends", copyEndsC), ("copy_match", copyMatchC)]),
+    ("../interpreter/memory.c", [
+      ("rs_take", rsTakeC), ("rs_byte", rsByteC), ("rs_uleb32", uleb32C)])]
   let changes ← files.filterMapM fun (path, regions) => generate path regions
   for (path, result) in changes do
     if args == ["--check"] then
-      throw <| IO.userError s!"Stale generated C in {path}. Run lake env lean --run GenerateC.lean"
+      throw <| IO.userError s!"Stale generated C in {path}. Run lake exe generate_c"
     IO.FS.writeFile path result

@@ -1,5 +1,6 @@
 #include "internal.h"
 
+/* BEGIN Lean: rs_take */
 bool rs_take(Reader *r, size_t n, RsSpan *out)
 {
     if (n > r->bytes.len - r->pos) return false;
@@ -7,13 +8,16 @@ bool rs_take(Reader *r, size_t n, RsSpan *out)
     r->pos += n;
     return true;
 }
+/* END Lean: rs_take */
 
+/* BEGIN Lean: rs_byte */
 bool rs_byte(Reader *r, uint8_t *out)
 {
     if (r->pos == r->bytes.len) return false;
     *out = r->bytes.data[r->pos++];
     return true;
 }
+/* END Lean: rs_byte */
 
 /* BEGIN Lean: rs_uleb32 */
 bool rs_uleb32(Reader *r, uint32_t *out)

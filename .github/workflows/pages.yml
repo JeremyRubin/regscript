@@ -90,8 +90,7 @@ jobs:
       - name: Check current release proofs
         working-directory: lean
         run: |
-          lake build RegScript.ReaderPrinter RegScript.HighBit
-          lake env lean --run GenerateC.lean --check
+          lake exe generate_c --check
           lake build
           lake env leanchecker --fresh RegScript.Release
           python3 -B check_source_changes.py

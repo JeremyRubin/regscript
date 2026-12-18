@@ -71,13 +71,6 @@ private theorem skip_skip (r : Reader) (m n : Nat) :
 
 theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     Reader.byte? memory r = (r.unread memory).head?.map (fun b => (b, r.skip 1)) := by
-  have steps {v : UInt8} {s : Reader} (read : Reader.byte? memory r = some (v,s)) : s = r.skip 1 := by
-    unfold Reader.byte? Reader.load at read
-    split at read
-    · change none = some (v,s) at read
-      contradiction
-    · simp_all +zetaDelta [Option.bind_eq_bind, Option.bind_eq_some_iff]
-      grind
   have spec := Reader.byte_spec h
   cases xs : r.unread memory with
   | nil =>
@@ -93,7 +86,7 @@ theorem byte_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memo
       obtain ⟨v,s⟩ := p
       rw [e] at spec
       cases spec with
-      | some pair => exact congrArg some (Prod.ext pair.1 (steps e))
+      | some pair => exact congrArg some (Prod.ext pair.1 (Reader.byte_next e))
 
 private theorem take_step (r : Reader) (n : Nat) :
     Reader.take? n r = if n ≤ r.len - r.pos then some (r.skip n) else none := by

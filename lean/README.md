@@ -706,15 +706,14 @@ from `lean/` to update the marked functions in
 [`z16.c`](../p2mr-program-compression/z16.c) and recheck the proofs.
 
 ```sh
-lake build RegScript.ReaderPrinter RegScript.HighBit
-lake env lean --run GenerateC.lean
+lake exe generate_c
 lake build
 python3 -B check_source_changes.py
 ```
 
 Commit the generated functions with the program changes. The native
 build uses these sources directly and needs no Lean runtime. Use
-`lake env lean --run GenerateC.lean --check` to check for stale
+`lake exe generate_c --check` to check for stale
 output without writing files. The [generator](GenerateC.lean)
 builds independently of any C imports, so a change to the program
 can be printed before the round-trip proofs succeed.
