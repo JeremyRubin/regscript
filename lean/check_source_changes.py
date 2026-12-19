@@ -100,6 +100,7 @@ def check_public_entry(directory, env):
             text = change(text, "(.load program),\n                (.load control),",
                           "(.load control),\n                (.load program),")
             text = change(text, "(.num entryRules.divisor i)", "(.num 4 i)")
+            text = change(text, "(.num headerRules.bankMask u)", "(.num 128 u)")
             text = change(text, "Reservation.driver.program",
                           "({Reservation.driver with initialTotal := 1}).program")
         path.write_text(text)
@@ -109,14 +110,13 @@ def check_public_entry(directory, env):
         path = scratch(name)
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
-
         compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
 
     compile_module("WalkPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
-    # the imported statements reveals the five independent mistakes.
+    # the imported statements reveals the six independent mistakes.
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
@@ -133,6 +133,9 @@ def check_public_entry(directory, env):
     for part in ("Operands", "Plan", "Resolve", "Scan", "Settlement"):
         compile_module(f"CSource/Reserve/{part}.lean")
     expect_failure(scratch("CSource/Reserve/Entry.lean"), "run_eq", env)
+    compile_module("CSourceDequeHeader.lean")
+    compile_module("CSource/Directory/Header.lean")
+    expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
 
 
 def check_programs(directory, env):

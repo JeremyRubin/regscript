@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with five changes. Each must pass the
+matching C and Lean trees with six changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -161,6 +161,7 @@ tree check and fail a separate proof.
 | Exchange the program and control arguments to authentication | `callback` |
 | Divide the entry charge by four instead of eight | `invoke_eq` |
 | Initialize the reservation total to one | `Reserve.run_eq` |
+| Use the declaration bit as the bank mask | `fields_eq` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -177,7 +178,7 @@ the mappings of exact statement patterns to operations. It assumes
 backed, disjoint objects, a callable verifier, immutable witness bytes
 and sufficient resident workspace. Authentication and finalization
 are supplied replies. The result omits host and workspace side effects.
-The [header reader](RegScript/Header.lean), [debit](RegScript/CSourceCharge.lean)
+The [byte cursor](RegScript/CSourceReaderCore.lean), [ULEB reader](RegScript/Header.lean), [debit](RegScript/CSourceCharge.lean)
 and [deque driver](RegScript/CSourcePhysicalBody.lean) still use separate
 helper models. The proof does not supply a general C memory semantics
 or verify compiler output for these calls.
@@ -200,6 +201,14 @@ keeps checking records after it stops adding. The [settlement proof](RegScript/C
 resets the total if no input participates and proves that the debit and
 tick conversion fit. The [standalone call](RegScript/CSource/Reserve/Single.lean)
 uses this same interpretation for its one stack record.
+
+Reservation and [directory scanning](RegScript/CSourceReleaseDirectory.lean)
+both use the [imported header program](RegScript/CSource/Directory/Header.lean).
+[`DequeHeader.read_eq`](RegScript/CSource/Directory/Reader.lean) covers
+all input bytes, including the exact suffix left after a successful
+read. Both callers discard partial stores and cursor updates on
+failure. The interpretation starts the reader at offset zero and
+uses the length of the unread suffix for the final `pos < len` test.
 
 ### How does the physical machine compare with the specification?
 
@@ -224,7 +233,7 @@ result can depend on several kinds of source check.
 | [Word operations](RegScript/CSourceWordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
 | [Hash charges](RegScript/CSourceCompute.lean) | `chain_eq` and `path_eq` evaluate the generated expressions and compare the results with the declared tariff. | Review natural-number arithmetic against C intermediate widths and the bounds supplied by callers. |
 | [Entry debit](RegScript/PooledEntry.lean) | [`invoke_eq`](RegScript/CSource/Declared/Run.lean) compares the imported size and divisor, LP64 unit cost and debit with `atEntry`. | Review the helper models and the bounded span supplied by the caller. |
-| [Transaction reservation](RegScript/CSource/Reserve/Entry.lean) | Interpret the [Clang loop and stores](RegScript/CSource/Reserve/Plan.lean). [`reserve_eq`](RegScript/Admission.lean) gives the sum and resulting balances on resolved inputs. | Review the record backing and [header reader](RegScript/Header.lean) contract. |
+| [Transaction reservation](RegScript/CSource/Reserve/Entry.lean) | Interpret the [Clang loop and stores](RegScript/CSource/Reserve/Plan.lean). [`reserve_eq`](RegScript/Admission.lean) gives the sum and resulting balances on resolved inputs. | Review the record backing and [reader primitives](RegScript/CSourceReaderCore.lean). |
 
 ## Host and Nano
 
