@@ -167,6 +167,21 @@ def check_public_entry(directory, env):
                           '(.load length), (.load lastOrdinal),')
             text = change(text, '(.load yesSize),\n                              (.load noSize),',
                           '(.load noSize), (.load yesSize),')
+            age = '(.op "!=" i (.convert .integral i (.load age)) (.hex 0xff i))'
+            text = change(text, age, age.replace("0xff", "0xfe"))
+            visits = '(.convert .integral i (.load scan))\n                          (.num 1 i)'
+            text = change(text, visits, visits.replace(".num 1", ".num 0"))
+            extra = ('(.convert .integral i (.cast .integral w16 (.load lastOrdinal)))\n'
+                     '                            (.num 1 i)')
+            text = change(text, extra, extra.replace(".num 1", ".num 0"))
+            for arm in ("yesSize", "noSize"):
+                test = f'(.op ">" i\n            (.load {arm})'
+                text = change(text, test, test.replace(">", ">="))
+            truth = ('(.load (.dot "data" "const uint8_t *" condition))\n'
+                     '                            (.num 0 i))))\n                      (.num 1 i)')
+            text = change(text, truth, truth.replace("num 1", "num 0"))
+            text = change(text, '(.load enterTrue)) (.load split) (.load resume)',
+                          '(.load enterTrue)) (.load resume) (.load split)')
             text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
             text = change(text, "(status loop.compareWith)", "(status .complete)")
             text = change(text, '(.arrow "parent_end" w32 (.load f))',
@@ -210,6 +225,12 @@ def check_public_entry(directory, env):
                    "policy_args", "base_result", "policy_result")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
+    compile_module("CSource/Header/Predicates.lean")
+    expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
+    compile_module("CSource/Frame/Operands.lean")
+    expect_failure(scratch("CSource/Frame/Repeat.lean"), "scan_visits", env, "extra_visit")
+    expect_failure(scratch("CSource/Frame/Branch.lean"), "yes_fits", env,
+                   "no_fits", "condition_eq", "limit_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
