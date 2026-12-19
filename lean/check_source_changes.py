@@ -93,6 +93,9 @@ def check_public_entry(directory, env):
         for module, mutant in compiled.items():
             text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
+        text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
+        if name == "BatchPrograms.lean":
+            text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
             text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
@@ -113,10 +116,11 @@ def check_public_entry(directory, env):
         compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
 
     compile_module("WalkPrograms.lean")
+    compile_module("BatchPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
-    # the imported statements reveals the six independent mistakes.
+    # the imported statements reveals the independent mistakes.
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
@@ -136,6 +140,9 @@ def check_public_entry(directory, env):
     compile_module("CSourceDequeHeader.lean")
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
+    compile_module("BatchSource.lean")
+    compile_module("CSourceDequeControl.lean")
+    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env)
 
 
 def check_programs(directory, env):

@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with six changes. Each must pass the
+matching C and Lean trees with seven changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -162,6 +162,7 @@ tree check and fail a separate proof.
 | Divide the entry charge by four instead of eight | `invoke_eq` |
 | Initialize the reservation total to one | `Reserve.run_eq` |
 | Use the declaration bit as the bank mask | `fields_eq` |
+| Accept an invalid scan in place of a success marker | `scan_eq` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -211,6 +212,16 @@ failure. The interpretation starts the reader at offset zero and
 uses the length of the unread suffix for the final `pos < len` test.
 
 ### How does the physical machine compare with the specification?
+
+[`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
+two calls to `walk`. The [physical body](RegScript/CSourcePhysicalBody.lean)
+uses the imported tests to decide whether a scan returns early,
+rejects, or proceeds to allocation. The [main walk](RegScript/CSourceDeclaredWalk.lean)
+uses the completion test on the execution status. The physical body
+then checks exhaustion of the stream. The proof checks the call to
+`free` with the owned pointer and projects away allocator effects.
+The surrounding directory calls and workspace initialization still
+depend on the [typed wrapper and allocator interpretation](RegScript/CSourceDeclaredWorkspace.lean).
 
 [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
 compare the physical machine model with the executable interpreter for
