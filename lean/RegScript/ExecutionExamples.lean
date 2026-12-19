@@ -51,7 +51,7 @@ private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []
   let code := program base main
   guard (code.length = base+main.length)
   let watch := PageRead.span ⟨#[slot]⟩ code.length
-  let (s,f) ← ExecutionReads.body watch host code stream 1000000 0
+  let (s,f) ← ExecutionReads.body host code stream 1000000 watch 0
   return (s.dispatched, f)
 
 -- The witness selects the call to alias 1. The same schedule

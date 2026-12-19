@@ -27,7 +27,7 @@ def run (schedule : Option ByteArray) : ReleasePublic.Body := fun host program s
     -- defer building the table until each read.
     let size := program.length
     let expiry := expiryTable tape size
-    (body (spanWith expiry size) host program stream remaining 0).map Prod.fst
+    (body host program stream remaining (spanWith expiry size) 0).map Prod.fst
 
 theorem run_success (schedule : Option ByteArray) (host : ReleaseMachine.Host)
     (program stream : List UInt8) (remaining : Nat) (s : ReleaseMachine.State)
@@ -38,15 +38,13 @@ theorem run_success (schedule : Option ByteArray) (host : ReleaseMachine.Host)
   | some tape =>
     rw [run] at ok
     obtain ⟨⟨_,f⟩, accepted, rfl⟩ := Option.map_eq_some_iff.mp ok
-    exact (body_projects (fail := True) (watch := span tape program.length)
-      (fun _ _ _ _ => trivial) host program stream remaining).accept accepted
+    exact (body_projects host program stream remaining).accept accepted
 
 /-- With page constraints disabled, replay agrees on failures too. -/
 theorem unrestricted (host : ReleaseMachine.Host) (program stream : List UInt8) (remaining f : Nat) :
-    (body (fun cursor _ _ => some cursor) host program stream remaining f).map Prod.fst =
+    (body host program stream remaining (fun cursor _ _ => some cursor) f).map Prod.fst =
       ReleaseInterpreter.run host program stream remaining :=
-  (body_projects (fail := False) (watch := fun cursor _ _ => some cursor)
-    (by intro _ _ _ h; contradiction) _ _ _ _).erase f
+  (body_projects host program stream remaining).erase f
 
 /-- The host publishes a physical receipt only after the execution
 read condition passes. The executable path fuses the two
@@ -54,8 +52,8 @@ obligations into one traversal. -/
 noncomputable def guarded (env : ReleaseVerifier.Environment) (host : ReleaseMachine.Host)
     (schedule : Option ByteArray) : ReleasePublic.ReceiptBody := fun input entry => do
   if let some tape := schedule then
-    discard <| body (byteReader tape input.decoded.length) host input.decoded input.stream
-      entry.remaining.toNat 0
+    discard <| body host input.decoded input.stream entry.remaining.toNat
+      (byteReader tape input.decoded.length) 0
   ReleaseVerifier.body env host input entry
 
 private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
@@ -69,13 +67,12 @@ private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.
   | some tape =>
     simp only [guarded, run, ← span.eq_def, span_reader, bind,
       ReleaseVerifier.body_eq env available host _ _ size]
-    cases h : body (byteReader tape input.decoded.length) host input.decoded input.stream
-        entry.remaining.toNat 0 with
+    cases h : body host input.decoded input.stream entry.remaining.toNat
+      (byteReader tape input.decoded.length) 0 with
     | none => rfl
     | some r =>
       obtain ⟨s,f⟩ := r
-      have ok := (body_projects (fail := True) (watch := byteReader tape input.decoded.length)
-        (fun _ _ _ _ => trivial) host input.decoded input.stream entry.remaining.toNat).accept h
+      have ok := (body_projects host input.decoded input.stream entry.remaining.toNat).accept h
       rw [ok]
       rfl
 

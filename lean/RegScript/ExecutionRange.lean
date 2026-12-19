@@ -21,7 +21,7 @@ def width (tail : Bytes) : Frame → Nat
   | .ordinary (.branch _ n ..) => n
   | .ordinary .success => 0
 
-def enter (watch : Reader) (d : Directory) (base : Nat) (e : Effects σ)
+def enter (d : Directory) (base : Nat) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
     (s : σ) (f : Frame) : Run (Action σ) :=
   let start := base + pos
@@ -30,39 +30,39 @@ def enter (watch : Reader) (d : Directory) (base : Nat) (e : Effects σ)
   | .special (.batch _) _ => do
     let paid ← original (e.debit 1 s)
     let services := batchEffects e plain ords ifs
-    let u ← batch watch services (fun id ord => call (ord::ords) ifs id)
+    let u ← batch services (fun id ord => call (ord::ords) ifs id)
       d.routines.length start n (tail.drop 1) (e.dispatch paid)
     return .atom u
   | .special (.call id) _ => do
-    read watch start n
+    read start n
     let paid ← original (e.debit 1 s)
     return .atom (← call ords ifs id (e.dispatch paid))
   | _ => do
-    read watch start n
+    read start n
     original (ReleaseReplay.enter e plain ords ifs pos h s f)
 
-variable {watch : Reader} {fail : Prop} {e : Effects σ}
+variable {e : Effects σ}
   {call : Invoke σ} {plain : ReleaseControl.Invoke σ}
 
-theorem enter_projects (ok : Reads fail watch)
-    (calls : ∀ os i id st, Projects fail (call os i id st) (plain os i id st))
+theorem enter_projects
+    (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
     (d : Directory) (base : Nat) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
     (s : σ) (f : Frame) (definition : Bool) (loops : Nat)
     (parsed : frame d definition loops h tail = some f) :
-    Projects fail (enter watch d base e plain call ords ifs pos h tail s f)
+    Projects (enter d base e plain call ords ifs pos h tail s f)
       (ReleaseReplay.enter e plain ords ifs pos h s f) := by
   cases f with
   | ordinary fr =>
     cases fr <;>
-      (apply Projects.bind (ok.step _ _) (y := fun _ => _)
+      (apply Projects.bind (Projects.step _ _) (y := fun _ => _)
        exact fun _ _ => .lift _)
   | special a rest =>
     cases a with
     | ordinary | bank =>
-      apply Projects.bind (ok.step _ _) (y := fun _ => _)
+      apply Projects.bind (Projects.step _ _) (y := fun _ => _)
       exact fun _ _ => .lift _
     | call id =>
-      apply Projects.bind (ok.step _ _) (y := fun _ => _)
+      apply Projects.bind (Projects.step _ _) (y := fun _ => _)
       intro _ _
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
@@ -71,44 +71,43 @@ theorem enter_projects (ok : Reads fail watch)
       have got := CSource.ReleaseExecHeader.batch_wire d definition loops h tail rest b parsed
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
-      refine Projects.bind (batch_projects ok (e := batchEffects e plain ords ifs)
+      refine Projects.bind (batch_projects (e := batchEffects e plain ords ifs)
         (call := fun id ord => call (ord::ords) ifs id)
         (fun _ _ _ => calls _ _ _ _) _ _ _ _ _ _ _ _ _ got) ?_
       exact fun _ _ => .ret _
 
 /-- Each borrowed range retains its absolute program base. Relative
 offsets still go to the VM and keep SIGSITE numbering unchanged. -/
-def range (watch : Reader) (base : Nat) (d : Directory) (definition : Bool) (e : Effects σ)
+def range (base : Nat) (d : Directory) (definition : Bool) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) :
     Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Run σ
   | _, _, _, [], _, _, s => pure s
   | 0, _, _, _::_, _, _, _ => original none
   | fuel+1, pos, depth, h::tail, ords, ifs, s => do
     let f ← original (frame d definition depth.loops h tail)
-    let action ← enter watch d base e plain call ords ifs pos h tail s f
+    let action ← enter d base e plain call ords ifs pos h tail s f
     match f, action with
     | .special _ rest, .atom u =>
-      range watch base d definition e plain call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u
+      range base d definition e plain call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u
     | .ordinary (.op args rest), .atom u =>
-      range watch base d definition e plain call fuel (pos+1+args.length) depth rest ords ifs u
+      range base d definition e plain call fuel (pos+1+args.length) depth rest ords ifs u
     | .ordinary (.loop last body rest), .loop u =>
       let inner := {depth with loops := depth.loops+1}
       let v ← (List.range (last.toNat+1)).foldlM (fun st ord =>
-        range watch base d definition e plain call fuel (pos+3) inner body (ord::ords) ifs st) u
-      range watch base d definition e plain call fuel (pos+3+body.length) depth rest ords ifs v
+        range base d definition e plain call fuel (pos+3) inner body (ord::ords) ifs st) u
+      range base d definition e plain call fuel (pos+3+body.length) depth rest ords ifs v
     | .ordinary (.branch _ n yes no rest), .branch truth u =>
       let inner := {depth with branches := depth.branches+1}
-      let v ← if truth then range watch base d definition e plain call fuel (pos+n) inner yes ords (ifs+1) u
-        else range watch base d definition e plain call fuel (pos+n+yes.length) inner no ords (ifs+1) u
-      range watch base d definition e plain call fuel (pos+n+yes.length+no.length) depth rest ords ifs v
+      let v ← if truth then range base d definition e plain call fuel (pos+n) inner yes ords (ifs+1) u
+        else range base d definition e plain call fuel (pos+n+yes.length) inner no ords (ifs+1) u
+      range base d definition e plain call fuel (pos+n+yes.length+no.length) depth rest ords ifs v
     | _,_ => original none
 
-
-theorem range_projects (ok : Reads fail watch)
-    (calls : ∀ os i id st, Projects fail (call os i id st) (plain os i id st))
+theorem range_projects
+    (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
     (base : Nat) (d : Directory) (definition : Bool) (fuel pos : Nat)
     (depth : Depth) (wire : Bytes) (ords : List Nat) (ifs : Nat) (s : σ) :
-    Projects fail (range watch base d definition e plain call fuel pos depth wire ords ifs s)
+    Projects (range base d definition e plain call fuel pos depth wire ords ifs s)
       (ReleaseReplay.range d definition e plain fuel pos depth wire ords ifs s) := by
   induction fuel generalizing pos depth wire ords ifs s with
   | zero => cases wire <;> first | exact .ret _ | exact .lift _
@@ -119,7 +118,7 @@ theorem range_projects (ok : Reads fail watch)
       rw [range, ReleaseReplay.range]
       refine Projects.bind (Projects.lift _) ?_
       intro f parsed
-      refine Projects.bind (enter_projects ok calls _ _ _ _ _ _ _ _ _ _ _ parsed) ?_
+      refine Projects.bind (enter_projects calls _ _ _ _ _ _ _ _ _ _ _ parsed) ?_
       intro a _
       cases f with
       | special =>
