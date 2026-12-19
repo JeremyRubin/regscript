@@ -27,9 +27,13 @@ theorem scan_deque_routine_source :
     cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"] =
       scanDequeRoutine.tree false := rfl
 
+def importedLayout := cTree! "verify.c" "deque_layout" ["-D_FORTIFY_SOURCE=0"]
+def arenaBytes : Nat := cEnumValue! "RS_DEQUE_BYTES"
+def valueBytes : Nat := cEnumValue! "RS_VALUE_BYTES"
+def arrayFlag : Nat := cEnumValue! "RS_ARRAY_FLAG"
+
 theorem deque_layout_source :
-    cTree! "verify.c" "deque_layout" ["-D_FORTIFY_SOURCE=0"] =
-      dequeLayout.tree false := rfl
+    importedLayout = dequeLayout.tree false := rfl
 
 def importedDefinitions := cTree! "verify.c" "deque_definitions" ["-D_FORTIFY_SOURCE=0"]
 def maxRoutines : Nat := cEnumValue! "MAX_ROUTINES"
