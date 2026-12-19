@@ -1,9 +1,10 @@
-import RegScript.CSource.Walk.Calls
+import RegScript.CSource.Header.Operands
 import RegScript.WalkSource
 
 namespace RegScript.CSource.HeaderDispatch
 open RestrictedC.Verifier.Walk (importedWalkHeader)
 open DirectoryLoop (machine)
+open HeaderOperand (word byte returns)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
@@ -33,16 +34,6 @@ private def number : Tree → Option Nat
   | .node "IntegerLiteral 207:int" [] => some 207
   | _ => none
 
-private def word (name : String) : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node decl []] =>
-    decl == "DeclRefExpr VarDecl " ++ name ++ ":unsigned int"
-  | _ => false
-
-private def byte (name : String) : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:uint8_t" [.node decl []] =>
-    decl == "DeclRefExpr VarDecl " ++ name ++ ":uint8_t"
-  | _ => false
-
 private def parts : Tree → Option (Nat × Nat)
   | .node "DeclStmt" [
       .node "VarDecl op:unsigned int" [.node "ImplicitCastExpr IntegralCast:unsigned int" [
@@ -65,11 +56,6 @@ private def marker : Tree → Option Nat
     guard (word "op" op)
     number n
   | _ => none
-
-private def returns (tag : Driver.Status) : Tree → Bool
-  | .node "ReturnStmt" [.node "ImplicitCastExpr IntegralCast:Outcome" [x]] =>
-    decide (Walk.outcome x = some tag)
-  | _ => false
 
 private def early : Tree → Option (Nat × Nat × Nat × Nat)
   | .node "IfStmt" [.node "BinaryOperator ||:int" [

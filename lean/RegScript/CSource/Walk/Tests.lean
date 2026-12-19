@@ -3,7 +3,7 @@ import RegScript.CSource.Walk.Calls
 namespace RegScript.CSource.Walk
 open DirectoryLoop (machine)
 
-private def reader : Tree → Bool
+def reader : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:Reader *" [.node "DeclRefExpr VarDecl r:Reader *" []] => true
   | _ => false
 
