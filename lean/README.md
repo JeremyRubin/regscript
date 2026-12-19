@@ -13,34 +13,17 @@ The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
 helpers come from Lean and which still have handwritten models.
 
-To check the release proofs, run these commands from this directory:
+### Finding the verifier source proofs
 
-```sh
-lake build
-lake env leanchecker --fresh RegScript.Release
-```
+Start at [the public observations](RegScript/CSource/Public/Release.lean)
+and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
+The entry proofs live under `RegScript/CSource/`.
 
-The two-instruction example reads seven bytes and checks that they spell
-`bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
-to see the executable specification reject it.
-[Run RegScript Base](#run-regscript-base)
-
-| Component | Checked property |
+| Directory | What to review |
 | --- | --- |
-| Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
-| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
-| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Reservation proof](RegScript/Admission.lean) |
-| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
-| C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
-| SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
-| Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
-
-The memory region proof checks that `EMPTY` starts with zero live cells and
-`FILL` initializes every cell.
-It also checks that a write by age changes the right entry and keeps the
-count, order, and other entries intact. The proof applies to both
-fixed-width and variable-width values.
+| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into verify_input](RegScript/CSource/Public/Input.lean) |
+| `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
+| `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
 
 ### What the verifier theorem compares
 
@@ -143,7 +126,7 @@ have no schedule. The Nano modes retain their resident restrictions.
 The [funded tests](check_scheduled.py) change only the first choice
 on two presentations that decode to the same program. Evicting page 0
 rejects a call to that page. Skipping the call still passes.
-[Public observations](RegScript/CSourceReleaseVerifier.lean) ·
+[Imported entries](RegScript/CSource/Public/Release.lean) · [Physical machine](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
 ### What the proof assumes

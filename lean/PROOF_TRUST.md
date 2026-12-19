@@ -130,6 +130,59 @@ the ordinary build. Some modules still use [Clang's printed declarations](RegScr
 as a second check on their domain models, including [value operations](RegScript/CSourceValueFields.lean)
 and [hash algorithms](RegScript/CSourceHashAlgorithms.lean).
 
+### What runs directly from the imported verifier?
+
+Start with [the two entry theorems](RegScript/CSource/Public/Release.lean).
+For the declared leaf they compare execution of the imported public
+functions, including their call to `verify_input`, with the executable
+interpreter. They cover the success bit, caller-visible balance and
+all five receipt fields. The output pointer can be absent. A missing
+pooled balance rejects before the call. An unsupported operation has
+no derivation, so it cannot discharge a theorem about C rejection.
+
+| Stage | Source of behavior | Independent check |
+| --- | --- | --- |
+| [Public wrappers](RegScript/CSource/Public/Control.lean) | Interpret typed loads, stores, conditions, calls and returns on [disjoint objects](RegScript/CSource/Public/Values.lean). | [Call and return proofs](RegScript/CSource/Public/Entries.lean) quantify over arbitrary replies, including a failure with a nonzero temporary receipt. |
+| [Witness sizing](RegScript/CSource/Witness/Start.lean) | Read the parameter order, guards and [loop](RegScript/CSource/Witness/Loop.lean) from [Clang's tree](RegScript/CSourceVerifierInput.lean). Check original spans before substituting the transmitted length of item 1. | [Induction over the spans](RegScript/CSource/Witness/Size.lean) gives the exact CompactSize sum and bounds every prefix. |
+| [Leaf selection](RegScript/CSource/Witness/Authenticate.lean) | Interpret short-circuit [loads and tests](RegScript/CSource/Witness/Operands.lean) and the three actual span arguments to the authenticator. | [Predicate proofs](RegScript/CSource/Witness/Tests.lean) cover empty spans, version tags, pooled expansion and the tick cap. |
+| [Declared driver](RegScript/CSource/Declared/Run.lean) | [Decode](RegScript/CSource/Declared/Plan.lean) the initializer and helper calls. Evaluate the stream, reservation, debit and deque arguments. Execute the [finalizer test and result store](RegScript/CSource/Declared/Return.lean). | [Agreement](RegScript/CSource/Declared/Agreement.lean) holds for every body and host reply. The release theorem instantiates the body with the physical machine. |
+
+[`driver_round_trip`](RegScript/CSource/Public/Model.lean) compares
+the generated program's tree projection and the Clang import for
+both wrappers together with their callee, for arbitrary service
+replies. The [mutation test](check_source_changes.py) regenerates
+matching C and Lean trees with four changes. Each must pass the
+tree check and fail a separate proof.
+
+| Change to the generation program | Proof that must fail |
+| --- | --- |
+| Refund one tick on failure | `pooled_source` |
+| Apply the wire length to the stream instead of the program | `steps` |
+| Exchange the program and control arguments to authentication | `callback` |
+| Divide the entry charge by four instead of eight | `invoke_eq` |
+
+The source path takes raw witness items. Only the comparison proof
+uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
+specification's input record. The [standalone scope](RegScript/CSource/Public/Branch.lean)
+excludes control bytes `0xe9` and `0xf7`, which can select other
+drivers. Pooled C rejects both. Unknown versions, malformed counts
+and missing annex bytes remain covered. In standalone mode the
+program itself contributes to the physical count, so the specification's
+expansion bound follows even though C skips that test.
+
+This interpretation is specialized to the imported LP64 fragment.
+Review the normalization of casts, positional structure fields and
+the mappings of exact statement patterns to operations. It assumes
+backed, disjoint objects, a callable verifier, immutable witness bytes
+and sufficient resident workspace. Authentication and finalization
+are supplied replies. The result omits host and workspace side effects.
+The [reservation](RegScript/Admission.lean), [debit](RegScript/CSourceCharge.lean)
+and [deque driver](RegScript/CSourcePhysicalBody.lean) still use separate
+helper models. The proof does not supply a general C memory semantics
+or verify compiler output for these calls.
+
+### How does the physical machine compare with the specification?
+
 [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
 compare the physical machine model with the executable interpreter for
 the `0xda` leaf. They cover acceptance and receipts under the resident
@@ -150,7 +203,7 @@ result can depend on several kinds of source check.
 | [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |
 | [Word operations](RegScript/CSourceWordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
 | [Hash charges](RegScript/CSourceCompute.lean) | `chain_eq` and `path_eq` evaluate the generated expressions and compare the results with the declared tariff. | Review natural-number arithmetic against C intermediate widths and the bounds supplied by callers. |
-| [Entry debit](RegScript/PooledEntry.lean) | `entryRules` supplies the expansion bound, charge divisor and failed balance. The model runs the same debit operations as instruction charging. | Check the backed input, finalizer and authentication contracts. The model projects away the workspace on failure. |
+| [Entry debit](RegScript/PooledEntry.lean) | [`invoke_eq`](RegScript/CSource/Declared/Run.lean) compares the imported size and divisor, LP64 unit cost and debit with `atEntry`. | Review the helper models and the bounded span supplied by the caller. |
 | [Transaction reservation](RegScript/Admission.lean) | The [driver](RegScript/AdmissionPrograms.lean) supplies accumulator parameters and ordered settlement operations. `loop_eq` and `reserve_eq` prove the contribution sum and the resulting balances. | The arithmetic takes resolved inputs. Review pointer validity, span checks and the [header reader](RegScript/Header.lean) separately. |
 
 ## Host and Nano
