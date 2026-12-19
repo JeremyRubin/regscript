@@ -8,7 +8,7 @@ open ReleasePublic RestrictedC.Verifier.Walk
 /-- Remaining controls of the declared-leaf model, starting with the
 physical count computed by the imported loop. The optional balance
 selects transaction admission or a standalone reservation. -/
-private def controls (e : Input) (physical : Nat) (ticks : UInt32) :=
+def controls (e : Input) (physical : Nat) (ticks : UInt32) :=
   e.annex.all (fun a => a.head? == some entryRules.annexTag) &&
     decide (e.control.length ≤ 1 + entryRules.pathDepth * entryRules.hashBytes) &&
     e.control.length % entryRules.hashBytes == 1 &&
@@ -28,14 +28,18 @@ private def funded (body : ReceiptBody) (finish : Bool) (e : Input) (ticks : UIn
   guard finish
   return result
 
-def afterSizing (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (e : Input) (physical : Nat) (balance : Option UInt32) : Option Receipt := do
-  guard (controls e physical (balance.getD 0))
-  guard (auth e.decoded e.control e.annex)
+def afterAuth (body : ReceiptBody) (finish : Bool) (e : Input) (physical : Nat)
+    (balance : Option UInt32) : Option Receipt := do
   let ticks ← match balance with
     | none => reserve e physical
     | some n => some n
   funded body finish e ticks
+
+def afterSizing (body : ReceiptBody) (auth : Auth) (finish : Bool)
+    (e : Input) (physical : Nat) (balance : Option UInt32) : Option Receipt := do
+  guard (controls e physical (balance.getD 0))
+  guard (auth e.decoded e.control e.annex)
+  afterAuth body finish e physical balance
 
 def sizeOK (e : Input) := e.physical ≤ Witness.maxWitness ∧ e.decoded.length ≤ Witness.maxWitness
 
@@ -77,7 +81,7 @@ private theorem funded_eq (body : ReceiptBody) (finish : Bool) {e : Input} {tick
 theorem after_pooled (body : ReceiptBody) (auth : Auth) (finish : Bool) (e : Input) (n : UInt32) :
     (if sizeOK e then afterSizing body auth finish e e.physical (some n) else none) =
       PooledEntry.verifyInput e n (services body auth finish) := by
-  simp only [PooledEntry.verifyInput, guard, admissible, afterSizing, services, funded, Option.getD_some]
+  simp only [PooledEntry.verifyInput, guard, admissible, afterSizing, afterAuth, services, funded, Option.getD_some]
   by_cases valid : sizeOK e <;> simp [valid, failure, pure] <;> rfl
 
 theorem after_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
@@ -90,7 +94,7 @@ theorem after_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
   by_cases valid : e.admissible 0 = true
   · obtain ⟨sizes, checks⟩ := (admissible e 0).mp valid
     rw [if_pos sizes]
-    simp only [afterSizing, Option.getD_none, checks, valid, Bool.true_and, guard, if_true,
+    simp only [afterSizing, afterAuth, Option.getD_none, checks, valid, Bool.true_and, guard, if_true,
       bind, pure, Option.bind_some, show reserve e e.physical = rawBudget e from rfl]
     cases auth e.decoded e.control e.annex
     · rfl

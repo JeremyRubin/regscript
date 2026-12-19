@@ -1,0 +1,96 @@
+import RegScript.CSource.Witness.Authenticate
+import RegScript.CSource.Public.Suffix
+
+namespace RegScript.CSource.Public
+open PooledEntry
+
+open ReleasePublic RestrictedC.Verifier.Walk Witness.Check
+
+/-- Only standalone verification can select a legacy driver. Leave
+malformed lists and unrecognized versions in scope for rejection. -/
+def standaloneScope (items : List Bytes) :=
+  ∀ e, unpack items none = some e →
+    e.control.head? ≠ some 0xe9 ∧ e.control.head? ≠ some 0xf7
+
+private theorem expansion (e : Input) (raw : e.transmittedLength = e.decoded.length) :
+    e.decoded.length ≤ 16 * e.physical := by
+  rw [← Witness.measure_eq]
+  simp [Witness.spans, Witness.measure, Witness.used, Witness.itemBytes, raw]
+  omega
+
+private theorem declared_ok (c : Buffer) (yes : isDeclared c = true) :
+    c.head?.any recognized = true := by
+  simp only [isDeclared, beq_iff_eq] at yes
+  rw [yes]
+  rfl
+
+private theorem legacy (c : Buffer) (no : isDeclared c = false)
+    (scope : c.head? ≠ some 0xe9 ∧ c.head? ≠ some 0xf7) :
+    c.head?.any recognized = false := by
+  cases c with
+  | nil => rfl
+  | cons b tail =>
+    simp [isDeclared] at no
+    simp at scope
+    simp [recognized, scope.1, scope.2, no]
+
+private theorem permitted (e : Input) (auth : Auth) (ticks : Option UInt32)
+    (raw : ticks = none → e.transmittedLength = e.decoded.length)
+    (scope : ticks = none → e.control.head? ≠ some 0xe9 ∧ e.control.head? ≠ some 0xf7) :
+    allowed auth e e.physical ticks =
+      (controls e e.physical (ticks.getD 0) && auth e.decoded e.control e.annex) := by
+  have head : (e.control.head? == some 0xdb) = isDeclared e.control := rfl
+  cases d : isDeclared e.control with
+  | false =>
+    cases ticks with
+    | none =>
+      simp [allowed, controls, validControl, head, d, legacy _ d (scope rfl)]
+    | some n => simp [allowed, controls, withinBudget, head, d]
+  | true =>
+    have known := declared_ok _ d
+    cases ticks with
+    | none =>
+      have fits := expansion e (raw rfl)
+      simp [allowed, controls, validControl, head, d, known, withinBudget, entryRules, fits,
+        Compute.blockLimit, Bool.and_assoc]
+      rfl
+    | some n =>
+      simp [allowed, controls, validControl, head, d, known, withinBudget, entryRules,
+        Compute.blockLimit, Bool.and_assoc]
+      rfl
+
+/-- Evaluate the actual argument loads and callback. A legacy branch
+has no declared-leaf semantics. A failed C check has a result of none
+inside the outer option, which records successful interpretation. -/
+def authenticate (body : ReceiptBody) (auth : Auth) (finish : Bool)
+    (rest : List Tree) (items : List Bytes) (e : Input) (physical : Nat)
+    (ticks : Option UInt32) : Option (Option Receipt) := do
+  match ← Witness.Check.run rest auth items physical ticks with
+  | .rejected => return none
+  | .accepted false .. => none
+  | .accepted true code ctl opt _ =>
+    return afterAuth body finish {e with decoded := code, control := ctl, annex := opt} physical ticks
+
+theorem authenticate_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
+    {items : List Bytes} {e : Input} {physical : Nat} {ticks : Option UInt32}
+    (found : unpack items (ticks.map fun _ => physical) = some e)
+    (bound : e.physical ≤ Witness.maxWitness) (scope : ticks = none → standaloneScope items) :
+    authenticate body auth finish Witness.program.rest items e e.physical ticks =
+      some (afterSizing body auth finish e e.physical ticks) := by
+  have layout : items = arrange e ∧ e.transmittedLength =
+      (ticks.map fun _ => physical).getD e.decoded.length := by
+    unfold unpack at found
+    split at found <;> cases found <;> exact ⟨rfl,rfl⟩
+  have checks := permitted e auth ticks
+    (fun h => by simpa [h] using layout.2)
+    (fun h => scope h e (by simpa [h] using found))
+  rw [authenticate, layout.1, run_eq _ _ _ _ bound, checks]
+  by_cases ok : controls e e.physical (ticks.getD 0) = true
+  · have d : isDeclared e.control = true := by
+      simp only [controls, Bool.and_eq_true] at ok
+      exact ok.1.1.2
+    simp only [ok, Bool.true_and, d, afterSizing, guard, if_true, bind, pure, Option.bind_some]
+    cases auth e.decoded e.control e.annex <;> rfl
+  simp [ok, afterSizing, guard, failure]
+
+end RegScript.CSource.Public
