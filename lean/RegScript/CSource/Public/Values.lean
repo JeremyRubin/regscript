@@ -33,6 +33,9 @@ structure Frame where
   receipt : Option Receipt := none
   ok : Option Bool := none
   clearedError : Bool := false
+  machine : Option Receipt := none
+  valid : Option Bool := none
+  finish : Option Bool := none
 
 private def nullable (p : Pointer) (present : Bool) : Value :=
   .pointer (if present then p else .null)
@@ -45,6 +48,9 @@ private def load (params : Parameters) (s : Frame) : Tree → Option Value
   | .node "DeclRefExpr ParmVarDecl physical_program_bytes:size_t" [] => some (.integer params.physical)
   | .node "DeclRefExpr ParmVarDecl remaining_ticks:uint32_t *" [] => some (nullable .ticks s.balance.isSome)
   | .node "DeclRefExpr ParmVarDecl result:RsResult *" [] => some (nullable .result s.output.isSome)
+  | .node "DeclRefExpr VarDecl valid:_Bool" [] => s.valid.map fun b => .integer b.toNat
+  | .node "MemberExpr .result:RsResult" [.node "DeclRefExpr VarDecl m:Machine" []] =>
+    s.machine.map .record
   | .node "DeclRefExpr VarDecl ok:_Bool" [] => s.ok.map fun b => .integer b.toNat
   | .node "DeclRefExpr VarDecl receipt:RsResult" [] => s.receipt.map .record
   | .node "MemberExpr .remaining:uint32_t" [.node "DeclRefExpr VarDecl receipt:RsResult" []] =>
@@ -64,7 +70,9 @@ private def record : List Value → Option Value
 
 mutual
 
-/-- Side-effect free operands. The conditional and logical operators
+/-- Operands for the receipt observation. The finalizer is a host
+reply. Its workspace effects are outside this observation.
+The conditional and logical operators
 evaluate only the selected arms. The enclosing tree equality checks
 the exact types of all loads and implicit conversions. -/
 def eval (params : Parameters) (s : Frame) : Tree → Option Value
@@ -77,6 +85,12 @@ def eval (params : Parameters) (s : Frame) : Tree → Option Value
       [.node "MemberExpr ->authenticate:_Bool (*const)(void *, RsSpan, RsSpan, RsSpan)" [p]] =>
     match eval params s p with
     | some (.pointer .verifier) => some (.pointer .authenticate)
+    | _ => none
+  | .node "CallExpr:_Bool" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(RsWorkspace *)"
+        [.node "DeclRefExpr FunctionDecl rs_workspace_finish:_Bool (RsWorkspace *)" []],p] =>
+    match eval params s p with
+    | some (.pointer .workspace) => s.finish.map fun b => .integer b.toNat
     | _ => none
   | .node "CStyleCastExpr NullToPointer:void *" [.node "IntegerLiteral 0:int" []] =>
     some (.pointer .null)
