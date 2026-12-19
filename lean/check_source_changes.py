@@ -83,6 +83,36 @@ def check_c(root, env, module, unit, *changes):
     source.write_text(original)
 
 
+def check_public_entry(directory, env):
+    """Regenerate a wrapper that refunds one tick on failure."""
+    def scratch(name):
+        path = directory / "Mutant" / name
+        text = (LEAN / ("RegScript" if name != "GenerateC.lean" else "") / name).read_text()
+        text = text.replace("import RegScript.WalkPrograms", "import Mutant.WalkPrograms")
+        text = text.replace("Verifier.Walk", "Verifier.Changed")
+        if name == "WalkPrograms.lean":
+            text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
+        path.write_text(text)
+        return path
+
+    def compile_module(name):
+        path = scratch(name)
+        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
+                       cwd=directory, env=env, check=True)
+
+    compile_module("WalkPrograms.lean")
+    subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
+                   cwd=directory, env=env, check=True)
+    # The printed C and the predicted tree still agree. Only executing
+    # the imported statements reveals the incorrect failure balance.
+    compile_module("WalkSource.lean")
+    proof = directory / "Mutant/Entries.lean"
+    text = (LEAN / "RegScript/CSource/Public/Entries.lean").read_text()
+    proof.write_text(text.replace("import RegScript.WalkSource", "import Mutant.WalkSource")
+                     .replace("Verifier.Walk", "Verifier.Changed"))
+    expect_failure(proof, "pooled_source", env)
+
+
 def check_programs(directory, env):
     # Compile only the edited programs and their two interpretations under
     # fresh module names. Keep the independent specifications unchanged.
@@ -143,6 +173,7 @@ def main():
                 ("freq[53] = {0}", "freq[53] = {1}", "read_fse_source"))
         check_c(root, env, "CSourceCompute", "interpreter/hash.c",
                 ("units(revisits * parts, 8)", "units(revisits * parts, 4)", "declared_chain_source"))
+        check_public_entry(root / "lean", env)
         check_programs(root / "lean", env)
     print("Rejected changed C trees, incorrect reader bounds and unchecked subtraction.")
 
