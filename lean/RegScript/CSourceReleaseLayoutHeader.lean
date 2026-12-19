@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Layout
 import RegScript.CSourceLayoutFields
 import RegScript.CSourceReleaseScan
 import RegScript.ReleaseRepeatBounds
@@ -47,16 +48,6 @@ def observe [Add α] [Sub α] [Mul α] [OfNat α 1] [NatCast α] (wire : Bytes) 
       | _ => {log with counts := Layout.header target s.pc false log.counts}
 
 
-private def countHeader (s : Step.State μ) (loop : Bool) : Step.Layout :=
-  {s.layout with
-    result := if s.pos.toUInt32 = s.layout.offset then s.layout.next else s.layout.result
-    next := if loop then s.layout.next else s.layout.next + 1}
-
-private def record (l : Step.Layout) (j : Fin 4) (n : UInt8) : Step.Layout :=
-  {l with
-    start := fun k => if k = j then some l.next else l.start k
-    count := fun k => if k = j then some n else l.count k}
-
 /-- At a continuing layout header the same scan frame is pushed as in the
 initial scan. The repeat base is saved before any body opcode is counted. -/
 def header (wire : Bytes) (mode : Mode) (c : Step.State μ) : Option (Status × Step.State μ) := do
@@ -65,8 +56,8 @@ def header (wire : Bytes) (mode : Mode) (c : Step.State μ) : Option (Status × 
   match (decoder).read c.loops.toNat wire (ScanEngine.window c) with
   | some (.loop n _ _) =>
     let j ← wordIndex 4 c.loops
-    return (tag,{u with layout := record (countHeader c true) j n})
-  | _ => return (tag,{u with layout := countHeader c false})
+    return (tag,{u with layout := HeaderLayout.plan.record (HeaderLayout.plan.count c true) j n})
+  | _ => return (tag,{u with layout := HeaderLayout.plan.count c false})
 
 def step (wire : Bytes) (c : Step.State μ) :=
   Step.call ⟨true,true⟩ (withSourceRepeat (header d wire)) c
@@ -76,10 +67,10 @@ local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
 private theorem counter_eq {target ord} {c : Step.State μ} {s log}
     (rep : Rep target ord c s log) (small : c.pos.toNat < 2^32) (loop : Bool) :
     Layout.header target.toNat s.pc loop log.counts =
-      (⟨(countHeader c loop).next,(countHeader c loop).result⟩ : Layout.Counters UInt64) := by
+      (⟨(HeaderLayout.plan.count c loop).next,(HeaderLayout.plan.count c loop).result⟩ : Layout.Counters UInt64) := by
   have test : (c.pos.toUInt32 = c.layout.offset) ↔ s.pc = target.toNat := by
     rw [← UInt32.toNat_inj, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt small, rep.offset, rep.reader.pos]
-  simp [Layout.header, countHeader, rep.next, rep.result, test]
+  simp [Layout.header, HeaderLayout.count_eq, rep.next, rep.result, test]
 
 private theorem update_reader {c : Step.State μ} {s : Scan.State} (p : ScanStack.Rep c s) (l : Step.Layout) :
     ScanStack.Rep {c with layout := l} s := ⟨p.pos,p.limit,p.depth,p.loops,p.slots⟩
@@ -199,8 +190,8 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
             c.ordinal, body.length.toUInt8, 1⟩
           refine Stack.loop _ i j rfl loopsEq word ?_ len32 ?_ n ?_ rfl ?_ ?_
           · simp [ScanStack.push,word]
-          · simp [record, countHeader, rep.next]
-          · simp [record]
+          · simp [HeaderLayout.record_eq, HeaderLayout.count_eq, rep.next]
+          · simp [HeaderLayout.record_eq]
           · simp only [word, UInt32.le_iff_toNat_le, UInt8.toNat_toUInt32, len32, stop]; omega
           · apply rep.stack.transport
             · intro k hk
@@ -208,9 +199,9 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
               simp [ScanStack.push,ne]
             · intro k hk
               have ne : k ≠ j := fun eq => by subst k; change c.loops.toNat < _ at hk; omega
-              simp [record,countHeader,ne]
+              simp [HeaderLayout.record_eq, HeaderLayout.count_eq, ne]
             · intro k hk
               have ne : k ≠ j := fun eq => by subst k; change c.loops.toNat < _ at hk; omega
-              simp [record,countHeader,ne]
+              simp [HeaderLayout.record_eq, HeaderLayout.count_eq, ne]
 
 end RegScript.CSource.ReleaseLayout
