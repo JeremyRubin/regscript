@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with eleven changes. Each must pass the
+matching C and Lean trees with nineteen changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -167,6 +167,14 @@ tree check and fail a separate proof.
 | Reserve only one length byte in a variable-width slot | `DequeBanks.fields` |
 | Require both an array and overflow to allocate | `owns_eq` |
 | Replace `calloc` with `malloc` for a live array | `allocate_eq` |
+| Start reading at byte one | `Walk.initial_eq` |
+| Continue the main loop on `COMPLETE` | `Walk.driver_eq` |
+| Restore the reader limit from the frame's resume position | `Walk.body_eq` |
+| Exchange the source and destination of the ordinal increment | `Repeat.imported_eq` |
+| Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
+| Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
+| Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
+| Use the repeat limit for IF frames | `RoutineCall.allows_eq` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -249,6 +257,53 @@ as splitting the directory and scanning every body. The proof works for
 chains of aliases. It assumes the same deterministic scan service on
 both sides. The reader and descriptor arrays must be backed and disjoint.
 
+### What happens at a frame boundary?
+
+The [initializer and driver](RegScript/CSource/Walk/Driver.lean)
+come from the typed Clang trees for `start_walk` and `walk`.
+The [step decoder](RegScript/CSource/Walk/Step.lean) reconstructs
+`walk_step` in statement order. It checks the [tests](RegScript/CSource/Walk/Tests.lean)
+and [actions](RegScript/CSource/Walk/Actions.lean) separately, including
+the addresses passed to helpers. [`Step.call_eq`](RegScript/CSource/Walk/Evaluation.lean)
+proves that evaluating the recovered code gives the same result as
+evaluating the Lean code supplied to the C generator, for every initial
+state, mode and choice of helpers.
+
+For example, at the end of a repeat body the walker passes the top
+frame and the address of the top ordinal to `next_repeat`. The
+[helper proof](RegScript/CSource/Walk/Repeat.lean) follows the
+pre-decrement, tests the new visit count, and describes every store.
+On the last visit only the count changes. This is why the scan can
+safely leave the ordinal slot uninitialized. On another visit the
+helper increments that slot, copies its new value to the machine,
+and rewinds the reader. The [slot proof](RegScript/CSource/Walk/RepeatSlots.lean)
+projects those writes back into the two arrays, preserving inactive
+slots. The caller supplies disjoint, live storage for the accessed
+fields. The model uses a 64-bit `size_t`.
+
+[`Walk.Returned`](RegScript/CSource/Walk/Main.lean) requires a
+machine state at the end of the loop, even on `INVALID`. A missing
+helper result cannot supply one. For a main span of at most 4,000,000
+bytes, [`preflight_trace`](RegScript/BatchCursorScan.lean) proves the
+scan returns a status and a cursor count. A complete scan gives the
+exact largest batch width. [`mainWalk`](RegScript/CSourceExecInvocation.lean)
+then accounts for every step of execution under the successful scan
+premise. [`query_calls`](RegScript/CSourceReleaseLayoutDriver.lean)
+gives a corresponding layout trace for each returned signature site.
+
+Routine calls have a different stopping rule. The [scanner](RegScript/CSource/Walk/Scan.lean)
+records the largest loop count and the largest difference between
+total depth and loop count. The two maxima can occur at different
+instructions. [`guard_iff`](RegScript/CSource/Walk/Depth.lean)
+shows that adding the caller's live counts to the respective maxima
+fits both limits exactly when every visit fits. The [call proof](RegScript/CSourceDeclaredWalk.lean)
+derives the bounds on those maxima from the successful scan and
+checks the unsigned 32-bit calculation. The [routine loop](RegScript/CSource/Walk/Invoke.lean)
+can succeed only after the reader reaches its limit and the local stack
+returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPreflight.lean)
+and `callSource_eq` prove the existence of defined results before
+the caller projects them to acceptance or rejection.
+
 ### How does the physical machine compare with the specification?
 
 [`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
@@ -286,7 +341,7 @@ result can depend on several kinds of source check.
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
-| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the starting state, loop test and step program for C generation and [step evaluation](RegScript/CSource/Walk/Evaluation.lean). | Compare each step test and action with its lowering. Check the separate [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and inactive slots. |
+| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The walk program supplies policy switch labels, marker tests, masks and the dispatch charge. | Review the fixed layout updates and control flow covered by the additional `walk_header` declaration check. |
 | [Base and hash routing](RegScript/CSourceBaseRoute.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |

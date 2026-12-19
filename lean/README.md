@@ -17,7 +17,7 @@ helpers come from Lean and which still have handwritten models.
 
 Start at [the public observations](RegScript/CSource/Public/Release.lean)
 and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
-The entry proofs live under `RegScript/CSource/`.
+The entry and walk proofs live under `RegScript/CSource/`.
 
 | Directory | What to review |
 | --- | --- |
@@ -27,6 +27,11 @@ The entry proofs live under `RegScript/CSource/`.
 | `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
 | `Directory/` | [Header reader](RegScript/CSource/Directory/Reader.lean), [bank layout](RegScript/CSource/Directory/Placement.lean), [routine lengths](RegScript/CSource/Directory/Lengths.lean) and [alias copies](RegScript/CSource/Directory/Definitions.lean) |
 | `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
+| `Walk/` | [Initialization and loop](RegScript/CSource/Walk/Driver.lean), [step decoder](RegScript/CSource/Walk/Step.lean), [evaluator](RegScript/CSource/Walk/Evaluation.lean) and [repeat helper](RegScript/CSource/Walk/Repeat.lean) |
+| `Walk/` routines | [Scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
+
+The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
+follows one frame through the imported code and the release model.
 
 ### What the verifier theorem compares
 
