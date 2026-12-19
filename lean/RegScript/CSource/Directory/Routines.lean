@@ -1,0 +1,118 @@
+import RegScript.BatchSource
+import RegScript.CSource.Directory.Loop
+
+namespace RegScript.CSource.DequeRoutines
+open DirectoryLoop
+open RestrictedC.Verifier.Batch (importedDefinitions maxRoutines)
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1800000
+
+structure Plan where
+  limit : Nat
+  rejectZero : Nat → Bool
+  lookback : Nat
+
+private def defs : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:DequeRoutine *"
+      [.node "DeclRefExpr ParmVarDecl defs:DequeRoutine *" []] => true
+  | _ => false
+
+private def entry : Tree → Bool
+  | .node "ArraySubscriptExpr:DequeRoutine" [p,i] => defs p && index i
+  | _ => false
+
+private def body : Tree → Bool
+  | .node "MemberExpr .body:RsSpan" [d] => entry d
+  | _ => false
+
+private def length : Tree → Bool
+  | .node "MemberExpr .len:size_t" [b] => body b
+  | _ => false
+
+private def directory : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:Deques *" [.node "MemberExpr ->deques:Deques *" [m]] =>
+    machine m
+  | _ => false
+
+private def funding : Tree → Option Nat
+  | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [read,
+      .node "BinaryOperator >:int" [n,.node "ImplicitCastExpr IntegralCast:uint32_t"
+        [.node "DeclRefExpr EnumConstantDecl MAX_ROUTINES:int" []]]],debit] => do
+    guard (readWord "count" read && count "uint32_t" n && debitCount "uint32_t" debit)
+    return maxRoutines
+  | _ => none
+
+private def zeroTest : Tree → Option (Nat → Bool)
+  | .node "BinaryOperator ||:int" [read,.node "BinaryOperator &&:int" [
+      .node op [i,.node "ImplicitCastExpr IntegralCast:uint32_t" [.node "IntegerLiteral 0:int" []]],
+      .node "UnaryOperator !:int" [.node "ImplicitCastExpr LValueToRValue:uint32_t"
+        [.node "DeclRefExpr VarDecl size:uint32_t" []]]]] => do
+    guard (readWord "size" read && index i)
+    match op with
+    | "BinaryOperator ==:int" => return fun j => j == 0
+    | "BinaryOperator !=:int" => return fun j => j != 0
+    | _ => none
+  | _ => none
+
+private def sizePass : List Tree → Option (Nat → Bool)
+  | [.node "DeclStmt" [.node "VarDecl size:uint32_t" []],check,
+     .node "BinaryOperator =:size_t" [dest,.node "ImplicitCastExpr IntegralCast:size_t"
+       [.node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl size:uint32_t" []]]]] => do
+    guard (length dest)
+    zeroTest (← reject check)
+  | _ => none
+
+private def fresh : Tree → Bool
+  | .node "BinaryOperator ||:int" [
+      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, size_t, RsSpan *)"
+          [.node "DeclRefExpr FunctionDecl rs_take:_Bool (Reader *, size_t, RsSpan *)" []],r,
+        .node "ImplicitCastExpr LValueToRValue:size_t" [n],.node "UnaryOperator &:RsSpan *" [b]]],
+      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, DequeRoutine *)"
+          [.node "DeclRefExpr FunctionDecl scan_deque_routine:_Bool (Machine *, DequeRoutine *)" []],m,
+        .node "UnaryOperator &:DequeRoutine *" [d]]]] =>
+    reader r && length n && body b && machine m && entry d
+  | _ => false
+
+/-- Only a whole-record copy followed by continue can reuse a scan
+result. The fresh branch must take and scan the same entry. -/
+private def bodyPass : List Tree → Option Nat
+  | [.node "IfStmt" [.node "UnaryOperator !:int" [.node "ImplicitCastExpr LValueToRValue:size_t" [n]],
+       .node "CompoundStmt" [.node "BinaryOperator =:DequeRoutine" [dest,
+         .node "ImplicitCastExpr LValueToRValue:DequeRoutine" [
+           .node "ArraySubscriptExpr:DequeRoutine" [p,.node "BinaryOperator -:uint32_t"
+             [i,.node "ImplicitCastExpr IntegralCast:uint32_t" [delta]]]]],.node "ContinueStmt" []]],check] => do
+    guard (length n && entry dest && defs p && index i && fresh (← reject check))
+    match delta with
+    | .node "IntegerLiteral 1:int" [] => return 1
+    | .node "IntegerLiteral 2:int" [] => return 2
+    | _ => none
+  | _ => none
+
+def decode : Tree → Option Plan
+  | .node "FunctionDecl static deque_definitions:_Bool (Machine *, Reader *, DequeRoutine *)" [
+      .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl r:Reader *" [],
+      .node "ParmVarDecl defs:DequeRoutine *" [],.node "CompoundStmt" [
+        .node "DeclStmt" [.node "VarDecl count:uint32_t" []],check,
+        .node "BinaryOperator =:const DequeRoutine *" [.node "MemberExpr ->routines:const DequeRoutine *" [d],
+          .node "ImplicitCastExpr NoOp:const DequeRoutine *" [p]],
+        .node "BinaryOperator =:unsigned int" [.node "MemberExpr ->routine_count:unsigned int" [e],n],
+        sizes,bodies,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
+          [.node "IntegerLiteral 1:int" []]]]] => do
+    guard (directory d && defs p && directory e && count "uint32_t" n)
+    return ⟨← funding (← reject check),← sizePass (← counted "uint32_t" sizes),
+      ← bodyPass (← counted "uint32_t" bodies)⟩
+  | _ => none
+
+theorem decoded : (decode importedDefinitions).isSome = true := by rfl
+
+def plan := (decode importedDefinitions).get decoded
+
+theorem round_trip :
+    decode (RestrictedC.Verifier.Batch.dequeDefinitions.tree false) = some plan := by
+  rw [← RestrictedC.Verifier.Batch.deque_definitions_source]
+  exact (Option.some_get decoded).symm
+
+end RegScript.CSource.DequeRoutines
