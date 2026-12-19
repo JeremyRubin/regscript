@@ -49,4 +49,16 @@ theorem visit_prefix {written expected : Memory} {pos dist start count : Nat}
   exact (copyPieces_prefix written positive valid rest (start+i) (by omega)).symm.trans
     (same _ (by omega))
 
+/-- A successful paged match preserves every earlier logical byte. -/
+theorem wire_prefix {slot : Nat → Nat} {input output : Bytes} {dist len : Nat}
+    (wire : wireCopy (some slot) input dist len = some output) :
+    ∀ i < input.size, memory input i = memory output i := by
+  have ok : guarded (some slot) input dist len := by
+    apply Decidable.byContradiction
+    intro bad
+    rw [wire_failed slot input dist len (.inl bad)] at wire
+    contradiction
+  intro i bound
+  rw [← wire_bytes wire i (by omega), copyPieces_prefix _ ok.1 ok.2.1 _ i bound]
+
 end RegScript.Zstd
