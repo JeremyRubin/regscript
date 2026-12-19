@@ -1,5 +1,6 @@
 import RegScript.CSource.Declared.Return
 import RegScript.CSourceVerifierEntry
+import RegScript.CSource.Reserve.Single
 
 namespace RegScript.CSource.Declared
 open Witness.Check PooledEntry
@@ -8,11 +9,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open ReleasePublic Public
-
-private def reserve (block physical : Nat) (code : Buffer) : Option UInt32 := do
-  let (header,_) ← Header.nativeHeader (code.map UInt8.toFin)
-  let (_,ticks) ← Admission.reserve block [.register physical header.declared]
-  return ticks.toUInt32
 
 /-- The imported call provides one stack-allocated input. Only a
 single-element call can be interpreted with that backing. A failed
@@ -24,7 +20,7 @@ def fund (f : Funding) (auth : Auth) (s : Locals) : Option (Option UInt32) := do
     let block ← number s f.block
     let physical ← number s f.physical
     guard ((← number s f.count) = 1)
-    return reserve block physical s.code
+    Reserve.single block.toUInt32 physical s.code
 
 /-- The debit uses the actual LP64 units expression. An unsuccessful
 debit skips the right operand of && but still reaches the finalizer. -/
@@ -54,9 +50,9 @@ def run (rest : List Tree) (body : ReceiptBody) (auth : Auth) (finish : Bool)
 
 theorem funding_eq (auth : Auth) (s : Locals) :
     fund driver.fund auth s =
-      some (match s.ticks with
-        | some n => some n
-        | none => reserve Compute.blockLimit s.physical s.code) := by
+      (match s.ticks with
+        | some n => some (some n)
+        | none => Reserve.single Compute.blockLimit.toUInt32 s.physical s.code) := by
   have present : test s auth driver.fund.pooled = some s.ticks.isSome := by rfl
   have value : number s driver.fund.balance = s.ticks.map UInt32.toNat := by rfl
   rw [fund, present, value]

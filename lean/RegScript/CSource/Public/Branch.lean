@@ -87,10 +87,13 @@ theorem authenticate_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
   · have d : isDeclared e.control = true := by
       simp only [controls, Bool.and_eq_true] at ok
       exact ok.1.1.2
+    have expanded : e.decoded.length ≤ 16 * e.physical := by
+      simp only [controls, Bool.and_eq_true, decide_eq_true_eq] at ok
+      exact ok.2
     simp only [ok, Bool.true_and, d, afterSizing, guard, if_true, bind, pure, Option.bind_some]
     cases auth e.decoded e.control e.annex with
     | false => rfl
-    | true => exact Declared.run_eq body auth finish e wire frame layout.2 bound.2 d
+    | true => exact Declared.run_eq body auth finish e wire frame layout.2 bound expanded d
   simp [ok, afterSizing, guard, failure]
 
 end RegScript.CSource.Public

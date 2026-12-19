@@ -26,7 +26,8 @@ initializer and the decoded bytes passed to run_deque_program. -/
 theorem run_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (e : Input) (wire : Nat) (frame : Public.Frame)
     (wireLength : e.transmittedLength = (frame.balance.map fun _ => wire).getD e.decoded.length)
-    (bound : e.decoded.length ≤ Witness.maxWitness) (tag : isDeclared e.control = true) :
+    (bound : Public.sizeOK e) (expanded : e.decoded.length ≤ 16 * e.physical)
+    (tag : isDeclared e.control = true) :
     let s : Locals := ⟨(arrange e).length,e.decoded,e.control,e.annex,e.physical,frame.balance,some true⟩
     run plan.rest body auth finish (arrange e) wire frame s =
       some (response frame (Public.afterAuth body finish e frame.balance)) := by
@@ -36,10 +37,12 @@ theorem run_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
   have supplied : fund driver.fund auth s = some (frame.balance.elim (rawBudget e) some) := by
     rw [funding_eq]
     dsimp only [s]
-    cases frame.balance <;> rfl
+    cases frame.balance with
+    | none => exact Reserve.single_eq e bound.1 bound.2 expanded
+    | some => rfl
   have debit (n : UInt32) : invoke driver.invoke s body e.stream wire n =
       some ((atEntry e.decoded.length n).bind (body e)) := by
-    rw [invoke_eq _ _ _ _ _ bound]
+    rw [invoke_eq _ _ _ _ _ bound.2]
     dsimp only [s]
     rw [← wireLength]
   rw [run, show decode plan.rest = some driver from (Option.some_get decoded).symm,

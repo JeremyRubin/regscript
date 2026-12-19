@@ -7,8 +7,9 @@ open PooledEntry
 open ReleasePublic RestrictedC.Verifier.Walk
 
 /-- Interpret the imported wrappers and the declared path of verify_input.
-The reservation, debit and deque calls use their release models. The
-host supplies authentication and finalization replies. -/
+Run the imported single-input reservation. The header, debit and deque
+calls use their release models. The host supplies authentication and
+finalization replies. -/
 theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
     (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
@@ -33,6 +34,7 @@ open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
+      ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
