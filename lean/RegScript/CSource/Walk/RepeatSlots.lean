@@ -1,5 +1,5 @@
-import RegScript.CSourceStep
-import RegScript.CSourceRepeat
+import RegScript.CSource.Walk.Evaluation
+import RegScript.CSource.Walk.Repeat
 
 namespace RegScript.CSource.Step
 open Native.Execute

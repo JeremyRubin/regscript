@@ -25,7 +25,7 @@ import RegScript.CSourceWorkspaceFinish
 import RegScript.CSourcePolicyRead
 import RegScript.CSourceScanBase
 import RegScript.CSourceResidentSighash
-import RegScript.CSourceStepRepeat
+import RegScript.CSource.Walk.RepeatSlots
 import RegScript.CVerifyResult
 import RegScript.MiniscriptSafety
 import RegScript.SLHSpends

@@ -1,5 +1,5 @@
 import RegScript.CSourceReleaseExecHeader
-import RegScript.CSourceStepRepeat
+import RegScript.CSource.Walk.RepeatSlots
 
 namespace RegScript.CSource.ReleaseExecHeader
 open Driver
