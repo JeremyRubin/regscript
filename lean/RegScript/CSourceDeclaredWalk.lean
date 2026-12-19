@@ -36,14 +36,28 @@ private theorem result_eq {p : α → Prop} {out : α} (h : p out)
   have yes : ∃ v,p v := ⟨out,h⟩
   simp [result,yes,unique _ yes.choose_spec]
 
+/-- The C parameters are bounded by the caller's live stack. Extend the
+function to arbitrary mathematical depths by rejecting impossible callers
+before conversion to machine words. -/
+def fits (peak : RoutineDepth.Frames) (loops ifs : Nat) : Bool :=
+  decide (loops ≤ 4 ∧ ifs ≤ 32) &&
+    RoutineCall.guard32 peak (ifs+loops).toUInt32 loops.toUInt32
+
+/-- The outer option records whether the invocation was defined.
+Missing descriptors and failed guard checks are ordinary rejections. -/
+noncomputable def callSource (scratch : Scratch) (e : Effects σ) (d : Directory)
+    (defs : List DeclaredBody.Def) (ords : List Nat) (ifs id : Nat) (s : σ) : Option (Option σ) :=
+  match defs[id]? with
+  | none => some none
+  | some defn =>
+    if fits defn.peak ords.length ifs then
+      let step := ReleaseExecHeader.step e (fun _ _ _ _ => none) d true ords defn.bytes
+      let start := RoutineCall.start defn.bytes scratch ords ifs s
+      result (RoutineCall.Runs (ifs+ords.length) step start)
+    else some none
+
 noncomputable def call (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List DeclaredBody.Def) :
-    Invoke σ := fun ords ifs id s => do
-  let defn ← defs[id]?
-  guard (RoutineCall.allows defn.peak ords.length ifs)
-  let step := ReleaseExecHeader.step e (fun _ _ _ _ => none) d true ords defn.bytes
-  let start := RoutineCall.start defn.bytes scratch ords ifs s
-  let value ← result (RoutineCall.Runs (ifs+ords.length) step start)
-  value
+    Invoke σ := fun ords ifs id s => (callSource scratch e d defs ords ifs id s).join
 
 theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
     ReleaseControl.scan d true x.bytes = .code x.summary.code ∧
@@ -58,11 +72,31 @@ theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
     have same := Option.some.inj eq
     simp [←same]
 
-theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List ReleaseReplay.Definition)
-    (bounded : ∀ defn ∈ defs,defn.bytes.length ≤ 4000000) :
-    call scratch e d (defs.map DeclaredBody.Def.ofChecked) = ReleaseReplay.invoke e d defs := by
-  funext ords ifs id s
-  unfold call ReleaseReplay.invoke
+theorem fits_eq (x : ReleaseReplay.Definition) (loops ifs : Nat) :
+    fits x.summary.peak loops ifs = true ↔
+      x.summary.peak.loops+loops ≤ RoutineDepth.repeatLimit ∧
+      x.summary.peak.branches+ifs ≤ RoutineDepth.conditionalLimit := by
+  let d := ReleaseControl.emptyDirectory
+  obtain ⟨scan,peak⟩ := checked_def d x
+  have accepted := ReleaseControl.scanBytes_eq d true x.bytes.length ⟨0,0⟩ 0 x.bytes []
+  change _ = (ReleaseControl.scan d true x.bytes).status at accepted
+  rw [scan] at accepted
+  have bounds := (ReleaseControl.inherited_scan d x.bytes x.summary.code scan
+    ⟨0,0⟩ (by decide) (by decide)).mpr accepted
+  rw [peak]
+  by_cases live : loops ≤ 4 ∧ ifs ≤ 32
+  · rw [fits,decide_eq_true live,Bool.true_and,
+      RoutineCall.guard32_eq _ _ _ live.1 live.2 bounds.1 bounds.2,RoutineCall.allows_eq]
+  · simp only [fits,live,decide_false,Bool.false_and,Bool.false_eq_true,false_iff]
+    intro h
+    exact live ⟨Nat.le_trans (Nat.le_add_left _ _) h.1,Nat.le_trans (Nat.le_add_left _ _) h.2⟩
+
+theorem callSource_eq (scratch : Scratch) (e : Effects σ) (d : Directory)
+    (defs : List ReleaseReplay.Definition) (bounded : ∀ defn ∈ defs,defn.bytes.length ≤ 4000000)
+    (ords : List Nat) (ifs id : Nat) (s : σ) :
+    callSource scratch e d (defs.map DeclaredBody.Def.ofChecked) ords ifs id s =
+      some (ReleaseReplay.invoke e d defs ords ifs id s) := by
+  unfold callSource ReleaseReplay.invoke
   rw [List.getElem?_map]
   cases picked : defs[id]? with
   | none => rfl
@@ -73,10 +107,17 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
       defn.summary.peak.branches+ifs ≤ RoutineDepth.conditionalLimit
     · have walk := ExecRange.callRoutine e d defn.bytes defn.summary.code scratch ords ifs s size scan
         (by rw [peak] at fits; exact fits)
-      simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,RoutineCall.allows_eq,fits,pure]
-      rw [result_eq walk (fun _ other => RoutineCall.unique other walk)]
-      rfl
-    · simp [guard,bind,RoutineCall.allows_eq,fits,failure,DeclaredBody.Def.ofChecked]
+      simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,fits_eq,fits,pure]
+      exact result_eq walk (fun _ other => RoutineCall.unique other walk)
+    · simp [guard,bind,fits_eq,fits,failure,DeclaredBody.Def.ofChecked]
+
+theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List ReleaseReplay.Definition)
+    (bounded : ∀ defn ∈ defs,defn.bytes.length ≤ 4000000) :
+    call scratch e d (defs.map DeclaredBody.Def.ofChecked) = ReleaseReplay.invoke e d defs := by
+  funext ords ifs id s
+  unfold call
+  rw [callSource_eq scratch e d defs bounded]
+  rfl
 
 noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
     (step : ExecRange.Transition σ) : Option σ := do
