@@ -1,28 +1,9 @@
+import RegScript.CSource.Frame.Branch
 import RegScript.CSource.Header.Control
 import RegScript.CSourcePolicyRead
 
 namespace RegScript.CSource.ScanControl
 open Wire
-
-/-- Comparisons and narrowing casts used to delimit the two IF arms. -/
-private structure BranchBounds where
-  strict : Bool
-  bits : Nat
-
-private def BranchBounds.lines (b : BranchBounds) : List String :=
-  let cmp := if b.strict then ">" else ">="
-  let word := "uint" ++ toString b.bits ++ "_t"
-  ["    if (yes_size " ++ cmp ++ " r->bytes.len - r->pos)", "        return 0;",
-   "    " ++ word ++ " split = (" ++ word ++ ")(r->pos + yes_size);",
-   "    if (no_size " ++ cmp ++ " r->bytes.len - split)", "        return 0;",
-   "    " ++ word ++ " resume = (" ++ word ++ ")(split + no_size);"]
-
-private def bounds : {b : BranchBounds //
-    ((cFunctionLines! "enter_branch").drop 1).take b.lines.length = b.lines} :=
-  ⟨⟨true, 32⟩, by decide +kernel⟩
-
-private def fits (n remaining : Nat) :=
-  if bounds.val.strict then decide (n ≤ remaining) else decide (n < remaining)
 
 /-- Match the physical reader result with the decoded byte suffix, including
 the cursor that the next operand read sees. -/
@@ -108,9 +89,9 @@ theorem repeat_eq {r : Reader} {mem : Bytes} {max : Nat} (h : r.Live mem max) :
 makes the 32-bit cast of the split exact throughout an admitted program. -/
 private def branchBody (cond : UInt8) (headerSize yes no : Nat) (mem : Bytes)
     (r : Reader) : Option Frame := do
-  guard (fits yes (r.len - r.pos))
-  let split := (r.pos + yes) % 2^bounds.val.bits
-  guard (fits no (r.len - split))
+  guard (FrameBranch.plan.yesFits yes (r.len - r.pos))
+  let split := (r.pos + yes) % 2^32
+  guard (FrameBranch.plan.noFits no (r.len - split))
   let bytes := r.unread mem
   return .branch cond headerSize (bytes.take yes) ((bytes.drop yes).take no)
     ((bytes.drop yes).drop no)
@@ -130,8 +111,8 @@ private theorem branch_body_eq {mem : Bytes} {max : Nat} {r : Reader}
     · simp [span, enough]
     · have short := Nat.lt_of_not_ge enough
       simp [span, Nat.min_eq_right (Nat.le_of_lt short), Nat.ne_of_lt short, enough]
-  unfold branchBody fits bounds
-  simp only [ite_true, decide_eq_true_eq, span_if, full, guard, pure, bind]
+  unfold branchBody
+  simp only [FrameBranch.yes_fits, FrameBranch.no_fits, decide_eq_true_eq, span_if, full, guard, pure, bind]
   by_cases fits : yes ≤ r.len - r.pos
   · have small : r.pos + yes < 2^32 := by omega
     have cast : (r.pos + yes) % 2^32 = r.pos + yes :=

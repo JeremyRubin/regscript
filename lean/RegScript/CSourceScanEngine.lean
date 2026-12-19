@@ -1,3 +1,4 @@
+import RegScript.CSource.Frame.Branch
 import RegScript.CSource.Frame.Repeat
 import RegScript.CSource.Header.Control
 import RegScript.CSource.Walk.Main
@@ -18,31 +19,6 @@ structure Decoder where
     read d wire r = match r.unread wire with | [] => none | h::tail => grammar.read d h tail
 
 variable (decoder : Decoder)
-
-private theorem enter_branch_body : cFunctionLines! "enter_branch" = [
-  "static _Bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector, uint64_t yes_size, uint64_t no_size, _Bool scan) {",
-  "    if (yes_size > r->bytes.len - r->pos)",
-  "        return 0;",
-  "    uint32_t split = (uint32_t)(r->pos + yes_size);",
-  "    if (no_size > r->bytes.len - split)",
-  "        return 0;",
-  "    uint32_t resume = (uint32_t)(split + no_size);",
-  "    _Bool enter_true = 1;",
-  "    if (!scan) {",
-  "        RsSpan condition;",
-  "        if (!rs_source(m, selector, &condition))",
-  "            return 0;",
-  "        if (!condition.len)",
-  "            enter_true = 0;",
-  "        else if (condition.len != 1 || condition.data[0] != 1)",
-  "            return 0;",
-  "    }",
-  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = resume};",
-  "    if (!enter_true)",
-  "        r->pos = split;",
-  "    r->bytes.len = enter_true ? split : resume;",
-  "    return 1;",
-  "}"] := rfl
 
 def window (s : Step.State μ) : Reader :=
   ⟨⟨some 0, s.limit.toNat⟩, s.pos.toNat⟩
@@ -72,7 +48,11 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
     else
       let pc := s.pos.toNat + width
       let limit := pc + yes.length
-      enter s pc limit ⟨s.limit.toUInt32, (limit + no.length).toUInt32, 0, 0, 0⟩ false
+      let stop := (limit + no.length).toUInt32
+      let first := FrameBranch.plan.initial
+      let endPos := FrameBranch.limit first limit.toUInt32 stop
+      enter s (if first then pc else limit.toUInt32.toNat) endPos.toNat
+        ⟨s.limit.toUInt32, stop, 0, 0, 0⟩ false
 
 def header (wire : Bytes) (_mode : Mode) (s : Step.State μ) : Option (Status × Step.State μ) :=
   transition s (decoder.read s.loops.toNat wire (window s))
@@ -130,7 +110,8 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
-  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit, FrameRepeat.scan_visits] at ctl
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit, FrameRepeat.scan_visits,
+    FrameBranch.limit_eq, FrameBranch.scan_first, ↓reduceIte] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>
@@ -195,14 +176,17 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
           let mid := pc + yes.length
           let stop := mid + no.length
           have small : stop < 2^32 := by dsimp [stop, mid, pc]; rw [rep.pos]; omega
+          have mid32 : mid < 2^32 := by dsimp [stop] at small; omega
           have hi : mid < 2^64 := by dsimp [stop] at small; omega
           have hp' : pc < 2^64 := by dsimp [mid] at hi; omega
           have lim : c.limit.toNat < 2^32 := by rw [rep.limit]; omega
           let f : Execute.FrameEnd.FrameWords := ⟨c.limit.toUInt32, stop.toUInt32, 0, 0, 0⟩
           obtain ⟨t, entered, payload, next⟩ := enter_rep rep f false rfl pc mid (by omega) hp' hi
           dsimp only [f, stop, mid, pc] at entered
+          dsimp only [mid, pc] at mid32
           refine ⟨t, ?_, ?_, payload⟩
-          · simpa only [depth, full, if_false, entered, Option.map_some, ↓reduceIte] using ctl
+          · simpa only [depth, full, if_false, UInt32.toNat_ofNat_of_lt' mid32, entered,
+              Option.map_some, ↓reduceIte] using ctl
           · change ScanStack.Rep t ⟨pc, mid, ⟨false, stop.toUInt32.toNat, c.limit.toUInt32.toNat⟩ :: _⟩ at next
             rw [UInt32.toNat_ofNat_of_lt' small, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt lim] at next
             simpa only [stop, mid, pc, rep.limit, rep.pos] using next

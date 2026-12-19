@@ -102,29 +102,6 @@ theorem machineEffects_eq (host : ReleaseMachine.Host) :
     MemoryServices.write_eq, DeclaredBankOps.bankOp_eq]
   exact ⟨rfl,rfl⟩
 
-/-- Interpret the non-scanning condition test in enter_branch. -/
-private def truthByte : {b : Nat //
-    (cFunctionLines! "enter_branch")[14]! =
-      "        else if (condition.len != 1 || condition.data[0] != " ++ toString b ++ ")"} :=
-  ⟨1, by decide +kernel⟩
-
-private def condition (bytes : Bytes) : Option Bool :=
-  if bytes.isEmpty then some false else
-    if bytes.length ≠ 1 ∨ bytes[0]!.toNat ≠ truthByte.val then none else some true
-
-private theorem condition_eq (xs : Bytes) :
-    condition xs = match xs with | [] => some false | [1] => some true | _ => none := by
-  cases xs with
-  | nil => rfl
-  | cons x xs =>
-    cases xs with
-    | nil =>
-      by_cases h : x = 1
-      · subst x; rfl
-      · have ne : x.toNat ≠ 1 := fun e => h (UInt8.toNat_inj.mp e)
-        simp [condition, truthByte, h, ne]
-    | cons y ys => simp [condition]
-
 /-- The action of the imported execution arm. Atoms receive the machine
 after the header debit and dispatch. A batch consumes its original bytes.
 A direct call inherits both active caller depths. -/
@@ -148,7 +125,7 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
       return .loop (← e.debit (VM.units length) s)
   | .ordinary (.branch selector _ _ _ _) =>
     let (value,changed) ← e.source ords selector s
-    return .branch (← condition value) changed
+    return .branch (← FrameBranch.condition value) changed
   | .ordinary .success => none
 
 theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definition : Bool)
@@ -184,7 +161,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
       | none => rfl
       | some res =>
         obtain ⟨xs,s'⟩ := res
-        simp only [bind, hs, Option.bind_some, condition_eq]
+        simp only [bind, hs, Option.bind_some, FrameBranch.condition_eq]
         cases xs with
         | nil => rfl
         | cons x xs => cases xs <;> by_cases h : x = 1 <;> simp [h]
