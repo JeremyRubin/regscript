@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Control
 import RegScript.CSource.Walk.Main
 import RegScript.CSourceReaderCore
 import RegScript.CSourceScanStack
@@ -72,13 +73,13 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
   | some .success => some (.marker, s)
   | some (.op args _) => some (.complete, {s with pos := s.pos + (1 + args.length).toUInt64})
   | some (.loop _ body _) =>
-    if s.loops.toNat ≥ cEnumValue! "MAX_REPEAT" then some (.invalid, s)
+    if s.loops.toNat ≥ HeaderControl.loop.limit then some (.invalid, s)
     else
       let pc := s.pos.toNat + 3
       let limit := pc + body.length
       enter s pc limit ⟨s.limit.toUInt32, limit.toUInt32, s.ordinal, body.length.toUInt8, 1⟩ true
   | some (.branch _ width yes no _) =>
-    if (s.depth - s.loops).toNat ≥ cEnumValue! "MAX_IF" then some (.invalid, s)
+    if (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit then some (.invalid, s)
     else
       let pc := s.pos.toNat + width
       let limit := pc + yes.length
@@ -140,6 +141,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>

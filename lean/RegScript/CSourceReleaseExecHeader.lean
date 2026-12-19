@@ -142,9 +142,10 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
   | .special (.batch _) _ => return .atom (← batch e call ords ifs d tail s)
   | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
   | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)
-  | .ordinary (.loop _ body _) =>
-    if body.isEmpty then none else
-      return .loop (← e.debit (VM.units body.length) s)
+  | .ordinary (.loop count body _) =>
+    let length := HeaderControl.loop.charge count.toNat body.length
+    if length = 0 then none else
+      return .loop (← e.debit (VM.units length) s)
   | .ordinary (.branch selector _ _ _ _) =>
     let (value,changed) ← e.source ords selector s
     return .branch (← condition value) changed
@@ -176,7 +177,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     | success => rfl
     | op args rest => rfl
     | loop count body rest =>
-      cases body <;> simp [guard, VM.units, failure]
+      cases body <;> simp [HeaderControl.charge_eq, guard, VM.units, failure]
     | branch cond width yes no rest =>
       dsimp only
       cases hs : e.source ords cond (e.dispatch paid) with

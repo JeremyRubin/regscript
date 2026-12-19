@@ -106,6 +106,7 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
   change ((ScanEngine.header decoder wire ⟨true,false⟩ c).map _) = some (Status.more,u) at base
   rw [ScanEngine.header, decoded] at base src
   unfold ScanEngine.transition at base src
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit] at base src
   rw [Scan.Grammar.step, if_neg ne] at more
   unfold observe
   rw [if_neg ne]

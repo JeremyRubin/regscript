@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Control
 import RegScript.CSourcePolicyRead
 
 namespace RegScript.CSource.ScanControl
@@ -50,16 +51,17 @@ theorem compact_aligned {mem bs : Bytes} {max : Nat} {r : Reader}
       · simp [Reader.unread_skip, cells, width, Nat.add_comm 1, suffix]
 
 private def splitBody (n : Nat) (r : Reader) (mem : Bytes) : Option (Bytes × Bytes) :=
-  if n > r.len - r.pos then none
+  if HeaderControl.loop.tooLong n (r.len - r.pos) then none
   else some ((r.unread mem).take n, (r.unread mem).drop n)
 
 private theorem split_eq {max : Nat} {mem : Bytes} {r : Reader}
     (h : r.Live mem max) (n : Nat) :
     splitBody n r mem = span n (r.unread mem) := by
+  simp only [splitBody,HeaderControl.too_long]
   by_cases fits : n ≤ r.len - r.pos
-  · simp [splitBody, span, Reader.unread_length h, Nat.not_lt_of_ge fits, fits]
+  · simp [span, Reader.unread_length h, Nat.not_lt_of_ge fits, fits]
   · have short := Nat.lt_of_not_ge fits
-    simp [splitBody, span, Reader.unread_length h, short, Nat.min_eq_right (Nat.le_of_lt short),
+    simp [span, Reader.unread_length h, short, Nat.min_eq_right (Nat.le_of_lt short),
       Nat.ne_of_lt short]
 
 /-- Scan-mode REPEAT reads both operand bytes before checking the remaining
@@ -67,8 +69,10 @@ body range. Neither work charging nor repeat-count validation runs in this pass.
 def repeatFrame (mem : Bytes) (r : Reader) : Option Frame := do
   let (count, a) ← Reader.byte? mem r
   let (length, b) ← Reader.byte? mem a
-  let (body, rest) ← splitBody length.toNat b mem
-  return .loop count body rest
+  let last := HeaderControl.loop.last count length
+  let len := HeaderControl.loop.length count length
+  let (body, rest) ← splitBody len.toNat b mem
+  return .loop last body rest
 
 private theorem byte_at {r : Reader} {mem : Bytes} {max : Nat}
     (h : r.Live mem max) : Reader.byte? mem r =
@@ -96,7 +100,8 @@ theorem repeat_eq {r : Reader} {mem : Bytes} {max : Nat} (h : r.Live mem max) :
     | cons length bytes =>
       have second := tail_live first.1 first.2
       simp only [List.head?_cons, Option.map_some, Option.bind_some]
-      rw [split_eq second.1, second.2]
+      have args := Prod.mk.inj (HeaderControl.loop_args count length)
+      rw [args.1, args.2, split_eq second.1, second.2]
       rfl
 
 /-- The two bounds in enter_branch are ordered. The successful first bound
@@ -148,7 +153,8 @@ def branchFrame (mem : Bytes) (r : Reader) : Option Frame := do
   let (cond, a) ← Reader.byte? mem r
   let (yes, b) ← PolicyRead.compact? mem a
   let (no, c) ← PolicyRead.compact? mem b
-  branchBody cond (2 + (c.pos - r.pos)) yes no mem c
+  branchBody cond (2 + (c.pos - r.pos))
+    (HeaderControl.branch.yes yes no) (HeaderControl.branch.no yes no) mem c
 
 theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
     (h : r.Live mem max) (narrow : max < 2^32) :
@@ -165,7 +171,8 @@ theorem branch_eq {r : Reader} {mem : Bytes} {max : Nat}
     apply bind_eq_of_rel (compact_aligned aligned)
     rintro ⟨no, c⟩ ⟨_, tail⟩ ⟨rfl, last, live, suffix⟩
     dsimp only at pos last suffix ⊢
-    rw [branch_body_eq live narrow, suffix]
+    have args := Prod.mk.inj (HeaderControl.branch_args yes no)
+    rw [args.1, args.2, branch_body_eq live narrow, suffix]
     dsimp [Reader.skip] at pos
     have widths : 2 + (c.pos - r.pos) = 3 + compactWidth yes + compactWidth no := by omega
     rw [widths]

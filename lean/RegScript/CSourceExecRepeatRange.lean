@@ -30,7 +30,7 @@ private theorem enterRepeat {p : Machine σ} (parent : At outer ords ifs pos lim
     ordinal := 0}
   have widen : count.toUInt16+1 = (count.toNat+1).toUInt16 := UInt16.toNat_inj.mp (by simp [UInt16.toNat_add])
   have entry : materialize p tail (.ordinary (.loop count body rest)) (.loop u) = some c := by
-    simp only [materialize, guard, lf, if_true, pure, bind, Option.bind_some, ExecuteControl.enterRepeat, di, li, parent.pc,
+    simp only [materialize, HeaderControl.loop_limit, guard, lf, if_true, pure, bind, Option.bind_some, ExecuteControl.enterRepeat, di, li, parent.pc,
       UInt8.toNat_ofNat_of_lt' width, widen, c, pushed, f, Repeat.words]
   refine ⟨i,j,c,rfl,rfl,entry,⟨?_,?_,materialize_prefix _ _ _ _ entry,?_,?_,?_,rfl,rfl⟩,?_,rfl⟩
   · simp [c,pushed,ScanStack.push,UInt32.toNat_add,Nat.mod_eq_of_lt (show p.depth.toNat+1 < 2^32 by omega)]

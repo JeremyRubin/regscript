@@ -151,10 +151,10 @@ def materialize (s : Step.State σ) (tail : Bytes) (f : Frame) (a : Action σ) :
   | .ordinary (.op args _), .atom u =>
     some {s with payload := u, pos := s.pos + (1+args.length).toUInt64}
   | .ordinary (.branch _ width yes no _), .branch truth u => do
-    guard ((s.depth-s.loops).toNat < cEnumValue! "MAX_IF")
+    guard ((s.depth-s.loops).toNat < HeaderControl.branch.limit)
     enterBranch {s with payload := u} (s.pos.toNat+width) yes.length no.length truth
   | .ordinary (.loop count body _), .loop u => do
-    guard (s.loops.toNat < cEnumValue! "MAX_REPEAT")
+    guard (s.loops.toNat < HeaderControl.loop.limit)
     enterRepeat {s with payload := u} (s.pos.toNat+3) count body.length.toUInt8
   | _,_ => none
 
@@ -191,23 +191,23 @@ theorem materialize_prefix (s : Step.State σ) (tail : Bytes) (f : Frame) (a : A
       | branch truth u =>
         by_cases room : (s.depth-s.loops).toNat < 32
         · cases h : Step.wordIndex 36 s.depth with
-          | none => simp [materialize, guard, room, enterBranch, h] at got
+          | none => simp [materialize, guard, HeaderControl.branch_limit, room, enterBranch, h] at got
           | some i =>
-            simp [materialize, guard, room, enterBranch, h] at got
+            simp [materialize, guard, HeaderControl.branch_limit, room, enterBranch, h] at got
             subst t; exact push_prefix s u i (index_val h) _ _ _ _
-        · simp [materialize, guard, room, failure] at got
+        · simp [materialize, guard, HeaderControl.branch_limit, room, failure] at got
     | loop count body rest =>
       cases a with
       | atom | branch => contradiction
       | loop u =>
         by_cases room : s.loops.toNat < 4
         · cases h : Step.wordIndex 36 s.depth with
-          | none => simp [materialize, guard, room, enterRepeat, h] at got
+          | none => simp [materialize, guard, HeaderControl.loop_limit, room, enterRepeat, h] at got
           | some i =>
             cases k : Step.wordIndex 4 s.loops with
-            | none => simp [materialize, guard, room, enterRepeat, h, k] at got
+            | none => simp [materialize, guard, HeaderControl.loop_limit, room, enterRepeat, h, k] at got
             | some j =>
-              simp [materialize, guard, room, enterRepeat, h, k] at got
+              simp [materialize, guard, HeaderControl.loop_limit, room, enterRepeat, h, k] at got
               subst t
               constructor
               · intro o below
@@ -216,7 +216,7 @@ theorem materialize_prefix (s : Step.State σ) (tail : Bytes) (f : Frame) (a : A
               · intro o old
                 have diff : o ≠ j := by have := index_val k; intro eq; subst o; omega
                 simp [diff]
-        · simp [materialize, guard, room, failure] at got
+        · simp [materialize, guard, HeaderControl.loop_limit, room, failure] at got
 
 /-- Execution is reached only after structural preflight has excluded early
 SUCCESS. Its local state on INVALID is discarded. The caller can pass an
