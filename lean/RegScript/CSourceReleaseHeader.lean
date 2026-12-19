@@ -1,7 +1,4 @@
-import RegScript.CSource.Header.Dispatch
-import RegScript.CSource.Header.Batch
-import RegScript.CSource.Header.Invoke
-import RegScript.WalkSource
+import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
 import RegScript.CSourceScanControl
@@ -13,91 +10,7 @@ open Wire
 
 open HeaderDispatch (fields)
 
-private def declaration (d : HeaderDispatch.Fields) : List String := [
-  "static inline Outcome walk_header(Machine *m, RsSpan program, _Bool scan, Layout *layout, WalkState *s) {",
-  "    Reader *r = &s->reader;",
-  "    uint8_t header = r->bytes.data[r->pos++];",
-  s!"    unsigned int op = header >> {d.shift}, dst = header & {d.mask};",
-  s!"    if (op == {d.marker1} || op == {d.marker2} || op == {d.marker3} || (op == OP_REPEAT && dst) || header == {d.equalMarker})",
-  "        return SUCCESS_MARKER;",
-  "    uint32_t position = (uint32_t)(r->pos - 1);",
-  "    if (layout) {",
-  "        if (position == layout->offset)",
-  "            layout->result = layout->next;",
-  "        if (op != OP_REPEAT)",
-  "            ++layout->next;",
-  "    }",
-  "    if (!scan) {",
-  s!"        if (!debit(m, {d.cost}))",
-  "            return INVALID;",
-  "        ++m->result.dispatches;",
-  "    }",
-  "    if (op == OP_REPEAT) {",
-  "        uint8_t last_ordinal, length;",
-  "        if (s->loops >= MAX_REPEAT || !rs_byte(r, &last_ordinal) || !rs_byte(r, &length) || length > r->bytes.len - r->pos)",
-  "            return INVALID;",
-  "        if (!scan && !charge_repeat(m, length))",
-  "            return INVALID;",
-  "        enter_repeat(m, r, &s->frames[s->depth], &s->ordinals[s->loops], last_ordinal, length, scan);",
-  "        if (layout) {",
-  "            layout->repeat_start[s->loops] = layout->next;",
-  "            layout->last_ordinal[s->loops] = last_ordinal;",
-  "        }",
-  "        ++s->depth;",
-  "        ++s->loops;",
-  "    } else if (op == OP_POLICY) {",
-  "        uint8_t kind;",
-  "        if (!rs_byte(r, &kind))",
-  "            return INVALID;",
-  "        if (m->deques) {",
-  "            if (is_deque_policy_marker(kind))",
-  "                return SUCCESS_MARKER;",
-  "            if (kind == RS_DEQUE_BATCH)",
-  "                return !dst && !s->definition && s->loops < MAX_REPEAT && deque_batch(m, s, scan) ? COMPLETE : INVALID;",
-  "            if (kind == RS_DEQUE_CALL) {",
-  "                uint32_t id;",
-  "                if (dst || s->definition || !rs_uleb32(r, &id) || id >= m->deques->routine_count)",
-  "                    return INVALID;",
-  "                return scan || call_deque_routine(m, &m->deques->routines[id], s->depth, s->loops) ? COMPLETE : INVALID;",
-  "            }",
-  s!"            if (kind >= {d.firstBank} && kind <= {d.lastBank}) \{",
-  "                if (dst == RS_REGISTERS)",
-  "                    return INVALID;",
-  "                return (scan ? scan_deque_op(r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;",
-  "            }",
-  "            if (s->definition && kind == P_SIGSITE)",
-  "                return INVALID;",
-  "        }",
-  "        if (dst && requires_zero_destination(kind))",
-  "            return SUCCESS_MARKER;",
-  "        if (kind == P_IF) {",
-  "            uint8_t selector;",
-  "            uint64_t yes_size, no_size;",
-  "            if (s->depth - s->loops >= MAX_IF || !rs_byte(r, &selector) || !rs_compact(r, &yes_size) || !rs_compact(r, &no_size))",
-  "                return INVALID;",
-  "            if (!enter_branch(m, r, &s->frames[s->depth], selector, yes_size, no_size, scan))",
-  "                return INVALID;",
-  "            ++s->depth;",
-  "        } else if (scan) {",
-  "            Outcome status = scan_policy(r, kind);",
-  "            if (status != COMPLETE)",
-  "                return status;",
-  "        } else if (kind == P_SIGSITE) {",
-  "            if (!signature_site(m, r, program, position, s->ordinals))",
-  "                return INVALID;",
-  "        } else if (!rs_policy_op(m, r, kind, dst))",
-  "            return INVALID;",
-  "    } else if (scan) {",
-  "        if (scan_base(r, op) != COMPLETE)",
-  "            return INVALID;",
-  "    } else if (!rs_base_op(m, r, op, dst))",
-  "        return INVALID;",
-  "    return COMPLETE;",
-  "}"]
-
 open RestrictedC.Verifier
-
-private theorem header_source : cFunctionLines! "walk_header" = declaration fields := by decide +kernel
 
 private inductive Route where
   | marker | loop | policy | base
