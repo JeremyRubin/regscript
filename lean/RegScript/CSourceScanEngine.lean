@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Main
 import RegScript.CSourceReaderCore
 import RegScript.CSourceScanStack
 import RegScript.CSourcePasses
@@ -262,19 +263,11 @@ private theorem run_simulates {wire : Bytes} (size : wire.length ≤ 4000000)
       obtain ⟨t, ended, keep⟩ := ih relation (decoder.grammar.valid_next safe hs) finished
       exact ⟨t, by simp [run, act, ended], keep.trans payload⟩
 
-/-- The initializer uses the imported start_walk and preserves arbitrary
-stale frame and ordinal storage. The null layout pointer is fixed by rs_verify. -/
-def start (wire : Bytes) (scratch : Driver.Scratch) (m : μ) : Step.State μ :=
-  let localState := startWalk wire scratch
-  ⟨localState.position, localState.program.length.toUInt64, localState.depth,
-   localState.loops, localState.slots, false, 0, ⟨0, fun _ => none, fun _ => none,
-     fun _ => none, 0, 0⟩, m⟩
-
 /-- Every reachable source scan finishes, including malformed input. The
 executable bound is derived from the physical number of bytes and frame
 depth. It imposes no additional instruction or nesting limit. -/
 theorem run_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.length ≤ 4000000) :
-    ∃ t, run decoder wire (74 * wire.length + 2) (start wire scratch m) =
+    ∃ t, run decoder wire (74 * wire.length + 2) (Walk.start wire scratch m) =
       some (scanTag (decoder.grammar.part 0 0 wire), t) ∧ t.payload = m := by
   exact run_simulates decoder size _ (ScanStack.Rep.start _ _ rfl
     (UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega)) rfl rfl)
@@ -282,7 +275,7 @@ theorem run_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.l
 
 /-- Terminal tag and unchanged VM payload observed by the caller. -/
 def classify (wire : Bytes) (scratch : Driver.Scratch) (m : μ) : Status × μ :=
-  match run decoder wire (74 * wire.length + 2) (start wire scratch m) with
+  match run decoder wire (74 * wire.length + 2) (Walk.start wire scratch m) with
   | some (tag, t) => (tag, t.payload)
   | none => (.invalid, m)
 
@@ -292,12 +285,11 @@ theorem classify_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
   obtain ⟨t, ran, payload⟩ := run_eq decoder wire scratch m size
   simp only [classify, ran, payload]
 
-/-- Relate the executable scan to the unbounded do/while declaration imported
-from C. The arbitrary fallback for an undefined step is unreachable in this
-trace because run returned a terminal tag. -/
-private theorem calls_of_run (wire : Bytes) (fallback : Step.State μ → Status × Step.State μ)
-    (fuel : Nat) {c final} (ended : run decoder wire fuel c = some final) :
-    Runs ⟨true, .more, .outcome⟩ (fun s => (step decoder wire s).getD (fallback s)) c final := by
+/-- Every finite scan that returns a tag realizes the unbounded C loop
+with the same final state. No missing step can witness INVALID. -/
+private theorem calls_of_run (wire : Bytes) (fuel : Nat) {c : Step.State μ} {final}
+    (ended : run decoder wire fuel c = some final) :
+    Walk.Returned (step decoder wire) c final := by
   induction fuel generalizing c with
   | zero => cases ended
   | succ fuel ih =>
@@ -308,18 +300,17 @@ private theorem calls_of_run (wire : Bytes) (fallback : Step.State μ → Status
       obtain ⟨tag, t⟩ := out
       rw [e] at ended
       cases tag with
-      | more => exact .again (tag := .more) (t := t) (by simp [e]) rfl (ih ended)
+      | more => exact .again (tag := .more) (Walk.advance_some e) rfl (ih ended)
       | invalid | marker | complete =>
         all_goals
           simp only [bind, Option.bind_some, reduceCtorEq, ↓reduceIte, pure, Option.some.injEq] at ended
           subst final
-          exact .stop (by simp [e]) rfl
+          exact .stop (Walk.advance_some e) rfl
 
-theorem callsWalk (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
-    (fallback : Step.State μ → Status × Step.State μ) (size : wire.length ≤ 4000000) :
-    ∃ t, CallsWalk (start wire scratch) (fun s => (step decoder wire s).getD (fallback s)) m
+theorem callsWalk (wire : Bytes) (scratch : Driver.Scratch) (m : μ) (size : wire.length ≤ 4000000) :
+    ∃ t, Walk.Returned (step decoder wire) (Walk.start wire scratch m)
       (scanTag (decoder.grammar.part 0 0 wire), t) ∧ t.payload = m := by
   obtain ⟨t, ran, keep⟩ := run_eq decoder wire scratch m size
-  exact ⟨t, calls_of_run decoder wire fallback _ ran, keep⟩
+  exact ⟨t, calls_of_run decoder wire _ ran, keep⟩
 
 end RegScript.CSource.ScanEngine

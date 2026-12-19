@@ -188,11 +188,11 @@ private theorem observed (scratch : Driver.Scratch) (d : Directory) (size : d.ma
     ∃ n,preflight scratch d = some (Driver.scanTag ((ReleaseScan.grammar d false).part 0 0 d.main),n) ∧
       ((ReleaseScan.grammar d false).part 0 0 d.main = .complete → ∀ k,
         n ≤ k ↔ (ReleaseScan.grammar (restricted d k) false).part 0 0 d.main = .complete) := by
-  have startRep : ScanStack.Rep (ScanEngine.start d.main scratch ()) (Scan.initial d.main) :=
+  have startRep : ScanStack.Rep (Walk.start d.main scratch ()) (Scan.initial d.main) :=
     ScanStack.Rep.start _ _ rfl (UInt64.toNat_ofNat_of_lt' (by change d.main.length < 2^64; omega)) rfl rfl
   obtain ⟨n,ok,limits⟩ := simulate d d.main size _ 0 startRep (Scan.valid_initial d.main)
     ((ReleaseScan.grammar d false).classify_part d.main)
-  exact ⟨n,by rw [preflight,Walk.start_eq,ok],fun e k => by simpa only [Nat.zero_le,true_and,rootResult] using limits e k⟩
+  exact ⟨n,ok,fun e k => by simpa only [Nat.zero_le,true_and,rootResult] using limits e k⟩
 
 theorem preflight_status (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
     ∃ n, preflight scratch d = some (DeclaredBody.classify scratch d,n) := by

@@ -19,13 +19,13 @@ def start (wire : Bytes) (scratch : Driver.Scratch) (outer : List Nat) (ifs : Na
 
 theorem start_eq (wire : Bytes) (scratch : Driver.Scratch) (outer : List Nat) (ifs : Nat) (s : σ) :
     start wire scratch outer ifs s =
-      {ScanEngine.start wire scratch s with
+      {Walk.start wire scratch s with
         depth := (ifs+outer.length).toUInt32
         loops := outer.length.toUInt32
         inLoop := !outer.isEmpty
         ordinal := (outer.headD 0).toUInt8} := by
   unfold start
-  simp only [Walk.start_eq,(stores _ _).1,(stores _ _).2]
+  simp only [(stores _ _).1,(stores _ _).2]
 
 def pending (floor : Nat) (s : Machine σ) : Bool :=
   plan.loop.pending floor s.depth.toNat s.pos s.limit

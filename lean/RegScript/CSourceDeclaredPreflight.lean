@@ -30,7 +30,6 @@ theorem scanSource_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
     split <;> rename_i h <;> exact (congrArg (Option.map (fun r : Routine => Def.mk wire r.peak)) h).symm
   rw [project]
   unfold scanSource
-  rw [Walk.start_eq]
   cases src : scan d true wire with
   | invalid | success =>
     all_goals

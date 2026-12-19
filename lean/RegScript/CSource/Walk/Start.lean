@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Driver
-import RegScript.CSourceScanEngine
+import RegScript.CSource.Walk.Evaluation
 
 namespace RegScript.CSource.Walk
 
@@ -10,7 +10,9 @@ def start (wire : Bytes) (scratch : Driver.Scratch) (payload : μ) : Step.State 
     scratch, false, 0, ⟨0,fun _ => none,fun _ => none,fun _ => none,0,0⟩, payload⟩
 
 theorem start_eq (wire : Bytes) (scratch : Driver.Scratch) (payload : μ) :
-    start wire scratch payload = ScanEngine.start wire scratch payload := by
+    start wire scratch payload =
+      ⟨0,wire.length.toUInt64,0,0,scratch,false,0,
+        ⟨0,fun _ => none,fun _ => none,fun _ => none,0,0⟩,payload⟩ := by
   unfold start
   rw [initial_eq]
   rfl

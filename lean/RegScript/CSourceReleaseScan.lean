@@ -57,13 +57,11 @@ theorem root_part (d : ReleaseControl.Directory) (definition : Bool) (wire : Byt
 scratch cells and returns the release scanner status under that mode’s marker
 rule. A definition uses a separate while wrapper to record its depth maxima. -/
 theorem callsWalk (d : ReleaseControl.Directory) (definition : Bool) (wire : Bytes)
-    (scratch : Driver.Scratch) (m : μ)
-    (fallback : Step.State μ → Driver.Status × Step.State μ) (size : wire.length ≤ 4000000) :
-    ∃ raw t, Driver.CallsWalk (ScanEngine.start wire scratch)
-      (fun s => (ScanEngine.step (decoder d definition) wire s).getD (fallback s)) m
+    (scratch : Driver.Scratch) (m : μ) (size : wire.length ≤ 4000000) :
+    ∃ raw t, Walk.Returned (ScanEngine.step (decoder d definition) wire) (Walk.start wire scratch m)
       (Driver.scanTag raw, t) ∧ t.payload = m ∧
       ReleaseRange.observed definition raw = ReleaseRange.status (ReleaseControl.scan d definition wire).status := by
-  obtain ⟨t, walk, keep⟩ := ScanEngine.callsWalk (decoder d definition) wire scratch m fallback size
+  obtain ⟨t, walk, keep⟩ := ScanEngine.callsWalk (decoder d definition) wire scratch m size
   exact ⟨_, t, walk, keep, root_part d definition wire⟩
 
 end RegScript.CSource.ReleaseScan

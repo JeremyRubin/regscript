@@ -131,8 +131,7 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
       match ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
       | none => tag = .invalid
       | some u => tag = .complete ∧ t.payload = u := by
-  rw [Walk.start_eq]
-  let c := ScanEngine.start wire scratch s
+  let c := Walk.start wire scratch s
   let tr := step e call d false [] wire
   have loc : At [] [] 0 0 wire.length c :=
     ⟨rfl,UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega),rfl,rfl,

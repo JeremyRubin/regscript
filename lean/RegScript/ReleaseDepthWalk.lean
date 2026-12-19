@@ -208,7 +208,7 @@ maxima computed from the decoded body, including empty nested ranges. -/
 theorem maxima (d : Directory) (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
     (size : wire.length ≤ 4000000) (code : List ReleaseControl.Instr) (parsed : ReleaseControl.scan d true wire = .code code) :
     ∃ visits, RoutineWalk.Runs (ScanEngine.step (ReleaseScan.decoder d true) wire)
-      (ScanEngine.start wire scratch m) (some visits) ∧
+      (Walk.start wire scratch m) (some visits) ∧
       RoutineDepth.bounds visits = RoutineDepth.bounds (traceList ⟨0,0⟩ code) := by
   obtain ⟨out, ran, admitted⟩ := RoutineWalk.scan d wire scratch m size
   rw [parsed] at admitted
@@ -218,7 +218,7 @@ theorem maxima (d : Directory) (wire : Bytes) (scratch : Driver.Scratch) (m : μ
     refine ⟨visits, ran, ?_⟩
     let p := RoutineDepth.bounds visits
     let q := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
-    have initial : ScanStack.Rep (ScanEngine.start wire scratch m) (Scan.initial wire) :=
+    have initial : ScanStack.Rep (Walk.start wire scratch m) (Scan.initial wire) :=
       ScanStack.Rep.start _ _ rfl (UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega)) rfl rfl
     have fitsBoth (base : Depth) (hl : base.loops ≤ 4) (hb : base.branches ≤ 32) :
         (p.loops+base.loops ≤ 4 ∧ p.branches+base.branches ≤ 32) ↔

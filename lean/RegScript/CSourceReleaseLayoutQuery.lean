@@ -46,7 +46,7 @@ private theorem Trace.eval {d wire target ord value s l out} {endPC : Nat}
       exact ⟨v,by simp [run,ran,finish],r,val.trans keep⟩
 
 def start (wire : Bytes) (scratch : Driver.Scratch) (off : UInt32) (c : Step.State μ) : Step.State μ :=
-  {ScanEngine.start wire scratch c.payload with
+  {Walk.start wire scratch c.payload with
     inLoop := c.inLoop
     ordinal := c.ordinal
     layout := ⟨off,fun _ => some 0,fun _ => some 0,c.slots.ordinals,0,0⟩}

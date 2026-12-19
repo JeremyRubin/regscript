@@ -6,7 +6,7 @@ open ReleaseControl ReleaseSite
 /-- Materialize just the view borrowed by signature_site from the executing
 main walker. The local layout scan takes an independent scratch allocation. -/
 def caller (scratch : Driver.Scratch) (ords : List Nat) (pc : Nat) : Step.State Unit :=
-  {ScanEngine.start [] scratch () with
+  {Walk.start [] scratch () with
     pos := pc.toUInt64
     loops := ords.length.toUInt32
     slots.ordinals := fun j => ords.reverse[j.val]?.map Nat.toUInt8
