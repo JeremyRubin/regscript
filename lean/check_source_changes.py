@@ -123,6 +123,10 @@ def check_public_entry(directory, env):
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
                        '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
             text = change(text, assign, swapped)
+            shift = '(.op ">>" i (.convert .integral i (.load header)) (.num 4 i))'
+            text = change(text, shift, shift.replace("num 4", "num 3"))
+            debit = '(.call b callDebit [(.load m), (.convert .integral sz (.num 1 i))])'
+            text = change(text, debit, debit.replace("num 1", "num 2"))
             count = '(.op "!=" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
             text = change(text, count, count.replace("!=", "=="))
             save = ('(.arrow "repeat_start" "uint64_t[4]" (.load layout)))\n'
@@ -162,6 +166,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
     expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
+    expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "paid_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")

@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with twenty-one changes. Each must pass the
+matching C and Lean trees with twenty-three changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -173,6 +173,8 @@ tree check and fail a separate proof.
 | Exchange the source and destination of the ordinal increment | `Repeat.imported_eq` |
 | Increment the site counter only on repeat headers | `HeaderLayout.count_eq` |
 | Save the selected site as the repeat base | `HeaderLayout.record_eq` |
+| Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
+| Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
 | Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
@@ -292,6 +294,15 @@ exact largest batch width. [`mainWalk`](RegScript/CSourceExecInvocation.lean)
 then accounts for every step of execution under the successful scan
 premise.
 
+On a header, the [dispatch projection](RegScript/CSource/Header/Dispatch.lean)
+recovers the shift and mask, early marker operands, bank interval
+and debit amount from Clang. `split_eq` checks the family and
+destination for all 256 byte values. The parser checks that scan
+mode skips the charge and a failed debit exits before the increment.
+`paid_eq` gives the execution result for any debit and dispatch
+services. [Ordinary instructions](RegScript/CSourceReleaseExecHeader.lean)
+and [batch calls](RegScript/BatchCursorWalk.lean) share this operation.
+
 For a signature-site query, the [layout projection](RegScript/CSource/Header/Layout.lean)
 reads the stores in `walk_header` that execute on a successful parse.
 The fetch increments the byte position. The layout code subtracts one
@@ -356,7 +367,7 @@ result can depend on several kinds of source check.
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
-| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The walk program supplies policy switch labels, marker tests, masks and the dispatch charge. | Review the operand and frame entry models and the control flow outside the [layout projection](RegScript/CSource/Header/Layout.lean). The full `walk_header` declaration still has a separate text check. |
+| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | Clang supplies the [dispatch fields](RegScript/CSource/Header/Dispatch.lean) and [site updates](RegScript/CSource/Header/Layout.lean). The generator supplies the policy marker predicate. | Review the operand and frame entry models and control flow outside those projections. The full `walk_header` declaration still has a separate text check. |
 | [Base and hash routing](RegScript/CSourceBaseRoute.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |
 | [Policy dispatch](RegScript/CSourceReleaseRoute.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |
 | [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |
