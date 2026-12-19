@@ -23,7 +23,11 @@ def run (schedule : Option ByteArray) : ReleasePublic.Body := fun host program s
   match schedule with
   | none => ReleaseInterpreter.run host program stream remaining
   | some tape =>
-    (body (span tape program.length) host program stream remaining 0).map Prod.fst
+    -- Capture the array itself. Partial application of span lets the compiler
+    -- defer building the table until each read.
+    let size := program.length
+    let expiry := expiryTable tape size
+    (body (spanWith expiry size) host program stream remaining 0).map Prod.fst
 
 theorem run_success (schedule : Option ByteArray) (host : ReleaseMachine.Host)
     (program stream : List UInt8) (remaining : Nat) (s : ReleaseMachine.State)
@@ -63,7 +67,8 @@ private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.
   cases schedule with
   | none => exact ReleaseVerifier.body_eq env available host _ _ size
   | some tape =>
-    simp only [guarded, run, span_reader, bind, ReleaseVerifier.body_eq env available host _ _ size]
+    simp only [guarded, run, ← span.eq_def, span_reader, bind,
+      ReleaseVerifier.body_eq env available host _ _ size]
     cases h : body (byteReader tape input.decoded.length) host input.decoded input.stream
         entry.remaining.toNat 0 with
     | none => rfl

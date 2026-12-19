@@ -95,15 +95,17 @@ private theorem expiry_at (slot : Nat → Nat) (bound : ∀ i, slot i < 64)
       · exact fun h i ik => h i (by omega)
 
 /-- The expiry table is shared by all reads of one admitted input. -/
-def expires (tape : ByteArray) (size : Nat) : Nat → Nat :=
+def expiryTable (tape : ByteArray) (size : Nat) : Array Nat :=
   let count := (size+2047)/2048
-  let state := build (pageSlot wordRead tape) count count
-  fun p => state.expiry[p]?.getD 0
+  (build (pageSlot wordRead tape) count count).expiry
+
+def expires (tape : ByteArray) (size p : Nat) : Nat :=
+  (expiryTable tape size)[p]?.getD 0
 
 theorem expires_iff (tape : ByteArray) {size p f : Nat} (valid : p < (size+2047)/2048) :
     f ≤ expires tape size p ↔ f < (size+2047)/2048 ∧ live (pageSlot wordRead tape) p f := by
   obtain ⟨v, stored, bound, uses⟩ := expiry_at _ (pageSlot_bound tape) valid _ (Nat.le_refl _)
-  simp only [expires, stored, Option.getD_some, live_iff]
+  simp only [expires, expiryTable, stored, Option.getD_some, live_iff]
   constructor
   · intro ok
     have hf := Nat.lt_of_le_of_lt ok bound
@@ -127,15 +129,16 @@ theorem check_append (tape : ByteArray) (size frontier : Nat) (xs ys : List Nat)
 
 /-- A contiguous read visits each intersecting page once. The check
 precedes the frontier update so each page is required only when read. -/
+def spanWith (expiry : Array Nat) (size frontier start len : Nat) : Option Nat :=
+  let first := start / 2048
+  let last := (start+len-1) / 2048
+  if len = 0 then some frontier
+  else if start+len ≤ size ∧ ((List.range (last-first+1)).all fun j =>
+      decide (max frontier (first+j) ≤ expiry[first+j]?.getD 0)) then some (max frontier last)
+  else none
+
 def span (tape : ByteArray) (size : Nat) : Nat → Nat → Nat → Option Nat :=
-  let expiry := expires tape size
-  fun frontier start len =>
-    let first := start / 2048
-    let last := (start+len-1) / 2048
-    if len = 0 then some frontier
-    else if start+len ≤ size ∧ ((List.range (last-first+1)).all fun j =>
-        decide (max frontier (first+j) ≤ expiry (first+j))) then some (max frontier last)
-    else none
+  spanWith (expiryTable tape size) size
 
 private theorem if_some {P : Prop} [Decidable P] {a b : Nat} :
     (if P then some a else none) = some b ↔ P ∧ a = b := by
@@ -147,9 +150,9 @@ theorem span_ok {tape : ByteArray} {size frontier start len stop : Nat} :
       ∀ i < len, start+i < size ∧
         max frontier ((start+i)/2048) ≤ expires tape size ((start+i)/2048) := by
   by_cases empty : len = 0
-  · simp [span, empty]
+  · simp [span, spanWith, empty]
     exact eq_comm
-  simp only [span, if_neg empty, List.all_eq_true, List.mem_range, decide_eq_true_eq]
+  simp only [span, spanWith, expires, if_neg empty, List.all_eq_true, List.mem_range, decide_eq_true_eq]
   rw [if_some]
   constructor
   · rintro ⟨⟨fit, pages⟩, rfl⟩
