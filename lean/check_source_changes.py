@@ -84,18 +84,22 @@ def check_c(root, env, module, unit, *changes):
 
 
 def check_public_entry(directory, env):
-    """Refund a tick on failure and apply the wire size to the wrong item."""
+    """Require each stage to catch a semantic change even with matching C."""
     def scratch(name):
         path = directory / "Mutant" / Path(name).name
         text = (LEAN / ("RegScript" if name != "GenerateC.lean" else "") / name).read_text()
         for module in ("WalkPrograms", "WalkSource", "CSourceVerifierInput", "CSource.Witness.Loop",
-                       "CSource.Witness.Prefix"):
+                       "CSource.Witness.Prefix", "CSource.Witness.Operands", "CSource.Witness.Select",
+                       "CSource.Declared.Plan", "CSource.Declared.Return"):
             text = text.replace(f"import RegScript.{module}", f"import Mutant.{module.split('.')[-1]}")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
             text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
                           '(.op "==" i (.load vI) (.convert .integral sz (.num 0 i)))')
+            text = change(text, "(.load program),\n                (.load control),",
+                          "(.load control),\n                (.load program),")
+            text = change(text, "(.num entryRules.divisor i)", "(.num 4 i)")
         path.write_text(text)
         return path
 
@@ -108,13 +112,19 @@ def check_public_entry(directory, env):
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
-    # the imported statements reveals the incorrect failure balance.
+    # the imported statements reveals the four independent mistakes.
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
     compile_module("CSource/Witness/Prefix.lean")
     expect_failure(scratch("CSource/Witness/Read.lean"), "steps", env)
+    compile_module("CSource/Witness/Operands.lean")
+    compile_module("CSource/Witness/Select.lean")
+    expect_failure(scratch("CSource/Witness/Tests.lean"), "callback", env)
+    compile_module("CSource/Declared/Plan.lean")
+    compile_module("CSource/Declared/Return.lean")
+    expect_failure(scratch("CSource/Declared/Run.lean"), "invoke_eq", env)
 
 
 def check_programs(directory, env):
