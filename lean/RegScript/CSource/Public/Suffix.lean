@@ -16,11 +16,6 @@ def controls (e : Input) (physical : Nat) (ticks : UInt32) :=
     decide (ticks.toNat ≤ 4 * Compute.blockLimit) &&
     decide (e.decoded.length ≤ entryRules.expansion * physical)
 
-private def reserve (e : Input) (physical : Nat) : Option UInt32 := do
-  let (header,_) ← Header.nativeHeader (e.decoded.map UInt8.toFin)
-  let (_,ticks) ← Admission.reserve Compute.blockLimit [.register physical header.declared]
-  return ticks.toUInt32
-
 private def funded (body : ReceiptBody) (finish : Bool) (e : Input) (ticks : UInt32) :
     Option Receipt := do
   let entry ← atEntry e.decoded.length ticks
@@ -28,18 +23,32 @@ private def funded (body : ReceiptBody) (finish : Bool) (e : Input) (ticks : UIn
   guard finish
   return result
 
-def afterAuth (body : ReceiptBody) (finish : Bool) (e : Input) (physical : Nat)
+def afterAuth (body : ReceiptBody) (finish : Bool) (e : Input)
     (balance : Option UInt32) : Option Receipt := do
   let ticks ← match balance with
-    | none => reserve e physical
+    | none => rawBudget e
     | some n => some n
   funded body finish e ticks
+
+theorem afterAuth_eq (body : ReceiptBody) (finish : Bool) (e : Input) (ticks : Option UInt32) :
+    afterAuth body finish e ticks =
+      (ticks.elim (rawBudget e) some).bind fun n =>
+        if finish then (atEntry e.decoded.length n).bind (body e) else none := by
+  have run (n : UInt32) : funded body finish e n =
+      if finish then (atEntry e.decoded.length n).bind (body e) else none := by
+    unfold funded
+    cases atEntry e.decoded.length n with
+    | none => cases finish <;> rfl
+    | some entry =>
+      simp only [bind, Option.bind_some]
+      cases body e entry <;> cases finish <;> rfl
+  cases ticks <;> simp only [afterAuth, run, Option.elim, bind, Option.bind_some] <;> rfl
 
 def afterSizing (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (e : Input) (physical : Nat) (balance : Option UInt32) : Option Receipt := do
   guard (controls e physical (balance.getD 0))
   guard (auth e.decoded e.control e.annex)
-  afterAuth body finish e physical balance
+  afterAuth body finish e balance
 
 def sizeOK (e : Input) := e.physical ≤ Witness.maxWitness ∧ e.decoded.length ≤ Witness.maxWitness
 
@@ -95,7 +104,7 @@ theorem after_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
   · obtain ⟨sizes, checks⟩ := (admissible e 0).mp valid
     rw [if_pos sizes]
     simp only [afterSizing, afterAuth, Option.getD_none, checks, valid, Bool.true_and, guard, if_true,
-      bind, pure, Option.bind_some, show reserve e e.physical = rawBudget e from rfl]
+      bind, pure, Option.bind_some]
     cases auth e.decoded e.control e.annex
     · rfl
     cases ok : rawBudget e with

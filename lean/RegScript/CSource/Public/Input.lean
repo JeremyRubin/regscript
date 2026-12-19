@@ -22,21 +22,14 @@ private theorem bad_count {items : List Bytes} {t : Option Nat} (bad : unpack it
     ¬(items.length = 3 ∨ items.length = 4) := by
   rcases items with _|⟨a,_|⟨b,_|⟨c,_|⟨d,_|⟨x,tail⟩⟩⟩⟩⟩ <;> first | contradiction | simp
 
-private def response (s : Frame) : Option Receipt → Bool × Receipt
-  | none => (false,s.output.getD {})
-  | some r => (true,r)
-
-/-- The continuation consumes the physical count and the state of the
-actual imported prefix. The rest of the declared branch is modeled. -/
+/-- Start with the actual witness items. Each stage consumes the
+remaining imported statements. Only the proofs use unpack. -/
 private def executeInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     Option (Bool × Receipt) :=
   match start source (backing items) physical ticks out with
   | .done (.returned ok s) => some (ok,s.output.getD {})
-  | .done (.sized total s rest) => do
-    let e ← unpack items (s.balance.map fun _ => physical)
-    let result ← authenticate body auth finish rest items e total s.balance
-    return response s result
+  | .done (.sized total s rest) => authenticate body auth finish rest items physical total s
   | _ => none
 
 /-- Result pointers are disjoint. The local receipt may start with
@@ -66,7 +59,7 @@ private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (found : unpack items (ticks.map fun _ => physical) = some e)
     (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
     executeInput body auth finish items physical ticks out =
-      some (response (cleared ticks out)
+      some (Declared.response (cleared ticks out)
         (if sizeOK e then afterSizing body auth finish e e.physical ticks else none)) := by
   obtain ⟨shape,len⟩ := layout found
   rw [executeInput, shape]
@@ -83,9 +76,8 @@ private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
       exact Witness.pooled_prefix e n out
   rw [head]
   by_cases sizes : sizeOK e
-  · simp only [if_pos sizes, show (cleared ticks out).balance = ticks from rfl, found,
-      bind, Option.bind_some, authenticate_eq body auth finish found sizes.1 scope]
-    rfl
+  · simp only [if_pos sizes]
+    exact authenticate_eq body auth finish (cleared ticks out) found sizes scope
   simp only [if_neg sizes]
   rfl
 

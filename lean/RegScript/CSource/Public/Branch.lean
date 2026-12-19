@@ -1,5 +1,4 @@
-import RegScript.CSource.Witness.Authenticate
-import RegScript.CSource.Public.Suffix
+import RegScript.CSource.Declared.Agreement
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -59,38 +58,39 @@ private theorem permitted (e : Input) (auth : Auth) (ticks : Option UInt32)
         Compute.blockLimit, Bool.and_assoc]
       rfl
 
-/-- Evaluate the actual argument loads and callback. A legacy branch
-has no declared-leaf semantics. A failed C check has a result of none
-inside the outer option, which records successful interpretation. -/
+/-- Pass the result of the actual span loads and callback to the
+remaining C statements. A legacy selection has no declared semantics. -/
 def authenticate (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (rest : List Tree) (items : List Bytes) (e : Input) (physical : Nat)
-    (ticks : Option UInt32) : Option (Option Receipt) := do
-  match ← Witness.Check.run rest auth items physical ticks with
-  | .rejected => return none
-  | .accepted false .. => none
-  | .accepted true code ctl opt _ =>
-    return afterAuth body finish {e with decoded := code, control := ctl, annex := opt} physical ticks
+    (rest : List Tree) (items : List Bytes) (wire physical : Nat)
+    (frame : Frame) : Option (Bool × Receipt) := do
+  match ← Witness.Check.run rest auth items physical frame.balance with
+  | .rejected => return Declared.response frame none
+  | .accepted d code ctl opt next =>
+    Declared.run next body auth finish items wire frame
+      ⟨items.length,code,ctl,opt,physical,frame.balance,some d⟩
 
 theorem authenticate_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    {items : List Bytes} {e : Input} {physical : Nat} {ticks : Option UInt32}
-    (found : unpack items (ticks.map fun _ => physical) = some e)
-    (bound : e.physical ≤ Witness.maxWitness) (scope : ticks = none → standaloneScope items) :
-    authenticate body auth finish Witness.program.rest items e e.physical ticks =
-      some (afterSizing body auth finish e e.physical ticks) := by
+    {items : List Bytes} {e : Input} {wire : Nat} (frame : Frame)
+    (found : unpack items (frame.balance.map fun _ => wire) = some e)
+    (bound : sizeOK e) (scope : frame.balance = none → standaloneScope items) :
+    authenticate body auth finish Witness.program.rest items wire e.physical frame =
+      some (Declared.response frame (afterSizing body auth finish e e.physical frame.balance)) := by
   have layout : items = arrange e ∧ e.transmittedLength =
-      (ticks.map fun _ => physical).getD e.decoded.length := by
+      (frame.balance.map fun _ => wire).getD e.decoded.length := by
     unfold unpack at found
     split at found <;> cases found <;> exact ⟨rfl,rfl⟩
-  have checks := permitted e auth ticks
+  have checks := permitted e auth frame.balance
     (fun h => by simpa [h] using layout.2)
     (fun h => scope h e (by simpa [h] using found))
-  rw [authenticate, layout.1, run_eq _ _ _ _ bound, checks]
-  by_cases ok : controls e e.physical (ticks.getD 0) = true
+  rw [authenticate, layout.1, run_eq _ _ _ _ bound.1, checks]
+  by_cases ok : controls e e.physical (frame.balance.getD 0) = true
   · have d : isDeclared e.control = true := by
       simp only [controls, Bool.and_eq_true] at ok
       exact ok.1.1.2
     simp only [ok, Bool.true_and, d, afterSizing, guard, if_true, bind, pure, Option.bind_some]
-    cases auth e.decoded e.control e.annex <;> rfl
+    cases auth e.decoded e.control e.annex with
+    | false => rfl
+    | true => exact Declared.run_eq body auth finish e wire frame layout.2 bound.2 d
   simp [ok, afterSizing, guard, failure]
 
 end RegScript.CSource.Public

@@ -1,0 +1,50 @@
+import RegScript.CSource.Declared.Run
+import RegScript.CSource.Public.Suffix
+
+namespace RegScript.CSource.Declared
+open Witness.Check PooledEntry
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1800000
+
+open ReleasePublic
+
+private theorem routines (s : Locals) (auth : Auth) (tag : isDeclared s.control = true) :
+    test s auth driver.routines = some false := by
+  obtain ⟨n,p,c,a,m,t,d⟩ := s
+  cases c with
+  | nil => contradiction
+  | cons b tail =>
+    simp [isDeclared] at tag
+    subst b
+    rfl
+
+/-- Interpret the remaining statements of an authenticated declared
+leaf. The service contract receives the stream loaded by the machine
+initializer and the decoded bytes passed to run_deque_program. -/
+theorem run_eq (body : ReceiptBody) (auth : Auth) (finish : Bool)
+    (e : Input) (wire : Nat) (frame : Public.Frame)
+    (wireLength : e.transmittedLength = (frame.balance.map fun _ => wire).getD e.decoded.length)
+    (bound : e.decoded.length ≤ Witness.maxWitness) (tag : isDeclared e.control = true) :
+    let s : Locals := ⟨(arrange e).length,e.decoded,e.control,e.annex,e.physical,frame.balance,some true⟩
+    run plan.rest body auth finish (arrange e) wire frame s =
+      some (response frame (Public.afterAuth body finish e frame.balance)) := by
+  intro s
+  have stream : item (arrange e) driver.stream = some e.stream := by rfl
+  have branch : test s auth driver.declared = some true := by rfl
+  have supplied : fund driver.fund auth s = some (frame.balance.elim (rawBudget e) some) := by
+    rw [funding_eq]
+    dsimp only [s]
+    cases frame.balance <;> rfl
+  have debit (n : UInt32) : invoke driver.invoke s body e.stream wire n =
+      some ((atEntry e.decoded.length n).bind (body e)) := by
+    rw [invoke_eq _ _ _ _ _ bound]
+    dsimp only [s]
+    rw [← wireLength]
+  rw [run, show decode plan.rest = some driver from (Option.some_get decoded).symm,
+    Public.afterAuth_eq]
+  simp only [bind, Option.bind_some, stream, routines s auth tag, branch, guard, if_true, pure,
+    supplied, debit, complete_eq]
+  cases frame.balance.elim (rawBudget e) some <;> rfl
+
+end RegScript.CSource.Declared
