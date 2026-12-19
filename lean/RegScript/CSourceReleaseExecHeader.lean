@@ -130,7 +130,7 @@ after the header debit and dispatch. A batch consumes its original bytes.
 A direct call inherits both active caller depths. -/
 def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat)
     (ifs pc : Nat) (header : UInt8) (tail : Bytes) (s : σ) (f : Frame) : Option (Action σ) := do
-  let s := e.dispatch (← e.debit ReleaseHeader.dispatchCost s)
+  let s ← HeaderDispatch.paid e.debit e.dispatch s
   match f with
   | .special (.call id) _ => return .atom (← call ords ifs id s)
   | .special (.bank dst kind id age) _ => return .atom (← e.bank ords dst kind id age s)
@@ -150,8 +150,11 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     (f : Frame) (decoded : ReleaseControl.frame d definition loops h tail = some f) :
     execute e call d ords ifs pc h tail s f = ReleaseReplay.enter e call ords ifs pc h s f := by
   unfold execute ReleaseReplay.enter
-  change (e.debit 1 s).bind _ = (e.debit 1 s).bind _
+  rw [HeaderDispatch.paid_eq]
+  change ((e.debit 1 s).map e.dispatch).bind _ = (e.debit 1 s).bind _
+  rw [Option.bind_map]
   congr 1; funext paid
+  rw [Function.comp_apply]
   cases f with
   | special atom rest =>
     cases atom with

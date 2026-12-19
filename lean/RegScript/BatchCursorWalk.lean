@@ -47,7 +47,7 @@ private def execute (storage : Storage) (order : Order) (e : Effects σ) (call :
     Option (Action σ) :=
   match f with
   | .special (.batch _) _ => do
-    let paid := e.dispatch (← e.debit ReleaseHeader.dispatchCost s)
+    let paid ← HeaderDispatch.paid e.debit e.dispatch s
     let (s,_) ← scanned storage order (service e call ords ifs) d.routines.length d.banks.length
       (520000-d.bankBytes) (tail.drop 1) paid
     return .atom s
@@ -66,7 +66,7 @@ private theorem execute_eq (storage : Storage) (order : Order) (e : Effects σ) 
     funext paid
     rw [scanned_eq storage order (service e call ords ifs) safe]
     let out := ReleaseBatch.scannedReplay (service e call ords ifs) d.routines.length d.banks.length
-      (520000-d.bankBytes) (tail.drop 1) (e.dispatch paid)
+      (520000-d.bankBytes) (tail.drop 1) paid
     change (out.bind (fun (s,_) => some (Action.atom s))) = ((out.map Prod.fst).bind (fun s => some (.atom s)))
     cases out <;> rfl
 

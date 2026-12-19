@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Dispatch
 import RegScript.WalkSource
 import RegScript.CSourceBankScan
 import RegScript.CSourceScanBase
@@ -8,18 +9,9 @@ import RegScript.ReleaseScan
 namespace RegScript.CSource.ReleaseHeader
 open Wire
 
-private structure Dispatch where
-  shift : Nat
-  mask : Nat
-  marker1 : Nat
-  marker2 : Nat
-  marker3 : Nat
-  equalMarker : Nat
-  cost : Nat
-  firstBank : Nat
-  lastBank : Nat
+open HeaderDispatch (fields)
 
-private def Dispatch.lines (d : Dispatch) : List String := [
+private def declaration (d : HeaderDispatch.Fields) : List String := [
   "static inline Outcome walk_header(Machine *m, RsSpan program, _Bool scan, Layout *layout, WalkState *s) {",
   "    Reader *r = &s->reader;",
   "    uint8_t header = r->bytes.data[r->pos++];",
@@ -103,58 +95,25 @@ private def Dispatch.lines (d : Dispatch) : List String := [
 
 open RestrictedC.Verifier
 
-/-- Read the dispatch constants from walk_header. Its full declaration
-check below separately covers the unprojected layout and stack updates. -/
-private def projectDispatch (body : Stmt) : Option Dispatch := do
-  let .block [_, _, .declare [op,dest], early, _, _, paid, dispatch, _] := body | none
-  let some (.convert .integral _ (.op ">>" _ _ (.num shift _))) := op.init | none
-  let some (.convert .integral _ (.op "&" _ _ (.num mask _))) := dest.init | none
-  let .branch (.op "||" _ (.op "||" _ tests (.group repeatTest)) (.op "==" _ _ (.hex equalMarker _)))
-      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := early | none
-  let .op "&&" _ (.op "==" _ _ (.convert .integral _ (.enumVal "OP_REPEAT")))
-      (.load (.var "dst" _)) := repeatTest | none
-  let .op "||" _ (.op "||" _ a bTest) c := tests | none
-  let marker := fun e => match e with
-    | Expr.op "==" _ (.load (.var "op" _)) (.convert .integral _ (.num n _)) => some n
-    | _ => none
-  let .branch _ (.block [.branch (.unary "!" _ (.call _ (.convert .function _ (.fn "debit" _))
-      [_,.convert .integral _ (.num cost _)])) _ _, _]) .absent := paid | none
-  let .branch _ _ (.branch (.op "==" _ _ (.convert .integral _ (.enumVal "OP_POLICY")))
-      (.block [_,_,deques,zero,branchStmt]) _) := dispatch | none
-  let .branch _ (.block [policyMarker,_,_,banks,_]) .absent := deques | none
-  let .branch (.call _ (.convert .function _ (.fn "is_deque_policy_marker" _)) _)
-      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := policyMarker | none
-  let .branch (.op "&&" _ (.op ">=" _ _ (.hex firstBank _)) (.op "<=" _ _ (.hex lastBank _)))
-      _ .absent := banks | none
-  let .branch (.op "&&" _ (.load (.var "dst" _)) (.convert .integral _
-      (.call _ (.convert .function _ (.fn "requires_zero_destination" _)) _)))
-      (.ret (.convert .integral _ (.enumVal "SUCCESS_MARKER"))) .absent := zero | none
-  let .branch (.op "==" _ _ (.enumVal "P_IF")) _ _ := branchStmt | none
-  return ⟨shift,mask,← marker a,← marker bTest,← marker c,equalMarker,cost,firstBank,lastBank⟩
-
-private def dispatch := (projectDispatch Walk.walkHeader.body).get (by rfl)
-
-private theorem header_source : cFunctionLines! "walk_header" = dispatch.lines := by decide +kernel
+private theorem header_source : cFunctionLines! "walk_header" = declaration fields := by decide +kernel
 
 private inductive Route where
   | marker | loop | policy | base
 
-private def dst (h : UInt8) := h.toNat &&& dispatch.mask
+private def dst (h : UInt8) := h.toNat &&& fields.mask
 
 /-- The unsigned family and destination passed to rs_base_op. -/
-def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> dispatch.shift, dst h)
+def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> fields.shift, dst h)
 
-theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
-  have table : ∀ i : Fin 256, baseArgs i.val.toUInt8 = (i.val / 16, i.val % 16) := by
-    decide +kernel
-  simpa using table ⟨h.toNat, h.toNat_lt⟩
+theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) :=
+  HeaderDispatch.split_eq h
 
 private def route (h : UInt8) : Route :=
-  let op := h.toNat >>> dispatch.shift
+  let op := h.toNat >>> fields.shift
   let rep := cEnumValue! "OP_REPEAT"
-  if op == dispatch.marker1 || op == dispatch.marker2 ||
-      op == dispatch.marker3 || (op == rep && dst h != 0) ||
-      h.toNat == dispatch.equalMarker then .marker
+  if op == fields.marker1 || op == fields.marker2 ||
+      op == fields.marker3 || (op == rep && dst h != 0) ||
+      h.toNat == fields.equalMarker then .marker
   else if op == rep then .loop
   else if op == cEnumValue! "OP_POLICY" then .policy
   else .base
@@ -173,8 +132,6 @@ theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
       policyDest? i.val.toUInt8 = some (i.val.toUInt8.toNat % 16) := by decide +kernel
   simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using pol)
 
-def dispatchCost : Nat := dispatch.cost
-
 private def markerExpr (kind : Nat) : Expr → Option Bool
   | .group x => markerExpr kind x
   | .op "||" _ x y => do return (← markerExpr kind x) || (← markerExpr kind y)
@@ -190,7 +147,7 @@ private def markerExpr (kind : Nat) : Expr → Option Bool
   | _ => none
 
 private def markerTest (kind : Nat) : Option Bool :=
-  match Walk.isDequePolicyMarker.body with
+  match RestrictedC.Verifier.Walk.isDequePolicyMarker.body with
   | .block [.ret (.convert .truth _ test)] => markerExpr kind test
   | _ => none
 
@@ -225,7 +182,7 @@ private def special (definition : Bool) (k : UInt8) : Special :=
   if markerKind k then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
-  else if dispatch.firstBank ≤ k.toNat && k.toNat ≤ dispatch.lastBank then .bank
+  else if fields.firstBank ≤ k.toNat && k.toNat ≤ fields.lastBank then .bank
   else if definition && k.toNat = cEnumValue! "P_SIGSITE" then .forbiddenSite
   else .ordinary
 
