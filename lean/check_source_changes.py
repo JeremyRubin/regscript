@@ -103,6 +103,13 @@ def check_public_entry(directory, env):
         text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
         if name == "BatchPrograms.lean":
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
+            text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
+            floor = '(.op ">" i (.load (.dot "depth" u s)) (.load depth))'
+            text = change(text, floor, floor.replace(">", ">="))
+            count = '(.op "-" u (.load (.dot "depth" u s)) (.load (.dot "loops" u s)))'
+            text = change(text, count, count.replace("-", "+"))
+            peak = '(.op ">" i (.load conditionals) (.load (.arrow "conditionals" u (.load vDef))))'
+            text = change(text, peak, peak.replace(">", "<"))
             text = change(text, "(.num directory.lookback i)", "(.num 2 i)")
             text = change(text, "(.num directory.lengthBytes i)", "(.num 1 i)")
             guard = '(.op "||" i\n            (.convert .integral i (.load (.dot "has_arrays" b d)))'
@@ -111,6 +118,10 @@ def check_public_entry(directory, env):
                           '                        [(.convert .integral "unsigned long" (.num 1 i)), (.load size)])',
                           '(.call "void *" callMalloc [(.load size)])')
         if name == "WalkPrograms.lean":
+            text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
+            text = change(text, "(status loop.compareWith)", "(status .complete)")
+            text = change(text, '(.arrow "parent_end" w32 (.load f))',
+                          '(.arrow "resume" w32 (.load f))')
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
             text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
                           '(.op "==" i (.load vI) (.convert .integral sz (.num 0 i)))')
@@ -136,6 +147,8 @@ def check_public_entry(directory, env):
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
     compile_module("WalkSource.lean")
+    expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
+    expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
@@ -155,6 +168,8 @@ def check_public_entry(directory, env):
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("BatchSource.lean")
+    expect_failure(scratch("CSource/Walk/Scan.lean"), "branch_eq", env, "conditionals_eq")
+    expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")
     compile_module("CSourceDequeControl.lean")
     expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env, "owns_eq", "allocate_eq")
     compile_module("CSource/Directory/Banks.lean")
