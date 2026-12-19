@@ -285,6 +285,13 @@ private theorem sizes_eq (input : ByteArray) (n : Nat) (bytes : 3 ≤ n ∧ n �
       show little input 0 3 ||| (byteAt input 3 <<< 24) = little input 0 4 from appendByte ..]
     exact appendByte input 4
 
+def loadPayload (payload tail : ByteArray) (kind format count : Nat) (prior : Option Huffman) :
+    Option (List Segment × Option Huffman × ByteArray) := do
+  -- A missing prior table is the C frame's zero huff_log sentinel.
+  let (tree, data) ← if kind = zstdLiteralProgram.fresh then nativeReadHuffman payload else prior.map (·, payload)
+  let cursors ← streams tree data count (format != 0)
+  return (cursors, some tree, tail)
+
 def load (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
     Option (List Segment × Option Huffman × ByteArray) := do
   let first ← le input 0 1
@@ -308,10 +315,7 @@ def load (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
   guard (0 < count ∧ count ≤ limit)
   let size := header >>> (width + zstdLiteralProgram.headerBits)
   let payload ← slice input bytes size
-  -- A missing prior table is the C frame's zero huff_log sentinel.
-  let (tree, data) ← if kind = zstdLiteralProgram.fresh then nativeReadHuffman payload else prior.map (·, payload)
-  let cursors ← streams tree data count (format != 0)
-  return (cursors, some tree, input.extract (bytes + size) input.size)
+  loadPayload payload (input.extract (bytes + size) input.size) kind format count prior
 
 def eager (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
     Option (ByteArray × Option Huffman × ByteArray) := do
@@ -363,9 +367,60 @@ theorem load_flat (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
           show ¬1 ≤ input.size-width by omega]
   · simp [guard, enough, ok, failure]
 
+/-- Only a complete, nonempty, in-budget literal count with an available
+compressed span can reach tree selection. -/
+theorem load_coded (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
+    let first := byteAt input 0
+    let kind := first%4
+    let format := first/4%4
+    let bytes := zstdLiteralProgram.compressedBytes format
+    let word := little input 0 bytes
+    let count := word / 16 % 2^(4*bytes-2)
+    let size := word / 2^(4*bytes-2+4)
+    1 < kind → 3 ≤ bytes ∧ bytes ≤ 5 →
+    load input limit prior =
+      if bytes ≤ input.size ∧ 0 < count ∧ count ≤ limit ∧ size ≤ input.size-bytes then
+        loadPayload (input.extract bytes (bytes+size)) (input.extract (bytes+size) input.size)
+          kind format count prior
+      else none := by
+  intro first kind format bytes word count size coded bounds
+  have positive : 1 ≤ input.size := by
+    by_cases h : 1 ≤ input.size
+    · exact h
+    have empty : ¬0 < input.size := by omega
+    simp [kind, first, byteAt, getElem?_neg input 0 empty] at coded
+  have head : le input 0 1 = some first := by simp [le, guard, little, first, positive]
+  unfold load
+  rw [head]
+  simp only [bind, Option.bind_some]
+  have mode : first &&& zstdLiteralProgram.kindMask = kind := andThree _
+  have fmt : (first >>> zstdLiteralProgram.kindBits) &&& zstdLiteralProgram.formatMask =
+      format := by
+    change (first >>> 2) &&& 3 = _
+    rw [andThree, Nat.shiftRight_eq_div_pow]
+  have field : (sizes input bytes >>> zstdLiteralProgram.headerBits) &&&
+      (2^zstdLiteralProgram.sizeWidth bytes-1) = count := by
+    rw [sizes_eq input bytes bounds, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow]
+    rfl
+  have extent : sizes input bytes >>> (zstdLiteralProgram.sizeWidth bytes +
+      zstdLiteralProgram.headerBits) = size := by
+    rw [sizes_eq input bytes bounds, Nat.shiftRight_eq_div_pow]
+    rfl
+  rw [mode, fmt, if_neg (show ¬kind ≤ zstdLiteralProgram.repeated from Nat.not_le.mpr coded),
+    field, extent, show zstdLiteralProgram.compressedBytes format = bytes from rfl]
+  by_cases enough : bytes ≤ input.size
+  · by_cases valid : 0 < count ∧ count ≤ limit
+    · by_cases fit : size ≤ input.size-bytes
+      · simp [slice, guard, enough, valid.1, valid.2, fit, show bytes+size ≤ input.size by omega]
+      · simp [slice, guard, enough, valid.1, valid.2, fit, failure,
+          show ¬bytes+size ≤ input.size by omega]
+    · simp [guard, enough, valid, failure, show ¬(0 < count ∧ count ≤ limit ∧
+        size ≤ input.size-bytes) from fun h => valid ⟨h.1, h.2.1⟩]
+  · simp [guard, enough, failure]
+
 theorem eager_eq : eager = readLiterals wordRead := by
   funext input limit prior
-  unfold eager load readLiterals readLiteralsWith
+  unfold eager load loadPayload readLiterals readLiteralsWith
   simp only [LiteralProgram.kindMask, LiteralProgram.formatMask, LiteralProgram.rawBytes,
     LiteralProgram.compressedBytes, LiteralProgram.sizeWidth, LiteralProgram.halfHeader,
     LiteralProgram.headerBits, zstdLiteralProgram, Nat.reducePow, Nat.reduceSub, Nat.reduceAdd,
@@ -478,7 +533,7 @@ private theorem streams_backed {tree input count four ss}
 
 private theorem load_backed {input limit prior ss tree tail}
     (ok : load input limit prior = some (ss, tree, tail)) : ∀ s ∈ ss, backed s := by
-  simp only [load, bind, Option.bind_eq_some_iff] at ok
+  simp only [load, loadPayload, bind, Option.bind_eq_some_iff] at ok
   rcases ok with ⟨first, _, rest⟩
   split at rest
   · by_cases raw : first &&& zstdLiteralProgram.kindMask = 0
