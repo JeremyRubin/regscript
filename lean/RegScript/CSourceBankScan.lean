@@ -1,4 +1,5 @@
 import RegScript.CSourceReleaseReaders
+import RegScript.CSource.Header.Bank
 import RegScript.ReleaseControl
 
 namespace RegScript.CSource.BankScan
@@ -58,7 +59,7 @@ private def after (dst kind id : Nat) (tail : Bytes) : Option Frame := do
   return .special (.bank dst kind id (some (age,n))) rest
 
 def operands (dst kind : Nat) (wire : Bytes) : Option Frame := do
-  guard (dst < 15)
+  guard (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS"))
   let (id, tail) ← index kind wire
   after dst kind id tail
 
@@ -72,7 +73,7 @@ private theorem index_eq (kind : Nat) (wire : Bytes) :
   · have low : kind < 160 := by omega
     cases wire <;> simp [index, imported, ext, low]
 
-theorem operands_eq (dst kind : Nat) (wire : Bytes) :
+theorem operands_eq (dst kind : Nat) (wire : Bytes) (nibble : dst < 16) :
     operands dst kind wire = bankFrame dst kind wire := by
   let spec (id : Nat) (bs : Bytes) : Option Frame := do
     if kind / 16 = 4 || (kind = 0xa0 || kind = 166) then
@@ -95,12 +96,14 @@ theorem operands_eq (dst kind : Nat) (wire : Bytes) :
           simp [after,spec,form,imported,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
     · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
       simp [after,spec,imported, Nat.shiftRight_eq_div_pow, fail]
+  have allowed : (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS")) = true ↔ dst < 15 :=
+    HeaderBank.allowed (Nat.le_of_lt_succ nibble)
   by_cases reg : dst < 15
   · by_cases ext : kind ≥ 160
     · cases wire with
-      | nil => simp [operands,bankFrame,index_eq,ext,reg,guard]
-      | cons id bs => cases bs <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec] using eq id.toNat _
-    · cases wire <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec] using eq (kind%16) _
-  · simp [operands,bankFrame,reg,guard,failure]
+      | nil => simp [operands,bankFrame,index_eq,ext,reg,guard,allowed]
+      | cons id bs => cases bs <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec,allowed] using eq id.toNat _
+    · cases wire <;> simpa [operands,bankFrame,index_eq,ext,reg,guard,spec,allowed] using eq (kind%16) _
+  · simp [operands,bankFrame,reg,guard,failure,allowed]
 
 end RegScript.CSource.BankScan

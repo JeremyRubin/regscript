@@ -292,7 +292,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (baseArgs_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
-        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, rest]
+        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq _ _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
       · simp [policyMarker]
       · simp only [policyMarker, Bool.false_eq_true, if_false]

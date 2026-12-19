@@ -136,7 +136,9 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     let depth := ifs + ords.length
     let inherited := HeaderInvoke.plan.depth depth ords.length - HeaderInvoke.plan.loops depth ords.length
     return .atom (← call ords inherited id s)
-  | .special (.bank dst kind id age) _ => return .atom (← e.bank ords dst kind id age s)
+  | .special (.bank dst kind id age) _ =>
+    let (op,dest) := HeaderBank.plan.arguments kind dst
+    return .atom (← e.bank ords dest op id age s)
   | .special (.batch _) _ => return .atom (← batch e call ords ifs d tail s)
   | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
   | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)

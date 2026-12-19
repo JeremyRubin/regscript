@@ -12,6 +12,17 @@ def kindArg : Tree → Bool
   | .node "ImplicitCastExpr IntegralCast:unsigned int" [x] => byte "kind" x
   | _ => false
 
+/-- Preserve the order of the two unsigned arguments shared by the
+base, policy and deque handlers, including the promotion of kind. -/
+def parameters (opcode : Tree → Bool) (a b : Tree) : Option (Nat → Nat → Nat × Nat) := do
+  let operand (t : Tree) : Option (Nat → Nat → Nat) :=
+    if opcode t then some fun op _ => op
+    else if word "dst" t then some fun _ dst => dst
+    else none
+  let first ← operand a
+  let second ← operand b
+  return fun op dst => (first op dst,second op dst)
+
 def definition : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:_Bool" [.node "MemberExpr ->definition:_Bool" [s]] =>
     stateArg s
