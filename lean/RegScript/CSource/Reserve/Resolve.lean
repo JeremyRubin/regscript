@@ -1,5 +1,5 @@
 import RegScript.CSource.Reserve.Plan
-import RegScript.Header
+import RegScript.CSource.Directory.Reader
 
 namespace RegScript.CSource.Reserve
 
@@ -91,7 +91,7 @@ def read (p : Step) (args : Args) (a : Acc) (r : Record) : Option (Option (Nat �
   let e := {e with contribution := some initial}
   let seen ← test e p.mark
   if ← test {e with acc := some {a with participating := seen}} p.badProgram then return none
-  let some (h,_) := Header.nativeHeader (s.bytes.map UInt8.toFin) | return none
+  let some (h,_) := DequeHeader.read s.bytes | return none
   return some (h.declared.getD 4294967295,seen)
 
 private theorem guard_eq (args : Args) (a : Acc) (p : Span) (n init : Nat) (bounded : n ≤ 4000000) :
@@ -117,7 +117,7 @@ theorem read_eq (args : Args) (a : Acc) (r : Record) :
   simp only [large, if_false]
   obtain ⟨n,_|p⟩ := r
   · simp [raw, Input.participates]
-  simp only [guard_eq args _ p n _ (Nat.le_of_not_gt large), Header.read_header_eq, Option.bind_some]
+  simp only [guard_eq args _ p n _ (Nat.le_of_not_gt large), DequeHeader.read_eq, Option.bind_some]
   split
   · rfl
   cases Compute.readHeader (p.bytes.map UInt8.toFin) with

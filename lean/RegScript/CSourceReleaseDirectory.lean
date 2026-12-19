@@ -1,5 +1,6 @@
 import RegScript.BankPlan
 import RegScript.BatchPrograms
+import RegScript.CSource.Directory.Reader
 
 namespace RegScript.ReleaseDirectory
 
@@ -54,8 +55,6 @@ private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place use
 
 private def cRead : Read := Header.nativeU32
 private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq
-
-private theorem cHeader_eq : Header.nativeHeader = Compute.readHeader := funext Header.read_header_eq
 
 private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000) :
     bankTable Header.readU32 nativePlace count used wire = bankTable Header.readU32 place count used wire := by
@@ -180,7 +179,7 @@ private theorem definitions_eq (read : Read) (scan : Bytes → Option α) (n : N
 Arithmetic uses their checked ranges. A false result discards partial writes;
 directory storage, body spans and the workspace are disjoint and backed. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
-  let (h, wire) ← Header.nativeHeader (program.map UInt8.toFin)
+  let (h, wire) ← CSource.DequeHeader.read program
   guard (h.banks ≤ budget)
   let (banks, used, wire) ← bankTable cRead nativePlace h.banks directory.initialBytes wire
   let (n, wire) ← cRead wire
@@ -192,7 +191,7 @@ set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
   unfold nativeAdmit admit parse layout
-  simp only [cHeader_eq, cRead_eq, definitions_eq, show directory.initialBytes = 0 from rfl,
+  simp only [CSource.DequeHeader.read_eq, cRead_eq, definitions_eq, show directory.initialBytes = 0 from rfl,
     bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
