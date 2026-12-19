@@ -132,7 +132,10 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
     (ifs pc : Nat) (header : UInt8) (tail : Bytes) (s : σ) (f : Frame) : Option (Action σ) := do
   let s ← HeaderDispatch.paid e.debit e.dispatch s
   match f with
-  | .special (.call id) _ => return .atom (← call ords ifs id s)
+  | .special (.call id) _ =>
+    let depth := ifs + ords.length
+    let inherited := HeaderInvoke.plan.depth depth ords.length - HeaderInvoke.plan.loops depth ords.length
+    return .atom (← call ords inherited id s)
   | .special (.bank dst kind id age) _ => return .atom (← e.bank ords dst kind id age s)
   | .special (.batch _) _ => return .atom (← batch e call ords ifs d tail s)
   | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
@@ -159,7 +162,11 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
   | special atom rest =>
     cases atom with
     | ordinary head args => rfl
-    | call id => rfl
+    | call id =>
+      have args := Prod.mk.inj (HeaderInvoke.arguments_eq (ifs + ords.length) ords.length)
+      dsimp only
+      rw [args.1,args.2,Nat.add_sub_cancel]
+      rfl
     | bank dst kind id age => rfl
     | batch b => dsimp only; rw [batch_eq e call ords ifs d definition loops h tail rest b _ decoded]
   | ordinary f =>

@@ -1,4 +1,6 @@
 import RegScript.CSource.Header.Dispatch
+import RegScript.CSource.Header.Batch
+import RegScript.CSource.Header.Invoke
 import RegScript.WalkSource
 import RegScript.CSourceBankScan
 import RegScript.CSourceScanBase
@@ -204,13 +206,11 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
   | .policyMarker => some (.ordinary .success)
   | .forbiddenSite => none
   | .batch =>
-    guard (dst h = 0 ∧ !definition ∧ loops < RoutineDepth.repeatLimit)
+    guard (HeaderBatch.allows (dst h) definition loops)
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bytes
     return .special (.batch batch) rest
   | .call =>
-    guard (dst h = 0 ∧ !definition)
-    let (id, rest) ← BankScan.distance bytes
-    guard (id < d.routines.length)
+    let (id, rest) ← HeaderInvoke.read (dst h) definition d.routines.length BankScan.distance bytes
     return .special (.call id) rest
   | .bank => BankScan.operands (dst h) k.toNat bytes
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
@@ -292,15 +292,15 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (baseArgs_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
-        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, BankScan.distance_eq, rest]
+        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq, rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
       · simp [policyMarker]
       · simp only [policyMarker, Bool.false_eq_true, if_false]
         by_cases batch : k.toNat = 0x3e
-        · simp [batch]
+        · simp [batch, HeaderBatch.allows_eq]
         · simp only [batch, if_false]
           by_cases call : k.toNat = 0x3f
-          · simp [call]
+          · simp [call, HeaderInvoke.read_eq, BankScan.distance_eq, Option.bind_assoc]
           · simp only [call, if_false]
             by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;>
               by_cases site : definition && k.toNat = 0x1b <;> simp [bank, site]
