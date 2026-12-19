@@ -1,4 +1,5 @@
 import RegScript.CSource.Declared.Plan
+import RegScript.CSource.Public.Control
 
 namespace RegScript.CSource.Declared
 open Witness.Check PooledEntry

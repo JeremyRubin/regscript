@@ -1,4 +1,5 @@
 import RegScript.CSource.Declared.Run
+import RegScript.CSource.Witness.Authenticate
 import RegScript.CSource.Public.Suffix
 
 namespace RegScript.CSource.Declared

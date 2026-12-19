@@ -1,4 +1,5 @@
 import RegScript.CSource.Witness.Tests
+import RegScript.PooledEntry
 
 namespace RegScript.CSource.Witness
 

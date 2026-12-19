@@ -1,4 +1,5 @@
-import RegScript.CSource.Witness.Authenticate
+import RegScript.CSource.Witness.Select
+import RegScript.PooledEntry
 
 namespace RegScript.CSource.Declared
 open Witness.Check PooledEntry
