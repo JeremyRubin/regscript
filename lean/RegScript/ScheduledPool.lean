@@ -1,5 +1,5 @@
 import RegScript.ScheduledProof
-import RegScript.ReleasePool
+import RegScript.CSource.Reserve.Transaction
 
 /-! Transaction verification with the same physical witnesses, decoder
 and authenticated headers in both admission and execution. -/
@@ -19,7 +19,7 @@ def transaction := verifyTransaction ZstdTransport.decode verify
 
 noncomputable def sourceTransaction (env : ReleaseVerifier.Environment)
     (initial : FourHNative.Memory) :=
-  verifyTransaction (ZstdTransport.native initial) (source env initial)
+  Reserve.transaction (ZstdTransport.native initial) (source env initial)
 
 /-- Equality of failure and of all receipts, including block and
 transaction balances. The host supplies the ordered spent outputs,
@@ -28,7 +28,7 @@ theorem sourceTransaction_eq (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
     sourceTransaction env initial = transaction := by
   unfold sourceTransaction transaction
-  rw [source_eq env available, ZstdTransport.native_eq, ZstdTransport.decode_eq]
+  rw [Reserve.transaction_eq, source_eq env available, ZstdTransport.native_eq, ZstdTransport.decode_eq]
 
 theorem transaction_iff {tx inputs block result} :
     transaction tx inputs block = some result ↔

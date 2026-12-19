@@ -1,5 +1,6 @@
 import RegScript.ExecutionVerifier
 import RegScript.ReleaseTransport
+import RegScript.CSource.Public.Observation
 
 /-! Authenticate the transmitted item before selecting the execution
 reader. A raw item of any size has no schedule. A compact item can
@@ -32,8 +33,7 @@ def verify := present ZstdTransport.decode ExecutionReads.pooled
 The C decoder entries use arbitrary initial contents of the slot buffer. -/
 noncomputable def source (env : ReleaseVerifier.Environment) (initial : FourHNative.Memory) :=
   present (ZstdTransport.native initial) fun schedule host items transmitted ticks =>
-    ReleasePublic.pooledEntry (ExecutionReads.guarded env host schedule)
-      (fun _ _ _ => true) true items transmitted (some ticks)
+    Public.published (ExecutionReads.guarded env host schedule) items transmitted ticks
 
 theorem source_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (initial : FourHNative.Memory) :
@@ -42,6 +42,7 @@ theorem source_eq (env : ReleaseVerifier.Environment) (available : env.workspace
   rw [ZstdTransport.native_eq, ZstdTransport.decode_eq]
   exact congrArg (present ZstdTransport.spec) (funext fun schedule => funext fun host =>
     funext fun items => funext fun transmitted =>
-      funext fun ticks => ExecutionReads.pooled_eq env available schedule host items transmitted ticks)
+      funext fun ticks => (Public.published_eq _ items transmitted ticks).trans
+        (ExecutionReads.pooled_eq env available schedule host items transmitted ticks))
 
 end RegScript.Scheduled
