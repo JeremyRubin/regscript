@@ -47,9 +47,9 @@ theorem scan_deque_op_source :
     cTree! "verify.c" "scan_deque_op" ["-D_FORTIFY_SOURCE=0"] =
       scanDequeOp.tree false := rfl
 
-theorem walk_header_source :
-    cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"] =
-      walkHeader.tree false := rfl
+def importedWalkHeader := cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"]
+
+theorem walk_header_source : importedWalkHeader = walkHeader.tree false := rfl
 
 def importedStartWalk := cTree! "verify.c" "start_walk" ["-D_FORTIFY_SOURCE=0"]
 
