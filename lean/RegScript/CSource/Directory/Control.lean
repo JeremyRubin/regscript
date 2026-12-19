@@ -1,7 +1,7 @@
 import RegScript.CSource.Directory.Start
 import RegScript.CSource.Directory.Storage
 import RegScript.CSourceDequeControl
-import RegScript.WalkControl
+import RegScript.CSource.Walk.Outcome
 
 namespace RegScript.CSource.DequeControl
 
@@ -9,6 +9,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 open Driver (Status)
+open Walk (compareStatus)
 
 /-- Decode the entire wrapper. The early return occurs before the
 register clear, cursor reservation and bank allocation. -/
@@ -19,13 +20,6 @@ structure Plan where
   early : Status → Bool
   complete : Status → Bool
   drained : Bool → Bool
-
-private def outcome : Tree → Option Status
-  | .node "DeclRefExpr EnumConstantDecl COMPLETE:int" [] => some .complete
-  | .node "DeclRefExpr EnumConstantDecl SUCCESS_MARKER:int" [] => some .marker
-  | .node "DeclRefExpr EnumConstantDecl INVALID:int" [] => some .invalid
-  | .node "DeclRefExpr EnumConstantDecl WALK_MORE:int" [] => some .more
-  | _ => none
 
 private def walk (scan : Bool) : Tree → Bool
   | .node "CallExpr:Outcome" [
@@ -42,17 +36,6 @@ private def walk (scan : Bool) : Tree → Bool
 private def localStatus : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:Outcome" [.node "DeclRefExpr VarDecl status:Outcome" []] => true
   | _ => false
-
-private def compareStatus (operand : Tree → Bool) : Tree → Option (Status → Bool)
-  | .node op [.node "ImplicitCastExpr IntegralCast:unsigned int" [x],
-              .node "ImplicitCastExpr IntegralCast:unsigned int" [y]] => do
-    guard (operand x)
-    let target ← outcome y
-    match op with
-    | "BinaryOperator ==:int" => return fun s => decide (s = target)
-    | "BinaryOperator !=:int" => return fun s => decide (s ≠ target)
-    | _ => none
-  | _ => none
 
 private def stream : Tree → Bool
   | .node "MemberExpr ->stream:Reader" [.node "ImplicitCastExpr LValueToRValue:Machine *"
