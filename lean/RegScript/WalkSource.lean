@@ -14,13 +14,13 @@ theorem scan_base_source :
     cTree! "verify.c" "scan_base" ["-D_FORTIFY_SOURCE=0"] =
       scanBase.tree false := rfl
 
-theorem requires_zero_destination_source :
-    cTree! "verify.c" "requires_zero_destination" ["-D_FORTIFY_SOURCE=0"] =
-      requiresZeroDestination.tree false := rfl
+def importedRequiresZeroDestination := cTree! "verify.c" "requires_zero_destination" ["-D_FORTIFY_SOURCE=0"]
 
-theorem is_deque_policy_marker_source :
-    cTree! "verify.c" "is_deque_policy_marker" ["-D_FORTIFY_SOURCE=0"] =
-      isDequePolicyMarker.tree false := rfl
+theorem requires_zero_destination_source : importedRequiresZeroDestination = requiresZeroDestination.tree false := rfl
+
+def importedIsDequePolicyMarker := cTree! "verify.c" "is_deque_policy_marker" ["-D_FORTIFY_SOURCE=0"]
+
+theorem is_deque_policy_marker_source : importedIsDequePolicyMarker = isDequePolicyMarker.tree false := rfl
 
 theorem scan_policy_source :
     cTree! "verify.c" "scan_policy" ["-D_FORTIFY_SOURCE=0"] =
@@ -30,22 +30,22 @@ theorem signature_site_source :
     cTree! "verify.c" "signature_site" ["-D_FORTIFY_SOURCE=0"] =
       signatureSite.tree false := rfl
 
-theorem enter_repeat_source :
-    cTree! "verify.c" "enter_repeat" ["-D_FORTIFY_SOURCE=0"] =
-      enterRepeat.tree false := rfl
+def importedEnterRepeat := cTree! "verify.c" "enter_repeat" ["-D_FORTIFY_SOURCE=0"]
 
-theorem enter_branch_source :
-    ∃ abi, cTree! "verify.c" "enter_branch" ["-D_FORTIFY_SOURCE=0"] =
-      enterBranch.tree false abi := by
+theorem enter_repeat_source : importedEnterRepeat = enterRepeat.tree false := rfl
+
+def importedEnterBranch := cTree! "verify.c" "enter_branch" ["-D_FORTIFY_SOURCE=0"]
+
+theorem enter_branch_source : ∃ abi, importedEnterBranch = enterBranch.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
 
 def importedNextRepeat := cTree! "verify.c" "next_repeat" ["-D_FORTIFY_SOURCE=0"]
 
 theorem next_repeat_source : importedNextRepeat = nextRepeat.tree false := rfl
 
-theorem scan_deque_op_source :
-    cTree! "verify.c" "scan_deque_op" ["-D_FORTIFY_SOURCE=0"] =
-      scanDequeOp.tree false := rfl
+def importedScanDequeOp := cTree! "verify.c" "scan_deque_op" ["-D_FORTIFY_SOURCE=0"]
+
+theorem scan_deque_op_source : importedScanDequeOp = scanDequeOp.tree false := rfl
 
 def importedWalkHeader := cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"]
 
