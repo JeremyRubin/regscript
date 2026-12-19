@@ -118,6 +118,11 @@ def check_public_entry(directory, env):
                           '                        [(.convert .integral "unsigned long" (.num 1 i)), (.load size)])',
                           '(.call "void *" callMalloc [(.load size)])')
         if name == "WalkPrograms.lean":
+            assign = ('(.arrow "ordinal" w8 (.load m))\n'
+                      '            (.unary "++" w8 (.unary "*" w8 (.load ordinal)))')
+            swapped = ('(.unary "*" w8 (.load ordinal))\n'
+                       '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
+            text = change(text, assign, swapped)
             text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
             text = change(text, "(status loop.compareWith)", "(status .complete)")
             text = change(text, '(.arrow "parent_end" w32 (.load f))',
@@ -149,6 +154,7 @@ def check_public_entry(directory, env):
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
+    expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
