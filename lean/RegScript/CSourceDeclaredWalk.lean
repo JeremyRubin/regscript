@@ -1,5 +1,6 @@
 import RegScript.CSourceExecInvocation
 import RegScript.CSourceDeclaredBody
+import RegScript.CSource.Directory.Control
 
 namespace RegScript.CSource.DeclaredWalk
 open ReleaseControl (Directory Effects Invoke)
@@ -95,7 +96,7 @@ noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
     (step : ExecRange.Transition σ) : Option σ := do
   let total := fun c => (step c).getD (.invalid,c)
   let (tag,t) ← result (Driver.CallsWalk (ScanEngine.start d.main scratch) total s)
-  guard (tag = .complete)
+  guard (DequeControl.plan.complete tag)
   return t.payload
 
 noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
@@ -110,7 +111,7 @@ theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
   dsimp only [main,mainUsing]
   rw [result_eq trace (fun _ other => main_unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
-  | none => rw [ans] at obs; simp [obs,guard,failure]
-  | some u => rw [ans] at obs; simp [obs.1,obs.2,guard]
+  | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs,guard,failure]
+  | some u => rw [ans] at obs; simp [DequeControl.complete_eq,obs.1,obs.2,guard]
 
 end RegScript.CSource.DeclaredWalk

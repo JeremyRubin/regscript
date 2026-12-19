@@ -34,7 +34,8 @@ open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
-      ``DequeHeader.round_trip, ``DequeHeader.read_eq,
+      ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeControl.round_trip,
+      ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do

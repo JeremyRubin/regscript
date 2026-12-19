@@ -26,17 +26,17 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
   let d := a.directory
   let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining)
   let scan := BatchScratch.preflight scratch d
-  match scan.1 with
-  | .marker => return PhysicalReceipt.early entry paid
-  | .complete =>
+  match DequeControl.decideScan DequeControl.plan scan.1 with
+  | .succeed => return PhysicalReceipt.early entry paid
+  | .execute =>
     let backing ← BatchCursor.reserve (w.forBanks d.banks) scan.2 d.bankBytes
     let start := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (valid _) paid stream
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
     let e := engine d lexical
     let final ← BatchCursor.main backing order scratch e (DeclaredWalk.call scratch e d a.summaries) d start
-    guard final.stream.isEmpty
+    guard (DequeControl.plan.drained final.stream.isEmpty)
     return PhysicalReceipt.observe entry final
-  | _ => none
+  | .reject => none
 
 noncomputable def run (engine : Engine) (order : BatchCursor.Order) (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Receipt :=
@@ -101,7 +101,8 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     obtain ⟨defs,ds,db⟩ := DeclaredBody.admission_defs h size
     have mainSize := Nat.le_trans (ReleaseDirectory.slice_size parsed a.directory.main (by simp)) size
     obtain ⟨paid,hp,amount⟩ := paid_at entry a.remaining (by omega)
-    simp only [stage,hp,bind,Option.bind_some,BatchScratch.preflight_status _ _ mainSize,
+    simp only [stage,hp,bind,Option.bind_some,DequeControl.scan_eq,DequeControl.drained_eq,
+      BatchScratch.preflight_status _ _ mainSize,
       DeclaredBody.classify_eq _ _ mainSize]
     cases sc : ReleaseControl.scan a.directory false a.directory.main with
     | invalid => rfl
