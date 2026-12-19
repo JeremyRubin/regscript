@@ -261,11 +261,20 @@ def check_public_entry(directory, env):
 
 
 def check_programs(directory, env):
-    # Compile only the edited programs and their two interpretations under
-    # fresh module names. Keep the independent specifications unchanged.
+    # Redirect the generator and its consumers to the same edited programs.
+    compiled = {}
+
     def scratch(file):
         path = directory / "Mutant" / file.name
-        text = file.read_text().replace("import RegScript.Reader", "import Mutant.Reader")
+        text = file.read_text()
+        for module, mutant in compiled.items():
+            text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
+        if file.name == "ChargePrograms.lean":
+            # Keep the generator's own reduction lemma consistent. The
+            # independent fixed-width and release pricing proofs must fail.
+            text = change(text, "(.add .length .width)", "(.add .length .length)")
+            text = change(text, "(n + width - 1) / width", "(n + n - 1) / width")
+            text = change(text, ".sub .remaining, .add .spent", ".sub .remaining, .add .remaining")
         if file.name == "ReaderPrograms.lean":
             text = change(text, "(.lit 15)", "(.lit 14)")
             # Both thresholds are wrong. The subexpression 0 - 1 also
@@ -275,13 +284,18 @@ def check_programs(directory, env):
         path.write_text(text)
         return path
 
-    for module in ("ReaderPrograms", "ReaderTrees", "ReaderPrinter"):
+    for module in ("ReaderPrograms", "ReaderTrees", "ReaderPrinter", "ChargePrograms",
+                   "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
+                   "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing"):
         path = scratch(LEAN / "RegScript" / f"{module}.lean")
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
+        compiled[module.replace("/", ".")] = path.stem
     generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
-    # Both reimports must now succeed. Only the semantic proofs should fail.
+    # All reimports must now succeed. Only the semantic proofs should fail.
+    expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_eq_bounded", env,
+                   "debit_eq", "repeatDebit_eq")
     expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
     expect_failure(scratch(LEAN / "RegScript/ZstdNativeOutput.lean"), "slotAt_eq", env)
     expect_failure(scratch(LEAN / "RegScript/ReaderBounds.lean"), "pageSlot_safe", env)
