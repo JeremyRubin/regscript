@@ -24,20 +24,20 @@ private theorem bad_count {items : List Bytes} {t : Option Nat} (bad : unpack it
 
 /-- Start with the actual witness items. Each stage consumes the
 remaining imported statements. Only the proofs use unpack. -/
-private def executeInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
+private def executeInput (tree : Tree) (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     Option (Bool × Receipt) :=
-  match start source (backing items) physical ticks out with
+  match start tree (backing items) physical ticks out with
   | .done (.returned ok s) => some (ok,s.output.getD {})
   | .done (.sized total s rest) => authenticate body auth finish rest items physical total s
   | _ => none
 
 /-- Result pointers are disjoint. The local receipt may start with
 arbitrary contents since the callee initializes it before reading. -/
-def verifyInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
+def verifyInput (tree : Tree) (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (request : Call) : Option (Bool × Receipt) :=
   if request.count ≠ items.length then none else
-  let run := executeInput body auth finish items request.physical request.balance
+  let run := executeInput tree body auth finish items request.physical request.balance
   match request.destination with
   | .null => run none
   | .result => run request.output
@@ -47,7 +47,7 @@ def verifyInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
 private theorem execute_bad (body : ReceiptBody) (auth : Auth) (finish : Bool)
     {items : List Bytes} {t : Option Nat} (physical : Nat) (ticks : Option UInt32)
     (out : Option Receipt) (bad : unpack items t = none) :
-    executeInput body auth finish items physical ticks out = some (false,{}) := by
+    executeInput source body auth finish items physical ticks out = some (false,{}) := by
   rw [executeInput, Witness.start_eq]
   have count : ¬((backing items).length = 3 ∨ (backing items).length = 4) := by
     simpa [backing] using bad_count bad
@@ -58,7 +58,7 @@ private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
     {items : List Bytes} {e : Input} (physical : Nat) (ticks : Option UInt32) (out : Option Receipt)
     (found : unpack items (ticks.map fun _ => physical) = some e)
     (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
-    executeInput body auth finish items physical ticks out =
+    executeInput source body auth finish items physical ticks out =
       some (Declared.response (cleared ticks out)
         (if sizeOK e then afterSizing body auth finish e e.physical ticks else none)) := by
   obtain ⟨shape,len⟩ := layout found
@@ -84,12 +84,12 @@ private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
 theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
     let result := standaloneEntry body auth finish items
-    verifyInput body auth finish items
+    verifyInput source body auth finish items
       ⟨items.length,0,none,if out.isSome then .result else .null,out⟩ =
         some (result.2,result.1) := by
-  have call : verifyInput body auth finish items
+  have call : verifyInput source body auth finish items
       ⟨items.length,0,none,if out.isSome then .result else .null,out⟩ =
-      executeInput body auth finish items 0 none out := by
+      executeInput source body auth finish items 0 none out := by
     cases out <;> simp [verifyInput]
   rw [call]
   cases found : unpack items none with
@@ -104,7 +104,7 @@ theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
 theorem verify_pooled (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (physical : Nat) (n : UInt32) (out : Option Receipt) :
     let result := pooledEntry body auth finish items physical (some n)
-    verifyInput body auth finish items ⟨items.length,physical,some n,.receipt,out⟩ =
+    verifyInput source body auth finish items ⟨items.length,physical,some n,.receipt,out⟩ =
       some (result.ok,result.result) := by
   simp only [verifyInput, ne_eq, not_true_eq_false, if_false, pooledEntry]
   cases found : unpack items (some physical) with

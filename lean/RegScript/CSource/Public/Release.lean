@@ -14,7 +14,7 @@ theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.wor
     (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     let result := ReleasePublic.pooled ReleaseInterpreter.run host auth finish items physical ticks
     (run .pooled importedPooled ⟨items.length,physical⟩ ticks out).answer
-        (verifyInput (ReleaseVerifier.body env host) auth finish items) =
+        (verifyInput Witness.source (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.ok, ticks.map (fun _ => result.balance), written out result.result, ticks.isNone⟩ := by
   rw [pooled_entry, ← ReleaseVerifier.pooled_eq env available]
   rfl
@@ -24,7 +24,7 @@ theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env
     (out : Option Receipt) (scope : standaloneScope items) :
     let result := standalone budget ReleaseInterpreter.run host auth finish items
     (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
-        (verifyInput (ReleaseVerifier.body env host) auth finish items) =
+        (verifyInput Witness.source (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
   rw [standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
   rfl
@@ -32,7 +32,7 @@ theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env
 open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
-      ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
+      ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
