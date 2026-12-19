@@ -21,10 +21,10 @@ The entry proofs live under `RegScript/CSource/`.
 
 | Directory | What to review |
 | --- | --- |
-| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into verify_input](RegScript/CSource/Public/Input.lean) |
+| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) |
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
-| `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean) |
+| `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
 | `Directory/` | [Header statements](RegScript/CSource/Directory/Header.lean) and [reader proof](RegScript/CSource/Directory/Reader.lean) shared by reservation and directory scanning |
 
 ### What the verifier theorem compares

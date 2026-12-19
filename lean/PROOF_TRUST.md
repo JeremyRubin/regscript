@@ -240,6 +240,11 @@ result can depend on several kinds of source check.
 [`BaseMode.verifyZstd_eq`](RegScript/BaseModeProof.lean) combines the
 resident decoder and verifier proofs. Both sides use the same
 [transaction wrapper](RegScript/ReleasePresented.lean).
+The [host observation](RegScript/CSource/Public/Observation.lean)
+comes from the imported pooled call. Lean proves the call exits with
+both a balance and a receipt, even when the verdict is false. The
+host uses this proof to extract the observation. The host authenticates
+before calling and assumes successful workspace finalization.
 [`resolve_committed`](RegScript/ReleaseHost.lean) proves that a successful
 raw or decoded candidate satisfies the supplied commitment predicate.
 Review the predicate, the [signature context](RegScript/ReleaseSpend.lean),
@@ -268,8 +273,13 @@ separately connects reported reads to a forward slot buffer. The
 executable holds the decoded bytes in memory. The proof does not
 establish a memory bound for the Base process.
 
-The [transaction theorem](RegScript/ScheduledPool.lean) includes
-the [ordered reservation and execution passes](RegScript/ReleasePool.lean).
+The [transaction theorem](RegScript/ScheduledPool.lean) compares the
+[imported reservation pass](RegScript/CSource/Reserve/Transaction.lean)
+with the [transaction rules](RegScript/ReleasePool.lean). The source
+pass supplies C records with the original serialized witness size
+and authenticated program. The imported loop reads the declaration
+again. The specification uses the declaration from authentication.
+The proof relates the two before the ordered execution pass.
 Both sides rely on the host for the correspondence between inputs,
 spent outputs and serialized witnesses. A host that labels a RegScript
 spend as unrelated bypasses verification. The host checks other spends
