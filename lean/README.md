@@ -25,7 +25,8 @@ The entry proofs live under `RegScript/CSource/`.
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
 | `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
-| `Directory/` | [Header statements](RegScript/CSource/Directory/Header.lean) and [reader proof](RegScript/CSource/Directory/Reader.lean) shared by both callers, [routine lengths](RegScript/CSource/Directory/Lengths.lean), [aliases and scans](RegScript/CSource/Directory/Definitions.lean), [scan and completion decisions](RegScript/CSource/Directory/Control.lean) |
+| `Directory/` | [Header reader](RegScript/CSource/Directory/Reader.lean), [bank layout](RegScript/CSource/Directory/Placement.lean), [routine lengths](RegScript/CSource/Directory/Lengths.lean) and [alias copies](RegScript/CSource/Directory/Definitions.lean) |
+| `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
 
 ### What the verifier theorem compares
 

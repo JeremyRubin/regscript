@@ -53,7 +53,7 @@ def change(text, before, after):
     return text.replace(before, after)
 
 
-def expect_failure(proof, theorem, env):
+def expect_failure(proof, theorem, env, *additional):
     result = subprocess.run(["lean", "--json", proof], cwd=proof.parent.parent, env=env,
                             text=True, stdout=subprocess.PIPE)
     messages = map(json.loads, result.stdout.splitlines())
@@ -65,10 +65,17 @@ def expect_failure(proof, theorem, env):
         if "unsupported" not in error["data"]:
             raise RuntimeError(f"Expected unsupported C syntax, got {error}")
         return
-    lines = proof.read_text().splitlines()[:error["pos"]["line"]]
-    declaration = next(line for line in reversed(lines) if line and not line[0].isspace())
-    if f"theorem {theorem} " not in declaration:
+    lines = proof.read_text().splitlines()
+
+    def declaration(message):
+        preceding = lines[:message["pos"]["line"]]
+        return next(line for line in reversed(preceding) if line and not line[0].isspace())
+
+    if f"theorem {theorem} " not in declaration(error):
         raise RuntimeError(f"Expected a proof failure in {theorem}, got {error}")
+    for name in additional:
+        if not any(f"theorem {name} " in declaration(message) for message in errors):
+            raise RuntimeError(f"Expected an independent failure in {name} in {proof.name}")
 
 
 def check_c(root, env, module, unit, *changes):
@@ -97,6 +104,12 @@ def check_public_entry(directory, env):
         if name == "BatchPrograms.lean":
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
             text = change(text, "(.num directory.lookback i)", "(.num 2 i)")
+            text = change(text, "(.num directory.lengthBytes i)", "(.num 1 i)")
+            guard = '(.op "||" i\n            (.convert .integral i (.load (.dot "has_arrays" b d)))'
+            text = change(text, guard, guard.replace("||", "&&"))
+            text = change(text, '(.call "void *" callCalloc\n'
+                          '                        [(.convert .integral "unsigned long" (.num 1 i)), (.load size)])',
+                          '(.call "void *" callMalloc [(.load size)])')
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
             text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
@@ -143,7 +156,9 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("BatchSource.lean")
     compile_module("CSourceDequeControl.lean")
-    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env)
+    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env, "owns_eq", "allocate_eq")
+    compile_module("CSource/Directory/Banks.lean")
+    expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
     expect_failure(scratch("CSource/Directory/Lengths.lean"), "alias_safe", env)
 

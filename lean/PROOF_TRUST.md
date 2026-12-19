@@ -72,7 +72,7 @@ The cast before the shift lets a valid digit use all 32 unsigned bits.
 | C function | What the proof checks | What to review |
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
-| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The enclosing `read_deque_header` uses `HeaderRules.read` for the declaration mask and default sentinel. |
+| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the imported mask and default sentinel with `HeaderRules.read`. |
 | [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
 
 ### Two examples you can check
@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with eight changes. Each must pass the
+matching C and Lean trees with eleven changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -164,6 +164,9 @@ tree check and fail a separate proof.
 | Use the declaration bit as the bank mask | `fields_eq` |
 | Accept an invalid scan in place of a success marker | `scan_eq` |
 | Copy a routine from two positions back | `alias_safe` |
+| Reserve only one length byte in a variable-width slot | `DequeBanks.fields` |
+| Require both an array and overflow to allocate | `owns_eq` |
+| Replace `calloc` with `malloc` for a live array | `allocate_eq` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -212,6 +215,24 @@ read. Both callers discard partial stores and cursor updates on
 failure. The interpretation starts the reader at offset zero and
 uses the length of the unread suffix for the final `pos < len` test.
 
+### How does the directory determine the storage request?
+
+[The wrapper](RegScript/CSource/Directory/Start.lean) binds both
+directory calls to the same reader, initially at zero. It passes the
+address of `d.bank_bytes` to `deque_layout` and the local descriptor
+array to `deque_definitions`. Only after both succeed does it take all
+remaining bytes as the main program.
+
+[The imported bank loop](RegScript/CSource/Directory/Banks.lean)
+reads the capacity and width code, removes the array flag, and checks
+capacity against the space remaining divided by the slot stride.
+[`place_eq`](RegScript/CSourceReleaseDirectory.lean) proves this guard
+equivalent to the specification's product bound. Variable-width slots
+include a two-byte length. [`descriptor`](RegScript/CSource/Directory/Placement.lean)
+shows that the packed representation recovers the width, array flag
+and initial count. Arrays start full, so the allocator must supply
+zeros even when the resident cells have room.
+
 ### How does an alias reuse a scan?
 
 [The imported `deque_definitions`](RegScript/CSource/Directory/Routines.lean)
@@ -237,8 +258,21 @@ rejects, or proceeds to allocation. The [main walk](RegScript/CSourceDeclaredWal
 uses the completion test on the execution status. The physical body
 then checks exhaustion of the stream. The proof checks the call to
 `free` with the owned pointer and projects away allocator effects.
-The surrounding directory calls and workspace initialization still
-depend on the [typed wrapper and allocator interpretation](RegScript/CSourceDeclaredWorkspace.lean).
+The [storage statements](RegScript/CSource/Directory/Storage.lean)
+select resident cells, `malloc` or `calloc`. For the release workspace
+of 15 to 1,015 slots of 520 bytes each,
+[`storage_bounds`](RegScript/CSource/Directory/Bounds.lean) shows the
+offsets fit and the combined cursor and bank request is at most
+520,000 bytes. An allocation request is positive. When the wrapper
+uses the existing payload, the span fits after the 15 registers.
+
+[`reserve_bank` and `reserve_table`](RegScript/BatchCursorMemory.lean)
+relate the cursor and bank views, including failure of the allocation.
+On success, the actual bank bytes already provide the fresh table.
+[`array_zero`](RegScript/CSourceDeclaredWorkspace.lean) uses the
+imported `calloc` choice to prove that fact for a live array.
+Allocator behavior, pointer separation and availability of the
+requested memory are still assumptions of the release comparison.
 
 [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
 compare the physical machine model with the executable interpreter for
@@ -251,7 +285,7 @@ result can depend on several kinds of source check.
 
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
-| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | `DirectoryRules` supplies bank layout and initial counts. The two routine passes use the imported loops. The typed driver determines cursor backing and allocation. `reserve_agrees` checks the allocator and `array_zero` covers the `calloc` branch. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
+| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the starting state, loop test and step program for C generation and [step evaluation](RegScript/CSourceStep.lean). | Compare each step test and action with its lowering. Check the separate [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and inactive slots. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The walk program supplies policy switch labels, marker tests, masks and the dispatch charge. | Review the fixed layout updates and control flow covered by the additional `walk_header` declaration check. |
