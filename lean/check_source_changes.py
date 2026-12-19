@@ -133,6 +133,40 @@ def check_public_entry(directory, env):
                     '                          (.load (.arrow "loops" u (.load s))))\n'
                     '                        (.load (.arrow "next" w64 (.load layout)))')
             text = change(text, save, save.replace('"next"', '"result"'))
+            batch = '(.op "<" i\n                                    (.load (.arrow "loops" u (.load s)))'
+            text = change(text, batch, batch.replace("<", "<="))
+            bound = '(.op ">=" i\n                                  (.load id)'
+            text = change(text, bound, bound.replace(">=", ">"))
+            caller = ('(.load (.arrow "depth" u (.load s))),\n'
+                      '                                          (.load (.arrow "loops" u (.load s)))]')
+            text = change(text, caller, caller.replace('"depth"', '"loops"'))
+            reserved = ('(.op "==" i\n                                (.load dst)\n'
+                        '                                (.convert .integral u (.enumVal "RS_REGISTERS"))')
+            text = change(text, reserved, reserved.replace("==", "!="))
+            bank = '(.convert .integral u (.load kind)),\n                                            (.load dst)'
+            text = change(text, bank, '(.load dst), (.convert .integral u (.load kind))')
+            text = change(text, 'callRsBaseOp [(.load m), (.load r), (.load op), (.load dst)]',
+                          'callRsBaseOp [(.load m), (.load r), (.load dst), (.load op)]')
+            policy = 'callRsPolicyOp\n                            [(.load m), (.load r), '
+            promoted = '(.convert .integral u (.load kind))'
+            text = change(text, policy + promoted + ', (.load dst)]',
+                          policy + '(.load dst), ' + promoted + ']')
+            base_test = '(.op "!=" i\n                      (.convert .integral u (.call "Outcome" callScanBase'
+            text = change(text, base_test, base_test.replace("!=", "=="))
+            status = '(.op "!=" i\n                            (.convert .integral u (.load status))'
+            text = change(text, status, status.replace("!=", "=="))
+            loop = '(.op ">=" i\n                        (.load (.arrow "loops" u (.load s)))'
+            text = change(text, loop, loop.replace(">=", ">"))
+            branch = '(.op ">=" i\n                                (.op "-" u'
+            text = change(text, branch, branch.replace(">=", ">"))
+            length = '(.op ">" i\n                    (.convert .integral sz (.load length))'
+            text = change(text, length, length.replace(">", ">="))
+            fee = 'callChargeRepeat [(.load m), (.load length)]'
+            text = change(text, fee, fee.replace("length", "lastOrdinal"))
+            text = change(text, '(.load lastOrdinal),\n                    (.load length),',
+                          '(.load length), (.load lastOrdinal),')
+            text = change(text, '(.load yesSize),\n                              (.load noSize),',
+                          '(.load noSize), (.load yesSize),')
             text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
             text = change(text, "(status loop.compareWith)", "(status .complete)")
             text = change(text, '(.arrow "parent_end" w32 (.load f))',
@@ -167,6 +201,15 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
     expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "paid_eq")
+    compile_module("CSource/Header/Arms.lean")
+    compile_module("CSource/Header/Calls.lean")
+    expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env)
+    expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq")
+    expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq")
+    expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
+                   "policy_args", "base_result", "policy_result")
+    expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
+                   "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
