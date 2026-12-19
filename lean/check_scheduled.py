@@ -1,16 +1,21 @@
 """Run the funded P2 cases after lake build regscript_base (Python 3.14)."""
 
+from dataclasses import replace
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
 
 from check_spends import base_request, receipt, signed_sample
 from compact_zstd import decode
+from curves.fixture_signer import bip340
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from register_deque import call_routine, deque_program
-from register_vm import DEQUE_LEAF_VERSION, policy_arg, policy_const, policy_if
+from register_fips205 import emit
+from register_validation import RegisterInput, verify_register_transaction
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_const, policy_if, policy_op
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
@@ -39,13 +44,17 @@ def choose(item, program, slot):
     return prefix + bytes([slot]) + item[len(prefix) + 1:]
 
 
-def cases():
+def paged_program(main):
     # Four banks also make raw authentication start with the Zstd tag.
     # Routine 0 is on page 0. The unused routine places main on page 64.
     padding = policy_const(1, bytes(507)) * 255 + policy_const(1, bytes(490))
-    main = policy_arg(0) + policy_if(0, call_routine(0))
     program = deque_program([(1, 1)] * 4, main, routines=[policy_const(0, b""), padding])
     assert program.startswith(ZSTD) and len(program) == WHOLE_LIMIT + len(main)
+    return program
+
+
+def cases():
+    program = paged_program(policy_arg(0) + policy_if(0, call_routine(0)))
     item = encode_program(program)
     keep = choose(item, program, 1)
     evict = choose(item, program, 0)
@@ -81,16 +90,76 @@ def cases():
     yield "expired match after success", present(request, stale), REJECT
 
 
-def main():
-    checks = list(cases())
+def transaction_cases():
+    """A zero declaration, a serialized empty sibling and a signed P2 input."""
+    secret = (1).to_bytes(32, "big")
+    main = (call_routine(0) + policy_op(PolicyOp.LOADCURVE, 0, 0, 0)
+            + policy_const(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
+            + emit(Op.SIGHASH, 2, 0) + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
+            + policy_op(PolicyOp.VERIFY, 0, 3))
+    program = paged_program(main)
+    item = choose(encode_program(program), program, 1)
+    zero = deque_program([], b"", contribution=0)
+    first = make_p2mr_transaction(zero, leaf_version=DEQUE_LEAF_VERSION)
+    last = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
+    ctx = last.context
+    scripts = [first.context.input_scriptpubkey, b"\x51", ctx.input_scriptpubkey]
+    txid = ctx.input_outpoint[:32]
+    inputs = [dict(txid=txid.hex(), index=i, sequence=int.from_bytes(ctx.input_sequence, "little"),
+                   spent=dict(amount=ctx.input_amount, script=script.hex()),
+                   regscript=i != 1, witness=[]) for i, script in enumerate(scripts)]
+    # Both participating inputs have the same transaction preimages.
+    prevouts = [txid + i.to_bytes(4, "little") for i in range(3)]
+    shared = dict(sha_prevouts=sha256(b"".join(prevouts)).digest(),
+                  sha_amounts=sha256(ctx.input_amount.to_bytes(8, "little") * 3).digest(),
+                  sha_sequences=sha256(ctx.input_sequence * 3).digest(),
+                  sha_scriptpubkeys=sha256(b"".join(compact_size(len(s)) + s for s in scripts)).digest())
+    context = replace(ctx, input_index=2, input_outpoint=prevouts[2], sha_single_output=None, **shared)
+    signature = bip340.schnorr_sign(context.digest(program, 0xffffffff), secret, bytes(32))
+    zero_input = RegisterInput(replace(first.context, **shared), (b"", zero, first.control_block))
+    signed = RegisterInput(context, (signature, item, last.control_block, ANNEX))
+    inputs[0]["witness"] = [x.hex() for x in zero_input.witness]
+    inputs[2]["witness"] = [x.hex() for x in signed.witness]
+    left, receipts = verify_register_transaction([zero_input, 1, signed], 10000)
+    request = dict(version=2, lockTime=0, inputs=inputs, outputs=[dict(amount=90000, script="51")],
+                   blockRemaining=10000)
+    expected = [dict(spent=r.budget_spent, remaining=r.budget_remaining, dispatches=r.decoded_positions,
+                     hashCalls=r.hash_calls, hashBlocks=r.hash_compression_blocks) for r in receipts]
+    ok = dict(ok=True, blockRemaining=left, balance=expected[-1]["remaining"], receipts=expected)
+    yield "shared ticks", request, ok
+
+    def schedule(slot):
+        changed = replace(signed, witness=(signature, choose(item, program, slot), last.control_block, ANNEX))
+        final = inputs[2] | dict(witness=[x.hex() for x in changed.witness])
+        return changed, request | dict(inputs=[*inputs[:2], final])
+
+    alternative, same_leaf = schedule(2)
+    assert verify_register_transaction([zero_input, 1, alternative], 10000) == (left, receipts)
+    yield "same signature with a different tape", same_leaf, ok
+    reject = dict(ok=False)
+    yield "short block", request | dict(blockRemaining=10000-left-1), reject
+    changed = inputs[1] | dict(spent=inputs[1]["spent"] | dict(amount=ctx.input_amount+1))
+    yield "changed sibling amount", request | dict(inputs=[inputs[0], changed, inputs[2]]), reject
+    yield "late stale read", schedule(0)[1], reject
+    missing = inputs[1] | dict(witness=None)
+    yield "missing sibling stack", request | dict(inputs=[inputs[0], missing, inputs[2]]), reject
+
+
+def compare(cases, *args):
+    checks = list(cases)
     runner = Path(__file__).resolve().parent / ".lake/build/bin/regscript_base"
-    result = subprocess.run([runner], check=True, text=True, stdout=subprocess.PIPE,
+    result = subprocess.run([runner, *args], check=True, text=True, stdout=subprocess.PIPE,
                             input="".join(json.dumps(req) + "\n" for _, req, _ in checks))
     for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
         actual = json.loads(line)
         if actual != expected:
             raise ValueError(f"{name} returned {actual}, expected {expected}")
-    print(f"Matched {len(checks)} raw and scheduled verification receipts.")
+    print(f"Matched {len(checks)} {'transaction' if args else 'input'} results.")
+
+
+def main():
+    compare(cases())
+    compare(transaction_cases(), "--transaction")
 
 
 if __name__ == "__main__":

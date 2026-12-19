@@ -1,8 +1,8 @@
 import RegScript.Resident
-import RegScript.Scheduled
+import RegScript.ScheduledPool
 import Lean.Data.Json
 
-/-! JSON-lines interface for an already funded transaction input. -/
+/-! JSON-lines interface for a funded input or transaction admission and execution. -/
 open Lean RegScript
 
 private def uint (j : Json) (key : String) (limit : Nat) : Except String Nat := do
@@ -35,30 +35,58 @@ private def input (j : Json) : Except String Host.Input := do
     return ⟨⟨txid,h⟩, ← u32 j "index", ← output (← j.getObjVal? "spent"), ← u32 j "sequence"⟩
   else throw "txid must contain 32 bytes in serialized outpoint order"
 
-private def verify (run : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation) (j : Json) : Except String Json := do
-  let items (key : String) := do return (← (← j.getObjVal? key).getArr?).toList
-  let tx : Host.Tx := ⟨← u32 j "version", ← u32 j "lockTime",
-    ← (← items "inputs").mapM input, ← (← items "outputs").mapM output⟩
+private def items (j : Json) (key : String) : Except String (List Json) := do
+  return (← (← j.getObjVal? key).getArr?).toList
+
+private def transaction (j : Json) (inputs : List Json) : Except String Host.Tx := do
+  return ⟨← u32 j "version", ← u32 j "lockTime",
+    ← inputs.mapM input, ← (← items j "outputs").mapM output⟩
+
+private def counters (r : PooledEntry.Receipt) : List (String × Json) :=
+  [("spent", toJson r.spent.toNat), ("remaining", toJson r.remaining.toNat),
+   ("dispatches", toJson r.dispatches.toNat), ("hashCalls", toJson r.hashCalls.toNat),
+   ("hashBlocks", toJson r.hashBlocks.toNat)]
+
+private def verify (run : ReleasePool.Verify) (j : Json) : Except String Json := do
+  let tx ← transaction j (← items j "inputs")
   let result := run tx (← u32 j "inputIndex")
-    (← (← items "witness").mapM bytes) (← u32 j "ticks")
-  return Json.mkObj [("ok", toJson result.ok), ("balance", toJson result.balance.toNat),
-    ("spent", toJson result.result.spent.toNat), ("remaining", toJson result.result.remaining.toNat),
-    ("dispatches", toJson result.result.dispatches.toNat), ("hashCalls", toJson result.result.hashCalls.toNat),
-    ("hashBlocks", toJson result.result.hashBlocks.toNat)]
+    (← (← items j "witness").mapM bytes) (← u32 j "ticks")
+  return Json.mkObj (("ok", toJson result.ok) :: ("balance", toJson result.balance.toNat) ::
+    counters result.result)
+
+/-- Classification is an explicit host assertion. An absent witness
+field differs from an empty serialized stack on a sibling input. -/
+private def presentation (j : Json) : Except String ReleasePool.Input := do
+  let register ← (← j.getObjVal? "regscript").getBool?
+  let stack ← j.getObjVal? "witness"
+  if !register && stack == Json.null then return .other none
+  let witness ← (← stack.getArr?).toList.mapM bytes
+  return if register then .register witness else .other (some witness)
+
+private def verifyTransaction (j : Json) : Except String Json := do
+  let inputs ← items j "inputs"
+  let tx ← transaction j inputs
+  let block ← (← j.getObjVal? "blockRemaining").getNat?
+  let some result := Scheduled.transaction tx (← inputs.mapM presentation) block
+    | return Json.mkObj [("ok", toJson false)]
+  return Json.mkObj [("ok", toJson true), ("blockRemaining", toJson result.blockRemaining),
+    ("balance", toJson result.ticks.toNat),
+    ("receipts", toJson (result.receipts.map (Json.mkObj ∘ counters)))]
 
 def main (args : List String) : IO Unit := do
   let run ← match args with
-    | [] => pure Scheduled.verify
-    | ["--nano-hash"] => pure Resident.nanoHash
-    | ["--nano"] => pure Resident.nano
-    | ["--nano-raw"] => pure Resident.rawOnly
-    | ["--nano-frame"] => pure Resident.nanoFrame
-    | _ => throw (IO.userError "usage: regscript_base [--nano|--nano-raw|--nano-hash|--nano-frame]")
+    | [] => pure (verify Scheduled.verify)
+    | ["--transaction"] => pure verifyTransaction
+    | ["--nano-hash"] => pure (verify Resident.nanoHash)
+    | ["--nano"] => pure (verify Resident.nano)
+    | ["--nano-raw"] => pure (verify Resident.rawOnly)
+    | ["--nano-frame"] => pure (verify Resident.nanoFrame)
+    | _ => throw (IO.userError "usage: regscript_base [--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    let result ← IO.ofExcept (Json.parse line >>= verify run)
+    let result ← IO.ofExcept (Json.parse line >>= run)
     stdout.putStrLn result.compress
     stdout.flush
