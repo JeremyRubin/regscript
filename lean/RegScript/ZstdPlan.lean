@@ -51,7 +51,7 @@ private theorem ordered_blocks (pos : Nat) (bs : List Block) : ordered pos (loca
       exact ⟨Nat.le_add_right .., tail (pos + s.literals + s.length) (left - s.literals)⟩
 
 /-- The imperative store overwrites the previous value, without a max. -/
-private def stores (src prev p d n : Nat) : Nat :=
+def stores (src prev p d n : Nat) : Nat :=
   if _more : 0 < n then
     let value := if (p-d) / 2048 = src then p / 2048 else prev
     let k := pieceLength p d n
