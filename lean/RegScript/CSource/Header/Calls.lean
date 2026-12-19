@@ -33,16 +33,19 @@ def deques : Tree → Bool
     DirectoryLoop.machine m
   | _ => false
 
-/-- All operand readers advance the walk's local reader. The output
-argument must be the address of the local used by the following code. -/
-def readFailed (fn ty name : String) : Tree → Bool
-  | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-      .node decay [.node decl []],r,.node addr [.node target []]]] =>
-    reader r &&
+/-- The header passes a local reader pointer, whereas scan_deque_op
+takes it as a parameter. The result must go to the named local. -/
+def readCall (source : Tree → Bool) (fn ty name : String) : Tree → Bool
+  | .node "CallExpr:_Bool" [.node decay [.node decl []],r,.node addr [.node target []]] =>
+    source r &&
     decay == "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, " ++ ty ++ " *)" &&
     decl == "DeclRefExpr FunctionDecl " ++ fn ++ ":_Bool (Reader *, " ++ ty ++ " *)" &&
     addr == "UnaryOperator &:" ++ ty ++ " *" &&
     target == "DeclRefExpr VarDecl " ++ name ++ ":" ++ ty
+  | _ => false
+
+def readFailed (fn ty name : String) : Tree → Bool
+  | .node "UnaryOperator !:int" [call] => readCall reader fn ty name call
   | _ => false
 
 def reject : Tree → Option Tree

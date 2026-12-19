@@ -47,6 +47,7 @@ run_cmd do
       ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported,
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
+      ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.operands_eq,
       ``HeaderBank.allowed, ``HeaderBank.arguments_eq, ``HeaderBank.result_eq,
       ``HeaderOrdinary.base_result, ``HeaderOrdinary.policy_result, ``ReleaseHeader.baseArgs_eq,
       ``ReleaseHeader.policyArgs_eq, ``ReleaseHeader.operands_eq, ``ReleaseExecHeader.execute_eq,

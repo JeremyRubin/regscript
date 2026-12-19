@@ -1,29 +1,12 @@
 import RegScript.CSourceReleaseReaders
 import RegScript.CSource.Header.Bank
+import RegScript.CSource.Header.BankRead
 import RegScript.ReleaseControl
 
 namespace RegScript.CSource.BankScan
 open ReleaseControl
 
-private structure Rules where
-  explicitId : Nat
-  shift : Nat
-  indexed : Nat
-  escape : Nat
-
-private def Rules.lines (f : Rules) : List String := [
-  "static _Bool scan_deque_op(Reader *r, unsigned int kind) {",
-  s!"    if (kind >= {f.explicitId} && !rs_take(r, 1, ((void *)0)))",
-  "        return 0;",
-  s!"    if ((kind >> {f.shift}) != {f.indexed} && kind != {f.explicitId} && kind != 166)",
-  "        return 1;",
-  "    uint8_t age;",
-  "    uint32_t distance;",
-  s!"    return rs_byte(r, &age) && (age != {f.escape} || rs_uleb32(r, &distance));",
-  "}"]
-
-private def imported : {f : Rules // cFunctionLines! "scan_deque_op" = f.lines} :=
-  ⟨⟨160,4,4,255⟩, by decide +kernel⟩
+open HeaderBankRead (rules fields)
 
 /-- Project the residual span returned by the source ULEB reader back into
 the byte representation used by the bounded cursor. -/
@@ -44,17 +27,17 @@ theorem distance_eq (wire : Bytes) : distance wire = ReleaseBatch.u32 wire := by
     | cons b tail ih => simp only [List.map_cons, ih]; rfl
 
 private def index (kind : Nat) (wire : Bytes) : Option (Nat × Bytes) := do
-  if kind < imported.val.explicitId then return (kind%16,wire)
+  if kind < rules.explicitId then return (kind%16,wire)
   let ([id], rest) ← ReleaseReaders.payload 1 wire | none
   return (id.toNat,rest)
 
 /-- Structural scanning only tests the existence of the explicit bank byte.
 Read its immutable contents when annotating the successfully framed atom. -/
 private def after (dst kind id : Nat) (tail : Bytes) : Option Frame := do
-  if (kind >>> imported.val.shift) != imported.val.indexed && kind != imported.val.explicitId && kind != 166 then
+  if (kind >>> rules.shift) != rules.indexed && kind != rules.first && kind != rules.second then
     return .special (.bank dst kind id none) tail
   let (age, rest) ← ReleaseReaders.byte tail
-  if age.toNat != imported.val.escape then return .special (.bank dst kind id (some (age,0))) rest
+  if age.toNat != rules.escape then return .special (.bank dst kind id (some (age,0))) rest
   let (n, rest) ← distance rest
   return .special (.bank dst kind id (some (age,n))) rest
 
@@ -69,9 +52,9 @@ private theorem index_eq (kind : Nat) (wire : Bytes) :
       else some (kind%16,wire) := by
   by_cases ext : kind ≥ 160
   · have low : ¬kind < 160 := by omega
-    cases wire <;> simp [index, imported, ReleaseReaders.payload_eq, Wire.span, ext, low]
+    cases wire <;> simp [index, fields, ReleaseReaders.payload_eq, Wire.span, ext, low]
   · have low : kind < 160 := by omega
-    cases wire <;> simp [index, imported, ext, low]
+    cases wire <;> simp [index, fields, ext, low]
 
 theorem operands_eq (dst kind : Nat) (wire : Bytes) (nibble : dst < 16) :
     operands dst kind wire = bankFrame dst kind wire := by
@@ -88,14 +71,14 @@ theorem operands_eq (dst kind : Nat) (wire : Bytes) (nibble : dst < 16) :
     · have disj : kind/16 = 4 ∨ kind = 160 ∨ kind = 166 := by simpa using form
       have neg : ¬((kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166) := by omega
       cases bs with
-      | nil => simp [after, spec, form, imported, ReleaseReaders.byte_eq, Nat.shiftRight_eq_div_pow, neg]
+      | nil => simp [after, spec, form, fields, ReleaseReaders.byte_eq, Nat.shiftRight_eq_div_pow, neg]
       | cons age tail =>
         by_cases esc : age = 255
-        · subst age; simp [after,spec,form,imported,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,distance_eq]
+        · subst age; simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,distance_eq]
         · have byte : age.toNat ≠ 255 := fun he => esc (UInt8.toNat_inj.mp he)
-          simp [after,spec,form,imported,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
+          simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
     · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
-      simp [after,spec,imported, Nat.shiftRight_eq_div_pow, fail]
+      simp [after,spec,fields, Nat.shiftRight_eq_div_pow, fail]
   have allowed : (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS")) = true ↔ dst < 15 :=
     HeaderBank.allowed (Nat.le_of_lt_succ nibble)
   by_cases reg : dst < 15
