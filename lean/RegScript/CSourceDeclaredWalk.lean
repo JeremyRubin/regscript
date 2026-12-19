@@ -4,7 +4,6 @@ import RegScript.CSource.Directory.Control
 
 namespace RegScript.CSource.DeclaredWalk
 open ReleaseControl (Directory Effects Invoke)
-open ExecRange (Machine)
 open Driver (Scratch)
 
 private theorem deterministic {step : σ → Driver.Status × σ} {l : Driver.Loop} {a : σ}
@@ -25,20 +24,6 @@ private theorem main_unique {step : σ → Option (Driver.Status × σ)} {s u v}
   cases v
   simpa using deterministic first second
 
-private theorem callee_unique {floor : Nat} {step : ExecRange.Transition σ} {s : Machine σ} {a b}
-    (first : ExecRange.Callee floor step s a) (second : ExecRange.Callee floor step s b) : a = b := by
-  induction first generalizing b with
-  | done stop => cases second <;> grind
-  | fail more f => cases second <;> grind
-  | more more f _ ih =>
-    cases second with
-    | done => contradiction
-    | fail _ g => grind
-    | more _ g tail =>
-      have eq := Option.some.inj (f.symm.trans g)
-      cases eq
-      exact ih tail
-
 /-- Observe only a return from the source loop. Its termination and the
 inaccessibility of an undefined step are proved on every reachable input. -/
 private noncomputable def result (p : α → Prop) : Option α := by
@@ -54,11 +39,10 @@ private theorem result_eq {p : α → Prop} {out : α} (h : p out)
 noncomputable def call (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : List DeclaredBody.Def) :
     Invoke σ := fun ords ifs id s => do
   let defn ← defs[id]?
-  guard (defn.peak.loops+ords.length ≤ RoutineDepth.repeatLimit ∧
-    defn.peak.branches+ifs ≤ RoutineDepth.conditionalLimit)
+  guard (RoutineCall.allows defn.peak ords.length ifs)
   let step := ReleaseExecHeader.step e (fun _ _ _ _ => none) d true ords defn.bytes
-  let start := ExecRange.startRoutine defn.bytes scratch ords ifs s
-  let value ← result (ExecRange.Callee (ifs+ords.length) step start)
+  let start := RoutineCall.start defn.bytes scratch ords ifs s
+  let value ← result (RoutineCall.Runs (ifs+ords.length) step start)
   value
 
 theorem checked_def (d : Directory) (x : ReleaseReplay.Definition) :
@@ -89,10 +73,10 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
       defn.summary.peak.branches+ifs ≤ RoutineDepth.conditionalLimit
     · have walk := ExecRange.callRoutine e d defn.bytes defn.summary.code scratch ords ifs s size scan
         (by rw [peak] at fits; exact fits)
-      simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,fits,pure]
-      rw [result_eq walk (fun _ other => callee_unique other walk)]
+      simp only [bind,Option.map_some,Option.bind_some,DeclaredBody.Def.ofChecked,guard,RoutineCall.allows_eq,fits,pure]
+      rw [result_eq walk (fun _ other => RoutineCall.unique other walk)]
       rfl
-    · simp [guard,bind,fits,failure,DeclaredBody.Def.ofChecked]
+    · simp [guard,bind,RoutineCall.allows_eq,fits,failure,DeclaredBody.Def.ofChecked]
 
 noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
     (step : ExecRange.Transition σ) : Option σ := do

@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Invoke
 import RegScript.CSource.Walk.Main
 import RegScript.CSourceExecRangeRun
 import RegScript.ReleaseRoutineDepth
@@ -11,27 +12,26 @@ private theorem unguard {floor : Nat} {step : Transition σ} {s} {out : Driver.S
   unfold guarded at act
   split at act <;> simp_all
 
-/-- Source call_deque_routine tests the reader and its saved frame baseline
-before each call. A return observes the payload and drops local scratch. -/
-inductive Callee (floor : Nat) (step : Transition σ) : Machine σ → Option σ → Prop where
-  | done {s} : ¬(floor < s.depth.toNat ∨ s.pos < s.limit) → Callee floor step s (some s.payload)
-  | fail {s t} : (floor < s.depth.toNat ∨ s.pos < s.limit) → step s = some (.invalid,t) →
-      Callee floor step s none
-  | more {s t out} : (floor < s.depth.toNat ∨ s.pos < s.limit) → step s = some (.more,t) →
-      Callee floor step t out → Callee floor step s out
-
 private theorem callee_trace {floor : Nat} {step : Transition σ} {s out}
     (ran : Runs (guarded floor step) s out) :
     match out with
-    | none => Callee floor step s none
-    | some b => ¬(floor < b.depth.toNat ∨ b.pos < b.limit) → Callee floor step s (some b.payload) := by
+    | none => RoutineCall.Runs floor step s none
+    | some b => ¬(floor < b.depth.toNat ∨ b.pos < b.limit) →
+        RoutineCall.Runs floor step s (some b.payload) := by
+  have test (c : Machine σ) : RoutineCall.pending floor c = true ↔
+      floor < c.depth.toNat ∨ c.pos < c.limit := RoutineCall.pending_eq _ _ _ _
+  have more := (RoutineCall.reject_eq .more).mpr rfl
   induction ran with
-  | done => exact Callee.done
-  | invalid act => exact Callee.fail (unguard act).1 (unguard act).2
+  | done c =>
+    intro stop
+    exact .done (Bool.eq_false_iff.mpr (mt (test c).mp stop))
+  | invalid act =>
+    exact .fail ((test _).mpr (unguard act).1) (unguard act).2 rfl
   | @more c t out act path ih =>
+    obtain ⟨pending,next⟩ := unguard act
     cases out with
-    | none => exact .more (unguard act).1 (unguard act).2 ih
-    | some b => exact fun stop => .more (unguard act).1 (unguard act).2 (ih stop)
+    | none => exact .more ((test c).mpr pending) next more ih
+    | some b => exact fun stop => .more ((test c).mpr pending) next more (ih stop)
 
 private theorem main_trace {step : Transition σ} {s out}
     (ran : Runs (guarded 0 step) s out) :
@@ -87,25 +87,17 @@ theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (fu
 
 /-- Each definition has fresh local scratch. Machine values and the caller's
 current ordinal are shared. The low frame and ordinal cells remain arbitrary. -/
-def startRoutine (wire : Bytes) (scratch : Scratch) (outer : List Nat) (ifs : Nat) (s : σ) :
-    Machine σ :=
-  {ScanEngine.start wire scratch s with
-    depth := (ifs+outer.length).toUInt32
-    loops := outer.length.toUInt32
-    inLoop := !outer.isEmpty
-    ordinal := (outer.headD 0).toUInt8}
-
 theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List Instr)
     (scratch : Scratch) (outer : List Nat) (ifs : Nat) (s : σ) (size : wire.length ≤ 4000000)
     (r : scan d true wire = .code code)
     (fit : let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       peak.loops+outer.length ≤ 4 ∧ peak.branches+ifs ≤ 32) :
     let call : Invoke σ := fun _ _ _ _ => none
-    Callee (ifs+outer.length) (step e call d true outer wire) (startRoutine wire scratch outer ifs s)
+    RoutineCall.Runs (ifs+outer.length) (step e call d true outer wire) (RoutineCall.start wire scratch outer ifs s)
       (ReleaseReplay.range d true e call wire.length 0 ⟨0,0⟩ wire outer ifs s) := by
   dsimp only
   let call : Invoke σ := fun _ _ _ _ => none
-  let c := startRoutine wire scratch outer ifs s
+  let c := RoutineCall.start wire scratch outer ifs s
   let depth : Depth := ⟨outer.length,ifs⟩
   have hl : outer.length ≤ 4 := Nat.le_trans (Nat.le_add_left _ _) fit.1
   have hb : ifs ≤ 32 := Nat.le_trans (Nat.le_add_left _ _) fit.2
