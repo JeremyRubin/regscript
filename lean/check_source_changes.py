@@ -88,7 +88,8 @@ def check_public_entry(directory, env):
     def scratch(name):
         path = directory / "Mutant" / Path(name).name
         text = (LEAN / ("RegScript" if name != "GenerateC.lean" else "") / name).read_text()
-        for module in ("WalkPrograms", "WalkSource", "CSourceVerifierInput", "CSource.Witness.Loop"):
+        for module in ("WalkPrograms", "WalkSource", "CSourceVerifierInput", "CSource.Witness.Loop",
+                       "CSource.Witness.Prefix"):
             text = text.replace(f"import RegScript.{module}", f"import Mutant.{module.split('.')[-1]}")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         if name == "WalkPrograms.lean":
@@ -112,6 +113,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
+    compile_module("CSource/Witness/Prefix.lean")
     expect_failure(scratch("CSource/Witness/Read.lean"), "steps", env)
 
 
