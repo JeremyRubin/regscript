@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Step
 import RegScript.CSourceDriver
 import RegScript.NativeLayout
 
@@ -118,27 +119,36 @@ private def eval (m : Mode) (h : Helpers μ) : Code → Next μ → Next μ
   | .branch c b, k => branch m h c (eval m h b k) k
   | .elseIf a yes b other, k => branch m h a (eval m h yes k) (branch m h b (eval m h other k) k)
 
+def runCode (code : Code) (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
+  eval m h code (fun _ => none) ⟨s, none, none, none, none⟩
+
 /-- Semantics of the complete default-build production dispatch body. Reader
 and frame locals alias the same live storage throughout the call. In
 particular, frame fields are reread after an external next_repeat call. -/
 def call (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
-  eval m h body (fun _ => none) ⟨s, none, none, none, none⟩
+  runCode Walk.body m h s
+
+/-- Includes undefined calls. No totality, scan mode, or well-formed
+stack premise is needed for the syntax round trip. -/
+theorem call_eq (m : Mode) (h : Helpers μ) (s : State μ) :
+    call m h s = runCode body m h s := by
+  rw [call, Walk.body_eq]
 
 /-- At a header, COMPLETE is normalized to WALK_MORE and all helper effects
 are carried through, including effects on INVALID and SUCCESS_MARKER. -/
 theorem call_header (m : Mode) (h : Helpers μ) (s : State μ) (inside : s.pos ≠ s.limit) :
     call m h s = (h.header m s).map (fun (out, t) => (if out = .complete then .more else out, t)) := by
   cases got : h.header m s with
-  | none => simp [call, body, eval, action, branch, test, inside, got]
+  | none => simp [call_eq, runCode, body, eval, action, branch, test, inside, got]
   | some v =>
     obtain ⟨out, t⟩ := v
-    simp [call, body, eval, action, branch, test, inside, got]
+    simp [call_eq, runCode, body, eval, action, branch, test, inside, got]
 
 
 theorem call_complete (m : Mode) (h : Helpers μ) (s : State μ)
     (atEnd : s.pos = s.limit) (empty : s.depth = 0) :
     call m h s = some (.complete, s) := by
-  simp [call, body, eval, action, branch, test, atEnd, empty]
+  simp [call_eq, runCode, body, eval, action, branch, test, atEnd, empty]
 
 /-- The existing IF frame is reused for the unscanned false arm. Otherwise
 its parent range is restored and only its active depth changes. -/
@@ -150,7 +160,7 @@ theorem call_if (m : Mode) (h : Helpers μ) (s : State μ) (i : Fin 36) (f : Fra
       else some (.more, {s with pos := f.resume.toUInt64, limit := f.parentEnd.toUInt64, depth := s.depth - 1}) := by
   obtain ⟨scanning, layout⟩ := m
   cases scanning <;> by_cases more : s.limit < f.resume.toUInt64 <;>
-    simp [call, body, eval, action, branch, test, frame, atEnd, live, top, slot, isIf, more]
+    simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, slot, isIf, more]
 
 theorem call_repeat_again (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36) (j : Fin 4)
     (f : FrameEnd.FrameWords) (atEnd : s.pos = s.limit) (live : s.depth ≠ 0)
@@ -158,7 +168,7 @@ theorem call_repeat_again (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 
     (slot : s.slots.frames i = some f) (isRepeat : f.visits ≠ 0)
     (visit : h.nextRepeat i j s = some (true, t)) :
     call m h s = some (.more, t) := by
-  simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot, isRepeat, visit]
+  simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot, isRepeat, visit]
 
 /-- On the last visit the caller restores the saved fields at the borrowed
 frame address, even when the helper has updated that frame. -/
@@ -172,7 +182,7 @@ theorem call_repeat_end (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin 36
     call m h s = some (.more, if m.scan then p else {p with inLoop := k != 0, ordinal := saved.outer}) := by
   obtain ⟨scanning, layout⟩ := m
   cases ordinary
-  cases scanning <;> simp [call, body, eval, action, branch, test, frame, atEnd, live, top,
+  cases scanning <;> simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top,
     loopSlot, slot, isRepeat, visit, after]
 
 local instance : NatCast UInt64 := ⟨UInt64.ofNat⟩
@@ -200,10 +210,10 @@ theorem call_repeat_layout (m : Mode) (h : Helpers μ) (s t : State μ) (i : Fin
       layout := {t.layout with next := counts.next, result := counts.selected}}) := by
   by_cases hit : saved.resume - saved.len.toUInt32 ≤ t.layout.offset ∧ t.layout.offset < saved.resume
   · have ordinal := ordSlot hit
-    simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
+    simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
       isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit.1, hit.2, ordinal,
       Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
-  · simp [call, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
+  · simp [call_eq, runCode, body, eval, action, branch, test, frame, atEnd, live, top, loopSlot, slot,
       isRepeat, visit, layout, counter, baseSlot, countSlot, after, hit,
       Native.Layout.closeRepeat, ← UInt32.le_iff_toNat_le, ← UInt32.lt_iff_toNat_lt]
 
