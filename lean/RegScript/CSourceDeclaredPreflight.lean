@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Measure
 import RegScript.ReleaseDepthWalk
 import RegScript.CSourceReleaseReplay
 import RegScript.DirectorySpans
@@ -11,44 +12,14 @@ structure Def where
 
 def Def.ofChecked (x : ReleaseReplay.Definition) : Def := ⟨x.bytes,x.summary.peak⟩
 
-/-- The while loop in scan_deque_routine records its two maxima after each
-continuing step. Only its current high-water marks survive an iteration. -/
-def measure (step : Step.State μ → Option (Driver.Status × Step.State μ)) :
-    Nat → Step.State μ → Depth → Option Depth
-  | 0,_,_ => none
-  | fuel+1,s,peak =>
-    if RoutineWalk.pending s then do
-      let (status,next) ← step s
-      guard (status = .more)
-      let v := RoutineWalk.depths next
-      measure step fuel next ⟨max peak.loops v.loops,max peak.branches v.branches⟩
-    else some peak
+/-- The outer option records a defined C execution. The inner option
+is the scanner's rejection or initialized descriptor. -/
+def scanSource (scratch : Scratch) (wire : Bytes) : Option (Option Def) :=
+  (RoutineScan.measure (ScanEngine.step (ReleaseScan.decoder emptyDirectory true) wire)
+    (74*wire.length+2) (Walk.start wire scratch ()) RoutineScan.zero).map (Option.map (Def.mk wire))
 
-private theorem measure_eq (decoder : ScanEngine.Decoder) (wire : Bytes) (fuel : Nat)
-    (s : Step.State μ) (tag : Driver.Status) (t : Step.State μ) (visits : Option (List Depth))
-    (run : ScanEngine.run decoder wire fuel s = some (tag,t))
-    (loop : RoutineWalk.Runs (ScanEngine.step decoder wire) s visits) (peak : Depth) :
-    measure (ScanEngine.step decoder wire) fuel s peak = visits.map (RoutineDepth.bounds · peak) := by
-  induction fuel generalizing s tag t visits peak with
-  | zero => cases run
-  | succ fuel ih =>
-    cases loop with
-    | done stop => simp [measure,stop,RoutineDepth.bounds]
-    | fail more failed bad =>
-      cases h : tag <;> simp [measure,more,failed,bad,guard,failure]
-    | next more cont inner =>
-      simp only [ScanEngine.run,cont,bind,Option.bind_some,if_true] at run
-      simp only [measure,more,cont,bind,guard,if_true,pure,Option.bind_some]
-      rw [ih _ _ _ _ run inner]
-      simp only [Option.map_map]
-      rfl
-
-def definition (scratch : Scratch) (wire : Bytes) : Option Def :=
-  (measure (ScanEngine.step (ReleaseScan.decoder emptyDirectory true) wire)
-    (74*wire.length+2) (ScanEngine.start wire scratch ()) ⟨0,0⟩).map (Def.mk wire)
-
-theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤ 4000000) :
-    definition scratch wire = (ReleaseReplay.definition wire).map Def.ofChecked := by
+theorem scanSource_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤ 4000000) :
+    scanSource scratch wire = some ((ReleaseReplay.definition wire).map Def.ofChecked) := by
   let d := emptyDirectory
   let decoder := ReleaseScan.decoder d true
   obtain ⟨t,run,_⟩ := ScanEngine.run_eq decoder wire scratch () size
@@ -58,7 +29,8 @@ theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
     unfold ReleaseReplay.definition
     split <;> rename_i h <;> exact (congrArg (Option.map (fun r : Routine => Def.mk wire r.peak)) h).symm
   rw [project]
-  unfold definition
+  unfold scanSource
+  rw [Walk.start_eq]
   cases src : scan d true wire with
   | invalid | success =>
     all_goals
@@ -66,15 +38,23 @@ theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤
       simp only [no,Option.map_none]
       have absent : visits = none := by rw [src] at good; cases visits <;> first | rfl | cases good
       subst visits
-      exact congrArg (Option.map (Def.mk wire)) (measure_eq decoder wire _ _ _ _ _ run ran ⟨0,0⟩)
+      rw [RoutineScan.measure_eq decoder wire _ _ _ _ _ run ran]
+      rfl
   | code code =>
     obtain ⟨trace,calls,peaks⟩ := DepthWalk.maxima d wire scratch () size code src
-    have measured := measure_eq decoder wire _ _ _ _ _ run calls ⟨0,0⟩
+    have measured := RoutineScan.measure_eq decoder wire _ _ _ _ _ run calls
     simp only [Option.map_some,peaks] at measured
     have checked : scanDefinition wire = some ⟨code,RoutineDepth.bounds (traceList ⟨0,0⟩ code)⟩ := by
       simp [scanDefinition,routine,routineUsing,← show d = emptyDirectory from rfl,src]
     rw [checked,measured]
     rfl
+
+def definition (scratch : Scratch) (wire : Bytes) : Option Def := (scanSource scratch wire).join
+
+theorem definition_eq (scratch : Scratch) (wire : Bytes) (size : wire.length ≤ 4000000) :
+    definition scratch wire = (ReleaseReplay.definition wire).map Def.ofChecked := by
+  rw [definition, scanSource_eq scratch wire size]
+  rfl
 
 def classify (scratch : Scratch) (d : Directory) : Driver.Status :=
   (ScanEngine.classify (ReleaseScan.decoder d false) d.main scratch ()).1
