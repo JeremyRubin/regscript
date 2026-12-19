@@ -110,6 +110,6 @@ noncomputable def main (storage : Storage) (order : Order) (scratch : Driver.Scr
 theorem main_eq (storage : Storage) (order : Order) (scratch : Driver.Scratch) (e : Effects σ)
     (safe : SafePeek e) (call : Invoke σ) (d : Directory) (s : σ) :
     main storage order scratch e call d s = DeclaredWalk.main scratch e call d s := by
-  simp only [main,DeclaredWalk.main,step_eq storage order e safe]
+  simp only [main,DeclaredWalk.main,Walk.definition_eq,step_eq storage order e safe]
 
 end RegScript.CSource.BatchCursor

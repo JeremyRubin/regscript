@@ -19,9 +19,11 @@ private theorem deterministic {step : σ → Driver.Status × σ} {l : Driver.Lo
       obtain ⟨rfl,rfl⟩ := Prod.mk.inj (f.symm.trans g)
       exact ih tail
 
-private theorem main_unique {start : ι → σ} {step : σ → Driver.Status × σ} {x : ι} {u v}
-    (first : Driver.CallsWalk start step x u) (second : Driver.CallsWalk start step x v) : u = v := by
-  exact deterministic first second
+private theorem main_unique {step : σ → Option (Driver.Status × σ)} {s u v}
+    (first : Walk.Returned step s u) (second : Walk.Returned step s v) : u = v := by
+  cases u
+  cases v
+  simpa using deterministic first second
 
 private theorem callee_unique {floor : Nat} {step : ExecRange.Transition σ} {s : Machine σ} {a b}
     (first : ExecRange.Callee floor step s a) (second : ExecRange.Callee floor step s b) : a = b := by
@@ -94,21 +96,20 @@ theorem call_eq (scratch : Scratch) (e : Effects σ) (d : Directory) (defs : Lis
 
 noncomputable def mainUsing (scratch : Scratch) (d : Directory) (s : σ)
     (step : ExecRange.Transition σ) : Option σ := do
-  let total := fun c => (step c).getD (.invalid,c)
-  let (tag,t) ← result (Driver.CallsWalk (ScanEngine.start d.main scratch) total s)
+  let (tag,t) ← result (Walk.Returned step (Walk.start d.main scratch s))
   guard (DequeControl.plan.complete tag)
   return t.payload
 
 noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) : Option σ :=
-  mainUsing scratch d s (ReleaseExecHeader.step e call d false [] d.main)
+  mainUsing scratch d s (ReleaseExecHeader.step e call d Walk.initial.definition [] d.main)
 
 theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) (size : d.main.length ≤ 4000000)
     (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
     main scratch e call d s = ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
-  obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s (fun c => (.invalid,c)) size scanned
-  dsimp only [main,mainUsing]
+  obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s size scanned
+  simp only [main,mainUsing,Walk.definition_eq]
   rw [result_eq trace (fun _ other => main_unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
   | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs,guard,failure]

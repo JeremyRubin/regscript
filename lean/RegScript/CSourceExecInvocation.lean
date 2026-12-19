@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Main
 import RegScript.CSourceExecRangeRun
 import RegScript.ReleaseRoutineDepth
 
@@ -32,26 +33,24 @@ private theorem callee_trace {floor : Nat} {step : Transition σ} {s out}
     | none => exact .more (unguard act).1 (unguard act).2 ih
     | some b => exact fun stop => .more (unguard act).1 (unguard act).2 (ih stop)
 
-private theorem main_trace {step : Transition σ} (fallback : Machine σ → Driver.Status × Machine σ) {s out}
+private theorem main_trace {step : Transition σ} {s out}
     (ran : Runs (guarded 0 step) s out) :
-    let driver := Driver.Runs ⟨true,.more,.outcome⟩ (fun c => (step c).getD (fallback c)) s
     match out with
-    | none => ∃ t, driver (.invalid,t)
-    | some b => step b = some (.complete,b) → driver (.complete,b) := by
+    | none => ∃ t, Walk.Returned step s (.invalid,t)
+    | some b => step b = some (.complete,b) → Walk.Returned step s (.complete,b) := by
   induction ran with
   | done c =>
-    change step c = some (.complete,c) → Driver.Runs ⟨true,.more,.outcome⟩
-      (fun st => (step st).getD (fallback st)) c (.complete,c)
     intro close
-    exact .stop (tag := .complete) (t := c)
-      (show (step c).getD (fallback c) = (.complete,c) by rw [close]; rfl) rfl
-  | @invalid c t act => exact ⟨t,.stop (tag := .invalid) (t := t) (by simp [(unguard act).2]) rfl⟩
+    exact .stop (tag := .complete) (Walk.advance_some close) rfl
+  | @invalid c t act =>
+    exact ⟨t,.stop (tag := .invalid) (Walk.advance_some (unguard act).2) rfl⟩
   | @more c t out act path ih =>
     cases out with
     | none =>
       obtain ⟨t,tail⟩ := ih
-      exact ⟨t, .again (tag := .more) (by simp [(unguard act).2]) rfl tail⟩
-    | some b => exact fun close => .again (tag := .more) (by simp [(unguard act).2]) rfl (ih close)
+      exact ⟨t, .again (tag := .more) (Walk.advance_some (unguard act).2) rfl tail⟩
+    | some b =>
+      exact fun close => .again (tag := .more) (Walk.advance_some (unguard act).2) rfl (ih close)
 
 theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (fuel off : Nat)
     (a b : Depth) (bytes : Bytes) :
@@ -133,13 +132,14 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
 /-- The imported unbounded do/while's execution result, including its full
 machine state, after an admitted main preflight on any 4 MB-bounded program. -/
 theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Bytes) (scratch : Scratch) (s : σ)
-    (fallback : Machine σ → Driver.Status × Machine σ) (size : wire.length ≤ 4000000)
+    (size : wire.length ≤ 4000000)
     (scanned : scanBytes d false wire.length ⟨0,0⟩ wire = .complete) :
-    ∃ tag t, CallsWalk (ScanEngine.start wire scratch)
-      (fun c => (step e call d false [] wire c).getD (fallback c)) s (tag,t) ∧
+    ∃ tag t, Walk.Returned (step e call d false [] wire)
+      (Walk.start wire scratch s) (tag,t) ∧
       match ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
       | none => tag = .invalid
       | some u => tag = .complete ∧ t.payload = u := by
+  rw [Walk.start_eq]
   let c := ScanEngine.start wire scratch s
   let tr := step e call d false [] wire
   have loc : At [] [] 0 0 wire.length c :=
@@ -151,7 +151,7 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
   cases answer : ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
   | none =>
     rw [answer] at ran
-    obtain ⟨t,loop⟩ := main_trace fallback ran
+    obtain ⟨t,loop⟩ := main_trace ran
     exact ⟨.invalid,t,loop,rfl⟩
   | some u =>
     rw [answer] at ran
@@ -161,6 +161,6 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
       rw [end_,retained.limit,loc.endPC]
     have depth : t.depth = 0 := retained.depth
     have stop : tr t = some (.complete,t) := Step.call_complete _ _ _ atEnd depth
-    exact ⟨.complete,t,main_trace fallback path stop,rfl,payload⟩
+    exact ⟨.complete,t,main_trace path stop,rfl,payload⟩
 
 end RegScript.CSource.ExecRange
