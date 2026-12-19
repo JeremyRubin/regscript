@@ -1,4 +1,5 @@
 import RegScript.Resident
+import RegScript.Scheduled
 import Lean.Data.Json
 
 /-! JSON-lines interface for an already funded transaction input. -/
@@ -47,7 +48,7 @@ private def verify (run : Host.Tx → UInt32 → List Bytes → UInt32 → Poole
 
 def main (args : List String) : IO Unit := do
   let run ← match args with
-    | [] => pure Resident.base
+    | [] => pure Scheduled.verify
     | ["--nano-hash"] => pure Resident.nanoHash
     | ["--nano"] => pure Resident.nano
     | ["--nano-raw"] => pure Resident.rawOnly
