@@ -75,12 +75,11 @@ theorem verify_input_source :
     cTree! "verify.c" "verify_input" ["-D_FORTIFY_SOURCE=0"] =
       verifyInput.tree false := rfl
 
-theorem rs_verify_source :
-    cTree! "verify.c" "rs_verify" ["-D_FORTIFY_SOURCE=0"] =
-      rsVerify.tree false := rfl
+def importedVerify := cTree! "verify.c" "rs_verify" ["-D_FORTIFY_SOURCE=0"]
+def importedPooled := cTree! "verify.c" "rs_verify_pooled" ["-D_FORTIFY_SOURCE=0"]
 
-theorem rs_verify_pooled_source :
-    cTree! "verify.c" "rs_verify_pooled" ["-D_FORTIFY_SOURCE=0"] =
-      rsVerifyPooled.tree false := rfl
+theorem rs_verify_source : importedVerify = rsVerify.tree false := rfl
+
+theorem rs_verify_pooled_source : importedPooled = rsVerifyPooled.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Walk
