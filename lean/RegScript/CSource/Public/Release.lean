@@ -41,6 +41,16 @@ run_cmd do
       ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
       ``ReleaseDirectory.native_admit_eq,
+      ``Walk.round_trip, ``Walk.initial_eq, ``Walk.driver_eq, ``Walk.start_eq,
+      ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
+      ``Repeat.round_trip, ``Repeat.call_last, ``Repeat.call_eq,
+      ``Step.sourceNext_last, ``Step.sourceNext_again,
+      ``RoutineScan.round_trip, ``RoutineScan.observe_eq, ``RoutineScan.guard_iff,
+      ``RoutineScan.measure_eq, ``DeclaredBody.scanSource_eq,
+      ``RoutineCall.round_trip, ``RoutineCall.start_eq, ``RoutineCall.guard32_eq,
+      ``DeclaredWalk.fits_eq, ``DeclaredWalk.callSource_eq,
+      ``ReleaseScan.callsWalk, ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
+      ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
       ``Declared.exit_state, ``Declared.run_eq, ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do
