@@ -86,7 +86,7 @@ def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : 
   guard (h.banks ≤ budget)
   let (banks, used, wire) ← bankTable cRead nativePlace h.banks directory.initialBytes wire
   let (n, wire) ← cRead wire
-  guard (n ≤ directory.routines ∧ n ≤ budget - h.banks)
+  guard (n ≤ CSource.DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
   let (routines, summaries, main) ← definitions cRead scan n wire
   return ⟨⟨h, banks, used, routines, main⟩, summaries, budget - h.banks - n⟩
 
@@ -109,7 +109,7 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
       | none => by_cases enough : header.banks ≤ budget <;> simp [guard, enough, failure, r]
       | some pair =>
         obtain ⟨n, wire⟩ := pair
-        have limit : directory.routines = 255 := rfl
+        have limit := CSource.DequeRoutines.limit_eq
         cases l : lengths Header.readU32 n wire with
         | none =>
           by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>

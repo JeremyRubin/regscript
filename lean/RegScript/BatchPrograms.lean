@@ -679,17 +679,6 @@ def DirectoryRules.bank (p : DirectoryRules) (maxBytes maxWidth used code cap : 
   let initial := if array then p.arrayCount else p.dequeCount
   return (width, stride, initial.value cap)
 
-/-- Guard the first length while reading the directory. A later zero
-inherits the preceding body and its precomputed scan result. -/
-def DirectoryRules.sizes (p : DirectoryRules) (read : α → Option (Nat × α)) :
-    Nat → Nat → α → Option (List Nat × α)
-  | 0, _, wire => some ([], wire)
-  | n+1, index, wire => do
-    let (length, wire) ← read wire
-    guard (index ≠ p.first ∨ length ≠ 0)
-    let (tail, rest) ← p.sizes read n (index+1) wire
-    return (length :: tail, rest)
-
 def dequeLayout : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
