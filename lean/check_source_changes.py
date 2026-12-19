@@ -123,6 +123,12 @@ def check_public_entry(directory, env):
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
                        '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
             text = change(text, assign, swapped)
+            count = '(.op "!=" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))'
+            text = change(text, count, count.replace("!=", "=="))
+            save = ('(.arrow "repeat_start" "uint64_t[4]" (.load layout)))\n'
+                    '                          (.load (.arrow "loops" u (.load s))))\n'
+                    '                        (.load (.arrow "next" w64 (.load layout)))')
+            text = change(text, save, save.replace('"next"', '"result"'))
             text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
             text = change(text, "(status loop.compareWith)", "(status .complete)")
             text = change(text, '(.arrow "parent_end" w32 (.load f))',
@@ -155,6 +161,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
+    expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
     compile_module("CSource/Witness/Loop.lean")
