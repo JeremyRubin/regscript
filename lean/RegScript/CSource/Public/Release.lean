@@ -1,3 +1,4 @@
+import Lean.Util.CollectAxioms
 import RegScript.CSource.Public.Model
 import RegScript.CSourceReleaseVerifier
 
@@ -5,8 +6,9 @@ namespace RegScript.CSource.Public
 open PooledEntry
 open ReleasePublic RestrictedC.Verifier.Walk
 
-/-- The public C wrappers are interpreted. The inner verify_input
-contract uses the current physical machine for the declared leaf. -/
+/-- The public C wrappers and the beginning of verify_input through
+witness sizing are interpreted. The declared-leaf continuation uses
+the physical machine model. -/
 theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
     (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
@@ -26,5 +28,13 @@ theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env
       some ⟨result.2, none, written out result.1, false⟩ := by
   rw [standalone_entry, ← ReleaseVerifier.standalone_eq env available]
   rfl
+
+open Lean in
+run_cmd do
+  for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
+      ``Witness.round_trip, ``Witness.start_eq, ``imported_pooled, ``imported_standalone] do
+    for ax in ← collectAxioms name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        throwError "unexpected axiom {ax} in {name}"
 
 end RegScript.CSource.Public

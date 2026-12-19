@@ -1,5 +1,4 @@
-import RegScript.CSource.Public.Entries
-import RegScript.CSourceVerifierEntry
+import RegScript.CSource.Public.Input
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -7,31 +6,13 @@ open ReleasePublic RestrictedC.Verifier.Walk
 
 /-- Replace requests with their results, retaining unsupported execution
 as none. In particular, a stuck wrapper cannot prove rejection. -/
-def Execution.answer (reply : Call → Bool × Receipt) : Execution Exit → Option Exit
+def Execution.answer (reply : Call → Option (Bool × Receipt)) : Execution Exit → Option Exit
   | .stuck => none
   | .done result => some result
   | .call request resume =>
-    let (ok,r) := reply request
-    (resume ok r).answer reply
-
-/-- Contract of verify_input for the declared leaf with backed arguments.
-Standalone admission selects the one-input reservation. On the pooled
-path verify_input returns a receipt, leaving the caller's balance store
-and publication of the result to the wrapper. -/
-def verifyInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (items : List Bytes) (request : Call) : Bool × Receipt :=
-  if request.count ≠ items.length then (false,{}) else
-  match request.balance with
-  | none =>
-    let (result,ok) := standaloneEntry body auth finish items
-    (ok,result)
-  | some ticks =>
-    match unpack items (some request.physical) with
-    | none => (false,{})
-    | some e =>
-      match PooledEntry.verifyInput e ticks (services body auth finish) with
-      | none => (false,{})
-      | some r => (true,r)
+    match reply request with
+    | none => none
+    | some (ok,r) => (resume ok r).answer reply
 
 theorem standalone_entry (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (items : List Bytes) (out : Option Receipt) :
@@ -40,7 +21,7 @@ theorem standalone_entry (body : ReceiptBody) (auth : Auth) (finish : Bool)
         (verifyInput body auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
   rw [standalone_source, Execution.answer]
-  simp only [verifyInput, ne_eq, not_true_eq_false, if_false]
+  rw [verify_standalone]
   rfl
 
 /-- This comparison retains the presence of each optional caller
@@ -55,11 +36,12 @@ theorem pooled_entry (body : ReceiptBody) (auth : Auth) (finish : Bool)
   | none => rw [missing_source]; rfl
   | some n =>
     rw [pooled_source, Execution.answer]
-    simp only [verifyInput, ne_eq, not_true_eq_false, if_false, pooledEntry]
+    rw [verify_pooled]
+    unfold pooledEntry
     cases unpack items (some physical) with
     | none => rfl
     | some e =>
-      simp only [PooledEntry.pooled]
-      cases PooledEntry.verifyInput e n (services body auth finish) <;> rfl
+      cases reply : PooledEntry.verifyInput e n (services body auth finish) <;>
+        simp only [PooledEntry.pooled, reply] <;> rfl
 
 end RegScript.CSource.Public
