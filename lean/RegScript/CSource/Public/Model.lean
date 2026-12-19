@@ -15,13 +15,13 @@ def Execution.answer (reply : Call → Option (Bool × Receipt)) : Execution Exi
     | some (ok,r) => (resume ok r).answer reply
 
 theorem standalone_entry (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (items : List Bytes) (out : Option Receipt) :
+    (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
     let result := standaloneEntry body auth finish items
     (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
         (verifyInput body auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
   rw [standalone_source, Execution.answer]
-  rw [verify_standalone]
+  rw [verify_standalone body auth finish items out scope]
   rfl
 
 /-- This comparison retains the presence of each optional caller

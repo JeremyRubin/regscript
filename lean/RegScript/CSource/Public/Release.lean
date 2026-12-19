@@ -7,7 +7,7 @@ open PooledEntry
 open ReleasePublic RestrictedC.Verifier.Walk
 
 /-- The public C wrappers and the beginning of verify_input through
-witness sizing are interpreted. The declared-leaf continuation uses
+authentication are interpreted. The declared-leaf continuation uses
 the physical machine model. -/
 theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
@@ -21,18 +21,19 @@ theorem imported_pooled (env : ReleaseVerifier.Environment) (available : env.wor
 
 theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (host : ReleaseMachine.Host) (auth : Auth) (finish : Bool) (items : List Bytes)
-    (out : Option Receipt) :
+    (out : Option Receipt) (scope : standaloneScope items) :
     let result := standalone budget ReleaseInterpreter.run host auth finish items
     (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
         (verifyInput (ReleaseVerifier.body env host) auth finish items) =
       some ⟨result.2, none, written out result.1, false⟩ := by
-  rw [standalone_entry, ← ReleaseVerifier.standalone_eq env available]
+  rw [standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
   rfl
 
 open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
-      ``Witness.round_trip, ``Witness.start_eq, ``imported_pooled, ``imported_standalone] do
+      ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
+      ``imported_pooled, ``imported_standalone] do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in {name}"

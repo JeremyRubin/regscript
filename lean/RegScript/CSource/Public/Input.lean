@@ -1,4 +1,4 @@
-import RegScript.CSource.Public.Suffix
+import RegScript.CSource.Public.Branch
 import RegScript.CSource.Public.Entries
 
 namespace RegScript.CSource.Public
@@ -33,9 +33,10 @@ private def executeInput (body : ReceiptBody) (auth : Auth) (finish : Bool)
     Option (Bool × Receipt) :=
   match start source (backing items) physical ticks out with
   | .done (.returned ok s) => some (ok,s.output.getD {})
-  | .done (.sized total s _) => do
+  | .done (.sized total s rest) => do
     let e ← unpack items (s.balance.map fun _ => physical)
-    return response s (afterSizing body auth finish e total s.balance)
+    let result ← authenticate body auth finish rest items e total s.balance
+    return response s result
   | _ => none
 
 /-- Result pointers are disjoint. The local receipt may start with
@@ -63,7 +64,7 @@ private theorem execute_bad (body : ReceiptBody) (auth : Auth) (finish : Bool)
 private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
     {items : List Bytes} {e : Input} (physical : Nat) (ticks : Option UInt32) (out : Option Receipt)
     (found : unpack items (ticks.map fun _ => physical) = some e)
-    (standalone : ticks = none → physical = 0) :
+    (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
     executeInput body auth finish items physical ticks out =
       some (response (cleared ticks out)
         (if sizeOK e then afterSizing body auth finish e e.physical ticks else none)) := by
@@ -82,13 +83,14 @@ private theorem execute_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
       exact Witness.pooled_prefix e n out
   rw [head]
   by_cases sizes : sizeOK e
-  · simp only [if_pos sizes, show (cleared ticks out).balance = ticks from rfl, found]
+  · simp only [if_pos sizes, show (cleared ticks out).balance = ticks from rfl, found,
+      bind, Option.bind_some, authenticate_eq body auth finish found sizes.1 scope]
     rfl
   simp only [if_neg sizes]
   rfl
 
 theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
-    (items : List Bytes) (out : Option Receipt) :
+    (items : List Bytes) (out : Option Receipt) (scope : standaloneScope items) :
     let result := standaloneEntry body auth finish items
     verifyInput body auth finish items
       ⟨items.length,0,none,if out.isSome then .result else .null,out⟩ =
@@ -102,7 +104,7 @@ theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
   | none =>
     rw [execute_bad body auth finish _ _ _ found, standaloneEntry, found]
   | some e =>
-    rw [execute_sized body auth finish 0 none out found (fun _ => rfl),
+    rw [execute_sized body auth finish 0 none out found (fun _ => rfl) (fun _ => scope),
       ← after_standalone body auth finish found]
     cases (if sizeOK e then afterSizing body auth finish e e.physical none else none) <;>
       cases out <;> rfl
@@ -116,7 +118,7 @@ theorem verify_pooled (body : ReceiptBody) (auth : Auth) (finish : Bool)
   cases found : unpack items (some physical) with
   | none => exact execute_bad body auth finish _ _ _ found
   | some e =>
-    rw [execute_sized body auth finish physical (some n) (some {}) found (by simp),
+    rw [execute_sized body auth finish physical (some n) (some {}) found (by simp) (by simp),
       after_pooled]
     simp only [PooledEntry.pooled]
     cases PooledEntry.verifyInput e n (services body auth finish) <;> rfl
