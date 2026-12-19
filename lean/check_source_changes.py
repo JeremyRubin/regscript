@@ -85,13 +85,13 @@ def check_c(root, env, module, unit, *changes):
 
 def check_public_entry(directory, env):
     """Require each stage to catch a semantic change even with matching C."""
+    compiled = {}
+
     def scratch(name):
-        path = directory / "Mutant" / Path(name).name
+        path = directory / "Mutant" / name.replace("/", "")
         text = (LEAN / ("RegScript" if name != "GenerateC.lean" else "") / name).read_text()
-        for module in ("WalkPrograms", "WalkSource", "CSourceVerifierInput", "CSource.Witness.Loop",
-                       "CSource.Witness.Prefix", "CSource.Witness.Operands", "CSource.Witness.Select",
-                       "CSource.Declared.Plan", "CSource.Declared.Return"):
-            text = text.replace(f"import RegScript.{module}", f"import Mutant.{module.split('.')[-1]}")
+        for module, mutant in compiled.items():
+            text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
@@ -100,6 +100,8 @@ def check_public_entry(directory, env):
             text = change(text, "(.load program),\n                (.load control),",
                           "(.load control),\n                (.load program),")
             text = change(text, "(.num entryRules.divisor i)", "(.num 4 i)")
+            text = change(text, "Reservation.driver.program",
+                          "({Reservation.driver with initialTotal := 1}).program")
         path.write_text(text)
         return path
 
@@ -108,11 +110,13 @@ def check_public_entry(directory, env):
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
 
+        compiled[name.removesuffix(".lean").replace("/", ".")] = path.stem
+
     compile_module("WalkPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
-    # the imported statements reveals the four independent mistakes.
+    # the imported statements reveals the five independent mistakes.
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
     compile_module("CSourceVerifierInput.lean")
@@ -125,6 +129,10 @@ def check_public_entry(directory, env):
     compile_module("CSource/Declared/Plan.lean")
     compile_module("CSource/Declared/Return.lean")
     expect_failure(scratch("CSource/Declared/Run.lean"), "invoke_eq", env)
+    compile_module("CSourceReserve.lean")
+    for part in ("Operands", "Plan", "Resolve", "Scan", "Settlement"):
+        compile_module(f"CSource/Reserve/{part}.lean")
+    expect_failure(scratch("CSource/Reserve/Entry.lean"), "run_eq", env)
 
 
 def check_programs(directory, env):
