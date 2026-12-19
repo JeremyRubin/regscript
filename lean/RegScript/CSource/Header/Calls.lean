@@ -1,0 +1,69 @@
+import RegScript.CSource.Header.Arms
+
+namespace RegScript.CSource.HeaderOperand
+open Walk (reader stateArg)
+
+def kindIs (name : String) : Tree → Bool
+  | .node "BinaryOperator ==:int" [.node "ImplicitCastExpr IntegralCast:int" [x],.node decl []] =>
+    byte "kind" x && decl == "DeclRefExpr EnumConstantDecl " ++ name ++ ":int"
+  | _ => false
+
+def kindArg : Tree → Bool
+  | .node "ImplicitCastExpr IntegralCast:unsigned int" [x] => byte "kind" x
+  | _ => false
+
+def definition : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:_Bool" [.node "MemberExpr ->definition:_Bool" [s]] =>
+    stateArg s
+  | _ => false
+
+def deques : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:Deques *" [.node "MemberExpr ->deques:Deques *" [m]] =>
+    DirectoryLoop.machine m
+  | _ => false
+
+/-- All operand readers advance the walk's local reader. The output
+argument must be the address of the local used by the following code. -/
+def readFailed (fn ty name : String) : Tree → Bool
+  | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+      .node decay [.node decl []],r,.node addr [.node target []]]] =>
+    reader r &&
+    decay == "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, " ++ ty ++ " *)" &&
+    decl == "DeclRefExpr FunctionDecl " ++ fn ++ ":_Bool (Reader *, " ++ ty ++ " *)" &&
+    addr == "UnaryOperator &:" ++ ty ++ " *" &&
+    target == "DeclRefExpr VarDecl " ++ name ++ ":" ++ ty
+  | _ => false
+
+def reject : Tree → Option Tree
+  | .node "IfStmt" [test,ret] => do
+    guard (returns .invalid ret)
+    return test
+  | _ => none
+
+/-- Read both return tags from the conditional expression. -/
+def decision : Tree → Option (Tree × (Bool → Driver.Status))
+  | .node "ReturnStmt" [.node "ImplicitCastExpr IntegralCast:Outcome"
+      [.node "ConditionalOperator:int" [test,yes,no]]] => do
+    let hit ← Walk.outcome yes
+    let miss ← Walk.outcome no
+    return (test,fun ok => if ok then hit else miss)
+  | _ => none
+
+def addressFrame : Tree → Bool
+  | .node "UnaryOperator &:Frame *" [.node "ArraySubscriptExpr:Frame" [
+      .node "ImplicitCastExpr ArrayToPointerDecay:Frame *"
+        [.node "MemberExpr ->frames:Frame[36]" [s]],idx]] =>
+    stateArg s && Walk.counter "depth" idx
+  | _ => false
+
+def ordinals : Tree → Bool
+  | .node "ImplicitCastExpr ArrayToPointerDecay:uint8_t *"
+      [.node "MemberExpr ->ordinals:uint8_t[4]" [s]] => stateArg s
+  | _ => false
+
+def increment (name : String) : Tree → Bool
+  | .node "UnaryOperator ++:unsigned int" [.node member [s]] =>
+    member == "MemberExpr ->" ++ name ++ ":unsigned int" && stateArg s
+  | _ => false
+
+end RegScript.CSource.HeaderOperand
