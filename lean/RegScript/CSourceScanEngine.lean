@@ -1,3 +1,4 @@
+import RegScript.CSource.Frame.Repeat
 import RegScript.CSource.Header.Control
 import RegScript.CSource.Walk.Main
 import RegScript.CSourceReaderCore
@@ -17,18 +18,6 @@ structure Decoder where
     read d wire r = match r.unread wire with | [] => none | h::tail => grammar.read d h tail
 
 variable (decoder : Decoder)
-
-private theorem enter_repeat_body : cFunctionLines! "enter_repeat" = [
-  "static void enter_repeat(Machine *m, Reader *r, Frame *f, uint8_t *ordinal, uint8_t last_ordinal, uint8_t length, _Bool scan) {",
-  "    uint32_t end = (uint32_t)(r->pos + length);",
-  "    *f = (Frame){.parent_end = (uint32_t)r->bytes.len, .resume = end, .outer_ordinal = m->ordinal, .repeat_len = length, .visits_left = scan ? 1 : (uint16_t)last_ordinal + 1};",
-  "    if (!scan) {",
-  "        *ordinal = 0;",
-  "        m->in_loop = 1;",
-  "        m->ordinal = 0;",
-  "    }",
-  "    r->bytes.len = end;",
-  "}"] := rfl
 
 private theorem enter_branch_body : cFunctionLines! "enter_branch" = [
   "static _Bool enter_branch(Machine *m, Reader *r, Frame *f, uint8_t selector, uint64_t yes_size, uint64_t no_size, _Bool scan) {",
@@ -77,7 +66,7 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
     else
       let pc := s.pos.toNat + 3
       let limit := pc + body.length
-      enter s pc limit ⟨s.limit.toUInt32, limit.toUInt32, s.ordinal, body.length.toUInt8, 1⟩ true
+      enter s pc limit ⟨s.limit.toUInt32, limit.toUInt32, s.ordinal, body.length.toUInt8, FrameRepeat.plan.scanVisits⟩ true
   | some (.branch _ width yes no _) =>
     if (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit then some (.invalid, s)
     else
@@ -141,7 +130,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
-  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit] at ctl
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit, FrameRepeat.scan_visits] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
   | cons h tail =>

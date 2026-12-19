@@ -44,12 +44,12 @@ def enterRepeat (c : Step.State μ) (start : Nat) (count len : UInt8) : Option (
   let i ← wordIndex 36 c.depth
   let j ← wordIndex 4 c.loops
   let stop := (start + len.toNat).toUInt32
-  let f : Frame := ⟨c.limit.toUInt32, stop, c.ordinal, len, count.toUInt16 + 1⟩
+  let f : Frame := ⟨c.limit.toUInt32, stop, c.ordinal, len, count.toUInt16 + FrameRepeat.plan.extra⟩
   let pushed := ScanStack.push c i f start.toUInt64 stop.toUInt64 true
   return {pushed with
-    slots.ordinals := fun k => if k = j then some 0 else c.slots.ordinals k
-    inLoop := true
-    ordinal := 0}
+    slots.ordinals := fun k => if k = j then some FrameRepeat.plan.slot else c.slots.ordinals k
+    inLoop := FrameRepeat.plan.inLoop
+    ordinal := FrameRepeat.plan.ordinal}
 
 private theorem limit_cast {x : UInt64} (small : x.toNat < 2^32) :
     x.toUInt32.toUInt64 = x := by
@@ -130,7 +130,7 @@ theorem enterRepeat_rep {c : Step.State μ} {s : Native.Execute.State} (rep : Re
       simp [f, FrameEnd.FrameWords.view, stopEq, UInt16.toNat_add, Nat.mod_eq_of_lt (show count.toNat + 1 < 2^16 by have := count.toNat_lt; omega), UInt64.toNat_toUInt32, Nat.mod_eq_of_lt narrow]
     rw [← frameEq]
     unfold enterRepeat
-    rw [idx]
+    rw [idx, FrameRepeat.initial]
     simp only [bind, Option.bind_some, ordIdx, pure]
     refine ⟨_, rfl, rfl, ?_⟩
     let p : Step.State μ := {ScanStack.push c i f start.toUInt64 stop.toUInt64 true with
