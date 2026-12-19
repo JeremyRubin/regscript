@@ -4,7 +4,7 @@ namespace RegScript.Zstd
 open FourHNative (Memory history)
 open ZstdMatch (copyPieces pagePieces)
 
-private theorem history_bytes (m : Memory) (n : Nat) :
+theorem history_bytes (m : Memory) (n : Nat) :
     (history m n).reverse.length = n ∧
       ∀ i < n, (history m n).reverse[i]? = some (m i) := by
   induction n with
