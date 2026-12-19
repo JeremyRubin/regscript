@@ -3,7 +3,7 @@ import RegScript.CSource.Header.Batch
 import RegScript.CSource.Header.Invoke
 import RegScript.WalkSource
 import RegScript.CSourceBankScan
-import RegScript.CSourceScanBase
+import RegScript.CSource.Header.Results
 import RegScript.CSourceScanControl
 import RegScript.CSourceReleaseBatch
 import RegScript.ReleaseScan
@@ -105,10 +105,12 @@ private inductive Route where
 private def dst (h : UInt8) := h.toNat &&& fields.mask
 
 /-- The unsigned family and destination passed to rs_base_op. -/
-def baseArgs (h : UInt8) : Nat × Nat := (h.toNat >>> fields.shift, dst h)
+def baseArgs (h : UInt8) : Nat × Nat :=
+  HeaderOrdinary.base.arguments (h.toNat >>> fields.shift) (dst h)
 
-theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) :=
-  HeaderDispatch.split_eq h
+theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
+  rw [baseArgs, HeaderOrdinary.base_args]
+  exact HeaderDispatch.split_eq h
 
 private def route (h : UInt8) : Route :=
   let op := h.toNat >>> fields.shift
@@ -134,6 +136,11 @@ theorem policyDest_eq (h : UInt8) (pol : h.toNat / 16 = 11) :
       policyDest? i.val.toUInt8 = some (i.val.toUInt8.toNat % 16) := by decide +kernel
   simpa using table ⟨h.toNat,h.toNat_lt⟩ (by simpa using pol)
 
+theorem policyArgs_eq (h k : UInt8) (pol : h.toNat / 16 = 11) :
+    (policyDest? h).map (HeaderOrdinary.policy.arguments k.toNat) =
+      some (k.toNat,h.toNat % 16) := by
+  rw [policyDest_eq h pol, Option.map_some, HeaderOrdinary.policy_args]
+
 private def markerExpr (kind : Nat) : Expr → Option Bool
   | .group x => markerExpr kind x
   | .op "||" _ x y => do return (← markerExpr kind x) || (← markerExpr kind y)
@@ -158,7 +165,7 @@ private def markerKind (k : UInt8) := (markerTest k.toNat).get (by rfl)
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if dst header != 0 && ReleaseFrame.requiresZero k then return .success
   if k.toNat = ReleaseFrame.ifKind then ScanControl.branchFrame memory r
-  else (PolicyRead.scan k memory r).map (PolicyRead.observed k memory r)
+  else HeaderOrdinary.scanPolicy k memory r
 
 private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {sizeMax : Nat}
     (live : r.Live memory sizeMax) (narrow : sizeMax < 2^32)
@@ -175,7 +182,7 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
       have lit : k = 0x14 := UInt8.toNat_inj.mp isIf
       rw [lit]
       rfl
-    · rw [if_neg isIf, if_neg isIf, PolicyRead.ordinary_policy live]
+    · rw [if_neg isIf, if_neg isIf, HeaderOrdinary.scanPolicy_eq, PolicyRead.ordinary_policy live]
 
 private inductive Special where
   | policyMarker | batch | call | bank | forbiddenSite | ordinary
@@ -220,7 +227,7 @@ def operands (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
   match route h with
   | .marker => some (.ordinary .success)
   | .loop => (ScanControl.repeatFrame mem r).map .ordinary
-  | .base => (BaseScan.scanBaseFrame h mem r).map .ordinary
+  | .base => (HeaderOrdinary.scanBase h mem r).map .ordinary
   | .policy => do
     let (k, args) ← Reader.byte? mem r
     policyFrame d definition loops h k mem args
@@ -262,6 +269,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
     change (Wire.frame 0x50 (r.unread mem)).map _ = (Wire.frame 0x50 (r.unread mem)).bind _
     cases Wire.frame 0x50 (r.unread mem) <;> rfl
   case base =>
+    rw [HeaderOrdinary.scanBase_eq]
     obtain ⟨ordinary, op⟩ := spec
     simp only [List.mem_cons, List.not_mem_nil, or_false] at op
     rcases op with f|f|f|f|f|f|f|f|f|f|f
@@ -289,7 +297,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have room : 1 ≤ r.len - r.pos := by rw [← Reader.unread_length live, bs]; simp
       have rest : (r.skip 1).unread mem = tail := by rw [Reader.unread_skip, bs]; rfl
       have backed := Reader.skip_live live room
-      have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (baseArgs_eq h)
+      have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (HeaderDispatch.split_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
         dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq _ _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
