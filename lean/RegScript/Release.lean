@@ -27,6 +27,7 @@ import RegScript.ZstdFseState
 import RegScript.GoodDecode
 import RegScript.PageSchedule
 import RegScript.ReleaseHost
+import RegScript.ScheduledProofs
 
 import RegScript.BankArena
 import RegScript.BankRemoval
