@@ -39,9 +39,9 @@ theorem enter_branch_source :
       enterBranch.tree false abi := by
   first | exact ⟨.ullong, rfl⟩ | exact ⟨.ulong, rfl⟩
 
-theorem next_repeat_source :
-    cTree! "verify.c" "next_repeat" ["-D_FORTIFY_SOURCE=0"] =
-      nextRepeat.tree false := rfl
+def importedNextRepeat := cTree! "verify.c" "next_repeat" ["-D_FORTIFY_SOURCE=0"]
+
+theorem next_repeat_source : importedNextRepeat = nextRepeat.tree false := rfl
 
 theorem scan_deque_op_source :
     cTree! "verify.c" "scan_deque_op" ["-D_FORTIFY_SOURCE=0"] =

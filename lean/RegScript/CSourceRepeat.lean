@@ -1,4 +1,5 @@
-import RegScript.CSourceFrontend
+import RegScript.CSource.Walk.Calls
+import RegScript.WalkSource
 import RegScript.CWalkResume
 
 namespace RegScript.CSource.Repeat
@@ -10,10 +11,6 @@ active ordinal slot. A size_t cursor is 64 bits in this source check. -/
 inductive Field where
   | visits | length | stop | ordinal | machineOrdinal | cursor
   deriving DecidableEq
-
-private def Field.spelling : Field → String
-  | .visits => "f->visits_left" | .length => "f->repeat_len" | .stop => "f->resume"
-  | .ordinal => "*ordinal" | .machineOrdinal => "m->ordinal" | .cursor => "r->pos"
 
 inductive Scalar where
   | byte (value : UInt8) | half (value : UInt16) | word (value : UInt32) | size (value : UInt64)
@@ -54,27 +51,59 @@ private inductive Stmt where
   | assignSub (dst word byte : Field)
   | ret (value : Bool)
 
-private def renderBool (b : Bool) := if b then "1" else "0"
+private def frame : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:Frame *" [.node "DeclRefExpr ParmVarDecl f:Frame *" []] => true
+  | _ => false
 
-private def Stmt.render : Stmt → String
-  | .returnIfPredecZero f b =>
-    "    if (!--" ++ f.spelling ++ ")\n        return " ++ renderBool b ++ ";\n"
-  | .assignPreinc d s => "    " ++ d.spelling ++ " = ++" ++ s.spelling ++ ";\n"
-  | .assignSub d w b =>
-    "    " ++ d.spelling ++ " = " ++ w.spelling ++ " - " ++ b.spelling ++ ";\n"
-  | .ret b => "    return " ++ renderBool b ++ ";\n"
+private def byteCell : Tree → Option Field
+  | .node "MemberExpr ->ordinal:uint8_t" [m] => do
+    guard (DirectoryLoop.machine m)
+    return .machineOrdinal
+  | .node "UnaryOperator *:uint8_t" [.node "ImplicitCastExpr LValueToRValue:uint8_t *"
+      [.node "DeclRefExpr ParmVarDecl ordinal:uint8_t *" []]] => some .ordinal
+  | _ => none
 
-private def renderDecl (body : List Stmt) : String :=
-  "static _Bool next_repeat(Frame *f, uint8_t *ordinal, Machine *m, Reader *r) {\n" ++
-    String.join (body.map Stmt.render) ++ "}"
+private def result : Tree → Option Bool
+  | .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [x]] => Walk.bit x
+  | _ => none
 
-private structure Body (decl : String) where
-  code : List Stmt
-  source_eq : decl = renderDecl code
+/-- Distinguish pre-increment from post-increment and check the promotion
+of the byte count to a word before widening the difference to size_t. -/
+private def statement : Tree → Option Stmt
+  | .node "IfStmt" [.node "UnaryOperator !:int" [.node "UnaryOperator --:uint16_t"
+      [.node "MemberExpr ->visits_left:uint16_t" [f]]],ret] => do
+    guard (frame f)
+    return .returnIfPredecZero .visits (← result ret)
+  | .node "BinaryOperator =:uint8_t" [dst,.node "UnaryOperator ++:uint8_t" [src]] => do
+    let target ← byteCell dst
+    let source ← byteCell src
+    guard (target ≠ source)
+    return .assignPreinc target source
+  | .node "BinaryOperator =:size_t" [.node "MemberExpr ->pos:size_t" [r],
+      .node "ImplicitCastExpr IntegralCast:size_t" [.node "BinaryOperator -:uint32_t" [
+        .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "MemberExpr ->resume:uint32_t" [f]],
+        .node "ImplicitCastExpr IntegralCast:uint32_t" [.node "ImplicitCastExpr LValueToRValue:uint8_t"
+          [.node "MemberExpr ->repeat_len:uint8_t" [g]]]]]] => do
+    guard (DirectoryLoop.reader r && frame f && frame g)
+    return .assignSub .cursor .stop .length
+  | x => Stmt.ret <$> result x
 
-private def imported : Body (cFunction! "next_repeat") :=
-  ⟨[.returnIfPredecZero .visits false, .assignPreinc .machineOrdinal .ordinal,
-    .assignSub .cursor .stop .length, .ret true], by decide +kernel⟩
+private def decode : Tree → Option (List Stmt)
+  | .node "FunctionDecl static next_repeat:_Bool (Frame *, uint8_t *, Machine *, Reader *)" [
+      .node "ParmVarDecl f:Frame *" [],.node "ParmVarDecl ordinal:uint8_t *" [],
+      .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl r:Reader *" [],
+      .node "CompoundStmt" body] => body.mapM statement
+  | _ => none
+
+open RestrictedC.Verifier.Walk (importedNextRepeat)
+
+private theorem decoded : (decode importedNextRepeat).isSome = true := by rfl
+
+private def imported := (decode importedNextRepeat).get decoded
+
+private theorem imported_eq : imported =
+    [.returnIfPredecZero .visits false, .assignPreinc .machineOrdinal .ordinal,
+     .assignSub .cursor .stop .length, .ret true] := by rfl
 
 private def run (p : Locations) : List Stmt → Heap → Option (Bool × Heap)
   | [], _ => none
@@ -95,13 +124,19 @@ private def run (p : Locations) : List Stmt → Heap → Option (Bool × Heap)
   | .ret b :: _, h => some (b, h)
 
 /-- Semantics of the imported production declaration in the typed field memory. -/
-def call (p : Locations) (h : Heap) := run p imported.code h
+def call (p : Locations) (h : Heap) := run p imported h
+
+theorem round_trip (p : Locations) (h : Heap) :
+    (decode (RestrictedC.Verifier.Walk.nextRepeat.tree false)).bind (fun body => run p body h) =
+      call p h := by
+  rw [← RestrictedC.Verifier.Walk.next_repeat_source, ← Option.some_get decoded]
+  rfl
 
 /-- The last visit reads only the frame count. In scan mode the ordinal
 slot may be uninitialized because enter_repeat did not write it. -/
 theorem call_last (p : Locations) (h : Heap) (one : h (p.addr .visits) = some (.half 1)) :
     call p h = some (false, put p h .visits (.half 0)) := by
-  simp [call, imported, run, one]
+  simp [call, imported_eq, run, one]
 
 /-- Complete heap after the decremented frame is tested. The final visit
 writes only the visit count; another visit updates both ordinal locations
@@ -129,7 +164,7 @@ theorem call_eq (p : Locations) (h : Heap) (v : Values) (live : Live p h v)
       UInt16.lt_iff_toNat_lt]
     omega
   unfold Live at live
-  simp only [call, imported, run, bind, get_put]
+  simp only [call, imported_eq, run, bind, get_put]
   cases more : again v.visits with
   | false => simp [live, Values.field, afterCall, more, dec.mpr more]
   | true =>
