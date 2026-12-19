@@ -43,6 +43,7 @@ run_cmd do
       ``ReleaseDirectory.native_admit_eq,
       ``Walk.round_trip, ``Walk.initial_eq, ``Walk.driver_eq, ``Walk.start_eq,
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
+      ``HeaderDispatch.round_trip, ``HeaderDispatch.split_eq, ``HeaderDispatch.paid_eq,
       ``HeaderLayout.round_trip, ``HeaderLayout.count_eq, ``HeaderLayout.record_eq,
       ``Repeat.round_trip, ``Repeat.call_last, ``Repeat.call_eq,
       ``Step.sourceNext_last, ``Step.sourceNext_again,
