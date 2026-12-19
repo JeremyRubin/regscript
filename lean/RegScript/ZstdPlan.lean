@@ -17,12 +17,12 @@ structure PlannedMatch where
 
 def PlannedMatch.start (m : PlannedMatch) := m.pos + m.step.literals
 
-private def locate (pos left : Nat) (after : Nat → List PlannedMatch) :
+def locate (pos left : Nat) (after : Nat → List PlannedMatch) :
     List Sequence → List PlannedMatch
   | [] => after (pos + left)
   | s :: ss => ⟨pos, s⟩ :: locate (pos + s.literals + s.length) (left - s.literals) after ss
 
-private def locateBlocks (pos : Nat) : List Block → List PlannedMatch
+def locateBlocks (pos : Nat) : List Block → List PlannedMatch
   | [] => []
   | b :: bs => locate pos b.literals (fun next => locateBlocks next bs) b.steps
 
