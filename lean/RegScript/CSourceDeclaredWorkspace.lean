@@ -4,6 +4,7 @@ import RegScript.CSource.Directory.Control
 
 namespace RegScript.CSource.DeclaredWorkspace
 open BankStorage
+
 def layout := DequeControl.plan.storage
 
 /-- A backed resident workspace has the register cells followed by any
@@ -75,6 +76,20 @@ theorem array_zero {w : Workspace} {cursors bytes : Nat} {arena : Arena}
   obtain ⟨_, _, rfl⟩ := got
   rfl
 
+/-- An array-backed table already has the bytes of a fresh table.
+The table projection cannot conceal a missing zero initialization. -/
+theorem backed_table {w : Workspace} {cursors bytes : Nat} {arena : Arena}
+    {banks : List ReleaseDirectory.Bank}
+    (good : backing w (banks.any ReleaseDirectory.Bank.array) cursors bytes = some arena) :
+    (⟨arena, banks.map DeclaredBanks.descriptor⟩ : DeclaredBanks.Table) =
+      DeclaredBanks.Table.fresh arena banks := by
+  unfold DeclaredBanks.Table.fresh
+  split
+  · rename_i arrays
+    rw [arrays] at good
+    rw [array_zero good]
+  · rfl
+
 /-- Start from the allocated bytes themselves. A deque-only program
 can safely reuse storage with arbitrary prior contents. -/
 def start (w : Workspace) (d : ReleaseDirectory.Directory) (code : List ReleaseControl.Instr)
@@ -95,14 +110,6 @@ theorem start_eq {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
   have ok := (plan_bounds plan).2.1
   obtain ⟨arena,good⟩ := backing_exists w available plan
     (by omega : 4 * BatchScratch.peak code + d.bankBytes ≤ 520000)
-  have fresh : (⟨arena, d.banks.map DeclaredBanks.descriptor⟩ : DeclaredBanks.Table) =
-      DeclaredBanks.Table.fresh arena d.banks := by
-    unfold DeclaredBanks.Table.fresh
-    split
-    · rename_i arrays
-      rw [arrays] at good
-      rw [array_zero good]
-    · rfl
-  simp [start, good, fresh, DeclaredBanks.fresh_view]
+  simp [start, good, backed_table good, DeclaredBanks.fresh_view]
 
 end RegScript.CSource.DeclaredWorkspace

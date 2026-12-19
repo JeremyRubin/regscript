@@ -43,7 +43,7 @@ def run (workspace : DeclaredWorkspace.Workspace) (scratch : Scratch) (host : Re
   | .complete =>
     let cursors ← BatchScratch.measure d d.main.length ⟨0,0⟩ d.main 0
     let arena ← DeclaredWorkspace.backing workspace (d.banks.any ReleaseDirectory.Bank.array) cursors d.bankBytes
-    let fresh := DeclaredBanks.Table.fresh arena d.banks
+    let fresh : DeclaredBanks.Table := ⟨arena,d.banks.map DeclaredBanks.descriptor⟩
     let start : ReleaseMachine.State := {banks := fresh.view,stream,remaining := a.remaining}
     let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
     let e := ReleaseReplay.sourceEffects lexical
@@ -82,7 +82,8 @@ theorem run_eq (w : DeclaredWorkspace.Workspace) (available : w.available) (scra
                (BatchScratch.peak code) d.bankBytes with
           | none => rw [reserve] at ready; cases ready
           | some arena =>
-            simp only [Option.bind_some,DeclaredBanks.fresh_view,invoke_eq]
+            simp only [Option.bind_some, DeclaredWorkspace.backed_table reserve,
+              DeclaredBanks.fresh_view, invoke_eq]
             rw [show ReleaseSite.siteAt d = (fun ords off => (VM.ExecFrame.mk (ReleaseControl.layoutCode code)
               d.main.length ords).siteAt off) from funext fun ords => funext (ReleaseSite.siteAt_eq d code scanned ords)]
     · simp [guard,funded,failure,bind]

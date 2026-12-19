@@ -117,7 +117,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
           (BatchScratch.peak code) a.directory.bankBytes with
       | none => rfl
       | some backing =>
-        simp only [Option.map_some,Option.bind_some]
+        simp only [Option.map_some,Option.bind_some,BatchCursor.reserve_table alloc]
         let d := a.directory
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine entry.remaining.toNat d lexical

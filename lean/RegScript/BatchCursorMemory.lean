@@ -170,4 +170,13 @@ theorem reserve_bank (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots ba
       simp [Storage.bank,backed,BankMemmove.arena,Pointer.add]
   · rfl
 
+theorem reserve_table {w : DeclaredWorkspace.Workspace} {slots bytes : Nat} {s : Storage}
+    {banks : List ReleaseDirectory.Bank}
+    (alloc : reserve w (banks.any ReleaseDirectory.Bank.array) slots bytes = some s) :
+    (⟨s.bank, banks.map DeclaredBanks.descriptor⟩ : DeclaredBanks.Table) =
+      DeclaredBanks.Table.fresh s.bank banks := by
+  have projected := reserve_bank w (banks.any ReleaseDirectory.Bank.array) slots bytes
+  rw [alloc, Option.map_some] at projected
+  exact DeclaredWorkspace.backed_table projected.symm
+
 end RegScript.CSource.BatchCursor
