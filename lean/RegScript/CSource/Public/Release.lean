@@ -1,6 +1,6 @@
 import Lean.Util.CollectAxioms
 import RegScript.CSource.Public.Model
-import RegScript.CSourceReleaseVerifier
+import RegScript.CSource.Directory.Bounds
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -37,7 +37,7 @@ run_cmd do
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeControl.round_trip,
       ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
-      ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
+      ``DequeControl.storage_bounds, ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
       ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
       ``ReleaseDirectory.native_admit_eq,

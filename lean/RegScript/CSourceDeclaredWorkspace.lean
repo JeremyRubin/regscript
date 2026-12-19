@@ -33,7 +33,7 @@ def backing (w : Workspace) (arrays : Bool) (cursors bankBytes : Nat) : Option A
     (allocate w arrays size).map fun m i => m (ages+i)
   else some fun i => w.resident (layout.registers*w.cellWidth + ages+i)
 
-private theorem plan_bounds {bs : List ReleaseDirectory.Bank} {base last : Nat}
+theorem plan_bounds {bs : List ReleaseDirectory.Bank} {base last : Nat}
     (plan : ReleaseDirectory.Plan base bs last) :
     base ≤ last ∧ last ≤ 520000 ∧ (bs.any ReleaseDirectory.Bank.array → 0 < last) := by
   induction bs generalizing base with
