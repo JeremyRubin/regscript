@@ -324,6 +324,45 @@ private theorem andThree (n : Nat) : n &&& 3 = n % 4 :=
 private theorem andOne (n : Nat) : n &&& 1 = n % 2 :=
   Nat.and_two_pow_sub_one_eq_mod n 1
 
+/-- A complete raw or RLE header determines both the regenerated count
+and the number of input bytes needed to populate its single segment. -/
+theorem load_flat (input : ByteArray) (limit : Nat) (prior : Option Huffman) :
+    let first := byteAt input 0
+    let kind := first%4
+    let width := zstdLiteralProgram.rawBytes (first/4%4)
+    let count := little input 0 width / (if width = 1 then 8 else 16)
+    let n := if kind = 0 then count else 1
+    let source : Source := if kind = 0 then .plain input width else .repeated (input[width]?.getD 0)
+    kind ≤ 1 → 1 ≤ width ∧ width ≤ 3 → width ≤ input.size →
+    load input limit prior = if count ≤ limit ∧ n ≤ input.size-width then
+      some ([⟨source, count⟩], prior, input.extract (width+n) input.size)
+    else none := by
+  intro first kind width count n source flat bounds enough
+  have head : le input 0 1 = some first := by
+    simp [le, guard, little, first, show 1 ≤ input.size by omega]
+  unfold load
+  rw [head]
+  simp only [bind, Option.bind_some]
+  have mode : first &&& zstdLiteralProgram.kindMask = kind := andThree _
+  have fmt : (first >>> zstdLiteralProgram.kindBits) &&& zstdLiteralProgram.formatMask =
+      first/4%4 := by
+    change (first >>> 2) &&& 3 = _
+    rw [andThree, Nat.shiftRight_eq_div_pow]
+  rw [mode, fmt, if_pos (show kind ≤ zstdLiteralProgram.repeated from flat)]
+  rw [show zstdLiteralProgram.rawBytes (first/4%4) = width from rfl,
+    show rawCount input width = count from rawCount_eq input width bounds]
+  by_cases ok : count ≤ limit
+  · by_cases raw : kind = 0
+    · by_cases avail : width + count ≤ input.size
+      · simp [source, n, raw, guard, enough, ok, avail, show count ≤ input.size-width by omega]
+      · simp [n, raw, guard, enough, ok, avail, show ¬count ≤ input.size-width by omega]
+    · by_cases avail : width < input.size
+      · simp [source, n, raw, guard, enough, ok, getElem?_pos input width avail,
+          show 1 ≤ input.size-width by omega]
+      · simp [n, raw, guard, enough, ok, getElem?_neg input width avail,
+          show ¬1 ≤ input.size-width by omega]
+  · simp [guard, enough, ok, failure]
+
 theorem eager_eq : eager = readLiterals wordRead := by
   funext input limit prior
   unfold eager load readLiterals readLiteralsWith
