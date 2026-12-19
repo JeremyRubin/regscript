@@ -97,6 +97,7 @@ jobs:
           lake build RegScript.SLHSpec RegScript.Schnorr
           python3 -B check_slh.py
           python3 -B check_spends.py
+          python3 -B check_scheduled.py
           python3 -B check_four_h.py
       - name: Check compact Zstd and the P2MR transport
         run: |
