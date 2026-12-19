@@ -32,7 +32,7 @@ theorem z16_plan_source :
 
 private theorem prefix_caps {bytes h} (ok : readPrefix bytes = some h) :
     bytes.length < maximum ∧ h.size ≤ maximum := by
-  simp [readPrefix, PrefixProgram.tapeBits, guard, Option.bind_eq_some_iff] at ok
+  simp [readPrefix, finishPrefix, PrefixProgram.tapeBits, guard, Option.bind_eq_some_iff] at ok
   obtain ⟨fits, size, tail, _, ⟨_, cap⟩, _, rest⟩ := ok
   refine ⟨fits, ?_⟩
   by_cases large : slots * page < size

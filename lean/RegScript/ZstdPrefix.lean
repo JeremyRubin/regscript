@@ -22,7 +22,7 @@ theorem z16_size_source :
       sizeQuery.tree narrow := by
   first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
 
-private def extended (form : ExtendedSize) (body : List Byte) : Option (Nat × List Byte) := do
+def extendedSize (form : ExtendedSize) (body : List Byte) : Option (Nat × List Byte) := do
   let (size, tail) ← match form.load, body with
     | .le16, a :: b :: rest => some (le16 a.toNat b.toNat, rest)
     | .le32, a :: b :: c :: d :: rest => some (le32 a.toNat b.toNat c.toNat d.toNat, rest)
@@ -30,11 +30,11 @@ private def extended (form : ExtendedSize) (body : List Byte) : Option (Nat × L
   guard (form.minimum ≤ size)
   return (size, tail)
 
-private def length (body : List Byte) : Option (Nat × List Byte) := do
+def prefixLength (body : List Byte) : Option (Nat × List Byte) := do
   let tag :: rest := body | none
   guard (tag.toNat ≠ prefixProgram.forbidden)
   if tag.toNat < prefixProgram.marker then return (tag.toNat, rest)
-  extended (if tag.toNat = prefixProgram.marker then prefixProgram.short else prefixProgram.long) rest
+  extendedSize (if tag.toNat = prefixProgram.marker then prefixProgram.short else prefixProgram.long) rest
 
 private def compact (body : List Byte) : Option (Nat × List Byte) := do
   let tag ← body.head?
@@ -65,14 +65,14 @@ private theorem load4 (a b c d : Byte) :
   have := a.isLt; have := b.isLt; have := c.isLt; have := d.isLt
   omega
 
-private theorem length_eq : length = compact := by
+private theorem length_eq : prefixLength = compact := by
   funext body
   cases body with
   | nil => rfl
   | cons tag rest =>
     have bound := tag.isLt
     by_cases short : tag.toNat < 253
-    · simp [length, compact, prefixProgram, guard, short, unpackCompact, BitVec.lt_def,
+    · simp [prefixLength, compact, prefixProgram, guard, short, unpackCompact, BitVec.lt_def,
         show tag.toNat ≠ 255 by omega]
       omega
     have eq : tag = 253 ∨ tag = 254 ∨ tag = 255 := by
@@ -82,13 +82,13 @@ private theorem length_eq : length = compact := by
     rcases eq with rfl | rfl | rfl
     · match rest with
       | a :: b :: bs =>
-        simp [length, extended, prefixProgram, compact, unpackCompact, guard, BitVec.le_def, load2]
+        simp [prefixLength, extendedSize, prefixProgram, compact, unpackCompact, guard, BitVec.le_def, load2]
         split <;> simp [load2] <;> rfl
       | [_] => rfl
       | [] => rfl
     · match rest with
       | a :: b :: c :: d :: bs =>
-        simp [length, extended, prefixProgram, compact, unpackCompact, guard, BitVec.lt_def, load4, ← Nat.succ_le_iff]
+        simp [prefixLength, extendedSize, prefixProgram, compact, unpackCompact, guard, BitVec.lt_def, load4, ← Nat.succ_le_iff]
         split <;> simp [load4] <;> rfl
       | [_,_,_] => rfl
       | [_,_] => rfl
@@ -116,9 +116,7 @@ theorem tape_bounds {size : Nat} (large : slots * page < size) (cap : size ≤ m
 
 /-- C uses a null tape for resident data. For scheduled data it
 tests the high bits of the last schedule byte with a right shift. -/
-def readPrefix (body : List Byte) : Option Prefix := do
-  guard (body.length < maximum)
-  let (size, tail) ← length body
+def finishPrefix (size : Nat) (tail : List Byte) : Option Prefix := do
   guard (size ≠ 0 ∧ size ≤ maximum)
   let bits := prefixProgram.tapeBits size slots page
   let n := prefixProgram.tapeBytes bits
@@ -130,6 +128,11 @@ def readPrefix (body : List Byte) : Option Prefix := do
   let payload := tail.drop n
   guard (payload.length ≠ 0 ∧ (size ≤ slots * page → payload.length ≤ size))
   return ⟨size, tape, payload⟩
+
+def readPrefix (body : List Byte) : Option Prefix := do
+  guard (body.length < maximum)
+  let (size, tail) ← prefixLength body
+  finishPrefix size tail
 
 /-- Enforce the witness requirements at the caller, outside z16_size. -/
 def admitted (body : List Byte) (physical : Nat) : Option Prefix := do
@@ -159,7 +162,7 @@ private theorem fromCompact_eq (body : List Byte) (physical : Nat) :
 theorem admitted_eq (body : List Byte) (physical : Nat) :
     admitted body physical = admit body physical := by
   rw [← fromCompact_eq]
-  unfold admitted readPrefix fromCompact
+  unfold admitted readPrefix finishPrefix fromCompact
   rw [length_eq]
   cases l : compact body with
   | none =>
