@@ -15,11 +15,17 @@ abbrev Decoder := ByteArray → Nat → Option Candidate
 
 private def pack (xs : List Byte) : ByteArray := ⟨(xs.map UInt8.ofBitVec).toArray⟩
 
-def spec : Decoder := fun item physical => do
+def usingReaders (readers : Readers) : Decoder := fun item physical => do
   let 0x04 :: body := item.data.toList | none
   let h ← admit (body.map UInt8.toBitVec) physical
-  let result ← payload wire h
+  let result ← payload readers h
   return ⟨result.output.toList, if h.tape.isEmpty then none else some (pack h.tape)⟩
+
+def spec := usingReaders wire
+
+def decode := usingReaders executable
+
+theorem decode_eq : decode = spec := by rw [decode, executable_eq]; rfl
 
 /-- Every scheduled item uses the five-byte length encoding. Retain its
 tape only after the paged decoder has accepted the complete payload. -/
@@ -108,7 +114,7 @@ private theorem dispatch_eq (initial : FourHNative.Memory) {body : List Byte} {h
 
 theorem native_eq (initial : FourHNative.Memory) : native initial = spec := by
   funext item physical
-  unfold native spec
+  unfold native spec usingReaders
   split
   case h_2 => rfl
   rename_i rest _
@@ -131,7 +137,7 @@ theorem spec_bounds {item : ByteArray} {physical : Nat} {c : Candidate}
     0 < c.program.length ∧ c.program.length ≤ 4000000 ∧ c.program.length ≤ 16 * physical ∧
       (c.schedule = none ↔ c.program.length ≤ 131072) ∧
       ∀ tape ∈ c.schedule, tape.size = (choiceBits c.program.length + 7) / 8 ∧ tape.size ≤ 1418 := by
-  unfold spec at ok
+  unfold spec usingReaders at ok
   split at ok <;> try contradiction
   simp only [bind, Option.bind_eq_some_iff] at ok
   obtain ⟨h, admitted, result, output, last⟩ := ok
@@ -157,7 +163,7 @@ def resident (decode : Decoder) : ReleaseHost.Decoder := fun item physical => do
 
 theorem resident_eq : resident spec = ZstdHost.decode := by
   funext item physical
-  unfold resident spec ZstdHost.decode
+  unfold resident spec usingReaders ZstdHost.decode
   rw [executable_eq]
   split
   case h_2 => split <;> first | rfl | grind
