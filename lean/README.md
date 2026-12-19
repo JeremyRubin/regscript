@@ -2,12 +2,12 @@
 
 ## Coverage of the current release
 
-Lean proves that the C source model and the executable specification
-give the same result on every witness for the resident `0xda` verifier,
-including compact Zstd presentations. Under the workspace and host
-assumptions below, they agree on acceptance, the work balance, and
-the operations they count. A witness that
-exhausts its budget in one verifier also fails in the other.
+Lean proves agreement on the `0xda` verdict, balance and work counters
+for raw, resident compact Zstd and scheduled P2 witnesses. For P2 the
+source side combines the C decoder and resident verifier models with a
+host check of execution reads. The executable specification performs
+those checks during execution. The workspace and host assumptions
+below apply to both single spends and transaction verification.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
@@ -30,6 +30,7 @@ to see the executable specification reject it.
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Reservation proof](RegScript/Admission.lean) |
+| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
 | C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
 | Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
@@ -43,8 +44,8 @@ fixed-width and variable-width values.
 
 ### What the verifier theorem compares
 
-The release C verifier and its transaction proof cover resident
-execution. `BaseMode.verifyWith_eq` allows any common decoder.
+The C verifier receives the decoded program in memory.
+`BaseMode.verifyWith_eq` allows any common decoder.
 `BaseMode.verifyZstd_eq` compares the [C entry model](RegScript/ZstdABI.lean)
 with the executable Lean decoder used by Base. The C caller checks the
 size, applies the expansion limit and supplies the output span. The
@@ -52,8 +53,24 @@ decoder reads the prefix again. Both paths agree with a wire model
 that reads individual bits and copies one byte at a time.
 `ReleaseHost.resolve_committed` requires the output commitment to match
 for each successful resolution, including a raw item beginning with
-`04`. Scheduled execution requires additional VM read checks.
-[Verifier proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+`04`. [Resident proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+
+For larger compact items, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
+connects the size query, expansion check, paged decoding, authentication
+and execution. An instruction can reach an earlier page only if its
+slot still holds that page. The [execution proof](RegScript/ExecutionTrace.lean)
+relates the field checks to a forward buffer with arbitrary initial
+contents. A successful run reads the original program bytes in order.
+The CLI keeps the full decoded program, builds an expiry array once
+and checks the pages touched by each field.
+
+[`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean) compares
+all outcomes from reservation through settlement. `transaction_iff`
+characterizes the ordered sequence of successful receipts.
+`conservation` proves that the ticks spent plus the final balance
+equal four times the reserved CU. The host supplies the ordered spent
+outputs and witnesses, identifies participating inputs, verifies other
+spends and enforces block weight. [Mixed spend tests](RegScript/ScheduledExamples.lean)
 
 The [GoodDecode proof](RegScript/GoodDecode.lean) for the historical
 LRU alternative takes a chronological list of frame IDs. For any positive reload tariff,
@@ -66,14 +83,21 @@ the final decoder position requiring each page. `feasible_iff` proves
 that a valid sequence of replacements exists exactly when the live
 pages fit at each arrival. `greedy_of_fits` constructs one by choosing
 the lowest available slot. `six_bit_tape` specializes this to 64 slots
-and one six-bit choice per subsequent page. This proof covers unpacked
-choices. Computing the lifetimes and packing the bits are tested in
-the Python reference. To check these two proofs from `lean/`, run
+and one six-bit choice per subsequent page. [Packing](RegScript/ZstdPack.lean)
+proves exact recovery of these choices and zero high padding.
+[`Trace.feasible_iff`](RegScript/ExecutionSchedule.lean) applies the
+criterion to the actual matches and execution reads. It holds for
+fixed P2 blocks which already decode with some schedule. The new
+schedule must satisfy both sets of reads. For a successful spend,
+[`transaction_repack`](RegScript/ScheduledTransactionRepack.lean)
+constructs a greedy replacement of the same length. If the changed
+item misses the raw commitment it preserves every transaction
+receipt and both balances. To check from `lean/`, run
 
 ```sh
-lake build RegScript.GoodDecode RegScript.PageSchedule
+lake build RegScript.GoodDecode RegScript.PageSchedule RegScript.ExecutionSchedule
 lake env leanchecker --fresh RegScript.GoodDecode
-lake env leanchecker --fresh RegScript.PageSchedule
+lake env leanchecker --fresh RegScript.ExecutionSchedule
 ```
 
 The [compact Zstd study](../studies/stark/zstd16/README.md#what-lean-proves)
@@ -112,11 +136,13 @@ The standalone verifier reserves work for one raw input. The pooled
 verifier receives the transaction’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
-tries compact Zstd only if the raw bytes fail to match. The CLI accepts
-compact programs through 128 KiB using the
-[Lean decoder](RegScript/ZstdHost.lean). It rejects scheduled
-candidates because the resident VM does not track page reads.
-The [Python reference](../demo/register_validation.py) checks these spends.
+tries compact Zstd only if the raw bytes fail to match. The default
+CLI uses [scheduled verification](RegScript/Scheduled.lean) above
+128 KiB for compressed programs. Raw programs of any admitted size
+have no schedule. The Nano modes retain their resident restrictions.
+The [funded tests](check_scheduled.py) change only the first choice
+on two presentations that decode to the same program. Evicting page 0
+rejects a call to that page. Skipping the call still passes.
 [Public observations](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
@@ -173,7 +199,25 @@ and `ticks` is the admitted transaction balance available at this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
-Pass `--nano` to use the integrated Nano verifier for the same JSON.
+Pass `--transaction` to [reserve and settle](RegScript/ScheduledPool.lean)
+a whole transaction. Replace `inputIndex`, `ticks` and the top-level
+`witness` with `blockRemaining` in CU. Give each input its own
+`witness` array and an explicit `regscript` boolean. For unrelated
+inputs, `[]` means a serialized empty stack and `null` means no
+witness field. The host supplies this classification and verifies all
+unrelated inputs. A transaction with any participating input must
+serialize every sibling stack.
+
+For the example above, set `blockRemaining` to 1000 and move the same
+witness into the input with `regscript` set to true. The reservation
+is 190 CU, leaving 810 CU in the block. The transaction starts with
+760 ticks. The single receipt spends 5, leaving a `balance` of 755.
+The runner lists `receipts` in participating input order.
+A failed transaction returns
+`{"ok":false}` without publishing partial receipts.
+[Signed example with three inputs](check_scheduled.py)
+
+Pass `--nano` to use the integrated Nano verifier for the single-input JSON.
 It checks the commitment, then runs Nano’s implementations of the scan,
 registers, memory regions, instructions, cryptography, and work accounting.
 `NanoBase.verifyWith_eq` proves the result agrees with Base for the same

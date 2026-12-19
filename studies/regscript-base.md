@@ -35,8 +35,9 @@ the loop index visible to the program and charges its body instructions.
 
 `regscript_base --nano` starts with the transaction and its physical
 witness. It checks raw authentication first, then tries compact Zstd
-on a miss. The CLI handles resident compressed programs through
-128 KiB. It rejects scheduled presentations. `NanoBase.verifyWith_eq`
+on a miss. Nano handles compressed programs through 128 KiB and
+rejects scheduled presentations. The [default Base runner](../lean/RegScript/Scheduled.lean)
+also checks P2 execution reads. `NanoBase.verifyWith_eq`
 equates this evaluator with Base for a shared decoder.
 [Resident entry points](../lean/RegScript/Resident.lean) ·
 [Proof scope](../lean/README.md#coverage-of-the-current-release)

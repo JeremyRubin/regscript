@@ -166,6 +166,34 @@ balance. A shared mistake in these inputs can leave the equality true.
 The application must supply matching hash, signature and curve services,
 including any accelerated `CHAIN` implementation.
 
+[`Scheduled.source_eq`](RegScript/Scheduled.lean) covers both sizes
+of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
+the size query and resident or paged C entry model with the wire rules.
+[`authenticate_scheduled`](RegScript/ReleaseTransport.lean) identifies
+the exact witness item supplying both the authenticated program and the
+tape after a raw miss. The leaf commits to the program. Different valid
+tapes can present the same program.
+
+For P2 the [source side](RegScript/ExecutionVerifier.lean) adds a
+byte-at-a-time host check before publishing the resident C receipt.
+The default Base runner fuses the checks with execution. Both sides
+use the same [instrumented replay](RegScript/ExecutionBody.lean).
+Review which fields the [range walker](RegScript/ExecutionRange.lean)
+and [batch reader](RegScript/ExecutionBatch.lean) report, including
+absolute offsets, skipped branches and visits. An omitted read could
+affect both sides. The [trace theorem](RegScript/ExecutionTrace.lean)
+separately connects reported reads to a forward slot buffer. The
+executable holds the decoded bytes in memory. The proof does not
+establish a memory bound for the Base process.
+
+The [transaction theorem](RegScript/ScheduledPool.lean) includes
+the [ordered reservation and execution passes](RegScript/ReleasePool.lean).
+Both sides rely on the host for the correspondence between inputs,
+spent outputs and serialized witnesses. A host that labels a RegScript
+spend as unrelated bypasses verification. The host checks other spends
+and block weight. The [release audit](RegScript/ScheduledProofs.lean)
+checks the main proof dependencies for unexpected axioms.
+
 [`NanoBase.verifyWith_eq`](RegScript/NanoVerifier.lean) compares two Lean
 implementations with a common resident decoder. `BaseMode.verifyNano_eq`
 adds the C model and its assumptions. The separate
@@ -206,9 +234,15 @@ specifies its C loop. Review that loop and its indexing against the model.
 The [entry proofs](RegScript/ZstdABI.lean) include [P2 page replay](RegScript/ZstdPhysical.lean)
 and [match lifetimes](RegScript/ZstdPlan.lean). Review callback ordering
 and page reuse. The visitor must read each page before reuse and the
-caller must discard provisional output on failure. Scheduled VM reads
-are a separate obligation. The [resident decoder](RegScript/ZstdHost.lean)
-rejects scheduled candidates.
+caller must discard provisional output on failure. The [resident decoder](RegScript/ZstdHost.lean)
+rejects scheduled candidates. The [scheduled path](RegScript/Scheduled.lean)
+additionally enforces VM reads. [`repack`](RegScript/ScheduledRepack.lean)
+proves a greedy replacement exists for a successful scheduled spend.
+The [transaction proof](RegScript/ScheduledTransactionRepack.lean) uses
+the actual input balance after the preceding receipts. It assumes a
+raw miss on the replacement to preserve every receipt and both final
+balances. It does not establish any particular encoder's output or an
+execution bound for a relay node.
 
 ## Historical 4HALF
 
