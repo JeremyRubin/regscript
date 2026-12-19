@@ -84,14 +84,17 @@ def check_c(root, env, module, unit, *changes):
 
 
 def check_public_entry(directory, env):
-    """Regenerate a wrapper that refunds one tick on failure."""
+    """Refund a tick on failure and apply the wire size to the wrong item."""
     def scratch(name):
-        path = directory / "Mutant" / name
+        path = directory / "Mutant" / Path(name).name
         text = (LEAN / ("RegScript" if name != "GenerateC.lean" else "") / name).read_text()
-        text = text.replace("import RegScript.WalkPrograms", "import Mutant.WalkPrograms")
+        for module in ("WalkPrograms", "WalkSource", "CSourceVerifierInput", "CSource.Witness.Loop"):
+            text = text.replace(f"import RegScript.{module}", f"import Mutant.{module.split('.')[-1]}")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
+            text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
+                          '(.op "==" i (.load vI) (.convert .integral sz (.num 0 i)))')
         path.write_text(text)
         return path
 
@@ -106,11 +109,10 @@ def check_public_entry(directory, env):
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the incorrect failure balance.
     compile_module("WalkSource.lean")
-    proof = directory / "Mutant/Entries.lean"
-    text = (LEAN / "RegScript/CSource/Public/Entries.lean").read_text()
-    proof.write_text(text.replace("import RegScript.WalkSource", "import Mutant.WalkSource")
-                     .replace("Verifier.Walk", "Verifier.Changed"))
-    expect_failure(proof, "pooled_source", env)
+    expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
+    compile_module("CSourceVerifierInput.lean")
+    compile_module("CSource/Witness/Loop.lean")
+    expect_failure(scratch("CSource/Witness/Read.lean"), "steps", env)
 
 
 def check_programs(directory, env):
