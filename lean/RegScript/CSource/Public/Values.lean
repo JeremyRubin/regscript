@@ -10,7 +10,7 @@ namespace RegScript.CSource.Public
 open PooledEntry
 
 inductive Pointer where
-  | workspace | verifier | items | result | receipt | ticks | null
+  | workspace | verifier | authenticate | items | result | receipt | ticks | null
   deriving DecidableEq
 
 inductive Value where
@@ -71,6 +71,13 @@ def eval (params : Parameters) (s : Frame) : Tree → Option Value
   | .node "IntegerLiteral 0:int" [] | .node "ImplicitValueInitExpr:uint32_t" [] =>
     some (.integer 0)
   | .node "IntegerLiteral 1:int" [] => some (.integer 1)
+  | .node "IntegerLiteral 3:int" [] => some (.integer 3)
+  | .node "IntegerLiteral 4:int" [] => some (.integer 4)
+  | .node "ImplicitCastExpr LValueToRValue:_Bool (*)(void *, RsSpan, RsSpan, RsSpan)"
+      [.node "MemberExpr ->authenticate:_Bool (*const)(void *, RsSpan, RsSpan, RsSpan)" [p]] =>
+    match eval params s p with
+    | some (.pointer .verifier) => some (.pointer .authenticate)
+    | _ => none
   | .node "CStyleCastExpr NullToPointer:void *" [.node "IntegerLiteral 0:int" []] =>
     some (.pointer .null)
   | .node "UnaryOperator &:RsResult *" [.node "DeclRefExpr VarDecl receipt:RsResult" []] =>
@@ -87,6 +94,13 @@ def eval (params : Parameters) (s : Frame) : Tree → Option Value
   | .node "ImplicitCastExpr NullToPointer:const uint32_t *" [x] => eval params s x
   | .node "UnaryOperator !:int" [x] => do
     return .integer (!(← (← eval params s x).truth)).toNat
+  | .node "BinaryOperator !=:int" [x,y] => do
+    let .integer a ← eval params s x | none
+    let .integer b ← eval params s y | none
+    return .integer (a != b).toNat
+  | .node "BinaryOperator ||:int" [x,y] => do
+    if ← (← eval params s x).truth then return .integer 1
+    return .integer (← (← eval params s y).truth).toNat
   | .node "BinaryOperator &&:int" [x,y] => do
     if ← (← eval params s x).truth then
       return .integer (← (← eval params s y).truth).toNat
