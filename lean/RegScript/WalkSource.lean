@@ -51,17 +51,17 @@ theorem walk_header_source :
     cTree! "verify.c" "walk_header" ["-D_FORTIFY_SOURCE=0"] =
       walkHeader.tree false := rfl
 
-theorem start_walk_source :
-    cTree! "verify.c" "start_walk" ["-D_FORTIFY_SOURCE=0"] =
-      startWalk.tree false := rfl
+def importedStartWalk := cTree! "verify.c" "start_walk" ["-D_FORTIFY_SOURCE=0"]
 
-theorem walk_step_source :
-    cTree! "verify.c" "walk_step" ["-D_FORTIFY_SOURCE=0"] =
-      walkStep.tree false := rfl
+theorem start_walk_source : importedStartWalk = startWalk.tree false := rfl
 
-theorem walk_source :
-    cTree! "verify.c" "walk" ["-D_FORTIFY_SOURCE=0"] =
-      walk.tree false := rfl
+def importedWalkStep := cTree! "verify.c" "walk_step" ["-D_FORTIFY_SOURCE=0"]
+
+theorem walk_step_source : importedWalkStep = walkStep.tree false := rfl
+
+def importedWalk := cTree! "verify.c" "walk" ["-D_FORTIFY_SOURCE=0"]
+
+theorem walk_source : importedWalk = walk.tree false := rfl
 
 theorem read_deque_header_source :
     cTree! "verify.c" "read_deque_header" ["-D_FORTIFY_SOURCE=0"] =

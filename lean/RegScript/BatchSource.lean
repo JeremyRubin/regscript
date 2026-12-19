@@ -7,9 +7,9 @@ namespace RegScript.RestrictedC.Verifier.Batch
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
-theorem call_deque_routine_source :
-    cTree! "verify.c" "call_deque_routine" ["-D_FORTIFY_SOURCE=0"] =
-      callDequeRoutine.tree false := rfl
+def importedCallDequeRoutine := cTree! "verify.c" "call_deque_routine" ["-D_FORTIFY_SOURCE=0"]
+
+theorem call_deque_routine_source : importedCallDequeRoutine = callDequeRoutine.tree false := rfl
 
 theorem batch_argument_source :
     cTree! "verify.c" "batch_argument" ["-D_FORTIFY_SOURCE=0"] =
@@ -23,9 +23,9 @@ theorem deque_batch_source :
     cTree! "verify.c" "deque_batch" ["-D_FORTIFY_SOURCE=0"] =
       dequeBatch.tree false := rfl
 
-theorem scan_deque_routine_source :
-    cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"] =
-      scanDequeRoutine.tree false := rfl
+def importedScanDequeRoutine := cTree! "verify.c" "scan_deque_routine" ["-D_FORTIFY_SOURCE=0"]
+
+theorem scan_deque_routine_source : importedScanDequeRoutine = scanDequeRoutine.tree false := rfl
 
 def importedLayout := cTree! "verify.c" "deque_layout" ["-D_FORTIFY_SOURCE=0"]
 def arenaBytes : Nat := cEnumValue! "RS_DEQUE_BYTES"
