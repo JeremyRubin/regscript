@@ -1,6 +1,7 @@
 import RegScript.NanoVerifier
 import RegScript.BaseMode
 import RegScript.CSourceReleaseVerifier
+import RegScript.CSource.Public.Observation
 import RegScript.ZstdABI
 
 namespace RegScript.BaseMode
@@ -12,11 +13,11 @@ theorem verifyWith_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Envi
     (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented decode
-      (fun h w n => ReleaseVerifier.pooled env h (fun _ _ _ => true) true w n (some ticks))
+      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
       tx idx witness =
     verifyUsing decode Hash.sha256 tx idx witness ticks := by
   unfold verifyUsing verifyComparing ReleaseHost.presented
-  simp only [ReleaseVerifier.pooled_eq env available]
+  simp only [Public.published_eq, ReleasePublic.pooledEntry_eq (ReleaseVerifier.body_eq env available _)]
 
 /-- The C host checks the witness, queries z16_size, and calls the
 resident entry with the reported capacity. The Lean entry parses the
@@ -24,7 +25,7 @@ prefix once. Both agree even on decoding and authentication failure. -/
 theorem verifyZstd_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented Zstd.Native.resident
-      (fun h w n => ReleaseVerifier.pooled env h (fun _ _ _ => true) true w n (some ticks))
+      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
       tx idx witness =
     verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks := by
   rw [verifyWith_eq _ env available, Zstd.Native.resident_eq]
@@ -44,7 +45,7 @@ theorem verifyNano_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Envi
     (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
     (witness : List Bytes) (ticks : UInt32) :
     ReleaseHost.presented decode
-      (fun h w n => ReleaseVerifier.pooled env h (fun _ _ _ => true) true w n (some ticks))
+      (fun h w n => Public.published (ReleaseVerifier.body env h) w n ticks)
       tx idx witness = NanoBase.verifyWith decode tx idx witness ticks := by
   rw [NanoBase.verifyWith_eq]
   exact verifyWith_eq decode env available tx idx witness ticks
