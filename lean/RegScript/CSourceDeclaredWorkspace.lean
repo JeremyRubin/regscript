@@ -4,7 +4,7 @@ import RegScript.CSource.Directory.Control
 
 namespace RegScript.CSource.DeclaredWorkspace
 open BankStorage
-private def layout := DequeControl.plan.storage
+def layout := DequeControl.plan.storage
 
 /-- A backed resident workspace has the register cells followed by any
 preallocated stack cells. malloc supplies a fresh allocation if needed. -/
@@ -17,7 +17,7 @@ structure Workspace where
 def Workspace.available (w : Workspace) : Prop :=
   ∀ n ≤ 520000, 0 < n → ∃ m, w.malloc n = some m
 
-private def allocate (w : Workspace) (arrays : Bool) (n : Nat) : Option Arena :=
+def allocate (w : Workspace) (arrays : Bool) (n : Nat) : Option Arena :=
   match layout.allocate arrays with
   | .zero => (w.malloc n).map fun _ _ => 0
   | .fresh => w.malloc n
@@ -31,22 +31,6 @@ def backing (w : Workspace) (arrays : Bool) (cursors bankBytes : Nat) : Option A
   if layout.owns arrays (decide (size > capacity)) then
     (allocate w arrays size).map fun m i => m (ages+i)
   else some fun i => w.resident (layout.registers*w.cellWidth + ages+i)
-
-/-- The physical cursor model sees an allocator and a single reserve.
-For a forced allocation, withhold the resident cells from that model. -/
-def Workspace.forBanks (w : Workspace) (banks : List ReleaseDirectory.Bank) : Workspace :=
-  let arrays := banks.any ReleaseDirectory.Bank.array
-  {w with
-    residentSlots := if layout.owns arrays false then layout.registers else w.residentSlots
-    malloc := allocate w arrays}
-
-def reserve (w : Workspace) (cursors bankBytes : Nat) : Option Arena :=
-  let ageBytes := layout.cursorWidth*cursors
-  let size := ageBytes + bankBytes
-  let reserveBytes := (w.residentSlots-layout.registers)*w.cellWidth
-  if size > reserveBytes then
-    (w.malloc size).map fun m i => m (ageBytes+i)
-  else some fun i => w.resident (layout.registers*w.cellWidth + ageBytes+i)
 
 private theorem plan_bounds {bs : List ReleaseDirectory.Bank} {base last : Nat}
     (plan : ReleaseDirectory.Plan base bs last) :
@@ -62,20 +46,6 @@ private theorem plan_bounds {bs : List ReleaseDirectory.Bank} {base last : Nat}
     have positive := Nat.mul_pos stride admitted.2.2.1
     unfold ReleaseDirectory.Bank.endOffset at lo
     exact ⟨by omega, hi, by intro; omega⟩
-
-/-- An admitted array always occupies a positive number of bytes. Thus
-the cursor model and the actual guard agree even at exact capacity. -/
-theorem reserve_agrees (w : Workspace) (cursors : Nat) {banks bytes}
-    (plan : ReleaseDirectory.Plan 0 banks bytes) :
-    reserve (w.forBanks banks) cursors bytes =
-      backing w (banks.any ReleaseDirectory.Bank.array) cursors bytes := by
-  have owns : layout.owns = fun a b => a || b := DequeControl.owns_eq
-  cases flag : banks.any ReleaseDirectory.Bank.array with
-  | false => simp [reserve, Workspace.forBanks, flag, backing, owns]
-  | true =>
-    have pos := (plan_bounds plan).2.2 flag
-    have more : 0 < layout.cursorWidth*cursors + bytes := by omega
-    simp [reserve, Workspace.forBanks, flag, backing, owns, more]
 
 private theorem backing_exists (w : Workspace) (available : w.available) {cs bytes : Nat}
     {banks : List ReleaseDirectory.Bank} (plan : ReleaseDirectory.Plan 0 banks bytes)
@@ -109,7 +79,7 @@ theorem array_zero {w : Workspace} {cursors bytes : Nat} {arena : Arena}
 can safely reuse storage with arbitrary prior contents. -/
 def start (w : Workspace) (d : ReleaseDirectory.Directory) (code : List ReleaseControl.Instr)
     (stream : Bytes) (balance : Nat) : Option ReleaseMachine.State := do
-  let arena ← reserve (w.forBanks d.banks) (BatchScratch.peak code) d.bankBytes
+  let arena ← backing w (d.banks.any ReleaseDirectory.Bank.array) (BatchScratch.peak code) d.bankBytes
   let banks : DeclaredBanks.Table := ⟨arena, d.banks.map DeclaredBanks.descriptor⟩
   return {banks := banks.view, stream, remaining := balance}
 
@@ -133,6 +103,6 @@ theorem start_eq {program : Bytes} {d : ReleaseDirectory.Directory} {cost : Nat}
       rw [arrays] at good
       rw [array_zero good]
     · rfl
-  simp [start, reserve_agrees w _ plan, good, fresh, DeclaredBanks.fresh_view]
+  simp [start, good, fresh, DeclaredBanks.fresh_view]
 
 end RegScript.CSource.DeclaredWorkspace

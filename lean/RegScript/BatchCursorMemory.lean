@@ -145,29 +145,29 @@ theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : N
 def backed (bytes : BankStorage.Arena) (block base slots : Nat) : Storage :=
   ⟨fun p => if p.block = block then bytes p.offset else 0, ⟨block,base⟩, slots⟩
 
-def reserve (w : DeclaredWorkspace.Workspace) (slots bankBytes : Nat) : Option Storage :=
-  let n := 4*slots+bankBytes
-  if n > (w.residentSlots-15)*w.cellWidth then
-    (w.malloc n).map fun m => backed m 1 0 slots
-  else some (backed w.resident 0 (15*w.cellWidth) slots)
+open DeclaredWorkspace (layout)
 
-theorem reserve_bank (w : DeclaredWorkspace.Workspace) (slots bankBytes : Nat) :
-    (reserve w slots bankBytes).map Storage.bank = DeclaredWorkspace.reserve w slots bankBytes := by
-  unfold reserve DeclaredWorkspace.reserve
-  change (reserve w slots bankBytes).map Storage.bank =
-    if 4*slots+bankBytes > (w.residentSlots-15)*w.cellWidth then
-      (w.malloc (4*slots+bankBytes)).map (fun a i => a (4*slots+i))
-    else some (fun i => w.resident (15*w.cellWidth+4*slots+i))
-  simp only [reserve]
-  by_cases h : 4*slots+bankBytes > (w.residentSlots-15)*w.cellWidth
-  · rw [if_pos h,if_pos h]
-    cases w.malloc (4*slots+bankBytes) with
+/-- Use the imported allocator choice at both exact capacity and
+overflow. Keep the cursor prefix and the bank suffix in one block. -/
+def reserve (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes : Nat) : Option Storage :=
+  let n := layout.cursorWidth*slots + bankBytes
+  let capacity := (w.residentSlots - layout.registers)*w.cellWidth
+  if layout.owns arrays (decide (n > capacity)) then
+    (DeclaredWorkspace.allocate w arrays n).map fun m => backed m 1 0 slots
+  else some (backed w.resident 0 (layout.registers*w.cellWidth) slots)
+
+theorem reserve_bank (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes : Nat) :
+    (reserve w arrays slots bankBytes).map Storage.bank =
+      DeclaredWorkspace.backing w arrays slots bankBytes := by
+  have width : layout.cursorWidth = 4 := DequeControl.dimensions.2
+  simp only [reserve, DeclaredWorkspace.backing, width]
+  split
+  · cases DeclaredWorkspace.allocate w arrays (4*slots + bankBytes) with
     | none => rfl
     | some arena =>
       apply congrArg some
       funext i
       simp [Storage.bank,backed,BankMemmove.arena,Pointer.add]
-  · rw [if_neg h,if_neg h]
-    rfl
+  · rfl
 
 end RegScript.CSource.BatchCursor
