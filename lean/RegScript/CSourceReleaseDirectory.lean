@@ -1,11 +1,12 @@
 import RegScript.CSource.Directory.Definitions
 import RegScript.BankPlan
-import RegScript.BatchPrograms
+import RegScript.CSource.Directory.Placement
 import RegScript.CSource.Directory.Reader
 
 namespace RegScript.ReleaseDirectory
 
-open RestrictedC.Verifier.Batch (directory DirectoryRules InitialCount)
+open RestrictedC.Verifier.Batch (directory InitialCount)
+open CSource
 
 /-- The fixed arrays in the generated declarations match the limits
 used by the count checks in read_deque_header and deque_definitions. -/
@@ -13,40 +14,31 @@ theorem directory_bounds :
     directory.banks = cEnumValue! "RS_DEQUE_BANKS" ∧
     directory.routines = cEnumValue! "MAX_ROUTINES" := ⟨rfl, rfl⟩
 
-private def cMax := cEnumValue! "RS_DEQUE_BYTES"
-private def cWidth := cEnumValue! "RS_VALUE_BYTES"
-
-private def nativeBank (used code cap : Nat) (array : Bool) : Option Bank := do
-  let (width, stride, count) ← directory.bank cMax cWidth used code cap array
-  return ⟨used, cap, width + (if count ≠ 0 then 1024 else 0), stride⟩
-
-private def nativePlace (used code cap : Nat) := nativeBank used
-  (if code≥cEnumValue! "RS_ARRAY_FLAG" then code-cEnumValue! "RS_ARRAY_FLAG" else code) cap (code≥cEnumValue! "RS_ARRAY_FLAG")
-
 /-- The C division guard checks the product before multiplying it. An
 accepted prefix keeps every intermediate offset and product below 2³². -/
 private theorem nativeBank_eq (used code cap : Nat) (array : Bool) (hu : used ≤ 520000) :
-    nativeBank used code cap array = placeBank used code cap array := by
-  have input : (code ≠ 0 ∧ code ≤ 2*cWidth ∧ cap ≠ 0) ↔
-      (0 < code ∧ code ≤ 1040 ∧ 0 < cap) := by change (_ ∧ code ≤ 1040 ∧ _) ↔ _; omega
-  unfold nativeBank placeBank
-  simp only [DirectoryRules.bank, show directory.widthRanges = 2 from rfl, input]
+    DequeBanks.plan.bank used code cap array = placeBank used code cap array := by
+  have input : (code ≠ 0 ∧ code ≤ 2*520 ∧ cap ≠ 0) ↔
+      (0 < code ∧ code ≤ 1040 ∧ 0 < cap) := by omega
+  rw [DequeBanks.fields]
+  unfold placeBank
+  simp only [DequeBanks.Plan.bank, input]
   by_cases valid : 0 < code ∧ code ≤ 1040 ∧ 0 < cap
   · by_cases fixed : code ≤ 520
     · have neg : ¬ code > 520 := by omega
       have bound : cap ≤ (520000-used)/code ↔ used + cap*code ≤ 520000 := by
         rw [Nat.le_div_iff_mul_le valid.1]; omega
-      cases array <;> simp [guard, valid, cWidth, cMax, fixed, neg, bound, directory,
-        InitialCount.value, Option.bind_assoc, Nat.ne_of_gt valid.2.2]
+      cases array <;> simp [guard, valid, fixed, neg, bound, DequeBanks.Plan.initial,
+        InitialCount.value, Nat.ne_of_gt valid.2.2]
     · have var : code > 520 := by omega
       have bound : cap ≤ (520000-used)/(code-520+2) ↔ used + cap*(code-520+2) ≤ 520000 := by
         rw [Nat.le_div_iff_mul_le (by omega)]; omega
-      cases array <;> simp [guard, valid, cWidth, cMax, fixed, var, bound, directory,
-        InitialCount.value, Option.bind_assoc, Nat.ne_of_gt valid.2.2]
+      cases array <;> simp [guard, valid, fixed, var, bound, DequeBanks.Plan.initial,
+        InitialCount.value, Nat.ne_of_gt valid.2.2]
   · simp [guard, valid, failure]
 
 theorem place_eq (used code cap : Nat) (hu : used ≤ 520000) :
-    nativePlace used code cap = place used code cap :=
+    DequeBanks.make used code cap = place used code cap :=
   nativeBank_eq _ _ _ _ hu
 
 private theorem bank_step_bound {used code cap : Nat} {b : Bank} (ok : place used code cap = some b) :
@@ -58,7 +50,7 @@ private def cRead : Read := Header.nativeU32
 private theorem cRead_eq : cRead = Header.readU32 := funext Header.read_u32_eq
 
 private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000) :
-    bankTable Header.readU32 nativePlace count used wire = bankTable Header.readU32 place count used wire := by
+    bankTable Header.readU32 DequeBanks.make count used wire = bankTable Header.readU32 place count used wire := by
   induction count generalizing used wire with
   | zero => rfl
   | succ count ih =>
@@ -84,7 +76,7 @@ directory storage, body spans and the workspace are disjoint and backed. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
   let (h, wire) ← CSource.DequeHeader.read program
   guard (h.banks ≤ budget)
-  let (banks, used, wire) ← bankTable cRead nativePlace h.banks directory.initialBytes wire
+  let (banks, used, wire) ← bankTable cRead DequeBanks.make h.banks DequeBanks.plan.initialBytes wire
   let (n, wire) ← cRead wire
   guard (n ≤ CSource.DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
   let (routines, summaries, main) ← definitions cRead scan n wire
@@ -94,7 +86,7 @@ set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
   unfold nativeAdmit admit parse layout
-  simp only [CSource.DequeHeader.read_eq, cRead_eq, definitions_eq, show directory.initialBytes = 0 from rfl,
+  simp only [CSource.DequeHeader.read_eq, cRead_eq, definitions_eq, show DequeBanks.plan.initialBytes = 0 from rfl,
     bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl

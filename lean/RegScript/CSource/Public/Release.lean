@@ -36,6 +36,7 @@ run_cmd do
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeControl.round_trip,
       ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
+      ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
       ``ReleaseDirectory.native_admit_eq,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,

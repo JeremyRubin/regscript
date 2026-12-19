@@ -669,16 +669,6 @@ def directory : DirectoryRules where
 def DirectoryRules.bankType (p : DirectoryRules) := s!"DequeBank[{p.banks}]"
 def DirectoryRules.routineType (p : DirectoryRules) := s!"DequeRoutine[{p.routines}]"
 
-def DirectoryRules.bank (p : DirectoryRules) (maxBytes maxWidth used code cap : Nat)
-    (array : Bool) : Option (Nat × Nat × Nat) := do
-  guard (code ≠ 0 ∧ code ≤ p.widthRanges * maxWidth ∧ cap ≠ 0)
-  let variableWidth := code > maxWidth
-  let width := if variableWidth then code - maxWidth else code
-  let stride := if variableWidth then width + p.lengthBytes else width
-  guard (cap ≤ (maxBytes - used) / stride)
-  let initial := if array then p.arrayCount else p.dequeCount
-  return (width, stride, initial.value cap)
-
 def dequeLayout : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
