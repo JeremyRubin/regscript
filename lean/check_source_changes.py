@@ -96,6 +96,7 @@ def check_public_entry(directory, env):
         text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
         if name == "BatchPrograms.lean":
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
+            text = change(text, "(.num directory.lookback i)", "(.num 2 i)")
         if name == "WalkPrograms.lean":
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
             text = change(text, '(.op "==" i (.load vI) (.convert .integral sz (.num 1 i)))',
@@ -143,6 +144,8 @@ def check_public_entry(directory, env):
     compile_module("BatchSource.lean")
     compile_module("CSourceDequeControl.lean")
     expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env)
+    compile_module("CSource/Directory/Routines.lean")
+    expect_failure(scratch("CSource/Directory/Lengths.lean"), "alias_safe", env)
 
 
 def check_programs(directory, env):

@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with seven changes. Each must pass the
+matching C and Lean trees with eight changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -163,6 +163,7 @@ tree check and fail a separate proof.
 | Initialize the reservation total to one | `Reserve.run_eq` |
 | Use the declaration bit as the bank mask | `fields_eq` |
 | Accept an invalid scan in place of a success marker | `scan_eq` |
+| Copy a routine from two positions back | `alias_safe` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -211,6 +212,22 @@ read. Both callers discard partial stores and cursor updates on
 failure. The interpretation starts the reader at offset zero and
 uses the length of the unread suffix for the final `pos < len` test.
 
+### How does an alias reuse a scan?
+
+[The imported `deque_definitions`](RegScript/CSource/Directory/Routines.lean)
+reads the count and charges it before either loop. The first loop
+writes one length per entry. A zero in position zero fails immediately.
+For a zero at position `i`, [`alias_safe`](RegScript/CSource/Directory/Lengths.lean)
+proves that the subtraction in `defs[i - 1]` cannot wrap and the index
+lies in the completed prefix. This holds even when a later scan fails.
+
+The second loop copies the entire descriptor and continues on a zero.
+[`alias_previous` and `bodies_eq`](RegScript/CSource/Directory/Definitions.lean)
+show that this gives the same spans, scan summaries and unread suffix
+as splitting the directory and scanning every body. The proof works for
+chains of aliases. It assumes the same deterministic scan service on
+both sides. The reader and descriptor arrays must be backed and disjoint.
+
 ### How does the physical machine compare with the specification?
 
 [`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
@@ -234,7 +251,7 @@ result can depend on several kinds of source check.
 
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
-| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | `DirectoryRules` supplies bank layout, sizes and initial counts. The typed driver determines cursor backing and allocation. `reserve_agrees` checks the allocator and `array_zero` covers the `calloc` branch. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
+| [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | `DirectoryRules` supplies bank layout and initial counts. The two routine passes use the imported loops. The typed driver determines cursor backing and allocation. `reserve_agrees` checks the allocator and `array_zero` covers the `calloc` branch. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the starting state, loop test and step program for C generation and [step evaluation](RegScript/CSourceStep.lean). | Compare each step test and action with its lowering. Check the separate [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and inactive slots. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The walk program supplies policy switch labels, marker tests, masks and the dispatch charge. | Review the fixed layout updates and control flow covered by the additional `walk_header` declaration check. |
