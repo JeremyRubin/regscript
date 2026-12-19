@@ -43,6 +43,8 @@ run_cmd do
       ``ReleaseDirectory.native_admit_eq,
       ``Walk.round_trip, ``Walk.initial_eq, ``Walk.driver_eq, ``Walk.start_eq,
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
+      ``HeaderPredicate.zero_round_trip, ``ReleaseFrame.zero_switch, ``ReleaseFrame.requiresZero_eq,
+      ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported,
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``HeaderBank.allowed, ``HeaderBank.arguments_eq, ``HeaderBank.result_eq,

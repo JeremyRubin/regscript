@@ -1,4 +1,4 @@
-import RegScript.WalkSource
+import RegScript.CSource.Header.Predicates
 import RegScript.CSourceFrontend
 import RegScript.CPolicyFrame
 import RegScript.ReleaseControl
@@ -19,17 +19,21 @@ private def resolve (file : String) (names : List String) : IO (List (String × 
   names.mapM fun name => do return (name, ← clangEnum name file)
 
 elab "zeroLabels!" : term => do
-  let .block [.switch _ (.block [cases,_])] := Walk.requiresZeroDestination.body
+  let some cases := HeaderPredicate.zero Walk.importedRequiresZeroDestination
     | throwError "expected zero-destination switch"
-  return Lean.toExpr (← resolve (← Lean.getFileName) (labelNames cases))
+  let names ← cases.mapM fun decl => do
+    let some label := decl.dropPrefix? "DeclRefExpr EnumConstantDecl "
+      | throwError "expected enum constant in zero-destination switch"
+    let some name := label.toString.dropSuffix? ":int"
+      | throwError "expected int label in zero-destination switch"
+    return name.toString
+  return Lean.toExpr (← resolve (← Lean.getFileName) names)
 
 private def policyConstants : List (String × Nat) := zeroLabels!
 private def selector : Expr := .load (.param "kind" u)
 
-theorem zero_switch : Walk.requiresZeroDestination.body = .block [
-    .switch selector (.block [
-      attach policyConstants (.ret (.convert .truth b .yes)),
-      .fallback (.ret (.convert .truth b .no))])] := rfl
+theorem zero_switch : HeaderPredicate.zero Walk.importedRequiresZeroDestination =
+    some (policyConstants.map fun label => "DeclRefExpr EnumConstantDecl " ++ label.1 ++ ":int") := by rfl
 
 /-- The nested labels share a true return and the default returns false. -/
 def requiresZero (kind : UInt8) : Bool := policyConstants.any (·.2 == kind.toNat)

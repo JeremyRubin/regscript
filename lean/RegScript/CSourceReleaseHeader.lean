@@ -10,7 +10,7 @@ open Wire
 
 open HeaderDispatch (fields)
 
-open RestrictedC.Verifier
+open RestrictedC.Verifier.Walk (importedIsDequePolicyMarker)
 
 private inductive Route where
   | marker | loop | policy | base
@@ -54,26 +54,17 @@ theorem policyArgs_eq (h k : UInt8) (pol : h.toNat / 16 = 11) :
       some (k.toNat,h.toNat % 16) := by
   rw [policyDest_eq h pol, Option.map_some, HeaderOrdinary.policy_args]
 
-private def markerExpr (kind : Nat) : Expr → Option Bool
-  | .group x => markerExpr kind x
-  | .op "||" _ x y => do return (← markerExpr kind x) || (← markerExpr kind y)
-  | .op "&&" _ x y => do return (← markerExpr kind x) && (← markerExpr kind y)
-  | .op op _ (.load (.param "kind" _)) (.convert .integral _ (.enumVal name)) =>
-    match op, name with
-    | "==", "P_RIPEMD160" => some (kind == cEnumValue! "P_RIPEMD160")
-    | "==", "P_SHA1" => some (kind == cEnumValue! "P_SHA1")
-    | "==", "P_HASH160" => some (kind == cEnumValue! "P_HASH160")
-    | ">=", "P_DEPTH" => some (cEnumValue! "P_DEPTH" ≤ kind)
-    | "<=", "P_FROMALT" => some (kind ≤ cEnumValue! "P_FROMALT")
-    | _, _ => none
+private def markerCode : String → Option Nat
+  | "DeclRefExpr EnumConstantDecl P_RIPEMD160:int" => some (cEnumValue! "P_RIPEMD160")
+  | "DeclRefExpr EnumConstantDecl P_SHA1:int" => some (cEnumValue! "P_SHA1")
+  | "DeclRefExpr EnumConstantDecl P_HASH160:int" => some (cEnumValue! "P_HASH160")
+  | "DeclRefExpr EnumConstantDecl P_DEPTH:int" => some (cEnumValue! "P_DEPTH")
+  | "DeclRefExpr EnumConstantDecl P_FROMALT:int" => some (cEnumValue! "P_FROMALT")
   | _ => none
 
-private def markerTest (kind : Nat) : Option Bool :=
-  match RestrictedC.Verifier.Walk.isDequePolicyMarker.body with
-  | .block [.ret (.convert .truth _ test)] => markerExpr kind test
-  | _ => none
+private def markerKind := (HeaderPredicate.marker markerCode importedIsDequePolicyMarker).get (by rfl)
 
-private def markerKind (k : UInt8) := (markerTest k.toNat).get (by rfl)
+theorem marker_eq (k : Nat) : markerKind k = ReleaseControl.policyMarker k := by rfl
 
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
   if dst header != 0 && ReleaseFrame.requiresZero k then return .success
@@ -101,7 +92,7 @@ private inductive Special where
   | policyMarker | batch | call | bank | forbiddenSite | ordinary
 
 private def special (definition : Bool) (k : UInt8) : Special :=
-  if markerKind k then .policyMarker
+  if markerKind k.toNat then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
   else if fields.firstBank ≤ k.toNat && k.toNat ≤ fields.lastBank then .bank
@@ -117,7 +108,10 @@ private def specialSpec (definition : Bool) (k : UInt8) : Special :=
   else .ordinary
 
 private theorem special_eq (definition : Bool) (k : UInt8) :
-    special definition k = specialSpec definition k := by rfl
+    special definition k = specialSpec definition k := by
+  unfold special
+  rw [marker_eq]
+  rfl
 
 private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
