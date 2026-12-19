@@ -3,7 +3,7 @@ import RegScript.ZstdPhysical
 namespace RegScript.Zstd.Physical
 open FourHNative (Memory copyBytes)
 
-private theorem replay_congr (slot : Nat → Nat) (initial : Memory) {a b : Memory} {pos : Nat}
+theorem replay_congr (slot : Nat → Nat) (initial : Memory) {a b : Memory} {pos : Nat}
     (same : ∀ j < pos, a j = b j) (i : Nat) :
     replay slot initial a pos i = replay slot initial b pos i := by
   induction pos with
@@ -13,7 +13,7 @@ private theorem replay_congr (slot : Nat → Nat) (initial : Memory) {a b : Memo
 
 /-- A write confined to one page extends the physical replay by a single
 contiguous interval, even when the slot previously held another page. -/
-private theorem replay_append (slot : Nat → Nat) (initial bytes : Memory) {pos width : Nat}
+theorem replay_append (slot : Nat → Nat) (initial bytes : Memory) {pos width : Nat}
     (inside : pos%2048+width ≤ 2048) (i : Nat) :
     replay slot initial bytes (pos+width) i =
       if address slot pos ≤ i ∧ i < address slot pos + width then
