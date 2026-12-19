@@ -20,7 +20,7 @@ theorem conserved (engine : Engine) (order : BatchCursor.Order) (workspace : Dec
   · contradiction
   · unfold stage at ran
     simp only [bind,Option.bind_eq_some_iff] at ran
-    obtain ⟨paid,_,done⟩ := ran
+    obtain ⟨paid,_,scan,_,done⟩ := ran
     split at done
     · cases done
       exact charged initial paid fits

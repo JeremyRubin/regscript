@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Main
 import RegScript.BatchCursorLimit
 import RegScript.CSourceReleaseScan
 import RegScript.CSourceDeclaredPreflight
@@ -9,7 +10,7 @@ open ReleaseControl (Directory)
 private def tagged (d : Directory) (wire : Bytes) (loops : Nat) (r : Reader) :
     Option (Wire.Frame × Nat) := do
   let (h,after) ← Reader.byte? wire r
-  let f ← ReleaseHeader.operands d false loops h wire after
+  let f ← ReleaseHeader.operands d Walk.initial.definition loops h wire after
   return (f.physical (after.unread wire), width f)
 
 private def seen (x : Option (Wire.Frame × Nat)) := x.elim 0 Prod.snd
@@ -17,6 +18,7 @@ private def seen (x : Option (Wire.Frame × Nat)) := x.elim 0 Prod.snd
 private theorem tags_read (d : Directory) (wire : Bytes) (loops : Nat) (r : Reader) :
     (tagged d wire loops r).map Prod.fst = ReleaseScan.read d false loops wire r := by
   unfold tagged ReleaseScan.read
+  rw [Walk.definition_eq]
   cases Reader.byte? wire r with
   | none => rfl
   | some x =>
@@ -47,7 +49,7 @@ private theorem seen_eq (d : Directory) (wire : Bytes) {c : Step.State Unit} {s 
     have one : 1 ≤ r.len-r.pos := by rw [← Reader.unread_length live,bytes]; simp
     have after : (r.skip 1).unread wire = tail := by rw [Reader.unread_skip,bytes]; rfl
     rw [←reader,show (ScanEngine.window c).unread wire = h::tail from bytes]
-    simp only [List.head?_cons,Option.map_some,bind,Option.bind_some,
+    simp only [Walk.definition_eq,List.head?_cons,Option.map_some,bind,Option.bind_some,
       ReleaseHeader.operands_eq d false _ (Reader.skip_live live one) (by decide) h,rep.loops]
     change seen ((ReleaseControl.frame d false _ h ((r.skip 1).unread wire)).bind _) = _
     rw [after]
@@ -60,8 +62,8 @@ def tick (d : Directory) (wire : Bytes) (c : Step.State Unit) :
   if c.pos = c.limit then ((ScanEngine.step (ReleaseScan.decoder d false) wire c).map (·,0))
   else
     let f := tagged d wire c.loops.toNat (ScanEngine.window c)
-    let ret := ScanEngine.transition c (f.map Prod.fst)
-    ret.map fun (out,t) => ((if out = .complete then .more else out,t),seen f)
+    let header := fun (_ : Step.Mode) (s : Step.State Unit) => ScanEngine.transition s (f.map Prod.fst)
+    (Step.call ⟨true,false⟩ (Step.withSourceRepeat header) c).map (·,seen f)
 
 private theorem tick_eq (d : Directory) (wire : Bytes) {c : Step.State Unit} {s : Scan.State}
     (rep : ScanStack.Rep c s) (safe : Scan.Valid wire.length s) (size : wire.length ≤ 4000000) :
@@ -70,11 +72,8 @@ private theorem tick_eq (d : Directory) (wire : Bytes) {c : Step.State Unit} {s 
   · have atEnd := rep.pos.symm.trans ((congrArg UInt64.toNat ended).trans rep.limit)
     simp [tick,ended,amount,atEnd]
   · simp only [tick,ended,if_false,tags_read,seen_eq d wire rep safe size ended]
-    have act := Step.call_header ⟨true,false⟩ (Step.withSourceRepeat (ScanEngine.header (ReleaseScan.decoder d false) wire)) c ended
-    change ScanEngine.step (ReleaseScan.decoder d false) wire c =
-      (ScanEngine.transition c (ReleaseScan.read d false c.loops.toNat wire (ScanEngine.window c))).map _ at act
-    rw [act]
-    cases ScanEngine.transition c (ReleaseScan.read d false c.loops.toNat wire (ScanEngine.window c)) <;> rfl
+    rw [Step.call_header _ _ _ ended,ScanEngine.step,Step.call_header _ _ _ ended]
+    rfl
 
 def loop (d : Directory) (wire : Bytes) : Nat → Step.State Unit → Nat → Option (Driver.Status × Nat)
   | 0,_,_ => none
@@ -82,6 +81,37 @@ def loop (d : Directory) (wire : Bytes) : Nat → Step.State Unit → Nat → Op
     let ((tag,t),n) ← tick d wire c
     let high := max high n
     if tag = .more then loop d wire fuel t high else return (tag,high)
+
+def countedStep (d : Directory) (wire : Bytes) (s : Step.State Unit × Nat) :
+    Option (Driver.Status × Step.State Unit × Nat) := do
+  let ((tag,t),n) ← tick d wire s.1
+  return (tag,t,max s.2 n)
+
+/-- Recover the full machine trace of a terminating cursor scan. The
+wrapper only observes the final status and the greatest batch width. -/
+private theorem trace (d : Directory) (wire : Bytes) (fuel : Nat) {c high tag peak}
+    (ran : loop d wire fuel c high = some (tag,peak)) :
+    ∃ t, Walk.Returned (countedStep d wire) (c,high) (tag,t,peak) := by
+  induction fuel generalizing c high with
+  | zero => cases ran
+  | succ fuel ih =>
+    rw [loop] at ran
+    cases next : tick d wire c with
+    | none => rw [next] at ran; cases ran
+    | some val =>
+      obtain ⟨⟨out,t⟩,n⟩ := val
+      have act : countedStep d wire (c,high) = some (out,t,max high n) := by
+        simp [countedStep,next]
+      simp only [next,bind,Option.bind_some] at ran
+      cases out with
+      | more =>
+        obtain ⟨u,path⟩ := ih ran
+        exact ⟨u,.again (tag := .more) (Walk.advance_some act) rfl path⟩
+      | complete | marker | invalid =>
+        all_goals
+          simp only [reduceCtorEq,↓reduceIte,pure,Option.some.injEq,Prod.mk.injEq] at ran
+          obtain ⟨rfl,rfl⟩ := ran
+          exact ⟨t,.stop (Walk.advance_some act) rfl⟩
 
 private theorem restricted_step (d : Directory) (wire : Bytes) (s : Scan.State) (k : Nat)
     (out : Sum PreflightResult Scan.State) (go : (ReleaseScan.grammar d false).step wire s = out)
@@ -145,8 +175,8 @@ private theorem simulate (d : Directory) (wire : Bytes) (size : wire.length ≤ 
 
 /-- A single native scan supplies the source return and maximum BATCH width.
 The mark at failure need not be inspected by the allocation wrapper. -/
-def preflight (scratch : Driver.Scratch) (d : Directory) : Driver.Status × Nat :=
-  (loop d d.main (74*d.main.length+2) (ScanEngine.start d.main scratch ()) 0).getD (.invalid,0)
+def preflight (scratch : Driver.Scratch) (d : Directory) : Option (Driver.Status × Nat) :=
+  loop d d.main (74*d.main.length+2) (Walk.start d.main scratch ()) 0
 
 private theorem rootResult (d : Directory) (wire : Bytes) :
     (ReleaseScan.grammar d false).result wire (Scan.initial wire) = (ReleaseScan.grammar d false).part 0 0 wire := by
@@ -155,23 +185,31 @@ private theorem rootResult (d : Directory) (wire : Bytes) :
   cases (ReleaseScan.grammar d false).part 0 0 wire <;> rfl
 
 private theorem observed (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
-    ∃ n,preflight scratch d = (Driver.scanTag ((ReleaseScan.grammar d false).part 0 0 d.main),n) ∧
+    ∃ n,preflight scratch d = some (Driver.scanTag ((ReleaseScan.grammar d false).part 0 0 d.main),n) ∧
       ((ReleaseScan.grammar d false).part 0 0 d.main = .complete → ∀ k,
         n ≤ k ↔ (ReleaseScan.grammar (restricted d k) false).part 0 0 d.main = .complete) := by
   have startRep : ScanStack.Rep (ScanEngine.start d.main scratch ()) (Scan.initial d.main) :=
     ScanStack.Rep.start _ _ rfl (UInt64.toNat_ofNat_of_lt' (by change d.main.length < 2^64; omega)) rfl rfl
   obtain ⟨n,ok,limits⟩ := simulate d d.main size _ 0 startRep (Scan.valid_initial d.main)
     ((ReleaseScan.grammar d false).classify_part d.main)
-  exact ⟨n,by simp [preflight,ok],fun e k => by simpa only [Nat.zero_le,true_and,rootResult] using limits e k⟩
+  exact ⟨n,by rw [preflight,Walk.start_eq,ok],fun e k => by simpa only [Nat.zero_le,true_and,rootResult] using limits e k⟩
 
 theorem preflight_status (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
-    (preflight scratch d).1 = DeclaredBody.classify scratch d := by
-  obtain ⟨_,h,_⟩ := observed scratch d size
-  simp [h,DeclaredBody.classify,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder]
+    ∃ n, preflight scratch d = some (DeclaredBody.classify scratch d,n) := by
+  obtain ⟨n,h,_⟩ := observed scratch d size
+  exact ⟨n,by simpa [DeclaredBody.classify,ScanEngine.classify_eq _ _ _ _ size,ReleaseScan.decoder] using h⟩
+
+theorem preflight_trace (scratch : Driver.Scratch) (d : Directory) (size : d.main.length ≤ 4000000) :
+    ∃ n t, preflight scratch d = some (DeclaredBody.classify scratch d,n) ∧
+      Walk.Returned (countedStep d d.main) (Walk.start d.main scratch (),0)
+        (DeclaredBody.classify scratch d,t,n) := by
+  obtain ⟨n,h⟩ := preflight_status scratch d size
+  obtain ⟨t,path⟩ := trace d d.main _ h
+  exact ⟨n,t,h,path⟩
 
 theorem preflight_eq (scratch : Driver.Scratch) (d : Directory) (code : List ReleaseControl.Instr)
     (size : d.main.length ≤ 4000000) (parsed : ReleaseControl.scan d false d.main = .code code) :
-    preflight scratch d = (.complete,peak code) := by
+    preflight scratch d = some (.complete,peak code) := by
   have neutral (s : PreflightResult) : ReleaseRange.observed false s = s := by cases s <;> rfl
   have finished := ReleaseScan.root_part d false d.main
   rw [neutral,parsed] at finished
@@ -188,5 +226,10 @@ theorem preflight_eq (scratch : Driver.Scratch) (d : Directory) (code : List Rel
     cases ReleaseControl.scanBytes (restricted d k) false d.main.length ⟨0,0⟩ d.main <;> decide
   have same := Nat.le_antisymm ((both _).mpr (Nat.le_refl _)) ((both _).mp (Nat.le_refl _))
   simpa [finished,same,Driver.scanTag] using actual
+
+theorem returned_peak {scratch : Driver.Scratch} {d : Directory} {code : List ReleaseControl.Instr}
+    {tag n} (size : d.main.length ≤ 4000000) (parsed : ReleaseControl.scan d false d.main = .code code)
+    (ran : preflight scratch d = some (tag,n)) : n = peak code :=
+  (Prod.mk.inj (Option.some.inj (ran.symm.trans (preflight_eq _ _ _ size parsed)))).2
 
 end RegScript.CSource.BatchScratch

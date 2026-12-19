@@ -25,7 +25,7 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
     (valid : Available a) : Option Receipt := do
   let d := a.directory
   let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining)
-  let scan := BatchScratch.preflight scratch d
+  let scan ← BatchScratch.preflight scratch d
   match DequeControl.decideScan DequeControl.plan scan.1 with
   | .succeed => return PhysicalReceipt.early entry paid
   | .execute =>
@@ -101,9 +101,9 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
     obtain ⟨defs,ds,db⟩ := DeclaredBody.admission_defs h size
     have mainSize := Nat.le_trans (ReleaseDirectory.slice_size parsed a.directory.main (by simp)) size
     obtain ⟨paid,hp,amount⟩ := paid_at entry a.remaining (by omega)
+    obtain ⟨n,ran⟩ := BatchScratch.preflight_status scratch a.directory mainSize
     simp only [stage,hp,bind,Option.bind_some,DequeControl.scan_eq,DequeControl.drained_eq,
-      BatchScratch.preflight_status _ _ mainSize,
-      DeclaredBody.classify_eq _ _ mainSize]
+      ran,DeclaredBody.classify_eq _ _ mainSize]
     cases sc : ReleaseControl.scan a.directory false a.directory.main with
     | invalid => rfl
     | success =>
@@ -111,7 +111,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
       rw [PhysicalReceipt.early_eq entry paid (a.directory.banks.map ReleaseInterpreter.freshBank) stream,amount]
     | code code =>
       simp only [ReleaseControl.Parsed.status,ReleaseRange.status,Driver.scanTag,
-        BatchScratch.preflight_eq _ _ _ mainSize sc,BatchScratch.main_eq _ _ sc,Option.bind_some]
+        BatchScratch.returned_peak mainSize sc ran,BatchScratch.main_eq _ _ sc,Option.bind_some]
       rw [← BatchCursor.reserve_bank]
       cases alloc : BatchCursor.reserve w (a.directory.banks.any ReleaseDirectory.Bank.array)
           (BatchScratch.peak code) a.directory.bankBytes with
