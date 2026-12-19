@@ -120,6 +120,16 @@ theorem complete_eq (s : Status) : plan.complete s = true ↔ s = .complete := b
 
 theorem drained_eq (empty : Bool) : plan.drained empty = empty := by rfl
 
+theorem start_eq : plan.start = 0 := by rfl
+
+theorem dimensions : plan.storage.registers = 15 ∧ plan.storage.cursorWidth = 4 :=
+  ⟨rfl, rfl⟩
+
+theorem owns_eq : plan.storage.owns = fun arrays overflow => arrays || overflow := by rfl
+
+theorem allocate_eq : plan.storage.allocate = fun arrays =>
+    if arrays then Allocation.zero else Allocation.fresh := by rfl
+
 theorem round_trip :
     decode (RestrictedC.Verifier.Batch.runDequeProgram.tree false) = some plan := by
   rw [← source_eq]

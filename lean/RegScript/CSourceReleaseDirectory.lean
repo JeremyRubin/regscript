@@ -1,3 +1,4 @@
+import RegScript.CSource.Directory.Control
 import RegScript.CSource.Directory.Definitions
 import RegScript.BankPlan
 import RegScript.CSource.Directory.Placement
@@ -74,7 +75,7 @@ private theorem banks_eq (count used : Nat) (wire : Wire) (hu : used ≤ 520000)
 Arithmetic uses their checked ranges. A false result discards partial writes;
 directory storage, body spans and the workspace are disjoint and backed. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
-  let (h, wire) ← CSource.DequeHeader.read program
+  let (h, wire) ← DequeHeader.read (program.drop DequeControl.plan.start)
   guard (h.banks ≤ budget)
   let (banks, used, wire) ← bankTable cRead DequeBanks.make h.banks DequeBanks.plan.initialBytes wire
   let (n, wire) ← cRead wire
@@ -86,7 +87,8 @@ set_option linter.unusedSimpArgs false in
 theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
     nativeAdmit scan budget program = admit scan budget program := by
   unfold nativeAdmit admit parse layout
-  simp only [CSource.DequeHeader.read_eq, cRead_eq, definitions_eq, show DequeBanks.plan.initialBytes = 0 from rfl,
+  rw [DequeControl.start_eq, List.drop_zero]
+  simp only [DequeHeader.read_eq, cRead_eq, definitions_eq, show DequeBanks.plan.initialBytes = 0 from rfl,
     bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
