@@ -20,7 +20,7 @@ noncomputable def body (env : Environment) (host : ReleaseMachine.Host) : Receip
   fun e entry => PhysicalBody.run (PhysicalSite.engine env.layoutScratch) env.order env.workspace
     env.scratch host e.decoded e.stream entry
 
-private theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
+theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
     BodyAgrees (body env host) host := by
   intro e entry size
   exact PhysicalBody.run_eq_of_main _ (PhysicalSite.main_agrees env.layoutScratch)
