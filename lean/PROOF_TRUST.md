@@ -151,7 +151,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with four changes. Each must pass the
+matching C and Lean trees with five changes. Each must pass the
 tree check and fail a separate proof.
 
 | Change to the generation program | Proof that must fail |
@@ -160,6 +160,7 @@ tree check and fail a separate proof.
 | Apply the wire length to the stream instead of the program | `steps` |
 | Exchange the program and control arguments to authentication | `callback` |
 | Divide the entry charge by four instead of eight | `invoke_eq` |
+| Initialize the reservation total to one | `Reserve.run_eq` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -176,10 +177,29 @@ the mappings of exact statement patterns to operations. It assumes
 backed, disjoint objects, a callable verifier, immutable witness bytes
 and sufficient resident workspace. Authentication and finalization
 are supplied replies. The result omits host and workspace side effects.
-The [reservation](RegScript/Admission.lean), [debit](RegScript/CSourceCharge.lean)
+The [header reader](RegScript/Header.lean), [debit](RegScript/CSourceCharge.lean)
 and [deque driver](RegScript/CSourcePhysicalBody.lean) still use separate
 helper models. The proof does not supply a general C memory semantics
 or verify compiler output for these calls.
+
+### How does the verifier reserve a transaction budget?
+
+[`Reserve.run_eq`](RegScript/CSource/Reserve/Entry.lean) interprets
+[the imported function](RegScript/CSourceReserve.lean) for an arbitrary
+list of backed records. It covers both stores on success. Rejection
+occurs before either store. [`early`](RegScript/CSource/Reserve/Entry.lean)
+also covers null arguments, including a missing array for a nonzero
+count. The caller owns separate writable outputs and supplies one
+record per counted element whenever the array is read.
+
+The [record proof](RegScript/CSource/Reserve/Resolve.lean) checks the
+physical and decoded sizes and the expansion limit, then relates the
+header result to the wire rules. No explicit amount can equal the C
+sentinel `UINT32_MAX`. The [loop](RegScript/CSource/Reserve/Scan.lean)
+keeps checking records after it stops adding. The [settlement proof](RegScript/CSource/Reserve/Settlement.lean)
+resets the total if no input participates and proves that the debit and
+tick conversion fit. The [standalone call](RegScript/CSource/Reserve/Single.lean)
+uses this same interpretation for its one stack record.
 
 ### How does the physical machine compare with the specification?
 
@@ -204,7 +224,7 @@ result can depend on several kinds of source check.
 | [Word operations](RegScript/CSourceWordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
 | [Hash charges](RegScript/CSourceCompute.lean) | `chain_eq` and `path_eq` evaluate the generated expressions and compare the results with the declared tariff. | Review natural-number arithmetic against C intermediate widths and the bounds supplied by callers. |
 | [Entry debit](RegScript/PooledEntry.lean) | [`invoke_eq`](RegScript/CSource/Declared/Run.lean) compares the imported size and divisor, LP64 unit cost and debit with `atEntry`. | Review the helper models and the bounded span supplied by the caller. |
-| [Transaction reservation](RegScript/Admission.lean) | The [driver](RegScript/AdmissionPrograms.lean) supplies accumulator parameters and ordered settlement operations. `loop_eq` and `reserve_eq` prove the contribution sum and the resulting balances. | The arithmetic takes resolved inputs. Review pointer validity, span checks and the [header reader](RegScript/Header.lean) separately. |
+| [Transaction reservation](RegScript/CSource/Reserve/Entry.lean) | Interpret the [Clang loop and stores](RegScript/CSource/Reserve/Plan.lean). [`reserve_eq`](RegScript/Admission.lean) gives the sum and resulting balances on resolved inputs. | Review the record backing and [header reader](RegScript/Header.lean) contract. |
 
 ## Host and Nano
 
