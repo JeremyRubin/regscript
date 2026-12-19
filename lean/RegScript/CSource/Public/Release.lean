@@ -45,6 +45,8 @@ run_cmd do
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
       ``HeaderPredicate.zero_round_trip, ``ReleaseFrame.zero_switch, ``ReleaseFrame.requiresZero_eq,
       ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
+      ``Charge.Decode.debit_injective, ``Charge.recovered_units, ``Charge.recovered_debit,
+      ``Charge.recovered_repeat, ``Charge.repeatDebit_work, ``Charge.repeatDebit_eq,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported,
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.operands_eq,

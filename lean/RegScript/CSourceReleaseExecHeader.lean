@@ -1,3 +1,4 @@
+import RegScript.CSourceCharge
 import RegScript.CSourceReleaseHeader
 import RegScript.CSourceReleaseEffects
 import RegScript.CSourceDeclaredBankOps
@@ -121,8 +122,7 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
   | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)
   | .ordinary (.loop count body _) =>
     let length := HeaderControl.loop.charge count.toNat body.length
-    if length = 0 then none else
-      return .loop (← e.debit (VM.units length) s)
+    return .loop (← Charge.repeatDebit e.debit length s)
   | .ordinary (.branch selector _ _ _ _) =>
     let (value,changed) ← e.source ords selector s
     return .branch (← FrameBranch.condition value) changed
@@ -154,7 +154,7 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     | success => rfl
     | op args rest => rfl
     | loop count body rest =>
-      cases body <;> simp [HeaderControl.charge_eq, guard, VM.units, failure]
+      cases body <;> simp [HeaderControl.charge_eq, Charge.repeatDebit_eq, guard, VM.units, failure]
     | branch cond width yes no rest =>
       dsimp only
       cases hs : e.source ords cond (e.dispatch paid) with

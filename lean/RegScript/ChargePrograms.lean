@@ -101,12 +101,13 @@ inductive RepeatTest where
 def repeatProgram : RepeatTest := .andThen .nonempty (.debitUnits 8)
 
 /-- Short-circuit the debit and pass any updated counters to the next test. -/
-def RepeatTest.eval (bits : Nat) (length : UInt8) : RepeatTest → Work → Option (Bool × Work)
-  | .nonempty, w => some (length != 0, w)
-  | .debitUnits width, w => runDebit (unitsProgram.evalWord bits length.toNat width) debitProgram w
+def RepeatTest.eval (hasBody : Bool) (pay : Nat → σ → Option (Bool × σ)) :
+    RepeatTest → σ → Option (Bool × σ)
+  | .nonempty, w => some (hasBody, w)
+  | .debitUnits width, w => pay width w
   | .andThen a b, w => do
-    let (ok, next) ← a.eval bits length w
-    if ok then b.eval bits length next else some (false, next)
+    let (ok, next) ← a.eval hasBody pay w
+    if ok then b.eval hasBody pay next else some (false, next)
 
 private def RepeatTest.render : RepeatTest → String
   | .nonempty => "length"

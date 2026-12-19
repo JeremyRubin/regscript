@@ -138,14 +138,43 @@ theorem debit_accounting (w : Work) (amount : Nat)
   · simp [UInt32.toNat_sub_of_le _ _ le, value]
 
 def chargeRepeat (abi : SizeABI) (length : UInt8) (w : Work) : Option (Bool × Work) :=
-  repeatCode.eval abi.bits length w
+  repeatCode.eval (length != 0) (fun width => debit (spanUnits abi length.toNat width)) w
 
 private theorem repeat_guard (abi : SizeABI) (length : UInt8) (w : Work) :
     chargeRepeat abi length w =
       (if length == 0 then some (false, w) else debit (spanUnits abi length.toNat 8) w) := by
   by_cases zero : length = 0 <;>
-    simp [chargeRepeat, repeat_code, repeatProgram, RepeatTest.eval, debit, debit_code,
-      spanUnits, size_code, zero]
+    simp [chargeRepeat, repeat_code, repeatProgram, RepeatTest.eval, zero]
+
+/-- The release executor discards the machine on a rejected charge. -/
+def accepted : Option (Bool × σ) → Option σ
+  | some (true, next) => some next
+  | _ => none
+
+def repeatDebit (pay : Nat → σ → Option σ) (length : Nat) (s : σ) : Option σ :=
+  accepted (repeatCode.eval (length != 0)
+    (fun width x => (pay (sizeCode.eval length width) x).map (true, ·)) s)
+
+theorem repeatDebit_eq (pay : Nat → σ → Option σ) (length : Nat) (s : σ) :
+    repeatDebit pay length s = if length = 0 then none else pay (VM.units length) s := by
+  have units : unitsProgram.eval length 8 = VM.units length := by
+    simp only [units_eval,VM.units]
+    rw [show length + 8 - 1 = length + 7 by omega]
+  by_cases z : length = 0
+  · simp [repeatDebit,repeat_code,repeatProgram,RepeatTest.eval,z,accepted]
+  · simp only [repeatDebit,repeat_code,repeatProgram,RepeatTest.eval,size_code,units,
+      bind,Option.bind_some,if_neg z]
+    simp only [bne_iff_ne, z, ne_eq, not_false_eq_true, ↓reduceIte]
+    cases pay (VM.units length) s <;> rfl
+
+theorem repeatDebit_work (abi : SizeABI) (length : UInt8) (w : Work) :
+    repeatDebit (fun n t => accepted (debit n t)) length.toNat w =
+      accepted (chargeRepeat abi length w) := by
+  rw [repeatDebit_eq,repeat_guard,spanUnits_eq abi _ (by have := length.toNat_lt; omega)]
+  by_cases z : length = 0
+  · subst length; rfl
+  · have nz : length.toNat ≠ 0 := fun eq => z (UInt8.toNat_inj.mp eq)
+    simp [z,nz]
 
 /-- Every count and length on both size_t widths has the reference cost.
 A failed guard or debit leaves both counters untouched. -/
