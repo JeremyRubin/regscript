@@ -1,3 +1,5 @@
+import RegScript.CSource.Directory.Start
+import RegScript.CSource.Directory.Storage
 import RegScript.CSourceDequeControl
 import RegScript.WalkControl
 
@@ -8,10 +10,11 @@ set_option maxHeartbeats 1800000
 
 open Driver (Status)
 
-/-- The surrounding layout and allocator statements are checked in
-DeclaredWorkspace. Interpret the two walk decisions in their actual
-positions, with the scan returning before workspace setup. -/
+/-- Decode the entire wrapper. The early return occurs before the
+register clear, cursor reservation and bank allocation. -/
 structure Plan where
+  start : Nat
+  storage : Storage
   stop : Status → Bool
   early : Status → Bool
   complete : Status → Bool
@@ -85,13 +88,15 @@ private def finalTests : List Tree → Option ((Status → Bool) × (Bool → Bo
 def decode : Tree → Option Plan
   | .node "FunctionDecl static run_deque_program:_Bool (Machine *, RsSpan)" [
       .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl program:RsSpan" [],
-      .node "CompoundStmt" (_ :: _ :: _ :: _ :: _ :: _ ::
-        .node "DeclStmt" [.node "VarDecl status:Outcome" [scan]] ::
+      .node "CompoundStmt" body] => do
+    let (start,tail) ← decodeStart body
+    let .node "DeclStmt" [.node "VarDecl status:Outcome" [scan]] ::
         .node "IfStmt" [stop,.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
-          [early]]] :: rest)] => do
+          [early]]] :: rest := tail | none
     guard (walk true scan)
+    let storage ← decodeStorage registerCount (rest.take 10)
     let (complete,drained) ← finalTests (rest.drop 10)
-    return ⟨← compareStatus localStatus stop,← compareStatus localStatus early,complete,drained⟩
+    return ⟨start,storage,← compareStatus localStatus stop,← compareStatus localStatus early,complete,drained⟩
   | _ => none
 
 theorem decoded : (decode source).isSome = true := by rfl
