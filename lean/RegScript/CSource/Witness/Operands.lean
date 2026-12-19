@@ -32,6 +32,7 @@ private def literal : Tree → Option Nat
   | .node "IntegerLiteral 2:int" [] => some 2
   | .node "IntegerLiteral 3:int" [] => some 3
   | .node "IntegerLiteral 4:int" [] => some 4
+  | .node "IntegerLiteral 8:int" [] => some 8
   | .node "IntegerLiteral 16:int" [] => some 16
   | .node "IntegerLiteral 32:int" [] => some 32
   | .node "IntegerLiteral 80:int" [] => some 80
@@ -84,7 +85,7 @@ def number (s : Locals) : Tree → Option Nat
     if den = 0 then none else return (← number s x) % den
   | x => literal x
 
-private def argument (s : Locals) : Tree → Option (Option Buffer)
+def argument (s : Locals) : Tree → Option (Option Buffer)
   | .node "ImplicitCastExpr LValueToRValue:RsSpan" [x] => span s x
   | _ => none
 
