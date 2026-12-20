@@ -148,12 +148,10 @@ def change_hash(text):
     text = change_handler(text, "totalLength", "totalLengthHandler 0", "totalLengthHandler 1")
     text = change_handler(text, "hashVector", "hashVectorHandler 32 1024", "hashVectorHandler 32 64")
     text = change_handler(text, "digestChain", "initial := 0", "initial := 1")
-    text = change_handler(text, "chain", "(.num 62 i)", "(.num 64 i)")
-    text = change_handler(text, "path", "(.num 127 i)", "(.num 63 i)")
-    text = change_handler(text, "path", "(.convert .integral sz (.num 4 i))",
-                          "(.convert .integral sz (.num 5 i))")
-    text = change_handler(text, "path", '(.update ">>=" w64 w64 index (.num 1 i))',
-                          '(.update ">>=" w64 w64 index (.num 2 i))')
+    text = change_handler(text, "chain", "parts := 62", "parts := 64")
+    text = change_handler(text, "path", "levels := 127", "levels := 63")
+    text = change_handler(text, "path", "leafCount := 4", "leafCount := 5")
+    text = change_handler(text, "path", "shift := 1", "shift := 2")
     text = change_handler(text, "rsPolicyHash", '(.enumVal "RS_SHA1")', '(.enumVal "RS_RIPEMD160")')
     text = change_handler(text, "rsPolicyHash", "(.num 4 i)", "(.num 8 i)")
     return change_handler(text, "rsPolicyHash", "(.num 20 u)", "(.num 32 u)")

@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.HashSpec
 import RegScript.Verifier.IR
 
 namespace RegScript.RestrictedC.Verifier.Hash
@@ -336,7 +337,7 @@ def digestChainHandler (initial : UInt8) (firstState fromEnd appended nextState 
 def digestChain : Program := digestChainHandler
   (initial := 0) (firstState := 1) (fromEnd := 1) (appended := 2) (nextState := 1)
 
-def chain : Program :=
+def chainHandler (spec : ChainSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let state : Expr := (.var "state" "RsSpan")
@@ -354,6 +355,10 @@ def chain : Program :=
   let dst : Expr := (.param "dst" u)
   let vOut : Expr := (.var "out" "uint8_t[32]")
   let ok : Expr := (.var "ok" b)
+  let word : ChainSpec.Word → Expr
+    | .start => .cast .integral u (.load start)
+    | .stop => .convert .integral u (.load vEnd)
+    | .width => .load width
   ⟨"chain", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
@@ -396,12 +401,12 @@ def chain : Program :=
               (.convert .integral u
                 (.op "+" i
                   (.num 1 i)
-                  (.group (.op ">>" i (.convert .integral i (.load widths)) (.num 5 i)))))),
+                  (.group (.op ">>" i (.convert .integral i (.load widths)) (.num spec.shift i)))))),
             (.initialized "size" u
               (.convert .integral u
                 (.op "+" i
                   (.num 1 i)
-                  (.group (.op "&" i (.convert .integral i (.load widths)) (.num 31 i))))))]),
+                  (.group (.op "&" i (.convert .integral i (.load widths)) (.num spec.mask i))))))]),
         (.declare
           [
             (.initialized "prefix" sz
@@ -411,12 +416,12 @@ def chain : Program :=
           (.op "||" i
             (.op "||" i
               (.op "||" i
-                (.op ">" i (.load count) (.convert .integral sz (.num 62 i)))
+                (.op ">" i (.load count) (.convert .integral sz (.num spec.parts i)))
                 (.op ">" i
                   (.op "+" sz
                     (.op "+" sz (.load vPrefix) (.convert .integral sz (.load width)))
                     (.convert .integral sz (.load size)))
-                  (.convert .integral sz (.num 1024 i))))
+                  (.convert .integral sz (.num spec.capacity i))))
               (.op "!=" i (.load (.dot "len" sz state)) (.convert .integral sz (.load size))))
             (.op ">" i (.load start) (.convert .integral w64 (.load vEnd))))
           (.ret (.convert .truth b .no))
@@ -424,7 +429,7 @@ def chain : Program :=
         (.declare
           [
             (.initialized "rounds" u
-              (.op "-" u (.convert .integral u (.load vEnd)) (.cast .integral u (.load start))))]),
+              (.op "-" u (word spec.subtract.1) (word spec.subtract.2)))]),
         (.declare
           [
             (.initialized "work" sz
@@ -462,9 +467,9 @@ def chain : Program :=
                         (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
                         (.load count),
                         (.load state),
-                        (.cast .integral u (.load start)),
-                        (.convert .integral u (.load vEnd)),
-                        (.load width),
+                        (word spec.accelerated.1),
+                        (word spec.accelerated.2.1),
+                        (word spec.accelerated.2.2),
                         (.convert .array "uint8_t *" vOut)]))
                   (.convert .integral i
                     (.call b callDigestChain
@@ -473,9 +478,9 @@ def chain : Program :=
                         (.convert .array "RsSpan *" parts),
                         (.load count),
                         (.load state),
-                        (.cast .integral u (.load start)),
-                        (.convert .integral u (.load vEnd)),
-                        (.load width),
+                        (word spec.portable.1),
+                        (word spec.portable.2.1),
+                        (word spec.portable.2.2),
                         (.convert .array "uint8_t *" vOut)])))))]),
         (.branch (.unary "!" i (.load ok)) (.ret (.convert .truth b .no)) .absent),
         (.eval
@@ -506,7 +511,13 @@ def chain : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.convert .integral sz (.load size))])))]))])⟩
 
-def path : Program :=
+def chain : Program := chainHandler {
+  shift := 5, mask := 31, parts := 62, capacity := 1024
+  subtract := (.stop,.start)
+  accelerated := (.start,.stop,.width)
+  portable := (.start,.stop,.width) }
+
+def pathHandler (spec : PathSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let vPrefix : Expr := (.var "prefix" "RsSpan")
@@ -533,6 +544,9 @@ def path : Program :=
   let right : Expr := (.var "right" b)
   let sibling : Expr := (.var "sibling" "RsSpan")
   let dst : Expr := (.param "dst" u)
+  let child (siblingFirst : Bool) : Expr :=
+    if siblingFirst then .cond "RsSpan" (.convert .integral i (.load right)) (.load sibling) (.load node)
+    else .cond "RsSpan" (.convert .integral i (.load right)) (.load node) (.load sibling)
   ⟨"path", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
@@ -568,18 +582,18 @@ def path : Program :=
               (.convert .integral u
                 (.op "+" i
                   (.num 1 i)
-                  (.group (.op ">>" i (.convert .integral i (.load widths)) (.num 5 i)))))),
+                  (.group (.op ">>" i (.convert .integral i (.load widths)) (.num spec.input.shift i)))))),
             (.initialized "size" u
               (.convert .integral u
                 (.op "+" i
                   (.num 1 i)
-                  (.group (.op "&" i (.convert .integral i (.load widths)) (.num 31 i))))))]),
+                  (.group (.op "&" i (.convert .integral i (.load widths)) (.num spec.input.mask i))))))]),
         (.declare
           [
             (.initialized "depth" u
-              (.convert .integral u (.op "&" i (.convert .integral i (.load mode)) (.num 127 i)))),
+              (.convert .integral u (.op "&" i (.convert .integral i (.load mode)) (.num spec.input.levels i)))),
             (.initialized "leaf" u
-              (.convert .integral u (.op ">>" i (.convert .integral i (.load mode)) (.num 7 i))))]),
+              (.convert .integral u (.op ">>" i (.convert .integral i (.load mode)) (.num spec.input.leafShift i))))]),
         (.branch
           (.op ">" i
             (.load index)
@@ -588,12 +602,12 @@ def path : Program :=
                 (.maxVal 64)
                 (.group
                   (.op "*" u
-                    (.convert .integral u (.num 8 i))
-                    (.group (.op "-" u (.convert .integral u (.num 8 i)) (.load width))))))))
+                    (.convert .integral u (.num spec.input.index.1 i))
+                    (.group (.op "-" u (.convert .integral u (.num spec.input.index.2 i)) (.load width))))))))
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
-          (.op "==" i (.convert .integral i (.load selector)) (.hex 0xff i))
+          (.op "==" i (.convert .integral i (.load selector)) (.hex spec.input.marker.toNat i))
           (.block
             [
               (.branch
@@ -627,8 +641,8 @@ def path : Program :=
               (.op "+" sz
                 (.op "+" sz
                   (.load (.dot "len" sz vPrefix))
-                  (.convert .integral sz (.op "*" u (.convert .integral u (.num 2 i)) (.load width))))
-                (.convert .integral sz (.op "*" u (.convert .integral u (.num 2 i)) (.load size)))))]),
+                  (.convert .integral sz (.op "*" u (.convert .integral u (.num spec.input.factors.1 i)) (.load width))))
+                (.convert .integral sz (.op "*" u (.convert .integral u (.num spec.input.factors.2 i)) (.load size)))))]),
         (.declare
           [
             (.initialized "logical_blocks" sz
@@ -642,7 +656,7 @@ def path : Program :=
                 (.call sz callPathWork [(.load logicalBlocks), (.load depth), (.load leaf)])))]),
         (.branch
           (.op "||" i
-            (.op ">" i (.load preimage) (.convert .integral sz (.num 1024 i)))
+            (.op ">" i (.load preimage) (.convert .integral sz (.num spec.input.capacity i)))
             (.unary "!" i (.call b callDebit [(.load m), (.load work)])))
           (.ret (.convert .truth b .no))
           .absent),
@@ -650,7 +664,7 @@ def path : Program :=
           [
             (.mk "height_bytes" "uint8_t[8]"
               (some
-                (.init "uint8_t[8]" [(.filling [(.zero w8), (.convert .integral w8 (.num 0 i))])]))
+                (.init "uint8_t[8]" [(.filling [(.zero w8), (.convert .integral w8 (.num spec.initial.toNat i))])]))
               (some "8")
               false),
             (.mk "address" "uint8_t[8]" none (some "8") false),
@@ -695,7 +709,7 @@ def path : Program :=
                       (.load m),
                       (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
-                      (.convert .integral sz (.num 4 i)),
+                      (.convert .integral sz (.num spec.leafCount i)),
                       (.convert .array "uint8_t *" vOut)]))
                 (.ret (.convert .truth b .no))
                 .absent),
@@ -715,7 +729,7 @@ def path : Program :=
                           (.convert .integral sz (.load size))])))))])
           .absent),
         (.forLoop
-          (.declare [(.initialized "h" u (.convert .integral u (.num 1 i)))])
+          (.declare [(.initialized "h" u (.convert .integral u (.num spec.loop.start i)))])
           (.op "<=" i (.load h) (.load depth))
           (.unary "++" u h)
           (.block
@@ -728,7 +742,7 @@ def path : Program :=
                         (.op "+" "const uint8_t *"
                           (.load (.dot "data" "const uint8_t *" siblings))
                           (.op "*" u
-                            (.group (.op "-" u (.load h) (.convert .integral u (.num 1 i))))
+                            (.group (.op "-" u (.load h) (.convert .integral u (.num spec.loop.offset i))))
                             (.load size))),
                         (.convert .integral sz (.load size))]))]),
               (.declare
@@ -741,17 +755,17 @@ def path : Program :=
               (.eval
                 (.op "=" "RsSpan"
                   (.index "RsSpan" (.convert .array "RsSpan *" parts) (.num 3 i))
-                  (.cond "RsSpan" (.convert .integral i (.load right)) (.load sibling) (.load node)))),
+                  (child spec.loop.siblingLeft))),
               (.eval
                 (.op "=" "RsSpan"
                   (.index "RsSpan" (.convert .array "RsSpan *" parts) (.num 4 i))
-                  (.cond "RsSpan" (.convert .integral i (.load right)) (.load node) (.load sibling)))),
-              (.eval (.update ">>=" w64 w64 index (.num 1 i))),
+                  (child spec.loop.siblingRight))),
+              (.eval (.update ">>=" w64 w64 index (.num spec.loop.shift i))),
               (.eval
                 (.op "=" w8
                   (.index w8
                     (.convert .array "uint8_t *" heightBytes)
-                    (.op "-" u (.load width) (.convert .integral u (.num 1 i))))
+                    (.op "-" u (.load width) (.convert .integral u (.num spec.loop.fromEnd i))))
                   (.cast .integral w8 (.load h)))),
               (.eval
                 (.call "void" callPutBe
@@ -766,7 +780,7 @@ def path : Program :=
                       (.load m),
                       (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.convert .array "RsSpan *" parts)),
-                      (.convert .integral sz (.num 5 i)),
+                      (.convert .integral sz (.num spec.loop.count i)),
                       (.convert .array "uint8_t *" vOut)]))
                 (.ret (.convert .truth b .no))
                 .absent),
@@ -793,6 +807,13 @@ def path : Program :=
             (.dot "hash_blocks" w32 (.arrow "result" "RsResult" (.load m)))
             (.cast .integral w32 (.load logicalBlocks)))),
         (.ret (.call b callRsWriteValue [(.load m), (.load dst), (.load node)]))])⟩
+
+def path : Program := pathHandler {
+  input := { shift := 5, mask := 31, levels := 127, leafShift := 7,
+             index := (8,8), marker := 255, factors := (2,2), capacity := 1024 }
+  initial := 0, leafCount := 4
+  loop := { start := 1, offset := 1, siblingLeft := true, siblingRight := false,
+            shift := 1, fromEnd := 1, count := 5 } }
 
 def rsHashOp : Program :=
   let op : Expr := (.param "op" u)
