@@ -25,10 +25,8 @@ theorem joinSource (host : Host) (os : List Nat) (pc : Nat) (h : UInt8) (args : 
   | some q =>
     rcases q with ⟨parts,t⟩
     by_cases fit : parts.flatten.length≤520
-    · have hit : parts.flatten.length≤CSource.BaseValue.body.val := fit
-      simp only [Option.bind_some,StateT.bind,bind,guard,if_pos fit,if_pos hit,pure];rfl
-    · have hit : ¬parts.flatten.length≤CSource.BaseValue.body.val := fit
-      simp only [Option.bind_some,StateT.bind,bind,guard,if_neg fit,if_neg hit,pure];rfl
+    · simp only [Option.bind_some,StateT.bind,bind,guard,if_pos fit,pure];rfl
+    · simp only [Option.bind_some,StateT.bind,bind,guard,if_neg fit,pure];rfl
 
 end RegScript.NanoBase.WalkHashOps
 

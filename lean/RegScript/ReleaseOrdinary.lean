@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Join
 import RegScript.ReleasePolicy
 import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
@@ -245,10 +246,11 @@ def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
   | .helper .joinBits => joinBits fromC ord dst
   | .helper .join => do
     let parts ← ReleaseEffects.segments fromC ord
-    let size := parts.flatten.length
-    guard (size ≤ CSource.BaseValue.body.val)
-    debit (units size)
-    (ReleaseEffects.choose fromC ord).write dst (if fromC then CSource.BaseValue.copyParts parts else parts.flatten)
+    let size := if fromC then ValueConcat.measure parts else parts.flatten.length
+    guard (size ≤ 520)
+    debit (if fromC then ValueConcat.cost size else units size)
+    let out := if fromC then ValueConcat.output parts (List.replicate 520 0) else parts.flatten
+    (ReleaseEffects.choose fromC ord).write dst out
   | .helper .digits => digits fromC ord dst
   | .helper .sumAbs => sumAbs fromC ord dst
   | .helper .verifyEqual => verifyEqual fromC ord dst
@@ -303,7 +305,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
           ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
-          CSource.BaseValue.copy_eq]
+          ValueConcat.measure_eq, ValueConcat.cost_eq, ValueConcat.output_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 
 end RegScript.ReleaseMachine
