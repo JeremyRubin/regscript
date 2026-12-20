@@ -119,10 +119,11 @@ theorem main_of_projects {engine : Engine} (model : Simulates engine) : MainAgre
   intro ctx d h defs bounded scratch s size code parsed
   exact DeclaredWalk.program_project (model _ _ _) d defs bounded scratch s size code parsed
 
-abbrev ReadsTable (engine : Engine) := ∀ (ctx : Physical.Invocation) (d : Directory) (h : ReleaseMachine.Host),
-  BatchCursor.ReadsTable (@engine ctx d h).peek
+abbrev CellServices (engine : Engine) := ∀ (ctx : Physical.Invocation) (d : Directory) (h : ReleaseMachine.Host),
+  let e := @engine ctx d h
+  BatchCursor.CellServices e.peek e.debit e.write
 
-theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (reads : ReadsTable engine)
+theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : CellServices engine)
     (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
     (available : w.available) (scratch : Driver.Scratch) (host : ReleaseMachine.Host)
     (program stream : Bytes) (entry : Receipt) (size : program.length ≤ 4000000) :
@@ -163,7 +164,7 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (reads : Re
         let ctx : Physical.Invocation := ⟨entry.remaining.toNat,backing,d.bankBytes⟩
         let e := @engine ctx d lexical
         let init := Physical.startIn ctx w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
-        rw [BatchCursor.main_eq order scratch e (reads _ _ _) _ _ _ mainSize sc
+        rw [BatchCursor.main_eq order scratch e (ops _ _ _) _ _ _ mainSize sc
           (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)
         apply fin.trans

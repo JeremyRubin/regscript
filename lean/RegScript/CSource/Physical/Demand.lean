@@ -41,7 +41,7 @@ theorem denied_native (scratch : Driver.Scratch) (w : Workspace)
 /-- An unsuccessful owned allocation reports its request. In every
 other case the ordinary interpreter determines the exact receipt,
 including rejection. No availability assumption is needed. -/
-theorem report_eq (engine : Engine) (model : MainAgrees engine) (reads : ReadsTable engine)
+theorem report_eq (engine : Engine) (model : MainAgrees engine) (ops : CellServices engine)
     (order : BatchCursor.Order) (w : Workspace) (scratch : Driver.Scratch)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : PooledEntry.Receipt)
     (size : program.length ≤ 4000000) :
@@ -50,7 +50,7 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (reads : ReadsTa
       | some request => .failed request
       | none => .done ((ReleaseInterpreter.run host program stream entry.remaining.toNat).map
           (ReleaseInterpreter.bodyReceipt entry))) := by
-  rw [← run_eq_of_main engine model reads order (BatchCursor.supplied w)
+  rw [← run_eq_of_main engine model ops order (BatchCursor.supplied w)
     (BatchCursor.supplied_available w) scratch host program stream entry size,
     denied_native scratch _ _ _ size, run]
   unfold report
@@ -79,7 +79,7 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (reads : ReadsTa
       | some backing =>
         rw [BatchCursor.reserve_supplied alloc]
         simp only [BatchCursor.release_eq alloc,BatchCursor.supplied,bind,Option.bind_some]
-        rw [BatchCursor.main_eq order scratch _ (reads _ _ _) _ _ _ mainSize sc
+        rw [BatchCursor.main_eq order scratch _ (ops _ _ _) _ _ _ mainSize sc
           (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         rfl
 
