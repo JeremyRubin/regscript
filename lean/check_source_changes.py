@@ -447,6 +447,13 @@ def main():
                 ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
         guard = "if (page < SLOTS)"
         z16 = "p2mr-program-compression/z16.c"
+        check_c(root, env, "ZstdLayout", z16,
+                ("LL, OF, ML", "OF, LL, ML", "interface_source"),
+                ("uint16_t owner[SLOTS]", "uint16_t owner[SLOTS + 1]", "Output_source"))
+        check_c(root, env, "ZstdSequences", z16,
+                ("LL_DEFAULT[36] = {\n    4,", "LL_DEFAULT[36] = {\n    3,", "llDefault_source"),
+                ("LL_BASE[36] = {", "LL_BASE[37] = {", None),
+                ("LL_BITS[36] = {\n    0,", "LL_BITS[36] = {\n    256,", None))
         check_c(root, env, "ZstdNativeOutput", z16,
                 ("(bit & 7) > 2", "(bit & 7) > 4", "page_slot_source"),
                 (guard, "if (page == SLOTS) return 0;\n    " + guard, "page_slot_source"),
