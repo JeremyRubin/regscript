@@ -72,7 +72,9 @@ The cast before the shift lets a valid digit use all 32 unsigned bits.
 | C function | What the proof checks | What to review |
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
-| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` recovers the [typed loop](RegScript/CSource/Memory/Uleb.lean) that `nativeU32` runs. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the imported mask and default sentinel with `HeaderRules.read`. |
+| [`rs_byte` and `rs_take`](RegScript/CSourceReaderCore.lean) | [`byte_eq` and `span_eq`](RegScript/CSource/Memory/CursorProof.lean) compare the two imported programs with the ordered cursor operations for every initial reader and output. | Review the [pointer model](RegScript/CSource/Memory/CursorIR.lean). A live reader bounds the unsigned arithmetic. The readable allocation, reader and any writable output are disjoint. |
+| [`rs_uleb32`](RegScript/Header.lean) | The [two parsers](RegScript/CSource/Memory/UlebProof.lean) select the same release declaration. [`execute_live`](RegScript/CSource/Memory/UlebCursor.lean) gives the cursor, return bit and output store at any live offset. | Review the [loop evaluator](RegScript/CSource/Memory/UlebIR.lean) and byte promotions. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the mask and default sentinel with `HeaderRules.read`. |
+| [`rs_compact`](RegScript/CSourcePolicyRead.lean) | [`read_iff`](RegScript/CSource/Memory/CompactIR.lean) characterizes the accepted trees across all three generated layouts. `compact_execute` preserves the store even on noncanonical encodings. `compact_step` compares the caller's view with `VM.readCompact`. | Review the mapping of the [counted loop](RegScript/CSource/Memory/CompactRun.lean) to successive bytes of a borrowed span and the width-dependent minimum. |
 | [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
 
 ### Two examples you can check
@@ -91,19 +93,35 @@ leave room for four more bits. A fifth byte of 15 is legal. Changing
 encoding of the largest 32-bit unsigned integer. Higher-level consumers
 may impose tighter limits.
 
-The [physical cursor proof](RegScript/CSource/Memory/UlebCursor.lean)
-uses the same digit evaluator as the wire parser. It runs the recovered
-`rs_byte` at each iteration, starting at any live offset. The outer
-option records whether the load is defined. The inner option records
-whether the helper writes `*out`. For example, both `ff ff ff ff 10`
-and `ff ff ff ff` reject. The former consumes five bytes including
-the overflowing digit. The latter consumes four and reaches EOF.
-Neither overwrites the caller's result. On every path the new cursor
-is live, and on success the remaining bytes equal the wire suffix.
+The [loop evaluator](RegScript/CSource/Memory/UlebIR.lean) runs the
+imported `rs_byte` before each digit. It tracks a 32-bit accumulator
+and records a store separately from the return bit. The [arithmetic
+proof](RegScript/CSource/Memory/UlebWidth.lean) shows why the last
+shift loses no bits. The [cursor proof](RegScript/CSource/Memory/UlebCursor.lean)
+relates this execution to the [reader operations](RegScript/CSource/Memory/Uleb.lean)
+and then to the independent `Header.readU32` parser. The five-step
+simulation must reach a return or a false loop condition.
+
+A caller that discards failed reads can miss an important difference
+between the two integer helpers. The [CompactSize proof](RegScript/CSource/Memory/CompactCursor.lean)
+keeps the cursor and store until the caller checks the return bit.
+Here each byte string starts at the reader's current position.
+
+| Helper | Input | Result | Bytes consumed | Output |
+| --- | --- | --- | ---: | --- |
+| `rs_uleb32` | `ff ff ff ff 0f` | Success | 5 | 4,294,967,295 |
+| `rs_uleb32` | `ff ff ff ff 10` | Overflow | 5 | Unchanged |
+| `rs_uleb32` | `ff ff ff ff` | Truncated | 4 | Unchanged |
+| `rs_uleb32` | `80 00` | Redundant digit | 2 | Unchanged |
+| `rs_compact` | `fd fc` | Truncated | 1 | Unchanged |
+| `rs_compact` | `fd fc 00` | Noncanonical | 3 | 252 |
+| `rs_compact` | `fd fd 00` | Success | 3 | 253 |
 
 The [source change tests](check_source_changes.py) edit temporary
 copies. Changing a C comparison, store, load threshold, increment,
 initializer, price or platform branch must break the tree check.
+A second test reimports an extra `*out` store before `rs_uleb32`
+rejects a redundant digit. That edit must fail `UlebIR.step`.
 Changing the *Lean* thresholds and regenerating matching C must pass
 the tree checks and then fail in
 `early_width` and `slotAt_eq`. The slot mutation also includes the
@@ -233,7 +251,7 @@ Together they cover 37 of the 81 shared-language bodies.
 | Verifier unit | Functions | Kernel checks |
 | --- | ---: | --- |
 | [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 37 | Four common helpers, six routine functions, [eight batch functions](RegScript/CSource/Batch/Parser.lean) and nineteen walk and entry functions |
-| [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 30 | Fourteen memory services, eleven deque operations and five stack functions |
+| [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 30 | [Fourteen memory services](RegScript/CSource/Memory/Imports.lean), eleven deque operations and five stack functions |
 | [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 6 | Existing workspace parser proofs matched to the six imported records |
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 11 | Ten helpers and the base dispatcher |
 | [`policy.c`](RegScript/CSource/Policy/Parser.lean) | 16 | Numeric, byte, curve, signature and timelock operations and their dispatcher |
@@ -680,8 +698,9 @@ named theorems when Lean checks the changed program.
 | Send exact-width values to the external provider | `CellWrite.resident_replaces` and `call_eq` |
 | Exclude `0x80` from plural selectors | `MemoryServices.append_eq` |
 | Charge for four spans per unit | `MemoryServices.segments_eq` |
-| Load and increment before checking for end of input | `Reader.byte_next` and `Reader.byte_eof` |
-| Advance the span cursor before borrowing the prefix | `Reader.take_eq` |
+| Load and increment before checking for end of input | `CursorIR.byte_eq` |
+| Advance the span cursor before borrowing the prefix | `CursorIR.span_eq` |
+| Omit the output store on a noncanonical CompactSize read | `CompactIR.long_eq` |
 | Save the Zstd input pointer after advancing it | `Zstd.Native.take_cursor` |
 | Start a repeat scan with zero visits | `FrameRepeat.IR.scan` |
 | Omit the extra visit for ordinal zero | `FrameRepeat.IR.active` |
@@ -1335,6 +1354,8 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
 * The [cursor reader](RegScript/CSource/Memory/Cursor.lean) recovers
   the exact statement order for any list of operations of each kind.
   For [`rs_byte` and `rs_take`](RegScript/CSourceReaderCore.lean),
+  the [two program proofs](RegScript/CSource/Memory/CursorProof.lean)
+  compare execution of the parsed Clang statements with these operations.
   `Reader.Live` requires `pos ≤ len`, a representable length and live
   backing bytes. A null base requires an empty span. At end of input,
   `rs_byte` leaves the cursor and output alone. A successful `rs_take`
