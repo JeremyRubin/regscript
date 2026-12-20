@@ -1,5 +1,5 @@
 import RegScript.CSource.Charge.Hash
-import RegScript.CSourceHashValue
+import RegScript.CSource.Hash.PolicyValue
 
 namespace RegScript.CSource.PolicyExec.Hash
 open Digest PolicyHash

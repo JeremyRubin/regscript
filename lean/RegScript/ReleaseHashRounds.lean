@@ -1,5 +1,5 @@
 import RegScript.BaseRounds
-import RegScript.CSourceBaseHashPathRounds
+import RegScript.CSource.Hash.PathRounds
 
 namespace RegScript.CSource.ReleaseHashRounds
 open VM HashExec

@@ -433,7 +433,7 @@ distinguish the two contracts.
   are a separate operation.
 * `put_be` writes into its caller's buffer. `PATH` supplies the
   eight-byte bound for the [initial leaf](RegScript/ReleaseHashRounds.lean)
-  and for [every parent](RegScript/CSourceBaseHashPathRounds.lean).
+  and for [every parent](RegScript/CSource/Hash/PathRounds.lean).
   The former uses the original index. Each parent shifts it before
   serializing the address.
 
@@ -477,12 +477,12 @@ and the proof of `sourceOrdinary_eq`.
   derives the index limit from the C shift for all eight address
   widths. At height `h`, the sibling spans bytes `(h - 1) * size`
   through `h * size - 1` of the bulk read. The [loop decoder](RegScript/CSource/Hash/Path.lean)
-  supplies the child order and address shift. The [round proof](RegScript/CSourceBaseHashPathRounds.lean)
+  supplies the child order and address shift. The [round proof](RegScript/CSource/Hash/PathRounds.lean)
   relates this read to fetching one sibling per level, including
   when a digest fails.
 * The [policy hash switch](RegScript/CSource/Hash/Policy.lean)
   assigns both algorithms for single hashes and leaves the initial
-  SHA-256 in place for two-stage hashes. The [width and pricing proofs](RegScript/CSourceHashValue.lean)
+  SHA-256 in place for two-stage hashes. The [width and pricing proofs](RegScript/CSource/Hash/PolicyValue.lean)
   cover all four arms. The declared scanner permits only `HASH256`.
   [Policy execution](RegScript/ReleasePolicy.lean) debits the decoded
   work before the calls and updates both counters on success.
@@ -493,7 +493,7 @@ such as `__builtin___memcpy_chk` need separate justification. The
 decoders are handwritten. They recognize fixed sequences of typed
 statements, extract operands and reject unexpected shapes. Review
 the interpretation of each sequence, the memory preconditions and
-the [host interface](RegScript/CSourceDigest.lean).
+the [host interface](RegScript/CSource/Hash/Digest.lean).
 
 ### What runs directly from the imported verifier?
 

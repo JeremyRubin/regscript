@@ -2,7 +2,7 @@ import RegScript.CSource.Value.ReadLoop
 import RegScript.CSource.Dispatch.Switch
 import RegScript.CSource.Value.Parser
 import RegScript.CSource.Hash.Parser
-import RegScript.CSourceHashAlgorithms
+import RegScript.CSource.Hash.Algorithms
 
 namespace RegScript.CSource.WordLoop
 open RestrictedC.Verifier Clang

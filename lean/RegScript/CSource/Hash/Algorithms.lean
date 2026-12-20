@@ -1,6 +1,6 @@
 import RegScript.CSource.Hash.Chain
 import RegScript.CSource.Hash.Rounds
-import RegScript.CSourceDigest
+import RegScript.CSource.Hash.Digest
 import RegScript.CSource.Value.Read
 import RegScript.CSource.Hash.PathBounds
 import RegScript.CHashRounds

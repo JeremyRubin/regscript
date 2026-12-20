@@ -1,5 +1,5 @@
 import RegScript.CSourceBaseHashPathInput
-import RegScript.CSourceBaseHashPathRounds
+import RegScript.CSource.Hash.PathRounds
 
 namespace RegScript.CSource.HashExec.PathBody
 open VM MixedExec PolicyExec

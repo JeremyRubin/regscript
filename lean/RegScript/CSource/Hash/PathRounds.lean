@@ -1,4 +1,4 @@
-import RegScript.CSourceHashAlgorithms
+import RegScript.CSource.Hash.Algorithms
 import RegScript.CSource.Value.WriteProgram
 
 namespace RegScript.CSource.HashExec.PathRounds

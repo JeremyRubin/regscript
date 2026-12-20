@@ -1,4 +1,4 @@
-import RegScript.CSourceHashValue
+import RegScript.CSource.Hash.PolicyValue
 import RegScript.CSourcePolicyExecCursor
 
 namespace RegScript.CSource.PolicyExec.Hash

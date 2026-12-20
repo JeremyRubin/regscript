@@ -1,8 +1,8 @@
 import RegScript.CSource.Dispatch.Base
-import RegScript.CSourceHashAlgorithms
+import RegScript.CSource.Hash.Algorithms
 import RegScript.CSourceBaseValueSegments
 import RegScript.CSourceBaseValueBounds
-import RegScript.CSourceDigest
+import RegScript.CSource.Hash.Digest
 
 namespace RegScript.CSource.HashExec
 open VM MixedExec

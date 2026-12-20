@@ -5,7 +5,7 @@ import RegScript.CSource.Dispatch.Policy
 import RegScript.CSourceValueOperations
 import RegScript.CSourceTimelockValue
 import RegScript.CSourceCurves
-import RegScript.CSourceHashValue
+import RegScript.CSource.Hash.PolicyValue
 
 namespace RegScript.ReleaseMachine
 open VM CSource
