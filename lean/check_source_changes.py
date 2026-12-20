@@ -188,6 +188,7 @@ def check_public_entry(directory, env):
                           '(.arrow "resident_slots" u (.load w)) (.load width)')
             test = '(.op "==" i\n              (.convert .integral u (.load (.arrow "error"'
             text = change(text, test, test.replace("==", "!="))
+            text = change(text, '(.op "<=" i (.load capacity)', '(.op "<" i (.load capacity)')
         if name == "MemoryPrograms.lean":
             text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
@@ -335,6 +336,7 @@ def check_public_entry(directory, env):
     compile_module("CSource/Workspace/Recover.lean")
     compile_module("CSource/Workspace/Values.lean")
     expect_failure(scratch("CSource/Workspace/Allocation.lean"), "create_eq", env)
+    expect_failure(scratch("CSource/Workspace/Growth.lean"), "bump_eq", env)
     compile_module("CSource/Workspace/Cleanup.lean")
     expect_failure(scratch("CSource/Workspace/Finish.lean"), "resident_finish", env,
                    "table_finish", "without_table")
