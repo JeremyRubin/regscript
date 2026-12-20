@@ -485,8 +485,14 @@ the null-fill loop as extending a list. The [cell model](RegScript/CSource/Works
 evaluates the three subscript reads separately. [`preserves` and
 `reuse_after`](RegScript/CSource/Workspace/Preservation.lean) show that
 a later lookup of any previously live cell returns its original
-identity, including after a failed intervening request. The model
-uses abstract cell identities. It relies on the host for fresh
+identity, including after a failed intervening request. Given
+distinct live identities and a fresh allocation identity,
+[`distinct_after`](RegScript/CSource/Workspace/Ownership.lean)
+preserves uniqueness. [`free_once`](RegScript/CSource/Workspace/ReleaseCells.lean)
+locates the unique free of each live cell at its original index in
+the finalizer trace. Null pointers may occur more than once.
+
+The model uses abstract cell identities. It relies on the host for fresh
 allocations, preservation of the old pointer values across a
 successful `realloc`, and valid disjoint backing memory. It does
 not prove a stack program's execution or a libc implementation.
