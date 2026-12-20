@@ -1,0 +1,89 @@
+import RegScript.CSource.Physical.Demand
+import RegScript.CSource.Public.Input
+import RegScript.CSource.Workspace.Lifetime
+
+namespace RegScript.CSource.Public
+open PooledEntry ReleasePublic
+open Workspace (Allocator Cleanup Store Result)
+open BatchCursor (Request)
+open DeclaredWorkspace (Workspace)
+
+structure Machine where
+  order : BatchCursor.Order
+  scratch : Driver.Scratch
+  layoutScratch : Driver.Scratch
+  host : ReleaseMachine.Host
+
+noncomputable def Machine.execute (m : Machine) (w : Workspace)
+    (e : Input) (r : Receipt) : PhysicalBody.Report :=
+  PhysicalBody.report (PhysicalSite.engine m.layoutScratch) m.order w m.scratch
+    m.host e.decoded e.stream r
+
+def receipts (host : ReleaseMachine.Host) : ReceiptBody := fun e r =>
+  (ReleaseInterpreter.run host e.decoded e.stream r.remaining.toNat).map
+    (ReleaseInterpreter.bodyReceipt r)
+
+theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size : sizeOK e) :
+    m.execute w e r =
+      match PhysicalBody.denied w e.decoded r.remaining.toNat with
+      | some request => .failed request
+      | none => .done (receipts m.host e r) :=
+  PhysicalBody.report_eq _ (PhysicalSite.main_agrees m.layoutScratch)
+    (fun _ _ _ => Physical.peek_bounded _) m.order w m.scratch m.host e.decoded e.stream r size.2
+
+/-- A direct return skips finalization. Otherwise the epilogue sees
+the result of finishing the workspace left by the physical call. -/
+noncomputable def respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
+    (bytes : Nat) (fields : Store) : Declared.Next → Option (Result (Bool × Receipt))
+  | .returned reply => some ⟨reply,fields,[]⟩
+  | .finish rest args frame call => do
+    let report := match call with
+      | none => PhysicalBody.Report.done none
+      | some (e,r) => m.execute w e r
+    let after ← match report with
+      | .done _ => some fields
+      | .failed _ => Workspace.bankError a bytes fields
+    let reply ← Workspace.finish a c bytes after
+    let result ← Declared.complete rest args frame reply.value.truth report.receipt
+    return ⟨result,reply.fields,reply.trace⟩
+
+def observed (slots : Nat) (failure : Option Request)
+    (answer : Option (Bool × Receipt)) : Option (Result (Bool × Receipt)) :=
+  match failure with
+  | some _ => some ⟨(false,{}),Workspace.finalFields true slots,[]⟩
+  | none => answer.map fun v => ⟨v,Workspace.finalFields false slots,[]⟩
+
+def fundedRequest (w : Workspace) (e : Input) (balance : Option UInt32) : Option Request := do
+  let ticks ← balance.elim (rawBudget e) some
+  let r ← atEntry e.decoded.length ticks
+  PhysicalBody.denied w e.decoded r.remaining.toNat
+
+theorem respond_funded (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
+    (bytes slots : Nat) (e : Input) (wire : Nat) (ticks : Option UInt32) (out : Option Receipt)
+    (size : sizeOK e) :
+    let next := Declared.funded e wire (Witness.cleared ticks out)
+    respond a c m w bytes (Workspace.initialFields slots) next =
+      observed slots (fundedRequest w e ticks) (next.answer (receipts m.host) true) := by
+  have balance : (Witness.cleared ticks out).balance = ticks := rfl
+  simp only [Declared.funded,balance,fundedRequest,bind]
+  cases ticks.elim (rawBudget e) some with
+  | none => rfl
+  | some n =>
+    simp only [Option.bind_some]
+    cases atEntry e.decoded.length n with
+    | none =>
+      simp only [Option.map_none,respond,Declared.Next.answer,Workspace.resident_finish,
+        bind,Option.bind_some,Declared.complete_eq]
+      rfl
+    | some r =>
+      simp only [Option.map_some,Option.bind_some,respond,executes m w e r size,
+        Declared.Next.answer,Declared.complete_eq]
+      cases PhysicalBody.denied w e.decoded r.remaining.toNat with
+      | none =>
+        simp only [bind,Option.bind_some,Workspace.resident_finish]
+        rfl
+      | some request =>
+        simp only [bind,Workspace.bankError_eq,Option.bind_some,Workspace.bankError_finish]
+        cases out <;> rfl
+
+end RegScript.CSource.Public
