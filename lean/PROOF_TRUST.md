@@ -377,6 +377,37 @@ Three checks answer different questions.
   checks that this lookup succeeds. The [dispatcher](RegScript/CSource/Dispatch/Base.lean)
   has a separate switch reconstruction and a check of all 16 routes.
 
+### What happens when an integer is too wide?
+
+The two readers share a loop and have different callers.
+
+| Caller | C reader | Result |
+| --- | --- | --- |
+| [`JOIN_BITS`](RegScript/ReleaseFieldOps.lean) | `read_uint` | The caller checks both lengths first. The reader returns the low 64 bits, which contain the entire value for these inputs. |
+| [`CHAIN` and `PATH`](RegScript/ReleaseOrdinary.lean) | `read_integer` | The reader tests the length before its first store. More than eight bytes returns false and leaves the output untouched. An empty span succeeds and stores zero. |
+
+The [loop interpreter](RegScript/CSource/Value/ReadLoop.lean)
+evaluates the parsed expressions for the initializer, loop test,
+byte load, shift, OR, assignment, increment and return. A missing
+output store is different from a store of zero. An invalid load,
+unsupported operation or exhausted loop budget makes evaluation
+fail, distinct from returning false.
+
+The [execution proofs](RegScript/CSource/Value/ReadProgram.lean)
+start with the general parser on the two imported Clang trees.
+The resulting programs equal the named entries in the dispatch
+table. After executing the first `i` iterations, the remaining
+iterations fold exactly the suffix starting at `i`. The proof
+checks every index, the final false loop test and the absence of
+wraparound in the index increment. The output may wrap as a 64-bit
+unsigned word. The [arithmetic proof](RegScript/CSource/Value/Read.lean)
+rules that out for inputs of at most eight bytes.
+
+This relies on a backed span with a length representable by a
+64-bit `size_t` and, for the checked reader, a separate writable
+output cell. The release interpreter rejects lengths outside that
+domain before converting them to `size_t`.
+
 ### How do value and hash operations reach execution?
 
 For each handler, compare the generated Lean program with the typed
@@ -1359,9 +1390,10 @@ The [release audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
 switch projections, any of the ten value helpers' source and decode
-proofs, the SIGHASH row writer or a listed memory dependency. The
-reader agreement lemmas are checked separately. Review the theorem
-statements and their mapping to C to judge what the connection establishes.
+proofs, either integer reader's execution proof, the SIGHASH row
+writer or a listed memory dependency. The reader agreement lemmas
+are checked separately. Review the theorem statements and their
+mapping to C to judge what the connection establishes.
 
 The axiom audit also checks independent results. For instance,
 [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean) shows
