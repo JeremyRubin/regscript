@@ -1,52 +1,31 @@
 import RegScript.ReleaseBatch
-import RegScript.CSource.Batch.Decode
+import RegScript.CSource.Batch.Read
 import RegScript.ChargePrograms
 
 namespace RegScript.ReleaseBatch
 
+open CSource
 open CSource.BatchDecode (program program_eq)
 open RestrictedC (unitsProgram units_eval)
 open RestrictedC.Verifier.Batch (BatchRules DispatchStep batchRules)
 
-private def span (n : Nat) (wire : Bytes) :=
-  if n ≤ wire.length then some (wire.take n, wire.drop n) else none
-
-/-- The encoded ordinal is inclusive. The cursor limit is independent
-of whether the available workspace could fit more cursors. -/
-def nativeRaw (routines : Nat) : Bytes → Option (Raw × Bytes)
-  | [] => none
-  | last :: rest => do
-    let (size, rest) ← u32 rest
-    guard (size > 0)
-    let (arities, rest) ← span routines rest
-    let (cursors, rest) ← u32 rest
-    guard (cursors ≤ program.maxCursors)
-    let (ids, rest) ← span cursors rest
-    let (payload, rest) ← span size rest
-    return (⟨program.visits last.toNat, arities, ids, payload⟩, rest)
+def nativeRaw (routines : Nat) := Reader.field (BatchRead.frame routines)
 
 theorem nativeRaw_eq (routines : Nat) (wire : Bytes) :
     nativeRaw routines wire = readRaw routines wire := by
-  cases wire with
-  | nil => rfl
-  | cons => rw [nativeRaw,program_eq]; rfl
+  have h := BatchRead.frame_bind (Reader.start_live wire) routines
+    (f := fun p => some (p.1,p.2.unread wire)) (g := some) (fun _ _ _ => rfl)
+  rw [Reader.start_unread] at h
+  exact h.trans (by cases readRaw routines wire <;> rfl)
 
-private def argument (cursors : Nat) : Bytes → Option (Arg × Bytes)
-  | [] => none
-  | source :: tail => do
-    guard (source.toNat ≤ cursors)
-    let (n, rest) ← u32 tail
-    if source = 0 then
-      guard (n ≤ cEnumValue! "RS_VALUE_BYTES")
-      let (value, rest) ← span n rest
-      return (.literal value, rest)
-    return (.fromBank (source.toNat - program.firstCursor) n, rest)
+def argument (cursors : Nat) := Reader.field (BatchRead.argument cursors)
 
-private theorem argument_eq (cursors : Nat) (wire : Bytes) :
+theorem argument_eq (cursors : Nat) (wire : Bytes) :
     argument cursors wire = readArg cursors wire := by
-  cases wire with
-  | nil => rfl
-  | cons => rw [argument,program_eq]; rfl
+  have h := BatchRead.argument_bind (Reader.start_live wire) cursors
+    (f := fun p => some (p.1,p.2.unread wire)) (g := some) (fun _ _ _ => rfl)
+  rw [Reader.start_unread] at h
+  exact h.trans (by cases readArg cursors wire <;> rfl)
 
 private theorem delta_eq (n : Nat) : batchRules.delta n = delta n := by
   simp [BatchRules.delta, batchRules, delta, Nat.shiftRight_eq_div_pow]
@@ -108,7 +87,7 @@ private def nativeVisit (e : Effects σ) (arities banks : Bytes) (ordinal : Nat)
   | _, [], _, st => some st
   | 0, _::_, _, _ => none
   | fuel+1, b::bs, ages, st => do
-    let (id, rest) ← u32 (b::bs)
+    let (id, rest) ← Reader.field Reader.word? (b::bs)
     let arity ← arities[id]?
     let st ← dispatch e st
     let (next, ages, st) ← nativeArgs e banks (arity.toNat - program.firstRegister)
@@ -126,7 +105,7 @@ private theorem nativeVisit_eq (e : Effects σ) (arities banks : Bytes) (ordinal
     cases wire with
     | nil => rfl
     | cons b tail =>
-      simp only [nativeVisit, wireVisit, dispatch_eq, nativeArgs_eq, program_eq, batchRules, Nat.sub_zero,
+      simp only [nativeVisit, wireVisit, Reader.field_word, dispatch_eq, nativeArgs_eq, program_eq, batchRules, Nat.sub_zero,
         bind, pure, Option.bind_assoc, Option.bind_some, ih]
 
 def nativeReplay (e : Effects σ) (arities banks wire : Bytes) (visits : Nat) (s : σ) : Option σ := do
