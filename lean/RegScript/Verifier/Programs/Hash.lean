@@ -70,7 +70,7 @@ private def callUnits : Expr :=
 private def callVectorWork : Expr :=
   (.convert .function "size_t (*)(size_t, size_t)" (.fn "vector_work" "size_t (size_t, size_t)"))
 
-def totalLength : Program :=
+def totalLengthHandler (seed : Nat) : Program :=
   let vI : Expr := (.var "i" sz)
   let count : Expr := (.param "count" sz)
   let n : Expr := (.var "n" sz)
@@ -78,7 +78,7 @@ def totalLength : Program :=
   ⟨"total_length", sz, "static ", [(.named "parts" "const RsSpan *"), (.named "count" sz)],
     (.block
       [
-        (.declare [(.initialized "n" sz (.convert .integral sz (.num 0 i)))]),
+        (.declare [(.initialized "n" sz (.convert .integral sz (.num seed i)))]),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "<" i (.load vI) (.load count))
@@ -88,6 +88,8 @@ def totalLength : Program :=
               (.convert .unqual sz
                 (.dot "len" "const size_t" (.index "const RsSpan" (.load parts) (.load vI))))))),
         (.ret (.load n))])⟩
+
+def totalLength : Program := totalLengthHandler 0
 
 def digest : Program :=
   let m : Expr := (.param "m" "Machine *")
@@ -123,7 +125,7 @@ def digest : Program :=
                     (.load count),
                     (.load vOut)])))))])⟩
 
-def hashVector : Program :=
+def hashVectorHandler (maxWidth maxBytes : Nat) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let width : Expr := (.var "width" w8)
   let m : Expr := (.param "m" "Machine *")
@@ -144,7 +146,7 @@ def hashVector : Program :=
               (.op "||" i
                 (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)]))
                 (.op "==" i (.convert .integral i (.load width)) (.num 0 i)))
-              (.op ">" i (.convert .integral i (.load width)) (.num 32 i)))
+              (.op ">" i (.convert .integral i (.load width)) (.num maxWidth i)))
             (.unary "!" i
               (.call b callRsSegments
                 [
@@ -162,7 +164,7 @@ def hashVector : Program :=
         (.branch
           (.op "||" i
             (.op "||" i
-              (.op ">" i (.load length) (.convert .integral sz (.num 1024 i)))
+              (.op ">" i (.load length) (.convert .integral sz (.num maxBytes i)))
               (.unary "!" i
                 (.call b callDebit
                   [(.load m), (.call sz callVectorWork [(.load length), (.load count)])])))
@@ -193,7 +195,9 @@ def hashVector : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.convert .integral sz (.load width))])))]))])⟩
 
-def readInteger : Program :=
+def hashVector : Program := hashVectorHandler 32 1024
+
+def readIntegerHandler (limit : Nat) (seed : UInt64) (shift : Fin 64) : Program :=
   let data : Expr := (.param "data" "RsSpan")
   let value : Expr := (.param "value" "uint64_t *")
   let vI : Expr := (.var "i" sz)
@@ -201,10 +205,10 @@ def readInteger : Program :=
     (.block
       [
         (.branch
-          (.op ">" i (.load (.dot "len" sz data)) (.convert .integral sz (.num 8 i)))
+          (.op ">" i (.load (.dot "len" sz data)) (.convert .integral sz (.num limit i)))
           (.ret (.convert .truth b .no))
           .absent),
-        (.eval (.op "=" w64 (.unary "*" w64 (.load value)) (.convert .integral w64 (.num 0 i)))),
+        (.eval (.op "=" w64 (.unary "*" w64 (.load value)) (.convert .integral w64 (.num seed.toNat i)))),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "<" i (.load vI) (.load (.dot "len" sz data)))
@@ -213,13 +217,15 @@ def readInteger : Program :=
             (.op "=" w64
               (.unary "*" w64 (.load value))
               (.op "|" w64
-                (.group (.op "<<" w64 (.load (.unary "*" w64 (.load value))) (.num 8 i)))
+                (.group (.op "<<" w64 (.load (.unary "*" w64 (.load value))) (.num shift.val i)))
                 (.convert .integral w64
                   (.convert .unqual w8
                     (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" data)) (.load vI)))))))),
         (.ret (.convert .truth b .yes))])⟩
 
-def putBe : Program :=
+def readInteger : Program := readIntegerHandler (limit := 8) (seed := 0) (shift := 8)
+
+def putBeHandler (shift : Fin 64) : Program :=
   let width : Expr := (.param "width" sz)
   let bytes : Expr := (.param "bytes" "uint8_t *")
   let value : Expr := (.param "value" w64)
@@ -234,9 +240,11 @@ def putBe : Program :=
                 (.op "=" w8
                   (.index w8 (.load bytes) (.unary "--" sz width))
                   (.cast .integral w8 (.load value)))),
-              (.eval (.update ">>=" w64 w64 value (.num 8 i)))]))])⟩
+              (.eval (.update ">>=" w64 w64 value (.num shift.val i)))]))])⟩
 
-def digestChain : Program :=
+def putBe : Program := putBeHandler 8
+
+def digestChainHandler (initial : UInt8) (firstState fromEnd appended nextState : Nat) : Program :=
   let parts : Expr := (.param "parts" "RsSpan *")
   let count : Expr := (.param "count" sz)
   let counter : Expr := (.var "counter" "uint8_t[8]")
@@ -263,7 +271,7 @@ def digestChain : Program :=
           [
             (.mk "counter" "uint8_t[8]"
               (some
-                (.init "uint8_t[8]" [(.filling [(.zero w8), (.convert .integral w8 (.num 0 i))])]))
+                (.init "uint8_t[8]" [(.filling [(.zero w8), (.convert .integral w8 (.num initial.toNat i))])]))
               (some "8")
               false),
             (.mk "next" "uint8_t[32]" none (some "32") false)]),
@@ -280,7 +288,7 @@ def digestChain : Program :=
           (.op "=" "RsSpan"
             (.index "RsSpan"
               (.load parts)
-              (.op "+" sz (.load count) (.convert .integral sz (.num 1 i))))
+              (.op "+" sz (.load count) (.convert .integral sz (.num firstState i))))
             (.load state))),
         (.forLoop
           (.declare [(.initialized "j" u (.load start))])
@@ -292,7 +300,7 @@ def digestChain : Program :=
                 (.op "=" w8
                   (.index w8
                     (.convert .array "uint8_t *" counter)
-                    (.op "-" u (.load width) (.convert .integral u (.num 1 i))))
+                    (.op "-" u (.load width) (.convert .integral u (.num fromEnd i))))
                   (.cast .integral w8 (.load j)))),
               (.comment "end is an immediate byte"),
               (.branch
@@ -302,7 +310,7 @@ def digestChain : Program :=
                       (.load m),
                       (.convert .integral "RsHash" (.enumVal "RS_SHA256")),
                       (.convert .noop "const RsSpan *" (.load parts)),
-                      (.op "+" sz (.load count) (.convert .integral sz (.num 2 i))),
+                      (.op "+" sz (.load count) (.convert .integral sz (.num appended i))),
                       (.convert .array "uint8_t *" next)]))
                 (.ret (.convert .truth b .no))
                 .absent),
@@ -316,7 +324,7 @@ def digestChain : Program :=
                 (.op "=" "RsSpan"
                   (.index "RsSpan"
                     (.load parts)
-                    (.op "+" sz (.load count) (.convert .integral sz (.num 1 i))))
+                    (.op "+" sz (.load count) (.convert .integral sz (.num nextState i))))
                   (.load
                     (.literal "RsSpan"
                       (.init "RsSpan"
@@ -324,6 +332,9 @@ def digestChain : Program :=
                           (.convert .noop "const uint8_t *" (.load vOut)),
                           (.load (.dot "len" sz state))])))))])),
         (.ret (.convert .truth b .yes))])⟩
+
+def digestChain : Program := digestChainHandler
+  (initial := 0) (firstState := 1) (fromEnd := 1) (appended := 2) (nextState := 1)
 
 def chain : Program :=
   let m : Expr := (.param "m" "Machine *")

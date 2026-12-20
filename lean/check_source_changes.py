@@ -143,13 +143,11 @@ def change_values(text):
 
 
 def change_hash(text):
-    text = change_handler(text, "readInteger", "(.convert .integral sz (.num 8 i))",
-                          "(.convert .integral sz (.num 4 i))")
-    text = change_handler(text, "putBe", "(.num 8 i)", "(.num 1 i)")
-    start = '(.initialized "n" sz (.convert .integral sz (.num 0 i)))'
-    text = change_handler(text, "totalLength", start, start.replace("num 0", "num 1"))
-    text = change_handler(text, "hashVector", "(.num 1024 i)", "(.num 64 i)")
-    text = change_handler(text, "digestChain", "(.num 0 i)", "(.num 1 i)")
+    text = change_handler(text, "readInteger", "limit := 8", "limit := 4")
+    text = change_handler(text, "putBe", "putBeHandler 8", "putBeHandler 1")
+    text = change_handler(text, "totalLength", "totalLengthHandler 0", "totalLengthHandler 1")
+    text = change_handler(text, "hashVector", "hashVectorHandler 32 1024", "hashVectorHandler 32 64")
+    text = change_handler(text, "digestChain", "initial := 0", "initial := 1")
     text = change_handler(text, "chain", "(.num 62 i)", "(.num 64 i)")
     text = change_handler(text, "path", "(.num 127 i)", "(.num 63 i)")
     text = change_handler(text, "path", "(.convert .integral sz (.num 4 i))",
