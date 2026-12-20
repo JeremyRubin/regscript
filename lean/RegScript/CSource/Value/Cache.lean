@@ -64,20 +64,23 @@ private theorem masks (m : UInt8) (i : Fin 7) :
       a.val.toUInt8 ||| (bit j.val).toUInt8 = a.val.toUInt8 ||| (1 <<< j.val.toUInt8) := by decide +kernel
   simpa using table ⟨m.toNat, m.toNat_lt⟩ i
 
-private def lookupAt (i : Nat) (host : HostDigest) (c : Cache)
-    (flag : UInt8) : Option (Digest × Cache) := do
+def Cache.install (c : Cache) (i : Fin 7) (d : Digest) : Cache :=
+  {c with mask := c.mask ||| (bit i.val).toUInt8,
+          slots := fun j => if j.val = i.val then d else c.slots j}
+
+/-- Both paths return the subscript of the final span. A miss publishes
+the bit only after the callback fills that row. -/
+def locate (host : HostDigest) (c : Cache) (flag : UInt8) : Option (Fin 7 × Cache) := do
+  let i := index program flag
   if hi : i < 7 then
-    if c.mask.toUInt32 &&& bit i != 0 then return (c.slots ⟨i, hi⟩, c)
-    let bytes ← host c.site flag
-    let next := {c with mask := c.mask ||| (bit i).toUInt8,
-                        slots := fun j => if j.val = i then bytes else c.slots j}
-    return (bytes, next)
+    let row : Fin 7 := ⟨i,hi⟩
+    if c.mask.toUInt32 &&& bit i != 0 then return (row,c)
+    let d ← host c.site flag
+    return (row,c.install row d)
   else none
 
-/-- Cache state and the borrowed result for the destination write. The caller
-discards the state of a failed opcode. A cache hit never calls the provider. -/
 def lookup (host : HostDigest) (c : Cache) (flag : UInt8) :=
-  lookupAt (index program flag) host c flag
+  (locate host c flag).map fun (i,next) => (next.slots i,next)
 
 /-- Logical seven-slot cache. A valid flag maps to a single UInt8 bit;
 a hit bypasses the callback and a miss installs its entire typed digest. -/
@@ -94,13 +97,19 @@ def cached (provider : HostDigest) (c : Cache) (flag : UInt8) : Option (Digest �
 
 theorem lookup_eq (provider : HostDigest) (c : Cache) (flag : UInt8) :
     lookup provider c flag = cached provider c flag := by
-  unfold lookup
-  rw [index_eq]
+  unfold lookup locate
+  simp only [index_eq]
   by_cases ok : (CCrypto.sighashSlot flag).toNat < 7
   · obtain ⟨hit, update⟩ := masks c.mask ⟨_, ok⟩
     simp only [Nat.toUInt8, UInt8.ofNat_toNat] at hit update
-    simp only [cached, lookupAt, dif_pos ok, hit, update]
-  · simp only [cached, lookupAt, dif_neg ok]
+    simp only [cached, dif_pos ok, hit]
+    split
+    · rfl
+    · cases provider c.site flag with
+      | none => rfl
+      | some d =>
+        simp only [pure,bind,Option.bind_some,Option.map_some,Cache.install,update,if_true]
+  · simp only [cached,dif_neg ok]; rfl
 
 private def fetchAt (i : UInt8) (c : DigestCache) (ctx : Context)
     (flag : UInt8) : Option (Bytes × DigestCache) := do
@@ -113,16 +122,16 @@ private def fetchAt (i : UInt8) (c : DigestCache) (ctx : Context)
       slots := fun j => if j.val = i.toNat then bytes else c.slots j})
   else none
 
-private theorem lookupAt_view (i : UInt8) (host : HostDigest) (ctx : Context)
+theorem lookup_view (host : HostDigest) (ctx : Context)
     (faithful : ∀ site f, (host site f).map Subtype.val = ctx.sighash site.toNat f)
     (c : Cache) (flag : UInt8) :
-    (lookupAt i.toNat host c flag).map (fun (d, n) => (d.val, n.view)) =
-      fetchAt i c.view ctx flag := by
-  unfold lookupAt fetchAt
+    (lookup host c flag).map (fun (d, n) => (d.val, n.view)) = c.view.fetch ctx flag := by
+  rw [lookup_eq]
+  change (cached host c flag).map _ = fetchAt (CCrypto.sighashSlot flag) c.view ctx flag
+  unfold cached fetchAt
+  generalize CCrypto.sighashSlot flag = i
   by_cases hi : i.toNat < 7
-  · obtain ⟨bits, update⟩ := masks c.mask ⟨_, hi⟩
-    simp only [Nat.toUInt8, UInt8.ofNat_toNat] at bits update
-    simp only [dif_pos hi, Cache.view, bits, update]
+  · simp only [dif_pos hi, Cache.view]
     by_cases hit : (c.mask &&& (1 <<< i) != 0) = true
     · simp only [if_pos hit]; rfl
     · simp only [if_neg hit, ← faithful c.site flag]
@@ -133,14 +142,6 @@ private theorem lookupAt_view (i : UInt8) (host : HostDigest) (ctx : Context)
         funext j
         split <;> rfl
   · simp [hi]
-
-theorem lookup_view (host : HostDigest) (ctx : Context)
-    (faithful : ∀ site f, (host site f).map Subtype.val = ctx.sighash site.toNat f)
-    (c : Cache) (flag : UInt8) :
-    (lookup host c flag).map (fun (d, n) => (d.val, n.view)) = c.view.fetch ctx flag := by
-  unfold lookup
-  rw [index_eq]
-  exact lookupAt_view _ host ctx faithful c flag
 
 /-- A successful call reports the advanced program reader, both work
 counters, the resident cache, and the result of the destination write.
