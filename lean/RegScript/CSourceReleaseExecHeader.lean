@@ -66,8 +66,8 @@ private def batchEffects (e : Effects σ) (call : Invoke σ) (ords : List Nat) (
 /-- Project the admitted batch call from its native byte replay. -/
 private def batch (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (tail : Bytes) (s : σ) : Option σ :=
-  (ReleaseBatch.scannedReplay (batchEffects e call ords ifs) d.routines.length d.banks.length
-    (520000-d.bankBytes) (tail.drop 1) s).map Prod.fst
+  (ReleaseBatch.replayFrame (batchEffects e call ords ifs) d.routines.length
+    (tail.drop 1) s).map Prod.fst
 
 private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat)
     (d : Directory) (definition : Bool) (loops : Nat) (h : UInt8) (tail rest : Bytes)
@@ -75,10 +75,8 @@ private theorem batch_eq (e : Effects σ) (call : Invoke σ) (ords : List Nat) (
     (got : ReleaseControl.frame d definition loops h tail = some (.special (.batch b) rest)) :
     batch e call ords ifs d tail s = ReleaseControl.runAtom e call ords ifs offset s (.batch b) := by
   unfold batch
-  have r := ReleaseBatch.native_eq (batchEffects e call ords ifs) d.routines.length
-    d.banks.length (520000-d.bankBytes) (tail.drop 1) s
-  rw [batch_wire d definition loops h tail rest b got] at r
-  rw [r]
+  rw [ReleaseBatch.admitted_eq (batchEffects e call ords ifs) s
+    (batch_wire d definition loops h tail rest b got)]
   change ((ReleaseBatch.execute (batchEffects e call ords ifs) b s).bind
     (fun result => some (result,rest))).map Prod.fst = _
   cases act : ReleaseBatch.execute (batchEffects e call ords ifs) b s <;>

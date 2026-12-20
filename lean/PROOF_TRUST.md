@@ -487,9 +487,14 @@ payload of `n` bytes permits at most `n` records. [`records_fuel` and
 giving either loop more iterations cannot change its answer, including
 on malformed inputs and failed calls.
 
-[`native_eq`](RegScript/CSource/Batch/Execution.lean) relates the combined
-scan and replay to execution of the decoded calls. The [workspace
-proof](RegScript/CSource/Batch/Replay.lean) threads the input reader and
+[`admitted_eq`](RegScript/CSource/Batch/Execution.lean) takes a successful
+frame read as its premise. The [executing header](RegScript/CSourceReleaseExecHeader.lean)
+supplies this fact about the original bytes. Replay rereads the frame
+metadata and streams its payload without another table check or record
+scan. `native_eq` combines the two passes for arbitrary inputs, including
+those rejected during admission.
+
+The [workspace proof](RegScript/CSource/Batch/Replay.lean) threads the input reader and
 the writable age array together. Each visit starts at the first payload
 byte with reset ages. Each argument can change the ages and registers
 before the next read. [`replay_bank`](RegScript/CSource/Batch/Footprint.lean)

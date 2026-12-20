@@ -10,24 +10,21 @@ abbrev SafePeek (e : Effects σ) := ∀ id age s v, e.peek id age s = some v →
 private def service (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs : Nat) : ReleaseBatch.Effects σ :=
   ⟨e.debit,e.peek,e.write,e.dispatch,fun id ord => call (ord::ords) ifs id⟩
 
-def scanned (storage : Storage) (order : Order) (e : ReleaseBatch.Effects σ)
-    (routines banks free : Nat) (wire : Bytes) (s : σ) : Option (σ × Bytes) := do
+def replayFrame (storage : Storage) (order : Order) (e : ReleaseBatch.Effects σ)
+    (routines : Nat) (wire : Bytes) (s : σ) : Option (σ × Bytes) := do
   let (raw,rest) ← ReleaseBatch.nativeRaw routines wire
-  let _ ← BatchRead.validate banks free raw
   let (_,next) ← replay e order storage.origin raw.arities raw.banks raw.payload raw.visits storage.mem s
   return (next,rest)
 
-theorem scanned_eq (storage : Storage) (order : Order) (e : ReleaseBatch.Effects σ) (safe : Bounded e)
-    (routines banks free : Nat) (wire : Bytes) (s : σ) :
-    scanned storage order e routines banks free wire s = ReleaseBatch.scannedReplay e routines banks free wire s := by
-  unfold scanned ReleaseBatch.scannedReplay
+theorem replayFrame_eq (storage : Storage) (order : Order) (e : ReleaseBatch.Effects σ) (safe : Bounded e)
+    (routines : Nat) (wire : Bytes) (s : σ) :
+    replayFrame storage order e routines wire s = ReleaseBatch.replayFrame e routines wire s := by
+  unfold replayFrame ReleaseBatch.replayFrame
   simp only [ReleaseBatch.nativeReplay_eq]
   congr 1
   funext raw
   obtain ⟨raw,rest⟩ := raw
   dsimp only
-  congr 1
-  funext _
   rw [← replay_eq e safe order storage.origin _ _ _ _ storage.mem s]
   cases replay e order storage.origin raw.arities raw.banks raw.payload raw.visits storage.mem s <;> rfl
 
@@ -39,8 +36,8 @@ private def execute (storage : Storage) (order : Order) (e : Effects σ) (call :
   match f with
   | .special (.batch _) _ => do
     let paid ← HeaderDispatch.paid e.debit e.dispatch s
-    let (s,_) ← scanned storage order (service e call ords ifs) d.routines.length d.banks.length
-      (520000-d.bankBytes) (tail.drop 1) paid
+    let (s,_) ← replayFrame storage order (service e call ords ifs) d.routines.length
+      (tail.drop 1) paid
     return .atom s
   | _ => ReleaseExecHeader.execute e call d ords ifs pc h tail s f
 
@@ -55,9 +52,9 @@ private theorem execute_eq (storage : Storage) (order : Order) (e : Effects σ) 
     simp only [execute,ReleaseExecHeader.execute]
     congr 1
     funext paid
-    rw [scanned_eq storage order (service e call ords ifs) safe]
-    let out := ReleaseBatch.scannedReplay (service e call ords ifs) d.routines.length d.banks.length
-      (520000-d.bankBytes) (tail.drop 1) paid
+    rw [replayFrame_eq storage order (service e call ords ifs) safe]
+    let out := ReleaseBatch.replayFrame (service e call ords ifs) d.routines.length
+      (tail.drop 1) paid
     change (out.bind (fun (s,_) => some (Action.atom s))) = ((out.map Prod.fst).bind (fun s => some (.atom s)))
     cases out <;> rfl
 

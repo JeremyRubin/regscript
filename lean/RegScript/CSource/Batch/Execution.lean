@@ -123,39 +123,39 @@ theorem nativeReplay_eq (e : Effects σ) (arities banks wire : Bytes) (visits : 
     show batchRules.cursorBytes = 4 from rfl, show batchRules.resetWord = 0 from rfl,
     List.range_eq_range', units8]
 
-/-- The scan validates the whole payload and checks available cursor
-space before replay. Each visit gets an independent cursor array. -/
-def scannedReplay (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (st : σ) :
+/-- In execution mode deque_batch rereads only the frame metadata before
+streaming the payload. The scan arm has already checked the same bytes. -/
+def replayFrame (e : Effects σ) (routines : Nat) (wire : Bytes) (st : σ) :
     Option (σ × Bytes) := do
-  let (raw, rest) ← nativeRaw routines wire
-  let _ ← BatchRead.validate banks free raw
-  return (← nativeReplay e raw.arities raw.banks raw.payload raw.visits st, rest)
+  let (raw,rest) ← nativeRaw routines wire
+  return (← nativeReplay e raw.arities raw.banks raw.payload raw.visits st,rest)
 
-/-- For every instruction suffix and VM state, the C-style two-pass batch
-handler has exactly the decoded semantics' acceptance, remaining code and
-resulting state. Its enclosing walker supplies the live frame depths and
-restores the outer ordinal. The callbacks implement the shared register
-and bank storage and the execution of the chosen routine. -/
+/-- The decoded frame pins both the body and its end. Replaying the raw
+payload needs no second table check or materialized list of calls. -/
+theorem admitted_eq (e : Effects σ) (st : σ) {routines banks free : Nat}
+    {wire rest : Bytes} {b : Batch} (ok : read routines banks free wire = some (b,rest)) :
+    replayFrame e routines wire st = (do return (← execute e b st,rest)) := by
+  simp only [read,bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,Prod.mk.injEq] at ok
+  obtain ⟨raw,tail,frame,batch,admitted,rfl,rfl⟩ := ok
+  simp only [Raw.decode,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at admitted
+  obtain ⟨_,_,_,_,_,_,calls,parsed,rfl⟩ := admitted
+  let batch : Batch := ⟨raw.visits,raw.banks,raw.arities,calls⟩
+  have replayed := replay_eq e batch raw.payload st parsed
+  simp only [batch] at replayed
+  simp only [replayFrame,nativeRaw_eq,frame,bind,Option.bind_some,nativeReplay_eq,replayed]
+
+/-- For all inputs the scan followed by execution agrees with the
+independent decoded schedule, including rejection before any effects. -/
 theorem native_eq (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (st : σ) :
-    scannedReplay e routines banks free wire st = (do
-      let (b, rest) ← read routines banks free wire
-      return (← execute e b st, rest)) := by
-  unfold scannedReplay read
-  simp only [nativeRaw_eq, nativeReplay_eq, BatchRead.validate_eq]
-  cases rr : readRaw routines wire with
+    (do let _ ← BatchRead.checked routines banks free wire (Reader.start wire)
+        replayFrame e routines wire st) = (do
+      let (b,rest) ← read routines banks free wire
+      return (← execute e b st,rest)) := by
+  rw [BatchRead.checked_eq (Reader.start_live wire),Reader.start_unread]
+  cases ok : read routines banks free wire with
   | none => rfl
   | some pair =>
-    obtain ⟨raw, rest⟩ := pair
-    simp only [bind, Option.bind_some, Raw.decode]
-    by_cases sizeOK : 4*raw.banks.length ≤ free <;>
-      by_cases aritiesOK : raw.arities.all (fun b => decide (b.toNat ≤ 15)) <;>
-      by_cases idsOK : raw.banks.all (fun b => decide (b.toNat < banks)) <;>
-      simp [guard, sizeOK, aritiesOK, idsOK, failure]
-    cases parsed : records raw.arities raw.banks.length raw.payload.length raw.payload with
-    | none => rfl
-    | some schedule =>
-      let b : Batch := ⟨raw.visits, raw.banks, raw.arities, schedule⟩
-      have eq := replay_eq e b raw.payload st parsed
-      simpa [b] using congrArg (fun x : Option σ => x.bind (fun t => some (t, rest))) eq
+    obtain ⟨b,rest⟩ := pair
+    exact admitted_eq e st ok
 
 end RegScript.ReleaseBatch
