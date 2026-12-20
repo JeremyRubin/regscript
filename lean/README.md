@@ -18,11 +18,13 @@ helpers come from Lean and which still have handwritten models.
 Start at [the public observations](RegScript/CSource/Public/Release.lean)
 and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
 The [handler inventory](PROOF_TRUST.md#which-release-handlers-still-use-printed-c)
-lists the remaining printed C checks. The entry and walk proofs live
-under `RegScript/CSource/`.
+explains which imports use Clang's JSON and where to review the
+handwritten interpretation. The following paths are relative to
+`RegScript/CSource/`.
 
 | Directory | What to review |
 | --- | --- |
+| `Clang/` | [Record and enum declarations](RegScript/CSource/Clang/Declarations.lean) read from the same [Clang JSON stream](RegScript/CSourceTree.lean) as the function bodies |
 | `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) |
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
@@ -38,12 +40,23 @@ under `RegScript/CSource/`.
 | `Value/` | [Word reads](RegScript/CSource/Value/Read.lean) and [writes](RegScript/CSource/Value/Write.lean), [field access](RegScript/CSource/Value/Field.lean), [segment copies](RegScript/CSource/Value/Join.lean), [comparisons](RegScript/CSource/Value/Compare.lean) and [signature hash cache](RegScript/CSource/Value/Sighash.lean) |
 | `Hash/` | [Vector length and cost](RegScript/CSource/Hash/Vector.lean), [chain admission and callback arguments](RegScript/CSource/Hash/Chain.lean), [portable digest loop](RegScript/CSource/Hash/Rounds.lean) and [policy hash switch](RegScript/CSource/Hash/Policy.lean) |
 | `Hash/` paths | [Input checks](RegScript/CSource/Hash/PathInput.lean), [digest loop](RegScript/CSource/Hash/Path.lean), [index and sibling bounds](RegScript/CSource/Hash/PathBounds.lean) |
-| `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean) and [counter updates](RegScript/CSourceCharge.lean) |
+| `Policy/` | [Truth](RegScript/CSource/Policy/Truth.lean), [byte operations](RegScript/CSource/Policy/Bytes.lean) and [timelocks](RegScript/CSource/Policy/Timelock.lean) |
+| `Policy/` words | [Signed input](RegScript/CSource/Policy/Number.lean), [signed output](RegScript/CSource/Policy/Encode.lean), [CompactSize](RegScript/CSource/Policy/Compact.lean) and [conversion switch](RegScript/CSource/Policy/Boundary.lean) |
+| `Policy/` callbacks | [Descriptor construction](RegScript/CSource/Policy/Load.lean), [signature arguments and prices](RegScript/CSource/Policy/Schnorr.lean) and [host contract](RegScript/CSourceCurves.lean) |
+| `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean), [counter updates](RegScript/CSourceCharge.lean) and [policy charges](RegScript/CSource/Policy/Work.lean) |
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
 The [value and hash guide](PROOF_TRUST.md#how-do-value-and-hash-operations-reach-execution)
 traces the decoded operands to their uses in ordinary execution.
+The [policy guide](PROOF_TRUST.md#how-are-policy-operations-checked)
+connects the eight handlers to the buffer bounds and host calls.
+
+For the compact decoder, start with the [interface](RegScript/ZstdSource.lean)
+and [record layouts](RegScript/ZstdLayout.lean). Follow the
+[initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
+proofs](RegScript/ZstdSequences.lean). The [review guide](PROOF_TRUST.md#compact-zstd)
+maps the remaining decoder functions to their models.
 
 ### What the verifier theorem compares
 

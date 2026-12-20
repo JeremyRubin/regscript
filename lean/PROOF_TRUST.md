@@ -122,6 +122,15 @@ currently targets LP64.
 | [policy.c](../interpreter/policy.c) | [Programs](RegScript/PolicyPrograms.lean) · [Trees](RegScript/PolicySource.lean) |
 | [hash.c](../interpreter/hash.c) | [Programs](RegScript/HashPrograms.lean) · [Trees](RegScript/HashSource.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
 
+Count imports by translation unit and function name. Both
+`values.c` and `z16.c` define `field`. The former extracts up to eight bits
+from a span in [the value reader](RegScript/CSource/Value/Field.lean).
+The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
+Counting the included bodies with their translation units gives 37
+functions in `verify.c`, 30 in `memory.c`, 6 in `workspace.c`, 11 in
+`values.c`, 16 in `policy.c`, 17 in `hash.c` and 31 in `z16.c`.
+Each has a `cTree!` import.
+
 The release theorem applies to the declared leaf. For example the
 legacy routine driver has a generated body and a tree check, while its
 behavior is outside that theorem. The [four functions with debug callbacks](RegScript/DebugSource.lean)
@@ -130,23 +139,57 @@ the ordinary build.
 
 ### Which release handlers still use printed C?
 
-The RegScript release imports contain 8 calls to [`cHandlerLines!`](RegScript/CSourceFrontend.lean)
-for 8 distinct functions. These checks compare a declaration or a
-fragment of Clang's printed C with a model. The generated-tree checks
-still apply. A reviewer should check how the model assigns meaning to
-the matched expressions and statements. The counts describe uses of
-this macro in the release dependency graph. They do not measure the
-fraction of C semantics proved.
+None of the verifier handlers in `RegScript.Release` uses
+[`cHandlerLines!`](RegScript/CSourceFrontend.lean). The release also
+has no `cFunction!` or `cMemoryFunction!` checks for verifier types.
+The [compact Zstd frontend](RegScript/ZstdSource.lean) also uses
+Clang JSON for declarations and tables. Older verifier fixtures
+outside the release dependency graph and the [historical 4HALF
+copy check](RegScript/FourHNativeCopy.lean) still use printed text.
 
-| Translation unit | Functions and proof modules |
+The [declaration reader](RegScript/CSource/Clang/Declarations.lean)
+follows a typedef to its anonymous tag using the Clang declaration ID
+within one dump. It checks field order, types and array dimensions for
+the [driver and frame](RegScript/CSourceDriver.lean), [reader and span](RegScript/CSourceReaderCore.lean),
+[machine and result](RegScript/CSourceCharge.lean), and
+[curve and host interface](RegScript/PolicySource.lean). Clang must
+report four implicit `Outcome` members in order. For an explicit
+opcode or limit, Lean requires a single `int` literal and checks it
+against Clang's constant value. A [negative test](check_source_changes.py)
+adds an extra reader field. Two more keep the numeric values unchanged
+by assigning `WALK_MORE = 3` and writing `4000 * 1000` for the witness
+limit. All three changes must fail. Physical offsets, padding and the
+platform ABI remain assumptions.
+
+### How are policy operations checked?
+
+Start at [the eight typed imports](RegScript/PolicySource.lean).
+Each decoder must recognize the complete function and recover the
+same rules from Clang and from the generator's tree. For example,
+a key and a message are both `RsSpan` values. Swapping them passes
+C type checking. The [callback decoder](RegScript/CSource/Policy/Schnorr.lean)
+reads which variable occupies each argument position. Its `arguments`
+theorem requires key, signature and message in that order.
+
+| C operation | What the Lean checks establish |
 | --- | --- |
-| `policy.c` | [`byteop`, `truth`](RegScript/CSourceValueOperations.lean), [`load_curve`, `schnorr`](RegScript/CSourceCurves.lean), [`timelock`](RegScript/CSourceTimelockValue.lean), [`script_number`](RegScript/CSourcePolicyExecNumber.lean), [`encode_script_number`](RegScript/CSourcePolicyExecWord.lean) and [`word_boundary`](RegScript/CSourceReleaseBoundary.lean) |
+| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Truth and byte results](RegScript/CSourceValueOperations.lean) use the recovered sign mask, reverse offset, padding and binary operators. The price uses the sum of input lengths. The loop writes within 520 bytes for admitted operands. |
+| [`script_number`](RegScript/CSource/Policy/Number.lean) and [`encode_script_number`](RegScript/CSource/Policy/Encode.lean) | The [reader](RegScript/CSourcePolicyExecNumber.lean) uses at most eight magnitude bytes and shifts by less than 64 bits. The [writer](RegScript/CSourcePolicyExecWord.lean) reserves space for a possible sign byte. |
+| [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSourceReleaseBoundary.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
+| [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
+| [`load_curve`](RegScript/CSource/Policy/Load.lean) and [`schnorr`](RegScript/CSource/Policy/Schnorr.lean) | The explicit descriptor occupies at most 397 bytes. Both work estimates fit before the named overrides. The [provider contract](RegScript/CSourceCurves.lean) specifies what the host must return on reachable calls. |
 
-The [driver types](RegScript/CSourceDriver.lean), [reader types](RegScript/CSourceReaderCore.lean)
-and [counter layouts](RegScript/CSourceCharge.lean) use separate
-printed declaration checks. The [compact Zstd frontend](RegScript/ZstdSource.lean)
-has its own importer. The older text fixtures for `walk_header` and
-frame entry are outside the `RegScript.Release` dependency graph.
+The [work proofs](RegScript/CSource/Policy/Work.lean) connect these
+prices to the imported `units` helper on both 32-bit and 64-bit
+`size_t`. Two 520-byte inputs cost at most 130 ticks for `byteop`.
+An explicit curve descriptor costs at most 374 ticks even when the
+domain callback rejects it. The signature price uses two different
+rounding widths, four and eight bytes, before the named overrides.
+
+These are handwritten interpretations of restricted statement patterns.
+Review them against the C for short-circuit evaluation, object lifetimes
+and the effect of each store. Neither a matching tree nor a callback
+signature proves that a host implementation meets its contract.
 
 ### How do value and hash operations reach execution?
 
@@ -225,7 +268,7 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with 72 changes to the verifier.
+matching C and Lean trees with 87 changes to the verifier.
 The test checks that the tree comparisons succeed and that each
 listed theorem fails when Lean checks the changed program.
 
@@ -293,6 +336,13 @@ listed theorem fails when Lean checks the changed program.
 | Allow 64 prefix spans before appending two more | `HashChain.layout` |
 | Reduce the depth mask, hash five leaf spans and shift the index twice | `HashPath.inputs`, `first` and `rounds` |
 | Change the SHA-1 arm, the RIPEMD rate and the short result width | `PolicyHash.selection`, `costs` and `widths` |
+| Change the negative-zero mask | `PolicyTruth.mask` |
+| Change the byte price, reverse offset and XOR operator | `PolicyBytes.tariff`, `reversed` and `operators` |
+| Shift by four bits when reading or writing a signed number | `ScriptNumber.geometry` and `ScriptEncode.layout` |
+| Change the timelock input width, threshold and sequence shift | `PolicyLock.number`, `boundary` and `fields` |
+| Read five explicit fields | `Curves.loading_eq` |
+| Pass the message as the key, accept eight message bytes and change a named price | `Curves.arguments`, `widths` and `prices` |
+| Widen the narrow load and remove a conversion format | `WordBoundary.load_width` and `format_limit` |
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -638,10 +688,22 @@ and restricts the closed program to raw presentations.
 [Clang import](RegScript/CSourceTree.lean) uses C11 with libc
 fortification disabled for the decoder. All 31 functions have typed
 tree checks. The portable shift loop and the builtin have separate
-checks. [Layout limits](RegScript/ZstdLayout.lean) come from enums.
+checks. The [layout checks](RegScript/ZstdLayout.lean) cover eight
+record declarations and four explicit limits. The [interface reader](RegScript/ZstdSource.lean)
+reads the complete anonymous sequence enum to check the order of
+`LL`, `OF` and `ML`. It checks the `Z16Page` callback signature in
+the same translation unit.
+
 [Sequence tables](RegScript/BlockPrograms.lean) generate the seven C
-arrays. [`seqArray!`](RegScript/ZstdSequences.lean) independently reads
-their initializers.
+arrays. [`seqArray!`](RegScript/Zstd/Tables.lean) reads each static
+constant declaration, its extent and its list of typed initializers.
+It accepts integral conversions of in-range integer literals with
+an optional unary minus. It rejects implicit zero filling and values
+that would wrap. The [table proofs](RegScript/ZstdSequences.lean) compare
+each entry with the generator and check that the conversions preserve
+all seven lists, including negative counts. The [negative tests](check_source_changes.py)
+change the alphabet order, page owner count, a frequency, a table
+extent and an eight-bit initializer.
 
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
 model with the wire model on failure, output and sequence trace.
