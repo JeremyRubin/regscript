@@ -1,0 +1,110 @@
+import RegScript.BatchSource
+import RegScript.CSource.Clang.Equality
+import RegScript.CSource.Clang.Integer
+
+namespace RegScript.CSource.BatchDecode
+open RestrictedC.Verifier.Batch
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2200000
+
+private def amount : Tree → Option Tree
+  | .node "IfStmt" [.node "UnaryOperator !:int" [.node "CallExpr:_Bool" [_,_,n]],_] => some n
+  | _ => none
+
+private def unit : Tree → Option Nat
+  | .node "CallExpr:size_t" [_,_,.node "ImplicitCastExpr IntegralCast:size_t" [n]] =>
+    Tree.literal "int" n
+  | _ => none
+
+private def dispatch : Tree → Option DispatchStep
+  | .node "UnaryOperator ++:uint32_t" [_] => some .increment
+  | t => do
+    let .node "ImplicitCastExpr IntegralCast:size_t" [n] ← amount t | none
+    .debit <$> Tree.literal "int" n
+
+private def start : Tree → Option Nat
+  | .node "DeclStmt" [.node "VarDecl i:unsigned int" [
+      .node "ImplicitCastExpr IntegralCast:unsigned int" [n]]] => Tree.literal "int" n
+  | _ => none
+
+private def inclusive : Tree → Option Bool
+  | .node "BinaryOperator <=:int" _ => some true
+  | .node "BinaryOperator <:int" _ => some false
+  | _ => none
+
+/-- Recover the cursor representation from the saved word. The complete
+tree check below also requires this width for every offset, memcpy,
+capacity check and reset. -/
+private def width : Tree → Option Nat
+  | .node "DeclStmt" [.node "VarDecl previous:uint32_t" []] => some 32
+  | _ => none
+
+private def fields (arg visit frame : Tree) : Option BatchRules := do
+  let .node _ [_,_,_,_,_,.node "CompoundStmt" [_,_,_,_,source,result]] := arg | none
+  let .node "IfStmt" [_,_,.node "IfStmt" [_,.node "CompoundStmt" [
+    slot,_,word,_,delta,sign,_,_,_,_]]] := source | none
+  let .node "DeclStmt" [.node "VarDecl slot:unsigned int" [.node _ [
+    .node "BinaryOperator -:int" [_,base]]]] := slot | none
+  let .node "DeclStmt" [.node "VarDecl delta:int64_t" [.node _ [
+    .node "BinaryOperator >>:uint32_t" [_,shift]]]] := delta | none
+  let .node "IfStmt" [.node "BinaryOperator &:uint32_t" [_,.node _ [mask]],
+    .node "BinaryOperator =:int64_t" [_,.node "BinaryOperator -:int64_t" [_,.node _ [bias]]]] :=
+      sign | none
+  let .node "ReturnStmt" [.node _ [.node "BinaryOperator ||:int" [_,
+    .node "BinaryOperator &&:int" [.node _ [.node "CallExpr:_Bool" [_,_,
+      .node "BinaryOperator +:size_t" [.node _ [charge],units]]],_]]]] := result | none
+  let .node _ [_,_,_,_,_,_,.node "CompoundStmt" [_,.node "WhileStmt" [_,
+    .node "CompoundStmt" [_,_,.node "IfStmt" [_,.node "CompoundStmt" steps],
+      .node "ForStmt" [reg,_,_,_,_],_]],_]] := visit | none
+  let .node _ [_,_,_,.node "CompoundStmt" [_,_,_,_,_,header,_,table,_,_,_,_,loop,_,_,_]] :=
+    frame | none
+  let .node "IfStmt" [.node _ [.node _ [.node _ [_,.node "BinaryOperator >:int" [
+    _,.node "ImplicitCastExpr IntegralCast:uint32_t" [limit]]],_],_],_] := header | none
+  let .node "ForStmt" [ordinal,_,bound,_,.node "CompoundStmt" [_,reset,
+    .node "IfStmt" [_,.node "CallExpr:void *" [_,_,clear,_]],_]] := loop | none
+  return {
+    cursorLimitBits := ((← Tree.literal "int" limit) + 1).log2
+    cursorBits := ← width word
+    firstCursor := ← Tree.literal "int" base
+    shift := ← Tree.literal "int" shift
+    signMask := ← Tree.literal "int" mask
+    negativeBias := ← Tree.literal "int" bias
+    argumentBase := ← Tree.literal "int" charge
+    argumentUnit := ← unit units
+    dispatch := ← steps.mapM dispatch
+    firstRegister := ← start reg
+    tableUnit := ← unit (← amount table)
+    firstOrdinal := ← start ordinal
+    throughLast := ← inclusive bound
+    resetUnit := ← unit (← amount reset)
+    clearByte := ← Tree.literal "int" clear }
+
+/-- One rule set must explain the complete typed calls and control flow
+of all three functions, including fields which were skipped above. -/
+def read (arg visit frame : Tree) := (fields arg visit frame).filter fun p =>
+  arg.same (p.argument.tree false) && visit.same (p.visit.tree false) &&
+    frame.same (p.frame.tree false)
+
+theorem sound {arg visit frame : Tree} {p : BatchRules} (ok : read arg visit frame = some p) :
+    arg = p.argument.tree false ∧ visit = p.visit.tree false ∧ frame = p.frame.tree false := by
+  simpa only [Bool.and_eq_true, Tree.same_iff, and_assoc] using (Option.filter_eq_some_iff.mp ok).2
+
+deriving instance DecidableEq for DispatchStep, BatchRules
+
+theorem round_trip :
+    read (batchRules.argument.tree false) (batchRules.visit.tree false)
+      (batchRules.frame.tree false) = some batchRules := by
+  have parsed : fields (batchRules.argument.tree false) (batchRules.visit.tree false)
+      (batchRules.frame.tree false) = some batchRules := by decide +kernel
+  simp [read,parsed]
+
+theorem recovered : read importedArgument importedVisit importedFrame = some batchRules := by
+  rw [batch_argument_source,batch_visit_source,deque_batch_source,round_trip]
+
+def program := (read importedArgument importedVisit importedFrame).get (by rw [recovered]; rfl)
+
+theorem program_eq : program = batchRules :=
+  Option.some.inj ((Option.some_get _).trans recovered)
+
+end RegScript.CSource.BatchDecode
