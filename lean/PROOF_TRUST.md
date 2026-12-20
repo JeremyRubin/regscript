@@ -147,6 +147,43 @@ behavior is outside that theorem. The [four functions with debug callbacks](RegS
 are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
 the ordinary build.
 
+### Which functions come back as Lean programs?
+
+The [recovery theorem](RegScript/VerifierRecovery.lean) covers all
+**81** functions generated from [`Verifier.Program`](RegScript/VerifierIR.lean).
+That includes the walk and public entries, batches, routines, workspace,
+stack, value, policy and hash operations. The other **36** core functions
+and **31** compact decoder functions use separate generators and checks.
+They are outside this particular theorem.
+
+1. The [importer](RegScript/CSource/Clang/Import.lean) reads each
+   preprocessed definition from the same Clang JSON frontend as `cTree!`.
+   The [reader](RegScript/CSource/Clang/Verifier.lean) proposes a
+   typed Lean program. The parser runs during elaboration. Each
+   proposal must carry a kernel proof that projecting it reproduces
+   every node of the imported tree.
+2. [Normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+   the original Lean records independently of the parser and printer.
+   It removes comments, disabled debug statements, grouping and
+   initializer designators, keeps resolved array types and accounts for
+   literal spelling and integer conversions. A single LP64 word ABI
+   must explain the entire list.
+3. `Clang.Release.recovered` checks equality of the two ordered program
+   lists and of their typed projections. Each record includes the
+   result type, modifiers, function name, parameters and body.
+
+For example, splitting `static inline walk_header` after the first
+word puts `inline` in the function name. Joining those strings again
+gives exactly the original Clang tag. The record equality fails
+because it checks `static inline ` and `walk_header` separately.
+This caught a bug in the first version of the reader.
+
+The proof checks the actual recovered records. It does not establish
+correctness of the parser on arbitrary C. The six [workspace bodies](RegScript/CSource/Workspace/Recover.lean)
+also have proofs that reduce the parser itself in Lean. All of these
+checks rely on the Clang frontend and JSON normalization. The
+execution proofs below address the meaning of the operations.
+
 ### Which release handlers still use printed C?
 
 None of the verifier handlers in `RegScript.Release` uses

@@ -24,7 +24,7 @@ handwritten interpretation. The following paths are relative to
 
 | Directory | What to review |
 | --- | --- |
-| `Clang/` | [Record and enum declarations](RegScript/CSource/Clang/Declarations.lean) and [typed function recovery](RegScript/CSource/Clang/Verifier.lean) from the [Clang JSON stream](RegScript/CSourceTree.lean) |
+| `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean), [normalization](RegScript/CSource/Clang/Canonical.lean) and [81 recovered programs](RegScript/VerifierRecovery.lean) |
 | `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
 | `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
 | `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean), [allocation failure](RegScript/CSource/Physical/Demand.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
@@ -232,7 +232,10 @@ rejects a call to that page. Skipping the call still passes.
 
 All 117 core verifier functions and 31 compact decoder functions
 come from Lean programs. The generator and the Clang tree checks
-are independent. The [review guide](PROOF_TRUST.md) distinguishes
+are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
+also compares all 81 bodies written in the shared verifier language
+with the normalized Lean programs, field by field.
+The [review guide](PROOF_TRUST.md) distinguishes
 proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.
 
@@ -246,9 +249,8 @@ describes when a workspace can retain an earlier error.
 
 The caller supplies the object layout, separate valid buffers and
 allocator replies. The comparisons that report only a receipt assume
-enough memory. The host supplies
-the specified transaction, hash, signature, and curve services, including
-any `CHAIN` accelerator.
+enough memory. The host supplies the specified transaction, hash,
+signature and curve services, including any `CHAIN` accelerator.
 
 Applying the result to a binary also relies on the compiler, C library,
 and selected crypto provider. External cell storage has its own proof
