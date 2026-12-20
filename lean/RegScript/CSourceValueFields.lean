@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Field
 import RegScript.CSource.Value.JoinBits
 import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.Read
@@ -10,23 +11,12 @@ import RegScript.CValueJoinBits
 namespace RegScript.CSource.BaseValue
 open VM
 
-private def fieldLines (n : Nat) := [
-  "static uint8_t field(RsSpan data, size_t bit, unsigned int width) {",
-  "    unsigned int avail = " ++ toString n ++ " - bit % 8;",
-  "    unsigned int value = data.data[bit / 8];", "    if (width <= avail)",
-  "        value >>= avail - width;", "    else {", "        unsigned int extra = width - avail;",
-  "        value = (value << extra) | (data.data[bit / 8 + 1] >> (8 - extra));", "    }",
-  "    return (uint8_t)(value & ((1U << width) - 1));", "}"]
-
-private def fieldBody : {n : Nat // (cHandlerLines! "values.c" "field") = fieldLines n} :=
-  ⟨8, by decide +kernel⟩
-
 private def fieldWord (a : UInt8) (next : Unit → UInt8) (off width : UInt8) : UInt8 :=
-  let avail := fieldBody.val.toUInt32 - off.toUInt32
+  let avail := ValueField.rules.available.toUInt32 - off.toUInt32
   let w := width.toUInt32
   let value := if w ≤ avail then a.toUInt32 >>> (avail - w) else
     let extra := w - avail
-    (a.toUInt32 <<< extra) ||| ((next ()).toUInt32 >>> (8 - extra))
+    (a.toUInt32 <<< extra) ||| ((next ()).toUInt32 >>> (ValueField.rules.remaining.toUInt32 - extra))
   (value &&& ((1 <<< w) - 1)).toUInt8
 
 private theorem fieldWord_eq (a b off w : UInt8) (off8 : off < 8) (w1 : 0 < w) (w8 : w ≤ 8) :
@@ -67,7 +57,9 @@ private theorem fieldWord_eq (a b off w : UInt8) (off8 : off < 8) (w1 : 0 < w) (
     exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) cap
   apply UInt8.toNat_inj.mp
   unfold fieldWord
-  rw [show fieldBody.val.toUInt32 = 8 from rfl]
+  rw [ValueField.geometry]
+  dsimp only
+  rw [show (8 : Nat).toUInt32 = 8 from rfl]
   simp only [truncate, UInt16.toNat_toUInt8, geom]
   rcases os with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
     rcases ws with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
@@ -80,9 +72,10 @@ private theorem fieldWord_eq (a b off w : UInt8) (off8 : off < 8) (w1 : 0 < w) (
 /-- Select bytes by address. Only the spanning branch of the C helper
 evaluates the load of the following byte. -/
 def fieldAt (data : Bytes) (bit : Nat) (w : UInt8) : UInt8 :=
-  match data.drop (bit / 8) with
+  match data.drop (bit / ValueField.rules.divisor) with
   | [] => 0
-  | a :: tail => fieldWord a (fun _ => tail.headD 0) (bit % 8).toUInt8 w
+  | a :: tail => fieldWord a (fun _ => ((a :: tail).drop ValueField.rules.next).headD 0)
+      (bit % ValueField.rules.modulus).toUInt8 w
 
 theorem fieldAt_eq (data : Bytes) (bit : Nat) (w : UInt8) (w1 : 0 < w.toNat) (w8 : w.toNat ≤ 8)
     (fits : bit + w.toNat ≤ 8 * data.length) :
@@ -90,7 +83,7 @@ theorem fieldAt_eq (data : Bytes) (bit : Nat) (w : UInt8) (w1 : 0 < w.toNat) (w8
   let i := bit / 8
   let pre := data.take i
   let off := (bit % 8).toUInt8
-  have iSmall : i < data.length := by dsimp [i]; omega
+  have iSmall : i < data.length := (ValueField.accesses w1 w8 fits).1
   have len : pre.length = i := by simp [pre, Nat.min_eq_left (Nat.le_of_lt iSmall)]
   have offset : off.toNat = bit % 8 := Nat.mod_eq_of_lt (by omega)
   have align : 8*pre.length + off.toNat = bit := by rw [len, offset]; dsimp [i]; omega
@@ -106,8 +99,8 @@ theorem fieldAt_eq (data : Bytes) (bit : Nat) (w : UInt8) (w1 : 0 < w.toNat) (w8
   have word (a b : UInt8) := fieldWord_eq a b off w
     (show off < 8 from low) (show 0 < w from w1) (show w ≤ 8 from w8)
   have splitData : pre ++ data.drop i = data := List.take_append_drop ..
-  unfold fieldAt
-  change (match data.drop i with | [] => _ | a :: tail => fieldWord a _ off w) = _
+  rw [fieldAt, ValueField.geometry]
+  change (match data.drop i with | [] => 0 | a :: tail => fieldWord a (fun _ => tail.headD 0) off w) = _
   cases suffix : data.drop i with
   | nil =>
     have := List.length_drop (i := i) (l := data)
