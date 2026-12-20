@@ -14,7 +14,7 @@ private theorem step (ctx : VM.Context) (parts : List Bytes) (width j : Nat)
   have enough : state.length ≤ out.length := by omega
   have args := spans (put buf width j) state out used width
     (by rw [(ctr.store j).capacity]; exact hi) enough
-  rw [ctr.read lo hi j] at args
+  rw [ctr.read lo hi j,← ChainRound.counter_eq width j hi] at args
   have inside : width - 1 < buf.length := by rw [ctr.capacity]; omega
   have slots : parts.length + 2 ≤ 64 := by omega
   have last : parts.length + 1 < 64 := by omega
@@ -75,9 +75,7 @@ theorem digest_chain (ctx : VM.Context) (parts : List Bytes) (width first stop :
     (Clang.read Hash.importedDigestChain).bind (run ctx parts width first stop state out) =
       some ((HashExec.rounds ctx parts width state.length first (stop-first) state).map
         (fun bs => bs ++ out.drop state.length)) := by
-  have ctr : Counter width (List.replicate 8 0) := by
-    refine ⟨List.length_replicate,?_⟩
-    rw [List.take_replicate,Nat.min_eq_left (by omega : width-1 ≤ 8)]
+  have ctr := Counter.initial width hi
   rw [loaded _ _ _ _ _ _ _ (by omega) (by omega),setup_eq _ _ room,Option.bind_some,
     show stop-first = stop-first-1+1 by omega]
   exact positive _ _ _ _ _ _ _ _ false room lo hi size ctr space
