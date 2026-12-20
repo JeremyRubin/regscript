@@ -15,7 +15,7 @@ def bankError (a : Allocator) (bytes : Nat) (fields : Store) : Option Store := d
   let .next after ← execute a start (.eval store) | none
   return after.fields
 
-def allocationError (fields : Store) : Store := ("error",.num 1) :: fields
+def allocationError (fields : Store) : Store := writeField "error" (.num 1) fields
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000

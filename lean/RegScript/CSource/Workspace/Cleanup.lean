@@ -55,7 +55,7 @@ mutual
       let .external ← eval a s ptr | none
       let .base _ ← eval a s arg | none
       let error := (c.callback s.fields).toNat
-      return ({s with fields := ("error",.num error) :: s.fields},[.callback s.fields])
+      return ({s with fields := writeField "error" (.num error) s.fields},[.callback s.fields])
     | stmt@(.eval (.op "=" _ _ _)) => do
       let .next t ← execute a s stmt | none
       return (t,[])
@@ -99,10 +99,14 @@ theorem destroy_eq (a : Allocator) (c : Cleanup) (size : Option Nat) :
   rw [destroy,destroy_recovered]
   cases size <;> rfl
 
-theorem query_eq (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) (error : Nat) :
-    query a c bytes (("error",.num error) :: fields) =
-      some ⟨.num error,("error",.num error) :: fields,[]⟩ := by
+theorem query_eq (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) (error : Nat)
+    (present : fields.lookup "error" = some (.num error)) :
+    query a c bytes fields = some ⟨.num error,fields,[]⟩ := by
   rw [query,error_recovered]
+  change (do
+    let e ← (fields.lookup "error").bind (convertValue .unqual "RsWorkspaceError")
+    return (⟨e,fields,[]⟩ : Result Value)) = _
+  rw [present]
   rfl
 
 end RegScript.CSource.Workspace

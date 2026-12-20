@@ -56,7 +56,8 @@ private def finishResize (a : Allocator) (t : Pool) (s : State) (ptr : Value)
   | .next after =>
     let result ← zeroSuffix a t after loop
     let .next final ← sequence a after [table,count] | none
-    let ("overflow_capacity",.num n) :: ("overflow",.table) :: _ := final.fields | none
+    let .num n ← final.fields.lookup "overflow_capacity" | none
+    let .table ← final.fields.lookup "overflow" | none
     guard (n = result.cells.length)
     return .ready result
   | _ => none

@@ -20,6 +20,22 @@ def Value.truth : Value → Bool
 
 abbrev Store := List (String × Value)
 
+/-- Keep one binding per initialized field across successive writes. -/
+def writeField (name : String) (value : Value) : Store → Store
+  | [] => [(name,value)]
+  | (key,old) :: rest =>
+    if name = key then (key,value) :: rest else (key,old) :: writeField name value rest
+
+theorem lookup_writeField (fields : Store) (name key : String) (value : Value) :
+    (writeField name value fields).lookup key =
+      if key = name then some value else fields.lookup key := by
+  induction fields with
+  | nil => simp [writeField,List.lookup]; grind
+  | cons p rest ih =>
+    obtain ⟨k,v⟩ := p
+    rw [writeField]
+    split <;> simp only [List.lookup] <;> grind
+
 structure State where
   params : Store
   locals : Store := []
@@ -31,8 +47,9 @@ def parameters (fn : Program) (args : List Value) : Option State := do
   return {params := (fn.params.map Binding.name).zip args}
 
 def initialFields (slots : Nat) : Store :=
-  [("overflow",.null), ("overflow_capacity",.num 0), ("cell_width",.num 520),
-   ("resident_slots",.num slots), ("error",.num 0), ("external_state",.null), ("external",.null)]
+  [("external",.null), ("external_state",.null), ("error",.num 0),
+   ("resident_slots",.num slots), ("cell_width",.num 520), ("overflow_capacity",.num 0),
+   ("overflow",.null)]
 
 structure Allocator where
   header : Nat
@@ -124,7 +141,7 @@ mutual
     | .eval (.op "=" _ (.arrow field _ base) rhs) => do
       let .base _ ← eval a s base | none
       let value ← eval a s rhs
-      return .next {s with fields := (field,value) :: s.fields}
+      return .next {s with fields := writeField field value s.fields}
     | .branch test pos neg => do
       if (← eval a s test).truth then execute a s pos else execute a s neg
     | _ => none

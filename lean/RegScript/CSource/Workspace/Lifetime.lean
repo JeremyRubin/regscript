@@ -49,7 +49,7 @@ private theorem status_eq (a : Allocator) (c : Cleanup) (bytes slots : Nat) (fai
       some ⟨.num failed.toNat,finalFields failed slots,[]⟩ := by
   cases failed
   · exact resident_error a c bytes slots
-  · exact query_eq a c bytes (initialFields slots) 1
+  · exact query_eq a c bytes _ 1 rfl
 
 theorem withMemory_eq {α : Type} {a : Allocator} (fits : a.fits) (pre : UInt64)
     (s : Storage) (c : Cleanup)

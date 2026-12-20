@@ -27,7 +27,7 @@ def tableFields (c : Cleanup) (external : Bool) (e : UInt32) (rest : Store) : St
    ("external",if external then .external else .null),("error",.num e.toNat)] ++ rest
 
 def cleared (fields : Store) : Store :=
-  ("overflow_capacity",.num 0) :: ("overflow",.null) :: fields
+  writeField "overflow_capacity" (.num 0) (writeField "overflow" .null fields)
 
 def releases (c : Cleanup) : List Event :=
   c.cells.map (fun v => .release (cellPtr v)) ++ [.release .table]
@@ -72,7 +72,7 @@ private def complete (a : Allocator) (first : Option Effect) : Option (Result Va
   return ⟨← eval a s ret,s.fields,trace⟩
 
 def afterCallback (c : Cleanup) (fields : Store) : Store :=
-  ("error", .num (c.callback fields).toNat) :: fields
+  writeField "error" (.num (c.callback fields).toNat) fields
 
 /-- Release every cell (including null entries) and then the index.
 The callback sees the stores clearing the index and capacity. The

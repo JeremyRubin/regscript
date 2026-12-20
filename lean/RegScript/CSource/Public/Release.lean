@@ -52,7 +52,7 @@ run_cmd do
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
       ``Clang.sound, ``Clang.injective, ``RestrictedC.Verifier.Workspace.workspace_type,
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
-      ``RestrictedC.Verifier.Workspace.limits, ``Workspace.overflow_recovered,
+      ``RestrictedC.Verifier.Workspace.limits, ``Workspace.lookup_writeField, ``Workspace.overflow_recovered,
       ``Workspace.Overflow.choose_eq, ``Workspace.Overflow.target_bounds,
       ``Workspace.Overflow.resize_eq, ``Workspace.Overflow.extension,
       ``Workspace.Overflow.access_eq, ``Workspace.Overflow.run_eq,
