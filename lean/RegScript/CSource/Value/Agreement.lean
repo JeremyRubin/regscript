@@ -21,7 +21,7 @@ private theorem selected (i : Fin Release.value.length) {name : String} (tree : 
   have mem : Release.value.get i ∈ Release.imports :=
     List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ here))
   rw [named]
-  exact (Dispatch.read_lookup_iff mem (Release.value_read _ here) tree).symm
+  exact (Dispatch.read_lookup_iff mem tree).symm
 
 private theorem agree {α : Type} {fields : Tree → Option α} {emit : α → Program}
     {spec : α} {name : String} (i : Fin Release.value.length) (tree : Tree)
