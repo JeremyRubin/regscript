@@ -42,6 +42,23 @@ class RegisterDequeTest(unittest.TestCase):
         with self.assertRaisesRegex(ScriptFailure, "full"):
             run(deque_program([(1, 3)], static_repeat(4, push)), b"abcd")
 
+    def test_move_pushes_a_borrowed_slot_across_wrap(self):
+        value = b"abcdefghi"
+        banks = [(MAX_ITEM + len(value), 2)]
+        # Drop the short first slot. MOVE must write its new length and
+        # copy the second slot without corrupting the borrowed value.
+        start = (policy_const(0, b"x") + bank_op(BankOp.PUSH, 0, 0)
+                 + policy_const(0, value) + bank_op(BankOp.PUSH, 0, 0)
+                 + bank_op(BankOp.POPFRONT, 0, 1))
+        move = policy_op(P.MOVE, STACK_DEST, bank_source(0, 0))
+        check = (bank_op(BankOp.POPFRONT, 0, 1) + verify(1, value)
+                 + bank_op(BankOp.POP, 0, 1) + verify(1, value))
+        result = run(deque_program(banks, start + move + check))
+        # MOVE costs one dispatch, two ticks for the bank read and two for the copy.
+        self.assertEqual(result.budget_spent, 38)
+        with self.assertRaisesRegex(ScriptFailure, "full"):
+            run(deque_program(banks, start + move + move))
+
     def test_indexed_write_preserves_count_and_neighbors_after_wrap(self):
         push = emit(Op.READ, 0, 1) + bank_op(BankOp.WRITE, 0, 0)
         prefix = static_repeat(4, push) + policy_const(2, word(1)) + policy_const(0, b"x")
