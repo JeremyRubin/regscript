@@ -1,5 +1,5 @@
 import RegScript.CSource.Header.BaseRead
-import RegScript.WalkControl
+import RegScript.CSource.Header.Outcome
 
 namespace RegScript.CSource.BaseScan
 open RestrictedC.Verifier (Expr Stmt Program)
@@ -57,23 +57,13 @@ private def casesOf (resolve : String → Option Nat) : List Stmt → Option (Li
     return []
   | _ => none
 
-private def status : Expr → Option Driver.Status
-  | .enumVal "COMPLETE" => some .complete
-  | .enumVal "INVALID" => some .invalid
-  | .enumVal "SUCCESS_MARKER" => some .marker
-  | .enumVal "WALK_MORE" => some .more
-  | _ => none
-
 def decode (resolve : String → Option Nat) : Program → Option Switch
   | ⟨"scan_base","Outcome","static ",[⟨"r","Reader *",none,none,false⟩,⟨"op","unsigned int",none,none,false⟩],
       .block [table,.declare [⟨"selector","uint8_t",none,none,false⟩,⟨"length","uint8_t",none,none,false⟩],
         .declare [⟨"ok","_Bool",none,none,false⟩],
-        .switch (.load (.param "op" "unsigned int")) (.block arms),
-        .ret (.convert .integral "Outcome" (.cond "int"
-          (.convert .integral "int" (.load (.var "ok" "_Bool"))) onSuccess onFailure))]⟩ => do
-    let success ← status onSuccess
-    let failure ← status onFailure
-    return ⟨← fixedTable table,← casesOf resolve arms,fun ok => if ok then success else failure⟩
+        .switch (.load (.param "op" "unsigned int")) (.block arms),ret]⟩ => do
+    let (.convert .integral "int" (.load (.var "ok" "_Bool")),result) ← HeaderOutcome.decision ret | none
+    return ⟨← fixedTable table,← casesOf resolve arms,result⟩
   | _ => none
 
 def Switch.select (program : Switch) (op : Nat) : Format :=
