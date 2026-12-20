@@ -46,10 +46,10 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (safe : Safe eng
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : PooledEntry.Receipt)
     (size : program.length ≤ 4000000) :
     report engine order w scratch host program stream entry =
-      match denied w program entry.remaining.toNat with
+      some (match denied w program entry.remaining.toNat with
       | some request => .failed request
       | none => .done ((ReleaseInterpreter.run host program stream entry.remaining.toNat).map
-          (ReleaseInterpreter.bodyReceipt entry)) := by
+          (ReleaseInterpreter.bodyReceipt entry))) := by
   rw [← run_eq_of_main engine model safe order (BatchCursor.supplied w)
     (BatchCursor.supplied_available w) scratch host program stream entry size,
     denied_native scratch _ _ _ size, run]
@@ -78,6 +78,7 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (safe : Safe eng
       | none => rfl
       | some backing =>
         rw [BatchCursor.reserve_supplied alloc]
+        simp only [BatchCursor.release_eq alloc,bind,Option.bind_some]
         rfl
 
 theorem denied_bounds {w : Workspace} {program : Bytes} {ticks : Nat} {q : Request}

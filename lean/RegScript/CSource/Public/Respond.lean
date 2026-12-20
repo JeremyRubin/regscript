@@ -17,11 +17,11 @@ structure Machine where
   schedule : Option ByteArray
 
 noncomputable def Machine.execute (m : Machine) (w : Workspace)
-    (e : Input) (r : Receipt) : PhysicalBody.Report :=
+    (e : Input) (r : Receipt) : Option PhysicalBody.Report :=
   bif ExecutionReads.permitted m.host m.schedule e r then
     PhysicalBody.report (PhysicalSite.engine m.layoutScratch) m.order w m.scratch
       m.host e.decoded e.stream r
-  else .done none
+  else some (.done none)
 
 def Machine.receipts (m : Machine) : ReceiptBody := fun e r =>
   (ExecutionReads.run m.schedule m.host e.decoded e.stream r.remaining.toNat).map
@@ -34,9 +34,9 @@ def Machine.denied (m : Machine) (w : Workspace) (e : Input) (r : Receipt) : Opt
 
 theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size : sizeOK e) :
     m.execute w e r =
-      match m.denied w e r with
+      some (match m.denied w e r with
       | some request => .failed request
-      | none => .done (m.receipts e r) := by
+      | none => .done (m.receipts e r)) := by
   rw [Machine.execute,Machine.denied,Machine.receipts,
     ← ExecutionReads.permitted_eq m.host m.schedule e r]
   cases ExecutionReads.permitted m.host m.schedule e r with
@@ -52,8 +52,8 @@ noncomputable def respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Works
   | .returned ok frame => some ⟨(ok,frame.output.getD {}),Workspace.enter fields frame.clearedError,[]⟩
   | .finish rest args frame call => do
     let fields := Workspace.enter fields frame.clearedError
-    let report := match call with
-      | none => PhysicalBody.Report.done none
+    let report ← match call with
+      | none => some (PhysicalBody.Report.done none)
       | some (e,r) => m.execute w e r
     let after ← match report with
       | .done _ => some fields
