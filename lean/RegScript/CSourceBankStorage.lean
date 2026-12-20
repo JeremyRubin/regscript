@@ -1,3 +1,4 @@
+import RegScript.BankStorageSource
 import RegScript.BankArena
 import RegScript.BankRemoval
 
@@ -16,22 +17,6 @@ def slotCode := (BankAddress.readSlot importedSlot).get (by rw [slot_source]; rf
 
 theorem slot_code : slotCode = slotProgram :=
   Option.some.inj ((Option.some_get _).trans slot_source)
-
-theorem value_source : ∃ size32,
-    cTree! "memory.c" "deque_value" [] = format.valueTree size32 := by
-  first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
-
-theorem store_source : ∃ size32 name,
-    cTree! "memory.c" "deque_store" ["-D_FORTIFY_SOURCE=0"] = format.storeTree size32 name := by
-  first
-  | exact ⟨false,.native,rfl⟩
-  | exact ⟨false,.ulong,rfl⟩
-  | exact ⟨true,.native,rfl⟩
-  | exact ⟨true,.uint,rfl⟩
-
-theorem push_source : cTree! "memory.c" "deque_push" [] = ringProgram.pushTree := rfl
-theorem pop_source : cTree! "memory.c" "deque_pop" [] = ringProgram.popTree := rfl
-theorem peek_source : cTree! "memory.c" "rs_deque_peek" [] = ringProgram.peekTree := rfl
 
 /-- Backed source bytes are snapshotted by memmove. The register and byte
 services ensure writes to a variable slot's two-byte header cannot alias
