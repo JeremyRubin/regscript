@@ -1,3 +1,4 @@
+import RegScript.CSource.Dispatch.Resolution
 import RegScript.CSource.Dispatch.Switch
 import RegScript.Verifier.Parsing
 
@@ -8,9 +9,7 @@ open Clang
 In particular, a failed lookup cannot make a parser rejection pass. -/
 theorem read_lookup_iff {x : Imported} (mem : x ∈ Release.imports)
     (tree : Tree) :
-    Clang.read tree = lookup x.program.name ↔ tree = x.source := by
-  have ok := Release.imports_read x mem
-  rw [lookup_import mem]
-  exact ⟨fun got => (Clang.sound got).trans (Clang.sound ok).symm,fun eq => eq.symm ▸ ok⟩
+    Clang.read tree = lookup x.program.name ↔ tree = x.source :=
+  Resolves.iff ⟨x.program,lookup_import mem,Release.imports_read x mem⟩ tree
 
 end RegScript.CSource.Dispatch
