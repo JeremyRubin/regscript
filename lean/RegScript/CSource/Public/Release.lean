@@ -17,6 +17,7 @@ import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
+import RegScript.CSource.Policy.Agreement
 import RegScript.CSource.Value.Agreement
 import RegScript.CSource.Hash.Agreement
 import RegScript.Verifier.Parsing
@@ -223,6 +224,22 @@ run_cmd do
       ``Physical.operand_size, ``PolicyExec.Hash.wordCharge_eq, ``PolicyExec.Hash.wordMeter_eq,
       ``HashPath.round_trip, ``HashPath.inputs, ``HashPath.first, ``HashPath.rounds, ``HashPath.width_bounds,
       ``HashPath.fits_iff, ``HashPath.level_bounds, ``HashExec.PathRounds.inputs_eq, ``HashExec.PathRounds.levels_eq,
+      ``ScriptNumber.emitted, ``ScriptNumber.decode_iff, ``ScriptNumber.release_iff,
+      ``ScriptEncode.emitted, ``ScriptEncode.decode_iff, ``ScriptEncode.release_iff,
+      ``PolicyLock.emitted, ``PolicyLock.decode_iff, ``PolicyLock.release_iff,
+      ``UnsignedWord.read_emitted, ``UnsignedWord.read_iff, ``UnsignedWord.read_release_iff,
+      ``UnsignedWord.write_emitted, ``UnsignedWord.write_iff, ``UnsignedWord.write_release_iff,
+      ``WordBytes.address_bounds, ``WordBytes.read_eq, ``WordBytes.fill_outside, ``WordBytes.write_eq,
+      ``WordBoundary.emitted, ``WordBoundary.decode_iff, ``WordBoundary.release_iff,
+      ``PolicyTruth.emitted, ``PolicyTruth.decode_iff, ``PolicyTruth.release_iff,
+      ``PolicyBytes.emitted, ``PolicyBytes.decode_iff, ``PolicyBytes.release_iff,
+      ``Curves.load_emitted, ``Curves.load_decode_iff, ``Curves.load_release_iff,
+      ``Curves.verify_emitted, ``Curves.verify_decode_iff, ``Curves.verify_release_iff,
+      ``PolicyCode.putBool.release_iff, ``PolicyCode.writeWord.release_iff,
+      ``PolicyCode.numericOperand.release_iff, ``PolicyCode.productHigh.release_iff,
+      ``PolicyCode.arithmetic.release_iff, ``ReleaseRoute.release_iff,
+      ``ReleaseArithmetic.value_eq, ``ReleaseArithmetic.put_eq, ``ReleaseArithmetic.putBool_eq,
+      ``ReleaseArithmetic.high_eq, ``ReleaseArithmetic.execute_eq,
       ``PolicyWork.byte_price, ``PolicyWork.descriptor_price, ``PolicyWork.limb_counts,
       ``PolicyTruth.round_trip, ``TruthValue.truth_eq, ``PolicyBytes.round_trip, ``PolicyBytes.bounds,
       ``ByteValues.byte_eq, ``ByteValues.cost_eq, ``ReleaseMachine.bytesOp_eq,
@@ -306,6 +323,13 @@ run_cmd do
         ``Physical.segment_sizes, ``SpanLength.total_length, ``Physical.preserves_measured,
         ``HashVector.total_ok, ``HashVector.decoded, ``WordRead.checked_ok, ``WordWrite.address_ok,
         ``HashChain.decoded, ``HashPath.decoded, ``PolicyHash.decoded,
+        ``ScriptNumber.decoded, ``ScriptEncode.decoded, ``PolicyLock.decoded,
+        ``UnsignedWord.read_ok, ``UnsignedWord.write_ok, ``WordBytes.read_eq, ``WordBytes.write_eq,
+        ``WordBoundary.decoded, ``PolicyTruth.decoded, ``PolicyBytes.decoded,
+        ``Curves.load_decoded, ``Curves.verify_decoded, ``Curves.loadDeclared_eq, ``Curves.schnorrInputs_eq,
+        ``PolicyCode.selected, ``PolicyCode.putBool, ``PolicyCode.writeWord, ``PolicyCode.numericOperand,
+        ``PolicyCode.productHigh, ``PolicyCode.arithmetic, ``Clang.Release.policy_read,
+        ``ReleaseArithmetic.execute_eq, ``ReleaseArithmetic.high_eq, ``ReleaseBoundary.execute_eq,
         ``PolicyDigest.imported, ``PolicyDigest.store_eq, ``PolicyDigest.span_eq,
         ``PolicyDigest.run_eq, ``PolicyDigest.execute_eq, ``PolicyExec.Hash.wordMeter_eq,
         ``Digest.digest, ``VectorCode.imported, ``Physical.Vector.correct,
