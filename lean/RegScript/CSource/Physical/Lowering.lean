@@ -7,9 +7,6 @@ import RegScript.CSourceDeclaredBankOps
 namespace RegScript.CSource.Physical
 open VM ReleaseWords EffectSimulation
 
-def operand (ord : Option Nat) : Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord)) :=
-  ⟨ReleaseWords.operand (words ord),EffectSimulation.operand (words_sim ord)⟩
-
 def number (ord : Option Nat) : Action ctx (readNumber (ReleaseMachine.effects ord)) :=
   ⟨readNumber (words ord), EffectSimulation.number (words_sim ord)⟩
 

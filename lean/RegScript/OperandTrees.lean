@@ -81,7 +81,7 @@ private def OperandStep.expr : OperandStep α → Tree
     .node "BinaryOperator &&:int" [cast "int" tag.expr,
       cast "int" (call "rs_source" "Machine *, uint8_t, RsSpan *" [machine, value, out])]
 
-def OperandStep.tree (op : OperandStep (List UInt8)) : Tree :=
+def OperandStep.tree (op : OperandStep .span) : Tree :=
   .node "FunctionDecl rs_operand:_Bool (Machine *, Reader *, RsSpan *)" [
     .node "ParmVarDecl m:Machine *" [], .node "ParmVarDecl r:Reader *" [],
     .node "ParmVarDecl out:RsSpan *" [], .node "CompoundStmt" [

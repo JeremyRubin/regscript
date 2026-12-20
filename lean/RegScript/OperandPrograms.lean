@@ -91,18 +91,20 @@ def rsSourceC := String.intercalate "\n" [
   "    " ++ String.intercalate "\n    else " (sourceProgram.rules.map SourceRule.render),
   "    else return false;", "    return true;", "}"]
 
-/-- The byte action supplies the selector used by the source action.
-Monadic bind propagates a failed read without an operand access. -/
-inductive OperandStep : Type → Type where
-  | read : OperandStep UInt8
-  | resolve (tag : OperandStep UInt8) : OperandStep (List UInt8)
+inductive OperandKind where
+  | selector | span
+
+/-- The read supplies the selector used by the resolver. A failed
+byte read short-circuits before any source access. -/
+inductive OperandStep : OperandKind → Type where
+  | read : OperandStep .selector
+  | resolve (tag : OperandStep .selector) : OperandStep .span
 
 def operandProgram := OperandStep.resolve .read
 
-def OperandStep.eval [Monad m] (byte : m UInt8) (source : UInt8 → m (List UInt8)) :
-    OperandStep α → m α
-  | .read => byte
-  | .resolve tag => tag.eval byte source >>= source
+def OperandStep.eval [Monad m] {α : Type} (byte : m UInt8) (source : UInt8 → m α) :
+    OperandStep .span → m α
+  | .resolve .read => byte >>= source
 
 private def OperandStep.render : OperandStep α → String
   | .read => "rs_byte(r, &selector)"

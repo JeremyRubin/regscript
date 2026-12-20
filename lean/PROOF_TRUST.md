@@ -1151,8 +1151,13 @@ pointer and length. Named registers and live bank slots use
 a length accessor. The same recovered program charges for a list
 in the logical machine and a span in the physical machine. Both
 return the input intact. Constant bytes and the loop ordinal use
-immutable values. [`moveSource`](RegScript/CSource/Physical/Forward.lean)
-debits the captured length before forwarding that pointer.
+immutable values.
+
+[`operandInput`](RegScript/CSource/Physical/Source.lean) runs
+the recovered `rs_operand`. It reads the selector before resolving
+the span. A missing selector fails without reading the workspace.
+[`move`](RegScript/CSource/Physical/Forward.lean) charges for the
+captured length before forwarding that pointer.
 
 Both borrowed and computed values pass through [the destination
 program](RegScript/CSourceMemoryServices.lean) recovered from

@@ -82,8 +82,13 @@ theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine ctx)
   · cases h
 
 theorem operand_size {ord : Option Nat} {m t : Machine ctx} {v : Bytes}
-    (ok : ReleaseWords.operand (words ord) m = some (v,t)) : v.length ≤ 520 := by
-  change ((codeByte.run m).bind fun p => (source ord p.1).run p.2) = _ at ok
+    (ok : (operand ord).run m = some (v,t)) : v.length ≤ 520 := by
+  have resolve : (operand ord).run m =
+      (codeByte.run m).bind (fun p => (source ord p.1).run p.2) := by
+    simp only [operand,Source.load,operandInput,MemoryServices.operand_code,
+      RestrictedC.operandProgram,RestrictedC.OperandStep.eval,StateT.bind,bind]
+    cases codeByte.run m <;> rfl
+  rw [resolve] at ok
   obtain ⟨⟨sel,u⟩,_,read⟩ := Option.bind_eq_some_iff.mp ok
   have same := (source ord sel).correct u
   rw [read,Option.map_some] at same

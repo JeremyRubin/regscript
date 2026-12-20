@@ -116,7 +116,7 @@ run_cmd do
       ``ResidentRegisters.File.input_eq, ``ResidentRegisters.File.storeInput_eq,
       ``ResidentRegisters.File.input_bytes, ``ResidentRegisters.File.bankInput_bytes,
       ``ResidentRegisters.File.bankInput_names, ``ResidentRegisters.ValueInput.pointer_valid,
-      ``Physical.Machine.write_named, ``Physical.Machine.forward_eq, ``Physical.moveSource, ``Physical.move,
+      ``Physical.Machine.write_named, ``Physical.Machine.forward_eq, ``Physical.operandInput, ``Physical.move,
       ``Physical.pushRegister, ``Physical.replaceRegister, ``Physical.readRegister, ``Physical.popRegister,
       ``ResidentRegisters.File.computed_eq, ``ResidentRegisters.File.computed_view,
       ``ResidentRegisters.File.receive_eq, ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
@@ -247,6 +247,7 @@ run_cmd do
     let used := proofDependencies env entry {}
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
+        ``MemoryServices.operand_tree, ``Physical.operandInput,
         ``MemoryServices.read_tree, ``ResidentRegisters.File.bankInput_names,
         ``ResidentRegisters.File.store_bank, ``Physical.Machine.forward_eq, ``MemoryServices.write_tree,
         ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,

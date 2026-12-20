@@ -88,12 +88,32 @@ def select (ord : Option Nat) (sel : UInt8) : Source ctx (ReleaseMachine.source 
       intro n
       exact beforeSource (guardAction _) fun _ => bankInput id _
 
-def source (ord : Option Nat) (sel : UInt8) : Action ctx (ReleaseMachine.source ord sel) where
-  run m := ((select ord sel).run m).map (fun (x,t) => (t.value x,t))
+/-- A failed selector read prevents any workspace access. Both byte
+consumers and forwarding instructions keep the same resolver. -/
+def operandInput (ord : Option Nat) :
+    Source ctx (ReleaseWords.operand (ReleaseMachine.effects ord)) where
+  run := MemoryServices.operandCode.eval codeByte.run (fun sel => (select ord sel).run)
+  live m x t hit := by
+    simp only [MemoryServices.operand_code,RestrictedC.operandProgram,RestrictedC.OperandStep.eval,
+      StateT.bind,bind] at hit
+    obtain ⟨⟨sel,s⟩,_,ok⟩ := Option.bind_eq_some_iff.mp hit
+    exact (select ord sel).live s x t ok
   correct m := by
-    rw [← (select ord sel).correct m]
+    rw [MemoryServices.operand_code]
+    exact (beforeSource (g := ReleaseMachine.source ord) codeByte (select ord)).correct m
+
+def Source.load {spec : ReleaseMachine.Op Bytes} (a : Source ctx spec) : Action ctx spec where
+  run m := (a.run m).map (fun (x,t) => (t.value x,t))
+  correct m := by
+    rw [← a.correct m]
     simp only [Option.map_map]
     rfl
+
+def source (ord : Option Nat) (sel : UInt8) : Action ctx (ReleaseMachine.source ord sel) :=
+  (select ord sel).load
+
+def operand (ord : Option Nat) : Action ctx (ReleaseWords.operand (ReleaseMachine.effects ord)) :=
+  (operandInput ord).load
 
 def words (ord : Option Nat) : ReleaseWords.Effects (Machine ctx) where
   codeByte := codeByte.run

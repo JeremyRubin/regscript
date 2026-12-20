@@ -7,11 +7,11 @@ open RestrictedC (OperandStep)
 /-- The result type requires one selector read and one resolution.
 The imported syntax must include the intervening short circuit and
 pass the same selector local to both calls. -/
-def read (t : Tree) : Option (OperandStep (List UInt8)) :=
+def read (t : Tree) : Option (OperandStep .span) :=
   let op := OperandStep.resolve .read
   if t.same op.tree then some op else none
 
-theorem read_iff (t : Tree) (op : OperandStep (List UInt8)) :
+theorem read_iff (t : Tree) (op : OperandStep .span) :
     read t = some op ↔ t = RestrictedC.operandProgram.tree ∧ op = RestrictedC.operandProgram := by
   dsimp only [read,RestrictedC.operandProgram]
   split
