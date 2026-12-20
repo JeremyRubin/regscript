@@ -72,13 +72,7 @@ theorem charged (n : Nat) (fits : n ≤ 520) :
 def measure (parts : List Bytes) := parts.foldl (fun n v => n + v.length) rules.initial
 
 theorem measure_eq (parts : List Bytes) : measure parts = parts.flatten.length := by
-  suffices h : ∀ (ps : List Bytes) (n : Nat),
-      ps.foldl (fun a v => a + v.length) n = n + ps.flatten.length by
-    simpa [measure, initial] using h parts 0
-  intro ps
-  induction ps with
-  | nil => simp
-  | cons v ps ih => intro n; simp [ih, Nat.add_assoc]
+  simp [measure, initial, fold_length]
 
 /-- Model the destination offset and the untouched suffix separately.
 An empty span causes no access to either pointer. -/
