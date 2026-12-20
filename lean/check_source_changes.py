@@ -206,6 +206,8 @@ def check_public_entry(directory, env):
         if name == "PolicyPrograms.lean":
             text = change_policy(text)
         if name == "BatchPrograms.lean":
+            text = change(text, '(.enumVal "RS_WORKSPACE_ALLOCATION")',
+                          '(.enumVal "RS_WORKSPACE_OK")')
             text = change(text, "shift := 1", "shift := 2")
             text = change(text, "dispatch := [.debit 1, .increment]",
                           "dispatch := [.increment, .debit 1]")
@@ -443,6 +445,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")
     compile_module("CSourceDequeControl.lean")
     compile_module("CSource/Directory/Plan.lean")
+    expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
     expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env, "owns_eq", "allocate_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
