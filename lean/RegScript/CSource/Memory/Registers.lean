@@ -17,9 +17,9 @@ end RegScript.CSource.Operand
 namespace RegScript.CSource.MemoryServices
 open VM ReleaseMachine CellWrite
 
-/-- Named cells and bank slots occupy distinct allocations in the declared
-machine. This projection covers a named cell before or after an in-place
-write, including when the input overlaps the destination. -/
+/-- Resident banks can share a workspace with the named cells. This
+projection observes just the registers. The write proof also permits
+an input span that overlaps its destination. -/
 def registers (d : Decoder σ) (l : Layout) (m : Memory σ) : Register → Bytes :=
   fun r => slotValue d l m r.val
 
