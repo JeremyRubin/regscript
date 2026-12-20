@@ -90,14 +90,86 @@ theorem sound {arg visit frame : Tree} {p : BatchRules} (ok : read arg visit fra
     arg = p.argument.tree false ∧ visit = p.visit.tree false ∧ frame = p.frame.tree false := by
   simpa only [Bool.and_eq_true, Tree.same_iff, and_assoc] using (Option.filter_eq_some_iff.mp ok).2
 
-deriving instance DecidableEq for DispatchStep, BatchRules
+open RestrictedC.Verifier (Expr stmts)
+
+private def machine : Expr := .param "m" "Machine *"
+
+private def integer (n : Nat) :=
+  Tree.literal "int" (.node s!"IntegerLiteral {n}:{RestrictedC.Verifier.i}" [])
+
+private theorem integer_eq (n : Nat) : integer n = some n := Tree.literal_complete "int" n
+
+private def stepTrees (xs : List DispatchStep) :=
+  stmts .ullong false (xs.map (DispatchStep.stmt machine))
+
+private theorem steps_eq (xs : List DispatchStep) :
+    (stepTrees xs).mapM dispatch = some xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    let t := (x.stmt machine).tree .ullong false
+    have emitted : stepTrees (x::xs) = t :: stepTrees xs := by cases x <;> rfl
+    have decoded : dispatch t = some x := by
+      cases x with
+      | increment => rfl
+      | debit n =>
+        change (DispatchStep.debit <$> integer n) = _
+        rw [integer_eq]; rfl
+    rw [emitted,List.mapM_cons,decoded,ih]
+    rfl
+
+private def extracted (p : BatchRules) : Option BatchRules := do
+  return {
+    cursorLimitBits := p.cursorLimitBits
+    cursorBits := p.cursorBits
+    firstCursor := ← integer p.firstCursor
+    shift := ← integer p.shift
+    signMask := ← integer p.signMask
+    negativeBias := ← integer p.negativeBias
+    argumentBase := ← integer p.argumentBase
+    argumentUnit := ← integer p.argumentUnit
+    dispatch := ← (stepTrees p.dispatch).mapM dispatch
+    firstRegister := ← integer p.firstRegister
+    tableUnit := ← integer p.tableUnit
+    firstOrdinal := ← integer p.firstOrdinal
+    throughLast := p.throughLast
+    resetUnit := ← integer p.resetUnit
+    clearByte := ← integer p.clearByte }
+
+open Lean Meta Elab Tactic in
+/-- As in `check_clang_read`, supply only reflexivity. Let the kernel
+check the projection without also asking the elaborator to normalize
+the decimal reader on symbolic input. -/
+elab "check_batch_projection" : tactic => liftMetaTactic fun goal => do
+  let some (_,lhs,_) := (← goal.getType).eq? | throwError "expected equality"
+  goal.assign (← mkEqRefl lhs)
+  return []
+
+private theorem projection (p : BatchRules) (limit : p.cursorLimitBits = 8)
+    (word : p.cursorBits = 32) :
+    fields (p.argument.tree false) (p.visit.tree false) (p.frame.tree false) = extracted p := by
+  rcases p with ⟨bits,width,first,shift,mask,bias,base,unit,steps,reg,table,start,
+    inclusive,reset,clear⟩
+  dsimp only at limit word
+  subst bits width
+  cases inclusive <;> check_batch_projection
+
+/-- Exact inverse on generated typed trees with the supported cursor
+widths. The dispatch list and the literal values are arbitrary. This
+theorem does not establish C representability of those values. -/
+theorem read_iff (p : BatchRules) (limit : p.cursorLimitBits = 8) (word : p.cursorBits = 32)
+    (arg visit frame : Tree) :
+    read arg visit frame = some p ↔
+      arg = p.argument.tree false ∧ visit = p.visit.tree false ∧ frame = p.frame.tree false := by
+  refine ⟨sound,?_⟩
+  rintro ⟨rfl,rfl,rfl⟩
+  rw [read,projection p limit word]
+  simp [extracted,integer_eq,steps_eq]
 
 theorem round_trip :
     read (batchRules.argument.tree false) (batchRules.visit.tree false)
-      (batchRules.frame.tree false) = some batchRules := by
-  have parsed : fields (batchRules.argument.tree false) (batchRules.visit.tree false)
-      (batchRules.frame.tree false) = some batchRules := by decide +kernel
-  simp [read,parsed]
+      (batchRules.frame.tree false) = some batchRules :=
+  (read_iff batchRules rfl rfl _ _ _).mpr ⟨rfl,rfl,rfl⟩
 
 theorem recovered : read importedArgument importedVisit importedFrame = some batchRules := by
   rw [batch_argument_source,batch_visit_source,deque_batch_source,round_trip]

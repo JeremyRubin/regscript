@@ -131,7 +131,7 @@ inductive DispatchStep where
   | debit (ticks : Nat)
   | increment
 
-private def DispatchStep.stmt (m : Expr) : DispatchStep → Stmt
+def DispatchStep.stmt (m : Expr) : DispatchStep → Stmt
   | .debit ticks =>
     .branch (.unary "!" i (.call b callDebit [.load m, .convert .integral sz (.num ticks i)]))
       (.ret (.convert .truth b .no)) .absent
