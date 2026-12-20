@@ -2,6 +2,7 @@ import Lean.Util.CollectAxioms
 import RegScript.CSource.Public.Model
 import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Directory.Bounds
+import RegScript.CSource.Policy.Work
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -46,6 +47,9 @@ run_cmd do
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
       ``HeaderPredicate.zero_round_trip, ``ReleaseFrame.zero_switch, ``ReleaseFrame.requiresZero_eq,
       ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
+      ``Reader.cursor_type, ``Reader.span_type, ``Driver.outcome_definition, ``Driver.frame_definition,
+      ``Driver.walkState_definition, ``Driver.reader_definition, ``Charge.machine_type, ``Charge.result_type,
+      ``RestrictedC.Verifier.Policy.curve_type, ``RestrictedC.Verifier.Policy.verifier_type,
       ``Charge.Decode.debit_injective, ``Charge.recovered_units, ``Charge.recovered_debit,
       ``Charge.recovered_repeat, ``Charge.repeatDebit_work, ``Charge.repeatDebit_eq,
       ``HeaderProgram.round_trip, ``HeaderProgram.imported,
@@ -80,6 +84,16 @@ run_cmd do
       ``PolicyExec.Hash.charge_eq, ``PolicyExec.Hash.meter_eq, ``PolicyExec.Hash.hash256_eq,
       ``HashPath.round_trip, ``HashPath.inputs, ``HashPath.first, ``HashPath.rounds, ``HashPath.width_bounds,
       ``HashPath.fits_iff, ``HashPath.level_bounds, ``HashExec.PathRounds.inputs_eq, ``HashExec.PathRounds.levels_eq,
+      ``PolicyWork.byte_price, ``PolicyWork.descriptor_price, ``PolicyWork.limb_counts,
+      ``PolicyTruth.round_trip, ``TruthValue.truth_eq, ``PolicyBytes.round_trip, ``PolicyBytes.bounds,
+      ``ByteValues.byte_eq, ``ByteValues.cost_eq, ``ReleaseMachine.bytesOp_eq,
+      ``ScriptNumber.round_trip, ``ScriptNumber.bounds, ``PolicyExec.Number.decode_eq,
+      ``ScriptEncode.round_trip, ``PolicyExec.Word.room, ``PolicyExec.Word.encode_eq,
+      ``PolicyLock.round_trip, ``PolicyLock.shifts, ``PolicyExec.Timelock.evaluate_eq,
+      ``Curves.load_round_trip, ``Curves.descriptor_bounds, ``Curves.loadDeclared_eq,
+      ``Curves.verify_round_trip, ``Curves.estimates_fit, ``Curves.schnorrInputs_eq,
+      ``ReleaseMachine.signature_eq, ``WordBoundary.round_trip, ``ReleaseBoundary.signed_buffer,
+      ``ReleaseBoundary.compact_buffer, ``ReleaseBoundary.execute_eq,
       ``HashChain.round_trip, ``HashChain.scratch, ``HashChain.counter_eq, ``HashChain.size_eq,
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
       ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
