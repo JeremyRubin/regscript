@@ -30,28 +30,28 @@ def valueBytes : Nat := cEnumValue! "RS_VALUE_BYTES"
 
 theorem limits : stackLimit = 1000 ∧ registerCount = 15 ∧ valueBytes = 520 := ⟨rfl,rfl,rfl⟩
 
-theorem rs_workspace_alloc_source :
-    cTree! "workspace.c" "rs_workspace_alloc" ["-D_FORTIFY_SOURCE=0"] =
-      rsWorkspaceAlloc.tree false := rfl
+def importedAlloc := cTree! "workspace.c" "rs_workspace_alloc" ["-D_FORTIFY_SOURCE=0"]
 
-theorem rs_workspace_create_memory_source :
-    cTree! "workspace.c" "rs_workspace_create_memory" ["-D_FORTIFY_SOURCE=0"] =
-      rsWorkspaceCreateMemory.tree false := rfl
+theorem rs_workspace_alloc_source : importedAlloc = rsWorkspaceAlloc.tree false := rfl
 
-theorem rs_overflow_data_source :
-    cTree! "workspace.c" "rs_overflow_data" ["-D_FORTIFY_SOURCE=0"] =
-      rsOverflowData.tree false := rfl
+def importedMemory := cTree! "workspace.c" "rs_workspace_create_memory" ["-D_FORTIFY_SOURCE=0"]
 
-theorem rs_workspace_finish_source :
-    cTree! "workspace.c" "rs_workspace_finish" ["-D_FORTIFY_SOURCE=0"] =
-      rsWorkspaceFinish.tree false := rfl
+theorem rs_workspace_create_memory_source : importedMemory = rsWorkspaceCreateMemory.tree false := rfl
 
-theorem rs_workspace_destroy_source :
-    cTree! "workspace.c" "rs_workspace_destroy" ["-D_FORTIFY_SOURCE=0"] =
-      rsWorkspaceDestroy.tree false := rfl
+def importedOverflow := cTree! "workspace.c" "rs_overflow_data" ["-D_FORTIFY_SOURCE=0"]
 
-theorem rs_workspace_error_source :
-    cTree! "workspace.c" "rs_workspace_error" ["-D_FORTIFY_SOURCE=0"] =
-      rsWorkspaceError.tree false := rfl
+theorem rs_overflow_data_source : importedOverflow = rsOverflowData.tree false := rfl
+
+def importedFinish := cTree! "workspace.c" "rs_workspace_finish" ["-D_FORTIFY_SOURCE=0"]
+
+theorem rs_workspace_finish_source : importedFinish = rsWorkspaceFinish.tree false := rfl
+
+def importedDestroy := cTree! "workspace.c" "rs_workspace_destroy" ["-D_FORTIFY_SOURCE=0"]
+
+theorem rs_workspace_destroy_source : importedDestroy = rsWorkspaceDestroy.tree false := rfl
+
+def importedError := cTree! "workspace.c" "rs_workspace_error" ["-D_FORTIFY_SOURCE=0"]
+
+theorem rs_workspace_error_source : importedError = rsWorkspaceError.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Workspace
