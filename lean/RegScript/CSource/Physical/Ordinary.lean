@@ -1,5 +1,6 @@
 import RegScript.CSource.Physical.Policy
 import RegScript.CSource.Physical.Chain
+import RegScript.CSource.Physical.Vector
 import RegScript.CSource.Physical.Path
 import RegScript.CSource.Physical.Sighash
 
@@ -32,15 +33,9 @@ def verifyEqual (ord : Option Nat) (dst : Nat) : Action ctx (ReleaseMachine.veri
   normalizeOpcode
   opcodeSteps
 
--- Opcode search only needs the values passed to debit and hashCount.
--- Keep it from normalizing the entire Clang reader during unification.
-attribute [local irreducible] Price.run Price.pad
-
 def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action ctx (ReleaseMachine.hashVector true host ord dst) := by
-  unfold ReleaseMachine.hashVector
-  normalizeOpcode
-  opcodeSteps
+    Action ctx (ReleaseMachine.hashVector true host ord dst) :=
+  ⟨Vector.run host ord dst,Vector.correct host ord dst⟩
 
 def base (host : Host) (ord : Option Nat) (dst : Nat) (t : BaseExec.Target) :
     Action ctx (ReleaseMachine.baseTarget true host ord dst t) := by
