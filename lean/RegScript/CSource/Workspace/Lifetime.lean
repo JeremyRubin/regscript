@@ -37,6 +37,15 @@ def expected {α : Type} (a : Allocator) (n : Nat) (result : α) (failed : Bool)
 def finalFields (failed : Bool) (slots : Nat) : Store :=
   if failed then allocationError (initialFields slots) else initialFields slots
 
+/-- Apply the store recorded by the imported wrapper or witness prefix.
+A skipped store leaves the previous diagnostic intact. -/
+def enter (fields : Store) (clearedError : Bool) : Store :=
+  if clearedError then writeField "error" (.num 0) fields else fields
+
+theorem enter_eq (prior : Bool) (slots : Nat) :
+    enter (finalFields prior slots) true = initialFields slots := by
+  cases prior <;> rfl
+
 theorem bankError_finish (a : Allocator) (c : Cleanup) (bytes slots : Nat) :
     let fields := allocationError (initialFields slots)
     finish a c bytes fields = some ⟨.num 0,fields,[]⟩ := by
@@ -44,7 +53,7 @@ theorem bankError_finish (a : Allocator) (c : Cleanup) (bytes slots : Nat) :
   rw [finish,finish_recovered]
   rfl
 
-private theorem status_eq (a : Allocator) (c : Cleanup) (bytes slots : Nat) (failed : Bool) :
+theorem status_eq (a : Allocator) (c : Cleanup) (bytes slots : Nat) (failed : Bool) :
     query a c bytes (finalFields failed slots) =
       some ⟨.num failed.toNat,finalFields failed slots,[]⟩ := by
   cases failed

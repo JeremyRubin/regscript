@@ -49,8 +49,9 @@ theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size :
 the result of finishing the workspace left by the physical call. -/
 noncomputable def respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
     (bytes : Nat) (fields : Store) : Declared.Next → Option (Result (Bool × Receipt))
-  | .returned ok frame => some ⟨(ok,frame.output.getD {}),fields,[]⟩
+  | .returned ok frame => some ⟨(ok,frame.output.getD {}),Workspace.enter fields frame.clearedError,[]⟩
   | .finish rest args frame call => do
+    let fields := Workspace.enter fields frame.clearedError
     let report := match call with
       | none => PhysicalBody.Report.done none
       | some (e,r) => m.execute w e r
@@ -73,24 +74,26 @@ def fundedRequest (m : Machine) (w : Workspace) (e : Input) (balance : Option UI
   m.denied w e r
 
 theorem respond_funded (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
-    (bytes slots : Nat) (e : Input) (wire : Nat) (ticks : Option UInt32) (out : Option Receipt)
+    (bytes slots : Nat) (prior : Bool) (e : Input) (wire : Nat) (ticks : Option UInt32) (out : Option Receipt)
     (size : sizeOK e) :
     let next := Declared.funded e wire (Witness.cleared ticks out)
-    respond a c m w bytes (Workspace.initialFields slots) next =
+    respond a c m w bytes (Workspace.finalFields prior slots) next =
       observed slots (fundedRequest m w e ticks) (next.answer m.receipts true) := by
+  have reset : Workspace.enter (Workspace.finalFields prior slots) (Witness.cleared ticks out).clearedError =
+      Workspace.initialFields slots := Workspace.enter_eq prior slots
   have balance : (Witness.cleared ticks out).balance = ticks := rfl
   simp only [Declared.funded,balance,fundedRequest,bind]
   cases ticks.elim (rawBudget e) some with
-  | none => rfl
+  | none => cases prior <;> rfl
   | some n =>
     simp only [Option.bind_some]
     cases atEntry e.decoded.length n with
     | none =>
-      simp only [Option.map_none,respond,Declared.Next.answer,Workspace.resident_finish,
+      simp only [Option.map_none,respond,reset,Declared.Next.answer,Workspace.resident_finish,
         bind,Option.bind_some,Declared.complete_eq]
       rfl
     | some r =>
-      simp only [Option.map_some,Option.bind_some,respond,executes m w e r size,
+      simp only [Option.map_some,Option.bind_some,respond,reset,executes m w e r size,
         Declared.Next.answer,Declared.complete_eq]
       cases m.denied w e r with
       | none =>

@@ -86,11 +86,11 @@ noncomputable def publish (a : Workspace.Allocator) (c : Workspace.Cleanup)
 
 theorem publish_eq (a : Workspace.Allocator) (c : Workspace.Cleanup)
     (ticks : UInt32) (input : Option Presentation)
-    (w : DeclaredWorkspace.Workspace) (bytes slots : Nat) :
+    (w : DeclaredWorkspace.Workspace) (bytes slots : Nat) (prior : Bool) :
     let failure := presentationFailure w ticks input
-    publish a c ticks input w bytes (Workspace.initialFields slots) =
+    publish a c ticks input w bytes (Workspace.finalFields prior slots) =
       some ⟨if failure.isSome then ReleasePublic.zero else publishedResult ticks input,
-        Workspace.finalFields failure.isSome slots,[]⟩ := by
+        Workspace.finalFields (if input.isSome then failure.isSome else prior) slots,[]⟩ := by
   cases input with
   | none => rfl
   | some p =>
@@ -110,7 +110,9 @@ theorem publish_fresh (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
         (if failure.isSome then ReleasePublic.zero else publishedResult ticks input) failure.isSome) := by
   apply Workspace.withMemory_eq fits
   intro bytes _
-  exact publish_eq a c ticks input _ bytes _
+  cases input with
+  | none => rfl
+  | some p => exact publish_eq a c ticks (some p) _ bytes _ false
 
 theorem failure_bounds {w : DeclaredWorkspace.Workspace} {ticks : UInt32}
     {input : Option Presentation} {q : BatchCursor.Request}

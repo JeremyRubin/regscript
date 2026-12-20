@@ -59,7 +59,7 @@ run_cmd do
       ``Workspace.Overflow.preserves, ``Workspace.Overflow.reuse_after,
       ``Workspace.Overflow.distinct_after, ``Workspace.Overflow.free_once,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
-      ``Workspace.bankError_eq, ``Workspace.bankError_finish,
+      ``Workspace.bankError_eq, ``Workspace.bankError_finish, ``Workspace.enter_eq, ``Workspace.status_eq,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
       ``Workspace.destroy_eq, ``Workspace.withMemory_eq,
