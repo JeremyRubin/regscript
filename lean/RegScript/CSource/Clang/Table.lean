@@ -5,7 +5,7 @@ namespace RegScript.CSource.Clang
 open Lean in
 /-- Emit an ordinary theorem per imported function. The final proof
 enumerates membership, so a changed row count also fails the check. -/
-macro "check_clang_table " xs:ident count:num " as " name:ident : command => do
+macro "check_clang_table " xs:ident count:num &" as " name:ident : command => do
   let mut checks := #[]
   let mut rows := #[]
   for i in [:count.getNat] do
