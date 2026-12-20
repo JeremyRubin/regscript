@@ -7,9 +7,7 @@ open VM MixedExec
 
 def writeUint (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (v : UInt64)
     (width : UInt8) : Option (State σ) := do
-  guard (1 ≤ width.toNat ∧ width.toNat ≤ uintBody.val.1)
-  let (rest, bytes) := uintLoop uintBody.val.2.toUInt64 width.toNat v
-  guard (rest = 0)
+  let bytes ← WordWrite.writer.run v width
   put e s r dst bytes
 
 theorem writeUint_eq (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (v : UInt64)
@@ -20,25 +18,11 @@ theorem writeUint_eq (e : Env σ) (s : State σ) (r : Reader) (dst : Nat) (v : U
       (do
         guard (1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ v.toNat < 256^width.toNat)
         (view e s).write dst (bigEndian v.toNat width.toNat)) := by
-  have h := uintLoop_eq width.toNat v
-  have zero : (uintLoop 8 width.toNat v).1 = 0 ↔ v.toNat < 256 ^ width.toNat := by
-    rw [← UInt64.toNat_inj, h.1]
-    change _ / _ = 0 ↔ _
-    simp [Nat.div_eq_zero_iff]
-  unfold writeUint
-  dsimp only [uintBody]
-  change Option.Rel _ ((guard _ : Option Unit) >>= fun _ =>
-    (guard ((uintLoop 8 width.toNat v).1 = 0) : Option Unit) >>= fun _ =>
-      put e s r dst (uintLoop 8 width.toNat v).2) _
-  rw [h.2]
-  by_cases bounds : 1 ≤ width.toNat ∧ width.toNat ≤ 8
-  · by_cases fits : v.toNat < 256 ^ width.toNat
-    · simpa [guard, bounds, fits, zero, bounds.1, bounds.2] using
-        put_eq e s r dst (bigEndian v.toNat width.toNat) good live wire
-    · simp [guard, bounds, fits, zero, failure]
-  · have impossible : ¬(1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ v.toNat < 256^width.toNat) :=
-      fun h => bounds ⟨h.1, h.2.1⟩
-    simp [guard, bounds, impossible, failure]
+  rw [writeUint, WordWrite.run_eq]
+  by_cases fit : 1 ≤ width.toNat ∧ width.toNat ≤ 8 ∧ v.toNat < 256^width.toNat
+  · simpa only [fit, ↓reduceIte, guard, pure, bind, Option.bind_some] using
+      put_eq e s r dst (bigEndian v.toNat width.toNat) good live wire
+  · simp [guard, fit, failure]
 
 def sumAbs (f : Operand.Fetch σ) (e : Env σ) (s : State σ) (ord : Option UInt8)
     (dst : Nat) : Option (State σ) := do

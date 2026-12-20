@@ -3,21 +3,12 @@ import RegScript.CSourceHashAlgorithms
 namespace RegScript.CSource.HashExec.PathRounds
 open VM
 
-private def addressLines (shift : Nat) := [
-  "static void put_be(uint8_t bytes[8], size_t width, uint64_t value) {",
-  "    while (width)", "        {",
-  "            bytes[--width] = (uint8_t)value;",
-  "            value >>= " ++ toString shift ++ ";", "        }", "}"]
-
-private def addressShift : {shift : Nat // cHandlerLines! "hash.c" "put_be" = addressLines shift} :=
-  ⟨8, by decide +kernel⟩
-
 def address (width : Nat) (index : UInt64) : Bytes :=
-  (BaseValue.uintLoop addressShift.val.toUInt64 width index).2
+  (BaseValue.uintLoop WordWrite.addressShift.val.toUInt64 width index).2
 
 theorem address_eq (width : Nat) (index : UInt64) :
-    address width index = bigEndian index.toNat width :=
-  (BaseValue.uintLoop_eq width index).2
+    address width index = bigEndian index.toNat width := by
+  rw [address, WordWrite.byte_step, (BaseValue.uintLoop_eq width index).2]
 
 private def parent (ctx : Context) (pre : Bytes) (width n level : Nat)
     (index : UInt64) (node sibling : Bytes) : Option Bytes :=

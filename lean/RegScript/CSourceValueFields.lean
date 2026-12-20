@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Read
-import RegScript.CSource.Value.Serialize
+import RegScript.CSource.Value.Write
 import RegScript.CSourceFrontend
 import RegScript.CValueOps
 import RegScript.CValueSlice
@@ -249,17 +249,6 @@ theorem byteOutput_eq (data : Bytes) (start size width : Nat) (fits : start + si
       have aligned := slice_aligned_byte (data.take pos) (data.drop (pos+1)) data[pos]
       rw [decomp, List.length_take, Nat.min_eq_left (Nat.le_of_lt hp)] at aligned
       exact aligned.symm
-
-private def uintLines (width shift : Nat) := [
-  "static _Bool write_uint(Machine *m, unsigned int dst, uint64_t value, unsigned int width) {",
-  "    uint8_t out[" ++ toString width ++ "];",
-  "    if (!width || width > sizeof (out))", "        return 0;",
-  "    for (unsigned int i = width; i > 0; --i) {", "        out[i - 1] = (uint8_t)value;",
-  "        value >>= " ++ toString shift ++ ";", "    }",
-  "    return value == 0 && rs_write_value(m, dst, (RsSpan){out, width});", "}"]
-
-def uintBody : {p : Nat × Nat // (cHandlerLines! "values.c" "write_uint") = uintLines p.1 p.2} :=
-  ⟨(8,8), by decide +kernel⟩
 
 private def sumLines (max : Nat) := [
   "static _Bool sum_abs(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan value;",

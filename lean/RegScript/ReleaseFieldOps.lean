@@ -3,26 +3,14 @@ import RegScript.CSourceValueFields
 namespace RegScript.CSource.ReleaseFieldOps
 open VM BaseValue
 
-/-- The C serializer fails if any high-order byte survives its width-bounded loop. -/
-def serialize (x : UInt64) (w : UInt8) : Option Bytes := do
-  guard (1 ≤ w.toNat ∧ w.toNat ≤ uintBody.val.1)
-  let (rest, bs) := uintLoop uintBody.val.2.toUInt64 w.toNat x
-  guard (rest = 0)
-  return bs
-
 def fixed (n width : Nat) : Option Bytes :=
   if 1 ≤ width ∧ width ≤ 8 ∧ n < 256^width then some (bigEndian n width) else none
 
-theorem serialize_eq (x : UInt64) (w : UInt8) : serialize x w = fixed x.toNat w.toNat := by
-  have loop := uintLoop_eq w.toNat x
-  have zero : (uintLoop 8 w.toNat x).1 = 0 ↔ x.toNat < 256^w.toNat := by
-    rw [← UInt64.toNat_inj, loop.1, UInt64.toNat_zero, Nat.div_eq_zero_iff]
-    simp
-  by_cases a : 1 ≤ w.toNat <;> by_cases b : w.toNat ≤ 8 <;> by_cases c : x.toNat < 256^w.toNat <;>
-    simp [serialize, fixed, uintBody, guard, zero, loop.2, a, b, c, failure]
+theorem serialize_eq (x : UInt64) (w : UInt8) :
+    WordWrite.writer.run x w = fixed x.toNat w.toNat := WordWrite.run_eq x w
 
 def sum (v : Bytes) (pivot w : UInt8) : Option Bytes :=
-  serialize (sumLoop v pivot).toUInt64 w
+  WordWrite.writer.run (sumLoop v pivot).toUInt64 w
 
 theorem sum_eq (v : Bytes) (pivot w : UInt8) (bound : v.length ≤ 64) :
     sum v pivot w = fixed (v.foldl (fun n x => n+(x.toNat-pivot.toNat)+(pivot.toNat-x.toNat)) 0) w.toNat := by
@@ -30,7 +18,7 @@ theorem sum_eq (v : Bytes) (pivot w : UInt8) (bound : v.length ≤ 64) :
 
 def joined (a b : Bytes) (shift w : UInt8) : Option Bytes := do
   let v ← joinWord (readUint a) (readUint b) shift
-  serialize v w
+  WordWrite.writer.run v w
 
 def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
   guard (shift ≤ 64 ∧ unsigned b < 2^shift)
@@ -43,7 +31,7 @@ theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.
   by_cases sh : shift.toNat ≤ 64 <;> by_cases lo : unsigned b < 2^shift.toNat
   all_goals try (solve | simp [joinedSpec, sh, lo, guard, failure, Option.bind])
   simp only [sh, lo, true_and, joinedSpec, guard, and_self, ↓reduceIte, bind, pure, Option.bind_some, Nat.shiftLeft_eq]
-  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => serialize r w) = fixed x w.toNat
+  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => WordWrite.writer.run r w) = fixed x w.toNat
   by_cases fits : x < 2^64
   · rw [if_pos fits, Option.bind_some, serialize_eq, UInt64.toNat_ofNat_of_lt' fits]
   · rw [if_neg fits, Option.bind_none, fixed]
