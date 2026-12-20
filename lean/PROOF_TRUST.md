@@ -204,15 +204,24 @@ because it checks `static inline ` and `walk_header` separately.
 This caught a bug in the first version of the reader.
 
 The proof checks the actual recovered records. It does not establish
-correctness of the parser on arbitrary C. Lean also evaluates the
-parser itself for the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean)
-and all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean).
-For each imported function in that file, `value_read` proves that
-running the general parser on the source tree returns the exact
-record proposed by the elaborator. Separate declarations let Lean
-release the intermediate strings between functions. The
-[agreement proofs](RegScript/CSource/Value/Agreement.lean) connect
-the ten helpers and the dispatcher to their release lookups.
+correctness of the parser on arbitrary C. The kernel also runs the
+general parser on the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean),
+all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean)
+and all seventeen in [`hash.c`](RegScript/CSource/Hash/Parser.lean).
+`value_read` and `hash_read` require the parser to return exactly the
+record proposed by the elaborator. The hash check includes the seven
+pricing helpers imported separately from the ten other functions.
+The [value reader agreement proofs](RegScript/CSource/Value/Agreement.lean)
+connect the ten value helpers and the dispatcher to their release lookups.
+
+[`check_clang_read`](RegScript/CSource/Clang/Check.lean) applies
+[`recover`](RegScript/CSource/Clang/Verifier.lean) and supplies
+`Eq.refl` for each of its two premises. To accept those proofs the
+kernel must reduce the parser to the expected program and its
+rendering to the input tree. This avoids doing the same work during
+elaboration. Checking one declaration at a time lets Lean release
+intermediate strings between functions.
+
 All of these checks rely on the Clang frontend and JSON normalization.
 The execution proofs below address the meaning of the operations.
 
