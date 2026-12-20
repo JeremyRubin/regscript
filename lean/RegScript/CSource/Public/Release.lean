@@ -7,6 +7,7 @@ import RegScript.CSource.Bank.Framing
 import RegScript.CSource.Bank.Span
 import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
+import RegScript.CSource.Memory.SegmentSize
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.CSource.Directory.Bounds
 import RegScript.ReleaseBatch.Progress
@@ -124,7 +125,8 @@ run_cmd do
       ``ValueField.round_trip, ``ValueField.accesses, ``BaseValue.fieldAt_eq,
       ``ValueDigits.round_trip, ``ValueDigits.access, ``ReleaseMachine.digitsOut_eq,
       ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,
-      ``ValueOperand.sum_safe, ``HashVector.round_trip, ``HashVector.total_eq,
+      ``ValueOperand.sum_safe, ``Physical.segment_sizes, ``Physical.segment_total,
+      ``HashVector.round_trip, ``HashVector.total_eq,
       ``Price.sound, ``Price.injective, ``Compute.recovered, ``Compute.code_eq,
       ``Charge.spanUnits_exact, ``Digest.blocks_eq, ``Compute.padding_eq, ``Compute.blocks_eq,
       ``Compute.helpers_eq, ``Compute.vector_eq, ``Compute.chain_eq, ``Compute.logical_eq, ``Compute.path_eq,
