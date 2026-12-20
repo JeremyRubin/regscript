@@ -8,7 +8,7 @@ namespace RegScript.CSource.Clang
 open RestrictedC.Verifier
 
 def split (s : String) (sep : Char) : String × String :=
-  let xs := s.toList
+  let xs := tagChars s
   (String.ofList (xs.takeWhile (· != sep)),String.ofList ((xs.dropWhile (· != sep)).drop 1))
 
 private def castKind : String → Option Cast
@@ -44,8 +44,9 @@ private def build (node : Tree) (tag : String) (args : List Expr) : Option Expr 
     if arg == "NullToPointer" && ty == "void *" then return .null
     return .cast (← castKind arg) ty x
   | "MemberExpr",[x] =>
-    if arg.toList.head? == some '.' then return .dot (String.ofList (arg.toList.drop 1)) ty x
-    return .arrow (String.ofList (arg.toList.drop 2)) ty x
+    let chars := tagChars arg
+    if chars.head? == some '.' then return .dot (String.ofList (chars.drop 1)) ty x
+    return .arrow (String.ofList (chars.drop 2)) ty x
   | "UnaryOperator",[x] =>
     let (fixity,op) := split arg ' '
     if fixity == "postfix" then return .post op ty x
@@ -54,7 +55,7 @@ private def build (node : Tree) (tag : String) (args : List Expr) : Option Expr 
   | "CompoundAssignOperator",[x,y] =>
     let (op,types) := split arg ' '
     if types.isEmpty then return .update op ty ty x y
-    let (lhs,rhs) := split (String.ofList (types.toList.drop 1).dropLast) ','
+    let (lhs,rhs) := split (String.ofList ((tagChars types).drop 1).dropLast) ','
     guard (types == s!"[{lhs},{rhs}]" && lhs == rhs)
     return .update op ty lhs x y
   | "ConditionalOperator",[c,x,y] => return .cond ty c x y
@@ -63,7 +64,7 @@ private def build (node : Tree) (tag : String) (args : List Expr) : Option Expr 
   | "UnaryExprOrTypeTraitExpr",[x] => return .sizeOfExpr (.group x)
   | "UnaryExprOrTypeTraitExpr",[] =>
     if arg == "alignof(max_align_t)" then return .alignment
-    return .sizeOfTy (String.ofList (arg.toList.drop 7).dropLast)
+    return .sizeOfTy (String.ofList ((tagChars arg).drop 7).dropLast)
   | "CompoundLiteralExpr",[x] => return .literal ty x
   | "InitListExpr",xs => return .init ty xs
   | "ImplicitValueInitExpr",[] => return .zero ty

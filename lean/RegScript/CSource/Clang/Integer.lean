@@ -1,4 +1,5 @@
 import RegScript.CSourceTree
+import RegScript.CSource.Clang.Tags
 
 namespace RegScript.CSource.Tree
 
@@ -7,7 +8,7 @@ complete spelling after accumulating digits, including the C type.
 The list operations reduce in the kernel. -/
 def literal (ty : String) (t : Tree) : Option Nat := do
   let .node tag [] := t | none
-  let digits := (tag.toList.drop "IntegerLiteral ".length).takeWhile Char.isDigit
+  let digits := ((Clang.tagChars tag).drop "IntegerLiteral ".length).takeWhile Char.isDigit
   let n := digits.foldl (fun x c => 10*x + (c.toNat - '0'.toNat)) 0
   guard (tag == s!"IntegerLiteral {n}:{ty}")
   return n

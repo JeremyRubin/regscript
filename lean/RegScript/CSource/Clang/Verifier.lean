@@ -58,7 +58,8 @@ private def signature (tag : String) : String × String × String :=
   let (_,decl) := split head ' '
   let (storage,name) := split decl ' '
   let (result,_) := split types '('
-  let result := if result.toList.getLast? == some ' ' then String.ofList result.toList.dropLast else result
+  let chars := tagChars result
+  let result := if chars.getLast? == some ' ' then String.ofList chars.dropLast else result
   if name.isEmpty then (decl,result,"")
   else
     let (modifier,rest) := split name ' '
