@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.CSource.Policy.Curve
 import RegScript.CSource.Policy.Reader
 import RegScript.Verifier.Source.Policy
@@ -82,7 +83,7 @@ private def install (save : Tree) : Option Unit := do
   let (.node "UnaryOperator -:int" [.node "IntegerLiteral 1:int" []],w,d) ← stored save | none
   guard (widened "width" w && descriptor d)
 
-def decodeLoad : Tree → Option CurveLoadSpec
+private def extractLoad : Tree → Option CurveLoadSpec
   | .node "FunctionDecl static load_curve:_Bool (Machine *, Reader *)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl r:Reader *" [],.node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl start:size_t" [pos]],.node "DeclStmt" [.node "VarDecl width:uint8_t" []],
@@ -99,8 +100,17 @@ def decodeLoad : Tree → Option CurveLoadSpec
     return ⟨limit,a,b,max,count,← price (← failedDebit (← DirectoryLoop.reject pay))⟩
   | _ => none
 
+def decodeLoad := decodeHandler extractLoad Policy.loadCurveHandler
+
 theorem load_decoded : (decodeLoad Policy.importedLoadCurve).isSome = true := by rfl
 def loading := (decodeLoad Policy.importedLoadCurve).get load_decoded
+
+theorem load_emitted : Policy.loadCurveHandler loading = Policy.loadCurve := by rfl
+
+theorem load_decode_iff (tree : Tree) :
+    decodeLoad tree = some loading ↔ tree = Policy.loadCurve.tree false := by
+  rw [← Policy.load_curve_source]
+  exact decodeHandler.unique (Option.some_get load_decoded).symm
 
 theorem load_round_trip : decodeLoad (Policy.loadCurve.tree false) = some loading := by
   rw [← Policy.load_curve_source]

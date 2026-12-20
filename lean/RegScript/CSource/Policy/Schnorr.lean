@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.CSource.Policy.Curve
 import RegScript.Verifier.Source.Policy
 
@@ -88,7 +89,7 @@ private def invoke : Tree → Option (SignatureOperand × SignatureOperand × Si
     return (← span a,← span b,← span d)
   | _ => none
 
-def decodeVerify (tree : Tree) : Option SchnorrSpec := do
+private def extractVerify (tree : Tree) : Option SchnorrSpec := do
   let [.node "DeclStmt" [.node "VarDecl pk:RsSpan" [],.node "VarDecl sig:RsSpan" [],.node "VarDecl msg:RsSpan" []],
       .node "DeclStmt" [.node "VarDecl valid:_Bool" []],read,.node "DeclStmt" [.node "VarDecl w:size_t" [w]],
       lengths,.node "DeclStmt" [.node "VarDecl limbs:size_t" [limbs]],
@@ -104,8 +105,17 @@ def decodeVerify (tree : Tree) : Option SchnorrSpec := do
   return ⟨sig,msg,← divisor limbs,factor,bias,← divisor fixed,base,scale,extra,
     ← overridePrice 0 secp,← overridePrice 1 p521,a,b,c⟩
 
+def decodeVerify := decodeHandler extractVerify Policy.schnorrHandler
+
 theorem verify_decoded : (decodeVerify Policy.importedSchnorr).isSome = true := by rfl
 def verify := (decodeVerify Policy.importedSchnorr).get verify_decoded
+
+theorem verify_emitted : Policy.schnorrHandler verify = Policy.schnorr := by rfl
+
+theorem verify_decode_iff (tree : Tree) :
+    decodeVerify tree = some verify ↔ tree = Policy.schnorr.tree false := by
+  rw [← Policy.schnorr_source]
+  exact decodeHandler.unique (Option.some_get verify_decoded).symm
 
 theorem verify_round_trip : decodeVerify (Policy.schnorr.tree false) = some verify := by
   rw [← Policy.schnorr_source]
