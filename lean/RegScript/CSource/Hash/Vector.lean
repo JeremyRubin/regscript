@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Hash.Operands
 import RegScript.CSource.Value.Segments
 import RegScript.Verifier.Source.Hash
@@ -15,7 +16,7 @@ private def sum : Tree → Bool
       loaded "i" "size_t" i
   | _ => false
 
-def total : Tree → Option Nat
+private def extractTotal : Tree → Option Nat
   | .node "FunctionDecl static total_length:size_t (const RsSpan *, size_t)" [
       .node "ParmVarDecl parts:const RsSpan *" [],.node "ParmVarDecl count:size_t" [],
       .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl n:size_t" [init]],loop,
@@ -62,7 +63,7 @@ structure Rules where
   maxWidth : Nat
   maxBytes : Nat
 
-def decode (tree : Tree) : Option Rules := do
+private def extract (tree : Tree) : Option Rules := do
   let [.node "DeclStmt" [.node "VarDecl width:uint8_t" [],.node "VarDecl out:uint8_t[32]" []],
        .node "DeclStmt" [.node "VarDecl parts:RsSpan[64]" []],.node "DeclStmt" [.node "VarDecl count:size_t" []],
        check,.node "DeclStmt" [.node "VarDecl length:size_t" [n]],work,
@@ -72,10 +73,37 @@ def decode (tree : Tree) : Option Rules := do
     extent "width" (← writeSpan (array "out" 32) write))
   return ⟨← input (← DirectoryLoop.reject check),← run (← DirectoryLoop.reject work)⟩
 
+def total := decodeHandler extractTotal Hash.totalLengthHandler
+
+def Rules.handler (p : Rules) := Hash.hashVectorHandler p.maxWidth p.maxBytes
+def decode := decodeHandler extract Rules.handler
+
+theorem total_iff (tree : Tree) (seed : Nat) (literal : readLiteral seed = some seed) :
+    total tree = some seed ↔ tree = (Hash.totalLengthHandler seed).tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Hash.totalLengthHandler,Program.tree,
+    show (sz.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change readLiteral seed = _
+  exact literal
+
+theorem decode_iff (tree : Tree) (spec : Rules)
+    (width : readLiteral spec.maxWidth = some spec.maxWidth)
+    (bytes : amount ((Expr.num spec.maxBytes i).tree .ullong) = some spec.maxBytes) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Rules.handler,Hash.hashVectorHandler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do return (⟨← readLiteral spec.maxWidth,
+    ← amount ((Expr.num spec.maxBytes i).tree .ullong)⟩ : Rules)) = _
+  simp only [width,bytes,bind,pure,Option.bind_some]
+
 theorem total_ok : (total Hash.importedTotalLength).isSome = true := by rfl
 theorem decoded : (decode Hash.importedHashVector).isSome = true := by rfl
 def seed := (total Hash.importedTotalLength).get total_ok
 def rules := (decode Hash.importedHashVector).get decoded
+
+theorem total_emitted : Hash.totalLengthHandler seed = Hash.totalLength := by rfl
+theorem emitted : rules.handler = Hash.hashVector := by rfl
 
 theorem round_trip : total (Hash.totalLength.tree false) = some seed ∧
     decode (Hash.hashVector.tree false) = some rules := by
