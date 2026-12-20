@@ -232,7 +232,7 @@ Together they cover 37 of the 81 shared-language bodies.
 
 | Verifier unit | Functions | Kernel checks |
 | --- | ---: | --- |
-| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 37 | Four common helpers, six routine functions, eight batch functions and nineteen walk and entry functions |
+| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 37 | Four common helpers, six routine functions, [eight batch functions](RegScript/CSource/Batch/Parser.lean) and nineteen walk and entry functions |
 | [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 30 | Fourteen memory services, eleven deque operations and five stack functions |
 | [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 6 | Existing workspace parser proofs matched to the six imported records |
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 11 | Ten helpers and the base dispatcher |
@@ -289,10 +289,14 @@ platform ABI remain assumptions.
 ### How does the verifier choose an opcode handler?
 
 C can reuse a `static` function name in different translation units.
-The [switch reader](RegScript/CSource/Dispatch/Switch.lean) searches
-one list of 81 imported functions by name. The [lookup proof](RegScript/CSource/Dispatch/Lookup.lean)
-checks that all 81 names are distinct and that each search returns
-the corresponding program. The 36 functions in the [separate helper
+The [switch reader](RegScript/CSource/Dispatch/Switch.lean) uses
+a [table](RegScript/CSource/Dispatch/Table.lean) of 81 [imported
+functions](RegScript/Verifier/Imports.lean). Lean checks that the names
+are distinct and lookup returns the corresponding program for each row.
+[`Resolves`](RegScript/CSource/Dispatch/Resolution.lean) requires lookup
+and parsing to return the same program. Its `select` operation applies
+a decoder to the tree rebuilt from that program. The [lookup proof](RegScript/CSource/Dispatch/Lookup.lean)
+relates this search to the parser on arbitrary trees. The 36 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
 For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
@@ -631,7 +635,7 @@ named theorems when Lean checks the changed program.
 | Initialize the reservation total to one | `Reserve.run_eq` |
 | Use the declaration bit as the bank mask | `fields_eq` |
 | Accept an invalid scan in place of a success marker | `scan_eq` |
-| Copy a routine from two positions back | `alias_safe` |
+| Copy a routine from two positions back | `DequeRoutines.lookback_eq` |
 | Reserve only one length byte in a variable-width slot | `DequeBanks.fields` |
 | Require both an array and overflow to allocate | `owns_eq` |
 | Replace `calloc` with `malloc` for a live array | `allocate_eq` |
@@ -913,6 +917,16 @@ physical cursor throughout while the specification consumes a list.
 
 ### How does the directory determine the storage request?
 
+The [wrapper plan](RegScript/CSource/Directory/Plan.lean), [bank
+layout](RegScript/CSource/Directory/Banks.lean) and [routine
+directory](RegScript/CSource/Directory/Routines.lean) come from looking
+up `run_deque_program`, `deque_layout` and `deque_definitions` in the
+same table. Each `round_trip` ties the selected plan to the generated
+function. With 64 bank slots, `decode_layout` recovers arbitrary initial
+byte counts, width ranges and length prefixes and both choices of initial
+occupancy. [`fields`](RegScript/CSource/Directory/Placement.lean) checks
+the actual release values.
+
 [The wrapper](RegScript/CSource/Directory/Start.lean) binds both
 directory calls to the same reader, initially at zero. It passes the
 address of `d.bank_bytes` to `deque_layout` and the local descriptor
@@ -937,6 +951,10 @@ reads the count and charges it before either loop. The first loop
 writes one length per entry. [`sizes_bind`](RegScript/CSource/Directory/Lengths.lean)
 connects the position after the last length to the start of the body
 area. A zero in position zero fails immediately.
+
+For loops starting at zero, `decode_definitions` recovers the alias
+distance from the subtraction for every decimal operand. The separate
+`lookback_eq` lemma establishes that this distance is one in the release.
 For a zero at position `i`, [`alias_safe`](RegScript/CSource/Directory/Lengths.lean)
 proves that the subtraction in `defs[i - 1]` cannot wrap and the index
 lies in the completed prefix. This holds even when a later scan fails.
@@ -952,10 +970,20 @@ both sides. The reader and descriptor arrays must be backed and disjoint.
 
 The [batch decoder](RegScript/CSource/Batch/Decode.lean) recovers one
 rule set from the Clang trees for `batch_argument`, `batch_visit` and
-`deque_batch`. It accepts only if that set reconstructs all three trees
-in full. `sound` proves this property for every successful decode.
-`recovered` identifies the rules in the release build. For example,
-the generated loop includes its last ordinal, so `ff` means 256 visits.
+`deque_batch`. For example, the generated loop includes its last
+ordinal, so `ff` means 256 visits.
+
+* `sound` proves that every successful decode reconstructs all three
+  trees in full. `read_iff` proves the converse for the 8-bit cursor
+  limit and 32-bit cursor words. It covers any sequence of debits and
+  increments, either loop bound and arbitrary [decimal fields](RegScript/CSource/Clang/Integer.lean).
+  This is a theorem about typed trees. It does not imply that every
+  choice of constants fits C integers or implements the protocol.
+* `release_iff` identifies the release rules exactly when the kernel
+  parser returns the three [programs found by name](RegScript/CSource/Batch/Code.lean).
+  The [peak calculation](RegScript/CSource/Batch/Peak.lean) uses the
+  same `deque_batch` row. The [public proof audit](RegScript/CSource/Public/Release.lean)
+  checks that the selection and execution lemmas reach the entry proofs.
 
 The [frame reader](RegScript/CSource/Batch/Read.lean) borrows the arity
 table, bank IDs and payload from the instruction span. The [scan](RegScript/CSource/Batch/Scan.lean)

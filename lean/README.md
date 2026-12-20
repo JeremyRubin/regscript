@@ -13,6 +13,22 @@ The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
 helpers come from Lean and which still have handwritten models.
 
+### Reviewing the release
+
+1. Start with the [public entry theorems](RegScript/CSource/Public/Release.lean).
+   Read their hypotheses alongside the [workspace and host requirements](#what-the-proof-assumes).
+   The last check in that file follows theorem bodies to make sure each
+   public proof actually uses the listed source lemmas.
+2. Pick one operation and trace it in both directions. The example below
+   follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
+   shows how three functions must agree on one set of rules. Look for
+   both a tree equality and a theorem about execution on inputs.
+3. For an encoded witness, follow the [decoder entry points](RegScript/ZstdABI.lean)
+   into the [scheduled transaction proof](RegScript/CSource/Public/Transaction.lean).
+   Check which authentication and page reads the host supplies.
+4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
+   the mutation tests.
+
 ### Following a C function through Lean
 
 For a generated function, start with the [production file index](PROOF_TRUST.md#resident-verifier).
@@ -23,7 +39,7 @@ For example, follow `walk_header` through these files.
 | Which statements should run? | [`Verifier/Programs/Walk.lean`](RegScript/Verifier/Programs/Walk.lean) defines `walkHeader` using the [shared language](RegScript/Verifier/IR.lean). |
 | Which C gets compiled? | The [printer](RegScript/Verifier/Printer.lean) writes [`verify.c`](../interpreter/verify.c). |
 | Did Clang see the same operations and types? | [`Verifier/Source/Walk.lean`](RegScript/Verifier/Source/Walk.lean) compares Clang's output with an [independent projection](RegScript/Verifier/Trees.lean). |
-| Did we recover the same Lean program? | [`Verifier/Recovery.lean`](RegScript/Verifier/Recovery.lean) checks the normalized records, including the storage class and name. [Specialized helpers](RegScript/Verifier/Helpers.lean) and the [decoder](RegScript/Zstd/Recovery.lean) compare projected trees. |
+| Did we recover the same Lean program? | [`Verifier/Recovery.lean`](RegScript/Verifier/Recovery.lean) checks the [imported records](RegScript/Verifier/Imports.lean), including the storage class and name, against the normalized programs. [Specialized helpers](RegScript/Verifier/Helpers.lean) and the [decoder](RegScript/Zstd/Recovery.lean) compare projected trees. |
 | Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [117 verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
 | How do those operations behave? | [`CSource/Header/Program.lean`](RegScript/CSource/Header/Program.lean) connects the imported header to its execution rules. |
 
@@ -40,9 +56,9 @@ handwritten interpretation. The following paths are relative to
 | --- | --- |
 | `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
 | `Clang/` inverse checks | [Whole-tree reconstruction](RegScript/CSource/Clang/Inverse.lean) and [ABI-dependent handlers](RegScript/CSource/Clang/WordHandler.lean) |
-| `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
-| Verifier units | [Walk, routines and batches](RegScript/CSource/Walk/Parser.lean), [memory, banks and stack](RegScript/CSource/Memory/Parser.lean), [policy](RegScript/CSource/Policy/Parser.lean), [workspace](RegScript/CSource/Workspace/Parser.lean), [values](RegScript/CSource/Value/Parser.lean) and [hashing](RegScript/CSource/Hash/Parser.lean) |
-| `Dispatch/` | [Name lookup](RegScript/CSource/Dispatch/Lookup.lean), [generator correspondence](RegScript/CSource/Dispatch/Generator.lean), [reader agreement](RegScript/CSource/Dispatch/Agreement.lean), [switch recovery](RegScript/CSource/Dispatch/Switch.lean), [base and hash](RegScript/CSource/Dispatch/Base.lean) and [policy](RegScript/CSource/Dispatch/Policy.lean) |
+| `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [decimal literals](RegScript/CSource/Clang/Integer.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
+| Verifier units | [Walk and routines](RegScript/CSource/Walk/Parser.lean), [batches](RegScript/CSource/Batch/Parser.lean), [memory, banks and stack](RegScript/CSource/Memory/Parser.lean), [policy](RegScript/CSource/Policy/Parser.lean), [workspace](RegScript/CSource/Workspace/Parser.lean), [values](RegScript/CSource/Value/Parser.lean) and [hashing](RegScript/CSource/Hash/Parser.lean) |
+| `Dispatch/` | [Name table](RegScript/CSource/Dispatch/Table.lean), [declaration selection](RegScript/CSource/Dispatch/Resolution.lean), [lookup](RegScript/CSource/Dispatch/Lookup.lean), [generator correspondence](RegScript/CSource/Dispatch/Generator.lean), [reader agreement](RegScript/CSource/Dispatch/Agreement.lean), [switch recovery](RegScript/CSource/Dispatch/Switch.lean), [base and hash](RegScript/CSource/Dispatch/Base.lean) and [policy](RegScript/CSource/Dispatch/Policy.lean) |
 | `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
 | `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
 | `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean), [allocation failure](RegScript/CSource/Physical/Demand.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
@@ -69,7 +85,7 @@ handwritten interpretation. The following paths are relative to
 | `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
 | `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean), [operand reads](RegScript/CSource/Header/BankRead.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
-| `Batch/` | [Joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
+| `Batch/` | [Named imports](RegScript/CSource/Batch/Code.lean), [projection proofs](RegScript/CSource/Batch/Projection.lean), [joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
 | `Batch/` storage | [Peak update](RegScript/CSource/Batch/Peak.lean), [scan result](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [allocation bounds](RegScript/CSource/Directory/Bounds.lean) and [cleanup](RegScript/CSource/Batch/Release.lean) |
 | `Batch/` execution | [Second pass capacity](RegScript/CSource/Batch/Capacity.lean), [bounded walk](RegScript/CSource/Batch/Walk.lean), [replay](RegScript/CSource/Batch/Replay.lean), [cursor bounds](RegScript/CSource/Batch/Footprint.lean), [live memory](RegScript/CSource/Physical/Shared.lean) and [combined replay](RegScript/CSource/Batch/Shared.lean) |
 | `Batch/` arguments | [Age arithmetic](RegScript/CSource/Batch/Age.lean), [saved pointer](RegScript/CSource/Batch/Borrow.lean), [register limit](RegScript/CSource/Batch/Destination.lean), [debit and write](RegScript/CSource/Batch/Transfer.lean) and [instruction services](RegScript/CSource/Batch/Services.lean) |
