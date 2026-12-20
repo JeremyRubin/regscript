@@ -140,7 +140,7 @@ fraction of C semantics proved.
 
 | Translation unit | Functions and proof modules |
 | --- | --- |
-| `values.c` | [`digits`, `field`, `join_bits`, `read_uint`, `slice`, `sum_abs`, `write_uint`](RegScript/CSource/Value/Field.lean), [`join`, `verify_equal`](RegScript/CSourceByteCompare.lean) and [`sighash`](RegScript/CSourceSighash.lean) |
+| `values.c` | [`digits`, `field`, `join_bits`, `read_uint`, `slice`, `sum_abs`, `write_uint`](RegScript/CSource/Value/Field.lean), [`join`, `verify_equal`](RegScript/CSource/Value/Compare.lean) and [`sighash`](RegScript/CSourceSighash.lean) |
 | `hash.c` | [`chain`, `digest_chain`, `path`, `read_integer`](RegScript/CSourceHashAlgorithms.lean), [`put_be`](RegScript/CSourceBaseHashPathRounds.lean) and [`rs_policy_hash`](RegScript/CSourceHashValue.lean) |
 | `policy.c` | [`byteop`, `truth`](RegScript/CSourceValueOperations.lean), [`load_curve`, `schnorr`](RegScript/CSourceCurves.lean), [`timelock`](RegScript/CSourceTimelockValue.lean), [`script_number`](RegScript/CSourcePolicyExecNumber.lean), [`encode_script_number`](RegScript/CSourcePolicyExecWord.lean) and [`word_boundary`](RegScript/CSourceReleaseBoundary.lean) |
 

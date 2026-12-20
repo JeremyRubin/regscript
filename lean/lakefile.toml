@@ -206,7 +206,6 @@ roots = [
   "RegScript.CSourceBankScan",
   "RegScript.CSourceBankStorage",
   "RegScript.CSourceBaseRoute",
-  "RegScript.CSourceByteCompare",
   "RegScript.CSourceDeclaredBankOps",
   "RegScript.CSourceDeclaredWorkspace",
   "RegScript.CSourceHashAlgorithms",

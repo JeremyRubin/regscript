@@ -3,7 +3,7 @@ import RegScript.ReleasePolicy
 import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
 import RegScript.CSourceBaseRoute
-import RegScript.CSourceByteCompare
+import RegScript.CSource.Value.Compare
 import RegScript.CSourceCompute
 
 namespace RegScript.ReleaseMachine
@@ -143,8 +143,11 @@ def sumAbs (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
 def verifyEqual (fromC : Bool) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let a ← (ReleaseEffects.choose fromC ord).source dst.toUInt8
   let sel ← (ReleaseEffects.choose fromC ord).codeByte
-  let b ← if sel = 0xff then do ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat else (ReleaseEffects.choose fromC ord).source sel
-  debit (units (max a.length b.length))
+  let marker := if fromC then VerifyEqual.program.marker else 0xff
+  let b ← if sel = marker then do
+    ReleaseEffects.takeCode fromC (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+  else (ReleaseEffects.choose fromC ord).source sel
+  debit (if fromC then VerifyEqual.cost a.length b.length else units (max a.length b.length))
   guard (if fromC then CSource.VerifyEqual.equalBytes a b else a == b)
 
 private def cachedDigest (host : Host) : CSource.Sighash.HostDigest := fun site flag => do
@@ -304,7 +307,8 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
         simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
           ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
-          sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, CSource.VerifyEqual.equalBytes_eq,
+          sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
+          VerifyEqual.equalBytes_eq,
           ValueConcat.measure_eq, ValueConcat.cost_eq, ValueConcat.output_eq]
   simp [sourceOrdinary, ordinary, execute, CSource.BaseExec.route_eq, sourcePolicy_eq, targets]
 
