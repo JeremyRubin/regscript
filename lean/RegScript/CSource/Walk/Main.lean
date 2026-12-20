@@ -20,7 +20,7 @@ def Returned (step : σ → Option (Status × σ)) (s : σ) (out : Status × σ)
 theorem missing {step : σ → Option (Status × σ)} {s out} (h : step s = none) :
     ¬Returned step s out := by
   unfold Returned
-  rw [driver_eq]
+  rw [driver_code]
   intro ran
   cases ran with
   | stop act _ => simp [advance,h] at act

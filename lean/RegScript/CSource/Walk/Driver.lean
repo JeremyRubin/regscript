@@ -80,19 +80,7 @@ theorem driver_iff (tree : Tree) (p : Loop) :
   | outcome => cases eq <;> cases tag <;> rfl
   | constant result => cases eq <;> cases tag <;> cases result <;> rfl
 
-theorem start_decoded : (decodeStart importedStartWalk).isSome = true := by rfl
-theorem driver_decoded : (decodeDriver importedWalk).isSome = true := by rfl
-
-def initial := (decodeStart importedStartWalk).get start_decoded
-def driver := (decodeDriver importedWalk).get driver_decoded
-
-theorem initial_eq : initial = Driver.startBody := by rfl
-theorem driver_eq : driver = Driver.driver := by rfl
-
-theorem round_trip :
-    decodeStart (RestrictedC.Verifier.Walk.startWalk.tree false) = some initial ∧
-    decodeDriver (RestrictedC.Verifier.Walk.walk.tree false) = some driver := by
-  rw [← RestrictedC.Verifier.Walk.start_walk_source, ← RestrictedC.Verifier.Walk.walk_source]
-  exact ⟨(Option.some_get start_decoded).symm,(Option.some_get driver_decoded).symm⟩
+theorem initial_eq : decodeStart importedStartWalk = some Driver.startBody := by rfl
+theorem driver_eq : decodeDriver importedWalk = some Driver.driver := by rfl
 
 end RegScript.CSource.Walk

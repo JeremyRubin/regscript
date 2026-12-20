@@ -1,4 +1,3 @@
-import RegScript.CSource.Walk.Driver
 import RegScript.CSource.Walk.Evaluation
 
 namespace RegScript.CSource.Walk
@@ -14,9 +13,9 @@ theorem start_eq (wire : Bytes) (scratch : Driver.Scratch) (payload : μ) :
       ⟨0,wire.length.toUInt64,0,0,scratch,false,0,
         ⟨0,fun _ => none,fun _ => none,fun _ => none,0,0⟩,payload⟩ := by
   unfold start
-  rw [initial_eq]
+  rw [initial_code]
   rfl
 
-theorem definition_eq : initial.definition = false := by rw [initial_eq]; rfl
+theorem definition_eq : initial.definition = false := by rw [initial_code]; rfl
 
 end RegScript.CSource.Walk

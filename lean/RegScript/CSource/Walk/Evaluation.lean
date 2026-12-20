@@ -1,4 +1,4 @@
-import RegScript.CSource.Walk.Inverse
+import RegScript.CSource.Walk.Code
 import RegScript.CSourceDriver
 import RegScript.NativeLayout
 
@@ -144,13 +144,14 @@ theorem run_recovered (p : Code) (m : Mode) (h : Helpers μ) (s : State μ) :
 and frame locals alias the same live storage throughout the call. In
 particular, frame fields are reread after an external next_repeat call. -/
 def call (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
-  runCode Walk.body m h s
+  (Walk.decodeStep Walk.stepCode.val).bind fun p => runCode p m h s
 
 /-- Includes undefined calls. No totality, scan mode, or well-formed
 stack premise is needed for the syntax round trip. -/
 theorem call_eq (m : Mode) (h : Helpers μ) (s : State μ) :
     call m h s = runCode body m h s := by
-  rw [call, Walk.body_eq]
+  have same := (Walk.step_iff Walk.stepCode.val body).mp Walk.step_selected
+  rw [call, same, run_recovered]
 
 /-- At a header, COMPLETE is normalized to WALK_MORE and all helper effects
 are carried through, including effects on INVALID and SUCCESS_MARKER. -/

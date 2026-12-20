@@ -257,8 +257,10 @@ def classify (wire : Bytes) (scratch : Driver.Scratch) (m : μ) : Status × μ :
 theorem classify_eq (wire : Bytes) (scratch : Driver.Scratch) (m : μ)
     (size : wire.length ≤ 4000000) :
     classify decoder wire scratch m = (scanTag (decoder.grammar.part 0 0 wire), m) := by
-  obtain ⟨t, ran, payload⟩ := run_eq decoder wire scratch m size
-  simp only [classify, ran, payload]
+  refine (run_eq decoder wire scratch m size).elim fun t h => ?_
+  unfold classify
+  rw [h.1]
+  exact congrArg (Prod.mk _) h.2
 
 /-- Every finite scan that returns a tag realizes the unbounded C loop
 with the same final state. No missing step can witness INVALID. -/

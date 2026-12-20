@@ -75,6 +75,8 @@ private theorem counter_eq {target ord} {c : Step.State μ} {s log}
 private theorem update_reader {c : Step.State μ} {s : Scan.State} (p : ScanStack.Rep c s) (l : Step.Layout) :
     ScanStack.Rep {c with layout := l} s := ⟨p.pos,p.limit,p.depth,p.loops,p.slots⟩
 
+attribute [local irreducible] Step.call
+
 /-- Layout-mode source and native headers consume the same physical range and
 preserve the physical frame/ordinal storage and both counters. -/
 theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UInt8}

@@ -42,15 +42,6 @@ def extractStep : Tree → Option Code
 
 def decodeStep := decodeHandler extractStep stepHandler
 
-theorem step_decoded : (decodeStep importedWalkStep).isSome = true := by rfl
-
-def body := (decodeStep importedWalkStep).get step_decoded
-
-theorem body_eq : body = Step.body := by rfl
-
-theorem step_round_trip :
-    decodeStep (RestrictedC.Verifier.Walk.walkStep.tree false) = some body := by
-  rw [← RestrictedC.Verifier.Walk.walk_step_source]
-  exact (Option.some_get step_decoded).symm
+theorem body_eq : decodeStep importedWalkStep = some Step.body := by rfl
 
 end RegScript.CSource.Walk
