@@ -21,7 +21,7 @@ def decode (sel : UInt8) : Selector :=
   | .bytes bs => .bytes bs
   | .ordinal => .ordinal
   | .bank =>
-    let (id, mode) := RestrictedC.selectorProgram.address i
+    let (id, mode) := bankSelector.address i
     .bank id mode
   | .invalid => .invalid
 
@@ -38,11 +38,11 @@ theorem decode_eq (sel : UInt8) : decode sel = key sel := by
   simpa using all ⟨sel.toNat,sel.toNat_lt⟩
 
 def read (id age : Nat) : Op Bytes :=
-  RestrictedC.dequeReadProgram.eval (peek id age) debit
+  readCode.eval (peek id age) debit
 
 theorem read_eq (id age : Nat) : read id age = readBank id age := by
   have round (n : Nat) : (n + 8 - 1) / 8 = (n + 7) / 8 := by omega
-  simp only [read, RestrictedC.dequeReadProgram, RestrictedC.BankRead.eval, RestrictedC.units_eval,
+  simp only [read, read_code, RestrictedC.dequeReadProgram, RestrictedC.BankRead.eval, RestrictedC.units_eval,
     readBank, units, round]
 
 def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
@@ -52,7 +52,7 @@ def source (ord : Option Nat) (sel : UInt8) : Op Bytes := do
   | .ordinal => return [(← liftM ord).toUInt8]
   | .invalid => failure
   | .bank id mode =>
-    RestrictedC.selectorProgram.lookup mode (liftM ord) (bankCount id) (read id)
+    bankSelector.lookup mode (liftM ord) (bankCount id) (read id)
 
 theorem source_eq (ord : Option Nat) (sel : UInt8) :
     source ord sel = ReleaseMachine.source ord sel := by
@@ -67,7 +67,7 @@ theorem source_eq (ord : Option Nat) (sel : UInt8) :
   · simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl, ordinal]
   by_cases valid : 64 ≤ i ∧ i < 128 <;>
     simp [source, decode_eq, key, ReleaseMachine.source, show sel.toNat = i from rfl,
-      reg, small, zero, ordinal, valid, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
+      reg, small, zero, ordinal, valid, selector_code, RestrictedC.selectorProgram, RestrictedC.BankSelector.lookup,
       bankCount, read_eq, guard, failure] <;> rfl
 
 def operand (ord : Option Nat) : Op Bytes :=

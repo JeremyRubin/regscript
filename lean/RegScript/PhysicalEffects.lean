@@ -215,10 +215,10 @@ def source (ord : Option Nat) (sel : UInt8) : Action total (ReleaseMachine.sourc
       -- Only the count is read; the physical step needs no list of live values.
       refine ⟨do let n ← (count id).run
                  guard (i < n)
-                 (readBank id (if mode = RestrictedC.selectorProgram.newest then i else n-1-i)).run, ?_⟩
+                 (readBank id (if mode = MemoryServices.bankSelector.newest then i else n-1-i)).run, ?_⟩
       have related := bindStep (view (total := total)) (count id).correct fun n =>
         bindStep view (require view (i < n)) fun _ =>
-          (readBank id (if mode = RestrictedC.selectorProgram.newest then i else n-1-i)).correct
+          (readBank id (if mode = MemoryServices.bankSelector.newest then i else n-1-i)).correct
       simpa only [ReleaseMachine.bankCount,bind_assoc,pure_bind,MemoryServices.read_eq] using related
 
 def write (dst : Nat) (v : Bytes) : Action total (ReleaseMachine.write dst v) := by

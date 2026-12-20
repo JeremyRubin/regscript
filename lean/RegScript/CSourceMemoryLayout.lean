@@ -1,4 +1,5 @@
 import RegScript.CSourceFrontend
+import RegScript.CSource.Bank.Read
 import RegScript.OperandTrees
 import RegScript.MemoryTrees
 
@@ -15,10 +16,23 @@ theorem source_tree : ∃ size32,
 
 theorem operand_tree : cTree! "memory.c" "rs_operand" [] = RestrictedC.operandProgram.tree := rfl
 
-theorem read_tree : cTree! "memory.c" "deque_read" [] = RestrictedC.dequeReadProgram.tree := rfl
+def importedRead := cTree! "memory.c" "deque_read" []
+def importedSelector := cTree! "memory.c" "deque_source" []
 
-theorem bank_selector_tree :
-    cTree! "memory.c" "deque_source" [] = RestrictedC.selectorProgram.tree := rfl
+theorem read_tree : BankRead.read importedRead = some RestrictedC.dequeReadProgram := by
+  rw [show importedRead = RestrictedC.dequeReadProgram.tree by rfl, BankRead.read_round_trip]
+
+theorem bank_selector_tree : BankRead.selector importedSelector = some RestrictedC.selectorProgram := by
+  rw [show importedSelector = RestrictedC.selectorProgram.tree by rfl, BankRead.selector_round_trip]
+
+def readCode := (BankRead.read importedRead).get (by rw [read_tree]; rfl)
+def bankSelector := (BankRead.selector importedSelector).get (by rw [bank_selector_tree]; rfl)
+
+theorem read_code : readCode = RestrictedC.dequeReadProgram :=
+  Option.some.inj ((Option.some_get _).trans read_tree)
+
+theorem selector_code : bankSelector = RestrictedC.selectorProgram :=
+  Option.some.inj ((Option.some_get _).trans bank_selector_tree)
 
 theorem push_tree : cTree! "memory.c" "push" [] = RestrictedC.writeProgram.pushTree := rfl
 
