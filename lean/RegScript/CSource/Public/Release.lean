@@ -1,6 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
+import RegScript.CSource.Workspace.Growth
 import RegScript.CSource.Workspace.Lifetime
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
@@ -89,6 +90,7 @@ run_cmd do
       ``Clang.sound, ``Clang.injective, ``RestrictedC.Verifier.Workspace.workspace_type,
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
       ``RestrictedC.Verifier.Workspace.limits, ``Workspace.overflow_recovered,
+      ``Workspace.Overflow.choose_eq, ``Workspace.Overflow.target_bounds,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
