@@ -56,11 +56,12 @@ private def scan : Tree → Option (Nat × Nat × Nat)
     return (← castLiteral "size_t" k,← byteMask mask,← deposit step)
   | _ => none
 
-private def overflow : Tree → Option Unit
+private def overflow : Tree → Option WordABI
   | .node "BinaryOperator ||:int" [.node "BinaryOperator >:int" [x,a],
       .node "BinaryOperator &&:int" [.node "BinaryOperator ==:int" [y,b],
         .node "UnaryOperator !:int" [neg]]] => do
-    guard (mag x && mag y && (← signBit a) == (← signBit b) && negative neg)
+    guard (mag x && mag y && a.same b && negative neg)
+    signBit a
   | _ => none
 
 private def output : Tree → Option Unit
@@ -73,7 +74,7 @@ private def output : Tree → Option Unit
 
 /-- Both mask sites must clear exactly the bit used for the sign test,
 and the optional top byte must follow the last magnitude byte. -/
-def decode : Tree → Option ScriptNumberSpec
+private def extract : Tree → Option (WordABI × ScriptNumberSpec)
   | .node "FunctionDecl static script_number:_Bool (RsSpan, uint64_t *)" [
       .node "ParmVarDecl v:RsSpan" [],.node "ParmVarDecl out:uint64_t *" [],
       .node "CompoundStmt" [check,.node "DeclStmt" [.node "VarDecl negative:_Bool" [neg]],
@@ -84,16 +85,30 @@ def decode : Tree → Option ScriptNumberSpec
     let sign ← signTest neg
     let (count,high,shift) ← scan loop
     guard ((← castLiteral "uint64_t" z) == 0 && idx == count && mask == high && high+1 == sign)
-    overflow (← DirectoryLoop.reject range)
+    let abi ← overflow (← DirectoryLoop.reject range)
     output write
-    return ⟨max,count,sign,shift⟩
+    return (abi,⟨max,count,sign,shift⟩)
   | _ => none
 
-theorem decoded : (decode Policy.importedScriptNumber).isSome = true := by rfl
-def format := (decode Policy.importedScriptNumber).get decoded
+def decode := decodeWordHandler extract Policy.scriptNumberHandler
 
-theorem round_trip (abi : WordABI) : decode (Policy.scriptNumber.tree false abi) = some format := by
+theorem decoded : (decode Policy.importedScriptNumber).isSome = true := by
+  obtain ⟨abi,tree⟩ := Policy.script_number_source
+  rw [tree]
   cases abi <;> rfl
+
+def program := (decode Policy.importedScriptNumber).get decoded
+def format := program.2
+
+theorem emitted : Policy.scriptNumberHandler format = Policy.scriptNumber := by rfl
+
+theorem round_trip (abi : WordABI) :
+    decode (Policy.scriptNumber.tree false abi) = some (abi,format) := by
+  cases abi <;> rfl
+
+theorem decode_iff (tree : Tree) (abi : WordABI) :
+    decode tree = some (abi,format) ↔ tree = Policy.scriptNumber.tree false abi :=
+  decodeWordHandler.unique (round_trip abi)
 
 theorem geometry : format = ⟨9,8,128,8⟩ := by rfl
 

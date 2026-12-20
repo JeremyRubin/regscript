@@ -12,11 +12,13 @@ private def negative := loaded "negative" "_Bool"
 private def mag := loaded "magnitude" "uint64_t"
 private def count := loaded "n" "size_t"
 
-private def sign : Tree → Option Unit
+private def sign : Tree → Option WordABI
   | .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "BinaryOperator !=:int" [
       .node tag [x,mask],z]] => do
-    let ty ← signBit mask
+    let abi ← signBit mask
+    let ty := signType abi
     guard (bits x && tag == "BinaryOperator &:" ++ ty && (← castLiteral ty z) == 0)
+    return abi
   | _ => none
 
 private def absolute : Tree → Option Unit
@@ -66,23 +68,37 @@ private def finish : Tree → Option Nat
 
 /-- Array parameters decay to pointers. The caller supplies the buffer
 bound, while the imported stores determine the required indices. -/
-def decode : Tree → Option ScriptEncodeSpec
+private def extract : Tree → Option (WordABI × ScriptEncodeSpec)
   | .node "FunctionDecl static encode_script_number:size_t (uint8_t *, uint64_t)" [
       .node "ParmVarDecl encoded:uint8_t *" [],.node "ParmVarDecl bits:uint64_t" [],
       .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl n:size_t" [init]],
         .node "DeclStmt" [.node "VarDecl negative:_Bool" [test]],
         .node "DeclStmt" [.node "VarDecl magnitude:uint64_t" [x]],run,tail,.node "ReturnStmt" [n]]] => do
     guard ((← size init) == 0 && count n)
-    sign test
+    let abi ← sign test
     absolute x
-    return ⟨← loop run,← finish tail⟩
+    return (abi,⟨← loop run,← finish tail⟩)
   | _ => none
 
-theorem decoded : (decode Policy.importedEncodeScriptNumber).isSome = true := by rfl
-def rules := (decode Policy.importedEncodeScriptNumber).get decoded
+def decode := decodeWordHandler extract Policy.encodeScriptNumberHandler
 
-theorem round_trip (abi : WordABI) : decode (Policy.encodeScriptNumber.tree false abi) = some rules := by
+theorem decoded : (decode Policy.importedEncodeScriptNumber).isSome = true := by
+  obtain ⟨abi,tree⟩ := Policy.encode_script_number_source
+  rw [tree]
   cases abi <;> rfl
+
+def program := (decode Policy.importedEncodeScriptNumber).get decoded
+def rules := program.2
+
+theorem emitted : Policy.encodeScriptNumberHandler rules = Policy.encodeScriptNumber := by rfl
+
+theorem round_trip (abi : WordABI) :
+    decode (Policy.encodeScriptNumber.tree false abi) = some (abi,rules) := by
+  cases abi <;> rfl
+
+theorem decode_iff (tree : Tree) (abi : WordABI) :
+    decode tree = some (abi,rules) ↔ tree = Policy.encodeScriptNumber.tree false abi :=
+  decodeWordHandler.unique (round_trip abi)
 
 theorem layout : rules = ⟨8,128⟩ := by rfl
 

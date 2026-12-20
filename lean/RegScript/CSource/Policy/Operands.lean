@@ -1,7 +1,8 @@
+import RegScript.CSource.Clang.WordHandler
 import RegScript.CSource.Value.Calls
 
 namespace RegScript.CSource.PolicyOperand
-open ValueOperand
+open ValueOperand RestrictedC.Verifier
 
 def literal : Tree → Option Nat
   | .node "IntegerLiteral 2:int" [] => some 2
@@ -59,10 +60,16 @@ def promotedAt (span : Tree → Bool) : Tree → Option Tree
   | .node "ImplicitCastExpr IntegralCast:int" [byte] => byteAt span byte
   | _ => none
 
-/-- Check both the literal and the promoted type of the shift. -/
-def signBit : Tree → Option String
-  | .node tag [.node one [],.node "IntegerLiteral 63:int" []] => do
-    ["unsigned long","unsigned long long"].find? fun ty =>
+def signType : WordABI → String
+  | .ulong => "unsigned long"
+  | .ullong => "unsigned long long"
+
+/-- Recover the actual type of SIGN_BIT from the promoted shift
+and its left operand. The shift count itself is always an int. -/
+def signBit : Tree → Option WordABI
+  | .node tag [.node one [],.node "IntegerLiteral 63:int" []] =>
+    [WordABI.ulong,.ullong].find? fun abi =>
+      let ty := signType abi
       tag == "BinaryOperator <<:" ++ ty && one == "IntegerLiteral 1:" ++ ty
   | _ => none
 

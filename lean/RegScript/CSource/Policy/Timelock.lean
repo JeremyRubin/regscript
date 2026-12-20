@@ -36,13 +36,15 @@ private def minimal : Tree → Option (Nat × Nat)
     return (← last 1 a,← last 2 b)
   | _ => none
 
-private def nonnegative : Tree → Option Unit
+private def nonnegative : Tree → Option WordABI
   | .node "BinaryOperator ||:int" [.node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
       .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(RsSpan, uint64_t *)"
         [.node "DeclRefExpr FunctionDecl script_number:_Bool (RsSpan, uint64_t *)" []],
       x,.node "UnaryOperator &:uint64_t *" [out]]],.node tag [a,mask]] => do
+    let abi ← signBit mask
     guard (load "RsSpan" input x && variableRef "amount" "uint64_t" out && amount a &&
-      tag == "BinaryOperator &:" ++ (← signBit mask))
+      tag == "BinaryOperator &:" ++ signType abi)
+    return abi
   | _ => none
 
 private def field (name : String) : Tree → Bool
@@ -103,7 +105,7 @@ private def relative : Tree → Option (Nat × Nat × Nat × Nat)
     return (version,disable,← sameUnits units,← castLiteral "uint32_t" mask)
   | _ => none
 
-def decode : Tree → Option TimelockSpec
+private def extract : Tree → Option (WordABI × TimelockSpec)
   | .node "FunctionDecl static timelock:_Bool (const RsVerifier *, unsigned int, RsSpan)" [
       .node "ParmVarDecl v:const RsVerifier *" [],.node "ParmVarDecl mode:unsigned int" [],
       .node "ParmVarDecl param:RsSpan" [],.node "CompoundStmt" [
@@ -112,18 +114,32 @@ def decode : Tree → Option TimelockSpec
         .node "DeclStmt" [.node "VarDecl threshold:const uint32_t" [t]],
         .node "SwitchStmt" [m,.node "CompoundStmt" [h,a,r,z]]]] => do
     let (mag,sign) ← minimal (← DirectoryLoop.reject canonical)
-    nonnegative (← DirectoryLoop.reject read)
+    let abi ← nonnegative (← DirectoryLoop.reject read)
     guard (field "sequence" s && mode m && fallback z &&
       height (← arm "P_ABS_HEIGHT" h) && absoluteTime (← arm "P_ABS_TIME" a))
     let (v,d,c,u) ← relative (← arm "P_REL_TIME512" (← arm "P_REL_BLOCKS" r))
-    return ⟨← limit (← DirectoryLoop.reject check),mag,sign,← castLiteral "uint32_t" t,v,d,c,u⟩
+    return (abi,⟨← limit (← DirectoryLoop.reject check),mag,sign,← castLiteral "uint32_t" t,v,d,c,u⟩)
   | _ => none
 
-theorem decoded : (decode Policy.importedTimelock).isSome = true := by rfl
-def format := (decode Policy.importedTimelock).get decoded
+def decode := decodeWordHandler extract Policy.timelockHandler
 
-theorem round_trip (abi : WordABI) : decode (Policy.timelock.tree false abi) = some format := by
+theorem decoded : (decode Policy.importedTimelock).isSome = true := by
+  obtain ⟨abi,tree⟩ := Policy.timelock_source
+  rw [tree]
   cases abi <;> rfl
+
+def program := (decode Policy.importedTimelock).get decoded
+def format := program.2
+
+theorem emitted : Policy.timelockHandler format = Policy.timelock := by rfl
+
+theorem round_trip (abi : WordABI) :
+    decode (Policy.timelock.tree false abi) = some (abi,format) := by
+  cases abi <;> rfl
+
+theorem decode_iff (tree : Tree) (abi : WordABI) :
+    decode tree = some (abi,format) ↔ tree = Policy.timelock.tree false abi :=
+  decodeWordHandler.unique (round_trip abi)
 
 theorem number : format.bytes = 5 ∧ format.magnitudeMask = 127 ∧ format.signMask = 128 := ⟨rfl,rfl,rfl⟩
 theorem boundary : format.threshold = 500000000 := by rfl
