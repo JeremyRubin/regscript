@@ -17,7 +17,7 @@ import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
-import RegScript.CSource.Value.SighashRecovery
+import RegScript.CSource.Value.Parser
 
 namespace RegScript.CSource.Public
 open PooledEntry
@@ -54,7 +54,7 @@ run_cmd do
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeHeader.bind_eq, ``DequeControl.round_trip,
       ``DequeControl.release_eq, ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
-      ``Clang.sound, ``Clang.injective, ``RestrictedC.Verifier.Workspace.workspace_type,
+      ``Clang.sound, ``Clang.injective, ``Clang.Release.value_read, ``RestrictedC.Verifier.Workspace.workspace_type,
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
       ``RestrictedC.Verifier.Workspace.limits, ``Workspace.lookup_writeField, ``Workspace.overflow_recovered,
       ``Workspace.Overflow.choose_eq, ``Workspace.Overflow.target_bounds,
