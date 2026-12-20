@@ -1,8 +1,9 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.CSource.Walk.Actions
 import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.Walk
-open RestrictedC.Verifier.Walk (importedWalkStep)
+open RestrictedC.Verifier.Walk (importedWalkStep stepHandler)
 open Step (Code)
 
 set_option maxRecDepth 8192
@@ -11,7 +12,7 @@ set_option maxHeartbeats 1600000
 /- Read the statements in order. A bare conditional action, a block
 and an else-if chain have different continuation points. -/
 mutual
-  private def statement : Tree → Option Code
+  def statement : Tree → Option Code
     | .node "IfStmt" [test,.node "CompoundStmt" yes,
         .node "IfStmt" [second,.node "CompoundStmt" other]] => do
       return .elseIf (← stepTest test) (← statements yes)
@@ -23,7 +24,7 @@ mutual
     | x => Code.act <$> stepAction x
   termination_by structural x => x
 
-  private def statements : List Tree → Option Code
+  def statements : List Tree → Option Code
     | [] => none
     | head :: rest => do
       let first ← statement head
@@ -32,12 +33,14 @@ mutual
   termination_by structural xs => xs
 end
 
-def decodeStep : Tree → Option Code
+def extractStep : Tree → Option Code
   | .node "FunctionDecl static inline walk_step:Outcome (Machine *, RsSpan, _Bool, Layout *, WalkState *)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl program:RsSpan" [],
       .node "ParmVarDecl scan:_Bool" [],.node "ParmVarDecl layout:Layout *" [],
       .node "ParmVarDecl s:WalkState *" [],.node "CompoundStmt" code] => statements code
   | _ => none
+
+def decodeStep := decodeHandler extractStep stepHandler
 
 theorem step_decoded : (decodeStep importedWalkStep).isSome = true := by rfl
 

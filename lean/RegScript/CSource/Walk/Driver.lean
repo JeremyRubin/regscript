@@ -1,16 +1,17 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.CSource.Walk.Calls
 import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.Walk
 open Driver (StartBody Loop ReturnExpr)
-open RestrictedC.Verifier.Walk (importedStartWalk importedWalk)
+open RestrictedC.Verifier.Walk (importedStartWalk importedWalk startHandler driverHandler)
 
 set_option maxRecDepth 8192
 
 /-- Decode the initializer in store order. The compound literal supplies
 the program span and the reader position. The nested assignment writes
 the same number of live loops and frames without touching either array. -/
-def decodeStart : Tree → Option StartBody
+private def extractStart : Tree → Option StartBody
   | .node "FunctionDecl static inline start_walk:void (WalkState *, RsSpan)" [
       .node "ParmVarDecl s:WalkState *" [],.node "ParmVarDecl program:RsSpan" [],
       .node "CompoundStmt" [
@@ -43,7 +44,7 @@ private def condition : Tree → Option (Bool × Driver.Status)
     | _ => none
   | _ => none
 
-def decodeDriver : Tree → Option Loop
+private def extractDriver : Tree → Option Loop
   | .node "FunctionDecl static walk:Outcome (Machine *, RsSpan, _Bool, Layout *)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl program:RsSpan" [],
       .node "ParmVarDecl scan:_Bool" [],.node "ParmVarDecl layout:Layout *" [],
@@ -57,6 +58,27 @@ def decodeDriver : Tree → Option Loop
     let (equal,tag) ← condition test
     return ⟨equal,tag,← returning ret⟩
   | _ => none
+
+def decodeStart := decodeHandler extractStart startHandler
+def decodeDriver := decodeHandler extractDriver driverHandler
+
+/-- The initializer grammar admits the two bit literals at each integer
+store. The loop grammar covers every comparison and return expression. -/
+theorem start_iff (tree : Tree) (p : StartBody) (pos : p.position = 0 ∨ p.position = 1)
+    (depth : p.depthAndLoops = 0 ∨ p.depthAndLoops = 1) :
+    decodeStart tree = some p ↔ tree = (startHandler p).tree false := by
+  apply decodeHandler.exact_iff
+  rcases p with ⟨offset,count,flag⟩
+  dsimp only at pos depth
+  rcases pos with rfl | rfl <;> rcases depth with rfl | rfl <;> cases flag <;> rfl
+
+theorem driver_iff (tree : Tree) (p : Loop) :
+    decodeDriver tree = some p ↔ tree = (driverHandler p).tree false := by
+  apply decodeHandler.exact_iff
+  rcases p with ⟨eq,tag,ret⟩
+  cases ret with
+  | outcome => cases eq <;> cases tag <;> rfl
+  | constant result => cases eq <;> cases tag <;> cases result <;> rfl
 
 theorem start_decoded : (decodeStart importedStartWalk).isSome = true := by rfl
 theorem driver_decoded : (decodeDriver importedWalk).isSome = true := by rfl
