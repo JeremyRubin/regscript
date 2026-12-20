@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Integer
 import RegScript.DequeOpTrees
 import RegScript.CSource.Clang.Equality
 
@@ -9,25 +10,7 @@ set_option maxRecDepth 8192
 /- Extract the variable operands first. The final comparison checks all
 remaining syntax, including repeated operands, casts, and short-circuit
 order. An underscore here never permits an extra instruction. -/
-private def literal : Tree → Option Nat
-  | .node "IntegerLiteral 0:int" [] => some 0
-  | .node "IntegerLiteral 1:int" [] => some 1
-  | .node "IntegerLiteral 3:int" [] => some 3
-  | .node "IntegerLiteral 4:int" [] => some 4
-  | .node "IntegerLiteral 8:int" [] => some 8
-  | .node "IntegerLiteral 15:int" [] => some 15
-  | .node "IntegerLiteral 16:int" [] => some 16
-  | .node "IntegerLiteral 24:int" [] => some 24
-  | .node "IntegerLiteral 32:int" [] => some 32
-  | .node "IntegerLiteral 64:int" [] => some 64
-  | .node "IntegerLiteral 128:int" [] => some 128
-  | .node "IntegerLiteral 160:int" [] => some 160
-  | .node "IntegerLiteral 192:int" [] => some 192
-  | .node "IntegerLiteral 208:int" [] => some 208
-  | .node "IntegerLiteral 240:int" [] => some 240
-  | .node "IntegerLiteral 254:int" [] => some 254
-  | .node "IntegerLiteral 255:int" [] => some 255
-  | _ => none
+private def literal := Tree.literal "int"
 
 private def tag : Tree → Option BankTag
   | .node "EnumConstantDecl READ:int" [] => some .read
