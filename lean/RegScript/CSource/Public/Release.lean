@@ -6,7 +6,7 @@ import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
 import RegScript.CSource.Bank.Span
 import RegScript.CSource.Header.Stack
-import RegScript.CSource.Memory.Bounds
+import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Directory.Bounds
 import RegScript.CSource.Policy.Work
 
@@ -88,6 +88,7 @@ run_cmd do
       ``MemoryServices.append_eq, ``MemoryServices.segments_eq, ``MemoryServices.segments_loop,
       ``MemoryServices.append_bound, ``MemoryServices.prefix_safe, ``MemoryServices.group_total,
       ``MemoryServices.group_span, ``DeclaredBanks.append_capture,
+      ``MemoryServices.consumption, ``MemoryServices.physical_consumption,
       ``StackMarker.selected, ``StackMarker.scan, ``StackMarker.no_dispatch, ``StackMarker.direct,
       ``BaseScan.vector_round_trip, ``BaseScan.vector_order, ``BaseScan.round_trip, ``BaseScan.decoded,
       ``BaseScan.widths, ``BaseScan.table_bound, ``BaseScan.result_eq, ``BaseScan.scanBase_frame,
