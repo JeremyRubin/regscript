@@ -84,13 +84,27 @@ theorem generated (abi : CompactABI) :
     (Clang.read (compactProgram.tree abi)).bind decode = some compactProgram := by
   cases abi <;> rfl
 
+/-- The specialized parser accepts exactly the Clang declarations
+of the three generated layouts. All three parses succeed, so equal
+failures cannot witness the right-hand side. -/
+theorem read_iff (t : Tree) : CompactRead.read t = some compactProgram ↔
+    ∃ abi, Clang.read t = Clang.read (compactProgram.tree abi) := by
+  constructor
+  · intro read
+    obtain ⟨abi,tree⟩ := CompactRead.sound read
+    exact ⟨abi,congrArg Clang.read tree⟩
+  · rintro ⟨abi,same⟩
+    obtain ⟨_,parsed,_⟩ := Option.bind_eq_some_iff.mp (generated abi)
+    rw [parsed] at same
+    rw [Clang.sound same,← Clang.sound parsed,CompactRead.round_trip]
+
 def code := Clang.Helpers.memory[3].program
 
 theorem decoded {t : Tree} (source : Clang.read t = some code)
     (reader : CompactRead.read t = some compactProgram) : decode code = some compactProgram := by
-  obtain ⟨abi,tree⟩ := CompactRead.sound reader
+  obtain ⟨abi,same⟩ := (read_iff _).mp reader
   have h := generated abi
-  rw [← tree,source,Option.bind_some] at h
+  rw [← same,source,Option.bind_some] at h
   exact h
 
 end RegScript.CSource.CompactIR
