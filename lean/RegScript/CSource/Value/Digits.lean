@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Calls
-import RegScript.CSource.Value.Field
+import RegScript.ValueSource
 
 namespace RegScript.CSource.ValueDigits
 open ValueOperand RestrictedC.Verifier
