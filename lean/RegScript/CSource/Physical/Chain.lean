@@ -31,11 +31,6 @@ private def chainResult (host : Host) (callback : Option ChainCall.Provider) (or
 
 attribute [local irreducible] Price.chain Price.chainBlocks
 
-private theorem hash_preserves (calls blocks : Nat) : Preserves (hashCount (ctx := ctx) calls blocks).run := by
-  intro m a t hit
-  cases hit
-  exact ⟨rfl,rfl⟩
-
 private def runChain (host : Host) (callback : Option ChainCall.Provider) (ord : Option Nat)
     (state : Bytes) :
     {k : Action ctx (chainResult host callback ord state) // Preserves k.run} := by

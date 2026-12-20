@@ -28,6 +28,11 @@ def changeCache (f : Sighash.Cache → Sighash.Cache) : Action ctx (ReleaseMachi
 def hashCount (n h : Nat) : Action ctx (ReleaseMachine.hashCount n h) :=
   ⟨fun m => some ((),{m with hashCalls := m.hashCalls.add n,hashBlocks := m.hashBlocks.add h}),fun _ => rfl⟩
 
+theorem hash_preserves (calls blocks : Nat) : Preserves (hashCount (ctx := ctx) calls blocks).run := by
+  intro m a t hit
+  cases hit
+  exact ⟨rfl,rfl⟩
+
 open Lean Elab Tactic in
 elab "guardBind" : tactic => do
   let target ← instantiateMVars (← getMainTarget)
