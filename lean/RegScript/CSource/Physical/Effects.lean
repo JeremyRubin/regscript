@@ -160,23 +160,37 @@ private theorem update_view (m : Machine ctx) (out : Option (α × Table))
   | none => rfl
   | some pair => cases pair; rfl
 
-def push (id : Nat) (ow : Bool) (v : Bytes) : Action ctx (ReleaseMachine.push id ow v) where
-  run m := update m (m.cells.push ctx.backing ctx.bankBytes m.table id ow v) fun _ _ h => by
-    rw [m.cells.push_eq ctx.backing m.valid m.fits m.bound] at h
+def Machine.pushInput (m : Machine ctx) (id : Nat) (ow : Bool)
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    Option (Unit × Machine ctx) :=
+  update m (m.cells.push ctx.backing ctx.bankBytes m.table id ow x) fun _ _ h => by
+    rw [m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow names] at h
     exact ⟨table_push_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
-  correct := by
-    intro m
-    rw [update_view,m.cells.push_eq ctx.backing m.valid m.fits m.bound]
-    exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
 
-def replace (id age : Nat) (x : Bytes) : Action ctx (ReleaseMachine.replace id age x) where
-  run m := update m (m.cells.replace ctx.backing ctx.bankBytes m.table id age x) fun _ _ h => by
-    rw [m.cells.replace_eq ctx.backing m.valid m.fits m.bound] at h
+theorem Machine.pushInput_eq (m : Machine ctx) (id : Nat) (ow : Bool)
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (m.pushInput id ow x names).map (fun (u,z) => (u,view z)) =
+      ReleaseMachine.push id ow v (view m) := by
+  rw [Machine.pushInput,update_view,m.cells.push_eq ctx.backing m.valid m.fits m.bound id ow names]
+  exact push_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id ow v m.valid
+
+def push (id : Nat) (ow : Bool) (v : Bytes) : Action ctx (ReleaseMachine.push id ow v) where
+  run m := m.pushInput id ow (.buffer v) (v := v) rfl
+  correct m := m.pushInput_eq id ow (.buffer v) (v := v) rfl
+
+def Machine.replaceInput (m : Machine ctx) (id age : Nat)
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    Option (Unit × Machine ctx) :=
+  update m (m.cells.replace ctx.backing ctx.bankBytes m.table id age x) fun _ _ h => by
+    rw [m.cells.replace_eq ctx.backing m.valid m.fits m.bound id age names] at h
     exact ⟨table_replace_valid _ _ _ _ m.valid h,update_fits m.fits h⟩
-  correct := by
-    intro m
-    rw [update_view,m.cells.replace_eq ctx.backing m.valid m.fits m.bound]
-    exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age x m.valid
+
+theorem Machine.replaceInput_eq (m : Machine ctx) (id age : Nat)
+    (x : ResidentRegisters.BankInput) {v : Bytes} (names : x.names m.cells v) :
+    (m.replaceInput id age x names).map (fun (u,z) => (u,view z)) =
+      ReleaseMachine.replace id age v (view m) := by
+  rw [Machine.replaceInput,update_view,m.cells.replace_eq ctx.backing m.valid m.fits m.bound id age names]
+  exact replace_sim ⟨m.table,m.balance.work.remaining.toNat⟩ (view m) id age v m.valid
 
 def pop (id : Nat) (front : Bool) : Action ctx (ReleaseMachine.pop id front) where
   run m := update m (m.cells.pop ctx.backing ctx.bankBytes m.table id front) fun _ _ h => by

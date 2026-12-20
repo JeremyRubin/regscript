@@ -111,6 +111,8 @@ run_cmd do
       ``ResidentRegisters.slot_eq, ``ResidentRegisters.slot_span,
       ``ResidentRegisters.File.store_shared, ``ResidentRegisters.File.store_pointer,
       ``ResidentRegisters.File.store_bank, ``ResidentRegisters.File.store_register,
+      ``ResidentRegisters.File.input_eq, ``ResidentRegisters.File.storeInput_eq,
+      ``Physical.pushRegister, ``Physical.replaceRegister,
       ``ResidentRegisters.File.store_eq, ``ResidentRegisters.File.push_eq, ``ResidentRegisters.File.replace_eq,
       ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq, ``ResidentRegisters.File.capture_eq,
       ``ResidentRegisters.peek_span, ``ResidentRegisters.peek_write,

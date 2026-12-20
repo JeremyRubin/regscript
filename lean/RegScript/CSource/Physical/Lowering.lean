@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Segments
+import RegScript.CSource.Physical.ToBank
 import RegScript.ReleaseOrdinary
 import RegScript.CSourceDeclaredBankOps
 
@@ -65,8 +66,6 @@ macro "opcodeStep" : tactic => `(tactic|
     | exact debit _
     | exact peek _ _
     | exact readBank _ _
-    | exact replace _ _ _
-    | exact push _ _ _
     | exact pop _ _
     | exact segments _
     | exact count _
@@ -116,11 +115,21 @@ def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
     Action ctx (DeclaredBankOps.bankOp ord dst kind id arg) := by
   unfold DeclaredBankOps.bankOp
   rw [DeclaredBankOps.program_eq]
+  by_cases named : dst < 15
+  case neg =>
+    refine ⟨failure,?_⟩
+    intro m
+    simp [guard,named,StateT.bind,bind,failure]
+    rfl
   apply bindAction (guardAction _); intro _
   apply bindAction (count id); intro n
   dsimp only
   split
   all_goals try simp only [MemoryServices.source_eq,MemoryServices.write_eq,MemoryServices.read_eq]
-  all_goals repeat' first | exact bankAge _ _ _ | opcodeStep
+  all_goals repeat' first
+    | exact bankAge _ _ _
+    | exact pushRegister _ ⟨dst,named⟩ _ _ _
+    | exact replaceRegister _ ⟨dst,named⟩ _ _ _
+    | opcodeStep
 
 end RegScript.CSource.Physical
