@@ -31,13 +31,17 @@ def unsignedLiteral : Tree → Option Nat
 
 /-- The two supported LP64 targets spell UINT64_MAX differently.
 The literal and the promoted shift must have the same type. -/
-private def indexLimit : Tree → Option (Nat × Nat)
+private def indexLimit : Tree → Option (WordABI × Nat × Nat)
   | .node "BinaryOperator >:int" [i,.node shift [.node value [],
       .node "BinaryOperator *:unsigned int" [n,.node "BinaryOperator -:unsigned int" [k,w]]]] => do
-    guard (loaded "index" "uint64_t" i && uint "width" w &&
-      ["unsigned long","unsigned long long"].any fun t =>
-        shift == "BinaryOperator >>:" ++ t && value == "IntegerLiteral 18446744073709551615:" ++ t)
-    return (← unsignedLiteral n, ← unsignedLiteral k)
+    guard (loaded "index" "uint64_t" i && uint "width" w)
+    let abi ← match shift,value with
+      | "BinaryOperator >>:unsigned long","IntegerLiteral 18446744073709551615:unsigned long" =>
+        some WordABI.ulong
+      | "BinaryOperator >>:unsigned long long","IntegerLiteral 18446744073709551615:unsigned long long" =>
+        some WordABI.ullong
+      | _,_ => none
+    return (abi,← unsignedLiteral n,← unsignedLiteral k)
   | _ => none
 
 private def stream (name : String) : Tree → Option Tree
@@ -109,7 +113,7 @@ private def pay : Tree → Option Nat
     literalSize n
   | _ => none
 
-def admission : List Tree → Option (PathSpec.Input × List Tree)
+def admission : List Tree → Option (WordABI × PathSpec.Input × List Tree)
   | .node "DeclStmt" [.node "VarDecl prefix:RsSpan" [],.node "VarDecl index_bytes:RsSpan" [],
         .node "VarDecl node:RsSpan" [],.node "VarDecl siblings:RsSpan" []] ::
       .node "DeclStmt" [.node "VarDecl mode:uint8_t" [],.node "VarDecl widths:uint8_t" [],
@@ -121,8 +125,9 @@ def admission : List Tree → Option (PathSpec.Input × List Tree)
       .node "DeclStmt" [.node "VarDecl work:size_t" [price]] :: charge :: rest => do
     guard (reads (← DirectoryLoop.reject read) && tally k && pricing price)
     siblings (← DirectoryLoop.reject bulk)
-    return (⟨← HashChain.unpack ">>" w,← HashChain.unpack "&" n,← mode "&" d,← mode ">>" f,
-      ← indexLimit (← DirectoryLoop.reject check),← selectNode pick,← preimage p,← pay (← DirectoryLoop.reject charge)⟩,rest)
+    let (abi,index) ← indexLimit (← DirectoryLoop.reject check)
+    return (abi,⟨← HashChain.unpack ">>" w,← HashChain.unpack "&" n,← mode "&" d,← mode ">>" f,
+      index,← selectNode pick,← preimage p,← pay (← DirectoryLoop.reject charge)⟩,rest)
   | _ => none
 
 end RegScript.CSource.HashPath

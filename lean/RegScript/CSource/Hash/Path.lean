@@ -105,8 +105,8 @@ private def write : Tree → Bool
     DirectoryLoop.machine m && destination dst && node v
   | _ => false
 
-def decode (tree : Tree) : Option PathSpec := do
-  let (input,body) ← admission (← handler "path" tree)
+private def extract (tree : Tree) : Option (WordABI × PathSpec) := do
+  let (abi,input,body) ← admission (← handler "path" tree)
   let [.node "DeclStmt" [.node "VarDecl height_bytes:uint8_t[8]" [.node "InitListExpr:uint8_t[8]" [
           .node "ArrayFiller" [.node "ImplicitValueInitExpr:uint8_t" [],
             .node "ImplicitCastExpr IntegralCast:uint8_t" [init]]]],.node "VarDecl address:uint8_t[8]" [],
@@ -115,13 +115,34 @@ def decode (tree : Tree) : Option PathSpec := do
        first,run,calls,work,.node "ReturnStmt" [out]] := body | none
   let .node "BinaryOperator +:unsigned int" [d,f] ← addCalls calls | none
   guard (layout table && uint "depth" d && uint "leaf" f && logical (← addBlocks work) && write out)
-  return ⟨input,(← number init).toUInt8,← leaf first,← loop run⟩
+  return (abi,⟨input,(← number init).toUInt8,← leaf first,← loop run⟩)
 
-theorem decoded : (decode Hash.importedPath).isSome = true := by rfl
-def rules := (decode Hash.importedPath).get decoded
+/-- Preserve the spelling chosen for UINT64_MAX. Both the literal
+and its shift must use the ABI recovered from the index check. -/
+def decode (tree : Tree) :=
+  (extract tree).filter fun (abi,p) => tree.same ((Hash.pathHandler p).tree false abi)
 
-theorem round_trip (abi : WordABI) : decode (Hash.path.tree false abi) = some rules := by
+theorem rebuild {tree : Tree} {abi : WordABI} {p : PathSpec}
+    (ok : decode tree = some (abi,p)) : tree = (Hash.pathHandler p).tree false abi :=
+  (Tree.same_iff _ _).mp (Option.filter_eq_some_iff.mp ok).2
+
+theorem decoded : (decode Hash.importedPath).isSome = true := by
+  obtain ⟨abi,source⟩ := Hash.path_source
+  rw [source]
   cases abi <;> rfl
+
+def program := (decode Hash.importedPath).get decoded
+def rules := program.2
+
+theorem emitted : Hash.pathHandler rules = Hash.path := by rfl
+
+theorem round_trip (abi : WordABI) : decode (Hash.path.tree false abi) = some (abi,rules) := by
+  cases abi <;> rfl
+
+theorem decode_iff (tree : Tree) (abi : WordABI) :
+    decode tree = some (abi,rules) ↔ tree = Hash.path.tree false abi := by
+  refine ⟨fun hit => ?_,fun eq => eq.symm ▸ round_trip abi⟩
+  rw [rebuild hit,emitted]
 
 theorem inputs : rules.input = ⟨5,31,127,7,(8,8),255,(2,2),1024⟩ := by rfl
 theorem first : rules.initial = 0 ∧ rules.leafCount = 4 := ⟨rfl,rfl⟩
