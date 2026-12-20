@@ -90,6 +90,56 @@ def check_c(root, env, module, unit, *changes):
     source.write_text(original)
 
 
+def change_handler(text, name, before, after):
+    """Confine a mutation to one generated function, even for shared loops."""
+    start = text.index(f"def {name} : Program :=")
+    end = text.index("\ndef ", start)
+    return text[:start] + change(text[start:end], before, after) + text[end:]
+
+
+def change_values(text):
+    # Use independently valid constants and expressions. Every decoder
+    # must still succeed before the corresponding semantic proof fails.
+    text = change_handler(text, "field", "(.convert .integral sz (.num 1 i))",
+                          "(.convert .integral sz (.num 0 i))")
+    text = change_handler(text, "slice", "(.num 63 i)", "(.num 64 i)")
+    text = change_handler(text, "digits", "(.num 64 i)", "(.num 63 i)")
+    text = change_handler(text, "writeUint", "(.num 8 i)", "(.num 4 i)")
+    text = change_handler(text, "readUint", "(.num 8 i)", "(.num 4 i)")
+    text = change_handler(text, "joinBits", '(.op ">" i (.convert .integral i (.load shift)) (.num 64 i))',
+                          '(.op ">" i (.convert .integral i (.load shift)) (.num 63 i))')
+    start = '(.initialized "offset" sz (.convert .integral sz (.num 0 i)))'
+    text = change_handler(text, "join", start, start.replace("num 0", "num 1"))
+    text = change_handler(text, "sumAbs", '(.op "-" u (.load x) (.convert .integral u (.load pivot)))',
+                          '(.op "-" u (.load x) (.load x))')
+    text = change_handler(text, "verifyEqual", "(.num 255 i)", "(.num 128 i)")
+    # Charge the right side even when the left side is larger.
+    high = '\n                            (.load (.dot "len" sz left))\n'
+    text = change_handler(text, "verifyEqual", high, high.replace("left", "right"))
+    text = change_handler(text, "sighash", "(.num 25 i)", "(.num 8 i)")
+    text = change_handler(text, "sighash", "(.num 4 i)", "(.num 3 i)")
+    return change_handler(text, "sighash", "(.num 32 i)", "(.num 8 i)")
+
+
+def change_hash(text):
+    text = change_handler(text, "readInteger", "(.convert .integral sz (.num 8 i))",
+                          "(.convert .integral sz (.num 4 i))")
+    text = change_handler(text, "putBe", "(.num 8 i)", "(.num 1 i)")
+    start = '(.initialized "n" sz (.convert .integral sz (.num 0 i)))'
+    text = change_handler(text, "totalLength", start, start.replace("num 0", "num 1"))
+    text = change_handler(text, "hashVector", "(.num 1024 i)", "(.num 64 i)")
+    text = change_handler(text, "digestChain", "(.num 0 i)", "(.num 1 i)")
+    text = change_handler(text, "chain", "(.num 62 i)", "(.num 64 i)")
+    text = change_handler(text, "path", "(.num 127 i)", "(.num 63 i)")
+    text = change_handler(text, "path", "(.convert .integral sz (.num 4 i))",
+                          "(.convert .integral sz (.num 5 i))")
+    text = change_handler(text, "path", '(.update ">>=" w64 w64 index (.num 1 i))',
+                          '(.update ">>=" w64 w64 index (.num 2 i))')
+    text = change_handler(text, "rsPolicyHash", '(.enumVal "RS_SHA1")', '(.enumVal "RS_RIPEMD160")')
+    text = change_handler(text, "rsPolicyHash", "(.num 4 i)", "(.num 8 i)")
+    return change_handler(text, "rsPolicyHash", "(.num 20 u)", "(.num 32 u)")
+
+
 def check_public_entry(directory, env):
     """Require each stage to catch a semantic change even with matching C."""
     compiled = {}
@@ -101,6 +151,15 @@ def check_public_entry(directory, env):
             text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
         text = text.replace("Verifier.Walk", "Verifier.Changed")
         text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
+        text = text.replace("Verifier.Value", "Verifier.ChangedValue")
+        text = text.replace("Verifier.Hash", "Verifier.ChangedHash")
+        if name.startswith(("CSource/Value/", "CSource/Hash/")):
+            # Unchanged supporting modules can still import the originals.
+            text = re.sub(r"(?<!\.)\b(Value|Hash)\.", r"Changed\1.", text)
+        if name == "ValuePrograms.lean":
+            text = change_values(text)
+        if name == "HashPrograms.lean":
+            text = change_hash(text)
         if name == "BatchPrograms.lean":
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
@@ -210,10 +269,29 @@ def check_public_entry(directory, env):
 
     compile_module("WalkPrograms.lean")
     compile_module("BatchPrograms.lean")
+    compile_module("ValuePrograms.lean")
+    compile_module("HashPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("ValueSource.lean")
+    compile_module("HashSource.lean")
+    expect_failure(scratch("CSource/Value/Read.lean"), "shared", env, "byte_step")
+    expect_failure(scratch("CSource/Value/Write.lean"), "byte_step", env, "shared")
+    expect_failure(scratch("CSource/Value/Field.lean"), "geometry", env)
+    expect_failure(scratch("CSource/Value/Digits.lean"), "bounds", env)
+    expect_failure(scratch("CSource/Value/Slice.lean"), "masks", env)
+    expect_failure(scratch("CSource/Value/JoinBits.lean"), "fields", env)
+    expect_failure(scratch("CSource/Value/Join.lean"), "initial", env)
+    expect_failure(scratch("CSource/Value/Sum.lean"), "distance", env)
+    expect_failure(scratch("CSource/Value/Compare.lean"), "selector", env, "measured_eq")
+    expect_failure(scratch("CSource/Value/Sighash.lean"), "charge", env, "slot_ranges", "digest_width")
+    expect_failure(scratch("CSource/Hash/Vector.lean"), "initial", env, "limits")
+    expect_failure(scratch("CSource/Hash/Rounds.lean"), "layout", env)
+    expect_failure(scratch("CSource/Hash/Chain.lean"), "layout", env)
+    expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
+    expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
     compile_module("WalkSource.lean")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
