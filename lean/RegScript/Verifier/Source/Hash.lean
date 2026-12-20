@@ -11,9 +11,9 @@ def importedTotalLength := cTree! "hash.c" "total_length" ["-D_FORTIFY_SOURCE=0"
 
 theorem total_length_source : importedTotalLength = totalLength.tree false := rfl
 
-theorem digest_source :
-    cTree! "hash.c" "digest" ["-D_FORTIFY_SOURCE=0"] =
-      digest.tree false := rfl
+def importedDigest := cTree! "hash.c" "digest" ["-D_FORTIFY_SOURCE=0"]
+
+theorem digest_source : importedDigest = digest.tree false := rfl
 
 def importedHashVector := cTree! "hash.c" "hash_vector" ["-D_FORTIFY_SOURCE=0"]
 
