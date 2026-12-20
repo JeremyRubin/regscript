@@ -53,9 +53,20 @@ private def narrowed : Tree → Bool
   | .node "CStyleCastExpr IntegralCast:unsigned int" [x] => first x
   | _ => false
 
-private def difference : Tree → Bool
-  | .node "BinaryOperator -:unsigned int" [stop,start] => widened "end" stop && narrowed start
-  | _ => false
+/-- All three words have type unsigned after the C conversions. Keep
+their sources so a permutation changes the recovered operation. -/
+inductive Word where
+  | start | stop | width
+
+private def word (e : Tree) : Option Word :=
+  if narrowed e then some .start
+  else if widened "end" e then some .stop
+  else if width e then some .width
+  else none
+
+private def difference : Tree → Option (Word × Word)
+  | .node "BinaryOperator -:unsigned int" [x,y] => do return (← word x,← word y)
+  | _ => none
 
 private def cost (fn : String) : Tree → Bool
   | .node "CallExpr:size_t" [
@@ -90,14 +101,17 @@ private def callback : Tree → Bool
     verifier v
   | _ => false
 
-private def arguments : List Tree → Bool
-  | [c,s,lo,hi,w,out] => HashVector.count c && state s && narrowed lo && widened "end" hi &&
-    width w && array "out" 32 out
-  | _ => false
+abbrev Arguments := Word × Word × Word
 
-/-- The optional callback and the portable chain receive the same
-slices, range and destination. Only the latter can modify the table. -/
-private def execute : Tree → Bool
+private def arguments : List Tree → Option Arguments
+  | [c,s,x,y,z,out] => do
+    guard (HashVector.count c && state s && array "out" 32 out)
+    return (← word x,← word y,← word z)
+  | _ => none
+
+/-- The callback borrows a const table. Only the fallback can modify
+the spare slots. Recover their argument lists independently. -/
+private def execute : Tree → Option (Arguments × Arguments)
   | .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "ConditionalOperator:int" [
       ptr,.node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" (fn ::
         .node "ImplicitCastExpr LValueToRValue:void *" [.node "MemberExpr ->user:void *const" [v]] ::
@@ -106,9 +120,10 @@ private def execute : Tree → Bool
         .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)"
           [.node "DeclRefExpr FunctionDecl digest_chain:_Bool (Machine *, RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)" []] ::
         m :: p :: rest)]]] =>
-    callback ptr && callback fn && verifier v && table parts && arguments args &&
-      DirectoryLoop.machine m && table p && arguments rest
-  | _ => false
+    do
+      guard (callback ptr && callback fn && verifier v && table parts && DirectoryLoop.machine m && table p)
+      return (← arguments args,← arguments rest)
+  | _ => none
 
 private def tally : Tree → Option Unit
   | .node "BinaryOperator *:size_t" [r,call] => do
@@ -120,6 +135,9 @@ structure Rules where
   mask : Nat
   parts : Nat
   capacity : Nat
+  subtract : Word × Word
+  accelerated : Arguments
+  portable : Arguments
 
 def decode (tree : Tree) : Option Rules := do
   let [.node "DeclStmt" [.node "VarDecl state:RsSpan" [],.node "VarDecl start_bytes:RsSpan" [],
@@ -133,13 +151,14 @@ def decode (tree : Tree) : Option Rules := do
        .node "DeclStmt" [.node "VarDecl work:size_t" [price]],pay,empty,
        .node "DeclStmt" [.node "VarDecl ok:_Bool" [run]],done,calls,work,.node "ReturnStmt" [write]] ←
     handler "chain" tree | none
-  guard (input (← DirectoryLoop.reject read) && HashVector.measure len && difference n && pricing price)
+  guard (input (← DirectoryLoop.reject read) && HashVector.measure len && pricing price)
   let (parts,capacity) ← limits (← DirectoryLoop.reject check)
-  guard (loaded "work" "size_t" (← failedDebit (← DirectoryLoop.reject pay)) && zeroRounds empty && execute run)
+  guard (loaded "work" "size_t" (← failedDebit (← DirectoryLoop.reject pay)) && zeroRounds empty)
+  let (accelerated,portable) ← execute run
   let .node "UnaryOperator !:int" [ok] ← DirectoryLoop.reject done | none
   guard (loaded "ok" "_Bool" ok && rounds (← addCalls calls) && asSize "size" (← writeSpan (array "out" 32) write))
   tally (← addBlocks work)
-  return ⟨← unpack ">>" w,← unpack "&" s,parts,capacity⟩
+  return ⟨← unpack ">>" w,← unpack "&" s,parts,capacity,← difference n,accelerated,portable⟩
 
 theorem decoded : (decode Hash.importedChain).isSome = true := by rfl
 def rules := (decode Hash.importedChain).get decoded
@@ -148,7 +167,8 @@ theorem round_trip : decode (Hash.chain.tree false) = some rules := by
   rw [← Hash.chain_source]
   exact (Option.some_get decoded).symm
 
-theorem layout : rules = ⟨5,31,62,1024⟩ := by rfl
+theorem layout : rules =
+    ⟨5,31,62,1024,(.stop,.start),(.start,.stop,.width),(.start,.stop,.width)⟩ := by rfl
 
 def counterWidth (packed : Nat) := 1 + (packed >>> rules.shift)
 def nodeSize (packed : Nat) := 1 + (packed &&& rules.mask)
