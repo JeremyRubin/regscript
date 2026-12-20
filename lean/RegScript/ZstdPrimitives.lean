@@ -1,4 +1,4 @@
-import RegScript.CursorTrees
+import RegScript.CSource.Memory.Cursor
 import RegScript.HighBit
 import RegScript.WordBitTrees
 import RegScript.WordTrees
@@ -11,9 +11,14 @@ namespace RegScript.Zstd.Native
 
 open RestrictedC
 
-theorem take_source :
-    cTree! "../p2mr-program-compression/z16.c" "take" ["-D_FORTIFY_SOURCE=0"] =
-      cursorTree zstdTake := rfl
+def importedTake := cTree! "../p2mr-program-compression/z16.c" "take" ["-D_FORTIFY_SOURCE=0"]
+
+theorem take_source : CSource.Cursor.read .input importedTake = some zstdTake :=
+  (CSource.Cursor.read_iff ..).mpr rfl
+
+def inputOps := (CSource.Cursor.read .input importedTake).get (by rw [take_source]; rfl)
+
+theorem input_ops : inputOps = zstdTake := Option.some.inj ((Option.some_get _).trans take_source)
 
 theorem le16_source :
     cTree! "../p2mr-program-compression/z16.c" "le16" ["-D_FORTIFY_SOURCE=0"] =
@@ -70,12 +75,12 @@ theorem smaller_source :
 /-- Keep the remaining byte count observable even when the caller
 only needs the pointer and the next position. -/
 @[simp] theorem take_cursor (pos left n : Nat) :
-    runInput n zstdTake pos left none =
+    runInput n inputOps pos left none =
       if n > left then none else some (pos, pos+n, left-n) := by
-  simp [runInput, zstdTake]
+  simp [input_ops, runInput, zstdTake]
 
 def take (input : ByteArray) (pos n : Nat) : Option (ByteArray × Nat) :=
-  (runInput n zstdTake pos (input.size - pos) none).map fun (p, next, _) =>
+  (runInput n inputOps pos (input.size - pos) none).map fun (p, next, _) =>
     (input.extract p (p+n), next)
 
 theorem take_eq (input : ByteArray) {pos : Nat} (n : Nat) (valid : pos ≤ input.size) :

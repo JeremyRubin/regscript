@@ -1,6 +1,5 @@
 import RegScript.HeaderTree
-import RegScript.CursorPrograms
-import RegScript.ZstdWord
+import RegScript.ZstdPrimitives
 
 /-! The forward bit buffer in FSE distribution descriptions. A read
 leaves exactly the unused high bits of the last byte, so the following
@@ -26,7 +25,7 @@ def buffered (input : ByteArray) (pos next : Nat) : Header :=
 def headerAt (input : ByteArray) (pos : Nat) := buffered input pos ((pos + 7) / 8)
 
 private def refill (input : ByteArray) (width : Nat) (h : Header) : Option Header := do
-  let (ptr, next, _) ← runInput readField.take zstdTake h.next (input.size - h.next) none
+  let (ptr, next, _) ← runInput readField.take Native.inputOps h.next (input.size - h.next) none
   let shift := readField.appendAt.eval h.available width
   return ⟨next, h.bits ||| (byteAt input ptr <<< shift), h.available + readField.increment⟩
 
@@ -49,14 +48,14 @@ fits in a 17-bit buffer and the cursor stays within the allocation. -/
 theorem refill_bounds {input : ByteArray} {width ptr next left : Nat} {h : Header}
     (bounded : width ≤ 10) (more : readField.needsByte h.available width)
     (ready : h.bits < 2^h.available)
-    (read : runInput readField.take zstdTake h.next (input.size - h.next) none =
+    (read : runInput readField.take Native.inputOps h.next (input.size - h.next) none =
       some (ptr, next, left)) :
     let shift := readField.appendAt.eval h.available width
     let count := h.available + readField.increment
     ptr < input.size ∧ next = ptr + 1 ∧ next + left = input.size ∧
       shift < 32 ∧ count ≤ 17 ∧ (h.bits ||| (byteAt input ptr <<< shift)) < 2^count := by
   change h.available < width at more
-  simp only [readField, zstdTake, runInput] at read
+  simp only [readField, Native.input_ops, zstdTake, runInput] at read
   split at read
   · contradiction
   · simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at read
@@ -86,7 +85,7 @@ private theorem refill_eq (input : ByteArray) (pos next width : Nat) (loaded : p
     refill input width (buffered input pos next) = some (buffered input pos (next + 1)) := by
   have one : bitRead input (8*next) 8 = byteAt input next := by
     simpa [little] using (little_eq input next 1).symm
-  simp only [refill, readField, zstdTake, runInput, buffered, FieldCount.eval,
+  simp only [refill, readField, Native.input_ops, zstdTake, runInput, buffered, FieldCount.eval,
     if_neg (show ¬ 1 > input.size - next by omega), Option.map_some, Option.bind,
     bind, pure]
   rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (bitRead_bound ..),
@@ -113,7 +112,7 @@ theorem takeField_eq (input : ByteArray) (pos next width fuel : Nat)
         simp only [bind, Option.bind]
         exact ih _ (by omega) (by omega) (by omega) (by omega)
       · rw [if_neg (show ¬ pos + width ≤ input.size * 8 by omega)]
-        simp [refill, readField, zstdTake, runInput, buffered,
+        simp [refill, readField, Native.input_ops, zstdTake, runInput, buffered,
           show 1 > input.size - next by omega]
     · rw [if_neg more]
       change ¬ 8 * next - pos < width at more
