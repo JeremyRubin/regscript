@@ -1,5 +1,6 @@
 import RegScript.WalkSource
 import RegScript.CSource.Public.Release
+import RegScript.CSource.Public.Transaction
 import RegScript.DebugSource
 import RegScript.HashSource
 import RegScript.BatchSource
@@ -13,7 +14,6 @@ import RegScript.NanoScanEvaluation
 import RegScript.NanoProgramReceipt
 import RegScript.NanoAddress
 import RegScript.NanoBaseXor
-import RegScript.BaseModeProof
 import RegScript.WordEncoding
 import RegScript.Header
 import RegScript.ReaderBounds
