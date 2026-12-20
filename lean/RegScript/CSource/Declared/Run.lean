@@ -25,11 +25,11 @@ def fund (f : Funding) (auth : Auth) (s : Locals) : Option (Option UInt32) := do
 /-- A short-circuited debit skips the deque call but reaches the
 epilogue. A failed reservation returns before either operation. -/
 inductive Next where
-  | returned (reply : Bool × Receipt)
+  | returned (ok : Bool) (frame : Frame)
   | finish (rest : List Tree) (args : Parameters) (frame : Frame) (call : Option (Input × Receipt))
 
 def Next.answer (body : ReceiptBody) (finish : Bool) : Next → Option (Bool × Receipt)
-  | .returned result => some result
+  | .returned ok frame => some (ok,frame.output.getD {})
   | .finish rest args frame call =>
     complete rest args frame finish (call.bind fun (e,r) => body e r)
 
@@ -55,7 +55,7 @@ def run (rest : List Tree) (auth : Auth)
   let stream ← item items p.stream
   let _ ← test s auth p.routines
   guard (← test s auth p.declared)
-  let some ticks ← fund p.fund auth s | return .returned (response frame none)
+  let some ticks ← fund p.fund auth s | return .returned false frame
   let call ← invoke p.invoke s stream wire ticks
   return .finish p.epilogue ⟨items.length,wire⟩ frame call
 

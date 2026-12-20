@@ -49,7 +49,7 @@ theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size :
 the result of finishing the workspace left by the physical call. -/
 noncomputable def respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
     (bytes : Nat) (fields : Store) : Declared.Next → Option (Result (Bool × Receipt))
-  | .returned reply => some ⟨reply,fields,[]⟩
+  | .returned ok frame => some ⟨(ok,frame.output.getD {}),fields,[]⟩
   | .finish rest args frame call => do
     let report := match call with
       | none => PhysicalBody.Report.done none

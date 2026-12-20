@@ -22,7 +22,7 @@ private theorem routines (s : Locals) (auth : Auth) (tag : isDeclared s.control 
 
 def funded (e : Input) (wire : Nat) (frame : Public.Frame) : Next :=
   match frame.balance.elim (rawBudget e) some with
-  | none => .returned (response frame none)
+  | none => .returned false frame
   | some ticks => .finish driver.epilogue ⟨(arrange e).length,wire⟩ frame
       ((atEntry e.decoded.length ticks).map (e,·))
 

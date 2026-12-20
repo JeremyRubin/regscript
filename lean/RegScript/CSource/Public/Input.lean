@@ -28,7 +28,7 @@ def prepare (tree : Tree) (auth : Auth)
     (items : List Bytes) (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     Option Declared.Next :=
   match start tree (backing items) physical ticks out with
-  | .done (.returned ok s) => some (.returned (ok,s.output.getD {}))
+  | .done (.returned ok s) => some (.returned ok s)
   | .done (.sized total s rest) => authenticate auth rest items physical total s
   | _ => none
 
@@ -50,12 +50,11 @@ def verifyInput (tree : Tree) (body : ReceiptBody) (auth : Auth) (finish : Bool)
 theorem prepare_bad (auth : Auth)
     {items : List Bytes} {t : Option Nat} (physical : Nat) (ticks : Option UInt32)
     (out : Option Receipt) (bad : unpack items t = none) :
-    prepare source auth items physical ticks out = some (.returned (false,{})) := by
+    prepare source auth items physical ticks out = some (.returned false (cleared ticks out)) := by
   rw [prepare, Witness.start_eq]
   have count : ¬((backing items).length = 3 ∨ (backing items).length = 4) := by
     simpa [backing] using bad_count bad
   simp only [count, false_and, if_false]
-  cases out <;> rfl
 
 theorem prepare_sized (auth : Auth)
     {items : List Bytes} {e : Input} (physical : Nat) (ticks : Option UInt32) (out : Option Receipt)
@@ -63,7 +62,7 @@ theorem prepare_sized (auth : Auth)
     (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
     prepare source auth items physical ticks out =
       some (if sizeOK e then checked e auth physical (cleared ticks out)
-        else .returned (false,{})) := by
+        else .returned false (cleared ticks out)) := by
   obtain ⟨shape,len⟩ := layout found
   rw [prepare, shape]
   have head : start source (spans e) physical ticks out =
@@ -82,12 +81,11 @@ theorem prepare_sized (auth : Auth)
   · simp only [if_pos sizes]
     exact authenticate_eq auth (cleared ticks out) found sizes scope
   simp only [if_neg sizes]
-  cases out <;> rfl
 
 private theorem answer_sized (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (e : Input) (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
     Declared.Next.answer body finish
-        (if sizeOK e then checked e auth physical (cleared ticks out) else .returned (false,{})) =
+        (if sizeOK e then checked e auth physical (cleared ticks out) else .returned false (cleared ticks out)) =
       some (Declared.response (cleared ticks out)
         (if sizeOK e then afterSizing body auth finish e e.physical ticks else none)) := by
   split
@@ -108,7 +106,7 @@ theorem verify_standalone (body : ReceiptBody) (auth : Auth) (finish : Bool)
   cases found : unpack items none with
   | none =>
     rw [prepare_bad auth _ _ _ found, standaloneEntry, found]
-    rfl
+    cases out <;> rfl
   | some e =>
     rw [prepare_sized auth 0 none out found (fun _ => rfl) (fun _ => scope),
       Option.bind_some,answer_sized,

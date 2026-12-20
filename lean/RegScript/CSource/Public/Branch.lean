@@ -64,7 +64,7 @@ def authenticate (auth : Auth)
     (rest : List Tree) (items : List Bytes) (wire physical : Nat)
     (frame : Frame) : Option Declared.Next := do
   match ← Witness.Check.run rest auth items physical frame.balance with
-  | .rejected => return .returned (Declared.response frame none)
+  | .rejected => return .returned false frame
   | .accepted d code ctl opt next =>
     Declared.run next auth items wire frame
       ⟨items.length,code,ctl,opt,physical,frame.balance,some d⟩
@@ -72,7 +72,7 @@ def authenticate (auth : Auth)
 def checked (e : Input) (auth : Auth) (wire : Nat) (frame : Frame) : Declared.Next :=
   if controls e e.physical (frame.balance.getD 0) && auth e.decoded e.control e.annex then
     Declared.funded e wire frame
-  else .returned (Declared.response frame none)
+  else .returned false frame
 
 theorem checked_answer (body : ReceiptBody) (auth : Auth) (finish : Bool)
     (e : Input) (wire : Nat) (frame : Frame) :
