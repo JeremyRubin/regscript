@@ -210,9 +210,9 @@ and all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean).
 For each imported function in that file, `value_read` proves that
 running the general parser on the source tree returns the exact
 record proposed by the elaborator. Separate declarations let Lean
-release the intermediate strings between functions. The [SIGHASH
-proof](RegScript/CSource/Value/SighashRecovery.lean) additionally
-compares the general parser with the opcode reader.
+release the intermediate strings between functions. The
+[agreement proofs](RegScript/CSource/Value/Agreement.lean) connect
+the ten helpers and the dispatcher to their release lookups.
 All of these checks rely on the Clang frontend and JSON normalization.
 The execution proofs below address the meaning of the operations.
 
@@ -297,6 +297,40 @@ These are handwritten interpretations of restricted statement patterns.
 Review them against the C for short-circuit evaluation, object lifetimes
 and the effect of each store. Neither a matching tree nor a callback
 signature proves that a host implementation meets its contract.
+
+### Can a value reader lose information about the code?
+
+Each of the ten helper readers in `values.c` first checks its own
+statement patterns. It then [rebuilds the entire typed tree](RegScript/CSource/Value/Inverse.lean)
+from the recovered fields. Even a cast or a variable reference that
+plays no role in the returned record has to match. For `JOIN_BITS`
+the [reader](RegScript/CSource/Value/JoinBits.lean) also returns
+the type of `UINT64_MAX`. Otherwise `unsigned long` and `unsigned
+long long` could produce the same record from two distinct trees.
+
+Take [`VERIFY_EQUAL`](RegScript/CSource/Value/Compare.lean). Both
+`a > b ? a : b` and `b > a ? b : a` compute the greater length.
+The reader preserves both comparison operands and both result arms.
+It can therefore recover which expression was used. The execution
+proof then shows that the release expression charges for the greater
+length. Changing only the first result arm to `b` would charge for
+`b` on both branches. The [mutation test](check_source_changes.py)
+regenerates matching C for that change and checks that `measured_eq`
+fails.
+
+Three checks answer different questions.
+
+* `decode_iff` characterizes every input tree for a given record in
+  the reader's grammar. The hypotheses specify the [admitted
+  literals](RegScript/CSource/Value/Operands.lean). Passing the grammar
+  alone gives no bounds or cost guarantee for an edited program.
+* `emitted` proves that rebuilding the record read from the release
+  yields the exact [generator program](RegScript/Verifier/Programs/Value.lean).
+* `release_iff` compares the specialized reader with the general
+  parser on any input tree. The parser must return the program found
+  under the function's name in the whole verifier. The proof also
+  checks that this lookup succeeds. The [dispatcher](RegScript/CSource/Dispatch/Base.lean)
+  has a separate switch reconstruction and a check of all 16 routes.
 
 ### How do value and hash operations reach execution?
 
@@ -454,8 +488,8 @@ named theorems when Lean checks the changed program.
 | Select a slice source with bit 6 alone | `ValueSlice.masks` |
 | Reject the 64-bit join shift | `ValueJoin.fields` |
 | Start the first segment copy at byte one | `ValueConcat.initial` |
-| Subtract a byte from itself in the upper branch | `ValueSum.distance` |
-| Change the literal marker and charge only the right operand | `VerifyEqual.selector` and `measured_eq` |
+| Cap the input at 63, start the sum at one and reverse the comparison | `ValueSum.bound`, `initial` and `distance` |
+| Change the literal marker, halve the unit width and charge only the right operand | `VerifyEqual.selector`, `width` and `measured_eq` |
 | Change the signature hash charge, slot mapping and output length | `Sighash.charge`, `slot_ranges` and `digest_width` |
 | Start the segment total at one and cap vector preimages at 64 bytes | `HashVector.initial` and `limits` |
 | Initialize the first counter byte to one | `ChainRound.layout` |
@@ -1279,7 +1313,9 @@ a receipt alone can miss a stray write to an unused byte.
 The [release audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
-switch projections, the SIGHASH row writer or a listed memory dependency. Review the theorem
+switch projections, any of the ten value helpers' source and decode
+proofs, the SIGHASH row writer or a listed memory dependency. The
+reader agreement lemmas are checked separately. Review the theorem
 statements and their mapping to C to judge what the connection establishes.
 
 The axiom audit also checks independent results. For instance,
