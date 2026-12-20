@@ -72,7 +72,7 @@ The cast before the shift lets a valid digit use all 32 unsigned bits.
 | C function | What the proof checks | What to review |
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
-| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` checks the tree. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the imported mask and default sentinel with `HeaderRules.read`. |
+| [`rs_uleb32`](RegScript/Header.lean) | `uleb_source` recovers the [typed loop](RegScript/CSource/Memory/Uleb.lean) that `nativeU32` runs. `early_width` and `read_u32_eq` compare `nativeU32` with the independent base-128 parser. | Inspect the primitive [`rs_byte`](RegScript/CSourceReaderCore.lean) and the counted loop and store semantics. Admission discards the cursor on failure. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the imported mask and default sentinel with `HeaderRules.read`. |
 | [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
 
 ### Two examples you can check
@@ -319,6 +319,9 @@ named theorems when Lean checks the changed program.
 | Send exact-width values to the external provider | `CellWrite.resident_replaces` and `call_eq` |
 | Exclude `0x80` from plural selectors | `MemoryServices.append_eq` |
 | Charge for four spans per unit | `MemoryServices.segments_eq` |
+| Load and increment before checking for end of input | `Reader.byte_next` and `Reader.byte_eof` |
+| Advance the span cursor before borrowing the prefix | `Reader.take_eq` |
+| Save the Zstd input pointer after advancing it | `Zstd.Native.take_cursor` |
 | Start a repeat scan with zero visits | `FrameRepeat.scan_visits` |
 | Omit the extra visit for ordinal zero | `FrameRepeat.extra_visit` |
 | Reject a true arm ending at the reader limit | `FrameBranch.yes_fits` |
@@ -367,10 +370,12 @@ the mappings of exact statement patterns to operations. It assumes
 backed, disjoint objects, a callable verifier, immutable witness bytes
 and sufficient resident workspace. Authentication and finalization
 are supplied replies. The result omits host and workspace side effects.
-The [byte cursor](RegScript/CSourceReaderCore.lean), [ULEB reader](RegScript/Header.lean), [debit](RegScript/CSourceCharge.lean)
-and [deque driver](RegScript/CSourcePhysicalBody.lean) still use separate
-helper models. The proof does not supply a general C memory semantics
-or verify compiler output for these calls.
+The [byte cursor](RegScript/CSourceReaderCore.lean),
+[ULEB reader](RegScript/Header.lean) and [debit](RegScript/CSourceCharge.lean)
+execute operations recovered from their own trees. The wrapper proof
+uses their specifications and the [deque driver](RegScript/CSourcePhysicalBody.lean)
+through helper calls. The interpretation of each operation and its
+memory effects still needs review. This proof stops at the source level.
 
 ### How does the verifier reserve a transaction budget?
 
@@ -601,6 +606,25 @@ The append guards, loop bound, and both charging sites must agree.
 [Execution](RegScript/CSourceReleaseSegments.lean) uses the recovered
 program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices.lean).
 
+* The [cursor reader](RegScript/CSource/Memory/Cursor.lean) recovers
+  the exact statement order for any list of operations of each kind.
+  For [`rs_byte` and `rs_take`](RegScript/CSourceReaderCore.lean),
+  `Reader.Live` requires `pos ≤ len`, a representable length and live
+  backing bytes. A null base requires an empty span. At end of input,
+  `rs_byte` leaves the cursor and output alone. A successful `rs_take`
+  borrows the prefix at the old position when an output is requested.
+  The [decoder's `take`](RegScript/ZstdPrimitives.lean) saves the old
+  pointer, advances it and subtracts the count.
+* The [header](RegScript/Header.lean) executes the recovered [ULEB32
+  loop](RegScript/CSource/Memory/Uleb.lean). The [policy scanner](RegScript/CSourcePolicyRead.lean)
+  runs the recovered [CompactSize reader](RegScript/CSource/Memory/Compact.lean)
+  and [literal guard](RegScript/CSource/Memory/Literal.lean). Both
+  integer inverses check the entire tree on every successful import.
+  Their round trips cover the release programs, including all three
+  admitted CompactSize ABI variants. The literal inverse covers every
+  expression in its grammar. One cast convention must fit the whole
+  expression. In `skip_literal` the length check precedes the cast
+  and the call to discard the payload.
 * [Selector rules](RegScript/CSource/Memory/Source.lean) include the
   constant array, zero buffer extent and ordinal guard. Lean checks all
   256 bytes inside and outside a loop. It proves the constant spans fit

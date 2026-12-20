@@ -38,6 +38,7 @@ handwritten interpretation. The following paths are relative to
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean), [operand reads](RegScript/CSource/Header/BankRead.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
 | `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
 | `Bank/` storage | [Index and offset](RegScript/CSource/Bank/Address.lean), [slot bounds](RegScript/CSource/Bank/Span.lean), [length and payload](RegScript/CSource/Bank/Codec.lean), [ring operations](RegScript/CSource/Bank/Ring.lean) |
+| `Memory/` readers | [Byte, span and decoder cursors](RegScript/CSource/Memory/Cursor.lean), [ULEB32](RegScript/CSource/Memory/Uleb.lean), [CompactSize](RegScript/CSource/Memory/Compact.lean) and [literal bounds](RegScript/CSource/Memory/Literal.lean) |
 | `Memory/` access | [Selector tables](RegScript/CSource/Memory/Source.lean), [operand read](RegScript/CSource/Memory/Operand.lean), [destinations](RegScript/CSource/Memory/Write.lean), [cell transfers](RegScript/CSource/Memory/Cells.lean) and [signature site writes](RegScript/CSource/Memory/Site.lean) |
 | `Memory/` segments | [Loop and append](RegScript/CSource/Memory/Segments.lean), [array and slot bounds](RegScript/CSource/Memory/Bounds.lean), [consumed bytes and exact charges](RegScript/CSource/Memory/Consumption.lean) |
 | `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
@@ -69,6 +70,50 @@ streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.
+
+### Checking the release proofs
+
+From `lean/`, build the [release target](RegScript/Release.lean),
+check that the generated C is current and replay the proofs in Lean's
+kernel.
+
+```sh
+lake build RegScript.Release generate_c
+lake exe generate_c --check
+lake env leanchecker --fresh RegScript.Release
+```
+
+The [mutation tests](check_source_changes.py) also change the generator
+and its tree projection together. Run `python3 -B check_source_changes.py`
+after the build to check the independent behavior proofs.
+
+`lake build` defaults to `RegScript.Release`. The older
+[`RegScript.lean`](RegScript.lean) imports fixtures for previous
+versions of the verifier, including the stack destination and policy
+scanners. Use the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem)
+to reproduce those comparisons.
+
+The two-instruction example reads seven bytes and checks that they spell
+`bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
+to see the executable specification reject it.
+[Run RegScript Base](#run-regscript-base)
+
+| Component | Checked property |
+| --- | --- |
+| Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
+| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
+| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
+| C verifier | The standalone and pooled C models agree with the executable rules on acceptance and the five work counters for every witness. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Charge bounds](RegScript/Compute.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The proof covers storage for `BATCH` cursors, execution of main and its routines, and the expanded instruction index that `SIGSITE` counts. [Arena and verifier body](RegScript/CSourcePhysicalBody.lean) · [Routine execution](RegScript/CSourceDeclaredWalk.lean) · [Signature sites](RegScript/CSourcePhysicalSite.lean) |
+| Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
+
+The memory region proof checks that `EMPTY` starts with zero live cells and
+`FILL` initializes every cell.
+It also checks that a write by age changes the right entry and keeps the
+count, order, and other entries intact. The proof applies to both
+fixed-width and variable-width values.
 
 ### What the verifier theorem compares
 
