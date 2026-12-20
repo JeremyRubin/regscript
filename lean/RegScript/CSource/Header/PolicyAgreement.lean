@@ -29,12 +29,7 @@ theorem execute_eq {memory : Bytes} {r : Reader} {sizeMax : Nat}
     execute max kind memory r = some (PolicyRead.scan kind memory r) := by
   rw [execute,select_eq]
   change arm (services max memory) (scanPolicyFormat kind).toNat r = _
-  have all : ∀ i : Fin 256, let k := (scanPolicyFormat i.val.toUInt8).toNat
-      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by decide +kernel
-  have range : let k := (scanPolicyFormat kind).toNat
-      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by
-    simpa using all ⟨kind.toNat,kind.toNat_lt⟩
-  rcases range with small | lit | load | sig | other
+  rcases ReleaseFrame.formats kind with small | lit | load | sig | other
   · rw [fixed _ _ small,PolicyRead.scan]
     split <;> first | omega | rfl
   · rw [lit]

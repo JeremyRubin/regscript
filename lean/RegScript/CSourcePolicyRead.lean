@@ -342,10 +342,7 @@ theorem ordinary_policy {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Liv
     (scan kind memory r).map (observed kind memory r) =
       CPolicyFrame.framed (scanPolicyFormat kind).toNat kind (r.unread memory) := by
   let shape := (scanPolicyFormat kind).toNat
-  have all : ∀ i : Fin 256, let k := (scanPolicyFormat i.val.toUInt8).toNat
-      k < 4 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by decide +kernel
-  have range : shape < 4 ∨ shape = 4 ∨ shape = 6 ∨ shape = 7 ∨ shape = 8 := by
-    simpa [shape] using all ⟨kind.toNat, kind.toNat_lt⟩
+  have range := formats kind
   rcases range with small | lit | curve | site | other
   · have group : shape = 0 ∨ shape = 1 ∨ shape = 2 ∨ shape = 3 := by omega
     have taken := take_fixed h kind 0 shape (Nat.zero_le _)
