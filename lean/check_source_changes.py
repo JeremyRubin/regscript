@@ -163,12 +163,11 @@ def change_policy(text):
     end = '(.op "-" sz (.load len) (.convert .integral sz (.num 1 i)))'
     text = change_handler(text, "byteop", end, end.replace("num 1", "num 0"))
     text = change_handler(text, "byteop", '(.op "^" i', '(.op "&" i')
-    shift = '(.op "*" sz (.convert .integral sz (.num 8 i)) (.load vI))'
-    text = change_handler(text, "scriptNumber", shift, shift.replace("num 8", "num 4"))
-    text = change_handler(text, "encodeScriptNumber", "(.num 8 i)", "(.num 4 i)")
-    text = change_handler(text, "timelock", "(.num 5 i)", "(.num 4 i)")
-    text = change_handler(text, "timelock", "(.num 500000000 i)", "(.num 1 i)")
-    text = change_handler(text, "timelock", "(.num 22 i)", "(.num 31 i)")
+    text = change_handler(text, "scriptNumber", "shift := 8", "shift := 4")
+    text = change_handler(text, "encodeScriptNumber", "shift := 8", "shift := 4")
+    text = change_handler(text, "timelock", "bytes := 5", "bytes := 4")
+    text = change_handler(text, "timelock", "threshold := 500000000", "threshold := 1")
+    text = change_handler(text, "timelock", "clock := 22", "clock := 31")
     text = change_handler(text, "loadCurve", "(.num 6 u)", "(.num 5 u)")
     text = change_handler(text, "schnorr", "(.load pk)", "(.load msg)")
     text = change_handler(text, "schnorr", "(.num 32 i)", "(.num 8 i)")

@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.Verifier.IR
 
 namespace RegScript.RestrictedC.Verifier.Policy
@@ -81,7 +82,7 @@ private def callWriteWord : Expr :=
   (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t)"
     (.fn "write_word" "_Bool (Machine *, unsigned int, uint64_t)"))
 
-def scriptNumber : Program :=
+def scriptNumberHandler (spec : ScriptNumberSpec) : Program :=
   let v : Expr := (.param "v" "RsSpan")
   let vI : Expr := (.var "i" sz)
   let magnitude : Expr := (.var "magnitude" w64)
@@ -93,16 +94,16 @@ def scriptNumber : Program :=
       [
         (.branch
           (.op "||" i
-            (.op ">" i (.load (.dot "len" sz v)) (.convert .integral sz (.num 9 i)))
+            (.op ">" i (.load (.dot "len" sz v)) (.convert .integral sz (.num spec.maxWidth i)))
             (.group
               (.op "&&" i
-                (.op "==" i (.load (.dot "len" sz v)) (.convert .integral sz (.num 9 i)))
+                (.op "==" i (.load (.dot "len" sz v)) (.convert .integral sz (.num spec.maxWidth i)))
                 (.group
                   (.op "&" i
                     (.convert .integral i
                       (.convert .unqual w8
-                        (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" v)) (.num 8 i))))
-                    (.hex 0x7f i))))))
+                        (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" v)) (.num spec.magnitudeBytes i))))
+                    (.hex (spec.sign - 1) i))))))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
@@ -118,13 +119,13 @@ def scriptNumber : Program :=
                           (.index "const uint8_t"
                             (.load (.dot "data" "const uint8_t *" v))
                             (.op "-" sz (.load (.dot "len" sz v)) (.convert .integral sz (.num 1 i))))))
-                      (.hex 0x80 i))))))]),
+                      (.hex spec.sign i))))))]),
         (.declare [(.initialized "magnitude" w64 (.convert .integral w64 (.num 0 i)))]),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "&&" i
             (.op "<" i (.load vI) (.load (.dot "len" sz v)))
-            (.op "<" i (.load vI) (.convert .integral sz (.num 8 i))))
+            (.op "<" i (.load vI) (.convert .integral sz (.num spec.magnitudeBytes i))))
           (.unary "++" sz vI)
           (.block
             [
@@ -136,7 +137,7 @@ def scriptNumber : Program :=
                         (.op "==" i
                           (.op "+" sz (.load vI) (.convert .integral sz (.num 1 i)))
                           (.load (.dot "len" sz v)))
-                        (.hex 0x7f i)
+                        (.hex (spec.sign - 1) i)
                         (.hex 0xff i))))]),
               (.eval
                 (.update "|=" w64 w64 magnitude
@@ -150,7 +151,7 @@ def scriptNumber : Program :=
                                 (.load (.dot "data" "const uint8_t *" v))
                                 (.load vI))))
                           (.load mask))))
-                    (.group (.op "*" sz (.convert .integral sz (.num 8 i)) (.load vI))))))])),
+                    (.group (.op "*" sz (.convert .integral sz (.num spec.shift i)) (.load vI))))))])),
         (.branch
           (.op "||" i
             (.op ">" i (.load magnitude) .signBit)
@@ -167,7 +168,10 @@ def scriptNumber : Program :=
               (.load magnitude)))),
         (.ret (.convert .truth b .yes))])⟩
 
-def encodeScriptNumber : Program :=
+def scriptNumber : Program := scriptNumberHandler {
+  maxWidth := 9, magnitudeBytes := 8, sign := 0x80, shift := 8 }
+
+def encodeScriptNumberHandler (spec : ScriptEncodeSpec) : Program :=
   let bits : Expr := (.param "bits" w64)
   let negative : Expr := (.var "negative" b)
   let magnitude : Expr := (.var "magnitude" w64)
@@ -193,7 +197,7 @@ def encodeScriptNumber : Program :=
                 (.load bits)))]),
         (.forLoop .absent
           (.load magnitude)
-          (.update ">>=" w64 w64 magnitude (.num 8 i))
+          (.update ">>=" w64 w64 magnitude (.num spec.shift i))
           (.eval
             (.op "=" w8
               (.index w8 (.load encoded) (.post "++" sz n))
@@ -208,20 +212,22 @@ def encodeScriptNumber : Program :=
                     (.index w8
                       (.load encoded)
                       (.op "-" sz (.load n) (.convert .integral sz (.num 1 i))))))
-                (.hex 0x80 i))))
+                (.hex spec.byteSign i))))
           (.eval
             (.op "=" w8
               (.index w8 (.load encoded) (.post "++" sz n))
               (.convert .integral w8
-                (.cond i (.convert .integral i (.load negative)) (.hex 0x80 i) (.num 0 i)))))
+                (.cond i (.convert .integral i (.load negative)) (.hex spec.byteSign i) (.num 0 i)))))
           (.branch
             (.load negative)
             (.eval
               (.update "|=" w8 i
                 (.index w8 (.load encoded) (.op "-" sz (.load n) (.convert .integral sz (.num 1 i))))
-                (.hex 0x80 i)))
+                (.hex spec.byteSign i)))
             .absent)),
         (.ret (.load n))])⟩
+
+def encodeScriptNumber : Program := encodeScriptNumberHandler { shift := 8, byteSign := 0x80 }
 
 def putBool : Program :=
   let m : Expr := (.param "m" "Machine *")
@@ -1175,7 +1181,7 @@ def schnorr : Program :=
                       (.unary "&" "_Bool *" valid)])))
               (.convert .integral i (.call b callPutBool [(.load m), (.load dst), (.load valid)])))))])⟩
 
-def timelock : Program :=
+def timelockHandler (spec : TimelockSpec) : Program :=
   let param : Expr := (.param "param" "RsSpan")
   let amount : Expr := (.var "amount" w64)
   let v : Expr := (.param "v" "const RsVerifier *")
@@ -1187,7 +1193,7 @@ def timelock : Program :=
       [
         (.declare [(.named "amount" w64)]),
         (.branch
-          (.op ">" i (.load (.dot "len" sz param)) (.convert .integral sz (.num 5 i)))
+          (.op ">" i (.load (.dot "len" sz param)) (.convert .integral sz (.num spec.bytes i)))
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
@@ -1204,7 +1210,7 @@ def timelock : Program :=
                           (.op "-" sz
                             (.load (.dot "len" sz param))
                             (.convert .integral sz (.num 1 i))))))
-                    (.hex 0x7f i)))
+                    (.hex spec.magnitudeMask i)))
                 (.num 0 i)))
             (.group
               (.op "||" i
@@ -1219,7 +1225,7 @@ def timelock : Program :=
                             (.op "-" sz
                               (.load (.dot "len" sz param))
                               (.convert .integral sz (.num 2 i))))))
-                      (.hex 0x80 i)))))))
+                      (.hex spec.signMask i)))))))
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
@@ -1234,7 +1240,7 @@ def timelock : Program :=
             (.initialized "s" w32
               (.convert .unqual w32 (.arrow "sequence" "const uint32_t" (.load v))))]),
         (.declare
-          [(.initialized "threshold" "const uint32_t" (.convert .integral w32 (.num 500000000 i)))]),
+          [(.initialized "threshold" "const uint32_t" (.convert .integral w32 (.num spec.threshold i)))]),
         (.switch
           (.load mode)
           (.block
@@ -1278,16 +1284,16 @@ def timelock : Program :=
                           (.op "&&" i
                             (.op ">=" i
                               (.convert .unqual w32 (.arrow "version" "const uint32_t" (.load v)))
-                              (.convert .integral w32 (.num 2 i)))
+                              (.convert .integral w32 (.num spec.version i)))
                             (.unary "!" i
                               (.group
                                 (.op "&" u
                                   (.load s)
-                                  (.group (.op "<<" u (.group .one32) (.num 31 i)))))))
+                                  (.group (.op "<<" u (.group .one32) (.num spec.disable i)))))))
                           (.op "==" i
                             (.group
                               (.op "&" w32
-                                (.group (.op ">>" w32 (.load s) (.num 22 i)))
+                                (.group (.op ">>" w32 (.load s) (.num spec.clock i)))
                                 (.convert .integral w32 (.num 1 i))))
                             (.cast .integral u
                               (.group
@@ -1297,8 +1303,12 @@ def timelock : Program :=
                         (.op "<=" i
                           (.load amount)
                           (.convert .integral w64
-                            (.group (.op "&" w32 (.load s) (.convert .integral w32 (.hex 0xffff i))))))))))),
+                            (.group (.op "&" w32 (.load s) (.convert .integral w32 (.hex spec.unitsMask i))))))))))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
+
+def timelock : Program := timelockHandler {
+  bytes := 5, magnitudeMask := 0x7f, signMask := 0x80, threshold := 500000000
+  version := 2, disable := 31, clock := 22, unitsMask := 0xffff }
 
 def rsPolicyOp : Program :=
   let kind : Expr := (.param "kind" u)
