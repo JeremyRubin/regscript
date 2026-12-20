@@ -5,11 +5,14 @@ open RestrictedC.Verifier
 
 /-- An always-inline attribute is attached to the declaration, after
 the compound statement in Clang's JSON. Keep it out of the body. -/
-def declaration (p : Program) (alwaysInline : Bool) : Tree :=
+private def decorate (tree : Tree) (alwaysInline : Bool) : Tree :=
   if alwaysInline then
-    let .node tag xs := p.tree false
+    let .node tag xs := tree
     .node tag (xs ++ [.node "AlwaysInlineAttr" []])
-  else p.tree false
+  else tree
+
+def declaration (p : Program) (alwaysInline : Bool) : Tree :=
+  decorate (p.tree false) alwaysInline
 
 /-- The parser proposes a program. The kernel checks that it reproduces
 the actual typed tree, including every declaration, cast and operand. -/
@@ -40,22 +43,50 @@ deriving instance Lean.ToExpr for Binding
 deriving instance Lean.ToExpr for Stmt
 deriving instance Lean.ToExpr for Program
 
-private def body : Tree → Bool × Tree
+def splitAttribute : Tree → Bool × Tree
   | t@(.node tag children) =>
     match children.reverse with
     | .node "AlwaysInlineAttr" [] :: rest => (true,.node tag rest.reverse)
     | _ => (false,t)
 
-/-- Import functions in generator order. Parsing here avoids reducing
-string operations for every Clang tag during kernel checking. The two
-trees in each proof must be definitionally equal. -/
+/-- Read the trailing declaration attribute separately from the body.
+Both pieces are part of the result checked against the generator. -/
+def readDeclaration (tree : Tree) : Option (Bool × Program) := do
+  let (attr,body) := splitAttribute tree
+  return (attr,← read body)
+
+theorem readDeclaration_sound {tree : Tree} {attr : Bool} {p : Program}
+    (ok : readDeclaration tree = some (attr,p)) :
+    tree = declaration p attr := by
+  have restore : decorate (splitAttribute tree).2 (splitAttribute tree).1 = tree := by
+    obtain ⟨tag,xs⟩ := tree
+    simp only [splitAttribute]
+    split
+    · rename_i tail eq
+      have rev := congrArg List.reverse eq
+      simp only [List.reverse_reverse,List.reverse_cons] at rev
+      simp only [decorate,if_true]
+      rw [rev]
+    · rfl
+  rcases h : splitAttribute tree with ⟨flag,t⟩
+  rw [h] at restore
+  simp only [readDeclaration,h] at ok
+  cases got : read t with
+  | none => simp [got] at ok
+  | some q =>
+    simp [got] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    exact restore.symm.trans (congrArg (decorate · flag) (sound got))
+
+/-- Import functions in generator order. The parser proposes records
+during elaboration. The kernel checks the projection here and the
+parser computations in the per-unit proofs. -/
 elab "cPrograms!" unit:str flags:str* "[" names:str,* "]" : term => do
   let file ← Lean.getFileName
   let options := #["-D_FORTIFY_SOURCE=0"] ++ flags.map (·.getString)
   let imports ← (names.getElems.map (·.getString)).mapM fun name => do
     let tree ← clangTree name file unit.getString options
-    let (attr,t) := body tree
-    let some p := read t | throwErrorAt unit "unsupported Clang tree for {name}"
+    let some (attr,p) := readDeclaration tree | throwErrorAt unit "unsupported Clang tree for {name}"
     let source := Lean.toExpr tree
     return Lean.mkApp4 (Lean.mkConst ``Imported.mk) source (Lean.toExpr p) (Lean.toExpr attr)
       (← Lean.Meta.mkEqRefl source)
