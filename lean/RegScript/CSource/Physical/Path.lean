@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.PathLoop
 import RegScript.CSource.Charge.Path
 import RegScript.CSource.Memory.OperandSize
 import RegScript.CSource.Physical.Lowering
@@ -42,11 +43,10 @@ private def pathResult (host : Host) (pre : Bytes) (index width size depth leaf 
   let price := PathPrice.meter pre.length width size depth leaf
   guard (price.bytes ≤ HashPath.rules.input.capacity)
   ReleaseMachine.debit price.work
-  let start ← if leaf = 0 then pure node else do
-    liftM (ReleaseHashRounds.leaf host.context pre width size index node)
-  let root ← liftM (ReleaseHashRounds.path true host.context pre width size index depth start siblings)
-  ReleaseMachine.hashCount (Price.pathCalls depth leaf) price.blocks
-  return if depth = 0 ∧ leaf = 0 then none else some root
+  let result ← liftM (PathLoop.execute host.context pre siblings node width size index depth leaf)
+  ReleaseMachine.hashCount (Price.pathCalls depth leaf) 0
+  ReleaseMachine.hashCount 0 price.blocks
+  return result
 
 attribute [local irreducible] Price.path Price.logical
 
@@ -57,25 +57,26 @@ private def runPath (host : Host) (pre : Bytes) (index width size depth leaf : N
   apply readBind (takeStream _) (stream_preserves _); intro siblings
   apply readBind (guardAction _) (preserves_guard _); intro _
   apply readBind (debit _) (preserves_debit _); intro _
-  by_cases flag : leaf = 0
-  case' pos => rw [if_pos flag,pure_bind]
-  case' neg =>
-    rw [if_neg flag]
-    apply readBind (liftAction _) (preserves_lift _); intro result
-  all_goals
-    apply readBind (liftAction _) (preserves_lift _); intro root
-    apply readBind (hashCount _ _)
-    · intro m a t hit
-      cases hit
-      exact ⟨rfl,rfl⟩
-    · intro _
-      exact ⟨pureAction _,preserves_pure _⟩
+  apply readBind (liftAction _) (preserves_lift _); intro result
+  apply readBind (hashCount _ _) (hash_preserves _ _); intro _
+  apply readBind (hashCount _ _) (hash_preserves _ _); intro _
+  exact ⟨pureAction result,preserves_pure _⟩
+
+private theorem bind_siblings {n : Nat} {a b : Bytes → ReleaseMachine.Op Unit}
+    (same : ∀ bs, bs.length = n → a bs = b bs) :
+    (ReleaseMachine.takeStream n >>= a) = (ReleaseMachine.takeStream n >>= b) := by
+  funext m
+  simp only [ReleaseMachine.takeStream,Wire.span,bind,StateT.bind]
+  split
+  · rename_i fit
+    simp only [Option.bind_some,pure,same _ fit]
+  · rfl
 
 /-- The digest loop returns its input unchanged for a bare node.
 Preserve the original span on that branch, including when its
 payload aliases the destination register. -/
 theorem path_result (host : Host) (pre : Bytes) (index : Nat) (packed mode : UInt8) (dst : Nat)
-    (room : pre.length ≤ 520) (node : Bytes) :
+    (room : pre.length ≤ 520) (valid : HashPath.fits packed index) (node : Bytes) :
     let width := HashPath.width packed
     let size := HashPath.nodeBytes packed
     let depth := HashPath.depth mode
@@ -94,19 +95,38 @@ theorem path_result (host : Host) (pre : Bytes) (index : Nat) (packed mode : UIn
       let result ← pathResult host pre index width size depth leaf node
       ReleaseMachine.write dst (result.getD node)) := by
   simp only [pathResult,PathPrice.siblingBytes_eq,PathPrice.meter_eq _ _ _ room,bind_assoc,pure_bind]
+  apply bind_same; intro _
+  apply bind_siblings; intro siblings bulk
+  apply bind_same; intro _
+  apply bind_same; intro _
+  have w := HashPath.width_bounds packed
+  have small : HashPath.nodeBytes packed ≤ 32 := by rw [HashPath.size_eq]; omega
+  have limit : HashPath.depth mode ≤ 127 := by rw [HashPath.depth_eq]; omega
+  have fits : index < 256^HashPath.width packed := by
+    rw [HashPath.width_eq]
+    exact (HashPath.fits_iff _ _).mp valid
+  rw [PathLoop.execute_eq _ _ _ _ _ _ _ _ _ w.1 w.2.1 small fits limit bulk]
+  unfold PathLoop.reference
   generalize HashPath.depth mode = depth
   generalize HashPath.hasLeaf mode = leaf
+  generalize HashPath.width packed = width
+  generalize HashPath.nodeBytes packed = size
   by_cases raw : depth = 0 ∧ leaf = 0
   · obtain ⟨rfl,rfl⟩ := raw
     simp only [↓reduceIte,and_self]
-    apply bind_same; intro _
-    apply bind_same; intro siblings
-    apply bind_same; intro _
-    apply bind_same; intro _
     unfold ReleaseHashRounds.path guard
     split <;> rfl
   · simp only [raw,↓reduceIte]
-    by_cases flag : leaf = 0 <;> simp only [flag,↓reduceIte,bind_assoc,pure_bind] <;> rfl
+    by_cases flag : leaf = 0
+    · simp only [flag,↓reduceIte,Option.bind_eq_bind,Option.bind_some]
+      cases ReleaseHashRounds.path true host.context pre width size index depth node siblings <;> rfl
+    · simp only [flag,↓reduceIte]
+      cases ReleaseHashRounds.leaf host.context pre width size index node with
+      | none => rfl
+      | some start =>
+        rw [show (liftM (some start) : ReleaseMachine.Op Bytes) = pure start from rfl,pure_bind]
+        simp only [Option.bind_eq_bind,Option.bind_some]
+        cases ReleaseHashRounds.path true host.context pre width size index depth start siblings <;> rfl
 
 /-- Carry the size bound from this operand read to the price
 calculation, before any subsequent guard can fail. -/
@@ -138,13 +158,17 @@ def path (host : Host) (ord : Option Nat) (dst : Nat) :
   apply bindAction codeByte; intro mode
   apply bindAction codeByte; intro packed
   apply bindAction codeByte; intro sel
-  apply bindAction (guardAction _); intro _
+  by_cases valid : HashPath.fits packed index
+  case neg =>
+    rw [show (guard (HashPath.fits packed index) : ReleaseMachine.Op Unit) = failure from if_neg valid]
+    exact failAction
+  rw [show (guard (HashPath.fits packed index) : ReleaseMachine.Op Unit) = pure () from if_pos valid,pure_bind]
   let width := HashPath.width packed
   let size := HashPath.nodeBytes packed
   let depth := HashPath.depth mode
   let leaf := HashPath.hasLeaf mode
   let run := runPath (ctx := ctx) host pre index width size depth leaf
-  simp only [path_result host pre index packed mode dst room]
+  simp only [path_result host pre index packed mode dst room valid]
   have step := (pathNode ord sel size).writeResult (fun v => (run v).val) (fun v => (run v).property) dst
   split <;> rename_i h <;> simp only [h,↓reduceIte] at step <;> exact step
 
