@@ -35,9 +35,11 @@ handwritten interpretation. The following paths are relative to
 | `Walk/` routines | [Scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
 | `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
 | `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
-| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean) and [operand reads](RegScript/CSource/Header/BankRead.lean) |
+| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean), [operand reads](RegScript/CSource/Header/BankRead.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
 | `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
 | `Bank/` storage | [Index and offset](RegScript/CSource/Bank/Address.lean), [slot bounds](RegScript/CSource/Bank/Span.lean), [length and payload](RegScript/CSource/Bank/Codec.lean), [ring operations](RegScript/CSource/Bank/Ring.lean) |
+| `Memory/` access | [Selector tables](RegScript/CSource/Memory/Source.lean), [operand read](RegScript/CSource/Memory/Operand.lean), [destinations](RegScript/CSource/Memory/Write.lean), [cell transfers](RegScript/CSource/Memory/Cells.lean) and [signature site writes](RegScript/CSource/Memory/Site.lean) |
+| `Memory/` segments | [Loop and append](RegScript/CSource/Memory/Segments.lean), [array and slot bounds](RegScript/CSource/Memory/Bounds.lean), [consumed bytes and exact charges](RegScript/CSource/Memory/Consumption.lean) |
 | `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
 | `Value/` | [Word reads](RegScript/CSource/Value/Read.lean) and [writes](RegScript/CSource/Value/Write.lean), [field access](RegScript/CSource/Value/Field.lean), [segment copies](RegScript/CSource/Value/Join.lean), [comparisons](RegScript/CSource/Value/Compare.lean) and [signature hash cache](RegScript/CSource/Value/Sighash.lean) |
 | `Hash/` | [Vector length and cost](RegScript/CSource/Hash/Vector.lean), [chain admission and callback arguments](RegScript/CSource/Hash/Chain.lean), [portable digest loop](RegScript/CSource/Hash/Rounds.lean) and [policy hash switch](RegScript/CSource/Hash/Policy.lean) |
@@ -49,6 +51,9 @@ handwritten interpretation. The following paths are relative to
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
+The [memory guide](PROOF_TRUST.md#what-does-a-segment-read-consume)
+works through a four-byte example and explains why `used == 64`
+is a sufficient check.
 The [bank guide](PROOF_TRUST.md#how-does-a-bank-write-reach-a-byte-range)
 follows an overwrite from the age selector to the destination bytes.
 The [value and hash guide](PROOF_TRUST.md#how-do-value-and-hash-operations-reach-execution)

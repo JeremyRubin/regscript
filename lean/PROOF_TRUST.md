@@ -316,6 +316,9 @@ named theorems when Lean checks the changed program.
 | Mask the short bank ID with 8 | `DeclaredBankOps.address_eq` |
 | Exchange the shifts by 24 and 8 in `COUNT` | `DeclaredBankOps.countWord_eq` |
 | Charge one unit per four bytes for moved bank values | `DeclaredBankOps.bankOp_eq` |
+| Send exact-width values to the external provider | `CellWrite.resident_replaces` and `call_eq` |
+| Exclude `0x80` from plural selectors | `MemoryServices.append_eq` |
+| Charge for four spans per unit | `MemoryServices.segments_eq` |
 | Start a repeat scan with zero visits | `FrameRepeat.scan_visits` |
 | Omit the extra visit for ordinal zero | `FrameRepeat.extra_visit` |
 | Reject a true arm ending at the reader limit | `FrameBranch.yes_fits` |
@@ -552,6 +555,78 @@ can succeed only after the reader reaches its limit and the local stack
 returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPreflight.lean)
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
+
+### What does a segment read consume?
+
+Suppose bank zero contains four values, the oldest nine bytes long.
+The four bytes `03 10 82 40` give [`rs_segments`](../interpreter/memory.c)
+three selectors. With enough budget, it returns five spans and consumes
+four ticks.
+
+| Byte | Effect | Spans added | Ticks |
+| --- | --- | ---: | ---: |
+| `03` | Read the selector count and pay for three selectors | 0 | 1 |
+| `10` | Borrow the one-byte constant zero | 1 | 0 |
+| `82` | Pop the newest three values, returning them in their original order | 3 | 0 |
+| `40` | Read the remaining nine-byte value at age zero | 1 | 2 |
+| End of loop | Pay for five output spans | 0 | 1 |
+
+The [accounting theorem](RegScript/CSource/Memory/Consumption.lean)
+proves this rule for every successful read. After the count byte the
+reader consumes exactly that many selectors, leaving the suffix intact.
+The two fixed charges round the input count and the expanded span count
+up to units of eight. Each individual bank read separately rounds its
+payload length up to units of eight bytes. A plural pop has no such
+payload debit. `physical_consumption` proves the same result for the
+[physical bank and meter](RegScript/PhysicalSegments.lean). The theorem
+does not assign a total cost to failed attempts.
+
+Why is `*used == 64` enough to guard the next scalar write? The loop
+starts at zero. Each scalar adds one after checking for equality. A
+group adds between one and 64 and checks the sum before writing. The
+[prefix proof](RegScript/CSource/Memory/Bounds.lean) therefore bounds
+every reachable loop head, including the one before a failed read.
+Even a rejected group tests a sum of at most 128. For an admitted
+group, iteration `j` reads old position `count - k + j` and writes
+`parts[used + j]`. The proof checks the 32-bit arithmetic and the
+[physical slot](RegScript/CSource/Bank/Span.lean) under the bank layout
+invariant. [Capture](RegScript/BankBorrows.lean) keeps the old bytes
+available after the count drops.
+
+### Where do the memory operations come from?
+
+The [memory imports](RegScript/CSourceMemoryLayout.lean) recover the
+two [segment functions](RegScript/CSource/Memory/Segments.lean) together.
+The append guards, loop bound, and both charging sites must agree.
+[Execution](RegScript/CSourceReleaseSegments.lean) uses the recovered
+program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices.lean).
+
+* [Selector rules](RegScript/CSource/Memory/Source.lean) include the
+  constant array, zero buffer extent and ordinal guard. Lean checks all
+  256 bytes inside and outside a loop. It proves the constant spans fit
+  their arrays before projecting their contents. The [operand reader](RegScript/CSource/Memory/Operand.lean)
+  requires a successful byte read before resolving that same selector.
+* [Destination routing](RegScript/CSource/Memory/Write.lean) reads the
+  flags and bank across `rs_write_value` and `push`. The inverse covers
+  all 64 bank indices and both values of each flag. The [cell reader](RegScript/CSource/Memory/Cells.lean)
+  checks residency and the fetch and store comparisons. Its inverse
+  covers arbitrary lists of write steps. The [transfer proof](RegScript/CSourceWrite.lean)
+  tracks overlap and the provider state returned on failure.
+* [Site selection](RegScript/CSource/Memory/Site.lean) recovers an ordered
+  list of stores. The [cache proof](RegScript/CSourceSighash.lean) checks
+  that a repeated site retains its flags and a changed site clears them.
+* The five stack policy bytes `0x16` through `0x1a` are [markers](RegScript/CSource/Header/Stack.lean)
+  on a declared leaf. They terminate the main scan successfully and
+  invalidate a definition. Replay cannot dispatch them as ordinary
+  instructions. [Nano](RegScript/NanoDataProgram.lean) uses the same
+  exclusion at the instruction tape. Standalone stack plans have
+  separate proofs and supply no declared-leaf behavior.
+
+The inverse theorems compare complete normalized Clang trees in the
+supported grammar. The interpretation of fixed statement patterns,
+the Clang import, pointer validity and provider contracts still need
+review. These results cover declared execution. They do not certify
+the general C abstract machine or the compiled instructions.
 
 ### How does a bank write reach a byte range?
 
