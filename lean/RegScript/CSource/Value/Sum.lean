@@ -47,6 +47,41 @@ private def fields (tree : Tree) : Option Value.SumSpec := do
 
 def decode := decodeHandler fields Value.SumSpec.handler
 
+private theorem arg_tree (input : Value.SumInput) :
+    arg (input.expr.tree .ullong) = some input := by
+  cases input <;> rfl
+
+private theorem sub_tree (d : Value.Difference) :
+    sub (d.expr.tree .ullong) = some d := by
+  change (do return (⟨← arg (d.minuend.expr.tree .ullong),
+    ← arg (d.subtrahend.expr.tree .ullong)⟩ : Value.Difference)) = _
+  simp only [arg_tree,bind,pure,Option.bind_some]
+
+private def increment (term : Value.SumTerm) :=
+  Expr.update "+=" u u (.var "sum" u) term.expr
+
+private theorem update_tree (term : Value.SumTerm) :
+    update ((increment term).tree .ullong) = some term := by
+  change (do
+    return (⟨← arg (term.lhs.expr.tree .ullong), ← arg (term.rhs.expr.tree .ullong),
+      ← sub (term.atLeast.expr.tree .ullong), ← sub (term.below.expr.tree .ullong)⟩ :
+        Value.SumTerm)) = _
+  simp only [arg_tree,sub_tree,bind,pure,Option.bind_some]
+
+/-- Reconstruct the comparison and both ordered subtractions. -/
+theorem decode_iff (tree : Tree) (spec : Value.SumSpec)
+    (bound : readLiteral spec.bound = some spec.bound)
+    (seed : readLiteral spec.initial.toNat = some spec.initial.toNat) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.SumSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    let n ← readLiteral spec.bound
+    let init ← readLiteral spec.initial.toNat
+    return (⟨n,init.toUInt32,← update ((increment spec.term).tree .ullong)⟩ : Value.SumSpec)) = _
+  simp only [bound,seed,update_tree,bind,pure,Option.bind_some,Nat.toUInt32,UInt32.ofNat_toNat]
+
 theorem decoded : (decode Value.importedSumAbs).isSome = true := by
   rw [Value.sum_abs_source]
   rfl
