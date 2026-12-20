@@ -329,6 +329,8 @@ private def paths :""")
             reserved = ('(.op "==" i\n                                (.load dst)\n'
                         '                                (.convert .integral u (.enumVal "RS_REGISTERS"))')
             text = change(text, reserved, reserved.replace("==", "!="))
+            complete = '(.load dst)]))))\n                                  (.enumVal "COMPLETE")'
+            text = change(text, complete, complete.replace("COMPLETE", "INVALID"))
             bank = '(.convert .integral u (.load kind)),\n                                            (.load dst)'
             text = change(text, bank, '(.load dst), (.convert .integral u (.load kind))')
             text = change(text, 'callRsBaseOp [(.load m), (.load r), (.load op), (.load dst)]',
@@ -484,7 +486,7 @@ private def paths :""")
     compile_module("CSource/Header/Calls.lean")
     expect_failure(scratch("CSource/Header/Batch.lean"), "allows_eq", env)
     expect_failure(scratch("CSource/Header/Invoke.lean"), "outside_eq", env, "arguments_eq")
-    expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq")
+    expect_failure(scratch("CSource/Header/Bank.lean"), "allowed", env, "arguments_eq", "result_eq")
     expect_failure(scratch("CSource/Header/Ordinary.lean"), "base_args", env,
                    "policy_args", "base_result", "policy_result")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,

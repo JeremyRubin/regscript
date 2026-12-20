@@ -13,6 +13,9 @@ theorem read_iff (t : Tree) : Clang.read t = Dispatch.lookup "scan_deque_op" ↔
     t = scanDequeOp.tree false :=
   Dispatch.generator_iff (Walk.generated scanDequeOp ⟨9,by decide⟩ rfl) t
 
+theorem selected : (Dispatch.lookup "scan_deque_op").bind HeaderBankRead.decode = some rules := by
+  rw [← (read_iff _).mpr rfl,HeaderBankRead.round_trip]
+
 /-- Structural scanning only tests the existence of the explicit bank byte.
 Use its immutable contents when annotating the successfully framed atom. -/
 private def index (plan : Rules) (kind : Nat) (mem : Bytes) (r : Reader) : Option (Nat × Reader) := do
@@ -30,11 +33,22 @@ private def after (plan : Rules) (dst kind id : Nat) (mem : Bytes) (r : Reader) 
   let (n,rest) ← Reader.word? mem next
   return .special (.bank dst kind id (some (age,n))) (rest.unread mem)
 
+private def finish (frame : Option Frame) : Option Frame :=
+  match HeaderBank.plan.result frame.isSome with
+  | .complete => frame
+  | .marker => some (.ordinary .success)
+  | .invalid | .more => none
+
+theorem finish_eq (frame : Option Frame) : finish frame = frame := by
+  cases frame <;> simp [finish,HeaderBank.result_eq]
+
 def operands (dst kind : Nat) (mem : Bytes) (r : Reader) : Option Frame := do
   guard (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS"))
-  let plan ← (Dispatch.lookup "scan_deque_op").bind HeaderBankRead.decode
-  let (id,tail) ← index plan kind mem r
-  after plan dst kind id mem tail
+  let plan := ((Dispatch.lookup "scan_deque_op").bind HeaderBankRead.decode).get
+    (Option.isSome_of_eq_some selected)
+  finish do
+    let (id,tail) ← index plan kind mem r
+    after plan dst kind id mem tail
 
 private theorem index_bind {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live mem max)
     (kind : Nat) {f : Nat × Reader → Option α} {g : Nat × Bytes → Option α}
@@ -92,7 +106,7 @@ theorem operands_eq {mem : Bytes} {r : Reader} {max : Nat} (live : r.Live mem ma
     operands dst kind mem r = bankFrame dst kind (r.unread mem) := by
   have allowed : (!HeaderBank.plan.rejects dst (cEnumValue! "RS_REGISTERS")) = true ↔ dst < 15 :=
     HeaderBank.allowed (Nat.le_of_lt_succ nibble)
-  rw [operands,← (read_iff _).mpr rfl,HeaderBankRead.round_trip]
+  simp only [operands,Option.get_of_eq_some _ selected,finish_eq]
   by_cases reg : dst < 15
   · simp only [bankFrame,guard,allowed,reg,↓reduceIte,pure,bind,Option.bind_some]
     refine (index_bind live kind (g := fun p => spec dst kind p.1 p.2) ?_).trans ?_
