@@ -2,6 +2,7 @@ import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
 import RegScript.CSource.Frame.Admission
+import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
 import RegScript.CSource.Bank.Span
 import RegScript.CSource.Directory.Bounds
@@ -63,7 +64,8 @@ run_cmd do
       ``DeclaredBankOps.Decode.sound, ``DeclaredBankOps.Decode.round_trip,
       ``DeclaredBankOps.recovered, ``DeclaredBankOps.recovered_trees, ``DeclaredBankOps.program_eq,
       ``DeclaredBankOps.opcode_exact, ``DeclaredBankOps.age_kinds, ``DeclaredBankOps.same_operands,
-      ``DeclaredBankOps.age_eq, ``DeclaredBankOps.write_guard, ``DeclaredBankOps.bankOp_eq,
+      ``DeclaredBankOps.age_eq, ``DeclaredBankOps.word_age,
+      ``DeclaredBankOps.write_guard, ``DeclaredBankOps.bankOp_eq,
       ``BankAddress.index_iff, ``BankAddress.slot_iff, ``Deque.index_source, ``Deque.physical_index,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
