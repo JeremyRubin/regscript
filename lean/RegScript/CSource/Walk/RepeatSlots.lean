@@ -60,7 +60,7 @@ theorem sourceNext_last (s : State μ) (i : Fin 36) (j : Fin 4) (f : FrameEnd.Fr
     sourceNext i j s = some (false, counted s i f) := by
   have one : heap s f j (locations.addr .visits) = some (.half 1) := by simp [heap, locations, addr, last]
   simp only [sourceNext, slot, bind, Option.bind_some]
-  rw [Repeat.call_last _ _ one]
+  rw [Repeat.call_eq, Repeat.IR.last _ _ one]
   simp [heap, addr, locations, Repeat.put, slotByte_roundtrip, counted, last, preserveSlot]
 
 def revisited (s : State μ) (i : Fin 36) (j : Fin 4) (f : FrameEnd.FrameWords) (ordinal : UInt8) : State μ :=
@@ -73,15 +73,11 @@ theorem sourceNext_again (s : State μ) (i : Fin 36) (j : Fin 4) (f : FrameEnd.F
     (slot : s.slots.frames i = some f) (revisit : 1 < f.visits.toNat) (ord : UInt8)
     (value : s.slots.ordinals j = some ord) :
     sourceNext i j s = some (true, revisited s i j f ord) := by
-  let v : Repeat.Values := ⟨f.visits, f.len, f.resume, ord, s.ordinal, s.pos⟩
-  have live : Repeat.Live locations (heap s f j) v := by
-    intro fld
-    cases fld <;> simp [v, locations, addr, heap, Repeat.Values.field, value]
-  have nonzero : v.visits ≠ 0 := by change f.visits ≠ 0; intro zero; simp [zero] at revisit
-  have again : FrameEnd.again v.visits = true := by simpa [v, FrameEnd.again, UInt16.lt_iff_toNat_lt] using revisit
+  have read : heap s f j (locations.addr .ordinal) = some (.byte ord) := by
+    simp [heap, locations, addr, value]
   simp only [sourceNext, slot, bind, Option.bind_some]
-  rw [Repeat.call_eq _ _ _ live nonzero]
-  simp [again, Repeat.afterCall, locations, Repeat.put, addr, slotByte, FrameEnd.nextPC, v, revisited, counted]
+  rw [Repeat.call_eq, Repeat.IR.revisit _ _ f.visits ord f.len f.resume rfl revisit read rfl rfl]
+  simp [locations, Repeat.put, addr, slotByte, revisited, counted]
 
 /-- On a scan, the physical REPEAT is visited once. Popping it through both
 imported functions needs no initialized ordinal array slot. -/

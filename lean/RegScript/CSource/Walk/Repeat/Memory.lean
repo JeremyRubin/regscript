@@ -20,20 +20,4 @@ structure Locations where
 def put (p : Locations) (h : Heap) (f : Field) (v : Scalar) : Heap :=
   fun a => if a = p.addr f then some v else h a
 
-structure Values where
-  visits : UInt16
-  length : UInt8
-  stop : UInt32
-  ordinal : UInt8
-  machineOrdinal : UInt8
-  cursor : UInt64
-
-def Values.field (v : Values) : Field → Scalar
-  | .visits => .half v.visits | .length => .byte v.length | .stop => .word v.stop
-  | .ordinal => .byte v.ordinal | .machineOrdinal => .byte v.machineOrdinal
-  | .cursor => .size v.cursor
-
-def Live (p : Locations) (h : Heap) (v : Values) : Prop :=
-  ∀ f, h (p.addr f) = some (v.field f)
-
 end RegScript.CSource.Repeat

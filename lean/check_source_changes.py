@@ -256,6 +256,8 @@ def check_public_entry(directory, env):
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
                        '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
             text = change(text, assign, swapped)
+            decrement = '(.unary "--" w16 (.arrow "visits_left" w16 (.load f)))'
+            text = change(text, decrement, decrement.replace(".unary", ".post"))
             shift = '(.op ">>" i (.convert .integral i (.load header)) (.num 4 i))'
             text = change(text, shift, shift.replace("num 4", "num 3"))
             debit = '(.call b callDebit [(.load m), (.convert .integral sz (.num 1 i))])'
@@ -421,7 +423,7 @@ def check_public_entry(directory, env):
     compile_module("Verifier/Source/Walk.lean")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
-    expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
+    expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "last", env, "revisit")
     expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "paid_eq")
     compile_module("CSource/Header/Arms.lean")

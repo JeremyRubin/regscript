@@ -169,7 +169,8 @@ run_cmd do
       ``FrameBranch.round_trip, ``FrameBranch.scan_first, ``FrameBranch.condition_eq,
       ``FrameBranch.yes_fits, ``FrameBranch.no_fits, ``FrameBranch.limit_eq,
       ``FrameRepeat.round_trip, ``FrameRepeat.initial, ``FrameRepeat.visits_eq,
-      ``Repeat.round_trip, ``Repeat.call_last, ``Repeat.call_eq,
+      ``Repeat.IR.round_trip, ``Repeat.IR.last, ``Repeat.IR.revisit, ``Repeat.call_eq,
+      ``Repeat.revisit_executionStep,
       ``Step.sourceNext_last, ``Step.sourceNext_again,
       ``WordRead.decode_iff, ``WordRead.emitted, ``WordRead.release_iff,
       ``WordRead.round_trip, ``WordRead.shared, ``WordRead.byte_step, ``BaseValue.readUint_eq,
@@ -319,6 +320,7 @@ run_cmd do
         ``Dispatch.selectedTree, ``Dispatch.lookup_generator, ``Dispatch.generator_iff,
         ``Clang.Release.walk_read, ``Walk.start_selected, ``Walk.driver_selected,
         ``Walk.step_selected, ``Step.run_recovered, ``Step.call_eq,
+        ``Repeat.IR.round_trip, ``Repeat.IR.last, ``Repeat.IR.revisit, ``Repeat.call_eq,
         ``HeaderProgram.selected_ok, ``HeaderProgram.selected_eq, ``ReleaseExecHeader.execute_eq,
         ``input_code, (if entry == ``imported_pooled || entry == ``resident_pooled then
           ``pooled_code else ``standalone_code),
