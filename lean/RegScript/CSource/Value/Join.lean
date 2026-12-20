@@ -49,6 +49,28 @@ private def fields (tree : Tree) : Option Value.JoinSpec := do
 
 def decode := decodeHandler fields Value.JoinSpec.handler
 
+/-- Both initializers and the debit divisor survive regeneration,
+including when the two loops start at different offsets. -/
+theorem decode_iff (tree : Tree) (spec : Value.JoinSpec)
+    (init : readLiteral spec.initial = some spec.initial)
+    (start : readLiteral spec.start = some spec.start)
+    (divisor : readLiteral spec.divisor = some spec.divisor) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.JoinSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  let amount := (Expr.load (.var "total" sz)).tree .ullong
+  change (do
+    let n ← readLiteral spec.initial
+    let pos ← readLiteral spec.start
+    let width ← (do
+      let (m,w) ← (do return (amount,← readLiteral spec.divisor))
+      guard (total m)
+      return w)
+    return (⟨n,pos,width⟩ : Value.JoinSpec)) = _
+  rw [init,start,divisor]
+  rfl
+
 theorem decoded : (decode Value.importedJoin).isSome = true := by
   rw [Value.join_source]
   rfl
