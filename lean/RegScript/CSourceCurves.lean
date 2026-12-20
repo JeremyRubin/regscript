@@ -1,3 +1,4 @@
+import RegScript.CSource.Policy.Curve
 import RegScript.CSourceFrontend
 import RegScript.CCurveOps
 
@@ -48,29 +49,11 @@ theorem Implements.verifies {p : Provider} {ctx : Context} (h : Implements p ctx
     {d : Domain} (live : Reachable d) : Verifies p ctx d :=
   fun pk sig msg => h.schnorr d pk sig msg live
 
-private inductive Operand where | key | signature | message
-
 private def Operand.name : Operand → String
   | .key => "pk" | .signature => "sig" | .message => "msg"
 
 private def Operand.get (k s m : Bytes) : Operand → Bytes
   | .key => k | .signature => s | .message => m
-
-private structure Verify where
-  signatureFactor : Nat
-  messageWidth : Nat
-  limbWidth : Nat
-  factor : Nat
-  bias : Nat
-  fixedLimbWidth : Nat
-  fixedBase : Nat
-  fixedWidthFactor : Nat
-  fixedLimbFactor : Nat
-  secpPrice : Nat
-  p521Price : Nat
-  first : Operand
-  second : Operand
-  third : Operand
 
 private def Verify.lines (v : Verify) : List String := [
   "static _Bool schnorr(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan pk, sig, msg;",
@@ -180,14 +163,6 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (f : ExecFrame)
         · obtain ⟨hk, hs, hm⟩ := sizes
           simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify, Operand.get, Option.bind]
         · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify, Operand.get]
-
-structure Load where
-  maxId : Nat
-  secpWidth : Nat
-  p521Width : Nat
-  maxWidth : Nat
-  fields : Nat
-  fieldFactor : Nat
 
 private def Load.lines (v : Load) : List String := [
   "static _Bool load_curve(Machine *m, Reader *r) {", "    size_t start = r->pos;", "    uint8_t width;",
