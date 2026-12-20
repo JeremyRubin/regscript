@@ -485,7 +485,7 @@ def check_public_entry(directory, env):
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
-    expect_failure(scratch("CSource/Directory/Lengths.lean"), "alias_safe", env)
+    expect_failure(scratch("CSource/Directory/Lengths.lean"), "lookback_eq", env)
 
 
 def check_programs(directory, env):

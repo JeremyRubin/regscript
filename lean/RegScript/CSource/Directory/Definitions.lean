@@ -14,8 +14,10 @@ def aliasEntry (done : List (Bytes × α)) := done[plan.lookback - 1]?
 theorem alias_previous (done : List (Bytes × α)) :
     aliasEntry done = done.head? ∧
     aliasEntry done = done.reverse[done.length - plan.lookback]? := by
-  have h : aliasEntry done = done.head? := List.head?_eq_getElem?.symm
-  rw [h, show plan.lookback = 1 from rfl]
+  have h : aliasEntry done = done.head? := by
+    rw [aliasEntry,lookback_eq]
+    exact List.head?_eq_getElem?.symm
+  rw [h,lookback_eq]
   exact ⟨rfl, by rw [← List.length_reverse (as := done), ← List.getLast?_eq_getElem?,
     List.getLast?_reverse]⟩
 

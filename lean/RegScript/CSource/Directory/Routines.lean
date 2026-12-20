@@ -1,4 +1,4 @@
-import RegScript.Verifier.Source.Batch
+import RegScript.CSource.Batch.Code
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeRoutines
@@ -108,11 +108,12 @@ def decode : Tree → Option Plan
 
 theorem decoded : (decode importedDefinitions).isSome = true := by rfl
 
-def plan := (decode importedDefinitions).get decoded
+theorem resolved : Dispatch.Resolves "deque_definitions" importedDefinitions := BatchCode.row ⟨6,by decide⟩
+
+def plan := resolved.select decode decoded
 
 theorem round_trip :
     decode (RestrictedC.Verifier.Batch.dequeDefinitions.tree false) = some plan := by
-  rw [← RestrictedC.Verifier.Batch.deque_definitions_source]
-  exact (Option.some_get decoded).symm
+  rw [← RestrictedC.Verifier.Batch.deque_definitions_source,plan,resolved.select_ok]
 
 end RegScript.CSource.DequeRoutines

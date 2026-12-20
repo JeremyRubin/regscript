@@ -38,11 +38,17 @@ theorem sizes_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live 
       exact step (size::ns) next h (same.trans span)
     · simp [guard,ok,failure]
 
+private theorem plan_eq : plan = (decode RestrictedC.Verifier.Batch.importedDefinitions).get decoded := by
+  apply Option.some.inj
+  rw [← round_trip,Option.some_get,RestrictedC.Verifier.Batch.deque_definitions_source]
+
 theorem reject_eq (index : Nat) : plan.rejectZero index = false ↔ index ≠ 0 := by
+  rw [plan_eq]
   change (index == 0) = false ↔ _
   simp
 
-theorem limit_eq : plan.limit = 255 := by rfl
+theorem limit_eq : plan.limit = 255 := by rw [plan_eq]; rfl
+theorem lookback_eq : plan.lookback = 1 := by rw [plan_eq]; rfl
 
 theorem later_sizes (read : Read) (n index : Nat) (wire : Wire) (later : 0 < index) :
     sizes plan read n index wire = lengths read n wire := by
@@ -82,7 +88,7 @@ theorem alias_safe {read : Read} {count i : Nat} {wire tail : Wire} {ns : List N
       simp [guard] at ok
       simp [*] at alias
   rw [limit_eq] at fits
-  rw [show plan.lookback = 1 from rfl]
+  rw [lookback_eq]
   omega
 
 end RegScript.CSource.DequeRoutines

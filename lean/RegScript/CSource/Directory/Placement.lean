@@ -21,7 +21,10 @@ def make (used raw cap : Nat) :=
   let array := raw ≥ plan.arrayFlag
   plan.bank used (if array then raw - plan.arrayFlag else raw) cap array
 
-theorem fields : plan = ⟨0,2048,2,520,2,520000,.capacity,.empty⟩ := by rfl
+theorem fields : plan = ⟨0,2048,2,520,2,520000,.capacity,.empty⟩ := by
+  apply Option.some.inj
+  rw [← round_trip]
+  rfl
 
 /-- The packed width word recovers the C width and initial live count
 independently. Marking a bank as an array agrees with testing the bit

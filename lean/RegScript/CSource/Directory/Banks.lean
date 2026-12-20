@@ -1,4 +1,4 @@
-import RegScript.Verifier.Source.Batch
+import RegScript.CSource.Batch.Code
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeBanks
@@ -157,11 +157,12 @@ def decode : Tree → Option Plan
 
 theorem decoded : (decode importedLayout).isSome = true := by rfl
 
-def plan := (decode importedLayout).get decoded
+theorem resolved : Dispatch.Resolves "deque_layout" importedLayout := BatchCode.row ⟨5,by decide⟩
+
+def plan := resolved.select decode decoded
 
 theorem round_trip :
     decode (RestrictedC.Verifier.Batch.dequeLayout.tree false) = some plan := by
-  rw [← RestrictedC.Verifier.Batch.deque_layout_source]
-  exact (Option.some_get decoded).symm
+  rw [← RestrictedC.Verifier.Batch.deque_layout_source,plan,resolved.select_ok]
 
 end RegScript.CSource.DequeBanks
