@@ -16,9 +16,13 @@ structure Environment where
   scratch : Driver.Scratch
   layoutScratch : Driver.Scratch
 
+noncomputable def bodyIn (workspace : DeclaredWorkspace.Workspace) (order : BatchCursor.Order)
+    (scratch layoutScratch : Driver.Scratch) (host : ReleaseMachine.Host) : ReceiptBody :=
+  fun e entry => PhysicalBody.run (PhysicalSite.engine layoutScratch) order workspace
+    scratch host e.decoded e.stream entry
+
 noncomputable def body (env : Environment) (host : ReleaseMachine.Host) : ReceiptBody :=
-  fun e entry => PhysicalBody.run (PhysicalSite.engine env.layoutScratch) env.order env.workspace
-    env.scratch host e.decoded e.stream entry
+  bodyIn env.workspace env.order env.scratch env.layoutScratch host
 
 theorem body_eq (env : Environment) (available : env.workspace.available) (host : ReleaseMachine.Host) :
     BodyAgrees (body env host) host := by
