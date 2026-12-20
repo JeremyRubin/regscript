@@ -43,7 +43,7 @@ private theorem bank_read_size (m : Machine total) {id age : Nat} {v : Bytes} {t
     cases item
     exact List.mem_reverse.mp (List.mem_of_getElem? get)
 
-private theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine total)
+theorem source_value_size {ord : Option Nat} {sel : UInt8} (m : Machine total)
     {t : State} {v : Bytes} (h : ReleaseMachine.source ord sel (view m) = some (v,t)) :
     v.length ≤ 520 := by
   unfold ReleaseMachine.source at h
