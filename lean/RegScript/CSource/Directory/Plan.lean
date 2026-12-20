@@ -1,4 +1,4 @@
-import RegScript.CSource.Clang.Verifier
+import RegScript.CSource.Batch.Code
 import RegScript.CSource.Directory.Start
 import RegScript.CSource.Directory.Storage
 import RegScript.CSourceDequeControl
@@ -98,6 +98,16 @@ def decode : Tree → Option Plan
 
 theorem decoded : (decode source).isSome = true := by rfl
 
-def plan := (decode source).get decoded
+theorem resolved : Dispatch.Resolves "run_deque_program" source := BatchCode.row ⟨7,by decide⟩
+
+def plan := resolved.select decode decoded
+
+theorem round_trip :
+    decode (RestrictedC.Verifier.Batch.runDequeProgram.tree false) = some plan := by
+  rw [← source_eq,plan,resolved.select_ok]
+
+theorem plan_eq : plan = (decode source).get decoded := by
+  apply Option.some.inj
+  rw [← round_trip,Option.some_get,source_eq]
 
 end RegScript.CSource.DequeControl

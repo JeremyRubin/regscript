@@ -5,6 +5,9 @@ import RegScript.CSource.Directory.Control
 namespace RegScript.CSource.DeclaredWorkspace
 open BankStorage
 
+-- Use the storage field proofs below without unfolding the release table.
+attribute [local irreducible] DequeControl.plan
+
 def layout := DequeControl.plan.storage
 
 /-- A backed resident workspace has the register cells followed by any

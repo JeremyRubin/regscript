@@ -4,6 +4,8 @@ namespace RegScript.CSource.BatchCursor
 open CellWrite (Pointer)
 open DeclaredWorkspace (Workspace)
 
+attribute [local irreducible] DequeControl.plan
+
 /-- Block zero belongs to the workspace. Block one is local to this
 invocation. A null argument is a no-op only when there is no local
 allocation to discharge. Keep an invalid free distinct from free(NULL). -/

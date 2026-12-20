@@ -3,6 +3,8 @@ import RegScript.CSource.Workspace.Resident
 
 namespace RegScript.CSource.DequeControl
 
+attribute [local irreducible] plan
+
 /-- A completed preflight bounds the whole request, including the
 cursor prefix. A live array always requires some storage. -/
 private theorem request {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat}

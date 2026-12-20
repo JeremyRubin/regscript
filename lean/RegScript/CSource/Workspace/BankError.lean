@@ -21,6 +21,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1800000
 
 theorem bankError_eq (a : Allocator) (bytes : Nat) (fields : Store) :
-    bankError a bytes fields = some (allocationError fields) := by rfl
+    bankError a bytes fields = some (allocationError fields) := by
+  unfold bankError
+  rw [DequeControl.plan_eq]
+  rfl
 
 end RegScript.CSource.Workspace
