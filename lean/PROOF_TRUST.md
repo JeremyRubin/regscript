@@ -126,9 +126,29 @@ The release theorem applies to the declared leaf. For example the
 legacy routine driver has a generated body and a tree check, while its
 behavior is outside that theorem. The [four functions with debug callbacks](RegScript/DebugSource.lean)
 are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
-the ordinary build. Some modules still use [Clang's printed declarations](RegScript/CSourceFrontend.lean)
-as a second check on their domain models, including [value operations](RegScript/CSourceValueFields.lean)
-and [hash algorithms](RegScript/CSourceHashAlgorithms.lean).
+the ordinary build.
+
+### Which release handlers still use printed C?
+
+The RegScript release imports contain 27 calls to [`cHandlerLines!`](RegScript/CSourceFrontend.lean)
+for 24 distinct functions. These checks compare a declaration or a
+fragment of Clang's printed C with a model. The generated-tree checks
+still apply. A reviewer should check how the model assigns meaning to
+the matched expressions and statements. The counts describe uses of
+this macro in the release dependency graph. They do not measure the
+fraction of C semantics proved.
+
+| Translation unit | Functions and proof modules |
+| --- | --- |
+| `values.c` | [`digits`, `field`, `join_bits`, `read_uint`, `slice`, `sum_abs`, `write_uint`](RegScript/CSourceValueFields.lean), [`join`, `verify_equal`](RegScript/CSourceByteCompare.lean) and [`sighash`](RegScript/CSourceSighash.lean) |
+| `hash.c` | [`chain`, `digest_chain`, `path`, `read_integer`](RegScript/CSourceHashAlgorithms.lean), [`put_be`](RegScript/CSourceBaseHashPathRounds.lean) and [`rs_policy_hash`](RegScript/CSourceHashValue.lean) |
+| `policy.c` | [`byteop`, `truth`](RegScript/CSourceValueOperations.lean), [`load_curve`, `schnorr`](RegScript/CSourceCurves.lean), [`timelock`](RegScript/CSourceTimelockValue.lean), [`script_number`](RegScript/CSourcePolicyExecNumber.lean), [`encode_script_number`](RegScript/CSourcePolicyExecWord.lean) and [`word_boundary`](RegScript/CSourceReleaseBoundary.lean) |
+
+The [driver types](RegScript/CSourceDriver.lean), [reader types](RegScript/CSourceReaderCore.lean)
+and [counter layouts](RegScript/CSourceCharge.lean) use separate
+printed declaration checks. The [compact Zstd frontend](RegScript/ZstdSource.lean)
+has its own importer. The older text fixtures for `walk_header` and
+frame entry are outside the `RegScript.Release` dependency graph.
 
 ### What runs directly from the imported verifier?
 
@@ -151,8 +171,9 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with twenty-three changes. Each must pass the
-tree check and fail a separate proof.
+matching C and Lean trees with 47 changes to the public verifier.
+The test checks that the tree comparisons succeed and that each
+listed theorem fails when Lean checks the changed program.
 
 | Change to the generation program | Proof that must fail |
 | --- | --- |
@@ -175,6 +196,30 @@ tree check and fail a separate proof.
 | Save the selected site as the repeat base | `HeaderLayout.record_eq` |
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
+| Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
+| Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
+| Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
+| Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
+| Pass the loop count in place of total depth | `HeaderInvoke.arguments_eq` |
+| Reject every bank destination except the reserved one | `HeaderBank.allowed` |
+| Exchange bank kind and destination | `HeaderBank.arguments_eq` |
+| Exchange base opcode and destination | `HeaderOrdinary.base_args` |
+| Exchange policy kind and destination | `HeaderOrdinary.policy_args` |
+| Reverse the base scan completion test | `HeaderOrdinary.base_result` |
+| Reverse the policy scan completion test | `HeaderOrdinary.policy_result` |
+| Admit one more repeat frame | `HeaderControl.loop_limit` |
+| Admit one more IF frame | `HeaderControl.branch_limit` |
+| Reject a repeat whose body ends exactly at the reader limit | `HeaderControl.too_long` |
+| Charge for the last ordinal in place of the body length | `HeaderControl.charge_eq` |
+| Exchange repeat length and last ordinal | `HeaderControl.loop_args` |
+| Exchange the two IF arm sizes | `HeaderControl.branch_args` |
+| Use `0xfe` as the bank age escape | `HeaderBankRead.fields` |
+| Start a repeat scan with zero visits | `FrameRepeat.scan_visits` |
+| Omit the extra visit for ordinal zero | `FrameRepeat.extra_visit` |
+| Reject a true arm ending at the reader limit | `FrameBranch.yes_fits` |
+| Reject a false arm ending at the reader limit | `FrameBranch.no_fits` |
+| Treat a single zero byte as true | `FrameBranch.condition_eq` |
+| Exchange the selected arm limits | `FrameBranch.limit_eq` |
 | Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
 | Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
@@ -294,6 +339,17 @@ exact largest batch width. [`mainWalk`](RegScript/CSourceExecInvocation.lean)
 then accounts for every step of execution under the successful scan
 premise.
 
+The [header decoder](RegScript/CSource/Header/Program.lean) runs the
+dispatch, layout and [arm projections](RegScript/CSource/Header/Arms.lean)
+on one `walk_header` tree. `round_trip` recovers the program from
+the generator's typed tree. `imported` recovers the same program from
+Clang. The projections check fixed statement shapes and extract
+operands, tests and results. The interpretation of those shapes still
+needs review. The release proofs compare the resulting
+[operand reads](RegScript/CSourceReleaseHeader.lean) and
+[execution](RegScript/CSourceReleaseExecHeader.lean) to the independent
+frame and replay models.
+
 On a header, the [dispatch projection](RegScript/CSource/Header/Dispatch.lean)
 recovers the shift and mask, early marker operands, bank interval
 and debit amount from Clang. `split_eq` checks the family and
@@ -302,6 +358,51 @@ mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch
 services. [Ordinary instructions](RegScript/CSourceReleaseExecHeader.lean)
 and [batch calls](RegScript/BatchCursorWalk.lean) share this operation.
+
+The [base switch](RegScript/CSource/Header/BaseSwitch.lean) reads the
+fixed widths from Clang's positional initializer. The first element
+of `ArrayFiller` is the default for omitted entries. It occupies no
+opcode slot. The decoder preserves interior zeros and fills the
+remaining slots through index 15. `table_bound` proves the high
+nibble indexes this table. [`vector_order`](RegScript/CSourceScanBase.lean)
+checks that the [three calls](RegScript/CSource/Header/BaseRead.lean)
+skip the prefix, read the count and skip that many bytes. The physical
+reader proof covers all suffixes, including truncated operands.
+
+The [ordinary handlers](RegScript/CSource/Header/Ordinary.lean)
+treat scan results differently. A base instruction rejects every
+non-complete scan. A policy instruction passes the status through,
+including a success marker. The [result proofs](RegScript/CSource/Header/Results.lean)
+relate these returns to the physical readers. Clang also supplies
+the [marker comparisons and zero-destination switch](RegScript/CSource/Header/Predicates.lean).
+The switch labels use enum values resolved by Clang.
+
+A [direct call](RegScript/CSource/Header/Invoke.lean) checks the
+routine ID even when scanning. `finish_eq` proves that a successful
+read names a descriptor and that only execution invokes the routine.
+The caller passes both live depths. A [batch](RegScript/CSource/Header/Batch.lean)
+needs room for one extra repeat. For a [bank](RegScript/CSource/Header/Bank.lean),
+rejecting destination 15 is equivalent to requiring a register only
+because the header supplies a four-bit destination. The [operand decoder](RegScript/CSource/Header/BankRead.lean)
+recovers the two age exceptions separately from the explicit ID
+threshold. A distance follows the age byte only for `0xff`.
+
+The [control arm](RegScript/CSource/Header/Control.lean) identifies
+the depth guards, reader arguments, charge operand and frame slots.
+The [repeat initializer](RegScript/CSource/Frame/Repeat.lean) supplies
+one visit for a scan. Execution saves the outer ordinal and initializes
+the new ordinal to zero. Widening before addition permits 256 visits.
+The [IF initializer](RegScript/CSource/Frame/Branch.lean) checks each
+arm against the remaining window before narrowing its end. Its decoder
+accepts the two supported Clang representations of `size_t` promotion.
+During execution only an empty condition and the single byte `01` are
+valid. Scanning enters the first arm without reading the condition.
+C checks depth before reading operands. The [scanner model](RegScript/CSourceScanEngine.lean)
+can inspect immutable operands first. [`checkedStep_eq`](RegScript/CSource/Frame/Admission.lean)
+proves that checking depth as soon as the `50` or `b0 14` prefix
+is visible gives the same walk step, even with malformed lengths.
+The comparison omits the discarded cursor on rejection. The actual
+read traces can differ.
 
 For a signature-site query, the [layout projection](RegScript/CSource/Header/Layout.lean)
 reads the stores in `walk_header` that execute on a successful parse.
@@ -327,6 +428,32 @@ can succeed only after the reader reaches its limit and the local stack
 returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPreflight.lean)
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
+
+### What connects the repeat fee to the counter stores?
+
+The [charge decoder](RegScript/CSource/Charge/Decode.lean) reads
+`units`, `debit` and `charge_repeat` from Clang. The
+[round-trip proof](RegScript/CSource/Charge/RoundTrip.lean) covers
+every debit statement list under each supported cast convention.
+It follows that two lists with the same typed tree under one convention
+are equal. The size expression grammar admits the rounding literal
+one. The repeat test grammar admits eight-byte units. The proofs
+cover these fragments of the generator.
+
+[`repeatDebit_work`](RegScript/CSourceCharge.lean) connects the
+executor's optional machine result to the fixed-width work counters.
+The same short-circuit evaluator rejects a zero length before the
+debit. For a nonempty body it charges the rounded number of eight-byte
+units. The word calculation is exact for all 256 repeat lengths on both
+32-bit and 64-bit `size_t`. The executor discards a failed machine.
+`repeat_eq` separately checks that a failed charge preserves the two
+counters. The surrounding release model still assumes LP64.
+
+A separate [mutation run](check_source_changes.py) changes both the
+rounding formula and its local reduction lemma. It also credits the
+remaining balance in place of the spent counter. The generator and
+Clang must agree on these changes. `spanUnits_eq_bounded`, `debit_eq`
+and `repeatDebit_eq` must detect them in the accounting proofs.
 
 ### How does the physical machine compare with the specification?
 
@@ -367,7 +494,8 @@ result can depend on several kinds of source check.
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
-| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | Clang supplies the [dispatch fields](RegScript/CSource/Header/Dispatch.lean) and [site updates](RegScript/CSource/Header/Layout.lean). The generator supplies the policy marker predicate. | Review the operand and frame entry models and control flow outside those projections. The full `walk_header` declaration still has a separate text check. |
+| [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including the [layout stores](RegScript/CSource/Header/Layout.lean) and all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
+| [Frame entry](RegScript/CSourceExecuteControlEnter.lean) and [charging](RegScript/CSourceCharge.lean) | Imported trees supply the visit count, arm limits, condition check, fee expression and counter operations. | Review the frame and machine layouts, caller-provided storage and the correspondence between service arguments and live memory. |
 | [Base and hash routing](RegScript/CSourceBaseRoute.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |
 | [Policy dispatch](RegScript/CSourceReleaseRoute.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |
 | [Arithmetic](RegScript/CSourceReleaseArithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |

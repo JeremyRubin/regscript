@@ -17,7 +17,9 @@ helpers come from Lean and which still have handwritten models.
 
 Start at [the public observations](RegScript/CSource/Public/Release.lean)
 and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
-The entry and walk proofs live under `RegScript/CSource/`.
+The [handler inventory](PROOF_TRUST.md#which-release-handlers-still-use-printed-c)
+lists the remaining printed C checks. The entry and walk proofs live
+under `RegScript/CSource/`.
 
 | Directory | What to review |
 | --- | --- |
@@ -29,7 +31,11 @@ The entry and walk proofs live under `RegScript/CSource/`.
 | `Directory/` wrapper | [Call arguments](RegScript/CSource/Directory/Start.lean), [walk decisions](RegScript/CSource/Directory/Control.lean), [storage choices](RegScript/CSource/Directory/Storage.lean) and [arithmetic bounds](RegScript/CSource/Directory/Bounds.lean) |
 | `Walk/` | [Initialization and loop](RegScript/CSource/Walk/Driver.lean), [step decoder](RegScript/CSource/Walk/Step.lean), [evaluator](RegScript/CSource/Walk/Evaluation.lean) and [repeat helper](RegScript/CSource/Walk/Repeat.lean) |
 | `Walk/` routines | [Scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
-| `Header/` | [Dispatch fields, marker tests and debit](RegScript/CSource/Header/Dispatch.lean), [signature-site counter, byte position and repeat storage](RegScript/CSource/Header/Layout.lean) |
+| `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
+| `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
+| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean) and [operand reads](RegScript/CSource/Header/BankRead.lean) |
+| `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
+| `Charge/` | [Tree decoder](RegScript/CSource/Charge/Decode.lean), [round trips](RegScript/CSource/Charge/RoundTrip.lean) and [counter updates](RegScript/CSourceCharge.lean) |
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
