@@ -17,7 +17,7 @@ theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
   unfold digestN
   rw [Digest.call_eq]
   by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
-    simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
+    simp [hashN, HashAlgorithm.run, HashAlgorithm.width, size, guard, failure]
 
 /-- hash.c loads its unsigned index by the same word shift and byte OR
 as read_uint, rejecting any input wider than the machine word. -/

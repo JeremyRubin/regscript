@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.HashSpec
 import RegScript.CSourceCompute
 import RegScript.CSource.Dispatch.Switch
 import RegScript.CSource.Hash.Parser
@@ -5,25 +6,26 @@ import RegScript.Verifier.Source.Hash
 import RegScript.CSourceCharge
 import RegScript.Common
 
-namespace RegScript.CSource.Digest
+namespace RegScript
 open VM
 
-inductive Algorithm where | sha256 | ripemd160 | sha1
-  deriving DecidableEq, Repr
-
-def Algorithm.width : Algorithm → Nat
+def HashAlgorithm.width : HashAlgorithm → Nat
   | .sha256 => 32
   | .ripemd160 | .sha1 => 20
 
-def Algorithm.run (ctx : Context) : Algorithm → Bytes → Bytes
+def HashAlgorithm.run (ctx : Context) : HashAlgorithm → Bytes → Bytes
   | .sha256 => ctx.sha256
   | .ripemd160 => ctx.ripemd160
   | .sha1 => ctx.sha1
 
+end RegScript
+
+namespace RegScript.CSource.Digest
+open VM
 open RestrictedC.Verifier Clang
 
-abbrev Output (alg : Algorithm) := {bs : Bytes // bs.length = alg.width}
-abbrev Provider := (alg : Algorithm) → List Bytes → Option (Output alg)
+abbrev Output (alg : HashAlgorithm) := {bs : Bytes // bs.length = alg.width}
+abbrev Provider := (alg : HashAlgorithm) → List Bytes → Option (Output alg)
 
 private def verifier : Expr → Bool
   | .load (.arrow "v" "const RsVerifier *" (.load (.param "m" "Machine *"))) => true
@@ -35,7 +37,7 @@ private def callback : Expr → Bool
     verifier base
   | _ => false
 
-private def applyCallback (f : Provider) (alg : Algorithm) (parts : List Bytes) :
+private def applyCallback (f : Provider) (alg : HashAlgorithm) (parts : List Bytes) :
     Expr → Option (Option (Output alg))
   | .convert .integral "int" (.call "_Bool" fn
       [.convert .unqual "void *" (.arrow "user" "void *const" base),
@@ -48,7 +50,7 @@ private def applyCallback (f : Provider) (alg : Algorithm) (parts : List Bytes) 
 /-- A null pointer returns false without evaluating the call. The host
 closure captures its user pointer and fills the whole fixed-width span
 on success. A stuck evaluation has no outer result. -/
-def run (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) (p : Program) :
+def run (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) (p : Program) :
     Option (Option (Output alg)) := do
   let [⟨"m","Machine *",none,none,false⟩,⟨"algorithm","RsHash",none,none,false⟩,
        ⟨"parts","const RsSpan *",none,none,false⟩,⟨"count","size_t",none,none,false⟩,
@@ -61,16 +63,16 @@ def run (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) (p :
 theorem program : Clang.read Hash.importedDigest = Dispatch.lookup "digest" :=
   Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 1) (by decide))
 
-theorem digest (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) :
+theorem digest (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) :
     (Clang.read Hash.importedDigest).bind (run provider alg parts) =
       some (provider.bind fun f => f alg parts) := by
   rw [program]
   cases provider <;> rfl
 
-def invoke (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) : Option (Output alg) :=
+def invoke (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) : Option (Output alg) :=
   ((Dispatch.lookup "digest").bind (run provider alg parts)).join
 
-theorem invoke_eq (provider : Option Provider) (alg : Algorithm) (parts : List Bytes) :
+theorem invoke_eq (provider : Option Provider) (alg : HashAlgorithm) (parts : List Bytes) :
     invoke provider alg parts = (provider.bind fun f => f alg parts) := by
   rw [invoke,← program,digest]
   rfl
@@ -79,10 +81,10 @@ def canonical (ctx : Context) : Provider := fun alg parts =>
   let bs := alg.run ctx parts.flatten
   if h : bs.length = alg.width then some ⟨bs, h⟩ else none
 
-def call (ctx : Context) (alg : Algorithm) (parts : List Bytes) : Option Bytes :=
+def call (ctx : Context) (alg : HashAlgorithm) (parts : List Bytes) : Option Bytes :=
   (invoke (some (canonical ctx)) alg parts).map Subtype.val
 
-theorem call_eq (ctx : Context) (alg : Algorithm) (parts : List Bytes) :
+theorem call_eq (ctx : Context) (alg : HashAlgorithm) (parts : List Bytes) :
     call ctx alg parts = (do
       let bs := alg.run ctx parts.flatten
       guard (bs.length = alg.width)

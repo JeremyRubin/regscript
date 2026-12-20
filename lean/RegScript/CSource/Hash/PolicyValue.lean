@@ -3,7 +3,7 @@ import RegScript.CSource.Hash.Policy
 namespace RegScript.CSource.PolicyExec.Hash
 open VM Digest PolicyHash
 
-def compute (ctx : Context) (first last : Algorithm) (double : Bool) (bs : Bytes) := do
+def compute (ctx : Context) (first last : HashAlgorithm) (double : Bool) (bs : Bytes) := do
   let input ← if double then Digest.call ctx first [bs] else some bs
   Digest.call ctx last [input]
 
@@ -12,24 +12,24 @@ inductive Kind where | ripemd160 | sha1 | hash256 | hash160
 def Kind.code : Kind → UInt8
   | .ripemd160 => 0x0c | .sha1 => 0x0d | .hash256 => 0x0e | .hash160 => 0x0f
 
-def Kind.first : Kind → Algorithm
+def Kind.first : Kind → HashAlgorithm
   | .ripemd160 => .ripemd160 | .sha1 => .sha1 | _ => .sha256
 
-def Kind.last : Kind → Algorithm
+def Kind.last : Kind → HashAlgorithm
   | .sha1 => .sha1 | .hash256 => .sha256 | _ => .ripemd160
 
 theorem compute_eq (k : Kind) (ctx : Context) (bs : Bytes) :
     compute ctx k.first k.last (k.first == .sha256) bs = hashValue ctx k.code bs := by
   cases k <;> simp [compute, Kind.code, Kind.first, Kind.last, hashValue, Digest.call_eq,
-    Algorithm.width, Algorithm.run]
+    HashAlgorithm.width, HashAlgorithm.run]
 
 theorem choose (k : Kind) : plan k.code = some (k.first,k.last) := by
   cases k <;> rfl
 
-def calls (first : Algorithm) :=
+def calls (first : HashAlgorithm) :=
   if first == .sha256 then rules.calls.1 else rules.calls.2
 
-def resultSize (last : Algorithm) :=
+def resultSize (last : HashAlgorithm) :=
   if last == .sha256 then rules.output.1 else rules.output.2
 
 /-- Every inner span is completely filled by the first digest. The final
@@ -37,14 +37,14 @@ span has exactly the width of the last callback's output. -/
 theorem spans (k : Kind) :
     (calls k.first = rules.inner.1 → rules.inner.2 = k.first.width) ∧
     resultSize k.last = k.last.width ∧ resultSize k.last ≤ 32 := by
-  cases k <;> simp [Kind.first, Kind.last, calls, resultSize, costs.1, widths.1, widths.2, Algorithm.width]
+  cases k <;> simp [Kind.first, Kind.last, calls, resultSize, costs.1, widths.1, widths.2, HashAlgorithm.width]
 
 structure Charge where
   ticks : Nat
   calls : Nat
   blocks : Nat
 
-def charge (first last : Algorithm) (len : Nat) : Charge :=
+def charge (first last : HashAlgorithm) (len : Nat) : Charge :=
   let n := calls first
   let logical := CSource.Compute.blocks len + n - rules.subtract
   let r := if first == .ripemd160 then logical else if last == .ripemd160 then 1 else 0

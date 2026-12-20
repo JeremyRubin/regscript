@@ -10,7 +10,7 @@ attribute [local irreducible] Price.pad CSource.Compute.code PolicyHash.rules
 
 /-- The policy switch prices its second digest inline and narrows the
 logical count to uint32_t only at the receipt update. -/
-def wordCharge (abi : SizeABI) (first last : Algorithm) (len : Nat) : Charge :=
+def wordCharge (abi : SizeABI) (first last : HashAlgorithm) (len : Nat) : Charge :=
   let n := calls first
   let padded := Price.pad abi len
   let logical := Op.sub.word abi.bits (Op.add.word abi.bits padded n) rules.subtract
@@ -18,7 +18,7 @@ def wordCharge (abi : SizeABI) (first last : Algorithm) (len : Nat) : Charge :=
   let work := Op.add.word abi.bits (Op.add.word abi.bits n logical) (spanUnits abi r rules.divisor)
   ⟨work,n,logical.toUInt32.toNat⟩
 
-theorem wordCharge_eq (abi : SizeABI) (first last : Algorithm) (len : Nat) (room : len ≤ 520) :
+theorem wordCharge_eq (abi : SizeABI) (first last : HashAlgorithm) (len : Nat) (room : len ≤ 520) :
     wordCharge abi first last len = charge first last len := by
   have wide : 32 ≤ abi.bits := by cases abi <;> decide
   have pad := Price.pad_eq abi len (by omega)

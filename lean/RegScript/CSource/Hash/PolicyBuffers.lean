@@ -27,18 +27,18 @@ theorem code_eq : code = PolicyHash.rules := by
 
 /-- The digest writes only the algorithm's output. A caller may
 expose only initialized bytes, even when the array has more room. -/
-def store (ctx : VM.Context) (alg : Algorithm) (value buf : Bytes) : Option (Option Bytes) := do
+def store (ctx : VM.Context) (alg : HashAlgorithm) (value buf : Bytes) : Option (Option Bytes) := do
   let some bs := Digest.call ctx alg [value] | return none
   guard (bs.length ≤ buf.length)
   return some (bs ++ buf.drop bs.length)
 
-def span (ctx : VM.Context) (alg : Algorithm) (value buf : Bytes) (width : Nat) :
+def span (ctx : VM.Context) (alg : HashAlgorithm) (value buf : Bytes) (width : Nat) :
     Option (Option Bytes) := do
   let some written ← store ctx alg value buf | return none
   guard (width ≤ alg.width ∧ width ≤ written.length)
   return some (written.take width)
 
-theorem store_eq (ctx : VM.Context) (alg : Algorithm) (value buf : Bytes)
+theorem store_eq (ctx : VM.Context) (alg : HashAlgorithm) (value buf : Bytes)
     (space : buf.length = 32) :
     store ctx alg value buf =
       some ((Digest.call ctx alg [value]).map fun bs => bs ++ buf.drop alg.width) := by
@@ -50,7 +50,7 @@ theorem store_eq (ctx : VM.Context) (alg : Algorithm) (value buf : Bytes)
     have fits : alg.width ≤ buf.length := by rw [space]; cases alg <;> decide
     simp [guard,out.property,fits]
 
-theorem span_eq (ctx : VM.Context) (alg : Algorithm) (value buf : Bytes) (width : Nat)
+theorem span_eq (ctx : VM.Context) (alg : HashAlgorithm) (value buf : Bytes) (width : Nat)
     (space : buf.length = 32) (exactWidth : width = alg.width) :
     span ctx alg value buf width = some (Digest.call ctx alg [value]) := by
   rw [span,store_eq _ _ _ _ space,exactWidth]

@@ -9,7 +9,7 @@ open ValueOperand HashOperand Digest RestrictedC.Verifier
 
 set_option maxRecDepth 8192
 
-private def algorithm : Tree → Option Algorithm
+private def algorithm : Tree → Option HashAlgorithm
   | .node "ImplicitCastExpr IntegralCast:RsHash" [.node decl []] =>
     match decl with
     | "DeclRefExpr EnumConstantDecl RS_SHA256:int" => some .sha256
@@ -18,19 +18,19 @@ private def algorithm : Tree → Option Algorithm
     | _ => none
   | _ => none
 
-private def assign : Tree → Option Algorithm
+private def assign : Tree → Option HashAlgorithm
   | .node "BinaryOperator =:RsHash" [.node "DeclRefExpr VarDecl last:RsHash" [],v] => algorithm v
   | _ => none
 
 /-- In a chained assignment the inner store supplies both algorithms.
 A single store leaves the initial algorithm in place. -/
-private def pair (initial : Algorithm) : Tree → Option (Algorithm × Algorithm)
+private def pair (initial : HashAlgorithm) : Tree → Option (HashAlgorithm × HashAlgorithm)
   | .node "BinaryOperator =:RsHash" [.node "DeclRefExpr VarDecl first:RsHash" [],v] => do
     let a ← assign v
     return (a,a)
   | v => do return (initial,← assign v)
 
-private def branches (initial : Algorithm) : List Tree → Option (List (Nat × Algorithm × Algorithm))
+private def branches (initial : HashAlgorithm) : List Tree → Option (List (Nat × HashAlgorithm × HashAlgorithm))
   | .node "CaseStmt" [.node "ImplicitCastExpr IntegralCast:unsigned int"
       [.node "ConstantExpr:int" [.node label []]],body] :: .node "BreakStmt" [] :: rest => do
     return (← Hash.policySelector label,← pair initial body) :: (← branches initial rest)
@@ -101,7 +101,7 @@ private def output : Tree → Option (Nat × Nat)
   | _ => none
 
 structure Rules where
-  cases : List (Nat × Algorithm × Algorithm)
+  cases : List (Nat × HashAlgorithm × HashAlgorithm)
   calls : Nat × Nat
   subtract : Nat
   divisor : Nat

@@ -1,3 +1,10 @@
+namespace RegScript
+
+inductive HashAlgorithm where | sha256 | ripemd160 | sha1
+  deriving DecidableEq, Repr
+
+end RegScript
+
 namespace RegScript.RestrictedC.Verifier
 
 namespace ChainSpec
