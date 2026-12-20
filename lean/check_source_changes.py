@@ -140,6 +140,26 @@ def change_hash(text):
     return change_handler(text, "rsPolicyHash", "(.num 20 u)", "(.num 32 u)")
 
 
+def change_policy(text):
+    text = change_handler(text, "truth", "(.hex 0x80 i)", "(.hex 0x40 i)")
+    text = change_handler(text, "byteop", "(.num 8 i)", "(.num 4 i)")
+    end = '(.op "-" sz (.load len) (.convert .integral sz (.num 1 i)))'
+    text = change_handler(text, "byteop", end, end.replace("num 1", "num 0"))
+    text = change_handler(text, "byteop", '(.op "^" i', '(.op "&" i')
+    shift = '(.op "*" sz (.convert .integral sz (.num 8 i)) (.load vI))'
+    text = change_handler(text, "scriptNumber", shift, shift.replace("num 8", "num 4"))
+    text = change_handler(text, "encodeScriptNumber", "(.num 8 i)", "(.num 4 i)")
+    text = change_handler(text, "timelock", "(.num 5 i)", "(.num 4 i)")
+    text = change_handler(text, "timelock", "(.num 500000000 i)", "(.num 1 i)")
+    text = change_handler(text, "timelock", "(.num 22 i)", "(.num 31 i)")
+    text = change_handler(text, "loadCurve", "(.num 6 u)", "(.num 5 u)")
+    text = change_handler(text, "schnorr", "(.load pk)", "(.load msg)")
+    text = change_handler(text, "schnorr", "(.num 32 i)", "(.num 8 i)")
+    text = change_handler(text, "schnorr", "(.num 2999 i)", "(.num 199 i)")
+    text = change_handler(text, "wordBoundary", "(.num 4 i)", "(.num 8 i)")
+    return change_handler(text, "wordBoundary", "(.num 2 i)", "(.num 1 i)")
+
+
 def check_public_entry(directory, env):
     """Require each stage to catch a semantic change even with matching C."""
     compiled = {}
@@ -153,13 +173,16 @@ def check_public_entry(directory, env):
         text = text.replace("Verifier.Batch", "Verifier.ChangedBatch")
         text = text.replace("Verifier.Value", "Verifier.ChangedValue")
         text = text.replace("Verifier.Hash", "Verifier.ChangedHash")
-        if name.startswith(("CSource/Value/", "CSource/Hash/")):
+        text = text.replace("Verifier.Policy", "Verifier.ChangedPolicy")
+        if name.startswith(("CSource/Value/", "CSource/Hash/", "CSource/Policy/")):
             # Unchanged supporting modules can still import the originals.
-            text = re.sub(r"(?<!\.)\b(Value|Hash)\.", r"Changed\1.", text)
+            text = re.sub(r"(?<!\.)\b(Value|Hash|Policy)\.", r"Changed\1.", text)
         if name == "ValuePrograms.lean":
             text = change_values(text)
         if name == "HashPrograms.lean":
             text = change_hash(text)
+        if name == "PolicyPrograms.lean":
+            text = change_policy(text)
         if name == "BatchPrograms.lean":
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
@@ -271,12 +294,22 @@ def check_public_entry(directory, env):
     compile_module("BatchPrograms.lean")
     compile_module("ValuePrograms.lean")
     compile_module("HashPrograms.lean")
+    compile_module("PolicyPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
     compile_module("ValueSource.lean")
     compile_module("HashSource.lean")
+    compile_module("PolicySource.lean")
+    expect_failure(scratch("CSource/Policy/Truth.lean"), "mask", env)
+    expect_failure(scratch("CSource/Policy/Bytes.lean"), "tariff", env, "reversed", "operators")
+    expect_failure(scratch("CSource/Policy/Number.lean"), "geometry", env)
+    expect_failure(scratch("CSource/Policy/Encode.lean"), "layout", env)
+    expect_failure(scratch("CSource/Policy/Timelock.lean"), "number", env, "boundary", "fields")
+    expect_failure(scratch("CSource/Policy/Load.lean"), "loading_eq", env)
+    expect_failure(scratch("CSource/Policy/Schnorr.lean"), "arguments", env, "widths", "prices")
+    expect_failure(scratch("CSource/Policy/Boundary.lean"), "load_width", env, "format_limit")
     expect_failure(scratch("CSource/Value/Read.lean"), "shared", env, "byte_step")
     expect_failure(scratch("CSource/Value/Write.lean"), "byte_step", env, "shared")
     expect_failure(scratch("CSource/Value/Field.lean"), "geometry", env)
@@ -401,6 +434,12 @@ def main():
                 target.parent.mkdir(exist_ok=True)
                 copyfile(path, target)
 
+        check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
+                ("size_t pos; } Reader;", "size_t pos; uint8_t extra; } Reader;", "cursor_type"))
+        check_c(root, env, "CSourceDriver", "interpreter/verify.c",
+                ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
+        check_c(root, env, "CSourceVerifierInput", "interpreter/register_script.h",
+                ("RS_MAX_WITNESS = 4000000", "RS_MAX_WITNESS = 4000 * 1000", None))
         check_c(root, env, "Header", "interpreter/memory.c",
                 ("byte > 15", "byte >= 15", "uleb_source"),
                 ("            *out = value;", "            *out = shift;", "uleb_source"))
