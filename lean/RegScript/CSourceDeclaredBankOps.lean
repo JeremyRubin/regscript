@@ -1,4 +1,5 @@
 import RegScript.DequeOpTrees
+import RegScript.CSource.Bank.Write
 import RegScript.ReleaseBankOps
 import RegScript.CSourceMemoryServices
 import RegScript.CSourceWordBytes
@@ -99,6 +100,7 @@ def bankOp (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) 
   | some .bwrite =>
     let (operand,extended) ← liftM arg
     let a ← age ord operand extended
+    guard (a < n)
     let v ← MemoryServices.source ord dst.toUInt8
     debit (RestrictedC.unitsProgram.eval v.length bankOpProgram.unit)
     ReleaseMachine.replace id a v
@@ -113,7 +115,10 @@ theorem bankOp_eq (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 ×
   simp only [bankOp, ReleaseMachine.bankOp, opcode, countWord_eq, age_eq, cost,
     MemoryServices.read_eq, MemoryServices.source_eq, MemoryServices.write_eq]
   generalize (if kind < 0xa0 then (kind-0x40)/16 else kind-0xa0) = op
-  iterate 7 (cases op <;> first | rfl | rename_i op)
+  iterate 6 (cases op <;> first | rfl | rename_i op)
+  cases op
+  · exact write_guard ord dst id arg
+  · rfl
 
 theorem count_is_exact (len : Nat) (bounded : len ≤ 520000) : len.toUInt32.toNat = len :=
   UInt32.toNat_ofNat_of_lt' (by change len < 4294967296; omega)
