@@ -1,4 +1,5 @@
 import RegScript.VerifierRecovery
+import RegScript.VerifierHelpers
 import RegScript.BaseModeProof
 import RegScript.WalkSource
 import RegScript.CSource.Public.Release

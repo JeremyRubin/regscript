@@ -1,5 +1,6 @@
 """Distinguish a changed generated C file from a change to the program Lean runs."""
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -44,7 +45,24 @@ def check_coverage():
             if not region or not region.start(1) <= begin <= end < region.end(1):
                 raise RuntimeError(f"{path}:{name} has no corresponding generated body")
             covered.add((path, name))
-    print(f"Checked generated regions for {len(covered)} release functions.")
+    # Compare the built, kernel-checked imports to the actual definition
+    # inventory, counting helpers in included files once. The decoder has
+    # its own names (including a second function called field).
+    verifier = Counter(name for path, name in covered if path.is_relative_to(ROOT / "interpreter"))
+    report = """import RegScript.VerifierRecovery
+import RegScript.VerifierHelpers
+open RegScript.CSource.Clang
+#eval (Release.imports ++ Helpers.imports).forM fun body => IO.println body.program.name
+"""
+    output = subprocess.check_output(
+        ["lean", "--stdin"], input=report, text=True, cwd=LEAN,
+        env=dict(os.environ, LEAN_PATH=str(LEAN / ".lake/build/lib/lean")))
+    recovered = Counter(output.splitlines())
+    if verifier != recovered:
+        raise RuntimeError(f"Missing verifier imports {verifier - recovered}, "
+                           f"unexpected verifier imports {recovered - verifier}")
+    print(f"Checked generated regions for {len(covered)} release functions "
+          f"and recovered {sum(recovered.values())} verifier bodies.")
 
 
 def change(text, before, after):
