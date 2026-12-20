@@ -1,28 +1,26 @@
 import RegScript.CSourceFrontend
 import RegScript.CSource.Policy.WordBytes
 import RegScript.CSourcePolicyExecSign
-import RegScript.Verifier.Source.Policy
+import RegScript.CSource.Policy.Code
 
-/-! Interpret the typed policy programs that also drive the C generator
-and the independent Clang tree checks. The admitted fragment fixes the
-service calls, operand locations and short-circuit control flow. Read the
-predicates, integer expressions and switch arms directly from that IR. -/
+/-! Interpret the records read from policy.c. Clang has already removed
+grouping parentheses and resolved integer macros. Keep the promoted
+types, short-circuit operators and original order of the calls. -/
 namespace RegScript.CSource.ReleaseArithmetic
 open VM ReleaseWords
 open RestrictedC.Verifier (Expr Stmt Program Binding)
-open RestrictedC.Verifier.Policy (numericOperand writeWord productHigh)
+set_option maxRecDepth 8192
 namespace IR
 
 private def atom (sel n : Nat) : Expr → Option Nat
   | .convert .integral "int" (.load (.var "selector" "uint8_t")) => some sel
   | .enumVal "RS_REGISTERS" => some (cEnumValue! "RS_REGISTERS")
-  | .hex k "int" => some k
+  | .num k "int" => some k
   | .load (.dot "len" "size_t" (.var "bytes" "RsSpan")) => some n
   | .convert .integral "size_t" (.num k "int") => some k
   | _ => none
 
 private def test (sel n : Nat) : Expr → Option Bool
-  | .group x => test sel n x
   | .op "||" "int" x y => do
     return (← test sel n x) || (← test sel n y)
   | .op "&&" "int" x y => do
@@ -45,12 +43,12 @@ structure Reader where
   little : Bool
 
 private def order : Expr → Option Bool
-  | .convert .truth "_Bool" .no => some false
-  | .convert .truth "_Bool" .yes => some true
+  | .convert .truth "_Bool" (.num 0 "int") => some false
+  | .convert .truth "_Bool" (.num 1 "int") => some true
   | _ => none
 
 private def reject : Stmt → Option Expr
-  | .branch cond (.ret (.convert .truth "_Bool" .no)) .absent => some cond
+  | .branch cond (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent => some cond
   | _ => none
 
 private def parseReader (p : Program) : Option Reader := do
@@ -59,7 +57,7 @@ private def parseReader (p : Program) : Option Reader := do
     .block [.declare [⟨"selector", "uint8_t", none, none, false⟩],
       .declare [⟨"bytes", "RsSpan", none, none, false⟩], fetch, invalid,
       .eval (.op "=" "uint64_t" (.unary "*" "uint64_t" (.load (.param "out" "uint64_t *"))) rhs),
-      .ret (.convert .truth "_Bool" .yes)]⟩ := p | none
+      .ret (.convert .truth "_Bool" (.num 1 "int"))]⟩ := p | none
   let .op "||" "int"
       (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
         (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
@@ -74,7 +72,7 @@ private def parseReader (p : Program) : Option Reader := do
         [.load (.var "bytes" "RsSpan"), endian]) := rhs | none
   return ⟨← reject invalid, testZero, k.toUInt64, ← order endian⟩
 
-def reader := (parseReader numericOperand).get (by rfl)
+def reader := (parseReader PolicyCode.numericOperand.val).get (by rfl)
 
 def Reader.eval (p : Reader) (sel : UInt8) (bs : Bytes) : Option UInt64 := do
   if ← test sel.toNat bs.length p.reject then failure
@@ -92,7 +90,7 @@ private def span : Expr → Option (Expr × Expr)
 private def parseWriter (p : Program) : Option (Nat × Bool) := do
   let ⟨"write_word", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
     ⟨"dst", "unsigned int", none, none, false⟩, ⟨"value", "uint64_t", none, none, false⟩],
-    .block [.declare [⟨"out", "uint8_t[8]", none, some "8", false⟩],
+    .block [.declare [⟨"out", "uint8_t[8]", none, none, false⟩],
       .eval (.call "void" (.convert .function "void (*)(uint8_t *, uint64_t, size_t, _Bool)"
         (.fn "encode_unsigned" "void (uint8_t *, uint64_t, size_t, _Bool)"))
         [.convert .array "uint8_t *" (.var "out" "uint8_t[8]"), .load (.param "value" "uint64_t"),
@@ -102,7 +100,7 @@ private def parseWriter (p : Program) : Option (Nat × Bool) := do
        .sizeOfExpr (.group (.var "out" "uint8_t[8]"))) ← span write | none
   return (8, ← order endian)
 
-def writer := (parseWriter writeWord).get (by rfl)
+def writer := (parseWriter PolicyCode.writeWord.val).get (by rfl)
 
 private def parseBool (p : Program) : Option (UInt8 × Nat × Nat) := do
   let ⟨"put_bool", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
@@ -116,7 +114,7 @@ private def parseBool (p : Program) : Option (UInt8 × Nat × Nat) := do
   guard (yes ≤ 1 ∧ no ≤ 1)
   return (n.toUInt8, yes, no)
 
-def boolean := (parseBool RestrictedC.Verifier.Policy.putBool).get (by rfl)
+def boolean := (parseBool PolicyCode.putBool.val).get (by rfl)
 
 -- The high-product local variables and arithmetic operands share this
 -- evaluator. Width truncation takes place at the explicit uint32_t casts.
@@ -124,7 +122,6 @@ abbrev Locals := List (String × UInt64)
 
 def eval (env : Locals) : Expr → Option UInt64
   | .load (.param n "uint64_t") | .load (.var n "uint64_t") => env.lookup n
-  | .group x => eval env x
   | .convert .integral "uint64_t" (.cast .integral "uint32_t" x) => do
     return (← eval env x).toUInt32.toUInt64
   | .op ">>" "uint64_t" x (.num k "int") => do
@@ -133,8 +130,9 @@ def eval (env : Locals) : Expr → Option UInt64
   | .op "+" "uint64_t" x y => do return (← eval env x) + (← eval env y)
   | .op "-" "uint64_t" x y => do return (← eval env x) - (← eval env y)
   | .op "*" "uint64_t" x y => do return (← eval env x) * (← eval env y)
-  | .op "^" "unsigned long long" x y => do return (← eval env x) ^^^ (← eval env y)
-  | .signBit => some (1 <<< (63 : UInt64))
+  | .op "^" ty x (.op "<<" shift (.num 1 one) (.num 63 "int")) => do
+    guard ((ty == "unsigned long" || ty == "unsigned long long") && shift == ty && one == ty)
+    return (← eval env x) ^^^ ((1 : UInt64) <<< (63 : UInt64))
   | _ => none
 
 private def bindLocal (env : Locals) : Binding → Option Locals
@@ -190,7 +188,7 @@ def putBool (e : Effects σ) (dst : Nat) (b : Bool) : Step σ Unit :=
 theorem putBool_eq (e : Effects σ) (dst : Nat) (b : Bool) :
     putBool e dst b = e.write dst (boolValue b) := by cases b <;> rfl
 
-def high (x y : UInt64) : UInt64 := (IR.product x y productHigh).get (by rfl)
+def high (x y : UInt64) : UInt64 := (IR.product x y PolicyCode.productHigh.val).get (by rfl)
 
 theorem high_eq (x y : UInt64) : (high x y).toNat = x.toNat * y.toNat / 2^64 := by
   rw [← CPolicyArithmetic.highWord_correct]
@@ -217,7 +215,7 @@ private def opcode : Expr → Option Nat
   | _ => none
 
 private def cases : List Stmt → Option (List (Nat × Expr))
-  | [.fallback (.ret (.convert .truth "_Bool" .no))] => some []
+  | [.fallback (.ret (.convert .truth "_Bool" (.num 0 "int")))] => some []
   | .label key (.ret rhs) :: rest => do return (← opcode key, rhs) :: (← cases rest)
   | _ => none
 
@@ -244,9 +242,9 @@ private def parseSwitch (p : Program) : Option Switch := do
         .declare [⟨"high", "uint8_t", some (.convert .integral "uint8_t" (.num 0 "int")), none, false⟩],
         charge, reads, .switch (.load (.param "kind" "unsigned int")) (.block arms)]⟩ := p | none
   let .op "&&" "int" (.op "==" "int" (.load (.param "kind" "unsigned int"))
-      (.convert .integral "unsigned int" key)) (.group (.op "||" "int"
+      (.convert .integral "unsigned int" key)) (.op "||" "int"
         (.op "||" "int" byte (.op ">" "int" (.convert .integral "int"
-          (.load (.var "high" "uint8_t"))) (.num limit "int"))) debit)) ← reject charge | none
+          (.load (.var "high" "uint8_t"))) (.num limit "int"))) debit) ← reject charge | none
   let .unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
         (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
         [.load (.param "r" "Reader *"), .unary "&" "uint8_t *" (.var "high" "uint8_t")]) := byte | none
@@ -256,7 +254,7 @@ private def parseSwitch (p : Program) : Option Switch := do
   let .op "||" "int" x y ← reject reads | none
   return ⟨← opcode key, limit, cost, ← operand x, ← operand y, ← cases arms⟩
 
-def program := (parseSwitch RestrictedC.Verifier.Policy.arithmetic).get (by rfl)
+def program := (parseSwitch PolicyCode.arithmetic.val).get (by rfl)
 
 def position (op : UInt8) := (program.arms.map Prod.fst).idxOf? op.toNat
 
