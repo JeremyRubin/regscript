@@ -1,15 +1,14 @@
 import RegScript.CSource.Physical.Interpreter
-import RegScript.CSource.Batch.Walk
+import RegScript.CSource.Batch.Transfer
 
 namespace RegScript.CSource.Physical
 
-theorem peek_bounded (h : ReleaseMachine.Host) : BatchCursor.SafePeek (effects (ctx := ctx) h) := by
-  intro id age s v hit
-  have out : s.table.peek id age = some v := by
-    change ((s.cells.peek ctx.backing ctx.bankBytes s.table id age).map (fun x => (x,s))).map
-      Prod.fst = some v at hit
-    rw [s.cells.peek_eq ctx.backing s.valid s.fits s.bound] at hit
-    simpa using hit
-  exact BatchCursor.peek_bound s.table s.valid id age v out
+theorem reads_table (h : ReleaseMachine.Host) :
+    BatchCursor.ReadsTable (effects (ctx := ctx) h).peek := by
+  intro id age s
+  change ((s.cells.peek ctx.backing ctx.bankBytes s.table id age).map (fun x => (x,s))).map
+    Prod.fst = s.table.peek id age
+  rw [s.cells.peek_eq ctx.backing s.valid s.fits s.bound]
+  cases s.table.peek id age <;> rfl
 
 end RegScript.CSource.Physical

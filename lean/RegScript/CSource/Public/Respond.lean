@@ -43,7 +43,7 @@ theorem executes (m : Machine) (w : Workspace) (e : Input) (r : Receipt) (size :
   | false => rfl
   | true =>
     exact PhysicalBody.report_eq _ (PhysicalSite.main_agrees m.layoutScratch)
-      (fun _ _ _ => Physical.peek_bounded _) m.order w m.scratch m.host e.decoded e.stream r size.2
+      (fun _ _ _ => Physical.reads_table _) m.order w m.scratch m.host e.decoded e.stream r size.2
 
 /-- A direct return skips finalization. Otherwise the epilogue sees
 the result of finishing the workspace left by the physical call. -/

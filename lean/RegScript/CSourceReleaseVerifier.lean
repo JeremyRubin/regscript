@@ -27,7 +27,7 @@ theorem body_eq (env : Environment) (available : env.workspace.available) (host 
     BodyAgrees (body env host) host := by
   intro e entry size
   exact PhysicalBody.run_eq_of_main _ (PhysicalSite.main_agrees env.layoutScratch)
-    (fun _ _ _ => Physical.peek_bounded _) env.order env.workspace available env.scratch host _ _ entry size
+    (fun _ _ _ => Physical.reads_table _) env.order env.workspace available env.scratch host _ _ entry size
 
 noncomputable def pooled (env : Environment) (host : ReleaseMachine.Host) (auth : Auth)
     (finish : Bool) (items : List Bytes) (transmitted : Nat) (ticks : Option UInt32) : Observation :=
