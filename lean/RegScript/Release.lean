@@ -2,6 +2,7 @@ import RegScript.BaseModeProof
 import RegScript.WalkSource
 import RegScript.CSource.Public.Release
 import RegScript.CSource.Public.Transaction
+import RegScript.CSource.Public.Settlement
 import RegScript.DebugSource
 import RegScript.HashSource
 import RegScript.BatchSource
