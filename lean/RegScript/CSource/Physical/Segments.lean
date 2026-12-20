@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Effects
+import RegScript.CSource.Physical.Capture
 
 namespace RegScript.CSource.Physical
 open VM ReleaseWords DeclaredBanks EffectSimulation
@@ -15,27 +16,40 @@ private theorem capture_valid (t : Table) (id n : Nat) (good : t.valid)
       rw [ok] at h; cases h; exact valid
     · simp [Table.capture,found,guard,enough,failure] at h
 
-private def installGroup (m : Machine ctx) (parts : List Bytes) (out : Option (List Borrow × Table))
-    (good : ∀ v t, out = some (v,t) → t.valid ∧ t.fits ctx.bankBytes) : Option (List Bytes × Machine ctx) :=
-  match out with
-  | some (spans,t) => some (parts ++ spans.map (·.bytes t.arena),{m with table := t,valid := (good _ _ rfl).1,fits := (good _ _ rfl).2})
+private def group (m : Machine ctx) (n : Nat) (parts : List Bytes) :
+    Option (List Bytes × Machine ctx) :=
+  match found : m.cells.capture ctx.backing ctx.bankBytes m.table 0 n with
   | none => none
-
-private def group (m : Machine ctx) (n : Nat) (parts : List Bytes) :=
-  installGroup m parts (m.table.capture 0 n)
-    (fun _ _ h => ⟨capture_valid _ _ _ m.valid h,capture_fits m.fits h⟩)
+  | some (spans,t) =>
+    have ok := (m.cells.capture_eq ctx.backing m.valid m.fits m.bound 0 n).symm.trans found
+    let memory := m.cells.shared ctx.backing ctx.bankBytes t.arena
+    let values := spans.map fun p => (ResidentRegisters.bankSpan ctx.backing p).bytes memory
+    some (parts ++ values,{m with table := t,valid := capture_valid _ _ _ m.valid ok,
+                                  fits := capture_fits m.fits ok})
 
 private theorem group_view (m : Machine ctx) (n : Nat) (parts : List Bytes) :
     (group m n parts).map (fun (v,p) => (v,view p)) =
       (m.table.capture 0 n).map (fun (spans,next) =>
         (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
-  have all (out : Option (List Borrow × Table)) (good : ∀ v t, out = some (v,t) → t.valid ∧ t.fits ctx.bankBytes) :
-      (installGroup m parts out good).map (fun (v,p) => (v,view p)) =
-        out.map (fun (spans,next) => (parts ++ spans.map (·.bytes next.arena),{view m with banks := next.view})) := by
-    cases out with
-    | none => rfl
-    | some pair => cases pair; rfl
-  exact all _ _
+  unfold group
+  split
+  · rename_i miss
+    rw [m.cells.capture_eq ctx.backing m.valid m.fits m.bound] at miss
+    rw [miss]; rfl
+  · rename_i spans t hit
+    rw [m.cells.capture_eq ctx.backing m.valid m.fits m.bound] at hit
+    let memory := m.cells.shared ctx.backing ctx.bankBytes t.arena
+    have same : spans.map (fun p => (ResidentRegisters.bankSpan ctx.backing p).bytes memory) =
+        spans.map (·.bytes t.arena) := by
+      apply List.map_congr_left
+      intro p member
+      have read := (ResidentRegisters.captured_span (b := ctx.backing) m.cells m.bound
+        m.valid m.fits hit member).2
+      exact read.trans (by rw [capture_arena hit])
+    conv => rhs; rw [hit]
+    dsimp only [Option.map]
+    rw [same]
+    rfl
 
 def append (ord : Option Nat) (parts : List Bytes) (sel : UInt8) :
     Action ctx (ReleaseMachine.appendSegment ord parts sel) := by

@@ -107,7 +107,7 @@ run_cmd do
       ``DeclaredBanks.slot_backed, ``DeclaredBanks.borrow_backed, ``DeclaredBanks.capture_backed,
       ``ResidentRegisters.withBanks_view, ``ResidentRegisters.captured_span, ``ResidentRegisters.put_preserves_span,
       ``ResidentRegisters.slot_eq, ``ResidentRegisters.slot_span,
-      ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq,
+      ``ResidentRegisters.File.peek_eq, ``ResidentRegisters.File.pop_eq, ``ResidentRegisters.File.capture_eq,
       ``ResidentRegisters.peek_span, ``ResidentRegisters.peek_write,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
