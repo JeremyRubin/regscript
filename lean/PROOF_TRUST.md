@@ -408,6 +408,35 @@ This relies on a backed span with a length representable by a
 output cell. The release interpreter rejects lengths outside that
 domain before converting them to `size_t`.
 
+### Can the integer writers overwrite neighboring bytes?
+
+Both functions write the low byte before shifting the word. In
+`put_be` the store uses `bytes[--width]`. In `write_uint` it uses
+`out[i - 1]` and the loop decrements `i` afterward. The
+[loop reader](RegScript/CSource/Value/WriteLoop.lean) checks both
+forms on the recovered programs and runs the same descending stores.
+
+For any initial buffer with enough room, `fill_eq` proves that the
+first `width` bytes hold the big-endian low bytes and the entire
+suffix is unchanged. The induction tracks the unconsumed high bits
+and checks the index before each store. A zero width performs no
+store in this loop.
+
+The [caller proofs](RegScript/CSource/Value/WriteProgram.lean)
+distinguish the two contracts.
+
+* `write_uint` rejects widths outside 1 through 8 before entering
+  the loop. A nonzero remainder after the loop prevents the call to
+  `rs_write_value`. On success the outgoing span is independent of
+  every initial scratch byte. The [release handlers](RegScript/ReleaseFieldOps.lean)
+  use that span for `JOIN_BITS` and `SUM_ABS`. Destination writes
+  are a separate operation.
+* `put_be` writes into its caller's buffer. `PATH` supplies the
+  eight-byte bound for the [initial leaf](RegScript/ReleaseHashRounds.lean)
+  and for [every parent](RegScript/CSourceBaseHashPathRounds.lean).
+  The former uses the original index. Each parent shifts it before
+  serializing the address.
+
 ### How do value and hash operations reach execution?
 
 For each handler, compare the generated Lean program with the typed
@@ -1390,10 +1419,11 @@ The [release audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
 switch projections, any of the ten value helpers' source and decode
-proofs, either integer reader's execution proof, the SIGHASH row
-writer or a listed memory dependency. The reader agreement lemmas
-are checked separately. Review the theorem statements and their
-mapping to C to judge what the connection establishes.
+proofs, either integer reader or writer execution proof, the `PATH`
+leaf proof, the SIGHASH row writer or a listed memory dependency.
+The reader agreement lemmas are checked separately. Review the
+theorem statements and their mapping to C to judge what the
+connection establishes.
 
 The axiom audit also checks independent results. For instance,
 [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean) shows
