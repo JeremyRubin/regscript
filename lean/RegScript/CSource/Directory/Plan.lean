@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Verifier
 import RegScript.CSource.Directory.Start
 import RegScript.CSource.Directory.Storage
 import RegScript.CSourceDequeControl
@@ -11,6 +12,21 @@ set_option maxHeartbeats 1800000
 open Driver (Status)
 open Walk (compareStatus)
 
+/-- Both locals are byte pointers. Only one stays null when the
+workspace supplies the bank storage. -/
+inductive FreeSource where
+  | owned | storage
+
+private def freeSource (t : Tree) : Option FreeSource := do
+  let e ← Clang.expression t
+  guard (t.same (e.tree .ullong))
+  let .call "void" (.convert .function "void (*)(void *)" (.fn "free" "void (void *)"))
+      [.convert .bit "void *" (.load (.var name "uint8_t *"))] := e | none
+  match name with
+  | "owned" => some .owned
+  | "storage" => some .storage
+  | _ => none
+
 /-- Decode the entire wrapper. The early return occurs before the
 register clear, cursor reservation and bank allocation. -/
 structure Plan where
@@ -20,6 +36,7 @@ structure Plan where
   early : Status → Bool
   complete : Status → Bool
   drained : Bool → Bool
+  release : FreeSource
 
 private def walk (scan : Bool) : Tree → Bool
   | .node "CallExpr:Outcome" [
@@ -55,17 +72,13 @@ private def exhaustion : Tree → Option (Bool → Bool)
     | _ => none
   | _ => none
 
-private def finalTests : List Tree → Option ((Status → Bool) × (Bool → Bool))
+private def finalTests : List Tree → Option ((Status → Bool) × (Bool → Bool) × FreeSource)
   | [.node "DeclStmt" [.node "VarDecl ok:_Bool" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
         [.node "BinaryOperator &&:int" [done,empty]]]],
-     .node "CallExpr:void" [
-       .node "ImplicitCastExpr FunctionToPointerDecay:void (*)(void *)"
-         [.node "DeclRefExpr FunctionDecl free:void (void *)" []],
-       .node "ImplicitCastExpr BitCast:void *" [.node "ImplicitCastExpr LValueToRValue:uint8_t *"
-         [.node "DeclRefExpr VarDecl owned:uint8_t *" []]]],
+     release,
      .node "ReturnStmt" [.node "ImplicitCastExpr LValueToRValue:_Bool"
        [.node "DeclRefExpr VarDecl ok:_Bool" []]]] => do
-    return (← compareStatus (walk false) done,← exhaustion empty)
+    return (← compareStatus (walk false) done,← exhaustion empty,← freeSource release)
   | _ => none
 
 def decode : Tree → Option Plan
@@ -78,8 +91,9 @@ def decode : Tree → Option Plan
           [early]]] :: rest := tail | none
     guard (walk true scan)
     let storage ← decodeStorage registerCount (rest.take 10)
-    let (complete,drained) ← finalTests (rest.drop 10)
-    return ⟨start,storage,← compareStatus localStatus stop,← compareStatus localStatus early,complete,drained⟩
+    let (complete,drained,release) ← finalTests (rest.drop 10)
+    return ⟨start,storage,← compareStatus localStatus stop,← compareStatus localStatus early,
+      complete,drained,release⟩
   | _ => none
 
 theorem decoded : (decode source).isSome = true := by rfl

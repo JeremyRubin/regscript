@@ -23,6 +23,13 @@ theorem complete_eq (s : Status) : plan.complete s = true ↔ s = .complete := b
 
 theorem drained_eq (empty : Bool) : plan.drained empty = empty := by rfl
 
+def FreeSource.argument {α : Type} (owned : Option α) (storage : α) : FreeSource → Option α
+  | .owned => owned
+  | .storage => some storage
+
+theorem release_eq {α : Type} (owned : Option α) (storage : α) :
+    plan.release.argument owned storage = owned := by rfl
+
 theorem start_eq : plan.start = 0 := by rfl
 
 theorem dimensions : plan.storage.registers = 15 ∧ plan.storage.cursorWidth = 4 :=
