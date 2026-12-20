@@ -106,20 +106,21 @@ after the header debit and dispatch. A batch consumes its original bytes.
 A direct call inherits both active caller depths. -/
 def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat)
     (ifs pc : Nat) (header : UInt8) (tail : Bytes) (s : σ) (f : Frame) : Option (Action σ) := do
-  let s ← HeaderDispatch.paid e.debit e.dispatch s
+  let s ← HeaderProgram.selected.dispatch.paid e.debit e.dispatch s
   match f with
   | .special (.call id) _ =>
     let depth := ifs + ords.length
-    let inherited := HeaderInvoke.plan.depth depth ords.length - HeaderInvoke.plan.loops depth ords.length
+    let frame := HeaderProgram.selected.call
+    let inherited := frame.depth depth ords.length - frame.loops depth ords.length
     return .atom (← call ords inherited id s)
   | .special (.bank dst kind id age) _ =>
-    let (op,dest) := HeaderBank.plan.arguments kind dst
+    let (op,dest) := HeaderProgram.selected.bank.arguments kind dst
     return .atom (← e.bank ords dest op id age s)
   | .special (.batch _) _ => return .atom (← batch e call ords ifs d tail s)
   | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
   | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)
   | .ordinary (.loop count body _) =>
-    let length := HeaderControl.loop.charge count.toNat body.length
+    let length := HeaderProgram.selected.loop.charge count.toNat body.length
     return .loop (← Charge.repeatDebit e.debit length s)
   | .ordinary (.branch selector _ _ _ _) =>
     let (value,changed) ← e.source ords selector s
@@ -131,6 +132,8 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     (f : Frame) (decoded : ReleaseControl.frame d definition loops h tail = some f) :
     execute e call d ords ifs pc h tail s f = ReleaseReplay.enter e call ords ifs pc h s f := by
   unfold execute ReleaseReplay.enter
+  rw [HeaderProgram.selected_eq]
+  dsimp only [HeaderProgram.program]
   rw [HeaderDispatch.paid_eq]
   change ((e.debit 1 s).map e.dispatch).bind _ = (e.debit 1 s).bind _
   rw [Option.bind_map]

@@ -141,14 +141,14 @@ theorem split_eq (h : UInt8) :
 
 /-- The execution arm increments dispatches only after a successful
 debit. The scan arm bypasses this block entirely. -/
-def paid (debit : Nat → σ → Option σ) (dispatch : σ → σ) (s : σ) : Option σ := do
-  let t ← debit fields.cost s
+def Fields.paid (p : Fields) (debit : Nat → σ → Option σ) (dispatch : σ → σ) (s : σ) : Option σ := do
+  let t ← debit p.cost s
   return dispatch t
 
 theorem paid_eq (debit : Nat → σ → Option σ) (dispatch : σ → σ) (s : σ) :
-    paid debit dispatch s = (debit 1 s).map dispatch := by
+    fields.paid debit dispatch s = (debit 1 s).map dispatch := by
   have unit : fields.cost = 1 := rfl
-  rw [paid,unit]
+  rw [Fields.paid,unit]
   cases debit 1 s <;> rfl
 
 end RegScript.CSource.HeaderDispatch

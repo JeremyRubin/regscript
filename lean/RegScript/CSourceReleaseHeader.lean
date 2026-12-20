@@ -19,10 +19,13 @@ private def dst (h : UInt8) := h.toNat &&& fields.mask
 
 /-- The unsigned family and destination passed to rs_base_op. -/
 def baseArgs (h : UInt8) : Nat × Nat :=
-  HeaderOrdinary.base.arguments (h.toNat >>> fields.shift) (dst h)
+  let p := HeaderProgram.selected
+  p.base.arguments (h.toNat >>> p.dispatch.shift) (h.toNat &&& p.dispatch.mask)
 
 theorem baseArgs_eq (h : UInt8) : baseArgs h = (h.toNat / 16, h.toNat % 16) := by
-  rw [baseArgs, HeaderOrdinary.base_args]
+  rw [baseArgs, HeaderProgram.selected_eq]
+  dsimp only [HeaderProgram.program]
+  rw [HeaderOrdinary.base_args]
   exact HeaderDispatch.split_eq h
 
 private def route (h : UInt8) : Route :=

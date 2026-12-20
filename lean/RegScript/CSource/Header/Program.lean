@@ -1,3 +1,4 @@
+import RegScript.CSource.Walk.Code
 import RegScript.CSource.Header.Dispatch
 import RegScript.CSource.Header.Layout
 import RegScript.CSource.Header.Control
@@ -48,5 +49,23 @@ theorem round_trip : decode (walkHeader.tree false) = some program := by
 
 theorem imported : decode importedWalkHeader = some program := by
   rw [walk_header_source,round_trip]
+
+set_option maxRecDepth 16384
+
+private theorem header_mem : walkHeader ∈ Clang.Release.generators :=
+  Walk.generated _ ⟨10,by decide⟩ rfl
+
+def code := Dispatch.selectedTree walkHeader header_mem
+
+/-- The execution arms share one function, including its debit, calls
+and operand order. Decode them together from the selected program. -/
+theorem selected_ok : decode code.val = some program := by
+  have same : code.val = walkHeader.tree false :=
+    (Dispatch.generator_iff header_mem _).mp code.property
+  rw [same,round_trip]
+
+def selected := (decode code.val).get (Option.isSome_of_eq_some selected_ok)
+
+theorem selected_eq : selected = program := Option.get_of_eq_some _ selected_ok
 
 end RegScript.CSource.HeaderProgram

@@ -64,7 +64,7 @@ private def execute (order : Order) (e : Effects (Machine ctx)) (call : Invoke (
     Option (Option (Action (Machine ctx))) :=
   match f with
   | .special (.batch _) _ => do
-    let some paid := HeaderDispatch.paid e.debit e.dispatch s | return none
+    let some paid := HeaderProgram.selected.dispatch.paid e.debit e.dispatch s | return none
     let result ← (replayFrame order (service e call ords ifs) d.routines.length (tail.drop 1) paid).map
       (Option.map Prod.snd)
     return result.map .atom
@@ -82,7 +82,7 @@ private theorem execute_eq (order : Order) (e : Effects (Machine ctx)) (ops : Ce
     cases a <;> try rfl
     obtain ⟨raw,found,_,fits,named⟩ := BatchScratch.replay_fits read
     simp only [execute,ReleaseExecHeader.execute]
-    cases HeaderDispatch.paid e.debit e.dispatch s with
+    cases HeaderProgram.selected.dispatch.paid e.debit e.dispatch s with
     | none => rfl
     | some paid =>
       simp only [bind,Option.bind_some,leave_frame order (service e call ords ifs) ops _ _ paid found fits named]
