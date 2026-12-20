@@ -1,6 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
+import RegScript.CSource.Workspace.BankError
 import RegScript.CSource.Workspace.ReleaseCells
 import RegScript.CSource.Workspace.Lifetime
 import RegScript.CSource.Workspace.Registers
@@ -96,6 +97,7 @@ run_cmd do
       ``Workspace.Overflow.preserves, ``Workspace.Overflow.reuse_after,
       ``Workspace.Overflow.distinct_after, ``Workspace.Overflow.free_once,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
+      ``Workspace.bankError_eq, ``Workspace.bankError_finish,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
       ``Workspace.destroy_eq, ``Workspace.withResident_eq, ``resident_pooled, ``resident_standalone,

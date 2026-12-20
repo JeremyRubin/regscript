@@ -12,6 +12,7 @@ structure Storage where
   cursorWidth : Nat
   owns : Bool → Bool → Bool
   allocate : Bool → Allocation
+  onFailure : Tree
 
 private def workspace : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:RsWorkspace *" [.node "MemberExpr ->w:RsWorkspace *" [m]] =>
@@ -116,19 +117,18 @@ private def owned : Tree → Bool
   | .node "ImplicitCastExpr LValueToRValue:uint8_t *" [.node "DeclRefExpr VarDecl owned:uint8_t *" []] => true
   | _ => false
 
-private def allocation : List Tree → Option (Bool → Allocation)
+private def allocation : List Tree → Option ((Bool → Allocation) × Tree)
   | [.node "BinaryOperator =:uint8_t *" [.node "DeclRefExpr VarDecl owned:uint8_t *" [],
        .node "ImplicitCastExpr BitCast:uint8_t *" [.node "ConditionalOperator:void *" [a,yes,no]]],
      .node "IfStmt" [.node "UnaryOperator !:int" [ptr],.node "CompoundStmt" [
-       .node "BinaryOperator =:RsWorkspaceError" [.node "MemberExpr ->error:RsWorkspaceError" [w],
-         .node "ImplicitCastExpr IntegralCast:RsWorkspaceError"
-           [.node "DeclRefExpr EnumConstantDecl RS_WORKSPACE_ALLOCATION:int" []]],
+       store@(.node "BinaryOperator =:RsWorkspaceError" [.node "MemberExpr ->error:RsWorkspaceError" [w],
+         .node "ImplicitCastExpr IntegralCast:RsWorkspaceError" [_]]),
        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 0:int" []]]]],
      .node "BinaryOperator =:uint8_t *" [.node "DeclRefExpr VarDecl storage:uint8_t *" [],src]] => do
     guard (arrays a && owned ptr && localWorkspace w && owned src)
     let onArray ← allocator yes
     let onPlain ← allocator no
-    return fun hasArrays => if hasArrays then onArray else onPlain
+    return (fun hasArrays => if hasArrays then onArray else onPlain,store)
   | _ => none
 
 private def storage : Tree → Bool
@@ -153,7 +153,8 @@ def decodeStorage (registers : Nat) : List Tree → Option Storage
      .node "DeclStmt" [.node "VarDecl storage:uint8_t *" [payload]],
      .node "IfStmt" [test,.node "CompoundStmt" body],start,arena] => do
     guard (clear reset && total bytes && workspace w && resident capacity payload && install start arena)
-    return ⟨registers,← cursors ages,← condition test,← allocation body⟩
+    let (allocate,store) ← allocation body
+    return ⟨registers,← cursors ages,← condition test,allocate,store⟩
   | _ => none
 
 end RegScript.CSource.DequeControl
