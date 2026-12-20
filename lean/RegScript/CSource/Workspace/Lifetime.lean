@@ -1,4 +1,5 @@
 import RegScript.CSource.Workspace.BankError
+import RegScript.CSource.Workspace.Finish
 import RegScript.CSource.Workspace.Resident
 
 namespace RegScript.CSource.Workspace
@@ -35,6 +36,13 @@ def expected {α : Type} (a : Allocator) (n : Nat) (result : α) (failed : Bool)
 
 def finalFields (failed : Bool) (slots : Nat) : Store :=
   if failed then allocationError (initialFields slots) else initialFields slots
+
+theorem bankError_finish (a : Allocator) (c : Cleanup) (bytes slots : Nat) :
+    let fields := allocationError (initialFields slots)
+    finish a c bytes fields = some ⟨.num 0,fields,[]⟩ := by
+  intro fields
+  rw [finish,finish_recovered]
+  rfl
 
 private theorem status_eq (a : Allocator) (c : Cleanup) (bytes slots : Nat) (failed : Bool) :
     query a c bytes (finalFields failed slots) =

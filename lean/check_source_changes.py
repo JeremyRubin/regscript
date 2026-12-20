@@ -442,6 +442,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Walk/Scan.lean"), "branch_eq", env, "conditionals_eq")
     expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")
     compile_module("CSourceDequeControl.lean")
+    compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env, "owns_eq", "allocate_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)

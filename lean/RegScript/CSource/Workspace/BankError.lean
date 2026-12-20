@@ -1,5 +1,5 @@
-import RegScript.CSource.Directory.Control
-import RegScript.CSource.Workspace.Finish
+import RegScript.CSource.Directory.Plan
+import RegScript.CSource.Workspace.Values
 import RegScript.CSource.Clang.Verifier
 
 namespace RegScript.CSource.Workspace
@@ -22,12 +22,5 @@ set_option maxHeartbeats 1800000
 
 theorem bankError_eq (a : Allocator) (bytes : Nat) (fields : Store) :
     bankError a bytes fields = some (allocationError fields) := by rfl
-
-theorem bankError_finish (a : Allocator) (c : Cleanup) (bytes slots : Nat) :
-    let fields := allocationError (initialFields slots)
-    finish a c bytes fields = some ⟨.num 0,fields,[]⟩ := by
-  intro fields
-  rw [finish,finish_recovered]
-  rfl
 
 end RegScript.CSource.Workspace
