@@ -204,7 +204,7 @@ roots = [
   "RegScript.Verifier.Source.Routine",
   "RegScript.Verifier.Source.Stack",
   "RegScript.Verifier.Source.Value",
-  "RegScript.Verifier.Helpers",
+  "RegScript.Verifier.Helpers", "RegScript.CSource.Memory.Imports",
   "RegScript.Verifier.Imports",
   "RegScript.Verifier.Source.Walk",
   "RegScript.Verifier.Source.Workspace",

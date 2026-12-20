@@ -8,7 +8,6 @@ set_option maxHeartbeats 5000000
 
 namespace RegScript.CSource.Clang.Helpers
 
-check_clang_table memory 14 as memory_read
 check_clang_table banks 11 as banks_read
 
 end RegScript.CSource.Clang.Helpers

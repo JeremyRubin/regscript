@@ -1,5 +1,5 @@
 import Lean.Util.CollectAxioms
-import RegScript.CSource.Clang.Import
+import RegScript.CSource.Memory.Imports
 import RegScript.BankSource
 import RegScript.BankStorageSource
 import RegScript.CSourceBankStorage
@@ -21,11 +21,6 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
 
 def reader := cPrograms! "verify.c" ["skip_literal", "charge_repeat", "units", "debit"]
-
-def memory := cPrograms! "memory.c" [
-  "rs_take", "rs_byte", "rs_uleb32", "rs_compact", "cell_is_resident", "read_cell",
-  "rs_source", "rs_operand", "write_cell", "push", "rs_write_value", "append_segment",
-  "rs_segments", "rs_select_site"]
 
 def banks := cPrograms! "memory.c" [
   "deque_index", "deque_slot", "deque_value", "deque_store", "deque_push", "deque_pop",
