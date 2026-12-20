@@ -1,3 +1,4 @@
+import RegScript.CSource.Policy.Boundary
 import RegScript.CSourceWordBytes
 import RegScript.CSourcePolicyExecWord
 import RegScript.CSourcePolicyExecNumber
@@ -81,12 +82,12 @@ theorem minimal_write (little : Bool) (x : UInt64) :
 /-- The C unsigned case first counts the bytes, then writes to a buffer of
 that width. For signed bytes the C routine supplies the actual byte count. -/
 def packValue (format : UInt8) (x : UInt64) : Option Bytes :=
-  if format > 2 then none
+  if format > WordBoundary.layout.lastFormat.toUInt8 then none
   else if format = 0 then PolicyExec.Word.encode x
   else some (WordBytes.write (byteCount x) (format == 1) x)
 
 def unpackValue (format : UInt8) (bs : Bytes) : Option UInt64 := do
-  guard (format ≤ 2)
+  guard (format ≤ WordBoundary.layout.lastFormat.toUInt8)
   if format = 0 then
     let x ← PolicyExec.Number.decode bs
     let canonical ← PolicyExec.Word.encode x
@@ -104,25 +105,25 @@ private theorem otherFormat (f : UInt8) (a : f ≠ 0) (b : f ≠ 1) (c : f ≠ 2
 
 theorem packValue_eq (format : UInt8) (x : UInt64) : packValue format x = pack format x := by
   by_cases h0 : format = 0
-  · subst format; simp [packValue, pack, PolicyExec.Word.encode_eq]
+  · subst format; simp [packValue, WordBoundary.format_limit, pack, PolicyExec.Word.encode_eq]
   by_cases h1 : format = 1
-  · subst format; simp [packValue, pack, minimal_write]
+  · subst format; simp [packValue, WordBoundary.format_limit, pack, minimal_write]
   by_cases h2 : format = 2
-  · subst format; simp [packValue, pack, minimal_write]
+  · subst format; simp [packValue, WordBoundary.format_limit, pack, minimal_write]
   have gt := otherFormat format h0 h1 h2
-  simp [packValue, pack, gt]
+  simp [packValue, WordBoundary.format_limit, pack, gt]
 
 theorem unpackValue_eq (format : UInt8) (bs : Bytes) : unpackValue format bs = unpack format bs := by
   have canon (cs : Bytes) : (cs.length = bs.length ∧ (cs = [] ∨ cs = bs)) ↔ bs = cs := by
     cases cs <;> cases bs <;> simp_all [eq_comm]
   by_cases h0 : format = 0
-  · subst format; simp [unpackValue, unpack, PolicyExec.Number.decode_eq, PolicyExec.Word.encode_eq, canon, guard]
+  · subst format; simp [unpackValue, WordBoundary.format_limit, unpack, PolicyExec.Number.decode_eq, PolicyExec.Word.encode_eq, canon, guard]
   by_cases h1 : format = 1
-  · subst format; simp [unpackValue, unpack, WordBytes.read_eq, guard]
+  · subst format; simp [unpackValue, WordBoundary.format_limit, unpack, WordBytes.read_eq, guard]
   by_cases h2 : format = 2
-  · subst format; simp [unpackValue, unpack, WordBytes.read_eq, guard]
+  · subst format; simp [unpackValue, WordBoundary.format_limit, unpack, WordBytes.read_eq, guard]
   have gt := otherFormat format h0 h1 h2
-  simp [unpackValue, unpack, UInt8.not_le.mpr gt, guard, failure, Option.bind]
+  simp [unpackValue, WordBoundary.format_limit, unpack, UInt8.not_le.mpr gt, guard, failure, Option.bind]
 
 theorem unpack_size {f : UInt8} {bs : Bytes} {x : UInt64} (ok : unpackValue f bs = some x) :
     bs.length ≤ 9 := by
