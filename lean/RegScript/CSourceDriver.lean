@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.WalkControl
 import RegScript.CSourceFrontend
 import RegScript.CWalkResume
@@ -7,16 +8,21 @@ namespace RegScript.CSource.Driver
 open Native.Execute
 
 /-- The C comparison uses four distinct implicit enumerators. -/
-theorem outcome_definition : cFunction! "Outcome" =
-    "enum {\n    INVALID,\n    COMPLETE,\n    SUCCESS_MARKER,\n    WALK_MORE\n}" := rfl
+theorem outcome_definition : cImplicitEnum! "verify.c" "Outcome" =
+    ["INVALID", "COMPLETE", "SUCCESS_MARKER", "WALK_MORE"] := rfl
 
 /-- The reader compound literal uses C field order. Both array capacities in
 the live-prefix view below are taken from the production WalkState. -/
-theorem walkState_definition : cFunction! "WalkState" =
-    "struct {\n    Reader reader;\n    Frame frames[36];\n    uint8_t ordinals[4];\n    unsigned int depth;\n    unsigned int loops;\n    _Bool definition;\n}" := rfl
+theorem walkState_definition : cStruct! "verify.c" "WalkState" =
+    [("reader", "Reader"), ("frames", "Frame[36]"), ("ordinals", "uint8_t[4]"),
+     ("depth", "unsigned int"), ("loops", "unsigned int"), ("definition", "_Bool")] := rfl
 
-theorem reader_definition : cFunction! "Reader" =
-    "struct {\n    RsSpan bytes;\n    size_t pos;\n}" := rfl
+theorem frame_definition : cStruct! "verify.c" "Frame" =
+    [("parent_end", "uint32_t"), ("resume", "uint32_t"), ("outer_ordinal", "uint8_t"),
+     ("repeat_len", "uint8_t"), ("visits_left", "uint16_t")] := rfl
+
+theorem reader_definition : cStruct! "verify.c" "Reader" =
+    [("bytes", "RsSpan"), ("pos", "size_t")] := rfl
 
 /-- Arrays may contain stale or uninitialized entries at function entry. -/
 structure Scratch where

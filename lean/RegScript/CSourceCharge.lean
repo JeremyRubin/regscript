@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.CSourceFrontend
 import RegScript.CSource.Charge.RoundTrip
 import RegScript.CControl
@@ -84,33 +85,16 @@ theorem spanUnits_eq (abi : SizeABI) (n : Nat) (bound : n ≤ 520) :
 /-- The typed subobject addresses used by debit are ordinary uint32_t
 members of a machine's result struct. The embedding trusts the C11 types
 provided by stdint.h. -/
-private theorem machine_type : cFunction! "Machine" =
-    r#"struct {
-    RsWorkspace *w;
-    const RsVerifier *v;
-    RsResult result;
-    Reader stream;
-    uint16_t main_count;
-    uint16_t alt_count;
-    uint16_t used;
-    uint16_t free_head;
-    uint8_t ordinal;
-    _Bool in_loop;
-    uint32_t site;
-    uint8_t cached_flags;
-    uint8_t digests[7][32];
-    RsCurve curve;
-    Deques *deques;
-}"# := rfl
+theorem machine_type : cStruct! "verify.c" "Machine" =
+    [("w", "RsWorkspace *"), ("v", "const RsVerifier *"), ("result", "RsResult"),
+     ("stream", "Reader"), ("main_count", "uint16_t"), ("alt_count", "uint16_t"),
+     ("used", "uint16_t"), ("free_head", "uint16_t"), ("ordinal", "uint8_t"),
+     ("in_loop", "_Bool"), ("site", "uint32_t"), ("cached_flags", "uint8_t"),
+     ("digests", "uint8_t[7][32]"), ("curve", "RsCurve"), ("deques", "Deques *")] := rfl
 
-private theorem result_type : cFunction! "RsResult" =
-    r#"struct {
-    uint32_t spent;
-    uint32_t remaining;
-    uint32_t dispatches;
-    uint32_t hash_calls;
-    uint32_t hash_blocks;
-}"# := rfl
+theorem result_type : cStruct! "verify.c" "RsResult" =
+    [("spent", "uint32_t"), ("remaining", "uint32_t"), ("dispatches", "uint32_t"),
+     ("hash_calls", "uint32_t"), ("hash_blocks", "uint32_t")] := rfl
 
 /-- The only C stores here are the two uint32_t fields of one valid machine. -/
 def debit (amount : Nat) (w : Work) := runDebit amount debitCode w

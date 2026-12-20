@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.CSourceFrontend
 import RegScript.CursorTrees
 import RegScript.Wire
@@ -5,11 +6,11 @@ import RegScript.Wire
 namespace RegScript.CSource.Reader
 open RestrictedC
 
-theorem cursor_type : cMemoryFunction! "Reader" =
-    "struct {\n    RsSpan bytes;\n    size_t pos;\n}" := rfl
+theorem cursor_type : cStruct! "memory.c" "Reader" =
+    [("bytes", "RsSpan"), ("pos", "size_t")] := rfl
 
-theorem span_type : cMemoryFunction! "RsSpan" =
-    "struct {\n    const uint8_t *data;\n    size_t len;\n}" := rfl
+theorem span_type : cStruct! "memory.c" "RsSpan" =
+    [("data", "const uint8_t *"), ("len", "size_t")] := rfl
 
 theorem take_source : cTree! "memory.c" "rs_take" [] = cursorTree rsTake := rfl
 
