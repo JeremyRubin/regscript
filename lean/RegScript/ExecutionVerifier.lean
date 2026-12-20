@@ -46,27 +46,32 @@ theorem unrestricted (host : ReleaseMachine.Host) (program stream : List UInt8) 
       ReleaseInterpreter.run host program stream remaining :=
   (body_projects host program stream remaining).erase f
 
-/-- The host publishes a physical receipt only after the execution
-read condition passes. The executable path fuses the two
-obligations into one traversal. -/
-def guarded (receipt : ReleasePublic.ReceiptBody) (host : ReleaseMachine.Host)
-    (schedule : Option ByteArray) : ReleasePublic.ReceiptBody := fun input entry => do
-  if let some tape := schedule then
-    discard <| body host input.decoded input.stream entry.remaining.toNat
-      (byteReader tape input.decoded.length) 0
-  receipt input entry
-
-private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
-    (host : ReleaseMachine.Host) (schedule : Option ByteArray) (input : Input)
-    (size : input.decoded.length ≤ 4000000) (entry : Receipt) :
-    guarded (ReleaseVerifier.body env host) host schedule input entry =
-      (run schedule host input.decoded input.stream entry.remaining.toNat).map
-        (ReleaseInterpreter.bodyReceipt entry) := by
-  cases schedule with
-  | none => exact ReleaseVerifier.body_eq env available host _ _ size
+/-- The separate host check runs before the physical body. A failed
+read cannot trigger that body's workspace allocation. -/
+def permitted (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (input : Input) (entry : Receipt) : Bool :=
+  match schedule with
+  | none => true
   | some tape =>
-    simp only [guarded, run, ← span.eq_def, span_reader, bind,
-      ReleaseVerifier.body_eq env available host _ _ size]
+    (body host input.decoded input.stream entry.remaining.toNat
+      (byteReader tape input.decoded.length) 0).isSome
+
+def guarded (receipt : ReleasePublic.ReceiptBody) (host : ReleaseMachine.Host)
+    (schedule : Option ByteArray) : ReleasePublic.ReceiptBody := fun input entry =>
+  bif permitted host schedule input entry then receipt input entry else none
+
+theorem permitted_eq (host : ReleaseMachine.Host) (schedule : Option ByteArray)
+    (input : Input) (entry : Receipt) :
+    (bif permitted host schedule input entry then
+      (ReleaseInterpreter.run host input.decoded input.stream entry.remaining.toNat).map
+        (ReleaseInterpreter.bodyReceipt entry)
+     else none) =
+    (run schedule host input.decoded input.stream entry.remaining.toNat).map
+      (ReleaseInterpreter.bodyReceipt entry) := by
+  cases schedule with
+  | none => rfl
+  | some tape =>
+    simp only [permitted, run, ← span.eq_def, span_reader]
     cases h : body host input.decoded input.stream entry.remaining.toNat
       (byteReader tape input.decoded.length) 0 with
     | none => rfl
@@ -75,6 +80,14 @@ private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.
       have ok := (body_projects host input.decoded input.stream entry.remaining.toNat).accept h
       rw [ok]
       rfl
+
+private theorem guarded_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
+    (host : ReleaseMachine.Host) (schedule : Option ByteArray) (input : Input)
+    (size : input.decoded.length ≤ 4000000) (entry : Receipt) :
+    guarded (ReleaseVerifier.body env host) host schedule input entry =
+      (run schedule host input.decoded input.stream entry.remaining.toNat).map
+        (ReleaseInterpreter.bodyReceipt entry) := by
+  rw [guarded, ReleaseVerifier.body_eq env available host input entry size, permitted_eq]
 
 def pooled (schedule : Option ByteArray) (host : ReleaseMachine.Host)
     (items : List (List UInt8)) (transmitted : Nat) (ticks : UInt32) : Observation :=
