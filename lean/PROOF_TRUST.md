@@ -453,8 +453,43 @@ success check. The constructor and cleanup proofs fail independently.
 The host must still provide valid objects and separately allocated
 storage. The proof does not trace every store through a shared C heap.
 The fresh-call result assumes success of subsequent bounded bank
-allocations. The extension layout, external backend behavior and
-execution of `rs_overflow_data` are outside this result.
+allocations. The extension layout and external backend behavior
+remain outside this result.
+
+### Can an overflow lookup move a borrowed cell?
+
+The declared leaf uses banks in place of stacks. The separate
+[overflow proof](RegScript/CSource/Workspace/Overflow.lean) covers
+`rs_overflow_data` on the stack path. It starts with 15 to 1,015
+resident slots and a table whose length fits the remaining slots.
+An in-range lookup can reuse a cell without any allocator succeeding.
+
+When an index is beyond the current capacity, the [growth proof](RegScript/CSource/Workspace/Growth.lean)
+first checks that the index fits the remaining slots. Only then can
+C add one to the index. The new capacity starts at eight or twice
+the old capacity, increases to cover the requested index, and is
+capped at the remaining slots. This bounds the LP64 pointer array
+at 8,000 bytes. Changing `capacity <= index` to `capacity < index`
+in matching Lean and C programs breaks `bump_eq` in the
+[mutation suite](check_source_changes.py).
+
+| Path | Pointer table and error |
+| --- | --- |
+| Index outside the available range | Unchanged, with a null result |
+| Failed `realloc` | Old table retained and allocation error set |
+| Successful `realloc` | Previous cell identities retained and all additional slots cleared |
+| Cell allocation fails | Selected slot stays null, any new table stays installed and the allocation error is set |
+
+The [resize model](RegScript/CSource/Workspace/Resize.lean) interprets
+the null-fill loop as extending a list. The [cell model](RegScript/CSource/Workspace/Cell.lean)
+evaluates the three subscript reads separately. [`preserves` and
+`reuse_after`](RegScript/CSource/Workspace/Preservation.lean) show that
+a later lookup of any previously live cell returns its original
+identity, including after a failed intervening request. The model
+uses abstract cell identities. It relies on the host for fresh
+allocations, preservation of the old pointer values across a
+successful `realloc`, and valid disjoint backing memory. It does
+not prove a stack program's execution or a libc implementation.
 
 ### How does the verifier reserve a transaction budget?
 
