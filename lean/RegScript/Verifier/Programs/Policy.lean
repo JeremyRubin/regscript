@@ -753,7 +753,7 @@ def arithmetic : Program :=
                           [(.load m), (.load dst), (.op "*" w64 (.load x) (.load y))])))))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
-def truth : Program :=
+def truthHandler (sign : UInt8) : Program :=
   let vI : Expr := (.var "i" sz)
   let a : Expr := (.param "a" "RsSpan")
   ⟨"truth", b, "static ", [(.named "a" "RsSpan")],
@@ -781,12 +781,19 @@ def truth : Program :=
                             (.index "const uint8_t"
                               (.load (.dot "data" "const uint8_t *" a))
                               (.load vI))))
-                        (.hex 0x80 i)))))
+                        (.hex sign.toNat i)))))
                 (.ret (.convert .truth b .yes))
                 .absent)])),
         (.ret (.convert .truth b .no))])⟩
 
-def byteop : Program :=
+def truth : Program := truthHandler 0x80
+
+private def operator : ByteOperator → String
+  | .xor => "^"
+  | .and => "&"
+  | .or => "|"
+
+def byteopHandler (spec : ByteOpSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let a : Expr := (.var "a" "RsSpan")
@@ -825,7 +832,7 @@ def byteop : Program :=
                 (.call sz callUnits
                   [
                     (.op "+" sz (.load (.dot "len" sz a)) (.load (.dot "len" sz vB))),
-                    (.convert .integral sz (.num 8 i))])]))
+                    (.convert .integral sz (.num spec.divisor i))])]))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
@@ -850,7 +857,7 @@ def byteop : Program :=
                       (.index "const uint8_t"
                         (.load (.dot "data" "const uint8_t *" a))
                         (.op "-" sz
-                          (.op "-" sz (.load len) (.convert .integral sz (.num 1 i)))
+                          (.op "-" sz (.load len) (.convert .integral sz (.num spec.fromEnd i)))
                           (.load vI)))))))])
           (.branch
             (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_INVERT")))
@@ -889,7 +896,7 @@ def byteop : Program :=
                                     (.index "const uint8_t"
                                       (.load (.dot "data" "const uint8_t *" a))
                                       (.load vI))))
-                                (.num 0 i))))]),
+                                (.num spec.padA.toNat i))))]),
                       (.declare
                         [
                           (.initialized "y" w8
@@ -901,7 +908,7 @@ def byteop : Program :=
                                     (.index "const uint8_t"
                                       (.load (.dot "data" "const uint8_t *" vB))
                                       (.load vI))))
-                                (.num 0 i))))]),
+                                (.num spec.padB.toNat i))))]),
                       (.switch
                         (.load kind)
                         (.block
@@ -912,7 +919,7 @@ def byteop : Program :=
                                 (.op "=" w8
                                   (.index w8 (.convert .array "uint8_t *" result) (.load vI))
                                   (.convert .integral w8
-                                    (.op "^" i
+                                    (.op (operator spec.xor) i
                                       (.convert .integral i (.load x))
                                       (.convert .integral i (.load y))))))),
                             .stop,
@@ -922,7 +929,7 @@ def byteop : Program :=
                                 (.op "=" w8
                                   (.index w8 (.convert .array "uint8_t *" result) (.load vI))
                                   (.convert .integral w8
-                                    (.op "&" i
+                                    (.op (operator spec.and) i
                                       (.convert .integral i (.load x))
                                       (.convert .integral i (.load y))))))),
                             .stop,
@@ -932,7 +939,7 @@ def byteop : Program :=
                                 (.op "=" w8
                                   (.index w8 (.convert .array "uint8_t *" result) (.load vI))
                                   (.convert .integral w8
-                                    (.op "|" i
+                                    (.op (operator spec.or) i
                                       (.convert .integral i (.load x))
                                       (.convert .integral i (.load y))))))),
                             .stop,
@@ -948,6 +955,10 @@ def byteop : Program :=
                     [
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
                       (.load len)])))]))])⟩
+
+def byteop : Program := byteopHandler {
+  divisor := 8, fromEnd := 1, padA := 0, padB := 0
+  xor := .xor, and := .and, or := .or }
 
 def loadCurve : Program :=
   let r : Expr := (.param "r" "Reader *")

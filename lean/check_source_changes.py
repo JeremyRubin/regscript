@@ -158,11 +158,10 @@ def change_hash(text):
 
 
 def change_policy(text):
-    text = change_handler(text, "truth", "(.hex 0x80 i)", "(.hex 0x40 i)")
-    text = change_handler(text, "byteop", "(.num 8 i)", "(.num 4 i)")
-    end = '(.op "-" sz (.load len) (.convert .integral sz (.num 1 i)))'
-    text = change_handler(text, "byteop", end, end.replace("num 1", "num 0"))
-    text = change_handler(text, "byteop", '(.op "^" i', '(.op "&" i')
+    text = change_handler(text, "truth", "truthHandler 0x80", "truthHandler 0x40")
+    text = change_handler(text, "byteop", "divisor := 8", "divisor := 4")
+    text = change_handler(text, "byteop", "fromEnd := 1", "fromEnd := 0")
+    text = change_handler(text, "byteop", "xor := .xor", "xor := .and")
     text = change_handler(text, "scriptNumber", "shift := 8", "shift := 4")
     text = change_handler(text, "encodeScriptNumber", "shift := 8", "shift := 4")
     text = change_handler(text, "timelock", "bytes := 5", "bytes := 4")
