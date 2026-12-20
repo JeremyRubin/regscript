@@ -786,6 +786,13 @@ output without writing files. The [generator](GenerateC.lean)
 builds independently of any C imports, so a change to the program
 can be printed before the round-trip proofs succeed.
 
+When adding or moving a Clang import, list the module that reads the
+file in the appropriate library's `roots` in `lean/lakefile.toml`.
+Its `needs` list should cover the C source and included files. For
+example, `BankSource` and `BankStorageSource` both depend on
+`deques.inc` through `RegScriptDeclaredSource`. This lets Lake
+invalidate the imported trees after a C-only edit.
+
 ### Fixed-width curve extraction
 
 The native domain validator uses the generated kernel for all six fields

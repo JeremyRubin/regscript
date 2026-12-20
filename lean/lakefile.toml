@@ -194,6 +194,8 @@ needs = ["compactZstdC", "compactZstdHeader"]
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
 roots = [
+  "RegScript.BankSource",
+  "RegScript.BankStorageSource",
   "RegScript.BatchSource",
   "RegScript.DebugSource",
   "RegScript.HashSource",
@@ -208,6 +210,8 @@ roots = [
   "RegScript.CSourceBaseRoute",
   "RegScript.CSourceDeclaredBankOps",
   "RegScript.CSourceDeclaredWorkspace",
+  "RegScript.CSourceDequeControl",
+  "RegScript.CSourceDequeHeader",
   "RegScript.CSourceHashAlgorithms",
   "RegScript.CSourceHashValue",
   "RegScript.CSourceMemoryLayout",
@@ -224,9 +228,11 @@ roots = [
   "RegScript.CSourceReleaseHeader",
   "RegScript.CSourceReleasePublic",
   "RegScript.CSourceReleaseRoute",
+  "RegScript.CSourceReserve",
   "RegScript.CSourceScanEngine",
   "RegScript.CSourceTimelockValue",
   "RegScript.CSourceValueOperations",
+  "RegScript.CSourceVerifierInput",
   "RegScript.CSourceWordBytes",
   "RegScript.ReleaseBatch",
 ]
