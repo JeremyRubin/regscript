@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.PolicyBuffers
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Charge.PolicyHash
@@ -52,6 +53,13 @@ private def finishHash (host : Host) (dst : Nat) (a : Bytes) (cost : PolicyExec.
       let bytes ← liftM (PolicyExec.Hash.hash256 host.context a)
       ReleaseMachine.hashCount cost.calls cost.blocks
       ReleaseMachine.write dst bytes) := by
+  apply bindAction (debit _); intro _
+  rw [← PolicyDigest.execute_eq]
+  apply bindAction (liftAction _); intro bytes
+  change Action ctx (do
+    ReleaseMachine.hashCount cost.calls 0
+    ReleaseMachine.hashCount 0 cost.blocks
+    ReleaseMachine.write dst bytes)
   opcodeSteps
 
 def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
