@@ -34,6 +34,17 @@ class InstructionCases(unittest.TestCase):
             with self.subTest(data=data, fmt=fmt), self.assertRaises(ScriptFailure):
                 run_program(policy_const(0, data) + policy_op(PolicyOp.UNPACK, 0, 0, fmt))
 
+    def test_if_checks_full_lengths_before_narrowing(self):
+        # Both arms may be empty at the reader limit. A skipped arm of
+        # length 2**32 would appear empty after a premature uint32_t cast.
+        for condition in (byte(1), zeros(0)):
+            run_program(policy_if(condition, b""))
+            header = policy_op(PolicyOp.IF, 0, condition)
+            for size in (1 << 32, (1 << 64) - 1):
+                yes, no = (0, size) if condition == byte(1) else (size, 0)
+                with self.subTest(yes=yes, no=no), self.assertRaises(ScriptFailure):
+                    run_program(header + compact_size(yes) + compact_size(no))
+
     def test_resume_after_arm_larger_than_64k(self):
         skipped = policy_const(0, bytes(512)) * 128
         read = emit(Op.READ, 0, 1)
