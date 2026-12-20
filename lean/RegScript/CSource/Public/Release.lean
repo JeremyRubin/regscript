@@ -14,6 +14,7 @@ import RegScript.CSource.Memory.SegmentSize
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Batch.Footprint
+import RegScript.CSource.Batch.Shared
 import RegScript.CSource.Policy.Work
 
 namespace RegScript.CSource.Public
@@ -197,6 +198,8 @@ run_cmd do
       ``ReleaseBatch.admitted_eq, ``ReleaseBatch.native_eq,
       ``BatchAge.change_eq, ``BatchAge.age_eq, ``BatchAge.distance_eq, ``BatchAge.lossless,
       ``BatchAge.argument_bind, ``BatchCursor.load_eq, ``BatchCursor.load_inside,
+      ``Physical.Machine.get, ``Physical.Machine.put, ``Physical.Machine.reset,
+      ``BatchCursor.replay_overlay, ``BatchCursor.replay_shared,
       ``BatchCursor.cursor_byte, ``BatchCursor.replay_outside, ``BatchCursor.replay_bank,
       ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.replayFrame_eq,
       ``BatchCursor.reserve_slots, ``BatchScratch.replay_fits, ``BatchCursor.returned, ``BatchCursor.main_eq,
