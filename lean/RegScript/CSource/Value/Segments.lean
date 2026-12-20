@@ -25,7 +25,7 @@ theorem fold_length (parts : List Bytes) (n : Nat) :
 
 theorem sum_safe (before after : List Bytes) (count : (before ++ after).length ≤ 64)
     (cells : ∀ b ∈ before ++ after, b.length ≤ 520) :
-    before.foldl (fun n v => n + v.length) 0 < 2^32 := by
+    before.foldl (fun n v => n + v.length) 0 ≤ 64 * 520 := by
   have bound (xs : List Bytes) (ok : ∀ b ∈ xs, b.length ≤ 520) :
       xs.flatten.length ≤ xs.length * 520 := by
     induction xs with
