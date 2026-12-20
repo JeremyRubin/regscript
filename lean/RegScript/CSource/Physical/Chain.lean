@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.ChainLoop
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Measured
 import RegScript.CSource.Physical.Result
@@ -22,7 +23,7 @@ private def chainResult (host : Host) (ord : Option Nat) (state : Bytes) :
   let rounds := stop - first
   ReleaseMachine.debit (Price.chain .word64 pre parts.length width size rounds)
   if rounds = 0 then return none
-  let result ← liftM (ReleaseHashRounds.chain true host.context parts width size first stop state)
+  let result ← liftM (PortableChain.execute host.context parts width first stop state)
   ReleaseMachine.hashCount rounds (Price.chainBlocks .word64 rounds (pre + width + size))
   return some result
 
@@ -49,6 +50,21 @@ private def runChain (host : Host) (ord : Option Nat) (state : Bytes) :
       exact ⟨rfl,rfl⟩
     · intro _
       exact ⟨pureAction (some result),preserves_pure _⟩
+
+private theorem portable_eq (ctx : Context) (parts : List Bytes) (packed stop : UInt8)
+    (first : Nat) (state : Bytes) (room : parts.length ≤ HashChain.rules.parts)
+    (size : state.length = HashChain.nodeSize packed.toNat) (positive : first < stop.toNat) :
+    PortableChain.execute ctx parts (HashChain.counterWidth packed.toNat) first stop.toNat state =
+      ReleaseHashRounds.chain true ctx parts (HashChain.counterWidth packed.toNat)
+        (HashChain.nodeSize packed.toNat) first stop.toNat state := by
+  have capacity := (HashChain.scratch packed room).2.2.2
+  have w := packed.toNat_lt
+  have limit : stop.toNat ≤ 255 := Nat.le_of_lt_succ stop.toNat_lt
+  have lo : 1 ≤ HashChain.counterWidth packed.toNat := by rw [HashChain.counter_eq]; omega
+  have hi : HashChain.counterWidth packed.toNat ≤ 8 := by rw [HashChain.counter_eq]; omega
+  rw [HashChain.layout] at room
+  rw [PortableChain.execute_eq _ _ _ _ _ _ room lo hi (size ▸ capacity) positive limit, size]
+  simp only [ReleaseHashRounds.chain,guard,lo,hi,Nat.le_of_lt positive,limit,and_self,↓reduceIte,pure_bind]
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 800000 in
@@ -89,7 +105,9 @@ theorem chain_result (host : Host) (ord : Option Nat) (dst : Nat) :
         · omega
       rw [unchanged, zero,Price.chainBlocks_eq _ _ _ (by decide) room,Nat.zero_mul]
       rfl
-    · simp only [bind_assoc,pure_bind]
+    · rename_i nonzero
+      rw [portable_eq _ _ _ _ _ _ ok.1 ok.2.2.1 (by omega)]
+      simp only [bind_assoc,pure_bind]
       rfl
   · rfl
 
