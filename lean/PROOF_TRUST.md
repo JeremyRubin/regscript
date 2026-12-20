@@ -1125,9 +1125,14 @@ The [selector](RegScript/CSource/Physical/Source.lean) captures the
 pointer and length. Named registers and live bank slots use
 [borrowed inputs](RegScript/CSource/Physical/Value.lean). Constant
 bytes and the loop ordinal use immutable values. [`moveSource`](RegScript/CSource/Physical/Forward.lean)
-debits the captured length before forwarding that pointer. For a
-register destination `write_cell` can even read the same register
-it writes. For a bank destination [`store_bank`](RegScript/CSource/Physical/Direct.lean)
+debits the captured length before forwarding that pointer.
+
+Both borrowed and computed values pass through [the destination
+program](RegScript/CSourceMemoryServices.lean) recovered from
+`rs_write_value` and `push`. Its register branch supplies the index
+and length bounds to `write_cell`, which can read the same register
+it writes. The push branch supplies the bank number and overwrite
+flag. [`store_bank`](RegScript/CSource/Physical/Direct.lean)
 checks that neither length byte overwrites the source before the copy.
 [`forward_eq`](RegScript/CSource/Physical/Write.lean) compares the
 whole successor machine with a staged write, including failure.

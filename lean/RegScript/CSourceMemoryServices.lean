@@ -78,15 +78,21 @@ theorem operand_eq (e : Effects σ) : operand e = ReleaseWords.operand e := by
   rw [operand, operand_code]
   rfl
 
+/-- Both the value and physical machines execute the same recovered
+destination selection. The successful store branch supplies the bounds
+needed to construct the register and its inline write. -/
+def destination [Alternative m] {α : Type} (dst len : Nat)
+    (push : Nat → Bool → m α) (store : dst < 15 → len ≤ 520 → m α) : m α :=
+  writeCode.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES") dst len push store
+
 /-- rs_write_value sends destination fifteen through push with both flags
 false. In a declared frame the first branch of push always selects bank zero. -/
 def write (dst : Nat) (bs : Bytes) : Op Unit :=
-  writeCode.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES")
-    dst bs.length (fun id overwrite => push id overwrite bs)
-    (modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r})
+  destination dst bs.length (fun id overwrite => push id overwrite bs)
+    (fun _ _ => modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r})
 
 theorem write_eq (dst : Nat) (bs : Bytes) : write dst bs = ReleaseMachine.write dst bs := by
-  rw [write,write_code]
+  rw [write,destination,write_code]
   unfold RestrictedC.WriteProgram.eval RestrictedC.writeProgram
   by_cases last : dst = 15
   · simp [ReleaseMachine.write, last]

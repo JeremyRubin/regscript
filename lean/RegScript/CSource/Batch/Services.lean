@@ -16,8 +16,8 @@ theorem cell_services (h : ReleaseMachine.Host) :
     change ((debit n).run s).map Prod.snd = _
     simp only [debit,Option.map_map,Function.comp_def]
   · intro r v size s
-    have named : r.val < 15 := r.isLt
-    change ((write r.val v).run s).map Prod.snd = _
-    simp [write,Nat.ne_of_lt named,named,size]
+    change (s.forward r.val (.buffer v) rfl).map Prod.snd = _
+    rw [s.write_named r v size]
+    rfl
 
 end RegScript.CSource.Physical

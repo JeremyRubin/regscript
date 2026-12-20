@@ -11,12 +11,12 @@ structure WriteProgram where
 
 def writeProgram : WriteProgram := ⟨false, 0, false⟩
 
-def WriteProgram.eval [Alternative m] (p : WriteProgram) (registers limit dst len : Nat)
-    (push : Nat → Bool → m Unit) (store : m Unit) : m Unit :=
+def WriteProgram.eval [Alternative m] {α : Type} (p : WriteProgram) (registers limit dst len : Nat)
+    (push : Nat → Bool → m α) (store : dst < registers → len ≤ limit → m α) : m α :=
   if dst = registers then
     if p.alt then failure else push p.bank p.overwrite
-  else if dst ≥ registers ∨ len > limit then failure
-  else store
+  else if bad : dst ≥ registers ∨ len > limit then failure
+  else store (by omega) (by omega)
 
 def pushC := String.intercalate "\n" [
   "static bool push(Machine *m, bool alt, RsSpan value)", "{",
