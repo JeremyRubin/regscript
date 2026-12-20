@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseExecHeader
+import RegScript.CSource.ExecRange.Dispatch
 import RegScript.CSource.Walk.RepeatSlots
 
 namespace RegScript.CSource.ReleaseExecHeader

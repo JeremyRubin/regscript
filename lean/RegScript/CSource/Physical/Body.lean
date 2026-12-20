@@ -1,5 +1,5 @@
 import RegScript.CSourceAdmittedRanges
-import RegScript.CSourceWalkProjection
+import RegScript.CSource.ExecRange.Projection
 import RegScript.CSource.Physical.Receipt
 import RegScript.CSource.Batch.Walk
 import RegScript.CSource.Batch.Request

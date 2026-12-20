@@ -1,4 +1,4 @@
-import RegScript.CSourceDeclaredWalk
+import RegScript.CSource.ExecRange.Declared
 import RegScript.ControlProjection
 
 namespace RegScript.CSource.DeclaredWalk

@@ -1,4 +1,4 @@
-import RegScript.CSourceExecRangeState
+import RegScript.CSource.ExecRange.State
 import RegScript.ReleasePartitions
 
 namespace RegScript.CSource.ExecRange

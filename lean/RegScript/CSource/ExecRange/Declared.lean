@@ -1,4 +1,4 @@
-import RegScript.CSourceExecInvocation
+import RegScript.CSource.ExecRange.Invocation
 import RegScript.CSourceDeclaredBody
 import RegScript.CSource.Directory.Control
 

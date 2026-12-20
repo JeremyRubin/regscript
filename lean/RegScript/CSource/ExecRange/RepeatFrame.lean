@@ -1,4 +1,4 @@
-import RegScript.CSourceExecRangeState
+import RegScript.CSource.ExecRange.State
 
 namespace RegScript.CSource.ExecRange.Repeat
 open Driver ReleaseExecHeader

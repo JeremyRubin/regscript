@@ -678,7 +678,7 @@ giving either loop more iterations cannot change its answer, including
 on malformed inputs and failed calls.
 
 [`admitted_eq`](RegScript/CSource/Batch/Execution.lean) takes a successful
-frame read as its premise. The [executing header](RegScript/CSourceReleaseExecHeader.lean)
+frame read as its premise. The [executing header](RegScript/CSource/ExecRange/Dispatch.lean)
 supplies this fact about the original bytes. Replay rereads the frame
 metadata and streams its payload without another table check or record
 scan. `native_eq` combines the two passes for arbitrary inputs, including
@@ -735,7 +735,7 @@ machine state at the end of the loop, even on `INVALID`. A missing
 helper result cannot supply one. For a main span of at most 4,000,000
 bytes, [`preflight_trace`](RegScript/CSource/Batch/Preflight.lean) proves the
 scan returns a status and a cursor count. A complete scan gives the
-exact largest batch width. [`mainWalk`](RegScript/CSourceExecInvocation.lean)
+exact largest batch width. [`mainWalk`](RegScript/CSource/ExecRange/Invocation.lean)
 then accounts for every step of execution under the successful scan
 premise.
 
@@ -747,7 +747,7 @@ Clang. The projections check fixed statement shapes and extract
 operands, tests and results. The interpretation of those shapes still
 needs review. The release proofs compare the resulting
 [operand reads](RegScript/CSourceReleaseHeader.lean) and
-[execution](RegScript/CSourceReleaseExecHeader.lean) to the independent
+[execution](RegScript/CSource/ExecRange/Dispatch.lean) to the independent
 frame and replay models.
 
 On a header, the [dispatch projection](RegScript/CSource/Header/Dispatch.lean)
@@ -756,7 +756,7 @@ and debit amount from Clang. `split_eq` checks the family and
 destination for all 256 byte values. The parser checks that scan
 mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch
-services. [Ordinary instructions](RegScript/CSourceReleaseExecHeader.lean)
+services. [Ordinary instructions](RegScript/CSource/ExecRange/Dispatch.lean)
 and [batch calls](RegScript/CSource/Batch/Walk.lean) share this operation.
 
 The [base switch](RegScript/CSource/Header/BaseSwitch.lean) reads the
@@ -824,7 +824,7 @@ records the largest loop count and the largest difference between
 total depth and loop count. The two maxima can occur at different
 instructions. [`guard_iff`](RegScript/CSource/Walk/Depth.lean)
 shows that adding the caller's live counts to the respective maxima
-fits both limits exactly when every visit fits. The [call proof](RegScript/CSourceDeclaredWalk.lean)
+fits both limits exactly when every visit fits. The [call proof](RegScript/CSource/ExecRange/Declared.lean)
 derives the bounds on those maxima from the successful scan and
 checks the unsigned 32-bit calculation. The [routine loop](RegScript/CSource/Walk/Invoke.lean)
 can succeed only after the reader reaches its limit and the local stack
@@ -1057,7 +1057,7 @@ operators and calls, and the host digest contract.
 [`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
 two calls to `walk`. The [physical body](RegScript/CSource/Physical/Body.lean)
 uses the imported tests to decide whether a scan returns early,
-rejects, or proceeds to allocation. The [main walk](RegScript/CSourceDeclaredWalk.lean)
+rejects, or proceeds to allocation. The [main walk](RegScript/CSource/ExecRange/Declared.lean)
 uses the completion test on the execution status. The physical body
 then checks exhaustion of the stream. The proof checks the call to
 `free` with the owned pointer and projects away allocator effects.

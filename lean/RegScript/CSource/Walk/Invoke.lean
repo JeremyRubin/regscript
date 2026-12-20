@@ -1,6 +1,6 @@
 import RegScript.CSource.Walk.Call
 import RegScript.CSource.Walk.Start
-import RegScript.CSourceExecRangeState
+import RegScript.CSource.ExecRange.State
 
 namespace RegScript.CSource.RoutineCall
 open ExecRange (Machine Transition)

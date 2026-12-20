@@ -1,6 +1,6 @@
 import RegScript.CSource.Batch.Capacity
 import RegScript.CSource.Batch.Replay
-import RegScript.CSourceDeclaredWalk
+import RegScript.CSource.ExecRange.Declared
 
 namespace RegScript.CSource.BatchCursor
 open ReleaseControl (Directory Effects Frame Invoke)

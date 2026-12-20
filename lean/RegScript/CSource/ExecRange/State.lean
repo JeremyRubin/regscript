@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseExecStep
+import RegScript.CSource.ExecRange.Step
 
 namespace RegScript.CSource.ExecRange
 open Driver ReleaseExecHeader

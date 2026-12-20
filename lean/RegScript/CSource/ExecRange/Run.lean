@@ -1,6 +1,6 @@
-import RegScript.CSourceExecRangeHeader
-import RegScript.CSourceExecBranchRange
-import RegScript.CSourceExecRepeatRange
+import RegScript.CSource.ExecRange.Header
+import RegScript.CSource.ExecRange.Branch
+import RegScript.CSource.ExecRange.Repeat
 import RegScript.ReleaseRepeatBounds
 
 namespace RegScript.CSource.ExecRange

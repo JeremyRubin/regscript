@@ -1,4 +1,4 @@
-import RegScript.CSourceExecRepeatFrame
+import RegScript.CSource.ExecRange.RepeatFrame
 
 namespace RegScript.CSource.ExecRange
 open Driver ReleaseExecHeader
