@@ -43,14 +43,14 @@ def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
 
 def chain (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.chain true Compute.chain host ord dst) := by
-  unfold ReleaseMachine.chain
+  unfold ReleaseMachine.chain ReleaseMachine.withIndex
   normalizeOpcode
   opcodeSteps
 
 set_option maxHeartbeats 900000 in
 def path (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.path true Compute.path host ord dst) := by
-  unfold ReleaseMachine.path
+  unfold ReleaseMachine.path ReleaseMachine.withIndex
   normalizeOpcode
   opcodeSteps
 

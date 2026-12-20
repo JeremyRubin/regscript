@@ -138,50 +138,62 @@ def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op 
   hashCount 1 (blocks data.length)
   (ReleaseEffects.choose fromC ord).write dst digest
 
+/-- Both hash helpers reject a wide index before reading any of the
+subsequent operands. Keep that boundary in the stateful interpreter. -/
+def withIndex (fromC : Bool) (bs : Bytes) (next : Nat → Op Unit) : Op Unit :=
+  if fromC then do
+    next (← liftM ((CSource.HashExec.readInteger bs).map UInt64.toNat))
+  else do
+    guard (bs.length ≤ 8)
+    next (unsigned bs)
+
+theorem withIndex_eq (bs : Bytes) (next : Nat → Op Unit) :
+    withIndex true bs next = withIndex false bs next := by
+  simp only [withIndex, CSource.HashExec.readInteger_eq, guard, Bool.false_eq_true, ↓reduceIte]
+  by_cases short : bs.length ≤ 8 <;> simp only [short, ↓reduceIte] <;> rfl
+
 def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let state ← readValue fromC ord
   let start ← readValue fromC ord
   let stop := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  guard (start.length ≤ 8)
-  let parts ← ReleaseEffects.segments fromC ord
-  let pre := parts.flatten
-  let width := 1 + packed/32
-  let size := 1 + packed%32
-  let first := unsigned start
-  guard (parts.length ≤ 62 ∧ pre.length + width + size ≤ 1024 ∧ state.length = size ∧ first ≤ stop)
-  let rounds := stop - first
-  debit (cost pre.length parts.length width size rounds)
-  let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
-  hashCount rounds (rounds * blocks (pre.length + width + size))
-  (ReleaseEffects.choose fromC ord).write dst digest
+  withIndex fromC start fun first => do
+    let parts ← ReleaseEffects.segments fromC ord
+    let pre := parts.flatten
+    let width := 1 + packed/32
+    let size := 1 + packed%32
+    guard (parts.length ≤ 62 ∧ pre.length + width + size ≤ 1024 ∧ state.length = size ∧ first ≤ stop)
+    let rounds := stop - first
+    debit (cost pre.length parts.length width size rounds)
+    let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
+    hashCount rounds (rounds * blocks (pre.length + width + size))
+    (ReleaseEffects.choose fromC ord).write dst digest
 
 def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let pre ← readValue fromC ord
   let indexBytes ← readValue fromC ord
-  guard (indexBytes.length ≤ 8)
-  let mode := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  let sel ← (ReleaseEffects.choose fromC ord).codeByte
-  let width := 1 + packed/32
-  let size := 1 + packed%32
-  let index := unsigned indexBytes
-  let depth := mode%128
-  let leaf := mode/128
-  guard (index < 256^width)
-  let node ← if sel = 0xff then (ReleaseEffects.choose fromC ord).takeStream size else (ReleaseEffects.choose fromC ord).source sel
-  guard (node.length = size)
-  let siblings ← (ReleaseEffects.choose fromC ord).takeStream (depth*size)
-  let parentSize := pre.length + 2*width + 2*size
-  guard (parentSize ≤ 1024)
-  debit (cost parentSize depth leaf)
-  let node ← if leaf = 0 then pure node else do
-    let parts := [pre, bigEndian 0 width, bigEndian index width, node]
-    liftM (if fromC then CSource.HashExec.digestN host.context parts size else hashN host.context size parts.flatten)
-  let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
-  hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
-  (ReleaseEffects.choose fromC ord).write dst root
+  withIndex fromC indexBytes fun index => do
+    let mode := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+    let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
+    let sel ← (ReleaseEffects.choose fromC ord).codeByte
+    let width := 1 + packed/32
+    let size := 1 + packed%32
+    let depth := mode%128
+    let leaf := mode/128
+    guard (index < 256^width)
+    let node ← if sel = 0xff then (ReleaseEffects.choose fromC ord).takeStream size else (ReleaseEffects.choose fromC ord).source sel
+    guard (node.length = size)
+    let siblings ← (ReleaseEffects.choose fromC ord).takeStream (depth*size)
+    let parentSize := pre.length + 2*width + 2*size
+    guard (parentSize ≤ 1024)
+    debit (cost parentSize depth leaf)
+    let node ← if leaf = 0 then pure node else do
+      let parts := [pre, bigEndian 0 width, bigEndian index width, node]
+      liftM (if fromC then CSource.HashExec.digestN host.context parts size else hashN host.context size parts.flatten)
+    let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
+    hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
+    (ReleaseEffects.choose fromC ord).write dst root
 
 def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
     CSource.BaseExec.Target → Op Unit
@@ -252,7 +264,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
       | hash op =>
         by_cases hi : op < 16
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
-          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, CSource.HashExec.digestN_eq,
+          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq, CSource.HashExec.digestN_eq,
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>

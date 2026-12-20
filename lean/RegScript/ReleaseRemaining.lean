@@ -174,7 +174,7 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (dst : Nat) (arm 
     Bounded (baseTarget false host ord dst arm) := by
   cases arm with
   | helper k =>
-    cases k <;> simp only [baseTarget,hashVector,path,chain,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
+    cases k <;> simp only [baseTarget,hashVector,path,chain,withIndex,slice,joinBits,digits,sumAbs,verifyEqual,sigHash,hashCount,
       getCache,changeCache,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,ReleaseEffects.segments_eq,effectCode,effectTake,effectSource,effectWrite,
       Bool.false_eq_true,if_false] <;> fuel_steps
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
