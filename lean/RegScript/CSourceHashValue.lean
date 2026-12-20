@@ -46,13 +46,13 @@ structure Charge where
 
 def charge (first last : Algorithm) (len : Nat) : Charge :=
   let n := calls first
-  let logical := VM.blocks len + n - rules.subtract
+  let logical := CSource.Compute.blocks len + n - rules.subtract
   let r := if first == .ripemd160 then logical else if last == .ripemd160 then 1 else 0
   ⟨n + logical + (r + (rules.divisor-1)) / rules.divisor, n, logical⟩
 
 theorem charge_eq (k : Kind) (len : Nat) : (charge k.first k.last len).ticks = policyHashWork k.code len := by
   cases k <;> simp [Kind.first, Kind.last, Kind.code, charge, calls, costs.1, costs.2.1, costs.2.2,
-    VM.blocks, policyHashWork] <;> omega
+    CSource.Compute.blocks_eq, RegScript.Compute.blocks, policyHashWork] <;> omega
 
 /-- Only HASH256 survives the declared scanner. Resolve its switch arm
 once for both the pre-call debit and the post-call receipt. -/
@@ -68,7 +68,7 @@ theorem meter_eq (len : Nat) :
   rw [meter, selected_eq]
   simp only [Kind.first, Kind.last, Kind.code] at ticks
   rw [← ticks]
-  simp [charge, calls, costs.1, costs.2.1]
+  simp [charge, calls, costs.1, costs.2.1, CSource.Compute.blocks_eq, RegScript.Compute.blocks, VM.blocks]
 
 def hash256 (ctx : Context) (bs : Bytes) :=
   compute ctx selected.1 selected.2 (calls selected.1 == rules.inner.1) bs

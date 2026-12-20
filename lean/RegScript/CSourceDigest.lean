@@ -1,4 +1,4 @@
-import RegScript.HashPricing
+import RegScript.CSourceCompute
 import RegScript.HashPrograms
 import RegScript.CSourceCharge
 import RegScript.Common
@@ -63,15 +63,12 @@ theorem call_eq (ctx : Context) (alg : Algorithm) (parts : List Bytes) :
     simp [call, invoke, canonical, callback_shape, guard, h, failure, Alternative.failure]
 
 def blocks (abi : Charge.SizeABI) (n : Nat) :=
-  RestrictedC.Pricing.padding.run (Charge.spanUnits abi) n
+  Compute.code.blocks.run ⟨Charge.spanUnits abi,id⟩ (fun _ => n)
 
-set_option maxHeartbeats 2000000 in
-set_option maxRecDepth 8192 in
 theorem blocks_eq (abi : Charge.SizeABI) (n : Nat) (len : n ≤ 1024) :
     blocks abi n = (n + 72) / 64 := by
-  have table : ∀ i : Fin 1025, blocks .word32 i.val = (i.val + 72)/64 ∧
-      blocks .word64 i.val = (i.val + 72)/64 := by decide +kernel
-  have both := table ⟨n, by omega⟩
-  cases abi with | word32 => exact both.1 | word64 => exact both.2
+  rw [blocks,Compute.padding_eq,Charge.spanUnits_exact _ _ _ (by decide) (by omega),
+    Charge.size_code,RestrictedC.units_eval]
+  omega
 
 end RegScript.CSource.Digest
