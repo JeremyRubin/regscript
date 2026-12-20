@@ -350,6 +350,38 @@ change `P_MOVE`, `OP_JOIN` and `OP_PATH` while leaving the statements
 alone. Each change fails the routing proof. The meaning of an action
 still depends on its individual interpreter and effects proofs.
 
+### How does the policy scanner know where to resume?
+
+The [header](RegScript/CSourceReleaseHeader.lean) first checks the
+[marker and destination predicates](RegScript/CSource/Header/Predicates.lean).
+The walk handles IF separately. For an ordinary policy instruction
+it calls [`scan_policy`](../interpreter/verify.c) with the reader
+positioned just after the kind byte.
+
+Lean [selects the imported function by name](RegScript/CSource/Header/PolicySwitch.lean)
+and follows the nested case labels. A return ends the path. A break
+continues at the final `rs_take` after the switch. The decoder rejects
+fallthrough into another group. `index_eq` compares all 256 choices
+with the [wire formats](RegScript/CSourceReleaseFrame.lean), including
+the five additional word operations of the declared leaf.
+
+The [evaluator](RegScript/CSource/Header/PolicyEval.lean) tracks which
+locals have values and which reader the next call receives. A failed
+read leaves no usable cursor. Only an INVALID return can finish that
+path. [The path proofs](RegScript/CSource/Header/PolicyPaths.lean)
+allow arbitrary reader replies. For example, `SIGSITE` reads a second
+byte only for the save selector. `LOADCURVE` with width zero reads a
+CompactSize ID. An unknown ID returns a success marker with the reader
+past the entire ID.
+
+[`execute_eq`](RegScript/CSource/Header/PolicyAgreement.lean) supplies
+the actual byte, span, CompactSize and literal readers and proves
+defined execution at every live offset. It compares the exact cursor
+on completion and on a marker. The [caller](RegScript/CSource/Header/Results.lean)
+discards the cursor on rejection and when propagating a marker.
+Review the enum values supplied by Clang, the supported statement
+forms and this handling of failed helper calls.
+
 ### How are policy operations checked?
 
 The [policy inventory](RegScript/CSource/Policy/Agreement.lean)
@@ -671,6 +703,7 @@ named theorems when Lean checks the changed program.
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
+| Return a success marker after a failed base read | `BaseScan.result_eq` |
 | Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
 | Update `max_cursors` only when the new table is smaller | `BatchPeak.update_eq` |
 | Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
@@ -680,10 +713,16 @@ named theorems when Lean checks the changed program.
 | Pass the loop count in place of total depth | `HeaderInvoke.arguments_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
 | Exchange bank kind and destination | `HeaderBank.arguments_eq` |
+| Report a successful bank scan as invalid | `HeaderBank.result_eq` |
 | Exchange base opcode and destination | `HeaderOrdinary.base_args` |
 | Exchange policy kind and destination | `HeaderOrdinary.policy_args` |
 | Reverse the base scan completion test | `HeaderOrdinary.base_result` |
 | Reverse the policy scan completion test | `HeaderOrdinary.policy_result` |
+| Use OR between the CONST length read and payload skip | `PolicyScan.literal` |
+| Multiply the LOADCURVE width by five | `PolicyScan.curve` |
+| Skip the SIGSITE argument for the save selector | `PolicyScan.site` |
+| Give three-operand instructions two operands | `PolicyScan.fixed` |
+| Return COMPLETE for an unknown policy kind | `PolicyScan.marker` |
 | Admit one more repeat frame | `HeaderControl.loop_limit` |
 | Admit one more IF frame | `HeaderControl.branch_limit` |
 | Reject a repeat whose body ends exactly at the reader limit | `HeaderControl.too_long` |
@@ -1230,6 +1269,13 @@ mode skips the charge and a failed debit exits before the increment.
 services. [Ordinary instructions](RegScript/CSource/ExecRange/Dispatch.lean)
 and [batch calls](RegScript/CSource/Batch/Walk.lean) share this operation.
 
+For a base instruction, [`execute`](RegScript/CSource/Header/BaseSelection.lean)
+looks up `scan_base` and `skip_vector` by name. Each lookup agrees
+with parsing a tree exactly when the tree is the one projected
+by the generator. The proof computes both typed bodies once and
+the kernel checks each proposal. A missing declaration or a failed
+decode gives no execution. A truncated operand returns `INVALID`.
+
 The [base switch](RegScript/CSource/Header/BaseSwitch.lean) reads the
 fixed widths from Clang's positional initializer. The first element
 of `ArrayFiller` is the default for omitted entries. It occupies no
@@ -1256,10 +1302,16 @@ needs room for one extra repeat. For a [bank](RegScript/CSource/Header/Bank.lean
 rejecting destination 15 is equivalent to requiring a register only
 because the header supplies a four-bit destination. The [operand decoder](RegScript/CSource/Header/BankRead.lean)
 recovers the two age exceptions separately from the explicit ID
-threshold. A distance follows the age byte only for `0xff`.
-The [bank scan](RegScript/CSourceBankScan.lean) keeps the same
-reader across the explicit ID, age and distance. It can reject at
-each step, including when only the escape byte is present.
+threshold. The [bank scan](RegScript/CSourceBankScan.lean) selects
+`scan_deque_op` by name. An explicit ID consumes one byte through
+`rs_take` with a null output pointer. After a successful skip the
+proof uses the original immutable byte to label the frame. This
+requires no extra read by C. The age check uses the updated reader.
+Only `0xff` calls `rs_uleb32` for a distance. The scanner can reject
+at each step, including when only the escape byte is present.
+`selected` establishes successful decoding before the first read.
+`finish_eq` proves that the header's imported return expression
+reports exactly the success or failure of those reads.
 
 The [control arm](RegScript/CSource/Header/Control.lean) identifies
 the depth guards, reader arguments, charge operand and frame slots.
@@ -1363,15 +1415,17 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
   The [decoder's `take`](RegScript/ZstdPrimitives.lean) saves the old
   pointer, advances it and subtracts the count.
 * The [header](RegScript/Header.lean) executes the recovered [ULEB32
-  loop](RegScript/CSource/Memory/Uleb.lean). The [policy scanner](RegScript/CSourcePolicyRead.lean)
+  loop](RegScript/CSource/Memory/Uleb.lean). The [policy scanner](#how-does-the-policy-scanner-know-where-to-resume)
   runs the recovered [CompactSize reader](RegScript/CSource/Memory/Compact.lean)
   and [literal guard](RegScript/CSource/Memory/Literal.lean). Both
   integer inverses check the entire tree on every successful import.
   Their round trips cover the release programs, including all three
   admitted CompactSize ABI variants. The literal inverse covers every
   expression in its grammar. One cast convention must fit the whole
-  expression. In `skip_literal` the length check precedes the cast
-  and the call to discard the payload.
+  expression. In [`skip_literal`](RegScript/CSource/Memory/LiteralIR.lean)
+  the comparison precedes narrowing to `size_t`. On a 32-bit target
+  a request for 2³² bytes would narrow to zero. The guard rejects it
+  before the cast and leaves the cursor unchanged.
 * [Selector rules](RegScript/CSource/Memory/Source.lean) include the
   constant array, zero buffer extent and ordinal guard. Lean checks all
   256 bytes inside and outside a loop. It proves the constant spans fit

@@ -43,6 +43,13 @@ For example, follow `walk_header` through these files.
 | Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [117 verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
 | How do those operations behave? | [`CSource/Header/Program.lean`](RegScript/CSource/Header/Program.lean) connects the imported header to its execution rules. |
 
+To see why the last step matters, follow [the policy scanner](PROOF_TRUST.md#how-does-the-policy-scanner-know-where-to-resume).
+With a width of two, `LOADCURVE` consumes twelve payload bytes.
+The [mutation test](check_source_changes.py) changes the multiplier
+in the generator from six to five. The new C still round trips.
+The [path proof](RegScript/CSource/Header/PolicyPaths.lean) fails
+because the scanner would resume two bytes early.
+
 ### Finding the verifier source proofs
 
 Start at [the public observations](RegScript/CSource/Public/Release.lean)
@@ -82,9 +89,11 @@ handwritten interpretation. The following paths are relative to
 | `ExecRange/` callers | [Routine and main traces](RegScript/CSource/ExecRange/Invocation.lean), [returned states](RegScript/CSource/ExecRange/Declared.lean) and [interpreter comparison](RegScript/CSource/ExecRange/Projection.lean) |
 | `Walk/` round trip | [Statement grouping](RegScript/CSource/Walk/Sequencing.lean), [reader inverse](RegScript/CSource/Walk/Inverse.lean) and [execution under regrouping](RegScript/CSource/Walk/Evaluation.lean) |
 | `Walk/` routines | [Selection by name](RegScript/CSource/Walk/RoutineCode.lean), [scan](RegScript/CSource/Walk/Measure.lean), [depth accounting](RegScript/CSource/Walk/Depth.lean), [call guards](RegScript/CSource/Walk/Call.lean) and [execution](RegScript/CSource/Walk/Invoke.lean) |
-| `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
-| `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
-| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean), [operand reads](RegScript/CSource/Header/BankRead.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
+| `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean), [control frames](RegScript/CSource/Header/Control.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
+| `Header/` base scanner | [Lookup by name](RegScript/CSource/Header/BaseSelection.lean), [base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean) and [cursor agreement](RegScript/CSourceScanBase.lean) |
+| `Header/` policy scanner | [Guard predicates](RegScript/CSource/Header/Predicates.lean), [Clang switch](RegScript/CSource/Header/PolicySwitch.lean), [expression and statement evaluation](RegScript/CSource/Header/PolicyEval.lean), [symbolic paths](RegScript/CSource/Header/PolicyPaths.lean) and [live cursor agreement](RegScript/CSource/Header/PolicyAgreement.lean) |
+| `Header/` bank scanner | [Destination and return status](RegScript/CSource/Header/Bank.lean), [ID and age predicates](RegScript/CSource/Header/BankRead.lean) and [reader agreement](RegScript/CSourceBankScan.lean) |
+| `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean) and [stack markers](RegScript/CSource/Header/Stack.lean) |
 | `Batch/` | [Named imports](RegScript/CSource/Batch/Code.lean), [projection proofs](RegScript/CSource/Batch/Projection.lean), [joint decoder](RegScript/CSource/Batch/Decode.lean), [frame and argument reads](RegScript/CSource/Batch/Read.lean), [record scan](RegScript/CSource/Batch/Scan.lean) and [execution after admission](RegScript/CSource/Batch/Execution.lean) |
 | `Batch/` storage | [Peak update](RegScript/CSource/Batch/Peak.lean), [scan result](RegScript/CSource/Batch/Preflight.lean), [workspace](RegScript/CSource/Batch/Memory.lean), [exact request](RegScript/CSource/Batch/Request.lean), [allocation bounds](RegScript/CSource/Directory/Bounds.lean) and [cleanup](RegScript/CSource/Batch/Release.lean) |
 | `Batch/` execution | [Second pass capacity](RegScript/CSource/Batch/Capacity.lean), [bounded walk](RegScript/CSource/Batch/Walk.lean), [replay](RegScript/CSource/Batch/Replay.lean), [cursor bounds](RegScript/CSource/Batch/Footprint.lean), [live memory](RegScript/CSource/Physical/Shared.lean) and [combined replay](RegScript/CSource/Batch/Shared.lean) |
@@ -94,7 +103,7 @@ handwritten interpretation. The following paths are relative to
 | `Bank/` allocation | [Descriptor bounds](RegScript/CSource/Bank/Extent.lean) and [native slot and payload bounds](RegScript/CSource/Bank/Backing.lean) |
 | `Memory/` cursors | [Statement order](RegScript/CSource/Memory/Cursor.lean), [Clang execution](RegScript/CSource/Memory/CursorIR.lean), [agreement with cursor operations](RegScript/CSource/Memory/CursorProof.lean) and [live reads](RegScript/CSourceReaderCore.lean) |
 | `Memory/` ULEB32 | [Reader inverse](RegScript/CSource/Memory/Uleb.lean), [Clang loop](RegScript/CSource/Memory/UlebIR.lean), [parser agreement](RegScript/CSource/Memory/UlebProof.lean), [32-bit arithmetic](RegScript/CSource/Memory/UlebWidth.lean) and [cursor and output](RegScript/CSource/Memory/UlebCursor.lean) |
-| `Memory/` CompactSize | [Reader inverse](RegScript/CSource/Memory/Compact.lean), [three C type layouts](RegScript/CSource/Memory/CompactIR.lean), [64-bit loop](RegScript/CSource/Memory/CompactRun.lean), [cursor and output](RegScript/CSource/Memory/CompactCursor.lean) and [literal bounds](RegScript/CSource/Memory/Literal.lean) |
+| `Memory/` CompactSize | [Reader inverse](RegScript/CSource/Memory/Compact.lean), [three C type layouts](RegScript/CSource/Memory/CompactIR.lean), [64-bit loop](RegScript/CSource/Memory/CompactRun.lean), [cursor and output](RegScript/CSource/Memory/CompactCursor.lean), [literal bounds](RegScript/CSource/Memory/Literal.lean) and [checked length cast](RegScript/CSource/Memory/LiteralIR.lean) |
 | `Memory/` fields | [Input spans](RegScript/CSource/Memory/Input.lean), [borrowed bytes](RegScript/CSource/Memory/Payload.lean) and [successive field reads](RegScript/CSource/Memory/Fields.lean) |
 | `Memory/` access | [Selector tables](RegScript/CSource/Memory/Source.lean), [operand read](RegScript/CSource/Memory/Operand.lean), [value length](RegScript/CSource/Memory/OperandSize.lean), [destinations](RegScript/CSource/Memory/Write.lean), [cell transfers](RegScript/CSource/Memory/Cells.lean) and [signature site writes](RegScript/CSource/Memory/Site.lean) |
 | `Memory/` segments | [Loop and append](RegScript/CSource/Memory/Segments.lean), [array and slot bounds](RegScript/CSource/Memory/Bounds.lean), [physical span sizes](RegScript/CSource/Memory/SegmentSize.lean), [consumed bytes and exact charges](RegScript/CSource/Memory/Consumption.lean) |
