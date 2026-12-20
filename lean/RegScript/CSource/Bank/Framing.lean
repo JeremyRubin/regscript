@@ -56,7 +56,7 @@ def executionOperands (dst kind : Nat) (wire : Bytes) : Option Frame := do
   if needsAge program.tags[program.opcode kind]? then
     let (age,rest) ← ReleaseReaders.byte tail
     if age.toNat = program.escaped then
-      let (n,rest) ← BankScan.distance rest
+      let (n,rest) ← Reader.field Reader.word? rest
       return .special (.bank dst kind id (some (age,n))) rest
     return .special (.bank dst kind id (some (age,0))) rest
   return .special (.bank dst kind id none) tail
@@ -75,7 +75,7 @@ theorem same_operands (dst kind : Nat) (wire : Bytes) (nibble : dst < 16)
     rw [program_eq]
     change a.toNat = (255 : UInt8).toNat ↔ a = 255
     rw [UInt8.toNat_inj]
-  simp only [age_kinds kind low high, ReleaseReaders.byte_eq, BankScan.distance_eq, esc]
+  simp only [age_kinds kind low high, ReleaseReaders.byte_eq, Reader.field_word, esc]
   by_cases age : (kind / 16 = 4 || (kind = 0xa0 || kind = 166)) = true <;>
     by_cases ext : kind ≥ 160 <;> simp only [age,ext,↓reduceIte] <;> cases wire with
     | nil => rfl

@@ -124,7 +124,7 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
     let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bytes
     return .special (.batch batch) rest
   | .call =>
-    let (id, rest) ← HeaderInvoke.read (dst h) definition d.routines.length BankScan.distance bytes
+    let (id, rest) ← HeaderInvoke.read (dst h) definition d.routines.length (Reader.field Reader.word?) bytes
     return .special (.call id) rest
   | .bank => BankScan.operands (dst h) k.toNat bytes
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
@@ -215,7 +215,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
         · simp [batch, HeaderBatch.allows_eq]
         · simp only [batch, if_false]
           by_cases call : k.toNat = 0x3f
-          · simp [call, HeaderInvoke.read_eq, BankScan.distance_eq, Option.bind_assoc]
+          · simp [call, HeaderInvoke.read_eq, Reader.field_word, Option.bind_assoc]
           · simp only [call, if_false]
             by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;>
               by_cases site : definition && k.toNat = 0x1b <;> simp [bank, site]

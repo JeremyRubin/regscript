@@ -8,24 +8,6 @@ open ReleaseControl
 
 open HeaderBankRead (rules fields)
 
-/-- Project the residual span returned by the source ULEB reader back into
-the byte representation used by the bounded cursor. -/
-def distance (wire : Bytes) : Option (Nat × Bytes) :=
-  (Header.nativeU32 (wire.map UInt8.toFin)).map fun (n,r) => (n,r.map UInt8.ofFin)
-
-theorem distance_eq (wire : Bytes) : distance wire = ReleaseBatch.u32 wire := by
-  rw [distance, ← ReleaseBatch.u32_native]
-  cases rd : ReleaseBatch.u32 wire with
-  | none => rfl
-  | some pair =>
-    obtain ⟨n,bytes⟩ := pair
-    change some (n,(bytes.map UInt8.toFin).map UInt8.ofFin) = some (n,bytes)
-    clear rd
-    congr 2
-    induction bytes with
-    | nil => rfl
-    | cons b tail ih => simp only [List.map_cons, ih]; rfl
-
 private def index (kind : Nat) (wire : Bytes) : Option (Nat × Bytes) := do
   if kind < rules.explicitId then return (kind%16,wire)
   let ([id], rest) ← ReleaseReaders.payload 1 wire | none
@@ -38,7 +20,7 @@ private def after (dst kind id : Nat) (tail : Bytes) : Option Frame := do
     return .special (.bank dst kind id none) tail
   let (age, rest) ← ReleaseReaders.byte tail
   if age.toNat != rules.escape then return .special (.bank dst kind id (some (age,0))) rest
-  let (n, rest) ← distance rest
+  let (n, rest) ← Reader.field Reader.word? rest
   return .special (.bank dst kind id (some (age,n))) rest
 
 def operands (dst kind : Nat) (wire : Bytes) : Option Frame := do
@@ -74,7 +56,7 @@ theorem operands_eq (dst kind : Nat) (wire : Bytes) (nibble : dst < 16) :
       | nil => simp [after, spec, form, fields, ReleaseReaders.byte_eq, Nat.shiftRight_eq_div_pow, neg]
       | cons age tail =>
         by_cases esc : age = 255
-        · subst age; simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,distance_eq]
+        · subst age; simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,Reader.field_word]
         · have byte : age.toNat ≠ 255 := fun he => esc (UInt8.toNat_inj.mp he)
           simp [after,spec,form,fields,ReleaseReaders.byte_eq,Nat.shiftRight_eq_div_pow,neg,esc,byte]
     · have fail : (kind/16 ≠ 4 ∧ kind ≠ 160) ∧ kind ≠ 166 := by simpa [and_assoc] using form
