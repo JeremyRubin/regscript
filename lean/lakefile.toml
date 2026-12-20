@@ -187,6 +187,7 @@ roots = [
   "RegScript.ZstdNativeSequences",
   "RegScript.ZstdPrefix",
   "RegScript.ZstdPrimitives",
+  "RegScript.ZstdRecovery",
   "RegScript.ZstdSequences",
 ]
 needs = ["compactZstdC", "compactZstdHeader"]

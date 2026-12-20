@@ -30,7 +30,7 @@ theorem le32_source :
 
 /-- Check the preprocessed body including the types of the builtin,
 its argument and the two operands of the unsigned subtraction. -/
-private def highBitTree (program : HighBit) : CSource.Tree :=
+def highBitTree (program : HighBit) : CSource.Tree :=
   let x := CSource.Tree.node "DeclRefExpr ParmVarDecl x:uint32_t" []
   let n := CSource.Tree.node "DeclRefExpr VarDecl n:unsigned int" []
   let body : List CSource.Tree := match program with

@@ -45,24 +45,29 @@ def check_coverage():
             if not region or not region.start(1) <= begin <= end < region.end(1):
                 raise RuntimeError(f"{path}:{name} has no corresponding generated body")
             covered.add((path, name))
-    # Compare the built, kernel-checked imports to the actual definition
-    # inventory, counting helpers in included files once. The decoder has
-    # its own names (including a second function called field).
-    verifier = Counter(name for path, name in covered if path.is_relative_to(ROOT / "interpreter"))
+    # Count included definitions once. Both the verifier and the decoder
+    # have a function called field. The portable branch is the same
+    # floor_log2 definition built with another preprocessor choice.
+    expected = Counter(("decoder/" if path.name == "z16.c" else "verifier/") + name
+                       for path, name in covered)
     report = """import RegScript.VerifierRecovery
 import RegScript.VerifierHelpers
+import RegScript.ZstdRecovery
 open RegScript.CSource.Clang
-#eval (Release.imports ++ Helpers.imports).forM fun body => IO.println body.program.name
+#eval do
+  for body in Release.imports ++ Helpers.imports do
+    IO.println ("verifier/" ++ body.program.name)
+  for body in RegScript.Zstd.Recovery.imports do
+    IO.println ("decoder/" ++ body.program.name)
 """
     output = subprocess.check_output(
         ["lean", "--stdin"], input=report, text=True, cwd=LEAN,
         env=dict(os.environ, LEAN_PATH=str(LEAN / ".lake/build/lib/lean")))
     recovered = Counter(output.splitlines())
-    if verifier != recovered:
-        raise RuntimeError(f"Missing verifier imports {verifier - recovered}, "
-                           f"unexpected verifier imports {recovered - verifier}")
-    print(f"Checked generated regions for {len(covered)} release functions "
-          f"and recovered {sum(recovered.values())} verifier bodies.")
+    if expected != recovered:
+        raise RuntimeError(f"Missing imports {expected - recovered}, "
+                           f"unexpected imports {recovered - expected}")
+    print(f"Checked generated regions and recovered bodies for {len(covered)} release functions.")
 
 
 def change(text, before, after):
