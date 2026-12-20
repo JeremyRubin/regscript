@@ -136,7 +136,7 @@ theorem emitted : Hash.policyHandler rules = Hash.rsPolicyHash := by rfl
 theorem decode_iff (tree : Tree) :
     decode tree = some rules ↔ tree = Hash.rsPolicyHash.tree false := by
   rw [← Hash.rs_policy_hash_source]
-  exact decode_unique (Option.some_get decoded).symm
+  exact decodeHandler.unique (Option.some_get decoded).symm
 
 theorem round_trip : decode (Hash.rsPolicyHash.tree false) = some rules := by
   rw [← Hash.rs_policy_hash_source]

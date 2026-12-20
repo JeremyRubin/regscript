@@ -32,7 +32,7 @@ def address := decodeHandler extractAddress Hash.putBeHandler
 theorem address_iff (tree : Tree) (shift : Fin 64)
     (literal : readLiteral shift.val = some shift.val) :
     address tree = some shift ↔ tree = (Hash.putBeHandler shift).tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Hash.putBeHandler,Program.tree,
     show ("void".toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change readShift ((Expr.num shift.val i).tree .ullong) = _
@@ -87,7 +87,7 @@ theorem decode_iff (tree : Tree) (spec : Value.WriteSpec)
     (shift : readLiteral spec.shift.val = some spec.shift.val)
     (remainder : readLiteral spec.remainder.toNat = some spec.remainder.toNat) :
     checked tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.WriteSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

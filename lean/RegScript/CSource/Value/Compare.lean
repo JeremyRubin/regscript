@@ -86,7 +86,7 @@ theorem decode_iff (tree : Tree) (spec : Value.VerifyEqualSpec)
     (marker : readLiteral spec.marker.toNat = some spec.marker.toNat)
     (width : readLiteral spec.width = some spec.width) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.VerifyEqualSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

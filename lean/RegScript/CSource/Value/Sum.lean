@@ -73,7 +73,7 @@ theorem decode_iff (tree : Tree) (spec : Value.SumSpec)
     (bound : readLiteral spec.bound = some spec.bound)
     (seed : readLiteral spec.initial.toNat = some spec.initial.toNat) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.SumSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

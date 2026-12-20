@@ -99,7 +99,7 @@ theorem decode_iff (tree : Tree) (p : Rules)
     (count : literal p.appended = some p.appended)
     (output : literal p.nextState = some p.nextState) :
     decode tree = some p ↔ tree = p.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Rules.handler,Hash.digestChainHandler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

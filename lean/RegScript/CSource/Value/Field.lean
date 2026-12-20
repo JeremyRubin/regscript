@@ -81,7 +81,7 @@ theorem decode_iff (tree : Tree) (spec : Value.FieldSpec)
     (next : readLiteral spec.next = some spec.next)
     (remaining : readLiteral spec.remaining = some spec.remaining) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.FieldSpec.handler,Program.tree,
     show (w8.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

@@ -75,7 +75,7 @@ theorem decode_iff (tree : Tree) (spec : Value.DigitsSpec)
     (maxN : readLiteral spec.maxCount = some spec.maxCount)
     (bits : readLiteral spec.bits = some spec.bits) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.DigitsSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

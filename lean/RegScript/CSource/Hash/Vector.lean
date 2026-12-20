@@ -80,7 +80,7 @@ def decode := decodeHandler extract Rules.handler
 
 theorem total_iff (tree : Tree) (seed : Nat) (literal : readLiteral seed = some seed) :
     total tree = some seed ↔ tree = (Hash.totalLengthHandler seed).tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Hash.totalLengthHandler,Program.tree,
     show (sz.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change readLiteral seed = _
@@ -90,7 +90,7 @@ theorem decode_iff (tree : Tree) (spec : Rules)
     (width : readLiteral spec.maxWidth = some spec.maxWidth)
     (bytes : amount ((Expr.num spec.maxBytes i).tree .ullong) = some spec.maxBytes) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Rules.handler,Hash.hashVectorHandler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do return (⟨← readLiteral spec.maxWidth,

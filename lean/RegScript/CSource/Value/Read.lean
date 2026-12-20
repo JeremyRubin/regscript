@@ -56,7 +56,7 @@ theorem checked_iff (tree : Tree) (spec : Nat × Value.ReadSpec)
     (seed : readLiteral spec.2.seed.toNat = some spec.2.seed.toNat)
     (shift : readLiteral spec.2.shift.val = some spec.2.shift.val) :
     checked tree = some spec ↔ tree = (integerHandler spec).tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [integerHandler,Hash.readIntegerHandler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do
@@ -72,7 +72,7 @@ theorem decode_iff (tree : Tree) (spec : Value.ReadSpec)
     (shift : readLiteral spec.shift.val = some spec.shift.val)
     (seed : readLiteral spec.seed.toNat = some spec.seed.toNat) :
     direct tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.ReadSpec.handler,Program.tree,
     show (w64.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   change (do

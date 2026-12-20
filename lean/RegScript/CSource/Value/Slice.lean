@@ -161,7 +161,7 @@ theorem decode_iff (tree : Tree) (spec : Value.SliceSpec)
     (pad : readLiteral spec.paddingWidth = some spec.paddingWidth)
     (whole : readLiteral spec.whole = some spec.whole) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.SliceSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   let out := (Expr.convert .integral sz (.load (.var "width" w8))).tree .ullong

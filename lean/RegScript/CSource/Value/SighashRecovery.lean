@@ -16,7 +16,7 @@ theorem decode_iff (tree : Tree) (spec : Value.SighashSpec)
     (bias : readLiteral spec.bias = some spec.bias)
     (width : readLiteral spec.width = some spec.width) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   obtain ⟨c,s,f,l,b,w⟩ := spec
   change f = 129 at first
   subst f

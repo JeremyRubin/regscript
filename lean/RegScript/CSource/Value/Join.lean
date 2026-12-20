@@ -56,7 +56,7 @@ theorem decode_iff (tree : Tree) (spec : Value.JoinSpec)
     (start : readLiteral spec.start = some spec.start)
     (divisor : readLiteral spec.divisor = some spec.divisor) :
     decode tree = some spec ↔ tree = spec.handler.tree false := by
-  apply ValueOperand.decode_iff
+  apply decodeHandler.exact_iff
   simp only [Value.JoinSpec.handler,Program.tree,
     show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
   let amount := (Expr.load (.var "total" sz)).tree .ullong

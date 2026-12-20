@@ -1,8 +1,8 @@
 import RegScript.CSource.Dispatch.Lookup
-import RegScript.CSource.Value.Inverse
+import RegScript.CSource.Clang.Inverse
 
 namespace RegScript.CSource.Dispatch
-open RestrictedC.Verifier Clang ValueOperand
+open RestrictedC.Verifier Clang
 
 variable {unit : List Imported} (included : unit ⊆ Release.imports)
 include included
@@ -20,6 +20,6 @@ theorem agree {α : Type} {fields : Tree → Option α} {emit : α → Program}
     (ok : decodeHandler fields emit (unit.get i).source = some spec)
     (named : name = (unit.get i).program.name) :
     decodeHandler fields emit tree = some spec ↔ Clang.read tree = lookup name :=
-  (decode_unique ok).trans (selected included i tree named)
+  (decodeHandler.unique ok).trans (selected included i tree named)
 
 end RegScript.CSource.Dispatch
