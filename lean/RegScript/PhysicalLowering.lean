@@ -109,9 +109,14 @@ def bankAge (ord : Option Nat) (operand : UInt8) (ext : Nat) :
           · split <;> first | exact pureAction _ | exact failAction
           · exact bindAction (guardAction _) fun _ => pureAction _
 
+-- Use the action above as an atomic step. Reducing the age reader
+-- during opcode search would unfold the entire imported C tree.
+attribute [local irreducible] DeclaredBankOps.age
+
 def bank (ord : Option Nat) (dst kind id : Nat) (arg : Option (UInt8 × Nat)) :
     Action total (DeclaredBankOps.bankOp ord dst kind id arg) := by
   unfold DeclaredBankOps.bankOp
+  rw [DeclaredBankOps.program_eq]
   apply bindAction (guardAction _); intro _
   apply bindAction (count id); intro n
   dsimp only
