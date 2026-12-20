@@ -27,4 +27,55 @@ theorem arg_suffix (count : Nat) (bs t : Bytes) (a : Arg) (h : readArg count bs=
         · simp [hs,z] at h; obtain ⟨_,rfl⟩ := h; exact suff
     · simp [src,guard,failure] at h
 
+/-- Even a call with no arguments must consume its routine ID. -/
+theorem u32_short {wire rest : Bytes} {n : Nat} (ok : u32 wire = some (n,rest)) :
+    rest.length < wire.length := by
+  have parsed := (Option.filter_eq_some_iff.mp ok).1
+  cases wire with
+  | nil => contradiction
+  | cons b bs =>
+    rw [readDigits] at parsed
+    split at parsed
+    · cases parsed; simp
+    · simp only [bind,Option.bind_eq_some_iff,Prod.exists,pure,Option.some.injEq,Prod.mk.injEq] at parsed
+      obtain ⟨_,_,digits,_,_,_,rfl⟩ := parsed
+      exact Nat.lt_succ_of_le (digits_suffix digits).length_le
+
+theorem args_suffix (count k : Nat) (bs t : Bytes) (as : List Arg) (ok : readArgs count k bs=some (as,t)) :
+    t <:+ bs := by
+  induction k generalizing bs t as with
+  | zero => cases ok; simp
+  | succ k ih =>
+    simp only [readArgs,bind,Option.bind_eq_some_iff,Prod.exists] at ok
+    obtain ⟨a,r,one,xs,rest,more,_,rfl⟩ := ok
+    exact (ih r _ xs more).trans (arg_suffix count bs r a one)
+
+theorem record_short (as : Bytes) (c : Nat) (bs t : Bytes) (x : Call) (h : record as c bs=some (x,t)) :
+    t.length<bs.length := by
+  simp only [record,bind,Option.bind_eq_some_iff,Prod.exists] at h
+  obtain ⟨id,r,hs,b,_,xs,r',doneArgs,_,rfl⟩ := h
+  have hi := u32_short hs
+  have lo := (args_suffix _ _ _ _ _ doneArgs).length_le
+  omega
+
+theorem records_fuel (as : Bytes) (count : Nat) (bs : Bytes) (k j : Nat) (hk : bs.length≤k) (hj : bs.length≤j) :
+    records as count k bs = records as count j bs := by
+  induction k generalizing bs j with
+  | zero => have e := List.eq_nil_of_length_eq_zero (by omega : bs.length=0); subst bs; cases j <;> rfl
+  | succ k ih =>
+    cases bs with
+    | nil => cases j <;> rfl
+    | cons b bs =>
+      cases j with
+      | zero => simp at hj
+      | succ j =>
+        simp only [records]
+        cases h : record as count (b::bs) with
+        | none => rfl
+        | some p =>
+          obtain ⟨x,t⟩ := p
+          have ht := record_short _ _ _ _ _ h
+          simp only [List.length_cons] at *
+          simp only [bind,Option.bind_some,ih t j (by omega) (by omega)]
+
 end RegScript.ReleaseBatch

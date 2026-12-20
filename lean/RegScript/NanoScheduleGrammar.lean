@@ -22,75 +22,11 @@ def add : Event → (List Arg × List Call) → List Arg × List Call
   | .arg a, (as,cs) => (a::as,cs)
   | .routine id, (as,cs) => ([],⟨id,as⟩::cs)
 
-private def args (count : Nat) : Nat → Bytes → Option (List Arg × Bytes)
-  | 0, bs => some ([],bs)
-  | k+1, bs => do
-    let (a,t) ← readArg count bs
-    let (as,t) ← args count k t
-    return (a::as,t)
-
-private def call (as : Bytes) (count : Nat) (bs : Bytes) := do
-  let (id,tail) ← u32 bs
-  let arity ← as[id]?
-  let (xs,t) ← args count arity.toNat tail
-  return (Call.mk id xs,t)
-
-private theorem call_eq (as : Bytes) (count : Nat) (bs : Bytes) : call as count bs = record as count bs := by
-  simp only [call,record]
-  congr 1
-  funext p; rcases p with ⟨id,wire⟩; dsimp only; congr 1
-  funext a; congr 1
-  generalize a.toNat = k
-  induction k generalizing wire with
-  | zero => rfl
-  | succ k ih =>
-    rw [args]
-    congr 1
-    funext pair; rcases pair with ⟨a,r⟩; dsimp only; congr 1
-    exact ih _
-
 private theorem drop_suffix {t bs : Bytes} (h : t <:+ bs) : bs.drop (bs.length-t.length) = t := by
   obtain ⟨p,rfl⟩ := h; simp
 
-private theorem args_suffix (count k : Nat) (bs t : Bytes) (as : List Arg) (ok : args count k bs=some (as,t)) :
-    t <:+ bs := by
-  induction k generalizing bs t as with
-  | zero => cases ok; simp
-  | succ k ih =>
-    simp only [args,bind,Option.bind_eq_some_iff,Prod.exists] at ok
-    obtain ⟨a,r,one,xs,rest,more,_,rfl⟩ := ok
-    exact (ih r _ xs more).trans (arg_suffix count bs r a one)
-
-private theorem call_short (as : Bytes) (c : Nat) (bs t : Bytes) (x : Call) (h : call as c bs=some (x,t)) :
-    t.length<bs.length := by
-  simp only [call,bind,Option.bind_eq_some_iff,Prod.exists] at h
-  obtain ⟨id,r,hs,b,_,xs,r',doneArgs,_,rfl⟩ := h
-  have hi := (UlebWidth.width_eq hs).2.1
-  have lo := (args_suffix _ _ _ _ _ doneArgs).length_le
-  omega
-
-private theorem fuel (as : Bytes) (count : Nat) (bs : Bytes) (k j : Nat) (hk : bs.length≤k) (hj : bs.length≤j) :
-    records as count k bs = records as count j bs := by
-  induction k generalizing bs j with
-  | zero => have e := List.eq_nil_of_length_eq_zero (by omega : bs.length=0); subst bs; cases j <;> rfl
-  | succ k ih =>
-    cases bs with
-    | nil => cases j <;> rfl
-    | cons b bs =>
-      cases j with
-      | zero => simp at hj
-      | succ j =>
-        simp only [records,← call_eq]
-        cases h : call as count (b::bs) with
-        | none => rfl
-        | some p =>
-          obtain ⟨x,t⟩ := p
-          have ht := call_short _ _ _ _ _ h
-          simp only [List.length_cons] at *
-          simp only [bind,Option.bind_some,ih t j (by omega) (by omega)]
-
 def result (as : Bytes) (count : Nat) (bs : Bytes) (left : UInt8) := do
-  let (xs,t) ← args count left.toNat bs
+  let (xs,t) ← readArgs count left.toNat bs
   let cs ← records as count t.length t
   return (xs,cs)
 
@@ -101,7 +37,7 @@ theorem empty (as : Bytes) (count : Nat) (left : UInt8) :
 
 theorem start (as : Bytes) (count : Nat) (bs : Bytes) :
     (result as count bs 0).map Prod.snd = records as count bs.length bs := by
-  simp only [result,UInt8.toNat_zero,args,bind,pure,Option.bind_some]
+  simp only [result,UInt8.toNat_zero,readArgs,bind,pure,Option.bind_some]
   cases records as count bs.length bs <;> rfl
 
 private def span (n : Nat) (bs : Bytes) := if n≤bs.length then some (bs.take n,bs.drop n) else none
@@ -124,7 +60,7 @@ theorem cons (as : Bytes) (count : Nat) (b : UInt8) (bs : Bytes) (left : UInt8) 
         (result as count ((b::bs).drop e.used) e.remaining.toUInt8).map (add (event (b::bs) e.tag))) := by
   by_cases fresh : left.toNat=0
   · unfold result edge parseWith
-    simp only [fresh,if_true,args,bind,pure,Option.bind_some,List.length_cons,records,← call_eq,call]
+    simp only [fresh,if_true,readArgs,bind,pure,Option.bind_some,List.length_cons,records,record]
     cases hs : u32 (b::bs) with
     | none => rfl
     | some p =>
@@ -136,20 +72,20 @@ theorem cons (as : Bytes) (count : Nat) (b : UInt8) (bs : Bytes) (left : UInt8) 
         have drop := drop_suffix (u32_suffix hs)
         have ⟨number,used,_⟩ := UlebWidth.width_eq hs
         simp only [Option.bind_some,recEdge,UInt8.toNat_ofNat_of_lt' ar.toNat_lt,drop,event,Bool.false_eq_true,if_false,number]
-        cases ha : args count ar.toNat r with
+        cases ha : readArgs count ar.toNat r with
         | none => rfl
         | some p =>
           obtain ⟨xs,t⟩ := p
           have le := (args_suffix _ _ _ _ _ ha).length_le
           simp only [List.length_cons] at used
           simp only [Option.bind_some]
-          rw [fuel as count t bs.length t.length (by omega) (Nat.le_refl _)]
+          rw [records_fuel as count t bs.length t.length (by omega) (Nat.le_refl _)]
           cases hrec : records as count t.length t <;> simp [add]
   · have rem := left.toNat_lt
     have succ : left.toNat=(left.toNat-1)+1 := by omega
     have small : left.toNat-1<256 := by omega
     unfold result edge parseWith
-    conv => lhs; rw [succ,args]
+    conv => lhs; rw [succ,readArgs]
     simp only [fresh,if_false]
     rw [show readArg count (b::bs) = arg count b bs from rfl]
     unfold arg
@@ -169,12 +105,12 @@ theorem cons (as : Bytes) (count : Nat) (b : UInt8) (bs : Bytes) (left : UInt8) 
           all_goals simp only [if_true,limit,fits,span,true_and,Option.bind_some,
             argEdge,splitDrop,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,number,drop,
             UInt8.toNat_ofNat',Nat.mod_eq_of_lt small] <;> try rfl
-          cases args count (left.toNat-1) (r.drop v) with
+          cases readArgs count (left.toNat-1) (r.drop v) with
           | none => rfl
           | some p => obtain ⟨xs,t⟩ := p; cases hr : records as count t.length t <;> simp [hr,add]
         · simp only [z,if_false,if_true,Option.bind_some,argEdge,splitDrop,event,List.headD_cons,List.drop_succ_cons,List.drop_zero,
             number,UInt8.toNat_ofNat',Nat.mod_eq_of_lt small]
-          cases args count (left.toNat-1) r with
+          cases readArgs count (left.toNat-1) r with
           | none => rfl
           | some p => obtain ⟨xs,t⟩ := p; cases hr : records as count t.length t <;> simp [hr,add]
     · simp [src,guard,failure]
