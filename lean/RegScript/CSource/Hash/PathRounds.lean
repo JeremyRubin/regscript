@@ -28,7 +28,7 @@ theorem inputs_eq (right : Bool) (pre height addr node sibling : Bytes) :
   rw [inputs, HashPath.rounds]
   cases right <;> rfl
 
-private def parent (ctx : Context) (pre : Bytes) (width n level : Nat)
+def parent (ctx : Context) (pre : Bytes) (width n level : Nat)
     (index : UInt64) (node sibling : Bytes) : Option Bytes := do
   let right := (index &&& 1) != 0
   let loop := HashPath.rules.loop
@@ -54,7 +54,7 @@ private theorem parent_eq (ctx : Context) (pre : Bytes) (width n level : Nat)
 
 /-- Siblings are slices of the bulk read. At the first round offset is zero,
 and advancing one round moves the pointer by exactly one node width. -/
-private def walk (ctx : Context) (pre siblings : Bytes) (width n : Nat) :
+def walk (ctx : Context) (pre siblings : Bytes) (width n : Nat) :
     Nat → Nat → UInt64 → Nat → Bytes → Option Bytes
   | 0, _, _, _, node => some node
   | k+1, level, index, offset, node => do
