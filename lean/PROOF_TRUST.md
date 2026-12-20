@@ -1206,6 +1206,31 @@ bit. Both programs read the newest bank value and push their result
 into the same bank. The test checks the new bytes, the original slot
 and the hash counters in both cases.
 
+### What does SIGHASH copy on a cache hit?
+
+The same row it would copy after a successful miss. For example,
+flag `0x83` selects row six, the last 32 bytes of the 224-byte
+`digests` array. The [handler](RegScript/CSource/Value/Sighash.lean)
+checks that the cache test, callback destination, bit update and
+final span all use the same index. The [lookup](RegScript/CSource/Value/Cache.lean)
+checks the promoted mask operations and returns the row and updated
+cache. An invalid flag or failed callback prevents the write.
+
+The [array proof](RegScript/CSource/Physical/Digests.lean) includes
+stale rows. `install_byte` gives the byte at every offset after a
+successful callback. `select_image` shows that changing sites keeps
+all the bytes. Clearing the flags forces the next access to refill
+the selected row. The callback contract requires a successful call
+to supply exactly 32 bytes and leave other storage alone.
+
+[`writeDigest`](RegScript/CSource/Physical/Sighash.lean) presents the
+array as a separate block for the duration of the write. The
+[copy proofs](RegScript/CSource/Physical/DigestCopy.lean) compare the
+entire resulting register file or bank arena with a write of the
+logical digest. The [C test](../interpreter/conformance.py) fills all
+seven rows at two sites. It reselects each site, pushes the hits into
+bank zero and checks every byte and the callback count.
+
 ### Which memory results feed the public entry proofs?
 
 Follow the [imported entries](RegScript/CSource/Public/Release.lean)
@@ -1221,7 +1246,7 @@ a receipt alone can miss a stray write to an unused byte.
 The [release audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
-switch projections or a listed memory dependency. Review the theorem
+switch projections, the SIGHASH row writer or a listed memory dependency. Review the theorem
 statements and their mapping to C to judge what the connection establishes.
 
 The axiom audit also checks independent results. For instance,
