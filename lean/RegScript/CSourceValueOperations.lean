@@ -1,3 +1,4 @@
+import RegScript.CSource.Policy.Bytes
 import RegScript.CSource.Policy.Truth
 import RegScript.CSourceFrontend
 import RegScript.CPolicyBytes
@@ -6,47 +7,11 @@ import RegScript.CPolicyScalar
 namespace RegScript.CSource.ByteValues
 open VM
 
-private def byteLines (capacity unit : Nat) := [
-  "static _Bool byteop(Machine *m, Reader *r, unsigned int kind, unsigned int dst) {",
-  "    RsSpan a, b = {0};",
-  s!"    uint8_t result[{capacity}];",
-  "    if (!rs_operand(m, r, &a))",
-  "        return 0;",
-  "    if (kind <= P_OR && !rs_operand(m, r, &b))",
-  "        return 0;",
-  s!"    if (!debit(m, units(a.len + b.len, {unit})))",
-  "        return 0;",
-  "    size_t len = a.len > b.len ? a.len : b.len;",
-  "    if (kind == P_BYTEREV) {",
-  "        for (size_t i = 0; i < len; ++i)",
-  "            result[i] = a.data[len - 1 - i];",
-  "    } else if (kind == P_INVERT) {",
-  "        for (size_t i = 0; i < len; ++i)",
-  "            result[i] = (uint8_t)~a.data[i];",
-  "    } else {",
-  "        for (size_t i = 0; i < len; ++i) {",
-  "            uint8_t x = i < a.len ? a.data[i] : 0;",
-  "            uint8_t y = i < b.len ? b.data[i] : 0;",
-  "            switch (kind) {",
-  "              case P_XOR:",
-  "                result[i] = x ^ y;",
-  "                break;",
-  "              case P_AND:",
-  "                result[i] = x & y;",
-  "                break;",
-  "              case P_OR:",
-  "                result[i] = x | y;",
-  "                break;",
-  "              default:",
-  "                return 0;",
-  "            }",
-  "        }",
-  "    }",
-  "    return rs_write_value(m, dst, (RsSpan){result, len});",
-  "}"]
+open PolicyBytes
 
-def format : {p : Nat × Nat // cHandlerLines! "policy.c" "byteop" = byteLines p.1 p.2} :=
-  ⟨(520, 8), by decide +kernel⟩
+def cost (n : Nat) := (n + (rules.divisor - 1)) / rules.divisor
+
+theorem cost_eq (n : Nat) : cost n = units n := by rw [cost, tariff]; rfl
 
 def limit : UInt8 := UInt8.ofNat (cEnumValue! "P_OR")
 private def xorCode : UInt8 := UInt8.ofNat (cEnumValue! "P_XOR")
@@ -58,12 +23,13 @@ private def invertCode : UInt8 := UInt8.ofNat (cEnumValue! "P_INVERT")
 operand byte reads as zero. Unary reversal indexes from the other end. -/
 def output (kind : UInt8) (len : Nat) (x y : Bytes) :=
   (List.range len).map fun i =>
-    if kind == reverseCode then x[len - 1 - i]?.getD 0
+    if kind == reverseCode then x[len - rules.fromEnd - i]?.getD 0
     else if kind == invertCode then ~~~(x[i]?.getD 0)
     else
-      let a := x[i]?.getD 0
-      let b := y[i]?.getD 0
-      if kind == xorCode then a ^^^ b else if kind == andCode then a &&& b else a ||| b
+      let a := x[i]?.getD rules.padA
+      let b := y[i]?.getD rules.padB
+      if kind == xorCode then rules.xor.run a b
+      else if kind == andCode then rules.and.run a b else rules.or.run a b
 
 theorem binary_eq (k : CPolicyBytes.Kind) : decide (k.code ≤ limit) = k.binary := by
   cases k <;> rfl
@@ -81,7 +47,7 @@ theorem byte_eq (k : CPolicyBytes.Kind) (x y : Bytes)
   have atByte := CPolicyBytes.output_byte k x y i hj
   rw [List.getElem?_eq_getElem hj] at atByte
   obtain atByte := Option.some.inj atByte
-  simp [output]
+  simp [output, reversed, padding.1, padding.2, operators.1, operators.2.1, operators.2.2, Binary.run]
   rw [atByte]
   cases k <;> simp [CPolicyBytes.Kind.code, CPolicyBytes.byteAt, reverseCode,
     invertCode, xorCode, andCode, n]

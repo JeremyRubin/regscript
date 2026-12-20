@@ -102,21 +102,21 @@ private theorem bound_code (op : UInt8) (k : ReleaseBoundary.Op) (h : boundKind 
 
 def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Op Unit := do
   let a ← input fromC ords
-  if k.binary then
+  if (if fromC then decide (k.code ≤ ByteValues.limit) else k.binary) then
     let b ← input fromC ords
-    debit (units (a.length + b.length))
+    debit (if fromC then ByteValues.cost (a.length + b.length) else units (a.length + b.length))
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code (max a.length b.length) a b else k.output a b)
   else
-    debit (units a.length)
+    debit (if fromC then ByteValues.cost a.length else units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
 
 theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
     bytesOp true ords dst k = bytesOp false ords dst k := by
   by_cases binary : k.binary = true
   · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
-    simp [bytesOp, input, binary, eq]
+    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary, eq]
   · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
-    simp [bytesOp, input, binary] <;> simp_all
+    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary] <;> simp_all
 
 /-- The declared leaf disables the three legacy hash codes in its scanner.
 Only HASH256 reaches the policy hash arm in this release. -/
