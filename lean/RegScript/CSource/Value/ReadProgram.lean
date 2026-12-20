@@ -1,5 +1,7 @@
 import RegScript.CSource.Value.ReadLoop
-import RegScript.CSource.Dispatch.Lookup
+import RegScript.CSource.Dispatch.Switch
+import RegScript.CSource.Value.Parser
+import RegScript.CSource.Hash.Parser
 import RegScript.CSourceHashAlgorithms
 
 namespace RegScript.CSource.WordLoop
@@ -86,5 +88,29 @@ theorem read_integer (bs : Bytes) (size : bs.length < 2^64) :
     rfl
   · rw [if_pos (wide.mpr (Nat.lt_of_not_ge short)),if_neg short]
     rfl
+
+/-- The release interpreter runs the already imported bodies. Use
+the checked parser equalities to justify those lookups once. -/
+def operand (bs : Bytes) : Option UInt64 :=
+  (Dispatch.lookup "read_uint").bind (direct bs)
+
+theorem operand_eq (bs : Bytes) (short : bs.length ≤ 8) :
+    operand bs = some (BaseValue.readUint bs) := by
+  rw [operand,← programs.1,read_uint bs (by omega)]
+
+/-- Reject lengths outside the LP64 domain of a C span before
+representing its length as a size_t. The C test handles the rest. -/
+def index (bs : Bytes) : Option UInt64 := do
+  guard (bs.length < 2^64)
+  let (status,out) ← (Dispatch.lookup "read_integer").bind (checked bs)
+  guard (status != 0)
+  out
+
+theorem index_eq (bs : Bytes) : index bs = HashExec.readInteger bs := by
+  by_cases size : bs.length < 2^64
+  · rw [index,← programs.2,read_integer bs size]
+    cases HashExec.readInteger bs <;> simp [guard,size]
+  · simp [index,guard,size,HashExec.readInteger,WordRead.shared,
+      show ¬ bs.length ≤ 8 from by omega]
 
 end RegScript.CSource.WordLoop

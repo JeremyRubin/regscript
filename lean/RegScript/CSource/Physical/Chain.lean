@@ -12,7 +12,7 @@ private def chainResult (host : Host) (ord : Option Nat) (state : Bytes) :
   let start ← ReleaseWords.operand (ReleaseMachine.effects ord)
   let stop := (← ReleaseMachine.codeByte).toNat
   let packed := (← ReleaseMachine.codeByte).toNat
-  let first ← liftM ((HashExec.readInteger start).map UInt64.toNat)
+  let first ← liftM ((WordLoop.index start).map UInt64.toNat)
   let parts ← ReleaseMachine.segments ord
   let pre := HashVector.totalLength parts
   let width := HashChain.counterWidth packed

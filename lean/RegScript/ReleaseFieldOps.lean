@@ -1,7 +1,7 @@
 import RegScript.CSourceCharge
 import RegScript.CSource.Value.Digits
 import RegScript.CSource.Value.JoinBits
-import RegScript.CSource.Value.Read
+import RegScript.CSource.Value.ReadProgram
 import RegScript.CSource.Value.Slice
 import RegScript.CSource.Value.Sum
 import RegScript.CSource.Value.Write
@@ -23,7 +23,7 @@ theorem sum_eq (v : Bytes) (pivot w : UInt8) (bound : v.length ≤ 64) :
   simp [sum, serialize_eq, sumLoop_exact _ _ bound, absTotal, absTerm_correct, Nat.add_assoc]
 
 def joined (a b : Bytes) (shift w : UInt8) : Option Bytes := do
-  let v ← joinWord (readUint a) (readUint b) shift
+  let v ← joinWord (← WordLoop.operand a) (← WordLoop.operand b) shift
   WordWrite.writer.run v w
 
 def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
@@ -32,7 +32,8 @@ def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
 
 theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.length ≤ 8) :
     joined a b shift w = joinedSpec a b shift.toNat w.toNat := by
-  rw [joined, joinWord_eq, readUint_eq _ ha, readUint_eq _ hb]
+  simp only [joined, WordLoop.operand_eq a ha, WordLoop.operand_eq b hb, bind, Option.bind_some]
+  rw [joinWord_eq, readUint_eq _ ha, readUint_eq _ hb]
   let x := unsigned a * 2^shift.toNat + unsigned b
   by_cases sh : shift.toNat ≤ 64 <;> by_cases lo : unsigned b < 2^shift.toNat
   all_goals try (solve | simp [joinedSpec, sh, lo, guard, failure, Option.bind])

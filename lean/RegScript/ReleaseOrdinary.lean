@@ -181,14 +181,14 @@ def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op 
 subsequent operands. Keep that boundary in the stateful interpreter. -/
 def withIndex (fromC : Bool) (bs : Bytes) (next : Nat → Op Unit) : Op Unit :=
   if fromC then do
-    next (← liftM ((CSource.HashExec.readInteger bs).map UInt64.toNat))
+    next (← liftM ((WordLoop.index bs).map UInt64.toNat))
   else do
     guard (bs.length ≤ 8)
     next (unsigned bs)
 
 theorem withIndex_eq (bs : Bytes) (next : Nat → Op Unit) :
     withIndex true bs next = withIndex false bs next := by
-  simp only [withIndex, CSource.HashExec.readInteger_eq, guard, Bool.false_eq_true, ↓reduceIte]
+  simp only [withIndex, WordLoop.index_eq, CSource.HashExec.readInteger_eq, guard, Bool.false_eq_true, ↓reduceIte]
   by_cases short : bs.length ≤ 8 <;> simp only [short, ↓reduceIte] <;> rfl
 
 def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
