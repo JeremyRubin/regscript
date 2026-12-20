@@ -133,8 +133,9 @@ def change_values(text):
                           '(.op ">" i (.convert .integral i (.load shift)) (.num 63 i))')
     start = '(.initialized "offset" sz (.convert .integral sz (.num 0 i)))'
     text = change_handler(text, "join", start, start.replace("num 0", "num 1"))
-    text = change_handler(text, "sumAbs", '(.op "-" u (.load x) (.convert .integral u (.load pivot)))',
-                          '(.op "-" u (.load x) (.load x))')
+    text = change_handler(text, "sumAbs", "bound := 64", "bound := 63")
+    text = change_handler(text, "sumAbs", "initial := 0", "initial := 1")
+    text = change_handler(text, "sumAbs", "atLeast := ⟨.sample,.pivot⟩", "atLeast := ⟨.pivot,.sample⟩")
     text = change_handler(text, "verifyEqual", "marker := 255", "marker := 128")
     text = change_handler(text, "verifyEqual", "width := 8", "width := 4")
     # Charge the right side even when the left side is larger.
@@ -411,7 +412,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Value/Slice.lean"), "masks", env)
     expect_failure(scratch("CSource/Value/JoinBits.lean"), "fields", env)
     expect_failure(scratch("CSource/Value/Join.lean"), "initial", env)
-    expect_failure(scratch("CSource/Value/Sum.lean"), "distance", env)
+    expect_failure(scratch("CSource/Value/Sum.lean"), "bound", env, "initial", "distance")
     expect_failure(scratch("CSource/Value/Compare.lean"), "selector", env, "width", "measured_eq")
     expect_failure(scratch("CSource/Value/Sighash.lean"), "charge", env, "slot_ranges", "digest_width")
     expect_failure(scratch("CSource/Hash/Vector.lean"), "initial", env, "limits")

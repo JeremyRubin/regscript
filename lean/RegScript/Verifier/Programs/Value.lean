@@ -576,7 +576,35 @@ def join : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.load total)])))]))])⟩
 
-def sumAbs : Program :=
+inductive SumInput where
+  | sample | pivot
+
+def SumInput.expr : SumInput → Expr
+  | .sample => .load (.var "x" u)
+  | .pivot => .convert .integral u (.load (.var "pivot" w8))
+
+structure Difference where
+  minuend : SumInput
+  subtrahend : SumInput
+
+def Difference.expr (sub : Difference) : Expr :=
+  .op "-" u sub.minuend.expr sub.subtrahend.expr
+
+structure SumTerm where
+  lhs : SumInput
+  rhs : SumInput
+  atLeast : Difference
+  below : Difference
+
+def SumTerm.expr (term : SumTerm) : Expr :=
+  .cond u (.op ">=" i term.lhs.expr term.rhs.expr) term.atLeast.expr term.below.expr
+
+structure SumSpec where
+  bound : Nat
+  initial : UInt32
+  term : SumTerm
+
+def SumSpec.handler (spec : SumSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let value : Expr := (.var "value" "RsSpan")
@@ -584,7 +612,6 @@ def sumAbs : Program :=
   let width : Expr := (.var "width" w8)
   let vI : Expr := (.var "i" sz)
   let sum : Expr := (.var "sum" u)
-  let x : Expr := (.var "x" u)
   let dst : Expr := (.param "dst" u)
   ⟨"sum_abs", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
@@ -600,11 +627,11 @@ def sumAbs : Program :=
                     (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" value)]))
                   (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" pivot)])))
                 (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
-              (.op ">" i (.load (.dot "len" sz value)) (.convert .integral sz (.num 64 i))))
+              (.op ">" i (.load (.dot "len" sz value)) (.convert .integral sz (.num spec.bound i))))
             (.unary "!" i (.call b callDebit [(.load m), (.load (.dot "len" sz value))])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.declare [(.initialized "sum" u (.convert .integral u (.num 0 i)))]),
+        (.declare [(.initialized "sum" u (.convert .integral u (.num spec.initial.toNat i)))]),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "<" i (.load vI) (.load (.dot "len" sz value)))
@@ -620,11 +647,7 @@ def sumAbs : Program :=
                           (.load (.dot "data" "const uint8_t *" value))
                           (.load vI)))))]),
               (.eval
-                (.update "+=" u u sum
-                  (.cond u
-                    (.op ">=" i (.load x) (.convert .integral u (.load pivot)))
-                    (.op "-" u (.load x) (.convert .integral u (.load pivot)))
-                    (.op "-" u (.convert .integral u (.load pivot)) (.load x)))))])),
+                (.update "+=" u u sum spec.term.expr))])),
         (.ret
           (.call b callWriteUint
             [
@@ -632,6 +655,11 @@ def sumAbs : Program :=
               (.load dst),
               (.convert .integral w64 (.load sum)),
               (.convert .integral u (.load width))]))])⟩
+
+def sumAbs : Program := SumSpec.handler {
+  bound := 64, initial := 0
+  term := {lhs := .sample, rhs := .pivot,
+           atLeast := ⟨.sample,.pivot⟩, below := ⟨.pivot,.sample⟩} }
 
 inductive SpanSide where
   | left | right

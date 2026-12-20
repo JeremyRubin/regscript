@@ -1,33 +1,26 @@
 import RegScript.CSource.Value.Calls
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Value
 import RegScript.CValueOps
 
 namespace RegScript.CSource.ValueSum
 open ValueOperand RestrictedC.Verifier
 
-abbrev Term := UInt8 → UInt8 → UInt32
-
-private def arg (t : Tree) : Option Term :=
-  if loaded "x" "unsigned int" t then some fun x _ => x.toUInt32
-  else if widened "pivot" t then some fun _ pivot => pivot.toUInt32
+private def arg (t : Tree) : Option Value.SumInput :=
+  if loaded "x" "unsigned int" t then some .sample
+  else if widened "pivot" t then some .pivot
   else none
 
-private def sub : Tree → Option Term
+private def sub : Tree → Option Value.Difference
   | .node "BinaryOperator -:unsigned int" [a,b] => do
-    let lhs ← arg a
-    let rhs ← arg b
-    return fun x p => lhs x p - rhs x p
+    return ⟨← arg a,← arg b⟩
   | _ => none
 
-private def update : Tree → Option Term
+private def update : Tree → Option Value.SumTerm
   | .node "CompoundAssignOperator +=:unsigned int" [acc,.node "ConditionalOperator:unsigned int"
       [.node "BinaryOperator >=:int" [a,b],yes,no]] => do
     guard (variableRef "sum" "unsigned int" acc)
-    let lhs ← arg a
-    let rhs ← arg b
-    let high ← sub yes
-    let low ← sub no
-    return fun x p => if rhs x p ≤ lhs x p then high x p else low x p
+    return ⟨← arg a,← arg b,← sub yes,← sub no⟩
   | _ => none
 
 private def span := variableRef "value" "RsSpan"
@@ -40,12 +33,7 @@ private def limit : Tree → Option Nat
     longer "value" test
   | _ => none
 
-structure Program where
-  bound : Nat
-  initial : UInt32
-  term : Term
-
-def decode (tree : Tree) : Option Program := do
+private def fields (tree : Tree) : Option Value.SumSpec := do
   let [.node "DeclStmt" [.node "VarDecl value:RsSpan" []],
        .node "DeclStmt" [.node "VarDecl pivot:uint8_t" [],.node "VarDecl width:uint8_t" []],test,
        .node "DeclStmt" [.node "VarDecl sum:unsigned int" [
@@ -57,16 +45,30 @@ def decode (tree : Tree) : Option Program := do
   guard (loaded "i" "size_t" (← byteAt span x) && loaded "sum" "unsigned int" sum)
   return ⟨← limit (← DirectoryLoop.reject test),(← number n).toUInt32,← update add⟩
 
-theorem decoded : (decode Value.importedSumAbs).isSome = true := by rfl
+def decode := decodeHandler fields Value.SumSpec.handler
+
+theorem decoded : (decode Value.importedSumAbs).isSome = true := by
+  rw [Value.sum_abs_source]
+  rfl
+
 def program := (decode Value.importedSumAbs).get decoded
 
 theorem round_trip : decode (Value.sumAbs.tree false) = some program := by
   rw [← Value.sum_abs_source]
   exact (Option.some_get decoded).symm
 
+theorem emitted : program.handler = Value.sumAbs := by rfl
+
+def step (term : Value.SumTerm) (x pivot : UInt8) : UInt32 :=
+  let get : Value.SumInput → UInt32 := fun input => match input with
+    | .sample => x.toUInt32
+    | .pivot => pivot.toUInt32
+  let subtract (d : Value.Difference) := get d.minuend - get d.subtrahend
+  if get term.rhs ≤ get term.lhs then subtract term.atLeast else subtract term.below
+
 theorem bound : program.bound = 64 := by rfl
 theorem initial : program.initial = 0 := by rfl
-theorem distance : program.term = VM.absTerm := by rfl
+theorem distance : step program.term = VM.absTerm := by rfl
 
 end RegScript.CSource.ValueSum
 
@@ -74,7 +76,7 @@ namespace RegScript.CSource.BaseValue
 open VM
 
 def sumLoop (v : Bytes) (pivot : UInt8) : UInt32 :=
-  v.foldl (fun acc b => acc + ValueSum.program.term b pivot) ValueSum.program.initial
+  v.foldl (fun acc b => acc + ValueSum.step ValueSum.program.term b pivot) ValueSum.program.initial
 
 theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
     (sumLoop v pivot).toNat = absTotal v pivot := by
