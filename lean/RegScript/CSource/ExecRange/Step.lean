@@ -207,7 +207,8 @@ theorem materialize_prefix (s : Step.State σ) (tail : Bytes) (f : Frame) (a : A
             cases k : Step.wordIndex 4 s.loops with
             | none => simp [materialize, guard, HeaderControl.loop_limit, room, enterRepeat, h, k] at got
             | some j =>
-              simp [materialize, guard, HeaderControl.loop_limit, room, enterRepeat, h, k] at got
+              simp only [materialize, guard, HeaderControl.loop_limit, room, if_true, bind, pure,
+                Option.bind_some, enterRepeat, h, k, FrameRepeat.active, Option.some.injEq] at got
               subst t
               constructor
               · intro o below

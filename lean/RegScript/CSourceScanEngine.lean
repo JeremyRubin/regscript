@@ -30,6 +30,21 @@ def enter (s : Step.State μ) (pc limit : Nat)
   let i ← wordIndex 36 s.depth
   return (.complete, ScanStack.push s i f pc.toUInt64 limit.toUInt64 loop)
 
+/-- The scan never reads or writes the ordinal slot. Pass an unknown
+slot to the helper and use the returned frame and reader limit. -/
+def enterRepeat (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat) :
+    Option (Status × Step.State μ) := do
+  let (frame,cells) ← FrameRepeat.call ⟨pc.toUInt64,count,len.toUInt8,true⟩
+    ⟨s.limit,s.ordinal,s.inLoop,none⟩
+  enter s pc cells.limit.toNat frame true
+
+theorem enterRepeat_eq (s : Step.State μ) (pc : Nat) (count : UInt8) (len : Nat)
+    (short : len < 256) (fits : pc + len < 2^32) :
+    enterRepeat s pc count len = enter s pc (pc + len)
+      ⟨s.limit.toUInt32,(pc + len).toUInt32,s.ordinal,len.toUInt8,1⟩ true := by
+  rw [enterRepeat, FrameRepeat.scan _ _ _ _ short fits]
+  simp only [bind, Option.bind_some, UInt64.toNat_ofNat_of_lt' (show pc + len < 2^64 by omega)]
+
 /-- Observe the reader and live frames at the next header. On a terminal
 return the caller can observe the status and VM payload, and its local
 reader is discarded. Decoding immutable operands before testing depth
@@ -39,12 +54,9 @@ def transition (s : Step.State μ) (f : Option Frame) : Option (Status × Step.S
   | none => some (.invalid, s)
   | some .success => some (.marker, s)
   | some (.op args _) => some (.complete, {s with pos := s.pos + (1 + args.length).toUInt64})
-  | some (.loop _ body _) =>
+  | some (.loop count body _) =>
     if s.loops.toNat ≥ HeaderControl.loop.limit then some (.invalid, s)
-    else
-      let pc := s.pos.toNat + 3
-      let limit := pc + body.length
-      enter s pc limit ⟨s.limit.toUInt32, limit.toUInt32, s.ordinal, body.length.toUInt8, FrameRepeat.plan.scanVisits⟩ true
+    else enterRepeat s (s.pos.toNat + 3) count body.length
   | some (.branch _ width yes no _) =>
     if (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit then some (.invalid, s)
     else
@@ -112,7 +124,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
   change step decoder wire c = ((header decoder wire ⟨true, false⟩ c).map _) at ctl
   rw [header, rep.loops, raw] at ctl
   unfold transition at ctl
-  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit, FrameRepeat.scan_visits,
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit,
     FrameBranch.limit_eq, FrameBranch.scan_first, ↓reduceIte] at ctl
   cases windowBytes : rangeBytes wire s.pc s.limit with
   | nil => simp [windowBytes] at len; omega
@@ -152,6 +164,7 @@ theorem step_inside {wire : Bytes} {c : Step.State μ} {s : Scan.State}
           have room : s.frames.length < 36 := by omega
           let stop := c.pos.toNat + 3 + body.length
           have small : stop < 2^32 := by dsimp [stop]; rw [rep.pos]; omega
+          simp only [enterRepeat_eq c _ _ _ (decoder.bounded_body parsed) small] at ctl
           have lim : c.limit.toNat < 2^32 := by rw [rep.limit]; omega
           let f : Execute.FrameEnd.FrameWords := ⟨c.limit.toUInt32, stop.toUInt32, c.ordinal, body.length.toUInt8, 1⟩
           obtain ⟨t, entered, payload, next⟩ := enter_rep rep f true rfl (c.pos.toNat + 3) stop room

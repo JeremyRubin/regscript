@@ -99,7 +99,7 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
   change ((ScanEngine.header decoder wire ⟨true,false⟩ c).map _) = some (Status.more,u) at base
   rw [ScanEngine.header, decoded] at base src
   unfold ScanEngine.transition at base src
-  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit, FrameRepeat.scan_visits] at base src
+  simp only [HeaderControl.loop_limit, HeaderControl.branch_limit] at base src
   rw [Scan.Grammar.step, if_neg ne] at more
   unfold observe
   rw [if_neg ne]
@@ -174,7 +174,8 @@ theorem step_inside {wire : Bytes} {target : UInt32} {ord : Fin 4 → Option UIn
           have := safe.window; rw [rep.reader.pos]; omega
         have stop : (c.pos.toNat + 3 + body.length).toUInt32.toNat = c.pos.toNat + 3 + body.length :=
           UInt32.toNat_ofNat_of_lt' fits
-        simp only [Nat.not_le.mpr room, if_false, ScanEngine.enter, idx, jdx, bind, Option.bind_some, pure] at src base
+        simp only [Nat.not_le.mpr room, if_false, ScanEngine.enterRepeat_eq c _ _ _ short fits,
+          ScanEngine.enter, idx, jdx, bind, Option.bind_some, pure] at src base
         cases base
         rw [src]
         refine ⟨_, rfl, payload, update_reader reader _, rep.offset, rep.ordinals, ?_, ?_, ?_⟩

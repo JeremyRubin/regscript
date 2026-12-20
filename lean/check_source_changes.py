@@ -441,7 +441,7 @@ def check_public_entry(directory, env):
     compile_module("CSource/Header/Predicates.lean")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
     compile_module("CSource/Frame/Operands.lean")
-    expect_failure(scratch("CSource/Frame/Repeat.lean"), "scan_visits", env, "extra_visit")
+    expect_failure(scratch("CSource/Frame/RepeatIR.lean"), "scan", env, "active")
     expect_failure(scratch("CSource/Frame/Branch.lean"), "yes_fits", env,
                    "no_fits", "condition_eq", "limit_eq")
     expect_failure(scratch("CSource/Public/Entries.lean"), "pooled_source", env)
