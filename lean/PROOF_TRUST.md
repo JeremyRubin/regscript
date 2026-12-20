@@ -705,6 +705,42 @@ all seven lists, including negative counts. The [negative tests](check_source_ch
 change the alphabet order, page owner count, a frequency, a table
 extent and an eight-bit initializer.
 
+### Can a sequence index an uninitialized table?
+
+In `compressed_block`, C indexes the three FSE tables before checking
+the offset symbol. It also uses the literal and match symbols to read
+two base arrays and two bit-width arrays. Lean uses checked lookups
+for these operations. An equality proof on successful decodes alone
+would leave open what happens on malformed input.
+
+[`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean) covers
+all seven lookups at entry to a sequence. It requires a parsed header
+and the preceding transitions. The current sequence can fail.
+
+1. [Table selection](RegScript/Zstd/Sequence/Tables.lean) carries the
+   [FSE initialization proof](RegScript/ZstdFseState.lean) through
+   defaults, a single symbol, a custom table and reuse. A default table
+   can cover fewer symbols than its alphabet. For example, the offset
+   default has 29 counts for an alphabet of 32.
+2. The [header](RegScript/Zstd/Sequence/Header.lean) reads the first
+   indices in literal length, offset, match length order. Each index
+   falls inside the initialized prefix of its array.
+3. The [transition](RegScript/Zstd/Sequence/Step.lean) reads literal
+   length, match length, then offset. For each entry the new index is
+   `base + suffix`. The suffix is below `2^bits` and
+   `base + 2^bits` fits the initialized prefix.
+4. The [prefix proof](RegScript/Zstd/Sequence/Loop.lean) advances after
+   each successful native command. The count decreases even if all
+   fields are zero bits wide. A successful nonterminal block passes valid
+   tables to the next block. A raw block, a repeat-byte block or a
+   section without sequences keeps the previous tables.
+
+These bounds are for the native Lean model. They assume the typed
+workspace provides the declared arrays. The connection between the C
+loop and the model still needs review.
+
+### What does the decoder comparison establish?
+
 [`Native.decode_eq`](RegScript/ZstdNativeDecode.lean) compares the native
 model with the wire model on failure, output and sequence trace.
 The strength of the link to those models varies by operation. For

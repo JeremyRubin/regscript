@@ -55,8 +55,11 @@ connects the eight handlers to the buffer bounds and host calls.
 For the compact decoder, start with the [interface](RegScript/ZstdSource.lean)
 and [record layouts](RegScript/ZstdLayout.lean). Follow the
 [initializer reader](RegScript/Zstd/Tables.lean) to the [sequence
-proofs](RegScript/ZstdSequences.lean). The [review guide](PROOF_TRUST.md#compact-zstd)
-maps the remaining decoder functions to their models.
+proofs](RegScript/ZstdSequences.lean). For table safety on rejected
+streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
+and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
+The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
+decoder functions to their models.
 
 ### What the verifier theorem compares
 
