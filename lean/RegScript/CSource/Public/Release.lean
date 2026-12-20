@@ -53,6 +53,8 @@ run_cmd do
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
       ``HeaderPredicate.zero_round_trip, ``ReleaseFrame.zero_switch, ``ReleaseFrame.requiresZero_eq,
       ``HeaderPredicate.marker_round_trip, ``ReleaseHeader.marker_eq,
+      ``Cursor.read_iff, ``Cursor.injective, ``Reader.take_source, ``Reader.byte_source,
+      ``Reader.byte_spec, ``Reader.take_spec, ``Reader.borrowed_bytes,
       ``Reader.cursor_type, ``Reader.span_type, ``Driver.outcome_definition, ``Driver.frame_definition,
       ``Driver.walkState_definition, ``Driver.reader_definition, ``Charge.machine_type, ``Charge.result_type,
       ``RestrictedC.Verifier.Policy.curve_type, ``RestrictedC.Verifier.Policy.verifier_type,

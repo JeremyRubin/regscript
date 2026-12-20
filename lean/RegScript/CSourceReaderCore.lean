@@ -1,6 +1,6 @@
 import RegScript.CSource.Clang.Declarations
 import RegScript.CSourceFrontend
-import RegScript.CursorTrees
+import RegScript.CSource.Memory.Cursor
 import RegScript.Wire
 
 namespace RegScript.CSource.Reader
@@ -12,9 +12,20 @@ theorem cursor_type : cStruct! "memory.c" "Reader" =
 theorem span_type : cStruct! "memory.c" "RsSpan" =
     [("data", "const uint8_t *"), ("len", "size_t")] := rfl
 
-theorem take_source : cTree! "memory.c" "rs_take" [] = cursorTree rsTake := rfl
+def importedTake := cTree! "memory.c" "rs_take" []
+def importedByte := cTree! "memory.c" "rs_byte" []
 
-theorem byte_source : cTree! "memory.c" "rs_byte" [] = cursorTree rsByte := rfl
+theorem take_source : Cursor.read .span importedTake = some rsTake :=
+  (Cursor.read_iff ..).mpr rfl
+
+theorem byte_source : Cursor.read .byte importedByte = some rsByte :=
+  (Cursor.read_iff ..).mpr rfl
+
+def spanOps := (Cursor.read .span importedTake).get (by rw [take_source]; rfl)
+def byteOps := (Cursor.read .byte importedByte).get (by rw [byte_source]; rfl)
+
+theorem span_ops : spanOps = rsTake := Option.some.inj ((Option.some_get _).trans take_source)
+theorem byte_ops : byteOps = rsByte := Option.some.inj ((Option.some_get _).trans byte_source)
 
 structure Live (r : Reader) (memory : Bytes) (sizeMax : Nat) : Prop where
   cursor : r.pos ≤ r.len
@@ -28,7 +39,7 @@ def unread (r : Reader) (memory : Bytes) : Bytes :=
 /-- An absent output denotes the null out pointer. A nonnull output borrows
 the prefix with no copy, including a possible one-past pointer at length zero. -/
 def take (n : Nat) (r : Reader) (out : Option Span) : Bool × Reader × Option Span :=
-  runSpan n rsTake r out
+  runSpan n spanOps r out
 
 def take? (n : Nat) (r : Reader) : Option Reader :=
   let (ok, next, _) := take n r none
@@ -37,7 +48,7 @@ def take? (n : Nat) (r : Reader) : Option Reader :=
 /-- None is a read from a null or invalid address. An ordinary EOF returns
 false without changing the reader or the output. -/
 def load (memory : Bytes) (r : Reader) (out : UInt8) : Option (Bool × Reader × UInt8) :=
-  runByte memory rsByte r out
+  runByte memory byteOps r out
 
 def byte? (memory : Bytes) (r : Reader) : Option (UInt8 × Reader) := do
   let (ok, next, b) ← load memory r 0
@@ -48,13 +59,13 @@ read has exactly one possible update to the reader. -/
 theorem byte_next {memory : Bytes} {r next : Reader} {v : UInt8}
     (read : byte? memory r = some (v, next)) : next = r.skip 1 := by
   by_cases endOfInput : r.pos = r.len
-  · simp [byte?, load, runByte, rsByte, endOfInput] at read
-  · simp [byte?, load, runByte, rsByte, endOfInput, Option.bind_eq_some_iff] at read
+  · simp [byte?, load, byte_ops, runByte, rsByte, endOfInput] at read
+  · simp [byte?, load, byte_ops, runByte, rsByte, endOfInput, Option.bind_eq_some_iff] at read
     grind
 
 theorem byte_eof (memory : Bytes) (r : Reader) (out : UInt8) (eof : r.pos = r.len) :
     load memory r out = some (false, r, out) := by
-  simp [load, runByte, rsByte, eof]
+  simp [load, byte_ops, runByte, rsByte, eof]
 
 theorem unread_length {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     (r.unread memory).length = r.len - r.pos := by
@@ -75,7 +86,7 @@ theorem take_eq (n : Nat) (r : Reader) (out : Option Span) :
     take n r out = if n ≤ r.len - r.pos then
       (true, r.skip n, out.map (fun _ => ⟨r.data.map (· + r.pos), n⟩))
     else (false, r, out) := by
-  by_cases fits : n ≤ r.len - r.pos <;> simp [take, runSpan, rsTake, fits, Nat.not_lt_of_ge]
+  by_cases fits : n ≤ r.len - r.pos <;> simp [take, span_ops, runSpan, rsTake, fits, Nat.not_lt_of_ge]
 
 theorem take_spec {r : Reader} {memory : Bytes} {sizeMax : Nat} (n : Nat) (h : r.Live memory sizeMax) :
     Option.Rel (fun next rest => next.Live memory sizeMax ∧ next.unread memory = rest)
@@ -106,7 +117,7 @@ theorem byte_spec {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memo
       have advance := unread_skip r 1 memory
       rw [xs] at advance
       simp only [List.drop_succ_cons, List.drop_zero] at advance
-      simp only [byte?, load, runByte, rsByte, ne, ↓reduceIte, atBase]
+      simp only [byte?, load, byte_ops, runByte, rsByte, ne, ↓reduceIte, atBase]
       simp [src, skip_live h avail, advance]
 
 /-- The successful nonnull output of rs_take denotes exactly the requested
