@@ -9,6 +9,7 @@ import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.CSource.Directory.Bounds
+import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Policy.Work
 
 namespace RegScript.CSource.Public
@@ -43,12 +44,13 @@ open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
-      ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeControl.round_trip,
+      ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeHeader.bind_eq, ``DequeControl.round_trip,
       ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
       ``DequeControl.storage_bounds, ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
       ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
+      ``ReleaseDirectory.banks_bind, ``DequeRoutines.sizes_bind, ``ReleaseDirectory.definitions_eq,
       ``ReleaseDirectory.native_admit_eq,
       ``Walk.round_trip, ``Walk.initial_eq, ``Walk.driver_eq, ``Walk.start_eq,
       ``Walk.step_round_trip, ``Walk.body_eq, ``Step.call_eq, ``Walk.missing,
@@ -57,7 +59,8 @@ run_cmd do
       ``Cursor.read_iff, ``Cursor.injective, ``Reader.take_source, ``Reader.byte_source,
       ``Reader.byte_spec, ``Reader.take_spec, ``Reader.borrowed_bytes,
       ``UlebRead.sound, ``UlebRead.round_trip, ``RegScript.Header.uleb_source, ``RegScript.Header.read_u32_eq,
-      ``UlebCursor.run_eq,
+      ``UlebCursor.run_eq, ``Reader.word_bind, ``Reader.payload_step, ``Reader.byte_bind,
+      ``Reader.payload_bind, ``Reader.u32_bind, ``Reader.field_word,
       ``CompactRead.sound, ``CompactRead.round_trip, ``PolicyRead.compact_source, ``PolicyRead.compact_step,
       ``LiteralRead.read_iff, ``PolicyRead.skip_literal_source, ``PolicyRead.variable_policy,
       ``Reader.cursor_type, ``Reader.span_type, ``Driver.outcome_definition, ``Driver.frame_definition,
@@ -143,6 +146,12 @@ run_cmd do
       ``RoutineScan.measure_eq, ``DeclaredBody.scanSource_eq,
       ``RoutineCall.round_trip, ``RoutineCall.start_eq, ``RoutineCall.guard32_eq,
       ``DeclaredWalk.fits_eq, ``DeclaredWalk.callSource_eq,
+      ``BatchDecode.sound, ``BatchDecode.round_trip, ``BatchDecode.recovered, ``BatchDecode.program_eq,
+      ``BatchRead.frame_bind, ``BatchRead.argument_bind, ``BatchRead.record_bind, ``BatchRead.scan_eq,
+      ``BatchRead.schedule_eq, ``BatchRead.validate_eq, ``BatchRead.checked_eq,
+      ``ReleaseBatch.record_short, ``ReleaseBatch.records_fuel, ``ReleaseBatch.wireVisit_fuel,
+      ``ReleaseBatch.nativeRaw_eq, ``ReleaseBatch.argument_eq, ``ReleaseBatch.nativeReplay_eq, ``ReleaseBatch.native_eq,
+      ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.scanned_eq,
       ``ReleaseScan.callsWalk, ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
       ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,
