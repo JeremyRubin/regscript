@@ -45,6 +45,7 @@ def chain (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.chain true Compute.chain host ord dst) := by
   unfold ReleaseMachine.chain ReleaseMachine.withIndex
   normalizeOpcode
+  simp only [HashChain.counter_eq, HashChain.size_eq, HashChain.layout, HashVector.total_eq]
   opcodeSteps
 
 set_option maxHeartbeats 900000 in

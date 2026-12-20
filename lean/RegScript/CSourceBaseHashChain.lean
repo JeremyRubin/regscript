@@ -66,7 +66,7 @@ def chainWith (backend : Option ChainHost) (e : Env σ) (s : State σ) (ord : Op
   let width := counterWidth packed
   let size := nodeSize packed
   let n := totalLength e.abi parts
-  guard (parts.length ≤ chainBody.val ∧ n+width+size ≤ 1024 ∧ state.length = size ∧ first ≤ stop.toNat)
+  guard (parts.length ≤ HashChain.rules.parts ∧ n+width+size ≤ 1024 ∧ state.length = size ∧ first ≤ stop.toNat)
   let paid ← BaseValue.pay done (chainCost e.abi n parts.length width size (stop.toNat-first))
   let out ← compute e.ctx backend parts state first stop.toNat width
   BaseValue.put e paid done.code dst out
@@ -159,7 +159,7 @@ theorem chainWith_eq (backend : Option ChainHost) (e : Env σ) (s : State σ) (o
           obtain ⟨vs,m⟩ := logical
           obtain ⟨rfl, suffix, _, valid, rfl⟩ := rel
           have limits := Segments.bounds e s ord count sels good rhs
-          dsimp (config := {instances := true}) only [Option.bind_some, chainBody]
+          dsimp (config := {instances := true}) only [Option.bind_some, HashChain.layout]
           rw [totalLength_eq _ _ limits.1 limits.2]
           by_cases geometry : parts.length ≤ 62 ∧ parts.flatten.length+counterWidth packed+nodeSize packed ≤ 1024 ∧
               state.length = nodeSize packed ∧ first ≤ stop.toNat

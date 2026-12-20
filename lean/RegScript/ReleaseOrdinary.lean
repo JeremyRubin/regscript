@@ -198,14 +198,16 @@ def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
   let packed := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
   withIndex fromC start fun first => do
     let parts ← ReleaseEffects.segments fromC ord
-    let pre := parts.flatten
-    let width := 1 + packed/32
-    let size := 1 + packed%32
-    guard (parts.length ≤ 62 ∧ pre.length + width + size ≤ 1024 ∧ state.length = size ∧ first ≤ stop)
+    let pre := if fromC then HashVector.totalLength parts else parts.flatten.length
+    let width := if fromC then HashChain.counterWidth packed else 1 + packed/32
+    let size := if fromC then HashChain.nodeSize packed else 1 + packed%32
+    let limit := if fromC then HashChain.rules.parts else 62
+    let capacity := if fromC then HashChain.rules.capacity else 1024
+    guard (parts.length ≤ limit ∧ pre + width + size ≤ capacity ∧ state.length = size ∧ first ≤ stop)
     let rounds := stop - first
-    debit (cost pre.length parts.length width size rounds)
+    debit (cost pre parts.length width size rounds)
     let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
-    hashCount rounds (rounds * blocks (pre.length + width + size))
+    hashCount rounds (rounds * blocks (pre + width + size))
     (ReleaseEffects.choose fromC ord).write dst digest
 
 def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
@@ -305,6 +307,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
           simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq,
             HashVector.limits, HashVector.total_eq, HashVector.price_eq, CSource.HashExec.digestN_eq,
+            HashChain.counter_eq, HashChain.size_eq, HashChain.layout,
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>

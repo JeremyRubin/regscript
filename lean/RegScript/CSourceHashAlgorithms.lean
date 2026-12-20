@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.Chain
 import RegScript.CSource.Hash.Rounds
 import RegScript.CSourceDigest
 import RegScript.CSource.Value.Read
@@ -17,35 +18,6 @@ theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
   rw [Digest.call_eq]
   by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
     simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
-
-private def chainLines (extra : Nat) := [
-  "static _Bool chain(Machine *m, Reader *r, unsigned int dst) {",
-  "    RsSpan state, start_bytes, parts[64];",
-  "    uint8_t end, widths, out[32];",
-  "    uint64_t start;",
-  "    size_t count;",
-  "    if (!rs_operand(m, r, &state) || !rs_operand(m, r, &start_bytes) || !rs_byte(r, &end) || !rs_byte(r, &widths) || !read_integer(start_bytes, &start) || !rs_segments(m, r, parts, &count))",
-  "        return 0;",
-  "    unsigned int width = 1 + (widths >> 5), size = 1 + (widths & 31);",
-  "    size_t prefix = total_length(parts, count);",
-  "    if (count > " ++ toString extra ++ " || prefix + width + size > 1024 || state.len != size || start > end)",
-  "        return 0;",
-  "    unsigned int rounds = end - (unsigned int)start;",
-  "    size_t work = m->deques ? declared_chain_work(prefix, count, width, size, rounds) : chain_work(prefix, count, width, size, rounds);",
-  "    if (!debit(m, work))",
-  "        return 0;",
-  "    if (!rounds)",
-  "        return rs_write_value(m, dst, state);",
-  "    _Bool ok = m->v->chain ? m->v->chain(m->v->user, parts, count, state, (unsigned int)start, end, width, out) : digest_chain(m, parts, count, state, (unsigned int)start, end, width, out);",
-  "    if (!ok)",
-  "        return 0;",
-  "    m->result.hash_calls += rounds;",
-  "    m->result.hash_blocks += (uint32_t)(rounds * blocks(prefix + width + size));",
-  "    return rs_write_value(m, dst, (RsSpan){out, size});",
-  "}"]
-
-def chainBody : {n : Nat // (cHandlerLines! "hash.c" "chain") = chainLines n} :=
-  ⟨62, by decide +kernel⟩
 
 /-- hash.c loads its unsigned index by the same word shift and byte OR
 as read_uint, rejecting any input wider than the machine word. -/
