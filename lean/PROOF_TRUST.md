@@ -224,9 +224,11 @@ the generated trees in order. The result must be the 81 normalized
 programs followed by the 36 specialized helper records. The
 [decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
 decoder projections and proves the portable alternative separately.
-The [value reader proofs](RegScript/CSource/Value/Agreement.lean)
-also compare the specialized readers with the general parser on
-arbitrary trees for the release programs.
+The [value](RegScript/CSource/Value/Agreement.lean),
+[hash](RegScript/CSource/Hash/Agreement.lean) and
+[policy](RegScript/CSource/Policy/Agreement.lean) proofs also check
+the individual handlers against name lookup on arbitrary trees.
+Together they cover 37 of the 81 shared-language bodies.
 
 | Verifier unit | Functions | Kernel checks |
 | --- | ---: | --- |
@@ -315,13 +317,30 @@ still depends on its individual interpreter and effects proofs.
 
 ### How are policy operations checked?
 
-Start at [the eight typed imports](RegScript/Verifier/Source/Policy.lean).
-Each decoder must recognize the complete function and recover the
-same rules from Clang and from the generator's tree. For example,
-a key and a message are both `RsSpan` values. Swapping them passes
-C type checking. The [callback decoder](RegScript/CSource/Policy/Schnorr.lean)
-reads which variable occupies each argument position. Its `arguments`
-theorem requires key, signature and message in that order.
+The [policy inventory](RegScript/CSource/Policy/Agreement.lean)
+has one lookup equivalence per function in `policy.c`. Each one
+quantifies over arbitrary input trees. The right side requires
+the kernel parser to return the program selected by name in the
+release. The left side checks the following.
+
+| Functions | What identifies the release body |
+| --- | --- |
+| Ten field readers | Re-emitting the recovered fields must reproduce every node in the tree. The release fields must also reconstruct the [generator](RegScript/Verifier/Programs/Policy.lean). |
+| Five arithmetic routines | The full projected tree must match. The [interpreter](RegScript/CSource/Policy/Arithmetic.lean) takes the [parsed programs](RegScript/CSource/Policy/Code.lean) themselves as input. |
+| `rs_policy_op` | The full tree must match under the release ABI. The [switch proof](RegScript/CSource/Dispatch/Policy.lean) checks the routes separately. |
+
+For example, a key and a message are both `RsSpan` values. Swapping
+them passes C type checking. The [callback decoder](RegScript/CSource/Policy/Schnorr.lean)
+preserves which variable occupies each position. Regenerating
+matching C with the wrong variable still fails `arguments`, which
+requires key, signature and message in that order.
+
+The two signed conversions and `timelock` retain the promoted type of
+`SIGN_BIT`. The [reader](RegScript/CSource/Policy/Operands.lean) checks
+the literal one and its shift. The [comparison](RegScript/CSource/Clang/WordHandler.lean)
+uses that type throughout the body. The [source proofs](RegScript/Verifier/Source/Policy.lean)
+cover both `unsigned long` and `unsigned long long` spellings. Release
+lookup requires the same ABI as the rest of the verifier.
 
 | C operation | What the Lean checks establish |
 | --- | --- |
@@ -343,10 +362,48 @@ Review them against the C for short-circuit evaluation, object lifetimes
 and the effect of each store. Neither a matching tree nor a callback
 signature proves that a host implementation meets its contract.
 
+### Can two incorrect byte orders still round trip?
+
+Yes. For example, encoding `0x1234` into a two-byte little-endian
+buffer should write `34 12`. Swapping both traversal orders writes
+`12 34` and reads it back as `0x1234`. The round trip succeeds, but
+another implementation would read `0x3412`.
+
+The [unsigned readers](RegScript/CSource/Policy/Unsigned.lean)
+recover the shift and both branches of the address expression.
+`read_unsigned` shifts the accumulated word left, so it visits the
+most significant byte first. `encode_unsigned` stores the low byte
+before shifting right. Each inverse proof covers both traversals
+and every admitted shift below 64. The [mutation test](check_source_changes.py)
+reverses both traversals together. It checks that each release
+layout proof fails independently.
+
+[Execution](RegScript/CSource/Policy/WordBytes.lean) uses those
+recovered settings. For each iteration `i < n`, `address_bounds`
+justifies both subtractions in `n - 1 - i`. `fill_outside` proves
+that even a partial write leaves every byte at or beyond `n`
+unchanged. `write_eq` computes the whole requested prefix from an
+arbitrary initial buffer. The caller remains responsible for the
+actual allocation and for supplying a valid span.
+
+### Where does the arithmetic interpreter get its operands?
+
+The [five records](RegScript/CSource/Policy/Code.lean) come from
+`numeric_operand`, `write_word`, `put_bool`, `product_high` and
+`arithmetic`. Each carries a proof that the imported source parses
+to that record and that release lookup selects it by name.
+For instance, after preprocessing, the signed comparison contains
+a typed shift of one by 63. The [evaluator](RegScript/CSource/Policy/Arithmetic.lean)
+checks the type of the XOR, the shift and the literal together.
+It also evaluates the explicit 32-bit truncations in the high
+product. `execute_eq` covers all 256 selectors, failed services and
+aliased destinations. The interpreter still assigns meaning to
+these C operations by hand.
+
 ### Can a value reader lose information about the code?
 
 Each of the ten helper readers in `values.c` first checks its own
-statement patterns. It then [rebuilds the entire typed tree](RegScript/CSource/Value/Inverse.lean)
+statement patterns. It then [rebuilds the entire typed tree](RegScript/CSource/Clang/Inverse.lean)
 from the recovered fields. Even a cast or a variable reference that
 plays no role in the returned record has to match. For `JOIN_BITS`
 the [reader](RegScript/CSource/Value/JoinBits.lean) also returns
@@ -633,6 +690,7 @@ named theorems when Lean checks the changed program.
 | Allow 64 prefix spans before appending two more | `HashChain.layout` |
 | Reduce the depth mask, hash five leaf spans and shift the index twice | `HashPath.inputs`, `first` and `rounds` |
 | Change the SHA-1 arm, the RIPEMD rate and the short result width | `PolicyHash.selection`, `costs` and `widths` |
+| Reverse both unsigned byte traversals | `UnsignedWord.read_layout` and `write_layout` |
 | Change the negative-zero mask | `PolicyTruth.mask` |
 | Change the byte price, reverse offset and XOR operator | `PolicyBytes.tariff`, `reversed` and `operators` |
 | Shift by four bits when reading or writing a signed number | `ScriptNumber.geometry` and `ScriptEncode.layout` |
@@ -1529,6 +1587,12 @@ eight parameterized hash helpers, the `HASH256` buffer proof, and
 the `PATH` sibling byte count, pricing, buffer and loop proofs.
 The empty `CHAIN` helper is checked separately because the handler
 bypasses it.
+
+For `policy.c` each entry must use all ten field readers, both
+unsigned execution proofs, the five imported arithmetic records,
+and the proofs of high multiplication, conversions and callback
+arguments. The partial-write bound on the unused suffix is a
+separate result, since callers observe the written prefix.
 The reader agreement lemmas are checked separately. Review the
 theorem statements and their mapping to C to judge what the
 connection establishes.
@@ -1685,7 +1749,7 @@ result can depend on several kinds of source check.
 | [Base and hash routing](RegScript/CSource/Dispatch/Base.lean) | `switch_projection` checks both switch bodies. The routing proofs cover every four-bit selector. | Inspect the enum values, argument order and the effects of each helper. |
 | [Policy dispatch](RegScript/CSource/Dispatch/Policy.lean) | The typed switch supplies the labels and arm bodies. `route_eq` checks every byte. | The enum values come from the C headers. Each selected handler needs its own effects argument. |
 | [Arithmetic](RegScript/CSource/Policy/Arithmetic.lean) | `IR.parseSwitch` reads the typed preamble. `IR.eval` and `IR.perform` interpret word operations and short-circuit writes. `run_eq` checks the result for every selector and service state. | Inspect operand widths, service call shapes, enum values and the handling of a failed second write. |
-| [Word operations](RegScript/CSource/Policy/WordBytes.lean) | The generated loops and evaluator use `readOrder` and `writeOrder` for byte order and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
+| [Word operations](RegScript/CSource/Policy/WordBytes.lean) | The evaluator uses the [recovered orders](#can-two-incorrect-byte-orders-still-round-trip) and shift counts. `read_eq` and `write_eq` cover both byte orders. | Review the bounds on the caller's buffers and the loop indices. |
 | [Hash charges](#where-can-c-hash-pricing-disagree-with-natural-numbers) | Recover all seven helpers, evaluate at the C integer widths and compare the declared debits and block counts with the specification. | Review the typed tree, caller and helper interpretation, and the host contract. |
 | [Entry debit](RegScript/PooledEntry.lean) | [`invoke_eq`](RegScript/CSource/Declared/Run.lean) compares the imported size and divisor, LP64 unit cost and debit with `atEntry`. | Review the helper models and the bounded span supplied by the caller. |
 | [Transaction reservation](RegScript/CSource/Reserve/Entry.lean) | Interpret the [Clang loop and stores](RegScript/CSource/Reserve/Plan.lean). [`reserve_eq`](RegScript/Admission.lean) gives the sum and resulting balances on resolved inputs. | Review the record backing and [reader primitives](RegScript/CSourceReaderCore.lean). |
