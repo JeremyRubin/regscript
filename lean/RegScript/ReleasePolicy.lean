@@ -154,18 +154,9 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let a ← input fromC ords
     debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst a
-  | .depth => do (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.word (← bankCount 0))
-  | .stackAt => do
-    let n ← ReleaseWords.readNumber (ReleaseEffects.choose fromC ords.head?)
-    (ReleaseEffects.choose fromC ords.head?).write dst (← stackAt n.toNat (op == 0x18))
-  | .toAlt => do
-    let a ← input fromC ords
-    debit (units a.length)
-    push 1 false a
-  | .fromAlt => do
-    let a ← pop 1 false
-    debit (units a.length)
-    (ReleaseEffects.choose fromC ords.head?).write dst a
+  -- Declared headers intercept these as markers. A direct call into
+  -- the policy switch with nonnull deques also cannot succeed.
+  | .depth | .stackAt | .toAlt | .fromAlt => failure
   | .equal => do
     let a ← input fromC ords
     let b ← input fromC ords

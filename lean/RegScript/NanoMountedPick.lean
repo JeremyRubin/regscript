@@ -16,40 +16,28 @@ private theorem opcode (state : Layout (StoreFrame.size bs cells) m) (tmp : Layo
       .word (bytes (pc+2)) 255 (fun sel => WalkValue.source state tmp short fee sel
         (WalkStack.index tmp sel (cells-1) (WalkStack.stackAt state tmp short fee take (h.toNat%16)))) := by cases take <;>rfl
 
-/-- At the scanned opcode, PICK and ROLL agree on numeric decoding, both
-debits, rejection, and stack or register publication, including aliasing
-when a removed value is immediately pushed to the main stack again. -/
-theorem pickAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
+/-- The standalone PICK and ROLL plans read the tag at pc+2. No
+declared instruction token is assumed for these marker bytes. -/
+theorem pickPlan (i : Input s extra) (h : UInt8) (take : Bool)
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (old : holds i refs os f st)
-    (host : ReleaseMachine.Host) (h : UInt8) (take : Bool) (args : Bytes) (pc len w ifs offset : Nat)
-    (header : h.toNat/16=11) (tok : reader i pc len refs.length=.atom w (.ordinary h ((if take then 24 else 23)::args)))
     (pos : Positioned (ports s extra) origin pc len os f)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.arithmetic s 64 cs (workspace extra))) (safe : BorrowedSafe i) :
+    let state := MountedSeed.store s extra
+    let bytes := (ports s extra).bytes
+    let tmp := rowTemp s 64 cs (workspace extra)
+    let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
+    let tag := octet f (bytes (pc+2))
     Option.Rel (holds i refs os)
-      (eval (atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
-      (ReleaseMachine.ordinary host os offset h ((if take then 24 else 23)::args) st) := by
-  let k : UInt8 := if take then 24 else 23
-  let state := MountedSeed.store s extra
-  let bytes := (ports s extra).bytes
-  let tmp := rowTemp s 64 cs (workspace extra)
-  let t := {st with code:=[]}
-  let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
-  let tag := octet f (bytes (pc+2))
+      (eval (WalkStack.plan state tmp (by decide) bytes fee (h.toNat%16) (if take then 24 else 23) pc 3) f)
+      ((ReleaseMachine.source os.head? tag st).bind (fun p => WalkStack.stackResult p.2 tag p.1 (h.toNat%16) take)) := by
+  intro state bytes tmp fee tag
   let follow := WalkStack.stackAt state tmp (by decide) fee take (h.toNat%16)
-  have start := framedCode i refs os f st old []
-  have clear (x : Bytes) (v : ReleaseMachine.State) (got : ReleaseMachine.source os.head? tag t=some (x,v)) : v.code=[] := by
-    obtain ⟨amount,rfl⟩ := ConditionLoad.sourceFuel 64 cs (by decide) _ t _ (ready i refs os f t start pos) tag x v got
-    rfl
-  have kind : k.toNat=if take then 24 else 23 := by cases take <;>rfl
-  obtain ⟨arg,route⟩ := stackSelector i ops defs call refs os f st old h k args pc len w ifs (by cases take <;>decide) header tok
-  rw [route,arg,WalkStack.stackSource host os offset h tag st take header clear]
-  change Option.Rel _ (eval (WalkStack.plan state tmp (by decide) bytes fee (h.toNat%16) k.toNat pc 3) f) _
-  rw [kind,opcode,TapeInvocation.selectWord _ _ _ _ _ (show number f (bytes (pc+2))=tag.toNat from rfl) (by have := tag.toNat_lt;omega),
+  rw [opcode,TapeInvocation.selectWord _ _ _ _ _ (show number f (bytes (pc+2))=tag.toNat from rfl) (by have := tag.toNat_lt;omega),
     WalkValue.source_bind]
-  apply thenStep (readTemp i refs os f t tag start pos safe borrow)
+  apply thenStep (readTemp i refs os f st tag old pos safe borrow)
   intro g pair _ seen held
   obtain ⟨x,v⟩ := pair
-  rw [WalkStack.index_eq tmp tag (cs-1) follow g t v os.head? x seen held.1 limit,WalkStack.stackResult]
+  rw [WalkStack.index_eq tmp tag (cs-1) follow g st v os.head? x seen held.1 limit,WalkStack.stackResult]
   cases num : ReleaseWords.numeric tag x with
   | none => exact .none
   | some age =>

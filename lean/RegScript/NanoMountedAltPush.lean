@@ -1,4 +1,4 @@
-import RegScript.NanoMountedAltPop
+import RegScript.NanoAltPopStage
 import RegScript.NanoStackOperand
 import RegScript.NanoAltPushSource
 
@@ -78,34 +78,26 @@ private theorem depositTemp (i : Input s extra) (refs os) (f : Frame (M s extra)
         (fun slot h => beforeStore s 64 cs (workspace extra) slot (borrow slot h)) rep fits keep)
     · rw [if_neg yes,if_neg yes];exact .none
 
-/-- TOALT obtains the operand and its possible source debit, then charges
-the copy and commits to bank one with no register publication. -/
-theorem toAltAtom (i : Input s extra) (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra))
+/-- Evaluate a standalone TOALT plan from an arbitrary positioned
+frame, including any debit for reading the selector. -/
+theorem depositPlan (i : Input s extra)
     (refs os) (f : Frame (M s extra)) (st : ReleaseMachine.State) (old : holds i refs os f st)
-    (host : ReleaseMachine.Host) (h : UInt8) (args : Bytes) (pc len w ifs offset : Nat)
-    (header : h.toNat/16=11) (tok : reader i pc len refs.length=.atom w (.ordinary h (25::args)))
     (pos : Positioned (ports s extra) origin pc len os f)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.arithmetic s 64 cs (workspace extra))) (safe : BorrowedSafe i) :
+    let state := MountedSeed.store s extra
+    let bytes := (ports s extra).bytes
+    let tmp := rowTemp s 64 cs (workspace extra)
+    let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
+    let tag := octet f (bytes (pc+2))
     Option.Rel (holds i refs os)
-      (eval (atom (ports s extra) (PresentedWalk.arms s 64 cs (workspace extra) (by decide) ops) defs call pc w refs ifs) f)
-      (ReleaseMachine.ordinary host os offset h (25::args) st) := by
-  let state := MountedSeed.store s extra
-  let bytes := (ports s extra).bytes
-  let tmp := rowTemp s 64 cs (workspace extra)
-  let t := {st with code:=[]}
-  let fee := fun n => PresentedWalk.cost s 64 cs (workspace extra) n 0
-  let tag := octet f (bytes (pc+2))
+      (eval (WalkStack.plan state tmp (by decide) bytes fee 0 25 pc 3) f)
+      ((ReleaseMachine.source os.head? tag st).bind (fun p => WalkStack.deposit p.2 p.1)) := by
+  intro state bytes tmp fee tag
   let push := WalkValue.withBank state (⟨1,by decide⟩ : Fin 64) (fun b n => WalkBank.push state b tmp n false fee)
-  have start := framedCode i refs os f st old []
-  have clear (x : Bytes) (v : ReleaseMachine.State) (got : ReleaseMachine.source os.head? tag t=some (x,v)) : v.code=[] := by
-    obtain ⟨amount,rfl⟩ := ConditionLoad.sourceFuel 64 cs (by decide) _ t _ (ready i refs os f t start pos) tag x v got
-    rfl
-  obtain ⟨arg,route⟩ := stackSelector i ops defs call refs os f st old h 25 args pc len w ifs (by decide) header tok
-  rw [route,arg,WalkStack.depositSource host os offset h tag st header clear]
   change Option.Rel _ (eval (.word (bytes (pc+2)) 255 (fun n => WalkValue.source state tmp (by decide) fee n push)) f) _
   rw [TapeInvocation.selectWord _ _ _ _ _ (show number f (bytes (pc+2))=tag.toNat from rfl) (by have := tag.toNat_lt;omega),
     WalkValue.source_bind]
-  apply thenStep (readTemp i refs os f t tag start pos safe borrow)
+  apply thenStep (readTemp i refs os f st tag old pos safe borrow)
   intro g pair _ _ result
   exact depositTemp i refs os g pair.2 result.2 pair.1 result.1 borrow safe
 

@@ -5,7 +5,6 @@ import RegScript.NanoMountedBatchAtom
 import RegScript.NanoBorrowedRegions
 import RegScript.NanoTransactionStep
 import RegScript.NanoMountedDepth
-import RegScript.NanoMountedAltPop
 import RegScript.NanoMountedAltPush
 import RegScript.NanoMountedPick
 import RegScript.NanoPathAtom
@@ -167,16 +166,14 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
     exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
       pc len w ifs _ family tok regions.payload
   | pick head take args family =>
-    exact pickAtom i ops callee call refs os f st h _ head take args pc len w ifs _ family tok positioned
-      regions.arithmetic regions.meter
+    cases take <;> exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head _ args family
+      (by decide) (by decide) tok).elim
   | depth head args family =>
-    exact depthAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok regions.arithmetic
+    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 22 args family (by decide) (by decide) tok).elim
   | toAlt head args family =>
-    exact toAltAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok positioned
-      regions.arithmetic regions.meter
+    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 25 args family (by decide) (by decide) tok).elim
   | fromAlt head args family =>
-    exact fromAltAtom i ops callee call refs os f st h _ head args pc len w ifs _ family tok
-      regions.arithmetic regions.meter
+    exact (TapeBytes.noStackAtom _ _ _ _ _ _ _ head 26 args family (by decide) (by decide) tok).elim
   | transaction covered =>
     exact transactionStep s tx idx input selected v.layout.1 i context auth v.layout.2.1 v.layout.2.2 directory report parsed
       callee origin main call invoke refs os f st h pc len w ifs _ start ordered path positioned tok covered regions.transaction

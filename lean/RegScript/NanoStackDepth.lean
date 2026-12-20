@@ -39,27 +39,4 @@ theorem depthPlan (state : Layout (StoreFrame.size bs cs) m) (tmp : Layout Width
   funext v
   exact initialized tmp _ _ f
 
-theorem depthSource (host : ReleaseMachine.Host) (os : List Nat) (offset : Nat) (h : UInt8) (st : State) (header : h.toNat/16=11) :
-    ReleaseMachine.ordinary host os offset h [22] st=
-      (st.banks[0]?).bind (fun v => (ReleaseMachine.write (h.toNat%16) (ReleaseWords.word v.values.length) {st with code:=[]}).map Prod.snd) := by
-  let t := {st with code:=[]}
-  rw [FramedPolicy.ordinary host os offset h 22 [] st header (by decide)]
-  change FramedPolicy.finish (((bankCount 0 t).bind (fun p => ReleaseMachine.write (h.toNat%16) (ReleaseWords.word p.1) p.2)))=_
-  have count : bankCount 0 t=(st.banks[0]?).map (fun v => (v.values.length,t)) := by
-    change ((bank 0 t).bind (fun q => some (q.1.values.length,q.2)))=_
-    simp only [bank,t]
-    cases st.banks[0]? <;>rfl
-  rw [count]
-  cases b : st.banks[0]? with
-  | none => rfl
-  | some v =>
-    simp only [Option.bind_some,Option.map_some]
-    cases saved : ReleaseMachine.write (h.toNat%16) (ReleaseWords.word v.values.length) t with
-    | none => rfl
-    | some p =>
-      obtain ⟨u,next⟩ := p
-      cases u
-      have clear : next.code=[] := congrArg ReleaseMachine.State.code (MountedTrace.writeFields _ _ _ _ saved)
-      simp [FramedPolicy.finish,clear,guard]
-
 end RegScript.NanoBase.WalkStack
