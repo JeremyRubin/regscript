@@ -18,7 +18,7 @@ private def Machine.assign (m : Machine ctx) (r : Register) (x : ValueInput)
   match x with
   | .buffer v => m.cells.computed ctx.backing ctx.bankBytes m.table.arena r v size
   | .pointer src n =>
-    have ok := (ValueInput.pointer_valid m.valid m.fits m.bound live).1
+    have ok := (ValueInput.pointer_valid m.fits m.bound live).1
     let input := m.cells.withBanks ctx.backing ctx.bankBytes m.table.arena
     input.receive providers r ⟨some src,n⟩ ok size
 
@@ -78,7 +78,7 @@ theorem Machine.forward_eq (m : Machine ctx) (dst : Nat) (x : ValueInput) (live 
     cases x with
     | buffer v => rfl
     | pointer src n =>
-      have ok := (ValueInput.pointer_valid m.valid m.fits m.bound live).1
+      have ok := (ValueInput.pointer_valid m.fits m.bound live).1
       have short : n ≤ 520 := Nat.le_of_not_gt (not_or.mp bad).2
       have size : (m.value (.pointer src n)).length ≤ 520 := len.symm ▸ short
       have result := m.cells.receive_computed (bankBytes := ctx.bankBytes) (a := m.table.arena)

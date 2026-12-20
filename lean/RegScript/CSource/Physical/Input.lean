@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Borrow
+import RegScript.CSource.Bank.Slots
 
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks BankStorage
@@ -23,22 +24,33 @@ theorem File.input_eq (f : File) (r : Register) :
     show layout.width = 520 from rfl,Nat.not_lt_of_ge (f.sizes r),↓reduceIte]
   rfl
 
-/-- A borrowed pointer must name either a register or a live bank
-payload in this allocation. The latter may be in the destination bank. -/
+/-- A bank pointer must have named a live slot at the time of the
+read. A later plural selector can lower the count before the copy.
+The addressing and all bytes must still agree with the read. -/
 def ValueInput.names (f : File) (b : BatchCursor.Storage) (t : Table) (v : Bytes) : ValueInput → Prop
   | .buffer w => w = v
   | .pointer src n =>
     (∃ r : Register, src = layout.ptr r.val ∧ n = (f.memory.length r.val).toNat ∧ f.view r = v) ∨
-    ∃ (id : Nat) (d : Descriptor) (i : Nat), t.banks[id]? = some d ∧ i < d.count ∧
-      let p := borrowAt t.arena d i
-      src = (b.origin.add (4*b.slots)).add p.address ∧ n = p.len ∧ p.bytes t.arena = v
+    ∃ old : Table, old.valid ∧ t.slots = old.slots ∧
+      ∃ (id : Nat) (d : Descriptor) (i : Nat), old.banks[id]? = some d ∧ i < d.count ∧
+        let p := borrowAt old.arena d i
+        src = (b.origin.add (4*b.slots)).add p.address ∧ n = p.len ∧ p.bytes old.arena = v
+
+theorem ValueInput.names.retain {f : File} {b : BatchCursor.Storage} {t u : Table} {v : Bytes}
+    {x : ValueInput} (h : x.names f b t v) (same : u.slots = t.slots) : x.names f b u v := by
+  cases x with
+  | buffer _ => exact h
+  | pointer _ _ =>
+    rcases h with reg | ⟨old,valid,layout,slot⟩
+    · exact Or.inl reg
+    · exact Or.inr ⟨old,valid,same.trans layout,slot⟩
 
 theorem ValueInput.names_length {f : File} {b : BatchCursor.Storage} {t : Table} {v : Bytes}
     {x : ValueInput} (h : x.names f b t v) : x.length = v.length := by
   cases x with
   | buffer w => exact congrArg List.length h
   | pointer p n =>
-    rcases h with ⟨r,rfl,rfl,rfl⟩ | ⟨_,_,_,_,_,_,rfl,rfl⟩
+    rcases h with ⟨r,rfl,rfl,rfl⟩ | ⟨_,_,_,_,_,_,_,_,_,rfl,rfl⟩
     · simp [ValueInput.length,File.view,MemoryServices.registers,slotValue,readBytes,
         show layout.width = 520 from rfl,f.sizes r]
     · simp [ValueInput.length,DeclaredBanks.Borrow.bytes]
@@ -65,12 +77,15 @@ theorem File.storeInput_eq (f : File) (b : BatchCursor.Storage) {bankBytes : Nat
     let origin := b.origin.add (4*b.slots)
     have copy : BankMemmove.copy (f.shared b bankBytes t.arena).byte (origin.add (slotStart d forward))
         d.shape p n = (f.shared b bankBytes (f.store b bankBytes t.arena d forward v)).byte := by
-      rcases names with ⟨r,rfl,rfl,rfl⟩ | ⟨srcId,src,pos,fromBank,within,rfl,rfl,rfl⟩
+      rcases names with ⟨r,rfl,rfl,rfl⟩ |
+          ⟨old,good,same,srcId,src,pos,fromBank,within,rfl,rfl,rfl⟩
       · exact (f.store_register b bound valid fits member live r small).2
-      · obtain ⟨dstId,toBank⟩ := List.mem_iff_getElem?.mp member
-        have moved := (f.store_bank b valid fits bound fromBank toBank within live small).2
-        rw [slot_eq f valid fits bound (List.mem_of_getElem? fromBank) within] at moved
-        rw [borrowAt_bytes]
+      · obtain ⟨_,prev⟩ := slots_member same member
+        obtain ⟨dstId,toBank⟩ := List.mem_iff_getElem?.mp prev
+        have room := slots_fits same fits
+        have moved := (f.store_bank b good room bound fromBank toBank within live small).2
+        rw [slot_eq f good room bound (List.mem_of_getElem? fromBank) within] at moved
+        rw [show t.arena = old.arena from congrArg Prod.fst same,borrowAt_bytes]
         exact moved
     funext k
     rw [File.storeInput]

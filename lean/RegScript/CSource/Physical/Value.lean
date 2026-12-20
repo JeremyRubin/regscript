@@ -59,7 +59,7 @@ theorem File.bankInput_names (f : File) (b : BatchCursor.Storage)
     simp only [File.bankInput,File.peekSpan,selected,guard,live,if_true,pure,bind,Option.bind_some,
       slotEq,bankSpan] at hit
     cases hit
-    refine Or.inr ⟨id,d,_,selected,pos,rfl,rfl,?_⟩
+    refine Or.inr ⟨t,valid,rfl,id,d,_,selected,pos,rfl,rfl,?_⟩
     rw [borrowAt_bytes]
     have read := (slot_span (b := b) f valid fits bound member pos).2.2
     rw [slotEq] at read
@@ -78,10 +78,10 @@ theorem File.input_names (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) 
 /-- The named pointer is still readable when a later writer dereferences
 it. A successful debit changes neither the allocation nor its length. -/
 theorem ValueInput.pointer_valid {src : Pointer} {n : Nat} {v : Bytes}
-    (valid : t.valid) (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
+    (fits : t.fits bankBytes) (bound : bankBytes ≤ 520000)
     (names : (ValueInput.pointer src n).names f b t v) :
     (CellWrite.Span.mk (some src) n).valid (f.shared b bankBytes t.arena) ∧ n ≤ 520 := by
-  rcases names with ⟨r,rfl,rfl,_⟩ | ⟨id,d,i,selected,live,rfl,rfl,_⟩
+  rcases names with ⟨r,rfl,rfl,_⟩ | ⟨old,valid,same,id,d,i,selected,live,rfl,rfl,_⟩
   · have room : 7800 ≤ (f.shared b bankBytes t.arena).capacity 0 :=
       (f.withBanks b bankBytes t.arena).backed
     have size := f.sizes r
@@ -90,7 +90,7 @@ theorem ValueInput.pointer_valid {src : Pointer} {n : Nat} {v : Bytes}
     simp only [CellWrite.Span.valid]
     omega
   · have member := List.mem_of_getElem? selected
-    obtain ⟨_,_,width,payload,extent⟩ := borrow_backed valid fits bound member live
+    obtain ⟨_,_,width,payload,extent⟩ := borrow_backed valid (slots_fits same fits) bound member live
     exact ⟨(bank_span (b := b) f t.arena (Nat.le_trans payload extent)).1,
       Nat.le_trans width (valid.1 d member).1.2.2⟩
 
