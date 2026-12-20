@@ -68,6 +68,33 @@ private def fields (tree : Tree) : Option Value.VerifyEqualSpec := do
 
 def decode := decodeHandler fields Value.VerifyEqualSpec.handler
 
+private theorem len_tree (side : Value.SpanSide) :
+    len (side.length.tree .ullong) = some side := by
+  cases side <;> rfl
+
+private theorem bill_tree (choice : Value.LengthChoice) :
+    bill (choice.expr.tree .ullong) = some choice := by
+  change (do
+    return (⟨← len (choice.lhs.length.tree .ullong), ← len (choice.rhs.length.tree .ullong),
+      ← len (choice.greater.length.tree .ullong), ← len (choice.otherwise.length.tree .ullong)⟩ :
+        Value.LengthChoice)) = _
+  simp only [len_tree,bind,Option.bind_some]
+  rfl
+
+/-- Every comparison and result operand can vary independently. -/
+theorem decode_iff (tree : Tree) (spec : Value.VerifyEqualSpec)
+    (marker : readLiteral spec.marker.toNat = some spec.marker.toNat)
+    (width : readLiteral spec.width = some spec.width) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.VerifyEqualSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    let (n,w) ← (do return (spec.measure.expr.tree .ullong,← readLiteral spec.width))
+    let sel ← (do return (← readLiteral spec.marker.toNat).toUInt8)
+    return (⟨sel,w,← bill n⟩ : Value.VerifyEqualSpec)) = _
+  simp only [width,marker,bill_tree,bind,pure,Option.bind_some,Nat.toUInt8,UInt8.ofNat_toNat]
+
 theorem decoded : (decode Value.importedVerifyEqual).isSome = true := by
   rw [Value.verify_equal_source]
   rfl

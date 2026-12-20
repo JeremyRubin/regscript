@@ -197,7 +197,7 @@ run_cmd do
       ``ReleaseBoundary.compact_buffer, ``ReleaseBoundary.execute_eq,
       ``HashChain.round_trip, ``HashChain.scratch, ``HashChain.counter_eq, ``HashChain.size_eq,
       ``ValueConcat.round_trip, ``ValueConcat.charged, ``ValueConcat.copy_bounds, ``ValueConcat.output_eq,
-      ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
+      ``VerifyEqual.decode_iff, ``VerifyEqual.emitted, ``VerifyEqual.round_trip, ``VerifyEqual.cost_eq, ``VerifyEqual.equalBytes_eq,
       ``Sighash.round_trip, ``Sighash.lookup_eq, ``Sighash.call_eq, ``ReleaseMachine.sourceOrdinary_eq,
       ``ValueOperand.rebuild, ``ValueOperand.decode_unique, ``ValueOperand.decode_iff,
       ``Sighash.emitted, ``Sighash.decode_iff, ``Sighash.release_iff,
