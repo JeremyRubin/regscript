@@ -1,18 +1,42 @@
 import RegScript.CSource.Directory.Routines
 import RegScript.ReleaseDirectory
+import RegScript.CSource.Memory.Input
 
 namespace RegScript.CSource.DequeRoutines
 open ReleaseDirectory
 
 /-- The first loop writes one length per iteration. The second loop
 can start only after every length, including all aliases, was checked. -/
-def sizes (p : Plan) (read : Read) : Nat → Nat → Wire → Option (List Nat × Wire)
+def sizes (p : Plan) (read : σ → Option (Nat × σ)) : Nat → Nat → σ → Option (List Nat × σ)
   | 0, _, wire => some ([], wire)
   | n+1, index, wire => do
     let (size, wire) ← read wire
     guard (p.rejectZero index = false ∨ size ≠ 0)
     let (tail, rest) ← sizes p read n (index+1) wire
     return (size :: tail, rest)
+
+/-- Before scanning a body, C must have read its entire length table.
+A zero first entry fails at that read, even when later data is missing. -/
+theorem sizes_bind {memory : Bytes} {sizeMax : Nat} {r : Reader} (live : r.Live memory sizeMax)
+    (n index : Nat) {f : List Nat × Reader → Option α} {g : List Nat × Wire → Option α}
+    (step : ∀ ns next, Reader.Live next memory sizeMax → next.toSpan = r.toSpan →
+      f (ns,next) = g (ns,next.wire memory)) :
+    (sizes plan (Reader.word? memory) n index r >>= f) =
+      (sizes plan Header.readU32 n index (r.wire memory) >>= g) := by
+  induction n generalizing index r f g with
+  | zero => exact step [] r live rfl
+  | succ n ih =>
+    rw [sizes,sizes]
+    simp only [bind,Option.bind_assoc]
+    apply Reader.word_bind live
+    intro size t valid span
+    dsimp only
+    by_cases ok : plan.rejectZero index = false ∨ size ≠ 0
+    · simp only [guard,ok,↓reduceIte,pure,Option.bind_some]
+      apply ih valid (index+1)
+      intro ns next h same
+      exact step (size::ns) next h (same.trans span)
+    · simp [guard,ok,failure]
 
 theorem reject_eq (index : Nat) : plan.rejectZero index = false ↔ index ≠ 0 := by
   change (index == 0) = false ↔ _
