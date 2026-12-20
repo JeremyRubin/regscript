@@ -6,8 +6,7 @@ import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
-import RegScript.CSource.Bank.Span
-import RegScript.CSource.Bank.Extent
+import RegScript.CSource.Bank.Backing
 import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.SegmentSize
@@ -103,6 +102,7 @@ run_cmd do
       ``DeclaredBankOps.write_guard, ``DeclaredBankOps.bankOp_eq,
       ``BankAddress.index_iff, ``BankAddress.slot_iff, ``Deque.index_source, ``Deque.physical_index,
       ``DeclaredBanks.fresh_fits, ``DeclaredBanks.publish_fits, ``DeclaredBanks.update_fits, ``DeclaredBanks.capture_fits,
+      ``DeclaredBanks.slot_backed, ``DeclaredBanks.borrow_backed, ``DeclaredBanks.capture_backed,
       ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
       ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
       ``DeclaredBanks.RingCode.sound, ``DeclaredBanks.RingCode.round_trip, ``DeclaredBanks.ring_read,
