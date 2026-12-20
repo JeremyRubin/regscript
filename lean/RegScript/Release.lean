@@ -24,7 +24,7 @@ import RegScript.CSourceCompute
 import RegScript.Deque
 import RegScript.RoutineDepth
 import RegScript.ZstdABI
-import RegScript.ZstdFseState
+import RegScript.Zstd.Sequence.Blocks
 import RegScript.GoodDecode
 import RegScript.PageSchedule
 import RegScript.ReleaseHost
