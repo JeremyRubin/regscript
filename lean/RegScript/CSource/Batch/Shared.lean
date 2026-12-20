@@ -24,8 +24,8 @@ private theorem load_overlay (banks : Bytes) (fits : banks.length ≤ ctx.backin
 
 private theorem arguments_overlay (banks wire : Bytes) (fits : banks.length ≤ ctx.backing.slots)
     (n dest : Nat) (r : Reader) (m : Memory) (t : Machine ctx) :
-    (arguments e o ctx.backing.origin banks wire n dest r m t).map (Projection.pair (overlay s)) =
-      arguments e o ctx.backing.origin banks wire n dest r (s.memory m).byte t := by
+    (arguments (load e o ctx.backing.origin banks) banks.length wire n dest r m t).map (Projection.pair (overlay s)) =
+      arguments (load e o ctx.backing.origin banks) banks.length wire n dest r (s.memory m).byte t := by
   induction n generalizing dest r m t with
   | zero => rfl
   | succ n ih =>
@@ -40,8 +40,8 @@ private theorem arguments_overlay (banks wire : Bytes) (fits : banks.length ≤ 
 
 private theorem visit_overlay (arities banks wire : Bytes) (fits : banks.length ≤ ctx.backing.slots)
     (ord fuel : Nat) (r : Reader) (m : Memory) (t : Machine ctx) :
-    (visit e o ctx.backing.origin arities banks wire ord fuel r m t).map (overlay s) =
-      visit e o ctx.backing.origin arities banks wire ord fuel r (s.memory m).byte t := by
+    (visit e (load e o ctx.backing.origin banks) arities banks.length wire ord fuel r m t).map (overlay s) =
+      visit e (load e o ctx.backing.origin banks) arities banks.length wire ord fuel r (s.memory m).byte t := by
   induction fuel generalizing r m t with
   | zero => rw [visit,visit] <;> first | (split <;> rfl) | simp
   | succ fuel ih =>
@@ -72,9 +72,10 @@ private theorem visit_overlay (arities banks wire : Bytes) (fits : banks.length 
 from any machine for the same invocation. -/
 theorem replay_overlay (arities banks wire : Bytes) (fits : banks.length ≤ ctx.backing.slots)
     (visits : Nat) (m : Memory) (t : Machine ctx) :
-    (replay e o ctx.backing.origin arities banks wire visits m t).map
+    (replay e (load e o ctx.backing.origin banks) ctx.backing.origin arities banks.length wire visits m t).map
         (fun z => ((s.memory z.1).byte,z.2)) =
-      replay e o ctx.backing.origin arities banks wire visits (s.memory m).byte t := by
+      replay e (load e o ctx.backing.origin banks) ctx.backing.origin arities banks.length wire visits
+        (s.memory m).byte t := by
   unfold replay
   cases e.debit ((arities.length+banks.length+7)/8) t with
   | none => rfl
@@ -95,10 +96,11 @@ even when calls have changed registers and banks between visits. -/
 theorem replay_shared (arities banks wire : Bytes) (fits : banks.length ≤ ctx.backing.slots)
     (visits : Nat) (m : Memory) :
     let finish := fun z : Memory × Machine ctx => ((z.2.memory z.1).byte,z.2)
-    (replay e o ctx.backing.origin arities banks wire visits (s.memory m).byte s).map finish =
-      (replay e o ctx.backing.origin arities banks wire visits m s).map finish := by
+    (replay e (load e o ctx.backing.origin banks) ctx.backing.origin arities banks.length wire visits
+      (s.memory m).byte s).map finish =
+      (replay e (load e o ctx.backing.origin banks) ctx.backing.origin arities banks.length wire visits m s).map finish := by
   rw [← replay_overlay s e o arities banks wire fits]
-  cases replay e o ctx.backing.origin arities banks wire visits m s with
+  cases replay e (load e o ctx.backing.origin banks) ctx.backing.origin arities banks.length wire visits m s with
   | none => rfl
   | some pair =>
     obtain ⟨mem,u⟩ := pair

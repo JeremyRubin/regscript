@@ -75,13 +75,15 @@ theorem load_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) 
         rw [if_neg nonneg,guard,if_neg nonneg]
         rfl
 
-def arguments (e : Effects σ) (o : Order) (p : Pointer) (banks wire : Bytes) :
+abbrev Loader (σ : Type) := Nat → Memory → σ → Arg → Option (Memory × σ)
+
+def arguments (transfer : Loader σ) (count : Nat) (wire : Bytes) :
     Nat → Nat → Reader → Memory → σ → Option (Reader × Memory × σ)
   | 0,_,r,m,s => some (r,m,s)
   | n+1,dest,r,m,s => do
-    let (a,next) ← BatchRead.argument banks.length wire r
-    let (m,s) ← load e o p banks dest m s a
-    arguments e o p banks wire n (dest+1) next m s
+    let (a,next) ← BatchRead.argument count wire r
+    let (m,s) ← transfer dest m s a
+    arguments transfer count wire n (dest+1) next m s
 
 /-- A continuation sees the same unread bytes and cursor ages after every
 successful argument. Failed reads and effects never enter the continuation. -/
@@ -91,7 +93,7 @@ theorem arguments_bind (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Po
     {f : Reader × Memory × σ → Option α} {g : Bytes × List Nat × σ → Option α}
     (step : ∀ next mem t, Reader.Live next wire sizeMax →
       f (next,mem,t) = g (next.unread wire,image o mem p banks.length,t)) :
-    (arguments e o p banks wire n dest r m s >>= f) =
+    (arguments (load e o p banks) banks.length wire n dest r m s >>= f) =
       (wireArgs e banks n dest (r.unread wire) (image o m p banks.length) s >>= g) := by
   induction n generalizing r dest m s with
   | zero => exact step r m s live
@@ -107,7 +109,8 @@ theorem arguments_bind (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Po
       obtain ⟨mem,t⟩ := pair
       exact ih valid (dest+1) mem t
 
-def visit (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes) (ordinal : Nat) :
+def visit (e : Effects σ) (transfer : Loader σ) (arities : Bytes) (count : Nat) (wire : Bytes)
+    (ordinal : Nat) :
     Nat → Reader → Memory → σ → Option (Memory × σ)
   | fuel,r,m,s => do
     if r.pos ≥ r.len then return (m,s)
@@ -115,14 +118,14 @@ def visit (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes
     let (id,tail) ← Reader.word? wire r
     let arity ← arities[id]?
     let paid ← e.debit 1 s
-    let (next,m,s) ← arguments e o p banks wire arity.toNat 0 tail m (e.dispatch paid)
+    let (next,m,s) ← arguments transfer count wire arity.toNat 0 tail m (e.dispatch paid)
     let s ← e.call id ordinal s
-    visit e o p arities banks wire ordinal fuel next m s
+    visit e transfer arities count wire ordinal fuel next m s
 
 theorem visit_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
     (arities banks : Bytes) {wire : Bytes} {r : Reader} {sizeMax : Nat} (live : r.Live wire sizeMax)
     (ordinal fuel : Nat) (m : Memory) (s : σ) :
-    (visit e o p arities banks wire ordinal fuel r m s).map Prod.snd =
+    (visit e (load e o p banks) arities banks.length wire ordinal fuel r m s).map Prod.snd =
       wireVisit e arities banks ordinal fuel (r.unread wire) (image o m p banks.length) s := by
   induction fuel generalizing r m s with
   | zero =>
@@ -155,16 +158,17 @@ theorem visit_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
 
 /-- Thread the physical memory across records and visits. The explicit memset
 only touches the slots selected by this particular BATCH. -/
-def replay (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes) (visits : Nat)
+def replay (e : Effects σ) (transfer : Loader σ) (p : Pointer) (arities : Bytes) (count : Nat)
+    (wire : Bytes) (visits : Nat)
     (m : Memory) (s : σ) : Option (Memory × σ) := do
-  let paid ← e.debit ((arities.length+banks.length+7)/8) s
+  let paid ← e.debit ((arities.length+count+7)/8) s
   (List.range visits).foldlM (fun (mem,t) ord => do
-    let t ← e.debit ((4*banks.length+7)/8) t
-    visit e o p arities banks wire ord wire.length (Reader.start wire) (reset mem p banks.length) t) (m,paid)
+    let t ← e.debit ((4*count+7)/8) t
+    visit e transfer arities count wire ord wire.length (Reader.start wire) (reset mem p count) t) (m,paid)
 
 theorem replay_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
     (arities banks wire : Bytes) (visits : Nat) (m : Memory) (s : σ) :
-    (replay e o p arities banks wire visits m s).map Prod.snd =
+    (replay e (load e o p banks) p arities banks.length wire visits m s).map Prod.snd =
       ReleaseBatch.replay e arities banks wire visits s := by
   unfold replay ReleaseBatch.replay
   cases e.debit ((arities.length+banks.length+7)/8) s with

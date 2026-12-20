@@ -24,7 +24,8 @@ def replayFrame (order : Order) (e : ReleaseBatch.Effects (Machine ctx))
   let (raw,_) ← ReleaseBatch.nativeRaw routines wire
   guard (raw.banks.length ≤ ctx.backing.slots)
   let mem := (s.memory ctx.backing.mem).byte
-  let result := replay e order ctx.backing.origin raw.arities raw.banks raw.payload raw.visits mem s
+  let result := replay e (load e order ctx.backing.origin raw.banks) ctx.backing.origin
+    raw.arities raw.banks.length raw.payload raw.visits mem s
   return result.map fun (m,t) => ((t.memory m).byte,t)
 
 /-- Compare the entire resulting memory before projecting the receipt.
@@ -33,7 +34,8 @@ theorem replayFrame_eq (order : Order) (e : ReleaseBatch.Effects (Machine ctx))
     (routines : Nat) (wire : Bytes) (s : Machine ctx) {raw : ReleaseBatch.Raw} {rest : Bytes}
     (read : ReleaseBatch.nativeRaw routines wire = some (raw,rest)) (fits : raw.banks.length ≤ ctx.backing.slots) :
     replayFrame order e routines wire s = some
-      ((replay e order ctx.backing.origin raw.arities raw.banks raw.payload raw.visits ctx.backing.mem s).map
+      ((replay e (load e order ctx.backing.origin raw.banks) ctx.backing.origin
+          raw.arities raw.banks.length raw.payload raw.visits ctx.backing.mem s).map
         fun (m,t) => ((t.memory m).byte,t)) := by
   simp only [replayFrame,read,guard,fits,if_true,pure,bind,Option.bind_some]
   exact congrArg some (replay_shared s e order _ _ _ fits _ _)
@@ -50,7 +52,8 @@ theorem leave_frame (order : Order) (e : ReleaseBatch.Effects (Machine ctx)) (sa
   simp only [Option.map_some,Option.map_map,Function.comp_def,ReleaseBatch.replayFrame,read,
     pure,bind,Option.bind_some,ReleaseBatch.nativeReplay_eq]
   rw [← replay_eq e safe order ctx.backing.origin _ _ _ _ ctx.backing.mem s]
-  cases replay e order ctx.backing.origin raw.arities raw.banks raw.payload raw.visits ctx.backing.mem s <;> rfl
+  cases replay e (load e order ctx.backing.origin raw.banks) ctx.backing.origin
+      raw.arities raw.banks.length raw.payload raw.visits ctx.backing.mem s <;> rfl
 
 private def execute (order : Order) (e : Effects (Machine ctx)) (call : Invoke (Machine ctx))
     (d : Directory) (ords : List Nat) (ifs pc : Nat) (h : UInt8) (tail : Bytes) (s : Machine ctx) (f : Frame) :

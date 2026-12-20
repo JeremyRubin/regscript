@@ -38,7 +38,7 @@ private theorem args_outside (e : Effects σ) (o : Order) (p : Pointer) (banks :
     (fits : banks.length ≤ slots) (q : Pointer) (outside : ¬ inCursors p slots q)
     (count dest : Nat) (wire : Bytes) (r : Reader) (m : Memory) (s : σ)
     (tail : Reader) (next : Memory) (u : σ)
-    (ok : arguments e o p banks wire count dest r m s = some (tail,next,u)) :
+    (ok : arguments (load e o p banks) banks.length wire count dest r m s = some (tail,next,u)) :
     next q = m q := by
   induction count generalizing dest r m s with
   | zero => cases ok; rfl
@@ -51,7 +51,7 @@ private theorem visit_outside (e : Effects σ) (o : Order) (p : Pointer) (aritie
     (fits : banks.length ≤ slots) (q : Pointer) (outside : ¬ inCursors p slots q)
     (ordinal fuel : Nat) (wire : Bytes) (r : Reader)
     (m : Memory) (s : σ) (next : Memory) (u : σ)
-    (ok : visit e o p arities banks wire ordinal fuel r m s = some (next,u)) :
+    (ok : visit e (load e o p banks) arities banks.length wire ordinal fuel r m s = some (next,u)) :
     next q = m q := by
   induction fuel generalizing r m s with
   | zero =>
@@ -72,7 +72,7 @@ of this batch's table or the peak across all batches. -/
 theorem replay_outside (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes)
     (slots visits : Nat) (fits : banks.length ≤ slots) (q : Pointer) (outside : ¬ inCursors p slots q)
     (m next : Memory) (s u : σ)
-    (ok : replay e o p arities banks wire visits m s = some (next,u)) :
+    (ok : replay e (load e o p banks) p arities banks.length wire visits m s = some (next,u)) :
     next q = m q := by
   unfold replay at ok
   simp only [bind,Option.bind_eq_some_iff] at ok
@@ -90,7 +90,7 @@ theorem replay_outside (e : Effects σ) (o : Order) (p : Pointer) (arities banks
 
 theorem replay_bank (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes)
     (slots visits : Nat) (fits : banks.length ≤ slots) (m next : Memory) (s u : σ)
-    (ok : replay e o p arities banks wire visits m s = some (next,u)) :
+    (ok : replay e (load e o p banks) p arities banks.length wire visits m s = some (next,u)) :
     BankMemmove.arena next (p.add (4*slots)) = BankMemmove.arena m (p.add (4*slots)) := by
   funext i
   unfold BankMemmove.arena
