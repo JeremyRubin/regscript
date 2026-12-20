@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Declarations
 import RegScript.VerifierTrees
 import RegScript.PolicyPrograms
 
@@ -5,6 +6,20 @@ namespace RegScript.RestrictedC.Verifier.Policy
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
+
+/-- Check the descriptor and host call signatures in the translation unit
+that issues the calls. The host still supplies the callback results. -/
+theorem curve_type : cStruct! "policy.c" "RsCurve" =
+    [("id", "int"), ("width", "unsigned int"), ("descriptor", "RsSpan")] := rfl
+
+theorem verifier_type : cStruct! "policy.c" "RsVerifier" =
+    [("user", "void *"), ("version", "uint32_t"), ("lock_time", "uint32_t"),
+     ("sequence", "uint32_t"), ("authenticate", "_Bool (*)(void *, RsSpan, RsSpan, RsSpan)"),
+     ("sighash", "_Bool (*)(void *, uint8_t, uint32_t, uint8_t *)"),
+     ("digest", "_Bool (*)(void *, RsHash, const RsSpan *, size_t, uint8_t *)"),
+     ("chain", "_Bool (*)(void *, const RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)"),
+     ("domain", "_Bool (*)(void *, RsSpan)"),
+     ("schnorr", "_Bool (*)(void *, const RsCurve *, RsSpan, RsSpan, RsSpan, _Bool *)")] := rfl
 
 def importedScriptNumber := cTree! "policy.c" "script_number" ["-D_FORTIFY_SOURCE=0"]
 
