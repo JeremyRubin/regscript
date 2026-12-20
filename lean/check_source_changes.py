@@ -278,7 +278,26 @@ def check_public_entry(directory, env):
             text = change(text, '(.call "void *" callCalloc\n'
                           '                        [(.convert .integral "unsigned long" (.num 1 i)), (.load size)])',
                           '(.call "void *" callMalloc [(.load size)])')
+        if name == "CSource/Header/PolicyPaths.lean":
+            # Reparse the regenerated switch without changing the reference
+            # services or the symbolic equations for the five path types.
+            text = text.replace("table.paths", "changed.paths")
+            text = change(text, "private def paths :", """def scan := cPrograms! "verify.c" ["scan_policy"]
+check_clang_table scan 1 as scan_read
+private def changed := (decode scan[0].program).get (by rfl)
+
+private def paths :""")
         if name == "Verifier/Programs/Walk.lean":
+            length = ('(.op "&&" i\n                        (.convert .integral i\n'
+                      '                          (.call b callRsCompact')
+            text = change(text, length, length.replace("&&", "||"))
+            text = change(text, '(.op "*" u (.num 6 u)', '(.op "*" u (.num 5 u)')
+            save = '(.op "!=" i\n                              (.convert .integral i (.load selector))'
+            text = change(text, save, save.replace("!=", "=="))
+            three = '(.op "=" u arity (.convert .integral u (.num 3 i)))'
+            text = change(text, three, three.replace("num 3", "num 2"))
+            default = '(.fallback (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))))'
+            text = change(text, default, default.replace("SUCCESS_MARKER", "COMPLETE"))
             assign = ('(.arrow "ordinal" w8 (.load m))\n'
                       '            (.unary "++" w8 (.unary "*" w8 (.load ordinal)))')
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
@@ -452,6 +471,8 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
     expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
     compile_module("Verifier/Source/Walk.lean")
+    expect_failure(scratch("CSource/Header/PolicyPaths.lean"), "literal", env,
+                   "marker", "fixed", "site", "curve")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "revisit", env)
