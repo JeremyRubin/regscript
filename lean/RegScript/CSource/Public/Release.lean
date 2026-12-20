@@ -1,7 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
-import RegScript.CSource.Workspace.Overflow
+import RegScript.CSource.Workspace.Preservation
 import RegScript.CSource.Workspace.Lifetime
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
@@ -93,6 +93,7 @@ run_cmd do
       ``Workspace.Overflow.choose_eq, ``Workspace.Overflow.target_bounds,
       ``Workspace.Overflow.resize_eq, ``Workspace.Overflow.extension,
       ``Workspace.Overflow.access_eq, ``Workspace.Overflow.run_eq,
+      ``Workspace.Overflow.preserves, ``Workspace.Overflow.reuse_after,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
