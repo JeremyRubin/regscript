@@ -51,7 +51,7 @@ theorem load_word (b : Backend H) (program : Bytes) (r : Reader) (w : Charge.Wor
   rw [nextWire, ← len] at took
   simp only [List.length_append, Nat.le_add_right, if_true, List.take_left] at took
   simp only [load, CurveLoad.raw, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,
-    bind, Option.bind_some, nz, ↓reduceIte, Curves.loading, bound, guard, pure, ← len, took]
+    bind, Option.bind_some, nz, ↓reduceIte, Curves.loading_eq, bound, guard, pure, ← len, took]
   simp only [List.length_cons, Nat.add_comm _ 1] at desc
   rw [desc]
   change (do

@@ -9,7 +9,7 @@ open VM
 callback receives the original descriptor slice from the program. -/
 def raw (provider : Curves.Provider) (program : Bytes) (r : Reader) (w : Charge.Work) :
     Option (Reader × Charge.Work × Curves.CurveArg) := do
-  let body := Curves.loading.val
+  let body := Curves.loading
   let (width, fieldsAt) ← r.byte? program
   if width = 0 then
     let (id, next) ← PolicyRead.compact? program fieldsAt
@@ -61,10 +61,9 @@ theorem raw_explicit (provider : Curves.Provider) (program : Bytes) (r : Reader)
   rw [nextWire, ← len] at took
   simp only [List.length_append, Nat.le_add_right, if_true, List.take_left] at took
   simp only [raw, PolicyRead.byte_step live, wire, List.cons_append, List.head?_cons, Option.map_some,
-    bind, Option.bind_some, nz, ↓reduceIte, Curves.loading, ← len, took]
+    bind, Option.bind_some, nz, ↓reduceIte, Curves.loading_eq, ← len, took]
   simp only [List.length_cons, Nat.add_comm _ 1] at desc
   rw [desc]
   simp [cost, Curves.curveArg, Nat.pow_two, ← Nat.mul_assoc, len, Nat.add_comm]
-  rfl
 
 end RegScript.CSource.CurveLoad

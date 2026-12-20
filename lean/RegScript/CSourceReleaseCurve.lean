@@ -6,7 +6,7 @@ open VM ReleaseMachine
 /-- The C descriptor length is one plus the exact size just consumed by
 rs_take. The byte width is kept separately from the six encoded fields. -/
 def loadDeclared (host : Host) : Op Unit := do
-  let cfg := loading.val
+  let cfg := loading
   let w := (← ReleaseReaders.codeByte).toNat
   if w = 0 then
     let id := (← ReleaseReaders.compactCode).toNat
@@ -22,9 +22,8 @@ def loadDeclared (host : Host) : Op Unit := do
     setCurve (.explicit w fields)
 
 theorem loadDeclared_eq (host : Host) : loadDeclared host = ReleaseMachine.curve true host := by
-  simp only [loadDeclared,ReleaseMachine.curve,loading,ReleaseEffects.choose_eq,ReleaseMachine.effects,
+  simp only [loadDeclared,ReleaseMachine.curve,loading_eq,ReleaseEffects.choose_eq,ReleaseMachine.effects,
     ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,ReleaseReaders.codeByte_eq,
     ReleaseReaders.compactCode_eq,ReleaseReaders.takeCode_eq,Nat.pow_two,Nat.mul_assoc,Nat.reduceAdd]
-  rfl
 
 end RegScript.CSource.Curves

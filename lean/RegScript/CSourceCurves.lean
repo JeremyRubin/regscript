@@ -1,4 +1,4 @@
-import RegScript.CSource.Policy.Curve
+import RegScript.CSource.Policy.Load
 import RegScript.CSourceFrontend
 import RegScript.CCurveOps
 
@@ -164,26 +164,10 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (f : ExecFrame)
           simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify, Operand.get, Option.bind]
         · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify, Operand.get]
 
-private def Load.lines (v : Load) : List String := [
-  "static _Bool load_curve(Machine *m, Reader *r) {", "    size_t start = r->pos;", "    uint8_t width;",
-  "    if (!rs_byte(r, &width))", "        return 0;", "    if (width == 0) {", "        uint64_t id;",
-  s!"        if (!rs_compact(r, &id) || id > {v.maxId})", "            return 0;",
-  "        m->curve = (RsCurve){.id = (int)id, .width = id == 0 ? " ++ toString v.secpWidth ++
-    "U : " ++ toString v.p521Width ++ "U};", "        return 1;", "    }", "    RsSpan fields;",
-  s!"    if (width > {v.maxWidth} || !rs_take(r, {v.fields}U * width, &fields) || fields.data[0] == 0)",
-  "        return 0;", "    RsSpan descriptor = {r->bytes.data + start, 1 + fields.len};",
-  "    size_t limbs = units(width, 8);",
-  s!"    if (!debit(m, units(descriptor.len, 8) + {v.fieldFactor} * limbs * limbs))", "        return 0;",
-  "    if (!m->v->domain || !m->v->domain(m->v->user, descriptor))", "        return 0;",
-  "    m->curve = (RsCurve){.id = -1, .width = width, .descriptor = descriptor};", "    return 1;", "}"]
-
-def loading : { v : Load // cHandlerLines! "policy.c" "load_curve" = v.lines } :=
-  ⟨⟨1, 32, 66, 66, 6, 4⟩, by decide +kernel⟩
-
 /-- Run LOADCURVE on the scanner's framed operand bytes. The matched frame
 ends after the named identifier or the six fixed-width fields. -/
 def load (p : Provider) (w : UInt8) (fields : Bytes) (st : Machine) : Option (Machine × CurveArg) := do
-  let b := loading.val
+  let b := loading
   if w.toNat = 0 then
     let (id, []) ← readCompact fields | none
     if h : id ≤ b.maxId then
@@ -212,22 +196,22 @@ theorem load_eq (p : Provider) (ctx : Context) (host : Implements p ctx)
       | nil =>
         by_cases ok : id < 2
         · have hi : id ≤ 1 := by omega
-          simp [ok, pure, bind, Option.bind, curveArg, loading, hi]
-        · have hi : ¬ id ≤ loading.val.maxId := by change ¬ id ≤ 1; omega
+          simp [ok, pure, bind, Option.bind, curveArg, loading_eq, hi]
+        · have hi : ¬ id ≤ loading.maxId := by change ¬ id ≤ 1; omega
           simp [hi, ok, bind, Option.bind]
   · simp only [zero, ↓reduceIte]
     by_cases shape : w.toNat ≤ 66 ∧ fields.length = 6 * w.toNat
     · obtain ⟨bound, len⟩ := shape
       by_cases leading : fields.head? = some 0
       · obtain ⟨rest, rfl⟩ := List.head?_eq_some_iff.mp leading
-        simp [loading, bound, len, guard, failure, CCrypto.zeroLeadingField_rejected]
+        simp [loading_eq, bound, len, guard, failure, CCrypto.zeroLeadingField_rejected]
       · rw [host.domain _ _ zero bound len leading]
-        simp [loading, bound, len, guard, leading, Nat.pow_two, Nat.mul_assoc]
+        simp [loading_eq, bound, len, guard, leading, Nat.pow_two, Nat.mul_assoc]
         cases st.debit _ <;> cases validDomain w.toNat fields <;> simp [curveArg, failure]
     · by_cases bound : w.toNat ≤ 66
       · have len : fields.length ≠ 6 * w.toNat := fun eq => shape ⟨bound, eq⟩
-        simp [loading, bound, len, guard, failure]
-      · simp [loading, bound, guard, failure]
+        simp [loading_eq, bound, len, guard, failure]
+      · simp [loading_eq, bound, guard, failure]
 
 theorem reachable_default : Reachable (({} : Machine).curve) := trivial
 
