@@ -309,7 +309,7 @@ roots = [
   "RegScript.CSourceScanPass",
   "RegScript.CSourceSigSite",
   "RegScript.CSourceSigSiteLayout",
-  "RegScript.CSourceSighash",
+  "RegScript.CSource.Value.Cache",
   "RegScript.CSource.Walk.Evaluation",
   "RegScript.CSourceVerify",
   "RegScript.CSourceVerifyEqual",

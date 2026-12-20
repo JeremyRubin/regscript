@@ -2,7 +2,7 @@ import RegScript.NanoSignatureStream
 import RegScript.NanoTimelockInput
 import RegScript.NanoWalkPayload
 import RegScript.NanoWalkFields
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 import RegScript.NanoCacheFill
 import RegScript.NanoDigestOutput
 

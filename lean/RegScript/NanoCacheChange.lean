@@ -1,6 +1,6 @@
 import RegScript.NanoSiteCache
 import RegScript.NanoSignatureStreamProof
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 
 namespace RegScript.NanoBase.SiteCache
 open CandidateProbe OperandFrame SignatureStream Native

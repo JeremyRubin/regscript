@@ -561,7 +561,7 @@ def main():
                 ("slot[1] << 8", "slot[1] << 7", "codec_source"),
                 ("if (oldest) bank->first = deque_index(bank, 1);",
                  "if (oldest) bank->first = deque_index(bank, 2);", "ring_read"))
-        check_c(root, env, "CSourceSighash", "interpreter/memory.c",
+        check_c(root, env, "CSource/Value/Cache", "interpreter/memory.c",
                 ("m->cached_flags = 0;", "m->cached_flags = 1;", "select_site_source"))
         check_c(root, env, "CSourceWrite", "interpreter/memory.c",
                 ("slot < w->resident_slots;", "slot <= w->resident_slots;", "resident_source"),

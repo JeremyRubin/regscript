@@ -1007,7 +1007,7 @@ program, the byte reader and [selector dispatch](RegScript/CSourceMemoryServices
   covers arbitrary lists of write steps. The [transfer proof](RegScript/CSourceWrite.lean)
   tracks overlap and the provider state returned on failure.
 * [Site selection](RegScript/CSource/Memory/Site.lean) recovers an ordered
-  list of stores. The [cache proof](RegScript/CSourceSighash.lean) checks
+  list of stores. The [cache proof](RegScript/CSource/Value/Cache.lean) checks
   that a repeated site retains its flags and a changed site clears them.
 * The five stack policy bytes `0x16` through `0x1a` are [markers](RegScript/CSource/Header/Stack.lean)
   on a declared leaf. They terminate the main scan successfully and

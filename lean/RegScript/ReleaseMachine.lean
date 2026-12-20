@@ -1,5 +1,5 @@
 import RegScript.BankStorage
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 import RegScript.ReleaseWords
 import RegScript.Wire
 

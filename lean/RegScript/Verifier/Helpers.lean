@@ -7,7 +7,7 @@ import RegScript.CSourceCompute
 import RegScript.CSourceMemoryLayout
 import RegScript.CSourcePolicyRead
 import RegScript.CSourceReaderCore
-import RegScript.CSourceSighash
+import RegScript.CSource.Value.Cache
 import RegScript.CSourceWrite
 import RegScript.Deque
 import RegScript.Header
