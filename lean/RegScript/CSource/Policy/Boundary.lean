@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Inverse
 import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Compact
 import RegScript.Verifier.Source.Policy
@@ -65,7 +66,7 @@ private def buffer : Tree → Option Nat
   | .node "VarDecl out:uint8_t[9]" [] => some 9
   | _ => none
 
-def decode (tree : Tree) : Option WordBoundarySpec := do
+private def extract (tree : Tree) : Option WordBoundarySpec := do
   let [.node "DeclStmt" [.node "VarDecl input:RsSpan" []],.node "DeclStmt" [.node "VarDecl value:uint64_t" []],
       .node "DeclStmt" [scratch,.node "VarDecl format:uint8_t" []],.node "DeclStmt" [.node "VarDecl size:size_t" []],
       narrow,wide,fetch,compact,flag,readWord,bound,set,writeWord,ret] ← PolicyOperand.handler "word_boundary" tree | none
@@ -79,8 +80,17 @@ def decode (tree : Tree) : Option WordBoundarySpec := do
   guard (count n && (← size k) == w && count (← writeSpan out put))
   return ⟨← WordCompact.load32 narrow,w,short,large,tag,← readFormat (← DirectoryLoop.reject flag),← buffer scratch⟩
 
+def decode := decodeHandler extract Policy.wordBoundaryHandler
+
 theorem decoded : (decode Policy.importedWordBoundary).isSome = true := by rfl
 def layout := (decode Policy.importedWordBoundary).get decoded
+
+theorem emitted : Policy.wordBoundaryHandler layout = Policy.wordBoundary := by rfl
+
+theorem decode_iff (tree : Tree) :
+    decode tree = some layout ↔ tree = Policy.wordBoundary.tree false := by
+  rw [← Policy.word_boundary_source]
+  exact decodeHandler.unique (Option.some_get decoded).symm
 
 theorem round_trip : decode (Policy.wordBoundary.tree false) = some layout := by
   rw [← Policy.word_boundary_source]
