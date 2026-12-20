@@ -20,23 +20,18 @@ private def layout : Tree → Option SlotCodec
     return ⟨a,b,← Tree.literal "int" header,← Tree.literal "int" bits⟩
   | _ => none
 
-/-- One size_t width must explain the conversions in both functions
-and the size argument to memmove. -/
-def targets : List (Bool × SizeName) :=
-  [(false,.native),(false,.ulong),(true,.native),(true,.uint)]
-
 def read (value store : Tree) : Option SlotCodec :=
-  (layout store).filter fun p => targets.any fun (size32,name) =>
+  (layout store).filter fun p => SizeName.targets.any fun (size32,name) =>
     value.same (p.valueTree size32) && store.same (p.storeTree size32 name)
 
 theorem sound {value store : Tree} {p : SlotCodec} (ok : read value store = some p) :
-    ∃ abi ∈ targets, value = p.valueTree abi.1 ∧ store = p.storeTree abi.1 abi.2 := by
+    ∃ abi ∈ SizeName.targets, value = p.valueTree abi.1 ∧ store = p.storeTree abi.1 abi.2 := by
   simp only [read,Option.filter_eq_some_iff,List.any_eq_true,Bool.and_eq_true,Tree.same_iff] at ok
   exact ok.2
 
 deriving instance DecidableEq for SlotCodec
 
-theorem round_trip (abi : Bool × SizeName) (supported : abi ∈ targets) :
+theorem round_trip (abi : Bool × SizeName) (supported : abi ∈ SizeName.targets) :
     read (format.valueTree abi.1) (format.storeTree abi.1 abi.2) = some format := by
   have parsed : layout (format.storeTree abi.1 abi.2) = some format := by
     obtain ⟨sz,name⟩ := abi

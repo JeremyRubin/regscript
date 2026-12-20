@@ -116,6 +116,11 @@ inductive SizeName where | native | uint | ulong
 def SizeName.spelling : SizeName → String
   | .native => size | .uint => u | .ulong => "unsigned long"
 
+/-- One size_t width must explain the conversions in both functions
+and the size argument to memmove. -/
+def SizeName.targets : List (Bool × SizeName) :=
+  [(false,.native),(false,.ulong),(true,.native),(true,.uint)]
+
 def MemoryTree.moveBytes (name : SizeName) (dst src len : Tree) :=
   call "memmove" "void *" ["void *","const void *",name.spelling] [
     .node "ImplicitCastExpr BitCast:void *" [dst], .node "ImplicitCastExpr BitCast:const void *" [src], len]
