@@ -1,13 +1,11 @@
 import RegScript.CSource.Clang.Declarations
+import RegScript.CSource.Dispatch.Table
 import RegScript.Verifier.Recovery
 
 namespace RegScript.CSource.Dispatch
 open RestrictedC.Verifier Clang
 
 abbrev Arms (α : Type) := List (List (String × Nat) × α)
-
-def lookup (name : String) : Option Program :=
-  (Release.imports.map Imported.program).find? (·.name == name)
 
 theorem lookup_eq (name : String) :
     lookup name = (Release.generators.map (Canonical.program Release.layout.val)).find?

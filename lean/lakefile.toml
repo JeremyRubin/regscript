@@ -205,7 +205,7 @@ roots = [
   "RegScript.Verifier.Source.Stack",
   "RegScript.Verifier.Source.Value",
   "RegScript.Verifier.Helpers",
-  "RegScript.Verifier.Recovery",
+  "RegScript.Verifier.Imports",
   "RegScript.Verifier.Source.Walk",
   "RegScript.Verifier.Source.Workspace",
   "RegScript.CSourceBankScan",
