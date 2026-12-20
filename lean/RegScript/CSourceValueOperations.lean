@@ -47,7 +47,7 @@ theorem byte_eq (k : CPolicyBytes.Kind) (x y : Bytes)
   have atByte := CPolicyBytes.output_byte k x y i hj
   rw [List.getElem?_eq_getElem hj] at atByte
   obtain atByte := Option.some.inj atByte
-  simp [output, reversed, padding.1, padding.2, operators.1, operators.2.1, operators.2.2, Binary.run]
+  simp [output, reversed, padding.1, padding.2, operators.1, operators.2.1, operators.2.2, RestrictedC.Verifier.ByteOperator.run]
   rw [atByte]
   cases k <;> simp [CPolicyBytes.Kind.code, CPolicyBytes.byteAt, reverseCode,
     invertCode, xorCode, andCode, n]

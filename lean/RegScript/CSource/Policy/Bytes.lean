@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Operands
 import RegScript.Verifier.Source.Policy
 
@@ -35,14 +36,12 @@ private def padded (span : Tree → Bool) : Tree → Option UInt8
     return (← number z).toUInt8
   | _ => none
 
-inductive Binary where | xor | and | or
-
-def Binary.run : Binary → UInt8 → UInt8 → UInt8
+def _root_.RegScript.RestrictedC.Verifier.ByteOperator.run : ByteOperator → UInt8 → UInt8 → UInt8
   | .xor => (· ^^^ ·)
   | .and => (· &&& ·)
   | .or => (· ||| ·)
 
-private def binary (name : String) (caseStmt : Tree) : Option Binary := do
+private def binary (name : String) (caseStmt : Tree) : Option ByteOperator := do
   let .node "ImplicitCastExpr IntegralCast:uint8_t" [.node op [x,y]] ←
     store (← arm name caseStmt) | none
   guard (promoted "x" x && promoted "y" y)
@@ -52,16 +51,7 @@ private def binary (name : String) (caseStmt : Tree) : Option Binary := do
   | "BinaryOperator |:int" => return .or
   | _ => none
 
-structure Rules where
-  divisor : Nat
-  fromEnd : Nat
-  padA : UInt8
-  padB : UInt8
-  xor : Binary
-  and : Binary
-  or : Binary
-
-private def dispatch (divisor : Nat) : Tree → Option Rules
+private def dispatch (divisor : Nat) : Tree → Option ByteOpSpec
   | .node "IfStmt" [rev,.node "CompoundStmt" [a],.node "IfStmt" [inv,
       .node "CompoundStmt" [b],.node "CompoundStmt" [c]]] => do
     guard (isKind "==" "P_BYTEREV" rev && isKind "==" "P_INVERT" inv)
@@ -75,7 +65,7 @@ private def dispatch (divisor : Nat) : Tree → Option Rules
       ← binary "P_XOR" u,← binary "P_AND" v,← binary "P_OR" w⟩
   | _ => none
 
-def decode (tree : Tree) : Option Rules := do
+def decode (tree : Tree) : Option ByteOpSpec := do
   let [.node "DeclStmt" [.node "VarDecl a:RsSpan" [],.node "VarDecl b:RsSpan" [
         .node "InitListExpr:RsSpan" [.node "ImplicitCastExpr NullToPointer:const uint8_t *"
           [.node "IntegerLiteral 0:int" []],.node "ImplicitValueInitExpr:size_t" []]]],

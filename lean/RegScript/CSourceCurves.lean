@@ -3,7 +3,7 @@ import RegScript.CSource.Policy.Schnorr
 import RegScript.CCurveOps
 
 namespace RegScript.CSource.Curves
-open VM
+open VM RestrictedC.Verifier
 
 /-- The C callback observes an integer tag, the field width and the borrowed
 descriptor bytes. Named domains have an empty descriptor. -/
@@ -49,16 +49,16 @@ theorem Implements.verifies {p : Provider} {ctx : Context} (h : Implements p ctx
     {d : Domain} (live : Reachable d) : Verifies p ctx d :=
   fun pk sig msg => h.schnorr d pk sig msg live
 
-private def Operand.get (k s m : Bytes) : Operand → Bytes
+private def _root_.RegScript.RestrictedC.Verifier.SignatureOperand.get (k s m : Bytes) : SignatureOperand → Bytes
   | .key => k | .signature => s | .message => m
 
-private def Verify.estimates (v : Verify) (w : Nat) :=
+private def _root_.RegScript.RestrictedC.Verifier.SchnorrSpec.estimates (v : SchnorrSpec) (w : Nat) :=
   let limbs := (w + (v.limbWidth - 1)) / v.limbWidth
   let fixed := (w + (v.fixedLimbWidth - 1)) / v.fixedLimbWidth
   ((v.factor * w + v.bias) * limbs * limbs,
     v.fixedBase + w * (v.fixedWidthFactor + v.fixedLimbFactor * fixed * fixed))
 
-private def Verify.price (v : Verify) (arg : CurveArg) : Nat :=
+private def _root_.RegScript.RestrictedC.Verifier.SchnorrSpec.price (v : SchnorrSpec) (arg : CurveArg) : Nat :=
   let (initial,measured) := v.estimates arg.width
   if arg.id = 1 then v.p521Price else if arg.id = 0 then v.secpPrice
   else max initial measured
@@ -89,7 +89,7 @@ private theorem params (d : Domain) :
   cases d with
   | named id =>
     rcases named_ids id with rfl | rfl <;> rfl
-  | explicit w fields => simp [curveArg, verify_eq, Verify.price, Verify.estimates, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
+  | explicit w fields => simp [curveArg, verify_eq, SchnorrSpec.price, SchnorrSpec.estimates, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
 
 /-- The imported handler checks operand sizes and computes the price before
 passing its deferred provider call to the debit-and-write continuation. -/
@@ -160,8 +160,8 @@ theorem schnorr_eq (p : Provider) (ctx : Context) (f : ExecFrame)
         by_cases sizes : pk.length = (schnorrParams st.curve).1 ∧
             sig.length = 2 * (schnorrParams st.curve).1 ∧ msg.length = 32
         · obtain ⟨hk, hs, hm⟩ := sizes
-          simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify_eq, Operand.get, Option.bind]
-        · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify_eq, Operand.get]
+          simp [hk, hs, hm, guard, host pk sig msg hk hs hm, verify_eq, SignatureOperand.get, Option.bind]
+        · simp [guard, Bool.and_eq_true, sizes, and_assoc, failure, verify_eq, SignatureOperand.get]
 
 /-- Run LOADCURVE on the scanner's framed operand bytes. The matched frame
 ends after the named identifier or the six fixed-width fields. -/

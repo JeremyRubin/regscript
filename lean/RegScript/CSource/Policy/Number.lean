@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Operands
 import RegScript.Verifier.Source.Policy
 
@@ -70,15 +71,9 @@ private def output : Tree → Option Unit
       (← castLiteral "uint64_t" z) == 0 && mag x && mag y)
   | _ => none
 
-structure Format where
-  maxWidth : Nat
-  magnitudeBytes : Nat
-  sign : Nat
-  shift : Nat
-
 /-- Both mask sites must clear exactly the bit used for the sign test,
 and the optional top byte must follow the last magnitude byte. -/
-def decode : Tree → Option Format
+def decode : Tree → Option ScriptNumberSpec
   | .node "FunctionDecl static script_number:_Bool (RsSpan, uint64_t *)" [
       .node "ParmVarDecl v:RsSpan" [],.node "ParmVarDecl out:uint64_t *" [],
       .node "CompoundStmt" [check,.node "DeclStmt" [.node "VarDecl negative:_Bool" [neg]],

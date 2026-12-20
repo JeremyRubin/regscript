@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Compact
 import RegScript.Verifier.Source.Policy
 
@@ -60,20 +61,11 @@ private def pack : Tree → Option Nat
     loop run
   | _ => none
 
-structure Layout where
-  narrow : Nat
-  width : Nat
-  shortLimit : Nat
-  wideLimit : Nat
-  compactTag : Nat
-  lastFormat : Nat
-  capacity : Nat
-
 private def buffer : Tree → Option Nat
   | .node "VarDecl out:uint8_t[9]" [] => some 9
   | _ => none
 
-def decode (tree : Tree) : Option Layout := do
+def decode (tree : Tree) : Option WordBoundarySpec := do
   let [.node "DeclStmt" [.node "VarDecl input:RsSpan" []],.node "DeclStmt" [.node "VarDecl value:uint64_t" []],
       .node "DeclStmt" [scratch,.node "VarDecl format:uint8_t" []],.node "DeclStmt" [.node "VarDecl size:size_t" []],
       narrow,wide,fetch,compact,flag,readWord,bound,set,writeWord,ret] ← PolicyOperand.handler "word_boundary" tree | none

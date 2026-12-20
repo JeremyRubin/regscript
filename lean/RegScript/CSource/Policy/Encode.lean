@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Operands
 import RegScript.Verifier.Source.Policy
 
@@ -63,13 +64,9 @@ private def finish : Tree → Option Nat
     return flag
   | _ => none
 
-structure Rules where
-  shift : Nat
-  byteSign : Nat
-
 /-- Array parameters decay to pointers. The caller supplies the buffer
 bound, while the imported stores determine the required indices. -/
-def decode : Tree → Option Rules
+def decode : Tree → Option ScriptEncodeSpec
   | .node "FunctionDecl static encode_script_number:size_t (uint8_t *, uint64_t)" [
       .node "ParmVarDecl encoded:uint8_t *" [],.node "ParmVarDecl bits:uint64_t" [],
       .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl n:size_t" [init]],

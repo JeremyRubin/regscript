@@ -59,7 +59,7 @@ private def overridePrice (id : Nat) : Tree → Option Nat
     castLiteral "size_t" x
   | _ => none
 
-private def span (x : Tree) : Option Operand :=
+private def span (x : Tree) : Option SignatureOperand :=
   if loaded "pk" "RsSpan" x then some .key
   else if loaded "sig" "RsSpan" x then some .signature
   else if loaded "msg" "RsSpan" x then some .message
@@ -76,7 +76,7 @@ private def result : Tree → Bool
 
 /-- Keep callback completion distinct from its valid output. Only a
 successful debit and a completed call can reach put_bool. -/
-private def invoke : Tree → Option (Operand × Operand × Operand)
+private def invoke : Tree → Option (SignatureOperand × SignatureOperand × SignatureOperand)
   | .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "BinaryOperator &&:int" [
       .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
         .node "ImplicitCastExpr IntegralCast:int" [pay],ptr],
@@ -88,7 +88,7 @@ private def invoke : Tree → Option (Operand × Operand × Operand)
     return (← span a,← span b,← span d)
   | _ => none
 
-def decodeVerify (tree : Tree) : Option Verify := do
+def decodeVerify (tree : Tree) : Option SchnorrSpec := do
   let [.node "DeclStmt" [.node "VarDecl pk:RsSpan" [],.node "VarDecl sig:RsSpan" [],.node "VarDecl msg:RsSpan" []],
       .node "DeclStmt" [.node "VarDecl valid:_Bool" []],read,.node "DeclStmt" [.node "VarDecl w:size_t" [w]],
       lengths,.node "DeclStmt" [.node "VarDecl limbs:size_t" [limbs]],

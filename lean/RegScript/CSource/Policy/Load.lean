@@ -82,7 +82,7 @@ private def install (save : Tree) : Option Unit := do
   let (.node "UnaryOperator -:int" [.node "IntegerLiteral 1:int" []],w,d) ← stored save | none
   guard (widened "width" w && descriptor d)
 
-def decodeLoad : Tree → Option Load
+def decodeLoad : Tree → Option CurveLoadSpec
   | .node "FunctionDecl static load_curve:_Bool (Machine *, Reader *)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl r:Reader *" [],.node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl start:size_t" [pos]],.node "DeclStmt" [.node "VarDecl width:uint8_t" []],

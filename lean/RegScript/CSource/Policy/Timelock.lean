@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.PolicySpec
 import RegScript.CSource.Policy.Operands
 import RegScript.Verifier.Source.Policy
 
@@ -102,17 +103,7 @@ private def relative : Tree → Option (Nat × Nat × Nat × Nat)
     return (version,disable,← sameUnits units,← castLiteral "uint32_t" mask)
   | _ => none
 
-structure Format where
-  bytes : Nat
-  magnitudeMask : Nat
-  signMask : Nat
-  threshold : Nat
-  version : Nat
-  disable : Nat
-  clock : Nat
-  unitsMask : Nat
-
-def decode : Tree → Option Format
+def decode : Tree → Option TimelockSpec
   | .node "FunctionDecl static timelock:_Bool (const RsVerifier *, unsigned int, RsSpan)" [
       .node "ParmVarDecl v:const RsVerifier *" [],.node "ParmVarDecl mode:unsigned int" [],
       .node "ParmVarDecl param:RsSpan" [],.node "CompoundStmt" [
