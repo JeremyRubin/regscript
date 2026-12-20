@@ -461,6 +461,13 @@ def check_public_entry(directory, env):
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("Verifier/Source/Batch.lean")
+    # Rebuild the actual release table from the edited C. The batch
+    # consumers must select the changed definitions by name.
+    compile_module("Verifier/Imports.lean")
+    compile_module("CSource/Dispatch/Table.lean")
+    compile_module("CSource/Dispatch/Resolution.lean")
+    compile_module("CSource/Batch/Parser.lean")
+    compile_module("CSource/Batch/Code.lean")
     expect_failure(scratch("CSource/Batch/Peak.lean"), "update_eq", env)
     compile_module("CSource/Batch/Decode.lean")
     compile_module("CSource/Batch/Read.lean")

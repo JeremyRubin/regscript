@@ -1,4 +1,4 @@
-import RegScript.Verifier.Source.Batch
+import RegScript.CSource.Batch.Code
 import RegScript.CSource.Clang.Equality
 import RegScript.CSource.Clang.Integer
 
@@ -102,9 +102,39 @@ theorem round_trip :
 theorem recovered : read importedArgument importedVisit importedFrame = some batchRules := by
   rw [batch_argument_source,batch_visit_source,deque_batch_source,round_trip]
 
-def program := (read importedArgument importedVisit importedFrame).get (by rw [recovered]; rfl)
+/-- Arbitrary input trees yield the release rules precisely when each
+one parses to the corresponding entry in the shared verifier table. -/
+theorem release_iff (arg visit frame : Tree) :
+    read arg visit frame = some batchRules ↔
+      Clang.read arg = Dispatch.lookup "batch_argument" ∧
+      Clang.read visit = Dispatch.lookup "batch_visit" ∧
+      Clang.read frame = Dispatch.lookup "deque_batch" := by
+  rw [BatchCode.argument.iff,BatchCode.visit.iff,BatchCode.frame.iff]
+  constructor
+  · intro ok
+    rw [batch_argument_source,batch_visit_source,deque_batch_source]
+    exact sound ok
+  · rintro ⟨rfl,rfl,rfl⟩
+    exact recovered
 
-theorem program_eq : program = batchRules :=
-  Option.some.inj ((Option.some_get _).trans recovered)
+/-- Read the three bodies together so that scan and replay share
+one set of cursor, ordinal and charging rules. -/
+def selected : Option BatchRules := do
+  let arg ← Dispatch.lookup "batch_argument"
+  let visit ← Dispatch.lookup "batch_visit"
+  let frame ← Dispatch.lookup "deque_batch"
+  read (arg.tree false) (visit.tree false) (frame.tree false)
+
+theorem selected_ok : selected = some batchRules := by
+  obtain ⟨a,ha,ra⟩ := BatchCode.argument
+  obtain ⟨v,hv,rv⟩ := BatchCode.visit
+  obtain ⟨f,hf,rf⟩ := BatchCode.frame
+  simp only [selected,ha,hv,hf,bind,Option.bind_some]
+  rw [release_iff, ← Clang.sound ra, ← Clang.sound rv, ← Clang.sound rf,ha,hv,hf]
+  exact ⟨ra,rv,rf⟩
+
+def program := selected.get (Option.isSome_of_eq_some selected_ok)
+
+theorem program_eq : program = batchRules := Option.get_of_eq_some _ selected_ok
 
 end RegScript.CSource.BatchDecode

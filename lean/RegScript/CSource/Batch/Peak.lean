@@ -1,5 +1,4 @@
-import RegScript.CSource.Clang.Import
-import RegScript.Verifier.Source.Batch
+import RegScript.CSource.Batch.Code
 
 namespace RegScript.CSource.BatchPeak
 open RestrictedC.Verifier RestrictedC.Verifier.Batch
@@ -26,17 +25,18 @@ def decode : Stmt → Option (Nat → Nat → Nat)
     | _ => none
   | _ => none
 
-private def imported : Clang.Imported := (cPrograms! "verify.c" ["deque_batch"])[0]
+def selected := (Dispatch.lookup "deque_batch").bind fun p => decode p.body
 
-def update := (decode imported.program.body).get (by rfl)
+private def generated := (decode batchRules.frame.body).get (by rfl)
 
-theorem round_trip :
-    imported.source = importedFrame ∧
-    imported.program.tree false = batchRules.frame.tree false ∧
-    decode batchRules.frame.body = some update := by
-  exact ⟨rfl,rfl,rfl⟩
+theorem round_trip : selected = some generated := by
+  rw [selected,← (BatchCode.frame.iff importedFrame).mpr rfl]
+  rfl
+
+def update := selected.get (Option.isSome_of_eq_some round_trip)
 
 theorem update_eq (high n : Nat) : update high n = max high n := by
+  rw [show update = generated from Option.get_of_eq_some _ round_trip]
   change (if n > high then n else high) = _
   split <;> omega
 
