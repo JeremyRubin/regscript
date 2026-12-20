@@ -56,12 +56,11 @@ theorem rs_hash_op_source :
     cTree! "hash.c" "rs_hash_op" ["-D_FORTIFY_SOURCE=0"] =
       rsHashOp.tree false := rfl
 
-def policySelector : String → Option Nat
-  | "DeclRefExpr EnumConstantDecl P_RIPEMD160:int" => some (cEnumValue! "P_RIPEMD160")
-  | "DeclRefExpr EnumConstantDecl P_SHA1:int" => some (cEnumValue! "P_SHA1")
-  | "DeclRefExpr EnumConstantDecl P_HASH256:int" => some (cEnumValue! "P_HASH256")
-  | "DeclRefExpr EnumConstantDecl P_HASH160:int" => some (cEnumValue! "P_HASH160")
-  | _ => none
+def policySelector : PolicyHashSpec.Label → Nat
+  | .ripemd160 => cEnumValue! "P_RIPEMD160"
+  | .sha1 => cEnumValue! "P_SHA1"
+  | .hash256 => cEnumValue! "P_HASH256"
+  | .hash160 => cEnumValue! "P_HASH160"
 
 def importedRsPolicyHash := cTree! "hash.c" "rs_policy_hash" ["-D_FORTIFY_SOURCE=0"]
 

@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Hash.Operands
 import RegScript.CSource.Hash.Digest
 import RegScript.Verifier.Source.Hash
@@ -22,18 +23,23 @@ private def assign : Tree → Option HashAlgorithm
   | .node "BinaryOperator =:RsHash" [.node "DeclRefExpr VarDecl last:RsHash" [],v] => algorithm v
   | _ => none
 
-/-- In a chained assignment the inner store supplies both algorithms.
-A single store leaves the initial algorithm in place. -/
-private def pair (initial : HashAlgorithm) : Tree → Option (HashAlgorithm × HashAlgorithm)
+private def pair : Tree → Option (Bool × HashAlgorithm)
   | .node "BinaryOperator =:RsHash" [.node "DeclRefExpr VarDecl first:RsHash" [],v] => do
-    let a ← assign v
-    return (a,a)
-  | v => do return (initial,← assign v)
+    return (true,← assign v)
+  | v => do return (false,← assign v)
 
-private def branches (initial : HashAlgorithm) : List Tree → Option (List (Nat × HashAlgorithm × HashAlgorithm))
+private def label : String → Option PolicyHashSpec.Label
+  | "DeclRefExpr EnumConstantDecl P_RIPEMD160:int" => some .ripemd160
+  | "DeclRefExpr EnumConstantDecl P_SHA1:int" => some .sha1
+  | "DeclRefExpr EnumConstantDecl P_HASH256:int" => some .hash256
+  | "DeclRefExpr EnumConstantDecl P_HASH160:int" => some .hash160
+  | _ => none
+
+private def branches : List Tree → Option (List PolicyHashSpec.Arm)
   | .node "CaseStmt" [.node "ImplicitCastExpr IntegralCast:unsigned int"
-      [.node "ConstantExpr:int" [.node label []]],body] :: .node "BreakStmt" [] :: rest => do
-    return (← Hash.policySelector label,← pair initial body) :: (← branches initial rest)
+      [.node "ConstantExpr:int" [.node tag []]],body] :: .node "BreakStmt" [] :: rest => do
+    let (both,alg) ← pair body
+    return ⟨← label tag,both,alg⟩ :: (← branches rest)
   | [.node "DefaultStmt" [.node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool"
       [.node "IntegerLiteral 0:int" []]]]] => some []
   | _ => none
@@ -100,15 +106,7 @@ private def output : Tree → Option (Nat × Nat)
     return (← width a,← width b)
   | _ => none
 
-structure Rules where
-  cases : List (Nat × HashAlgorithm × HashAlgorithm)
-  calls : Nat × Nat
-  subtract : Nat
-  divisor : Nat
-  inner : Nat × Nat
-  output : Nat × Nat
-
-def decode : Tree → Option Rules
+private def extract : Tree → Option PolicyHashSpec
   | .node "FunctionDecl rs_policy_hash:_Bool (Machine *, unsigned int, RsSpan, unsigned int)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl kind:unsigned int" [],
       .node "ParmVarDecl value:RsSpan" [],.node "ParmVarDecl dst:unsigned int" [],
@@ -123,21 +121,36 @@ def decode : Tree → Option Rules
     guard (load "unsigned int" (param "kind" "unsigned int") k && ripemd r)
     invoke "last" "out" final
     guard (loaded "calls" "unsigned int" (← addCalls calls) && logical (← addBlocks work))
-    return ⟨← branches (← algorithm init) arms,← frequencies c,← extra n,
+    return ⟨← algorithm init,← branches arms,← frequencies c,← extra n,
       ← pricing (← failedDebit (← DirectoryLoop.reject pay)),← inner two,
       ← output (← writeSpan (array "out" 32) write)⟩
   | _ => none
 
+def decode := decodeHandler extract Hash.policyHandler
+
 theorem decoded : (decode Hash.importedRsPolicyHash).isSome = true := by rfl
 def rules := (decode Hash.importedRsPolicyHash).get decoded
+
+theorem emitted : Hash.policyHandler rules = Hash.rsPolicyHash := by rfl
+
+theorem decode_iff (tree : Tree) :
+    decode tree = some rules ↔ tree = Hash.rsPolicyHash.tree false := by
+  rw [← Hash.rs_policy_hash_source]
+  exact decode_unique (Option.some_get decoded).symm
 
 theorem round_trip : decode (Hash.rsPolicyHash.tree false) = some rules := by
   rw [← Hash.rs_policy_hash_source]
   exact (Option.some_get decoded).symm
 
-def plan (op : UInt8) := (rules.cases.find? (fun b => b.1 == op.toNat)).map Prod.snd
+/-- Resolve labels through the imported enum and apply the initializer
+only in arms that leave the first algorithm untouched. -/
+def cases (spec : PolicyHashSpec) :=
+  spec.arms.map fun a =>
+    (Hash.policySelector a.label,if a.both then a.algorithm else spec.initial,a.algorithm)
 
-theorem selection : rules.cases = [
+def plan (op : UInt8) := ((cases rules).find? (fun b => b.1 == op.toNat)).map Prod.snd
+
+theorem selection : cases rules = [
     (12,.ripemd160,.ripemd160),(13,.sha1,.sha1),(14,.sha256,.sha256),(15,.sha256,.ripemd160)] := by rfl
 
 theorem costs : rules.calls = (2,1) ∧ rules.subtract = 1 ∧ rules.divisor = 4 := ⟨rfl,rfl,rfl⟩

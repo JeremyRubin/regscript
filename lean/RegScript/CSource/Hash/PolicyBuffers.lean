@@ -18,7 +18,7 @@ theorem imported : (Clang.read Hash.importedRsPolicyHash).bind read = some Polic
     rw [Option.bind_some,read,← Clang.sound ok]
     exact (Option.some_get PolicyHash.decoded).symm
 
-def code : PolicyHash.Rules := ((Dispatch.lookup "rs_policy_hash").bind read).get (by
+def code : PolicyHashSpec := ((Dispatch.lookup "rs_policy_hash").bind read).get (by
   rw [← program,imported]; rfl)
 
 theorem code_eq : code = PolicyHash.rules := by
@@ -64,7 +64,7 @@ theorem span_eq (ctx : VM.Context) (alg : HashAlgorithm) (value buf : Bytes) (wi
 span over inner. A failed inner digest skips the second call. -/
 def run (ctx : VM.Context) (kind : UInt8) (value inner out : Bytes) :
     Option (Option Bytes) := do
-  let some (_,first,last) := code.cases.find? (fun c => c.1 == kind.toNat) | return none
+  let some (_,first,last) := (PolicyHash.cases code).find? (fun c => c.1 == kind.toNat) | return none
   let n := if first == .sha256 then code.calls.1 else code.calls.2
   let some input ← if n == code.inner.1 then span ctx first value inner code.inner.2
     else some (some value) | return none
@@ -75,7 +75,7 @@ theorem rejected (ctx : VM.Context) (kind : UInt8) (value inner out : Bytes)
     (absent : PolicyHash.plan kind = none) : run ctx kind value inner out = some none := by
   unfold PolicyHash.plan at absent
   rw [run,code_eq]
-  cases hit : PolicyHash.rules.cases.find? (fun c => c.1 == kind.toNat) with
+  cases hit : (PolicyHash.cases PolicyHash.rules).find? (fun c => c.1 == kind.toNat) with
   | none => rfl
   | some c => rw [hit] at absent; contradiction
 
