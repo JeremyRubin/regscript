@@ -70,7 +70,7 @@ def charge (length : Tree) (unit : Nat) :=
 end MemoryTree
 open MemoryTree
 
-private def IndexExpr.tree : IndexExpr → Tree
+def IndexExpr.tree : IndexExpr → Tree
   | .first => getConst bankArg "->first" word
   | .forward => arg "forward" word
   | .index => var "index" word
@@ -86,7 +86,7 @@ def IndexProgram.tree (p : IndexProgram) : Tree :=
 private def slotArgs := [("d",ro dTy), ("bank",ro bTy), ("forward",word)]
 private def arena := load ptr (field (arg "d" (ro dTy)) "->arena" "uint8_t *const")
 
-private def OffsetExpr.tree : OffsetExpr → Tree
+def OffsetExpr.tree : OffsetExpr → Tree
   | .offset => bin "+" ptr arena (getConst bankArg "->offset" word)
   | .index => call "deque_index" word [ro bTy,word] [bankArg,arg "forward" word]
   | .stride => getConst bankArg "->stride" u
