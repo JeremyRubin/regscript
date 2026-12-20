@@ -1,32 +1,9 @@
 import RegScript.CSource.Charge.Receipt
-import RegScript.CSource.Hash.Parser
-import RegScript.CSource.Dispatch.Switch
+import RegScript.CSource.Hash.PathCode
 
 namespace RegScript.CSource.PathPrice
-open RestrictedC.Verifier Clang
 open RestrictedC.Pricing (Op)
-
-set_option maxRecDepth 16384
-set_option maxHeartbeats 3000000
-
-theorem program : Clang.read Hash.importedPath = Dispatch.lookup "path" :=
-  Release.hash_read _ (List.getElem_mem (l := Release.hash) (n := 7) (by decide))
-
-def read (p : Program) := HashPath.decode (p.tree false)
-
-theorem imported : (Clang.read Hash.importedPath).bind read = some HashPath.rules := by
-  cases ok : Clang.read Hash.importedPath with
-  | none => rw [program] at ok; contradiction
-  | some p =>
-    rw [Option.bind_some,read,← Clang.sound ok]
-    exact (Option.some_get HashPath.decoded).symm
-
-def code : HashPath.Rules := ((Dispatch.lookup "path").bind read).get (by
-  rw [← program,imported]; rfl)
-
-theorem code_eq : code = HashPath.rules := by
-  unfold code
-  simp only [← program,imported,Option.get_some]
+open PathCode (code code_eq)
 
 /-- The sibling read multiplies in unsigned int before conversion
 to size_t. The product fits even at the maximum depth and node size. -/
