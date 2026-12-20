@@ -495,7 +495,10 @@ evaluates the arguments of `rs_workspace_create_memory` and binds them
 in `rs_workspace_alloc`. The guard precedes allocation. For an admitted
 request `n`, the call asks for `sizeof(RsWorkspace) + (15 + n) * 520`
 bytes without word wrap. The [payload view](RegScript/CSource/Workspace/Resident.lean)
-reads width and slot count back from the initialized fields. The host
+reads width and slot count back from the initialized fields.
+It accepts the release layout with 520-byte cells. The imported
+constructor supplies this width, and the [workspace](RegScript/CSourceDeclaredWorkspace.lean)
+carries the equality into each reservation. The host
 supplies a header size small enough for the maximum allocation and a
 payload offset no greater than that size. The contents can be arbitrary.
 
@@ -730,11 +733,16 @@ cursor ages? [`Machine.memory`](RegScript/CSource/Physical/Shared.lean)
 uses the current ages from replay and the registers and bank bytes
 from the current machine. Reading, storing and resetting ages commute
 with assembling this memory. [`replay_shared`](RegScript/CSource/Batch/Shared.lean)
-lifts the comparison through every argument, call and visit. Starting
-replay with all the bytes assembled gives the same final machine and
-reconstructed bytes as supplying the cursor memory separately. Both
-runs also agree on failure. The comparison uses the same instruction
-services on both sides.
+lifts the comparison through every argument, call and visit.
+
+[`replayFrame`](RegScript/CSource/Batch/Walk.lean) takes the cursor
+base and capacity from the machine's reservation and starts with
+the assembled bytes. It returns both the machine and the reassembled
+memory. The proof compares both results with replay on separate
+cursor storage, including agreement on failure. Both runs use the
+same instruction services. `leave_frame` then discards the ages.
+Every visit resets the cursors it will use, even if the preceding
+batch selected a different number of banks.
 
 The [age calculation](RegScript/CSource/Batch/Age.lean) shifts the
 encoded 32-bit word before widening it. The largest possible positive
@@ -1063,46 +1071,53 @@ it before execution can continue, including inside a routine or batch.
 
 ### Can the C code use an input pointer directly?
 
-The physical interpreter materializes a value before passing it
-to a writer. A C pointer can still name the destination allocation.
-For a variable slot, C writes the length **before** calling `memmove`.
-If either length byte overlaps the source payload, staging the value
-could produce a different result.
+The [reservation](RegScript/CSource/Batch/Memory.lean) establishes
+where the cursors and banks start. In block zero they follow the
+fifteen registers at byte 7,800. A separate allocation starts at byte
+zero in block one. The [register model](RegScript/CSource/Physical/Registers.lean)
+uses block two for temporary inputs.
 
-[`store_bank`](RegScript/CSource/Physical/Direct.lean) uses the live
-source index and both descriptors to rule out that overlap. Even if
-the destination is the source slot, the old payload starts after the
-header. [`store_register`](RegScript/CSource/Physical/Borrow.lean) uses
-[workspace placement](RegScript/CSource/Directory/Bounds.lean) to put
-the register before the destination or in a separate allocation.
-Both results compare every byte after the copy.
-
-For the other direction, [`peek_write`](RegScript/CSource/Physical/Peek.lean)
-feeds the bank pointer to the imported cell writer and compares all 15
-registers. The [register model](RegScript/CSource/Physical/Registers.lean)
-uses block zero for the workspace, block one for an optional bank
-allocation and block two for a temporary register input. `write_shared`
-checks that register assignment commutes with combining the views.
+* [`WRITE`, `PUSH` and `BWRITE`](RegScript/CSource/Physical/ToBank.lean)
+  take the [pointer and length](RegScript/CSource/Physical/Input.lean)
+  from `read_cell`. The machine charges for that length before changing
+  the bank. A variable slot stores the length **before** `memmove`.
+  [`store_register`](RegScript/CSource/Physical/Borrow.lean) uses the
+  reservation to show neither header byte can overwrite the source.
+* [`READ`, `POP` and `POPFRONT`](RegScript/CSource/Physical/FromBank.lean)
+  save a pointer and length. For a pop, the [read proof](RegScript/CSource/Physical/Read.lean)
+  checks the span in the arena **after** removing the entry. Once the
+  debit succeeds, [`receive`](RegScript/CSource/Physical/Receive.lean)
+  calls the imported cell writer with that span.
+* A computed result uses the same cell writer with a temporary input.
+  [`write_shared`](RegScript/CSource/Physical/Borrow.lean) shows that
+  assigning a register before or after assembling the memory gives the
+  same bytes, capacities and length fields.
 
 ### Which memory results feed the public entry proofs?
 
 Follow the [imported entries](RegScript/CSource/Public/Release.lean)
 or the [resident entries](RegScript/CSource/Public/Resident.lean)
-through the [physical effects](RegScript/CSource/Physical/Effects.lean).
+through the [physical effects](RegScript/CSource/Physical/Effects.lean)
+and [bank opcode selection](RegScript/CSource/Physical/Lowering.lean).
 Both pooled and standalone proofs use the admitted extent, native slot
-read, peek, pop, group capture, push, replacement and payload copy
-lemmas. The physical interpreter passes values between these services.
+read, group capture, six direct handlers, whole-block payload copy,
+computed register write and combined batch replay. This matters because
+observing a receipt alone can miss a stray write to an unused byte.
 
 The [release audit](RegScript/CSource/Public/Release.lean) also checks
-the whole-block and direct-pointer comparisons, `write_shared` and
-`replay_shared` independently. An entry proof can pass without using
-these lemmas. In particular, observing a receipt cannot detect a stray
-write to a byte the program never reads again.
+some results independently. [`store_bank`](RegScript/CSource/Physical/Direct.lean)
+covers a bank source, including a copy back to the same slot. The six
+handlers above select a named register. [`peek_write`](RegScript/CSource/Physical/Peek.lean)
+compares the register views of a direct and staged write at a fixed
+memory state. [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean)
+shows a named register write preserves a borrowed bank payload.
 
-Review the mapping of each C call to its source operand, the lifetime
-of a saved span until its last use, and the separation of host buffers.
-The proof models byte blocks and typed fields separately. It does not
-run the whole C program on a single C heap or verify compiler output.
+The [batch argument service](RegScript/CSource/Batch/Replay.lean)
+still passes bytes from a peek to the writer. Review the lifetime of
+the pointer across the intervening cursor store, the mapping of C
+operands to spans and the separation of host buffers. The proof models
+byte blocks and typed fields separately. It does not run the whole C
+program on a single C heap or verify compiler output.
 
 ### What connects the repeat fee to the counter stores?
 
