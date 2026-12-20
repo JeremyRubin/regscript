@@ -158,6 +158,10 @@ def change_hash(text):
 
 
 def change_policy(text):
+    # Reversing both traversals preserves their mutual round trip.
+    # Check each one against its specified byte order independently.
+    text = change(text, "readOrder : WordOrder := ⟨8, true⟩", "readOrder : WordOrder := ⟨8, false⟩")
+    text = change(text, "writeOrder : WordOrder := ⟨8, false⟩", "writeOrder : WordOrder := ⟨8, true⟩")
     text = change_handler(text, "truth", "truthHandler 0x80", "truthHandler 0x40")
     text = change_handler(text, "byteop", "divisor := 8", "divisor := 4")
     text = change_handler(text, "byteop", "fromEnd := 1", "fromEnd := 0")
@@ -388,6 +392,7 @@ def check_public_entry(directory, env):
     compile_module("Verifier/Source/Value.lean")
     compile_module("Verifier/Source/Hash.lean")
     compile_module("Verifier/Source/Policy.lean")
+    expect_failure(scratch("CSource/Policy/Unsigned.lean"), "read_layout", env, "write_layout")
     expect_failure(scratch("CSource/Policy/Truth.lean"), "mask", env)
     expect_failure(scratch("CSource/Policy/Bytes.lean"), "tariff", env, "reversed", "operators")
     expect_failure(scratch("CSource/Policy/Number.lean"), "geometry", env)
