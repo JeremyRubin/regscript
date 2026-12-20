@@ -723,7 +723,18 @@ inside the reserved prefix in either byte order. [`load_inside` and
 `replay_outside`](RegScript/CSource/Batch/Footprint.lean) show that
 changing bytes outside that prefix cannot affect a load, even on
 failure, and successful cursor updates leave the surrounding bytes
-unchanged. Register writes and bank operations have their own effects.
+unchanged.
+
+What if a routine changes a bank while the caller still needs its
+cursor ages? [`Machine.memory`](RegScript/CSource/Physical/Shared.lean)
+uses the current ages from replay and the registers and bank bytes
+from the current machine. Reading, storing and resetting ages commute
+with assembling this memory. [`replay_shared`](RegScript/CSource/Batch/Shared.lean)
+lifts the comparison through every argument, call and visit. Starting
+replay with all the bytes assembled gives the same final machine and
+reconstructed bytes as supplying the cursor memory separately. Both
+runs also agree on failure. The comparison uses the same instruction
+services on both sides.
 
 The [age calculation](RegScript/CSource/Batch/Age.lean) shifts the
 encoded 32-bit word before widening it. The largest possible positive
@@ -1027,30 +1038,58 @@ bytes for two cursors and a two-byte array. The first eight bytes
 hold the cursors. Checking only that an array address is below
 520,000 would still allow a read at offset ten.
 
-* [`fresh_fits`](RegScript/CSource/Bank/Extent.lean) uses the directory's
-  final offset to bound each descriptor. A bank update or a capture
-  can change the first live index and count while preserving the same
-  bound. This is a predicate on the existing table.
-* [`slot_backed`](RegScript/CSource/Bank/Backing.lean) relates the
-  native index and 32-bit product to that descriptor. `borrow_backed`
-  covers both the two length bytes of a variable slot and its saved
-  payload. `capture_backed` bounds every span in a group. An empty
-  value may start exactly at the end of the arena.
-* [`placement` and `arena_bounds`](RegScript/CSource/Directory/Bounds.lean)
-  add the cursor prefix and, for resident storage, the register area
-  and the workspace payload offset. [`captured_span`](RegScript/CSource/Physical/Borrow.lean)
-  checks the resulting pointer and length against the bytes observed
-  by the physical interpreter. Writing a named register preserves
-  those bytes, including when they share the same allocation.
-* [`peek_write`](RegScript/CSource/Physical/Peek.lean) feeds the pointer
-  returned by a successful bank lookup to the imported cell writer.
-  The resulting 15 registers agree with the physical interpreter's
-  temporary copy, for any provider callbacks.
+The [physical entry](RegScript/CSource/Physical/Body.lean) takes the
+actual reservation returned after preflight. Every [machine state](RegScript/CSource/Physical/Effects.lean)
+has the same starting budget, reservation and bank extent throughout
+a run. [`fresh_fits`](RegScript/CSource/Bank/Extent.lean) establishes
+the extent from the parsed directory. A bank operation has to preserve
+it before execution can continue, including inside a routine or batch.
 
-These are local proofs about a table with the admitted layout and
-a reservation made by the wrapper. The interpreter still keeps
-registers and banks as separate views. The comparison reconstructs
-their shared storage for the operation being checked.
+* [`slot_backed`](RegScript/CSource/Bank/Backing.lean) relates the
+  imported index and 32-bit product to the descriptor. [`slot_eq`](RegScript/CSource/Physical/Slot.lean)
+  checks the two byte loads and unsigned length calculation for a
+  variable slot. Fixed slots omit the header. The [shared memory](RegScript/CSource/Physical/Arena.lean)
+  places each payload after the cursor prefix. An empty payload can
+  start exactly at the end of the reservation.
+* [Peek and pop](RegScript/CSource/Physical/Read.lean) read the selected
+  span. [Group capture](RegScript/CSource/Physical/Capture.lean) saves
+  addresses and lengths in forward order. [`group_view`](RegScript/CSource/Physical/Segments.lean)
+  checks the bytes of all those spans after shortening the bank.
+* [Push and replacement](RegScript/CSource/Physical/Publish.lean) use
+  the [header stores and payload copy](RegScript/CSource/Physical/Store.lean).
+  Comparing just the bank suffix could miss a write into a cursor.
+  [`store_shared`](RegScript/CSource/Physical/Footprint.lean) compares
+  every byte of the combined memory, including the prefix.
+
+### Can the C code use an input pointer directly?
+
+The physical interpreter materializes a value before passing it
+to a writer. A C pointer can still name the destination allocation.
+For a variable slot, C writes the length **before** calling `memmove`.
+If either length byte overlaps the source payload, staging the value
+could produce a different result.
+
+[`store_bank`](RegScript/CSource/Physical/Direct.lean) uses the live
+source index and both descriptors to rule out that overlap. Even if
+the destination is the source slot, the old payload starts after the
+header. [`store_register`](RegScript/CSource/Physical/Borrow.lean) uses
+[workspace placement](RegScript/CSource/Directory/Bounds.lean) to put
+the register before the destination or in a separate allocation.
+Both results compare every byte after the copy.
+
+For the other direction, [`peek_write`](RegScript/CSource/Physical/Peek.lean)
+feeds the bank pointer to the imported cell writer and compares all 15
+registers. The [register model](RegScript/CSource/Physical/Registers.lean)
+uses block zero for the workspace, block one for an optional bank
+allocation and block two for a temporary register input. `write_shared`
+checks that register assignment commutes with combining the views.
+
+The public proof uses the shared slot operations for bank access.
+The direct-pointer comparisons are separate lemmas. Review the
+mapping of each C call to its source operand, the lifetime of a saved
+span until its last use, and the separation of host buffers. The proof
+models byte blocks and typed fields separately. It does not run the
+whole C program on a single C heap or verify the compiler output.
 
 ### What connects the repeat fee to the counter stores?
 
