@@ -47,7 +47,11 @@ private def signature (tag : String) : String × String × String :=
   let (storage,name) := split decl ' '
   let (result,_) := split types '('
   let result := if result.toList.getLast? == some ' ' then String.ofList result.toList.dropLast else result
-  if name.isEmpty then (decl,result,"") else (name,result,storage ++ " ")
+  if name.isEmpty then (decl,result,"")
+  else
+    let (modifier,rest) := split name ' '
+    if modifier == "inline" then (rest,result,storage ++ " inline ")
+    else (name,result,storage ++ " ")
 
 def parse : Tree → Option Program
   | .node tag children => do
