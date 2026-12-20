@@ -1,15 +1,25 @@
 import RegScript.CSourceReaderCore
-import RegScript.CompactTrees
+import RegScript.CSource.Memory.Compact
+import RegScript.CSource.Memory.Literal
 import RegScript.CSourceReleaseFrame
 
 namespace RegScript.CSource.PolicyRead
 open Wire ReleaseFrame RestrictedC
 
+def importedCompact := cTree! "memory.c" "rs_compact" []
+
 /-- The target headers determine the width of size_t and the spelling
 of UINT64_C. Each alternative fixes all casts in the whole declaration. -/
-theorem compact_source :
-    ∃ abi, cTree! "memory.c" "rs_compact" [] = compactProgram.tree abi := by
-  first | exact ⟨.ull, rfl⟩ | exact ⟨.ul, rfl⟩ | exact ⟨.ilp32, rfl⟩
+theorem compact_source : CompactRead.read importedCompact = some compactProgram := by
+  have matched : ∃ abi, importedCompact = compactProgram.tree abi := by
+    first | exact ⟨.ull, rfl⟩ | exact ⟨.ul, rfl⟩ | exact ⟨.ilp32, rfl⟩
+  obtain ⟨abi,h⟩ := matched
+  rw [h,CompactRead.round_trip]
+
+def compactCode := (CompactRead.read importedCompact).get (by rw [compact_source]; rfl)
+
+theorem compact_code : compactCode = compactProgram :=
+  Option.some.inj ((Option.some_get _).trans compact_source)
 
 theorem compact_shifts (marker : UInt8) (long : compactProgram.marker ≤ marker.toNat) :
     marker.toNat - compactProgram.marker < 32 ∧
@@ -90,7 +100,7 @@ theorem payload_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live m
 /-- At the scanner's boolean interface failed CompactSize reads are terminal.
 The returned physical reader records the entire prefix on success. -/
 def compact? (memory : Bytes) (r : Reader) : Option (Nat × Reader) :=
-  compactProgram.run (Reader.byte? memory) (fun cur width => payload cur memory width) r
+  compactCode.run (Reader.byte? memory) (fun cur width => payload cur memory width) r
 
 private theorem widths (tag : UInt8) (large : ¬ tag < 253) :
     compactProgram.width tag = (CPolicyFrame.fieldWidth tag).toNat ∧ compactProgram.width tag ≤ 8 ∧
@@ -120,7 +130,8 @@ A successful read advances by exactly the canonical encoding length. -/
 theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     compact? memory r = (VM.readCompact (r.unread memory)).map fun p =>
       (p.1, r.skip (compactWidth p.1)) := by
-  unfold compact? CompactProgram.run
+  rw [compact?,compact_code]
+  unfold CompactProgram.run
   rw [byte_step h]
   cases xs : r.unread memory with
   | nil => rfl
@@ -157,16 +168,23 @@ theorem compact_step {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live m
 
 private def save : Nat := cEnumValue! "SIGSITE_SAVE"
 
-theorem skip_literal_source :
-    ∃ sameType, cTree! "verify.c" "skip_literal" [] = literalProgram.tree sameType := by
+def importedLiteral := cTree! "verify.c" "skip_literal" []
+
+theorem skip_literal_source : LiteralRead.read importedLiteral = some literalProgram := by
+  apply (LiteralRead.read_iff ..).mpr
   first | exact ⟨false, rfl⟩ | exact ⟨true, rfl⟩
+
+def literalCode := (LiteralRead.read importedLiteral).get (by rw [skip_literal_source]; rfl)
+
+theorem literal_code : literalCode = literalProgram :=
+  Option.some.inj ((Option.some_get _).trans skip_literal_source)
 
 /-- The comparison precedes the size_t cast. Its successful branch fits in
 the remaining representable reader length on both size_t ABIs. -/
-private def skipLiteral (n : Nat) (r : Reader) := literalProgram.eval n Reader.take? r
+private def skipLiteral (n : Nat) (r : Reader) := literalCode.eval n Reader.take? r
 
 private theorem skipLiteral_eq (n : Nat) (r : Reader) : skipLiteral n r = Reader.take? n r := by
-  by_cases fits : n ≤ r.len - r.pos <;> simp [skipLiteral, literalProgram, LiteralTest.eval, take_step, fits]
+  by_cases fits : n ≤ r.len - r.pos <;> simp [skipLiteral, literal_code, literalProgram, LiteralTest.eval, take_step, fits]
 
 inductive Outcome where
   | complete (next : Reader)

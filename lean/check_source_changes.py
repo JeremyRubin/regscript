@@ -505,6 +505,11 @@ def main():
         check_c(root, env, "Header", "interpreter/memory.c",
                 ("byte > 15", "byte >= 15", "uleb_source"),
                 ("            *out = value;", "            *out = shift;", "uleb_source"))
+        check_c(root, env, "CSourcePolicyRead", "interpreter/memory.c",
+                ("payload.data[i] << (8 * i)", "payload.data[i] << (7 * i)", "compact_source"))
+        check_c(root, env, "CSourcePolicyRead", "interpreter/verify.c",
+                ("len <= r->bytes.len - r->pos && rs_take",
+                 "len < r->bytes.len - r->pos && rs_take", "skip_literal_source"))
         check_c(root, env, "StackSource", "interpreter/memory.c",
                 ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
         guard = "if (page < SLOTS)"
