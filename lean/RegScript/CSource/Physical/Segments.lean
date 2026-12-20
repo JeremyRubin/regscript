@@ -1,4 +1,4 @@
-import RegScript.CSource.Physical.Effects
+import RegScript.CSource.Physical.Source
 import RegScript.CSource.Physical.Capture
 
 namespace RegScript.CSource.Physical

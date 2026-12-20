@@ -1,4 +1,4 @@
-import RegScript.CSource.Physical.Effects
+import RegScript.CSource.Physical.Source
 
 namespace RegScript.CSource.Physical
 open VM ReleaseMachine
