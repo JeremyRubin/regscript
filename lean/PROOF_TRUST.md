@@ -640,7 +640,8 @@ named theorems when Lean checks the changed program.
 | Start reading at byte one | `Walk.initial_eq` |
 | Continue the main loop on `COMPLETE` | `Walk.driver_eq` |
 | Restore the reader limit from the frame's resume position | `Walk.body_eq` |
-| Exchange the source and destination of the ordinal increment | `Repeat.imported_eq` |
+| Use a postfix decrement for the remaining visits | `Repeat.IR.last` |
+| Exchange the source and destination of the ordinal increment | `Repeat.IR.revisit` |
 | Increment the site counter only on repeat headers | `HeaderLayout.count_eq` |
 | Save the selected site as the repeat base | `HeaderLayout.record_eq` |
 | Shift by three bits to select the opcode family | `HeaderDispatch.split_eq` |
@@ -678,12 +679,12 @@ named theorems when Lean checks the changed program.
 | Load and increment before checking for end of input | `Reader.byte_next` and `Reader.byte_eof` |
 | Advance the span cursor before borrowing the prefix | `Reader.take_eq` |
 | Save the Zstd input pointer after advancing it | `Zstd.Native.take_cursor` |
-| Start a repeat scan with zero visits | `FrameRepeat.scan_visits` |
-| Omit the extra visit for ordinal zero | `FrameRepeat.extra_visit` |
-| Reject a true arm ending at the reader limit | `FrameBranch.yes_fits` |
-| Reject a false arm ending at the reader limit | `FrameBranch.no_fits` |
-| Treat a single zero byte as true | `FrameBranch.condition_eq` |
-| Exchange the selected arm limits | `FrameBranch.limit_eq` |
+| Start a repeat scan with zero visits | `FrameRepeat.IR.scan` |
+| Omit the extra visit for ordinal zero | `FrameRepeat.IR.active` |
+| Reject a true arm ending at the reader limit | `FrameBranch.IR.yes_fits` |
+| Reject a false arm ending at the reader limit | `FrameBranch.IR.no_fits` |
+| Treat a single zero byte as true | `FrameBranch.IR.condition_eq` |
+| Exchange the selected arm limits | `FrameBranch.IR.install_eq` |
 | Keep the smallest IF depth seen during the routine scan | `RoutineScan.branch_eq` |
 | Add loop depth when computing the number of IF frames | `RoutineScan.conditionals_eq` |
 | Continue a routine at the caller's frame depth | `RoutineCall.pending_eq` |
@@ -717,7 +718,10 @@ select `rs_verify` or `rs_verify_pooled` and their callee `verify_input`
 from the recovered program table. The [entry lemmas](RegScript/CSource/Public/Code.lean)
 identify those trees with the individual Clang imports. The release
 build checks each proof's dependencies, including its own wrapper,
-the common callee and the [walk step evaluator](RegScript/CSource/Walk/Evaluation.lean).
+the common callee, the [walk step evaluator](RegScript/CSource/Walk/Evaluation.lean)
+and the [frame helpers and routine calls](#what-happens-at-a-frame-boundary).
+A separately compiled lemma cannot satisfy this check. Each entry
+proof has to use it, directly or through other proofs.
 
 The source path takes raw witness items. Only the comparison proof
 uses [`unpack`](RegScript/CSourceReleasePublic.lean) to recover the
@@ -1093,17 +1097,52 @@ proof to the [imported `walk_step` selected by name](RegScript/CSource/Walk/Code
 It compares the result with evaluating the release code supplied to
 the generator, including helper effects and missing results.
 
-For example, at the end of a repeat body the walker passes the top
-frame and the address of the top ordinal to `next_repeat`. The
-[helper proof](RegScript/CSource/Walk/Repeat.lean) follows the
-pre-decrement, tests the new visit count, and describes every store.
-On the last visit only the count changes. This is why the scan can
-safely leave the ordinal slot uninitialized. On another visit the
-helper increments that slot, copies its new value to the machine,
-and rewinds the reader. The [slot proof](RegScript/CSource/Walk/RepeatSlots.lean)
-projects those writes back into the two arrays, preserving inactive
-slots. The caller supplies disjoint, live storage for the accessed
-fields. The model uses a 64-bit `size_t`.
+The walker looks up three more programs by name to enter and
+revisit frames. Follow a repeat whose last ordinal is 2.
+
+1. [`enter_repeat`](RegScript/CSource/Frame/RepeatIR.lean) stores the
+   parent limit, resume offset, outer ordinal, body length and visit
+   count. A scan visits the body once and leaves the ordinal slot
+   alone. Execution sets the count to 3, zeroes the slot and machine
+   ordinal and marks the machine as inside a loop. The [caller](RegScript/CSource/Frame/Repeat.lean)
+   proves that even a last ordinal of 255 gives 256 visits.
+2. [`next_repeat`](RegScript/CSource/Walk/Repeat/IR.lean) decrements
+   the count **before** testing it. On the first two returns the
+   count drops to 2 and then 1. Each time the helper increments
+   the slot, copies the new ordinal to the machine and rewinds
+   the reader. It reads the old slot value and needs no previous
+   value for the machine ordinal or reader position.
+3. At zero remaining visits the helper returns false after writing
+   just the count. This is also the first return during a scan. The
+   proof only requires a live count whose initial value is 1, so
+   leaving the scan's ordinal slot uninitialized is safe.
+
+The [slot proof](RegScript/CSource/Walk/RepeatSlots.lean) projects the
+writes back into the arrays and proves preservation of inactive slots.
+The [memory model](RegScript/CSource/Walk/Repeat/Memory.lean) requires
+distinct addresses for the fields. The caller supplies live storage.
+
+The [`enter_branch` interpreter](RegScript/CSource/Frame/BranchIR.lean)
+separates the bounds checks, the call to `rs_source` and the frame
+stores. Both arm lengths must fit, even when execution
+will skip one arm. [The scanner](RegScript/CSourceScanControl.lean)
+proves that CompactSize produces a 64-bit length. `bounds_eq` proves
+that the two unsigned subtractions preserve the available space.
+The first guard bounds the split before its 32-bit cast. This rejects
+oversized lengths up to `2^64 − 1` while accepting an arm ending
+exactly at the reader limit.
+
+A scan starts in the true arm without reading the condition. During
+execution the empty byte string means false, the single byte
+`01` means true, and every other value fails. The [proof for both
+64-bit ABIs](RegScript/CSource/Frame/BranchProof.lean) checks the
+condition, the saved parent limit and resume offset, and the next
+reader position and limit.
+
+These are specialized interpreters for the recovered typed programs.
+Review the assignment of C fields to model cells, the separation of
+the branch helper into stages and the contract of `rs_source`.
+The proofs assume 64-bit `size_t` and the declared structure layouts.
 
 [`Walk.Returned`](RegScript/CSource/Walk/Main.lean) requires a
 machine state at the end of the loop, even on `INVALID`. A missing
@@ -1204,7 +1243,10 @@ operand parser and frame entry model for the instruction kind, ordinal
 and new reader bounds. [`query_calls`](RegScript/CSourceReleaseLayoutDriver.lean)
 gives a defined loop trace for each returned site.
 
-Routine calls have a different stopping rule. The [scanner](RegScript/CSource/Walk/Scan.lean)
+Routine calls have a different stopping rule. The [two routine
+lookups](RegScript/CSource/Walk/RoutineCode.lean) select
+`scan_deque_routine` and `call_deque_routine` by name and recover
+the same plans as the separate Clang imports. The [scanner](RegScript/CSource/Walk/Scan.lean)
 records the largest loop count and the largest difference between
 total depth and loop count. The two maxima can occur at different
 instructions. [`guard_iff`](RegScript/CSource/Walk/Depth.lean)
