@@ -72,24 +72,4 @@ theorem withMemory_eq {α : Type} {a : Allocator} (fits : a.fits) (pre : UInt64)
     rfl
   · rfl
 
-/-- When no secondary allocation can fail the finish reply is pure.
-These clients can use the same reply even for a skipped finalizer. -/
-def withResident {α : Type} (a : Allocator) (pre : UInt64) (s : Storage) (c : Cleanup)
-    (go : DeclaredWorkspace.Workspace → Bool → Option α) : Option (Outcome α) :=
-  withMemory a pre s c fun w bytes fields => do
-    let reply ← finish a c bytes fields
-    return ⟨← go w reply.value.truth,reply.fields,reply.trace⟩
-
-theorem withResident_eq {α : Type} {a : Allocator} (fits : a.fits) (pre : UInt64)
-    (s : Storage) (c : Cleanup) (go : DeclaredWorkspace.Workspace → Bool → Option α)
-    (result : α) (run : ∀ slots, 15 ≤ slots → slots ≤ 1015 →
-      go (backing s slots) true = some result) :
-    withResident a pre s c go = some (expected a pre.toNat result false) := by
-  unfold withResident
-  apply withMemory_eq fits
-  intro bytes ok
-  simp only [bind,Option.bind_some,resident_finish,Value.truth,
-    run _ (Nat.le_add_right 15 pre.toNat) (by omega)]
-  rfl
-
 end RegScript.CSource.Workspace

@@ -11,9 +11,6 @@ structure Storage where
   contents : Arena
   malloc : Nat → Option Arena
 
-def Storage.available (s : Storage) : Prop :=
-  ∀ n ≤ 520000, 0 < n → ∃ m, s.malloc n = some m
-
 def resident (s : Storage) (fields : Store) : Option DeclaredWorkspace.Workspace := do
   let .num slots ← fields.lookup "resident_slots" | none
   let .num width ← fields.lookup "cell_width" | none

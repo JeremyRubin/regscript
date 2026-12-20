@@ -62,7 +62,7 @@ run_cmd do
       ``Workspace.bankError_eq, ``Workspace.bankError_finish,
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
-      ``Workspace.destroy_eq, ``Workspace.withMemory_eq, ``Workspace.withResident_eq,
+      ``Workspace.destroy_eq, ``Workspace.withMemory_eq,
       ``respond_funded, ``prepare_respond, ``execute_pooled, ``execute_standalone,
       ``resident_pooled, ``resident_standalone,
       ``BatchCursor.denied_eq, ``BatchCursor.reserve_supplied, ``PhysicalBody.report_eq,
