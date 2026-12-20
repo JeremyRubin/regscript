@@ -28,12 +28,6 @@ private def chainResult (host : Host) (ord : Option Nat) (state : Bytes) :
 
 attribute [local irreducible] Price.chain Price.chainBlocks
 
-private def readBind {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op β}
-    (a : Action ctx f) (preserves : Preserves a.run)
-    (next : ∀ x, {k : Action ctx (g x) // Preserves k.run}) :
-    {k : Action ctx (f >>= g) // Preserves k.run} :=
-  ⟨bindAction a (fun x => (next x).val),preserves_bind preserves fun x => (next x).property⟩
-
 private def runChain (host : Host) (ord : Option Nat) (state : Bytes) :
     {k : Action ctx (chainResult host ord state) // Preserves k.run} := by
   unfold chainResult
@@ -55,9 +49,6 @@ private def runChain (host : Host) (ord : Option Nat) (state : Bytes) :
       exact ⟨rfl,rfl⟩
     · intro _
       exact ⟨pureAction (some result),preserves_pure _⟩
-
-private theorem bind_same {f : ReleaseMachine.Op α} {a b : α → ReleaseMachine.Op β}
-    (h : ∀ x, a x = b x) : (f >>= a) = (f >>= b) := by rw [funext h]
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 800000 in

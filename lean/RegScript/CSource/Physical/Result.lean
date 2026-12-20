@@ -5,6 +5,15 @@ open VM ReleaseWords ResidentRegisters
 
 variable {ctx : Invocation}
 
+def readBind {f : ReleaseMachine.Op α} {g : α → ReleaseMachine.Op β}
+    (a : Action ctx f) (preserves : Preserves a.run)
+    (next : ∀ x, {k : Action ctx (g x) // Preserves k.run}) :
+    {k : Action ctx (f >>= g) // Preserves k.run} :=
+  ⟨bindAction a (fun x => (next x).val),preserves_bind preserves fun x => (next x).property⟩
+
+theorem bind_same {f : ReleaseMachine.Op α} {a b : α → ReleaseMachine.Op β}
+    (h : ∀ x, a x = b x) : (f >>= a) = (f >>= b) := by rw [funext h]
+
 theorem Machine.retained {m t : Machine ctx} {x : ValueInput}
     (live : m.live x) (cells : t.cells = m.cells) (slots : t.table.slots = m.table.slots) :
     t.live x ∧ t.value x = m.value x := by
