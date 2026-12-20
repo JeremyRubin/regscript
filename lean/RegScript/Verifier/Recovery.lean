@@ -1,14 +1,6 @@
 import Lean.Util.CollectAxioms
-import RegScript.CSource.Clang.Canonical
 import RegScript.CSource.Clang.Import
-import RegScript.Verifier.Programs.Walk
-import RegScript.Verifier.Programs.Batch
-import RegScript.Verifier.Programs.Stack
-import RegScript.Verifier.Programs.Routine
-import RegScript.Verifier.Programs.Hash
-import RegScript.Verifier.Programs.Policy
-import RegScript.Verifier.Programs.Value
-import RegScript.Verifier.Programs.Workspace
+import RegScript.Verifier.Projection
 
 /-! Reconstruct the release IR from Clang, then compare it directly
 with the generator programs in the same order. -/
@@ -54,18 +46,23 @@ def workspace := cPrograms! "workspace.c" [
 
 def imports := walk ++ batch ++ routine ++ workspace ++ stack ++ value ++ policy ++ hash
 
-def generators := Walk.programs ++ Batch.programs ++ Routine.programs ++ Workspace.programs ++
-  Stack.programs ++ Value.programs ++ Policy.programs ++ Hash.programs
+/-- Keep the checked ABI witness available for comparison with Zstd. -/
+def layout : { abi : WordABI //
+    imports.map Imported.program = generators.map (Canonical.program abi) } := by
+  first | exact ⟨.ullong,rfl⟩ | exact ⟨.ulong,rfl⟩
 
-/-- A single LP64 word ABI must account for all recovered bodies.
-Each imported body independently carries the reverse tree equality. -/
-theorem recovered : ∃ abi,
-    imports.map Imported.program = generators.map (Canonical.program abi) ∧
-    imports.map Imported.source = (generators.map (Canonical.program abi)).map (fun p => p.tree false) := by
-  have matched : ∃ abi, imports.map Imported.program = generators.map (Canonical.program abi) := by
-    first | exact ⟨.ullong,rfl⟩ | exact ⟨.ulong,rfl⟩
-  obtain ⟨abi,h⟩ := matched
-  exact ⟨abi,h,by rw [Imported.plain _ (by rfl),h]⟩
+/-- The same ABI must explain the normalized records and the typed trees
+of the original generators, before normalization. -/
+theorem recovered :
+    imports.map Imported.program = generators.map (Canonical.program layout.val) ∧
+    imports.map Imported.source = generators.map (fun p => p.tree false layout.val) := by
+  refine ⟨layout.property, ?_⟩
+  calc
+    _ = (imports.map Imported.program).map (fun p => p.tree false) :=
+      Imported.plain imports (by rfl)
+    _ = (generators.map (Canonical.program layout.val)).map (fun p => p.tree false) :=
+      congrArg (List.map fun p : Program => p.tree false) layout.property
+    _ = _ := normalize_preserves_trees layout.val
 
 open Lean in
 run_cmd do
