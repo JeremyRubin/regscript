@@ -203,27 +203,57 @@ gives exactly the original Clang tag. The record equality fails
 because it checks `static inline ` and `walk_header` separately.
 This caught a bug in the first version of the reader.
 
-The proof checks the actual recovered records. It does not establish
-correctness of the parser on arbitrary C. The kernel also runs the
-general parser on the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean),
-all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean)
-and all seventeen in [`hash.c`](RegScript/CSource/Hash/Parser.lean).
-`value_read`, `hash_read` and `pricing_read` require the parser to return exactly the
-record proposed by the elaborator. The hash check includes the seven
-pricing helpers imported separately from the ten other functions.
-The [value reader agreement proofs](RegScript/CSource/Value/Agreement.lean)
-connect the ten value helpers and the dispatcher to their release lookups.
+### Does the kernel run the parser itself?
 
-[`check_clang_read`](RegScript/CSource/Clang/Check.lean) applies
-[`recover`](RegScript/CSource/Clang/Verifier.lean) and supplies
-`Eq.refl` for each of its two premises. To accept those proofs the
-kernel must reduce the parser to the expected program and its
-rendering to the input tree. This avoids doing the same work during
-elaboration. Checking one declaration at a time lets Lean release
-intermediate strings between functions.
+Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
+checks the actual input and output of `readDeclaration` for all
+148 release functions and the alternate portable `floor_log2`.
+For every record, the result must contain both its inline attribute
+flag and its entire program. This checks the parser the importer
+ran during elaboration, including its treatment of the last child.
 
-All of these checks rely on the Clang frontend and JSON normalization.
-The execution proofs below address the meaning of the operations.
+`declarations_iff` proves the converse as well. Give the parser any
+list of typed trees. It returns the complete list of release records
+exactly when the input trees equal the imported trees in order.
+This equality is on normalized Clang trees. Distinct source files
+can produce identical trees, for example by changing a comment.
+The separate generator check compares source bytes.
+
+The [verifier round trip](RegScript/Verifier/Parsing.lean) parses
+the generated trees in order. The result must be the 81 normalized
+programs followed by the 36 specialized helper records. The
+[decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
+decoder projections and proves the portable alternative separately.
+The [value reader proofs](RegScript/CSource/Value/Agreement.lean)
+also compare the specialized readers with the general parser on
+arbitrary trees for the release programs.
+
+| Verifier unit | Functions | Kernel checks |
+| --- | ---: | --- |
+| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 37 | Four common helpers, six routine functions, eight batch functions and nineteen walk and entry functions |
+| [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 30 | Fourteen memory services, eleven deque operations and five stack functions |
+| [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 6 | Existing workspace parser proofs matched to the six imported records |
+| [`values.c`](RegScript/CSource/Value/Parser.lean) | 11 | Ten helpers and the base dispatcher |
+| [`policy.c`](RegScript/CSource/Policy/Parser.lean) | 16 | Numeric, byte, curve, signature and timelock operations and their dispatcher |
+| [`hash.c`](RegScript/CSource/Hash/Parser.lean) | 17 | Seven pricing helpers and ten other functions |
+
+[`check_clang_table`](RegScript/CSource/Clang/Table.lean) creates
+one proof per function and combines them into a proof for every
+member of the list. A missing row fails the membership proof.
+[`check_clang_read`](RegScript/CSource/Clang/Check.lean) supplies
+`Eq.refl` for both premises of [`recover`](RegScript/CSource/Clang/Verifier.lean).
+The kernel must reduce the parser to the expected record and its
+rendering to the input tree. Checking the functions separately lets
+Lean release temporary strings between declarations. The [ASCII
+path](RegScript/CSource/Clang/Tags.lean) produces the same character
+list as `String.toList` on every string.
+
+These proofs start from the release trees supplied by Clang and
+the JSON frontend. They leave preprocessing, the frontend and
+JSON normalization in the trust boundary. Recovering every program
+does not establish parser correctness for arbitrary C or the
+meaning of a recovered operation. The execution proofs below
+address that second question.
 
 ### Which release handlers still use printed C?
 
@@ -1588,7 +1618,8 @@ configurations by whether a conversion is present.
 
 The [reader](RegScript/CSource/Clang/Import.lean) retains
 `AlwaysInlineAttr` on the declaration and checks its position after
-the body. The [projection](RegScript/Verifier/Trees.lean) distinguishes
+the body. The [parser proof](RegScript/Zstd/Parser.lean) recovers
+the flag and the normalized program from each expected tree. The [projection](RegScript/Verifier/Trees.lean) distinguishes
 the builtin function conversion from ordinary function decay.
 `portable_recovered` repeats the import of `floor_log2` with
 `Z16_FORCE_PORTABLE` and proves agreement with the shift loop.

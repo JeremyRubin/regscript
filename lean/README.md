@@ -24,6 +24,7 @@ For example, follow `walk_header` through these files.
 | Which C gets compiled? | The [printer](RegScript/Verifier/Printer.lean) writes [`verify.c`](../interpreter/verify.c). |
 | Did Clang see the same operations and types? | [`Verifier/Source/Walk.lean`](RegScript/Verifier/Source/Walk.lean) compares Clang's output with an [independent projection](RegScript/Verifier/Trees.lean). |
 | Did we recover the same Lean program? | [`Verifier/Recovery.lean`](RegScript/Verifier/Recovery.lean) checks the normalized records, including the storage class and name. [Specialized helpers](RegScript/Verifier/Helpers.lean) and the [decoder](RegScript/Zstd/Recovery.lean) compare projected trees. |
+| Does the kernel run the same parser as the importer? | [All release declarations](RegScript/CSource/Clang/Release.lean), [117 verifier functions in order](RegScript/Verifier/Parsing.lean) and [31 decoder functions plus the portable alternative](RegScript/Zstd/Parser.lean). |
 | How do those operations behave? | [`CSource/Header/Program.lean`](RegScript/CSource/Header/Program.lean) connects the imported header to its execution rules. |
 
 ### Finding the verifier source proofs
@@ -38,6 +39,8 @@ handwritten interpretation. The following paths are relative to
 | Directory | What to review |
 | --- | --- |
 | `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
+| `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
+| Verifier units | [Walk, routines and batches](RegScript/CSource/Walk/Parser.lean), [memory, banks and stack](RegScript/CSource/Memory/Parser.lean), [policy](RegScript/CSource/Policy/Parser.lean), [workspace](RegScript/CSource/Workspace/Parser.lean), [values](RegScript/CSource/Value/Parser.lean) and [hashing](RegScript/CSource/Hash/Parser.lean) |
 | `Dispatch/` | [Name lookup](RegScript/CSource/Dispatch/Lookup.lean), [switch recovery](RegScript/CSource/Dispatch/Switch.lean), [base and hash](RegScript/CSource/Dispatch/Base.lean) and [policy](RegScript/CSource/Dispatch/Policy.lean) |
 | `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
 | `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
@@ -260,7 +263,9 @@ rejects a call to that page. Skipping the call still passes.
 All 117 core verifier functions and 31 compact decoder functions
 come from Lean programs. The generator and the Clang tree checks
 are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
-reconstructs all 148 functions as typed Lean programs.
+reconstructs all 148 functions as typed Lean programs. The kernel
+[repeats the import](RegScript/CSource/Clang/Release.lean) on every
+record, including the portable alternative for `floor_log2`.
 The 81 bodies written in the shared verifier language match the
 normalized Lean records field by field. For 36 specialized helpers
 the reconstructed trees match the inputs to the individual proofs.
