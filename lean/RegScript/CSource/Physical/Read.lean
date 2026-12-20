@@ -23,7 +23,7 @@ def File.popSpan (f : File) (b : BatchCursor.Storage) (bankBytes : Nat) (t : Tab
 
 variable {bankBytes : Nat} {t : Table}
 
-private theorem peek_live {age count : Nat} (live : age < count) :
+theorem peek_live {age count : Nat} (live : age < count) :
     ring.peek.eval count age < count := by
   rw [ring_eq]
   simp only [RestrictedC.ringProgram,RestrictedC.RingPosition.eval]
