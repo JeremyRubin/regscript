@@ -176,6 +176,7 @@ run_cmd do
       ``BaseScan.widths, ``BaseScan.table_bound,
       ``HeaderOrdinary.base_result, ``HeaderOrdinary.policy_result, ``ReleaseHeader.baseArgs_eq,
       ``ReleaseHeader.policyArgs_eq, ``ReleaseHeader.operands_eq, ``ReleaseExecHeader.execute_eq,
+      ``HeaderCompletion.execute_eq, ``HeaderInvoke.arguments_eq, ``ReleaseExecHeader.call_bound,
       ``HeaderControl.loop_limit, ``HeaderControl.branch_limit, ``HeaderControl.charge_eq,
       ``HeaderControl.too_long, ``HeaderControl.loop_args, ``HeaderControl.branch_args,
       ``HeaderDispatch.decoded, ``HeaderDispatch.split_eq, ``HeaderDispatch.marker_eq, ``HeaderDispatch.paid_eq,
@@ -380,6 +381,9 @@ run_cmd do
         ``HeaderArms.round_trip, ``HeaderProgram.read_iff, ``HeaderProgram.imported, ``HeaderProgram.round_trip,
         ``HeaderDispatch.decoded, ``HeaderDispatch.marker_eq, ``HeaderLayout.decoded,
         ``HeaderProgram.selected_ok, ``HeaderProgram.selected_eq, ``ReleaseExecHeader.execute_eq,
+        ``HeaderCompletion.execute_eq, ``HeaderInvoke.arguments_eq, ``HeaderInvoke.finish_eq,
+        ``ReleaseExecHeader.call_bound, ``HeaderBank.arguments_eq, ``HeaderDispatch.paid_eq,
+        ``ReleaseExecHeader.batch_wire, ``BatchScratch.replay_fits, ``BatchCursor.leave_frame, ``BatchCursor.main_eq,
         ``input_code, (if entry == ``imported_pooled || entry == ``resident_pooled then
           ``pooled_code else ``standalone_code),
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,

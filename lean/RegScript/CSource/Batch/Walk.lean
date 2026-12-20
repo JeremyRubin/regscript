@@ -67,7 +67,7 @@ private def execute (order : Order) (e : Effects (Machine ctx)) (call : Invoke (
     let some paid := HeaderProgram.selected.dispatch.paid e.debit e.dispatch s | return none
     let result ← (replayFrame order (service e call ords ifs) d.routines.length (tail.drop 1) paid).map
       (Option.map Prod.snd)
-    return result.map .atom
+    return (HeaderCompletion.execute HeaderProgram.selected.batch.result result).map .atom
   | _ => some (ReleaseExecHeader.execute e call d ords ifs pc h tail s f)
 
 private theorem execute_eq (order : Order) (e : Effects (Machine ctx)) (ops : CellServices e.peek e.debit e.write)
@@ -86,8 +86,9 @@ private theorem execute_eq (order : Order) (e : Effects (Machine ctx)) (ops : Ce
     | none => rfl
     | some paid =>
       simp only [bind,Option.bind_some,leave_frame order (service e call ords ifs) ops _ _ paid found fits named]
-      let out := (ReleaseBatch.replayFrame (service e call ords ifs) d.routines.length
-        (tail.drop 1) paid).map Prod.fst
+      let out := HeaderCompletion.execute HeaderProgram.selected.batch.result
+        ((ReleaseBatch.replayFrame (service e call ords ifs) d.routines.length
+          (tail.drop 1) paid).map Prod.fst)
       change some (out.map Action.atom) = some (out.bind fun s => some (.atom s))
       cases out <;> rfl
 

@@ -1,3 +1,4 @@
+import RegScript.CSource.Header.Completion
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderInvoke
@@ -109,32 +110,21 @@ theorem arguments_eq (depth loops : Nat) :
 
 theorem result_eq (ok : Bool) : plan.result ok = if ok then .complete else .invalid := by rfl
 
-/-- Interpret the return expression after the checked read. An absent
-descriptor denotes an undefined access, distinct from a rejected call. -/
-def finish (scan : Bool) (routines : List δ) (id depth loops : Nat)
-    (call : δ → Nat → Nat → Bool) : Option Status := do
-  if scan then return plan.result true
-  let routine ← routines[id]?
-  return plan.result (call routine (plan.depth depth loops) (plan.loops depth loops))
+/-- In execution mode a descriptor must exist before the call. The
+service receives a bounded index into the admitted directory. Missing
+descriptors give no execution, while a helper may return failure. -/
+def Plan.finish (p : Plan) (count id depth loops : Nat)
+    (call : Fin count → Nat → Nat → Option σ) : Option (Option σ) := do
+  if valid : id < count then
+    return HeaderCompletion.execute p.result
+      (call ⟨id,valid⟩ (p.depth depth loops) (p.loops depth loops))
+  else none
 
-theorem finish_eq {dst : Nat} {isDef : Bool} {uleb : α → Option (Nat × α)} {r t : α}
-    {routines : List δ} {id : Nat} (checked : read dst isDef routines.length uleb r = some (id,t))
-    (scan : Bool) (depth loops : Nat) (call : δ → Nat → Nat → Bool) :
-    ∃ routine, routines[id]? = some routine ∧ finish scan routines id depth loops call =
-      some (if scan || call routine depth loops then .complete else .invalid) := by
-  unfold read at checked
-  split at checked
-  · contradiction
-  simp only [bind,Option.bind_eq_some_iff] at checked
-  obtain ⟨⟨i,next⟩,_,found⟩ := checked
-  split at found
-  · contradiction
-  rename_i within
-  cases found
-  have valid : i < routines.length := Nat.lt_of_not_ge (mt (outside_eq _ _).mpr within)
-  have hit : routines[i]? = some routines[i] := List.getElem?_eq_getElem valid
-  refine ⟨routines[i],hit,?_⟩
-  cases scan <;> simp [finish,hit,result_eq,
-    (Prod.mk.inj (arguments_eq depth loops)).1,(Prod.mk.inj (arguments_eq depth loops)).2]
+theorem finish_eq {count id : Nat} (valid : id < count) (depth loops : Nat)
+    (call : Fin count → Nat → Nat → Option σ) :
+    plan.finish count id depth loops call = some (call ⟨id,valid⟩ depth loops) := by
+  have args := Prod.mk.inj (arguments_eq depth loops)
+  simp only [Plan.finish,valid,↓reduceDIte,args.1,args.2,HeaderCompletion.execute_eq result_eq]
+  rfl
 
 end RegScript.CSource.HeaderInvoke

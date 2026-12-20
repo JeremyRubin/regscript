@@ -69,13 +69,16 @@ def execute (e : Effects σ) (call : Invoke σ) (d : Directory) (ords : List Nat
   match f with
   | .special (.call id) _ =>
     let depth := ifs + ords.length
-    let frame := HeaderProgram.selected.call
-    let inherited := frame.depth depth ords.length - frame.loops depth ords.length
-    return .atom (← call ords inherited id s)
+    let reply ← HeaderProgram.selected.call.finish d.routines.length id depth ords.length
+      (fun routine total repeats => call ords (total - repeats) routine.val s)
+    return .atom (← reply)
   | .special (.bank dst kind id age) _ =>
     let (op,dest) := HeaderProgram.selected.bank.arguments kind dst
-    return .atom (← e.bank ords dest op id age s)
-  | .special (.batch _) _ => return .atom (← batch e call ords ifs d tail s)
+    return .atom (← HeaderCompletion.execute HeaderProgram.selected.bank.result
+      (e.bank ords dest op id age s))
+  | .special (.batch _) _ =>
+    return .atom (← HeaderCompletion.execute HeaderProgram.selected.batch.result
+      (batch e call ords ifs d tail s))
   | .special (.ordinary h args) _ => return .atom (← e.ordinary ords pc h args s)
   | .ordinary (.op args _) => return .atom (← e.ordinary ords pc header args s)
   | .ordinary (.loop count body _) =>
@@ -103,12 +106,17 @@ theorem execute_eq (e : Effects σ) (call : Invoke σ) (d : Directory) (definiti
     cases atom with
     | ordinary head args => rfl
     | call id =>
-      have args := Prod.mk.inj (HeaderInvoke.arguments_eq (ifs + ords.length) ords.length)
+      have valid := call_bound d definition loops h tail rest id decoded
       dsimp only
-      rw [args.1,args.2,Nat.add_sub_cancel]
+      rw [HeaderInvoke.finish_eq valid,Nat.add_sub_cancel]
       rfl
-    | bank dst kind id age => rfl
-    | batch b => dsimp only; rw [batch_eq e call ords ifs d definition loops h tail rest b _ decoded]
+    | bank dst kind id age =>
+      simp only [HeaderBank.arguments_eq,HeaderCompletion.execute_eq HeaderBank.result_eq]
+      rfl
+    | batch b =>
+      dsimp only
+      rw [HeaderCompletion.execute_eq HeaderBatch.result_eq,
+        batch_eq e call ords ifs d definition loops h tail rest b _ decoded]
   | ordinary f =>
     cases f with
     | success => rfl
