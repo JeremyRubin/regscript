@@ -171,8 +171,8 @@ def change_policy(text):
     text = change_handler(text, "schnorr", "first := .key", "first := .message")
     text = change_handler(text, "schnorr", "messageWidth := 32", "messageWidth := 8")
     text = change_handler(text, "schnorr", "p521Price := 2999", "p521Price := 199")
-    text = change_handler(text, "wordBoundary", "(.num 4 i)", "(.num 8 i)")
-    return change_handler(text, "wordBoundary", "(.num 2 i)", "(.num 1 i)")
+    text = change_handler(text, "wordBoundary", "narrow := 4", "narrow := 8")
+    return change_handler(text, "wordBoundary", "lastFormat := 2", "lastFormat := 1")
 
 
 def check_public_entry(directory, env):

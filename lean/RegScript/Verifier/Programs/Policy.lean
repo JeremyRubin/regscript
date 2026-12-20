@@ -344,7 +344,7 @@ def writeWord : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                       (.sizeOfExpr (.group vOut))])))]))])⟩
 
-def wordBoundary : Program :=
+def wordBoundaryHandler (spec : WordBoundarySpec) : Program :=
   let kind : Expr := (.param "kind" u)
   let m : Expr := (.param "m" "Machine *")
   let input : Expr := (.var "input" "RsSpan")
@@ -352,7 +352,10 @@ def wordBoundary : Program :=
   let value : Expr := (.var "value" w64)
   let r : Expr := (.param "r" "Reader *")
   let size : Expr := (.var "size" sz)
-  let vOut : Expr := (.var "out" "uint8_t[9]")
+  let arrayTy := s!"uint8_t[{spec.capacity}]"
+  let vOut : Expr := .var "out" arrayTy
+  let short : Expr := if spec.shortLimit == 65535 then .maxVal 16 else .num spec.shortLimit i
+  let wide : Expr := if spec.wideLimit == 4294967295 then .maxVal 32 else .num spec.wideLimit u
   let format : Expr := (.var "format" w8)
   let remaining : Expr := (.var "remaining" w64)
   ⟨"word_boundary", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "kind" u), (.named "dst" u)],
@@ -360,7 +363,7 @@ def wordBoundary : Program :=
       [
         (.declare [(.named "input" "RsSpan")]),
         (.declare [(.named "value" w64)]),
-        (.declare [(.mk "out" "uint8_t[9]" none (some "9") false), (.named "format" w8)]),
+        (.declare [(.mk "out" arrayTy none (some (toString spec.capacity)) false), (.named "format" w8)]),
         (.declare [(.named "size" sz)]),
         (.branch
           (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_LOAD32")))
@@ -374,7 +377,7 @@ def wordBoundary : Program :=
                     (.call b callRsTake
                       [
                         (.unary "&" "Reader *" (.arrow "stream" "Reader" (.load m))),
-                        (.convert .integral sz (.num 4 i)),
+                        (.convert .integral sz (.num spec.narrow i)),
                         (.unary "&" "RsSpan *" input)])))
                 (.convert .integral i
                   (.call b callWriteWord
@@ -401,7 +404,7 @@ def wordBoundary : Program :=
                         (.convert .integral sz
                           (.op "+" i
                             (.num 1 i)
-                            (.group (.op ">" i (.load value) (.convert .integral w64 (.maxVal 32))))))])))
+                            (.group (.op ">" i (.load value) (.convert .integral w64 wide)))))])))
                 (.convert .integral i (.call b callWriteWord [(.load m), (.load dst), (.load value)])))))
           .absent),
         (.branch
@@ -413,14 +416,14 @@ def wordBoundary : Program :=
           (.block
             [
               (.branch
-                (.op "!=" i (.load (.dot "len" sz input)) (.convert .integral sz (.num 8 i)))
+                (.op "!=" i (.load (.dot "len" sz input)) (.convert .integral sz (.num spec.width i)))
                 (.ret (.convert .truth b .no))
                 .absent),
               (.eval
                 (.op "=" w64 value
                   (.call w64 callReadUnsigned [(.load input), (.convert .truth b .no)]))),
               (.branch
-                (.op "<" i (.load value) (.convert .integral w64 (.num 253 i)))
+                (.op "<" i (.load value) (.convert .integral w64 (.num spec.compactTag i)))
                 (.block
                   [
                     (.eval (.op "=" sz size (.convert .integral sz (.num 1 i)))),
@@ -434,10 +437,10 @@ def wordBoundary : Program :=
                       (.op "=" sz size
                         (.convert .integral sz
                           (.cond i
-                            (.op "<=" i (.load value) (.convert .integral w64 (.maxVal 16)))
+                            (.op "<=" i (.load value) (.convert .integral w64 short))
                             (.num 3 i)
                             (.cond i
-                              (.op "<=" i (.load value) (.convert .integral w64 (.maxVal 32)))
+                              (.op "<=" i (.load value) (.convert .integral w64 wide))
                               (.num 5 i)
                               (.num 9 i)))))),
                     (.eval
@@ -446,7 +449,7 @@ def wordBoundary : Program :=
                         (.convert .integral w8
                           (.cond i
                             (.op "==" i (.load size) (.convert .integral sz (.num 3 i)))
-                            (.num 253 i)
+                            (.num spec.compactTag i)
                             (.cond i
                               (.op "==" i (.load size) (.convert .integral sz (.num 5 i)))
                               (.num 254 i)
@@ -465,7 +468,7 @@ def wordBoundary : Program :=
                       (.call b callDebit
                         [
                           (.load m),
-                          (.call sz callUnits [(.load size), (.convert .integral sz (.num 8 i))])]))
+                          (.call sz callUnits [(.load size), (.convert .integral sz (.num spec.width i))])]))
                     (.convert .integral i
                       (.call b callRsWriteValue
                         [
@@ -482,7 +485,7 @@ def wordBoundary : Program :=
         (.branch
           (.op "||" i
             (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" format)]))
-            (.op ">" i (.convert .integral i (.load format)) (.num 2 i)))
+            (.op ">" i (.convert .integral i (.load format)) (.num spec.lastFormat i)))
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
@@ -519,7 +522,7 @@ def wordBoundary : Program :=
                 (.block
                   [
                     (.branch
-                      (.op ">" i (.load (.dot "len" sz input)) (.convert .integral sz (.num 8 i)))
+                      (.op ">" i (.load (.dot "len" sz input)) (.convert .integral sz (.num spec.width i)))
                       (.ret (.convert .truth b .no))
                       .absent),
                     (.eval
@@ -542,12 +545,12 @@ def wordBoundary : Program :=
                               (.group
                                 (.op ">" i
                                   (.load (.dot "len" sz input))
-                                  (.convert .integral sz (.num 8 i))))))]))
+                                  (.convert .integral sz (.num spec.width i))))))]))
                     (.convert .integral i
                       (.call b callWriteWord [(.load m), (.load dst), (.load value)])))))])
           .absent),
         (.branch
-          (.op "!=" i (.load (.dot "len" sz input)) (.convert .integral sz (.num 8 i)))
+          (.op "!=" i (.load (.dot "len" sz input)) (.convert .integral sz (.num spec.width i)))
           (.ret (.convert .truth b .no))
           .absent),
         (.eval
@@ -566,7 +569,7 @@ def wordBoundary : Program :=
               (.forLoop
                 (.declare [(.initialized "remaining" w64 (.load value))])
                 (.load remaining)
-                (.update ">>=" w64 w64 remaining (.num 8 i))
+                (.update ">>=" w64 w64 remaining (.num spec.width i))
                 (.eval (.unary "++" sz size))),
               (.eval
                 (.call "void" callEncodeUnsigned
@@ -585,7 +588,7 @@ def wordBoundary : Program :=
                     (.convert .integral sz
                       (.op "+" i
                         (.num 1 i)
-                        (.group (.op ">" i (.load size) (.convert .integral sz (.num 8 i))))))]))
+                        (.group (.op ">" i (.load size) (.convert .integral sz (.num spec.width i))))))]))
               (.convert .integral i
                 (.call b callRsWriteValue
                   [
@@ -597,6 +600,10 @@ def wordBoundary : Program :=
                           [
                             (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                             (.load size)])))])))))])⟩
+
+def wordBoundary : Program := wordBoundaryHandler {
+  narrow := 4, width := 8, shortLimit := 65535, wideLimit := 4294967295
+  compactTag := 253, lastFormat := 2, capacity := 9 }
 
 def productHigh : Program :=
   let a : Expr := (.param "a" w64)
