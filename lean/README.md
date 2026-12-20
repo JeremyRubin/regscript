@@ -24,8 +24,9 @@ handwritten interpretation. The following paths are relative to
 
 | Directory | What to review |
 | --- | --- |
-| `Clang/` | [Record and enum declarations](RegScript/CSource/Clang/Declarations.lean) read from the same [Clang JSON stream](RegScript/CSourceTree.lean) as the function bodies |
-| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) |
+| `Clang/` | [Record and enum declarations](RegScript/CSource/Clang/Declarations.lean) and [typed function recovery](RegScript/CSource/Clang/Verifier.lean) from the [Clang JSON stream](RegScript/CSourceTree.lean) |
+| `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
+| `Public/` | [Wrapper execution](RegScript/CSource/Public/Entries.lean) and [the call into `verify_input`](RegScript/CSource/Public/Input.lean), [host observations](RegScript/CSource/Public/Observation.lean) and [transaction inputs](RegScript/CSource/Public/Transaction.lean) |
 | `Witness/` | [Sizing](RegScript/CSource/Witness/Start.lean), [leaf checks and authentication](RegScript/CSource/Witness/Authenticate.lean) |
 | `Declared/` | [Funding and deque arguments](RegScript/CSource/Declared/Run.lean), [result stores and return](RegScript/CSource/Declared/Return.lean) |
 | `Reserve/` | [Transaction input checks and settlement](RegScript/CSource/Reserve/Entry.lean), [standalone call](RegScript/CSource/Reserve/Single.lean), [authenticated records](RegScript/CSource/Reserve/Transaction.lean) |
@@ -232,10 +233,12 @@ proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.
 
 The release tree checks target LP64. Some individual proofs also
-cover 32-bit `size_t`. The declared-leaf proof assumes a host
-with a resident register workspace. The caller supplies valid, separate
-buffers and any bounded storage the directory requests. The model covers
-authentication and cleanup failures. It assumes that the host supplies
+cover 32-bit `size_t`. The [fresh workspace proofs](RegScript/CSource/Public/Release.lean)
+derive the slot count and cleanup reply from the imported C. They
+distinguish an unavailable workspace from a completed rejection. The
+caller supplies the object layout, valid separate buffers and any
+bounded storage the directory requests. The entry proofs with an
+arbitrary cleanup reply also cover cleanup failure. The host supplies
 the specified transaction, hash, signature, and curve services, including
 any `CHAIN` accelerator.
 

@@ -158,18 +158,22 @@ outside the release dependency graph and the [historical 4HALF
 copy check](RegScript/FourHNativeCopy.lean) still use printed text.
 
 The [declaration reader](RegScript/CSource/Clang/Declarations.lean)
-follows a typedef to its anonymous tag using the Clang declaration ID
-within one dump. It checks field order, types and array dimensions for
+follows a typedef to a tag using the Clang declaration ID within one
+dump. For a named record it checks the identity of the definition,
+including the required link to the forward declaration.
+It checks field order, types and array dimensions for
 the [driver and frame](RegScript/CSourceDriver.lean), [reader and span](RegScript/CSourceReaderCore.lean),
 [machine and result](RegScript/CSourceCharge.lean),
-[bank, routine and deque](RegScript/BankSource.lean), and
+[bank, routine and deque](RegScript/BankSource.lean),
+[workspace and external callbacks](RegScript/WorkspaceSource.lean), and
 [curve and host interface](RegScript/PolicySource.lean). Clang must
 report four implicit `Outcome` members in order. For an explicit
 opcode or limit, Lean requires a single `int` literal and checks it
 against Clang's constant value. A [negative test](check_source_changes.py)
-adds an extra reader field. Two more keep the numeric values unchanged
+adds an extra reader field. Another exchanges two workspace fields.
+Two more keep the numeric values unchanged
 by assigning `WALK_MORE = 3` and writing `4000 * 1000` for the witness
-limit. All three changes must fail. Physical offsets, padding and the
+limit. All four changes must fail. Physical offsets, padding and the
 platform ABI remain assumptions.
 
 ### How are policy operations checked?
@@ -262,7 +266,7 @@ the [host interface](RegScript/CSourceDigest.lean).
 
 ### What runs directly from the imported verifier?
 
-Start with [the two entry theorems](RegScript/CSource/Public/Release.lean).
+Start with [the public entry theorems](RegScript/CSource/Public/Release.lean).
 For the declared leaf they compare execution of the imported public
 functions, including their call to `verify_input`, with the executable
 interpreter. They cover the success bit, caller-visible balance and
@@ -384,14 +388,73 @@ This interpretation is specialized to the imported LP64 fragment.
 Review the normalization of casts, positional structure fields and
 the mappings of exact statement patterns to operations. It assumes
 backed, disjoint objects, a callable verifier, immutable witness bytes
-and sufficient resident workspace. Authentication and finalization
-are supplied replies. The result omits host and workspace side effects.
+and sufficient resident workspace. In `imported_pooled` and
+`imported_standalone` the host supplies authentication and finalization
+replies. Those results omit host and workspace side effects.
 The [byte cursor](RegScript/CSourceReaderCore.lean),
 [ULEB reader](RegScript/Header.lean) and [debit](RegScript/CSourceCharge.lean)
 execute operations recovered from their own trees. The wrapper proof
 uses their specifications and the [deque driver](RegScript/CSourcePhysicalBody.lean)
 through helper calls. The interpretation of each operation and its
 memory effects still needs review. This proof stops at the source level.
+
+### What does a fresh workspace guarantee?
+
+[`resident_pooled` and `resident_standalone`](RegScript/CSource/Public/Release.lean)
+start with a `size_t` preallocation request. The host protocol creates
+one memory workspace, runs one verification on success, reads the
+workspace error and destroys the object. The [result](RegScript/CSource/Workspace/Lifetime.lean)
+distinguishes three cases.
+
+| Condition | What the host observes |
+| --- | --- |
+| More than 1,000 extra cells or a null `malloc` result | No workspace and no verifier call |
+| Successful allocation | The ordinary public result, including any rejection, error code zero and one free of the base pointer |
+| Unsupported source operation | No evaluation. The theorems rule this out on the covered paths. |
+
+The [Clang reader](RegScript/CSource/Clang/Verifier.lean) parses
+[expressions](RegScript/CSource/Clang/Expressions.lean), declarations,
+statements and calls. It accepts a program only if projecting it back
+reproduces the complete typed tree. [Recovery](RegScript/CSource/Workspace/Recover.lean)
+returns all six workspace programs with comments removed. This checks
+both directions for these inputs. Review the Clang normalization,
+the projection and the meaning assigned to each operation.
+
+The [constructor proof](RegScript/CSource/Workspace/Allocation.lean)
+evaluates the arguments of `rs_workspace_create_memory` and binds them
+in `rs_workspace_alloc`. The guard precedes allocation. For an admitted
+request `n`, the call asks for `sizeof(RsWorkspace) + (15 + n) * 520`
+bytes without word wrap. The [payload view](RegScript/CSource/Workspace/Resident.lean)
+reads width and slot count back from the initialized fields. The host
+supplies a header size small enough for the maximum allocation and a
+payload offset no greater than that size. The contents can be arbitrary.
+
+The [register proofs](RegScript/CSource/Workspace/Registers.lean)
+connect these fields to the physical register file. For each register
+`r` the address is `520 * r` from the payload base, regardless of
+preallocation and overflow pointers. The imported read and write
+operations agree with the file for arbitrary providers. The last
+register ends at byte 7,800. An overlapping write may borrow from
+the remaining bytes but leaves them unchanged.
+
+For the resident path the body gets the payload and separate bank
+allocator. The model keeps the workspace control fields unchanged.
+[Finishing](RegScript/CSource/Workspace/Finish.lean) then returns true
+with no effects, so providing the reply even to an entry that exits
+before the call changes nothing. For an existing overflow table the
+separate cleanup proof checks the order of frees, clearing the pointer
+and capacity, and the error read after an optional callback. Its
+[effect model](RegScript/CSource/Workspace/Cleanup.lean) treats the
+table as a list of cells and lets the callback set the error field.
+The [mutation tests](check_source_changes.py) regenerate matching C
+after storing the width as the slot count and inverting the final
+success check. The constructor and cleanup proofs fail independently.
+
+The host must still provide valid objects and separately allocated
+storage. The proof does not trace every store through a shared C heap.
+The fresh-call result assumes success of subsequent bounded bank
+allocations. The extension layout, external backend behavior and
+execution of `rs_overflow_data` are outside this result.
 
 ### How does the verifier reserve a transaction budget?
 
@@ -881,6 +944,8 @@ of 15 to 1,015 slots of 520 bytes each,
 offsets fit and the combined cursor and bank request is at most
 520,000 bytes. An allocation request is positive. When the wrapper
 uses the existing payload, the span fits after the 15 registers.
+The end offset including the host's payload offset is bounded by the
+byte count passed to `malloc` by the imported constructor.
 
 [`reserve_bank` and `reserve_table`](RegScript/CSource/Batch/Memory.lean)
 relate the cursor and bank views, including failure of the allocation.
@@ -924,7 +989,16 @@ The [host observation](RegScript/CSource/Public/Observation.lean)
 comes from the imported pooled call. Lean proves the call exits with
 both a balance and a receipt, even when the verdict is false. The
 host uses this proof to extract the observation. The host authenticates
-before calling and assumes successful workspace finalization.
+before calling. That comparison fixes the finish reply to true.
+
+[`resident_transaction` and `scheduled_transaction`](RegScript/CSource/Public/Transaction.lean)
+derive that reply for a fresh memory workspace and one input. They
+wrap authentication and the imported entry in the same allocation,
+error query and destruction protocol. Even an authentication failure
+can occur after successful construction. In that case the host gets
+the ordinary zero observation and still destroys the object. Failure
+to construct the object has its own outcome. These theorems leave
+workspace reuse across inputs to the caller.
 [`resolve_committed`](RegScript/ReleaseHost.lean) proves that a successful
 raw or decoded candidate satisfies the supplied commitment predicate.
 Review the predicate, the [signature context](RegScript/ReleaseSpend.lean),
