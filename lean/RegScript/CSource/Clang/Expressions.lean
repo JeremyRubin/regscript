@@ -51,6 +51,12 @@ private def build (node : Tree) (tag : String) (args : List Expr) : Option Expr 
     if fixity == "postfix" then return .post op ty x
     return .unary arg ty x
   | "BinaryOperator",[x,y] => return .op arg ty x y
+  | "CompoundAssignOperator",[x,y] =>
+    let (op,types) := split arg ' '
+    if types.isEmpty then return .update op ty ty x y
+    let (lhs,rhs) := split (String.ofList (types.toList.drop 1).dropLast) ','
+    guard (types == s!"[{lhs},{rhs}]" && lhs == rhs)
+    return .update op ty lhs x y
   | "ConditionalOperator",[c,x,y] => return .cond ty c x y
   | "ArraySubscriptExpr",[base,index] => return .index ty base index
   | "CallExpr",f::xs => return .call ty f xs

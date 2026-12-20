@@ -7,10 +7,13 @@ open RestrictedC.Verifier
 private def binding : Tree → Option Binding
   | .node tag children => do
     let (head,ty) := split tag ':'
-    let (_,name) := split head ' '
+    let (_,decl) := split head ' '
+    let (storage,rest) := split decl ' '
+    let localStatic := storage == "static"
+    let name := if localStatic then rest else decl
     match children with
-    | [] => return .named name ty
-    | [x] => return .initialized name ty (← expression x)
+    | [] => return {name,ty,isStatic := localStatic}
+    | [x] => return {name,ty,isStatic := localStatic,init := some (← expression x)}
     | _ => none
 
 mutual
@@ -26,6 +29,10 @@ mutual
       return .forLoop (← statement init) (← expression test) (← expression inc) (← statement body)
     | .node "WhileStmt" [c,x] => return .whileLoop (← expression c) (← statement x)
     | .node "DoStmt" [x,c] => return .doLoop (← statement x) (← expression c)
+    | .node "SwitchStmt" [key,body] => return .switch (← expression key) (← statement body)
+    | .node "CaseStmt" [.node "ImplicitCastExpr IntegralCast:unsigned int"
+        [.node "ConstantExpr:int" [v]],first] => return .label (← expression v) (← statement first)
+    | .node "DefaultStmt" [first] => return .fallback (← statement first)
     | .node "BreakStmt" [] => some .stop
     | .node "ContinueStmt" [] => some .next
     | t => return .eval (← expression t)
