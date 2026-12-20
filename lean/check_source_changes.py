@@ -256,8 +256,6 @@ def check_public_entry(directory, env):
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
                        '            (.unary "++" w8 (.arrow "ordinal" w8 (.load m)))')
             text = change(text, assign, swapped)
-            decrement = '(.unary "--" w16 (.arrow "visits_left" w16 (.load f)))'
-            text = change(text, decrement, decrement.replace(".unary", ".post"))
             shift = '(.op ">>" i (.convert .integral i (.load header)) (.num 4 i))'
             text = change(text, shift, shift.replace("num 4", "num 3"))
             debit = '(.call b callDebit [(.load m), (.convert .integral sz (.num 1 i))])'
@@ -423,7 +421,7 @@ def check_public_entry(directory, env):
     compile_module("Verifier/Source/Walk.lean")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
-    expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "last", env, "revisit")
+    expect_failure(scratch("CSource/Walk/Repeat/IR.lean"), "revisit", env)
     expect_failure(scratch("CSource/Header/Layout.lean"), "count_eq", env, "record_eq")
     expect_failure(scratch("CSource/Header/Dispatch.lean"), "split_eq", env, "paid_eq")
     compile_module("CSource/Header/Arms.lean")
@@ -488,10 +486,16 @@ def check_programs(directory, env):
     compiled = {}
 
     def scratch(file):
-        path = directory / "Mutant" / file.name
+        # Programs/Walk and Source/Walk have the same file name.
+        path = directory / "Mutant" / "".join(file.relative_to(LEAN).parts)
         text = file.read_text()
         for module, mutant in compiled.items():
             text = text.replace(f"import RegScript.{module}\n", f"import Mutant.{mutant}\n")
+        if file == LEAN / "RegScript/Verifier/Programs/Walk.lean":
+            # Run separately from the changed ordinal assignment. Either
+            # change can break the revisit proof.
+            decrement = '(.unary "--" w16 (.arrow "visits_left" w16 (.load f)))'
+            text = change(text, decrement, decrement.replace(".unary", ".post"))
         if file.name == "ChargePrograms.lean":
             # Keep the generator's own reduction lemma consistent. The
             # independent fixed-width and release pricing proofs must fail.
@@ -507,16 +511,21 @@ def check_programs(directory, env):
         path.write_text(text)
         return path
 
-    for module in ("ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
-                   "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
-                   "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing"):
+    def compile_module(module):
         path = scratch(LEAN / "RegScript" / f"{module}.lean")
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
                        cwd=directory, env=env, check=True)
         compiled[module.replace("/", ".")] = path.stem
+
+    for module in ("ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
+                   "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
+                   "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing", "Verifier/Programs/Walk"):
+        compile_module(module)
     generator = scratch(LEAN / "GenerateC.lean")
     subprocess.run(["lean", "--run", generator], cwd=directory, env=env, check=True)
     # All reimports must now succeed. Only the semantic proofs should fail.
+    compile_module("Verifier/Source/Walk")
+    expect_failure(scratch(LEAN / "RegScript/CSource/Walk/Repeat/IR.lean"), "last", env)
     expect_failure(scratch(LEAN / "RegScript/CSourceCharge.lean"), "spanUnits_exact", env,
                    "debit_eq", "repeatDebit_eq")
     expect_failure(scratch(LEAN / "RegScript/Header.lean"), "early_width", env)
