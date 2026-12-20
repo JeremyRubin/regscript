@@ -128,8 +128,7 @@ def change_values(text):
     text = change_handler(text, "digits", "maxCount := 64", "maxCount := 63")
     text = change_handler(text, "writeUint", "shift := 8", "shift := 4")
     text = change_handler(text, "readUint", "shift := 8", "shift := 4")
-    text = change_handler(text, "joinBits", '(.op ">" i (.convert .integral i (.load shift)) (.num 64 i))',
-                          '(.op ">" i (.convert .integral i (.load shift)) (.num 63 i))')
+    text = change_handler(text, "joinBits", "limit := 64", "limit := 63")
     text = change_handler(text, "join", "start := 0", "start := 1")
     text = change_handler(text, "sumAbs", "bound := 64", "bound := 63")
     text = change_handler(text, "sumAbs", "initial := 0", "initial := 1")

@@ -167,7 +167,7 @@ run_cmd do
       ``HashExec.readInteger_eq, ``ReleaseMachine.withIndex_eq,
       ``WordWrite.decode_iff, ``WordWrite.emitted, ``WordWrite.round_trip, ``WordWrite.shared, ``WordWrite.run_eq, ``HashExec.PathRounds.address_eq,
       ``ValueSum.decode_iff, ``ValueSum.emitted, ``ValueSum.round_trip, ``ValueSum.distance, ``BaseValue.sumLoop_exact,
-      ``ValueJoin.round_trip, ``ValueJoin.shift_safe, ``BaseValue.joinWord_eq, ``ReleaseMachine.joinChecked_eq,
+      ``ValueJoin.decode_iff, ``ValueJoin.emitted, ``ValueJoin.round_trip, ``ValueJoin.shift_safe, ``BaseValue.joinWord_eq, ``ReleaseMachine.joinChecked_eq,
       ``ValueField.decode_iff, ``ValueField.emitted, ``ValueField.round_trip, ``ValueField.accesses, ``BaseValue.fieldAt_eq,
       ``ValueDigits.decode_iff, ``ValueDigits.emitted, ``ValueDigits.round_trip, ``ValueDigits.access, ``ReleaseMachine.digitsOut_eq,
       ``ValueSlice.decode_iff, ``ValueSlice.emitted, ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,

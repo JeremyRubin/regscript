@@ -473,7 +473,14 @@ def ReadSpec.handler (spec : ReadSpec) : Program :=
 
 def readUint : Program := ReadSpec.handler {seed := 0, shift := 8}
 
-def joinBits : Program :=
+structure JoinBitsSpec where
+  high : Nat
+  low : Nat
+  limit : Nat
+  full : Nat
+  empty : UInt64
+
+def JoinBitsSpec.handler (spec : JoinBitsSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let high : Expr := (.var "high" "RsSpan")
@@ -499,11 +506,11 @@ def joinBits : Program :=
                         (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" high)]))
                       (.unary "!" i
                         (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" low)])))
-                    (.op ">" i (.load (.dot "len" sz high)) (.convert .integral sz (.num 8 i))))
-                  (.op ">" i (.load (.dot "len" sz low)) (.convert .integral sz (.num 8 i))))
+                    (.op ">" i (.load (.dot "len" sz high)) (.convert .integral sz (.num spec.high i))))
+                  (.op ">" i (.load (.dot "len" sz low)) (.convert .integral sz (.num spec.low i))))
                 (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" shift)])))
               (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
-            (.op ">" i (.convert .integral i (.load shift)) (.num 64 i)))
+            (.op ">" i (.convert .integral i (.load shift)) (.num spec.limit i)))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
@@ -511,11 +518,11 @@ def joinBits : Program :=
             (.initialized "a" w64 (.call w64 callReadUint [(.load high)])),
             (.initialized "b" w64 (.call w64 callReadUint [(.load low)]))]),
         (.branch
-          (.op "==" i (.convert .integral i (.load shift)) (.num 64 i))
+          (.op "==" i (.convert .integral i (.load shift)) (.num spec.full i))
           (.ret
             (.convert .truth b
               (.op "&&" i
-                (.op "==" i (.load a) (.convert .integral w64 (.num 0 i)))
+                (.op "==" i (.load a) (.convert .integral w64 (.num spec.empty.toNat i)))
                 (.convert .integral i
                   (.call b callWriteUint
                     [(.load m), (.load dst), (.load vB), (.convert .integral u (.load width))])))))
@@ -538,6 +545,9 @@ def joinBits : Program :=
                 (.group (.op "<<" w64 (.load a) (.convert .integral i (.load shift))))
                 (.load vB)),
               (.convert .integral u (.load width))]))])⟩
+
+def joinBits : Program := JoinBitsSpec.handler {
+  high := 8, low := 8, limit := 64, full := 64, empty := 0 }
 
 structure JoinSpec where
   initial : Nat

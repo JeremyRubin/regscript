@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CValueJoinBits
 import RegScript.CSource.Value.Calls
 import RegScript.Verifier.Source.Value
@@ -6,13 +7,6 @@ namespace RegScript.CSource.ValueJoin
 open ValueOperand RestrictedC.Verifier
 
 set_option maxRecDepth 8192
-
-structure Rules where
-  high : Nat
-  low : Nat
-  limit : Nat
-  full : Nat
-  empty : UInt64
 
 private def inputs : Tree → Option (Nat × Nat × Nat)
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
@@ -43,41 +37,78 @@ private def edge : Tree → Option (Nat × UInt64)
   | _ => none
 
 /-- The type of the UINT64_MAX operand and the shift result must agree. -/
-private def maximum : Tree → Bool
+private def maximum : Tree → Option WordABI
   | .node "BinaryOperator >>:unsigned long long" [
-      .node "IntegerLiteral 18446744073709551615:unsigned long long" [],s]
+      .node "IntegerLiteral 18446744073709551615:unsigned long long" [],s] => do
+    guard (promoted "shift" s)
+    return .ullong
   | .node "BinaryOperator >>:unsigned long" [
-      .node "IntegerLiteral 18446744073709551615:unsigned long" [],s] => promoted "shift" s
-  | _ => false
+      .node "IntegerLiteral 18446744073709551615:unsigned long" [],s] => do
+    guard (promoted "shift" s)
+    return .ulong
+  | _ => none
 
-private def overflow : Tree → Bool
+private def overflow : Tree → Option WordABI
   | .node "BinaryOperator ||:int" [.node "BinaryOperator >>:uint64_t" [b,s],
-      .node "BinaryOperator >:int" [a,maxWord]] =>
-    loaded "b" "uint64_t" b && promoted "shift" s && loaded "a" "uint64_t" a && maximum maxWord
-  | _ => false
+      .node "BinaryOperator >:int" [a,maxWord]] => do
+    guard (loaded "b" "uint64_t" b && promoted "shift" s && loaded "a" "uint64_t" a)
+    maximum maxWord
+  | _ => none
 
 private def pack : Tree → Bool
   | .node "BinaryOperator |:uint64_t" [.node "BinaryOperator <<:uint64_t" [a,s],b] =>
     loaded "a" "uint64_t" a && promoted "shift" s && loaded "b" "uint64_t" b
   | _ => false
 
-def decode (tree : Tree) : Option Rules := do
+private def extract (tree : Tree) : Option (WordABI × Value.JoinBitsSpec) := do
   let [.node "DeclStmt" [.node "VarDecl high:RsSpan" [],.node "VarDecl low:RsSpan" []],
        .node "DeclStmt" [.node "VarDecl shift:uint8_t" [],.node "VarDecl width:uint8_t" []],
        check,.node "DeclStmt" [.node "VarDecl a:uint64_t" [a],.node "VarDecl b:uint64_t" [b]],
        full,over,.node "ReturnStmt" [write]] ← handler "join_bits" tree | none
+  let abi ← overflow (← DirectoryLoop.reject over)
+  guard (read "high" a && read "low" b && pack (← writeWord write))
   let (hi,lo,limit) ← inputs (← DirectoryLoop.reject check)
   let (bits,empty) ← edge full
-  guard (read "high" a && read "low" b && overflow (← DirectoryLoop.reject over) &&
-    pack (← writeWord write))
-  return ⟨hi,lo,limit,bits,empty⟩
+  return (abi,⟨hi,lo,limit,bits,empty⟩)
 
-theorem decoded : (decode Value.importedJoinBits).isSome = true := by rfl
-def rules := (decode Value.importedJoinBits).get decoded
+def decode (tree : Tree) :=
+  (extract tree).filter fun (abi,spec) => tree.same (spec.handler.tree false abi)
+
+/-- Preserve the ABI in the result. The two encodings of UINT64_MAX
+agree in value but have distinct types in Clang. -/
+theorem decode_iff (tree : Tree) (abi : WordABI) (spec : Value.JoinBitsSpec)
+    (high : readLiteral spec.high = some spec.high)
+    (low : readLiteral spec.low = some spec.low)
+    (limit : readLiteral spec.limit = some spec.limit)
+    (full : readLiteral spec.full = some spec.full)
+    (empty : readLiteral spec.empty.toNat = some spec.empty.toNat) :
+    decode tree = some (abi,spec) ↔ tree = spec.handler.tree false abi := by
+  rw [decode,Option.filter_eq_some_iff,Tree.same_iff]
+  refine ⟨And.right, fun eq => ⟨eq.symm ▸ ?_,eq⟩⟩
+  simp only [Value.JoinBitsSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  suffices (do
+    let (hi,lo,cap) ← (do
+      return (← readLiteral spec.high,← readLiteral spec.low,← readLiteral spec.limit))
+    let (width,zero) ← (do
+      return (← readLiteral spec.full,(← readLiteral spec.empty.toNat).toUInt64))
+    return (abi,(⟨hi,lo,cap,width,zero⟩ : Value.JoinBitsSpec))) = some (abi,spec) by
+    cases abi <;> exact this
+  simp only [high,low,limit,full,empty,bind,pure,Option.bind_some,Nat.toUInt64,UInt64.ofNat_toNat]
+
+theorem decoded : (decode Value.importedJoinBits).isSome = true := by
+  obtain ⟨abi,tree⟩ := Value.join_bits_source
+  rw [tree]
+  cases abi <;> rfl
+
+def program := (decode Value.importedJoinBits).get decoded
+def rules := program.2
 
 theorem fields : rules = ⟨8,8,64,64,0⟩ := by rfl
 
-theorem round_trip (abi : WordABI) : decode (Value.joinBits.tree false abi) = some rules := by
+theorem emitted : rules.handler = Value.joinBits := by rfl
+
+theorem round_trip (abi : WordABI) : decode (Value.joinBits.tree false abi) = some (abi,rules) := by
   cases abi <;> rfl
 
 /-- C never shifts by the word width. In particular, the edge check
