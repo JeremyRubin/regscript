@@ -1227,8 +1227,7 @@ def walkHeader : Program :=
 
 open RegScript.CSource
 
-def startWalk : Program :=
-  let init := Driver.startBody
+def startHandler (init : Driver.StartBody) : Program :=
   let s : Expr := (.param "s" "WalkState *")
   let program : Expr := (.param "program" "RsSpan")
   ⟨"start_walk", "void", "static inline ", [(.named "s" "WalkState *"), (.named "program" "RsSpan")],
@@ -1245,6 +1244,8 @@ def startWalk : Program :=
             (.arrow "depth" u (.load s))
             (.op "=" u (.arrow "loops" u (.load s)) (.convert .integral u (.num init.depthAndLoops.toNat i))))),
         (.eval (.op "=" b (.arrow "definition" b (.load s)) (.convert .truth b (if init.definition then .yes else .no))))])⟩
+
+def startWalk : Program := startHandler Driver.startBody
 
 private def stepTest (x : Step.Test) : Expr :=
   let s : Expr := (.param "s" "WalkState *")
@@ -1438,11 +1439,13 @@ private def lowerStep : Step.Code → List Stmt
   | .elseIf c x d y => [.branch (stepTest c) (.block (lowerStep x))
       (.branch (stepTest d) (.block (lowerStep y)) .absent)]
 
-def walkStep : Program :=
+def stepHandler (body : Step.Code) : Program :=
   ⟨"walk_step", "Outcome", "static inline ", [
       .named "m" "Machine *", .named "program" "RsSpan", .named "scan" b,
       .named "layout" "Layout *", .named "s" "WalkState *"],
-    .block (lowerStep Step.body)⟩
+    .block (lowerStep body)⟩
+
+def walkStep : Program := stepHandler Step.body
 
 private def status : Driver.Status → Expr
   | .invalid => .enumVal "INVALID"
@@ -1450,8 +1453,7 @@ private def status : Driver.Status → Expr
   | .marker => .enumVal "SUCCESS_MARKER"
   | .more => .enumVal "WALK_MORE"
 
-def walk : Program :=
-  let loop := Driver.driver
+def driverHandler (loop : Driver.Loop) : Program :=
   let s : Expr := (.var "s" "WalkState")
   let program : Expr := (.param "program" "RsSpan")
   let outcome : Expr := (.var "outcome" "Outcome")
@@ -1486,6 +1488,8 @@ def walk : Program :=
         (.ret (match loop.result with
           | .outcome => .load outcome
           | .constant tag => .convert .integral "Outcome" (status tag)))])⟩
+
+def walk : Program := driverHandler Driver.driver
 
 structure HeaderRules where
   bankMask : Nat

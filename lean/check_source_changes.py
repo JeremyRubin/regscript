@@ -319,8 +319,10 @@ def check_public_entry(directory, env):
             text = change(text, truth, truth.replace("num 1", "num 0"))
             text = change(text, '(.load enterTrue)) (.load split) (.load resume)',
                           '(.load enterTrue)) (.load resume) (.load split)')
-            text = change(text, "(.num init.position.toNat i)", "(.num 1 i)")
-            text = change(text, "(status loop.compareWith)", "(status .complete)")
+            text = change(text, "startHandler Driver.startBody",
+                          "startHandler { Driver.startBody with position := 1 }")
+            text = change(text, "driverHandler Driver.driver",
+                          "driverHandler { Driver.driver with compareWith := .complete }")
             text = change(text, '(.arrow "parent_end" w32 (.load f))',
                           '(.arrow "resume" w32 (.load f))')
             text = change(text, "(.num entryRules.failedBalance.toNat i)", "(.num 1 i)")
