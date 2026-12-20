@@ -22,10 +22,21 @@ def fund (f : Funding) (auth : Auth) (s : Locals) : Option (Option UInt32) := do
     guard ((← number s f.count) = 1)
     Reserve.single block.toUInt32 physical s.code
 
+/-- A short-circuited debit skips the deque call but reaches the
+epilogue. A failed reservation returns before either operation. -/
+inductive Next where
+  | returned (reply : Bool × Receipt)
+  | finish (rest : List Tree) (args : Parameters) (frame : Frame) (call : Option (Input × Receipt))
+
+def Next.answer (body : ReceiptBody) (finish : Bool) : Next → Option (Bool × Receipt)
+  | .returned result => some result
+  | .finish rest args frame call =>
+    complete rest args frame finish (call.bind fun (e,r) => body e r)
+
 /-- The debit uses the actual LP64 units expression. An unsuccessful
 debit skips the right operand of && but still reaches the finalizer. -/
-def invoke (call : Dispatch) (s : Locals) (body : ReceiptBody) (stream : Buffer)
-    (wire : Nat) (ticks : UInt32) : Option (Option Receipt) := do
+def invoke (call : Dispatch) (s : Locals) (stream : Buffer)
+    (wire : Nat) (ticks : UInt32) : Option (Option (Input × Receipt)) := do
   let bytes ← number s call.bytes
   let divisor ← number s call.divisor
   guard (divisor ≠ 0)
@@ -33,20 +44,20 @@ def invoke (call : Dispatch) (s : Locals) (body : ReceiptBody) (stream : Buffer)
   if !paid then return none
   let some code ← argument s call.program | none
   let e : Input := ⟨stream, code, (s.ticks.map fun _ => wire).getD code.length, s.control, s.annex⟩
-  return body e {spent := w.spent, remaining := w.remaining}
+  return some (e,{spent := w.spent, remaining := w.remaining})
 
 /-- Continue after authentication, with the selected spans and
 branch flag. The only unexecuted arm is the legacy driver. -/
-def run (rest : List Tree) (body : ReceiptBody) (auth : Auth) (finish : Bool)
+def run (rest : List Tree) (auth : Auth)
     (items : List Bytes) (wire : Nat) (frame : Frame) (s : Locals) :
-    Option (Bool × Receipt) := do
+    Option Next := do
   let p ← decode rest
   let stream ← item items p.stream
   let _ ← test s auth p.routines
   guard (← test s auth p.declared)
-  let some ticks ← fund p.fund auth s | return response frame none
-  let result ← invoke p.invoke s body stream wire ticks
-  complete p.epilogue ⟨items.length,wire⟩ frame finish result
+  let some ticks ← fund p.fund auth s | return .returned (response frame none)
+  let call ← invoke p.invoke s stream wire ticks
+  return .finish p.epilogue ⟨items.length,wire⟩ frame call
 
 theorem funding_eq (auth : Auth) (s : Locals) :
     fund driver.fund auth s =
@@ -60,11 +71,11 @@ theorem funding_eq (auth : Auth) (s : Locals) :
   | none => rfl
   | some n => simp
 
-theorem invoke_eq (s : Locals) (body : ReceiptBody) (stream : Buffer) (wire : Nat) (ticks : UInt32)
+theorem invoke_eq (s : Locals) (stream : Buffer) (wire : Nat) (ticks : UInt32)
     (bounded : s.code.length ≤ Witness.maxWitness) :
     let e : Input := ⟨stream,s.code,(s.ticks.map fun _ => wire).getD s.code.length,s.control,s.annex⟩
-    invoke driver.invoke s body stream wire ticks =
-      some ((atEntry s.code.length ticks).bind (body e)) := by
+    invoke driver.invoke s stream wire ticks =
+      some ((atEntry s.code.length ticks).map (e,·)) := by
   have bytes : number s driver.invoke.bytes = some s.code.length := by rfl
   have div : number s driver.invoke.divisor = some 8 := by rfl
   have code : argument s driver.invoke.program = some (some s.code) := by rfl
