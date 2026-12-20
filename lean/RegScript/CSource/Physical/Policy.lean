@@ -88,12 +88,15 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
     Action ctx (ReleaseMachine.runArm true host ords op dst a) := by
   cases a <;> unfold ReleaseMachine.runArm <;> try normalizeOpcode
   case move => exact move ords.head? dst
-  all_goals repeat' first
-    | exact schnorr _ _ _
-    | exact bytesOp _ _ _
-    | exact hash256 _ _ _
-    | exact curve _
-    | opcodeStep
+  case schnorr => exact schnorr host ords dst
+  case loadCurve => exact curve host
+  case byteop =>
+    apply bindAction (liftAction _)
+    exact bytesOp ords dst
+  case hash =>
+    apply bindAction (guardAction _)
+    exact fun _ => hash256 host ords dst
+  all_goals opcodeSteps
 
 def policy (host : Host) (ords : List Nat) (offset dst : Nat) :
     Action ctx (ReleaseMachine.sourcePolicy host ords offset dst) := by
