@@ -195,6 +195,10 @@ def check_public_entry(directory, env):
         if name == "PolicyPrograms.lean":
             text = change_policy(text)
         if name == "BatchPrograms.lean":
+            text = change(text, "shift := 1", "shift := 2")
+            text = change(text, "dispatch := [.debit 1, .increment]",
+                          "dispatch := [.increment, .debit 1]")
+            text = change(text, "clearByte := 0", "clearByte := 1")
             text = change(text, '(.enumVal "SUCCESS_MARKER")', '(.enumVal "INVALID")')
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
             floor = '(.op ">" i (.load (.dot "depth" u s)) (.load depth))'
@@ -403,6 +407,11 @@ def check_public_entry(directory, env):
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
     compile_module("BatchSource.lean")
+    compile_module("CSource/Batch/Decode.lean")
+    compile_module("CSource/Batch/Read.lean")
+    compile_module("CSource/Batch/Scan.lean")
+    expect_failure(scratch("CSourceReleaseBatch.lean"), "delta_eq", env,
+                   "dispatch_eq", "nativeReplay_eq")
     expect_failure(scratch("CSource/Walk/Scan.lean"), "branch_eq", env, "conditionals_eq")
     expect_failure(scratch("CSource/Walk/Call.lean"), "pending_eq", env, "allows_eq")
     compile_module("CSourceDequeControl.lean")
@@ -469,6 +478,10 @@ def main():
                 target.parent.mkdir(exist_ok=True)
                 copyfile(path, target)
 
+        check_c(root, env, "BatchSource", "interpreter/deque_program.inc",
+                ("previous + delta", "previous - delta", "batch_argument_source"),
+                ("id >= arities.len", "id > arities.len", "batch_visit_source"),
+                ("i <= last", "i < last", "deque_batch_source"))
         check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
                 ("size_t pos; } Reader;", "size_t pos; uint8_t extra; } Reader;", "cursor_type"))
         check_c(root, env, "Deque", "interpreter/deques.inc",
