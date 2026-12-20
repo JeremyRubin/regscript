@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Value.Calls
 import RegScript.Verifier.Source.Value
 
@@ -6,24 +7,17 @@ open ValueOperand RestrictedC.Verifier
 
 set_option maxRecDepth 8192
 
-structure Rules where
-  minWidth : Nat
-  maxWidth : Nat
-  minCount : Nat
-  maxCount : Nat
-  bits : Nat
-
 private def reads : Tree → Bool
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
       .node "BinaryOperator ||:int" [v,off],w],n] =>
     operand "value" v && readByte "offset" off && readByte "width" w && readByte "count" n
   | _ => false
 
-private def range (name : String) : Tree → Option (Tree × Nat × Nat)
+private def range (name : String) : Tree → Option (Tree × Tree × Tree)
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
       prev,.node "BinaryOperator <:int" [x,lo]],.node "BinaryOperator >:int" [y,hi]] => do
     guard (promoted name x && promoted name y)
-    return (prev, ← number lo, ← number hi)
+    return (prev, lo, hi)
   | _ => none
 
 private def capacity : Tree → Option Nat
@@ -35,12 +29,12 @@ private def capacity : Tree → Option Nat
     size n
   | _ => none
 
-private def checks : Tree → Option Rules
+private def checks : Tree → Option Value.DigitsSpec
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [limits,cap],pay] => do
     let (widths,n₁,n₂) ← range "count" limits
     let (input,w₁,w₂) ← range "width" widths
     guard (reads input && extent "count" (← failedDebit pay))
-    return ⟨w₁,w₂,n₁,n₂,← capacity cap⟩
+    return ⟨← number w₁,← number w₂,← number n₁,← number n₂,← capacity cap⟩
   | _ => none
 
 private def index := loaded "i" "unsigned int"
@@ -64,7 +58,7 @@ private def loop : Tree → Bool
     index i && widened "count" n && store body
   | _ => false
 
-def decode (tree : Tree) : Option Rules := do
+private def extract (tree : Tree) : Option Value.DigitsSpec := do
   let [.node "DeclStmt" [.node "VarDecl value:RsSpan" []],
        .node "DeclStmt" [.node "VarDecl offset:uint8_t" [],.node "VarDecl width:uint8_t" [],
          .node "VarDecl count:uint8_t" [],.node "VarDecl result:uint8_t[64]" []],
@@ -72,8 +66,32 @@ def decode (tree : Tree) : Option Rules := do
   guard (loop fill && extent "count" (← writeSpan (array "result" 64) write))
   checks (← DirectoryLoop.reject test)
 
-theorem decoded : (decode Value.importedDigits).isSome = true := by rfl
+def decode := decodeHandler extract Value.DigitsSpec.handler
+
+theorem decode_iff (tree : Tree) (spec : Value.DigitsSpec)
+    (minW : readLiteral spec.minWidth = some spec.minWidth)
+    (maxW : readLiteral spec.maxWidth = some spec.maxWidth)
+    (minN : readLiteral spec.minCount = some spec.minCount)
+    (maxN : readLiteral spec.maxCount = some spec.maxCount)
+    (bits : readLiteral spec.bits = some spec.bits) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.DigitsSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    return (⟨← readLiteral spec.minWidth,← readLiteral spec.maxWidth,
+      ← readLiteral spec.minCount,← readLiteral spec.maxCount,
+      ← readLiteral spec.bits⟩ : Value.DigitsSpec)) = _
+  rw [minW,maxW,minN,maxN,bits]
+  rfl
+
+theorem decoded : (decode Value.importedDigits).isSome = true := by
+  rw [Value.digits_source]
+  rfl
+
 def rules := (decode Value.importedDigits).get decoded
+
+theorem emitted : rules.handler = Value.digits := by rfl
 
 theorem round_trip : decode (Value.digits.tree false) = some rules := by
   rw [← Value.digits_source]

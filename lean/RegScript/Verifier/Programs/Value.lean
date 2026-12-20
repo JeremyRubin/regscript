@@ -293,7 +293,14 @@ def slice : Program :=
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
                       (.convert .integral sz (.load width))])))]))])⟩
 
-def digits : Program :=
+structure DigitsSpec where
+  minWidth : Nat
+  maxWidth : Nat
+  minCount : Nat
+  maxCount : Nat
+  bits : Nat
+
+def DigitsSpec.handler (spec : DigitsSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let value : Expr := (.var "value" "RsSpan")
@@ -332,17 +339,17 @@ def digits : Program :=
                             (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" width)])))
                         (.unary "!" i
                           (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" count)])))
-                      (.op "<" i (.convert .integral i (.load width)) (.num 1 i)))
-                    (.op ">" i (.convert .integral i (.load width)) (.num 8 i)))
-                  (.op "<" i (.convert .integral i (.load count)) (.num 1 i)))
-                (.op ">" i (.convert .integral i (.load count)) (.num 64 i)))
+                      (.op "<" i (.convert .integral i (.load width)) (.num spec.minWidth i)))
+                    (.op ">" i (.convert .integral i (.load width)) (.num spec.maxWidth i)))
+                  (.op "<" i (.convert .integral i (.load count)) (.num spec.minCount i)))
+                (.op ">" i (.convert .integral i (.load count)) (.num spec.maxCount i)))
               (.op ">" i
                 (.op "+" sz
                   (.convert .integral sz (.load offset))
                   (.op "*" sz
                     (.cast .integral sz (.load width))
                     (.convert .integral sz (.load count))))
-                (.op "*" sz (.convert .integral sz (.num 8 i)) (.load (.dot "len" sz value)))))
+                (.op "*" sz (.convert .integral sz (.num spec.bits i)) (.load (.dot "len" sz value)))))
             (.unary "!" i (.call b callDebit [(.load m), (.convert .integral sz (.load count))])))
           (.ret (.convert .truth b .no))
           .absent),
@@ -372,6 +379,9 @@ def digits : Program :=
                     [
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
                       (.convert .integral sz (.load count))])))]))])⟩
+
+def digits : Program := DigitsSpec.handler {
+  minWidth := 1, maxWidth := 8, minCount := 1, maxCount := 64, bits := 8 }
 
 def writeUint : Program :=
   let width : Expr := (.param "width" u)

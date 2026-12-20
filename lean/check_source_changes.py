@@ -125,7 +125,7 @@ def change_values(text):
     # must still succeed before the corresponding semantic proof fails.
     text = change_handler(text, "field", "next := 1", "next := 0")
     text = change_handler(text, "slice", "(.num 63 i)", "(.num 64 i)")
-    text = change_handler(text, "digits", "(.num 64 i)", "(.num 63 i)")
+    text = change_handler(text, "digits", "maxCount := 64", "maxCount := 63")
     text = change_handler(text, "writeUint", "(.num 8 i)", "(.num 4 i)")
     text = change_handler(text, "readUint", "(.num 8 i)", "(.num 4 i)")
     text = change_handler(text, "joinBits", '(.op ">" i (.convert .integral i (.load shift)) (.num 64 i))',

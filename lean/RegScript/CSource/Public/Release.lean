@@ -169,7 +169,7 @@ run_cmd do
       ``ValueSum.decode_iff, ``ValueSum.emitted, ``ValueSum.round_trip, ``ValueSum.distance, ``BaseValue.sumLoop_exact,
       ``ValueJoin.round_trip, ``ValueJoin.shift_safe, ``BaseValue.joinWord_eq, ``ReleaseMachine.joinChecked_eq,
       ``ValueField.decode_iff, ``ValueField.emitted, ``ValueField.round_trip, ``ValueField.accesses, ``BaseValue.fieldAt_eq,
-      ``ValueDigits.round_trip, ``ValueDigits.access, ``ReleaseMachine.digitsOut_eq,
+      ``ValueDigits.decode_iff, ``ValueDigits.emitted, ``ValueDigits.round_trip, ``ValueDigits.access, ``ReleaseMachine.digitsOut_eq,
       ``ValueSlice.round_trip, ``ValueSlice.extent_safe, ``ValueSlice.padding_safe, ``ReleaseMachine.sliceOut_eq,
       ``ValueOperand.sum_safe, ``Physical.segment_sizes, ``Physical.segment_total,
       ``HashVector.round_trip, ``HashVector.total_eq,
