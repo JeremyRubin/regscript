@@ -2,6 +2,7 @@ import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
 import RegScript.CSource.Workspace.Lifetime
+import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
@@ -89,6 +90,7 @@ run_cmd do
       ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
       ``RestrictedC.Verifier.Workspace.limits, ``Workspace.overflow_recovered,
       ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
+      ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
       ``Workspace.destroy_eq, ``Workspace.withResident_eq, ``resident_pooled, ``resident_standalone,
       ``DequeControl.storage_bounds, ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
