@@ -56,12 +56,12 @@ def File.put (f : File) (r : Register) (v : CellWrite.Span) (short : v.len ≤ 5
     have old := f.sizes j
     by_cases eq : j.val = r.val <;> cases p : v.data <;> simp only [inlineWrite,p,Memory.setLength,eq,↓reduceIte,word] <;> assumption
 
-theorem File.put_source (f : File) (r : Register) (v : CellWrite.Span) (valid : v.valid f.memory)
-    (short : v.len ≤ 520) (s : ReleaseMachine.State) (regs : s.registers = f.view) :
-    call providers layout f.memory r.val v = some (true,(f.put r v short).memory) ∧
+theorem File.put_source (f : File) (p : Providers Unit) (r : Register) (v : CellWrite.Span)
+    (valid : v.valid f.memory) (short : v.len ≤ 520) (s : ReleaseMachine.State) (regs : s.registers = f.view) :
+    call p layout f.memory r.val v = some (true,(f.put r v short).memory) ∧
     MemoryServices.write r.val (v.bytes f.memory) s =
       some ((),{s with registers := (f.put r v short).view}) :=
-  MemoryServices.register_write providers decoder layout f.memory s r v regs valid (by decide) short (backing f r _ short)
+  MemoryServices.register_write p decoder layout f.memory s r v regs valid (by decide) short (backing f r _ short)
 
 /-- Materialize an instruction's value operand as a readable span. All
 named slots keep their original addresses and lengths. -/
@@ -93,7 +93,7 @@ theorem File.write_eq (f : File) (r : Register) (v : Bytes) (short : v.length �
     (s : ReleaseMachine.State) (regs : s.registers = f.view) :
     ReleaseMachine.write r.val v s = some ((),{s with registers := (f.write r v short).view}) := by
   have valid : (temporary v).valid (f.argument v).memory := by simp [temporary,File.argument,CellWrite.Span.valid]
-  have result := ((f.argument v).put_source r (temporary v) valid short s (by rw [argument_view]; exact regs)).2
+  have result := ((f.argument v).put_source providers r (temporary v) valid short s (by rw [argument_view]; exact regs)).2
   rwa [MemoryServices.write_eq,argument_bytes] at result
 
 end RegScript.CSource.ResidentRegisters
