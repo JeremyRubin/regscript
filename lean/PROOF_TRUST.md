@@ -307,7 +307,7 @@ named theorems when Lean checks the changed program.
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
 | Read four bytes for `OP_PATH` | `BaseScan.widths` and `selected_atom` |
 | Allow a batch at the repeat limit | `HeaderBatch.allows_eq` |
-| Shift an encoded age delta by two bits | `delta_eq` |
+| Shift an encoded age delta by two bits | `change_eq` and `delta_eq` |
 | Count a batch dispatch before paying for it | `dispatch_eq` |
 | Fill the age array with byte `01` at each visit | `nativeReplay_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
