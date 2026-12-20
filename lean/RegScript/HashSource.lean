@@ -6,9 +6,9 @@ namespace RegScript.RestrictedC.Verifier.Hash
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
-theorem total_length_source :
-    cTree! "hash.c" "total_length" ["-D_FORTIFY_SOURCE=0"] =
-      totalLength.tree false := rfl
+def importedTotalLength := cTree! "hash.c" "total_length" ["-D_FORTIFY_SOURCE=0"]
+
+theorem total_length_source : importedTotalLength = totalLength.tree false := rfl
 
 theorem digest_source :
     cTree! "hash.c" "digest" ["-D_FORTIFY_SOURCE=0"] =
