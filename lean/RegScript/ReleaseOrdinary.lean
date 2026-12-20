@@ -156,12 +156,13 @@ private def cachedDigest (host : Host) : CSource.Sighash.HostDigest := fun site 
 
 def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let flag ← (ReleaseEffects.choose fromC ord).codeByte
-  debit 25
+  debit (if fromC then Sighash.program.cost else 25)
   let prior ← getCache
   let fetch := if fromC then CSource.Sighash.lookup else CSource.Sighash.cached
   let (digest, cache) ← liftM (fetch (cachedDigest host) prior flag)
   changeCache fun _ => cache
-  (ReleaseEffects.choose fromC ord).write dst digest.val
+  let bytes := if fromC then digest.val.take Sighash.program.width else digest.val
+  (ReleaseEffects.choose fromC ord).write dst bytes
 
 def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
@@ -305,7 +306,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
-        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, fetch,
+        simp [baseTarget, readValue, slice, digits, joinBits, sumAbs, verifyEqual, sigHash, Sighash.charge, Sighash.output, fetch,
           ValueSlice.masks, ValueSlice.bytes_eq, ReleaseFieldOps.sliceCharge_eq,
           sliceOut_eq, digitsOut_eq, joinChecked_eq, sumOut_eq, ValueSum.bound, VerifyEqual.selector, VerifyEqual.cost_eq,
           VerifyEqual.equalBytes_eq,

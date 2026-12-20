@@ -25,7 +25,8 @@ theorem source_opcode (host : ReleaseMachine.Host) (ord : Option Nat) (dst : Nat
   | cons flag rest =>
     let after := {st with code:=rest,remaining:=st.remaining-25}
     have read : codeByte st=some (flag,{st with code:=rest}) := by simp [codeByte,first]
-    simp only [sigHash,CSource.ReleaseEffects.choose_eq,effects,if_true,bind,StateT.bind,read,Option.bind_some]
+    simp only [sigHash,CSource.ReleaseEffects.choose_eq,effects,if_true,bind,StateT.bind,read,
+      Option.bind_some,CSource.Sighash.charge,CSource.Sighash.output]
     by_cases paid : 25≤st.remaining
     · simp only [debit,paid,if_true,Option.bind_some,guard]
       have get : getCache after = some (st.cache,after) := rfl

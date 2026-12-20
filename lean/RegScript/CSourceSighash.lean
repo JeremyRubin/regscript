@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Sighash
 import RegScript.OperandTrees
 import RegScript.CSourceCharge
 import RegScript.CSourceReaderCore
@@ -6,32 +7,13 @@ import RegScript.NativeCache
 namespace RegScript.CSource.Sighash
 open Native VM
 
-private structure Body where
-  cost : Nat
-  smallLast : Nat
-  largeFirst : Nat
-  largeLast : Nat
-  bias : Nat
-  width : Nat
-
-private def Body.lines (b : Body) : List String := [
-  "static _Bool sighash(Machine *m, Reader *r, unsigned int dst) {", "    uint8_t flag;",
-  s!"    if (!rs_byte(r, &flag) || !debit(m, {b.cost}))", "        return 0;",
-  "    unsigned int index;", s!"    if (flag <= {b.smallLast})", "        index = flag;",
-  s!"    else if (flag >= {b.largeFirst} && flag <= {b.largeLast})",
-  s!"        index = flag - {b.largeFirst}U + {b.bias};", "    else", "        return 0;",
-  "    if (!(m->cached_flags & (1U << index))) {",
-  "        if (!m->v->sighash || !m->v->sighash(m->v->user, flag, m->site, m->digests[index]))",
-  "            return 0;", "        m->cached_flags |= (uint8_t)(1U << index);", "    }",
-  "    return rs_write_value(m, dst, (RsSpan){m->digests[index], " ++ toString b.width ++ "});", "}"]
-
-private def imported : { b : Body // cHandlerLines! "values.c" "sighash" = b.lines } :=
-  ⟨⟨25, 3, 129, 131, 4, 32⟩, by decide +kernel⟩
-
 theorem select_site_source : cTree! "memory.c" "rs_select_site" [] =
     RestrictedC.selectSiteTree RestrictedC.selectSiteProgram := rfl
 
 abbrev Digest := { bytes : Bytes // bytes.length = 32 }
+
+theorem output (d : Digest) : d.val.take program.width = d.val := by
+  exact List.take_of_length_le (Nat.le_of_eq (d.property.trans digest_width.symm))
 
 /-- The provider's successful call fills the 32 bytes of its output slot. -/
 abbrev HostDigest := UInt32 → UInt8 → Option Digest
@@ -52,15 +34,16 @@ theorem select_view (c : Cache) (site : UInt32) : (select c site).view = c.view.
     simp [select, RestrictedC.selectSiteProgram, RestrictedC.runSite, Cache.view,
       DigestCache.select, eq, Ne.symm]
 
-private def index (flag : UInt8) : Nat :=
+private def index (b : Body) (flag : UInt8) : Nat :=
   let f := flag.toUInt32
-  let b := imported.val
   if f.toNat ≤ b.smallLast then f.toNat
   else if b.largeFirst ≤ f.toNat ∧ f.toNat ≤ b.largeLast then (f - b.largeFirst.toUInt32 + b.bias.toUInt32).toNat
   else 7
 
-private theorem index_eq (flag : UInt8) : index flag = (CCrypto.sighashSlot flag).toNat := by
-  have table : ∀ i : Fin 256, index i.val.toUInt8 = (CCrypto.sighashSlot i.val.toUInt8).toNat := by
+theorem index_eq (flag : UInt8) : index program flag = (CCrypto.sighashSlot flag).toNat := by
+  have body : program = ⟨25,3,129,131,4,32⟩ := by rfl
+  rw [body]
+  have table : ∀ i : Fin 256, index ⟨25,3,129,131,4,32⟩ i.val.toUInt8 = (CCrypto.sighashSlot i.val.toUInt8).toNat := by
     decide +kernel
   simpa using table ⟨flag.toNat, flag.toNat_lt⟩
 
@@ -87,7 +70,7 @@ private def lookupAt (i : Nat) (host : HostDigest) (c : Cache)
 /-- Cache state and the borrowed result for the destination write. The caller
 discards the state of a failed opcode. A cache hit never calls the provider. -/
 def lookup (host : HostDigest) (c : Cache) (flag : UInt8) :=
-  lookupAt (index flag) host c flag
+  lookupAt (index program flag) host c flag
 
 /-- Logical seven-slot cache. A valid flag maps to a single UInt8 bit;
 a hit bypasses the callback and a miss installs its entire typed digest. -/
@@ -159,10 +142,10 @@ def call (write : Nat → Bytes → Option α) (host : HostDigest)
     (dst : Nat) (memory : Bytes) (r : Reader) (w : Charge.Work)
     (c : Cache) : Option (Reader × Charge.Work × Cache × α) := do
   let (flag, rest) ← Reader.byte? memory r
-  let (ok, paid) ← Charge.debit imported.val.cost w
+  let (ok, paid) ← Charge.debit program.cost w
   guard ok
   let (digest, next) ← lookup host c flag
-  let result ← write dst (digest.val.take imported.val.width)
+  let result ← write dst (digest.val.take program.width)
   return (rest, paid, next, result)
 
 /-- The reader and debit are the imported C functions. The two boundary
@@ -203,19 +186,15 @@ theorem call_eq (write : Nat → Bytes → Option α) (host : HostDigest)
       by_cases funded : 25 ≤ w.remaining.toNat
       · obtain ⟨paid, charge, spent, remaining⟩ :=
           Charge.debit_accounting w 25 budget funded
-        have cost : imported.val.cost = 25 := rfl
-        simp only [cost, charge, Option.bind_some, guard, funded, if_true, pure]
+        simp only [Sighash.charge, charge, Option.bind_some, guard, funded, if_true, pure]
         rw [← lookup_view host ctx faithful c]
         cases digest : lookup host c flag with
         | none => rfl
         | some v =>
           rcases v with ⟨d, newCache⟩
-          have width : d.val.take imported.val.width = d.val :=
-            List.take_of_length_le (by exact Nat.le_of_eq d.property)
-          simp only [Option.map_some, Option.bind_some, width]
+          simp only [Option.map_some, Option.bind_some, output]
           cases write dst d.val <;> simp [restEq, spent, remaining]
-      · have cost : imported.val.cost = 25 := rfl
-        simp [cost, Charge.debit_eq, Nat.lt_of_not_ge funded, funded,
+      · simp [Sighash.charge, Charge.debit_eq, Nat.lt_of_not_ge funded, funded,
           guard, failure]
 
 /-- Instantiating the write interface with the VM destination operation
