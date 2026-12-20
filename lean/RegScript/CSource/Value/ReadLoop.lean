@@ -1,5 +1,6 @@
 import RegScript.Verifier.IR
 import RegScript.Model
+import RegScript.CSource.Memory.Counted
 
 /-! Execute the normalized integer readers. The input span is backed
 and disjoint from the output cell. A missing value denotes a cell that
@@ -64,20 +65,10 @@ private def advance : Expr → UInt64 → Option UInt64
   | .unary "++" "size_t" (.var "i" "size_t"), n => some (n + 1)
   | _, _ => none
 
-/-- Even with no iterations left, the loop must exit through its test. -/
-def loop (test step : UInt64 → UInt64 → Option UInt64) (inc : UInt64 → Option UInt64)
-    (index word : UInt64) (fuel : Nat) : Option UInt64 := do
-  if (← test index word) = 0 then return word
-  match fuel with
-  | 0 => none
-  | n+1 =>
-    let next ← step index word
-    loop test step inc (← inc index) next n
-
 private def iterate (f : Frame) (word : UInt64) : Stmt → Option UInt64
   | .forLoop (.declare [⟨"i","size_t",some init,none,false⟩]) test inc body => do
     let index ← eval f none (some word) init
-    loop (fun j v => eval f (some j) (some v) test)
+    Counted.loop (fun j v => eval f (some j) (some v) test)
       (fun j v => assign f (some j) (some v) body)
       (advance inc) index word f.bytes.length
   | _ => none
