@@ -190,6 +190,11 @@ def check_public_entry(directory, env):
             text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
         if name == "ValuePrograms.lean":
             text = change_values(text)
+        if name == "HashPricing.lean":
+            # Nat subtraction still gives the right answer at zero.
+            # The unsigned C subtraction wraps before the size_t cast.
+            text = change(text, "choose .rounds (bin .sub (var .rounds) (lit 1)) (lit 0)",
+                          "bin .sub (var .rounds) (lit 1)")
         if name == "HashPrograms.lean":
             text = change_hash(text)
         if name == "PolicyPrograms.lean":
@@ -313,12 +318,18 @@ def check_public_entry(directory, env):
     compile_module("WalkPrograms.lean")
     compile_module("BatchPrograms.lean")
     compile_module("ValuePrograms.lean")
+    compile_module("HashPricing.lean")
     compile_module("HashPrograms.lean")
     compile_module("PolicyPrograms.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
+    compile_module("HashPricingTrees.lean")
+    compile_module("CSource/Charge/Price.lean")
+    compile_module("CSourceCompute.lean")
+    compile_module("CSource/Charge/Arithmetic.lean")
+    expect_failure(scratch("CSource/Charge/PriceBounds.lean"), "declared_chain_safe", env)
     compile_module("CursorTrees.lean")
     compile_module("CSource/Memory/Cursor.lean")
     expect_failure(scratch("CSourceReaderCore.lean"), "byte_next", env, "byte_eof", "take_eq")
