@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Sighash
-import RegScript.OperandTrees
+import RegScript.CSource.Memory.Site
 import RegScript.CSourceCharge
 import RegScript.CSourceReaderCore
 import RegScript.NativeCache
@@ -7,8 +7,15 @@ import RegScript.NativeCache
 namespace RegScript.CSource.Sighash
 open Native VM
 
-theorem select_site_source : cTree! "memory.c" "rs_select_site" [] =
-    RestrictedC.selectSiteTree RestrictedC.selectSiteProgram := rfl
+def importedSelect := cTree! "memory.c" "rs_select_site" []
+
+theorem select_site_source : Site.read importedSelect = some RestrictedC.selectSiteProgram :=
+  (Site.read_iff _ _).mpr rfl
+
+def siteWrites := (Site.read importedSelect).get (by rw [select_site_source]; rfl)
+
+theorem site_writes : siteWrites = RestrictedC.selectSiteProgram :=
+  Option.some.inj ((Option.some_get _).trans select_site_source)
 
 abbrev Digest := { bytes : Bytes // bytes.length = 32 }
 
@@ -26,12 +33,12 @@ structure Cache where
 abbrev Cache.view (c : Cache) : DigestCache := ⟨c.site, c.mask, fun i => (c.slots i).val⟩
 
 def select (c : Cache) (site : UInt32) : Cache :=
-  let (position, mask) := RestrictedC.runSite RestrictedC.selectSiteProgram site c.site c.mask
+  let (position, mask) := RestrictedC.runSite siteWrites site c.site c.mask
   {c with site := position, mask := mask}
 
 theorem select_view (c : Cache) (site : UInt32) : (select c site).view = c.view.select site := by
   by_cases eq : c.site = site <;>
-    simp [select, RestrictedC.selectSiteProgram, RestrictedC.runSite, Cache.view,
+    simp [select, site_writes, RestrictedC.selectSiteProgram, RestrictedC.runSite, Cache.view,
       DigestCache.select, eq, Ne.symm]
 
 private def index (b : Body) (flag : UInt8) : Nat :=
