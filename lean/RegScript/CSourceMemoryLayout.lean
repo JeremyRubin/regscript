@@ -2,7 +2,7 @@ import RegScript.CSourceFrontend
 import RegScript.CSource.Bank.Read
 import RegScript.CSource.Memory.Source
 import RegScript.CSource.Memory.Operand
-import RegScript.MemoryTrees
+import RegScript.CSource.Memory.Write
 
 /-! Checked trees for the declared (nonnull deques) memory path. The C
 takes and writes of spans act on named cells or one of the projected live
@@ -58,10 +58,18 @@ theorem read_code : readCode = RestrictedC.dequeReadProgram :=
 theorem selector_code : bankSelector = RestrictedC.selectorProgram :=
   Option.some.inj ((Option.some_get _).trans bank_selector_tree)
 
-theorem push_tree : cTree! "memory.c" "push" [] = RestrictedC.writeProgram.pushTree := rfl
+def importedWrite := cTree! "memory.c" "rs_write_value" []
+def importedPush := cTree! "memory.c" "push" []
 
 theorem write_tree :
-    cTree! "memory.c" "rs_write_value" [] = RestrictedC.writeProgram.writeTree := rfl
+    Destination.read importedWrite importedPush = some RestrictedC.writeProgram := by
+  rw [show importedWrite = RestrictedC.writeProgram.writeTree by rfl,
+    show importedPush = RestrictedC.writeProgram.pushTree by rfl, Destination.round_trip _ (by decide)]
+
+def writeCode := (Destination.read importedWrite importedPush).get (by rw [write_tree]; rfl)
+
+theorem write_code : writeCode = RestrictedC.writeProgram :=
+  Option.some.inj ((Option.some_get _).trans write_tree)
 
 theorem append_tree : ∃ size32,
     cTree! "memory.c" "append_segment" [] = RestrictedC.segmentProgram.appendTree size32 := by

@@ -81,12 +81,13 @@ theorem operand_eq (e : Effects σ) : operand e = ReleaseWords.operand e := by
 /-- rs_write_value sends destination fifteen through push with both flags
 false. In a declared frame the first branch of push always selects bank zero. -/
 def write (dst : Nat) (bs : Bytes) : Op Unit :=
-  RestrictedC.writeProgram.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES")
+  writeCode.eval (cEnumValue! "RS_REGISTERS") (cEnumValue! "RS_VALUE_BYTES")
     dst bs.length (fun id overwrite => push id overwrite bs)
     (modify fun st => {st with registers := fun r => if r.val = dst then bs else st.registers r})
 
 theorem write_eq (dst : Nat) (bs : Bytes) : write dst bs = ReleaseMachine.write dst bs := by
-  unfold write RestrictedC.WriteProgram.eval RestrictedC.writeProgram
+  rw [write,write_code]
+  unfold RestrictedC.WriteProgram.eval RestrictedC.writeProgram
   by_cases last : dst = 15
   · simp [ReleaseMachine.write, last]
   by_cases good : dst < 15 ∧ bs.length ≤ 520
