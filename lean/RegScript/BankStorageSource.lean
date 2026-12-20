@@ -1,3 +1,4 @@
+import RegScript.CSource.Bank.Ring
 import RegScript.CSource.Bank.Codec
 
 namespace RegScript.CSource.DeclaredBanks
@@ -24,8 +25,18 @@ def codec := (Codec.read importedValue importedStore).get (by rw [codec_read]; r
 
 theorem codec_eq : codec = format := Option.some.inj ((Option.some_get _).trans codec_read)
 
-theorem push_source : cTree! "memory.c" "deque_push" [] = ringProgram.pushTree := rfl
-theorem pop_source : cTree! "memory.c" "deque_pop" [] = ringProgram.popTree := rfl
-theorem peek_source : cTree! "memory.c" "rs_deque_peek" [] = ringProgram.peekTree := rfl
+def importedPush := cTree! "memory.c" "deque_push" []
+def importedPop := cTree! "memory.c" "deque_pop" []
+def importedPeek := cTree! "memory.c" "rs_deque_peek" []
+
+theorem ring_read : RingCode.read importedPush importedPop importedPeek = some ringProgram := by
+  have push : importedPush = ringProgram.pushTree := rfl
+  have pop : importedPop = ringProgram.popTree := rfl
+  have peek : importedPeek = ringProgram.peekTree := rfl
+  rw [push,pop,peek,RingCode.round_trip]
+
+def ring := (RingCode.read importedPush importedPop importedPeek).get (by rw [ring_read]; rfl)
+
+theorem ring_eq : ring = ringProgram := Option.some.inj ((Option.some_get _).trans ring_read)
 
 end RegScript.CSource.DeclaredBanks

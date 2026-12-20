@@ -49,15 +49,15 @@ private theorem gate_eq (r : Resident) (s : Shape) (ow : Bool) (v : Bytes) :
 
 def push (r : Resident) (offset : Nat) (s : Shape) (ow : Bool) (v : Bytes) : Option Resident := do
   guard (Bool.not (denied r s ow v))
-  let dest := Deque.index r.first (ringProgram.push.eval r.count 0) s.capacity
+  let dest := Deque.index r.first (ring.push.eval r.count 0) s.capacity
   let old := project r.arena offset s.stride dest
   let arena := replaceSlot r.arena offset s.stride dest (put s old v)
   if r.count < s.capacity then return ⟨arena,r.first,r.count+1⟩
-  else return ⟨arena,ringProgram.advance Deque.index r.first s.capacity,r.count⟩
+  else return ⟨arena,ring.advance Deque.index r.first s.capacity,r.count⟩
 
 theorem push_ring (r : Resident) (o : Nat) (s : Shape) (ow : Bool) (v : Bytes) :
     (push r o s ow v).map (·.view o s) = (r.view o s).push s ow v := by
-  simp only [push, Ring.push, Resident.view, gate_eq, put_eq, RingProgram.advance, ringProgram,
+  simp only [push, Ring.push, Resident.view, gate_eq, put_eq, RingProgram.advance, ring_eq, ringProgram,
     RingPosition.eval]
   by_cases ok : (s.accepts v && (ow || r.count != s.capacity)) = true
   · have store := store_refines r.arena o (Deque.index r.first r.count s.capacity) s v (Bool.and_eq_true_iff.mp ok).1
