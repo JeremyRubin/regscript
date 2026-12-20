@@ -1169,6 +1169,30 @@ checks that neither length byte overwrites the source before the copy.
 [`forward_eq`](RegScript/CSource/Physical/Write.lean) compares the
 whole successor machine with a staged write, including failure.
 
+### Can CHAIN push a value it just removed?
+
+Yes. The [one-slot test](../demo/test_register_deque.py) uses the
+only bank slot as the initial state. A plural selector then consumes
+that same slot as a prefix segment. With equal start and stop values,
+the machine pays for the instruction and writes all nine bytes back
+to the original address without calling a hash provider.
+
+The [slot proof](RegScript/CSource/Bank/Slots.lean) ignores only the
+counts. The entire arena, bank order, offsets, shapes and ring heads
+must agree. The [segment loop](RegScript/CSource/Physical/Segments.lean)
+preserves that equality and the registers over any successful prefix
+read. The saved pointer had to name a live value when it was read.
+The write proof can therefore use the old descriptor for the source
+and the new count for the destination. This argument needs no runtime
+copy of the old table.
+
+[`chain_result`](RegScript/CSource/Physical/Chain.lean) proves the
+early return agrees with executing zero rounds and adding zero hash
+work. [`writeResult`](RegScript/CSource/Physical/Result.lean) forwards
+the original pointer in that branch. A positive round count supplies
+a computed result instead. A failed read, debit or digest prevents
+the write.
+
 ### Which memory results feed the public entry proofs?
 
 Follow the [imported entries](RegScript/CSource/Public/Release.lean)

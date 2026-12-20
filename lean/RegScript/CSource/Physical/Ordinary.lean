@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Policy
+import RegScript.CSource.Physical.Chain
 
 namespace RegScript.CSource.Physical
 open VM
@@ -43,13 +44,6 @@ def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
     Action ctx (ReleaseMachine.hashVector true host ord dst) := by
   unfold ReleaseMachine.hashVector
   normalizeOpcode
-  opcodeSteps
-
-def chain (host : Host) (ord : Option Nat) (dst : Nat) :
-    Action ctx (ReleaseMachine.chain true (Price.chain .word64) host ord dst) := by
-  unfold ReleaseMachine.chain ReleaseMachine.withIndex
-  normalizeOpcode
-  simp only [HashChain.counter_eq, HashChain.size_eq, HashChain.layout, HashVector.total_eq]
   opcodeSteps
 
 set_option maxHeartbeats 900000 in
