@@ -1,6 +1,6 @@
 import RegScript.CSource.Clang.Declarations
 import RegScript.CSourceFrontend
-import RegScript.CSource.Memory.Cursor
+import RegScript.CSource.Memory.CursorProof
 import RegScript.Wire
 
 namespace RegScript.CSource.Reader
@@ -21,11 +21,15 @@ theorem take_source : Cursor.read .span importedTake = some rsTake :=
 theorem byte_source : Cursor.read .byte importedByte = some rsByte :=
   (Cursor.read_iff ..).mpr rfl
 
-def spanOps := (Cursor.read .span importedTake).get (by rw [take_source]; rfl)
-def byteOps := (Cursor.read .byte importedByte).get (by rw [byte_source]; rfl)
+theorem byte_iff (t : Tree) :
+    Clang.read t = some CursorIR.byteCode ↔ Cursor.read .byte t = some rsByte :=
+  CursorIR.read_iff (Clang.Helpers.memory_read _
+    (List.getElem_mem (l := Clang.Helpers.memory) (n := 1) (by decide))) byte_source t
 
-theorem span_ops : spanOps = rsTake := Option.some.inj ((Option.some_get _).trans take_source)
-theorem byte_ops : byteOps = rsByte := Option.some.inj ((Option.some_get _).trans byte_source)
+theorem span_iff (t : Tree) :
+    Clang.read t = some CursorIR.spanCode ↔ Cursor.read .span t = some rsTake :=
+  CursorIR.read_iff (Clang.Helpers.memory_read _
+    (List.getElem_mem (l := Clang.Helpers.memory) (n := 0) (by decide))) take_source t
 
 structure Live (r : Reader) (memory : Bytes) (sizeMax : Nat) : Prop where
   cursor : r.pos ≤ r.len
@@ -36,10 +40,18 @@ structure Live (r : Reader) (memory : Bytes) (sizeMax : Nat) : Prop where
 def unread (r : Reader) (memory : Bytes) : Bytes :=
   (memory.drop (r.data.getD 0 + r.pos)).take (r.len - r.pos)
 
+private theorem take_result (n : Nat) (r : Reader) (out : Option Span) :
+    (Clang.read importedTake).bind (CursorIR.span n r out) = some (runSpan n rsTake r out) := by
+  rw [(span_iff _).mpr take_source,Option.bind_some,CursorIR.span_eq]
+
 /-- An absent output denotes the null out pointer. A nonnull output borrows
 the prefix with no copy, including a possible one-past pointer at length zero. -/
 def take (n : Nat) (r : Reader) (out : Option Span) : Bool × Reader × Option Span :=
-  runSpan n spanOps r out
+  ((Clang.read importedTake).bind (CursorIR.span n r out)).get (by rw [take_result]; rfl)
+
+private theorem take_ops (n : Nat) (r : Reader) (out : Option Span) :
+    take n r out = runSpan n rsTake r out :=
+  Option.some.inj ((Option.some_get _).trans (take_result n r out))
 
 def take? (n : Nat) (r : Reader) : Option Reader :=
   let (ok, next, _) := take n r none
@@ -48,7 +60,11 @@ def take? (n : Nat) (r : Reader) : Option Reader :=
 /-- None is a read from a null or invalid address. An ordinary EOF returns
 false without changing the reader or the output. -/
 def load (memory : Bytes) (r : Reader) (out : UInt8) : Option (Bool × Reader × UInt8) :=
-  runByte memory byteOps r out
+  (Clang.read importedByte).bind (CursorIR.byte memory r out)
+
+theorem load_eq (memory : Bytes) (r : Reader) (out : UInt8) :
+    load memory r out = runByte memory rsByte r out := by
+  rw [load,(byte_iff _).mpr byte_source,Option.bind_some,CursorIR.byte_eq]
 
 def byte? (memory : Bytes) (r : Reader) : Option (UInt8 × Reader) := do
   let (ok, next, b) ← load memory r 0
@@ -59,13 +75,13 @@ read has exactly one possible update to the reader. -/
 theorem byte_next {memory : Bytes} {r next : Reader} {v : UInt8}
     (read : byte? memory r = some (v, next)) : next = r.skip 1 := by
   by_cases endOfInput : r.pos = r.len
-  · simp [byte?, load, byte_ops, runByte, rsByte, endOfInput] at read
-  · simp [byte?, load, byte_ops, runByte, rsByte, endOfInput, Option.bind_eq_some_iff] at read
+  · simp [byte?, load_eq, runByte, rsByte, endOfInput] at read
+  · simp [byte?, load_eq, runByte, rsByte, endOfInput, Option.bind_eq_some_iff] at read
     grind
 
 theorem byte_eof (memory : Bytes) (r : Reader) (out : UInt8) (eof : r.pos = r.len) :
     load memory r out = some (false, r, out) := by
-  simp [load, byte_ops, runByte, rsByte, eof]
+  simp [load_eq, runByte, rsByte, eof]
 
 theorem unread_length {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memory sizeMax) :
     (r.unread memory).length = r.len - r.pos := by
@@ -86,7 +102,7 @@ theorem take_eq (n : Nat) (r : Reader) (out : Option Span) :
     take n r out = if n ≤ r.len - r.pos then
       (true, r.skip n, out.map (fun _ => ⟨r.data.map (· + r.pos), n⟩))
     else (false, r, out) := by
-  by_cases fits : n ≤ r.len - r.pos <;> simp [take, span_ops, runSpan, rsTake, fits, Nat.not_lt_of_ge]
+  by_cases fits : n ≤ r.len - r.pos <;> simp [take_ops, runSpan, rsTake, fits, Nat.not_lt_of_ge]
 
 theorem take_spec {r : Reader} {memory : Bytes} {sizeMax : Nat} (n : Nat) (h : r.Live memory sizeMax) :
     Option.Rel (fun next rest => next.Live memory sizeMax ∧ next.unread memory = rest)
@@ -117,7 +133,7 @@ theorem byte_spec {r : Reader} {memory : Bytes} {sizeMax : Nat} (h : r.Live memo
       have advance := unread_skip r 1 memory
       rw [xs] at advance
       simp only [List.drop_succ_cons, List.drop_zero] at advance
-      simp only [byte?, load, byte_ops, runByte, rsByte, ne, ↓reduceIte, atBase]
+      simp only [byte?, load_eq, runByte, rsByte, ne, ↓reduceIte, atBase]
       simp [src, skip_live h avail, advance]
 
 /-- The successful nonnull output of rs_take denotes exactly the requested

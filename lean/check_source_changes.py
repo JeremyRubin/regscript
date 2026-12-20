@@ -123,13 +123,15 @@ def check_uleb_store(root, env):
     directory = root / "lean"
     memory = LEAN / "RegScript/CSource/Memory"
     imports = directory / "Mutant/MemoryImports.lean"
-    copyfile(memory / "Imports.lean", imports)
+    # The unmodified reader imports the original memory table as well.
+    imports.write_text((memory / "Imports.lean").read_text().replace(
+        "Clang.Helpers", "Clang.Mutant"))
     subprocess.run(["lean", "-o", imports.with_suffix(".olean"), imports],
                    cwd=directory, env=env, check=True)
     proof = directory / "Mutant/UlebIR.lean"
-    proof.write_text(change((memory / "UlebIR.lean").read_text(),
-                            "import RegScript.CSource.Memory.Imports",
-                            "import Mutant.MemoryImports"))
+    text = change((memory / "UlebIR.lean").read_text(),
+                  "import RegScript.CSource.Memory.Imports", "import Mutant.MemoryImports")
+    proof.write_text(change(text, "Clang.Helpers.memory", "Clang.Mutant.memory"))
     expect_failure(proof, "step", env)
     source.write_text(original)
 
@@ -393,9 +395,12 @@ def check_public_entry(directory, env):
     compile_module("CSourceCompute.lean")
     compile_module("CSource/Charge/Arithmetic.lean")
     expect_failure(scratch("CSource/Charge/PriceBounds.lean"), "declared_chain_safe", env)
+    # Execute the regenerated helpers against the original reference
+    # operations before replacing the cursor modules for the decoder.
+    compile_module("CSource/Memory/Imports.lean")
+    expect_failure(scratch("CSource/Memory/CursorProof.lean"), "byte_eq", env, "span_eq")
     compile_module("CursorTrees.lean")
     compile_module("CSource/Memory/Cursor.lean")
-    expect_failure(scratch("CSourceReaderCore.lean"), "byte_next", env, "byte_eof", "take_eq")
     expect_failure(scratch("ZstdPrimitives.lean"), "take_cursor", env)
     compile_module("CellTrees.lean")
     compile_module("CSource/Memory/Cells.lean")
