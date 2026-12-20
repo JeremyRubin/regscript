@@ -8,12 +8,12 @@ open DeclaredWorkspace (Workspace)
 
 /-- A request is visible only after input admission, authentication,
 funding and entry debit. In pooled mode the caller must supply ticks. -/
-def failedRequest (w : Workspace) (auth : Auth) (items : List Bytes)
+def failedRequest (m : Machine) (w : Workspace) (auth : Auth) (items : List Bytes)
     (physical : Nat) (ticks : Option UInt32) : Option Request := do
   let e ← unpack items (ticks.map fun _ => physical)
   guard (sizeOK e)
   guard (controls e e.physical (ticks.getD 0) && auth e.decoded e.control e.annex)
-  fundedRequest w e ticks
+  fundedRequest m w e ticks
 
 theorem prepare_respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
     (bytes slots : Nat) (auth : Auth) (items : List Bytes)
@@ -21,8 +21,8 @@ theorem prepare_respond (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspa
     (standalone : ticks = none → physical = 0) (scope : ticks = none → standaloneScope items) :
     let plan := prepare Witness.source auth items physical ticks out
     plan.bind (respond a c m w bytes (Workspace.initialFields slots)) =
-      observed slots (failedRequest w auth items physical ticks)
-        (plan.bind (Declared.Next.answer (receipts m.host) true)) := by
+      observed slots (failedRequest m w auth items physical ticks)
+        (plan.bind (Declared.Next.answer m.receipts true)) := by
   dsimp only
   cases found : unpack items (ticks.map fun _ => physical) with
   | none =>
