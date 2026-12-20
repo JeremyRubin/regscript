@@ -78,7 +78,7 @@ private theorem execute_eq (order : Order) (e : Effects (Machine ctx)) (reads : 
   | ordinary => rfl
   | special a rest =>
     cases a <;> try rfl
-    obtain ⟨raw,found,_,fits⟩ := BatchScratch.replay_fits read
+    obtain ⟨raw,found,_,fits,_⟩ := BatchScratch.replay_fits read
     simp only [execute,ReleaseExecHeader.execute]
     cases HeaderDispatch.paid e.debit e.dispatch s with
     | none => rfl
