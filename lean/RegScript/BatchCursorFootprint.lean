@@ -20,11 +20,11 @@ private theorem loaded_bank (e : Effects σ) (o : Order) (p : Pointer) (banks : 
     exact put_bank o m p slots slot _ (Nat.lt_of_lt_of_le (List.getElem_of_getElem? found).1 fits)
 
 private theorem args_bank (e : Effects σ) (o : Order) (p : Pointer) (banks : Bytes) (slots : Nat)
-    (fits : banks.length ≤ slots) (count dest : Nat) (wire : Bytes) (m : Memory) (s : σ)
-    (tail : Bytes) (next : Memory) (u : σ)
-    (ok : arguments e o p banks count dest wire m s = some (tail,next,u)) :
+    (fits : banks.length ≤ slots) (count dest : Nat) (wire : Bytes) (r : Reader) (m : Memory) (s : σ)
+    (tail : Reader) (next : Memory) (u : σ)
+    (ok : arguments e o p banks wire count dest r m s = some (tail,next,u)) :
     suffix next p slots = suffix m p slots := by
-  induction count generalizing dest wire m s with
+  induction count generalizing dest r m s with
   | zero => cases ok; rfl
   | succ count ih =>
     simp only [arguments,bind,Option.bind_eq_some_iff] at ok
@@ -32,18 +32,21 @@ private theorem args_bank (e : Effects σ) (o : Order) (p : Pointer) (banks : By
     exact (ih _ _ _ _ go).trans (loaded_bank e o p banks slots fits dest m s a changed st load)
 
 private theorem visit_bank (e : Effects σ) (o : Order) (p : Pointer) (arities banks : Bytes) (slots : Nat)
-    (fits : banks.length ≤ slots) (ordinal fuel : Nat) (wire : Bytes) (m : Memory) (s : σ)
-    (next : Memory) (u : σ) (ok : visit e o p arities banks ordinal fuel wire m s = some (next,u)) :
+    (fits : banks.length ≤ slots) (ordinal fuel : Nat) (wire : Bytes) (r : Reader)
+    (m : Memory) (s : σ) (next : Memory) (u : σ)
+    (ok : visit e o p arities banks wire ordinal fuel r m s = some (next,u)) :
     suffix next p slots = suffix m p slots := by
-  induction fuel generalizing wire m s with
-  | zero => cases wire <;> cases ok; rfl
+  induction fuel generalizing r m s with
+  | zero =>
+    by_cases done : r.pos ≥ r.len <;> simp [visit,done] at ok
+    exact ok.1 ▸ rfl
   | succ fuel ih =>
-    cases wire with
-    | nil => cases ok; rfl
-    | cons b rest =>
-      simp only [visit,bind,Option.bind_eq_some_iff] at ok
+    rw [visit] at ok
+    split at ok
+    · cases ok; rfl
+    · simp only [bind,Option.bind_eq_some_iff] at ok
       obtain ⟨⟨id,body⟩,_,arity,_,paid,_,⟨tail,changed,t⟩,args,callee,_,go⟩ := ok
-      exact (ih tail changed callee go).trans (args_bank e o p banks slots fits arity.toNat 0 body m
+      exact (ih tail changed callee go).trans (args_bank e o p banks slots fits arity.toNat 0 wire body m
         (e.dispatch paid) tail changed t args)
 
 /-- All successful intermediate cursor mutations respect the allocation
@@ -64,6 +67,6 @@ theorem replay_bank (e : Effects σ) (o : Order) (p : Pointer) (arities banks wi
     obtain ⟨⟨n,t⟩,one,more⟩ := run
     obtain ⟨deb,_,iter⟩ := one
     exact (ih n t more).trans ((visit_bank e o p arities banks slots fits ord wire.length wire
-      (reset m p banks.length) deb n t iter).trans (reset_bank m p slots banks.length fits))
+      (Reader.start wire) (reset m p banks.length) deb n t iter).trans (reset_bank m p slots banks.length fits))
 
 end RegScript.CSource.BatchCursor

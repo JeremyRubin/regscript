@@ -1,3 +1,4 @@
+import RegScript.CSource.Batch.Read
 import RegScript.BatchCursorMemory
 import RegScript.BatchProjection
 import RegScript.BankTable
@@ -73,71 +74,83 @@ theorem load_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) 
           exact store
       · simp [guard,show ¬ 0 ≤ nextAge (get o m p slot).toNat n from nonneg,failure]
 
-def arguments (e : Effects σ) (o : Order) (p : Pointer) (banks : Bytes) :
-    Nat → Nat → Bytes → Memory → σ → Option (Bytes × Memory × σ)
-  | 0,_,wire,m,s => some (wire,m,s)
-  | n+1,dest,wire,m,s => do
-    let (a,rest) ← readArg banks.length wire
+def arguments (e : Effects σ) (o : Order) (p : Pointer) (banks wire : Bytes) :
+    Nat → Nat → Reader → Memory → σ → Option (Reader × Memory × σ)
+  | 0,_,r,m,s => some (r,m,s)
+  | n+1,dest,r,m,s => do
+    let (a,next) ← BatchRead.argument banks.length wire r
     let (m,s) ← load e o p banks dest m s a
-    arguments e o p banks n (dest+1) rest m s
+    arguments e o p banks wire n (dest+1) next m s
 
-theorem arguments_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) (banks : Bytes)
-    (n dest : Nat) (wire : Bytes) (m : Memory) (s : σ) :
-    (arguments e o p banks n dest wire m s).map (Projection.pair (snapshot o p banks.length)) =
-      wireArgs e banks n dest wire (image o m p banks.length) s := by
-  induction n generalizing dest wire m s with
-  | zero => rfl
+/-- A continuation sees the same unread bytes and cursor ages after every
+successful argument. Failed reads and effects never enter the continuation. -/
+theorem arguments_bind (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
+    (banks : Bytes) {wire : Bytes} {r : Reader} {sizeMax : Nat} (live : r.Live wire sizeMax)
+    (n dest : Nat) (m : Memory) (s : σ)
+    {f : Reader × Memory × σ → Option α} {g : Bytes × List Nat × σ → Option α}
+    (step : ∀ next mem t, Reader.Live next wire sizeMax →
+      f (next,mem,t) = g (next.unread wire,image o mem p banks.length,t)) :
+    (arguments e o p banks wire n dest r m s >>= f) =
+      (wireArgs e banks n dest (r.unread wire) (image o m p banks.length) s >>= g) := by
+  induction n generalizing r dest m s with
+  | zero => exact step r m s live
   | succ n ih =>
-    simp only [arguments,wireArgs]
-    cases readArg banks.length wire with
+    simp only [arguments,wireArgs,bind,Option.bind_assoc]
+    apply BatchRead.argument_bind live
+    intro a next valid
+    dsimp only
+    rw [← load_eq e bounds o p banks dest m s a]
+    cases load e o p banks dest m s a with
     | none => rfl
-    | some val =>
-      obtain ⟨a,rest⟩ := val
-      exact Projection.bindMap (snapshot o p banks.length) _ (load_eq e bounds o p banks dest m s a)
-        (fun (next,t) => ih (dest+1) rest next t)
+    | some pair =>
+      obtain ⟨mem,t⟩ := pair
+      exact ih valid (dest+1) mem t
 
-def visit (e : Effects σ) (o : Order) (p : Pointer) (arities banks : Bytes) (ordinal : Nat) :
-    Nat → Bytes → Memory → σ → Option (Memory × σ)
-  | _,[],m,s => some (m,s)
-  | 0,_::_,_,_ => none
-  | fuel+1,b::rest,m,s => do
-    let (id,tail) ← u32 (b::rest)
+def visit (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Bytes) (ordinal : Nat) :
+    Nat → Reader → Memory → σ → Option (Memory × σ)
+  | fuel,r,m,s => do
+    if r.pos ≥ r.len then return (m,s)
+    let fuel+1 := fuel | none
+    let (id,tail) ← Reader.word? wire r
     let arity ← arities[id]?
     let paid ← e.debit 1 s
-    let (next,m,s) ← arguments e o p banks arity.toNat 0 tail m (e.dispatch paid)
+    let (next,m,s) ← arguments e o p banks wire arity.toNat 0 tail m (e.dispatch paid)
     let s ← e.call id ordinal s
-    visit e o p arities banks ordinal fuel next m s
+    visit e o p arities banks wire ordinal fuel next m s
 
 theorem visit_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
-    (arities banks : Bytes) (ordinal fuel : Nat) (wire : Bytes) (m : Memory) (s : σ) :
-    (visit e o p arities banks ordinal fuel wire m s).map Prod.snd =
-      wireVisit e arities banks ordinal fuel wire (image o m p banks.length) s := by
-  induction fuel generalizing wire m s with
-  | zero => cases wire <;> rfl
+    (arities banks : Bytes) {wire : Bytes} {r : Reader} {sizeMax : Nat} (live : r.Live wire sizeMax)
+    (ordinal fuel : Nat) (m : Memory) (s : σ) :
+    (visit e o p arities banks wire ordinal fuel r m s).map Prod.snd =
+      wireVisit e arities banks ordinal fuel (r.unread wire) (image o m p banks.length) s := by
+  induction fuel generalizing r m s with
+  | zero =>
+    have len := Reader.unread_length live
+    cases bs : r.unread wire <;> rw [bs] at len <;> simp at len
+    · rw [visit,if_pos (by omega)] <;> first | rfl | simp
+    · rw [visit,if_neg (by omega)] <;> first | rfl | simp
   | succ fuel ih =>
-    cases wire with
-    | nil => rfl
-    | cons b rest =>
-      simp only [visit, wireVisit]
-      cases u32 (b::rest) with
+    have len := Reader.unread_length live
+    cases bs : r.unread wire <;> rw [bs] at len <;> simp at len
+    · rw [visit,if_pos (by omega)]; rfl
+    · rw [visit,if_neg (by omega),wireVisit,← bs,Option.map_eq_bind]
+      simp only [bind,Option.bind_assoc]
+      apply Reader.u32_bind live
+      intro id tail valid
+      dsimp only
+      cases arities[id]? with
       | none => rfl
-      | some val =>
-        obtain ⟨id,tail⟩ := val
-        simp only [bind,Option.bind_some]
-        cases arities[id]? with
+      | some arity =>
+        cases e.debit 1 s with
         | none => rfl
-        | some arity =>
+        | some paid =>
           simp only [Option.bind_some]
-          cases e.debit 1 s with
+          apply arguments_bind e bounds o p banks valid
+          intro next mem t ok
+          dsimp only
+          cases e.call id ordinal t with
           | none => rfl
-          | some paid =>
-            apply Projection.bindMap (Projection.pair (snapshot o p banks.length)) _
-              (arguments_eq e bounds o p banks _ 0 tail m (e.dispatch paid))
-            intro (next,mem,t)
-            simp only [Projection.pair,snapshot]
-            cases e.call id ordinal t with
-            | none => rfl
-            | some u => exact ih next mem u
+          | some u => simpa only [Option.map_eq_bind,Option.bind_some] using ih ok mem u
 
 /-- Thread the physical memory across records and visits. The explicit memset
 only touches the slots selected by this particular BATCH. -/
@@ -146,7 +159,7 @@ def replay (e : Effects σ) (o : Order) (p : Pointer) (arities banks wire : Byte
   let paid ← e.debit ((arities.length+banks.length+7)/8) s
   (List.range visits).foldlM (fun (mem,t) ord => do
     let t ← e.debit ((4*banks.length+7)/8) t
-    visit e o p arities banks ord wire.length wire (reset mem p banks.length) t) (m,paid)
+    visit e o p arities banks wire ord wire.length (Reader.start wire) (reset mem p banks.length) t) (m,paid)
 
 theorem replay_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer)
     (arities banks wire : Bytes) (visits : Nat) (m : Memory) (s : σ) :
@@ -161,7 +174,7 @@ theorem replay_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer
     dsimp only
     cases e.debit ((4*banks.length+7)/8) t with
     | none => rfl
-    | some u => simpa only [bind,Option.bind_some,reset_image] using
-        visit_eq e bounds o p arities banks ord wire.length wire (reset mem p banks.length) u
+    | some u => simpa only [bind,Option.bind_some,reset_image,Reader.start_unread] using
+        visit_eq e bounds o p arities banks (Reader.start_live wire) ord wire.length (reset mem p banks.length) u
 
 end RegScript.CSource.BatchCursor
