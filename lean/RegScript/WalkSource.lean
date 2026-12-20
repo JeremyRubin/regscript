@@ -6,13 +6,13 @@ namespace RegScript.RestrictedC.Verifier.Walk
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
-theorem skip_vector_source :
-    cTree! "verify.c" "skip_vector" ["-D_FORTIFY_SOURCE=0"] =
-      skipVector.tree false := rfl
+def importedSkipVector := cTree! "verify.c" "skip_vector" ["-D_FORTIFY_SOURCE=0"]
 
-theorem scan_base_source :
-    cTree! "verify.c" "scan_base" ["-D_FORTIFY_SOURCE=0"] =
-      scanBase.tree false := rfl
+theorem skip_vector_source : importedSkipVector = skipVector.tree false := rfl
+
+def importedScanBase := cTree! "verify.c" "scan_base" ["-D_FORTIFY_SOURCE=0"]
+
+theorem scan_base_source : importedScanBase = scanBase.tree false := rfl
 
 def importedRequiresZeroDestination := cTree! "verify.c" "requires_zero_destination" ["-D_FORTIFY_SOURCE=0"]
 
