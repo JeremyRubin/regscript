@@ -74,6 +74,25 @@ private def extract : Tree → Option Value.FieldSpec
 
 def decode := decodeHandler extract Value.FieldSpec.handler
 
+theorem decode_iff (tree : Tree) (spec : Value.FieldSpec)
+    (available : readLiteral spec.available = some spec.available)
+    (modulus : readLiteral spec.modulus = some spec.modulus)
+    (divide : readLiteral spec.divisor = some spec.divisor)
+    (next : readLiteral spec.next = some spec.next)
+    (remaining : readLiteral spec.remaining = some spec.remaining) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.FieldSpec.handler,Program.tree,
+    show (w8.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    let (a,m) ← (do return (← readLiteral spec.available, ← readLiteral spec.modulus))
+    let d ← readLiteral spec.divisor
+    let (inc,r) ← (do
+      guard ((← readLiteral spec.divisor) = d)
+      return (← readLiteral spec.next, ← readLiteral spec.remaining))
+    return (⟨a,m,d,inc,r⟩ : Value.FieldSpec)) = _
+  simp only [available,modulus,divide,next,remaining,bind,pure,Option.bind_some,guard,if_true]
+
 theorem decoded : (decode Value.importedField).isSome = true := by
   rw [Value.field_source]
   rfl
