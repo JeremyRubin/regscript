@@ -960,7 +960,7 @@ def byteop : Program := byteopHandler {
   divisor := 8, fromEnd := 1, padA := 0, padB := 0
   xor := .xor, and := .and, or := .or }
 
-def loadCurve : Program :=
+def loadCurveHandler (spec : CurveLoadSpec) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let width : Expr := (.var "width" w8)
   let id : Expr := (.var "id" w64)
@@ -986,7 +986,7 @@ def loadCurve : Program :=
               (.branch
                 (.op "||" i
                   (.unary "!" i (.call b callRsCompact [(.load r), (.unary "&" "uint64_t *" id)]))
-                  (.op ">" i (.load id) (.convert .integral w64 (.num 1 i))))
+                  (.op ">" i (.load id) (.convert .integral w64 (.num spec.maxId i))))
                 (.ret (.convert .truth b .no))
                 .absent),
               (.eval
@@ -1000,8 +1000,8 @@ def loadCurve : Program :=
                           (.designator ".width"
                             (.cond u
                               (.op "==" i (.load id) (.convert .integral w64 (.num 0 i)))
-                              (.num 32 u)
-                              (.num 66 u))),
+                              (.num spec.secpWidth u)
+                              (.num spec.p521Width u))),
                           (.zero "RsSpan")]))))),
               (.ret (.convert .truth b .yes))])
           .absent),
@@ -1009,13 +1009,13 @@ def loadCurve : Program :=
         (.branch
           (.op "||" i
             (.op "||" i
-              (.op ">" i (.convert .integral i (.load width)) (.num 66 i))
+              (.op ">" i (.convert .integral i (.load width)) (.num spec.maxWidth i))
               (.unary "!" i
                 (.call b callRsTake
                   [
                     (.load r),
                     (.convert .integral sz
-                      (.op "*" u (.num 6 u) (.convert .integral u (.load width)))),
+                      (.op "*" u (.num spec.fields u) (.convert .integral u (.load width)))),
                     (.unary "&" "RsSpan *" fields)])))
             (.op "==" i
               (.convert .integral i
@@ -1047,7 +1047,7 @@ def loadCurve : Program :=
                   (.call sz callUnits
                     [(.load (.dot "len" sz descriptor)), (.convert .integral sz (.num 8 i))])
                   (.op "*" sz
-                    (.op "*" sz (.convert .integral sz (.num 4 i)) (.load limbs))
+                    (.op "*" sz (.convert .integral sz (.num spec.fieldFactor i)) (.load limbs))
                     (.load limbs)))]))
           (.ret (.convert .truth b .no))
           .absent),
@@ -1080,7 +1080,10 @@ def loadCurve : Program :=
                     (.designator ".descriptor" (.load descriptor))]))))),
         (.ret (.convert .truth b .yes))])⟩
 
-def schnorr : Program :=
+def loadCurve : Program := loadCurveHandler {
+  maxId := 1, secpWidth := 32, p521Width := 66, maxWidth := 66, fields := 6, fieldFactor := 4 }
+
+def schnorrHandler (spec : SchnorrSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let r : Expr := (.param "r" "Reader *")
   let pk : Expr := (.var "pk" "RsSpan")
@@ -1093,6 +1096,10 @@ def schnorr : Program :=
   let measured : Expr := (.var "measured" sz)
   let valid : Expr := (.var "valid" b)
   let dst : Expr := (.param "dst" u)
+  let operand : SignatureOperand → Expr
+    | .key => .load pk
+    | .signature => .load sig
+    | .message => .load msg
   ⟨"schnorr", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
@@ -1118,14 +1125,14 @@ def schnorr : Program :=
               (.op "!=" i (.load (.dot "len" sz pk)) (.load w))
               (.op "!=" i
                 (.load (.dot "len" sz sig))
-                (.op "*" sz (.convert .integral sz (.num 2 i)) (.load w))))
-            (.op "!=" i (.load (.dot "len" sz msg)) (.convert .integral sz (.num 32 i))))
+                (.op "*" sz (.convert .integral sz (.num spec.signatureFactor i)) (.load w))))
+            (.op "!=" i (.load (.dot "len" sz msg)) (.convert .integral sz (.num spec.messageWidth i))))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
           [
             (.initialized "limbs" sz
-              (.call sz callUnits [(.load w), (.convert .integral sz (.num 8 i))]))]),
+              (.call sz callUnits [(.load w), (.convert .integral sz (.num spec.limbWidth i))]))]),
         (.declare
           [
             (.initialized "price" sz
@@ -1133,26 +1140,26 @@ def schnorr : Program :=
                 (.op "*" sz
                   (.group
                     (.op "+" sz
-                      (.op "*" sz (.convert .integral sz (.num 10 i)) (.load w))
-                      (.convert .integral sz (.num 4 i))))
+                      (.op "*" sz (.convert .integral sz (.num spec.factor i)) (.load w))
+                      (.convert .integral sz (.num spec.bias i))))
                   (.load limbs))
                 (.load limbs)))]),
         (.declare
           [
             (.initialized "fixed_limbs" sz
-              (.call sz callUnits [(.load w), (.convert .integral sz (.num 4 i))]))]),
+              (.call sz callUnits [(.load w), (.convert .integral sz (.num spec.fixedLimbWidth i))]))]),
         (.declare
           [
             (.initialized "measured" sz
               (.op "+" sz
-                (.convert .integral sz (.num 199 i))
+                (.convert .integral sz (.num spec.fixedBase i))
                 (.op "*" sz
                   (.load w)
                   (.group
                     (.op "+" sz
-                      (.convert .integral sz (.num 50 i))
+                      (.convert .integral sz (.num spec.fixedWidthFactor i))
                       (.op "*" sz
-                        (.op "*" sz (.convert .integral sz (.num 4 i)) (.load fixedLimbs))
+                        (.op "*" sz (.convert .integral sz (.num spec.fixedLimbFactor i)) (.load fixedLimbs))
                         (.load fixedLimbs)))))))]),
         (.branch
           (.op "<" i (.load price) (.load measured))
@@ -1160,11 +1167,11 @@ def schnorr : Program :=
           .absent),
         (.branch
           (.op "==" i (.load (.dot "id" i (.arrow "curve" "RsCurve" (.load m)))) (.num 0 i))
-          (.eval (.op "=" sz price (.convert .integral sz (.num 199 i))))
+          (.eval (.op "=" sz price (.convert .integral sz (.num spec.secpPrice i))))
           .absent),
         (.branch
           (.op "==" i (.load (.dot "id" i (.arrow "curve" "RsCurve" (.load m)))) (.num 1 i))
-          (.eval (.op "=" sz price (.convert .integral sz (.num 2999 i))))
+          (.eval (.op "=" sz price (.convert .integral sz (.num spec.p521Price i))))
           .absent),
         (.ret
           (.convert .truth b
@@ -1186,11 +1193,17 @@ def schnorr : Program :=
                           (.load (.arrow "v" "const RsVerifier *" (.load m))))),
                       (.convert .noop "const RsCurve *"
                         (.unary "&" "RsCurve *" (.arrow "curve" "RsCurve" (.load m)))),
-                      (.load pk),
-                      (.load sig),
-                      (.load msg),
+                      operand spec.first,
+                      operand spec.second,
+                      operand spec.third,
                       (.unary "&" "_Bool *" valid)])))
               (.convert .integral i (.call b callPutBool [(.load m), (.load dst), (.load valid)])))))])⟩
+
+def schnorr : Program := schnorrHandler {
+  signatureFactor := 2, messageWidth := 32, limbWidth := 8, factor := 10, bias := 4
+  fixedLimbWidth := 4, fixedBase := 199, fixedWidthFactor := 50, fixedLimbFactor := 4
+  secpPrice := 199, p521Price := 2999
+  first := .key, second := .signature, third := .message }
 
 def timelockHandler (spec : TimelockSpec) : Program :=
   let param : Expr := (.param "param" "RsSpan")
