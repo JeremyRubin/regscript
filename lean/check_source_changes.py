@@ -126,8 +126,8 @@ def change_values(text):
     text = change_handler(text, "field", "next := 1", "next := 0")
     text = change_handler(text, "slice", "selector := 63", "selector := 64")
     text = change_handler(text, "digits", "maxCount := 64", "maxCount := 63")
-    text = change_handler(text, "writeUint", "(.num 8 i)", "(.num 4 i)")
-    text = change_handler(text, "readUint", "(.num 8 i)", "(.num 4 i)")
+    text = change_handler(text, "writeUint", "shift := 8", "shift := 4")
+    text = change_handler(text, "readUint", "shift := 8", "shift := 4")
     text = change_handler(text, "joinBits", '(.op ">" i (.convert .integral i (.load shift)) (.num 64 i))',
                           '(.op ">" i (.convert .integral i (.load shift)) (.num 63 i))')
     text = change_handler(text, "join", "start := 0", "start := 1")

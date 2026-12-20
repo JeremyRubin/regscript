@@ -1,4 +1,4 @@
-import RegScript.CSource.Value.Operands
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Value.Serialize
 import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Hash
@@ -14,8 +14,7 @@ private def step (buffer index : Tree → Bool) : Tree → Option (Fin 64)
       .node "CompoundAssignOperator >>=:uint64_t" [target,n]] => do
     let value := param "value" "uint64_t"
     guard (buffer ptr && index i && load "uint64_t" value v && value target)
-    let shift ← number n
-    if h : shift < 64 then some ⟨shift,h⟩ else none
+    readShift n
   | _ => none
 
 def address : Tree → Option (Fin 64)
@@ -62,11 +61,7 @@ private def finish : Tree → Option UInt64
     return (← number n).toUInt64
   | _ => none
 
-structure Writer where
-  shift : Fin 64
-  remainder : UInt64
-
-def checked : Tree → Option Writer
+private def extract : Tree → Option Value.WriteSpec
   | .node "FunctionDecl static write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl dst:unsigned int" [],
       .node "ParmVarDecl value:uint64_t" [],.node "ParmVarDecl width:unsigned int" [],
@@ -75,10 +70,31 @@ def checked : Tree → Option Writer
     return ⟨← reverseLoop loop,← finish ret⟩
   | _ => none
 
+def checked := decodeHandler extract Value.WriteSpec.handler
+
+theorem decode_iff (tree : Tree) (spec : Value.WriteSpec)
+    (shift : readLiteral spec.shift.val = some spec.shift.val)
+    (remainder : readLiteral spec.remainder.toNat = some spec.remainder.toNat) :
+    checked tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.WriteSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    return (⟨← readShift ((Expr.num spec.shift.val i).tree .ullong),
+      ← (do return (← readLiteral spec.remainder.toNat).toUInt64)⟩ : Value.WriteSpec)) = _
+  simp only [remainder,readShift_tree spec.shift shift,bind,pure,Option.bind_some,
+    Nat.toUInt64,UInt64.ofNat_toNat]
+
 theorem address_ok : (address Hash.importedPutBe).isSome = true := by rfl
-theorem checked_ok : (checked Value.importedWriteUint).isSome = true := by rfl
+
+theorem checked_ok : (checked Value.importedWriteUint).isSome = true := by
+  rw [Value.write_uint_source]
+  rfl
+
 def addressShift := (address Hash.importedPutBe).get address_ok
 def writer := (checked Value.importedWriteUint).get checked_ok
+
+theorem emitted : writer.handler = Value.writeUint := by rfl
 
 theorem round_trip : address (Hash.putBe.tree false) = some addressShift ∧
     checked (Value.writeUint.tree false) = some writer := by
@@ -88,7 +104,8 @@ theorem round_trip : address (Hash.putBe.tree false) = some addressShift ∧
 theorem byte_step : addressShift.val.toUInt64 = 8 := by rfl
 theorem shared : writer = ⟨addressShift,0⟩ := by rfl
 
-def Writer.run (p : Writer) (v : UInt64) (width : UInt8) : Option Bytes := do
+def _root_.RegScript.RestrictedC.Verifier.Value.WriteSpec.run (p : Value.WriteSpec)
+    (v : UInt64) (width : UInt8) : Option Bytes := do
   guard (1 ≤ width.toNat ∧ width.toNat ≤ 8)
   let (rest, bytes) := BaseValue.uintLoop p.shift.val.toUInt64 width.toNat v
   guard (rest = p.remainder)
@@ -104,6 +121,6 @@ theorem run_eq (v : UInt64) (w : UInt8) :
     rw [← UInt64.toNat_inj, loop.1, UInt64.toNat_zero, Nat.div_eq_zero_iff]
     simp
   by_cases a : 1 ≤ w.toNat <;> by_cases b : w.toNat ≤ 8 <;> by_cases c : v.toNat < 256^w.toNat <;>
-    simp [Writer.run, shared, byte_step, guard, zero, loop.2, a, b, c, failure]
+    simp [Value.WriteSpec.run, shared, byte_step, guard, zero, loop.2, a, b, c, failure]
 
 end RegScript.CSource.WordWrite

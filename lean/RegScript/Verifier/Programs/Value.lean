@@ -394,7 +394,11 @@ def DigitsSpec.handler (spec : DigitsSpec) : Program :=
 def digits : Program := DigitsSpec.handler {
   minWidth := 1, maxWidth := 8, minCount := 1, maxCount := 64, bits := 8 }
 
-def writeUint : Program :=
+structure WriteSpec where
+  shift : Fin 64
+  remainder : UInt64
+
+def WriteSpec.handler (spec : WriteSpec) : Program :=
   let width : Expr := (.param "width" u)
   let vOut : Expr := (.var "out" "uint8_t[8]")
   let vI : Expr := (.var "i" u)
@@ -423,11 +427,11 @@ def writeUint : Program :=
                     (.convert .array "uint8_t *" vOut)
                     (.op "-" u (.load vI) (.convert .integral u (.num 1 i))))
                   (.cast .integral w8 (.load value)))),
-              (.eval (.update ">>=" w64 w64 value (.num 8 i)))])),
+              (.eval (.update ">>=" w64 w64 value (.num spec.shift.val i)))])),
         (.ret
           (.convert .truth b
             (.op "&&" i
-              (.op "==" i (.load value) (.convert .integral w64 (.num 0 i)))
+              (.op "==" i (.load value) (.convert .integral w64 (.num spec.remainder.toNat i)))
               (.convert .integral i
                 (.call b callRsWriteValue
                   [
@@ -440,14 +444,20 @@ def writeUint : Program :=
                             (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
                             (.convert .integral sz (.load width))])))])))))])⟩
 
-def readUint : Program :=
+def writeUint : Program := WriteSpec.handler {shift := 8, remainder := 0}
+
+structure ReadSpec where
+  seed : UInt64
+  shift : Fin 64
+
+def ReadSpec.handler (spec : ReadSpec) : Program :=
   let vI : Expr := (.var "i" sz)
   let bytes : Expr := (.param "bytes" "RsSpan")
   let value : Expr := (.var "value" w64)
   ⟨"read_uint", w64, "static ", [(.named "bytes" "RsSpan")],
     (.block
       [
-        (.declare [(.initialized "value" w64 (.convert .integral w64 (.num 0 i)))]),
+        (.declare [(.initialized "value" w64 (.convert .integral w64 (.num spec.seed.toNat i)))]),
         (.forLoop
           (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
           (.op "<" i (.load vI) (.load (.dot "len" sz bytes)))
@@ -455,11 +465,13 @@ def readUint : Program :=
           (.eval
             (.op "=" w64 value
               (.op "|" w64
-                (.group (.op "<<" w64 (.load value) (.num 8 i)))
+                (.group (.op "<<" w64 (.load value) (.num spec.shift.val i)))
                 (.convert .integral w64
                   (.convert .unqual w8
                     (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) (.load vI)))))))),
         (.ret (.load value))])⟩
+
+def readUint : Program := ReadSpec.handler {seed := 0, shift := 8}
 
 def joinBits : Program :=
   let m : Expr := (.param "m" "Machine *")

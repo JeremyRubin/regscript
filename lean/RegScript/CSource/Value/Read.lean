@@ -1,4 +1,4 @@
-import RegScript.CSource.Value.Operands
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Value
 import RegScript.Verifier.Source.Hash
 import RegScript.CValueJoinBits
@@ -6,26 +6,22 @@ import RegScript.CValueJoinBits
 namespace RegScript.CSource.WordRead
 open ValueOperand RestrictedC.Verifier
 
-structure Fold where
-  seed : UInt64
-  shift : Fin 64
-
-def Fold.run (p : Fold) (bytes : Bytes) : UInt64 :=
+def _root_.RegScript.RestrictedC.Verifier.Value.ReadSpec.run (p : Value.ReadSpec)
+    (bytes : Bytes) : UInt64 :=
   bytes.foldl (fun x y => (x <<< p.shift.val.toUInt64) ||| y.toUInt64) p.seed
 
 private def step (span acc : Tree → Bool) : Tree → Option (Fin 64)
   | .node "BinaryOperator =:uint64_t" [dst,.node "BinaryOperator |:uint64_t" [
       .node "BinaryOperator <<:uint64_t" [x,n],.node "ImplicitCastExpr IntegralCast:uint64_t" [byte]]] => do
     guard (acc dst && load "uint64_t" acc x && loaded "i" "size_t" (← byteAt span byte))
-    let shift ← number n
-    if h : shift < 64 then some ⟨shift,h⟩ else none
+    readShift n
   | _ => none
 
-private def fold (span acc : Tree → Bool) (init loop : Tree) : Option Fold := do
+private def fold (span acc : Tree → Bool) (init loop : Tree) : Option Value.ReadSpec := do
   let .node "ImplicitCastExpr IntegralCast:uint64_t" [n] := init | none
   return ⟨(← number n).toUInt64, ← step span acc (← counted (length span) loop)⟩
 
-def direct : Tree → Option Fold
+private def extract : Tree → Option Value.ReadSpec
   | .node "FunctionDecl static read_uint:uint64_t (RsSpan)" [
       .node "ParmVarDecl bytes:RsSpan" [],.node "CompoundStmt" [
         .node "DeclStmt" [.node "VarDecl value:uint64_t" [init]],loop,.node "ReturnStmt" [out]]] => do
@@ -38,7 +34,7 @@ private def output : Tree → Bool
   | _ => false
 
 /-- The length test precedes even the initial store through the out pointer. -/
-def checked : Tree → Option (Nat × Fold)
+def checked : Tree → Option (Nat × Value.ReadSpec)
   | .node "FunctionDecl static read_integer:_Bool (RsSpan, uint64_t *)" [
       .node "ParmVarDecl data:RsSpan" [],.node "ParmVarDecl value:uint64_t *" [],.node "CompoundStmt" [
         check,.node "BinaryOperator =:uint64_t" [dst,init],loop,
@@ -50,11 +46,31 @@ def checked : Tree → Option (Nat × Fold)
     return (← size n,← fold span output init loop)
   | _ => none
 
-theorem direct_ok : (direct Value.importedReadUint).isSome = true := by rfl
+def direct := decodeHandler extract Value.ReadSpec.handler
+
+theorem decode_iff (tree : Tree) (spec : Value.ReadSpec)
+    (shift : readLiteral spec.shift.val = some spec.shift.val)
+    (seed : readLiteral spec.seed.toNat = some spec.seed.toNat) :
+    direct tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.ReadSpec.handler,Program.tree,
+    show (w64.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  change (do
+    return (⟨(← readLiteral spec.seed.toNat).toUInt64,
+      ← readShift ((Expr.num spec.shift.val i).tree .ullong)⟩ : Value.ReadSpec)) = _
+  simp only [seed,readShift_tree spec.shift shift,bind,pure,Option.bind_some,
+    Nat.toUInt64,UInt64.ofNat_toNat]
+
+theorem direct_ok : (direct Value.importedReadUint).isSome = true := by
+  rw [Value.read_uint_source]
+  rfl
+
 theorem checked_ok : (checked Hash.importedReadInteger).isSome = true := by rfl
 
 def value := (direct Value.importedReadUint).get direct_ok
 def integer := (checked Hash.importedReadInteger).get checked_ok
+
+theorem emitted : value.handler = Value.readUint := by rfl
 
 theorem round_trip : direct (Value.readUint.tree false) = some value ∧
     checked (Hash.readInteger.tree false) = some integer := by
@@ -81,7 +97,7 @@ theorem readUint_eq (bs : Bytes) (short : bs.length ≤ 8) :
     apply UInt64.toNat_inj.mp
     simpa [UInt64.toNat_or, UInt64.toNat_shiftLeft, UInt64.toNat_add, UInt64.toNat_mul,
       Nat.shiftLeft_eq, Nat.mod_add_mod] using packed.symm
-  simpa only [readUint, WordRead.byte_step, WordRead.Fold.run,
+  simpa only [readUint, WordRead.byte_step, RestrictedC.Verifier.Value.ReadSpec.run,
       show (8 : Fin 64).val.toUInt64 = 8 from rfl, step, readWord]
     using readWord_correct bs short
 
