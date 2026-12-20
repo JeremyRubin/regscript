@@ -1,4 +1,4 @@
-import RegScript.PhysicalInterpreter
+import RegScript.CSource.Physical.Interpreter
 import RegScript.CSource.Batch.Walk
 
 namespace RegScript.CSource.Physical

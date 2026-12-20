@@ -1,4 +1,4 @@
-import RegScript.PhysicalPolicy
+import RegScript.CSource.Physical.Policy
 
 namespace RegScript.CSource.Physical
 open VM

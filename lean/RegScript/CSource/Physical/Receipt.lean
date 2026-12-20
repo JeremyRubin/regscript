@@ -1,4 +1,4 @@
-import RegScript.PhysicalEffects
+import RegScript.CSource.Physical.Effects
 import RegScript.CSourceReleaseBody
 
 namespace RegScript.CSource.PhysicalReceipt

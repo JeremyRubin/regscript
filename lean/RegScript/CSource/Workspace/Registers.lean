@@ -1,5 +1,5 @@
 import RegScript.CSource.Workspace.Resident
-import RegScript.ResidentRegisters
+import RegScript.CSource.Physical.Registers
 
 namespace RegScript.CSource.Workspace
 open VM CellWrite

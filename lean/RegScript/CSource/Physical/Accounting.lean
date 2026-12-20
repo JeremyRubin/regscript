@@ -1,4 +1,4 @@
-import RegScript.CSourcePhysicalBody
+import RegScript.CSource.Physical.Body
 
 namespace RegScript.CSource.PhysicalBody
 open PooledEntry

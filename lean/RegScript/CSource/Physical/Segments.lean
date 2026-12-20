@@ -1,4 +1,4 @@
-import RegScript.PhysicalEffects
+import RegScript.CSource.Physical.Effects
 
 namespace RegScript.CSource.Physical
 open VM ReleaseWords DeclaredBanks EffectSimulation

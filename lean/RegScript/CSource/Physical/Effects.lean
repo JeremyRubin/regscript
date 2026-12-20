@@ -1,4 +1,4 @@
-import RegScript.ResidentRegisters
+import RegScript.CSource.Physical.Registers
 import RegScript.BankSimulation
 import RegScript.BankBorrowWrite
 import RegScript.NativeBudget

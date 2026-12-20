@@ -1,7 +1,7 @@
 import RegScript.CSource.Memory.OperandSize
 import RegScript.CSource.Memory.Bounds
 import RegScript.CSource.Hash.Chain
-import RegScript.PhysicalSegments
+import RegScript.CSource.Physical.Segments
 
 namespace RegScript.CSource.Physical
 open VM ReleaseMachine

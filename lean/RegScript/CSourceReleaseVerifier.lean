@@ -1,4 +1,4 @@
-import RegScript.CSourcePhysicalSite
+import RegScript.CSource.Physical.Site
 import RegScript.CSource.Batch.Peek
 import RegScript.ReleasePresented
 

@@ -1,4 +1,4 @@
-import RegScript.PhysicalLowering
+import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Charge.PolicyHash
 import RegScript.CSource.Memory.OperandSize
 import RegScript.CSourceReleaseCurve

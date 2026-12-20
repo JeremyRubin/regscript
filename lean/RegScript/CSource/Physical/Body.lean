@@ -1,6 +1,6 @@
 import RegScript.CSourceAdmittedRanges
 import RegScript.CSourceWalkProjection
-import RegScript.CSourcePhysicalReceipt
+import RegScript.CSource.Physical.Receipt
 import RegScript.CSource.Batch.Walk
 import RegScript.CSource.Batch.Preflight
 

@@ -1,5 +1,5 @@
 import RegScript.CSource.Memory.Bounds
-import RegScript.PhysicalSegments
+import RegScript.CSource.Physical.Segments
 
 namespace RegScript.CSource.MemoryServices
 open VM ReleaseMachine

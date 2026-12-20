@@ -1,4 +1,4 @@
-import RegScript.PhysicalSegments
+import RegScript.CSource.Physical.Segments
 import RegScript.ReleaseOrdinary
 import RegScript.CSourceDeclaredBankOps
 

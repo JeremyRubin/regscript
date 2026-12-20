@@ -1,4 +1,4 @@
-import RegScript.PhysicalOrdinary
+import RegScript.CSource.Physical.Ordinary
 import RegScript.CSourceReleaseReplay
 import RegScript.ControlProjection
 

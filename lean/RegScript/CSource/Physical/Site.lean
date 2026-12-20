@@ -1,5 +1,5 @@
-import RegScript.CSourcePhysicalBody
-import RegScript.PhysicalInterpreter
+import RegScript.CSource.Physical.Body
+import RegScript.CSource.Physical.Interpreter
 import RegScript.CSourceReleaseLayoutDriver
 import RegScript.ReleaseSiteRoutine
 

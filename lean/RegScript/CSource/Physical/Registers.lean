@@ -1,4 +1,4 @@
-import RegScript.CSourceReleaseRegisters
+import RegScript.CSource.Memory.Registers
 
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite

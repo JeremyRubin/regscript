@@ -394,7 +394,7 @@ replies. Those results omit host and workspace side effects.
 The [byte cursor](RegScript/CSourceReaderCore.lean),
 [ULEB reader](RegScript/Header.lean) and [debit](RegScript/CSourceCharge.lean)
 execute operations recovered from their own trees. The wrapper proof
-uses their specifications and the [deque driver](RegScript/CSourcePhysicalBody.lean)
+uses their specifications and the [deque driver](RegScript/CSource/Physical/Body.lean)
 through helper calls. The interpretation of each operation and its
 memory effects still needs review. This proof stops at the source level.
 
@@ -730,7 +730,7 @@ The two fixed charges round the input count and the expanded span count
 up to units of eight. Each individual bank read separately rounds its
 payload length up to units of eight bytes. A plural pop has no such
 payload debit. `physical_consumption` proves the same result for the
-[physical bank and meter](RegScript/PhysicalSegments.lean). The theorem
+[physical bank and meter](RegScript/CSource/Physical/Segments.lean). The theorem
 does not assign a total cost to failed attempts.
 
 Why is `*used == 64` enough to guard the next scalar write? The loop
@@ -919,11 +919,11 @@ release proof uses LP64.
 | `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
 | `CHAIN` | The guard leaves room for two more spans and caps the preimage at 1,024 bytes. The stop byte limits the loop to 255 rounds. [Receipt arithmetic](RegScript/CSource/Charge/Receipt.lean) checks the product before narrowing it. |
 | `PATH` | C computes the prices before checking the preimage length. `before_guard` allows a 4,000,000-byte prefix plus 80 bytes for two counters and two nodes. It covers both pricing branches. |
-| Policy hashes | The [operand proof](RegScript/CSource/Memory/OperandSize.lean) derives a 520-byte limit from register sizes, bank invariants and selector semantics. The [physical handler](RegScript/PhysicalPolicy.lean) uses this bound for the [inline fee and block count](RegScript/CSource/Charge/PolicyHash.lean). |
+| Policy hashes | The [operand proof](RegScript/CSource/Memory/OperandSize.lean) derives a 520-byte limit from register sizes, bank invariants and selector semantics. The [physical handler](RegScript/CSource/Physical/Policy.lean) uses this bound for the [inline fee and block count](RegScript/CSource/Charge/PolicyHash.lean). |
 
 [Instruction agreement](RegScript/ReleaseOrdinary.lean) connects
 the declared debits and block counts to the executable specification.
-The [physical counters](RegScript/PhysicalEffects.lean) track the
+The [physical counters](RegScript/CSource/Physical/Effects.lean) track the
 32-bit projection of the cumulative totals. The correspondence still
 depends on Clang's typed import, the interpretation of the restricted
 operators and calls, and the host digest contract.
@@ -931,7 +931,7 @@ operators and calls, and the host digest contract.
 ### How does the physical machine compare with the specification?
 
 [`run_deque_program`](RegScript/CSource/Directory/Control.lean) has
-two calls to `walk`. The [physical body](RegScript/CSourcePhysicalBody.lean)
+two calls to `walk`. The [physical body](RegScript/CSource/Physical/Body.lean)
 uses the imported tests to decide whether a scan returns early,
 rejects, or proceeds to allocation. The [main walk](RegScript/CSourceDeclaredWalk.lean)
 uses the completion test on the execution status. The physical body
@@ -967,7 +967,7 @@ result can depend on several kinds of source check.
 | Code to inspect | What determines the model | What to review |
 | --- | --- | --- |
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
-| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
+| [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSource/Physical/Site.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
 | [Bank access](#how-does-a-bank-write-reach-a-byte-range) | The recovered instruction, selector, ring and slot programs determine which bytes are read or overwritten and when to debit. | Review the fixed statement semantics, pointer backing, initialized lengths and aliasing during a copy. |
 | [Batch calls](#why-can-a-batch-safely-replay-its-payload) | Three imported functions supply one rule set. `checked_eq` proves admission and `native_eq` relates the charges, argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including the [layout stores](RegScript/CSource/Header/Layout.lean) and all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
