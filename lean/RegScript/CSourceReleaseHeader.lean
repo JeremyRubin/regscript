@@ -89,7 +89,8 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
       have lit : k = 0x14 := UInt8.toNat_inj.mp isIf
       rw [lit]
       rfl
-    · rw [if_neg isIf, if_neg isIf, HeaderOrdinary.scanPolicy_eq, PolicyRead.ordinary_policy live]
+    · rw [if_neg isIf, if_neg isIf, HeaderOrdinary.scanPolicy_eq live narrow,
+        PolicyRead.ordinary_policy live]
 
 private inductive Special where
   | policyMarker | batch | call | bank | forbiddenSite | ordinary

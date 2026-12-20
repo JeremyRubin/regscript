@@ -1,6 +1,6 @@
 import RegScript.CSource.Header.Ordinary
 import RegScript.CSourceScanBase
-import RegScript.CSourcePolicyRead
+import RegScript.CSource.Header.PolicyAgreement
 
 namespace RegScript.CSource.HeaderOrdinary
 open Wire
@@ -22,16 +22,18 @@ theorem scanBase_eq (h : UInt8) (mem : Bytes) (r : Reader) :
   unfold scanBase
   cases BaseScan.scanBaseFrame h mem r <;> simp [observe,BaseScan.result_eq,base_result]
 
-def scanPolicy (k : UInt8) (mem : Bytes) (r : Reader) : Option Frame :=
-  match PolicyRead.scan k mem r with
+def scanPolicy (k : UInt8) (mem : Bytes) (r : Reader) : Option Frame := do
+  let result ← PolicyScan.execute (2^64-1) k mem r
+  match result with
   | none => observe policy .invalid none
   | some (.marker _) => observe policy .marker none
   | some (.complete next) =>
     observe policy .complete (some (PolicyRead.observed k mem r (.complete next)))
 
-theorem scanPolicy_eq (k : UInt8) (mem : Bytes) (r : Reader) :
+theorem scanPolicy_eq {mem : Bytes} {r : Reader} {sizeMax : Nat}
+    (live : r.Live mem sizeMax) (narrow : sizeMax < 2^32) (k : UInt8) :
     scanPolicy k mem r = (PolicyRead.scan k mem r).map (PolicyRead.observed k mem r) := by
-  unfold scanPolicy
+  rw [scanPolicy,PolicyScan.execute_eq live _ (by omega)]
   cases PolicyRead.scan k mem r with
   | none => simp [observe,policy_result]
   | some result => cases result <;> simp [observe,policy_result,PolicyRead.observed]
