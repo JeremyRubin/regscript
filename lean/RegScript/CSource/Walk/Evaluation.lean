@@ -1,4 +1,4 @@
-import RegScript.CSource.Walk.Step
+import RegScript.CSource.Walk.Inverse
 import RegScript.CSourceDriver
 import RegScript.NativeLayout
 
@@ -121,6 +121,24 @@ private def eval (m : Mode) (h : Helpers μ) : Code → Next μ → Next μ
 
 def runCode (code : Code) (m : Mode) (h : Helpers μ) (s : State μ) : Option (Status × State μ) :=
   eval m h code (fun _ => none) ⟨s, none, none, none, none⟩
+
+private theorem eval_flatten (m : Mode) (h : Helpers μ) (p : Code) (rest : Option Code)
+    (k : Next μ) :
+    eval m h (p.flatten rest) k = eval m h p (rest.elim k fun q => eval m h q k) := by
+  induction p generalizing rest k with
+  | seq x y ihx ihy => simp only [Code.flatten, ihx, Option.elim_some, ihy, eval]
+  | act | single => cases rest <;> rfl
+  | branch t x ih => cases rest <;> simp [Code.flatten, Code.prepend, eval, ih]
+  | elseIf t x u y ihx ihy =>
+    cases rest <;> simp [Code.flatten, Code.prepend, eval, ihx, ihy]
+
+/-- Recovery preserves execution for any step program. Early returns,
+missing helper results and mutations all use the same continuation. -/
+theorem run_recovered (p : Code) (m : Mode) (h : Helpers μ) (s : State μ) :
+    (Walk.decodeStep ((RestrictedC.Verifier.Walk.stepHandler p).tree false)).bind
+        (fun q => runCode q m h s) = runCode p m h s := by
+  rw [(Walk.step_iff _ p).mpr rfl, Option.bind_some]
+  simp only [runCode, eval_flatten, Option.elim_none]
 
 /-- Semantics of the complete default-build production dispatch body. Reader
 and frame locals alias the same live storage throughout the call. In
