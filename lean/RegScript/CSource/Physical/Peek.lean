@@ -18,7 +18,8 @@ theorem peek_write (f : File) (placed : DequeControl.Placed payload bytes b bank
       (file.put r span short).view = (f.write r v size).view := by
   let span := bankSpan b (borrowAt t.arena d (d.count - 1 - age))
   let file := f.withBanks b bankBytes t.arena placed
-  obtain ⟨_,short,ok,read⟩ := peek_span f placed valid fits selected hit
+  have bound : bankBytes ≤ 520000 := by have := placed.1; omega
+  obtain ⟨_,short,ok,read⟩ := peek_span (b := b) f bound valid fits selected hit
   have size : v.length ≤ 520 := by
     rw [← read]
     simpa [bankSpan,CellWrite.Span.bytes,readBytes] using short

@@ -1,7 +1,18 @@
 import RegScript.CSource.Physical.Arena
+import RegScript.CSource.Directory.Bounds
 
 namespace RegScript.CSource.ResidentRegisters
 open VM CellWrite DeclaredBanks
+
+def File.withBanks (f : File) (b : BatchCursor.Storage) (bankBytes : Nat)
+    (arena : BankStorage.Arena) {payload bytes : Nat}
+    (placed : DequeControl.Placed payload bytes b bankBytes) : File where
+  memory := f.shared b bankBytes arena
+  backed := by
+    rcases placed with ⟨_,⟨origin,_⟩ | ⟨origin,_⟩⟩
+    · simp [File.shared,origin]; omega
+    · simpa [File.shared,origin] using f.backed
+  sizes := f.sizes
 
 variable {payload bytes bankBytes : Nat} {b : BatchCursor.Storage}
 
@@ -11,7 +22,7 @@ theorem withBanks_view (f : File) (arena : BankStorage.Arena)
   funext r
   have size := f.sizes r
   have reg := r.isLt
-  simp only [File.view,MemoryServices.registers,slotValue,File.withBanks,
+  simp only [File.view,MemoryServices.registers,slotValue,File.withBanks,File.shared,
     (show layout.width = 520 from rfl),size,if_true,address,readBytes]
   apply List.map_congr_left
   intro i mem
