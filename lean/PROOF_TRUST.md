@@ -180,9 +180,22 @@ outside this fragment. The compact decoder has [its own checks](#compact-zstd).
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
-3. `Clang.Release.recovered` checks equality of those two ordered program
-   lists and of their typed projections. Each record includes the
-   result type, modifiers, function name, parameters and body.
+3. [`normalize_preserves_trees`](RegScript/Verifier/Projection.lean)
+   checks all 81 original generator trees against the normalized
+   projections on both LP64 targets. This step does not import C.
+   `Clang.Release.recovered` compares the ordered records and relates
+   Clang's source trees directly to the original generators. Each
+   record includes the result type, modifiers, function name,
+   parameters and body.
+4. The [release theorem](RegScript/Release.lean) `shared_layout`
+   compares the two ABI choices retained by the verifier and decoder
+   proofs. Both LP64 models take `size_t` to be `unsigned long`.
+   With `uint64_t` defined as `unsigned long`, the decoder must use
+   `SizeType.word`. With `unsigned long long`, it must use
+   `SizeType.other`. A decoder-only proof can also use a 32-bit
+   `size_t`. These checks concern the types reported by Clang.
+   They leave alignment, pointer validity and binary layout to the
+   platform.
 
 For example, splitting `static inline walk_header` after the first
 word puts `inline` in the function name. Joining those strings again
