@@ -79,6 +79,22 @@ theorem prefix_safe {ord : Option Nat} {i : Nat} {parts : List Bytes} {s t : Sta
   simp only [List.length_nil,List.length_range] at h
   omega
 
+/-- Both debits and all selector reads must succeed before the caller
+uses this count as a pricing input. -/
+theorem segments_bound {ord : Option Nat} {parts : List Bytes} {s t : State}
+    (ok : segments ord s = some (parts,t)) : parts.length ≤ 64 := by
+  rw [segments_loop,bind_run] at ok
+  obtain ⟨⟨_,_⟩,_,next⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨_,paid⟩ := guard_run next
+  rw [bind_run] at paid
+  obtain ⟨⟨_,_⟩,_,read⟩ := Option.bind_eq_some_iff.mp paid
+  rw [bind_run] at read
+  obtain ⟨⟨_,_⟩,loop,tail⟩ := Option.bind_eq_some_iff.mp read
+  rw [bind_run] at tail
+  obtain ⟨⟨_,_⟩,_,done⟩ := Option.bind_eq_some_iff.mp tail
+  cases done
+  exact (prefix_safe loop).2.1
+
 /-- The plural guard evaluates the sum before comparing it to 64.
 Even a group that fails this guard cannot wrap the narrower size_t. -/
 theorem group_total {ord : Option Nat} {i : Nat} {parts : List Bytes} {s t : State}
