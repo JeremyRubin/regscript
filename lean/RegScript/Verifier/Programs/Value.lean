@@ -131,7 +131,15 @@ def FieldSpec.handler (spec : FieldSpec) : Program :=
 def field : Program := FieldSpec.handler {
   available := 8, modulus := 8, divisor := 8, next := 1, remaining := 8 }
 
-def slice : Program :=
+structure SliceSpec where
+  selector : UInt8
+  indexed : UInt8
+  bytes : UInt8
+  chargeWidth : Nat
+  paddingWidth : Nat
+  whole : Nat
+
+def SliceSpec.handler (spec : SliceSpec) : Program :=
   let r : Expr := (.param "r" "Reader *")
   let flags : Expr := (.var "flags" w8)
   let m : Expr := (.param "m" "Machine *")
@@ -170,7 +178,7 @@ def slice : Program :=
                         [
                           (.load m),
                           (.convert .integral w8
-                            (.op "&" i (.convert .integral i (.load flags)) (.num 63 i))),
+                            (.op "&" i (.convert .integral i (.load flags)) (.num spec.selector.toNat i))),
                           (.unary "&" "RsSpan *" value)])))
                   (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" start)])))
                 (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" length)])))
@@ -180,7 +188,7 @@ def slice : Program :=
           .absent),
         (.declare [(.initialized "offset" sz (.convert .integral sz (.load start)))]),
         (.branch
-          (.op "&" i (.convert .integral i (.load flags)) (.num 64 i))
+          (.op "&" i (.convert .integral i (.load flags)) (.num spec.indexed.toNat i))
           (.block
             [
               (.branch
@@ -199,7 +207,7 @@ def slice : Program :=
             (.initialized "byte_mode" b
               (.convert .truth b
                 (.op "!=" i
-                  (.group (.op "&" i (.convert .integral i (.load flags)) (.num 128 i)))
+                  (.group (.op "&" i (.convert .integral i (.load flags)) (.num spec.bytes.toNat i)))
                   (.num 0 i))))]),
         (.declare
           [
@@ -227,7 +235,7 @@ def slice : Program :=
                 [
                   (.load m),
                   (.call sz callUnits
-                    [(.convert .integral sz (.load width)), (.convert .integral sz (.num 8 i))])])))
+                    [(.convert .integral sz (.load width)), (.convert .integral sz (.num spec.chargeWidth i))])])))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
@@ -235,7 +243,7 @@ def slice : Program :=
             (.initialized "padding" sz
               (.op "-" sz
                 (.convert .integral sz (.load width))
-                (.call sz callUnits [(.load bits), (.convert .integral sz (.num 8 i))])))]),
+                (.call sz callUnits [(.load bits), (.convert .integral sz (.num spec.paddingWidth i))])))]),
         (.eval
           (.call "void *" callMemset
             [
@@ -274,7 +282,7 @@ def slice : Program :=
                             (.op "%" sz (.load bits) (.convert .integral sz (.num 8 i)))
                             (.cast .integral u
                               (.group (.op "%" sz (.load bits) (.convert .integral sz (.num 8 i)))))
-                            (.convert .integral u (.num 8 i))))]),
+                            (.convert .integral u (.num spec.whole i))))]),
                     (.eval
                       (.op "=" w8
                         (.index w8 (.convert .array "uint8_t *" result) (.load vI))
@@ -292,6 +300,9 @@ def slice : Program :=
                     [
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" result)),
                       (.convert .integral sz (.load width))])))]))])⟩
+
+def slice : Program := SliceSpec.handler {
+  selector := 63, indexed := 64, bytes := 128, chargeWidth := 8, paddingWidth := 8, whole := 8 }
 
 structure DigitsSpec where
   minWidth : Nat

@@ -124,7 +124,7 @@ def change_values(text):
     # Use independently valid constants and expressions. Every decoder
     # must still succeed before the corresponding semantic proof fails.
     text = change_handler(text, "field", "next := 1", "next := 0")
-    text = change_handler(text, "slice", "(.num 63 i)", "(.num 64 i)")
+    text = change_handler(text, "slice", "selector := 63", "selector := 64")
     text = change_handler(text, "digits", "maxCount := 64", "maxCount := 63")
     text = change_handler(text, "writeUint", "(.num 8 i)", "(.num 4 i)")
     text = change_handler(text, "readUint", "(.num 8 i)", "(.num 4 i)")

@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Inverse
 import RegScript.CSource.Value.Field
 import RegScript.CValueSlice
 import RegScript.CSource.Value.Calls
@@ -138,15 +139,7 @@ private def loop : Tree → Option Nat
     step width
   | _ => none
 
-structure Rules where
-  selector : UInt8
-  indexed : UInt8
-  bytes : UInt8
-  chargeWidth : Nat
-  paddingWidth : Nat
-  whole : Nat
-
-def decode (tree : Tree) : Option Rules := do
+private def extract (tree : Tree) : Option Value.SliceSpec := do
   let [.node "DeclStmt" [.node "VarDecl flags:uint8_t" [],.node "VarDecl start:uint8_t" [],
          .node "VarDecl length:uint8_t" [],.node "VarDecl width:uint8_t" [],.node "VarDecl result:uint8_t[255]" []],
        .node "DeclStmt" [.node "VarDecl value:RsSpan" []],check,
@@ -157,8 +150,47 @@ def decode (tree : Tree) : Option Rules := do
   return ⟨(← input (← DirectoryLoop.reject check)).toUInt8,(← adjust ordinal).toUInt8,
     (← mode kind).toUInt8,← charge (← DirectoryLoop.reject bounds),← pad leading,← loop fields⟩
 
-theorem decoded : (decode Value.importedSlice).isSome = true := by rfl
+def decode := decodeHandler extract Value.SliceSpec.handler
+
+set_option maxHeartbeats 2000000 in
+theorem decode_iff (tree : Tree) (spec : Value.SliceSpec)
+    (selector : readLiteral spec.selector.toNat = some spec.selector.toNat)
+    (indexed : readLiteral spec.indexed.toNat = some spec.indexed.toNat)
+    (mode : readLiteral spec.bytes.toNat = some spec.bytes.toNat)
+    (cost : readLiteral spec.chargeWidth = some spec.chargeWidth)
+    (pad : readLiteral spec.paddingWidth = some spec.paddingWidth)
+    (whole : readLiteral spec.whole = some spec.whole) :
+    decode tree = some spec ↔ tree = spec.handler.tree false := by
+  apply ValueOperand.decode_iff
+  simp only [Value.SliceSpec.handler,Program.tree,
+    show (b.toList.getLast? == some '*') = false from rfl,Bool.false_eq_true,↓reduceIte]
+  let out := (Expr.convert .integral sz (.load (.var "width" w8))).tree .ullong
+  let count := (Expr.load (.var "bits" sz)).tree .ullong
+  change (do
+    let sel ← readLiteral spec.selector.toNat
+    let index ← readLiteral spec.indexed.toNat
+    let bytes ← readLiteral spec.bytes.toNat
+    let unit ← (do
+      let (n,w) ← (do return (out,← readLiteral spec.chargeWidth))
+      guard (extent "width" n)
+      return w)
+    let leading ← (do
+      let (n,w) ← (do return (count,← readLiteral spec.paddingWidth))
+      guard (bits n)
+      return w)
+    return (⟨sel.toUInt8,index.toUInt8,bytes.toUInt8,unit,leading,
+      ← readLiteral spec.whole⟩ : Value.SliceSpec)) = _
+  rw [selector,indexed,mode,cost,pad,whole]
+  simp only [bind,pure,Option.bind_some,Nat.toUInt8,UInt8.ofNat_toNat]
+  rfl
+
+theorem decoded : (decode Value.importedSlice).isSome = true := by
+  rw [Value.slice_source]
+  rfl
+
 def rules := (decode Value.importedSlice).get decoded
+
+theorem emitted : rules.handler = Value.slice := by rfl
 
 theorem round_trip : decode (Value.slice.tree false) = some rules := by
   rw [← Value.slice_source]
@@ -222,6 +254,7 @@ private theorem emit_byte (data : Bytes) (off bits k i : Nat) (len : k = units b
     have nonzero : 0 < n := by dsimp [n]; split <;> omega
     have bound : n ≤ 8 := by dsimp [n]; split <;> omega
     have nat : n.toUInt8.toNat = n := Nat.mod_eq_of_lt (by omega)
+    simp only [emit, ValueSlice.masks]
     cases i with
     | zero =>
       change fieldAt data off n.toUInt8 = _
