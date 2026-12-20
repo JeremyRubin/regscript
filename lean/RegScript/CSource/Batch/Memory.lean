@@ -125,12 +125,17 @@ theorem image_slot (o : Order) (m : Memory) (p : Pointer) (count i : Nat) (hi : 
     (image o m p count)[i]? = some (get o m p i).toNat := by
   simp [image,hi]
 
+/-- The local block is separate from every register. In the resident
+block the first cursor immediately follows the named register cells. -/
+def separate (p : Pointer) : Prop := p = ⟨0,15*520⟩ ∨ p = ⟨1,0⟩
+
 /-- One backed allocation with both native views. Different block identities
 distinguish freshly allocated storage from the resident register allocation. -/
 structure Storage where
   mem : Memory
   origin : Pointer
   slots : Nat
+  separated : separate origin
 
 def Storage.bank (s : Storage) := BankMemmove.arena s.mem (s.origin.add (4*s.slots))
 
@@ -152,8 +157,9 @@ theorem withBank_get (s : Storage) (a : BankStorage.Arena) (o : Order) (slot : N
   simp only [Storage.withBank]
   rw [if_neg (by omega)]
 
-def backed (bytes : BankStorage.Arena) (block base slots : Nat) : Storage :=
-  ⟨fun p => if p.block = block then bytes p.offset else 0, ⟨block,base⟩, slots⟩
+def backed (bytes : BankStorage.Arena) (origin : Pointer) (slots : Nat)
+    (ok : separate origin) : Storage :=
+  ⟨fun p => if p.block = origin.block then bytes p.offset else 0, origin, slots, ok⟩
 
 open DeclaredWorkspace (layout)
 
@@ -163,8 +169,10 @@ def reserve (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes :
   let n := layout.cursorWidth*slots + bankBytes
   let capacity := (w.residentSlots - layout.registers)*w.cellWidth
   if layout.owns arrays (decide (n > capacity)) then
-    (DeclaredWorkspace.allocate w arrays n).map fun m => backed m 1 0 slots
-  else some (backed w.resident 0 (layout.registers*w.cellWidth) slots)
+    (DeclaredWorkspace.allocate w arrays n).map fun m => backed m ⟨1,0⟩ slots (.inr rfl)
+  else some (backed w.resident ⟨0,layout.registers*w.cellWidth⟩ slots (by
+    left
+    rw [show layout.registers = 15 from DequeControl.dimensions.1,w.width]))
 
 theorem reserve_bank (w : DeclaredWorkspace.Workspace) (arrays : Bool) (slots bankBytes : Nat) :
     (reserve w arrays slots bankBytes).map Storage.bank =
