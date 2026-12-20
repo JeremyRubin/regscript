@@ -203,6 +203,8 @@ roots = [
   "RegScript.RoutineSource",
   "RegScript.StackSource",
   "RegScript.ValueSource",
+  "RegScript.VerifierHelpers",
+  "RegScript.VerifierRecovery",
   "RegScript.WalkSource",
   "RegScript.WorkspaceSource",
   "RegScript.CSourceBankScan",
