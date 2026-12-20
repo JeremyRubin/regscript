@@ -1,6 +1,7 @@
 import RegScript.CSource.Header.Program
 import RegScript.CSourceBankScan
 import RegScript.CSource.Header.Results
+import RegScript.CSource.Header.Predicates
 import RegScript.CSourceScanControl
 import RegScript.CSource.Batch.Execution
 import RegScript.ReleaseScan
@@ -9,8 +10,6 @@ namespace RegScript.CSource.ReleaseHeader
 open Wire
 
 open HeaderDispatch (fields)
-
-open RestrictedC.Verifier.Walk (importedIsDequePolicyMarker)
 
 private inductive Route where
   | marker | loop | policy | base
@@ -57,20 +56,8 @@ theorem policyArgs_eq (h k : UInt8) (pol : h.toNat / 16 = 11) :
       some (k.toNat,h.toNat % 16) := by
   rw [policyDest_eq h pol, Option.map_some, HeaderOrdinary.policy_args]
 
-private def markerCode : String → Option Nat
-  | "DeclRefExpr EnumConstantDecl P_RIPEMD160:int" => some (cEnumValue! "P_RIPEMD160")
-  | "DeclRefExpr EnumConstantDecl P_SHA1:int" => some (cEnumValue! "P_SHA1")
-  | "DeclRefExpr EnumConstantDecl P_HASH160:int" => some (cEnumValue! "P_HASH160")
-  | "DeclRefExpr EnumConstantDecl P_DEPTH:int" => some (cEnumValue! "P_DEPTH")
-  | "DeclRefExpr EnumConstantDecl P_FROMALT:int" => some (cEnumValue! "P_FROMALT")
-  | _ => none
-
-private def markerKind := (HeaderPredicate.marker markerCode importedIsDequePolicyMarker).get (by rfl)
-
-theorem marker_eq (k : Nat) : markerKind k = ReleaseControl.policyMarker k := by rfl
-
 private def afterPolicy (header k : UInt8) (memory : Bytes) (r : Reader) : Option Wire.Frame := do
-  if dst header != 0 && ReleaseFrame.requiresZero k then return .success
+  if dst header != 0 && HeaderPredicate.requiresZero k.toNat then return .success
   if k.toNat = ReleaseFrame.ifKind then ScanControl.branchFrame memory r
   else HeaderOrdinary.scanPolicy k memory r
 
@@ -80,8 +67,8 @@ private theorem afterPolicy_eq (h k : UInt8) {memory : Bytes} {r : Reader} {size
     afterPolicy h k memory r = ReleaseControl.policy h k (r.unread memory) := by
   rw [← ReleaseFrame.native_policy_eq]
   unfold afterPolicy ReleaseFrame.nativePolicy
-  rw [destination]
-  by_cases reserved : h != 0xb0 && ReleaseFrame.requiresZero k
+  rw [destination,HeaderPredicate.zero_eq]
+  by_cases reserved : h != 0xb0 && Wire.CPolicyFrame.requiresZero k
   · simp [reserved]
   · simp [reserved, ReleaseFrame.shape]
     by_cases isIf : k.toNat = ReleaseFrame.ifKind
@@ -96,7 +83,7 @@ private inductive Special where
   | policyMarker | batch | call | bank | forbiddenSite | ordinary
 
 private def special (definition : Bool) (k : UInt8) : Special :=
-  if markerKind k.toNat then .policyMarker
+  if HeaderPredicate.marker k.toNat then .policyMarker
   else if k.toNat = cEnumValue! "RS_DEQUE_BATCH" then .batch
   else if k.toNat = cEnumValue! "RS_DEQUE_CALL" then .call
   else if fields.firstBank ≤ k.toNat && k.toNat ≤ fields.lastBank then .bank
@@ -114,7 +101,7 @@ private def specialSpec (definition : Bool) (k : UInt8) : Special :=
 private theorem special_eq (definition : Bool) (k : UInt8) :
     special definition k = specialSpec definition k := by
   unfold special
-  rw [marker_eq]
+  rw [HeaderPredicate.marker_eq]
   rfl
 
 private def direct (dst : Nat) (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) :

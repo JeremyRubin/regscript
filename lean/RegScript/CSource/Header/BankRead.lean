@@ -1,8 +1,6 @@
 import RegScript.CSource.Header.Calls
-import RegScript.CSource.Header.Predicates
 
 namespace RegScript.CSource.HeaderBankRead
-open HeaderPredicate (kind)
 open RestrictedC.Verifier.Walk (importedScanDequeOp)
 
 set_option maxRecDepth 8192
@@ -14,6 +12,11 @@ structure Rules where
   first : Nat
   second : Nat
   escape : Nat
+
+private def kind : Tree → Bool
+  | .node "ImplicitCastExpr LValueToRValue:unsigned int" [.node "DeclRefExpr ParmVarDecl kind:unsigned int" []] =>
+    true
+  | _ => false
 
 private def number : Tree → Option Nat
   | .node "IntegerLiteral 4:int" [] => some 4

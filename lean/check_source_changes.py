@@ -469,7 +469,6 @@ def check_public_entry(directory, env):
     compile_module("CSource/Header/BaseRead.lean")
     compile_module("CSource/Header/BaseSwitch.lean")
     expect_failure(scratch("CSourceScanBase.lean"), "widths", env, "vector_order", "selected_atom")
-    compile_module("CSource/Header/Predicates.lean")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
     compile_module("CSource/Frame/BranchIR.lean")
     expect_failure(scratch("CSource/Frame/RepeatIR.lean"), "scan", env, "active")
@@ -590,6 +589,9 @@ def main():
 
         check_c(root, env, "CSource/Dispatch/Policy", "interpreter/policy.h",
                 ("P_MOVE = 0x15", "P_MOVE = 0x80", "route_eq"))
+        check_c(root, env, "CSource/Header/Predicates", "interpreter/policy.h",
+                ("P_VERIFY = 0x13", "P_VERIFY = 0x30", "zero_eq"),
+                ("P_FROMALT = 0x1a", "P_FROMALT = 0x30", "marker_eq"))
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))
