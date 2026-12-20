@@ -287,6 +287,20 @@ class RegisterDequeTest(unittest.TestCase):
         result = run(deque_program([(MAX_ITEM + len(value), 1)], body))
         self.assertEqual((result.hash_calls, result.hash_compression_blocks), (0, 0))
 
+    def test_zero_depth_path_only_hashes_a_flagged_leaf(self):
+        value = b"abcdefghijklmnop"
+        # Empty prefix, height zero and one-byte index zero.
+        leaf = sha256(b"\x00\x00" + value).digest()[:len(value)]
+        pop = bank_op(BankOp.POP, 0, 0)
+        for mode, expected, calls in ((0, value, 0), (0x80, leaf, 1)):
+            with self.subTest(mode=mode):
+                path = emit(Op.PATH, STACK_DEST, 0x20, 0x10, mode, hash_widths(1, len(value)),
+                            bank_source(0, 0))
+                body = (policy_const(STACK_DEST, value) + path
+                        + pop + verify(0, expected) + pop + verify(0, value))
+                result = run(deque_program([(MAX_ITEM + len(value), 2)], body))
+                self.assertEqual((result.hash_calls, result.hash_compression_blocks), (calls, calls))
+
     def test_addressed_hashes_charge_once_before_hashing(self):
         # Three full-preimage rounds, two prefix spans. The flagged PATH
         # leaf takes one actual block and pays the two-block parent rate.
