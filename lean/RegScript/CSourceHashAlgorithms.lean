@@ -16,19 +16,6 @@ theorem digestN_eq (ctx : Context) (parts : List Bytes) (width : Nat) :
   by_cases size : (ctx.sha256 parts.flatten).length = 32 <;>
     simp [hashN, Digest.Algorithm.run, Digest.Algorithm.width, size, guard, failure]
 
-private def readLines (limit : Nat) := [
-  "static _Bool read_integer(RsSpan data, uint64_t *value) {",
-  "    if (data.len > " ++ toString limit ++ ")",
-  "        return 0;",
-  "    *value = 0;",
-  "    for (size_t i = 0; i < data.len; ++i)",
-  "        *value = (*value << 8) | data.data[i];",
-  "    return 1;",
-  "}"]
-
-private def readBody : {n : Nat // (cHandlerLines! "hash.c" "read_integer") = readLines n} :=
-  ⟨8, by decide +kernel⟩
-
 private def roundLines (limit : Nat) (fortified : Bool) := [
   "static _Bool digest_chain(Machine *m, RsSpan parts[64], size_t count, RsSpan state, unsigned int start, unsigned int end, unsigned int width, uint8_t out[32]) {",
   "    uint8_t counter[" ++ toString limit ++ "] = {0}, next[32];",
@@ -80,11 +67,13 @@ def chainBody : {n : Nat // (cHandlerLines! "hash.c" "chain") = chainLines n} :=
 /-- hash.c loads its unsigned index by the same word shift and byte OR
 as read_uint, rejecting any input wider than the machine word. -/
 def readInteger (bs : Bytes) : Option UInt64 :=
-  if bs.length ≤ readBody.val then some (BaseValue.readUint bs) else none
+  if bs.length ≤ WordRead.integer.1 then some (WordRead.integer.2.run bs) else none
 
 theorem readInteger_eq (bs : Bytes) : (readInteger bs).map UInt64.toNat =
     if bs.length ≤ 8 then some (unsigned bs) else none := by
-  by_cases bound : bs.length ≤ 8 <;> simp [readInteger, readBody, bound, BaseValue.readUint_eq]
+  rw [readInteger, WordRead.shared]
+  change (if bs.length ≤ 8 then some (BaseValue.readUint bs) else none).map _ = _
+  by_cases bound : bs.length ≤ 8 <;> simp [bound, BaseValue.readUint_eq]
 
 def counterWidth (packed : UInt8) := 1 + (packed.toNat >>> 5)
 def nodeSize (packed : UInt8) := 1 + (packed.toNat &&& 31)

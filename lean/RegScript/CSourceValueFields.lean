@@ -1,3 +1,4 @@
+import RegScript.CSource.Value.Read
 import RegScript.CSource.Value.Serialize
 import RegScript.CSourceFrontend
 import RegScript.CValueOps
@@ -291,31 +292,6 @@ theorem sumLoop_exact (v : Bytes) (pivot : UInt8) (bound : v.length ≤ 64) :
   unfold sumLoop
   rw [show (0 : UInt32) = (0 : Nat).toUInt32 from rfl, fold]
   exact UInt32.toNat_ofNat_of_lt' (by change absTotal v pivot < 2^32; omega)
-
-private def readLines (shift : Nat) := [
-  "static uint64_t read_uint(RsSpan bytes) {", "    uint64_t value = 0;",
-  "    for (size_t i = 0; i < bytes.len; ++i)",
-  "        value = (value << " ++ toString shift ++ ") | bytes.data[i];",
-  "    return value;", "}"]
-
-private def readBody : {n : Nat // (cHandlerLines! "values.c" "read_uint") = readLines n} :=
-  ⟨8, by decide +kernel⟩
-
-def readUint (bs : Bytes) : UInt64 :=
-  bs.foldl (fun acc b => (acc <<< readBody.val.toUInt64) ||| b.toUInt64) 0
-
-theorem readUint_eq (bs : Bytes) (short : bs.length ≤ 8) :
-    (readUint bs).toNat = unsigned bs := by
-  have step (w : UInt64) (b : UInt8) : (w <<< (8 : UInt64)) ||| b.toUInt64 = w * 256 + b.toUInt64 := by
-    have low : b.toNat < 2^8 := b.toNat_lt
-    have small : b.toNat < 2^64 := by omega
-    have packed := congrArg (fun n => n % 2^64) (Nat.shiftLeft_add_eq_or_of_lt low w.toNat)
-    simp only [Nat.or_mod_two_pow, Nat.mod_eq_of_lt small, Nat.shiftLeft_eq] at packed
-    apply UInt64.toNat_inj.mp
-    simpa [UInt64.toNat_or, UInt64.toNat_shiftLeft, UInt64.toNat_add, UInt64.toNat_mul,
-      Nat.shiftLeft_eq, Nat.mod_add_mod] using packed.symm
-  simpa only [readUint, readBody, show (8 : Nat).toUInt64 = 8 from rfl, step, readWord]
-    using readWord_correct bs short
 
 private def joinLines (n : Nat) (maxWord : String) := [
   "static _Bool join_bits(Machine *m, Reader *r, unsigned int dst) {", "    RsSpan high, low;",
