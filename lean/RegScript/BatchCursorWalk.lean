@@ -12,11 +12,8 @@ private def service (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs :
 
 def scanned (storage : Storage) (order : Order) (e : ReleaseBatch.Effects σ)
     (routines banks free : Nat) (wire : Bytes) (s : σ) : Option (σ × Bytes) := do
-  let (raw,rest) ← ReleaseBatch.readRaw routines wire
-  guard (raw.banks.length ≤ free/4)
-  guard (raw.arities.all fun b => b.toNat ≤ 15)
-  guard (raw.banks.all fun b => b.toNat < banks)
-  let _ ← ReleaseBatch.records raw.arities raw.banks.length raw.payload.length raw.payload
+  let (raw,rest) ← ReleaseBatch.nativeRaw routines wire
+  let _ ← BatchRead.validate banks free raw
   let (_,next) ← replay e order storage.origin raw.arities raw.banks raw.payload raw.visits storage.mem s
   return (next,rest)
 
@@ -24,17 +21,11 @@ theorem scanned_eq (storage : Storage) (order : Order) (e : ReleaseBatch.Effects
     (routines banks free : Nat) (wire : Bytes) (s : σ) :
     scanned storage order e routines banks free wire s = ReleaseBatch.scannedReplay e routines banks free wire s := by
   unfold scanned ReleaseBatch.scannedReplay
-  simp only [ReleaseBatch.nativeRaw_eq, ReleaseBatch.nativeReplay_eq]
+  simp only [ReleaseBatch.nativeReplay_eq]
   congr 1
   funext raw
   obtain ⟨raw,rest⟩ := raw
   dsimp only
-  congr 1
-  funext _
-  congr 1
-  funext _
-  congr 1
-  funext _
   congr 1
   funext _
   rw [← replay_eq e safe order storage.origin _ _ _ _ storage.mem s]

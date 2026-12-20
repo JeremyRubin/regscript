@@ -1,5 +1,5 @@
 import RegScript.ReleaseBatch
-import RegScript.CSource.Batch.Read
+import RegScript.CSource.Batch.Scan
 import RegScript.ChargePrograms
 
 namespace RegScript.ReleaseBatch
@@ -128,10 +128,7 @@ space before replay. Each visit gets an independent cursor array. -/
 def scannedReplay (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (st : σ) :
     Option (σ × Bytes) := do
   let (raw, rest) ← nativeRaw routines wire
-  guard (raw.banks.length ≤ free / program.cursorBytes)
-  guard (raw.arities.all (fun b => b.toNat ≤ cEnumValue! "RS_REGISTERS"))
-  guard (raw.banks.all (fun b => b.toNat < banks))
-  let _ ← records raw.arities raw.banks.length raw.payload.length raw.payload
+  let _ ← BatchRead.validate banks free raw
   return (← nativeReplay e raw.arities raw.banks raw.payload raw.visits st, rest)
 
 /-- For every instruction suffix and VM state, the C-style two-pass batch
@@ -144,14 +141,12 @@ theorem native_eq (e : Effects σ) (routines banks free : Nat) (wire : Bytes) (s
       let (b, rest) ← read routines banks free wire
       return (← execute e b st, rest)) := by
   unfold scannedReplay read
-  simp only [nativeRaw_eq, nativeReplay_eq, program_eq, show batchRules.cursorBytes = 4 from rfl]
+  simp only [nativeRaw_eq, nativeReplay_eq, BatchRead.validate_eq]
   cases rr : readRaw routines wire with
   | none => rfl
   | some pair =>
     obtain ⟨raw, rest⟩ := pair
-    have room : raw.banks.length ≤ free/4 ↔ 4*raw.banks.length ≤ free := by
-      rw [Nat.le_div_iff_mul_le (by decide : 0 < 4), Nat.mul_comm]
-    simp only [bind, Option.bind_some, Raw.decode, room]
+    simp only [bind, Option.bind_some, Raw.decode]
     by_cases sizeOK : 4*raw.banks.length ≤ free <;>
       by_cases aritiesOK : raw.arities.all (fun b => decide (b.toNat ≤ 15)) <;>
       by_cases idsOK : raw.banks.all (fun b => decide (b.toNat < banks)) <;>

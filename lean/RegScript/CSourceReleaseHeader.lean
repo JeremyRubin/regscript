@@ -113,6 +113,23 @@ private theorem special_eq (definition : Bool) (k : UInt8) :
   rw [marker_eq]
   rfl
 
+private def direct (dst : Nat) (definition : Bool) (count : Nat) (mem : Bytes) (r : Reader) :
+    Option (Nat × Bytes) := do
+  let (id,next) ← HeaderInvoke.read dst definition count (Reader.word? mem) r
+  return (id,next.unread mem)
+
+private theorem direct_eq {r : Reader} {mem : Bytes} {max : Nat} (live : r.Live mem max)
+    (dst : Nat) (definition : Bool) (count : Nat) :
+    direct dst definition count mem r =
+      HeaderInvoke.read dst definition count ReleaseBatch.u32 (r.unread mem) := by
+  rw [direct,HeaderInvoke.read_eq,HeaderInvoke.read_eq]
+  by_cases valid : dst = 0 ∧ !definition
+  · simp only [guard,valid,pure,bind,Option.bind_assoc,Option.bind_some]
+    apply Reader.u32_bind live
+    intro n t _
+    by_cases good : n < count <;> simp [good,failure]
+  · simp only [guard,if_neg valid]; rfl
+
 private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
     (h k : UInt8) (mem : Bytes) (r : Reader) : Option ReleaseControl.Frame := do
   let bytes := r.unread mem
@@ -121,10 +138,10 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
   | .forbiddenSite => none
   | .batch =>
     guard (HeaderBatch.allows (dst h) definition loops)
-    let (batch, rest) ← ReleaseBatch.read d.routines.length d.banks.length (520000-d.bankBytes) bytes
+    let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
     return .special (.batch batch) rest
   | .call =>
-    let (id, rest) ← HeaderInvoke.read (dst h) definition d.routines.length (Reader.field Reader.word?) bytes
+    let (id, rest) ← direct (dst h) definition d.routines.length mem r
     return .special (.call id) rest
   | .bank => BankScan.operands (dst h) k.toNat bytes
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
@@ -154,8 +171,8 @@ private theorem families (h : UInt8) : family h (route h) := by
     decide +kernel
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 
-/-- The source header's base and ordinary policy reads use bounded physical
-cursors. Declared operands consume the cursor's immutable unread suffix. -/
+/-- Calls and batches continue from the physical cursor after the policy
+byte. Each successful arm returns the unread suffix for the next header. -/
 theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops : Nat)
     {r : Reader} {mem : Bytes} {max : Nat} (live : r.Live mem max) (narrow : max < 2^32)
     (h : UInt8) : operands d definition loops h mem r =
@@ -207,7 +224,8 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (HeaderDispatch.split_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
-        dstEq, afterPolicy_eq h k backed narrow dest, BankScan.operands_eq _ _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
+        dstEq, afterPolicy_eq h k backed narrow dest, BatchRead.checked_eq backed, direct_eq backed,
+        BankScan.operands_eq _ _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
       · simp [policyMarker]
       · simp only [policyMarker, Bool.false_eq_true, if_false]
@@ -215,7 +233,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
         · simp [batch, HeaderBatch.allows_eq]
         · simp only [batch, if_false]
           by_cases call : k.toNat = 0x3f
-          · simp [call, HeaderInvoke.read_eq, Reader.field_word, Option.bind_assoc]
+          · simp [call, HeaderInvoke.read_eq, Option.bind_assoc]
           · simp only [call, if_false]
             by_cases bank : 0x40 ≤ k.toNat && k.toNat ≤ 0xa6 <;>
               by_cases site : definition && k.toNat = 0x1b <;> simp [bank, site]
