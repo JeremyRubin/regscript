@@ -133,6 +133,10 @@ def check_public_entry(directory, env):
                     '                          (.load (.arrow "loops" u (.load s))))\n'
                     '                        (.load (.arrow "next" w64 (.load layout)))')
             text = change(text, save, save.replace('"next"', '"result"'))
+            text = change(text, '(.convert .integral sz (.load count))',
+                          '(.convert .integral sz (.load vPrefix))')
+            path_width = '(.designator "[OP_PATH]" (.convert .integral w8 (.num 5 i)))'
+            text = change(text, path_width, path_width.replace("num 5", "num 4"))
             batch = '(.op "<" i\n                                    (.load (.arrow "loops" u (.load s)))'
             text = change(text, batch, batch.replace("<", "<="))
             bound = '(.op ">=" i\n                                  (.load id)'
@@ -225,6 +229,9 @@ def check_public_entry(directory, env):
                    "policy_args", "base_result", "policy_result")
     expect_failure(scratch("CSource/Header/Control.lean"), "loop_limit", env,
                    "branch_limit", "too_long", "charge_eq", "loop_args", "branch_args")
+    compile_module("CSource/Header/BaseRead.lean")
+    compile_module("CSource/Header/BaseSwitch.lean")
+    expect_failure(scratch("CSourceScanBase.lean"), "widths", env, "vector_order", "selected_atom")
     compile_module("CSource/Header/Predicates.lean")
     expect_failure(scratch("CSource/Header/BankRead.lean"), "fields", env)
     compile_module("CSource/Frame/Operands.lean")
