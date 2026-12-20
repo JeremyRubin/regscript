@@ -114,18 +114,27 @@ int main(void)
     rejected(w, &v, items, &ticks, RS_WORKSPACE_OK);
     check_bank(521, false, true);
 
-    /* Each visit advances the last cursor from 0 to 1 in a two-slot
-     * array. Without the reset, the second visit would read age 2.
+    /* The first batch advances its last cursor from 0 to 1 on each visit.
+     * Without the reset, the second visit would read age 2. A narrower
+     * batch follows so the last cursor count differs from the peak.
      * The pointer passed to free must precede the array by eight bytes. */
     static const uint8_t batch[] = {
         1, 0x81, 0x10, 2,             /* one array */
         1, 2, 0, 1,                   /* one routine, READ 1 */
         0xb0, RS_DEQUE_BATCH, 1, 3, 1, 2, 0, 0,
-        0, 2, 2                       /* routine 0, cursor 1, delta +1 */
+        0, 2, 2,                      /* routine 0, cursor 1, delta +1 */
+        0xb0, RS_DEQUE_BATCH, 0, 3, 1, 1, 0,
+        0, 1, 0                       /* routine 0, cursor 0, delta 0 */
     };
-    static const uint8_t inputs[] = {0, 1};
+    static const uint8_t inputs[] = {0, 1, 2};
     items[0] = (RsSpan){inputs, sizeof(inputs)};
     items[1] = (RsSpan){batch, sizeof(batch)};
+    allow = false;
+    ticks = 100;
+    rejected(w, &v, items, &ticks, RS_WORKSPACE_ALLOCATION);
+    check_bank(10, true, false);
+
+    allow = true;
     ticks = 100;
     CHECK(rs_verify_pooled(w, &v, items, 3, items[1].len, &ticks, NULL));
     check_bank(10, true, true);
