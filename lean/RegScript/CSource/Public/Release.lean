@@ -1,6 +1,9 @@
 import Lean.Util.CollectAxioms
+import RegScript.BankMoves
 import RegScript.CSource.Public.Model
 import RegScript.CSource.Frame.Admission
+import RegScript.CSource.Bank.Framing
+import RegScript.CSource.Bank.Span
 import RegScript.CSource.Directory.Bounds
 import RegScript.CSource.Policy.Work
 
@@ -56,6 +59,18 @@ run_cmd do
       ``HeaderInvoke.read_eq, ``HeaderInvoke.finish_eq, ``HeaderBatch.allows_eq, ``HeaderBatch.result_eq,
       ``HeaderBankRead.round_trip, ``HeaderBankRead.fields, ``BankScan.operands_eq,
       ``HeaderBank.allowed, ``HeaderBank.arguments_eq, ``HeaderBank.result_eq,
+      ``Tree.same_iff, ``Tree.literal_sound, ``DeclaredBankOps.descriptor_types,
+      ``DeclaredBankOps.Decode.sound, ``DeclaredBankOps.Decode.round_trip,
+      ``DeclaredBankOps.recovered, ``DeclaredBankOps.recovered_trees, ``DeclaredBankOps.program_eq,
+      ``DeclaredBankOps.opcode_exact, ``DeclaredBankOps.age_kinds, ``DeclaredBankOps.same_operands,
+      ``DeclaredBankOps.age_eq, ``DeclaredBankOps.write_guard, ``DeclaredBankOps.bankOp_eq,
+      ``BankAddress.index_iff, ``BankAddress.slot_iff, ``Deque.index_source, ``Deque.physical_index,
+      ``DeclaredBanks.slot_source, ``BankAddress.slot_span, ``BankAddress.write_span,
+      ``DeclaredBanks.Codec.sound, ``DeclaredBanks.Codec.round_trip, ``DeclaredBanks.codec_read,
+      ``DeclaredBanks.RingCode.sound, ``DeclaredBanks.RingCode.round_trip, ``DeclaredBanks.ring_read,
+      ``DeclaredBanks.put_eq, ``DeclaredBanks.push_list, ``DeclaredBanks.pop_eq, ``DeclaredBanks.peek_eq,
+      ``BankRead.read_sound, ``BankRead.selector_sound, ``BankRead.read_round_trip,
+      ``BankRead.selector_round_trip, ``MemoryServices.decode_eq, ``MemoryServices.source_eq,
       ``BaseScan.vector_round_trip, ``BaseScan.vector_order, ``BaseScan.round_trip, ``BaseScan.decoded,
       ``BaseScan.widths, ``BaseScan.table_bound, ``BaseScan.result_eq, ``BaseScan.scanBase_frame,
       ``HeaderOrdinary.base_result, ``HeaderOrdinary.policy_result, ``ReleaseHeader.baseArgs_eq,
