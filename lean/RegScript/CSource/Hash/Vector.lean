@@ -1,7 +1,6 @@
 import RegScript.CSource.Hash.Operands
 import RegScript.CSource.Value.Segments
 import RegScript.HashSource
-import RegScript.CSourceCompute
 import RegScript.Base
 
 namespace RegScript.CSource.HashVector
@@ -90,14 +89,5 @@ def totalLength (parts : List Bytes) := parts.foldl (fun n v => n + v.length) se
 
 theorem total_eq (parts : List Bytes) : totalLength parts = parts.flatten.length := by
   simp [totalLength, initial, fold_length]
-
-def price (len parts : Nat) :=
-  RestrictedC.Pricing.vector.run RestrictedC.Pricing.generated fun
-    | .length => len
-    | .parts => parts
-    | _ => 0
-
-theorem price_eq (len parts : Nat) : price len parts = VM.blocks len + VM.units parts := by
-  rfl
 
 end RegScript.CSource.HashVector

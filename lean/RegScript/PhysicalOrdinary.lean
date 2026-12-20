@@ -35,6 +35,10 @@ def sigHash (host : Host) (ord : Option Nat) (dst : Nat) :
   normalizeOpcode
   opcodeSteps
 
+-- Opcode search only needs the values passed to debit and hashCount.
+-- Keep it from normalizing the entire Clang reader during unification.
+attribute [local irreducible] Compute.code
+
 def hashVector (host : Host) (ord : Option Nat) (dst : Nat) :
     Action total (ReleaseMachine.hashVector true host ord dst) := by
   unfold ReleaseMachine.hashVector

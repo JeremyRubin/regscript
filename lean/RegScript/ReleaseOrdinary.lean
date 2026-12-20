@@ -171,9 +171,9 @@ def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op 
   let v ← ReleaseEffects.segments fromC ord
   let n := if fromC then HashVector.totalLength v else v.flatten.length
   guard (n ≤ (if fromC then HashVector.rules.maxBytes else 1024))
-  debit (if fromC then HashVector.price n v.length else blocks n + units v.length)
+  debit (if fromC then CSource.Compute.vector n v.length else blocks n + units v.length)
   let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w v.flatten)
-  hashCount 1 (blocks n)
+  hashCount 1 (if fromC then CSource.Compute.blocks n else blocks n)
   (ReleaseEffects.choose fromC ord).write dst digest
 
 /-- Both hash helpers reject a wide index before reading any of the
@@ -207,7 +207,9 @@ def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     let rounds := stop - first
     debit (cost pre parts.length width size rounds)
     let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
-    hashCount rounds (rounds * blocks (pre + width + size))
+    let perRound := if fromC then CSource.Compute.blocks (pre + width + size)
+                    else blocks (pre + width + size)
+    hashCount rounds (rounds * perRound)
     (ReleaseEffects.choose fromC ord).write dst digest
 
 def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
@@ -233,7 +235,9 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
       let parts := [pre, bigEndian 0 width, bigEndian index width, node]
       liftM (if fromC then CSource.HashExec.digestN host.context (parts.take HashPath.rules.leafCount) size else hashN host.context size parts.flatten)
     let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
-    hashCount (depth + leaf) (depth*blocks parentSize + leaf*blocks (parentSize-size))
+    let logical := if fromC then CSource.Compute.logical parentSize size depth leaf
+                   else depth*blocks parentSize + leaf*blocks (parentSize-size)
+    hashCount (depth + leaf) logical
     (ReleaseEffects.choose fromC ord).write dst root
 
 def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
@@ -295,6 +299,11 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
     funext fun w => funext fun r => CSource.Compute.chain_eq a b n w r
   have p : CSource.Compute.path = Compute.path := funext fun a => funext fun d =>
     funext fun leaf => CSource.Compute.path_eq a d leaf
+  have pad (n : Nat) : CSource.Compute.blocks n = blocks n := CSource.Compute.blocks_eq n
+  have cost (n count : Nat) : CSource.Compute.vector n count = blocks n + units count :=
+    CSource.Compute.vector_eq n count
+  have logical (n size depth leaf : Nat) : CSource.Compute.logical n size depth leaf =
+      depth * blocks n + leaf * blocks (n - size) := CSource.Compute.logical_eq n size depth leaf
   have fetch : CSource.Sighash.lookup = CSource.Sighash.cached := funext fun callback => funext fun cache =>
     funext (CSource.Sighash.lookup_eq callback cache)
   have targets (t : CSource.BaseExec.Target) (ord : Option Nat) (dst : Nat) :
@@ -307,7 +316,7 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
         by_cases hi : op < 16
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
           simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq,
-            HashVector.limits, HashVector.total_eq, HashVector.price_eq, CSource.HashExec.digestN_eq,
+            HashVector.limits, HashVector.total_eq, pad, cost, logical, CSource.HashExec.digestN_eq,
             HashPath.inputs, HashPath.first.2, HashPath.width_eq, HashPath.size_eq, HashPath.parent_eq,
             HashPath.depth_eq, HashPath.leaf_eq, HashPath.fits_iff,
             HashChain.counter_eq, HashChain.size_eq, HashChain.layout,
