@@ -5,7 +5,7 @@ import RegScript.ReleaseFieldOps
 import RegScript.ReleaseHashRounds
 import RegScript.CSourceBaseRoute
 import RegScript.CSource.Value.Compare
-import RegScript.CSource.Charge.Hash
+import RegScript.CSource.Charge.Receipt
 import RegScript.CSource.Memory.Bounds
 
 namespace RegScript.ReleaseMachine
@@ -208,9 +208,8 @@ def chain (fromC : Bool) (cost : Nat → Nat → Nat → Nat → Nat → Nat)
     let rounds := stop - first
     debit (cost pre parts.length width size rounds)
     let digest ← liftM (CSource.ReleaseHashRounds.chain fromC host.context parts width size first stop state)
-    let perRound := if fromC then Price.pad .word64 (pre + width + size)
-                    else blocks (pre + width + size)
-    hashCount rounds (rounds * perRound)
+    let n := pre + width + size
+    hashCount rounds (if fromC then Price.chainBlocks .word64 rounds n else rounds * blocks n)
     (ReleaseEffects.choose fromC ord).write dst digest
 
 def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
@@ -238,7 +237,7 @@ def path (fromC : Bool) (cost : Nat → Nat → Nat → Nat) (host : Host) (ord 
     let root ← liftM (CSource.ReleaseHashRounds.path fromC host.context pre width size index depth node siblings)
     let logical := if fromC then Price.logical .word64 parentSize size depth leaf
                    else depth*blocks parentSize + leaf*blocks (parentSize-size)
-    hashCount (depth + leaf) logical
+    hashCount (if fromC then Price.pathCalls depth leaf else depth + leaf) logical
     (ReleaseEffects.choose fromC ord).write dst root
 
 def baseTarget (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) :
@@ -344,7 +343,7 @@ theorem sourceChain_eq (host : Host) (ord : Option Nat) (dst : Nat) :
   apply bind_same; intro parts
   apply after_guard; intro ok
   have rounds : stop.toNat - unsigned start ≤ 255 := by have := stop.toNat_lt; omega
-  rw [Price.chain_eq _ _ _ _ _ _ ok.2.1 ok.1 rounds, Price.pad_eq _ _ ok.2.1]
+  rw [Price.chain_eq _ _ _ _ _ _ ok.2.1 ok.1 rounds, Price.chainBlocks_eq _ _ _ rounds ok.2.1]
 
 theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
     path true (Price.path .word64) host ord dst = path false Compute.path host ord dst := by
@@ -369,7 +368,7 @@ theorem sourcePath_eq (host : Host) (ord : Option Nat) (dst : Nat) :
     apply after_guard; intro ok
     have levels : mode.toNat % 128 ≤ 127 := by omega
     have flag : mode.toNat / 128 ≤ 1 := by have := mode.toNat_lt; omega
-    rw [Price.path_eq _ _ _ _ (by omega) levels flag,
+    rw [Price.path_eq _ _ _ _ (by omega) levels flag, Price.pathCalls_eq _ _ levels flag,
       Price.logical_eq _ _ _ _ _ (by omega) (by omega) levels flag]
     rfl
 
