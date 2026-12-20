@@ -1,4 +1,3 @@
-import RegScript.WorkspaceSource
 import RegScript.WalkSource
 import RegScript.CSource.Public.Release
 import RegScript.DebugSource

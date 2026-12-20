@@ -1,6 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.BankMoves
 import RegScript.CSource.Public.Model
+import RegScript.CSource.Workspace.Lifetime
 import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
@@ -42,6 +43,41 @@ theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env
   rw [standalone_entry _ _ _ _ _ scope, ← ReleaseVerifier.standalone_eq env available]
   rfl
 
+/-- Derive the finish reply and workspace geometry from a fresh
+resident constructor. The subsequent bank allocator must be available. -/
+theorem resident_pooled (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
+    (s : Workspace.Storage) (available : s.available) (c : Workspace.Cleanup)
+    (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+    (host : ReleaseMachine.Host) (auth : Auth) (items : List Bytes)
+    (physical : Nat) (ticks : Option UInt32) (out : Option Receipt) :
+    let result := ReleasePublic.pooled ReleaseInterpreter.run host auth true items physical ticks
+    Workspace.withResident a pre s c (fun w finish =>
+      (run .pooled importedPooled ⟨items.length,physical⟩ ticks out).answer
+        (verifyInput Witness.source (ReleaseVerifier.bodyIn w order scratch layoutScratch host)
+          auth finish items)) =
+    some (Workspace.expected a pre.toNat
+      (⟨result.ok, ticks.map (fun _ => result.balance), written out result.result, ticks.isNone⟩ : Exit)) := by
+  apply Workspace.withResident_eq fits
+  intro slots lo hi
+  exact imported_pooled ⟨Workspace.backing s slots,rfl,⟨lo,hi⟩,order,scratch,layoutScratch⟩
+    available host auth true items physical ticks out
+
+theorem resident_standalone (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
+    (s : Workspace.Storage) (available : s.available) (c : Workspace.Cleanup)
+    (order : BatchCursor.Order) (scratch layoutScratch : Driver.Scratch)
+    (host : ReleaseMachine.Host) (auth : Auth) (items : List Bytes)
+    (out : Option Receipt) (scope : standaloneScope items) :
+    let result := standalone budget ReleaseInterpreter.run host auth true items
+    Workspace.withResident a pre s c (fun w finish =>
+      (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
+        (verifyInput Witness.source (ReleaseVerifier.bodyIn w order scratch layoutScratch host)
+          auth finish items)) =
+    some (Workspace.expected a pre.toNat (⟨result.2, none, written out result.1, false⟩ : Exit)) := by
+  apply Workspace.withResident_eq fits
+  intro slots lo hi
+  exact imported_standalone ⟨Workspace.backing s slots,rfl,⟨lo,hi⟩,order,scratch,layoutScratch⟩
+    available host auth true items out scope
+
 open Lean in
 run_cmd do
   for name in [``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
@@ -49,6 +85,12 @@ run_cmd do
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeHeader.bind_eq, ``DequeControl.round_trip,
       ``DequeControl.scan_eq, ``DequeControl.complete_eq, ``DequeControl.drained_eq,
       ``DequeControl.start_eq, ``DequeControl.dimensions, ``DequeControl.owns_eq, ``DequeControl.allocate_eq,
+      ``Clang.sound, ``Clang.injective, ``RestrictedC.Verifier.Workspace.workspace_type,
+      ``RestrictedC.Verifier.Workspace.external_type, ``RestrictedC.Verifier.Workspace.error_codes,
+      ``RestrictedC.Verifier.Workspace.limits, ``Workspace.overflow_recovered,
+      ``Workspace.too_large, ``Workspace.create_eq, ``Workspace.payload_bound,
+      ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
+      ``Workspace.destroy_eq, ``Workspace.withResident_eq, ``resident_pooled, ``resident_standalone,
       ``DequeControl.storage_bounds, ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
       ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
