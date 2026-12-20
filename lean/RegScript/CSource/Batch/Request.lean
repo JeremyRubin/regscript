@@ -28,6 +28,15 @@ theorem denied_eq (w : Workspace) (arrays : Bool) (slots bankBytes : Nat) :
   cases arrays <;> cases w.malloc (4*slots + bankBytes) <;> simp
   split <;> simp
 
+theorem reserve_slots {w : Workspace} {arrays : Bool} {slots bytes : Nat} {s : Storage}
+    (ok : reserve w arrays slots bytes = some s) : s.slots = slots := by
+  simp only [reserve] at ok
+  split at ok
+  · obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp ok
+    rfl
+  · cases ok
+    rfl
+
 /-- For comparison only, extend the allocator to a total one. A
 successful reservation never uses any of the added replies. -/
 def supplied (w : Workspace) : Workspace :=

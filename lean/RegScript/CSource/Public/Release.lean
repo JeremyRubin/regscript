@@ -185,6 +185,7 @@ run_cmd do
       ``BatchAge.change_eq, ``BatchAge.age_eq, ``BatchAge.distance_eq, ``BatchAge.lossless,
       ``BatchAge.argument_bind, ``BatchCursor.load_eq, ``BatchCursor.replay_bank,
       ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.replayFrame_eq,
+      ``BatchCursor.reserve_slots, ``BatchScratch.replay_fits, ``BatchCursor.returned, ``BatchCursor.main_eq,
       ``ReleaseScan.callsWalk, ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
       ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,
       ``Reserve.round_trip, ``Reserve.early, ``Reserve.run_eq, ``Reserve.single_eq,

@@ -154,7 +154,8 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (safe : Saf
         let lexical := {host with mainSize := d.main.length,siteAt := ReleaseSite.siteAt d}
         let e := @engine entry.remaining.toNat d lexical
         let init := Physical.startIn w.resident (DeclaredBanks.Table.fresh backing.bank d.banks) (shape h _) paid stream
-        rw [BatchCursor.main_eq backing order scratch e (safe _ _ _)]
+        rw [BatchCursor.main_eq backing order scratch e (safe _ _ _) _ _ _ mainSize sc
+          (Nat.le_of_eq (BatchCursor.reserve_slots alloc).symm)]
         have fin := finish entry (DeclaredWalk.main scratch e (DeclaredWalk.call scratch e d a.summaries) d init)
         apply fin.trans
         have project := model d host defs db scratch init mainSize code sc
