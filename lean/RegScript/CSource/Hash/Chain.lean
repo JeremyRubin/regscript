@@ -1,4 +1,3 @@
-import RegScript.Verifier.Programs.HashSpec
 import RegScript.Verifier.Source.Hash
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Hash.Rounds
@@ -7,8 +6,8 @@ namespace RegScript.CSource.HashChain
 open ValueOperand HashOperand RestrictedC.Verifier
 open ChainSpec (Word Arguments)
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 800000
+set_option maxRecDepth 16384
+set_option maxHeartbeats 3000000
 
 private def state := loaded "state" "RsSpan"
 private def first := loaded "start" "uint64_t"
@@ -125,7 +124,7 @@ private def tally : Tree → Option Unit
     guard (asSize "rounds" r && bytes (← blocks call))
   | _ => none
 
-def decode (tree : Tree) : Option ChainSpec := do
+private def extract (tree : Tree) : Option ChainSpec := do
   let [.node "DeclStmt" [.node "VarDecl state:RsSpan" [],.node "VarDecl start_bytes:RsSpan" [],
          .node "VarDecl parts:RsSpan[64]" []],
        .node "DeclStmt" [.node "VarDecl end:uint8_t" [],.node "VarDecl widths:uint8_t" [],
@@ -146,8 +145,17 @@ def decode (tree : Tree) : Option ChainSpec := do
   tally (← addBlocks work)
   return ⟨← unpack ">>" w,← unpack "&" s,parts,capacity,← difference n,accelerated,portable⟩
 
+def decode := decodeHandler extract Hash.chainHandler
+
 theorem decoded : (decode Hash.importedChain).isSome = true := by rfl
 def rules := (decode Hash.importedChain).get decoded
+
+theorem emitted : Hash.chainHandler rules = Hash.chain := by rfl
+
+theorem decode_iff (tree : Tree) :
+    decode tree = some rules ↔ tree = Hash.chain.tree false := by
+  rw [← Hash.chain_source]
+  exact decode_unique (Option.some_get decoded).symm
 
 theorem round_trip : decode (Hash.chain.tree false) = some rules := by
   rw [← Hash.chain_source]
