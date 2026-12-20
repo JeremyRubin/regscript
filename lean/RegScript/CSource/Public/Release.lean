@@ -5,6 +5,8 @@ import RegScript.CSource.Frame.Admission
 import RegScript.CSource.Bank.Age
 import RegScript.CSource.Bank.Framing
 import RegScript.CSource.Bank.Span
+import RegScript.CSource.Header.Stack
+import RegScript.CSource.Memory.Bounds
 import RegScript.CSource.Directory.Bounds
 import RegScript.CSource.Policy.Work
 
@@ -72,7 +74,21 @@ run_cmd do
       ``DeclaredBanks.RingCode.sound, ``DeclaredBanks.RingCode.round_trip, ``DeclaredBanks.ring_read,
       ``DeclaredBanks.put_eq, ``DeclaredBanks.push_list, ``DeclaredBanks.pop_eq, ``DeclaredBanks.peek_eq,
       ``BankRead.read_sound, ``BankRead.selector_sound, ``BankRead.read_round_trip,
-      ``BankRead.selector_round_trip, ``MemoryServices.decode_eq, ``MemoryServices.source_eq,
+      ``BankRead.selector_round_trip, ``Memory.byte_sound, ``Memory.byte_round_trip,
+      ``Site.read_iff, ``Sighash.select_site_source, ``Sighash.select_view,
+      ``SourceTable.sound, ``SourceTable.round_trip, ``MemoryServices.source_tree,
+      ``RestrictedC.SourceProgram.route_valid, ``MemoryServices.source_valid,
+      ``MemoryServices.decode_eq, ``MemoryServices.source_eq, ``OperandRead.read_iff,
+      ``MemoryServices.operand_tree, ``MemoryServices.operand_eq, ``Destination.sound,
+      ``Destination.round_trip, ``MemoryServices.write_tree, ``MemoryServices.write_eq,
+      ``Cells.resident_iff, ``Cells.read_iff, ``CellWrite.resident_source, ``CellWrite.cells_source,
+      ``CellWrite.Layout.resident_iff, ``CellWrite.call_eq, ``CellWrite.memmove_read,
+      ``MemoryServices.register_source, ``MemoryServices.register_write,
+      ``SegmentRead.sound, ``SegmentRead.round_trip, ``MemoryServices.segments_tree,
+      ``MemoryServices.append_eq, ``MemoryServices.segments_eq, ``MemoryServices.segments_loop,
+      ``MemoryServices.append_bound, ``MemoryServices.prefix_safe, ``MemoryServices.group_total,
+      ``MemoryServices.group_span, ``DeclaredBanks.append_capture,
+      ``StackMarker.selected, ``StackMarker.scan, ``StackMarker.no_dispatch, ``StackMarker.direct,
       ``BaseScan.vector_round_trip, ``BaseScan.vector_order, ``BaseScan.round_trip, ``BaseScan.decoded,
       ``BaseScan.widths, ``BaseScan.table_bound, ``BaseScan.result_eq, ``BaseScan.scanBase_frame,
       ``HeaderOrdinary.base_result, ``HeaderOrdinary.policy_result, ``ReleaseHeader.baseArgs_eq,
