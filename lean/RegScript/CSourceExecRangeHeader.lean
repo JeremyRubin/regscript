@@ -4,14 +4,29 @@ import RegScript.ReleasePartitions
 namespace RegScript.CSource.ExecRange
 open ReleaseExecHeader Driver ReleaseControl
 
+/-- A header reader only has to agree at the live frames reached
+after preflight. Agreement includes execution failures. -/
+def OnFrame (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+    (outer : List Nat) (wire : Bytes) (read : Transition σ) : Prop :=
+  ∀ a h tail f, (ScanEngine.window a).Live wire 4000000 →
+    (ScanEngine.window a).unread wire = h :: tail →
+    frame d defn a.loops.toNat h tail = some f →
+    read a = header e call d defn outer wire a
+
+theorem standard (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
+    (outer : List Nat) (wire : Bytes) :
+    OnFrame e call d defn outer wire (header e call d defn outer wire) :=
+  fun _ _ _ _ _ _ _ => rfl
+
 /-- The unread interval is the exact immutable argument slice observed
 by the header helper. Malformed operands and failed VM effects return INVALID. -/
 theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Bool)
     (outer ords : List Nat) (ifs pos limit : Nat) (wire tail : Bytes) (h : UInt8) (a : Machine σ)
     (at_ : At outer ords ifs pos limit a) (room : pos < limit) (bound : limit ≤ wire.length)
     (size : wire.length ≤ 4000000) (window : Native.rangeBytes wire pos limit = h::tail)
-    (f : Frame) (read : frame d defn ords.length h tail = some f) :
-    step e call d defn outer wire a =
+    (f : Frame) (read : frame d defn ords.length h tail = some f)
+    {reader : Transition σ} (agree : OnFrame e call d defn outer wire reader) :
+    stepWith reader a =
       some (match (ReleaseReplay.enter e call ords ifs pos h a.payload f).bind (materialize a tail f) with
       | none => (.invalid,a)
       | some t => (.more,t)) := by
@@ -33,7 +48,9 @@ theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Boo
   simp only [read, bind, Option.bind_some] at obs
   have cursor : r.pos = pos := at_.pc
   rw [cursor] at obs
-  rw [step_header _ _ _ _ _ _ _ unequal]
+  have same := agree a h tail f live bytes (by rw [at_.repeatDepth]; exact read)
+  rw [stepWith, Step.call_header _ _ _ unequal]
+  simp only [Step.withSourceRepeat,same]
   simp only [header, at_.active, bind, Option.bind_some, at_.repeatDepth, cond]
   rw [obs]
   cases exec : ReleaseReplay.enter e call ords ifs pos h a.payload f with

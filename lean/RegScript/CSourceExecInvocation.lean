@@ -107,7 +107,8 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
   have loc : At outer outer ifs 0 wire.length c :=
     ⟨rfl, UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega), loops, floor,
      activeOrds_inherited outer c loops, rfl, rfl⟩
-  have ran := checked e call d true outer wire (ifs+outer.length) size _ 0 wire.length wire outer ifs c loc
+  have ran := checked e call d true outer wire (standard _ _ _ _ _ _)
+    (ifs+outer.length) size _ 0 wire.length wire outer ifs c loc
     (Nat.le_of_eq floor.symm) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) hl hb scanned
   rw [definition_range e call d _ _ depth ⟨0,0⟩ wire] at ran
   change Result _ c wire.length (ReleaseReplay.range d true e call wire.length 0 ⟨0,0⟩ wire outer ifs s) at ran
@@ -124,19 +125,20 @@ theorem callRoutine (e : Effects σ) (d : Directory) (wire : Bytes) (code : List
 /-- The imported unbounded do/while's execution result, including its full
 machine state, after an admitted main preflight on any 4 MB-bounded program. -/
 theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Bytes) (scratch : Scratch) (s : σ)
+    {reader : Transition σ} (agree : OnFrame e call d false [] wire reader)
     (size : wire.length ≤ 4000000)
     (scanned : scanBytes d false wire.length ⟨0,0⟩ wire = .complete) :
-    ∃ tag t, Walk.Returned (step e call d false [] wire)
+    ∃ tag t, Walk.Returned (stepWith reader)
       (Walk.start wire scratch s) (tag,t) ∧
       match ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
       | none => tag = .invalid
       | some u => tag = .complete ∧ t.payload = u := by
   let c := Walk.start wire scratch s
-  let tr := step e call d false [] wire
+  let tr := stepWith reader
   have loc : At [] [] 0 0 wire.length c :=
     ⟨rfl,UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega),rfl,rfl,
       activeOrds_inherited [] c rfl,rfl,rfl⟩
-  have ran := checked e call d false [] wire 0 size _ 0 wire.length wire [] 0 c loc
+  have ran := checked e call d false [] wire agree 0 size _ 0 wire.length wire [] 0 c loc
     (Nat.zero_le _) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) (by decide) (by decide) scanned
   change Result (guarded 0 tr) c wire.length (ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s) at ran
   cases answer : ReleaseReplay.range d false e call wire.length 0 ⟨0,0⟩ wire [] 0 s with

@@ -129,15 +129,25 @@ noncomputable def main (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
     (d : Directory) (s : σ) : Option σ :=
   mainUsing scratch d s (ReleaseExecHeader.step e call d Walk.initial.definition [] d.main)
 
-theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
-    (d : Directory) (s : σ) (size : d.main.length ≤ 4000000)
+theorem mainUsing_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
+    (d : Directory) (s : σ) {reader : ExecRange.Transition σ}
+    (agree : ExecRange.OnFrame e call d false [] d.main reader)
+    (size : d.main.length ≤ 4000000)
     (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
-    main scratch e call d s = ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
-  obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s size scanned
-  simp only [main,mainUsing,Walk.definition_eq]
+    mainUsing scratch d s (ReleaseExecHeader.stepWith reader) =
+      ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
+  obtain ⟨tag,t,trace,obs⟩ := ExecRange.mainWalk e call d d.main scratch s agree size scanned
+  unfold mainUsing
   rw [result_eq trace (fun _ other => main_unique other trace)]
   cases ans : ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s with
   | none => rw [ans] at obs; simp [DequeControl.complete_eq,obs,guard,failure]
   | some u => rw [ans] at obs; simp [DequeControl.complete_eq,obs.1,obs.2,guard]
+
+theorem main_eq (scratch : Scratch) (e : Effects σ) (call : Invoke σ)
+    (d : Directory) (s : σ) (size : d.main.length ≤ 4000000)
+    (scanned : ReleaseControl.scanBytes d false d.main.length ⟨0,0⟩ d.main = .complete) :
+    main scratch e call d s = ReleaseReplay.range d false e call d.main.length 0 ⟨0,0⟩ d.main [] 0 s := by
+  rw [main,Walk.definition_eq]
+  exact mainUsing_eq scratch e call d s (ExecRange.standard _ _ _ _ _ _) size scanned
 
 end RegScript.CSource.DeclaredWalk
