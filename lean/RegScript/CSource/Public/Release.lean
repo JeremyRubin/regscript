@@ -10,6 +10,7 @@ import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.UlebCursor
 import RegScript.CSource.Directory.Bounds
 import RegScript.ReleaseBatch.Progress
+import RegScript.BatchCursorFootprint
 import RegScript.CSource.Policy.Work
 
 namespace RegScript.CSource.Public
@@ -151,6 +152,8 @@ run_cmd do
       ``BatchRead.schedule_eq, ``BatchRead.validate_eq, ``BatchRead.checked_eq,
       ``ReleaseBatch.record_short, ``ReleaseBatch.records_fuel, ``ReleaseBatch.wireVisit_fuel,
       ``ReleaseBatch.nativeRaw_eq, ``ReleaseBatch.argument_eq, ``ReleaseBatch.nativeReplay_eq, ``ReleaseBatch.native_eq,
+      ``BatchAge.change_eq, ``BatchAge.age_eq, ``BatchAge.distance_eq, ``BatchAge.lossless,
+      ``BatchAge.argument_bind, ``BatchCursor.load_eq, ``BatchCursor.replay_bank,
       ``BatchCursor.arguments_bind, ``BatchCursor.visit_eq, ``BatchCursor.replay_eq, ``BatchCursor.scanned_eq,
       ``ReleaseScan.callsWalk, ``BatchScratch.preflight_trace, ``BatchScratch.preflight_eq,
       ``ExecRange.mainWalk, ``DeclaredWalk.main_eq, ``ReleaseLayout.query_calls,

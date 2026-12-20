@@ -496,6 +496,15 @@ before the next read. [`replay_bank`](RegScript/BatchCursorFootprint.lean)
 proves that successful cursor updates preserve the bank area beyond
 the reserved slots.
 
+The [age calculation](RegScript/CSource/Batch/Age.lean) shifts the
+encoded 32-bit word before widening it. The largest possible positive
+delta is 2,147,483,647 and the most negative is −2,147,483,648.
+Even adding the largest unsigned 32-bit previous age fits in `int64_t`.
+`distance_eq` checks rejection of negative results and the conversion
+of nonnegative results for the lookup. Only a successful lookup
+justifies narrowing back to 32 bits. [`peek_bound`](RegScript/BatchCursorReplay.lean)
+uses the admitted bank's live count to prove that last step.
+
 The scan and replay are separate paths in C. The proof composes them
 on the same immutable bytes and observes success or failure and the
 successful result. On failure it discards intermediate state. The

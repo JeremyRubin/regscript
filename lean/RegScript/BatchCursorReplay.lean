@@ -1,4 +1,4 @@
-import RegScript.CSource.Batch.Read
+import RegScript.CSource.Batch.Age
 import RegScript.BatchCursorMemory
 import RegScript.BatchProjection
 import RegScript.BankTable
@@ -29,10 +29,9 @@ def load (e : Effects σ) (o : Order) (p : Pointer) (banks : Bytes) (dest : Nat)
     | .literal v => some (v,m)
     | .fromBank slot n => do
       let id ← banks[slot]?
-      let age := nextAge (get o m p slot).toNat n
-      guard (0 ≤ age)
-      let v ← e.peek id.toNat age.toNat st
-      pure (v,put o m p slot age.toNat.toUInt32)
+      let age ← BatchAge.distance (get o m p slot) n.toUInt32
+      let v ← e.peek id.toNat age st
+      pure (v,put o m p slot age.toUInt32)
   let paid ← e.debit (1+(value.length+7)/8) st
   return (mem,← e.write dest value paid)
 
@@ -42,7 +41,7 @@ def snapshot (o : Order) (p : Pointer) (count : Nat) (s : Memory × σ) :=
 theorem load_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) (banks : Bytes)
     (dest : Nat) (m : Memory) (s : σ) (a : Arg) :
     (load e o p banks dest m s a).map (snapshot o p banks.length) =
-      ReleaseBatch.load e banks dest (image o m p banks.length) s a := by
+      ReleaseBatch.load e banks dest (image o m p banks.length) s (BatchAge.asWord a) := by
   have save (v : Bytes) (next : Memory) :
       (((e.debit (1+(v.length+7)/8) s).bind fun paid =>
         (e.write dest v paid).map (next,·)).map (snapshot o p banks.length)) =
@@ -52,16 +51,16 @@ theorem load_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) 
     | none => rfl
     | some paid => simp only [Option.bind_some]; cases e.write dest v paid <;> rfl
   cases a with
-  | literal v => simpa [load,ReleaseBatch.load,Option.map_eq_bind,Function.comp_def,bind,pure] using save v m
+  | literal v => simpa [load,BatchAge.asWord,ReleaseBatch.load,Option.map_eq_bind,Function.comp_def,bind,pure] using save v m
   | fromBank slot n =>
     cases h : banks[slot]? with
-    | none => simp [load,ReleaseBatch.load,h]
+    | none => simp [load,BatchAge.asWord,ReleaseBatch.load,h]
     | some id =>
       have lt := (List.getElem_of_getElem? h).1
-      let age := nextAge (get o m p slot).toNat n
-      simp only [load,ReleaseBatch.load,h,image_slot _ _ _ _ _ lt,bind,Option.bind_some]
+      let age := nextAge (get o m p slot).toNat n.toUInt32.toNat
+      simp only [load,BatchAge.distance_eq,BatchAge.asWord,ReleaseBatch.load,h,image_slot _ _ _ _ _ lt,bind,Option.bind_some]
       by_cases nonneg : 0 ≤ age
-      · simp only [show 0 ≤ nextAge (get o m p slot).toNat n from nonneg,guard,if_true,pure,Option.bind_some]
+      · simp only [show 0 ≤ nextAge (get o m p slot).toNat n.toUInt32.toNat from nonneg,guard,if_true,pure,Option.bind_some]
         cases hit : e.peek id.toNat age.toNat s with
         | none => rfl
         | some v =>
@@ -72,7 +71,9 @@ theorem load_eq (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Pointer) 
           rw [put_image,exactAge] at store
           simp only [Option.bind_some,Option.map_eq_bind,Function.comp_def] at store ⊢
           exact store
-      · simp [guard,show ¬ 0 ≤ nextAge (get o m p slot).toNat n from nonneg,failure]
+      · unfold age at nonneg
+        rw [if_neg nonneg,guard,if_neg nonneg]
+        rfl
 
 def arguments (e : Effects σ) (o : Order) (p : Pointer) (banks wire : Bytes) :
     Nat → Nat → Reader → Memory → σ → Option (Reader × Memory × σ)
@@ -96,7 +97,7 @@ theorem arguments_bind (e : Effects σ) (bounds : Bounded e) (o : Order) (p : Po
   | zero => exact step r m s live
   | succ n ih =>
     simp only [arguments,wireArgs,bind,Option.bind_assoc]
-    apply BatchRead.argument_bind live
+    apply BatchAge.argument_bind live
     intro a next valid
     dsimp only
     rw [← load_eq e bounds o p banks dest m s a]
