@@ -208,7 +208,7 @@ correctness of the parser on arbitrary C. The kernel also runs the
 general parser on the six [workspace bodies](RegScript/CSource/Workspace/Recover.lean),
 all eleven functions in [`values.c`](RegScript/CSource/Value/Parser.lean)
 and all seventeen in [`hash.c`](RegScript/CSource/Hash/Parser.lean).
-`value_read` and `hash_read` require the parser to return exactly the
+`value_read`, `hash_read` and `pricing_read` require the parser to return exactly the
 record proposed by the elaborator. The hash check includes the seven
 pricing helpers imported separately from the ten other functions.
 The [value reader agreement proofs](RegScript/CSource/Value/Agreement.lean)
@@ -1275,7 +1275,7 @@ with the second range starting at `0x81`. It says the reader
 accepts exactly the tree the generator builds from those settings.
 The release checks separately fix the six numbers.
 
-[`release_iff`](RegScript/CSource/Value/SighashRecovery.lean) compares
+[`release_iff`](RegScript/CSource/Value/Agreement.lean) compares
 that reader with the general parser. For any typed input tree, the
 reader returns the release settings exactly when the parser returns
 the record found under `sighash` in the imported verifier. This

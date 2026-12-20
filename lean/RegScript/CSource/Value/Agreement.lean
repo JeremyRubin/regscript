@@ -1,5 +1,5 @@
 import RegScript.CSource.Dispatch.Lookup
-import RegScript.CSource.Value.Parser
+import RegScript.CSource.Value.SighashRecovery
 import RegScript.CSource.Value.Slice
 import RegScript.CSource.Value.Digits
 import RegScript.CSource.Value.Read
@@ -84,6 +84,12 @@ theorem VerifyEqual.release_iff (tree : Tree) :
     VerifyEqual.decode tree = some VerifyEqual.program ↔ Clang.read tree = Dispatch.lookup "verify_equal" := by
   apply agree ⟨8,by decide⟩
   · exact (Option.some_get VerifyEqual.decoded).symm
+  · rfl
+
+theorem Sighash.release_iff (tree : Tree) :
+    Sighash.decode tree = some Sighash.program ↔ Clang.read tree = Dispatch.lookup "sighash" := by
+  apply agree ⟨9,by decide⟩
+  · exact (Option.some_get Sighash.decoded).symm
   · rfl
 
 theorem BaseExec.release_iff (tree : Tree) :
