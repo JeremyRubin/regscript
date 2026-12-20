@@ -269,7 +269,7 @@ private def WordOrder.atIndex (order : WordOrder) (little n index : Expr) : Expr
   .cond sz (.convert .integral i (.load little))
     (if order.reverseLittle then rev else fwd) (if order.reverseLittle then fwd else rev)
 
-def readUnsigned : Program :=
+def readUnsignedHandler (order : WordOrder) : Program :=
   let vI : Expr := (.var "i" sz)
   let data : Expr := (.param "data" "RsSpan")
   let value : Expr := (.var "value" w64)
@@ -285,15 +285,17 @@ def readUnsigned : Program :=
           (.eval
             (.op "=" w64 value
               (.op "|" w64
-                (.group (.op "<<" w64 (.load value) (.num readOrder.shift i)))
+                (.group (.op "<<" w64 (.load value) (.num order.shift i)))
                 (.convert .integral w64
                   (.convert .unqual w8
                     (.index "const uint8_t"
                       (.load (.dot "data" "const uint8_t *" data))
-                      (readOrder.atIndex little (.load (.dot "len" sz data)) vI)))))))),
+                      (order.atIndex little (.load (.dot "len" sz data)) vI)))))))),
         (.ret (.load value))])⟩
 
-def encodeUnsigned : Program :=
+def readUnsigned : Program := readUnsignedHandler readOrder
+
+def encodeUnsignedHandler (order : WordOrder) : Program :=
   let vI : Expr := (.var "i" sz)
   let width : Expr := (.param "width" sz)
   let vOut : Expr := (.param "out" "uint8_t *")
@@ -312,9 +314,11 @@ def encodeUnsigned : Program :=
                 (.op "=" w8
                   (.index w8
                     (.load vOut)
-                    (writeOrder.atIndex little (.load width) vI))
+                    (order.atIndex little (.load width) vI))
                   (.cast .integral w8 (.load value)))),
-              (.eval (.update ">>=" w64 w64 value (.num writeOrder.shift i)))]))])⟩
+              (.eval (.update ">>=" w64 w64 value (.num order.shift i)))]))])⟩
+
+def encodeUnsigned : Program := encodeUnsignedHandler writeOrder
 
 def writeWord : Program :=
   let vOut : Expr := (.var "out" "uint8_t[8]")

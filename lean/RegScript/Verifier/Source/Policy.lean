@@ -39,13 +39,15 @@ theorem put_bool_source :
     cTree! "policy.c" "put_bool" ["-D_FORTIFY_SOURCE=0"] =
       putBool.tree false := rfl
 
+def importedReadUnsigned := cTree! "policy.c" "read_unsigned" ["-D_FORTIFY_SOURCE=0"]
+
 theorem read_unsigned_source :
-    cTree! "policy.c" "read_unsigned" ["-D_FORTIFY_SOURCE=0"] =
-      readUnsigned.tree false := rfl
+    importedReadUnsigned = readUnsigned.tree false := rfl
+
+def importedEncodeUnsigned := cTree! "policy.c" "encode_unsigned" ["-D_FORTIFY_SOURCE=0"]
 
 theorem encode_unsigned_source :
-    cTree! "policy.c" "encode_unsigned" ["-D_FORTIFY_SOURCE=0"] =
-      encodeUnsigned.tree false := rfl
+    importedEncodeUnsigned = encodeUnsigned.tree false := rfl
 
 theorem write_word_source :
     cTree! "policy.c" "write_word" ["-D_FORTIFY_SOURCE=0"] =
