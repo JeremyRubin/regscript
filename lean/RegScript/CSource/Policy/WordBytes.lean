@@ -10,9 +10,16 @@ open VM
 open RestrictedC.Verifier.Policy (WordOrder)
 open UnsignedWord (reader writer read_layout write_layout)
 
+/-- The loop guard protects both subtractions in n - 1 - i.
+The selected address stays inside the same span in either order. -/
+theorem address_bounds (order : WordOrder) (little : Bool) {n i : Nat} (active : i < n) :
+    1 ≤ n ∧ i ≤ n - 1 ∧ order.address n i little < n := by
+  unfold WordOrder.address
+  split <;> omega
+
 private def reads (bs : Bytes) (little : Bool) : Bytes :=
   List.ofFn fun i : Fin bs.length =>
-    bs[reader.address bs.length i little]'(by cases little <;> simp [read_layout, WordOrder.address] <;> omega)
+    bs[reader.address bs.length i little]'(address_bounds reader little i.isLt).2.2
 
 def read (bs : Bytes) (little : Bool) : UInt64 :=
   (reads bs little).foldl (fun v b => (v <<< reader.shift.toUInt64) ||| b.toUInt64) 0
@@ -55,7 +62,7 @@ theorem read_eq (bs : Bytes) (little : Bool) :
   rw [reads_eq, read_layout]
   exact fold _ 0
 
-private def fill (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8) :
+def fill (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8) :
     Nat → (Nat → UInt8) × UInt64
   | 0 => (initial, w)
   | i+1 =>
@@ -63,6 +70,18 @@ private def fill (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8
     let atIndex := writer.address n i little
     (fun j => if j = atIndex then remaining.toUInt8 else out j,
       remaining >>> writer.shift.toUInt64)
+
+/-- Even an incomplete prefix of the stores leaves every byte after
+the destination unchanged. The caller need not initialize the buffer. -/
+theorem fill_outside (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8)
+    (k j : Nat) (steps : k ≤ n) (outside : n ≤ j) :
+    (fill n little w initial k).1 j = initial j := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have inside := (address_bounds writer little (show k < n from steps)).2.2
+    have ne : j ≠ writer.address n k little := by omega
+    simp only [fill, ne, ↓reduceIte, ih (by omega)]
 
 def write (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8 := fun _ => 0) : Bytes :=
   List.ofFn fun i : Fin n => (fill n little w initial n).1 i
