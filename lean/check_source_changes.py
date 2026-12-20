@@ -437,8 +437,8 @@ def check_programs(directory, env):
         path.write_text(text)
         return path
 
-    for module in ("ReaderPrograms", "ReaderTrees", "ReaderPrinter", "ChargePrograms",
-                   "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
+    for module in ("ReaderPrograms", "ReaderTrees", "CSource/Memory/Uleb", "ReaderPrinter",
+                   "ChargePrograms", "ChargeTrees", "CSource/Charge/Decode", "CSource/Charge/RoundTrip",
                    "MemoryPrograms", "DequePrograms", "DequeOps", "HashPricing"):
         path = scratch(LEAN / "RegScript" / f"{module}.lean")
         subprocess.run(["lean", "-o", path.with_suffix(".olean"), path],
