@@ -1,5 +1,5 @@
 import RegScript.CSource.Header.Ordinary
-import RegScript.CSourceScanBase
+import RegScript.CSource.Header.BaseSelection
 import RegScript.CSource.Header.PolicyAgreement
 
 namespace RegScript.CSource.HeaderOrdinary
@@ -14,13 +14,12 @@ private def observe (handler : Handler) (status : Driver.Status) (frame : Option
   | .invalid | .more => none
 
 def scanBase (h : UInt8) (mem : Bytes) (r : Reader) : Option Frame :=
-  let f := BaseScan.scanBaseFrame h mem r
-  observe base (BaseScan.program.result f.isSome) f
+  (BaseScan.execute h mem r).bind fun (status,f) => observe base status f
 
 theorem scanBase_eq (h : UInt8) (mem : Bytes) (r : Reader) :
     scanBase h mem r = BaseScan.scanBaseFrame h mem r := by
-  unfold scanBase
-  cases BaseScan.scanBaseFrame h mem r <;> simp [observe,BaseScan.result_eq,base_result]
+  rw [scanBase,BaseScan.execute_eq]
+  cases BaseScan.scanBaseFrame h mem r <;> simp [observe,base_result]
 
 def scanPolicy (k : UInt8) (mem : Bytes) (r : Reader) : Option Frame := do
   let result ← PolicyScan.execute (2^64-1) k mem r

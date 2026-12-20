@@ -1,54 +1,36 @@
 import RegScript.CSource.Header.Base
-import RegScript.CSource.Header.Calls
+import RegScript.CSource.Clang.Verifier
 
 namespace RegScript.CSource.BaseScan
-open DirectoryLoop (reader)
-open HeaderOperand (byte)
-open RestrictedC.Verifier.Walk (importedSkipVector)
+open RestrictedC.Verifier (Expr Program)
 
-set_option maxRecDepth 8192
-
-def byteRead (name : String) : Tree → Bool
-  | .node "ImplicitCastExpr IntegralCast:int" [call] =>
-    HeaderOperand.readCall reader "rs_byte" "uint8_t" name call
+def byteRead (name : String) : Expr → Bool
+  | .convert .integral "int" (.call "_Bool"
+      (.convert .function "_Bool (*)(Reader *, uint8_t *)" (.fn "rs_byte" "_Bool (Reader *, uint8_t *)"))
+      [.load (.param "r" "Reader *"),.unary "&" "uint8_t *" (.var dest "uint8_t")]) => dest == name
   | _ => false
 
 /-- Both scanners discard the payload. Check the null output pointer
 and recover the original length expression before promotion. -/
-def skipLength : Tree → Option Tree
-  | .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, size_t, RsSpan *)"
-        [.node "DeclRefExpr FunctionDecl rs_take:_Bool (Reader *, size_t, RsSpan *)" []],
-      r,.node "ImplicitCastExpr IntegralCast:size_t" [n],
-      .node "ImplicitCastExpr NullToPointer:RsSpan *" [.node "CStyleCastExpr NullToPointer:void *"
-        [.node "IntegerLiteral 0:int" []]]]] => do
-    guard (reader r)
-    return n
+def skipLength : Expr → Option Expr
+  | .convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, size_t, RsSpan *)"
+      (.fn "rs_take" "_Bool (Reader *, size_t, RsSpan *)"))
+      [.load (.param "r" "Reader *"),.convert .integral "size_t" n,.convert .nullPtr "RsSpan *" .null]) =>
+    some n
   | _ => none
 
-private def operation (t : Tree) : Option VectorOp := do
-  if byteRead "count" t then return .readCount
-  let n ← skipLength t
-  if byte "count" n then return .skipCount
-  let .node "ImplicitCastExpr LValueToRValue:unsigned int"
-      [.node "DeclRefExpr ParmVarDecl prefix:unsigned int" []] := n | none
-  return .skipPrefix
-
-def decodeVector : Tree → Option (List VectorOp)
-  | .node "FunctionDecl static skip_vector:_Bool (Reader *, unsigned int)" [
-      .node "ParmVarDecl r:Reader *" [],.node "ParmVarDecl prefix:unsigned int" [],
-      .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl count:uint8_t" []],
-        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [
-          .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [a,b],c]]]]] => do
-    return [← operation a,← operation b,← operation c]
+private def operation (e : Expr) : Option VectorOp := do
+  if byteRead "count" e then return .readCount
+  match ← skipLength e with
+  | .load (.var "count" "uint8_t") => return .skipCount
+  | .load (.param "prefix" "unsigned int") => return .skipPrefix
   | _ => none
 
-theorem vector_decoded : (decodeVector importedSkipVector).isSome = true := by rfl
-def vectorOps := (decodeVector importedSkipVector).get vector_decoded
-
-theorem vector_round_trip :
-    decodeVector (RestrictedC.Verifier.Walk.skipVector.tree false) = some vectorOps := by
-  rw [← RestrictedC.Verifier.Walk.skip_vector_source]
-  exact (Option.some_get vector_decoded).symm
+def decodeVector : Program → Option (List VectorOp)
+  | ⟨"skip_vector","_Bool","static ",[⟨"r","Reader *",none,none,false⟩,⟨"prefix","unsigned int",none,none,false⟩],
+      .block [.declare [⟨"count","uint8_t",none,none,false⟩],
+        .ret (.convert .truth "_Bool" (.op "&&" "int" (.op "&&" "int" a b) c))]⟩ =>
+    [a,b,c].mapM operation
+  | _ => none
 
 end RegScript.CSource.BaseScan
