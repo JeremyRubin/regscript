@@ -3,6 +3,7 @@ import RegScript.CSource.Bank.Read
 import RegScript.CSource.Memory.Source
 import RegScript.CSource.Memory.Operand
 import RegScript.CSource.Memory.Write
+import RegScript.CSource.Memory.Segments
 
 /-! Checked trees for the declared (nonnull deques) memory path. The C
 takes and writes of spans act on named cells or one of the projected live
@@ -71,11 +72,19 @@ def writeCode := (Destination.read importedWrite importedPush).get (by rw [write
 theorem write_code : writeCode = RestrictedC.writeProgram :=
   Option.some.inj ((Option.some_get _).trans write_tree)
 
-theorem append_tree : ∃ size32,
-    cTree! "memory.c" "append_segment" [] = RestrictedC.segmentProgram.appendTree size32 := by
-  first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
+def importedAppend := cTree! "memory.c" "append_segment" []
+def importedSegments := cTree! "memory.c" "rs_segments" []
 
 theorem segments_tree :
-    cTree! "memory.c" "rs_segments" [] = RestrictedC.segmentProgram.loopTree := rfl
+    SegmentRead.read importedAppend importedSegments = some RestrictedC.segmentProgram := by
+  have matched : ∃ size32, importedAppend = RestrictedC.segmentProgram.appendTree size32 := by
+    first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
+  obtain ⟨size32,h⟩ := matched
+  rw [h,show importedSegments = RestrictedC.segmentProgram.loopTree by rfl,SegmentRead.round_trip]
+
+def segmentCode := (SegmentRead.read importedAppend importedSegments).get (by rw [segments_tree]; rfl)
+
+theorem segment_code : segmentCode = RestrictedC.segmentProgram :=
+  Option.some.inj ((Option.some_get _).trans segments_tree)
 
 end RegScript.CSource.MemoryServices
