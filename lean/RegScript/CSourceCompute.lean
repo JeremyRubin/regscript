@@ -31,7 +31,7 @@ theorem declared_path_source :
     cTree! "hash.c" "declared_path_work" [] = Pricing.declaredPath.tree := rfl
 
 theorem padded (len : Nat) :
-    Pricing.blocksProgram.run (fun _ => len) = Pricing.padding.run unitsProgram.eval len ∧
+    Pricing.blocksProgram.run Pricing.generated (fun _ => len) = Pricing.padding.run unitsProgram.eval len ∧
     Pricing.padding.run unitsProgram.eval len = RegScript.Compute.blocks len := by
   constructor <;> rfl
 
@@ -44,10 +44,10 @@ private def chainArgs (pre parts width size rounds : Nat) : Pricing.Arg → Nat
   | _ => 0
 
 def chain (pre parts width size rounds : Nat) :=
-  Pricing.declaredChain.run (chainArgs pre parts width size rounds)
+  Pricing.declaredChain.run Pricing.generated (chainArgs pre parts width size rounds)
 
 def path (preimage depth leaf : Nat) :=
-  Pricing.declaredPath.run fun
+  Pricing.declaredPath.run Pricing.generated fun
     | .preimage => preimage
     | .depth => depth
     | .leaf => leaf

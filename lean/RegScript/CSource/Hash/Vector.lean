@@ -92,7 +92,7 @@ theorem total_eq (parts : List Bytes) : totalLength parts = parts.flatten.length
   simp [totalLength, initial, fold_length]
 
 def price (len parts : Nat) :=
-  RestrictedC.Pricing.vector.run fun
+  RestrictedC.Pricing.vector.run RestrictedC.Pricing.generated fun
     | .length => len
     | .parts => parts
     | _ => 0
