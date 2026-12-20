@@ -1,4 +1,4 @@
-import RegScript.CSourceFrontend
+import RegScript.CSource.Clang.Declarations
 
 namespace RegScript.Zstd
 open Lean (Json)
@@ -38,16 +38,5 @@ elab "z16Interface!" : term => do
   match interface roots with
   | .ok sig => return Lean.toExpr sig
   | .error msg => throwError "{msg}"
-
-/-- Upstream Clang prints always_inline before the signature. Apple
-Clang also prints it after the parameters. Move only that exact
-attribute, retaining it in the declaration checked by the kernel. -/
-def clangZ16 (name file : String) : IO String := do
-  let body ← CSource.clangDefinition name file decoderUnit decoderFlags
-  let attr := "__attribute__((always_inline))"
-  let some rest := body.dropPrefix? (attr ++ " ") | return body
-  let first :: lines := rest.toString.splitOn "\n" | return body
-  let some signature := first.dropSuffix? " {" | return body
-  return String.intercalate "\n" ((signature.toString ++ " " ++ attr ++ " {") :: lines)
 
 end RegScript.Zstd

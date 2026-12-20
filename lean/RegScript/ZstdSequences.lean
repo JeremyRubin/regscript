@@ -1,5 +1,5 @@
 import RegScript.BlockPrograms
-import RegScript.ZstdSource
+import RegScript.Zstd.Tables
 import RegScript.ZstdNativeFse
 import RegScript.ZstdBounds
 import RegScript.ZstdWord
@@ -9,20 +9,6 @@ import RegScript.WordBitTrees
 distances persist across blocks. An empty section changes neither. A bad
 repeat distance of zero is rejected before it can become history. -/
 namespace RegScript.Zstd
-
--- Accept only complete decimal array initializers of the declared type.
-local elab "seqArray!" kind:str name:str : term => do
-  let body ← clangZ16 name.getString (← Lean.getFileName)
-  let [_, values] := body.splitOn " = {" | throwError "missing initializer"
-  let some xs := ((values.dropEnd 1).toString.splitOn ", ").mapM String.toInt?
-    | throwError "expected decimal integers"
-  unless body == "static const " ++ kind.getString ++ " " ++ name.getString ++
-      "[" ++ toString xs.length ++ "] = {" ++
-      String.intercalate ", " (xs.map toString) ++ "}" do
-    throwError "unexpected declaration of {name}"
-  if kind.getString == "int16_t" then return Lean.toExpr xs
-  if xs.any (· < 0) then throwError "negative length code"
-  return Lean.toExpr (xs.map Int.toNat)
 
 theorem llDefault_source :
     seqArray! "int16_t" "LL_DEFAULT" = llDefault := rfl
@@ -44,6 +30,18 @@ theorem llBase_source :
 
 theorem mlBase_source :
     seqArray! "uint32_t" "ML_BASE" = mlBase := rfl
+
+/-- The integral conversions reported by Clang preserve every entry.
+In particular the negative FSE counts survive the signed short store. -/
+theorem sequence_casts :
+    llDefault.map (fun n => (Int16.ofInt n).toInt) = llDefault ∧
+    ofDefault.map (fun n => (Int16.ofInt n).toInt) = ofDefault ∧
+    mlDefault.map (fun n => (Int16.ofInt n).toInt) = mlDefault ∧
+    llBits.map (fun n => n.toUInt8.toNat) = llBits ∧
+    mlBits.map (fun n => n.toUInt8.toNat) = mlBits ∧
+    llBase.map (fun n => n.toUInt32.toNat) = llBase ∧
+    mlBase.map (fun n => n.toUInt32.toNat) = mlBase := by
+  decide +kernel
 
 theorem look_source :
     cTree! "../p2mr-program-compression/z16.c" "look" ["-D_FORTIFY_SOURCE=0"] =
