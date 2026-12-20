@@ -1,4 +1,5 @@
 import RegScript.CSource.Physical.Lowering
+import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Charge.PolicyHash
 import RegScript.CSource.Memory.OperandSize
 import RegScript.CSourceReleaseCurve
@@ -78,6 +79,7 @@ def hash256 (host : Host) (ords : List Nat) (dst : Nat) :
 def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : ReleaseRoute.Arm) :
     Action ctx (ReleaseMachine.runArm true host ords op dst a) := by
   cases a <;> unfold ReleaseMachine.runArm <;> try normalizeOpcode
+  case move => exact move ords.head? dst
   all_goals repeat' first
     | exact schnorr _ _ _
     | exact bytesOp _ _ _

@@ -1113,6 +1113,25 @@ uses block two for temporary inputs.
   assigning a register before or after assembling the memory gives the
   same bytes, capacities and length fields.
 
+### Can MOVE copy from the same bank it pushes to?
+
+Yes. For example, `P_MOVE` with selector `0x40` and destination 15
+reads the newest value in bank zero and pushes a copy onto that same
+bank. A nine-byte value costs two ticks for the bank read and two
+more for the move, in addition to dispatch. A full bank rejects the
+push because this instruction cannot overwrite.
+
+The [selector](RegScript/CSource/Physical/Source.lean) captures the
+pointer and length. Named registers and live bank slots use
+[borrowed inputs](RegScript/CSource/Physical/Value.lean). Constant
+bytes and the loop ordinal use immutable values. [`moveSource`](RegScript/CSource/Physical/Forward.lean)
+debits the captured length before forwarding that pointer. For a
+register destination `write_cell` can even read the same register
+it writes. For a bank destination [`store_bank`](RegScript/CSource/Physical/Direct.lean)
+checks that neither length byte overwrites the source before the copy.
+[`forward_eq`](RegScript/CSource/Physical/Forward.lean) compares the
+whole successor machine with a staged write, including failure.
+
 ### Which memory results feed the public entry proofs?
 
 Follow the [imported entries](RegScript/CSource/Public/Release.lean)
@@ -1131,9 +1150,7 @@ four entries. It fails the build if an entry loses a listed memory
 dependency. This checks that the connection is present. Review the
 statements and the mapping to C to judge what it establishes.
 
-The axiom audit also covers independent results. [`store_bank`](RegScript/CSource/Physical/Direct.lean)
-covers a bank source, including a copy back to the same slot. The six
-handlers above select a named register.
+The axiom audit also checks independent results. For instance,
 [`put_preserves_span`](RegScript/CSource/Physical/Borrow.lean) shows
 a named register write preserves a borrowed bank payload.
 

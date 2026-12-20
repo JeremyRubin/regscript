@@ -113,6 +113,9 @@ run_cmd do
       ``ResidentRegisters.File.store_shared, ``ResidentRegisters.File.store_pointer,
       ``ResidentRegisters.File.store_bank, ``ResidentRegisters.File.store_register,
       ``ResidentRegisters.File.input_eq, ``ResidentRegisters.File.storeInput_eq,
+      ``ResidentRegisters.File.input_bytes, ``ResidentRegisters.File.bankInput_bytes,
+      ``ResidentRegisters.File.bankInput_names, ``ResidentRegisters.ValueInput.pointer_valid,
+      ``Physical.Machine.forward_eq, ``Physical.moveSource, ``Physical.move,
       ``Physical.pushRegister, ``Physical.replaceRegister, ``Physical.readRegister, ``Physical.popRegister,
       ``ResidentRegisters.File.computed_eq, ``ResidentRegisters.File.computed_view,
       ``ResidentRegisters.File.receive_eq, ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
@@ -241,6 +244,7 @@ run_cmd do
   for entry in [``imported_pooled, ``imported_standalone, ``resident_pooled, ``resident_standalone] do
     let used := proofDependencies env entry {}
     for proof in [``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
+        ``ResidentRegisters.File.store_bank, ``Physical.Machine.forward_eq,
         ``ResidentRegisters.File.popSpan_valid, ``ResidentRegisters.File.peekSpan_valid,
         ``ResidentRegisters.write_shared, ``ResidentRegisters.File.receive_computed,
         ``Physical.Machine.borrow_saved, ``BatchCursor.replay_named, ``BatchCursor.replay_shared] do
