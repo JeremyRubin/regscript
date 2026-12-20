@@ -1,3 +1,4 @@
+import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Value.Join
 import RegScript.ReleasePolicy
 import RegScript.ReleaseFieldOps
@@ -166,13 +167,13 @@ def sigHash (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Uni
 
 def hashVector (fromC : Bool) (host : Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let w := (← (ReleaseEffects.choose fromC ord).codeByte).toNat
-  guard (1 ≤ w ∧ w ≤ 32)
+  guard (1 ≤ w ∧ w ≤ (if fromC then HashVector.rules.maxWidth else 32))
   let v ← ReleaseEffects.segments fromC ord
-  let data := v.flatten
-  guard (data.length ≤ 1024)
-  debit (blocks data.length + units v.length)
-  let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w data)
-  hashCount 1 (blocks data.length)
+  let n := if fromC then HashVector.totalLength v else v.flatten.length
+  guard (n ≤ (if fromC then HashVector.rules.maxBytes else 1024))
+  debit (if fromC then HashVector.price n v.length else blocks n + units v.length)
+  let digest ← liftM (if fromC then CSource.HashExec.digestN host.context v w else hashN host.context w v.flatten)
+  hashCount 1 (blocks n)
   (ReleaseEffects.choose fromC ord).write dst digest
 
 /-- Both hash helpers reject a wide index before reading any of the
@@ -302,7 +303,8 @@ theorem sourceOrdinary_eq (host : Host) (ords : List Nat) (offset : Nat) (head :
       | hash op =>
         by_cases hi : op < 16
         · have route := CSource.HashExec.route_eq ⟨op,hi⟩
-          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq, CSource.HashExec.digestN_eq,
+          simp [baseTarget, hi, route, c, p, readValue, hashVector, path, chain, withIndex_eq,
+            HashVector.limits, HashVector.total_eq, HashVector.price_eq, CSource.HashExec.digestN_eq,
             CSource.ReleaseHashRounds.chain_eq, CSource.ReleaseHashRounds.path_eq]
         · simp [baseTarget, hi]
       | slice | digits | joinBits | sumAbs | join | verifyEqual | sighash =>
