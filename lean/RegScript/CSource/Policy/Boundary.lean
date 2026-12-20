@@ -1,5 +1,5 @@
 import RegScript.CSource.Policy.Compact
-import RegScript.PolicySource
+import RegScript.Verifier.Source.Policy
 
 namespace RegScript.CSource.WordBoundary
 open WordCall ValueOperand PolicyOperand RestrictedC.Verifier

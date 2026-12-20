@@ -1,6 +1,6 @@
 import RegScript.CSource.Clang.Declarations
-import RegScript.VerifierTrees
-import RegScript.WorkspacePrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Workspace
 
 namespace RegScript.RestrictedC.Verifier.Workspace
 

@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Evaluation
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderLayout
 open Walk (stateArg layoutArg counter position)

@@ -1,5 +1,5 @@
 import RegScript.WalkControl
-import RegScript.AdmissionPrograms
+import RegScript.Verifier.Programs.Admission
 
 namespace RegScript.RestrictedC.Verifier.Walk
 

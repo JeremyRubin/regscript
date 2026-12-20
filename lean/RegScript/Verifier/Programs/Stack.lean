@@ -1,4 +1,4 @@
-import RegScript.VerifierIR
+import RegScript.Verifier.IR
 
 namespace RegScript.RestrictedC.Verifier.Stack
 

@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Calls
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 import RegScript.CValueOps
 
 namespace RegScript.CSource.ValueSum

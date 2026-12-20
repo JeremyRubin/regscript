@@ -112,9 +112,9 @@ from `lean/` after `lake build`.
 
 ## Resident verifier
 
-The [verifier language](RegScript/VerifierIR.lean) distinguishes locations
+The [verifier language](RegScript/Verifier/IR.lean) distinguishes locations
 from loaded values and explicit casts from implicit conversions. Its
-[printer](RegScript/VerifierPrinter.lean) emits C11. Its [tree projection](RegScript/VerifierTrees.lean)
+[printer](RegScript/Verifier/Printer.lean) emits C11. Its [tree projection](RegScript/Verifier/Trees.lean)
 accounts for the two common LP64 choices for `uint64_t`, `unsigned long`
 and `unsigned long long`. The projection checks C types chosen by Clang.
 It does not prove pointer provenance, behavior on allocation failure or
@@ -124,13 +124,13 @@ currently targets LP64.
 
 | Production file | Program and independent tree check |
 | --- | --- |
-| [verify.c](../interpreter/verify.c) | [Driver](RegScript/WalkPrograms.lean) · [Trees](RegScript/WalkSource.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
-| [deque_program.inc](../interpreter/deque_program.inc) and [routines.inc](../interpreter/routines.inc) | [Directory and batch programs](RegScript/BatchPrograms.lean) · [Trees](RegScript/BatchSource.lean) · [Routine programs](RegScript/RoutinePrograms.lean) · [Trees](RegScript/RoutineSource.lean) |
-| [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/WorkspacePrograms.lean) · [Trees](RegScript/WorkspaceSource.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
-| [memory.c](../interpreter/memory.c) and [deques.inc](../interpreter/deques.inc) | [Stack](RegScript/StackSource.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
-| [values.c](../interpreter/values.c) | [Programs](RegScript/ValuePrograms.lean) · [Trees](RegScript/ValueSource.lean) |
-| [policy.c](../interpreter/policy.c) | [Programs](RegScript/PolicyPrograms.lean) · [Trees](RegScript/PolicySource.lean) |
-| [hash.c](../interpreter/hash.c) | [Programs](RegScript/HashPrograms.lean) · [Trees](RegScript/HashSource.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
+| [verify.c](../interpreter/verify.c) | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
+| [deque_program.inc](../interpreter/deque_program.inc) and [routines.inc](../interpreter/routines.inc) | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) · [Routine programs](RegScript/Verifier/Programs/Routine.lean) · [Trees](RegScript/Verifier/Source/Routine.lean) |
+| [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/Verifier/Programs/Workspace.lean) · [Trees](RegScript/Verifier/Source/Workspace.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
+| [memory.c](../interpreter/memory.c) and [deques.inc](../interpreter/deques.inc) | [Stack](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
+| [values.c](../interpreter/values.c) | [Programs](RegScript/Verifier/Programs/Value.lean) · [Trees](RegScript/Verifier/Source/Value.lean) |
+| [policy.c](../interpreter/policy.c) | [Programs](RegScript/Verifier/Programs/Policy.lean) · [Trees](RegScript/Verifier/Source/Policy.lean) |
+| [hash.c](../interpreter/hash.c) | [Programs](RegScript/Verifier/Programs/Hash.lean) · [Trees](RegScript/Verifier/Source/Hash.lean) · [Pricing](RegScript/HashPricing.lean) · [Trees](RegScript/HashPricingTrees.lean) |
 
 Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
@@ -143,14 +143,14 @@ Each has a `cTree!` import.
 
 The release theorem applies to the declared leaf. For example the
 legacy routine driver has a generated body and a tree check, while its
-behavior is outside that theorem. The [four functions with debug callbacks](RegScript/DebugSource.lean)
+behavior is outside that theorem. The [four functions with debug callbacks](RegScript/Verifier/Source/Debug.lean)
 are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
 the ordinary build.
 
 ### Which functions come back as Lean programs?
 
 Lean imports all **117 core verifier functions** and **31 compact
-decoder functions** as typed [`Verifier.Program` records](RegScript/VerifierIR.lean).
+decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
 once. It counts the verifier and decoder separately because both
@@ -158,9 +158,9 @@ define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
-| [81 shared-language bodies](RegScript/VerifierRecovery.lean) | Recovered records and independently normalized generator records, in order |
-| [36 specialized helpers](RegScript/VerifierHelpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
-| [31 compact Zstd functions](RegScript/ZstdRecovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
+| [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
+| [36 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
+| [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
 All three groups reproduce their imported trees. The 36 helpers use
 separate source languages, so the comparison at the common boundary
@@ -214,8 +214,8 @@ It checks field order, types and array dimensions for
 the [driver and frame](RegScript/CSourceDriver.lean), [reader and span](RegScript/CSourceReaderCore.lean),
 [machine and result](RegScript/CSourceCharge.lean),
 [bank, routine and deque](RegScript/BankSource.lean),
-[workspace and external callbacks](RegScript/WorkspaceSource.lean), and
-[curve and host interface](RegScript/PolicySource.lean). Clang must
+[workspace and external callbacks](RegScript/Verifier/Source/Workspace.lean), and
+[curve and host interface](RegScript/Verifier/Source/Policy.lean). Clang must
 report four implicit `Outcome` members in order. For an explicit
 opcode or limit, Lean requires a single `int` literal and checks it
 against Clang's constant value. A [negative test](check_source_changes.py)
@@ -227,7 +227,7 @@ platform ABI remain assumptions.
 
 ### How are policy operations checked?
 
-Start at [the eight typed imports](RegScript/PolicySource.lean).
+Start at [the eight typed imports](RegScript/Verifier/Source/Policy.lean).
 Each decoder must recognize the complete function and recover the
 same rules from Clang and from the generator's tree. For example,
 a key and a message are both `RsSpan` values. Swapping them passes
@@ -258,8 +258,8 @@ signature proves that a host implementation meets its contract.
 ### How do value and hash operations reach execution?
 
 For each handler, compare the generated Lean program with the typed
-Clang import in [ValueSource](RegScript/ValueSource.lean) or
-[HashSource](RegScript/HashSource.lean). The `round_trip` lemmas show
+Clang import in [the value checks](RegScript/Verifier/Source/Value.lean) or
+[the hash checks](RegScript/Verifier/Source/Hash.lean). The `round_trip` lemmas show
 that decoding either tree yields the same rules. A second argument
 connects those rules to the executable specification. Follow the
 `fromC` branches in [ordinary execution](RegScript/ReleaseOrdinary.lean)
@@ -1193,7 +1193,7 @@ and restricts the closed program to raw presentations.
 ## Compact Zstd
 
 [Clang import](RegScript/CSourceTree.lean) uses C11 with libc
-fortification disabled for the decoder. The [recovery proof](RegScript/ZstdRecovery.lean)
+fortification disabled for the decoder. The [recovery proof](RegScript/Zstd/Recovery.lean)
 compares the trees of all 31 reconstructed bodies against their
 generator projections under one `size_t` choice. That choice governs
 both the size of a memory operation and conversions between `size_t`
@@ -1202,7 +1202,7 @@ configurations by whether a conversion is present.
 
 The [reader](RegScript/CSource/Clang/Import.lean) retains
 `AlwaysInlineAttr` on the declaration and checks its position after
-the body. The [projection](RegScript/VerifierTrees.lean) distinguishes
+the body. The [projection](RegScript/Verifier/Trees.lean) distinguishes
 the builtin function conversion from ordinary function decay.
 `portable_recovered` repeats the import of `floor_log2` with
 `Z16_FORCE_PORTABLE` and proves agreement with the shift loop.

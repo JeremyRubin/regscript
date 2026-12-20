@@ -1,6 +1,6 @@
 import RegScript.CSourceFrontend
-import RegScript.VerifierTrees
-import RegScript.HashPrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Hash
 
 namespace RegScript.RestrictedC.Verifier.Hash
 

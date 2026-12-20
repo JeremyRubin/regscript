@@ -1,5 +1,5 @@
-import RegScript.VerifierTrees
-import RegScript.WalkPrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Walk
 
 namespace RegScript.RestrictedC.Verifier.Walk
 

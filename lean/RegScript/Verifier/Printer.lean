@@ -1,4 +1,4 @@
-import RegScript.VerifierIR
+import RegScript.Verifier.IR
 
 /-! C11 printer. Only explicit conversions appear in the source. Clang
 recovers the implicit ones and the tree proofs check them independently. -/

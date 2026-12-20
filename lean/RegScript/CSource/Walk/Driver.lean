@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Calls
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.Walk
 open Driver (StartBody Loop ReturnExpr)

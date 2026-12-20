@@ -1,4 +1,4 @@
-import RegScript.VerifierIR
+import RegScript.Verifier.IR
 
 /-! Transaction reservation has a checked input loop and an ordered
 settlement. The header reader resolves the default sentinel to an absent

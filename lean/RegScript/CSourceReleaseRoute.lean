@@ -1,4 +1,4 @@
-import RegScript.PolicySource
+import RegScript.Verifier.Source.Policy
 import RegScript.CSourceFrontend
 
 namespace RegScript.CSource.ReleaseRoute

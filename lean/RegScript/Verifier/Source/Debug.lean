@@ -1,6 +1,6 @@
-import RegScript.BatchSource
-import RegScript.RoutineSource
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Batch
+import RegScript.Verifier.Source.Routine
+import RegScript.Verifier.Source.Walk
 
 /-! The playground enables extra callbacks at step boundaries. Check
 the preprocessed versions of all four affected functions separately. -/

@@ -1,6 +1,6 @@
 import RegScript.CSource.Hash.Operands
 import RegScript.CSourceDigest
-import RegScript.HashSource
+import RegScript.Verifier.Source.Hash
 import RegScript.Policy
 import RegScript.Base
 

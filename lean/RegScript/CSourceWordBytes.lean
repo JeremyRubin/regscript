@@ -1,4 +1,4 @@
-import RegScript.PolicyPrograms
+import RegScript.Verifier.Programs.Policy
 import RegScript.ReleaseWords
 
 /-! Interpret the two loops in policy.c on a backed immutable input span

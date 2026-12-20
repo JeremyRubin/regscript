@@ -1,6 +1,6 @@
 import RegScript.CSourceFrontend
-import RegScript.ValueSource
-import RegScript.HashSource
+import RegScript.Verifier.Source.Value
+import RegScript.Verifier.Source.Hash
 
 /-! Base and hash dispatch use the same typed switch programs as the C
 printer. Resolve only enum numbers with Clang. Rebuild the complete bodies

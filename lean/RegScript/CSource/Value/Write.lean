@@ -1,7 +1,7 @@
 import RegScript.CSource.Value.Operands
 import RegScript.CSource.Value.Serialize
-import RegScript.ValueSource
-import RegScript.HashSource
+import RegScript.Verifier.Source.Value
+import RegScript.Verifier.Source.Hash
 
 namespace RegScript.CSource.WordWrite
 open ValueOperand RestrictedC.Verifier

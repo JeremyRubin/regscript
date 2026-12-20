@@ -1,7 +1,7 @@
 import RegScript.Compute
 import RegScript.CSourceFrontend
 import RegScript.CSource.Memory.Uleb
-import RegScript.WalkPrograms
+import RegScript.Verifier.Programs.Walk
 
 namespace RegScript.Header
 open RegScript.Compute

@@ -1,5 +1,5 @@
-import RegScript.VerifierTrees
-import RegScript.ValuePrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Value
 
 namespace RegScript.RestrictedC.Verifier.Value
 

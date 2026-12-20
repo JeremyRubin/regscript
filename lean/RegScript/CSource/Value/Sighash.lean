@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Calls
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 
 namespace RegScript.CSource.Sighash
 open ValueOperand RestrictedC.Verifier

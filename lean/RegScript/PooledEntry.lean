@@ -1,4 +1,4 @@
-import RegScript.WalkPrograms
+import RegScript.Verifier.Programs.Walk
 import RegScript.Compute
 import RegScript.CSourceCharge
 

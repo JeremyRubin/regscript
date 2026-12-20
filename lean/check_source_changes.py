@@ -50,9 +50,9 @@ def check_coverage():
     # floor_log2 definition built with another preprocessor choice.
     expected = Counter(("decoder/" if path.name == "z16.c" else "verifier/") + name
                        for path, name in covered)
-    report = """import RegScript.VerifierRecovery
-import RegScript.VerifierHelpers
-import RegScript.ZstdRecovery
+    report = """import RegScript.Verifier.Recovery
+import RegScript.Verifier.Helpers
+import RegScript.Zstd.Recovery
 open RegScript.CSource.Clang
 #eval do
   for body in Release.imports ++ Helpers.imports do
@@ -102,8 +102,8 @@ def expect_failure(proof, theorem, env, *additional):
 
 
 def check_c(root, env, module, unit, *changes):
-    proof = root / "lean/Mutant" / f"{module}.lean"
-    copyfile(LEAN / "RegScript" / proof.name, proof)
+    proof = root / "lean/Mutant" / f"{module.replace('/', '')}.lean"
+    copyfile(LEAN / "RegScript" / f"{module}.lean", proof)
     subprocess.run(["lean", proof], cwd=root / "lean", env=env, check=True)
     source = root / unit
     original = source.read_text()
@@ -206,7 +206,7 @@ def check_public_entry(directory, env):
             text = change(text, ".checkCount, .save, .advance", ".checkCount, .advance, .save")
         if name == "CellPrograms.lean":
             text = change(text, "externalCell := CellLimit.exceeds", "externalCell := CellLimit.reaches")
-        if name == "WorkspacePrograms.lean":
+        if name == "Verifier/Programs/Workspace.lean":
             text = change(text, '(.arrow "resident_slots" u (.load w)) (.load slots)',
                           '(.arrow "resident_slots" u (.load w)) (.load width)')
             test = '(.op "==" i\n              (.convert .integral u (.load (.arrow "error"'
@@ -217,18 +217,18 @@ def check_public_entry(directory, env):
         if name == "DequeOps.lean":
             text = change(text, "0xff, 0xa0, 4, 15, 8, 8", "0xfe, 0xa0, 4, 8, 8, 4")
             text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
-        if name == "ValuePrograms.lean":
+        if name == "Verifier/Programs/Value.lean":
             text = change_values(text)
         if name == "HashPricing.lean":
             # Nat subtraction still gives the right answer at zero.
             # The unsigned C subtraction wraps before the size_t cast.
             text = change(text, "choose .rounds (bin .sub (var .rounds) (lit 1)) (lit 0)",
                           "bin .sub (var .rounds) (lit 1)")
-        if name == "HashPrograms.lean":
+        if name == "Verifier/Programs/Hash.lean":
             text = change_hash(text)
-        if name == "PolicyPrograms.lean":
+        if name == "Verifier/Programs/Policy.lean":
             text = change_policy(text)
-        if name == "BatchPrograms.lean":
+        if name == "Verifier/Programs/Batch.lean":
             text = change(text, '(.enumVal "RS_WORKSPACE_ALLOCATION")',
                           '(.enumVal "RS_WORKSPACE_OK")')
             text = change(text, "shift := 1", "shift := 2")
@@ -250,7 +250,7 @@ def check_public_entry(directory, env):
             text = change(text, '(.call "void *" callCalloc\n'
                           '                        [(.convert .integral "unsigned long" (.num 1 i)), (.load size)])',
                           '(.call "void *" callMalloc [(.load size)])')
-        if name == "WalkPrograms.lean":
+        if name == "Verifier/Programs/Walk.lean":
             assign = ('(.arrow "ordinal" w8 (.load m))\n'
                       '            (.unary "++" w8 (.unary "*" w8 (.load ordinal)))')
             swapped = ('(.unary "*" w8 (.load ordinal))\n'
@@ -344,20 +344,20 @@ def check_public_entry(directory, env):
     compile_module("CursorPrograms.lean")
     compile_module("CompactProgram.lean")
     compile_module("CellPrograms.lean")
-    compile_module("WorkspacePrograms.lean")
+    compile_module("Verifier/Programs/Workspace.lean")
     compile_module("MemoryPrograms.lean")
     compile_module("DequeOps.lean")
-    compile_module("WalkPrograms.lean")
-    compile_module("BatchPrograms.lean")
-    compile_module("ValuePrograms.lean")
+    compile_module("Verifier/Programs/Walk.lean")
+    compile_module("Verifier/Programs/Batch.lean")
+    compile_module("Verifier/Programs/Value.lean")
     compile_module("HashPricing.lean")
-    compile_module("HashPrograms.lean")
-    compile_module("PolicyPrograms.lean")
+    compile_module("Verifier/Programs/Hash.lean")
+    compile_module("Verifier/Programs/Policy.lean")
     subprocess.run(["lean", "--run", scratch("GenerateC.lean")],
                    cwd=directory, env=env, check=True)
     # The printed C and the predicted tree still agree. Only executing
     # the imported statements reveals the independent mistakes.
-    compile_module("WorkspaceSource.lean")
+    compile_module("Verifier/Source/Workspace.lean")
     compile_module("CSource/Workspace/Recover.lean")
     compile_module("CSource/Workspace/Values.lean")
     expect_failure(scratch("CSource/Workspace/Allocation.lean"), "create_eq", env)
@@ -389,9 +389,9 @@ def check_public_entry(directory, env):
     compile_module("CSource/Bank/Program.lean")
     expect_failure(scratch("CSourceDeclaredBankOps.lean"), "address_eq", env,
                    "age_eq", "countWord_eq", "bankOp_eq")
-    compile_module("ValueSource.lean")
-    compile_module("HashSource.lean")
-    compile_module("PolicySource.lean")
+    compile_module("Verifier/Source/Value.lean")
+    compile_module("Verifier/Source/Hash.lean")
+    compile_module("Verifier/Source/Policy.lean")
     expect_failure(scratch("CSource/Policy/Truth.lean"), "mask", env)
     expect_failure(scratch("CSource/Policy/Bytes.lean"), "tariff", env, "reversed", "operators")
     expect_failure(scratch("CSource/Policy/Number.lean"), "geometry", env)
@@ -415,7 +415,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Hash/Chain.lean"), "layout", env)
     expect_failure(scratch("CSource/Hash/Path.lean"), "inputs", env, "first", "rounds")
     expect_failure(scratch("CSource/Hash/Policy.lean"), "selection", env, "costs", "widths")
-    compile_module("WalkSource.lean")
+    compile_module("Verifier/Source/Walk.lean")
     expect_failure(scratch("CSource/Walk/Driver.lean"), "initial_eq", env, "driver_eq")
     expect_failure(scratch("CSource/Walk/Step.lean"), "body_eq", env)
     expect_failure(scratch("CSource/Walk/Repeat.lean"), "imported_eq", env)
@@ -457,7 +457,7 @@ def check_public_entry(directory, env):
     compile_module("CSourceDequeHeader.lean")
     compile_module("CSource/Directory/Header.lean")
     expect_failure(scratch("CSource/Directory/Reader.lean"), "fields_eq", env)
-    compile_module("BatchSource.lean")
+    compile_module("Verifier/Source/Batch.lean")
     compile_module("CSource/Batch/Decode.lean")
     compile_module("CSource/Batch/Read.lean")
     compile_module("CSource/Batch/Scan.lean")
@@ -532,11 +532,11 @@ def main():
                 target.parent.mkdir(exist_ok=True)
                 copyfile(path, target)
 
-        check_c(root, env, "BatchSource", "interpreter/deque_program.inc",
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/deque_program.inc",
                 ("previous + delta", "previous - delta", "batch_argument_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
                 ("i <= last", "i < last", "deque_batch_source"))
-        check_c(root, env, "WorkspaceSource", "interpreter/internal.h",
+        check_c(root, env, "Verifier/Source/Workspace", "interpreter/internal.h",
                 ("unsigned resident_slots, cell_width;", "unsigned cell_width, resident_slots;",
                  "workspace_type"))
         check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
@@ -580,7 +580,7 @@ def main():
         check_c(root, env, "CSourcePolicyRead", "interpreter/verify.c",
                 ("len <= r->bytes.len - r->pos && rs_take",
                  "len < r->bytes.len - r->pos && rs_take", "skip_literal_source"))
-        check_c(root, env, "StackSource", "interpreter/memory.c",
+        check_c(root, env, "Verifier/Source/Stack", "interpreter/memory.c",
                 ("return m->used++;", "return ++m->used;", "alloc_cell_source"))
         guard = "if (page < SLOTS)"
         z16 = "p2mr-program-compression/z16.c"

@@ -1,6 +1,6 @@
 import RegScript.CSource.Header.Operands
 import RegScript.CSource.Walk.Tests
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderArms
 open RestrictedC.Verifier.Walk (importedWalkHeader)

@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Routine
-import RegScript.BatchSource
+import RegScript.Verifier.Source.Batch
 import RegScript.RoutineDepth
 
 namespace RegScript.CSource.RoutineCall

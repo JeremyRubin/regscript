@@ -1,5 +1,5 @@
 import RegScript.CSource.Hash.PathInput
-import RegScript.HashSource
+import RegScript.Verifier.Source.Hash
 
 namespace RegScript.CSource.HashPath
 open ValueOperand HashOperand RestrictedC.Verifier

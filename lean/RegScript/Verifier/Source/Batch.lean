@@ -1,6 +1,6 @@
 import RegScript.CSourceFrontend
-import RegScript.VerifierTrees
-import RegScript.BatchPrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Batch
 
 namespace RegScript.RestrictedC.Verifier.Batch
 

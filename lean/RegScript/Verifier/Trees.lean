@@ -1,5 +1,5 @@
 import RegScript.CSourceTree
-import RegScript.VerifierIR
+import RegScript.Verifier.IR
 
 /-! Predict the typed Clang syntax directly from the program. This module
 has no access to the C printer. -/

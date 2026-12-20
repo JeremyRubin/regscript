@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Actions
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.Walk
 open RestrictedC.Verifier.Walk (importedWalkStep)

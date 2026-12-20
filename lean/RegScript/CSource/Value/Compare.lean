@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Calls
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 import RegScript.Common
 
 namespace RegScript.CSource.VerifyEqual

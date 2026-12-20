@@ -1,6 +1,6 @@
 import RegScript.CValueSlice
 import RegScript.CSource.Value.Operands
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 
 namespace RegScript.CSource.ValueField
 open ValueOperand RestrictedC.Verifier

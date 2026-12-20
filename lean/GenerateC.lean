@@ -1,4 +1,4 @@
-import RegScript.BatchPrograms
+import RegScript.Verifier.Programs.Batch
 import RegScript.BlockPrograms
 import RegScript.CellPrograms
 import RegScript.ChargePrograms
@@ -11,23 +11,23 @@ import RegScript.EntropyPrograms
 import RegScript.EntryPrograms
 import RegScript.FsePrograms
 import RegScript.HashPricing
-import RegScript.HashPrograms
+import RegScript.Verifier.Programs.Hash
 import RegScript.HeaderProgram
 import RegScript.HighBit
 import RegScript.LiteralPrograms
 import RegScript.MemoryPrograms
 import RegScript.OperandPrograms
 import RegScript.OutputPrograms
-import RegScript.PolicyPrograms
+import RegScript.Verifier.Programs.Policy
 import RegScript.ReaderPrinter
-import RegScript.RoutinePrograms
-import RegScript.StackPrograms
-import RegScript.ValuePrograms
-import RegScript.VerifierPrinter
-import RegScript.WalkPrograms
+import RegScript.Verifier.Programs.Routine
+import RegScript.Verifier.Programs.Stack
+import RegScript.Verifier.Programs.Value
+import RegScript.Verifier.Printer
+import RegScript.Verifier.Programs.Walk
 import RegScript.WordBits
 import RegScript.WordPrograms
-import RegScript.WorkspacePrograms
+import RegScript.Verifier.Programs.Workspace
 
 open RegScript.RestrictedC
 

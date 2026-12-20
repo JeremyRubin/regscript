@@ -1,4 +1,4 @@
-import RegScript.WorkspaceSource
+import RegScript.Verifier.Source.Workspace
 import RegScript.CSource.Clang.Verifier
 
 namespace RegScript.CSource.Workspace

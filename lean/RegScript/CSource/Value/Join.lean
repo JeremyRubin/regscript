@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Segments
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 import RegScript.CSourceCharge
 
 namespace RegScript.CSource.ValueConcat

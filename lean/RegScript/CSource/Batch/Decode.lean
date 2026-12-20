@@ -1,4 +1,4 @@
-import RegScript.BatchSource
+import RegScript.Verifier.Source.Batch
 import RegScript.CSource.Clang.Equality
 import RegScript.CSource.Clang.Integer
 

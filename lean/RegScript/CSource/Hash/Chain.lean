@@ -1,4 +1,4 @@
-import RegScript.HashSource
+import RegScript.Verifier.Source.Hash
 import RegScript.CSource.Hash.Vector
 import RegScript.CSource.Hash.Rounds
 

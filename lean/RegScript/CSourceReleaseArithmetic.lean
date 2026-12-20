@@ -1,7 +1,7 @@
 import RegScript.CSourceFrontend
 import RegScript.CSourceWordBytes
 import RegScript.CSourcePolicyExecSign
-import RegScript.PolicySource
+import RegScript.Verifier.Source.Policy
 
 /-! Interpret the typed policy programs that also drive the C generator
 and the independent Clang tree checks. The admitted fragment fixes the

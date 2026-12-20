@@ -1,5 +1,5 @@
 import RegScript.CSourceCompute
-import RegScript.HashPrograms
+import RegScript.Verifier.Programs.Hash
 import RegScript.CSourceCharge
 import RegScript.Common
 

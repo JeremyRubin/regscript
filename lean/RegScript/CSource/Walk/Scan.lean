@@ -1,5 +1,5 @@
 import RegScript.CSource.Walk.Routine
-import RegScript.BatchSource
+import RegScript.Verifier.Source.Batch
 
 namespace RegScript.CSource.RoutineScan
 open RestrictedC.Verifier.Batch (importedScanDequeRoutine)

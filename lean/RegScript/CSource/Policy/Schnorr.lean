@@ -1,5 +1,5 @@
 import RegScript.CSource.Policy.Curve
-import RegScript.PolicySource
+import RegScript.Verifier.Source.Policy
 
 namespace RegScript.CSource.Curves
 open ValueOperand PolicyOperand Argument RestrictedC.Verifier

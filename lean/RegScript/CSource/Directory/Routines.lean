@@ -1,4 +1,4 @@
-import RegScript.BatchSource
+import RegScript.Verifier.Source.Batch
 import RegScript.CSource.Directory.Loop
 
 namespace RegScript.CSource.DequeRoutines

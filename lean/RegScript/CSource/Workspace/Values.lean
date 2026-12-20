@@ -1,4 +1,4 @@
-import RegScript.WorkspaceSource
+import RegScript.Verifier.Source.Workspace
 
 namespace RegScript.CSource.Workspace
 open RestrictedC.Verifier RestrictedC.Verifier.Workspace

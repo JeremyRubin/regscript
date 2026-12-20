@@ -1,6 +1,6 @@
 import RegScript.CSource.Value.Operands
-import RegScript.ValueSource
-import RegScript.HashSource
+import RegScript.Verifier.Source.Value
+import RegScript.Verifier.Source.Hash
 import RegScript.CValueJoinBits
 
 namespace RegScript.CSource.WordRead

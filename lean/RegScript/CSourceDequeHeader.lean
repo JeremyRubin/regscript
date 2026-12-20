@@ -1,5 +1,5 @@
 import RegScript.CSourceFrontend
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.DequeHeader
 

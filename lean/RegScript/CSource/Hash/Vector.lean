@@ -1,6 +1,6 @@
 import RegScript.CSource.Hash.Operands
 import RegScript.CSource.Value.Segments
-import RegScript.HashSource
+import RegScript.Verifier.Source.Hash
 import RegScript.Base
 
 namespace RegScript.CSource.HashVector

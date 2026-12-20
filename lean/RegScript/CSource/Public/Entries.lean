@@ -1,5 +1,5 @@
 import RegScript.CSource.Public.Control
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.Public
 open PooledEntry

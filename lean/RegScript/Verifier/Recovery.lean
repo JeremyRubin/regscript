@@ -1,18 +1,17 @@
 import Lean.Util.CollectAxioms
 import RegScript.CSource.Clang.Canonical
 import RegScript.CSource.Clang.Import
-import RegScript.WalkPrograms
-import RegScript.BatchPrograms
-import RegScript.StackPrograms
-import RegScript.RoutinePrograms
-import RegScript.HashPrograms
-import RegScript.PolicyPrograms
-import RegScript.ValuePrograms
-import RegScript.WorkspacePrograms
+import RegScript.Verifier.Programs.Walk
+import RegScript.Verifier.Programs.Batch
+import RegScript.Verifier.Programs.Stack
+import RegScript.Verifier.Programs.Routine
+import RegScript.Verifier.Programs.Hash
+import RegScript.Verifier.Programs.Policy
+import RegScript.Verifier.Programs.Value
+import RegScript.Verifier.Programs.Workspace
 
 /-! Reconstruct the release IR from Clang, then compare it directly
-with the generator programs in the same order. Keep this file next
-to the other Clang imports so they share the translation unit paths. -/
+with the generator programs in the same order. -/
 namespace RegScript.CSource.Clang.Release
 open RestrictedC.Verifier
 

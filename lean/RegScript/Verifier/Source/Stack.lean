@@ -1,5 +1,5 @@
-import RegScript.VerifierTrees
-import RegScript.StackPrograms
+import RegScript.Verifier.Trees
+import RegScript.Verifier.Programs.Stack
 
 namespace RegScript.RestrictedC.Verifier.Stack
 

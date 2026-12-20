@@ -1,5 +1,5 @@
 import RegScript.CSource.Value.Operands
-import RegScript.PolicySource
+import RegScript.Verifier.Source.Policy
 
 namespace RegScript.CSource.PolicyTruth
 open ValueOperand RestrictedC.Verifier

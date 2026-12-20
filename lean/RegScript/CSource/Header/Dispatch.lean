@@ -1,5 +1,5 @@
 import RegScript.CSource.Header.Operands
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderDispatch
 open RestrictedC.Verifier.Walk (importedWalkHeader)

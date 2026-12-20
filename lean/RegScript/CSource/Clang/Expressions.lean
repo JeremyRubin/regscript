@@ -1,5 +1,5 @@
 import RegScript.CSource.Clang.Integer
-import RegScript.VerifierTrees
+import RegScript.Verifier.Trees
 
 /-! Recover the expression language used by the verifier generator from
 typed Clang nodes. The program reader checks the complete reconstructed

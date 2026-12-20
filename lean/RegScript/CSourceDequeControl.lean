@@ -1,4 +1,4 @@
-import RegScript.BatchSource
+import RegScript.Verifier.Source.Batch
 
 namespace RegScript.CSource.DequeControl
 

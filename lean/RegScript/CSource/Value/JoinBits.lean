@@ -1,6 +1,6 @@
 import RegScript.CValueJoinBits
 import RegScript.CSource.Value.Calls
-import RegScript.ValueSource
+import RegScript.Verifier.Source.Value
 
 namespace RegScript.CSource.ValueJoin
 open ValueOperand RestrictedC.Verifier

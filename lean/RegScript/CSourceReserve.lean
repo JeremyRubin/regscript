@@ -1,4 +1,4 @@
-import RegScript.WalkSource
+import RegScript.Verifier.Source.Walk
 import RegScript.CSourceFrontend
 
 namespace RegScript.CSource.Reserve
