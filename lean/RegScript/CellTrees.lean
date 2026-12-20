@@ -52,7 +52,7 @@ private def data := var "data" ptr
 private def len := getField (parm "value" span) ".len" size
 private def assign (x : Tree) := bin "=" ptr (refVar "data" ptr) x
 
-private def CellStep.tree (size32 : Bool) (name : SizeName) : CellStep → Tree
+def CellStep.tree (size32 : Bool) (name : SizeName) : CellStep → Tree
   | .address =>
     let overflow := call "rs_overflow_data" ptr [workspaceTy,u] [w,offset]
     .node "IfStmt" [resident, .node "CompoundStmt" [assign payload],
