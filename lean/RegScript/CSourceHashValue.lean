@@ -1,53 +1,7 @@
-import RegScript.CSourceDigest
-import RegScript.Policy
+import RegScript.CSource.Hash.Policy
+
 namespace RegScript.CSource.PolicyExec.Hash
-open VM Digest
-
-private def algName : Algorithm → String
-  | .sha256 => "RS_SHA256" | .sha1 => "RS_SHA1" | .ripemd160 => "RS_RIPEMD160"
-
-private structure Branch where
-  label : String
-  selector : Nat
-  assignFirst : Bool
-  last : Algorithm
-
-private def SwitchLines (table : List Branch) : List String := [
-  "_Bool rs_policy_hash(Machine *m, unsigned int kind, RsSpan value, unsigned int dst) {",
-  "    RsHash first = RS_SHA256, last;",
-  "    switch (kind) {"] ++ table.flatMap (fun b => [
-  "      case " ++ b.label ++ ":",
-  "        " ++ (if b.assignFirst then "first = " else "") ++ "last = " ++ algName b.last ++ ";",
-  "        break;"]) ++ [
-  "      default:",
-  "        return 0;",
-  "    }",
-  "    unsigned int calls = first == RS_SHA256 ? 2 : 1;",
-  "    size_t logical_blocks = blocks(value.len) + calls - 1;",
-  "    uint8_t out[32], inner[32];",
-  "    size_t ripemd_blocks = first == RS_RIPEMD160 ? logical_blocks : last == RS_RIPEMD160;",
-  "    if (!debit(m, calls + logical_blocks + units(ripemd_blocks, 4)))",
-  "        return 0;",
-  "    if (calls == 2) {",
-  "        if (!digest(m, first, &value, 1, inner))",
-  "            return 0;",
-  "        value = (RsSpan){inner, 32};",
-  "    }",
-  "    if (!digest(m, last, &value, 1, out))",
-  "        return 0;",
-  "    m->result.hash_calls += calls;",
-  "    m->result.hash_blocks += (uint32_t)logical_blocks;",
-  "    return rs_write_value(m, dst, (RsSpan){out, last == RS_SHA256 ? 32U : 20U});",
-  "}"]
-
-private def imported : {t : List Branch // cHandlerLines! "hash.c" "rs_policy_hash" = SwitchLines t} :=
-  ⟨[⟨"P_RIPEMD160", cEnumValue! "P_RIPEMD160", true, .ripemd160⟩,
-    ⟨"P_SHA1", cEnumValue! "P_SHA1", true, .sha1⟩,
-    ⟨"P_HASH256", cEnumValue! "P_HASH256", false, .sha256⟩,
-    ⟨"P_HASH160", cEnumValue! "P_HASH160", false, .ripemd160⟩], by decide +kernel⟩
-
-def plan (op : UInt8) := (imported.val.find? (fun b => b.selector == op.toNat)).map fun b =>
-  (if b.assignFirst then b.last else .sha256, b.last)
+open VM Digest PolicyHash
 
 def compute (ctx : Context) (first last : Algorithm) (double : Bool) (bs : Bytes) := do
   let input ← if double then Digest.call ctx first [bs] else some bs
@@ -69,11 +23,58 @@ theorem compute_eq (k : Kind) (ctx : Context) (bs : Bytes) :
   cases k <;> simp [compute, Kind.code, Kind.first, Kind.last, hashValue, Digest.call_eq,
     Algorithm.width, Algorithm.run]
 
-def hash256 (ctx : Context) (bs : Bytes) : Option Bytes := do
-  let (first,last) ← plan 0x0e
-  compute ctx first last (first == .sha256) bs
+theorem choose (k : Kind) : plan k.code = some (k.first,k.last) := by
+  cases k <;> rfl
+
+def calls (first : Algorithm) :=
+  if first == .sha256 then rules.calls.1 else rules.calls.2
+
+def resultSize (last : Algorithm) :=
+  if last == .sha256 then rules.output.1 else rules.output.2
+
+/-- Every inner span is completely filled by the first digest. The final
+span has exactly the width of the last callback's output. -/
+theorem spans (k : Kind) :
+    (calls k.first = rules.inner.1 → rules.inner.2 = k.first.width) ∧
+    resultSize k.last = k.last.width ∧ resultSize k.last ≤ 32 := by
+  cases k <;> simp [Kind.first, Kind.last, calls, resultSize, costs.1, widths.1, widths.2, Algorithm.width]
+
+structure Charge where
+  ticks : Nat
+  calls : Nat
+  blocks : Nat
+
+def charge (first last : Algorithm) (len : Nat) : Charge :=
+  let n := calls first
+  let logical := VM.blocks len + n - rules.subtract
+  let r := if first == .ripemd160 then logical else if last == .ripemd160 then 1 else 0
+  ⟨n + logical + (r + (rules.divisor-1)) / rules.divisor, n, logical⟩
+
+theorem charge_eq (k : Kind) (len : Nat) : (charge k.first k.last len).ticks = policyHashWork k.code len := by
+  cases k <;> simp [Kind.first, Kind.last, Kind.code, charge, calls, costs.1, costs.2.1, costs.2.2,
+    VM.blocks, policyHashWork] <;> omega
+
+/-- Only HASH256 survives the declared scanner. Resolve its switch arm
+once for both the pre-call debit and the post-call receipt. -/
+def selected := (plan 0x0e).get (by rw [show plan 0x0e = _ from choose .hash256]; rfl)
+
+theorem selected_eq : selected = (.sha256,.sha256) := by rfl
+
+def meter (len : Nat) := charge selected.1 selected.2 len
+
+theorem meter_eq (len : Nat) :
+    meter len = ⟨policyHashWork 0x0e len,2,VM.blocks len + 1⟩ := by
+  have ticks := charge_eq .hash256 len
+  rw [meter, selected_eq]
+  simp only [Kind.first, Kind.last, Kind.code] at ticks
+  rw [← ticks]
+  simp [charge, calls, costs.1, costs.2.1]
+
+def hash256 (ctx : Context) (bs : Bytes) :=
+  compute ctx selected.1 selected.2 (calls selected.1 == rules.inner.1) bs
 
 theorem hash256_eq (ctx : Context) (bs : Bytes) : hash256 ctx bs = hashValue ctx 0x0e bs := by
+  rw [hash256, selected_eq, calls, costs.1, widths.1]
   exact compute_eq .hash256 ctx bs
 
 end RegScript.CSource.PolicyExec.Hash

@@ -1,3 +1,4 @@
+import RegScript.CSourceFrontend
 import RegScript.VerifierTrees
 import RegScript.HashPrograms
 
@@ -54,6 +55,13 @@ theorem path_source :
 theorem rs_hash_op_source :
     cTree! "hash.c" "rs_hash_op" ["-D_FORTIFY_SOURCE=0"] =
       rsHashOp.tree false := rfl
+
+def policySelector : String → Option Nat
+  | "DeclRefExpr EnumConstantDecl P_RIPEMD160:int" => some (cEnumValue! "P_RIPEMD160")
+  | "DeclRefExpr EnumConstantDecl P_SHA1:int" => some (cEnumValue! "P_SHA1")
+  | "DeclRefExpr EnumConstantDecl P_HASH256:int" => some (cEnumValue! "P_HASH256")
+  | "DeclRefExpr EnumConstantDecl P_HASH160:int" => some (cEnumValue! "P_HASH160")
+  | _ => none
 
 def importedRsPolicyHash := cTree! "hash.c" "rs_policy_hash" ["-D_FORTIFY_SOURCE=0"]
 
