@@ -36,6 +36,8 @@ handwritten interpretation. The following paths are relative to
 | `Header/` | [Joint decoder](RegScript/CSource/Header/Program.lean), [dispatch](RegScript/CSource/Header/Dispatch.lean), [site positions](RegScript/CSource/Header/Layout.lean) and [ordinary scan results](RegScript/CSource/Header/Results.lean) |
 | `Header/` operands | [Base switch](RegScript/CSource/Header/BaseSwitch.lean), [vector reads](RegScript/CSource/Header/BaseRead.lean), [policy predicates](RegScript/CSource/Header/Predicates.lean) and [control frames](RegScript/CSource/Header/Control.lean) |
 | `Header/` declared instructions | [Direct calls](RegScript/CSource/Header/Invoke.lean), [batches](RegScript/CSource/Header/Batch.lean), [bank destinations](RegScript/CSource/Header/Bank.lean) and [operand reads](RegScript/CSource/Header/BankRead.lean) |
+| `Bank/` instructions | [Typed switch and age reader](RegScript/CSource/Bank/Decode.lean), [operand agreement](RegScript/CSource/Bank/Framing.lean), [age arithmetic](RegScript/CSource/Bank/Age.lean), [selector and debit](RegScript/CSource/Bank/Read.lean), [early rejection](RegScript/CSource/Bank/Write.lean) |
+| `Bank/` storage | [Index and offset](RegScript/CSource/Bank/Address.lean), [slot bounds](RegScript/CSource/Bank/Span.lean), [length and payload](RegScript/CSource/Bank/Codec.lean), [ring operations](RegScript/CSource/Bank/Ring.lean) |
 | `Frame/` | [Repeat visits and ordinal stores](RegScript/CSource/Frame/Repeat.lean), [IF bounds, condition and selected range](RegScript/CSource/Frame/Branch.lean), [early depth checks](RegScript/CSource/Frame/Admission.lean) |
 | `Value/` | [Word reads](RegScript/CSource/Value/Read.lean) and [writes](RegScript/CSource/Value/Write.lean), [field access](RegScript/CSource/Value/Field.lean), [segment copies](RegScript/CSource/Value/Join.lean), [comparisons](RegScript/CSource/Value/Compare.lean) and [signature hash cache](RegScript/CSource/Value/Sighash.lean) |
 | `Hash/` | [Vector length and cost](RegScript/CSource/Hash/Vector.lean), [chain admission and callback arguments](RegScript/CSource/Hash/Chain.lean), [portable digest loop](RegScript/CSource/Hash/Rounds.lean) and [policy hash switch](RegScript/CSource/Hash/Policy.lean) |
@@ -47,6 +49,8 @@ handwritten interpretation. The following paths are relative to
 
 The [walk proof guide](PROOF_TRUST.md#what-happens-at-a-frame-boundary)
 follows one frame through the imported code and the release model.
+The [bank guide](PROOF_TRUST.md#how-does-a-bank-write-reach-a-byte-range)
+follows an overwrite from the age selector to the destination bytes.
 The [value and hash guide](PROOF_TRUST.md#how-do-value-and-hash-operations-reach-execution)
 traces the decoded operands to their uses in ordinary execution.
 The [policy guide](PROOF_TRUST.md#how-are-policy-operations-checked)

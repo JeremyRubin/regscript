@@ -151,7 +151,8 @@ The [declaration reader](RegScript/CSource/Clang/Declarations.lean)
 follows a typedef to its anonymous tag using the Clang declaration ID
 within one dump. It checks field order, types and array dimensions for
 the [driver and frame](RegScript/CSourceDriver.lean), [reader and span](RegScript/CSourceReaderCore.lean),
-[machine and result](RegScript/CSourceCharge.lean), and
+[machine and result](RegScript/CSourceCharge.lean),
+[bank, routine and deque](RegScript/BankSource.lean), and
 [curve and host interface](RegScript/PolicySource.lean). Clang must
 report four implicit `Outcome` members in order. For an explicit
 opcode or limit, Lean requires a single `int` literal and checks it
@@ -268,9 +269,9 @@ no derivation, so it cannot discharge a theorem about C rejection.
 the generated program's tree projection and the Clang import for
 both wrappers together with their callee, for arbitrary service
 replies. The [mutation test](check_source_changes.py) regenerates
-matching C and Lean trees with 87 changes to the verifier.
-The test checks that the tree comparisons succeed and that each
-listed theorem fails when Lean checks the changed program.
+matching C and Lean trees after changes to the verifier. The tree
+comparisons must succeed. The test then checks for failures in the
+named theorems when Lean checks the changed program.
 
 | Change to the generation program | Proof that must fail |
 | --- | --- |
@@ -310,7 +311,11 @@ listed theorem fails when Lean checks the changed program.
 | Charge for the last ordinal in place of the body length | `HeaderControl.charge_eq` |
 | Exchange repeat length and last ordinal | `HeaderControl.loop_args` |
 | Exchange the two IF arm sizes | `HeaderControl.branch_args` |
-| Use `0xfe` as the bank age escape | `HeaderBankRead.fields` |
+| Use `0xfe` as the scan age escape | `HeaderBankRead.fields` |
+| Use `0xfe` as the execution age escape | `DeclaredBankOps.age_eq` |
+| Mask the short bank ID with 8 | `DeclaredBankOps.address_eq` |
+| Exchange the shifts by 24 and 8 in `COUNT` | `DeclaredBankOps.countWord_eq` |
+| Charge one unit per four bytes for moved bank values | `DeclaredBankOps.bankOp_eq` |
 | Start a repeat scan with zero visits | `FrameRepeat.scan_visits` |
 | Omit the extra visit for ordinal zero | `FrameRepeat.extra_visit` |
 | Reject a true arm ending at the reader limit | `FrameBranch.yes_fits` |
@@ -548,6 +553,66 @@ returns to the saved caller depth. [`scanSource_eq`](RegScript/CSourceDeclaredPr
 and `callSource_eq` prove the existence of defined results before
 the caller projects them to acceptance or rejection.
 
+### How does a bank write reach a byte range?
+
+Consider a bank with four slots, three live values and its oldest value
+in slot 3. The live slots in order are 3, 0, 1. A `BWRITE` at age 1
+selects the middle value. Its forward position is `3 - 1 - 1 = 1`.
+Adding that to the oldest slot gives 4, which wraps to slot 0. The
+destination therefore begins at the bank's base address. At age 3,
+C rejects before reading the source register or charging for the copy.
+
+Lean imports all eleven functions in [deques.inc](../interpreter/deques.inc).
+[BankSource](RegScript/BankSource.lean) checks
+the two instruction functions and the shared descriptors in both
+translation units. [BankStorageSource](RegScript/BankStorageSource.lean)
+and [the slot import](RegScript/CSourceBankStorage.lean) cover storage,
+with [the index import](RegScript/Deque.lean) for wraparound.
+[Memory layout](RegScript/CSourceMemoryLayout.lean) covers register
+selectors and the charge for a bank read.
+
+1. The [instruction reader](RegScript/CSource/Bank/Decode.lean)
+   recovers the enum order, age boundaries, ID mask, charges and count
+   shifts. [Execution](RegScript/CSourceDeclaredBankOps.lean) uses
+   the [recovered program](RegScript/CSource/Bank/Program.lean).
+   [`same_operands`](RegScript/CSource/Bank/Framing.lean) checks the
+   bank ID, optional age and unread suffix against the scanner for
+   every admitted kind and four-bit destination, including truncated
+   input. A failed machine check can stop execution before the last
+   operand is read. [`word_age`](RegScript/CSource/Bank/Age.lean)
+   proves that the 32-bit arithmetic on a byte ordinal and the
+   64-bit register read agree with the interpreter, including failure
+   on a reverse index smaller than the ordinal.
+2. [`write_guard`](RegScript/CSource/Bank/Write.lean) proves the
+   early rejection has the same result as the release evaluator's
+   later test. Decoding the age preserves the state. The late debit
+   on an invalid age affects only discarded state. The live-age test
+   licenses the cast to `uint32_t` and both subtractions. This proof
+   compares results, leaving the cost of failed attempts outside it.
+3. [`index_iff` and `slot_iff`](RegScript/CSource/Bank/Address.lean)
+   cover every expression in the two typed tree languages.
+   [`write_span`](RegScript/CSource/Bank/Span.lean) proves the stride
+   product fits in 32 bits and the entire destination slot stays inside
+   the bank. It assumes a positive stride, valid first slot, count at
+   most capacity and an admitted layout inside the 520,000-byte arena.
+4. The [slot codec](RegScript/CSource/Bank/Codec.lean) reads the two
+   length offsets, shift and payload displacement from the writer.
+   The reader must agree with all four and use the same `size_t` width.
+   The [ring reader](RegScript/CSource/Bank/Ring.lean) requires the
+   same advance on full overwrite and front removal. For a bank operand
+   the [selector reader](RegScript/CSource/Bank/Read.lean) also recovers
+   which ordinal to use and how much to debit after a successful peek.
+
+Each reader checks the [entire typed tree](RegScript/CSource/Clang/Equality.lean)
+against the reconstructed program. [Literal reads](RegScript/CSource/Clang/Integer.lean)
+check the decimal value and C type. This catches a change in a fixed
+statement even when it supplies no variable operand. Review the
+handwritten meaning of those fixed patterns, especially if changing
+both the printer and the expected tree. The proofs depend on the Clang
+import, valid backing storage and the [borrow and copy model](RegScript/BankMemmove.lean).
+They do not establish general C pointer semantics or certify native
+instructions for these functions.
+
 ### What connects the repeat fee to the counter stores?
 
 The [charge decoder](RegScript/CSource/Charge/Decode.lean) reads
@@ -612,6 +677,7 @@ result can depend on several kinds of source check.
 | --- | --- | --- |
 | [Workspace](RegScript/CSourceDeclaredWorkspace.lean) and [directory](RegScript/CSourceReleaseDirectory.lean) | The imported loops supply bank layout, initial counts, lengths and alias copies. The wrapper supplies both the storage guard and allocator choice. `reserve_table` checks the resulting bytes. | Inspect the caller's workspace availability, 520-byte cells, allocation and span separation. |
 | [Control flow](RegScript/CSourceDriver.lean) and [signature sites](RegScript/CSourcePhysicalSite.lean) | [WalkControl](RegScript/WalkControl.lean) supplies the C generator. The [evaluator](RegScript/CSource/Walk/Evaluation.lean) runs the recovered step body. | Review the interpretation of typed operations, the [layout walk](RegScript/CSourceReleaseLayoutDriver.lean), helper effects and slot backing. |
+| [Bank access](#how-does-a-bank-write-reach-a-byte-range) | The recovered instruction, selector, ring and slot programs determine which bytes are read or overwritten and when to debit. | Review the fixed statement semantics, pointer backing, initialized lengths and aliasing during a copy. |
 | [Batch calls](RegScript/CSourceReleaseBatch.lean) | `nativeRaw_eq`, `nativeReplay_eq` and `native_eq` relate the header, charges, order of argument reads and visits to the decoded schedule. | Review cursor backing, service effects, saved ordinals and the mapping of bank ages to live cells. |
 | [Framing](RegScript/CSourceReleaseFrame.lean) and [header dispatch](RegScript/CSourceReleaseHeader.lean) | The [joint decoder](RegScript/CSource/Header/Program.lean) checks the imported header, including the [layout stores](RegScript/CSource/Header/Layout.lean) and all instruction arms. | Review the interpretation of fixed statement patterns, the physical reader, helper effects and the projection of discarded states. |
 | [Frame entry](RegScript/CSourceExecuteControlEnter.lean) and [charging](RegScript/CSourceCharge.lean) | Imported trees supply the visit count, arm limits, condition check, fee expression and counter operations. | Review the frame and machine layouts, caller-provided storage and the correspondence between service arguments and live memory. |
