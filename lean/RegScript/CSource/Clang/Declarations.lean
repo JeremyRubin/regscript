@@ -1,6 +1,6 @@
 import RegScript.CSourceTree
 
-/-! Read the anonymous typedefs used by the verifier. Clang's name filter
+/-! Read the typedefs used by the verifier. Clang's name filter
 also returns unrelated declarations. Resolve the tag by identity within
 this dump before projecting the ordered fields or enumeration members. -/
 namespace RegScript.CSource
@@ -36,16 +36,33 @@ private def members (decls : Array Json) (name : String) (record : Bool) :
   checkNode ty (kind ++ "Type") ["type", "decl"]
   let owned ← tag.getObjVal? "ownedTagDecl"
   checkNode owned (kind ++ "Decl") ["name"]
+  let target ← ty.getObjVal? "decl"
+  checkNode target (kind ++ "Decl") ["name"]
+  let namedTag := record && (← stringField owned "name") == name
   unless (← stringField (← alias.getObjVal? "type") "qualType") == spelling &&
       (← clangType (← tag.getObjVal? "type")) == spelling &&
-      (← clangType (← ty.getObjVal? "type")) == name &&
-      (← stringField owned "name") == "" && (← ty.getObjVal? "decl") == owned do
+      (← clangType (← ty.getObjVal? "type")) == (if namedTag then spelling else name) do
     throw s!"unsupported typedef {name}"
-  let id ← stringField owned "id"
+  let id ← stringField target "id"
   let #[d] := decls.filter (fun d => (stringField d "id").toOption == some id)
     | throw s!"expected a unique tag for {name}"
+  if namedTag then
+    -- A named workspace has a forward declaration at the typedef.
+    -- Require the definition Clang selected to complete that exact tag.
+    let first ← stringField owned "id"
+    let #[forward] := decls.filter (fun d => (stringField d "id").toOption == some first)
+      | throw s!"expected a unique forward declaration for {name}"
+    checkNode forward "RecordDecl" ["name", "tagUsed"]
+    checkNode d "RecordDecl" ["name", "previousDecl", "tagUsed", "completeDefinition", "inner"]
+    unless (← stringField target "name") == name && (← stringField d "name") == name &&
+        (← stringField forward "name") == name && (← stringField forward "tagUsed") == "struct" &&
+        (← stringField d "previousDecl") == first do
+      throw s!"unsupported record chain for {name}"
+  else
+    unless (← stringField owned "name") == "" && target == owned do
+      throw s!"unsupported anonymous typedef {name}"
   if record then
-    checkNode d "RecordDecl" ["tagUsed", "completeDefinition", "inner"]
+    unless namedTag do checkNode d "RecordDecl" ["tagUsed", "completeDefinition", "inner"]
     unless (← stringField d "tagUsed") == "struct" && (← d.getObjValAs? Bool "completeDefinition") do
       throw s!"unsupported record {name}"
   else

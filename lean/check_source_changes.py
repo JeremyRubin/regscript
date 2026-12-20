@@ -494,6 +494,9 @@ def main():
                 ("previous + delta", "previous - delta", "batch_argument_source"),
                 ("id >= arities.len", "id > arities.len", "batch_visit_source"),
                 ("i <= last", "i < last", "deque_batch_source"))
+        check_c(root, env, "WorkspaceSource", "interpreter/internal.h",
+                ("unsigned resident_slots, cell_width;", "unsigned cell_width, resident_slots;",
+                 "workspace_type"))
         check_c(root, env, "CSourceReaderCore", "interpreter/internal.h",
                 ("size_t pos; } Reader;", "size_t pos; uint8_t extra; } Reader;", "cursor_type"))
         check_c(root, env, "Deque", "interpreter/deques.inc",
