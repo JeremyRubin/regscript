@@ -1,4 +1,4 @@
-import RegScript.DequeOpTrees
+import RegScript.BankSource
 import RegScript.CSource.Bank.Write
 import RegScript.ReleaseBankOps
 import RegScript.CSourceMemoryServices
@@ -9,13 +9,6 @@ namespace RegScript.CSource.DeclaredBankOps
 open VM ReleaseMachine
 
 open RestrictedC (bankOpProgram BankOpProgram)
-
-set_option maxRecDepth 4096 in
-theorem age_tree : cTree! "memory.c" "deque_age" [] = bankOpProgram.ageTree := rfl
-
-set_option maxRecDepth 4096 in
-theorem op_tree : ∃ size32, cTree! "memory.c" "rs_deque_op" [] = bankOpProgram.opTree size32 := by
-  first | exact ⟨false,rfl⟩ | exact ⟨true,rfl⟩
 
 /-- Addressing and age immediates are consumed by the framing cursor before
 the evaluator runs. The short bank number occupies its low nibble. -/
