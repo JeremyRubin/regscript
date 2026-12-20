@@ -28,7 +28,7 @@ statements are checked at the sites selected by HeaderArms. -/
 def decode (t : Tree) : Option Program := do
   let dispatch ← HeaderDispatch.decode t
   let layout ← HeaderLayout.decode t
-  let a ← HeaderArms.extract t
+  let a ← (Clang.read t).bind HeaderArms.extract
   return ⟨dispatch,layout,← HeaderControl.decodeRepeat a.repeatBody,
     ← HeaderControl.decodeBranch a.branch,← HeaderOrdinary.decodeBase a.base,
     ← HeaderOrdinary.decodePolicy a.kind a.site a.policy,← HeaderBatch.decode a.batch,

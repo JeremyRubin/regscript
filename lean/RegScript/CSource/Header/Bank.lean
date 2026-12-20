@@ -1,7 +1,8 @@
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderBank
-open HeaderOperand
+open RestrictedC.Verifier (Expr Stmt)
+open HeaderCall
 
 set_option maxRecDepth 8192
 
@@ -10,40 +11,35 @@ structure Plan where
   arguments : Nat → Nat → Nat × Nat
   result : Bool → Driver.Status
 
-private def reserved : Tree → Option (Nat → Nat → Bool)
-  | .node test [dst,.node "ImplicitCastExpr IntegralCast:unsigned int"
-      [.node "DeclRefExpr EnumConstantDecl RS_REGISTERS:int" []]] => do
+private def reserved : Expr → Option (Nat → Nat → Bool)
+  | .op op "int" dst (.convert .integral "unsigned int" (.enumVal "RS_REGISTERS")) => do
     guard (word "dst" dst)
-    match test with
-    | "BinaryOperator ==:int" => return fun d n => d == n
-    | "BinaryOperator !=:int" => return fun d n => d != n
+    match op with
+    | "==" => return fun d n => d == n
+    | "!=" => return fun d n => d != n
     | _ => none
   | _ => none
 
-private def scan : Tree → Bool
-  | .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Reader *, unsigned int)"
-        [.node "DeclRefExpr FunctionDecl scan_deque_op:_Bool (Reader *, unsigned int)" []],
-      r,k]] => Walk.reader r && kindArg k
+private def scanCall : Expr → Bool
+  | .convert .integral "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, unsigned int)"
+      (.fn "scan_deque_op" "_Bool (Reader *, unsigned int)")) [r,k]) => reader r && kindArg k
   | _ => false
 
-private def execute : Tree → Option (Nat → Nat → Nat × Nat)
-  | .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
-        [.node "DeclRefExpr FunctionDecl rs_deque_op:_Bool (Machine *, Reader *, unsigned int, unsigned int)" []],
-      m,r,a,b]] => do
-    guard (DirectoryLoop.machine m && Walk.reader r)
+private def execute : Expr → Option (Nat → Nat → Nat × Nat)
+  | .convert .integral "int" (.call "_Bool"
+      (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+        (.fn "rs_deque_op" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")) [m,r,a,b]) => do
+    guard (machine m && reader r)
     parameters kindArg a b
   | _ => none
 
-def decode : Tree → Option Plan
-  | .node "CompoundStmt" [check,ret] => do
-    let rejects ← reserved (← reject check)
-    let (test,result) ← decision ret
-    let .node "ConditionalOperator:int" [.node "ImplicitCastExpr IntegralCast:int" [flag],yes,no]
-      := test | none
-    guard (Walk.scanArg flag && scan yes)
-    return ⟨rejects,← execute no,result⟩
+def decode : Stmt → Option Plan
+  | .block [check,ret] => do
+    let rejects ← reserved (← HeaderOutcome.reject check)
+    let (.cond "int" (.convert .integral "int" flag) scanning executing,result) ←
+      HeaderOutcome.decision ret | none
+    guard (scan flag && scanCall scanning)
+    return ⟨rejects,← execute executing,result⟩
   | _ => none
 
 theorem decoded : (decode HeaderArms.arms.bank).isSome = true := by rfl

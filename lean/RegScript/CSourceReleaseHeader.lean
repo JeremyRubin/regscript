@@ -127,7 +127,7 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
   | .policyMarker => some (.ordinary .success)
   | .forbiddenSite => none
   | .batch =>
-    guard (HeaderBatch.allows (dst h) definition loops)
+    guard (HeaderBatch.plan.allows (dst h) definition loops)
     let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
     return .special (.batch batch) rest
   | .call =>

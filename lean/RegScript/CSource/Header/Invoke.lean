@@ -1,63 +1,76 @@
 import RegScript.CSource.Header.Calls
 
 namespace RegScript.CSource.HeaderInvoke
-open HeaderOperand
+open RestrictedC.Verifier (Expr Stmt)
+open HeaderCall
 open Driver (Status)
 
 set_option maxRecDepth 8192
 
 structure Plan where
+  blocked : Nat → Bool → Bool
   outside : Nat → Nat → Bool
   depth : Nat → Nat → Nat
   loops : Nat → Nat → Nat
   result : Bool → Status
 
-private def localId : Tree → Bool
-  | .node "ImplicitCastExpr LValueToRValue:uint32_t" [.node "DeclRefExpr VarDecl id:uint32_t" []] => true
+private def localId : Expr → Bool
+  | .load (.var "id" "uint32_t") => true
   | _ => false
 
-private def bounds : Tree → Option (Nat → Nat → Bool)
-  | .node test [id,.node "ImplicitCastExpr LValueToRValue:unsigned int"
-      [.node "MemberExpr ->routine_count:unsigned int" [d]]] => do
+private def deques : Expr → Bool
+  | .load (.arrow "deques" "Deques *" m) => machine m
+  | _ => false
+
+private def forbidden : Expr → Option (Nat → Bool → Bool)
+  | .op "||" "int" x y => do
+    let a ← forbidden x
+    let b ← forbidden y
+    return fun d flag => a d flag || b d flag
+  | .convert .integral "int" flag => do
+    guard (definition flag)
+    return fun _ isDef => isDef
+  | e => do
+    guard (word "dst" e)
+    return fun dst _ => dst != 0
+
+private def bounds : Expr → Option (Nat → Nat → Bool)
+  | .op op "int" id (.load (.arrow "routine_count" "unsigned int" d)) => do
     guard (localId id && deques d)
-    match test with
-    | "BinaryOperator >=:int" => return fun i n => decide (i ≥ n)
-    | "BinaryOperator >:int" => return fun i n => decide (i > n)
+    match op with
+    | ">=" => return fun i n => decide (i ≥ n)
+    | ">" => return fun i n => decide (i > n)
     | _ => none
   | _ => none
 
-private def descriptor : Tree → Bool
-  | .node "UnaryOperator &:const DequeRoutine *" [.node "ArraySubscriptExpr:const DequeRoutine" [
-      .node "ImplicitCastExpr LValueToRValue:const DequeRoutine *"
-        [.node "MemberExpr ->routines:const DequeRoutine *" [d]],id]] => deques d && localId id
+private def descriptor : Expr → Bool
+  | .unary "&" "const DequeRoutine *" (.index "const DequeRoutine"
+      (.load (.arrow "routines" "const DequeRoutine *" d)) id) => deques d && localId id
   | _ => false
 
-private def parameter (x : Tree) : Option (Nat → Nat → Nat) :=
-  if Walk.counter "depth" x then some fun depth _ => depth
-  else if Walk.counter "loops" x then some fun _ loops => loops
+private def parameter (x : Expr) : Option (Nat → Nat → Nat) :=
+  if counter "depth" x then some fun depth _ => depth
+  else if counter "loops" x then some fun _ loops => loops
   else none
 
-private def arguments : Tree → Option (Tree × Tree)
-  | .node "BinaryOperator ||:int" [.node "ImplicitCastExpr IntegralCast:int" [scan],
-      .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
-        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
-          [.node "DeclRefExpr FunctionDecl call_deque_routine:_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)" []],
-        m,r,a,b]]] => do
-    guard (Walk.scanArg scan && DirectoryLoop.machine m && descriptor r)
+private def arguments : Expr → Option (Expr × Expr)
+  | .op "||" "int" (.convert .integral "int" flag)
+      (.convert .integral "int" (.call "_Bool"
+        (.convert .function "_Bool (*)(Machine *, const DequeRoutine *, unsigned int, unsigned int)"
+          (.fn "call_deque_routine" "_Bool (Machine *, const DequeRoutine *, unsigned int, unsigned int)"))
+        [m,r,a,b])) => do
+    guard (scan flag && machine m && descriptor r)
     return (a,b)
   | _ => none
 
-def decode : Tree → Option Plan
-  | .node "IfStmt" [kind,.node "CompoundStmt" [
-      .node "DeclStmt" [.node "VarDecl id:uint32_t" []],check,ret]] => do
+def decode : Stmt → Option Plan
+  | .branch kind (.block [.declare [⟨"id","uint32_t",none,none,false⟩],check,ret]) .absent => do
     guard (kindIs "RS_DEQUE_CALL" kind)
-    let .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-      .node "BinaryOperator ||:int" [dst,.node "ImplicitCastExpr IntegralCast:int" [flag]],read],limit]
-      ← reject check | none
-    guard (word "dst" dst && definition flag && readFailed "rs_uleb32" "uint32_t" "id" read)
-    let (test,result) ← decision ret
+    let .op "||" "int" (.op "||" "int" eligibility getId) limit ← HeaderOutcome.reject check | none
+    guard (readFailed "rs_uleb32" "uint32_t" "id" getId)
+    let (test,result) ← HeaderOutcome.decision ret
     let (a,b) ← arguments test
-    return ⟨← bounds limit,← parameter a,← parameter b,result⟩
+    return ⟨← forbidden eligibility,← bounds limit,← parameter a,← parameter b,result⟩
   | _ => none
 
 theorem decoded : (decode HeaderArms.arms.call).isSome = true := by rfl
@@ -67,9 +80,12 @@ def plan := (decode HeaderArms.arms.call).get decoded
 routine count precedes even the scan-only success path. -/
 def read (dst : Nat) (isDef : Bool) (count : Nat) (uleb : α → Option (Nat × α)) (r : α) :
     Option (Nat × α) := do
-  if dst != 0 || isDef then none else
+  if plan.blocked dst isDef then none else
     let (i,next) ← uleb r
     if plan.outside i count then none else return (i,next)
+
+theorem blocked_eq (dst : Nat) (isDef : Bool) :
+    plan.blocked dst isDef = (dst != 0 || isDef) := by rfl
 
 theorem outside_eq (i n : Nat) : plan.outside i n = true ↔ n ≤ i := by
   exact decide_eq_true_iff
@@ -81,7 +97,7 @@ theorem read_eq (dst : Nat) (isDef : Bool) (count : Nat) (uleb : α → Option (
       guard (i < count)
       return (i,next)) := by
   cases isDef <;> by_cases zero : dst = 0 <;>
-    simp [read,guard,zero,bind,failure]
+    simp [read,blocked_eq,guard,zero,bind,failure]
   cases uleb r with
   | none => rfl
   | some v =>
