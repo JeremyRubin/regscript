@@ -12,6 +12,7 @@ preallocated stack cells. malloc supplies a fresh allocation if needed. -/
 structure Workspace where
   residentSlots : Nat
   cellWidth : Nat
+  width : cellWidth = 520
   resident : Arena
   malloc : Nat → Option Arena
 

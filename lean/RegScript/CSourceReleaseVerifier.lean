@@ -10,7 +10,6 @@ open PooledEntry ReleasePublic
 
 structure Environment where
   workspace : DeclaredWorkspace.Workspace
-  cellWidth : workspace.cellWidth = 520
   residentSlots : 15 ≤ workspace.residentSlots ∧ workspace.residentSlots ≤ 1015
   order : BatchCursor.Order
   scratch : Driver.Scratch

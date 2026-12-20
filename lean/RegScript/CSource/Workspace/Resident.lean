@@ -11,13 +11,17 @@ structure Storage where
   contents : Arena
   malloc : Nat → Option Arena
 
+/-- Interpret the fields as a release workspace. The imported
+constructor supplies the required width on every successful path. -/
 def resident (s : Storage) (fields : Store) : Option DeclaredWorkspace.Workspace := do
   let .num slots ← fields.lookup "resident_slots" | none
   let .num width ← fields.lookup "cell_width" | none
-  return ⟨slots, width, fun i => s.contents (s.offset + i), s.malloc⟩
+  if h : width = 520 then
+    return ⟨slots, width, h, fun i => s.contents (s.offset + i), s.malloc⟩
+  else none
 
 def backing (s : Storage) (slots : Nat) : DeclaredWorkspace.Workspace :=
-  ⟨slots, 520, fun i => s.contents (s.offset + i), s.malloc⟩
+  ⟨slots, 520, rfl, fun i => s.contents (s.offset + i), s.malloc⟩
 
 theorem resident_eq (s : Storage) (slots : Nat) :
     resident s (initialFields slots) = some (backing s slots) := rfl
@@ -27,7 +31,7 @@ theorem payload_bound {a : Allocator} (fits : a.fits) {s : Storage} (offset : s.
     {pre : UInt64} {bytes : Nat} {st : State} {w : DeclaredWorkspace.Workspace}
     (made : create a pre = some (.returned (.base bytes) st))
     (view : resident s st.fields = some w) :
-    w.cellWidth = 520 ∧ 15 ≤ w.residentSlots ∧ w.residentSlots ≤ 1015 ∧
+    15 ≤ w.residentSlots ∧ w.residentSlots ≤ 1015 ∧
     bytes = a.header + w.residentSlots * w.cellWidth ∧
     s.offset + w.residentSlots * w.cellWidth ≤ bytes ∧ bytes < 2^64 := by
   by_cases big : pre.toNat > 1000
@@ -40,7 +44,7 @@ theorem payload_bound {a : Allocator} (fits : a.fits) {s : Storage} (offset : s.
     cases view
     unfold Allocator.fits at fits
     dsimp only [backing]
-    exact ⟨rfl, Nat.le_add_right _ _, by omega, rfl, Nat.add_le_add_right offset _, by omega⟩
+    exact ⟨Nat.le_add_right _ _, by omega, rfl, Nat.add_le_add_right offset _, by omega⟩
   · cases made
 
 end RegScript.CSource.Workspace

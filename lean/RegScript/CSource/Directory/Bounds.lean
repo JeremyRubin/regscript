@@ -54,7 +54,8 @@ theorem storage_bounds {allocator : Workspace.Allocator} (fits : allocator.fits)
     then 0 < n
     else skip + n ≤ w.residentSlots * w.cellWidth ∧ s.offset + (skip + n) ≤ bytes ∧ bytes < 2^64 := by
   obtain ⟨bound,positive⟩ := request admit size scan proceed
-  obtain ⟨width,lo,hi,_,room,limit⟩ := Workspace.payload_bound fits offset made view
+  have width := w.width
+  obtain ⟨lo,hi,_,room,limit⟩ := Workspace.payload_bound fits offset made view
   rw [width] at room
   simp only [dimensions.1, width, owns_eq, Bool.or_eq_true, decide_eq_true_eq]
   refine ⟨by omega, by omega, by omega, bound, ?_⟩
@@ -89,7 +90,7 @@ theorem placement {allocator : Workspace.Allocator} (fits : allocator.fits)
       a.directory.bankBytes = some backing) :
     Placed s.offset bytes backing a.directory.bankBytes := by
   have bounds := storage_bounds fits offset made view admit size scan proceed
-  have width := (Workspace.payload_bound fits offset made view).1
+  have width := w.width
   simp only [BatchCursor.reserve,DeclaredWorkspace.layout,dimensions.1,dimensions.2,width] at alloc
   simp only [dimensions.1,dimensions.2,width] at bounds
   obtain ⟨_,_,_,limit,room⟩ := bounds

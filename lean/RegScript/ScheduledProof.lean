@@ -33,9 +33,9 @@ private theorem receipt (env : ReleaseVerifier.Environment) (available : env.wor
 the physical accounting proof with one always-backed workspace. -/
 theorem accounted (tx : Host.Tx) (idx : UInt32) (witness : List Bytes) (ticks : UInt32) :
     Accounted ticks (verify tx idx witness ticks) := by
-  let w : DeclaredWorkspace.Workspace := ⟨15,520,fun _ => 0,fun _ => some (fun _ => 0)⟩
+  let w : DeclaredWorkspace.Workspace := ⟨15,520,rfl,fun _ => 0,fun _ => some (fun _ => 0)⟩
   let clear : Driver.Scratch := ⟨fun _ => none, fun _ => none⟩
-  let env : ReleaseVerifier.Environment := ⟨w,rfl,by decide +revert,.little,clear,clear⟩
+  let env : ReleaseVerifier.Environment := ⟨w,by decide +revert,.little,clear,clear⟩
   have available : env.workspace.available := fun _ _ _ => ⟨_, rfl⟩
   unfold verify present
   cases tx.inputs[idx.toNat]? with
