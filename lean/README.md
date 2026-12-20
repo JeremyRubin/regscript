@@ -24,7 +24,7 @@ handwritten interpretation. The following paths are relative to
 
 | Directory | What to review |
 | --- | --- |
-| `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean), [normalization](RegScript/CSource/Clang/Canonical.lean) and [81 recovered programs](RegScript/VerifierRecovery.lean) |
+| `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean), [normalization](RegScript/CSource/Clang/Canonical.lean) [81 shared-language bodies](RegScript/VerifierRecovery.lean) and [36 specialized helpers](RegScript/VerifierHelpers.lean) |
 | `Workspace/` | [Six recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
 | `Workspace/` overflow | [Capacity selection](RegScript/CSource/Workspace/Growth.lean), [reallocation](RegScript/CSource/Workspace/Resize.lean), [cell access](RegScript/CSource/Workspace/Cell.lean), [lookup rule](RegScript/CSource/Workspace/Overflow.lean) and [borrowed cell preservation](RegScript/CSource/Workspace/Preservation.lean) |
 | `Physical/` | [Registers](RegScript/CSource/Physical/Registers.lean), [machine effects](RegScript/CSource/Physical/Effects.lean), [interpreter](RegScript/CSource/Physical/Interpreter.lean), [entry](RegScript/CSource/Physical/Body.lean), [allocation failure](RegScript/CSource/Physical/Demand.lean) and [accounting](RegScript/CSource/Physical/Accounting.lean) |
@@ -233,8 +233,10 @@ rejects a call to that page. Skipping the call still passes.
 All 117 core verifier functions and 31 compact decoder functions
 come from Lean programs. The generator and the Clang tree checks
 are independent. The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
-also compares all 81 bodies written in the shared verifier language
-with the normalized Lean programs, field by field.
+reconstructs all 117 verifier functions as typed Lean programs.
+The 81 bodies written in the shared verifier language match the
+normalized Lean records field by field. For 36 specialized helpers
+the reconstructed trees match the inputs to the individual proofs.
 The [review guide](PROOF_TRUST.md) distinguishes
 proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.

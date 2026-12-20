@@ -149,12 +149,22 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-The [recovery theorem](RegScript/VerifierRecovery.lean) covers all
-**81** functions generated from [`Verifier.Program`](RegScript/VerifierIR.lean).
-That includes the walk and public entries, batches, routines, workspace,
-stack, value, policy and hash operations. The other **36** core functions
-and **31** compact decoder functions use separate generators and checks.
-They are outside this particular theorem.
+Lean imports all **117 core verifier functions** as typed
+[`Verifier.Program` records](RegScript/VerifierIR.lean). The
+[coverage test](check_source_changes.py) compares their names
+with the functions found by Clang, counting an included definition
+once. The original generator determines the second check.
+
+| Functions | What the kernel compares |
+| --- | --- |
+| [81 shared-language bodies](RegScript/VerifierRecovery.lean) | Recovered records and independently normalized generator records, in order |
+| [36 specialized helpers](RegScript/VerifierHelpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
+
+Both groups reproduce their imported trees. The 36 helpers use
+separate source languages, so the comparison at the common boundary
+is a tree equality. For example the local enum of `rs_deque_op`
+retains all seven names in order. Explicit enumerator values are
+outside this fragment. The compact decoder has [its own checks](#compact-zstd).
 
 1. The [importer](RegScript/CSource/Clang/Import.lean) reads each
    preprocessed definition from the same Clang JSON frontend as `cTree!`.
@@ -162,13 +172,13 @@ They are outside this particular theorem.
    typed Lean program. The parser runs during elaboration. Each
    proposal must carry a kernel proof that projecting it reproduces
    every node of the imported tree.
-2. [Normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+2. For the 81 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
    the original Lean records independently of the parser and printer.
    It removes comments, disabled debug statements, grouping and
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
-3. `Clang.Release.recovered` checks equality of the two ordered program
+3. `Clang.Release.recovered` checks equality of those two ordered program
    lists and of their typed projections. Each record includes the
    result type, modifiers, function name, parameters and body.
 
