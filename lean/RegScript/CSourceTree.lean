@@ -109,14 +109,24 @@ private partial def importTree (j : Json) : Except String Tree := do
   let head := if payload.isEmpty then kind else kind ++ " " ++ payload
   return .node (if ty.isEmpty then head else head ++ ":" ++ ty) args
 
+/-- Resolve the C translation unit relative to the Lean package of the
+calling proof. Mutation tests have their own toolchain file and C tree. -/
+def translationUnit (file unit : String) : IO System.FilePath := do
+  let here := System.FilePath.mk file
+  let here ← if ← here.pathExists then pure here
+    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceTree
+  let mut dir ← IO.FS.realPath here
+  repeat
+    let some parent := dir.parent | throw <| IO.userError s!"no Lean package for {here}"
+    dir := parent
+    if ← (dir / "lean-toolchain").pathExists then
+      return dir / ".." / "interpreter" / unit
+
 -- The filter can produce several consecutive JSON values, including
 -- forward declarations and declarations with longer names.
 open Std.Internal.Parsec in
 def clangDeclarations (name file unit : String) (flags : Array String := #[]) : IO (Array Json) := do
-  let here := System.FilePath.mk file
-  let here ← if ← here.pathExists then pure here
-    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceTree
-  let source := here.parent.get! / ".." / ".." / "interpreter" / unit
+  let source ← translationUnit file unit
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
   let p ← IO.Process.output {
     cmd := clang

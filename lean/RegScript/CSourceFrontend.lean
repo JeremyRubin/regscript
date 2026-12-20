@@ -4,10 +4,7 @@ namespace RegScript.CSource
 
 private def declarations (name file : String) (unit : String := "verify.c")
     (flags : Array String := #[]) : IO (List String) := do
-  let here := System.FilePath.mk file
-  let here ← if ← here.pathExists then pure here
-    else Lean.findLean (← Lean.getSrcSearchPath) `RegScript.CSourceFrontend
-  let source := here.parent.get! / ".." / ".." / "interpreter" / unit
+  let source ← translationUnit file unit
   -- Lake also ships a Clang for extracted Lean C. Use the host toolchain's headers.
   let clang := (← IO.getEnv "REGSCRIPT_CLANG").getD "/usr/bin/clang"
   let p ← IO.Process.output {
