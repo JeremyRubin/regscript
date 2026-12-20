@@ -125,12 +125,13 @@ private def policyFrame (d : ReleaseDirectory.Directory) (definition : Bool) (lo
   | .policyMarker => some (.ordinary .success)
   | .forbiddenSite => none
   | .batch =>
-    guard (HeaderBatch.plan.allows (dst h) definition loops)
-    let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
-    return .special (.batch batch) rest
+    HeaderCompletion.scan HeaderBatch.plan.result do
+      guard (HeaderBatch.plan.allows (dst h) definition loops)
+      let (batch, rest) ← BatchRead.checked d.routines.length d.banks.length (520000-d.bankBytes) mem r
+      return .special (.batch batch) rest
   | .call =>
     let (id, rest) ← direct (dst h) definition d.routines.length mem r
-    return .special (.call id) rest
+    HeaderCompletion.scan HeaderInvoke.plan.result (some (.special (.call id) rest))
   | .bank => BankScan.operands (dst h) k.toNat mem r
   | .ordinary => return .ordinary (← afterPolicy h k mem r)
 
@@ -213,6 +214,7 @@ theorem operands_eq (d : ReleaseDirectory.Directory) (definition : Bool) (loops 
       have dstEq : dst h = h.toNat % 16 := congrArg Prod.snd (HeaderDispatch.split_eq h)
       simp only [List.head?_cons, Option.map_some, bind, Option.bind_some, ReleaseControl.frame,
         pol, bne_self_eq_false, Bool.false_eq_true, if_false, policyFrame, special_eq, specialSpec,
+        HeaderCompletion.scan_eq HeaderBatch.result_eq, HeaderCompletion.scan_eq HeaderInvoke.result_eq,
         dstEq, afterPolicy_eq h k backed narrow dest, BatchRead.checked_eq backed, direct_eq backed,
         BankScan.operands_eq backed _ _ (Nat.mod_lt h.toNat (by decide : 0 < 16)), rest]
       by_cases policyMarker : ReleaseControl.policyMarker k.toNat
