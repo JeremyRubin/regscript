@@ -377,6 +377,37 @@ Three checks answer different questions.
   checks that this lookup succeeds. The [dispatcher](RegScript/CSource/Dispatch/Base.lean)
   has a separate switch reconstruction and a check of all 16 routes.
 
+### How much of a hash handler can the reader reconstruct?
+
+The [ten checks for `hash.c`](RegScript/CSource/Hash/Agreement.lean)
+cover the functions outside the seven pricing helpers. For any input
+tree, recovering the release fields is equivalent to the kernel parser
+returning the program selected by [name](RegScript/CSource/Dispatch/Agreement.lean).
+For the two fixed bodies, `digest` and `rs_hash_op`, the check compares
+the entire generated tree directly.
+
+The other eight readers reconstruct the typed body from the recovered
+fields. The length loop, vector handler, two integer helpers and
+portable digest loop have inverse proofs parameterized by the admitted
+literals. For `chain`, `path` and `rs_policy_hash`, the equivalences
+use the [release records](RegScript/Verifier/Programs/Hash.lean).
+Any successful read must reproduce the input tree. The proofs do
+not assume that an arbitrary record would make valid C.
+
+Three details matter when reviewing the [records](RegScript/Verifier/Programs/HashSpec.lean).
+
+* `CHAIN` keeps the two subtraction operands and both calls' argument
+  orders. A C type check alone would allow a swap of unsigned words.
+* `PATH` recovers the type of `UINT64_MAX` in the index check. Both
+  supported types round trip. Release lookup uses the ABI recovered
+  for the whole verifier.
+* `rs_policy_hash` preserves the initializer, ordered case labels and
+  which arms assign both variables. With `first` initialized to SHA-256,
+  `last = RS_SHA256` and `first = last = RS_SHA256` select the same
+  digests. Only the first statement reproduces the `P_HASH256` arm.
+  The [reader](RegScript/CSource/Hash/Policy.lean) resolves enum values
+  and applies the initializer after checking the tree.
+
 ### What happens when an integer is too wide?
 
 The two readers share a loop and have different callers.
@@ -481,9 +512,12 @@ and the proof of `sourceOrdinary_eq`.
 * The [policy hash switch](RegScript/CSource/Hash/Policy.lean)
   assigns both algorithms for single hashes and leaves the initial
   SHA-256 in place for two-stage hashes. The [width and pricing proofs](RegScript/CSource/Hash/PolicyValue.lean)
-  cover all four arms. The declared scanner permits only `HASH256`.
-  [Policy execution](RegScript/ReleasePolicy.lean) debits the decoded
-  work before the calls and updates both counters on success.
+  cover all four arms. The [buffer proof](RegScript/CSource/Hash/PolicyBuffers.lean)
+  starts with arbitrary bytes in both 32-byte arrays. A failed inner
+  digest skips the final call. Short digests expose only 20 bytes and
+  preserve the other 12. The declared scanner permits only `HASH256`.
+  [Physical execution](RegScript/CSource/Physical/Policy.lean) debits
+  the decoded work before the calls and updates both counters on success.
 
 These importers use `-D_FORTIFY_SOURCE=0`. The proofs cover the
 ordinary memory calls in that configuration. Platform replacements
@@ -1349,7 +1383,8 @@ spans after the fixed prefix.
 At most 62 prefix spans leave two slots for these references.
 [`digest_chain`](RegScript/CSource/Hash/ChainLoop.lean) proves the
 loop for every admitted positive range and arbitrary initial output
-bytes. The counter store preserves the preceding zeros. Each round
+bytes. The [counter store](RegScript/CSource/Hash/Scratch.lean)
+shared with `PATH` preserves the preceding zeros. Each round
 digests into a separate temporary before copying the result prefix.
 The suffix of the output stays unchanged. A failed digest aborts.
 With equal endpoints the helper would leave the whole output untouched.
@@ -1396,10 +1431,27 @@ writer can reuse the input span. The stream selector supplies immutable
 bytes. A register or bank selector keeps its pointer. Setting the high
 bit still hashes the leaf at height zero and writes a computed result.
 
-The [paired test](../demo/test_register_deque.py) changes just that
-bit. Both programs read the newest bank value and push their result
-into the same bank. The test checks the new bytes, the original slot
-and the hash counters in both cases.
+[`PathLoop.run_eq`](RegScript/CSource/Hash/PathLoop.lean) proves
+that the loop interpreted from the [selected handler](RegScript/CSource/Hash/PathCode.lean)
+agrees with the reference walk for arbitrary initial bytes in the
+eight-byte address and 32-byte current node.
+The [leaf step](RegScript/CSource/Hash/PathStep.lean) hashes four
+spans. Each parent hashes five. The old index chooses the side of
+the sibling, then the shifted index supplies the parent address.
+For example, index 5 places the sibling on the left and encodes 2
+in the parent address.
+
+At every admitted depth up to 127 the proof tracks the sibling
+offset, the height store and the [scratch bounds](RegScript/CSource/Hash/PathBuffers.lean).
+Digest failure aborts. On success the address suffix beyond `width`
+and the node suffix beyond `size` retain their initial bytes. The
+proof also tracks which buffer supplies the result, even when the
+digest prefix happens to equal the input.
+
+The [paired test](../demo/test_register_deque.py) toggles the leaf
+bit at depth zero. Both programs read the newest bank value and push
+their result into the same bank. The test checks the new bytes, the
+original slot and the hash counters in both cases.
 
 ### Can two SIGHASH bodies decode to the same settings?
 
@@ -1472,9 +1524,11 @@ proofs, either integer reader or writer execution proof, the `PATH`
 leaf proof, the SIGHASH row writer or a listed memory dependency.
 It also requires the physical span bounds, length and digest helpers,
 `HASH` execution, `CHAIN` subtraction and call selection, and the
-positive portable loop proof. For `PATH` it checks the sibling byte
-count and both prices before the preimage test. The empty `CHAIN`
-helper is checked separately because the handler bypasses it.
+positive portable loop proof. It requires successful decoding of all
+eight parameterized hash helpers, the `HASH256` buffer proof, and
+the `PATH` sibling byte count, pricing, buffer and loop proofs.
+The empty `CHAIN` helper is checked separately because the handler
+bypasses it.
 The reader agreement lemmas are checked separately. Review the
 theorem statements and their mapping to C to judge what the
 connection establishes.
