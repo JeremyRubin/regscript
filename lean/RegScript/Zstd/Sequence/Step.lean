@@ -11,16 +11,33 @@ theorem storage {t : Tables} (valid : t.Valid) :
   exact ⟨Nat.pow_le_pow_right (by decide) l, Nat.pow_le_pow_right (by decide) o,
     Nat.pow_le_pow_right (by decide) m⟩
 
+/-- Write the fields of Z16Entry and read them back as natural numbers. -/
+def stored (e : Entry) : Entry :=
+  ⟨e.base.toUInt16.toNat, e.symbol.toUInt8.toNat, e.bits.toUInt8.toNat⟩
+
+private theorem exact_entry {e : Entry} {alphabet log : Nat}
+    (valid : e.Valid log alphabet) (small : log ≤ 9) (symbols : alphabet ≤ 256) : stored e = e := by
+  obtain ⟨sym,bits,range⟩ := valid
+  have capacity : 2^log ≤ 512 := Nat.pow_le_pow_right (by decide) small
+  have bound := Nat.le_trans (Nat.le_add_right e.base _) (Nat.le_trans range capacity)
+  have base : e.base.toUInt16.toNat = e.base := UInt16.toNat_ofNat_of_lt' (by change _ < 65536; omega)
+  have symbol : e.symbol.toUInt8.toNat = e.symbol := UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
+  have width : e.bits.toUInt8.toNat = e.bits := UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
+  rw [stored,base,symbol,width]
+
 /-- No assumption on the bitstream or the result of this sequence.
 In C the initial three loads precede the guard on the offset symbol. -/
 theorem access {t : Tables} {s : States} (valid : t.Valid) (indices : s.InRange t) :
     ∃ l o m, t.ll.entries[s.ll]? = some l ∧ t.of.entries[s.of]? = some o ∧
-      t.ml.entries[s.ml]? = some m ∧ l.symbol < llBits.length ∧ l.symbol < llBase.length ∧
+      t.ml.entries[s.ml]? = some m ∧ stored l = l ∧ stored o = o ∧ stored m = m ∧
+      l.symbol < llBits.length ∧ l.symbol < llBase.length ∧
       m.symbol < mlBits.length ∧ m.symbol < mlBase.length ∧ o.symbol < 32 := by
   obtain ⟨l,hl,a⟩ := valid.1.start indices.1
   obtain ⟨o,ho,b⟩ := valid.2.1.start indices.2.1
   obtain ⟨m,hm,c⟩ := valid.2.2.start indices.2.2
-  exact ⟨l,o,m,hl,ho,hm,a.1,a.1,c.1,c.1,b.1⟩
+  exact ⟨l,o,m,hl,ho,hm,exact_entry a t.ll.logBound (by decide),
+    exact_entry b t.of.logBound (by decide), exact_entry c t.ml.logBound (by decide),
+    a.1,a.1,c.1,c.1,b.1⟩
 
 private theorem next {t : SeqTable} {i n alphabet log : Nat} {e : Entry}
     (valid : t.toTable.Valid alphabet log) (hit : t.entries[i]? = some e)

@@ -714,8 +714,10 @@ for these operations. An equality proof on successful decodes alone
 would leave open what happens on malformed input.
 
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean) covers
-all seven lookups at entry to a sequence. It requires a parsed header
-and the preceding transitions. The current sequence can fail.
+all seven lookups at entry to a sequence. It also checks that each
+selected `Z16Entry` survives storage with a 16-bit base, 8-bit symbol
+and 8-bit field width. The proof requires a parsed header and the
+preceding transitions. The current sequence can fail.
 
 1. [Table selection](RegScript/Zstd/Sequence/Tables.lean) carries the
    [FSE initialization proof](RegScript/ZstdFseState.lean) through
