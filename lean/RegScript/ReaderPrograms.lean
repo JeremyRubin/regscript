@@ -119,25 +119,27 @@ def uleb32 : ReaderProgram where
     .rejectIf (.both (.cmp .ne (.var .shift) (.lit 0)) (.cmp .eq (.var .byte) (.lit 0))) <|
     .accept
 
-def Body.eval (shift byte : Nat) (rest : List (Fin 256))
-    (again : Nat → Option (Nat × List (Fin 256))) : Body → Nat → Option (Nat × List (Fin 256))
-  | .accept, acc => some (acc, rest)
+/-- The wire parser and the physical cursor supply different results on
+exit. Both evaluate exactly the same guards and accumulator updates. -/
+def Body.eval (shift byte : Nat) (failure : α) (accept again : Nat → α) : Body → Nat → α
+  | .accept, acc => accept acc
   | .rejectIf t next, acc =>
-    if t.eval (fun | .shift => shift | .byte => byte) then none else
-      next.eval shift byte rest again acc
+    if t.eval (fun | .shift => shift | .byte => byte) then failure else
+      next.eval shift byte failure accept again acc
   | .insert e next, acc =>
     let bits := e.eval (fun | .shift => shift | .byte => byte)
-    next.eval shift byte rest again (acc ||| bits)
+    next.eval shift byte failure accept again (acc ||| bits)
   | .whenTrue t body, acc =>
     if t.eval (fun | .shift => shift | .byte => byte) then
-      body.eval shift byte rest again acc
+      body.eval shift byte failure accept again acc
     else again acc
 
 def ReaderProgram.loop (p : ReaderProgram) :
     Nat → Nat → Nat → List (Fin 256) → Option (Nat × List (Fin 256))
   | 0, _, _, _ | _, _, _, [] => none
   | fuel+1, shift, acc, b::rest =>
-    p.body.eval shift b.val rest (fun n => p.loop fuel (shift+p.step) n rest) acc
+    p.body.eval shift b.val none (fun n => some (n,rest))
+      (fun n => p.loop fuel (shift+p.step) n rest) acc
 
 def ReaderProgram.run (p : ReaderProgram) :=
   p.loop ((p.last - p.first) / p.step + 1) p.first p.initial
