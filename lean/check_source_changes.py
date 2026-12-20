@@ -229,6 +229,8 @@ def check_public_entry(directory, env):
         if name == "Verifier/Programs/Policy.lean":
             text = change_policy(text)
         if name == "Verifier/Programs/Batch.lean":
+            text = change(text, 'callFree [(.convert .bit "void *" (.load owned))]',
+                          'callFree [(.convert .bit "void *" (.load storage))]')
             text = change(text, '(.enumVal "RS_WORKSPACE_ALLOCATION")',
                           '(.enumVal "RS_WORKSPACE_OK")')
             text = change(text, "shift := 1", "shift := 2")
@@ -469,7 +471,8 @@ def check_public_entry(directory, env):
     compile_module("CSourceDequeControl.lean")
     compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
-    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env, "owns_eq", "allocate_eq")
+    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env,
+                   "owns_eq", "allocate_eq", "release_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
