@@ -65,7 +65,7 @@ private theorem table (a : Allocator) (c : Cleanup) (bytes : Nat)
   rw [effects,loop a c bytes external e rest bound]
   rfl
 
-private def complete (a : Allocator) (first : Option Effect) : Option Result := do
+private def complete (a : Allocator) (first : Option Effect) : Option (Result Value) := do
   let (s,trace) ← first
   let .block body := (code rsWorkspaceFinish).body | none
   let .ret ret ← body.getLast? | none

@@ -17,7 +17,7 @@ theorem resident_transaction (a : Workspace.Allocator) (fits : a.fits) (pre : UI
         (fun h items n => published (ReleaseVerifier.bodyIn w order scratch layoutScratch h)
           finish items n ticks) tx idx witness)) =
     some (Workspace.expected a pre.toNat
-      (BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks)) := by
+      (BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks) false) := by
   apply Workspace.withResident_eq fits
   intro slots lo hi
   exact congrArg some (BaseMode.verifyZstd_eq
@@ -35,7 +35,7 @@ theorem scheduled_transaction (a : Workspace.Allocator) (fits : a.fits) (pre : U
       some (Scheduled.present (ZstdTransport.native initial) (fun schedule host items n pool =>
         published (ExecutionReads.guarded (ReleaseVerifier.bodyIn w order scratch layoutScratch host)
           host schedule) finish items n pool) tx idx witness ticks)) =
-    some (Workspace.expected a pre.toNat (Scheduled.verify tx idx witness ticks)) := by
+    some (Workspace.expected a pre.toNat (Scheduled.verify tx idx witness ticks) false) := by
   apply Workspace.withResident_eq fits
   intro slots lo hi
   exact congrArg (fun entry : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation =>

@@ -68,23 +68,23 @@ mutual
       return (u,first ++ rest)
 end
 
-structure Result where
-  value : Value
+structure Result (α : Type) where
+  value : α
   fields : Store
   trace : List Event
 
 def call (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) (p : Program) :
-    Option Result := do
+    Option (Result Value) := do
   let s ← parameters p [.base bytes]
   let .block body := p.body | none
   let .ret ret ← body.getLast? | none
   let (t,trace) ← effects a c {s with fields} body.dropLast
   return ⟨← eval a t ret,t.fields,trace⟩
 
-def finish (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) : Option Result := do
+def finish (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) : Option (Result Value) := do
   call a c bytes fields (← Clang.read importedFinish)
 
-def query (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) : Option Result := do
+def query (a : Allocator) (c : Cleanup) (bytes : Nat) (fields : Store) : Option (Result Value) := do
   call a c bytes fields (← Clang.read importedError)
 
 def destroy (a : Allocator) (c : Cleanup) (ptr : Value) : Option (List Event) := do

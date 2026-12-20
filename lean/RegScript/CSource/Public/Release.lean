@@ -59,7 +59,7 @@ theorem resident_pooled (a : Workspace.Allocator) (fits : a.fits) (pre : UInt64)
         (verifyInput Witness.source (ReleaseVerifier.bodyIn w order scratch layoutScratch host)
           auth finish items)) =
     some (Workspace.expected a pre.toNat
-      (⟨result.ok, ticks.map (fun _ => result.balance), written out result.result, ticks.isNone⟩ : Exit)) := by
+      (⟨result.ok, ticks.map (fun _ => result.balance), written out result.result, ticks.isNone⟩ : Exit) false) := by
   apply Workspace.withResident_eq fits
   intro slots lo hi
   exact imported_pooled ⟨Workspace.backing s slots,rfl,⟨lo,hi⟩,order,scratch,layoutScratch⟩
@@ -75,7 +75,7 @@ theorem resident_standalone (a : Workspace.Allocator) (fits : a.fits) (pre : UIn
       (run .standalone importedVerify ⟨items.length,0⟩ none out).answer
         (verifyInput Witness.source (ReleaseVerifier.bodyIn w order scratch layoutScratch host)
           auth finish items)) =
-    some (Workspace.expected a pre.toNat (⟨result.2, none, written out result.1, false⟩ : Exit)) := by
+    some (Workspace.expected a pre.toNat (⟨result.2, none, written out result.1, false⟩ : Exit) false) := by
   apply Workspace.withResident_eq fits
   intro slots lo hi
   exact imported_standalone ⟨Workspace.backing s slots,rfl,⟨lo,hi⟩,order,scratch,layoutScratch⟩
