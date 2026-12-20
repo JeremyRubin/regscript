@@ -1,4 +1,5 @@
 import RegScript.CSourceReleaseVerifier
+import RegScript.CSource.Workspace.Resident
 
 namespace RegScript.CSource.DequeControl
 
@@ -31,15 +32,19 @@ private theorem request {scratch : Driver.Scratch} {program : Bytes} {ticks : Na
 /-- In the release workspace, all products and offsets fit even a
 32-bit unsigned word. Ownership selects a positive allocation or
 a span contained in the payload after the named register cells. -/
-theorem storage_bounds (env : ReleaseVerifier.Environment) {program : Bytes} {ticks : Nat}
+theorem storage_bounds {allocator : Workspace.Allocator} (fits : allocator.fits)
+    {s : Workspace.Storage} (offset : s.offset ≤ allocator.header)
+    {pre : UInt64} {bytes : Nat} {st : Workspace.State} {w : DeclaredWorkspace.Workspace}
+    (made : Workspace.create allocator pre = some (.returned (.base bytes) st))
+    (view : Workspace.resident s st.fields = some w)
+    {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat}
     {a : ReleaseDirectory.Scanned DeclaredBody.Def}
-    (admit : ReleaseDirectory.nativeAdmit (DeclaredBody.definition env.scratch) ticks program = some a)
+    (admit : ReleaseDirectory.nativeAdmit (DeclaredBody.definition scratch) ticks program = some a)
     (size : program.length ≤ 4000000)
     {tag : Driver.Status} {peak : Nat}
-    (scan : BatchScratch.preflight env.scratch a.directory = some (tag,peak))
+    (scan : BatchScratch.preflight scratch a.directory = some (tag,peak))
     (proceed : decideScan plan tag = .execute) :
     let d := a.directory
-    let w := env.workspace
     let skip := plan.storage.registers * w.cellWidth
     let reserve := (w.residentSlots - plan.storage.registers) * w.cellWidth
     let n := plan.storage.cursorWidth * peak + d.bankBytes
@@ -47,14 +52,15 @@ theorem storage_bounds (env : ReleaseVerifier.Environment) {program : Bytes} {ti
     skip + reserve = w.residentSlots * w.cellWidth ∧ skip + reserve < 2^32 ∧ n ≤ 520000 ∧
     if plan.storage.owns (d.banks.any ReleaseDirectory.Bank.array) (decide (n > reserve))
     then 0 < n
-    else skip + n ≤ w.residentSlots * w.cellWidth := by
+    else skip + n ≤ w.residentSlots * w.cellWidth ∧ s.offset + (skip + n) ≤ bytes ∧ bytes < 2^64 := by
   obtain ⟨bound,positive⟩ := request admit size scan proceed
-  have slots := env.residentSlots
-  simp only [dimensions.1, env.cellWidth, owns_eq, Bool.or_eq_true, decide_eq_true_eq]
+  obtain ⟨width,lo,hi,_,room,limit⟩ := Workspace.payload_bound fits offset made view
+  rw [width] at room
+  simp only [dimensions.1, width, owns_eq, Bool.or_eq_true, decide_eq_true_eq]
   refine ⟨by omega, by omega, by omega, bound, ?_⟩
   split
   · rename_i heap
     exact heap.elim positive (by intro; omega)
-  · omega
+  · refine ⟨?_, Nat.le_trans (Nat.add_le_add_left ?_ s.offset) room, limit⟩ <;> omega
 
 end RegScript.CSource.DequeControl
