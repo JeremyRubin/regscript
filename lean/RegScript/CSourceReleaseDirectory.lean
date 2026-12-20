@@ -14,7 +14,7 @@ theorem directory_bounds :
     directory.banks = cEnumValue! "RS_DEQUE_BANKS" ∧
     directory.routines = cEnumValue! "MAX_ROUTINES" := ⟨rfl, rfl⟩
 
-/-- Layout and the routine count share the caller's reader.
+/-- Layout, definitions and the final main span share a single reader.
 A false result discards partial directory stores. -/
 def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : Option (Scanned α) := do
   let r := (Reader.start program).skip DequeControl.plan.start
@@ -23,7 +23,7 @@ def nativeAdmit (scan : Bytes → Option α) (budget : Nat) (program : Bytes) : 
   let (banks,used,r) ← readBanks program h.banks DequeBanks.plan.initialBytes r
   let (n,r) ← Reader.word? program r
   guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-  let (routines,summaries,main) ← definitions Header.nativeU32 scan n (r.wire program)
+  let (routines,summaries,main) ← definitions scan program n r
   return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩
 
 private theorem project (scan : Bytes → Option α) (budget : Nat) (program : Bytes) :
@@ -33,7 +33,9 @@ private theorem project (scan : Bytes → Option α) (budget : Nat) (program : B
       let (banks,used,wire) ← bankTable Header.readU32 place h.banks 0 wire
       let (n,wire) ← Header.readU32 wire
       guard (n ≤ DequeRoutines.plan.limit ∧ n ≤ budget - h.banks)
-      let (routines,summaries,main) ← definitions Header.readU32 scan n wire
+      let (ns,body) ← lengths Header.readU32 n wire
+      let (routines,main) ← splitBodies ns body
+      let summaries ← routines.mapM scan
       return ⟨⟨h,banks,used,routines,main⟩,summaries,budget - h.banks - n⟩) := by
   rw [nativeAdmit,DequeControl.start_eq,← Reader.start_wire program]
   apply DequeHeader.bind_eq (Reader.start_live program)
@@ -46,7 +48,8 @@ private theorem project (scan : Bytes → Option α) (budget : Nat) (program : B
     dsimp only
     apply Reader.word_bind valid
     intro n last final stays
-    rw [show Header.nativeU32 = Header.readU32 from funext Header.read_u32_eq]
+    simp only [definitions_eq scan n final (stays.trans (span.trans same)),bind,Option.bind_assoc,
+      pure,Option.bind_some]
   · simp [guard,enough,failure]
 
 set_option linter.unusedSimpArgs false in
@@ -54,7 +57,7 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
     nativeAdmit scan budget program = admit scan budget program := by
   rw [project]
   unfold admit parse layout
-  simp only [definitions_eq, bind, Option.bind_assoc]
+  simp only [bind, Option.bind_assoc]
   cases h : Compute.readHeader (program.map UInt8.toFin) with
   | none => rfl
   | some pair =>
@@ -79,7 +82,7 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
           | none =>
             by_cases a : header.banks ≤ budget <;> by_cases w : n ≤ 255 <;>
               by_cases c : n ≤ budget - header.banks <;>
-              simp [guard, *, failure, bind, bodies_eq]
+              simp [guard, *, failure, bind]
           | some pair =>
             obtain ⟨routines, main⟩ := pair
             cases sm : routines.mapM scan <;>
@@ -87,8 +90,8 @@ theorem native_admit_eq (scan : Bytes → Option α) (budget : Nat) (program : B
               by_cases c : n ≤ budget - header.banks <;>
               first
               | (have total : header.banks+n ≤ budget := by omega
-                 simp [guard, *, failure, bodies_eq, Nat.sub_sub, bind])
+                 simp [guard, *, failure, Nat.sub_sub, bind])
               | (have total : ¬ header.banks+n ≤ budget := by omega
-                 simp [guard, *, failure, bodies_eq, Nat.sub_sub, bind])
+                 simp [guard, *, failure, Nat.sub_sub, bind])
 
 end RegScript.ReleaseDirectory
