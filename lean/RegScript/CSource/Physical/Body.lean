@@ -67,7 +67,7 @@ noncomputable def run (engine : Engine) (order : BatchCursor.Order)
     (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Receipt :=
   (report engine order workspace scratch host program stream entry).receipt
 
-private theorem paid_at (entry : Receipt) (remaining : Nat) (within : remaining ≤ entry.remaining.toNat) :
+theorem paid_at (entry : Receipt) (remaining : Nat) (within : remaining ≤ entry.remaining.toNat) :
     ∃ paid,(PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-remaining) = some paid ∧
       paid.work.remaining.toNat = remaining := by
   let b := PhysicalReceipt.initial entry.remaining

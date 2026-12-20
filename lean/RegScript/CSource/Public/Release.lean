@@ -13,7 +13,7 @@ import RegScript.CSource.Header.Stack
 import RegScript.CSource.Memory.Consumption
 import RegScript.CSource.Memory.SegmentSize
 import RegScript.CSource.Memory.UlebCursor
-import RegScript.CSource.Directory.Bounds
+import RegScript.CSource.Physical.Demand
 import RegScript.ReleaseBatch.Progress
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSource.Policy.Work
@@ -101,6 +101,8 @@ run_cmd do
       ``Workspace.register_bound, ``Workspace.register_read, ``Workspace.register_write,
       ``Workspace.table_finish, ``Workspace.without_table, ``Workspace.resident_finish,
       ``Workspace.destroy_eq, ``Workspace.withResident_eq, ``resident_pooled, ``resident_standalone,
+      ``BatchCursor.denied_eq, ``BatchCursor.reserve_supplied, ``PhysicalBody.report_eq,
+      ``PhysicalBody.denied_bounds, ``PhysicalBody.available,
       ``DequeControl.storage_bounds, ``DeclaredWorkspace.array_zero, ``BatchCursor.reserve_bank, ``BatchCursor.reserve_table,
       ``DequeBanks.round_trip, ``DequeBanks.descriptor, ``ReleaseDirectory.place_eq,
       ``DequeRoutines.round_trip, ``DequeRoutines.alias_safe, ``ReleaseDirectory.alias_previous,
