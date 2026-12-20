@@ -1084,12 +1084,25 @@ uses block zero for the workspace, block one for an optional bank
 allocation and block two for a temporary register input. `write_shared`
 checks that register assignment commutes with combining the views.
 
-The public proof uses the shared slot operations for bank access.
-The direct-pointer comparisons are separate lemmas. Review the
-mapping of each C call to its source operand, the lifetime of a saved
-span until its last use, and the separation of host buffers. The proof
-models byte blocks and typed fields separately. It does not run the
-whole C program on a single C heap or verify the compiler output.
+### Which memory results feed the public entry proofs?
+
+Follow the [imported entries](RegScript/CSource/Public/Release.lean)
+or the [resident entries](RegScript/CSource/Public/Resident.lean)
+through the [physical effects](RegScript/CSource/Physical/Effects.lean).
+Both pooled and standalone proofs use the admitted extent, native slot
+read, peek, pop, group capture, push, replacement and payload copy
+lemmas. The physical interpreter passes values between these services.
+
+The [release audit](RegScript/CSource/Public/Release.lean) also checks
+the whole-block and direct-pointer comparisons, `write_shared` and
+`replay_shared` independently. An entry proof can pass without using
+these lemmas. In particular, observing a receipt cannot detect a stray
+write to a byte the program never reads again.
+
+Review the mapping of each C call to its source operand, the lifetime
+of a saved span until its last use, and the separation of host buffers.
+The proof models byte blocks and typed fields separately. It does not
+run the whole C program on a single C heap or verify compiler output.
 
 ### What connects the repeat fee to the counter stores?
 
