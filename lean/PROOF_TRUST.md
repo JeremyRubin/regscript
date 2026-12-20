@@ -149,18 +149,20 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports all **117 core verifier functions** as typed
-[`Verifier.Program` records](RegScript/VerifierIR.lean). The
-[coverage test](check_source_changes.py) compares their names
+Lean imports all **117 core verifier functions** and **31 compact
+decoder functions** as typed [`Verifier.Program` records](RegScript/VerifierIR.lean).
+The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
-once. The original generator determines the second check.
+once. It counts the verifier and decoder separately because both
+define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
 | [81 shared-language bodies](RegScript/VerifierRecovery.lean) | Recovered records and independently normalized generator records, in order |
 | [36 specialized helpers](RegScript/VerifierHelpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
+| [31 compact Zstd functions](RegScript/ZstdRecovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
-Both groups reproduce their imported trees. The 36 helpers use
+All three groups reproduce their imported trees. The 36 helpers use
 separate source languages, so the comparison at the common boundary
 is a tree equality. For example the local enum of `rs_deque_op`
 retains all seven names in order. Explicit enumerator values are
@@ -1191,9 +1193,23 @@ and restricts the closed program to raw presentations.
 ## Compact Zstd
 
 [Clang import](RegScript/CSourceTree.lean) uses C11 with libc
-fortification disabled for the decoder. All 31 functions have typed
-tree checks. The portable shift loop and the builtin have separate
-checks. The [layout checks](RegScript/ZstdLayout.lean) cover eight
+fortification disabled for the decoder. The [recovery proof](RegScript/ZstdRecovery.lean)
+compares the trees of all 31 reconstructed bodies against their
+generator projections under one `size_t` choice. That choice governs
+both the size of a memory operation and conversions between `size_t`
+and `uint64_t`. For instance `read_literals` distinguishes two LP64
+configurations by whether a conversion is present.
+
+The [reader](RegScript/CSource/Clang/Import.lean) retains
+`AlwaysInlineAttr` on the declaration and checks its position after
+the body. The [projection](RegScript/VerifierTrees.lean) distinguishes
+the builtin function conversion from ordinary function decay.
+`portable_recovered` repeats the import of `floor_log2` with
+`Z16_FORCE_PORTABLE` and proves agreement with the shift loop.
+This covers the two source implementations. It leaves instruction
+selection and the behavior of the compiler builtin to the toolchain.
+
+The [layout checks](RegScript/ZstdLayout.lean) cover eight
 record declarations and four explicit limits. The [interface reader](RegScript/ZstdSource.lean)
 reads the complete anonymous sequence enum to check the order of
 `LL`, `OF` and `ML`. It checks the `Z16Page` callback signature in
