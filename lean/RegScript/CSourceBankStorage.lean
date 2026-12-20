@@ -7,7 +7,15 @@ open RestrictedC
 
 set_option maxRecDepth 4096
 
-theorem slot_source : cTree! "memory.c" "deque_slot" [] = slotTree slotProgram := rfl
+def importedSlot := cTree! "memory.c" "deque_slot" []
+
+theorem slot_source : BankAddress.readSlot importedSlot = some slotProgram :=
+  (BankAddress.slot_iff _ _).mpr rfl
+
+def slotCode := (BankAddress.readSlot importedSlot).get (by rw [slot_source]; rfl)
+
+theorem slot_code : slotCode = slotProgram :=
+  Option.some.inj ((Option.some_get _).trans slot_source)
 
 theorem value_source : ∃ size32,
     cTree! "memory.c" "deque_value" [] = format.valueTree size32 := by

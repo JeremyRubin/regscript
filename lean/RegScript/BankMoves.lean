@@ -5,7 +5,7 @@ namespace RegScript.CSource.DeclaredBanks
 open BankStorage RestrictedC
 
 def Resident.at (r : Resident) (o : Nat) (s : Shape) (forward : Nat) : Bytes :=
-  payload r.arena (slotProgram.eval o s.stride (Deque.index r.first forward s.capacity)) s
+  payload r.arena (slotCode.eval o s.stride (Deque.index r.first forward s.capacity)) s
 
 theorem at_eq {r : Resident} {o : Nat} {s : Shape} (good : (r.view o s).sane s)
     {i : Nat} (live : i < r.count) : r.at o s i = (r.view o s).atForward s i := by
@@ -14,6 +14,8 @@ theorem at_eq {r : Resident} {o : Nat} {s : Shape} (good : (r.view o s).sane s)
     simpa using List.getElem_mem (l := (r.view o s).view s) within
   have accept := good _ hv
   have len : ((r.view o s).atForward s i).length ≤ s.width := (Bool.and_eq_true_iff.mp accept).1 |> of_decide_eq_true
+  unfold Resident.at
+  rw [slot_code]
   exact payload_eq r.arena o (Deque.index r.first i s.capacity) s len
 
 def peek (r : Resident) (o : Nat) (s : Shape) (age : Nat) : Option Bytes :=
