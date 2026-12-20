@@ -1,4 +1,5 @@
 import RegScript.CSource.Value.Calls
+import RegScript.CSource.Value.Inverse
 import RegScript.Verifier.Source.Value
 import RegScript.Common
 
@@ -34,18 +35,14 @@ private def right : Tree → Option UInt8
 private def lhs := variableRef "left" "RsSpan"
 private def rhs := variableRef "right" "RsSpan"
 
-private def len (t : Tree) : Option (Nat → Nat → Nat) :=
-  if length lhs t then some fun a _ => a
-  else if length rhs t then some fun _ b => b
+private def len (t : Tree) : Option Value.SpanSide :=
+  if length lhs t then some .left
+  else if length rhs t then some .right
   else none
 
-private def bill : Tree → Option (Nat → Nat → Nat)
+private def bill : Tree → Option Value.LengthChoice
   | .node "ConditionalOperator:size_t" [.node "BinaryOperator >:int" [a,b],yes,no] => do
-    let x ← len a
-    let y ← len b
-    let hi ← len yes
-    let lo ← len no
-    return fun l r => if x l r > y l r then hi l r else lo l r
+    return ⟨← len a,← len b,← len yes,← len no⟩
   | _ => none
 
 private def compare : Tree → Bool
@@ -58,12 +55,7 @@ private def compare : Tree → Bool
     length lhs empty && data lhs a && data rhs b && length lhs n
   | _ => false
 
-structure Comparison where
-  marker : UInt8
-  width : Nat
-  measured : Nat → Nat → Nat
-
-def decode (tree : Tree) : Option Comparison := do
+private def fields (tree : Tree) : Option Value.VerifyEqualSpec := do
   let [.node "DeclStmt" [.node "VarDecl selector:uint8_t" [],.node "VarDecl length:uint8_t" []],
        .node "DeclStmt" [.node "VarDecl left:RsSpan" [],.node "VarDecl right:RsSpan" []],read,select,
        .node "ReturnStmt" [.node "ImplicitCastExpr IntegralToBoolean:_Bool" [
@@ -74,21 +66,34 @@ def decode (tree : Tree) : Option Comparison := do
   let (n,w) ← unitCall (← debit pay)
   return ⟨← right select,w,← bill n⟩
 
-theorem decoded : (decode Value.importedVerifyEqual).isSome = true := by rfl
+def decode := decodeHandler fields Value.VerifyEqualSpec.handler
+
+theorem decoded : (decode Value.importedVerifyEqual).isSome = true := by
+  rw [Value.verify_equal_source]
+  rfl
+
 def program := (decode Value.importedVerifyEqual).get decoded
 
 theorem round_trip : decode (Value.verifyEqual.tree false) = some program := by
   rw [← Value.verify_equal_source]
   exact (Option.some_get decoded).symm
 
+theorem emitted : program.handler = Value.verifyEqual := by rfl
+
+private def measured (test : Value.LengthChoice) (a b : Nat) : Nat :=
+  let size : Value.SpanSide → Nat := fun side => match side with
+    | .left => a
+    | .right => b
+  if size test.lhs > size test.rhs then size test.greater else size test.otherwise
+
 theorem selector : program.marker = 255 := by rfl
 theorem width : program.width = 8 := by rfl
 
-theorem measured_eq (a b : Nat) : program.measured a b = max a b := by
+theorem measured_eq (a b : Nat) : measured program.measure a b = max a b := by
   change (if a > b then a else b) = max a b
   split <;> omega
 
-def cost (a b : Nat) := (program.measured a b + (program.width - 1)) / program.width
+def cost (a b : Nat) := (measured program.measure a b + (program.width - 1)) / program.width
 
 theorem cost_eq (a b : Nat) : cost a b = VM.units (max a b) := by
   rw [cost, measured_eq, width]

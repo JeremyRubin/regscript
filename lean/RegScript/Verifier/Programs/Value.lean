@@ -633,7 +633,31 @@ def sumAbs : Program :=
               (.convert .integral w64 (.load sum)),
               (.convert .integral u (.load width))]))])⟩
 
-def verifyEqual : Program :=
+inductive SpanSide where
+  | left | right
+
+def SpanSide.length : SpanSide → Expr
+  | .left => .load (.dot "len" sz (.var "left" "RsSpan"))
+  | .right => .load (.dot "len" sz (.var "right" "RsSpan"))
+
+/-- Preserve both operands of the test and both branches of the
+size expression. Swapping the test and the results can leave the
+computed charge unchanged while changing the source. -/
+structure LengthChoice where
+  lhs : SpanSide
+  rhs : SpanSide
+  greater : SpanSide
+  otherwise : SpanSide
+
+def LengthChoice.expr (x : LengthChoice) : Expr :=
+  .cond sz (.op ">" i x.lhs.length x.rhs.length) x.greater.length x.otherwise.length
+
+structure VerifyEqualSpec where
+  marker : UInt8
+  width : Nat
+  measure : LengthChoice
+
+def VerifyEqualSpec.handler (spec : VerifyEqualSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
   let dst : Expr := (.param "dst" u)
   let left : Expr := (.var "left" "RsSpan")
@@ -655,7 +679,7 @@ def verifyEqual : Program :=
           (.ret (.convert .truth b .no))
           .absent),
         (.branch
-          (.op "==" i (.convert .integral i (.load selector)) (.num 255 i))
+          (.op "==" i (.convert .integral i (.load selector)) (.num spec.marker.toNat i))
           (.block
             [
               (.branch
@@ -684,11 +708,8 @@ def verifyEqual : Program :=
                       (.load m),
                       (.call sz callUnits
                         [
-                          (.cond sz
-                            (.op ">" i (.load (.dot "len" sz left)) (.load (.dot "len" sz right)))
-                            (.load (.dot "len" sz left))
-                            (.load (.dot "len" sz right))),
-                          (.convert .integral sz (.num 8 i))])]))
+                          spec.measure.expr,
+                          (.convert .integral sz (.num spec.width i))])]))
                 (.op "==" i (.load (.dot "len" sz left)) (.load (.dot "len" sz right))))
               (.group
                 (.op "||" i
@@ -699,6 +720,10 @@ def verifyEqual : Program :=
                         (.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" left))),
                         (.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" right))),
                         (.load (.dot "len" sz left))])))))))])⟩
+
+def verifyEqual : Program := VerifyEqualSpec.handler {
+  marker := 255, width := 8
+  measure := {lhs := .left, rhs := .right, greater := .left, otherwise := .right} }
 
 structure SighashSpec where
   cost : Nat

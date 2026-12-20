@@ -135,10 +135,10 @@ def change_values(text):
     text = change_handler(text, "join", start, start.replace("num 0", "num 1"))
     text = change_handler(text, "sumAbs", '(.op "-" u (.load x) (.convert .integral u (.load pivot)))',
                           '(.op "-" u (.load x) (.load x))')
-    text = change_handler(text, "verifyEqual", "(.num 255 i)", "(.num 128 i)")
+    text = change_handler(text, "verifyEqual", "marker := 255", "marker := 128")
+    text = change_handler(text, "verifyEqual", "width := 8", "width := 4")
     # Charge the right side even when the left side is larger.
-    high = '\n                            (.load (.dot "len" sz left))\n'
-    text = change_handler(text, "verifyEqual", high, high.replace("left", "right"))
+    text = change_handler(text, "verifyEqual", "greater := .left", "greater := .right")
     text = change_handler(text, "sighash", "cost := 25", "cost := 8")
     text = change_handler(text, "sighash", "bias := 4", "bias := 3")
     return change_handler(text, "sighash", "width := 32", "width := 8")
@@ -412,7 +412,7 @@ def check_public_entry(directory, env):
     expect_failure(scratch("CSource/Value/JoinBits.lean"), "fields", env)
     expect_failure(scratch("CSource/Value/Join.lean"), "initial", env)
     expect_failure(scratch("CSource/Value/Sum.lean"), "distance", env)
-    expect_failure(scratch("CSource/Value/Compare.lean"), "selector", env, "measured_eq")
+    expect_failure(scratch("CSource/Value/Compare.lean"), "selector", env, "width", "measured_eq")
     expect_failure(scratch("CSource/Value/Sighash.lean"), "charge", env, "slot_ranges", "digest_width")
     expect_failure(scratch("CSource/Hash/Vector.lean"), "initial", env, "limits")
     expect_failure(scratch("CSource/Hash/Rounds.lean"), "layout", env)
