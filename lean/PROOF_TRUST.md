@@ -1193,6 +1193,19 @@ the original pointer in that branch. A positive round count supplies
 a computed result instead. A failed read, debit or digest prevents
 the write.
 
+### Does a zero-depth PATH always forward its node?
+
+Only when the leaf flag is clear. Then the height loop is empty and
+[`path_result`](RegScript/CSource/Physical/Path.lean) proves the
+writer can reuse the input span. The stream selector supplies immutable
+bytes. A register or bank selector keeps its pointer. Setting the high
+bit still hashes the leaf at height zero and writes a computed result.
+
+The [paired test](../demo/test_register_deque.py) changes just that
+bit. Both programs read the newest bank value and push their result
+into the same bank. The test checks the new bytes, the original slot
+and the hash counters in both cases.
+
 ### Which memory results feed the public entry proofs?
 
 Follow the [imported entries](RegScript/CSource/Public/Release.lean)

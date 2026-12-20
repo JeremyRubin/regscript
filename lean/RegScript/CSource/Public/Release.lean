@@ -117,7 +117,7 @@ run_cmd do
       ``ResidentRegisters.File.input_bytes, ``ResidentRegisters.File.bankInput_bytes,
       ``ResidentRegisters.File.bankInput_names, ``ResidentRegisters.ValueInput.pointer_valid,
       ``DeclaredBanks.capture_slots, ``ResidentRegisters.ValueInput.names.retain,
-      ``Physical.preserves_segments, ``Physical.chain_result, ``Physical.Machine.retained,
+      ``Physical.preserves_segments, ``Physical.chain_result, ``Physical.path_result, ``Physical.Machine.retained,
       ``Physical.Machine.write_named, ``Physical.Machine.forward_eq, ``Physical.operandInput, ``Physical.move,
       ``Physical.pushRegister, ``Physical.replaceRegister, ``Physical.readRegister, ``Physical.popRegister,
       ``ResidentRegisters.File.computed_eq, ``ResidentRegisters.File.computed_view,
@@ -249,7 +249,8 @@ run_cmd do
     let used := proofDependencies env entry {}
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
         ``ResidentRegisters.File.store_register, ``ResidentRegisters.File.store_shared,
-        ``Physical.chain_result, ``Physical.preserves_segments, ``DeclaredBanks.capture_slots,
+        ``Physical.chain_result, ``Physical.path_result, ``Physical.preserves_segments,
+        ``DeclaredBanks.capture_slots,
         ``Physical.Machine.retained, ``ResidentRegisters.ValueInput.names.retain,
         ``MemoryServices.operand_tree, ``Physical.operandInput,
         ``MemoryServices.read_tree, ``ResidentRegisters.File.bankInput_names,
